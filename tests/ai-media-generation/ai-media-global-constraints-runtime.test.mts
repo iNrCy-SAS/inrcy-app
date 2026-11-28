@@ -142,6 +142,7 @@ function harness(activeProfile = profile(), failVideo = false, allowGeneratedFra
       prepareReferenceTeamCompositionForAnimation: async () => ({ data: Buffer.from("first-frame").toString("base64"), mimeType: "image/png" }) }],
     ["@/lib/aiGatewayAccountGuard", { AiGatewayAccountLimitError: class extends Error {}, AiGatewayGuardUnavailableError: class extends Error {} }],
     ["@/lib/aiVideoProviderTypes", videoTypes], ["@/lib/aiMediaGenerationQuotaPolicy", { getAiMediaVideoMaxDuration: () => 30 }],
+    ["@/lib/aiVideoReliability", { classifyVeoFailure: () => ({ kind: "unknown", status: 0, details: "provider_unavailable" }) }],
     ["@/lib/aiMediaCreditQuoteServer", { quoteAiMediaRequest: () => ({ withNarration: false }) }],
   ]);
   const record = { exports: {} as Row };
@@ -261,7 +262,7 @@ test("Wan Flash retains both account fields when rebuilding its smaller provider
 
 test("a provider failure cannot publish raw reference motion under global account rules", async () => {
   const env = harness(profile(), true);
-  await assert.rejects(env.generate({ ...request("video"), creationMode: "guided", inputMode: "legacy", subjectSource: "custom", idea: "Un produit sur une table." } as never), /ne peut pas appliquer vos consignes et interdictions/);
+  await assert.rejects(env.generate({ ...request("video"), creationMode: "guided", inputMode: "legacy", subjectSource: "custom", idea: "Un produit sur une table." } as never), /provider_unavailable/);
   assert.equal(env.videoCalls.length, 1, "the same failure cannot submit another paid generation");
   assert.equal(env.rawFallbackCalls.length, 0);
   assert.equal(env.saved.length, 0);

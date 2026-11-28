@@ -12,6 +12,8 @@ export type InrAgentMediaFormatPlan = {
 export type InrAgentMediaFormatVariants<T = Record<string, unknown>> = {
   version: 1;
   kind: "image" | "video";
+  /** A technical video failure produced a still in the original video format. */
+  fallbackFromVideo?: true;
   defaultFormat: InrAgentMediaFormat;
   byFormat: Partial<Record<InrAgentMediaFormat, T[]>>;
 };
@@ -56,7 +58,8 @@ export function readInrAgentMediaFormatVariants<T = Record<string, unknown>>(
     return Array.isArray(values) && values.length ? [[format, values.slice(0, raw.kind === "video" ? 1 : 3)]] : [];
   })) as InrAgentMediaFormatVariants<T>["byFormat"];
   if (!byFormat[raw.defaultFormat as InrAgentMediaFormat]?.length) return null;
-  return { version: 1, kind: raw.kind, defaultFormat: raw.defaultFormat as InrAgentMediaFormat, byFormat };
+  return { version: 1, kind: raw.kind, defaultFormat: raw.defaultFormat as InrAgentMediaFormat, byFormat,
+    ...(raw.kind === "image" && raw.fallbackFromVideo === true ? { fallbackFromVideo: true as const } : {}) };
 }
 
 /** A publication can change placement later; reuse its existing format first. */
@@ -69,13 +72,16 @@ export function bindInrAgentMediaFormatVariants<T>(args: {
   const imagesByChannel: Record<string, T[]> = {};
   const videoByChannel: Record<string, T | null> = {};
   const imagesByPlacement: Record<string, Partial<Record<"classic" | "reel" | "story", T[]>>> = {};
+  const fallbackImages = args.variants.kind === "image" && args.variants.fallbackFromVideo
+    ? args.variants.byFormat[args.variants.defaultFormat] : undefined;
   for (const channel of args.channels) {
-    const values = args.variants.byFormat[plan.byChannel[channel]] || [];
+    if (args.variants.kind === "image" && channel === "youtube_shorts") continue;
+    const values = args.variants.byFormat[plan.byChannel[channel]] || fallbackImages || [];
     if (args.variants.kind === "image") {
       imagesByChannel[channel] = values;
       if (channel === "facebook" || channel === "instagram") {
         imagesByPlacement[channel] = {
-          ...(args.variants.byFormat.portrait ? { classic: args.variants.byFormat.portrait } : {}),
+          ...(args.variants.byFormat.portrait || fallbackImages ? { classic: args.variants.byFormat.portrait || fallbackImages } : {}),
           ...(args.variants.byFormat.story ? { reel: args.variants.byFormat.story, story: args.variants.byFormat.story } : {}),
         };
       }

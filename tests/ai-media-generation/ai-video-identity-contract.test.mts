@@ -89,9 +89,10 @@ test("un fournisseur qui refuse l’identité échoue explicitement sans rendu g
   assert.match(publicErrors, /Le moteur vidéo n’a pas pu préserver l’identité/);
 });
 
-test("l’équipe cinématique conserve le moteur choisi, tente Omni après Veo puis retombe en local", () => {
+test("l’équipe cinématique conserve le moteur et les consentements choisis sans transfert automatique des portraits", () => {
   const server = read("lib/aiMediaGenerationServer.ts");
   const route = read("app/api/media-generation/generate/route.ts");
+  const fallback = read("lib/aiMediaVideoFallback.ts");
 
   assert.match(server, /providerRequest\.teamVideoMode === "cinematic"/);
   assert.match(server, /providerRequest\.teamVideoVeoConsent/);
@@ -107,11 +108,13 @@ test("l’équipe cinématique conserve le moteur choisi, tente Omni après Veo 
   assert.match(server, /identityTeamPrecomposed: true/);
   assert.match(server, /identityTeamGoogleEgressConsent: providerRequest\.teamVideoVeoConsent/);
   assert.match(server, /identityTeamProviderEgressConsent: request\.teamVideoProviderConsent/);
-  assert.match(server, /request\.videoEngine !== "veo" \|\| !\[8, 16\]\.includes\(request\.durationSeconds \|\| 8\)/);
+  assert.match(fallback, /request\.identityMode !== "auto"/);
+  assert.match(fallback, /request\.teamVideoProviderConsent \|\| request\.teamVideoVeoConsent/);
+  assert.match(fallback, /args\.identityTeamPrecomposed \|\| args\.identityTeamProviderEgressConsent/);
   assert.match(server, /const modelRequest = usesSeparateAiMediaFreeVoiceover\(request\)[\s\S]*?\? \{ \.\.\.request, withNarration: false, withSubtitles: false \}/);
-  assert.match(server, /request: \{ \.\.\.modelRequest, videoEngine: "omni" \}/);
+  assert.match(server, /generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateOriginalAiVideoClips\)/);
   assert.doesNotMatch(server, /request: \{ \.\.\.request, videoEngine: "omni" \}/);
-  assert.match(server, /veo_fallback_to_omni/);
+  assert.match(fallback, /request: \{ \.\.\.args\.request, videoEngine: engine \}/);
   assert.match(server, /video_engine_\$\{failureArgs\.engine\}_failure_\$\{failure\.kind\}/);
   assert.match(server, /redactAiMediaSensitiveText\(failure\.details, 500\)/);
   assert.match(

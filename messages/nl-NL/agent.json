@@ -934,5 +934,10 @@
   "publication_scheduling_retry": "Inhoud gereed; de planning moet worden hervat.",
   "publication_scheduling_tiktok_review": "De TikTok-instellingen moeten vóór het inplannen worden goedgekeurd.",
   "publication_scheduling_permission_review": "Deze publicatie wacht op handmatige goedkeuring.",
-  "publication_scheduling_channel_review": "Een geselecteerd kanaal is leeg of wacht op goedkeuring."
+  "publication_scheduling_channel_review": "Een geselecteerd kanaal is leeg of wacht op goedkeuring.",
+  "publication_status_failed": "Geblokkeerd",
+  "publication_preparation_content_rejected": "Het model heeft de aanvraag of het resultaat bij de veiligheidscontrole geweigerd. Controleer de beschrijving en referenties voordat u de aanvraag wijzigt. Eerder gemaakte media blijven bewaard.",
+  "publication_preparation_media_unavailable": "De media voor deze publicatie konden niet worden voorbereid. Probeer het over enkele ogenblikken opnieuw.",
+  "publication_preparation_reference_unavailable": "De media met uw verplichte referenties konden niet worden voorbereid. Controleer Instellingen — Publiceren. Eerder gemaakte media blijven bewaard.",
+  "publication_preparation_carousel_incomplete": "De carrousel is onvolledig: alle drie de afbeeldingen moeten klaar zijn vóór goedkeuring. Eerder gemaakte afbeeldingen blijven bewaard."
 }

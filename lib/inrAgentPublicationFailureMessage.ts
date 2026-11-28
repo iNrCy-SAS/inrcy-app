@@ -1,0 +1,23 @@
+import { AI_MEDIA_PUBLIC_ERROR_CATALOG } from "./aiMediaGenerationPublicErrors.ts";
+
+const SAFETY_CODES = [
+  "AI_MEDIA_CONTENT_POLICY_REJECTED", "AI_MEDIA_REFERENCE_POLICY_REJECTED",
+  "AI_MEDIA_AUDIO_SAFETY_FILTERED", "AI_MEDIA_VIDEO_SAFETY_FILTERED",
+] as const;
+
+const PUBLIC_PREPARATION_MESSAGES = new Map([
+  ["Le média de cette publication n’a pas pu être préparé. Réessayez dans quelques instants.", "publication_preparation_media_unavailable"],
+  ["Le média avec vos références obligatoires n’a pas pu être préparé. Vérifiez Réglages — Publier, puis reprenez la génération.", "publication_preparation_reference_unavailable"],
+  ["Le carrousel doit contenir ses trois images avant validation. La préparation sera reprise sans regénérer les images déjà obtenues.", "publication_preparation_carousel_incomplete"],
+]);
+
+/** Match only canonical public copy or a known code; diagnostics are never UI text. */
+export function inrAgentPublicationFailureMessageKey(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  for (const code of SAFETY_CODES) {
+    const entry = AI_MEDIA_PUBLIC_ERROR_CATALOG[code];
+    if (text === code || text === `${entry.reason} ${entry.action}`) return "publication_preparation_content_rejected";
+  }
+  return PUBLIC_PREPARATION_MESSAGES.get(text) ?? null;
+}

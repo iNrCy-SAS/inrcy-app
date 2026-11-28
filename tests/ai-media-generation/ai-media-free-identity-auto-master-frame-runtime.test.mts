@@ -10,6 +10,7 @@ import { usesSeparateAiMediaFreeVoiceover } from "../../lib/aiMediaFreeVoiceover
 import { buildAiMediaVideoProviderContract } from "../../lib/aiMediaVideoProviderContract.ts";
 import { getAiMediaVideoSegmentDurations } from "../../lib/aiMediaVideoTimeline.ts";
 import { isAiVideoProviderPending } from "../../lib/aiMediaPendingVideo.ts";
+import { generateAiMediaVideoWithTechnicalFallback } from "../../lib/aiMediaVideoFallback.ts";
 import type { AiVideoProviderGenerationArgs } from "../../lib/aiVideoProviderTypes.ts";
 
 const source = ts.createSourceFile("aiMediaGenerationServer.ts", readFileSync(new URL("../../lib/aiMediaGenerationServer.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
@@ -76,7 +77,7 @@ test("the actual direct provider branch preserves both definite and uncertain er
       profile: {}, creativePlan: buildAiMediaDirectVideoPlan(input), usesSeparateAiMediaFreeVoiceover, buildAiMediaVideoProviderContract,
       globalMediaConstraints: "OWN ACCOUNT RULE", effectiveColors: [], prompt: input.freePrompt, promptHash: "fixture-sha",
       speechLanguage: "fr", nativeNarrationLines: undefined, subtitleLines: undefined, useFreeDna: false, isAiVideoProviderPending,
-      getAiMediaVideoSegmentDurations,
+      getAiMediaVideoSegmentDurations, generateAiMediaVideoWithTechnicalFallback,
       generateOriginalAiVideoClips: async (args: AiVideoProviderGenerationArgs) => { calls.push(args); throw error; },
       recordVideoEngineFailure: () => assert.fail("Direct Free must return its own provider's error"),
     }, { timeout: 1000 }) as Promise<unknown>;

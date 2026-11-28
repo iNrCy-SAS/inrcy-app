@@ -934,5 +934,10 @@
   "publication_scheduling_retry": "Contenuto pronto, programmazione da riprendere.",
   "publication_scheduling_tiktok_review": "TikTok richiede la conferma delle impostazioni prima della programmazione.",
   "publication_scheduling_permission_review": "Questa pubblicazione attende la conferma manuale.",
-  "publication_scheduling_channel_review": "Un canale selezionato è vuoto o attende la conferma."
+  "publication_scheduling_channel_review": "Un canale selezionato è vuoto o attende la conferma.",
+  "publication_status_failed": "Bloccata",
+  "publication_preparation_content_rejected": "Il motore ha rifiutato la richiesta o il risultato durante il controllo di sicurezza. Controlla le istruzioni e i riferimenti prima di modificare la richiesta. I contenuti multimediali già creati vengono conservati.",
+  "publication_preparation_media_unavailable": "Non è stato possibile preparare il contenuto multimediale di questa pubblicazione. Riprova tra qualche istante.",
+  "publication_preparation_reference_unavailable": "Non è stato possibile preparare il contenuto multimediale con i riferimenti obbligatori. Controlla Impostazioni — Pubblica. I contenuti già creati vengono conservati.",
+  "publication_preparation_carousel_incomplete": "Il carosello è incompleto: tutte e tre le immagini devono essere pronte prima dell’approvazione. Le immagini già create vengono conservate."
 }

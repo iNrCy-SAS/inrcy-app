@@ -11,7 +11,8 @@ import {
   AI_MEDIA_IMAGE_REFERENCE_MAX_PIXELS, AI_MEDIA_FLUX_OUTPUT_MAX_PIXELS, getAiMediaImageDimensions, getAiMediaImageModel,
 } from "./aiMediaModelCatalog.ts";
 import { estimateAiMediaImageSupplierCostMicroUsd } from "./aiMediaCreditsPricing.ts";
-import { redactAiMediaSensitiveText } from "./aiMediaSensitiveText.ts";
+import { redactAiMediaSensitiveText, safeAiVideoProviderErrorMetadata } from "./aiMediaSensitiveText.ts";
+import { isAiMediaContentPolicyRejection } from "./aiMediaGenerationPublicErrors.ts";
 import type { AiMediaOperation, AiMediaOutputFormat } from "./aiMediaGenerationContracts.ts";
 import type { AiMediaGatewayResult, AiMediaImageProviderInput } from "./aiMediaGateway";
 
@@ -190,7 +191,11 @@ export async function generateAiMediaImageWithGatewayModel(args: {
     else await rollbackAiGatewayAccountAttempt(reservation).catch(() => undefined);
     if (!args.signal?.aborted) await recordAiGatewayAccountFailure({ accountId: args.accountId, feature: "media.image", model: modelId }).catch(() => undefined);
     const code = safeDiagnostic(error);
-    throw new Error(billable ? `ai_image_gateway_billable_failure:${args.engine}:${code}`
-      : uncertainCost ? `ai_image_gateway_uncertain_failure:${args.engine}:${code}` : code);
+    // Keep only machine facts after redaction; do not retain private SDK inputs.
+    const statusCode = safeAiVideoProviderErrorMetadata(error).providerHttpStatus;
+    throw Object.assign(new Error(isAiMediaContentPolicyRejection(error) ? "AI_MEDIA_CONTENT_POLICY_REJECTED"
+      : billable ? `ai_image_gateway_billable_failure:${args.engine}:${code}`
+      : uncertainCost ? `ai_image_gateway_uncertain_failure:${args.engine}:${code}` : code),
+    { statusCode, billable, submissionUncertain: uncertainCost });
   }
 }

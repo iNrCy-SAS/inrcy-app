@@ -19,6 +19,7 @@ export default function AgentPublicationNavigation({ current, total, canNavigate
     { state: "validated", label: t("action_status_validated") },
     { state: "pending", label: t("publication_channel_review_pending") },
     { state: "creating", label: t("publication_status_creating") },
+    { state: "failed", label: t("publication_status_failed") },
     { state: "refused", label: t("action_status_refused") },
   ] as const;
   const singleStatus = statuses.filter(({ state }) => filters[state]).length === 1;

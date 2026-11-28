@@ -18,6 +18,9 @@ import { AI_MEDIA_AVAILABLE_VIDEO_MODELS, getAiMediaVideoModel, getAiMediaImageM
 import { needsControlledAiMediaFreeFirstFrame, usesSeparateAiMediaFreeVoiceover } from "../../lib/aiMediaFreeVoiceoverPolicy.ts";
 import * as sensitive from "../../lib/aiMediaSensitiveText.ts";
 import * as agentVideoFallback from "../../lib/inrAgentVideoFallback.ts";
+import * as imageFallback from "../../lib/aiMediaImageFallback.ts";
+import * as videoFallback from "../../lib/aiMediaVideoFallback.ts";
+import * as technicalFallback from "../../lib/aiMediaTechnicalFallback.ts";
 import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 import * as spokenScript from "../../lib/aiMediaSpokenScript.ts";
 import * as pronunciation from "../../lib/aiMediaPronunciation.ts";
@@ -86,6 +89,7 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
     ["./aiMediaPronunciation.ts", pronunciation],
     ["./aiMediaLocalLogoCompositionPrompt.ts", localLogoComposition],
     ["./inrAgentVideoFallback.ts", agentVideoFallback],
+    ["./aiMediaImageFallback.ts", imageFallback], ["./aiMediaVideoFallback.ts", videoFallback], ["./aiMediaTechnicalFallback.ts", technicalFallback],
     ["./aiMediaGenerationPublicErrors.ts", publicErrors],
     ["server-only", {}], ["./aiMediaCharacterVoices.ts", characterVoices], ["@/lib/aiMediaCharacterVoices", characterVoices], ["sharp", (input:Row) => { transparentCalls.push(input); return { png() { return this; }, toBuffer: async () => Buffer.from("transparent-overlay") }; } ],
     ["@/lib/aiGenerationProfile", { buildNormalizedAiGenerationProfile: () => profile }],
@@ -257,13 +261,13 @@ for (const engine of ["wan27", "heygen"] as const) {
   });
 }
 
-test("Veo rejection keeps the requested resolution and original error without a hidden alternate engine", async () => {
+test("a definite Veo rejection uses at most one compatible alternate and keeps its terminal error and requested resolution", async () => {
   for (const videoResolution of ["1080p", "720p"] as const) {
     const primary = Object.assign(new Error("selected_video_unavailable"), { statusCode: 503 });
     const fallback = new Error("fallback_video_unavailable");
     const env = harness("video", false, { videoError: primary, fallbackVideoError: fallback });
-    await assert.rejects(env.generate(request("veo", { durationSeconds: 8, withNarration: false, videoResolution })), error => error === primary);
-    assert.equal(env.videoCalls.length, 1);
+    await assert.rejects(env.generate(request("veo", { durationSeconds: 8, withNarration: false, videoResolution })), error => error === fallback);
+    assert.equal(env.videoCalls.length, 2);
     assert.ok(env.videoCalls.every((call) => (call.request as Row).videoResolution === videoResolution));
   }
 });
@@ -297,14 +301,16 @@ test("supplier billing failures stop the real Free server before fallback, audio
   }
 });
 
-test("Veo definite rejection returns the original error without another paid film or any still-image substitute", async () => {
+test("Veo definite rejection can deliver one compatible fallback without a still-image substitute or another credit reservation", async () => {
   const error = Object.assign(new Error("definite upstream rejection"), { statusCode: 503 });
   const env = harness("video", false, { primaryVideoFailureOnly: true, videoError: error });
-  await assert.rejects(env.generate(request("veo", { durationSeconds: 8, withSubtitles: true, spokenScript: script })), caught => caught === error);
-  assert.deepEqual(env.videoCalls.map(call => (call.request as Row).videoEngine), ["veo"]);
+  await env.generate(request("veo", { durationSeconds: 8, withSubtitles: true, spokenScript: script }));
+  assert.deepEqual(env.videoCalls.map(call => (call.request as Row).videoEngine), ["veo", "omni"]);
+  assert.equal(env.videoCalls[1].canonicalPrompt, env.videoCalls[0].canonicalPrompt);
+  assert.equal(env.videoCalls[1].providerContract, env.videoCalls[0].providerContract);
   assert.equal(env.localFallbackCalls.length, 0);
   assert.equal(env.seedCalls.length, 0);
-  assert.equal(env.saved.length, 0);
+  assert.equal(env.saved.length, 1);
 });
 
 test("direct Grok Lite forwards the absolute deadline and original two-clip request without preparing a still frame", async () => {

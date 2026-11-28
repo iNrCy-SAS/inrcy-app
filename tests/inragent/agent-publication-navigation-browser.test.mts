@@ -11,9 +11,9 @@ test("cliquer le libellé et cocher la case déclenchent deux actions distinctes
   const fixture = responsiveSurfaceFixture("fr-FR");
   const Navigation = fixture.load(navigationFile).default as FunctionComponent<Record<string, unknown>>;
   const calls: unknown[][] = [];
-  const filters = { validated: false, pending: true, creating: false, refused: false };
+  const filters = { validated: false, pending: true, creating: false, failed: false, refused: false };
   const nodes = channelNodes(Navigation({
-    current: 1, total: 1, filters, counts: { validated: 3, pending: 1, creating: 2, refused: 0 },
+    current: 1, total: 1, filters, counts: { validated: 3, pending: 1, creating: 2, failed: 0, refused: 0 },
     onFilterFocus: (state: string) => calls.push(["focus", state]),
     onFilterChange: (state: string, checked: boolean) => calls.push(["change", state, checked]),
   }) as ReturnType<typeof createElement>);
@@ -30,7 +30,7 @@ test("cliquer le libellé et cocher la case déclenchent deux actions distinctes
   }
 });
 
-test("les quatre filtres de publication restent lisibles, colorés et accessibles au clavier", async () => {
+test("les cinq filtres de publication restent lisibles, colorés et accessibles au clavier", async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -39,8 +39,8 @@ test("les quatre filtres de publication restent lisibles, colorés et accessible
       const workspace = fixture.stylesheet("app/dashboard/agent/agent.module.css");
       const props = {
         current: 5, total: 111, canNavigate: true, onMove: fixture.noop,
-        counts: { validated: 1, pending: 12, creating: 98, refused: 0 },
-        filters: { validated: true, pending: true, creating: true, refused: true },
+        counts: { validated: 1, pending: 12, creating: 98, failed: 0, refused: 0 },
+        filters: { validated: true, pending: true, creating: true, failed: true, refused: true },
         disabled: false, onFilterFocus: fixture.noop, onFilterChange: fixture.noop,
       };
       const render = (disabled = false) => fixture.markup(createElement(Fragment, null,
@@ -65,8 +65,8 @@ test("les quatre filtres de publication restent lisibles, colorés et accessible
             };
           });
         });
-        assert.deepEqual(geometry.map(item => item.state), ["validated", "pending", "creating", "refused"]);
-        assert.deepEqual(geometry.map(item => item.accent), ["rgb(105, 223, 161)", "rgb(131, 186, 255)", "rgb(246, 212, 94)", "rgb(255, 136, 141)"]);
+        assert.deepEqual(geometry.map(item => item.state), ["validated", "pending", "creating", "failed", "refused"]);
+        assert.deepEqual(geometry.map(item => item.accent), ["rgb(105, 223, 161)", "rgb(131, 186, 255)", "rgb(246, 212, 94)", "rgb(255, 136, 141)", "rgb(255, 136, 141)"]);
         const footerColors = await page.locator("[data-validation-state] strong").evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color));
         assert.deepEqual(footerColors, geometry.map(item => item.accent));
         assert.ok(geometry.every(item => item.fits && item.clearsNav), locale + " " + width + "px");
@@ -74,7 +74,7 @@ test("les quatre filtres de publication restent lisibles, colorés et accessible
       if (locale === "fr-FR") {
         const group = page.getByRole("group", { name: "Filtrer les publications par statut" });
         await page.getByRole("navigation").getByRole("button").last().focus();
-        for (const name of ["Validée (1)", "À valider (12)", "En création (98)", "Refusée (0)"]) {
+        for (const name of ["Validée (1)", "À valider (12)", "En création (98)", "Bloquée (0)", "Refusée (0)"]) {
           const button = group.getByRole("button", { name, exact: true });
           const checkbox = group.getByRole("checkbox", { name, exact: true });
           assert.ok(await checkbox.isChecked(), name);
@@ -86,8 +86,8 @@ test("les quatre filtres de publication restent lisibles, colorés et accessible
           assert.equal(await checkbox.isChecked(), false, name);
         }
         await page.setContent(render(true));
-        assert.equal(await page.locator('input[type="checkbox"]:disabled').count(), 4);
-        assert.equal(await page.locator("fieldset button:disabled").count(), 4);
+        assert.equal(await page.locator('input[type="checkbox"]:disabled').count(), 5);
+        assert.equal(await page.locator("fieldset button:disabled").count(), 5);
       }
     }
   } finally {

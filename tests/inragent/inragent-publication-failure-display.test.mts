@@ -6,6 +6,8 @@ import test from "node:test";
 import ts from "typescript";
 import { userFacingErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
 import { inrAgentEditorialPreparationState } from "../../app/dashboard/agent/_lib/agent.utils.ts";
+import { inrAgentPublicationFailureMessageKey } from "../../lib/inrAgentPublicationFailureMessage.ts";
+import { AI_MEDIA_PUBLIC_ERROR_CATALOG } from "../../lib/aiMediaGenerationPublicErrors.ts";
 
 type ErrorAction = { status: string; lastError?: string | null; automationKey?: string; actionType?: string; executionPolicy?: string; validationRequired?: boolean; payload?: Record<string, unknown> };
 const file = new URL("../../app/dashboard/agent/AgentClient.tsx", import.meta.url);
@@ -23,9 +25,10 @@ assert.ok(failureBinding);
 const javascript = ts.transpileModule([...declarations.entries()].filter(([name]) => ["publicationFailureMessage", "PublicationFailureNotice", "isAgentActionAwaitingValidation"].includes(name)).map(([, node]) => node.getText(source)).join("\n"), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
 }).outputText;
-const { message, Notice, canReview } = new Function("getLocalizedErrorMessage", "inrAgentEditorialPreparationState", "styles", "React", "asRecord", "pendingActionStatuses", javascript + ";return {message:publicationFailureMessage,Notice:PublicationFailureNotice,canReview:isAgentActionAwaitingValidation};")(
+const { message, Notice, canReview } = new Function("getLocalizedErrorMessage", "inrAgentEditorialPreparationState", "styles", "React", "asRecord", "pendingActionStatuses", "inrAgentPublicationFailureMessageKey", javascript + ";return {message:publicationFailureMessage,Notice:PublicationFailureNotice,canReview:isAgentActionAwaitingValidation};")(
   userFacingErrorsFixture.getLocalizedErrorMessage, inrAgentEditorialPreparationState, { publishTextUrlError: "publication-error" }, { createElement },
   (value: unknown) => value && typeof value === "object" ? value : null, new Set(["prepared", "pending_validation", "pending"]),
+  inrAgentPublicationFailureMessageKey,
 ) as {
   message: (action: ErrorAction | null, locale: string, translate?: (key: string) => string) => string | null;
   Notice: (props: { message: string | null }) => ReturnType<typeof createElement> | null;
@@ -38,6 +41,44 @@ function render(value: string | null) { return renderToStaticMarkup(createElemen
 const editorialDraft = { automationKey: "publish", actionType: "publication", status: "draft", payload: { editorialPlan: { state: "draft" } } };
 const readyAutomatic = { ...editorialDraft, status: "prepared", executionPolicy: "automatic_after_settings", validationRequired: false,
   payload: { editorialPlan: { state: "ready" } }, lastError: "TikTok attend la validation de ses paramètres avant programmation." };
+
+test("le refus de sécurité de la publication du 8 décembre conserve son explication publique dans chaque langue", () => {
+  const entry = AI_MEDIA_PUBLIC_ERROR_CATALOG.AI_MEDIA_CONTENT_POLICY_REJECTED;
+  const lastError = `${entry.reason} ${entry.action}`;
+  const action = { ...editorialDraft, id: "173cce72-0652-c3c0-25d9-15e834828ef8", status: "failed", scheduledFor: "2026-12-08T17:00:00.000Z", lastError,
+    payload: { editorialPlan: { state: "queued", mediaKind: "video", videoDurationSeconds: 8 } } };
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+    const catalog = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
+    const translate = (key: string) => catalog[key];
+    for (const reason of [lastError, "AI_MEDIA_CONTENT_POLICY_REJECTED"]) {
+      const copy = message({ ...action, lastError: reason }, locale, translate);
+      assert.equal(copy, catalog.publication_preparation_content_rejected);
+      assert.notEqual(copy, userFacingErrorsFixture.getLocalizedErrorMessage(null, locale));
+      assert.match(render(copy), /role="alert"/);
+    }
+    assert.equal(canReview({ ...action, validationRequired: true }), false);
+    assert.equal(inrAgentPublicationFailureMessageKey(`${lastError} Authorization: Bearer private-secret`), null);
+    assert.doesNotMatch(message({ ...action, lastError: `${lastError} Authorization: Bearer private-secret` }, locale, translate)!, /private-secret|Bearer/);
+  }
+});
+
+test("seules les copies exactes du catalogue public ou ses codes sont reconnues", () => {
+  for (const code of ["AI_MEDIA_CONTENT_POLICY_REJECTED", "AI_MEDIA_REFERENCE_POLICY_REJECTED", "AI_MEDIA_AUDIO_SAFETY_FILTERED", "AI_MEDIA_VIDEO_SAFETY_FILTERED"] as const) {
+    const entry = AI_MEDIA_PUBLIC_ERROR_CATALOG[code];
+    assert.equal(inrAgentPublicationFailureMessageKey(code), "publication_preparation_content_rejected");
+    assert.equal(inrAgentPublicationFailureMessageKey(`${entry.reason} ${entry.action}`), "publication_preparation_content_rejected");
+    assert.equal(inrAgentPublicationFailureMessageKey(`private diagnostic ${code} token=secret`), null);
+  }
+  assert.equal(inrAgentPublicationFailureMessageKey("une phrase inconnue"), null);
+});
+
+test("un rendu accepté en attente de récupération ne présente pas une fausse erreur", () => {
+  const action: ErrorAction = { status: "draft", automationKey: "publish", actionType: "publication",
+    payload: { editorialPlan: { state: "queued" } },
+    lastError: "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés." };
+  assert.equal(message(action, "fr-FR"), null);
+  assert.ok(message({ ...action, status: "failed" }, "fr-FR"), "Un échec terminal reste visible après la fin des reprises");
+});
 
 test("un contenu prêt dont la programmation est refusée ne redevient jamais une génération", () => {
   assert.equal(inrAgentEditorialPreparationState(readyAutomatic), "scheduling_retry");

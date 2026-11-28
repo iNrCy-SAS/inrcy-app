@@ -19,6 +19,9 @@ import * as freePrompt from "../../lib/aiMediaFreeGenerationPrompt.ts";
 import * as freeVoiceoverPolicy from "../../lib/aiMediaFreeVoiceoverPolicy.ts";
 import * as sensitive from "../../lib/aiMediaSensitiveText.ts";
 import * as agentVideoFallback from "../../lib/inrAgentVideoFallback.ts";
+import * as imageFallback from "../../lib/aiMediaImageFallback.ts";
+import * as videoFallback from "../../lib/aiMediaVideoFallback.ts";
+import * as technicalFallback from "../../lib/aiMediaTechnicalFallback.ts";
 import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 import * as spokenScript from "../../lib/aiMediaSpokenScript.ts";
 import * as pronunciation from "../../lib/aiMediaPronunciation.ts";
@@ -42,11 +45,11 @@ function realCapabilityGate() {
   return compile("lib/aiMediaImageProviderGateway.ts", new Map<string, unknown>([
     ["server-only", {}], ["./aiMediaCharacterVoices.ts", characterVoices], ["@/lib/aiMediaCharacterVoices", characterVoices], ["sharp", {}], ["ai", {}], ["@/lib/aiGatewayAccountGuard", {}],
     ["./aiMediaModelCatalog.ts", catalog], ["./aiMediaCreditsPricing.ts", pricing],
-    ["./aiMediaBuffer.ts", {}], ["./aiMediaSensitiveText.ts", sensitive],
+    ["./aiMediaBuffer.ts", {}], ["./aiMediaSensitiveText.ts", sensitive], ["./aiMediaGenerationPublicErrors.ts", publicErrors],
   ])).assertAiMediaGatewayImageInputs;
 }
 
-function serverHarness(providerFailure: boolean | Error = false, options: { logo?: Buffer | null; logoLayout?: RecordValue; composerFailure?: boolean | Error; composer?: (args: RecordValue) => Promise<Buffer>; providerImage?: Buffer; phone?: string; normalizedCanvas?: { width: number; height: number } } = {}) {
+function serverHarness(providerFailure: boolean | Error = false, options: { providerFailures?: Array<Error | null>; logo?: Buffer | null; logoLayout?: RecordValue; composerFailure?: boolean | Error; composer?: (args: RecordValue) => Promise<Buffer>; providerImage?: Buffer; phone?: string; normalizedCanvas?: { width: number; height: number } } = {}) {
   const counts = { creative: 0, headline: 0, provider: 0, fallback: 0, branded: 0, saved: 0 };
   const providerCalls: RecordValue[] = [];
   const composerCalls: RecordValue[] = [];
@@ -64,6 +67,8 @@ function serverHarness(providerFailure: boolean | Error = false, options: { logo
   const modules = new Map<string, unknown>(unused.map(id => [id, {}]));
   const image = async (args: RecordValue) => {
     counts.provider += 1; providerCalls.push(args);
+    const plannedFailure = options.providerFailures?.[counts.provider - 1];
+    if (plannedFailure) throw plannedFailure;
     if (providerFailure) throw providerFailure instanceof Error ? providerFailure : new Error("selected_provider_failed");
     const engine = args.imageEngine as catalog.AiMediaImageEngine;
     const references = args.identityReferences as Buffer[];
@@ -80,6 +85,7 @@ function serverHarness(providerFailure: boolean | Error = false, options: { logo
     ["./aiMediaSpokenScript.ts", spokenScript],
     ["./aiMediaPronunciation.ts", pronunciation],
     ["./inrAgentVideoFallback.ts", agentVideoFallback],
+    ["./aiMediaImageFallback.ts", imageFallback], ["./aiMediaVideoFallback.ts", videoFallback], ["./aiMediaTechnicalFallback.ts", technicalFallback],
     ["./aiMediaGenerationPublicErrors.ts", publicErrors],
     ["server-only", {}], ["./aiMediaCharacterVoices.ts", characterVoices], ["@/lib/aiMediaCharacterVoices", characterVoices], ["sharp", {}],
     ["@/lib/aiGenerationProfile", { buildNormalizedAiGenerationProfile: () => profile }],
@@ -376,6 +382,35 @@ test("a provider safety refusal never changes supplier or saves another image", 
     const h = serverHarness(error); const input = request("openai", { logoMode: "none" }); input.imageEngine = undefined;
     await assert.rejects(h.generate(input), value => value === error);
     assert.equal(h.counts.provider, 1); assert.equal(h.counts.fallback, 0); assert.equal(h.counts.saved, 0);
+  });
+});
+
+test("the real image server keeps its immutable creation/edit contract through one technical fallback and records the actual engine", async () => {
+  await withCredentials(async () => {
+    for (const operation of ["generate", "modify"] as const) {
+      const h = serverHarness(false, { providerFailures: [Object.assign(new Error("Upstream unavailable"), { statusCode: 503 }), null] });
+      const input = request("openai", { operation, inspirationImages: operation === "modify" ? [{ ...ref(), role: "inspiration", usage: "inspiration" }] : [], aiInstruction: operation === "modify" ? "Éclaircir le produit sans le changer." : "Un vase sur un établi." });
+      const original = structuredClone(input);
+      await h.generate(input);
+      assert.deepEqual(h.providerCalls.map(call => call.imageEngine), ["openai", "gemini"]);
+      for (const key of ["prompt", "operation", "identityMode", "identityReferences", "referenceRoles", "officialLogo", "size", "format"])
+        assert.equal(h.providerCalls[1][key], h.providerCalls[0][key], key);
+      assert.deepEqual(input, original);
+      assert.equal(h.counts.saved, 1);
+      const gateway = (h.saved[0].metadata as RecordValue).gateway as RecordValue;
+      assert.equal(gateway.engine, "gemini");
+      assert.ok((gateway.warnings as string[]).includes("ai_media_image_technical_fallback:openai:gemini"));
+    }
+  });
+});
+
+test("the real image server stops on a secondary moderation refusal without persisting a replacement", async () => {
+  await withCredentials(async () => {
+    const refusal = new Error("AI_MEDIA_CONTENT_POLICY_REJECTED");
+    const h = serverHarness(false, { providerFailures: [Object.assign(new Error("Upstream unavailable"), { statusCode: 503 }), refusal] });
+    await assert.rejects(h.generate(request("openai")), error => error === refusal);
+    assert.equal(h.providerCalls.length, 2);
+    assert.equal(h.counts.saved, 0);
   });
 });
 

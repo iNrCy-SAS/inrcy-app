@@ -84,7 +84,7 @@ export async function ensureInrAgentMediaFormats(args: {
   }
   const plan = buildInrAgentMediaFormatPlan({ kind, channels: args.channels, payload });
   const createdFormats: string[] = [];
-  const missingFormats = plan.formats.filter((format) => !variants!.byFormat[format]?.length);
+  const missingFormats = variants.fallbackFromVideo ? [] : plan.formats.filter((format) => !variants!.byFormat[format]?.length);
   if (missingFormats.length) {
     if (args.allowGeneration === false) throw new Error("Une version du média manque pour ce format. Créez-la dans l’aperçu iNr’Agent avant de valider la publication ou sa programmation. Aucun recadrage automatique ne sera appliqué.");
     // Listing/reusing actions stays lightweight; load provider SDKs only when
@@ -114,6 +114,9 @@ export async function ensureInrAgentMediaFormats(args: {
           outputFormat, videoDurationSeconds: kind === "video" ? 8 : undefined,
           variantSeed: `${args.actionId}:format:${intent}:${index}`,
           generationRequestId: `${args.actionId}:format:${outputFormat}:${intent}:${index}`,
+          enginePolicyVersion: payload.mediaEnginePolicyVersion === 2 ? 2 : undefined,
+          engineSeed: `${args.actionId}:format:${intent}`,
+          allowImageFallback: false,
         });
         if (!result.item) throw new Error(result.outcome === "quota_reached"
           ? "Crédits média insuffisants pour créer ce format. Les médias existants sont conservés."

@@ -320,6 +320,7 @@ export async function POST(request: Request) {
     studioPreferences: studioMediaPreferences,
     existingAssets: existingMediaAssets,
     formatPlan: generationFormatPlan,
+    enginePolicyVersion: 2,
   };
   if (editorialTarget && !reuseMediaSnapshot) {
     await saveMediaSnapshot(editorialTarget, mediaSnapshot);
@@ -388,6 +389,9 @@ export async function POST(request: Request) {
         videoDurationSeconds,
         outputFormat,
         automaticEditorialActionId: isCron ? editorialTarget?.id : undefined,
+        enginePolicyVersion: mediaSnapshot.enginePolicyVersion === 2 ? 2 : undefined,
+        engineSeed: mediaRequestScope,
+        allowImageFallback: channels.some((channel) => channel !== "youtube_shorts"),
       });
       generatedMediaResults.push(result);
       if (result.item) formatAssets.push(generatedPickerItemToAgentMedia({ item: result.item, business }));
@@ -401,6 +405,17 @@ export async function POST(request: Request) {
     generatedMediaResults.find((result) => Boolean(result.item)) ||
     generatedMediaResults[0] ||
     null;
+  if (generatedMediaResults.some((result) => result.outcome === "content_rejected")) {
+    // A library file or another completed format must not hide a moderation refusal.
+    const refusal = getAiMediaGenerationPublicError("AI_MEDIA_CONTENT_POLICY_REJECTED");
+    return NextResponse.json({ error: refusal.message, code: refusal.code }, { status: refusal.status });
+  }
+  const mediaAwaitingRecovery = generatedMediaResults.find((result) =>
+    result.errorCode === "inr_agent_ai_media_generation_in_progress" || result.outcome === "finalization_failed");
+  if (mediaAwaitingRecovery) return NextResponse.json({
+    error: "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés.",
+    code: mediaAwaitingRecovery.errorCode || "inr_agent_ai_media_generation_in_progress",
+  }, { status: 503 });
   // A configured reference must never disappear behind an image-bank fallback.
   // This also covers failed settings reads and withdrawn authorizations.
   if (generatedMediaResults.some(blocksInrAgentReferenceFallback)) {
@@ -439,6 +454,20 @@ export async function POST(request: Request) {
       { status: primaryOutcome === "quota_reached" ? 429 : 503 }
     );
   }
+  const imageFallbackUsed = generatedKind === "video" && generatedMediaResults.some((result) =>
+    result.item && result.kind === "image" && result.fallback?.fromKind === "video") &&
+    mediaAssets.every((asset) => (asset.mediaType || asset.kind || "image") === "image");
+  if (imageFallbackUsed) {
+    // Keep the still for compatible destinations; YouTube accepts video only.
+    if (channels.includes("youtube_shorts")) {
+      autoDisabledChannels = [...new Set([...autoDisabledChannels, "youtube_shorts" as const])];
+      channels = channels.filter((channel) => channel !== "youtube_shorts");
+    }
+    if (!channels.length) return NextResponse.json({
+      error: "L’image de secours est conservée. YouTube exige une vidéo ; ajoutez un canal compatible avec les images pour préparer cette publication.",
+      code: "INR_AGENT_IMAGE_NO_COMPATIBLE_CHANNEL", autoDisabledChannels,
+    }, { status: 409 });
+  }
   mediaSelectionMs = Date.now() - mediaSelectionStartedAt - imagePreparationMs;
   // Classify the files actually selected, including a fallback or a reused
   // Studio creation: only media generated for this preparation is idea-led.
@@ -458,7 +487,7 @@ export async function POST(request: Request) {
   const failedGeneratedMediaResult = generatedMediaResults.find(
     (result) => result.outcome !== "generated"
   );
-  const generationWarning = failedGeneratedMediaResult
+  const generationWarning = imageFallbackUsed ? "inr_agent_video_technical_failure_image_fallback_used" : failedGeneratedMediaResult
     ? failedGeneratedMediaResult.outcome === "quota_reached"
       ? "ai_generation_quota_reached_existing_media_fallback_used"
       : failedGeneratedMediaResult.outcome !== "generated"
@@ -520,6 +549,7 @@ export async function POST(request: Request) {
           requestedCount: requestedGenerationCount,
           generatedCount: generatedMediaResults.filter((result) => Boolean(result.item)).length,
           outcomes: generatedMediaResults.map((result) => result.outcome),
+          fallback: imageFallbackUsed ? { fromKind: "video", toKind: "image", reason: "technical_failure" } : null,
           consumedSharedStudioQuota: generatedMediaResults.some(
             (result) => result.outcome === "generated"
           ),
@@ -640,7 +670,9 @@ export async function POST(request: Request) {
   // la préparation du texte. Les canaux compatibles restent prêts en texte seul,
   // les canaux qui exigent un média sont marqués comme incomplets canal par canal.
   const mediaFormatBindings = generationFormatPlan ? bindInrAgentMediaFormatVariants<ImageBankAsset>({
-    variants: { version: 1, kind: generatedKind, defaultFormat: generationFormatPlan.defaultFormat, byFormat: generatedAssetsByFormat }, channels,
+    variants: { version: 1, kind: imageFallbackUsed ? "image" : generatedKind,
+      ...(imageFallbackUsed ? { fallbackFromVideo: true as const } : {}),
+      defaultFormat: generationFormatPlan.defaultFormat, byFormat: generatedAssetsByFormat }, channels,
   }) : null;
   const channelSelectedMedia = (channel: string) => channel === "threads" && threadsPublicationSettings?.mode === "ghost" ? null
     : mediaFormatBindings ? mediaFormatBindings.imagesByChannel[channel]?.[0] || mediaFormatBindings.videoByChannel[channel] || null : media;
@@ -752,6 +784,7 @@ export async function POST(request: Request) {
       mediaAssets,
       ...(mediaFormatBindings || {}),
       mediaSelectionTrace,
+      ...(mediaSnapshot.enginePolicyVersion === 2 ? { mediaEnginePolicyVersion: 2 } : {}),
       mediaType: media ? mediaKind : "none",
       ...videoAiContextReferenceAliases(videoAiContextRef),
       videoAiPreparation: videoPreparation

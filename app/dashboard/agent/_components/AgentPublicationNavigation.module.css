@@ -10,6 +10,7 @@
 .filter[data-state="validated"] { --status-color:var(--publication-validated); }
 .filter[data-state="pending"] { --status-color:var(--publication-pending); }
 .filter[data-state="creating"] { --status-color:var(--publication-creating); }
+.filter[data-state="failed"] { --status-color:var(--publication-refused); }
 .filter[data-state="refused"] { --status-color:var(--publication-refused); }
 .filter button { display:flex; align-items:center; gap:5px; min-height:30px; padding:0 2px; border:0; border-radius:4px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
 .filter button:hover:not(:disabled),.filter button[aria-pressed="true"] { color:var(--status-color); }

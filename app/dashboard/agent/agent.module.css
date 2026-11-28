@@ -21311,6 +21311,7 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
 .publishFooterStatus[data-validation-state="validated"] { --status-color: var(--publication-validated); }
 .publishFooterStatus[data-validation-state="pending"] { --status-color: var(--publication-pending); }
 .publishFooterStatus[data-validation-state="creating"] { --status-color: var(--publication-creating); }
+.publishFooterStatus[data-validation-state="failed"] { --status-color: var(--publication-refused); }
 .publishFooterStatus[data-validation-state="refused"] { --status-color: var(--publication-refused); }
 
 .publishFooterStatusIcon { display: grid; place-items: center; color: var(--status-color); }

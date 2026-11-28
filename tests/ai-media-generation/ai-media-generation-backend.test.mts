@@ -1166,12 +1166,13 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
   assert.match(omni, /commitAiGatewayAccountAttempt/);
   assert.match(omni, /rollbackAiGatewayAccountAttempt/);
   assert.match(omni, /buildGoogleVideoScenePrompt/);
-  assert.match(omni, /buildGoogleVideoSafetyFallbackPrompt/);
+  assert.match(omni, /if \(isAiMediaContentPolicyRejection\(error\)\) throw error/);
+  assert.doesNotMatch(omni, /buildGoogleVideoSafetyFallbackPrompt|canUseSafetyPrompt|safetyRecovery/);
   assert.match(server, /videoEngineResult/);
   assert.match(server, /omni_veo_fallback/);
   assert.match(server, /veo_omni_fallback/);
   assert.match(server, /local_fallback/);
-  assert.match(server, /veo_fallback_to_omni/);
+  assert.match(server, /generateAiMediaVideoWithTechnicalFallback/);
   assert.match(server, /video engine attempt failed/);
   assert.match(server, /redactAiMediaSensitiveText\(failure\.details, 500\)/);
   assert.match(veo, /DEFAULT_VEO_MODEL/);
@@ -1192,7 +1193,8 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
   assert.match(veo, /PEOPLE: mature adults 25\+ only; no minors/);
   assert.match(veo, /Family-facing context/);
   assert.match(veo, /buildGoogleVideoSafetyFallbackPrompt/);
-  assert.match(veo, /canRetryAfterSafety/);
+  assert.match(veo, /if \(isAiMediaContentPolicyRejection\(error\)\) throw error/);
+  assert.doesNotMatch(veo, /canRetryAfterSafety|safetyRecovery|veo_inspiration_safety_downgraded/);
   assert.match(veo, /PROFESSIONAL SAFETY/);
   assert.match(veo, /Professional wellness service only/);
   assert.match(veo, /modestly covered by towels or sheets/);
@@ -1373,7 +1375,7 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
   assert.match(server, /video_enhancements_unavailable_video_continued/);
   assert.match(server, /soundtrack:\s*null/);
   assert.match(server, /narration:\s*null/);
-  assert.match(server, /args\.agentVideoFallback\s*\? await generateInrAgentVideoWithFallback\(providerArgs, generateOriginalAiVideoClips\)\s*: await generateOriginalAiVideoClips\(providerArgs\)/);
+  assert.match(server, /args\.agentVideoFallback && modelRequest\.videoEngine === "veo-lite"\s*\? await generateInrAgentVideoWithFallback\(providerArgs, generateOriginalAiVideoClips\)\s*: await generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateOriginalAiVideoClips\)/);
   assert.match(
     server,
     /const durationSeconds = providerRequest\.durationSeconds \|\| 8/

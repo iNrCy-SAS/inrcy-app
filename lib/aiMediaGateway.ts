@@ -358,8 +358,10 @@ async function withEconomicGuard<T>(args: {
     reservedOutputTokens: 0,
     estimatedCostMicroUsd: costMicroUsd,
   });
+  let providerOutputReturned = false;
   try {
     const result = await args.operation();
+    providerOutputReturned = true;
     await commitAiGatewayAccountAttempt({
       reservation,
       feature: "media.image",
@@ -369,6 +371,11 @@ async function withEconomicGuard<T>(args: {
     });
     return result;
   } catch (error) {
+    if (providerOutputReturned) {
+      // A cost-commit outage after receiving the image cannot pay for a second
+      // provider or release the supplier reservation as if no work occurred.
+      throw Object.assign(new Error("ai_image_provider_billable_failure", { cause: error }), { billable: true });
+    }
     await rollbackAiGatewayAccountAttempt(reservation).catch(() => undefined);
     if (!args.signal?.aborted) {
       await recordAiGatewayAccountFailure({

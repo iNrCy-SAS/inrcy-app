@@ -18,8 +18,8 @@ import {
   type AiMediaVideoContinuityFrame,
 } from "./aiMediaVideoContinuity.ts";
 import { redactAiMediaSensitiveText } from "@/lib/aiMediaSensitiveText";
+import { isAiMediaContentPolicyRejection } from "./aiMediaGenerationPublicErrors.ts";
 import {
-  buildGoogleVideoSafetyFallbackPrompt,
   buildGoogleVideoScenePrompt,
   resolveGoogleVideoAspectRatio,
 } from "@/lib/aiVideoProviderGoogleVeo";
@@ -161,13 +161,6 @@ function normalizedProviderError(error: unknown) {
   return new Error(details ? `${code}:${details}` : code);
 }
 
-function isSafetyFiltered(error: unknown) {
-  return compact(
-    error instanceof Error ? error.message : error,
-    1_000,
-  ).includes("ai_video_omni_safety_filtered");
-}
-
 function veoFallbackEnabled() {
   return !["0", "false", "off", "no"].includes(
     compact(process.env.AI_MEDIA_OMNI_FALLBACK_TO_VEO, 16).toLowerCase(),
@@ -184,7 +177,7 @@ function statefulContinuationEnabled() {
 }
 
 function mayUseVeoFallback(error: unknown, signal?: AbortSignal) {
-  if (signal?.aborted || isAiVideoProviderBillableFailure(error)) return false;
+  if (signal?.aborted || isAiVideoProviderBillableFailure(error) || isAiMediaContentPolicyRejection(error)) return false;
   const details = compact(
     error instanceof Error ? error.message : error,
     1_000,
@@ -458,22 +451,8 @@ async function generateClip(args: {
               images: [],
               warning: "omni_inspiration_downgraded",
             },
-            {
-              prompt: args.prompt,
-              safetyRecovery: true,
-              images: [],
-              warning: "omni_safety_prompt_recovery",
-            },
           ]
-        : [
-            { prompt: args.prompt, images: [], warning: "" },
-            {
-              prompt: args.prompt,
-              safetyRecovery: true,
-              images: [],
-              warning: "omni_safety_prompt_recovery",
-            },
-          ];
+        : [{ prompt: args.prompt, images: [], warning: "" }];
     const warnings: string[] = [];
     let lastError: unknown = null;
 
@@ -504,9 +483,7 @@ async function generateClip(args: {
             })),
             {
               type: "text" as const,
-              text: "safetyRecovery" in contentAttempt && contentAttempt.safetyRecovery
-                ? buildGoogleVideoSafetyFallbackPrompt(contentAttempt.prompt)
-                : contentAttempt.prompt,
+              text: contentAttempt.prompt,
             },
           ];
           const interaction = await args.ai.interactions.create(
@@ -538,6 +515,9 @@ async function generateClip(args: {
           );
           creationUnresolved = false;
           if (!interaction.output_video) {
+            if (isAiMediaContentPolicyRejection(interaction.errors)) {
+              throw new Error("ai_media_content_policy_rejected", { cause: interaction.errors });
+            }
             const details = compact(
               JSON.stringify(interaction.errors || interaction.status),
               700,
@@ -576,6 +556,7 @@ async function generateClip(args: {
             warnings: Array.from(new Set(warnings)),
           };
         } catch (error) {
+          if (isAiMediaContentPolicyRejection(error)) throw error;
           if (!billableOutputExists && creationUnresolved && isAmbiguousVideoCreationFailure(error)) {
             // A lost creation response may already have consumed supplier cost.
             // Stop every paid fallback and keep that estimate in the guard.
@@ -597,6 +578,7 @@ async function generateClip(args: {
             );
           }
           lastError = normalizedProviderError(error);
+          if (isAiMediaContentPolicyRejection(lastError)) throw lastError;
           const failure = classifyVeoFailure(lastError);
           if (
             transientAttempt < DEFAULT_GENERATION_ATTEMPTS - 1 &&
@@ -612,11 +594,11 @@ async function generateClip(args: {
         }
       }
 
+      if (isAiMediaContentPolicyRejection(lastError)) throw lastError;
       const failure = classifyVeoFailure(lastError);
-      const nextAttempt = contentAttempts[contentIndex + 1];
       if (
         args.preserveIdentityReferences &&
-        (failure.kind === "invalid_argument" || failure.kind === "safety")
+        failure.kind === "invalid_argument"
       ) {
         throw isIdentityReferenceRejected(lastError)
           ? lastError
@@ -625,15 +607,13 @@ async function generateClip(args: {
       const canDropInspiration =
         !args.preserveIdentityReferences &&
         contentAttempt.images.length > 0 &&
-        (failure.kind === "invalid_argument" || failure.kind === "safety");
-      const canUseSafetyPrompt =
-        isSafetyFiltered(lastError) &&
-        nextAttempt && "safetyRecovery" in nextAttempt && nextAttempt.safetyRecovery;
-      if (canDropInspiration || canUseSafetyPrompt) continue;
+        failure.kind === "invalid_argument";
+      if (canDropInspiration) continue;
       break;
     }
     throw lastError || new Error("ai_video_omni_operation_failed");
   } catch (error) {
+    if (isAiMediaContentPolicyRejection(error)) throw error;
     if (isAiVideoProviderBillableFailure(error)) throw error;
     if (timedOut) throw new Error("ai_video_omni_timeout");
     if (args.generationArgs.signal?.aborted) throw generationCancelledError();
@@ -802,6 +782,7 @@ export const googleOmniVideoProvider: AiVideoProvider = {
                       700,
                     ) || "output_processing_failed"
                   }`,
+                  { cause: error },
                 )
               : error;
             const omniFailure = classifyVeoFailure(effectiveError);
@@ -854,12 +835,12 @@ export const googleOmniVideoProvider: AiVideoProvider = {
                 continue;
               } catch (fallbackError) {
                 stopped = true;
-                firstError ||= fallbackError;
+                if (!firstError || isAiMediaContentPolicyRejection(fallbackError)) firstError = fallbackError;
                 continue;
               }
             }
             stopped = true;
-            firstError ||= effectiveError;
+            if (!firstError || isAiMediaContentPolicyRejection(effectiveError)) firstError = effectiveError;
           }
         }
       };
@@ -868,7 +849,7 @@ export const googleOmniVideoProvider: AiVideoProvider = {
       // Settle every worker before exposing the failure to any outer fallback.
       const workers = await Promise.allSettled(Array.from({ length: concurrency }, () => worker()));
       for (const result of workers) {
-        if (result.status === "rejected") firstError ||= result.reason;
+        if (result.status === "rejected" && (!firstError || isAiMediaContentPolicyRejection(result.reason))) firstError = result.reason;
       }
       if (firstError) throw firstError;
       if (clips.some((clip) => !clip)) {

@@ -368,6 +368,7 @@ import {
 } from "./_lib/agent.schedule";
 import { buildAgentScheduleItems } from "./_lib/agent.schedule-items";
 import { publicationValidationState, publicationReviewStates, publicationChannelReviewState, countPublicationValidationStates, filterPublicationsByValidation, type PublicationValidationFilters } from "./_lib/agent.publication-validation";
+import { inrAgentPublicationFailureMessageKey } from "@/lib/inrAgentPublicationFailureMessage";
 import AgentPublicationNavigation from "./_components/AgentPublicationNavigation";
 import {
   hasPublicationSchedulePassed,
@@ -438,6 +439,7 @@ function studioMediaPreferenceStep(value: number): StudioMediaPreferenceStep {
 
 function publicationFailureMessage(action: AgentPreparedAction | null, locale: string, translate?: (key: string) => string) {
   if (!action || (action.status !== "failed" && !["retry", "scheduling_retry"].includes(inrAgentEditorialPreparationState(action) || ""))) return null;
+  if (action.status !== "failed" && action.lastError === "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés.") return null;
   const schedulingErrorKey = action.lastError === "TikTok attend la validation de ses paramètres avant programmation."
     ? "publication_scheduling_tiktok_review"
     : action.lastError === "Cette publication attend une validation manuelle."
@@ -446,6 +448,8 @@ function publicationFailureMessage(action: AgentPreparedAction | null, locale: s
     ? "publication_scheduling_channel_review"
     : null;
   if (schedulingErrorKey && translate) return translate(schedulingErrorKey);
+  const preparationErrorKey = inrAgentPublicationFailureMessageKey(action.lastError);
+  if (preparationErrorKey && translate) return translate(preparationErrorKey);
   // This reviewed public sentence is already returned by prepare-publish.
   // Unknown diagnostics still go through the strict, localized error boundary.
   const publicMediaPreparationFailure = action.lastError ===
@@ -628,7 +632,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   >(null);
   const [publicationRestoreState, setPublicationRestoreState] = useState<"idle" | "saving">("idle");
   const publicationRestoreInFlightRef = useRef(false);
-  const [publicationStatusFilters, setPublicationStatusFilters] = useState<PublicationValidationFilters>({ validated: true, pending: true, creating: true, refused: true });
+  const [publicationStatusFilters, setPublicationStatusFilters] = useState<PublicationValidationFilters>({ validated: true, pending: true, creating: true, failed: true, refused: true });
   const publicationSwipeStartRef = useRef<{
     x: number;
     y: number;
@@ -1764,7 +1768,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const publishPreparationState = isPublishView
     ? inrAgentEditorialPreparationState(selectedPreparedAction)
     : null;
-  const publishPreparationStatus = publishPreparationState === "queued"
+  const publishMediaRecoveryPending = publishPreparationState === "retry" && selectedPreparedAction?.lastError ===
+    "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés.";
+  const publishPreparationStatus = publishMediaRecoveryPending
+    ? i18nT("publication_preparation_generating")
+    : publishPreparationState === "queued"
     ? i18nT("publication_preparation_waiting")
     : publishPreparationState === "generating"
     ? i18nT("publication_preparation_generating")
@@ -1794,6 +1802,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         validated: "action_status_validated",
         pending: "publication_channel_review_pending",
         creating: "publication_status_creating",
+        failed: "publication_status_failed",
         refused: "action_status_refused",
       }[activePublicationReviewState])
     : "—";
@@ -5914,6 +5923,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                           validated: reset || state === "validated",
                           pending: reset || state === "pending",
                           creating: reset || state === "creating",
+                          failed: reset || state === "failed",
                           refused: reset || state === "refused",
                         };
                       })}

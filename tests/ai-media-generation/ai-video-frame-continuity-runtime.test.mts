@@ -16,6 +16,7 @@ import * as promptShared from "../../lib/aiMediaPromptShared.ts";
 import { getAiMediaVideoSegmentDurations } from "../../lib/aiMediaVideoTimeline.ts";
 import * as reliability from "../../lib/aiVideoReliability.ts";
 import * as providerTypes from "../../lib/aiVideoProviderTypes.ts";
+import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 
 type Engine = "veo" | "omni";
 type RecordValue = Record<string, unknown>;
@@ -258,6 +259,13 @@ function createHarness(engine: Engine, options: {
     ["@/lib/aiMediaVideoTimeline", { getAiMediaVideoSegmentDurations }],
     ["@/lib/aiVideoReliability", reliability],
     ["@/lib/aiVideoProviderTypes", providerTypes],
+    ["./aiMediaGenerationPublicErrors.ts", publicErrors],
+    ["./aiVideoProviderGateway.ts", {
+      createGatewayAiVideoProvider: () => ({ generate: async () => {
+        fallbackCalls += 1;
+        throw new Error("unexpected_cross_provider_fallback");
+      } }),
+    }],
     ["@/lib/aiMediaDialogue", dialogue],
     ["@/lib/aiMediaColorDirection", colorDirection],
     ["@/lib/aiMediaVideoProviderContract", providerContract],
@@ -492,6 +500,19 @@ test("Veo Vertex ne régénère pas un résultat facturable sans bytes et n'appe
   assert.equal(harness.fallbackCalls, 0);
 });
 
+test("Veo arrête aussi le polling si une réponse 503 contient un refus de modération", async () => {
+  const harness = createHarness("veo", {
+    holdPoll: Promise.resolve(),
+    pollFailure: Object.assign(new Error("503 temporary provider response", {
+      cause: new Error("content_policy_violation"),
+    }), { status: 503 }),
+  });
+  await assert.rejects(harness.provider.generate(generationArgs("veo", 8)), publicErrors.isAiMediaContentPolicyRejection);
+  assert.equal(harness.polls.length, 1);
+  assert.equal(harness.submissions.length, 1);
+  assert.equal(harness.fallbackCalls, 0);
+});
+
 test("Veo Vertex propage une annulation pendant le poll après avoir comptabilisé le clip déjà produit", async () => {
   const pollResult = deferred();
   const controller = new AbortController();
@@ -569,29 +590,27 @@ for (const engine of ["veo", "omni"] as const) {
     }
   }
 
-  test(`${engine}: le safety lazy déclenche réellement une seconde variante complète`, async () => {
+  test(`${engine}: un refus explicite arrête la génération sans modifier le prompt`, async () => {
     const harness = createHarness(engine, { safetySubmissions: [0] });
     const args = generationArgs(engine, 8);
     args.request.inspirationImages = [];
-    const result = await harness.provider.generate(refreshProviderBoundary(args));
-    assert.equal(result.clips.length, 1);
-    assert.equal(harness.submissions.length, 2);
+    await assert.rejects(harness.provider.generate(refreshProviderBoundary(args)), publicErrors.isAiMediaContentPolicyRejection);
+    assert.equal(harness.submissions.length, 1);
     const prompts = harness.submissions.map((submission) => engine === "veo"
       ? (submission as unknown as VeoSubmission).source.prompt
       : (submission as unknown as OmniSubmission).input.find((part) => part.type === "text")?.text || "");
     assert.doesNotMatch(prompts[0], /SAFETY RECOVERY/);
-    assert.match(prompts[1], /^SAFETY RECOVERY:/);
-    assert.notEqual(prompts[0], prompts[1]);
-    assert.ok(prompts[1].includes(args.request.idea));
-    assert.ok(prompts[1].includes(args.request.aiInstruction));
-    assert.ok(prompts[1].includes(args.providerContract!.parameters));
-    assert.ok(prompts[1].includes(args.providerContract!.references));
-    assert.ok(prompts[1].includes(promptShared.buildAiMediaOriginalityContract(args.request)));
-    assert.equal(harness.charged.length, 1, "seule la sortie réellement produite est comptabilisée");
+    assert.ok(prompts[0].includes(args.request.idea));
+    assert.ok(prompts[0].includes(args.request.aiInstruction));
+    assert.ok(prompts[0].includes(args.providerContract!.parameters));
+    assert.ok(prompts[0].includes(args.providerContract!.references));
+    assert.ok(prompts[0].includes(promptShared.buildAiMediaOriginalityContract(args.request)));
+    assert.equal(harness.charged.length, 0);
+    assert.equal(harness.fallbackCalls, 0);
   });
 
-  test(`${engine}: la citation personnage entière atteint le réseau normal et safety malgré un ancien fragment de plan`, async () => {
-    const harness = createHarness(engine, { safetySubmissions: [0] });
+  test(`${engine}: la citation personnage entière atteint le réseau malgré un ancien fragment de plan`, async () => {
+    const harness = createHarness(engine);
     const args = generationArgs(engine, 8);
     const quote = "Je façonne chaque pièce à la main, pour embellir votre quotidien.";
     args.request.subjectSource = "custom";
@@ -601,7 +620,7 @@ for (const engine of ["veo", "omni"] as const) {
     args.request.inspirationImages = [];
     args.plan.scenes[0]!.spokenLine = "Dans un atelier de céramique lumineux";
     await harness.provider.generate(refreshProviderBoundary(args));
-    assert.equal(harness.submissions.length, 2);
+    assert.equal(harness.submissions.length, 1);
     for (const submission of harness.submissions) {
       const prompt = engine === "veo" ? (submission as unknown as VeoSubmission).source.prompt
         : (submission as unknown as OmniSubmission).input.find((part) => part.type === "text")?.text || "";
@@ -650,30 +669,46 @@ for (const engine of ["veo", "omni"] as const) {
     });
   }
 
-  test(`${engine}: une inspiration facultative peut précéder un safety lazy sans perdre le brief`, async () => {
-    const harness = createHarness(engine, { safetySubmissions: [0, 1] });
+  test(`${engine}: un refus conserve la référence facultative sans nouvelle soumission`, async () => {
+    const harness = createHarness(engine, { safetySubmissions: [0] });
     const args = generationArgs(engine, 8);
     args.request.teamVideoMode = "montage";
     args.request.inspirationImages = [{ data: "cHJvZHVpdA==", mimeType: "image/jpeg", role: "product", usage: "inspiration" }];
-    const result = await harness.provider.generate(refreshProviderBoundary(args));
-    assert.equal(result.clips.length, 1);
-    assert.equal(harness.submissions.length, 3);
+    await assert.rejects(harness.provider.generate(refreshProviderBoundary(args)), publicErrors.isAiMediaContentPolicyRejection);
+    assert.equal(harness.submissions.length, 1);
     const prompt = engine === "veo"
-      ? (harness.submissions[2] as unknown as VeoSubmission).source.prompt
-      : (harness.submissions[2] as unknown as OmniSubmission).input.find((part) => part.type === "text")?.text || "";
-    assert.match(prompt, /^SAFETY RECOVERY:/);
+      ? (harness.submissions[0] as unknown as VeoSubmission).source.prompt
+      : (harness.submissions[0] as unknown as OmniSubmission).input.find((part) => part.type === "text")?.text || "";
+    assert.doesNotMatch(prompt, /SAFETY RECOVERY/);
     assert.match(prompt, /#1:product\/inspiration/);
     assert.ok(prompt.includes(args.request.idea));
     assert.ok(prompt.includes(args.request.aiInstruction));
-    assert.equal(harness.charged.length, 1);
+    assert.equal(harness.charged.length, 0);
+    assert.equal(harness.fallbackCalls, 0);
+    const reference = engine === "veo"
+      ? (harness.submissions[0] as unknown as VeoSubmission).config.referenceImages?.[0]?.image.imageBytes
+      : (harness.submissions[0] as unknown as OmniSubmission).input.find((part) => part.type === "image")?.data;
+    assert.equal(reference, "cHJvZHVpdA==");
   });
 
-  test(`${engine}: le safety lazy ne retire jamais une référence produit requise`, async () => {
-    const harness = createHarness(engine, { safetySubmissions: [0], disableOmniFallback: true });
+  test(`${engine}: un refus reste explicite avec une référence produit requise`, async () => {
+    const harness = createHarness(engine, { safetySubmissions: [0] });
     const args = generationArgs(engine, 8);
     args.request.inspirationImages = [{ data: "cHJvZHVpdA==", mimeType: "image/jpeg", role: "product", usage: "required" }];
-    await assert.rejects(harness.provider.generate(refreshProviderBoundary(args)), /identity_reference_rejected/);
+    await assert.rejects(harness.provider.generate(refreshProviderBoundary(args)), publicErrors.isAiMediaContentPolicyRejection);
     assert.equal(harness.submissions.length, 1);
+    assert.equal(harness.charged.length, 0);
+    assert.equal(harness.fallbackCalls, 0);
+  });
+
+  for (const status of [429, 503]) test(`${engine}: une erreur ${status} contenant un refus secondaire ne déclenche aucun retry`, async () => {
+    const failure = Object.assign(new Error(`${status} temporary provider response`, {
+      cause: new Error("content_policy_violation"),
+    }), { status });
+    const harness = createHarness(engine, { creationFailure: failure });
+    await assert.rejects(harness.provider.generate(generationArgs(engine, 8)), publicErrors.isAiMediaContentPolicyRejection);
+    assert.equal(harness.submissions.length, 1);
+    assert.equal(harness.fallbackCalls, 0);
     assert.equal(harness.charged.length, 0);
   });
 
@@ -1032,6 +1067,27 @@ for (const engine of ["veo", "omni"] as const) {
       assert.equal(harness.charged.reduce((sum, cost) => sum + cost, 0), 8 * (engine === "veo" ? 100_000 : 100_000));
       assert.equal(harness.fallbackCalls, 0);
       assert.equal(harness.extracted.length, 0);
+    } finally {
+      lastOutput.resolve();
+      await pending.catch(() => undefined);
+    }
+  });
+
+  test(`${engine}: le refus d’un acte en vol reste prioritaire sur l’échec technique précédent`, async () => {
+    const lastOutput = deferred();
+    const harness = createHarness(engine, {
+      holdOutputs: { 1: lastOutput.promise }, failSubmission: 0, safetySubmissions: [1],
+    });
+    const args = generationArgs(engine, 16);
+    args.request.sceneMode = "multi"; args.request.connectScenes = false;
+    const pending = harness.provider.generate(args);
+    try {
+      for (let turn = 0; turn < 6; turn += 1) await nextTurn();
+      assert.equal(harness.submissions.length, 2);
+      lastOutput.resolve();
+      await assert.rejects(pending, publicErrors.isAiMediaContentPolicyRejection);
+      assert.equal(harness.fallbackCalls, 0);
+      assert.equal(harness.charged.length, 0);
     } finally {
       lastOutput.resolve();
       await pending.catch(() => undefined);

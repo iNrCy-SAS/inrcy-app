@@ -13,10 +13,10 @@ assert.equal(names.filter((name) => helpers.includes(`function ${name}(`)).lengt
 const body = source.slice(source.indexOf("  const mediaTargetChannels"), source.lastIndexOf("}"));
 const compiled = ts.transpileModule(`
 ${helpers}
-return async function run(action, requestedScope = "publication") {
+return async function run(action, requestedScope = "publication", selectedChannel = "facebook", channels = ["facebook", "instagram"]) {
   const payload = action.payload, nested = asRecord(payload.publishPayload) || {};
   const postByChannel = payload.postByChannel || nested.postByChannel || {};
-  const channel = "facebook", actionChannels = ["facebook", "instagram"];
+  const channel = selectedChannel, actionChannels = channels;
   const actionId = action.id, activeUserId = "active-account", authUserId = "signed-in-user", theme = "conseils";
   const supabase = {};
   ${body}
@@ -31,7 +31,7 @@ function action(images = [image("old-1"), image("old-2"), image("old-3")]) {
       scheduledFor: "2026-10-08T09:00:00Z" } };
 }
 
-function harness({ failAt = 0, duplicate = false, wrongKind = false, wrongDuration = false, studioPreferences = null } = {}) {
+function harness({ failAt = 0, duplicate = false, wrongKind = false, wrongDuration = false, studioPreferences = null, imageFallback = false, missingFallbackMarker = false, contentRejected = false } = {}) {
   const calls = [], writes = [];
   const dependencies = {
     buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants,
@@ -50,14 +50,17 @@ function harness({ failAt = 0, duplicate = false, wrongKind = false, wrongDurati
     isAdminUserForAi: async () => false,
     loadInrAgentStudioMediaPreferences: async () => studioPreferences,
     buildMediaLibraryContentUrl: (id) => `https://media.test/${id}`,
-    buildPublishMediaReadiness: () => ({ ready: true }),
+    buildPublishMediaReadiness: (channel, media) => ({ ready: Boolean(media) && (channel !== "youtube_shorts" || media.kind === "video") }),
     buildPublishMediaAdaptation: () => ({}),
     generateInrAgentMedia: async (args) => {
       calls.push(args);
       if (calls.length === failAt) return { item: null, kind: args.kind, outcome: "quota_reached" };
-      return { outcome: "generated", kind: args.kind, item: {
+      if (contentRejected) return { item: null, kind: args.kind, outcome: "content_rejected", errorCode: "AI_MEDIA_CONTENT_POLICY_REJECTED" };
+      const actualKind = imageFallback && args.kind === "video" ? "image" : args.kind;
+      return { outcome: "generated", kind: actualKind,
+        ...(imageFallback && !missingFallbackMarker ? { fallback: { fromKind: "video", reasonCode: "INR_AGENT_VIDEO_TECHNICAL_FAILURE" } } : {}), item: {
         id: duplicate ? "same" : `new-${calls.length}`, bucket_name: "media", storage_path: `new/${calls.length}`,
-        media_type: wrongKind ? "video" : args.kind,
+        media_type: wrongKind ? "video" : actualKind,
         duration_seconds: wrongDuration ? 24 : args.videoDurationSeconds || 16,
       } };
     },
@@ -185,4 +188,102 @@ test("régénérer seulement Facebook préserve les médias, formats, textes et 
   assert.notEqual(saved.payload.imagesByChannel.facebook[0].id, "old-1");
   assert.equal(saved.payload.scheduledFor, before.payload.scheduledFor);
   assert.deepEqual(original, before);
+});
+
+function videoAction(includeYoutubeVideo = true) {
+  const original = action([]);
+  const clip = { id: "old-video", kind: "video", url: "https://media.test/old-video", duration: 8 };
+  original.payload = { ...original.payload, mediaType: "video", ...(includeYoutubeVideo ? { video: clip } : {}),
+    editorialPlan: { state: "ready", mediaKind: "video", videoDurationSeconds: 8 },
+    mediaModeByChannel: { facebook: "video", instagram: "video", youtube_shorts: "video" },
+    videoByChannel: { facebook: clip, instagram: clip, ...(includeYoutubeVideo ? { youtube_shorts: clip } : {}) },
+    postByChannel: { ...original.payload.postByChannel, youtube_shorts: { content: "Texte YouTube conservé", ...(includeYoutubeVideo ? { video: clip } : {}) } },
+  };
+  return original;
+}
+
+test("la régénération n’active le choix des nouveaux moteurs que pour un payload version 2", async () => {
+  for (const settings of [{}, { mediaEnginePolicyVersion: 2 }, { publishPayload: { mediaEnginePolicyVersion: 2 } }]) {
+    const h = harness(), original = action([image("single")]);
+    Object.assign(original.payload, settings);
+    assert.equal((await h.run(original)).status, 200);
+    assert.equal(h.calls[0].enginePolicyVersion, Object.keys(settings).length ? 2 : undefined);
+  }
+});
+
+test("un secours image technique remplace la vidéo des canaux compatibles avec ses vrais types et formats", async () => {
+  const h = harness({ imageFallback: true }), original = videoAction();
+  const before = structuredClone(original);
+  const response = await h.run(original);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.mediaKind, "image");
+  assert.equal(h.calls[0].allowImageFallback, true);
+  const saved = h.writes[0];
+  assert.equal(saved.payload.mediaType, "image");
+  assert.equal(saved.payload.mediaFormatVariants.fallbackFromVideo, true);
+  assert.equal(saved.payload.mediaFormatVariants.kind, "image");
+  assert.equal(saved.payload.mediaFormatVariants.defaultFormat, "story");
+  assert.equal(saved.payload.mediaModeByChannel.facebook, "images");
+  assert.equal(saved.payload.postByChannel.facebook.image.kind, "image");
+  assert.equal(saved.payload.postByChannel.facebook.video, null);
+  assert.equal(saved.payload.imagesByChannel.instagram[0].kind, "image");
+  assert.equal(saved.payload.videoByChannel.instagram, null);
+  assert.equal(saved.payload.postByChannel.instagram.content, before.payload.postByChannel.instagram.content);
+  assert.deepEqual(original, before);
+});
+
+test("le secours global préserve une vraie vidéo YouTube et ne lui attache aucune image", async () => {
+  const h = harness({ imageFallback: true }), original = videoAction();
+  original.payload.publishPayload = structuredClone(original.payload);
+  const response = await h.run(original, "publication", "facebook", ["facebook", "instagram", "youtube_shorts"]);
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.channels, ["facebook", "instagram"]);
+  const saved = h.writes[0].payload;
+  for (const payload of [saved, saved.publishPayload]) {
+    assert.equal(payload.mediaModeByChannel.youtube_shorts, "video");
+    assert.equal(payload.videoByChannel.youtube_shorts.id, "old-video");
+    assert.deepEqual(payload.imagesByChannel.youtube_shorts, []);
+    assert.equal(payload.postByChannel.youtube_shorts.video.id, "old-video");
+    assert.equal(payload.postByChannel.youtube_shorts.content, "Texte YouTube conservé");
+    assert.equal(payload.mediaReadinessByChannel.youtube_shorts.ready, true);
+  }
+});
+
+test("sans ancienne vidéo, YouTube reste en attente et non prêt lorsque les autres canaux reçoivent une image", async () => {
+  const h = harness({ imageFallback: true }), original = videoAction(false);
+  assert.equal((await h.run(original, "publication", "facebook", ["facebook", "instagram", "youtube_shorts"])).status, 200);
+  const saved = h.writes[0].payload;
+  assert.deepEqual(saved.publicationChannelSelection.pendingChannels, ["youtube_shorts"]);
+  assert.equal(saved.mediaReadinessByChannel.youtube_shorts.ready, false);
+  assert.equal(saved.videoByChannel.youtube_shorts, null);
+  assert.deepEqual(saved.imagesByChannel.youtube_shorts, []);
+  assert.equal(saved.postByChannel.youtube_shorts.image, null);
+  assert.equal(saved.postByChannel.youtube_shorts.video, null);
+});
+
+test("une régénération YouTube seule ne peut jamais être remplacée par une image", async () => {
+  const h = harness({ imageFallback: true }), original = videoAction();
+  const before = structuredClone(original);
+  const response = await h.run(original, "channel", "youtube_shorts", ["facebook", "instagram", "youtube_shorts"]);
+  assert.equal(h.calls[0].allowImageFallback, false);
+  assert.equal(response.status, 503);
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(original, before);
+});
+
+test("le secours d’un seul canal préserve le média global et ne rouvre jamais un refus de sécurité", async () => {
+  const original = videoAction(), before = structuredClone(original);
+  const h = harness({ imageFallback: true });
+  assert.equal((await h.run(original, "channel")).status, 200);
+  const saved = h.writes[0];
+  assert.equal(saved.imageAssets, undefined);
+  assert.deepEqual(saved.payload.video, before.payload.video);
+  assert.deepEqual(saved.payload.videoByChannel.instagram, before.payload.videoByChannel.instagram);
+  assert.equal(saved.payload.mediaFormatVariantsByChannel.facebook.fallbackFromVideo, true);
+  for (const options of [{ imageFallback: true, missingFallbackMarker: true }, { contentRejected: true }]) {
+    const rejected = harness(options);
+    assert.equal((await rejected.run(original, "channel")).status, 503);
+    assert.equal(rejected.writes.length, 0);
+    assert.equal(rejected.calls.length, 1);
+  }
 });

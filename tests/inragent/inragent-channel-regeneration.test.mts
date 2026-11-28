@@ -72,17 +72,17 @@ test("media regeneration is atomic and shares each required format across its co
   assert.match(route, /Aucun média de la publication n’a été remplacé/);
   assert.match(
     mediaBranch,
-    /const nextImagesByChannel = \{ \.\.\.setChannelsValue\(imagesByChannel, mediaTargetChannels, nextImages\), \.\.\.formatBindings\.imagesByChannel \}/,
+    /const nextImagesByChannel = \{ \.\.\.setChannelsValue\(imagesByChannel, appliedMediaChannels, nextImages\), \.\.\.formatBindings\.imagesByChannel \}/,
   );
   assert.match(
     mediaBranch,
-    /const nextVideoByChannel = \{ \.\.\.setChannelsValue\(videoByChannel, mediaTargetChannels, nextVideo\), \.\.\.formatBindings\.videoByChannel \}/,
+    /const nextVideoByChannel = \{ \.\.\.setChannelsValue\(videoByChannel, appliedMediaChannels, nextVideo\), \.\.\.formatBindings\.videoByChannel \}/,
   );
   assert.match(
     mediaBranch,
-    /const nextMediaModeByChannel = setChannelsValue\(mediaModeByChannel, mediaTargetChannels, nextMode\)/,
+    /const nextMediaModeByChannel = setChannelsValue\(mediaModeByChannel, appliedMediaChannels, nextMode\)/,
   );
-  assert.match(mediaBranch, /for \(const targetChannel of mediaTargetChannels\)/);
+  assert.match(mediaBranch, /for \(const targetChannel of appliedMediaChannels\)/);
   assert.match(mediaBranch, /nextPostByChannel\[targetChannel\] =/);
   assert.match(mediaBranch, /nextReadiness\[targetChannel\] = buildPublishMediaReadiness/);
   assert.match(mediaBranch, /nextAdaptation\[targetChannel\] = buildPublishMediaAdaptation/);
@@ -90,7 +90,7 @@ test("media regeneration is atomic and shares each required format across its co
   assert.match(mediaBranch, /mediaAssets: generatedMedia/);
   assert.match(mediaBranch, /image_assets: generatedMedia/);
   assert.match(mediaBranch, /imageAssets: generatedMedia/);
-  assert.match(mediaBranch, /appliedToChannels: mediaTargetChannels/);
+  assert.match(mediaBranch, /appliedToChannels: appliedMediaChannels/);
   assert.match(route, /previewText: action\.previewText/);
   assert.match(route, /editType: requestedScope === "publication" \? "regenerate_publish_global_media" : "regenerate_publish_channel_media"/);
   assert.match(route, /scope: requestedScope/);

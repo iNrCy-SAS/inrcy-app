@@ -934,5 +934,10 @@
   "publication_scheduling_retry": "เนื้อหาพร้อมแล้ว ต้องดำเนินการตั้งเวลาอีกครั้ง",
   "publication_scheduling_tiktok_review": "ต้องยืนยันการตั้งค่า TikTok ก่อนตั้งเวลา",
   "publication_scheduling_permission_review": "โพสต์นี้กำลังรอการอนุมัติด้วยตนเอง",
-  "publication_scheduling_channel_review": "ช่องทางที่เลือกไม่มีเนื้อหาหรือกำลังรอการอนุมัติ"
+  "publication_scheduling_channel_review": "ช่องทางที่เลือกไม่มีเนื้อหาหรือกำลังรอการอนุมัติ",
+  "publication_status_failed": "ถูกระงับ",
+  "publication_preparation_content_rejected": "ระบบปฏิเสธคำขอหรือผลงานระหว่างการตรวจสอบความปลอดภัย โปรดตรวจสอบคำอธิบายและไฟล์อ้างอิงก่อนแก้ไขคำขอ สื่อที่สร้างไว้แล้วจะยังคงอยู่",
+  "publication_preparation_media_unavailable": "ไม่สามารถเตรียมสื่อสำหรับโพสต์นี้ได้ โปรดลองอีกครั้งในอีกสักครู่",
+  "publication_preparation_reference_unavailable": "ไม่สามารถเตรียมสื่อโดยใช้ไฟล์อ้างอิงที่จำเป็นได้ โปรดตรวจสอบการตั้งค่า — เผยแพร่ สื่อที่สร้างไว้แล้วจะยังคงอยู่",
+  "publication_preparation_carousel_incomplete": "ชุดภาพยังไม่ครบ ต้องเตรียมภาพทั้งสามภาพให้พร้อมก่อนอนุมัติ ภาพที่สร้างไว้แล้วจะยังคงอยู่"
 }

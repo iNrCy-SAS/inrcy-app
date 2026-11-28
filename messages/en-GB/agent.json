@@ -934,5 +934,10 @@
   "publication_scheduling_retry": "Content ready; scheduling needs to resume.",
   "publication_scheduling_tiktok_review": "TikTok settings must be approved before scheduling.",
   "publication_scheduling_permission_review": "This publication is awaiting manual approval.",
-  "publication_scheduling_channel_review": "A selected channel is empty or awaiting approval."
+  "publication_scheduling_channel_review": "A selected channel is empty or awaiting approval.",
+  "publication_status_failed": "Blocked",
+  "publication_preparation_content_rejected": "The engine rejected the request or its output during a safety check. Review the brief and references before changing the request. Media already created is preserved.",
+  "publication_preparation_media_unavailable": "The media for this publication could not be prepared. Try again in a few moments.",
+  "publication_preparation_reference_unavailable": "The media using your required references could not be prepared. Check Settings — Publish. Media already created is preserved.",
+  "publication_preparation_carousel_incomplete": "The carousel is incomplete: all three images must be prepared before approval. Images already created are preserved."
 }

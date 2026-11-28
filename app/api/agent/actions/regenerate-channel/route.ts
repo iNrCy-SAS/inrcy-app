@@ -587,6 +587,9 @@ export async function POST(request: Request) {
         studioMediaPreferencePercent: 100,
         studioPreferences,
         videoDurationSeconds,
+        ...(payload.mediaEnginePolicyVersion === 2 || nested.mediaEnginePolicyVersion === 2 ? { enginePolicyVersion: 2 as const } : {}),
+        engineSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}`,
+        allowImageFallback: mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts"),
         variantSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}:${index}`,
         generationRequestId: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}:format:${outputFormat}:${index}`,
         outputFormat,
@@ -594,7 +597,9 @@ export async function POST(request: Request) {
       results.push(result);
       if (!result.item) break;
       const item = generatedItemToAgentMedia(result.item);
-      if (item && item.kind === mediaKind && (!videoDurationSeconds || Math.abs(Number(item.duration) - videoDurationSeconds) <= 0.1)) formatMedia.push(item);
+      const fallbackImage = mediaKind === "video" && result.kind === "image" && result.fallback?.fromKind === "video"
+        && item?.kind === "image" && mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts");
+      if (item && (fallbackImage || item.kind === mediaKind && (!videoDurationSeconds || Math.abs(Number(item.duration) - videoDurationSeconds) <= 0.1))) formatMedia.push(item);
       }
       generatedByFormat[outputFormat] = formatMedia;
     }));
@@ -621,20 +626,24 @@ export async function POST(request: Request) {
     const imagesByChannel = { ...(asRecord(payload.imagesByChannel) || asRecord(nested.imagesByChannel) || {}) };
     const readinessByChannel = { ...(asRecord(payload.mediaReadinessByChannel) || asRecord(nested.mediaReadinessByChannel) || {}) };
     const adaptationByChannel = { ...(asRecord(payload.mediaAdaptationByChannel) || asRecord(nested.mediaAdaptationByChannel) || {}) };
-    const nextMode = mediaKind === "video" ? "video" : "images";
-    const nextImages = mediaKind === "image" ? generatedMedia : [];
-    const nextVideo = mediaKind === "video" ? generatedMedia[0] : null;
+    const actualMediaKind = mediaKind === "video" && generatedMedia[0]?.kind === "image" ? "image" : mediaKind;
+    const imageFallback = mediaKind === "video" && actualMediaKind === "image";
+    const appliedMediaChannels = imageFallback ? mediaTargetChannels.filter((targetChannel) => targetChannel !== "youtube_shorts") : mediaTargetChannels;
+    const nextMode = actualMediaKind === "video" ? "video" : "images";
+    const nextImages = actualMediaKind === "image" ? generatedMedia : [];
+    const nextVideo = actualMediaKind === "video" ? generatedMedia[0] : null;
     const effectiveMedia = generatedMedia[0];
     const formatBindings = bindInrAgentMediaFormatVariants<NonNullable<ReturnType<typeof cleanPublishMedia>>>({ variants: {
-      version: 1, kind: mediaKind, defaultFormat: formatPlan.defaultFormat, byFormat: generatedByFormat,
-    }, channels: mediaTargetChannels, payload });
-    const nextImagesByChannel = { ...setChannelsValue(imagesByChannel, mediaTargetChannels, nextImages), ...formatBindings.imagesByChannel };
-    const nextVideoByChannel = { ...setChannelsValue(videoByChannel, mediaTargetChannels, nextVideo), ...formatBindings.videoByChannel };
-    const nextMediaModeByChannel = setChannelsValue(mediaModeByChannel, mediaTargetChannels, nextMode);
+      version: 1, kind: actualMediaKind, defaultFormat: formatPlan.defaultFormat, byFormat: generatedByFormat,
+      ...(imageFallback ? { fallbackFromVideo: true as const } : {}),
+    }, channels: appliedMediaChannels, payload });
+    const nextImagesByChannel = { ...setChannelsValue(imagesByChannel, appliedMediaChannels, nextImages), ...formatBindings.imagesByChannel };
+    const nextVideoByChannel = { ...setChannelsValue(videoByChannel, appliedMediaChannels, nextVideo), ...formatBindings.videoByChannel };
+    const nextMediaModeByChannel = setChannelsValue(mediaModeByChannel, appliedMediaChannels, nextMode);
     const nextReadiness = { ...readinessByChannel };
     const nextAdaptation = { ...adaptationByChannel };
     const nextPostByChannel = { ...postByChannel };
-    for (const targetChannel of mediaTargetChannels) {
+    for (const targetChannel of appliedMediaChannels) {
       const channelMedia = formatBindings.imagesByChannel[targetChannel]?.[0] || formatBindings.videoByChannel[targetChannel] || effectiveMedia;
       nextReadiness[targetChannel] = buildPublishMediaReadiness(
         targetChannel,
@@ -650,35 +659,60 @@ export async function POST(request: Request) {
         media: channelMedia,
         mediaAsset: channelMedia,
         mediaMode: nextMode,
-        image: mediaKind === "image" ? channelMedia : null,
-        imageAsset: mediaKind === "image" ? channelMedia : null,
-        imageUrl: mediaKind === "image" ? channelMedia.url : "",
-        video: mediaKind === "video" ? channelMedia : null,
-        videoAsset: mediaKind === "video" ? channelMedia : null,
+        image: actualMediaKind === "image" ? channelMedia : null,
+        imageAsset: actualMediaKind === "image" ? channelMedia : null,
+        imageUrl: actualMediaKind === "image" ? channelMedia.url : "",
+        video: actualMediaKind === "video" ? channelMedia : null,
+        videoAsset: actualMediaKind === "video" ? channelMedia : null,
       };
+    }
+    let fallbackSelection: Record<string, unknown> | null = null;
+    if (imageFallback && mediaTargetChannels.includes("youtube_shorts")) {
+      const youtubePost = readPublishPost(postByChannel, "youtube_shorts");
+      const existingYoutubeVideo = cleanPublishMedia(readPublishChannelValue(videoByChannel, "youtube_shorts"))
+        || cleanPublishMedia(youtubePost.video || youtubePost.videoAsset || youtubePost.media || youtubePost.mediaAsset)
+        || (globalMedia?.kind === "video" ? globalMedia : null);
+      const youtubeVideo = existingYoutubeVideo?.kind === "video" ? existingYoutubeVideo : null;
+      // The image replaces compatible channels only. Explicit channel bindings
+      // retain an existing Short even when the global media becomes an image.
+      nextVideoByChannel.youtube_shorts = youtubeVideo;
+      nextImagesByChannel.youtube_shorts = [];
+      nextMediaModeByChannel.youtube_shorts = "video";
+      nextReadiness.youtube_shorts = buildPublishMediaReadiness("youtube_shorts", youtubeVideo);
+      nextAdaptation.youtube_shorts = buildPublishMediaAdaptation("youtube_shorts", youtubeVideo);
+      nextPostByChannel.youtube_shorts = { ...youtubePost, media: youtubeVideo, mediaAsset: youtubeVideo,
+        mediaMode: "video", image: null, imageAsset: null, imageUrl: "", video: youtubeVideo, videoAsset: youtubeVideo };
+      if (!youtubeVideo) {
+        const selection = asRecord(payload.publicationChannelSelection) || asRecord(nested.publicationChannelSelection) || {};
+        fallbackSelection = { ...selection, version: 1,
+          availableChannels: Array.isArray(selection.availableChannels) ? selection.availableChannels : actionChannels,
+          pendingChannels: [...new Set([...(Array.isArray(selection.pendingChannels) ? selection.pendingChannels : []), "youtube_shorts"])],
+        };
+      }
     }
     const globalMediaPatch = {
       media: effectiveMedia,
       mediaAsset: effectiveMedia,
       mediaAssets: generatedMedia,
-      mediaType: mediaKind,
-      image: mediaKind === "image" ? effectiveMedia : null,
-      imageAsset: mediaKind === "image" ? effectiveMedia : null,
+      mediaType: actualMediaKind,
+      image: actualMediaKind === "image" ? effectiveMedia : null,
+      imageAsset: actualMediaKind === "image" ? effectiveMedia : null,
       images: nextImages,
-      video: mediaKind === "video" ? effectiveMedia : null,
-      videoAsset: mediaKind === "video" ? effectiveMedia : null,
+      video: actualMediaKind === "video" ? effectiveMedia : null,
+      videoAsset: actualMediaKind === "video" ? effectiveMedia : null,
       image_assets: generatedMedia,
     };
     const mapPatch = {
       ...(requestedScope === "publication" ? { mediaFormatVariants: formatBindings.mediaFormatVariants } : {}),
+      ...(fallbackSelection ? { publicationChannelSelection: fallbackSelection } : {}),
       mediaFormatVariantsByChannel: requestedScope === "publication" ? null : {
         ...(asRecord(payload.mediaFormatVariantsByChannel) || asRecord(nested.mediaFormatVariantsByChannel) || {}),
         [channel]: formatBindings.mediaFormatVariants,
       },
       imagesByPlacement: { ...(asRecord(payload.imagesByPlacement) || asRecord(nested.imagesByPlacement) || {}), ...formatBindings.imagesByPlacement },
-      ...(mediaKind === "video" ? { videoSettingsByChannel: setChannelsValue(
+      ...(actualMediaKind === "video" ? { videoSettingsByChannel: setChannelsValue(
         asRecord(payload.videoSettingsByChannel) || asRecord(nested.videoSettingsByChannel) || {},
-        mediaTargetChannels, { format: "original", adaptationMode: "safe_frame" },
+        appliedMediaChannels, { format: "original", adaptationMode: "safe_frame" },
       ) } : {}),
       postByChannel: nextPostByChannel,
       imagesByChannel: nextImagesByChannel,
@@ -709,17 +743,17 @@ export async function POST(request: Request) {
       previewText: action.previewText,
       editType: requestedScope === "publication" ? "regenerate_publish_global_media" : "regenerate_publish_channel_media",
       channel,
-      appliedToChannels: mediaTargetChannels,
+      appliedToChannels: appliedMediaChannels,
       ...(requestedScope === "publication" ? { imageAssets: generatedMedia } : {}),
     });
     return NextResponse.json({
       ok: true,
       regenerated: "media",
       scope: requestedScope,
-      mediaKind,
+      mediaKind: actualMediaKind,
       mediaCount: expectedCount,
       channel,
-      channels: mediaTargetChannels,
+      channels: appliedMediaChannels,
       action: nextAction,
     });
   } catch (error) {

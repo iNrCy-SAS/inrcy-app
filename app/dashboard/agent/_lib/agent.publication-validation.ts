@@ -24,7 +24,7 @@ export type PublicationValidationFilters = Record<PublicationReviewState, boolea
 type ValidationAction = Parameters<typeof publicationReviewStates>[0];
 
 export function countPublicationValidationStates(actions: readonly ValidationAction[], now = Date.now()): Record<PublicationReviewState, number> {
-  const counts = { validated: 0, pending: 0, creating: 0, refused: 0 };
+  const counts = { validated: 0, pending: 0, creating: 0, failed: 0, refused: 0 };
   for (const action of actions) {
     for (const state of publicationReviewStates(action, now)) counts[state]++;
   }

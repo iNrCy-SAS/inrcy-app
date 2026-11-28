@@ -27,10 +27,6 @@ import { splitAiMediaSpokenScript } from "./aiMediaSpokenScript.ts";
 import { prepareAiMediaNarration } from "@/lib/aiMediaNarrationPreparation";
 import type { PreparedAiMediaNarrationVoice } from "./aiMediaNarrationVoicePreflight.ts";
 import {
-  AiGatewayAccountLimitError,
-  AiGatewayGuardUnavailableError,
-} from "@/lib/aiGatewayAccountGuard";
-import {
   getExistingGeneratedAiMedia,
   saveGeneratedAiMedia,
 } from "@/lib/aiGeneratedMediaRegistry";
@@ -57,6 +53,9 @@ import {
 } from "@/lib/aiMediaImageProviderRequest";
 import { assertAiMediaGatewayImageInputs } from "./aiMediaImageProviderGateway.ts";
 import { isAiMediaContentPolicyRejection } from "./aiMediaGenerationPublicErrors.ts";
+import { generateAiMediaImageWithTechnicalFallback } from "./aiMediaImageFallback.ts";
+import { generateAiMediaVideoWithTechnicalFallback, readAiMediaVideoTechnicalFallbackEngine } from "./aiMediaVideoFallback.ts";
+import { getAiMediaTechnicalFallbackStatus } from "./aiMediaTechnicalFallback.ts";
 import {
   composeOriginalAiVideo,
 } from "@/lib/aiMediaGeneratedVideo";
@@ -88,7 +87,6 @@ import {
 import {
   redactAiMediaSensitiveText,
   safeAiMediaErrorDetails,
-  safeAiMediaErrorMessage,
 } from "@/lib/aiMediaSensitiveText";
 import {
   cleanAiMediaProfilePhone,
@@ -98,8 +96,6 @@ import { generateOriginalAiVideoClips, preflightKlingAiVideoAccess } from "@/lib
 import { generateInrAgentVideoWithFallback } from "./inrAgentVideoFallback.ts";
 import { classifyVeoFailure } from "@/lib/aiVideoReliability";
 import {
-  getAiVideoProviderRecoverableStatus,
-  isAiVideoProviderBillableFailure,
   type AiVideoProviderGenerationArgs,
   type AiVideoProviderResult,
 } from "@/lib/aiVideoProviderTypes";
@@ -341,7 +337,7 @@ export async function generateAndSaveAiMedia(args: {
     return billableWorkStartTask;
   };
   const paidStages = new Set([
-    "free_creative_plan", "headline", "image_provider", "image_provider_google_fallback",
+    "free_creative_plan", "headline", "image_provider", "image_provider_fallback", "image_provider_google_fallback",
     "native_voiceover_copy", "video_generation",
   ]);
   const measure = async <T>(stage: string, action: () => Promise<T>) => {
@@ -791,51 +787,12 @@ export async function generateAndSaveAiMedia(args: {
         : args.preserveOutputComposition ? resolveAiMediaNativeImageSize(providerRequest.format) : imageGenerationSize,
       signal: args.signal,
     });
-    let gateway: AiMediaGatewayResult;
-    try {
-      gateway = await measure("image_provider", () =>
-        providerRequest.imageEngine === "gemini"
-          ? generateAiMediaImageWithGoogle(imageProviderRequest)
-          : generateAiMediaImage(imageProviderRequest)
-      );
-    } catch (primaryError) {
-      args.signal?.throwIfAborted();
-      // An explicit engine selection never silently generates with a different engine.
-      if (providerRequest.imageEngine) throw primaryError;
-      if (isAiMediaContentPolicyRejection(primaryError)) throw primaryError;
-      if (
-        primaryError instanceof AiGatewayAccountLimitError ||
-        primaryError instanceof AiGatewayGuardUnavailableError
-      ) {
-        throw primaryError;
-      }
-      console.warn("[ai-media] primary image provider failed", JSON.stringify({
-        accountId: args.accountId,
-        jobId: args.jobId,
-        provider: "vercel-ai-gateway",
-        error: safeAiMediaErrorMessage(primaryError, 400),
-      }));
-      try {
-        gateway = await measure("image_provider_google_fallback", () =>
-          generateAiMediaImageWithGoogle(imageProviderRequest)
-        );
-      } catch (fallbackError) {
-        args.signal?.throwIfAborted();
-        console.warn("[ai-media] secondary image provider failed", JSON.stringify({
-          accountId: args.accountId,
-          jobId: args.jobId,
-          provider: "google-gemini-direct",
-          error: safeAiMediaErrorMessage(fallbackError, 400),
-        }));
-        throw new Error(
-          preparedIdentityReferences.buffers.length &&
-          providerRequest.identityMode !== "auto"
-            ? "ai_image_identity_generation_unavailable"
-            : "ai_image_generation_unavailable",
-          { cause: new AggregateError([primaryError, fallbackError]) }
-        );
-      }
-    }
+    const gateway = await generateAiMediaImageWithTechnicalFallback({
+      request: providerRequest,
+      input: imageProviderRequest,
+      generate: (input, fallback) => measure(fallback ? "image_provider_fallback" : "image_provider", () =>
+        input.imageEngine === "gemini" ? generateAiMediaImageWithGoogle(input) : generateAiMediaImage(input)),
+    });
     const imageBuffer = gateway.buffer;
     // Cette étape garantit le cadrage et le JPEG universel du fichier produit
     // par un vrai moteur génératif. Une photo source n'est jamais utilisée
@@ -1132,9 +1089,9 @@ export async function generateAndSaveAiMedia(args: {
         ...(args.deadlineAt === undefined ? {} : { deadlineAt: args.deadlineAt - 45_000 }),
       };
       try {
-        return args.agentVideoFallback
+        return args.agentVideoFallback && modelRequest.videoEngine === "veo-lite"
           ? await generateInrAgentVideoWithFallback(providerArgs, generateOriginalAiVideoClips)
-          : await generateOriginalAiVideoClips(providerArgs);
+          : await generateAiMediaVideoWithTechnicalFallback(providerArgs, generateOriginalAiVideoClips);
       } catch (primaryError) {
         if (isAiVideoProviderPending(primaryError)) throw primaryError;
         if (isDirectVideo) throw primaryError;
@@ -1148,48 +1105,9 @@ export async function generateAndSaveAiMedia(args: {
         // recovery may still finish the request, but invoking another remote
         // video engine would create an invisible second bill for the same
         // film and could mix its cast/model between acts.
-        if (isAiVideoProviderBillableFailure(primaryError)) {
-          throw primaryError;
-        }
-        // A supplier/gateway billing rejection will not be fixed by another
-        // submission, which could also incur a second preparation or video bill.
-        if (classifyVeoFailure(primaryError).kind === "billing") throw primaryError;
-        // Omni conserve un repli Veo uniquement pour un clip isolé de 8 s.
-        // Quand Veo est choisi et échoue avant tout résultat facturable, tenter
-        // Omni avec exactement le même plan et
-        // les mêmes références avant le mouvement local évite une fausse
-        // "animation réelle" presque fixe.
-        if (request.videoEngine !== "veo" || ![8, 16].includes(request.durationSeconds || 8)) throw primaryError;
-        // An uncertain timeout/abort may still become billable upstream.
-        // Only a definite rejection permits paying for a second provider.
-        if (getAiVideoProviderRecoverableStatus(primaryError) === 0) throw primaryError;
-        // A fallback must retain both output quality and the prepared shot plan.
-        // Omni currently has no 1080p tier; never silently downgrade to 720p.
-        try {
-          const fallbackDurations = getAiMediaVideoSegmentDurations(request.durationSeconds || 8, "omni", request.videoResolution, request.sceneMode);
-          if (JSON.stringify(fallbackDurations) !== JSON.stringify(segmentDurations)) throw primaryError;
-        } catch {
-          throw primaryError;
-        }
-        pipelineWarnings.push("veo_fallback_to_omni");
-        try {
-          return await generateOriginalAiVideoClips({
-            ...providerArgs,
-            // Keep the same silent provider request as the primary attempt.
-            // Narration and its captions still belong to the local compositor;
-            // restoring the original flags breaks that integrity contract.
-            request: { ...modelRequest, videoEngine: "omni" },
-          });
-        } catch (fallbackError) {
-          args.signal?.throwIfAborted();
-          recordVideoEngineFailure({
-            engine: "omni",
-            stage: "cross_engine",
-            error: fallbackError,
-          });
-          if (isAiVideoProviderBillableFailure(fallbackError)) throw fallbackError;
-          throw primaryError;
-        }
+        // The shared wrapper already attempted its one compatible alternate.
+        // Preserve its terminal refusal/uncertainty, rather than paying again.
+        throw primaryError;
       }
     };
 
@@ -1235,14 +1153,9 @@ export async function generateAndSaveAiMedia(args: {
         } catch (primaryError) {
           args.signal?.throwIfAborted();
           if (isAiMediaContentPolicyRejection(primaryError)) throw primaryError;
+          if (!getAiMediaTechnicalFallbackStatus(primaryError)) throw primaryError;
           // Grok's controlled frame is one attempt; an ambiguous failure must not fund a second image provider.
           if (needsControlledAiMediaFreeFirstFrame(providerRequest)) throw primaryError;
-          if (
-            primaryError instanceof AiGatewayAccountLimitError ||
-            primaryError instanceof AiGatewayGuardUnavailableError
-          ) {
-            throw primaryError;
-          }
           teamPrecompositionGateway = await measure(
             "video_essential_scene_precomposition_google_fallback",
             () =>
@@ -1391,8 +1304,9 @@ export async function generateAndSaveAiMedia(args: {
                   identityTeamGoogleEgressConsent: providerRequest.teamVideoVeoConsent,
                 }
               );
-            } catch {
+            } catch (providerError) {
               args.signal?.throwIfAborted();
+              if (!getAiMediaTechnicalFallbackStatus(providerError)) throw providerError;
               // Le rendu local clôt la même tentative sans nouvel appel
               // externe et sans rendre l'échec du provider visible au pro.
               pipelineWarnings.push(
@@ -1442,8 +1356,9 @@ export async function generateAndSaveAiMedia(args: {
               ],
             })),
           };
-        } catch {
+        } catch (providerError) {
           args.signal?.throwIfAborted();
+          if (!getAiMediaTechnicalFallbackStatus(providerError)) throw providerError;
           localFallbackUsed = true;
           const montage = await getLocalFallbackFrame(false);
           return await createReferenceTeamFallbackVideo({
@@ -1462,6 +1377,7 @@ export async function generateAndSaveAiMedia(args: {
         return await generateProviderVideo(providerRequest);
       } catch (providerError) {
         args.signal?.throwIfAborted();
+        if (!getAiMediaTechnicalFallbackStatus(providerError)) throw providerError;
         if (providerRequest.inputMode === "essential") throw providerError;
         localFallbackUsed = true;
         const fallbackFrame = await getLocalFallbackFrame(false);
@@ -1804,6 +1720,7 @@ export async function generateAndSaveAiMedia(args: {
       );
     } catch (compositionError) {
       args.signal?.throwIfAborted();
+      if (isAiMediaContentPolicyRejection(compositionError)) throw compositionError;
       if (providerRequest.inputMode === "essential" || providerRequest.withNarration || characterDialogueRequested || providerRequest.withMusic) {
         const compositionDetails = safeAiMediaErrorDetails(compositionError)
           .map((detail) =>
@@ -1854,6 +1771,7 @@ export async function generateAndSaveAiMedia(args: {
           naturalPaceFallbackSucceeded = true;
         } catch (naturalPaceFallbackError) {
           args.signal?.throwIfAborted();
+          if (isAiMediaContentPolicyRejection(naturalPaceFallbackError)) throw naturalPaceFallbackError;
           effectiveCompositionError = naturalPaceFallbackError;
         }
       }
@@ -1891,8 +1809,9 @@ export async function generateAndSaveAiMedia(args: {
                 })
             );
             minimalNativeDialogueSucceeded = true;
-          } catch {
+          } catch (compositionError) {
             args.signal?.throwIfAborted();
+            if (isAiMediaContentPolicyRejection(compositionError)) throw compositionError;
           }
         }
 
@@ -1934,6 +1853,7 @@ export async function generateAndSaveAiMedia(args: {
             );
           } catch (fallbackCompositionError) {
             args.signal?.throwIfAborted();
+            if (isAiMediaContentPolicyRejection(fallbackCompositionError)) throw fallbackCompositionError;
             if (!characterDialogueRequested) {
               throw fallbackCompositionError;
             }
@@ -1973,7 +1893,8 @@ export async function generateAndSaveAiMedia(args: {
     ]
       .filter(Boolean)
       .join("+");
-    videoEngineResult = videoGateway.provider.startsWith("inrcy-")
+    const technicalFallbackEngine = readAiMediaVideoTechnicalFallbackEngine(videoGateway);
+    videoEngineResult = technicalFallbackEngine || (videoGateway.provider.startsWith("inrcy-")
       ? "local_fallback"
       : providerRequest.videoEngine === "veo" &&
         videoGateway.provider.includes("google-gemini-omni")
@@ -1982,11 +1903,13 @@ export async function generateAndSaveAiMedia(args: {
       ? "omni_veo_fallback"
       : videoGateway.provider === "google-gemini-omni"
       ? "omni"
-      : providerRequest.videoEngine || "veo";
+      : providerRequest.videoEngine || "veo");
     providerMetadata = {
       provider: videoGateway.provider,
       model: videoGateway.model,
       selected_video_engine: providerRequest.videoEngine,
+      resolved_video_engine: technicalFallbackEngine || providerRequest.videoEngine,
+      technical_fallback_used: Boolean(technicalFallbackEngine),
       agent_video_fallback_used: videoGateway.warnings.includes("inr_agent_veo_lite_fallback_to_grok_lite"),
       original_clip_count: videoGateway.clips.length,
       provider_request_ids: videoGateway.clips.map((clip) => clip.requestId),

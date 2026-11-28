@@ -81,12 +81,13 @@ const actions = [
     payload: { ...base.payload, publicationChannelSelection: { version: 1, availableChannels: base.targetChannels, unvalidatedChannels: ["tiktok"] } } },
   { ...base, id: "manuelle", targetChannels: ["instagram"] },
   { ...base, id: "brouillon", status: "draft", payload: { editorialPlan: { state: "queued" } } },
+  { ...base, id: "bloquee", status: "failed", payload: { editorialPlan: { state: "queued" } } },
   { ...base, id: "refusee", status: "refused" },
 ];
 
 test("les filtres du carrousel déterminent le canal visible, le statut et la portée du bouton Valider", () => {
-  const all = { validated: true, pending: true, creating: true, refused: true };
-  const one = (state: keyof typeof all) => ({ validated: false, pending: false, creating: false, refused: false, [state]: true });
+  const all = { validated: true, pending: true, creating: true, failed: true, refused: true };
+  const one = (state: keyof typeof all) => ({ validated: false, pending: false, creating: false, failed: false, refused: false, [state]: true });
   let selectedId = "mixte";
   const channels: Record<string, string> = { mixte: "siteWeb" };
   const calls: string[] = [];
@@ -100,8 +101,8 @@ test("les filtres du carrousel déterminent le canal visible, le statut et la po
   });
 
   let screen = view();
-  assert.deepEqual(screen.ids, ["mixte", "manuelle", "brouillon", "refusee"]);
-  assert.deepEqual(screen.counts, { validated: 1, pending: 2, creating: 1, refused: 1 });
+  assert.deepEqual(screen.ids, ["mixte", "manuelle", "brouillon", "bloquee", "refusee"]);
+  assert.deepEqual(screen.counts, { validated: 1, pending: 2, creating: 1, failed: 1, refused: 1 });
   assert.equal(screen.active, "siteWeb");
   assert.equal(screen.label, "Validée");
   assert.ok(screen.validateDisabled && screen.refuseDisabled);
@@ -135,7 +136,7 @@ test("les filtres du carrousel déterminent le canal visible, le statut et la po
   assert.equal(screen.footer, "validated");
   assert.ok(screen.validateDisabled && screen.refuseDisabled);
 
-  for (const [state, id, label] of [["creating", "brouillon", "En création"], ["refused", "refusee", "Refusée"]] as const) {
+  for (const [state, id, label] of [["creating", "brouillon", "En création"], ["failed", "bloquee", "Bloquée"], ["refused", "refusee", "Refusée"]] as const) {
     screen = view(one(state));
     assert.deepEqual(screen.ids, [id]);
     assert.equal(screen.footer, state);
@@ -149,4 +150,21 @@ test("les filtres du carrousel déterminent le canal visible, le statut et la po
   assert.equal(screen.active, null);
   assert.equal(screen.footer, "creating");
   assert.ok(screen.validateDisabled && screen.refuseDisabled);
+});
+
+test("le raccourci Bloquée sélectionne son filtre puis rétablit les cinq statuts", () => {
+  let expression: ts.Expression | undefined;
+  const find = (node: ts.Node) => {
+    if (ts.isJsxAttribute(node) && node.name.getText(source) === "onFilterFocus" && node.initializer && ts.isJsxExpression(node.initializer)) expression = node.initializer.expression;
+    ts.forEachChild(node, find);
+  };
+  find(source); assert.ok(expression);
+  const js = ts.transpileModule(`const focus = ${expression.getText(source)};`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let filters = { validated: true, pending: true, creating: true, failed: true, refused: true };
+  const focus = new Function("setPublicationStatusFilters", `${js};return focus;`)((update: (current: typeof filters) => typeof filters) => { filters = update(filters); });
+  focus("failed");
+  assert.deepEqual(filters, { validated: false, pending: false, creating: false, failed: true, refused: false });
+  focus("failed");
+  assert.ok(Object.values(filters).every(Boolean));
+  assert.equal(Object.keys(filters).length, 5);
 });

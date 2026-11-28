@@ -934,5 +934,10 @@
   "publication_scheduling_retry": "Contenido listo; hay que reanudar la programación.",
   "publication_scheduling_tiktok_review": "TikTok requiere validar sus ajustes antes de programar.",
   "publication_scheduling_permission_review": "Esta publicación está pendiente de validación manual.",
-  "publication_scheduling_channel_review": "Un canal seleccionado está vacío o pendiente de validación."
+  "publication_scheduling_channel_review": "Un canal seleccionado está vacío o pendiente de validación.",
+  "publication_status_failed": "Bloqueada",
+  "publication_preparation_content_rejected": "El motor rechazó la solicitud o el resultado durante su control de seguridad. Revisa las instrucciones y las referencias antes de modificar la solicitud. Los archivos ya creados se conservan.",
+  "publication_preparation_media_unavailable": "No se ha podido preparar el archivo de esta publicación. Inténtalo de nuevo en unos instantes.",
+  "publication_preparation_reference_unavailable": "No se ha podido preparar el archivo con tus referencias obligatorias. Revisa Ajustes — Publicar. Los archivos ya creados se conservan.",
+  "publication_preparation_carousel_incomplete": "El carrusel está incompleto: sus tres imágenes deben estar preparadas antes de aprobarlo. Las imágenes ya creadas se conservan."
 }

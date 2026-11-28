@@ -1,4 +1,5 @@
 import { INR_AGENT_VIDEO_ENGINE, INR_AGENT_VIDEO_RESOLUTION } from "./inrAgentVideoPolicy.ts";
+import type { InrAgentMediaEngineSelection } from "./inrAgentMediaEngines.ts";
 import {
   normalizeAiMediaGenerationRequest,
   type AiMediaGenerationMode,
@@ -65,6 +66,7 @@ export function buildInrAgentMediaGenerationRequest(args: {
   identityConsent?: boolean;
   identityReferenceSetId?: string;
   animationProviderConsent?: string | null;
+  engineSelection?: InrAgentMediaEngineSelection | null;
 }): AiMediaGenerationRequest {
   const inspirationImages = args.inspirationImages || [];
   const peopleCriterion = peopleCriterionForMode(args.mediaMix.peopleMode);
@@ -110,8 +112,9 @@ export function buildInrAgentMediaGenerationRequest(args: {
     creativity: args.mediaMix.creativity,
     useBrandColors: args.mediaMix.useBrandColors,
     logoMode: args.mediaMix.logoMode,
-    videoEngine: args.kind === "video" ? INR_AGENT_VIDEO_ENGINE : null,
-    videoResolution: args.kind === "video" ? INR_AGENT_VIDEO_RESOLUTION : null,
+    ...(args.kind === "image" && args.engineSelection?.imageEngine ? { imageEngine: args.engineSelection.imageEngine } : {}),
+    videoEngine: args.kind === "video" ? args.engineSelection?.videoEngine || INR_AGENT_VIDEO_ENGINE : null,
+    videoResolution: args.kind === "video" ? args.engineSelection?.videoResolution || INR_AGENT_VIDEO_RESOLUTION : null,
     identityMode: "auto",
     videoCharacterMode: "auto",
     identityConsent: inspirationImages.length > 0 && args.identityConsent === true,

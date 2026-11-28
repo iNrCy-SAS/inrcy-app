@@ -83,9 +83,11 @@ test("les moteurs image reçoivent les références sans repli photo silencieux"
   assert.match(server, /identityReferences: preparedIdentityReferences\.buffers/);
   assert.match(server, /identityMode: providerRequest\.identityMode/);
   assert.match(imageBranch, /generateAiMediaImageWithGoogle\(/);
-  assert.match(imageBranch, /primaryError instanceof AiGatewayAccountLimitError/);
-  assert.match(imageBranch, /primaryError instanceof AiGatewayGuardUnavailableError/);
-  assert.match(imageBranch, /ai_image_identity_generation_unavailable/);
+  assert.match(imageBranch, /generateAiMediaImageWithTechnicalFallback/);
+  const fallback = read("lib/aiMediaImageFallback.ts");
+  const technical = read("lib/aiMediaTechnicalFallback.ts");
+  assert.match(fallback, /input\.identityMode !== "auto"/);
+  assert.match(technical, /account\.\?limit\|guard\.\?unavailable/);
   assert.match(imageBranch, /ai_image_provider_output_invalid/);
   assert.doesNotMatch(imageBranch, /getLocalFallbackFrame\(/);
   assert.doesNotMatch(imageBranch, /createReferenceIdentityMontage\(/);

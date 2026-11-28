@@ -595,10 +595,11 @@ test("le moteur nominal et le fallback reçoivent la consigne 1 200, la source e
     /identityReferences: preparedIdentityReferences\.buffers/
   );
   assert.match(imageBranch, /referenceRoles: preparedReferenceRoles/);
-  assert.match(imageBranch, /generateAiMediaImage\(imageProviderRequest\)/);
+  assert.match(imageBranch, /input: imageProviderRequest/);
+  assert.match(imageBranch, /generateAiMediaImage\(input\)/);
   assert.match(
     imageBranch,
-    /generateAiMediaImageWithGoogle\(imageProviderRequest\)/
+    /generateAiMediaImageWithGoogle\(input\)/
   );
 });
 

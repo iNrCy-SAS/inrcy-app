@@ -1,5 +1,6 @@
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
 import assert from "node:assert/strict";
+import { getAiMediaTechnicalFallbackStatus } from "../../lib/aiMediaTechnicalFallback.ts";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -12,6 +13,7 @@ import * as providerContract from "../../lib/aiMediaVideoProviderContract.ts";
 import * as freePrompts from "../../lib/aiMediaFreeGenerationPrompt.ts";
 import * as promptShared from "../../lib/aiMediaPromptShared.ts";
 import * as mediaModelCatalog from "../../lib/aiMediaModelCatalog.ts";
+import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 
 import {
   aiMediaDialogueSignature,
@@ -47,6 +49,7 @@ function loadVeoPromptRuntime() {
   const stubs = new Map<string, unknown>([
     ["server-only", {}], ["./aiMediaCharacterVoices.ts", characterVoices], ["@/lib/aiMediaCharacterVoices", characterVoices],
     ["./aiMediaVideoContinuity.ts", {}],
+    ["./aiMediaGenerationPublicErrors.ts", publicErrors],
     [
       "@google/genai",
       {
@@ -285,13 +288,7 @@ test("un film long verrouille son provider et son modèle après tout coût fact
   assert.match(veo, /new AiVideoProviderBillableFailure/);
   assert.match(omni, /new AiVideoProviderBillableFailure/);
 
-  const billableGuard = server.indexOf(
-    "if (isAiVideoProviderBillableFailure(primaryError))",
-  );
-  const crossProviderFallback = server.indexOf(
-    'pipelineWarnings.push("veo_fallback_to_omni")',
-  );
-  assert.ok(billableGuard > 0 && crossProviderFallback > billableGuard);
+  assert.match(server, /generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateOriginalAiVideoClips\)/);
 
   const error = new AiVideoProviderBillableFailure({
     provider: "google-gemini",
@@ -301,6 +298,7 @@ test("un film long verrouille son provider et son modèle après tout coût fact
   });
   assert.equal(error.code, AI_VIDEO_BILLABLE_FAILURE_CODE);
   assert.equal(isAiVideoProviderBillableFailure(error), true);
+  assert.equal(getAiMediaTechnicalFallbackStatus(error), 0);
   assert.equal(isAiVideoProviderBillableFailure(new Error("ordinary")), false);
 });
 
@@ -363,8 +361,8 @@ test("l’opt-in Omni enchaîne res1 vers res2 et n’envoie les images qu’au 
   assert.doesNotMatch(omni, /googleVeoVideoProvider\.generate/, "No fallback can re-enter the retired Gemini preview transport.");
   assert.match(
     omni,
-    /stopped = true;\s*firstError \|\|= effectiveError/,
-    "une continuation en échec remonte au fallback local du serveur",
+    /stopped = true;\s*if \(!firstError \|\| isAiMediaContentPolicyRejection\(effectiveError\)\) firstError = effectiveError/,
+    "une continuation en échec conserve le refus de modération comme erreur prioritaire",
   );
 });
 

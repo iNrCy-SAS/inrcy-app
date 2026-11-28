@@ -269,13 +269,14 @@ test("architecture : Veo et Omni vérifient le même contrat, les deux moteurs i
   assert.match(server, /profileFallback,/);
   assert.match(server, /canonicalPrompt:\s*prompt/);
   assert.match(server, /canonicalPromptSha256:\s*promptHash/);
-  assert.match(server, /generateOriginalAiVideoClips\(providerArgs\)/);
+  assert.match(server, /generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateOriginalAiVideoClips\)/);
   assert.match(
     server,
-    /generateOriginalAiVideoClips\(\{[\s\S]*?\.\.\.providerArgs,/,
+    /generateInrAgentVideoWithFallback\(providerArgs, generateOriginalAiVideoClips\)/,
   );
-  assert.match(server, /generateAiMediaImage\(imageProviderRequest\)/);
-  assert.match(server, /generateAiMediaImageWithGoogle\(imageProviderRequest\)/);
+  assert.match(server, /input: imageProviderRequest/);
+  assert.match(server, /generateAiMediaImage\(input\)/);
+  assert.match(server, /generateAiMediaImageWithGoogle\(input\)/);
 
   for (const [name, source] of [["Veo", veo], ["Omni", omni]] as const) {
     const boundary = source.indexOf("assertAiMediaVideoProviderBoundary(args)");

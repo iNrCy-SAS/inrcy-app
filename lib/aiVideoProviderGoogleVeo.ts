@@ -56,6 +56,7 @@ import {
   type AiMediaVideoContinuityFrame,
 } from "./aiMediaVideoContinuity.ts";
 import { redactAiMediaSensitiveText } from "@/lib/aiMediaSensitiveText";
+import { isAiMediaContentPolicyRejection } from "./aiMediaGenerationPublicErrors.ts";
 
 const PROVIDER_ID = "google-gemini";
 const DEFAULT_FAST_COST_MICRO_USD_PER_SECOND = 100_000;
@@ -318,6 +319,9 @@ function normalizedProviderError(error: unknown) {
 }
 
 function providerError(operation: GenerateVideosOperation) {
+  if (isAiMediaContentPolicyRejection(operation.error)) {
+    return new Error("ai_media_content_policy_rejected", { cause: operation.error });
+  }
   const details = operation.error
     ? compact(JSON.stringify(operation.error), 600)
     : "unknown";
@@ -343,13 +347,6 @@ function safetyFilteredError(reasons: unknown) {
       ? `ai_video_veo_safety_filtered:${details}`
       : "ai_video_veo_safety_filtered",
   );
-}
-
-function isSafetyFiltered(error: unknown) {
-  return compact(
-    error instanceof Error ? error.message : error,
-    1_000,
-  ).includes("ai_video_veo_safety_filtered");
 }
 
 function mentionsMinorAudience(value: unknown) {
@@ -1020,6 +1017,7 @@ async function submitOperation(args: {
       });
       return { operation, warnings };
     } catch (error) {
+      if (isAiMediaContentPolicyRejection(error)) throw error;
       if (isAmbiguousVideoCreationFailure(error)) {
         throw new AiVideoProviderBillableFailure({
           provider: PROVIDER_ID, model: args.model, stage: "submission_unknown",
@@ -1177,20 +1175,8 @@ async function generateClip(args: {
           ? [
               { prompt: args.prompt, inspirationImages },
               { prompt: args.prompt, inspirationImages: [] },
-              {
-                prompt: args.prompt,
-                safetyRecovery: true,
-                inspirationImages: [],
-              },
             ]
-          : [
-              { prompt: args.prompt, inspirationImages: [] },
-              {
-                prompt: args.prompt,
-                safetyRecovery: true,
-                inspirationImages: [],
-              },
-            ];
+          : [{ prompt: args.prompt, inspirationImages: [] }];
 
       for (
         let attemptIndex = 0;
@@ -1203,9 +1189,7 @@ async function generateClip(args: {
           const submitted = await submitOperation({
             ...args,
             model,
-            prompt: "safetyRecovery" in attempt && attempt.safetyRecovery
-              ? buildGoogleVideoSafetyFallbackPrompt(attempt.prompt)
-              : attempt.prompt,
+            prompt: attempt.prompt,
             inspirationImages: attempt.inspirationImages,
             preserveIdentityReferences: args.preserveIdentityReferences,
             signal: controller.signal,
@@ -1235,6 +1219,7 @@ async function generateClip(args: {
                 },
               });
             } catch (error) {
+              if (isAiMediaContentPolicyRejection(error)) throw error;
               if (!isExplicitlyRetryable(error)) {
                 throw normalizedProviderError(error);
               }
@@ -1275,6 +1260,7 @@ async function generateClip(args: {
           };
         } catch (error) {
           lastError = error;
+          if (isAiMediaContentPolicyRejection(error)) throw error;
           if (billableOutputExists) throw error;
           if (operationPending || isAiVideoProviderBillableFailure(error)) {
             // Keep the conservative supplier estimate when acceptance/output
@@ -1289,7 +1275,7 @@ async function generateClip(args: {
           if (
             (args.continuityFrame || (args.preserveIdentityReferences &&
             attempt.inspirationImages.length > 0)) &&
-            (failure.kind === "invalid_argument" || failure.kind === "safety")
+            failure.kind === "invalid_argument"
           ) {
             lastError = isIdentityReferenceRejected(error)
               ? error
@@ -1299,27 +1285,16 @@ async function generateClip(args: {
           const canRetryWithoutInspiration =
             !args.preserveIdentityReferences && !args.continuityFrame &&
             attempt.inspirationImages.length > 0 &&
-            (failure.kind === "invalid_argument" || failure.kind === "safety");
+            failure.kind === "invalid_argument";
           if (canRetryWithoutInspiration) {
-            accumulatedWarnings.push(
-              failure.kind === "safety"
-                ? "veo_inspiration_safety_downgraded"
-                : "veo_async_inspiration_downgraded",
-            );
-            continue;
-          }
-          const nextAttempt = contentAttempts[attemptIndex + 1];
-          const canRetryAfterSafety =
-            isSafetyFiltered(error) && nextAttempt &&
-            "safetyRecovery" in nextAttempt && nextAttempt.safetyRecovery;
-          if (canRetryAfterSafety) {
-            accumulatedWarnings.push("veo_safety_prompt_recovery");
+            accumulatedWarnings.push("veo_async_inspiration_downgraded");
             continue;
           }
           break;
         }
       }
 
+      if (isAiMediaContentPolicyRejection(lastError)) throw lastError;
       const failure = classifyVeoFailure(lastError);
       const missingNonBillableOutput =
         /ai_video_veo_(?:video|operation_id)_missing/.test(
@@ -1340,6 +1315,7 @@ async function generateClip(args: {
     }
     throw lastError;
   } catch (error) {
+    if (isAiMediaContentPolicyRejection(error)) throw error;
     if (isAiVideoProviderBillableFailure(error)) throw error;
     if (timedOut) throw new Error("ai_video_veo_timeout");
     if (args.signal?.aborted || controller.signal.aborted) {
@@ -1513,7 +1489,7 @@ export const googleVeoVideoProvider: AiVideoProvider = {
               details: redactAiMediaSensitiveText(failure.details, 500),
             });
             stopped = true;
-            firstError ||= error;
+            if (!firstError || isAiMediaContentPolicyRejection(error)) firstError = error;
           }
         }
       };
@@ -1522,7 +1498,7 @@ export const googleVeoVideoProvider: AiVideoProvider = {
       // outer fallback race with chargeable outputs from the other workers.
       const workers = await Promise.allSettled(Array.from({ length: concurrency }, () => worker()));
       for (const result of workers) {
-        if (result.status === "rejected") firstError ||= result.reason;
+        if (result.status === "rejected" && (!firstError || isAiMediaContentPolicyRejection(result.reason))) firstError = result.reason;
       }
       if (firstError) throw firstError;
       if (clips.some((clip) => !clip)) {

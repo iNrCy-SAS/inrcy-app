@@ -7,7 +7,7 @@ import {
 } from "./inrAgentPublicationChannelSelection.ts";
 import { normalizeBoosterPublishChannel } from "./inrAgentPublishChannels.ts";
 
-export type PublicationReviewState = "validated" | "pending" | "creating" | "refused";
+export type PublicationReviewState = "validated" | "pending" | "creating" | "failed" | "refused";
 
 type ReviewAction = {
   id?: string;
@@ -31,6 +31,7 @@ function reviewStates(action: ReviewAction, now: number, channel?: string | null
   if (action.completedAt || action.status === "completed") return ["validated"];
 
   const approved = Boolean(action.validatedAt || ["scheduled", "validated"].includes(action.status));
+  if (action.status === "failed" && !approved) return ["failed"];
   const plan = action.payload?.editorialPlan as { state?: string } | undefined;
   const ready = ["prepared", "pending_validation", "pending"].includes(action.status)
     || action.status === "draft" && plan?.state === "ready";

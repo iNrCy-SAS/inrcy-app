@@ -32,6 +32,10 @@ import { buildInrAgentMediaGenerationRequest } from "@/lib/inrAgentMediaRequest"
 import { quoteAiMediaRequest } from "@/lib/aiMediaCreditQuoteServer";
 import { loadInrAgentMediaReferences } from "./inrAgentMediaReferencesServer.ts";
 import { inrAgentReferencesSignature } from "./inrAgentMediaReferences.ts";
+import { configuredInrAgentMediaEngines, readInrAgentMediaEngineSelection, selectInrAgentMediaEngine, type InrAgentMediaEngineSelection } from "./inrAgentMediaEngines.ts";
+import { canReplaceFailedInrAgentVideoWithImage, INR_AGENT_VIDEO_TECHNICAL_FAILURE } from "./inrAgentMediaFallback.ts";
+import { createInrAgentMediaCheckpoint, recoverInrAgentMediaCheckpoint } from "./inrAgentMediaCheckpoint.ts";
+import { isAiVideoProviderPending } from "./aiMediaPendingVideo.ts";
 
 type SupabaseLike = Parameters<typeof generateAndSaveAiMedia>[0]["supabase"];
 
@@ -52,6 +56,7 @@ export type InrAgentGeneratedMediaResult = {
   kind: AiMediaKind;
   errorCode?: string;
   referencesRequired?: boolean;
+  fallback?: { fromKind: "video"; reasonCode: typeof INR_AGENT_VIDEO_TECHNICAL_FAILURE };
 };
 
 function errorCode(error: unknown) {
@@ -85,6 +90,12 @@ async function generateMediaWithReferences(args: {
   outputFormat?: AiMediaGenerationRequest["format"];
   /** Server-owned automatic calendar slot, never a client-supplied credit flag. */
   automaticEditorialActionId?: string;
+  /** Frozen only for new preparations; historical requests retain their engine. */
+  enginePolicyVersion?: 2;
+  /** Keep one engine across carousel parts and native formats of a publication. */
+  engineSeed?: string;
+  /** A new format of an existing film must retain its media type. */
+  allowImageFallback?: boolean;
 }, referenceInput: Awaited<ReturnType<typeof loadInrAgentMediaReferences>>): Promise<InrAgentGeneratedMediaResult> {
   const edition = await getDashboardEditionForAccountId(args.accountId);
   const videoEntitlement =
@@ -110,12 +121,37 @@ async function generateMediaWithReferences(args: {
   const referenceSignature = referenceInput.images.length
     ? createHash("sha256").update(inrAgentReferencesSignature(referenceInput.references)).digest("hex") : "";
   const generationRequestId = args.generationRequestId?.trim();
+  const requestId = generationRequestId
+    ? `inr-agent:${createHash("sha256").update(generationRequestId + (referenceSignature ? `:${referenceSignature}` : "")).digest("hex")}`
+    : `inr-agent:${randomUUID()}`;
+  const wallet = await getAiMediaQuotaSnapshot({ accountId: args.accountId, actorAuthUserId: args.actorAuthUserId, edition });
+  if (!wallet.creditsReady) return { item: null, outcome: "studio_unavailable", kind: args.kind, errorCode: "AI_MEDIA_CREDITS_NOT_READY" };
+  let engineSelection: InrAgentMediaEngineSelection | null = null;
+  if (args.enginePolicyVersion === 2) {
+    try {
+      const previous = await getInrAgentPreviousMediaJob(args.accountId, requestId, args.kind);
+      engineSelection = readInrAgentMediaEngineSelection(previous?.engineSelection, args.kind);
+      if (previous && !engineSelection) return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_engine_snapshot_unavailable" };
+      engineSelection ||= selectInrAgentMediaEngine({
+        kind: args.kind, seed: args.engineSeed || args.variantSeed || requestId,
+        format: args.outputFormat || mediaMix.format,
+        durationSeconds: args.videoDurationSeconds || mediaMix.durationSeconds,
+        sceneMode: (args.videoDurationSeconds || mediaMix.durationSeconds || 8) <= 8 || mediaMix.connectScenes ? "single" : "multi",
+        withNarration: mediaMix.withNarration, logoRequested: mediaMix.logoMode !== "none",
+        references: referenceInput.images,
+        animationProviderConsent: referenceInput.references.animationProviderConsent,
+        maxCredits: args.adminUnlimited || args.automaticEditorialActionId ? undefined : wallet.credits.remaining,
+        available: configuredInrAgentMediaEngines(process.env),
+      });
+      if (!engineSelection) return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: "INR_AGENT_MEDIA_ENGINE_UNAVAILABLE" };
+    } catch {
+      return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_engine_selection_unavailable" };
+    }
+  }
   let request: AiMediaGenerationRequest;
   try {
     request = buildInrAgentMediaGenerationRequest({
-    requestId: generationRequestId
-      ? `inr-agent:${createHash("sha256").update(generationRequestId + (referenceSignature ? `:${referenceSignature}` : "")).digest("hex")}`
-      : `inr-agent:${randomUUID()}`,
+    requestId,
     idea: args.idea,
     theme: args.theme,
     kind: args.kind,
@@ -126,6 +162,7 @@ async function generateMediaWithReferences(args: {
     identityConsent: referenceInput.references.authorized,
     identityReferenceSetId: referenceSignature ? `agent:${referenceSignature}` : "",
     animationProviderConsent: referenceInput.references.animationProviderConsent,
+    engineSelection,
   });
   } catch (error) {
     return { item: null, outcome: referenceInput.images.length ? "reference_unavailable" : "generation_failed", kind: args.kind, errorCode: errorCode(error) };
@@ -135,8 +172,6 @@ async function generateMediaWithReferences(args: {
     request,
   });
   const quote = quoteAiMediaRequest(args.accountId, request);
-  const wallet = await getAiMediaQuotaSnapshot({ accountId: args.accountId, actorAuthUserId: args.actorAuthUserId, edition });
-  if (!wallet.creditsReady) return { item: null, outcome: "studio_unavailable", kind: args.kind, errorCode: "AI_MEDIA_CREDITS_NOT_READY" };
 
   const reservationArgs = {
     accountId: args.accountId,
@@ -168,6 +203,7 @@ async function generateMediaWithReferences(args: {
       studio_media_preference_blocks: mediaMix.appliedStudioBlockIds,
       agent_reference_count: referenceInput.images.length,
       agent_reference_signature: referenceSignature || null,
+      ...(engineSelection ? { agent_engine_selection: engineSelection } : {}),
     },
   };
   let reservation: Awaited<ReturnType<typeof reserveAiMediaGeneration>> | null = null;
@@ -216,10 +252,20 @@ async function generateMediaWithReferences(args: {
     // Une reprise ne doit jamais rappeler le fournisseur pour un job en cours
     // ni pour un média déjà enregistré, même si sa finalisation a échoué.
     try {
-      const mediaId = await getPersistedGeneratedAiMediaId({
+      let mediaId = await getPersistedGeneratedAiMediaId({
         accountId: args.accountId,
         jobId: reservation.jobId,
       });
+      if (!mediaId && args.kind === "video") {
+        const recovered = await recoverInrAgentMediaCheckpoint({ accountId: args.accountId, jobId: reservation.jobId });
+        if (recovered.status === "completed") mediaId = recovered.mediaId;
+        else if (recovered.status === "pending") return {
+          item: null, outcome: "generation_failed", kind: args.kind, errorCode: "inr_agent_ai_media_generation_in_progress",
+        };
+        else if (recovered.status === "failed") return {
+          item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failed_job_requires_recovery",
+        };
+      }
       if (mediaId) {
         if (reservation.status !== "completed") {
           await completeAiMediaGeneration({
@@ -251,8 +297,18 @@ async function generateMediaWithReferences(args: {
         if (failed && isAiMediaContentPolicyRejection(failed.errorCode)) {
           return { item: null, outcome: "content_rejected", kind: args.kind, errorCode: "AI_MEDIA_CONTENT_POLICY_REJECTED" };
         }
+        if (args.kind === "video" && failed?.acceptedVideoPending) {
+          // An accepted asynchronous provider task is never submitted again,
+          // including after a later provider-side failure or lease expiry.
+          return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failed_job_requires_recovery" };
+        }
         if (!failed || (args.kind === "video" && inrAgentVideoFailureNeedsRecovery(failed.errorCode))) {
           return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failed_job_requires_recovery" };
+        }
+        if (args.kind === "video" && failed.errorCode === INR_AGENT_VIDEO_TECHNICAL_FAILURE) {
+          // A previous attempt already selected the image fallback. Reuse its
+          // stable job instead of submitting another paid video on replay.
+          return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: INR_AGENT_VIDEO_TECHNICAL_FAILURE };
         }
       } catch {
         return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failed_job_check_unavailable" };
@@ -283,7 +339,9 @@ async function generateMediaWithReferences(args: {
 
   let mediaPersisted = false;
   let quotaCompleted = false;
+  const checkpoint = createInrAgentMediaCheckpoint({ accountId: args.accountId, jobId: reservation.jobId, authUserId: args.actorAuthUserId });
   try {
+    if (args.kind === "video" && request.videoEngine === "heygen-avatar") await checkpoint.start();
     const generated = await generateAndSaveAiMedia({
       supabase: args.supabase,
       accountId: args.accountId,
@@ -294,6 +352,7 @@ async function generateMediaWithReferences(args: {
       videoMaxDurationSeconds,
       preserveOutputComposition: Boolean(args.outputFormat),
       agentVideoFallback: args.kind === "video",
+      ...(args.kind === "video" ? { onCompositionReady: checkpoint.onCompositionReady } : {}),
     });
     mediaPersisted = true;
     await completeAiMediaGeneration({
@@ -312,6 +371,7 @@ async function generateMediaWithReferences(args: {
       },
     });
     quotaCompleted = true;
+    await checkpoint.finish();
 
     const accepted = await acceptGeneratedAiMediaDraft({
       accountId: args.accountId,
@@ -328,7 +388,18 @@ async function generateMediaWithReferences(args: {
     }
     return { item: accepted, outcome: "generated", kind: args.kind };
   } catch (error) {
-    const failureCode = isAiMediaContentPolicyRejection(error) ? "AI_MEDIA_CONTENT_POLICY_REJECTED" : errorCode(error);
+    if (isAiVideoProviderPending(error)) {
+      // The provider accepted and may charge this exact render. Preserve its
+      // reservation and private receipt for the existing recovery cron/replay.
+      await checkpoint.preservePending();
+      return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: "inr_agent_ai_media_generation_in_progress" };
+    }
+    if (!mediaPersisted && !quotaCompleted && await checkpoint.hasRecoverableComposition()) {
+      await checkpoint.release();
+      return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: "inr_agent_ai_media_generation_in_progress" };
+    }
+    const canUseImageFallback = args.kind === "video" && args.allowImageFallback !== false && canReplaceFailedInrAgentVideoWithImage(error);
+    const failureCode = isAiMediaContentPolicyRejection(error) ? "AI_MEDIA_CONTENT_POLICY_REJECTED" : canUseImageFallback ? INR_AGENT_VIDEO_TECHNICAL_FAILURE : errorCode(error);
     if (!mediaPersisted && !quotaCompleted) {
       try {
         mediaPersisted = Boolean(await getPersistedGeneratedAiMediaId({
@@ -341,13 +412,16 @@ async function generateMediaWithReferences(args: {
         return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_persistence_check_unavailable" };
       }
       if (!mediaPersisted) {
-        await failAiMediaGeneration({
+        const failed = await failAiMediaGeneration({
           accountId: args.accountId,
           jobId: reservation.jobId,
           errorCode: failureCode,
           errorMessage: error instanceof Error ? error.message : String(error),
           metadata: { source: "inr_agent" },
-        }).catch(() => undefined);
+        }).catch(() => null);
+        if (canUseImageFallback && (failed?.status !== "failed" || failed.mediaId)) {
+          return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failure_recording_unavailable" };
+        }
       }
     }
     return {
@@ -367,6 +441,17 @@ export async function generateInrAgentMedia(args: Parameters<typeof generateMedi
   } catch (error) {
     return { item: null, outcome: "reference_unavailable", kind: args.kind, errorCode: errorCode(error) };
   }
-  const result = await generateMediaWithReferences(args, referenceInput);
+  // The server-owned suffix separates the image quote/job from the rejected
+  // video while keeping concurrent replays on one image reservation.
+  const generationArgs = args.generationRequestId?.trim()
+    ? args : { ...args, generationRequestId: `inr-agent:${randomUUID()}` };
+  let result = await generateMediaWithReferences(generationArgs, referenceInput);
+  if (args.kind === "video" && args.allowImageFallback !== false && result.outcome === "generation_failed" &&
+    result.errorCode === INR_AGENT_VIDEO_TECHNICAL_FAILURE) {
+    const image = await generateMediaWithReferences({ ...generationArgs, kind: "image", videoDurationSeconds: undefined,
+      generationRequestId: `${generationArgs.generationRequestId}:image-fallback`,
+    }, referenceInput);
+    result = { ...image, fallback: { fromKind: "video", reasonCode: INR_AGENT_VIDEO_TECHNICAL_FAILURE } };
+  }
   return { ...result, referencesRequired: referenceInput.references.items.some((item) => item.usage === "required") };
 }

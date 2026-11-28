@@ -9,6 +9,7 @@ import ts from "typescript";
 import * as catalog from "../../lib/aiMediaModelCatalog.ts";
 import * as pricing from "../../lib/aiMediaCreditsPricing.ts";
 import * as sensitiveText from "../../lib/aiMediaSensitiveText.ts";
+import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 import { bufferFromUint8ArrayView } from "../../lib/aiMediaBuffer.ts";
 
 type Engine = "flux" | "grok" | "recraft";
@@ -48,7 +49,7 @@ function loadRuntime(buffer: Buffer, mode: Mode = "success") {
       recordAiGatewayAccountFailure: async () => undefined,
     }],
     ["./aiMediaBuffer.ts", { bufferFromUint8ArrayView }], ["./aiMediaModelCatalog.ts", catalog],
-    ["./aiMediaCreditsPricing.ts", pricing], ["./aiMediaSensitiveText.ts", sensitiveText],
+    ["./aiMediaCreditsPricing.ts", pricing], ["./aiMediaSensitiveText.ts", sensitiveText], ["./aiMediaGenerationPublicErrors.ts", publicErrors],
   ]);
   const nativeRequire = createRequire(import.meta.url);
   const localRequire = (specifier: string) => stubs.has(specifier) ? stubs.get(specifier) : nativeRequire(specifier);

@@ -934,5 +934,10 @@
   "publication_scheduling_retry": "Inhalt fertig; die Planung muss fortgesetzt werden.",
   "publication_scheduling_tiktok_review": "Die TikTok-Einstellungen müssen vor der Planung bestätigt werden.",
   "publication_scheduling_permission_review": "Dieser Beitrag wartet auf manuelle Freigabe.",
-  "publication_scheduling_channel_review": "Ein ausgewählter Kanal ist leer oder wartet auf Freigabe."
+  "publication_scheduling_channel_review": "Ein ausgewählter Kanal ist leer oder wartet auf Freigabe.",
+  "publication_status_failed": "Blockiert",
+  "publication_preparation_content_rejected": "Die Anfrage oder das Ergebnis wurde bei der Sicherheitsprüfung des Modells abgelehnt. Prüfen Sie die Beschreibung und die Referenzen, bevor Sie die Anfrage ändern. Bereits erstellte Medien bleiben erhalten.",
+  "publication_preparation_media_unavailable": "Die Medien für diesen Beitrag konnten nicht vorbereitet werden. Versuchen Sie es in Kürze erneut.",
+  "publication_preparation_reference_unavailable": "Die Medien mit Ihren erforderlichen Referenzen konnten nicht vorbereitet werden. Prüfen Sie Einstellungen — Veröffentlichen. Bereits erstellte Medien bleiben erhalten.",
+  "publication_preparation_carousel_incomplete": "Das Karussell ist unvollständig: Alle drei Bilder müssen vor der Freigabe vorbereitet sein. Bereits erstellte Bilder bleiben erhalten."
 }

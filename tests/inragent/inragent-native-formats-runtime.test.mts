@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
 import { runtimeModules } from "./runtime-module-loader.mts";
-import { buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants, inrAgentChannelImages, inrAgentImagesForPlacement } from "../../lib/inrAgentMediaFormats.ts";
+import { buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants, readInrAgentMediaFormatVariants, inrAgentChannelImages, inrAgentImagesForPlacement } from "../../lib/inrAgentMediaFormats.ts";
 import { buildInrAgentMediaGenerationRequest } from "../../lib/inrAgentMediaRequest.ts";
 import { resolveInrAgentMediaMix } from "../../lib/inrAgentMediaMix.ts";
 import type { BoosterImageChannel } from "../../lib/boosterImageDecision.ts";
@@ -39,6 +39,26 @@ test("Classic plus Story uses only two formats and each destination selects exac
   assert.deepEqual(inrAgentChannelImages({ imagesByChannel: { instagram: [] }, images: portrait }, "instagram"), [], "An explicit empty selection stays empty");
   assert.equal(inrAgentImagesForPlacement({ source: "inr_agent", imagesByPlacement: bound.imagesByPlacement, channel: "facebook", placement: "story", fallback: portrait }), story);
   assert.equal(inrAgentImagesForPlacement({ source: "booster", imagesByPlacement: bound.imagesByPlacement, channel: "facebook", placement: "story", fallback: portrait }), portrait, "Booster's original-first path is unchanged");
+});
+
+test("a video fallback still reuses its native Story image on compatible destinations without creating a YouTube image", () => {
+  const story = [{ id: "fallback-still", kind: "image", width: 360, height: 640, source: "ai_media_generation" }];
+  const payload = { mediaFormatVariants: { version: 1, kind: "image", fallbackFromVideo: true, defaultFormat: "story", byFormat: { story } } };
+  const variants = readInrAgentMediaFormatVariants(payload);
+  assert.ok(variants);
+  assert.equal(variants.fallbackFromVideo, true, "The fallback marker survives a durable payload read");
+  const bound = bindInrAgentMediaFormatVariants({ variants, channels: [...feedChannels, "tiktok", "youtube_shorts"] });
+  for (const channel of [...feedChannels, "tiktok"]) {
+    assert.deepEqual(bound.imagesByChannel[channel], story, channel);
+    assert.deepEqual(inrAgentChannelImages(bound, channel), story, channel);
+  }
+  assert.deepEqual(bound.imagesByChannel.youtube_shorts ?? [], [], "A still cannot be sent as a YouTube Short");
+  assert.deepEqual(bound.imagesByPlacement.facebook.classic, story);
+  assert.deepEqual(bound.imagesByPlacement.facebook.story, story);
+  assert.deepEqual(bound.imagesByPlacement.instagram.classic, story);
+  assert.deepEqual(inrAgentChannelImages(bound), story);
+  const withoutFallback = bindInrAgentMediaFormatVariants({ variants: { ...variants, fallbackFromVideo: undefined }, channels: ["facebook", "tiktok"] });
+  assert.deepEqual(withoutFallback.imagesByChannel.facebook, [], "Ordinary missing formats still need their proper native generation");
 });
 
 test("channel grouping overrides only the output format and retains Studio creative and audio choices", () => {

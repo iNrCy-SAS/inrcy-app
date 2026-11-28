@@ -109,7 +109,7 @@ test("le serveur assainit une seule fois puis transmet les mêmes références a
     "prepareAiMediaIdentityReferences(args.request.inspirationImages)",
   );
   const imageProvider = server.indexOf("buildAiMediaImageProviderRequest({");
-  const videoProvider = server.indexOf("generateOriginalAiVideoClips({");
+  const videoProvider = server.indexOf("generateAiMediaVideoWithTechnicalFallback(providerArgs, generateOriginalAiVideoClips)");
 
   assert.ok(normalization > 0);
   assert.ok(imageProvider > normalization);

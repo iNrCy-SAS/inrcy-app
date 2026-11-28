@@ -15,6 +15,7 @@ import * as freePrompts from "../../lib/aiMediaFreeGenerationPrompt.ts";
 import * as promptShared from "../../lib/aiMediaPromptShared.ts";
 import * as reliability from "../../lib/aiVideoReliability.ts";
 import * as providerTypes from "../../lib/aiVideoProviderTypes.ts";
+import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 import { getAiMediaVideoSegmentDurations } from "../../lib/aiMediaVideoTimeline.ts";
 import { buildInrAgentMediaGenerationRequest } from "../../lib/inrAgentMediaRequest.ts";
 import { resolveInrAgentMediaMix } from "../../lib/inrAgentMediaMix.ts";
@@ -39,6 +40,7 @@ function loadPromptRuntime() {
     ["@/lib/aiMediaFreeGenerationPrompt", freePrompts],
     ["@/lib/aiMediaPromptShared", promptShared],
     ["./aiMediaVideoContinuity.ts", {}],
+    ["./aiMediaGenerationPublicErrors.ts", publicErrors],
     ["@/lib/aiMediaSensitiveText", {}],
   ]);
   const commonJsModule = { exports: {} as Record<string, unknown> };

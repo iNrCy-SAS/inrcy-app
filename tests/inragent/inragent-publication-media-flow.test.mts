@@ -522,6 +522,33 @@ test("a refused carousel stops later parts and returns a specific 422 while pres
   assert.ok(h.metadata.editorialMediaGeneration);
 });
 
+test("an accepted render or paid finalization waits before reference errors and library substitution", async () => {
+  for (const referencesRequired of [false, true]) for (const outcome of ["generation_failed", "finalization_failed"]) {
+    const existing: Media = { id: "library-backup", kind: "image", mediaType: "image", source: "pro_media_library", librarySource: "pro_media_library", storagePath: "account/backup.jpg" };
+    const h = harness({ imageCount: 1, existingAssets: [existing] });
+    const result = await h.run({
+      automation: { useImageBank: true, preferredMediaSource: "ai_generation", studioMediaPreferencePercent: 100, planningHorizonDays: 15, validationMode: "manual", frequency: "weekly", imageRequired: true },
+      generateInrAgentMedia: async () => ({ item: null, kind: "image", outcome, referencesRequired,
+        errorCode: outcome === "generation_failed" ? "inr_agent_ai_media_generation_in_progress" : "inr_agent_ai_media_accept_failed" }),
+    });
+    assert.equal(result.status, 503);
+    assert.equal(result.body.code, outcome === "generation_failed" ? "inr_agent_ai_media_generation_in_progress" : "inr_agent_ai_media_accept_failed");
+    assert.equal(h.textCalls.length, 0); assert.equal(h.storedAction, null);
+    assert.equal(h.credits.committed, 0); assert.equal(h.credits.rolledBack, 1);
+  }
+});
+
+test("a library backup never hides a moderation refusal", async () => {
+  const existing: Media = { id: "library-backup", kind: "image", mediaType: "image", source: "pro_media_library", librarySource: "pro_media_library", storagePath: "account/backup.jpg" };
+  const h = harness({ imageCount: 1, existingAssets: [existing] });
+  const result = await h.run({
+    automation: { useImageBank: true, preferredMediaSource: "ai_generation", studioMediaPreferencePercent: 100, planningHorizonDays: 15, validationMode: "manual", frequency: "weekly", imageRequired: true },
+    generateInrAgentMedia: async () => ({ item: null, kind: "image", outcome: "content_rejected", errorCode: "AI_MEDIA_CONTENT_POLICY_REJECTED" }),
+  });
+  assert.equal(result.status, 422); assert.equal(result.body.code, "AI_MEDIA_CONTENT_POLICY_REJECTED");
+  assert.equal(h.textCalls.length, 0); assert.equal(h.storedAction, null); assert.equal(h.credits.committed, 0);
+});
+
 test("the coordinator preserves the refusal code across HTTP and never schedules another identical request", async () => {
   const h = retryCoordinatorHarness({ error: "Le moteur a refusé le rendu lors de son contrôle de sécurité.", code: "AI_MEDIA_CONTENT_POLICY_REJECTED" });
   assert.equal((await h.run()).status, "failed");

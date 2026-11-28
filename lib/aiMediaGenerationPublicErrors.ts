@@ -407,7 +407,7 @@ function diagnosticText(error: unknown): string {
         visit("ai_video_gateway_timeout", depth + 1);
       }
     } catch { /* A diagnostic getter cannot break the error response. */ }
-    for (const key of ["name", "code", "message", "error_code", "error_message", "cause", "error", "details", "error_details"]) {
+    for (const key of ["name", "code", "message", "error_code", "error_message", "cause", "errors", "error", "details", "error_details"]) {
       try { visit(record[key], depth + 1); } catch { /* A diagnostic getter cannot break the error response. */ }
     }
   };

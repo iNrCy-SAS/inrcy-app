@@ -12,7 +12,19 @@ import { buildPublicationViewerItems, nextPublicationViewerId } from "../../app/
 import { runtimeModules } from "./runtime-module-loader.mts";
 import { createNativeLocalHookLoader } from "../helpers/assistant-native-local-hooks.mts";
 
-const all = { validated: true, pending: true, creating: true, refused: true };
+const all = { validated: true, pending: true, creating: true, failed: true, refused: true };
+
+test("un refus de sécurité terminal reste visible comme publication bloquée, jamais en création ni à valider", () => {
+  const action = { id: "173cce72-0652-c3c0-25d9-15e834828ef8", status: "failed", scheduledFor: "2026-12-08T17:00:00.000Z",
+    payload: { editorialPlan: { state: "queued", mediaKind: "video", videoDurationSeconds: 8 } } };
+  const clock = Date.parse("2026-11-28T16:00:00.000Z");
+  assert.deepEqual(publicationReviewStates(action, clock), ["failed"]);
+  assert.equal(publicationChannelReviewState(action, "site_web", clock), "failed");
+  assert.deepEqual(countPublicationValidationStates([action], clock), { validated: 0, pending: 0, creating: 0, failed: 1, refused: 0 });
+  assert.deepEqual(filterPublicationsByValidation([action], { ...all, failed: false }, clock), []);
+  assert.deepEqual(filterPublicationsByValidation([action], all, clock), [action]);
+  assert.deepEqual(publicationReviewStates({ ...action, validatedAt: "2026-11-27T12:00:00.000Z", payload: { editorialPlan: { state: "ready" } } }, clock), ["validated"], "Une exécution interrompue ne retire pas une validation déjà accordée");
+});
 const actions = [
   { id: "approved", status: "scheduled" as const, validatedAt: null },
   { id: "waiting", status: "pending_validation" as const, validatedAt: null },
@@ -21,10 +33,10 @@ const actions = [
 ];
 
 test("les compteurs restent globaux et tous les statuts cochés conservent l'ordre", () => {
-  assert.deepEqual(countPublicationValidationStates(actions), { validated: 2, pending: 1, creating: 0, refused: 1 });
+  assert.deepEqual(countPublicationValidationStates(actions), { validated: 2, pending: 1, creating: 0, failed: 0, refused: 1 });
   assert.deepEqual(filterPublicationsByValidation(actions, all), actions);
   assert.deepEqual(filterPublicationsByValidation(actions, { ...all, validated: false }).map(item => item.id), ["waiting", "refused"]);
-  assert.deepEqual(countPublicationValidationStates(actions), { validated: 2, pending: 1, creating: 0, refused: 1 });
+  assert.deepEqual(countPublicationValidationStates(actions), { validated: 2, pending: 1, creating: 0, failed: 0, refused: 1 });
 });
 
 test("la navigation ne visite que les statuts cochés et une sélection exclue ne reste pas affichée", () => {
@@ -34,7 +46,7 @@ test("la navigation ne visite que les statuts cochés et une sélection exclue n
   assert.deepEqual(items.map(item => item.id), ["waiting", "refused"]);
   assert.equal(nextPublicationViewerId(items, "waiting", 1), "refused");
   assert.equal(nextPublicationViewerId(items, "refused", 1), "waiting");
-  assert.deepEqual(filterPublicationsByValidation(actions, { validated: false, pending: false, creating: false, refused: false }), []);
+  assert.deepEqual(filterPublicationsByValidation(actions, { validated: false, pending: false, creating: false, failed: false, refused: false }), []);
 });
 
 test("une même publication compte une fois par filtre, même si plusieurs canaux partagent un état", () => {
@@ -43,7 +55,7 @@ test("une même publication compte une fois par filtre, même si plusieurs canau
   const selection = { version: 1, availableChannels: ["site_web", "instagram", "tiktok", "linkedin"], excludedChannels: ["linkedin"], unvalidatedChannels: ["tiktok"] };
   const payload = { publicationChannelSelection: selection, editorialPlan: { state: "ready" } };
   const partial = { status: "scheduled", executionPolicy: "automatic_after_settings", validationRequired: false, scheduledFor: deadline, payload };
-  assert.deepEqual(countPublicationValidationStates([partial], clock), { validated: 1, pending: 1, creating: 0, refused: 0 });
+  assert.deepEqual(countPublicationValidationStates([partial], clock), { validated: 1, pending: 1, creating: 0, failed: 0, refused: 0 });
   assert.deepEqual(filterPublicationsByValidation([partial], all, clock), [partial]);
   assert.equal(publicationChannelReviewState(partial, "tiktok", clock), "pending");
   assert.equal(publicationChannelReviewState(partial, "instagram", clock), "validated");
@@ -61,9 +73,10 @@ test("une même publication compte une fois par filtre, même si plusieurs canau
 test("l'état reflète le contenu préparé, la validation manuelle historique et les anciens refus TikTok explicites", () => {
   const ready = { editorialPlan: { state: "ready" } };
   const queued = { editorialPlan: { state: "queued" } };
-  for (const status of ["draft", "executing", "failed", "pending_validation"]) {
+  for (const status of ["draft", "executing", "pending_validation"]) {
     assert.deepEqual(publicationReviewStates({ status, payload: queued }), ["creating"], status);
   }
+  assert.deepEqual(publicationReviewStates({ status: "failed", payload: queued }), ["failed"]);
   assert.deepEqual(publicationReviewStates({ status: "draft", payload: ready }), ["pending"]);
   assert.deepEqual(publicationReviewStates({ status: "prepared", payload: ready, validationRequired: false }), ["validated"]);
   assert.deepEqual(publicationReviewStates({ status: "refused", payload: ready }), ["refused"]);

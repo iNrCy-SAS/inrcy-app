@@ -11,6 +11,15 @@ export type InrAssistantCreationGuide = {
 /** Current UI instructions, resolved against the French labels and access gates. */
 export const INR_ASSISTANT_CREATION_GUIDES: readonly InrAssistantCreationGuide[] = [
   {
+    id: "agent-media-engines",
+    title: "Médias : moteurs iNrAgent et secours techniques",
+    keywords: ["inragent", "agent", "moteurs", "secours", "erreur", "génération", "image", "vidéo", "HeyGen", "modération"],
+    content: `Les nouvelles préparations iNrAgent choisissent dans le catalogue iNrStudio selon le format, la durée, les références, les autorisations, les accès techniques et le budget. Le choix varie entre publications et reste fixé lors d’une reprise. HeyGen est prioritaire pour les vidéos avec références compatibles et autorisées. Les préparations antérieures gardent leurs paramètres.
+Une panne technique confirmée peut utiliser un autre moteur compatible, sans dépasser le devis ni perdre les références. Pour une publication vidéo, une image de secours avec son propre devis peut ensuite être préparée. YouTube exige une vidéo et est exclu de ce repli image ; une vidéo YouTube existante reste conservée lors d’une régénération.
+Les rendus HeyGen acceptés sont suivis avec leur identifiant, sans nouvelle commande. Un refus de modération, une autorisation manquante ou un résultat facturable incertain ne déclenche pas de nouvelle génération payante. La carte « Bloquée » donne le motif public disponible et demande une vérification humaine. Les médias déjà obtenus sont conservés. Le Studio dispose aussi de secours techniques compatibles et trace le moteur effectivement utilisé.`,
+    sourceFiles: ["lib/inrAgentMediaEngines.ts", "lib/inrAgentMediaGeneration.ts", "lib/inrAgentMediaCheckpoint.ts", "lib/aiMediaImageFallback.ts", "lib/aiMediaVideoFallback.ts", "lib/inrAgentPublicationFailureMessage.ts", "app/api/agent/actions/prepare-publish/route.ts"],
+  },
+  {
     id: "booster",
     title: "Booster : créer, publier ou programmer un contenu",
     keywords: ["booster", "publier", "publication", "programmer", "réseaux", "contenus", "brouillon", "tiktok", "musique", "stories", "reel"],
@@ -50,7 +59,7 @@ Accès selon offre/connexions. Planning manuel même Basique : consulter, modifi
     id: "studio-create",
     title: "iNrStudio : générer une image ou une vidéo",
     keywords: ["studio", "inrstudio", "générer", "generation", "image", "vidéo", "prompt", "création", "paroles", "crédits", "voix", "vocal", "musiques", "narration", "sous-titres"],
-    content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Format/moteur/durée ; plans automatiques en Studio Libre, choix explicite conservé. Moteurs disponibles compatibles références/vocaux originaux, ≤16 crédits/s. Wan 3 et MiniMax H3 retirés de tous les parcours de génération.
+    content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Format/moteur/durée ; plans automatiques en Studio Libre, choix initial conservé. Moteurs disponibles compatibles références/vocaux originaux, ≤16 crédits/s. Wan 3 et MiniMax H3 retirés de tous les parcours de génération.
 Libre : prompt vidéo intégral + références au moteur, sans image substituée ni analyse IA bloquante.
 Vidéo/image : 500/4 000 caractères ; paroles à part. Utiliser mon ADN coché ; sinon logo sur demande. Consignes ET Interdictions intégrales de Ma communication ; interdictions priment. Booster sans copie. Image : logo en référence au moteur (+1 photo ; Recraft incompatible), fidélité à vérifier. Vidéo : logo local. Coordonnées sur demande.
 Inspiration facultative ; Personnage/Décor/Produit requis. Importer/Médiathèque : vérifier identités/doublons.
@@ -280,6 +289,9 @@ La validation est manuelle par défaut. Premium permet cinq publications par sem
 Dans Emailings, choisir Prospection ou Fidélisation, puis Préparer, Planning ou Réglages. Une boîte connectée et des destinataires sont requis. Dans Stats, « Envoyer un bilan » peut envoyer un PDF au professionnel.`,
     sourceFiles: ["lib/productNavigation.ts",
       "lib/inrAgentWorkspaces.ts",
+      "lib/inrAgentMediaEngines.ts",
+      "lib/inrAgentMediaFallback.ts",
+      "lib/inrAgentMediaCheckpoint.ts",
       "lib/inrAgentAdminOptionsServer.ts",
       "lib/inrAgentPublicationOptionAccessServer.ts",
       "lib/inrAgentAdminPublishPolicy.ts",

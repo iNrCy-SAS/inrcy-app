@@ -10,9 +10,14 @@ import { quoteAiMediaCredits } from "../../lib/aiMediaCreditsPricing.ts";
 import { inrAgentVideoFailureNeedsRecovery } from "../../lib/inrAgentVideoPolicy.ts";
 import { isAiMediaContentPolicyRejection } from "../../lib/aiMediaGenerationPublicErrors.ts";
 import { emptyInrAgentMediaReferences, inrAgentReferencesSignature } from "../../lib/inrAgentMediaReferences.ts";
+import { canReplaceFailedInrAgentVideoWithImage, INR_AGENT_VIDEO_TECHNICAL_FAILURE } from "../../lib/inrAgentMediaFallback.ts";
+import type { AiMediaInspirationImage } from "../../lib/aiMediaGenerationContracts.ts";
+import { AiVideoProviderPending, isAiVideoProviderPending } from "../../lib/aiMediaPendingVideo.ts";
+import { runtimeModules } from "./runtime-module-loader.mts";
+import * as mediaEngines from "../../lib/inrAgentMediaEngines.ts";
 
-type Job = { id: string; accountId: string; status: string; fingerprint: string; amount: number; kind: string; mediaId?: string; errorCode?: string };
-type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story" };
+type Job = { id: string; accountId: string; status: string; fingerprint: string; amount: number; kind: string; mediaId?: string; errorCode?: string; acceptedVideoPending?: boolean; engineSelection?: unknown };
+type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; enginePolicyVersion?: 2; allowImageFallback?: boolean };
 const source = readFileSync(new URL("../../lib/inrAgentMediaGeneration.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
@@ -21,8 +26,12 @@ const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.Scri
 // a reservation. The real orchestration, request adapter, mix and hash execute.
 function harness(options: {
   providerFailures?: number; providerError?: string; persistThenThrow?: number; completionFailures?: number;
+  providerFailure?: unknown; failureRecordingFailures?: number;
+  referenceInput?: { references: ReturnType<typeof emptyInrAgentMediaReferences>; images: AiMediaInspirationImage[] };
+  pendingVideo?: boolean; checkpointFailures?: number;
   acceptanceFailures?: number; registryFailures?: number; gate?: () => Promise<void>;
   reservationOutcome?: "quota_reached" | "premium_required";
+  imageReservationOutcome?: "quota_reached" | "premium_required";
   creditsReady?: boolean;
   legacyStatus?: "failed" | "processing" | "completed";
   legacyOutput?: boolean;
@@ -35,21 +44,67 @@ function harness(options: {
   const reservations: Array<{ requestKey: string; quotaAmount: number; automaticEditorialActionId?: string }> = [];
   const counts = { completions: 0, failures: 0, used: 0 };
   const failures = { ...options };
+  const checkpoints = new Map<string, Record<string, unknown>>();
+  const terminalCheckpoints = new Set<string>();
+  const checkpointCounts = { started: 0, persisted: 0, released: 0, recovered: 0, finished: 0 };
+  let providerReady = false;
+  let remainingCredits = 10000;
+  let availableEngines: ReturnType<typeof mediaEngines.configuredInrAgentMediaEngines> = { images: ["openai"], videos: ["veo-lite"] };
   const jobById = (id: string, accountId: string) => {
     const job = [...jobs.values()].find((row) => row.id === id && row.accountId === accountId);
     assert.ok(job, "all ledger/registry operations must preserve account scope");
     return job;
   };
+  const checkpointModule = runtimeModules({
+    "@/lib/supabaseAdmin": { supabaseAdmin: {
+      from(table: string) {
+        assert.equal(table, "ai_media_composition_checkpoints");
+        const filters: Record<string, string> = {};
+        return { select() { return this; }, eq(column: string, value: string) { filters[column] = value; return this; },
+          async maybeSingle() {
+            jobById(filters.job_id, filters.account_id);
+            return { data: terminalCheckpoints.has(filters.job_id) ? { manifest_path: "scoped-job/manifest.json" } : null, error: null };
+          } };
+      },
+    } },
+    "./aiMediaCompositionRecovery.ts": {
+      startPendingAiMediaVideoAnchor: async (scope: Record<string, string>) => { checkpointCounts.started++; return { ...scope, leaseToken: "lease-test" }; },
+      persistAiMediaCompositionCheckpoint: async (input: Record<string, unknown>) => {
+        if ((failures.checkpointFailures ?? 0) > 0) { failures.checkpointFailures!--; throw new Error("checkpoint_unavailable"); }
+        jobById(String(input.jobId), String(input.accountId));
+        checkpoints.set(String(input.jobId), structuredClone(input)); checkpointCounts.persisted++;
+        return { accountId: input.accountId, jobId: input.jobId, leaseToken: "lease-test" };
+      },
+      hasAiMediaCompositionCheckpoint: async ({ accountId, jobId }: { accountId: string; jobId: string }) => {
+        jobById(jobId, accountId); return checkpoints.has(jobId);
+      },
+      releaseAiMediaCompositionCheckpoint: async () => { checkpointCounts.released++; return true; },
+      finishAiMediaCompositionCheckpoint: async ({ jobId }: { jobId: string }) => { checkpoints.delete(jobId); checkpointCounts.finished++; return true; },
+      recoverNextAiMediaCompositionCheckpoint: async ({ accountId, jobId }: { accountId: string; jobId: string }) => {
+        const job = jobById(jobId, accountId); checkpointCounts.recovered++;
+        if (!providerReady) return { status: "retry_pending", accountId, jobId };
+        const item = { id: `media-${jobId}`, accountId, media_type: "video" };
+        media.set(item.id, item); job.mediaId = item.id;
+        if (job.status !== "completed") { counts.used += job.amount; counts.completions++; }
+        job.status = "completed"; checkpoints.delete(jobId);
+        return { status: "completed", accountId, jobId, mediaId: item.id };
+      },
+    },
+  })("lib/inrAgentMediaCheckpoint.ts");
   const deps: Record<string, unknown> = {
     "server-only": {}, "node:crypto": crypto,
-    "./inrAgentMediaReferencesServer.ts": { loadInrAgentMediaReferences: async () => ({ references: emptyInrAgentMediaReferences(), images: [] }) },
+    "./inrAgentMediaReferencesServer.ts": { loadInrAgentMediaReferences: async () => options.referenceInput ?? ({ references: emptyInrAgentMediaReferences(), images: [] }) },
     "./inrAgentMediaReferences.ts": { inrAgentReferencesSignature },
     "./inrAgentVideoPolicy.ts": { inrAgentVideoFailureNeedsRecovery },
     "./aiMediaGenerationPublicErrors.ts": { isAiMediaContentPolicyRejection },
+    "./inrAgentMediaFallback.ts": { canReplaceFailedInrAgentVideoWithImage, INR_AGENT_VIDEO_TECHNICAL_FAILURE },
+    "./inrAgentMediaCheckpoint.ts": checkpointModule,
+    "./aiMediaPendingVideo.ts": { isAiVideoProviderPending },
+    "./inrAgentMediaEngines.ts": { ...mediaEngines, configuredInrAgentMediaEngines: () => availableEngines },
     "./inrAgentPreviousMediaJob.ts": { getInrAgentPreviousMediaJob: async (accountId:string,requestKey:string,kind="video") => {
       const job=jobs.get(`${accountId}:${requestKey}`);
       if (job && job.kind !== kind) return null;
-      return job?{id:job.id,status:job.status,errorCode:job.errorCode||null,requestFingerprint:job.fingerprint}:null;
+      return job?{id:job.id,status:job.status,errorCode:job.errorCode||null,requestFingerprint:job.fingerprint,acceptedVideoPending:job.acceptedVideoPending,engineSelection:job.engineSelection}:null;
     } },
     "@/lib/aiMediaGenerationQuotaPolicy": { createAiMediaRequestFingerprint },
     "@/lib/aiMediaCreditQuoteServer": { quoteAiMediaRequest: (accountId:string,request:ReturnType<typeof buildInrAgentMediaGenerationRequest>) => {
@@ -75,18 +130,20 @@ function harness(options: {
       },
     },
     "@/lib/aiMediaGenerationQuota": {
-      getAiMediaQuotaSnapshot: async()=>({creditsReady:options.creditsReady!==false}),
-      reserveAiMediaGeneration: async (args: { accountId: string; requestKey: string; requestFingerprint: string; quotaAmount: number; mediaKind: string }) => {
+      getAiMediaQuotaSnapshot: async()=>({creditsReady:options.creditsReady!==false,credits:{remaining:remainingCredits}}),
+      reserveAiMediaGeneration: async (args: { accountId: string; requestKey: string; requestFingerprint: string; quotaAmount: number; mediaKind: string; metadata?: Record<string, unknown> }) => {
         reservations.push({ ...args });
         assert.ok(args.requestKey.length >= 8 && args.requestKey.length <= 180);
         if (options.reservationOutcome) return { outcome: options.reservationOutcome, jobId: null };
+        if (args.mediaKind === "image" && options.imageReservationOutcome) return { outcome: options.imageReservationOutcome, jobId: null };
         const key = `${args.accountId}:${args.requestKey}`;
         const existing = jobs.get(key);
         if (existing) {
           if (existing.fingerprint !== args.requestFingerprint || existing.amount !== args.quotaAmount || existing.kind !== args.mediaKind) throw Object.assign(new Error("AI_MEDIA_IDEMPOTENCY_CONFLICT"),{code:"ai_media_idempotency_conflict"});
           return { outcome: "replayed", jobId: existing.id, status: existing.status };
         }
-        const job = { id: `job-${jobs.size + 1}`, accountId: args.accountId, status: "reserved", fingerprint: args.requestFingerprint, amount: args.quotaAmount, kind: args.mediaKind };
+        const job = { id: `job-${jobs.size + 1}`, accountId: args.accountId, status: "reserved", fingerprint: args.requestFingerprint, amount: args.quotaAmount, kind: args.mediaKind,
+          engineSelection: args.metadata?.agent_engine_selection };
         jobs.set(key, job);
         return { outcome: "reserved", jobId: job.id, status: job.status };
       },
@@ -99,16 +156,30 @@ function harness(options: {
         job.status = "completed";
       },
       failAiMediaGeneration: async ({ accountId, jobId, errorCode }: { accountId: string; jobId: string; errorCode?: string }) => {
+        if ((failures.failureRecordingFailures ?? 0) > 0) { failures.failureRecordingFailures!--; throw new Error("failure_recording_unavailable"); }
         const job = jobById(jobId, accountId);
         assert.equal(job.mediaId, undefined, "a persisted media must never release its reservation");
         job.status = "failed"; job.errorCode=errorCode; counts.failures++;
+        return { status: "failed", mediaId: null };
       },
     },
     "@/lib/aiMediaGenerationServer": {
-      generateAndSaveAiMedia: async (args: { accountId: string; jobId: string; request: ReturnType<typeof buildInrAgentMediaGenerationRequest> }) => {
+      generateAndSaveAiMedia: async (args: { accountId: string; jobId: string; request: ReturnType<typeof buildInrAgentMediaGenerationRequest>;
+        onCompositionReady?: (input: Record<string, unknown>) => Promise<void> }) => {
         providerCalls.push(args);
         if (options.gate) await options.gate();
-        if ((failures.providerFailures ?? 0) > 0) { failures.providerFailures!--; throw new Error(options.providerError||"provider_failed"); }
+        if (options.pendingVideo && args.request.kind === "video") {
+          const pendingProvider = { provider: "heygen-direct" as const, model: "heygen-video-1" as const, videoId: "accepted-render-1",
+            temporaryVoiceIds: [], temporaryAvatarGroupIds: [], temporaryAssetIds: [], estimatedCostMicroUsd: 1000 };
+          assert.equal(typeof args.onCompositionReady, "function", "accepted renders must have a durable receipt callback");
+          await args.onCompositionReady!({ pendingProvider, providerReceiptOnly: true,
+            input: { clips: [{ buffer: Buffer.alloc(0), durationSeconds: 8 }], overlays: [Buffer.alloc(0)], width: 720, height: 1280, durationSeconds: 8,
+              nativeAudioMode: "dialogue", soundtrack: null, narration: null },
+            metadata: { provider: "heygen-direct", video_engine: "heygen-avatar", video_finishing_requested: false } });
+          jobById(args.jobId, args.accountId).acceptedVideoPending = true;
+          throw new AiVideoProviderPending(pendingProvider);
+        }
+        if ((failures.providerFailures ?? 0) > 0) { failures.providerFailures!--; throw options.providerFailure ?? new Error(options.providerError||"provider_failed"); }
         const job = jobById(args.jobId, args.accountId);
         const item = { id: `media-${job.id}`, accountId: args.accountId, media_type: args.request.kind };
         media.set(item.id, item); job.mediaId = item.id;
@@ -117,7 +188,8 @@ function harness(options: {
       },
     },
   };
-  const exports: { generateInrAgentMedia?: (args: Record<string, unknown>) => Promise<{ outcome: string; errorCode?: string; item: { id: string } | null }> } = {};
+  const exports: { generateInrAgentMedia?: (args: Record<string, unknown>) => Promise<{ outcome: string; kind: "image" | "video"; errorCode?: string; item: { id: string } | null;
+    fallback?: { fromKind: "video"; reasonCode: string }; referencesRequired?: boolean }> } = {};
   new Function("require", "exports", compiled)((id: string) => {
     assert.ok(Object.hasOwn(deps, id), `unexpected dependency: ${id}`);
     return deps[id];
@@ -138,7 +210,20 @@ function harness(options: {
     if(options.legacyStatus==="completed"){counts.completions=1;counts.used=old.amount;}
     jobs.set(`account-A:${request.requestId}`,old);
   }
-  return { run, jobs, media, providerCalls, reservations, counts };
+  return { run, jobs, media, providerCalls, reservations, counts, checkpoints, checkpointCounts,
+    setRemainingCredits(value: number) { remainingCredits = value; },
+    setAvailableEngines(value: typeof availableEngines) { availableEngines = value; },
+    finishPendingProvider() { providerReady = true; },
+    failPendingProvider() {
+      const job = [...jobs.values()].find(row => row.acceptedVideoPending);
+      assert.ok(job); job.status = "failed"; job.errorCode = "AI_MEDIA_GENERATION_FAILED"; checkpoints.delete(job.id);
+    },
+    failStorageOnlyPendingProvider() {
+      const job = [...jobs.values()].find(row => row.acceptedVideoPending);
+      assert.ok(job); job.status = "failed"; job.errorCode = "AI_MEDIA_GENERATION_FAILED";
+      job.acceptedVideoPending = false; checkpoints.delete(job.id); terminalCheckpoints.add(job.id);
+    },
+  };
 }
 
 test("une génération terminée est réutilisée pour la même partie sans second débit", async () => {
@@ -355,4 +440,164 @@ test("un appel historique sans identifiant reste une nouvelle génération expli
   const first = await h.run({ generationRequestId: undefined });
   const second = await h.run({ generationRequestId: undefined });
   assert.notEqual(first.item?.id, second.item?.id); assert.equal(h.counts.used, 14);
+});
+
+function definiteVideoRejection(message = "Video provider unavailable") {
+  return Object.assign(new Error(message), { statusCode: 503, diagnostics: { phase: "provider_submission", completedClips: 0,
+    committedCostMicroUsd: 0, currentClipAssetObserved: false, callerAborted: false, providerAborted: false, deadlineExceeded: false } });
+}
+
+test("a certified failed video falls back to one image and replays that image without another video or debit", async () => {
+  const h = harness({ providerFailures: 1, providerFailure: definiteVideoRejection() });
+  const args = { kind: "video", videoDurationSeconds: 8, outputFormat: "story" } as const;
+  const result = await h.run(args);
+  assert.equal(result.outcome, "generated"); assert.equal(result.kind, "image");
+  assert.deepEqual(result.fallback, { fromKind: "video", reasonCode: INR_AGENT_VIDEO_TECHNICAL_FAILURE });
+  assert.deepEqual(h.providerCalls.map(call => call.request.kind), ["video", "image"]);
+  assert.equal(h.providerCalls[1].request.format, "story");
+  assert.equal(h.providerCalls[1].request.durationSeconds, null);
+  const expectedKey = `inr-agent:${crypto.createHash("sha256").update("target-1:signature-1:part-0:image-fallback").digest("hex")}`;
+  assert.equal(h.providerCalls[1].request.requestId, expectedKey);
+  assert.equal((await h.run(args)).item?.id, result.item?.id);
+  assert.equal(h.providerCalls.length, 2); assert.equal(h.jobs.size, 2); assert.equal(h.counts.used, 7);
+  assert.equal([...h.jobs.values()][0].errorCode, INR_AGENT_VIDEO_TECHNICAL_FAILURE);
+});
+
+test("a missing format that forbids image fallback can retry its video after a technical outage", async () => {
+  const h = harness({ providerFailures: 1, providerFailure: definiteVideoRejection() });
+  const args = { kind: "video", videoDurationSeconds: 8, outputFormat: "story", allowImageFallback: false } as const;
+  const first = await h.run(args);
+  assert.equal(first.outcome, "generation_failed"); assert.equal(first.kind, "video"); assert.equal(first.fallback, undefined);
+  assert.notEqual([...h.jobs.values()][0].errorCode, INR_AGENT_VIDEO_TECHNICAL_FAILURE);
+  const retry = await h.run(args);
+  assert.equal(retry.outcome, "generated"); assert.equal(retry.kind, "video"); assert.equal(retry.fallback, undefined);
+  assert.equal((await h.run(args)).item?.id, retry.item?.id);
+  assert.deepEqual(h.providerCalls.map(call => call.request.kind), ["video", "video"]);
+  assert.equal(h.jobs.size, 2); assert.equal(h.counts.completions, 1);
+});
+
+test("the image fallback preserves required references and their authorization", async () => {
+  const referenceInput = { references: { ...emptyInrAgentMediaReferences(), authorized: true, animationProviderConsent: "veo-lite",
+    items: [{ id: "11111111-1111-4111-8111-111111111111", name: "Notre équipe", role: "character" as const, usage: "required" as const }] },
+    images: [{ mimeType: "image/jpeg" as const, data: Buffer.alloc(60, 1).toString("base64"), role: "character" as const, usage: "required" as const, characterIndex: 1 as const }] };
+  const h = harness({ providerFailures: 1, providerFailure: definiteVideoRejection(), referenceInput });
+  const result = await h.run({ kind: "video", videoDurationSeconds: 8 });
+  assert.equal(result.outcome, "generated"); assert.equal(result.kind, "image"); assert.equal(result.referencesRequired, true);
+  assert.equal(h.providerCalls.length, 2);
+  assert.deepEqual(h.providerCalls[1].request.inspirationImages, h.providerCalls[0].request.inspirationImages);
+  assert.equal(h.providerCalls[1].request.identityConsent, true);
+  assert.equal(h.providerCalls[1].request.identityReferenceSetId, h.providerCalls[0].request.identityReferenceSetId);
+});
+
+test("a fallback image still requires its own available quota and never retries a failed failure-recording transition", async () => {
+  for (const imageReservationOutcome of ["quota_reached", "premium_required"] as const) {
+    const h = harness({ providerFailures: 1, providerFailure: definiteVideoRejection(), imageReservationOutcome });
+    const result = await h.run({ kind: "video", videoDurationSeconds: 8 });
+    assert.equal(result.kind, "image"); assert.equal(result.item, null);
+    assert.equal(result.outcome, imageReservationOutcome === "quota_reached" ? "quota_reached" : "studio_unavailable");
+    assert.equal(h.providerCalls.length, 1); assert.equal(h.counts.used, 0);
+  }
+  const uncertain = harness({ providerFailures: 1, providerFailure: definiteVideoRejection(), failureRecordingFailures: 1 });
+  assert.equal((await uncertain.run({ kind: "video" })).outcome, "finalization_failed");
+  assert.equal((await uncertain.run({ kind: "video" })).errorCode, "inr_agent_ai_media_generation_in_progress");
+  assert.equal(uncertain.providerCalls.length, 1); assert.equal(uncertain.jobs.size, 1);
+});
+
+test("policy refusals, ambiguous responses and persisted output never start an image fallback", async () => {
+  for (const providerFailure of [definiteVideoRejection("content_policy_violation"), definiteVideoRejection("fetch failed"),
+    definiteVideoRejection("quota exceeded"), Object.assign(new Error("finishing failed"), { statusCode: 503 })]) {
+    const h = harness({ providerFailures: 1, providerFailure });
+    const result = await h.run({ kind: "video" });
+    assert.equal(result.kind, "video"); assert.equal(result.fallback, undefined);
+    assert.equal(h.providerCalls.length, 1); assert.equal(h.jobs.size, 1);
+  }
+  const persisted = harness({ persistThenThrow: 1 });
+  const result = await persisted.run({ kind: "video" });
+  assert.equal(result.outcome, "finalization_failed"); assert.equal(result.fallback, undefined);
+  assert.equal(persisted.providerCalls.length, 1);
+});
+
+test("concurrent replays of a video fallback share the image job instead of submitting a second image", async () => {
+  let release!: () => void, started!: () => void, calls = 0;
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const h = harness({ providerFailures: 1, providerFailure: definiteVideoRejection(), gate: async () => {
+    if (++calls === 2) { started(); await pending; }
+  } });
+  const first = h.run({ kind: "video" }); await entered;
+  const replay = await h.run({ kind: "video" });
+  assert.equal(replay.kind, "image"); assert.equal(replay.errorCode, "inr_agent_ai_media_generation_in_progress");
+  release(); const complete = await first;
+  assert.equal((await h.run({ kind: "video" })).item?.id, complete.item?.id);
+  assert.equal(h.providerCalls.length, 2); assert.equal(h.jobs.size, 2); assert.equal(h.counts.used, 7);
+});
+
+test("an accepted HeyGen task stays reserved and recovers its original video with one final debit", async () => {
+  const referenceInput = { references: { ...emptyInrAgentMediaReferences(), authorized: true,
+    items: [{ id: "11111111-1111-4111-8111-111111111111", name: "Notre produit", role: "product" as const, usage: "required" as const }] },
+    images: [{ mimeType: "image/jpeg" as const, data: Buffer.alloc(60, 1).toString("base64"), role: "product" as const, usage: "required" as const }] };
+  const h = harness({ pendingVideo: true, referenceInput });
+  h.setAvailableEngines({ images: ["openai"], videos: ["heygen-avatar"] });
+  const args = { kind: "video", videoDurationSeconds: 8, enginePolicyVersion: 2 } as const;
+  const first = await h.run(args);
+  assert.equal(first.errorCode, "inr_agent_ai_media_generation_in_progress"); assert.equal(first.fallback, undefined);
+  assert.equal(h.counts.failures, 0); assert.equal(h.counts.used, 0);
+  assert.equal([...h.jobs.values()][0].status, "reserved");
+  assert.equal(h.checkpoints.size, 1); assert.equal(h.checkpointCounts.released, 1);
+  assert.equal(h.checkpointCounts.started, 1); assert.equal(h.providerCalls[0].request.videoEngine, "heygen-avatar");
+  const pending = await h.run(args);
+  assert.equal(pending.errorCode, "inr_agent_ai_media_generation_in_progress"); assert.equal(h.providerCalls.length, 1);
+  h.finishPendingProvider();
+  const completed = await h.run(args);
+  assert.equal(completed.outcome, "generated"); assert.equal(completed.kind, "video");
+  assert.equal((await h.run(args)).item?.id, completed.item?.id);
+  assert.equal(h.providerCalls.length, 1); assert.equal(h.jobs.size, 1); assert.equal(h.counts.completions, 1);
+  assert.equal(h.counts.used, h.reservations[0].quotaAmount);
+});
+
+test("a lost accepted-receipt acknowledgement is retried without releasing the job or submitting another render", async () => {
+  const h = harness({ pendingVideo: true, checkpointFailures: 1 });
+  assert.equal((await h.run({ kind: "video" })).errorCode, "inr_agent_ai_media_generation_in_progress");
+  assert.equal(h.checkpoints.size, 1); assert.equal(h.providerCalls.length, 1); assert.equal(h.counts.failures, 0);
+  h.finishPendingProvider();
+  assert.equal((await h.run({ kind: "video" })).outcome, "generated");
+  assert.equal(h.providerCalls.length, 1); assert.equal(h.counts.completions, 1);
+});
+
+test("a later failure of an already accepted render never creates another paid video or image job", async () => {
+  const h = harness({ pendingVideo: true }); await h.run({ kind: "video" }); h.failPendingProvider();
+  for (let index = 0; index < 3; index++) {
+    const result = await h.run({ kind: "video" });
+    assert.equal(result.outcome, "finalization_failed"); assert.equal(result.fallback, undefined);
+  }
+  assert.equal(h.providerCalls.length, 1); assert.equal(h.jobs.size, 1); assert.equal(h.counts.used, 0);
+});
+
+test("a terminal checkpoint protects a storage-only accepted receipt when job metadata has no pending marker", async () => {
+  const h = harness({ pendingVideo: true }); await h.run({ kind: "video" }); h.failStorageOnlyPendingProvider();
+  assert.equal([...h.jobs.values()][0].acceptedVideoPending, false);
+  for (let index = 0; index < 3; index++) {
+    const result = await h.run({ kind: "video" });
+    assert.equal(result.outcome, "finalization_failed"); assert.equal(result.fallback, undefined);
+  }
+  assert.equal(h.providerCalls.length, 1); assert.equal(h.jobs.size, 1); assert.equal(h.counts.used, 0);
+});
+
+test("a version-two job freezes its selected engine through credential and wallet changes on replay", async () => {
+  for (const kind of ["image", "video"] as const) {
+    const h = harness();
+    const args = { kind, enginePolicyVersion: 2, outputFormat: "story", videoDurationSeconds: 8 } as const;
+    const first = await h.run(args);
+    assert.equal(first.outcome, "generated");
+    const request = h.providerCalls[0].request;
+    assert.equal(kind === "image" ? request.imageEngine : request.videoEngine, kind === "image" ? "openai" : "veo-lite");
+    assert.equal(request.format, "story");
+    const snapshot = [...h.jobs.values()][0].engineSelection;
+    assert.ok(snapshot);
+    h.setRemainingCredits(0); h.setAvailableEngines({ images: [], videos: [] });
+    const replay = await h.run(args);
+    assert.equal(replay.outcome, "generated"); assert.equal(replay.item?.id, first.item?.id);
+    assert.deepEqual([...h.jobs.values()][0].engineSelection, snapshot);
+    assert.equal(h.providerCalls.length, 1); assert.equal(h.jobs.size, 1); assert.equal(h.counts.completions, 1);
+  }
 });

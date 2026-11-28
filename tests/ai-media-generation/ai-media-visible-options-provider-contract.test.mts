@@ -23,6 +23,7 @@ import { AI_MEDIA_NARRATION_VOICE_VARIANTS } from "../../lib/aiMediaNarrationVoi
 import { getAiMediaVideoSegmentDurations } from "../../lib/aiMediaVideoTimeline.ts";
 import * as reliability from "../../lib/aiVideoReliability.ts";
 import * as providerTypes from "../../lib/aiVideoProviderTypes.ts";
+import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 
 const ROOT = process.cwd();
 const LIB_ROOT = path.join(ROOT, "lib");
@@ -306,6 +307,7 @@ function loadVideoProviderPromptRuntime() {
     ["@/lib/aiMediaFreeGenerationPrompt", freePrompts],
     ["@/lib/aiMediaPromptShared", promptShared],
     ["./aiMediaVideoContinuity.ts", {}],
+    ["./aiMediaGenerationPublicErrors.ts", publicErrors],
     ["@/lib/aiMediaSensitiveText", {}],
   ]);
   const commonJsModule = { exports: {} as Record<string, unknown> };
@@ -1227,10 +1229,11 @@ test("le prompt Générer Image compilé traverse inchangé le moteur nominal et
       imageProviderBranch,
       /buildAiMediaImageProviderRequest\(\{[\s\S]*?prompt,[\s\S]*?\}\)/,
     );
-    assert.match(imageProviderBranch, /generateAiMediaImage\(imageProviderRequest\)/);
+    assert.match(imageProviderBranch, /input: imageProviderRequest/);
+    assert.match(imageProviderBranch, /generateAiMediaImage\(input\)/);
     assert.match(
       imageProviderBranch,
-      /generateAiMediaImageWithGoogle\(imageProviderRequest\)/,
+      /generateAiMediaImageWithGoogle\(input\)/,
     );
   } else {
     assert.match(
