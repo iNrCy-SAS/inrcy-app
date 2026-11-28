@@ -69,9 +69,9 @@ test("chaque jour et son horaire partagent une seule carte", () => {
   );
 });
 
-test("les canaux déconnectés restent visibles mais non sélectionnables", () => {
+test("les canaux déconnectés restent visibles et seuls les choix déjà enregistrés peuvent être retirés", () => {
   assert.match(client, /settingsDisplayedChannels\.map\(\(channelKey\) =>/);
-  assert.match(client, /disabled=\{!connected\}/);
+  assert.match(client, /disabled=\{!connected && !checked\}/);
   assert.match(client, /styles\.channelChoiceDisconnected/);
   assert.match(styles, /\.channelChoiceDisconnected \{[\s\S]*?cursor: not-allowed/);
 });

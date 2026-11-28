@@ -154,8 +154,6 @@ import {
   normalizeInrAgentPublicationIdeas,
   normalizeInrAgentStudioMediaPreferencePercent,
   normalizeInrAgentPublicationMediaTypes,
-  sanitizeInrAgentSettings,
-  type InrAgentSettings,
 } from "@/lib/inrAgentSettings";
 import {
   createInrAgentTiktokValidationSession,
@@ -177,7 +175,6 @@ import { useAgentCampaignRecipients } from "./_hooks/useAgentCampaignRecipients"
 import { useAgentResponsiveUi } from "./_hooks/useAgentResponsiveUi";
 import {
   useAgentRuntimeData,
-  writeCachedAgentViewSnapshot,
 } from "./_hooks/useAgentRuntimeData";
 import { useAgentRichTextEditors } from "./_hooks/useAgentRichTextEditors";
 import { useAgentAutomationController } from "./_hooks/useAgentAutomationController";
@@ -319,12 +316,10 @@ import {
   boosterChannelKeyFromAgentChannel,
   normalizeAgentCtaMode,
   connectedChannelsForAutomation,
-  normalizeConfigsForConnectedChannels,
   dayOffsetLabel,
   normalizeConfigScheduleSlots,
   normalizeConfigMonthScheduleSlots,
   settingsToConfigs,
-  configsToSettings,
 } from "./_lib/agent.settings";
 import {
   extractImageAsset,
@@ -603,6 +598,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     setAgentSettings,
     configs,
     setConfigs,
+    settingsRevisionRef,
     agentConnectedChannels,
     connectedChannelsAccountId,
     connectedChannelsLoadState,
@@ -984,6 +980,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     updateConfigScheduleSlot,
     updateConfigMonthDay,
     updateConfigMonthScheduleSlot,
+    persistSettings,
     saveSettings,
     setAutomationEnabled,
     confirmEditorialPlanSettings,
@@ -994,8 +991,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     setAgentSettings,
     configs,
     setConfigs,
+    settingsRevisionRef,
     agentConnectedChannels,
     connectedChannelsLoadState,
+    loadState,
     saveState,
     setSaveState,
     setTableMissing,
@@ -1445,9 +1444,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       (settingsAutomation?.availableChannels ?? []).filter(
         (channel) =>
           channel !== "pinterest" ||
-          settingsAvailableChannels.includes("pinterest")
+          settingsAvailableChannels.includes("pinterest") ||
+          settingsConfig?.channels.includes("pinterest")
       ),
-    [settingsAutomation, settingsAvailableChannels]
+    [settingsAutomation, settingsAvailableChannels, settingsConfig?.channels]
   );
   const settingsNoConnectedChannelBlock = Boolean(
     settingsAutomation &&
@@ -4389,48 +4389,19 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     setAutomationScheduleEditError(null);
 
     try {
-      const currentConfig = configs[automationScheduleEdit.key];
+      const savedConfigs = settingsToConfigs(agentSettings);
+      const currentConfig = savedConfigs[automationScheduleEdit.key];
       const patch = configPatchFromScheduledAt(currentConfig, scheduledAt, automationScheduleEdit.scheduledAtIso);
       const nextConfigs: Record<AutomationKey, AutomationConfig> = {
-        ...configs,
+        ...savedConfigs,
         [automationScheduleEdit.key]: {
           ...currentConfig,
           ...patch,
         },
       };
-      const safeConfigs = agentConnectedChannels
-        ? normalizeConfigsForConnectedChannels(
-            nextConfigs,
-            agentConnectedChannels
-          )
-        : nextConfigs;
-      const nextSettings = configsToSettings(agentSettings, safeConfigs);
-
-      const response = await fetch("/api/agent/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settings: nextSettings }),
-      });
-      const payload = (await response.json().catch(() => null)) as {
-        settings?: Partial<InrAgentSettings>;
-        error?: string;
-        tableMissing?: boolean;
-      } | null;
-
-      if (!response.ok) {
-        throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed")));
+      if (!await persistSettings({ configsOverride: nextConfigs, showSuccess: false })) {
+        throw new Error(i18nT("schedule_update_failed"));
       }
-
-      const savedSettings = sanitizeInrAgentSettings(
-        payload?.settings ?? nextSettings
-      );
-      setAgentSettings(savedSettings);
-      setConfigs(settingsToConfigs(savedSettings));
-      setTableMissing((current) => current || Boolean(payload?.tableMissing));
-      writeCachedAgentViewSnapshot({
-        settings: savedSettings,
-        tableMissing: Boolean(payload?.tableMissing),
-      });
       setAutomationScheduleEdit(null);
       await refreshScheduledActions(true);
       showNotice(i18nT("programmation_mise_a_jour_ea5f575f"));
@@ -4566,31 +4537,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   }
 
   async function performDisableAutomationFromSchedule(key: AutomationKey) {
-    const nextConfigs = {
-      ...configs,
-      [key]: { ...configs[key], enabled: false },
-    };
-    const nextSettings = configsToSettings(agentSettings, nextConfigs);
     setScheduleMutationState("saving");
     try {
-      const response = await fetch("/api/agent/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settings: nextSettings }),
-      });
-      const payload = (await response.json().catch(() => null)) as {
-        settings?: Partial<InrAgentSettings>;
-        error?: string;
-      } | null;
-      if (!response.ok)
-        throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("automation_disable_failed")));
-      const savedSettings = sanitizeInrAgentSettings(
-        payload?.settings ?? nextSettings
-      );
-      setAgentSettings(savedSettings);
-      setConfigs(settingsToConfigs(savedSettings));
-      writeCachedAgentViewSnapshot({ settings: savedSettings });
-      showNotice(i18nT("automation_disabled_notice"));
+      await setAutomationEnabled(key, false);
     } catch {
       showNotice(i18nT("automation_disable_failed"));
     } finally {
@@ -8210,7 +8159,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           className={`${styles.modalBackdrop} ${settingsAutomation.key === "publish" && !publicationIdeasOpen ? styles.settingsCanvasBackdrop : ""}`}
           role="presentation"
           onClick={() => {
-            if (!settingsPublicationIdeaVoiceBusy && publicationIdeasSaveState !== "saving") {
+            if (saveState !== "saving" && !settingsPublicationIdeaVoiceBusy && publicationIdeasSaveState !== "saving") {
               setSettingsKey(null);
               setPublicationIdeasOpen(false);
             }
@@ -8226,6 +8175,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               : agentAutomationSettingsTitle(settingsAutomation.key, runtimeT)}
             onClick={(event) => event.stopPropagation()}
           >
+            <fieldset disabled={saveState === "saving" || loadState !== "ready"} style={{ display: "contents", border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <header
               className={styles.settingsModalHeader}
             >
@@ -8249,7 +8199,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 <button
                   type="button"
                   className={styles.modalClose}
-                  disabled={settingsPublicationIdeaVoiceBusy || publicationIdeasSaveState === "saving"}
+                  disabled={saveState === "saving" || settingsPublicationIdeaVoiceBusy || publicationIdeasSaveState === "saving"}
                   onClick={() => {
                     setSettingsKey(null);
                     setPublicationIdeasOpen(false);
@@ -8457,7 +8407,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                       value: channelKey,
                       label: agentChannelLabel(channelKey, runtimeT),
                       icon: channelOptions[channelKey].src,
-                      disabled: connectedChannelsLoadState === "ready" && !settingsAvailableChannels.includes(channelKey),
+                      disabled: connectedChannelsLoadState === "ready" && !settingsAvailableChannels.includes(channelKey) && !settingsConfig.channels.includes(channelKey),
                     }))}
                     onToggle={value => {
                       const channel = settingsDisplayedChannels.find(key => key === value);
@@ -8791,9 +8741,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                               const connected =
                                 connectedChannelsLoadState !== "ready" ||
                                 settingsAvailableChannels.includes(channelKey);
-                              const checked =
-                                connected &&
-                                settingsConfig.channels.includes(channelKey);
+                              const checked = settingsConfig.channels.includes(channelKey);
                               const channelLabel = agentChannelLabel(
                                 channelKey,
                                 runtimeT
@@ -8811,7 +8759,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                       ? styles.channelChoiceDisconnected
                                       : ""
                                   }`}
-                                  disabled={!connected}
+                                  disabled={!connected && !checked}
                                   aria-label={
                                     connected
                                       ? channelLabel
@@ -8935,9 +8883,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                               const connected =
                                 connectedChannelsLoadState !== "ready" ||
                                 settingsAvailableChannels.includes(channelKey);
-                              const checked =
-                                connected &&
-                                settingsConfig.channels.includes(channelKey);
+                              const checked = settingsConfig.channels.includes(channelKey);
                               const channelLabel = agentChannelLabel(
                                 channelKey,
                                 runtimeT
@@ -8955,7 +8901,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                       ? styles.channelChoiceDisconnected
                                       : ""
                                   }`}
-                                  disabled={!connected}
+                                  disabled={!connected && !checked}
                                   aria-label={
                                     connected
                                       ? channelLabel
@@ -9115,11 +9061,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   onClick={publicationIdeasOpen ? savePublicationIdeas : saveSettings}
                   disabled={
                     (publicationIdeasOpen ? publicationIdeasSaveState === "saving" : saveState === "saving") ||
-                    loadState === "loading" ||
+                    loadState !== "ready" ||
                     Boolean(testNowKey) ||
                     settingsPublicationIdeaVoiceBusy ||
-                    (!publicationIdeasOpen && settingsNoConnectedChannelBlock && settingsConfig.enabled)
-                    || (!publicationIdeasOpen && settingsAutomation.key === "publish" && (
+                    (!publicationIdeasOpen && settingsAutomation.key === "publish" && (
                       agentReferenceBusy || Boolean(settingsConfig.mediaReferences?.items.length && !settingsConfig.mediaReferences.authorized) ||
                       (settingsConfig.mediaReferences?.items.filter((item) => item.role === "character" && item.usage === "required").length || 0) > 3 ||
                       Boolean(settingsPublicationMediaTypes.video &&
@@ -9155,6 +9100,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 ) : null}
               </div>
             </footer>
+            </fieldset>
           </section>
         </div>
       )}

@@ -59,6 +59,7 @@ function createController({ selectedId = "previous-publication", selectedKey = "
       useRef: (initial) => ({ current: initial }),
     },
     "@/lib/inrAgentSettings": {},
+    "@/lib/browserAccountCache": { getActiveBrowserUserId: () => "account-a" },
     "@/lib/inrAgentMonthSchedule": {},
     "@/lib/inrAgentMediaUnderstandingError": { INR_AGENT_MEDIA_UNREADABLE, INR_AGENT_MEDIA_UNDERSTANDING_UNAVAILABLE },
     "../_lib/agent.config": { automations: [{ key: "publish" }], pendingActionStatuses: new Set() },

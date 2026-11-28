@@ -246,13 +246,16 @@ for (const revoke of ['before-selection', 'after-claim', 'none'] as const) test(
   } finally { globalThis.fetch = originalFetch; }
 });
 
-function settingsRoute(db: ReturnType<typeof database>, options: { impact?: boolean; edition?: 'basic' | 'premium' | 'standard' | 'founder' } = {}) {
+function settingsRoute(db: ReturnType<typeof database>, options: { impact?: boolean; connectionFailure?: boolean; edition?: 'basic' | 'premium' | 'standard' | 'founder' } = {}) {
   const connectionStates = Object.fromEntries(['site_web', 'gmb', 'facebook', 'instagram', 'linkedin', 'x', 'tiktok', 'youtube_shorts', 'pinterest', 'mails'].map(key => [key, { connected: true, requiresUpdate: false }]));
   return modules(db, {
     '@/lib/dashboardEditionServer': { getDashboardEditionForAuthUser: async () => options.edition ?? 'premium' },
     '@/lib/requireUser': { requireUser: async () => ({ authUserId: actorId, activeUserId: accountId }) },
     '@/lib/observability/withApi': { withApi: (handler: unknown) => handler },
-    '@/lib/channelConnectionState': { getChannelConnectionStates: async () => connectionStates },
+    '@/lib/channelConnectionState': { getChannelConnectionStates: async () => {
+      if (options.connectionFailure) throw new Error('Temporary connection lookup outage');
+      return connectionStates;
+    } },
     '@/lib/inrSearchProvisioning': { ensureSystemManagedInrSearch: async () => ({ inrSearch: { slug: 'fixture' } }) },
     '@/lib/inrSearchPublic': { getInrSearchPublicStatus: async () => ({ published: false }) },
     '@/lib/aiMediaGenerationQuota': { getAiMediaQuotaSnapshot: async () => { throw new Error('No quota operation expected'); } },
@@ -265,6 +268,20 @@ function settingsRoute(db: ReturnType<typeof database>, options: { impact?: bool
 const save = (route: ReturnType<typeof settingsRoute>, settings: unknown, extra = {}) => route.POST(new Request('http://isolated.test/api/agent/settings', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings, ...extra }),
 }));
+
+test('a temporary connection lookup outage cannot erase preferences or block their save', async () => {
+  const db = database(); const route = settingsRoute(db, { connectionFailure: true });
+  const input = sanitizeInrAgentSettings({ globalEnabled: true, automations: {
+    ...sanitizeInrAgentSettings(null).automations, publish: publish(),
+  } });
+  const response = await save(route, input);
+  assert.equal(response.status, 200);
+  const saved = (await response.json()).settings.automations.publish;
+  assert.deepEqual(saved.allowedChannels, input.automations.publish.allowedChannels);
+  const read = await route.GET(new Request('http://isolated.test/api/agent/settings'));
+  assert.equal(read.status, 200);
+  assert.deepEqual((await read.json()).settings.automations.publish.allowedChannels, saved.allowedChannels);
+});
 
 test('ineligible accounts cannot save restricted options through current or legacy fields', async () => {
   for (const raw of [{ frequency: 'daily' }, { mode: 'admin_automatic_publish' }, { automations: { publish: { frequency: 'daily' } } }, { automations: { grow: { validationMode: 'admin_automatic_publish' } } }]) {
@@ -349,6 +366,28 @@ test('next-cycle calendar deferral cannot defer revocation of automatic approval
   assert.equal(active.validation_mode, 'notify_before_validation'); assert.equal(active.metadata.adminPublishOptIn, undefined);
   assert.equal(db.tables.inr_agent_scheduled_actions[0].status, 'cancelled');
   assert.equal(db.tables.inr_agent_actions[0].status, 'pending_validation');
+});
+
+test('saving next-cycle preferences returns and reloads the requested nested schedule and ideas', async () => {
+  const db = database(); const route = settingsRoute(db, { impact: true });
+  const next = sanitizeInrAgentSettings({ globalEnabled: true, automations: {
+    ...sanitizeInrAgentSettings(null).automations,
+    publish: { ...publish(), frequency: 'twice_weekly', dayOfWeek: 2, time: '15:00', metadata: {
+      scheduleSlots: [{ dayOfWeek: 2, time: '15:00' }, { dayOfWeek: 5, time: '17:00' }],
+      publicationIdeas: ['The newly saved idea'],
+    } },
+  } });
+  const response = await save(route, next, { editorialPlanApplyMode: 'next_cycle' });
+  assert.equal(response.status, 200);
+  const saved = (await response.json()).settings.automations.publish;
+  assert.deepEqual(saved.metadata.scheduleSlots, next.automations.publish.metadata.scheduleSlots);
+  assert.deepEqual(saved.metadata.publicationIdeas, ['The newly saved idea']);
+  assert.equal(saved.metadata.editorialSettingsEffectiveAt, '2099-12-31T00:00:00Z');
+  const reloaded = (await (await route.GET(new Request('http://isolated.test/api/agent/settings'))).json()).settings.automations.publish;
+  assert.deepEqual(reloaded.metadata.scheduleSlots, saved.metadata.scheduleSlots);
+  assert.deepEqual(reloaded.metadata.publicationIdeas, saved.metadata.publicationIdeas);
+  const active = db.tables.inr_agent_automation_settings.find(row => row.automation_key === 'publish')!;
+  assert.equal(active.frequency, 'daily', 'the execution schedule remains active until the cutover');
 });
 
 test('real automatic schedule route preserves its New York timezone and UTC date through a durable replay without human validation or duplicates', async () => {

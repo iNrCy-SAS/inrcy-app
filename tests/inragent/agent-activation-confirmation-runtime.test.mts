@@ -34,6 +34,7 @@ function runtime(options: { fail?: boolean; blocked?: boolean; deferred?: boolea
   const require = (name: string): Value => {
     if (name === "react") return { useState: (initial: Value) => [initial, () => {}], useRef: (value: Value) => ({ current: value }) };
     if (name === "next-intl") return { useTranslations: () => (key: string) => key };
+    if (name.endsWith("browserAccountCache")) return { getActiveBrowserUserId: () => "account-a" };
     if (name.endsWith("inrAgentSettings")) return { sanitizeInrAgentSettings: (value: Value) => value };
     if (name.endsWith("agent.settings")) return {
       settingsToConfigs: (value: Value) => structuredClone(value.configs),

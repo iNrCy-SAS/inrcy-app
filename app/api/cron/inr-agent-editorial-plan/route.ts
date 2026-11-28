@@ -19,7 +19,7 @@ export const runtime = "nodejs";
 export const maxDuration = 800;
 
 const AUTOMATION_SELECT =
-  "user_id,enabled,frequency,day_of_week,time,validation_mode,allowed_channels,allowed_themes,use_image_bank,image_required,recipient_scope,source_strategy,last_prepared_at,last_executed_at,next_run_at,metadata";
+  "user_id,enabled,frequency,day_of_week,time,validation_mode,allowed_channels,allowed_themes,use_image_bank,image_required,recipient_scope,source_strategy,last_prepared_at,last_executed_at,next_run_at,metadata,updated_at";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
 
   const { data: settingsRows, error: settingsError } = await supabaseAdmin
     .from("inr_agent_settings")
-    .select("user_id,timezone,tone")
+    .select("user_id,timezone,tone,updated_at")
     .eq("global_enabled", true)
     .order("user_id", { ascending: true })
     .range(pageStart, Math.max(pageStart, pageEnd));
@@ -107,11 +107,13 @@ export async function POST(request: Request) {
 
   const timezoneByUser = new Map<string, string>();
   const toneByUser = new Map<string, string>();
+  const settingsRevisionByUser = new Map<string, string>();
   for (const row of Array.isArray(settingsRows) ? settingsRows : []) {
     const userId = String(row.user_id || "").trim();
     if (userId) {
       timezoneByUser.set(userId, String(row.timezone || "Europe/Paris"));
       toneByUser.set(userId, String(row.tone || "professional"));
+      if (row.updated_at) settingsRevisionByUser.set(userId, String(row.updated_at));
     }
   }
   const userIds = [...timezoneByUser.keys()];
@@ -178,6 +180,10 @@ export async function POST(request: Request) {
           row,
           now,
         });
+        if (activation.contended) {
+          reconciliations.push({ userId: row.user_id, success: true, planned: 0, reason: "settings_changed_during_activation" });
+          continue;
+        }
         if (activation.activated) {
           const { data: enabledAutomationRows, error: enabledLookupError } =
             await supabaseAdmin
@@ -190,14 +196,25 @@ export async function POST(request: Request) {
           const hasEnabledAutomation =
             Array.isArray(enabledAutomationRows) &&
             enabledAutomationRows.length > 0;
-          const { error: globalSyncError } = await supabaseAdmin
-            .from("inr_agent_settings")
-            .update({
-              global_enabled: hasEnabledAutomation,
-              updated_at: now.toISOString(),
-            })
-            .eq("user_id", row.user_id);
-          if (globalSyncError) throw globalSyncError;
+          // This worker only reads enabled accounts. It must never turn an
+          // account back on after the user disabled it during activation.
+          if (!hasEnabledAutomation) {
+            const revision = settingsRevisionByUser.get(row.user_id);
+            if (!revision) throw new Error("INR_AGENT_SETTINGS_REVISION_MISSING");
+            const { data: syncedGlobal, error: globalSyncError } = await supabaseAdmin
+              .from("inr_agent_settings")
+              .update({ global_enabled: false, updated_at: new Date().toISOString() })
+              .eq("user_id", row.user_id)
+              .eq("global_enabled", true)
+              .eq("updated_at", revision)
+              .select("user_id")
+              .maybeSingle();
+            if (globalSyncError) throw globalSyncError;
+            if (!syncedGlobal) {
+              reconciliations.push({ userId: row.user_id, success: true, planned: 0, reason: "settings_changed_during_activation" });
+              continue;
+            }
+          }
         }
         if (!activation.automation.enabled) {
           reconciliations.push({

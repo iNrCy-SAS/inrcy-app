@@ -57,6 +57,8 @@ const controls = compile(`export default function Controls(){
   const [configs,setConfigs]=React.useState(()=>settingsToConfigs(saved));
   const [saveState,setSaveState]=React.useState('idle');
   const pendingPlanConfigsRef=React.useRef(null),settingsAutomation={key:automationKey},settingsConfig=configs[automationKey];
+  const settingsSavePendingRef=React.useRef(false),settingsRevisionRef=React.useRef(0);
+  const getActiveBrowserUserId=()=>"settings-fixture",loadState="ready";
   const [open,setSettingsKey]=React.useState(true);
   const i18nT=translate,runtimeT=i18nT,agentConnectedChannels=null;
   const AgentSchedulePopover=require('app/dashboard/agent/_components/AgentSchedulePopover.tsx').default;
@@ -83,7 +85,7 @@ const controls = compile(`export default function Controls(){
     const publish=automations.find(item=>item.key==="publish");
     const settingsAvailableThemes=publish.availableThemes,settingsAvailableChannels=publish.availableChannels,settingsDisplayedChannels=publish.availableChannels;
     const connectedChannelsLoadState="ready",settingsConnectedChannelMessage=null,settingsNoConnectedChannelBlock=false;
-    const publicationIdeasOpen=false,setPublicationIdeasOpen=noOp,settingsPublicationIdeaVoiceBusy=false,publicationIdeasSaveState="idle",loadState="ready",testNowKey=null;
+    const publicationIdeasOpen=false,setPublicationIdeasOpen=noOp,settingsPublicationIdeaVoiceBusy=false,publicationIdeasSaveState="idle",testNowKey=null;
     const agentReferenceBusy=false,setAgentReferenceBusy=noOp;
     ${["STUDIO_MEDIA_PREFERENCE_DESCRIPTION_KEYS","settingsStudioMediaPreferenceStep","settingsPublicationMediaTypes","settingsSingleImagePercent"].map(declaration).join("\n")}
     return open ? <main className={styles.agentPage+" "+styles.agentWorkspace} data-agent-workspace="publications">${settingsOverlay.getText(agent)}</main> : null;
@@ -176,7 +178,9 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
     const styles=${JSON.stringify(agentStyles)},fetch=async(url,options)=>{
       if (window.completeSettingsModal && url.startsWith("/api/media-library/items?")) return Response.json({ok:true,items:[]});
       if(url!=='/api/agent/settings'||options.method!=='POST')throw Error('No publication/provider request is allowed');
-      const body=JSON.parse(options.body);writes.push(body);saved=sanitizeInrAgentSettings(structuredClone(body.settings));return Response.json({settings:structuredClone(saved)});
+      const body=JSON.parse(options.body);writes.push(body);
+      if(window.adminSettings.deferSave)await new Promise(resolve=>{window.adminSettings.releaseSave=resolve});
+      saved=sanitizeInrAgentSettings(structuredClone(body.settings));return Response.json({settings:structuredClone(saved)});
     };
     window.adminSettings={serverPublicationOptionAccess:${JSON.stringify(serverAccess)},snapshot:()=>structuredClone({writes,saved,saveState:window.adminSettings.saveState}),switchBrowserAccount(id){browserAccount=id;window.dispatchEvent(new Event(load('lib/multicompte/constants.ts').ACTIVE_INRCY_ACCOUNT_EVENT))},remount(){key++;render()}};
     const module={exports:{}};new Function('require','module','exports','React','useDashboardViewerAccess','settingsToConfigs','configsToSettings','normalizeConfigScheduleSlots','normalizeConfigMonthScheduleSlots','dayOffsetLabel','normalizeConfigsForConnectedChannels','settingsOptions','hourOptions','weekDays','agentFrequencyLabel','agentValidationLabel','agentWeekdayLabel','inrAgentMonthlyDateCount','normalizeInrAgentMonthDays','normalizeInrAgentMonthScheduleSlots','sanitizeInrAgentSettings','translate','styles','noOp','fetch','automationKey','getSaved',${JSON.stringify(controls.replaceAll("structuredClone(saved)", "structuredClone(getSaved())").replaceAll("settingsToConfigs(saved)", "settingsToConfigs(getSaved())"))})(load,module,module.exports,React,useDashboardViewerAccess,settingsToConfigs,configsToSettings,normalizeConfigScheduleSlots,normalizeConfigMonthScheduleSlots,dayOffsetLabel,normalizeConfigsForConnectedChannels,settingsOptions,hourOptions,weekDays,agentFrequencyLabel,agentValidationLabel,agentWeekdayLabel,inrAgentMonthlyDateCount,normalizeInrAgentMonthDays,normalizeInrAgentMonthScheduleSlots,sanitizeInrAgentSettings,translate,styles,noOp,fetch,automationKey,()=>saved);
@@ -189,6 +193,27 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
   assert.deepEqual(errors, []); return { errors, network };
 }
 const snapshot = (page: Page) => page.evaluate("window.adminSettings.snapshot()") as Promise<Snapshot>;
+
+test("pending settings persistence disables the complete form and cannot submit a second save", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const { errors } = await mount(page, { complete: true, edition: "premium" });
+    const video = page.getByRole("checkbox", { name: new RegExp(t("fr-FR", "publication_media_video")) });
+    await video.check();
+    await page.evaluate("window.adminSettings.deferSave=true");
+    await page.getByRole("button", { name: t("fr-FR", "enregistrer_les_reglages_a47974c5"), exact: true }).click();
+    await expect(video).toBeDisabled();
+    await expect(page.getByRole("button", { name: t("fr-FR", "fermer_5ab4ec64"), exact: true })).toBeDisabled();
+    await page.evaluate("void window.adminSettings.save()");
+    assert.equal((await snapshot(page)).writes.length, 1);
+    assert.equal((await snapshot(page)).saveState, "saving");
+    await page.evaluate("window.adminSettings.releaseSave()");
+    await expect.poll(async () => (await snapshot(page)).saveState).toBe("saved");
+    assert.equal((await snapshot(page)).writes.length, 1);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
 
 async function expectHitTarget(target: Locator, minimumHeight = 0) {
   await target.scrollIntoViewIfNeeded();

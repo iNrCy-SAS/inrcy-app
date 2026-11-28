@@ -1,4 +1,5 @@
 import "server-only";
+import { inrAgentAutomationRevisionFilters, inrAgentAutomationSnapshotMatches } from "@/lib/inrAgentAutomationSnapshot";
 import { canUseInrAgentPublicationSettings } from "@/lib/inrAgentPublicationOptionAccessServer";
 import { INR_AGENT_ADMIN_PUBLISH_MODE, inrAgentAdminMarkerMatchesOptIn, readInrAgentAdminAutomaticPublish } from "@/lib/inrAgentAdminPublishPolicy";
 import { isInrAgentAdminAutomaticPublicationAuthorized, parkInrAgentAdminAutomaticPublications } from "@/lib/inrAgentAdminPublishServer";
@@ -81,6 +82,7 @@ type SupabaseLike = any;
 type JsonRecord = Record<string, unknown>;
 
 export type InrAgentEditorialAutomationRow = {
+  updated_at?: string | null;
   enabled?: boolean | null;
   frequency?: string | null;
   day_of_week?: number | null;
@@ -584,7 +586,7 @@ export async function activatePendingInrAgentEditorialSettings(args: {
     cleanText(asRecord(current.metadata).editorialSettingsEffectiveAt, 80),
   );
   if (!pending || !Number.isFinite(effectiveAt) || effectiveAt > now.getTime()) {
-    return { automation: current, activated: false };
+    return { automation: current, activated: false, contended: false };
   }
   if (!await canUseInrAgentPublicationSettings(args.supabase, { accountId: args.userId, isCron: true }, pending)) {
     await parkInrAgentAdminAutomaticPublications({ supabase: args.supabase, accountId: args.userId });
@@ -605,13 +607,30 @@ export async function activatePendingInrAgentEditorialSettings(args: {
     },
   });
   const dbRow = automationSettingsToDbRow(args.userId, "publish", automation);
-  const { error } = await args.supabase
+  const { data: latest, error: readError } = await args.supabase
+    .from("inr_agent_automation_settings")
+    .select("enabled,frequency,day_of_week,time,validation_mode,allowed_channels,allowed_themes,use_image_bank,image_required,recipient_scope,source_strategy,next_run_at,metadata,updated_at")
+    .eq("user_id", args.userId)
+    .eq("automation_key", "publish")
+    .maybeSingle();
+  if (readError) throw readError;
+  if (!latest || !inrAgentAutomationSnapshotMatches(args.row, latest)) {
+    return { automation: current, activated: false, contended: true };
+  }
+  let update = args.supabase
     .from("inr_agent_automation_settings")
     .update(dbRow)
     .eq("user_id", args.userId)
     .eq("automation_key", "publish");
+  for (const filter of inrAgentAutomationRevisionFilters(latest)) {
+    update = filter.value === null
+      ? update.is(filter.column, null)
+      : update.eq(filter.column, filter.value);
+  }
+  const { data, error } = await update.select("user_id").maybeSingle();
   if (error) throw error;
-  return { automation, activated: true };
+  if (!data) return { automation: current, activated: false, contended: true };
+  return { automation, activated: true, contended: false };
 }
 
 export async function reconcileInrAgentEditorialPlan(args: {

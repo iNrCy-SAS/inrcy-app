@@ -388,7 +388,12 @@ function rowToAutomation(
   return {
     ...active,
     ...(pending as Partial<InrAgentAutomationSettings>),
-    metadata: row?.metadata ?? {},
+    // The form edits the requested next cycle, including its nested preferences.
+    // Keep the active row's cutover metadata for the deferred-settings notice.
+    metadata: {
+      ...row?.metadata,
+      ...(pending as Partial<InrAgentAutomationSettings>).metadata,
+    },
   };
 }
 
@@ -419,9 +424,9 @@ function filterSettingsByConnectedChannels(
 
   for (const key of ["publish", "grow", "loyalty"] as const) {
     const automation = automations[key];
-    let allowedChannels = automation.allowedChannels.filter((channel) =>
-      connectedChannels.has(channel),
-    );
+    // Connection availability is checked again when preparing/publishing.
+    // A temporary disconnection must never delete the professional's selection.
+    let allowedChannels = [...automation.allowedChannels];
     let metadata = automation.metadata || {};
 
     if (
@@ -470,8 +475,8 @@ function filterSettingsByConnectedChannels(
       ...automation,
       allowedChannels,
       metadata,
-      enabled: allowedChannels.length > 0 ? automation.enabled : false,
-      nextRunAt: allowedChannels.length > 0 ? automation.nextRunAt : null,
+      enabled: automation.enabled,
+      nextRunAt: automation.nextRunAt,
     };
   }
 
@@ -493,16 +498,23 @@ async function applyConnectedChannelFilter(
   userId: string,
   options: { hydrateMissingPublishDefaults?: boolean } = {},
 ) {
-  const [states, provisioned] = await Promise.all([
-    getChannelConnectionStates(supabaseAdmin, userId),
-    ensureSystemManagedInrSearch(supabaseAdmin as any, userId),
-  ]);
-  const inrSearchStatus = await getInrSearchPublicStatus(provisioned.inrSearch.slug);
-  return filterSettingsByConnectedChannels(
-    settings,
-    connectedInrAgentChannels(states, inrSearchStatus.published),
-    options,
-  );
+  try {
+    const [states, provisioned] = await Promise.all([
+      getChannelConnectionStates(supabaseAdmin, userId),
+      ensureSystemManagedInrSearch(supabaseAdmin as any, userId),
+    ]);
+    const inrSearchStatus = await getInrSearchPublicStatus(provisioned.inrSearch.slug);
+    return filterSettingsByConnectedChannels(
+      settings,
+      connectedInrAgentChannels(states, inrSearchStatus.published),
+      options,
+    );
+  } catch (error) {
+    // This lookup only hydrates historical channel defaults. Execution checks
+    // live connections separately; its outage must not prevent saving a choice.
+    console.warn("[inr-agent-settings] connection defaults unavailable", error);
+    return settings;
+  }
 }
 
 function rowsToSettings(
@@ -955,7 +967,9 @@ async function saveAgentSettingsHandler(request: Request) {
           {
             ...settings.automations[payload.automation_key],
             nextRunAt: payload.next_run_at,
-            metadata: payload.metadata,
+            metadata: payload.automation_key === "publish" && deferEditorialSettings
+              ? { ...payload.metadata, ...requestedPublishWithEpoch.metadata }
+              : payload.metadata,
           },
         ]),
       ),

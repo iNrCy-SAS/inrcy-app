@@ -141,7 +141,10 @@ test("le plan est durable, dédupliqué et protège les quotas lors d'un changem
   assert.match(cron, /\.order\("user_id", \{ ascending: true \}\)/);
   assert.match(cron, /\.range\(pageStart, Math\.max\(pageStart, pageEnd\)\)/);
   assert.match(cron, /rotationOffset/);
-  assert.match(cron, /global_enabled: hasEnabledAutomation/);
+  assert.match(cron, /if \(!hasEnabledAutomation\)/);
+  assert.match(cron, /global_enabled: false/);
+  assert.match(cron, /\.eq\("updated_at", revision\)/);
+  assert.doesNotMatch(cron, /global_enabled: hasEnabledAutomation/);
   assert.match(settingsRoute, /const scheduleTimezone =/);
   assert.match(client, /i18nT\("appliquer_au_prochain_cycle_4bf28644"\)/);
   assert.match(client, /i18nT\("appliquer_maintenant_e43ceda4"\)/);

@@ -63,7 +63,18 @@ async function patchHandler(request: Request) {
   const { automation } = await currentIdeas(activeUserId);
   const previousMetadata = automation?.metadata && typeof automation.metadata === "object"
     ? automation.metadata as Record<string, unknown> : {};
-  const metadata = { ...previousMetadata, publicationIdeas };
+  const pending = previousMetadata.pendingEditorialSettings;
+  const pendingSettings = pending && typeof pending === "object" && !Array.isArray(pending)
+    ? pending as Record<string, unknown> : null;
+  const pendingMetadata = pendingSettings?.metadata && typeof pendingSettings.metadata === "object" && !Array.isArray(pendingSettings.metadata)
+    ? pendingSettings.metadata as Record<string, unknown> : {};
+  // Ideas take effect immediately and must also survive an already scheduled
+  // settings cutover. Keep the rest of the next cycle and its date intact.
+  const metadata = { ...previousMetadata, publicationIdeas,
+    ...(pendingSettings ? { pendingEditorialSettings: { ...pendingSettings,
+      metadata: { ...pendingMetadata, publicationIdeas },
+    } } : {}),
+  };
   if (automation) {
     const { data, error } = await supabaseAdmin
       .from("inr_agent_automation_settings")

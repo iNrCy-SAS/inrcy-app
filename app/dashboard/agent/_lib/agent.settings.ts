@@ -73,7 +73,9 @@ export function toggleChannelItem(
   item: ChannelKey,
   allowedChannels: readonly ChannelKey[],
 ) {
-  return orderChannels(toggleItem(items, item), allowedChannels);
+  // A disconnected destination may already be selected. Toggling another
+  // destination must not silently clear that saved preference.
+  return orderChannels(toggleItem(items, item), [...allowedChannels, ...items]);
 }
 
 export function boosterDisplayKeyFromAgentChannel(

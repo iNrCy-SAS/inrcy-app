@@ -50,20 +50,25 @@ test('healthy selected Threads survives the settings connection filter and prese
   assert.equal(filtered.globalEnabled, true);
 });
 
-test('Threads requiring reconnection cannot remain selected or keep an otherwise disconnected automation enabled', () => {
+test('Threads requiring reconnection is unavailable for execution but its saved preference is retained', () => {
   const connections = states();
   connections.threads = { connected: true, requiresUpdate: true };
   const connected = runtime.connectedInrAgentChannels(connections);
   assert.equal(connected.has('threads'), false);
   const filtered = runtime.filterSettingsByConnectedChannels(selectedThreads(), connected, { hydrateMissingPublishDefaults: false });
-  assert.deepEqual(filtered.automations.publish.allowedChannels, []);
-  assert.equal(filtered.automations.publish.enabled, false);
-  assert.equal(filtered.globalEnabled, false);
+  assert.deepEqual(filtered.automations.publish.allowedChannels, ['threads']);
+  assert.equal(filtered.automations.publish.enabled, true);
+  assert.equal(filtered.globalEnabled, true);
 });
 
-test('disconnected or pilot-disabled Threads state does not enable publication', () => {
+test('a disconnected channel does not erase the selected channel or change an inactive preference', () => {
   const connected = runtime.connectedInrAgentChannels(states());
   assert.equal(connected.has('threads'), false);
-  const filtered = runtime.filterSettingsByConnectedChannels(selectedThreads(), connected, { hydrateMissingPublishDefaults: false });
+  const settings = selectedThreads();
+  settings.globalEnabled = false;
+  settings.automations.publish.enabled = false;
+  const filtered = runtime.filterSettingsByConnectedChannels(settings, connected, { hydrateMissingPublishDefaults: false });
+  assert.deepEqual(filtered.automations.publish.allowedChannels, ['threads']);
   assert.equal(filtered.automations.publish.enabled, false);
+  assert.equal(filtered.globalEnabled, false);
 });

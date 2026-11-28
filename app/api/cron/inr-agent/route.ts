@@ -13,6 +13,7 @@ import {
 import { getDashboardEditionsForAccountIds } from "@/lib/dashboardEditionServer";
 import { getActiveSubscriptionAccountIds } from "@/lib/accountSubscriptionAccess";
 import { isStandardAgentAutomationKey } from "@/lib/standardAgentPolicy";
+import { inrAgentAutomationRevisionFilters, inrAgentAutomationSnapshotMatches } from "@/lib/inrAgentAutomationSnapshot";
 
 export const runtime = "nodejs";
 
@@ -416,13 +417,32 @@ async function triggerAutomation(args: { origin: string; row: AutomationRow; tim
 }
 
 async function updateAutomationAfterRun(row: AutomationRow, nextRunAt: string | null, extraMetadata: Record<string, unknown>) {
+  const { data: latest, error: readError } = await supabaseAdmin
+    .from("inr_agent_automation_settings")
+    .select(`${AUTOMATION_SELECT},updated_at`)
+    .eq("user_id", row.user_id)
+    .eq("automation_key", row.automation_key)
+    .maybeSingle();
+  if (readError) throw readError;
+  if (!latest || !inrAgentAutomationSnapshotMatches(row, latest)) return false;
   const now = new Date().toISOString();
-  const metadata = { ...asRecord(row.metadata), ...extraMetadata };
-  await supabaseAdmin
+  const metadata = { ...asRecord(latest.metadata), ...extraMetadata };
+  let update = supabaseAdmin
     .from("inr_agent_automation_settings")
     .update({ next_run_at: nextRunAt, metadata, updated_at: now })
     .eq("user_id", row.user_id)
     .eq("automation_key", row.automation_key);
+  // The triggered endpoint may update execution timestamps itself. Compare the
+  // settings, metadata and next run, rather than those technical timestamps.
+  for (const filter of inrAgentAutomationRevisionFilters(latest)) {
+    update = filter.value === null
+      ? update.is(filter.column, null)
+      : update.eq(filter.column, filter.value);
+  }
+  const { data, error } = await update.select("user_id").maybeSingle();
+  if (error) throw error;
+  // A concurrent user save wins; a later cron can update its own bookkeeping.
+  return Boolean(data);
 }
 
 function metadataNumber(row: AutomationRow, key: string) {

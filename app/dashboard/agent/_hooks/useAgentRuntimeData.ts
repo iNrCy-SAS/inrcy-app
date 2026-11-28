@@ -3,7 +3,7 @@
 import { useDashboardViewerAccess } from "../../_components/DashboardViewerAccessProvider";
 import { filterMetaPilotPayload, filterMetaPilotItems } from "@/lib/metaChannelUiAccess";
 import { useTranslations } from "next-intl";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type SetStateAction } from "react";
 import {
   getActiveBrowserUserId,
   readAccountCacheValue,
@@ -35,7 +35,6 @@ import {
 import {
   isCachedPreparedAction,
   isCachedScheduledAction,
-  normalizeConfigsForConnectedChannels,
   sanitizeCachedConnectedChannels,
   settingsToConfigs,
 } from "../_lib/agent.settings";
@@ -303,6 +302,12 @@ export function useAgentRuntimeData({
   const [configs, setConfigs] = useState<
     Record<AutomationKey, AutomationConfig>
   >(() => settingsToConfigs(deterministicInitialSettings));
+  // API reads that started before a local edit or save cannot replace it.
+  const settingsRevisionRef = useRef(0);
+  function updateConfigs(value: SetStateAction<Record<AutomationKey, AutomationConfig>>) {
+    settingsRevisionRef.current += 1;
+    setConfigs(value);
+  }
   const [agentConnectedChannels, setAgentConnectedChannels] =
     useState<ConnectedChannelMap | null>(null);
   const [connectedChannelsAccountId, setConnectedChannelsAccountId] = useState<string | null>(null);
@@ -333,13 +338,12 @@ export function useAgentRuntimeData({
       cachedSnapshot?.connectedChannels ?? readCachedAgentConnectedChannels();
     cachedAgentSnapshotRef.current = cachedSnapshot;
 
-    if (!manualPlanningOnly && cachedSnapshot?.settings) {
+    if (!manualPlanningOnly && cachedSnapshot?.settings && settingsRevisionRef.current === 0) {
       const nextSettings = standardMode
         ? restrictInrAgentSettingsForStandard(cachedSnapshot.settings)
         : cachedSnapshot.settings;
       setAgentSettings(nextSettings);
       setConfigs(settingsToConfigs(nextSettings));
-      setLoadState("ready");
     }
 
     if (cachedConnectedChannels) {
@@ -373,21 +377,22 @@ export function useAgentRuntimeData({
 
   // Responses use the current view policy and locale without restarting the
   // account-scoped background read when the surrounding form rerenders.
-  const onSettingsLoaded = useEffectEvent((ok: boolean, payload: { settings?: Partial<InrAgentSettings>; error?: string; tableMissing?: boolean; publicationOptionAccess?: InrAgentPublicationOptionAccess } | null, accountId: string) => {
+  const onSettingsLoaded = useEffectEvent((ok: boolean, payload: { settings?: Partial<InrAgentSettings>; error?: string; tableMissing?: boolean; publicationOptionAccess?: InrAgentPublicationOptionAccess } | null, accountId: string, revision: number) => {
     if (!ok) {
       throw new Error(
         payload?.error || i18nT("agent_settings_unavailable"),
       );
     }
 
+    const access = payload?.publicationOptionAccess;
+    setPublicationAccess(typeof access?.highFrequency === "boolean" && typeof access.automaticPublish === "boolean"
+      ? { accountId, access } : null);
+    if (revision !== settingsRevisionRef.current) return;
     const sanitizedSettings = sanitizeInrAgentSettings(filterMetaPilotPayload(payload?.settings, metaPilotEnabled));
     const nextSettings = standardMode
       ? restrictInrAgentSettingsForStandard(sanitizedSettings)
       : sanitizedSettings;
     setAgentSettings(nextSettings);
-    const access = payload?.publicationOptionAccess;
-    setPublicationAccess(typeof access?.highFrequency === "boolean" && typeof access.automaticPublish === "boolean"
-      ? { accountId, access } : null);
     setConfigs(settingsToConfigs(nextSettings));
     setTableMissing((current) => current || Boolean(payload?.tableMissing));
     setLoadState("ready");
@@ -409,7 +414,8 @@ export function useAgentRuntimeData({
     let alive = true;
 
     async function loadSettings() {
-      setLoadState((current) => (current === "ready" ? current : "loading"));
+      const revision = settingsRevisionRef.current;
+      setLoadState("loading");
 
       try {
         const response = await fetch("/api/agent/settings", {
@@ -425,7 +431,7 @@ export function useAgentRuntimeData({
 
         if (!alive) return;
 
-        onSettingsLoaded(response.ok, payload, activeAccountId);
+        onSettingsLoaded(response.ok, payload, activeAccountId, revision);
       } catch {
         if (!alive) return;
         onSettingsLoadFailed();
@@ -503,12 +509,8 @@ export function useAgentRuntimeData({
     };
   }, []);
 
-  useEffect(() => {
-    if (!agentConnectedChannels || loadState === "loading") return;
-    setConfigs((current) =>
-      normalizeConfigsForConnectedChannels(current, agentConnectedChannels),
-    );
-  }, [agentConnectedChannels, loadState]);
+  // Connection availability controls execution and selectable destinations. It
+  // must never rewrite the user's saved selections, including from stale caches.
 
   async function refreshPublicationHistory(silent = false) {
     if (manualPlanningOnly) { setHistoryPublications([]); return; }
@@ -626,13 +628,14 @@ export function useAgentRuntimeData({
   async function refreshAssistantData(canApply: () => boolean): Promise<boolean> {
     if (manualPlanningOnly) return canApply() ? refreshScheduledActions(true) : false;
     const accountId = getActiveBrowserUserId();
+    const revision = settingsRevisionRef.current;
     const { from, to } = agentPublicationHistoryWindow();
     try {
       const payloads = await Promise.all([
         "/api/agent/settings", "/api/agent/actions", "/api/agent/scheduled-actions",
         `/api/agent/publication-history?${new URLSearchParams({ from, to })}`,
       ].map(async path => { const response = await fetch(path, { cache: "no-store" }); if (!response.ok) throw new Error("Assistant refresh unavailable"); return response.json(); }));
-      if (!canApply() || accountId !== getActiveBrowserUserId()) return false;
+      if (!canApply() || accountId !== getActiveBrowserUserId() || revision !== settingsRevisionRef.current) return false;
       const [settingsPayload, actionsPayload, scheduledPayload, historyPayload] = payloads;
       if (!settingsPayload?.settings || !Array.isArray(actionsPayload?.actions) || !Array.isArray(scheduledPayload?.scheduledActions) || !Array.isArray(historyPayload?.historyPublications)) return false;
       const sanitized = sanitizeInrAgentSettings(filterMetaPilotPayload(settingsPayload.settings, metaPilotEnabled));
@@ -688,7 +691,8 @@ export function useAgentRuntimeData({
       && (getActiveBrowserUserId() || activeAccountId) === activeAccountId ? publicationAccess.access : null,
     setAgentSettings,
     configs: visibleConfigs,
-    setConfigs,
+    setConfigs: updateConfigs,
+    settingsRevisionRef,
     agentConnectedChannels,
     connectedChannelsAccountId,
     setAgentConnectedChannels,

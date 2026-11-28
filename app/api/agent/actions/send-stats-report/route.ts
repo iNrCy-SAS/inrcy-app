@@ -7,6 +7,7 @@ import { getCronSecret } from "@/lib/cronAuth";
 import { resolveInrAgentActionRequest } from "@/lib/inrAgentRequest";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { inrAgentAutomationRevisionFilters, inrAgentAutomationSnapshotMatches } from "@/lib/inrAgentAutomationSnapshot";
 import { sendTxMail } from "@/lib/txMailer";
 import { getInrcyBrandInlineAttachments } from "@/lib/txEmailAssets";
 import { aiGenerateJSON, hasAiGenerationCredentials } from "@/lib/aiGatewayClient";
@@ -52,6 +53,7 @@ export const maxDuration = 180;
 type JsonRecord = Record<string, unknown>;
 
 type AutomationDbRow = {
+  updated_at?: string | null;
   enabled?: boolean | null;
   frequency?: string | null;
   day_of_week?: number | null;
@@ -272,17 +274,50 @@ function rowToAutomationSettings(row: AutomationDbRow | null): InrAgentAutomatio
   });
 }
 
+const STATS_AUTOMATION_SELECT = "enabled,frequency,day_of_week,time,validation_mode,allowed_channels,allowed_themes,use_image_bank,image_required,recipient_scope,source_strategy,last_prepared_at,last_executed_at,next_run_at,metadata,updated_at";
+
 async function loadStatsAutomationSettings(userId: string) {
-  const { data } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("inr_agent_automation_settings")
-    .select(
-      "enabled, frequency, day_of_week, time, validation_mode, allowed_channels, allowed_themes, use_image_bank, image_required, recipient_scope, source_strategy, last_prepared_at, last_executed_at, next_run_at, metadata",
-    )
+    .select(STATS_AUTOMATION_SELECT)
     .eq("user_id", userId)
     .eq("automation_key", "stats")
     .maybeSingle();
 
-  return rowToAutomationSettings((data as AutomationDbRow | null) ?? null);
+  if (error) throw error;
+  const snapshot = (data as AutomationDbRow | null) ?? null;
+  return { automation: rowToAutomationSettings(snapshot), snapshot };
+}
+
+async function updateStatsAutomationAfterReport(args: {
+  userId: string;
+  snapshot: AutomationDbRow | null;
+  automation: InrAgentAutomationSettings;
+  isCron: boolean;
+  preparedAt: string;
+  completedAt: string;
+}) {
+  if (args.isCron) {
+    const { error } = await supabaseAdmin.from("inr_agent_automation_settings")
+      .update({ last_prepared_at: args.preparedAt, last_executed_at: args.completedAt, updated_at: args.completedAt })
+      .eq("user_id", args.userId).eq("automation_key", "stats");
+    if (error) throw error;
+    return true;
+  }
+  const { data: latest, error: readError } = await supabaseAdmin.from("inr_agent_automation_settings")
+    .select(STATS_AUTOMATION_SELECT).eq("user_id", args.userId).eq("automation_key", "stats").maybeSingle();
+  if (readError) throw readError;
+  if (!args.snapshot || !latest || !inrAgentAutomationSnapshotMatches(args.snapshot, latest)) return false;
+  const nextRunAt = args.automation.nextRunAt || computeNextScheduledRun(args.automation, new Date(args.completedAt));
+  let update = supabaseAdmin.from("inr_agent_automation_settings")
+    .update({ last_prepared_at: args.preparedAt, next_run_at: nextRunAt, updated_at: args.completedAt })
+    .eq("user_id", args.userId).eq("automation_key", "stats");
+  for (const filter of inrAgentAutomationRevisionFilters(latest)) {
+    update = filter.value === null ? update.is(filter.column, null) : update.eq(filter.column, filter.value);
+  }
+  const { data, error } = await update.select("user_id").maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
 }
 
 async function fetchJson<T>(url: string, args: { cookie: string; cronUserId?: string }): Promise<{ data: T | null; error: string | null }> {
@@ -1374,7 +1409,7 @@ export async function POST(request: Request) {
 
   const manualOrigin = String(body?.origin || body?.source || "").trim().toLowerCase();
   const triggeredFromInrStats = !isCron && manualOrigin === "inrstats";
-  const automation = await loadStatsAutomationSettings(userId);
+  const { automation, snapshot: automationSnapshot } = await loadStatsAutomationSettings(userId);
 
   const { origin } = new URL(request.url);
   const cookie = request.headers.get("cookie") || "";
@@ -1603,20 +1638,7 @@ export async function POST(request: Request) {
     if (data) action = rowToInrAgentAction(data as any);
   }
 
-  if (isCron) {
-    await supabaseAdmin
-      .from("inr_agent_automation_settings")
-      .update({ last_prepared_at: now, last_executed_at: completedAt, updated_at: completedAt })
-      .eq("user_id", userId)
-      .eq("automation_key", "stats");
-  } else {
-    const nextRunAt = automation.nextRunAt || computeNextScheduledRun(automation, new Date(completedAt));
-    await supabaseAdmin
-      .from("inr_agent_automation_settings")
-      .update({ last_prepared_at: now, next_run_at: nextRunAt, updated_at: completedAt })
-      .eq("user_id", userId)
-      .eq("automation_key", "stats");
-  }
+  await updateStatsAutomationAfterReport({ userId, snapshot: automationSnapshot, automation, isCron, preparedAt: now, completedAt });
 
   // Les bilans iNr’Stats sont maintenant historisés dans iNr’Send :
   // on conserve les PDF complets au lieu de limiter le stockage aux 5 derniers.

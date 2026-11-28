@@ -98,6 +98,18 @@ test('admin publication options enforce real PostgreSQL authorization, consent a
       assert.deepEqual(await one("select pg_get_functiondef('public.inrcy_confirm_editorial_publication_schedule(uuid,uuid,jsonb,jsonb)'::regprocedure) body"), manualRpc);
     });
 
+    await t.test('inactive-preference migration preserves rows, execution authorization, ACLs and RLS', async () => {
+      const saved = await snapshot();
+      const authorized = await one("select pg_get_functiondef('public.inrcy_inr_agent_admin_publish_authorized(uuid,jsonb)'::regprocedure) body");
+      const guardSecurity = () => one("select proacl::text,prosecdef,proconfig from pg_proc where oid='public.inrcy_guard_inr_agent_admin_settings()'::regprocedure");
+      const beforeGuardSecurity = await guardSecurity();
+      await db.exec(await readFile(new URL('../../supabase/migrations/20261128135602_inr_agent_inactive_automatic_preferences.sql', import.meta.url), 'utf8'));
+      assert.deepEqual(await snapshot(), saved);
+      assert.deepEqual((await security()).rows, beforeSecurity);
+      assert.deepEqual(await guardSecurity(), beforeGuardSecurity);
+      assert.deepEqual(await one("select pg_get_functiondef('public.inrcy_inr_agent_admin_publish_authorized(uuid,jsonb)'::regprocedure) body"), authorized);
+    });
+
     const rights = a => asRole('service_role', () => one(
       'select * from public.inrcy_inr_agent_publication_plan_rights($1)', [a.id],
     ));
@@ -240,7 +252,7 @@ test('admin publication options enforce real PostgreSQL authorization, consent a
       await enable(a);
     });
 
-    await t.test('automatic consent rejects SQL/JSON nulls, malformed markers and disabled settings', async () => {
+    await t.test('active automatic publication rejects SQL/JSON nulls and malformed consent markers', async () => {
       const a = await account();
       for (const optIn of [undefined, null, [], {}, { ...a.optIn, version: '1' }, { ...a.optIn, id: null },
         { ...a.optIn, id: 'not-a-uuid' }, { ...a.optIn, enabledAt: null }, { ...a.optIn, enabledAt: 'not-a-date' },
@@ -248,11 +260,62 @@ test('admin publication options enforce real PostgreSQL authorization, consent a
         await assert.rejects(enable(a, { metadata: { adminPublishOptIn: optIn } }), /INR_AGENT_ADMIN_OPT_IN_REQUIRED/);
       }
       for (const metadata of [null, [], 'value']) await assert.rejects(enable(a, { metadata }), /INR_AGENT_ADMIN_OPT_IN_REQUIRED/);
-      await assert.rejects(enable(a, { enabled: false }), /INR_AGENT_ADMIN_OPT_IN_REQUIRED/);
-      await assert.rejects(saveRows(a, [automation(a, { validation_mode: 'admin_automatic_publish', metadata: { adminPublishOptIn: a.optIn } })], { global_enabled: false }), /INR_AGENT_ADMIN_OPT_IN_REQUIRED/);
       for (const [global, rows] of [[null, '[]'], ['null', '[]'], [JSON.stringify({ user_id: a.id }), null], [JSON.stringify({ user_id: a.id }), 'null']]) {
         await assert.rejects(asRole('service_role', () => db.query('select public.inrcy_save_inr_agent_settings($1::jsonb,$2::jsonb)', [global, rows])), /must be a JSON/);
       }
+    });
+
+    await t.test('inactive automatic preferences save atomically without granting execution consent', async () => {
+      for (const [globalEnabled, publishEnabled] of [[false, true], [true, false], [false, false]]) {
+        const a = await account();
+        await enable(a);
+        const prepared = await action(a), job = await scheduled(a, prepared);
+        await saveRows(a, [automation(a, {
+          enabled: publishEnabled,
+          validation_mode: 'admin_automatic_publish',
+          metadata: {},
+        })], { global_enabled: globalEnabled, tone: 'friendly' });
+        const saved = await one(`select g.global_enabled,g.tone,a.enabled,a.validation_mode,a.metadata
+          from public.inr_agent_settings g join public.inr_agent_automation_settings a using(user_id)
+          where g.user_id=$1 and a.automation_key='publish'`, [a.id]);
+        assert.equal(saved.global_enabled, globalEnabled);
+        assert.equal(saved.enabled, publishEnabled);
+        assert.equal(saved.tone, 'friendly', 'the entire settings transaction commits');
+        assert.equal(saved.validation_mode, 'admin_automatic_publish', 'pausing preserves the selected preference');
+        assert.equal(saved.metadata.adminPublishOptIn, undefined);
+        assert.equal((await asRole('service_role', () => one(
+          'select public.inrcy_inr_agent_admin_publish_authorized($1,$2::jsonb) authorized',
+          [a.id, JSON.stringify(marker(a))],
+        ))).authorized, false);
+        await assert.rejects(action(a), /INR_AGENT_ADMIN_AUTOMATIC_PUBLICATION_DENIED/);
+        await assert.rejects(scheduled(a, prepared), /INR_AGENT_ADMIN_AUTOMATIC_SCHEDULE_DENIED/);
+        await assert.rejects(write("update public.inr_agent_scheduled_actions set status='running' where id=$1", [job.id]), /INR_AGENT_ADMIN_AUTOMATIC_SCHEDULE_DENIED/);
+        // Even a valid stored marker cannot override either OFF switch.
+        await write('update public.inr_agent_automation_settings set metadata=$2::jsonb where user_id=$1 and automation_key=$3',
+          [a.id, JSON.stringify({ adminPublishOptIn: a.optIn }), 'publish']);
+        assert.equal((await asRole('service_role', () => one(
+          'select public.inrcy_inr_agent_admin_publish_authorized($1,$2::jsonb) authorized',
+          [a.id, JSON.stringify(marker(a))],
+        ))).authorized, false);
+        await assert.rejects(action(a), /INR_AGENT_ADMIN_AUTOMATIC_PUBLICATION_DENIED/);
+        await assert.rejects(write("update public.inr_agent_scheduled_actions set status='running' where id=$1", [job.id]), /INR_AGENT_ADMIN_AUTOMATIC_SCHEDULE_DENIED/);
+        await assert.rejects(saveRows(a, [automation(a, {
+          validation_mode: 'admin_automatic_publish', metadata: {},
+        })]), /INR_AGENT_ADMIN_OPT_IN_REQUIRED/, 'reactivation requires fresh consent');
+        const renewed = { ...a, optIn: { ...a.optIn, id: randomUUID() } };
+        await enable(renewed);
+        await assert.rejects(scheduled(a, prepared), /INR_AGENT_ADMIN_AUTOMATIC_SCHEDULE_DENIED/);
+        await action(renewed);
+      }
+
+      const unauthorized = await account('user');
+      await assert.rejects(saveRows(unauthorized, [automation(unauthorized, {
+        enabled: false, validation_mode: 'admin_automatic_publish',
+      })], { global_enabled: false }), /INR_AGENT_ADMIN_OPTIONS_REQUIRED/);
+      const standard = await account('user'); await subscribe(standard, 'Standard');
+      await assert.rejects(saveRows(standard, [automation(standard, {
+        enabled: false, frequency: 'daily', validation_mode: 'admin_automatic_publish',
+      })], { global_enabled: false }), /INR_AGENT_ADMIN_OPTIONS_REQUIRED/, 'inactive choices retain plan restrictions');
     });
 
     await t.test('automatic actions and durable schedules require matching current consent, scope and source action', async () => {

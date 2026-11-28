@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { INR_AGENT_MEDIA_UNREADABLE, INR_AGENT_MEDIA_UNDERSTANDING_UNAVAILABLE } from "@/lib/inrAgentMediaUnderstandingError";
+import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
 
 
 import {
@@ -65,6 +66,8 @@ type UseAgentAutomationControllerParams = {
   setAgentSettings: Setter<InrAgentSettings>;
   configs: Record<AutomationKey, AutomationConfig>;
   setConfigs: Setter<Record<AutomationKey, AutomationConfig>>;
+  settingsRevisionRef?: { current: number };
+  loadState?: LoadState;
   agentConnectedChannels: ConnectedChannelMap | null;
   connectedChannelsLoadState: LoadState;
   saveState: SaveState;
@@ -91,6 +94,8 @@ export function useAgentAutomationController({
   setAgentSettings,
   configs,
   setConfigs,
+  settingsRevisionRef: sharedSettingsRevisionRef,
+  loadState = "ready",
   agentConnectedChannels,
   connectedChannelsLoadState,
   saveState,
@@ -111,6 +116,9 @@ export function useAgentAutomationController({
   const runtimeT = i18nT as unknown as AgentTranslator;
   const runningNow = useRef(false);
   const automationTogglePendingRef = useRef(false);
+  const settingsSavePendingRef = useRef(false);
+  const localSettingsRevisionRef = useRef(0);
+  const settingsRevisionRef = sharedSettingsRevisionRef ?? localSettingsRevisionRef;
   const pendingPlanConfigsRef = useRef<Record<AutomationKey, AutomationConfig> | null>(null);
   const [prepareActionState, setPrepareActionState] =
     useState<PrepareActionState>("idle");
@@ -125,6 +133,7 @@ export function useAgentAutomationController({
   const [instantPublicationPreparing, setInstantPublicationPreparing] = useState(false);
 
   function updateConfig(key: AutomationKey, patch: Partial<AutomationConfig>) {
+    if (settingsSavePendingRef.current) return;
     setConfigs((current) => ({
       ...current,
       [key]: { ...current[key], ...patch },
@@ -134,6 +143,7 @@ export function useAgentAutomationController({
   }
 
   function updateConfigFrequency(key: AutomationKey, frequency: string) {
+    if (settingsSavePendingRef.current) return;
     setConfigs((current) => {
       const currentConfig = current[key];
       const normalizedSlots = normalizeConfigScheduleSlots({
@@ -176,6 +186,7 @@ export function useAgentAutomationController({
     index: number,
     patch: Partial<{ day: string; time: string }>,
   ) {
+    if (settingsSavePendingRef.current) return;
     setConfigs((current) => {
       const currentConfig = current[key];
       const slots = normalizeConfigScheduleSlots(currentConfig);
@@ -201,6 +212,7 @@ export function useAgentAutomationController({
     index: number,
     patch: Partial<{ day: number; time: string }>,
   ) {
+    if (settingsSavePendingRef.current) return;
     setConfigs((current) => {
       const currentConfig = current[key];
       const count = inrAgentMonthlyDateCount(currentConfig.frequency);
@@ -250,21 +262,26 @@ export function useAgentAutomationController({
       configsOverride?: Record<AutomationKey, AutomationConfig>;
     } = {},
   ) {
+    if (settingsSavePendingRef.current) return false;
+    if (loadState !== "ready") {
+      showNotice(i18nT("agent_settings_unavailable"));
+      return false;
+    }
+    settingsSavePendingRef.current = true;
+    settingsRevisionRef.current += 1;
+    const accountScope = getActiveBrowserUserId();
     const {
       showSuccess = true,
       editorialPlanApplyMode,
       configsOverride,
     } = options;
-    const requestedConfigs = configsOverride ?? configs;
-    const safeConfigs = agentConnectedChannels
-      ? normalizeConfigsForConnectedChannels(requestedConfigs, agentConnectedChannels)
-      : requestedConfigs;
-    const nextSettings = configsToSettings(agentSettings, safeConfigs);
-    if (!configsOverride) setConfigs(safeConfigs);
     setSaveState("saving");
     setNotice(null);
 
     try {
+      const requestedConfigs = configsOverride ?? configs;
+      // Temporary connection failures cannot erase saved channel preferences.
+      const nextSettings = configsToSettings(agentSettings, requestedConfigs);
       const response = await fetch("/api/agent/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -282,6 +299,11 @@ export function useAgentAutomationController({
         tableMissing?: boolean;
         impact?: EditorialPlanQuotaImpact;
       } | null;
+
+      if (accountScope !== getActiveBrowserUserId()) {
+        setSaveState("idle");
+        return false;
+      }
 
       if (!response.ok) {
         if (
@@ -314,15 +336,18 @@ export function useAgentAutomationController({
         tableMissing: Boolean(payload?.tableMissing),
       });
       await refreshActions(true);
+      if (accountScope !== getActiveBrowserUserId()) return false;
       setSettingsPlanImpact(null);
       pendingPlanConfigsRef.current = null;
       setSaveState("saved");
       if (showSuccess) showNotice(i18nT("agent_settings_saved"));
       return true;
-    } catch {
+    } catch (error) {
       setSaveState("error");
-      showNotice(i18nT("agent_settings_save_failed"));
+      showNotice(error instanceof Error ? error.message : i18nT("agent_settings_save_failed"));
       return false;
+    } finally {
+      settingsSavePendingRef.current = false;
     }
   }
 
@@ -727,6 +752,7 @@ export function useAgentAutomationController({
     updateConfigScheduleSlot,
     updateConfigMonthDay,
     updateConfigMonthScheduleSlot,
+    persistSettings,
     saveSettings,
     setAutomationEnabled,
     confirmEditorialPlanSettings,
