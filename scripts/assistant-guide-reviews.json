@@ -883,7 +883,7 @@
       }
     },
     "studio-create": {
-      "guideDigest": "6b2f0cd89e674230816de69e74ffb1e91ff8734f2441edea57fa471c9d062bac",
+      "guideDigest": "34388795e6246ab5883c29fc48d9ba1479a3aeeafad164cce33574feac60859f",
       "sources": {
         "app/api/media-generation/generate/route.ts": "27e3b8ad215a63917943999f675ea501e48b479ddb063ea81d17adbe132548ab",
         "app/api/media-generation/normalize-reference/route.ts": "16cfd97b92fb3ee618bab493d4933fa977a36100dc572679d3eb5b85b23642df",
