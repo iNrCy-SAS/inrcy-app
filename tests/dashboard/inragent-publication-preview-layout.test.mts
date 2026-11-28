@@ -62,7 +62,7 @@ function Publication(props) {
  const editorialGenerationActive = agentWorking, editorialQueueWaitingForCron = publishPreparationState === "queued";
  const activeAccountId = "fixture", publishPlacement = "story", manualPlanningOnly = false;
  const asRecord = value => value && typeof value === "object" ? value : null;
- ${["showEditorialCronWait", "workspaceStatus", "publishPreparationStatus", "showPublicationSpinner", "publicationAwaitingContent", "showGenerationProgress", "publicationPreparationMessage", "publicationErrorMessage", "publicationChannelMessage", "publicationFeedbackMessage", "scheduledEditBanner", "publicationInfoBand"].map(declaration).join("\n")}
+ ${["showEditorialCronWait", "workspaceStatus", "publishMediaRecoveryPending", "publishPreparationStatus", "showPublicationSpinner", "publicationAwaitingContent", "showGenerationProgress", "publicationPreparationMessage", "publicationErrorMessage", "publicationChannelMessage", "publicationFeedbackMessage", "scheduledEditBanner", "publicationInfoBand"].map(declaration).join("\n")}
  return noMatchingPublications ? (${filterEmpty.getText(source)}) : (${article.getText(source)});
 }`, { compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React } }).outputText;
 const Publication = new Function("React", "styles", "i18nT", "PencilActionIcon", "exitScheduledEditSession", "AgentMediaImage", "renderRichInlineText", `${compiled};return Publication;`)(
@@ -71,7 +71,7 @@ const Publication = new Function("React", "styles", "i18nT", "PencilActionIcon",
   ({ src, alt }: { src: string; alt: string }) => createElement("img", { src, alt }), (text: string) => text,
 );
 
-type State = { name: string; pending?: boolean; isInstantPublicationPreview?: boolean; publishPreparationState?: string; publishFailureMessage?: string; notice?: string; scheduledEditSession?: object; activePublicationChannelEmpty?: boolean; publishMediaOnly?: boolean; activePreviewChannel?: string; pinterestBoardsError?: string; noMatchingPublications?: boolean };
+type State = { name: string; pending?: boolean; isInstantPublicationPreview?: boolean; publishPreparationState?: string; publishFailureMessage?: string; lastError?: string; notice?: string; scheduledEditSession?: object; activePublicationChannelEmpty?: boolean; publishMediaOnly?: boolean; activePreviewChannel?: string; pinterestBoardsError?: string; noMatchingPublications?: boolean };
 const states: State[] = [
   { name: "queued", pending: true, publishPreparationState: "queued" },
   { name: "generating", pending: true, publishPreparationState: "generating" },
@@ -85,6 +85,7 @@ const states: State[] = [
   { name: "failed-scheduling", publishPreparationState: "failed", publishFailureMessage: "La programmation a échoué." },
   { name: "pinterest", activePreviewChannel: "pinterest", pinterestBoardsError: "Tableau indisponible." },
   { name: "instant", pending: true, isInstantPublicationPreview: true },
+  { name: "accepted-media-recovery", pending: true, publishPreparationState: "retry", lastError: "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés." },
 ];
 
 const preparedTitle = "Votre communication mérite de rayonner";
@@ -95,7 +96,7 @@ const image = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' widt
 function renderPublication(state: State) {
   return renderToStaticMarkup(createElement(Publication, {
     ...state,
-    selectedPreparedAction: { id: "publication", title: state.pending ? placeholderTitle : preparedTitle, summary: state.pending ? placeholderBody : preparedBody, payload: { editorialPlan: { state: state.pending ? "queued" : "ready" } } },
+    selectedPreparedAction: { id: "publication", title: state.pending ? placeholderTitle : preparedTitle, summary: state.pending ? placeholderBody : preparedBody, lastError: state.lastError, payload: { editorialPlan: { state: state.pending ? "queued" : "ready" } } },
     preparedChannelPreview: state.pending ? null : { title: preparedTitle, body: preparedBody, hashtags: [] },
     publishParagraphs: state.pending ? [placeholderBody] : [preparedBody],
     publishMediaPreview: state.pending ? null : { url: image, kind: "image", activeIndex: 0, items: [{}], name: "Image de publication", typeLabel: "Image" },
@@ -145,6 +146,10 @@ test("the selected publication owns its messages and replaces the provisional co
   const filtered = renderPublication({ name: "filtered", noMatchingPublications: true, notice: "Réglages enregistrés." });
   assert.ok(filtered.includes("Réglages enregistrés.") && filtered.includes(catalog.publication_filter_empty));
   assert.equal(renderPublication(states[5]).split(catalog.quitter_l_edition_08b3f0cb).length - 1, 1);
+  const recovering = renderPublication(states.find(state => state.name === "accepted-media-recovery")!);
+  assert.ok(recovering.includes(catalog.publication_preparation_generating));
+  assert.ok(!recovering.includes(catalog.publication_preparation_retry));
+  assert.ok(!recovering.includes('role="alert"'), "an accepted render awaiting recovery is a preparation status, not a failure");
 });
 
 test("the five controls, publication content and footer stay ordered and readable across screen sizes", async () => {
@@ -193,7 +198,10 @@ test("the five controls, publication content and footer stay ordered and readabl
             const messages = page.locator("[data-publication-info] [role=status], [data-publication-info] [role=alert]");
             assert.ok(await messages.count() > 0, context);
             for (const message of await messages.all()) {
-              await message.scrollIntoViewIfNeeded({ timeout: 2000 });
+              await message.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(error => {
+                error.message = `${context}\n${error.message}`;
+                throw error;
+              });
               const unobscured = await message.evaluate(node => {
                 const r = node.getBoundingClientRect();
                 const topmost = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);

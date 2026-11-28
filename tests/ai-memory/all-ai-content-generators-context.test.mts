@@ -156,6 +156,7 @@ test("indirect Booster, iNrAgent publication and Media writers receive the canon
 
 test("image and video provider calls only receive prompts compiled upstream from the canonical profile", () => {
   const mediaServer = read("lib/aiMediaGenerationServer.ts");
+  const imageFallback = read("lib/aiMediaImageFallback.ts");
   const imageTransport = read("lib/aiMediaGateway.ts");
   const videoVeoTransport = read("lib/aiVideoProviderGoogleVeo.ts");
   const videoOmniTransport = read("lib/aiVideoProviderGoogleOmni.ts");
@@ -167,11 +168,13 @@ test("image and video provider calls only receive prompts compiled upstream from
     mediaServer,
     /const imageProviderRequest = buildAiMediaImageProviderRequest\(\{[\s\S]*?prompt,/
   );
-  assert.match(mediaServer, /generateAiMediaImage\(imageProviderRequest\)/);
   assert.match(
     mediaServer,
-    /generateAiMediaImageWithGoogle\(imageProviderRequest\)/
+    /generateAiMediaImageWithTechnicalFallback\(\{\s*request: providerRequest,\s*input: imageProviderRequest,\s*generate: \(input, fallback\) => measure\([\s\S]*?input\.imageEngine === "gemini" \? generateAiMediaImageWithGoogle\(input\) : generateAiMediaImage\(input\)\)/,
   );
+  assert.match(imageFallback, /args\.generate\(args\.input, false\)/);
+  assert.match(imageFallback, /args\.generate\(Object\.freeze\(\{ \.\.\.args\.input, imageEngine: engine \}\), true\)/);
+  assert.doesNotMatch(imageFallback, /buildNormalizedAiGenerationProfile|buildAiMediaPrompt|buildAiWritingProfilePromptSection/);
   assert.match(mediaServer, /buildAiMediaVideoDnaBrief\(profile\)/);
   assert.match(imageTransport, /await generateImage\(\{/);
   assert.match(videoVeoTransport, /args\.ai\.models\.generateVideos\(\{/);
