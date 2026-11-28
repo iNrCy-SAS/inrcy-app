@@ -56,7 +56,7 @@ export type InrAgentGeneratedMediaResult = {
   kind: AiMediaKind;
   errorCode?: string;
   referencesRequired?: boolean;
-  fallback?: { fromKind: "video"; reasonCode: typeof INR_AGENT_VIDEO_TECHNICAL_FAILURE };
+  fallback?: { fromKind: "video"; reasonCode: typeof INR_AGENT_VIDEO_TECHNICAL_FAILURE; outputFormat?: AiMediaGenerationRequest["format"] };
 };
 
 function errorCode(error: unknown) {
@@ -96,6 +96,7 @@ async function generateMediaWithReferences(args: {
   engineSeed?: string;
   /** A new format of an existing film must retain its media type. */
   allowImageFallback?: boolean;
+  imageFallbackFormat?: AiMediaGenerationRequest["format"];
 }, referenceInput: Awaited<ReturnType<typeof loadInrAgentMediaReferences>>): Promise<InrAgentGeneratedMediaResult> {
   const edition = await getDashboardEditionForAccountId(args.accountId);
   const videoEntitlement =
@@ -448,10 +449,11 @@ export async function generateInrAgentMedia(args: Parameters<typeof generateMedi
   let result = await generateMediaWithReferences(generationArgs, referenceInput);
   if (args.kind === "video" && args.allowImageFallback !== false && result.outcome === "generation_failed" &&
     result.errorCode === INR_AGENT_VIDEO_TECHNICAL_FAILURE) {
-    const image = await generateMediaWithReferences({ ...generationArgs, kind: "image", videoDurationSeconds: undefined,
-      generationRequestId: `${generationArgs.generationRequestId}:image-fallback`,
+    const outputFormat = args.imageFallbackFormat || args.outputFormat;
+    const image = await generateMediaWithReferences({ ...generationArgs, kind: "image", videoDurationSeconds: undefined, outputFormat,
+      generationRequestId: `${generationArgs.generationRequestId}:image-fallback${args.imageFallbackFormat && args.imageFallbackFormat !== args.outputFormat ? `:format:${args.imageFallbackFormat}` : ""}`,
     }, referenceInput);
-    result = { ...image, fallback: { fromKind: "video", reasonCode: INR_AGENT_VIDEO_TECHNICAL_FAILURE } };
+    result = { ...image, fallback: { fromKind: "video", reasonCode: INR_AGENT_VIDEO_TECHNICAL_FAILURE, ...(outputFormat ? { outputFormat } : {}) } };
   }
   return { ...result, referencesRequired: referenceInput.references.items.some((item) => item.usage === "required") };
 }

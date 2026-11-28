@@ -17,7 +17,7 @@ import { runtimeModules } from "./runtime-module-loader.mts";
 import * as mediaEngines from "../../lib/inrAgentMediaEngines.ts";
 
 type Job = { id: string; accountId: string; status: string; fingerprint: string; amount: number; kind: string; mediaId?: string; errorCode?: string; acceptedVideoPending?: boolean; engineSelection?: unknown };
-type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; enginePolicyVersion?: 2; allowImageFallback?: boolean };
+type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; imageFallbackFormat?: "portrait" | "story" | "square" | "landscape"; enginePolicyVersion?: 2; allowImageFallback?: boolean };
 const source = readFileSync(new URL("../../lib/inrAgentMediaGeneration.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
@@ -41,7 +41,7 @@ function harness(options: {
   const jobs = new Map<string, Job>();
   const media = new Map<string, { id: string; accountId: string; media_type: string }>();
   const providerCalls: Array<{ accountId: string; request: ReturnType<typeof buildInrAgentMediaGenerationRequest>; preserveOutputComposition?: boolean }> = [];
-  const reservations: Array<{ requestKey: string; quotaAmount: number; automaticEditorialActionId?: string }> = [];
+  const reservations: Array<{ requestKey: string; quotaAmount: number; automaticEditorialActionId?: string; mediaKind?: string; metadata?: Record<string, unknown> }> = [];
   const counts = { completions: 0, failures: 0, used: 0 };
   const failures = { ...options };
   const checkpoints = new Map<string, Record<string, unknown>>();
@@ -189,7 +189,7 @@ function harness(options: {
     },
   };
   const exports: { generateInrAgentMedia?: (args: Record<string, unknown>) => Promise<{ outcome: string; kind: "image" | "video"; errorCode?: string; item: { id: string } | null;
-    fallback?: { fromKind: "video"; reasonCode: string }; referencesRequired?: boolean }> } = {};
+    fallback?: { fromKind: "video"; reasonCode: string; outputFormat?: string }; referencesRequired?: boolean }> } = {};
   new Function("require", "exports", compiled)((id: string) => {
     assert.ok(Object.hasOwn(deps, id), `unexpected dependency: ${id}`);
     return deps[id];
@@ -452,15 +452,39 @@ test("a certified failed video falls back to one image and replays that image wi
   const args = { kind: "video", videoDurationSeconds: 8, outputFormat: "story" } as const;
   const result = await h.run(args);
   assert.equal(result.outcome, "generated"); assert.equal(result.kind, "image");
-  assert.deepEqual(result.fallback, { fromKind: "video", reasonCode: INR_AGENT_VIDEO_TECHNICAL_FAILURE });
+  assert.deepEqual(result.fallback, { fromKind: "video", reasonCode: INR_AGENT_VIDEO_TECHNICAL_FAILURE, outputFormat: "story" });
   assert.deepEqual(h.providerCalls.map(call => call.request.kind), ["video", "image"]);
   assert.equal(h.providerCalls[1].request.format, "story");
   assert.equal(h.providerCalls[1].request.durationSeconds, null);
   const expectedKey = `inr-agent:${crypto.createHash("sha256").update("target-1:signature-1:part-0:image-fallback").digest("hex")}`;
   assert.equal(h.providerCalls[1].request.requestId, expectedKey);
   assert.equal((await h.run(args)).item?.id, result.item?.id);
+  assert.equal((await h.run({ ...args, imageFallbackFormat: "story" })).item?.id, result.item?.id,
+    "explicitly keeping the original format must recover the already paid legacy fallback");
   assert.equal(h.providerCalls.length, 2); assert.equal(h.jobs.size, 2); assert.equal(h.counts.used, 7);
   assert.equal([...h.jobs.values()][0].errorCode, INR_AGENT_VIDEO_TECHNICAL_FAILURE);
+});
+
+test("a story video can fall back to a native portrait image with one stable reservation through two replays", async () => {
+  const h = harness({ providerFailures: 1, providerFailure: definiteVideoRejection() });
+  const args = { kind: "video", videoDurationSeconds: 8, outputFormat: "story", imageFallbackFormat: "portrait" } as const;
+  const first = await h.run(args);
+  assert.equal(first.outcome, "generated"); assert.equal(first.kind, "image");
+  assert.deepEqual(first.fallback, { fromKind: "video", reasonCode: INR_AGENT_VIDEO_TECHNICAL_FAILURE, outputFormat: "portrait" });
+  assert.equal(h.providerCalls[0].request.kind, "video"); assert.equal(h.providerCalls[0].request.format, "story");
+  assert.equal(h.providerCalls[1].request.kind, "image"); assert.equal(h.providerCalls[1].request.format, "portrait");
+  assert.equal(h.providerCalls[1].request.durationSeconds, null);
+  assert.equal(h.providerCalls[1].preserveOutputComposition, true);
+  const imageKey = `inr-agent:${crypto.createHash("sha256").update("target-1:signature-1:part-0:image-fallback:format:portrait").digest("hex")}`;
+  assert.equal(h.providerCalls[1].request.requestId, imageKey);
+  for (let index = 0; index < 2; index++) {
+    const replay = await h.run(args);
+    assert.equal(replay.item?.id, first.item?.id); assert.equal(replay.fallback?.outputFormat, "portrait");
+  }
+  const imageReservations = h.reservations.filter(reservation => reservation.requestKey === imageKey);
+  assert.equal(imageReservations.length, 3);
+  assert.ok(imageReservations.every(reservation => reservation.mediaKind === "image" && reservation.metadata?.output_format === "portrait"));
+  assert.equal(h.providerCalls.length, 2); assert.equal(h.jobs.size, 2); assert.equal(h.counts.completions, 1); assert.equal(h.counts.used, 7);
 });
 
 test("a missing format that forbids image fallback can retry its video after a technical outage", async () => {

@@ -1078,12 +1078,12 @@
     "agent-media-engines": {
       "guideDigest": "abb69d14c50a3872253f2de2ef8bdd599d54715e8cda6ab5764741f39c322a21",
       "sources": {
-        "app/api/agent/actions/prepare-publish/route.ts": "f4377472dac1a6fd92a596f9fbcd403b95647336490410541883044b2b1bae2c",
+        "app/api/agent/actions/prepare-publish/route.ts": "42c6ba4fc7744fb9efdbef3a9e417b70df57a8c52002b79f1e5adc37d51a7c43",
         "lib/aiMediaImageFallback.ts": "71a216aa705abc07998f9ca9f417e6abe9249ee3351c15c56358cef81e76b8c3",
-        "lib/aiMediaVideoFallback.ts": "b49c640dc18a518ace7f2345ee83ddcb49bb4f8c21171ac0ec4be172262098fc",
+        "lib/aiMediaVideoFallback.ts": "93f2f479a0262be0bb32b78a72cca9e5712c4658cf6a79e62ef1e67def02de4a",
         "lib/inrAgentMediaCheckpoint.ts": "7e838661fa979430527a65b81f506ce1b8b6d194ca96196961bf6d1d420cab61",
         "lib/inrAgentMediaEngines.ts": "5179941976cd55905979853225b379337151d2cb68fbcae0e2a9d5f2c527ab5c",
-        "lib/inrAgentMediaGeneration.ts": "6c2ec56f9cfdeb4a4cb53981cbae12554db686129f46946548987a749ea77f81",
+        "lib/inrAgentMediaGeneration.ts": "8b6ac8ae1be7657d12ef1f061cb879fa267a86402429630bbae5ba5352b66ae1",
         "lib/inrAgentPublicationFailureMessage.ts": "b9244886ac21e506e05744b77d8e0d1dadf2a832f9875b9d72099c82436f0c35"
       }
     }

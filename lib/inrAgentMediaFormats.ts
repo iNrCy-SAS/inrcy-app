@@ -72,16 +72,14 @@ export function bindInrAgentMediaFormatVariants<T>(args: {
   const imagesByChannel: Record<string, T[]> = {};
   const videoByChannel: Record<string, T | null> = {};
   const imagesByPlacement: Record<string, Partial<Record<"classic" | "reel" | "story", T[]>>> = {};
-  const fallbackImages = args.variants.kind === "image" && args.variants.fallbackFromVideo
-    ? args.variants.byFormat[args.variants.defaultFormat] : undefined;
   for (const channel of args.channels) {
     if (args.variants.kind === "image" && channel === "youtube_shorts") continue;
-    const values = args.variants.byFormat[plan.byChannel[channel]] || fallbackImages || [];
+    const values = args.variants.byFormat[plan.byChannel[channel]] || [];
     if (args.variants.kind === "image") {
       imagesByChannel[channel] = values;
       if (channel === "facebook" || channel === "instagram") {
         imagesByPlacement[channel] = {
-          ...(args.variants.byFormat.portrait || fallbackImages ? { classic: args.variants.byFormat.portrait || fallbackImages } : {}),
+          ...(args.variants.byFormat.portrait ? { classic: args.variants.byFormat.portrait } : {}),
           ...(args.variants.byFormat.story ? { reel: args.variants.byFormat.story, story: args.variants.byFormat.story } : {}),
         };
       }

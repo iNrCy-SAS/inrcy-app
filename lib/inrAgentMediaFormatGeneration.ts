@@ -84,7 +84,7 @@ export async function ensureInrAgentMediaFormats(args: {
   }
   const plan = buildInrAgentMediaFormatPlan({ kind, channels: args.channels, payload });
   const createdFormats: string[] = [];
-  const missingFormats = variants.fallbackFromVideo ? [] : plan.formats.filter((format) => !variants!.byFormat[format]?.length);
+  const missingFormats = plan.formats.filter((format) => !variants!.byFormat[format]?.length);
   if (missingFormats.length) {
     if (args.allowGeneration === false) throw new Error("Une version du média manque pour ce format. Créez-la dans l’aperçu iNr’Agent avant de valider la publication ou sa programmation. Aucun recadrage automatique ne sera appliqué.");
     // Listing/reusing actions stays lightweight; load provider SDKs only when

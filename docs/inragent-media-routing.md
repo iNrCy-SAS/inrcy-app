@@ -19,7 +19,9 @@ reprises interrogent ce rendu, sans en commander un second.
 Les images et vidéos disposent d’un secours technique compatible avec le devis,
 le format et les sources. Une publication vidéo dont les moteurs ont échoué
 avant tout rendu facturable peut ensuite recevoir une image avec son propre
-devis et sa clé de reprise stable. YouTube est exclu de ce repli image. Une
+devis et sa clé de reprise stable. Chaque format image nécessaire est préparé
+nativement : Portrait pour le fil, Story pour le plein écran, sans substitution
+de ratio. YouTube est exclu de ce repli image. Une
 variante de format d’un film existant conserve son type vidéo.
 
 Un refus de modération reste bloquant. Les autorisations manquantes, les limites

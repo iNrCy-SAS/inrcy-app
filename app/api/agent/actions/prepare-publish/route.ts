@@ -301,7 +301,7 @@ export async function POST(request: Request) {
   }
   // A retry of a historical snapshot keeps its historical requests. New
   // preparations freeze the format plan before the first billable call.
-  const generationFormatPlan: InrAgentMediaFormatPlan | null = reuseMediaSnapshot
+  let generationFormatPlan: InrAgentMediaFormatPlan | null = reuseMediaSnapshot
     ? asRecord(savedMediaSnapshot.formatPlan).version === 1
       ? savedMediaSnapshot.formatPlan as InrAgentMediaFormatPlan : null
     : desiredMediaCount > existingMediaAssets.length
@@ -366,41 +366,68 @@ export async function POST(request: Request) {
     ? `${editorialTarget.id}:${mediaSnapshotSignature.slice(0, 16)}`
     : randomUUID();
   const generatedAssetsByFormat: Record<string, ImageBankAsset[]> = {};
+  const originalGenerationFormatPlan = generationFormatPlan;
+  const fallbackImagePlan = generatedKind === "video" ? buildInrAgentMediaFormatPlan({
+    kind: "image", channels: channels.filter((channel) => channel !== "youtube_shorts" &&
+      (channel !== "threads" || threadsPublicationSettings?.mode !== "ghost")),
+  }) : null;
+  const generatePart = (kind: "image" | "video", outputFormat: InrAgentMediaFormatPlan["defaultFormat"] | undefined, index: number, imageFallback = false) => {
+    const requestFormat = imageFallback ? originalGenerationFormatPlan?.defaultFormat : outputFormat;
+    const baseRequestId = `${mediaRequestScope}${requestFormat ? `:format:${requestFormat}` : ""}:part:${index}`;
+    return generateInrAgentMedia({
+      supabase: supabaseAdmin, accountId: userId, actorAuthUserId: actorUserId,
+      idea: requestedImageCount === 3
+        ? `${generationIdea}\n\nCARROUSEL COHÉRENT DE 3 IMAGES — visuel ${index + 1}/3. Même sujet et identité visuelle, cadrage et détail complémentaires aux autres visuels. Aucun fait, résultat client ou chantier inventé.`
+        : generationIdea,
+      theme: generationTheme, kind, adminUnlimited: isAdmin,
+      studioMediaPreferencePercent: automation.studioMediaPreferencePercent,
+      studioPreferences: generationStudioPreferences,
+      variantSeed: `${mediaRequestScope}:${index}`,
+      generationRequestId: imageFallback
+        ? `${baseRequestId}:image-fallback${outputFormat && outputFormat !== requestFormat ? `:format:${outputFormat}` : ""}` : baseRequestId,
+      videoDurationSeconds: kind === "video" ? videoDurationSeconds : undefined,
+      outputFormat, automaticEditorialActionId: isCron ? editorialTarget?.id : undefined,
+      enginePolicyVersion: mediaSnapshot.enginePolicyVersion === 2 ? 2 : undefined,
+      engineSeed: mediaRequestScope,
+      allowImageFallback: channels.some((channel) => channel !== "youtube_shorts"),
+      imageFallbackFormat: fallbackImagePlan?.defaultFormat,
+    });
+  };
   // At most the feed and fullscreen groups run together. Each group keeps its
   // own stable, sequential carousel parts and atomic credit reservations.
   const formatAttempts = await Promise.allSettled(formatGroups.map(async (outputFormat) => {
     const formatExisting = !generationFormatPlan || outputFormat === generationFormatPlan.defaultFormat ? existingMediaAssets : [];
     const formatAssets = [...formatExisting];
+    let actualFormat = outputFormat || "legacy";
     for (let index = formatExisting.length; index < desiredMediaCount; index += 1) {
-      const result = await generateInrAgentMedia({
-        supabase: supabaseAdmin,
-        accountId: userId,
-        actorAuthUserId: actorUserId,
-        idea: requestedImageCount === 3
-          ? `${generationIdea}\n\nCARROUSEL COHÉRENT DE 3 IMAGES — visuel ${index + 1}/3. Même sujet et identité visuelle, cadrage et détail complémentaires aux autres visuels. Aucun fait, résultat client ou chantier inventé.`
-          : generationIdea,
-        theme: generationTheme,
-        kind: generatedKind,
-        adminUnlimited: isAdmin,
-        studioMediaPreferencePercent: automation.studioMediaPreferencePercent,
-        studioPreferences: generationStudioPreferences,
-        variantSeed: `${mediaRequestScope}:${index}`,
-        generationRequestId: `${mediaRequestScope}${outputFormat ? `:format:${outputFormat}` : ""}:part:${index}`,
-        videoDurationSeconds,
-        outputFormat,
-        automaticEditorialActionId: isCron ? editorialTarget?.id : undefined,
-        enginePolicyVersion: mediaSnapshot.enginePolicyVersion === 2 ? 2 : undefined,
-        engineSeed: mediaRequestScope,
-        allowImageFallback: channels.some((channel) => channel !== "youtube_shorts"),
-      });
+      const result = await generatePart(generatedKind, outputFormat, index);
       generatedMediaResults.push(result);
+      if (result.kind === "image" && result.fallback?.outputFormat) actualFormat = result.fallback.outputFormat;
       if (result.item) formatAssets.push(generatedPickerItemToAgentMedia({ item: result.item, business }));
       if (result.outcome === "content_rejected") break;
     }
-    generatedAssetsByFormat[outputFormat || "legacy"] = formatAssets;
+    generatedAssetsByFormat[actualFormat] = formatAssets;
   }));
   const rejectedFormat = formatAttempts.find((attempt) => attempt.status === "rejected");
   if (rejectedFormat?.status === "rejected") throw rejectedFormat.reason;
+  const imageFallbackUsed = generatedKind === "video" && generatedMediaResults.some((result) =>
+    result.item && result.kind === "image" && result.fallback?.fromKind === "video");
+  if (imageFallbackUsed && fallbackImagePlan) {
+    generationFormatPlan = fallbackImagePlan;
+    // Feed and fullscreen images keep their own native canvases. A Story
+    // cannot silently stand in for an Instagram feed image (4:5 required).
+    for (const format of fallbackImagePlan.formats) {
+      const assets = generatedAssetsByFormat[format] || [];
+      for (let index = assets.length; index < desiredMediaCount; index++) {
+        const result = await generatePart("image", format, index, true);
+        generatedMediaResults.push(result);
+        if (!result.item) break;
+        assets.push(generatedPickerItemToAgentMedia({ item: result.item, business }));
+      }
+      generatedAssetsByFormat[format] = assets;
+      if (generatedMediaResults.some((result) => result.outcome !== "generated")) break;
+    }
+  }
   const generatedMediaResult =
     generatedMediaResults.find((result) => Boolean(result.item)) ||
     generatedMediaResults[0] ||
@@ -454,9 +481,6 @@ export async function POST(request: Request) {
       { status: primaryOutcome === "quota_reached" ? 429 : 503 }
     );
   }
-  const imageFallbackUsed = generatedKind === "video" && generatedMediaResults.some((result) =>
-    result.item && result.kind === "image" && result.fallback?.fromKind === "video") &&
-    mediaAssets.every((asset) => (asset.mediaType || asset.kind || "image") === "image");
   if (imageFallbackUsed) {
     // Keep the still for compatible destinations; YouTube accepts video only.
     if (channels.includes("youtube_shorts")) {

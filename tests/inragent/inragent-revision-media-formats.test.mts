@@ -28,8 +28,9 @@ test("la revalidation conserve le média régénéré du canal et les variantes 
   assert.deepEqual(payload, snapshot);
 });
 
-test("la revalidation d’un secours image Story conserve la vidéo YouTube sans générer ni facturer un autre format", async () => {
-  const still = { id: "technical-fallback-still", kind: "image", url: "https://media.test/fallback.jpg", width: 360, height: 640 };
+test("la revalidation d’un secours image natif conserve la vidéo YouTube sans générer ni facturer un autre format", async () => {
+  const still = { id: "technical-fallback-feed", kind: "image", url: "https://media.test/feed.jpg", width: 480, height: 600 };
+  const story = { id: "technical-fallback-story", kind: "image", url: "https://media.test/story.jpg", width: 360, height: 640 };
   const youtubeVideo = { id: "existing-youtube-video", kind: "video", url: "https://media.test/youtube.mp4", duration: 8 };
   const compatible = ["site_web", "inr_search", "gmb", "facebook", "instagram", "linkedin", "threads", "pinterest", "x", "tiktok"];
   const channels = [...compatible, "youtube_shorts"];
@@ -37,7 +38,7 @@ test("la revalidation d’un secours image Story conserve la vidéo YouTube sans
   const mediaModeByChannel: Record<string, string> = { ...Object.fromEntries(compatible.map(channel => [channel, "images"])), youtube_shorts: "video" };
   const base = {
     mediaType: "image", media: still, image: still, images: [still], mediaAssets: [still], mediaEnginePolicyVersion: 2,
-    mediaFormatVariants: { version: 1, kind: "image", fallbackFromVideo: true, defaultFormat: "story", byFormat: { story: [still] } },
+    mediaFormatVariants: { version: 1, kind: "image", fallbackFromVideo: true, defaultFormat: "portrait", byFormat: { portrait: [still], story: [story] } },
     imagesByChannel,
     videoByChannel: { youtube_shorts: youtubeVideo },
     mediaModeByChannel,
@@ -61,10 +62,10 @@ test("la revalidation d’un secours image Story conserve la vidéo YouTube sans
     assert.equal(view.mediaType, "image");
     assert.equal(view.mediaFormatVariants.kind, "image");
     assert.equal(view.mediaFormatVariants.fallbackFromVideo, true);
-    assert.equal(view.mediaFormatVariants.defaultFormat, "story");
-    assert.deepEqual(Object.keys(view.mediaFormatVariants.byFormat), ["story"]);
+    assert.equal(view.mediaFormatVariants.defaultFormat, "portrait");
+    assert.deepEqual(Object.keys(view.mediaFormatVariants.byFormat).sort(), ["portrait", "story"]);
     for (const channel of compatible) {
-      assert.deepEqual(view.imagesByChannel[channel], [still], channel);
+      assert.deepEqual(view.imagesByChannel[channel], [channel === "tiktok" ? story : still], channel);
       assert.equal(view.mediaModeByChannel[channel], "images");
     }
     assert.deepEqual(view.imagesByChannel.youtube_shorts, []);
@@ -75,4 +76,7 @@ test("la revalidation d’un secours image Story conserve la vidéo YouTube sans
     assert.equal(view.mediaReadinessByChannel.youtube_shorts.ready, true);
   }
   assert.deepEqual(payload, snapshot, "La revalidation ne modifie pas son snapshot source");
+  const incomplete = { ...payload, mediaFormatVariants: { ...base.mediaFormatVariants, defaultFormat: "story", byFormat: { story: [story] } } };
+  await assert.rejects(ensureInrAgentMediaFormats({ supabase: {}, accountId: "account", actorAuthUserId: "actor", actionId: "incomplete-fallback",
+    payload: incomplete, channels: ["instagram"], allowGeneration: false }), /version du média manque/, "Un ancien secours 9:16 ne peut pas devenir une image feed par réutilisation implicite");
 });

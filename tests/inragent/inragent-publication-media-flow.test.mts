@@ -549,6 +549,41 @@ test("a library backup never hides a moderation refusal", async () => {
   assert.equal(h.textCalls.length, 0); assert.equal(h.storedAction, null); assert.equal(h.credits.committed, 0);
 });
 
+test("the real video fallback prepares native Portrait feed and Story fullscreen images without replay charges", async () => {
+  const h = harness({ imageCount: 1, existingAssets: [{ id: "old-video", kind: "video", mediaType: "video", source: "pro_media_library", librarySource: "pro_media_library", storagePath: "account/old.mp4" }] });
+  const calls: RecordValue[] = [];
+  const generated = new Map<string, Media>();
+  const run = () => h.run({
+    automation: { useImageBank: true, preferredMediaSource: "ai_generation", studioMediaPreferencePercent: 100, planningHorizonDays: 15, validationMode: "manual", frequency: "weekly", imageRequired: true },
+    automaticMediaKind: "video", requestedImageCount: 0, videoDurationSeconds: 8,
+    channels: ["facebook", "instagram", "tiktok", "youtube_shorts"],
+    boosterToAgentChannel: { facebook: "facebook", instagram: "instagram", tiktok: "tiktok", youtube_shorts: "youtube" },
+    generateInrAgentMedia: async (args: RecordValue) => {
+      calls.push(args);
+      const fallback = args.kind === "video";
+      const format = fallback ? args.imageFallbackFormat : args.outputFormat;
+      const id = fallback
+        ? `${args.generationRequestId}:image-fallback:format:${format}` : String(args.generationRequestId);
+      let item = generated.get(id);
+      if (!item) { item = { ...h.proMedia(`native-${format}`), ...{ width: format === "portrait" ? 1024 : 720, height: format === "portrait" ? 1280 : 1280 } }; generated.set(id, item); }
+      return { item, outcome: "generated", kind: "image", ...(fallback ? { fallback: { fromKind: "video", outputFormat: format } } : {}) };
+    },
+  });
+  assert.equal((await run()).status, 200);
+  const payload = h.storedAction!.payload as RecordValue;
+  const bindings = payload.imagesByChannel as Record<string, Array<Media & { width: number; height: number }>>;
+  assert.equal(bindings.instagram[0].width / bindings.instagram[0].height, 4 / 5);
+  assert.equal(bindings.facebook[0].id, "native-portrait");
+  assert.equal(bindings.tiktok[0].width / bindings.tiktok[0].height, 9 / 16);
+  assert.equal(bindings.youtube_shorts, undefined);
+  assert.deepEqual(payload.autoDisabledChannels, ["youtube_shorts"]);
+  assert.deepEqual((payload.mediaFormatVariants as RecordValue).defaultFormat, "portrait");
+  assert.equal(generated.size, 2);
+  assert.equal((await run()).status, 200);
+  assert.equal(generated.size, 2, "Every retry reuses the same two native format identities");
+  assert.equal(calls[0].engineSeed, calls[1].engineSeed);
+});
+
 test("the coordinator preserves the refusal code across HTTP and never schedules another identical request", async () => {
   const h = retryCoordinatorHarness({ error: "Le moteur a refusé le rendu lors de son contrôle de sécurité.", code: "AI_MEDIA_CONTENT_POLICY_REJECTED" });
   assert.equal((await h.run()).status, "failed");

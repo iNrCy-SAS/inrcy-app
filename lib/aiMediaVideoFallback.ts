@@ -48,6 +48,7 @@ export function getAiMediaVideoFallbackEngine(args: AiVideoProviderGenerationArg
 }
 
 export function readAiMediaVideoTechnicalFallbackEngine(result: Pick<AiVideoProviderResult, "warnings">): AiMediaVideoEngine | null {
+  if (result.warnings.includes("inr_agent_veo_lite_fallback_to_grok_lite")) return "grok-lite";
   const warning = result.warnings.find(value => value.startsWith(PREFIX));
   const engine = warning?.slice(PREFIX.length).split(":")[1];
   return AI_MEDIA_AVAILABLE_VIDEO_MODELS.find(model => model.id === engine)?.id || null;

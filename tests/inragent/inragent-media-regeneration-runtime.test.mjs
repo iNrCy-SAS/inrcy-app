@@ -57,10 +57,13 @@ function harness({ failAt = 0, duplicate = false, wrongKind = false, wrongDurati
       if (calls.length === failAt) return { item: null, kind: args.kind, outcome: "quota_reached" };
       if (contentRejected) return { item: null, kind: args.kind, outcome: "content_rejected", errorCode: "AI_MEDIA_CONTENT_POLICY_REJECTED" };
       const actualKind = imageFallback && args.kind === "video" ? "image" : args.kind;
+      const actualFormat = imageFallback && args.kind === "video" ? args.imageFallbackFormat || args.outputFormat : args.outputFormat;
       return { outcome: "generated", kind: actualKind,
-        ...(imageFallback && !missingFallbackMarker ? { fallback: { fromKind: "video", reasonCode: "INR_AGENT_VIDEO_TECHNICAL_FAILURE" } } : {}), item: {
+        ...(imageFallback && args.kind === "video" && !missingFallbackMarker ? { fallback: { fromKind: "video", reasonCode: "INR_AGENT_VIDEO_TECHNICAL_FAILURE", outputFormat: actualFormat } } : {}), item: {
         id: duplicate ? "same" : `new-${calls.length}`, bucket_name: "media", storage_path: `new/${calls.length}`,
         media_type: wrongKind ? "video" : actualKind,
+        width: actualFormat === "story" ? 360 : 480,
+        height: actualFormat === "story" ? 640 : 600,
         duration_seconds: wrongDuration ? 24 : args.videoDurationSeconds || 16,
       } };
     },
@@ -222,7 +225,7 @@ test("un secours image technique remplace la vidéo des canaux compatibles avec 
   assert.equal(saved.payload.mediaType, "image");
   assert.equal(saved.payload.mediaFormatVariants.fallbackFromVideo, true);
   assert.equal(saved.payload.mediaFormatVariants.kind, "image");
-  assert.equal(saved.payload.mediaFormatVariants.defaultFormat, "story");
+  assert.equal(saved.payload.mediaFormatVariants.defaultFormat, "portrait");
   assert.equal(saved.payload.mediaModeByChannel.facebook, "images");
   assert.equal(saved.payload.postByChannel.facebook.image.kind, "image");
   assert.equal(saved.payload.postByChannel.facebook.video, null);
@@ -286,4 +289,33 @@ test("le secours d’un seul canal préserve le média global et ne rouvre jamai
     assert.equal(rejected.writes.length, 0);
     assert.equal(rejected.calls.length, 1);
   }
+});
+
+test("le secours vidéo prépare les formats image natifs manquants une seule fois avec des clés de reprise stables", async () => {
+  const original = videoAction();
+  const channels = ["facebook", "instagram", "tiktok", "youtube_shorts"];
+  const h = harness({ imageFallback: true });
+  const response = await h.run(original, "publication", "facebook", channels);
+  assert.equal(response.status, 200);
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls[0].kind, "video");
+  assert.equal(h.calls[0].imageFallbackFormat, "portrait");
+  assert.equal(h.calls[1].kind, "image");
+  assert.equal(h.calls[1].outputFormat, "story");
+  assert.equal(h.calls[1].allowImageFallback, false);
+  assert.equal(h.calls[1].engineSeed, h.calls[0].engineSeed);
+  assert.equal(h.calls[1].variantSeed, h.calls[0].variantSeed);
+  const saved = h.writes[0].payload;
+  assert.deepEqual(Object.keys(saved.mediaFormatVariants.byFormat).sort(), ["portrait", "story"]);
+  assert.equal(saved.imagesByChannel.instagram[0].width / saved.imagesByChannel.instagram[0].height, 4 / 5);
+  assert.equal(saved.imagesByChannel.facebook[0].width / saved.imagesByChannel.facebook[0].height, 4 / 5);
+  assert.equal(saved.imagesByChannel.tiktok[0].width / saved.imagesByChannel.tiktok[0].height, 9 / 16);
+  assert.deepEqual(saved.imagesByChannel.youtube_shorts, []);
+  assert.equal(saved.videoByChannel.youtube_shorts.id, "old-video");
+  const failed = harness({ imageFallback: true, failAt: 2 });
+  const before = structuredClone(original);
+  assert.equal((await failed.run(original, "publication", "facebook", channels)).status, 429);
+  assert.equal(failed.writes.length, 0);
+  assert.deepEqual(original, before);
+  assert.deepEqual(failed.calls.map(call => call.generationRequestId), h.calls.map(call => call.generationRequestId));
 });

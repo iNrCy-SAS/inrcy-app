@@ -41,24 +41,27 @@ test("Classic plus Story uses only two formats and each destination selects exac
   assert.equal(inrAgentImagesForPlacement({ source: "booster", imagesByPlacement: bound.imagesByPlacement, channel: "facebook", placement: "story", fallback: portrait }), portrait, "Booster's original-first path is unchanged");
 });
 
-test("a video fallback still reuses its native Story image on compatible destinations without creating a YouTube image", () => {
+test("a video fallback still needs the proper native image format for every destination", () => {
   const story = [{ id: "fallback-still", kind: "image", width: 360, height: 640, source: "ai_media_generation" }];
   const payload = { mediaFormatVariants: { version: 1, kind: "image", fallbackFromVideo: true, defaultFormat: "story", byFormat: { story } } };
   const variants = readInrAgentMediaFormatVariants(payload);
   assert.ok(variants);
   assert.equal(variants.fallbackFromVideo, true, "The fallback marker survives a durable payload read");
   const bound = bindInrAgentMediaFormatVariants({ variants, channels: [...feedChannels, "tiktok", "youtube_shorts"] });
-  for (const channel of [...feedChannels, "tiktok"]) {
-    assert.deepEqual(bound.imagesByChannel[channel], story, channel);
-    assert.deepEqual(inrAgentChannelImages(bound, channel), story, channel);
-  }
+  for (const channel of feedChannels) assert.deepEqual(bound.imagesByChannel[channel], [], `${channel} needs its native feed format`);
+  assert.deepEqual(bound.imagesByChannel.tiktok, story);
   assert.deepEqual(bound.imagesByChannel.youtube_shorts ?? [], [], "A still cannot be sent as a YouTube Short");
-  assert.deepEqual(bound.imagesByPlacement.facebook.classic, story);
+  assert.equal(bound.imagesByPlacement.facebook.classic, undefined);
   assert.deepEqual(bound.imagesByPlacement.facebook.story, story);
-  assert.deepEqual(bound.imagesByPlacement.instagram.classic, story);
+  assert.equal(bound.imagesByPlacement.instagram.classic, undefined);
   assert.deepEqual(inrAgentChannelImages(bound), story);
-  const withoutFallback = bindInrAgentMediaFormatVariants({ variants: { ...variants, fallbackFromVideo: undefined }, channels: ["facebook", "tiktok"] });
-  assert.deepEqual(withoutFallback.imagesByChannel.facebook, [], "Ordinary missing formats still need their proper native generation");
+  const portrait = [{ id: "fallback-feed", kind: "image", width: 480, height: 600, source: "ai_media_generation" }];
+  const complete = bindInrAgentMediaFormatVariants({ variants: { ...variants, defaultFormat: "portrait", byFormat: { portrait, story } }, channels: [...feedChannels, "tiktok", "youtube_shorts"] });
+  for (const channel of feedChannels) assert.deepEqual(complete.imagesByChannel[channel], portrait, channel);
+  assert.deepEqual(complete.imagesByChannel.tiktok, story);
+  assert.deepEqual(complete.imagesByPlacement.facebook.classic, portrait);
+  assert.deepEqual(complete.imagesByPlacement.facebook.story, story);
+  assert.equal(complete.imagesByChannel.youtube_shorts, undefined);
 });
 
 test("channel grouping overrides only the output format and retains Studio creative and audio choices", () => {
@@ -108,6 +111,27 @@ test("every feed channel preserves the entire native image, including all four e
     placementsByChannel: { instagram: "story", facebook: "story" } });
   assert.deepEqual(story.failuresByChannel, {});
   for (const channel of ["instagram", "facebook", "tiktok"] as const) await assertWholeImage(story.imagesByChannel[channel]![0].dataUrl!, 360, 640);
+});
+
+test("real Instagram preflight rejects a 9:16 fallback in the feed and accepts separately prepared native 4:5 and 9:16 images", async () => {
+  const portrait = await source(480, 600), story = await source(360, 640);
+  const invalid = await prepare({ channels: ["instagram"], images: [story], preserveSourceComposition: true });
+  assert.equal(invalid.failuresByChannel.instagram?.code, "agent_image_format_requires_generation");
+  assert.equal(invalid.imagesByChannel.instagram, undefined);
+  const payload = { facebookPublicationSettings: { primaryPlacement: "classic", includeStory: true },
+    ...bindInrAgentMediaFormatVariants({ variants: { version: 1, kind: "image", fallbackFromVideo: true,
+      defaultFormat: "portrait", byFormat: { portrait: [portrait], story: [story] } }, channels: ["facebook", "instagram", "tiktok", "youtube_shorts"] }) };
+  const { prepareInrAgentPublicationImages } = load<typeof import("../../lib/inrAgentMediaPreparation.ts")>("lib/inrAgentMediaPreparation.ts");
+  // Empty account uses inline prepared bytes; only the unrelated Storage write
+  // boundary is omitted from this native-canvas verification.
+  const prepared = await prepareInrAgentPublicationImages({ accountId: "", channels: ["facebook", "instagram", "tiktok"], payload,
+    readImages: async (channel, override) => (override || payload.imagesByChannel[channel]) as typeof portrait[] });
+  assert.deepEqual(prepared.failuresByChannel, {});
+  await assertWholeImage(prepared.imagesByChannel.instagram![0].dataUrl!, 480, 600);
+  await assertWholeImage(prepared.imagesByChannel.facebook![0].dataUrl!, 480, 600);
+  await assertWholeImage(prepared.imagesByPlacement.facebook.story[0].dataUrl!, 360, 640);
+  await assertWholeImage(prepared.imagesByChannel.tiktok![0].dataUrl!, 360, 640);
+  assert.equal(payload.imagesByChannel.youtube_shorts, undefined);
 });
 
 test("Agent refuses an incompatible generated image rather than silently adding padding or cropping; Booster keeps its current policy", async () => {

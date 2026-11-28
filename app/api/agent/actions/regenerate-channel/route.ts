@@ -564,11 +564,14 @@ export async function POST(request: Request) {
     const generationIntent = createHash("sha256").update(JSON.stringify([
       mediaIdea, theme, studioPreferences, expectedCount, videoDurationSeconds, "shared-formats-v1", mediaTargetChannels,
     ])).digest("hex").slice(0, 16);
-    const formatPlan = buildInrAgentMediaFormatPlan({ kind: mediaKind, channels: mediaTargetChannels, payload });
+    let formatPlan = buildInrAgentMediaFormatPlan({ kind: mediaKind, channels: mediaTargetChannels, payload });
+    const fallbackImagePlan = buildInrAgentMediaFormatPlan({ kind: "image",
+      channels: mediaTargetChannels.filter((targetChannel) => targetChannel !== "youtube_shorts"), payload });
     const results: Array<Awaited<ReturnType<typeof generateInrAgentMedia>>> = [];
     const generatedByFormat: Partial<Record<typeof formatPlan.defaultFormat, NonNullable<ReturnType<typeof cleanPublishMedia>>[]>> = {};
     const formatAttempts = await Promise.allSettled(formatPlan.formats.map(async (outputFormat) => {
       const formatMedia: NonNullable<ReturnType<typeof cleanPublishMedia>>[] = [];
+      let generatedFormat = outputFormat;
       for (let index = 0; index < expectedCount; index += 1) {
       const result = await generateInrAgentMedia({
         supabase: supabaseAdmin,
@@ -590,6 +593,7 @@ export async function POST(request: Request) {
         ...(payload.mediaEnginePolicyVersion === 2 || nested.mediaEnginePolicyVersion === 2 ? { enginePolicyVersion: 2 as const } : {}),
         engineSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}`,
         allowImageFallback: mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts"),
+        ...(mediaKind === "video" && fallbackImagePlan.formats.length ? { imageFallbackFormat: fallbackImagePlan.defaultFormat } : {}),
         variantSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}:${index}`,
         generationRequestId: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}:format:${outputFormat}:${index}`,
         outputFormat,
@@ -599,12 +603,43 @@ export async function POST(request: Request) {
       const item = generatedItemToAgentMedia(result.item);
       const fallbackImage = mediaKind === "video" && result.kind === "image" && result.fallback?.fromKind === "video"
         && item?.kind === "image" && mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts");
-      if (item && (fallbackImage || item.kind === mediaKind && (!videoDurationSeconds || Math.abs(Number(item.duration) - videoDurationSeconds) <= 0.1))) formatMedia.push(item);
+      const fallbackFormat = result.fallback?.outputFormat;
+      if (fallbackImage && item && fallbackFormat && fallbackImagePlan.formats.includes(fallbackFormat)) {
+        generatedFormat = fallbackFormat;
+        formatMedia.push(item);
+      } else if (item && item.kind === mediaKind && (!videoDurationSeconds || Math.abs(Number(item.duration) - videoDurationSeconds) <= 0.1)) formatMedia.push(item);
       }
-      generatedByFormat[outputFormat] = formatMedia;
+      generatedByFormat[generatedFormat] = formatMedia;
     }));
     const rejectedFormat = formatAttempts.find((attempt) => attempt.status === "rejected");
     if (rejectedFormat?.status === "rejected") throw rejectedFormat.reason;
+    const imageFallback = mediaKind === "video" && Object.values(generatedByFormat).some(items => items.some(item => item.kind === "image"));
+    const actualMediaKind = imageFallback ? "image" : mediaKind;
+    const appliedMediaChannels = imageFallback ? mediaTargetChannels.filter((targetChannel) => targetChannel !== "youtube_shorts") : mediaTargetChannels;
+    if (imageFallback) {
+      formatPlan = fallbackImagePlan;
+      // A still has its own native destination canvases. A 9:16 video frame
+      // cannot stand in for a 4:5 feed image without a forbidden crop/pad.
+      for (const outputFormat of formatPlan.formats.filter(format => generatedByFormat[format]?.length !== expectedCount)) {
+        const formatMedia: NonNullable<ReturnType<typeof cleanPublishMedia>>[] = [];
+        for (let index = 0; index < expectedCount; index += 1) {
+          const result = await generateInrAgentMedia({
+            supabase: supabaseAdmin, accountId: activeUserId, actorAuthUserId: authUserId || activeUserId,
+            idea: mediaIdea, theme, kind: "image", adminUnlimited: isAdmin,
+            studioMediaPreferencePercent: 100, studioPreferences, outputFormat, allowImageFallback: false,
+            ...(payload.mediaEnginePolicyVersion === 2 || nested.mediaEnginePolicyVersion === 2 ? { enginePolicyVersion: 2 as const } : {}),
+            engineSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}`,
+            variantSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}:${index}`,
+            generationRequestId: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}:image-fallback:format:${outputFormat}:${index}`,
+          });
+          results.push(result);
+          const item = result.item ? generatedItemToAgentMedia(result.item) : null;
+          if (!item || item.kind !== "image") break;
+          formatMedia.push(item);
+        }
+        generatedByFormat[outputFormat] = formatMedia;
+      }
+    }
     const generatedMedia = generatedByFormat[formatPlan.defaultFormat] || [];
     if (generatedMedia.length !== expectedCount
       || formatPlan.formats.some((format) => generatedByFormat[format]?.length !== expectedCount)
@@ -626,9 +661,6 @@ export async function POST(request: Request) {
     const imagesByChannel = { ...(asRecord(payload.imagesByChannel) || asRecord(nested.imagesByChannel) || {}) };
     const readinessByChannel = { ...(asRecord(payload.mediaReadinessByChannel) || asRecord(nested.mediaReadinessByChannel) || {}) };
     const adaptationByChannel = { ...(asRecord(payload.mediaAdaptationByChannel) || asRecord(nested.mediaAdaptationByChannel) || {}) };
-    const actualMediaKind = mediaKind === "video" && generatedMedia[0]?.kind === "image" ? "image" : mediaKind;
-    const imageFallback = mediaKind === "video" && actualMediaKind === "image";
-    const appliedMediaChannels = imageFallback ? mediaTargetChannels.filter((targetChannel) => targetChannel !== "youtube_shorts") : mediaTargetChannels;
     const nextMode = actualMediaKind === "video" ? "video" : "images";
     const nextImages = actualMediaKind === "image" ? generatedMedia : [];
     const nextVideo = actualMediaKind === "video" ? generatedMedia[0] : null;
