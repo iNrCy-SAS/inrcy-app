@@ -21,7 +21,7 @@
     "app/api/agent/scheduled-actions/[id]/execute/route.ts": "cf7994769eacb2ce08bc82691ad47879ceeb16d38feab0f3611b349c5bed4b58",
     "app/api/agent/scheduled-actions/[id]/route.ts": "1c8c10105d6d817b720fe896af1f3ba29aee256b58a97ab71ff7bb685da5b88d",
     "app/api/agent/scheduled-actions/route.ts": "fd633ac6c68ca191fd4c1a70f8a2ea020e4a8356425a4f31cac590b960c41fcb",
-    "app/api/agent/settings/route.ts": "b80a8f1cd7878d171b47204e95443c9aedf27a10c5de390ec67b9e8dbca962f3",
+    "app/api/agent/settings/route.ts": "64c60ad8ad5156b569e54167ad04b8b98fb63a17749eddd40e801972c457d6f7",
     "app/api/ai-memory/analysis-schedule/route.ts": "90706a280a6d58b95d28b0fa9e344fdfef475e17e8f71e2113a585b6766abd75",
     "app/api/ai-memory/analyze-channels/route.ts": "002bc6b0a87365a0a97b2167f2c5ad55f082238df77aaec24674169ec3700686",
     "app/api/ai-memory/documents/route.ts": "b6df753d4a94ee02983b7faf73a27be55785276dc25fee4b171b3a539c2388ec",
@@ -442,7 +442,7 @@
     "app/dashboard/ads/adsPublicErrorMessages.ts": "8820593eec6835f2e48c73fa09f34fa7f75092b346314dfc27feef89add642fe",
     "app/dashboard/ads/useAdsErrorMessage.ts": "69aaeed2e595a018bb34bb9c7b4e8387281ecca28a7cae11a0cdb311b6b16c93",
     "app/dashboard/agenda/agenda.shared.ts": "1ec7e04f3bcd33e326a96051664bc2f4d5a58276595e6bb1316f517d0b7d6b79",
-    "app/dashboard/agent/AgentClient.tsx": "5e90aad04795fd88983466634bbe29bae4027e030bfb81506cbdf6545c000d45",
+    "app/dashboard/agent/AgentClient.tsx": "f1e1cb7f93f2749c2b5bb65850b5a56f8fc4371634f0f056d78942fad48d7d84",
     "app/dashboard/agent/_components/AgentActionModals.tsx": "3a811f07c9523a25143073d72a5ec646339b4370c0310abdb9100092c189ee77",
     "app/dashboard/agent/_components/AgentCampaignAccess.tsx": "8e3f0f5b88450f9ee677423bd50267f22c258cbc138b6140cd73c50f3761b7f8",
     "app/dashboard/agent/_components/AgentCampaignEditors.tsx": "f062dd61bc4cfb19dca2c805a7b60d9c7dfe00fc3ddd5eb2ef069186c425afa3",
@@ -450,7 +450,7 @@
     "app/dashboard/agent/_components/AgentMediaImage.module.css": "8794d486a5d6699363f13213669e74d10a48cebb3ba5299be1047877e56581c2",
     "app/dashboard/agent/_components/AgentMediaImage.tsx": "7319946dac51bdc0ea98ae2c13b09e7ccc7db7da95dac177d9a1deecb3ad38ae",
     "app/dashboard/agent/_components/AgentMediaReferences.module.css": "48866be8393823f8a5e1448ea1db232fb8f8fbeb08f6cd4c5b270cb07b5b80e3",
-    "app/dashboard/agent/_components/AgentMediaReferences.tsx": "a1fb66b4ea5c99032ac94a8e39c352b408c7cb2a286431120f7333ab56226ab9",
+    "app/dashboard/agent/_components/AgentMediaReferences.tsx": "9d2a65d6f14c961443dbd3d7d81c57a7b0ed623824cf678ce054578e50e944cc",
     "app/dashboard/agent/_components/AgentPremiumFrequencySelect.module.css": "1ec734d78ff87fa80884d33d6fef329b181db55b143e40546805bda7efb805d5",
     "app/dashboard/agent/_components/AgentPremiumFrequencySelect.tsx": "3eb2d1f6f45f7aa6abda3dce0837667769e503759df0249b2e877c19a829912d",
     "app/dashboard/agent/_components/AgentPublicationChannelList.tsx": "c4d5623e421c2ad6f991f2846d1625d9f35e0345b55d914d17452aaa0b11f387",
@@ -1151,7 +1151,7 @@
     "lib/inrAgentManualCreditAvailabilityServer.ts": "4ff9cb31fb15a212b59abe1007ee4d7589477557cbaaec9ecb77419ed2965243",
     "lib/inrAgentManualCreditPolicy.ts": "136fe38108e2a46c130a0c59efe6d77d219ecf5689b58823fa1216d229f9446f",
     "lib/inrAgentMediaCheckpoint.ts": "7e838661fa979430527a65b81f506ce1b8b6d194ca96196961bf6d1d420cab61",
-    "lib/inrAgentMediaEngines.ts": "5179941976cd55905979853225b379337151d2cb68fbcae0e2a9d5f2c527ab5c",
+    "lib/inrAgentMediaEngines.ts": "e3037355c0a74212ced1e1e023d286d0d653589b70d5edc46551cf5719dba7bd",
     "lib/inrAgentMediaFallback.ts": "3c44eeb2e255526020366d1a95b7f33fcd95ce82ed40468b2e52f7e6e80b46cd",
     "lib/inrAgentMediaFormatGeneration.ts": "f7d911d6f0e9df0c8cb5270037b45836dd14539ec5939cdf8430b28fffd1156e",
     "lib/inrAgentMediaFormats.ts": "2c7b5b1761d9c580986aed7ccfc6966e2d8bf5d0e7ac366042e0d96b385d052e",
@@ -1160,7 +1160,7 @@
     "lib/inrAgentMediaPreferencesServer.ts": "4e25aaa2f9f3ce787ff1961abf0259ec952ab885cf8912b55e276a0e4356c1f3",
     "lib/inrAgentMediaPreparation.ts": "44af0bd252166f47a8b4a72fac125684e60027fd49a80549f50de06d8e788a88",
     "lib/inrAgentMediaPreview.ts": "48cbb312ae608cad68b8c8f22f6e0dab066aaa67d9a639c432e5b19ddf7fe70a",
-    "lib/inrAgentMediaReferences.ts": "32cf1708ae219975bf95e3b6a518f50128f1a9005a69c982e7057e0b97ea87dd",
+    "lib/inrAgentMediaReferences.ts": "ec1acd2d9f05f0cb9c8b87e1495db56569a54be73bbc48e3a14e29e9eff2a414",
     "lib/inrAgentMediaReferencesServer.ts": "46fb102c0162bdad7cb12be0966cfa17fa6cf94483193d65c0953077180aa46f",
     "lib/inrAgentMediaRequest.ts": "fd517a48c868f1abbe2064453aa52e2c0bf229388df6a5b5a8bf1a37d2e2a14e",
     "lib/inrAgentMediaUnderstandingError.ts": "d9da796a0a187ace5b1f7079c091d20448dc1196ef3e55dc71b7774252f2962e",
@@ -1251,7 +1251,7 @@
     "lib/inrAssistantClientContext.ts": "c10dddeaae52d8ae631a188868abd7e78aee20fa81ee515db65c7b578e91a5b1",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "0d304222547379f747db6c133d01f158f1cdbcc2eca70aff09f395e60af6fadb",
+    "lib/inrAssistantCodeIndex.generated.ts": "fbe0ee2000f5fe0c9b9b0f7716abf1cf09df855082dd43ebde25928dbf4e42b8",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "adf43e53336059c901c489d72ec6ae431ca32acd388183fe7c9812aec1649c3b",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -1285,7 +1285,7 @@
     "lib/inrAssistantGuidesAccount.ts": "09e60371e9e36f54d1e8ff5a4f7cfa6f95857e6fe77da8f745eb702666493dee",
     "lib/inrAssistantGuidesBasic.ts": "5ee5017ca98925fdfdf157f9da8284fcde3d63da888be0dd4aea9749476198be",
     "lib/inrAssistantGuidesContentLimits.ts": "dcdba643d6a24d46c2f73a93c18759086f570182a051fec07a797013ab533d53",
-    "lib/inrAssistantGuidesCreation.ts": "b97eb808dcf87bc1dfe83e261667f5cb5fcf6cf66186bc01733a9cd1d1d0583a",
+    "lib/inrAssistantGuidesCreation.ts": "ce0ce1143b570dd0b4fb3d0e626b7702c22db387a3b07a24e047dbc6141b2090",
     "lib/inrAssistantGuidesManagement.ts": "ad4e29f95194a5b7e9d03b00232b21c0b26b6ac7c9a816eef1fbd8d83f3b1bdb",
     "lib/inrAssistantGuidesRecovery.ts": "c358fbf35f7b6dd6747752708f5135e130c685f1f08c5d8dff5950e4cf2fdc87",
     "lib/inrAssistantHistoryUiSelection.ts": "8c50a751e1ebbdea554c89c8d573b501b5d89d70f8dfabe603495ea43a0d2c69",
@@ -5785,7 +5785,7 @@
             "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
           ]
         },
-        "app/dashboard/agent/AgentClient.tsx#button:558a3885b50204a8:1": {
+        "app/dashboard/agent/AgentClient.tsx#button:ef6c26bb1144bbd8:1": {
           "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
           "gateAnchor": "!props.manualPlanningOnly",
           "gateFiles": [
@@ -6033,7 +6033,7 @@
           ]
         }
       },
-      "sourceDigest": "5e90aad04795fd88983466634bbe29bae4027e030bfb81506cbdf6545c000d45",
+      "sourceDigest": "f1e1cb7f93f2749c2b5bb65850b5a56f8fc4371634f0f056d78942fad48d7d84",
       "controlIds": [
         "app/dashboard/agent/AgentClient.tsx#button:380930998349ff4d:1",
         "app/dashboard/agent/AgentClient.tsx#a:0cac81d26c803ef6:1",
@@ -6171,7 +6171,7 @@
         "app/dashboard/agent/AgentClient.tsx#button:c72401b2b03c45c1:2",
         "app/dashboard/agent/AgentClient.tsx#button:3f86ac71b63bec0a:2",
         "app/dashboard/agent/AgentClient.tsx#button:06b7951383d109fa:1",
-        "app/dashboard/agent/AgentClient.tsx#button:558a3885b50204a8:1",
+        "app/dashboard/agent/AgentClient.tsx#button:ef6c26bb1144bbd8:1",
         "app/dashboard/agent/AgentClient.tsx#button:219215dbb42c1879:1",
         "app/dashboard/agent/AgentClient.tsx#div:ee41d671c4f26740:1",
         "app/dashboard/agent/AgentClient.tsx#section:ea7a728011fc1aa4:1",
@@ -6695,10 +6695,10 @@
       "gateFiles": [
         "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
       ],
-      "sourceDigest": "a1fb66b4ea5c99032ac94a8e39c352b408c7cb2a286431120f7333ab56226ab9",
+      "sourceDigest": "9d2a65d6f14c961443dbd3d7d81c57a7b0ed623824cf678ce054578e50e944cc",
       "controlIds": [
         "app/dashboard/agent/_components/AgentMediaReferences.tsx#input:f3f6832299f6cc0c:1",
-        "app/dashboard/agent/_components/AgentMediaReferences.tsx#input:6e0b364da8fe3794:1"
+        "app/dashboard/agent/_components/AgentMediaReferences.tsx#input:9430ff2723364513:1"
       ]
     },
     "app/dashboard/agent/_components/AgentPremiumFrequencySelect.tsx": {

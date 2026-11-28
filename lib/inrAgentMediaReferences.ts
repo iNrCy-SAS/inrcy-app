@@ -3,6 +3,14 @@ import { AI_MEDIA_INSPIRATION_MAX_COUNT } from "./aiMediaGenerationContracts.ts"
 export const INR_AGENT_MEDIA_REFERENCES_KEY = "mediaGenerationReferences";
 export const INR_AGENT_REFERENCE_BUCKET = "inrcy-pro-media";
 export const INR_AGENT_REFERENCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const INR_AGENT_REFERENCE_ANIMATION_PROVIDERS = [
+  { id: "veo-lite", label: "Google Veo Lite" },
+  { id: "heygen-avatar", label: "HeyGen" },
+] as const;
+
+export function isInrAgentAnimationProviderConsent(value: unknown): value is typeof INR_AGENT_REFERENCE_ANIMATION_PROVIDERS[number]["id"] {
+  return INR_AGENT_REFERENCE_ANIMATION_PROVIDERS.some((provider) => provider.id === value);
+}
 export type InrAgentMediaReferenceRole = "character" | "environment" | "product";
 export type InrAgentMediaReference = {
   id: string;

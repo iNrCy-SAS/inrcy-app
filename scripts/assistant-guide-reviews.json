@@ -61,9 +61,9 @@
     "agents": {
       "guideDigest": "4516d02921e604c81e3d52e154b675c97ea3bda94c1bca9e7afbd20e042e872b",
       "sources": {
-        "app/api/agent/settings/route.ts": "b80a8f1cd7878d171b47204e95443c9aedf27a10c5de390ec67b9e8dbca962f3",
+        "app/api/agent/settings/route.ts": "64c60ad8ad5156b569e54167ad04b8b98fb63a17749eddd40e801972c457d6f7",
         "app/api/cron/inr-agent-editorial-plan/route.ts": "c297cb85144301a6bf29e1c8ab72bf1fb8a04732ff469f05eeb3d04190b0f52f",
-        "app/dashboard/agent/AgentClient.tsx": "5e90aad04795fd88983466634bbe29bae4027e030bfb81506cbdf6545c000d45",
+        "app/dashboard/agent/AgentClient.tsx": "f1e1cb7f93f2749c2b5bb65850b5a56f8fc4371634f0f056d78942fad48d7d84",
         "app/dashboard/agent/_components/AgentCampaignAccess.tsx": "8e3f0f5b88450f9ee677423bd50267f22c258cbc138b6140cd73c50f3761b7f8",
         "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx": "1dc572dc23348d8f8593811b789935b1e3c908aae5fca57e645be2b02d320272",
         "app/dashboard/agent/_lib/agent.publish-preview.ts": "daeebe9fc5bfb3b524bb0f81713e684a5b079284a888deb7278527b4e22f96eb",
@@ -76,7 +76,7 @@
         "lib/inrAgentEditorialPlanServer.ts": "02248345cbfa0a4e852f406754f7a3265679a39c2073c578f7993eaf0740d0b3",
         "lib/inrAgentEditorialPlanning.ts": "1ce31f5ce0a3c5c0dc5fca5faf471569d3e543c280227fc72a7663d4b1e195e6",
         "lib/inrAgentMediaCheckpoint.ts": "7e838661fa979430527a65b81f506ce1b8b6d194ca96196961bf6d1d420cab61",
-        "lib/inrAgentMediaEngines.ts": "5179941976cd55905979853225b379337151d2cb68fbcae0e2a9d5f2c527ab5c",
+        "lib/inrAgentMediaEngines.ts": "e3037355c0a74212ced1e1e023d286d0d653589b70d5edc46551cf5719dba7bd",
         "lib/inrAgentMediaFallback.ts": "3c44eeb2e255526020366d1a95b7f33fcd95ce82ed40468b2e52f7e6e80b46cd",
         "lib/inrAgentPublicationOptionAccessServer.ts": "1a483b2e51cee9a3bb1d821ce3af17bb384ba818406c003e36d2efb940f6e773",
         "lib/inrAgentWorkspaces.ts": "30c24f9a6a866e2d96ba932635343d8a31491fabddbdf3ddf3c238d8939412e9",
@@ -1076,13 +1076,13 @@
       }
     },
     "agent-media-engines": {
-      "guideDigest": "abb69d14c50a3872253f2de2ef8bdd599d54715e8cda6ab5764741f39c322a21",
+      "guideDigest": "826aad4b0401efad65d50b8220ad715c29a1b6eacee58152fb9ec9add6a17d7c",
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "42c6ba4fc7744fb9efdbef3a9e417b70df57a8c52002b79f1e5adc37d51a7c43",
         "lib/aiMediaImageFallback.ts": "71a216aa705abc07998f9ca9f417e6abe9249ee3351c15c56358cef81e76b8c3",
         "lib/aiMediaVideoFallback.ts": "93f2f479a0262be0bb32b78a72cca9e5712c4658cf6a79e62ef1e67def02de4a",
         "lib/inrAgentMediaCheckpoint.ts": "7e838661fa979430527a65b81f506ce1b8b6d194ca96196961bf6d1d420cab61",
-        "lib/inrAgentMediaEngines.ts": "5179941976cd55905979853225b379337151d2cb68fbcae0e2a9d5f2c527ab5c",
+        "lib/inrAgentMediaEngines.ts": "e3037355c0a74212ced1e1e023d286d0d653589b70d5edc46551cf5719dba7bd",
         "lib/inrAgentMediaGeneration.ts": "8b6ac8ae1be7657d12ef1f061cb879fa267a86402429630bbae5ba5352b66ae1",
         "lib/inrAgentPublicationFailureMessage.ts": "b9244886ac21e506e05744b77d8e0d1dadf2a832f9875b9d72099c82436f0c35"
       }

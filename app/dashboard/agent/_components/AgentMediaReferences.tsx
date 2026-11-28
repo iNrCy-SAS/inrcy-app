@@ -12,8 +12,7 @@ import { INR_MEDIA_ALLOWED_IMAGE_EXTENSIONS, INR_MEDIA_ALLOWED_IMAGE_MIME_TYPES,
   INR_MEDIA_ALLOWED_VIDEO_MIME_TYPES, isInrMediaVideoFile } from "@/lib/mediaRules";
 import { resolveActiveBrowserUserId } from "@/lib/browserAccountCache";
 import { ACTIVE_INRCY_ACCOUNT_EVENT } from "@/lib/multicompte/constants";
-import { INR_AGENT_VIDEO_ENGINE } from "@/lib/inrAgentVideoPolicy";
-import { emptyInrAgentMediaReferences, inrAgentReferencePreviewUrl,
+import { emptyInrAgentMediaReferences, inrAgentReferencePreviewUrl, INR_AGENT_REFERENCE_ANIMATION_PROVIDERS,
   type InrAgentMediaReference, type InrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
 import AgentSettingsPopover from "./AgentSettingsPopover";
 import styles from "./AgentMediaReferences.module.css";
@@ -110,11 +109,11 @@ export default function AgentMediaReferences(props: {
         onChange={(event) => props.onChange({ ...value, authorized: event.target.checked, animationProviderConsent: null })} />
       <span>{t("media_references_consent")}</span>
     </label> : null}
-    {teamAnimation ? <label className={styles.consent}>
-      <input type="checkbox" checked={value.animationProviderConsent === INR_AGENT_VIDEO_ENGINE} disabled={locked || !value.authorized}
-        onChange={(event) => props.onChange({ ...value, animationProviderConsent: event.target.checked ? INR_AGENT_VIDEO_ENGINE : null })} />
-      <span>{t("media_references_animation_consent", { provider: "Google Veo Lite" })}</span>
-    </label> : null}
+    {teamAnimation ? INR_AGENT_REFERENCE_ANIMATION_PROVIDERS.map((provider) => <label key={provider.id} className={styles.consent}>
+      <input type="checkbox" checked={value.animationProviderConsent === provider.id} disabled={locked || !value.authorized}
+        onChange={(event) => props.onChange({ ...value, animationProviderConsent: event.target.checked ? provider.id : null })} />
+      <span>{t("media_references_animation_consent", { provider: provider.label })}</span>
+    </label>) : null}
     {libraryHost && createPortal(<MediaLibraryPickerModal open accept="all" multiple maxSelection={Math.max(1, AI_MEDIA_INSPIRATION_MAX_COUNT - value.items.length)}
       title={mediaT("ai_generator_inspiration_library_title")} subtitle={mediaT("ai_generator_inspiration_library_subtitle")}
       confirmLabel={mediaT("ai_generator_inspiration_library_confirm")} onClose={() => setLibraryHost(null)} onConfirm={(items) => addFiles(items)} />, libraryHost)}

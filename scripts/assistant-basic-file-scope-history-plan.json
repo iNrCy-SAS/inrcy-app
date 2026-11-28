@@ -369,7 +369,7 @@
           "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
         ]
       },
-      "app/dashboard/agent/AgentClient.tsx#button:558a3885b50204a8:1": {
+      "app/dashboard/agent/AgentClient.tsx#button:ef6c26bb1144bbd8:1": {
         "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [

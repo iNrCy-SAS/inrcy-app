@@ -40,9 +40,8 @@ import {
   standardAgentAutomationKeysForPersistence,
 } from "@/lib/standardAgentPolicy";
 import { getAppOriginFromRequest } from "@/lib/cronAuth";
-import { INR_AGENT_MEDIA_REFERENCES_KEY, parseInrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
+import { INR_AGENT_MEDIA_REFERENCES_KEY, isInrAgentAnimationProviderConsent, parseInrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
 import { downloadInrAgentReferences } from "@/lib/inrAgentMediaReferencesServer";
-import { INR_AGENT_VIDEO_ENGINE } from "@/lib/inrAgentVideoPolicy";
 import {
   analyzeInrAgentEditorialPlanChange,
   notifyReadyInrAgentEditorialBatch,
@@ -726,7 +725,7 @@ async function saveAgentSettingsHandler(request: Request) {
     }
     if (settings.automations.publish.publicationMediaTypes?.video &&
       references.items.filter((item) => item.role === "character" && item.usage === "required").length > 1 &&
-      references.animationProviderConsent !== INR_AGENT_VIDEO_ENGINE) {
+      !isInrAgentAnimationProviderConsent(references.animationProviderConsent)) {
       return NextResponse.json({ error: "Confirmez l’animation de ces personnages pour les vidéos automatiques d’iNrAgent.", code: "inr_agent_reference_animation_consent_required" }, { status: 400 });
     }
     if (referenceValue !== undefined && references.items.length) {

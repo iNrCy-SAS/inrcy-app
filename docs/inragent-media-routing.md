@@ -12,7 +12,12 @@ le job ; un changement d’accès ou de solde ne change pas un job existant.
 
 Pour une vidéo accompagnée de références, la route cinématique HeyGen est
 prioritaire lorsqu’elle est compatible et disponible. Les autorisations liées
-aux personnages ne sont jamais déduites d’une autorisation pour un autre moteur.
+aux groupes de personnages ne sont jamais déduites d’une autorisation pour un
+autre moteur. Les réglages proposent deux choix explicites, Google Veo Lite et
+HeyGen ; un ancien accord Google reste valable sans être converti en accord
+HeyGen. Une personne seule conserve l’autorisation générale existante. Les
+parcours qui composent les références en une première image gardent leur limite
+de fournisseur sur cette image transmise, sans perdre les références originales.
 Un rendu asynchrone accepté conserve son identifiant et sa réservation ; les
 reprises interrogent ce rendu, sans en commander un second.
 

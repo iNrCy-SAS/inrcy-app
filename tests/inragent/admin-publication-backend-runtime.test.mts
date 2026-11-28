@@ -7,6 +7,10 @@ import { sanitizeInrAgentAutomationSettings, sanitizeInrAgentSettings, automatio
 import { buildInrAgentEditorialPlan } from '../../lib/inrAgentEditorialPlanning.ts';
 import { inrAgentPublicationMediaAt } from '../../lib/inrAgentEditorialMediaPolicy.ts';
 import * as policy from '../../lib/inrAgentAdminPublishPolicy.ts';
+import { INR_AGENT_MEDIA_REFERENCES_KEY, inrAgentReferenceStoragePath, type InrAgentMediaReferences } from '../../lib/inrAgentMediaReferences.ts';
+import { selectInrAgentMediaEngine } from '../../lib/inrAgentMediaEngines.ts';
+import { buildInrAgentMediaGenerationRequest } from '../../lib/inrAgentMediaRequest.ts';
+import { resolveInrAgentMediaMix } from '../../lib/inrAgentMediaMix.ts';
 
 // The fixture models arbitrary PostgREST rows and deliberately malformed JSON at its boundary.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -35,10 +39,19 @@ function database(edition: 'basic' | 'standard' | 'premium' | 'founder' = 'basic
     inr_agent_actions: [source()], inr_agent_scheduled_actions: [scheduled()],
   };
   const reads: string[] = [], writes: Array<{ table: string; patch: Row }> = [];
+  const referenceFiles = new Map<string, Buffer>(), referenceDownloads: string[] = [];
   let onClaim: (() => void) | undefined;
   const contains = (actual: Row[string], expected: Row[string]): boolean => expected && typeof expected === 'object'
     ? actual != null && Object.entries(expected).every(([key, value]) => contains(actual[key], value)) : actual === expected;
   const client = {
+    storage: { from(bucket: string) {
+      assert.equal(bucket, 'inrcy-pro-media');
+      return { download: async (path: string) => {
+        referenceDownloads.push(path);
+        const bytes = referenceFiles.get(path);
+        return { data: bytes ? new Blob([Uint8Array.from(bytes)]) : null, error: null };
+      } };
+    } },
     from(table: string) {
       let patch: Row | undefined;
       let inserted: Row[] | undefined;
@@ -108,7 +121,7 @@ function database(edition: 'basic' | 'standard' | 'premium' | 'founder' = 'basic
       return { data: null, error: null };
     },
   };
-  return { client, subscription, tables, reads, writes, onClaim(callback: () => void) { onClaim = callback; } };
+  return { client, subscription, tables, reads, writes, referenceFiles, referenceDownloads, onClaim(callback: () => void) { onClaim = callback; } };
 }
 
 function modules(db: ReturnType<typeof database>, extra: Record<string, unknown> = {}) {
@@ -246,7 +259,7 @@ for (const revoke of ['before-selection', 'after-claim', 'none'] as const) test(
   } finally { globalThis.fetch = originalFetch; }
 });
 
-function settingsRoute(db: ReturnType<typeof database>, options: { impact?: boolean; connectionFailure?: boolean; edition?: 'basic' | 'premium' | 'standard' | 'founder' } = {}) {
+function settingsRoute(db: ReturnType<typeof database>, options: { impact?: boolean; connectionFailure?: boolean; referenceStorage?: boolean; edition?: 'basic' | 'premium' | 'standard' | 'founder' } = {}) {
   const connectionStates = Object.fromEntries(['site_web', 'gmb', 'facebook', 'instagram', 'linkedin', 'x', 'tiktok', 'youtube_shorts', 'pinterest', 'mails'].map(key => [key, { connected: true, requiresUpdate: false }]));
   return modules(db, {
     '@/lib/dashboardEditionServer': { getDashboardEditionForAuthUser: async () => options.edition ?? 'premium' },
@@ -260,7 +273,9 @@ function settingsRoute(db: ReturnType<typeof database>, options: { impact?: bool
     '@/lib/inrSearchPublic': { getInrSearchPublicStatus: async () => ({ published: false }) },
     '@/lib/aiMediaGenerationQuota': { getAiMediaQuotaSnapshot: async () => { throw new Error('No quota operation expected'); } },
     '@/lib/inrAgentManualCreditAvailabilityServer': { getInrAgentManualPublishCreditAvailability: async () => ({ available: true }) },
-    '@/lib/aiUsageQuota': {}, '@/lib/inrAgentMediaReferencesServer': { downloadInrAgentReferences: () => { throw new Error('No download expected'); } },
+    '@/lib/aiUsageQuota': {}, '@/lib/inrAgentMediaReferencesServer': options.referenceStorage
+      ? runtimeModules()<typeof import('../../lib/inrAgentMediaReferencesServer.ts')>('lib/inrAgentMediaReferencesServer.ts')
+      : { downloadInrAgentReferences: () => { throw new Error('No download expected'); } },
     '@/lib/inrAgentEditorialPlanServer': { analyzeInrAgentEditorialPlanChange: async () => ({ requiresConfirmation: !!options.impact, requiredImages: 0, requiredVideos: 0, requiredVideoSeconds: 0, protectedUntil: '2099-12-31T00:00:00Z' }),
       reconcileInrAgentEditorialPlan: async () => ({ planned: 0 }) },
   })<typeof import('../../app/api/agent/settings/route.ts')>('app/api/agent/settings/route.ts');
@@ -268,6 +283,65 @@ function settingsRoute(db: ReturnType<typeof database>, options: { impact?: bool
 const save = (route: ReturnType<typeof settingsRoute>, settings: unknown, extra = {}) => route.POST(new Request('http://isolated.test/api/agent/settings', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings, ...extra }),
 }));
+
+for (const scenario of [
+  { count: 1, consent: null, engine: 'heygen-avatar' },
+  { count: 2, consent: 'veo-lite', engine: 'veo-lite' },
+  { count: 3, consent: 'heygen-avatar', engine: 'heygen-avatar' },
+] as const) test(`reference consent survives UI serialization, API persistence and video normalization: ${scenario.count}/${scenario.consent}`, async () => {
+  const db = database();
+  const references: InrAgentMediaReferences = { version: 1, authorized: true, animationProviderConsent: scenario.consent,
+    items: Array.from({ length: scenario.count }, (_, index) => ({ id: `55555555-5555-4555-8555-55555555555${index}`, name: `Personne ${index + 1}`, role: 'character', usage: 'required' })) };
+  for (const item of references.items) db.referenceFiles.set(inrAgentReferenceStoragePath(accountId, item.id), Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(60)]));
+  db.tables.inr_agent_automation_settings[0].metadata[INR_AGENT_MEDIA_REFERENCES_KEY] = structuredClone(references);
+  db.tables.inr_agent_automation_settings[0].metadata.publicationMediaTypes = { singleImage: true, video: true, carousel: false };
+  const route = settingsRoute(db, { referenceStorage: true });
+  const read = await (await route.GET(new Request('http://isolated.test/api/agent/settings'))).json();
+  const ui = runtimeModules()<typeof import('../../app/dashboard/agent/_lib/agent.settings.ts')>('app/dashboard/agent/_lib/agent.settings.ts');
+  const configs = ui.settingsToConfigs(read.settings);
+  assert.equal(configs.publish.mediaReferences?.animationProviderConsent, scenario.consent);
+  configs.publish.publicationMediaTypes = { singleImage: true, video: true, carousel: false };
+  const response = await save(route, ui.configsToSettings(read.settings, configs));
+  assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+  const saved = (await response.json()).settings;
+  assert.equal(saved.automations.publish.metadata[INR_AGENT_MEDIA_REFERENCES_KEY].animationProviderConsent, scenario.consent);
+  assert.equal(saved.automations.publish.metadata[INR_AGENT_MEDIA_REFERENCES_KEY].authorizedBy, actorId);
+  assert.equal(db.referenceDownloads.length, scenario.count);
+  const server = runtimeModules()<typeof import('../../lib/inrAgentMediaReferencesServer.ts')>('lib/inrAgentMediaReferencesServer.ts');
+  const loaded = await server.loadInrAgentMediaReferences({ supabase: db.client, accountId });
+  const selection = selectInrAgentMediaEngine({ kind: 'video', seed: 'saved-reference-consent', format: 'story', durationSeconds: 8,
+    references: loaded.images, animationProviderConsent: loaded.references.animationProviderConsent,
+    available: { images: ['openai'], videos: ['veo-lite', 'heygen-avatar'] } });
+  assert.equal(selection?.videoEngine, scenario.engine);
+  assert.ok(selection);
+  const normalized = buildInrAgentMediaGenerationRequest({ requestId: `saved-reference-${scenario.count}`, idea: 'Présenter notre équipe', theme: 'services', kind: 'video',
+    outputFormat: 'story', videoDurationSeconds: 8, mediaMix: resolveInrAgentMediaMix({ kind: 'video', theme: 'services', studioMediaPreferencePercent: 0, seed: 'consent', maxVideoDurationSeconds: 8 }),
+    inspirationImages: loaded.images, identityConsent: loaded.references.authorized, identityReferenceSetId: 'saved-reference-set', animationProviderConsent: loaded.references.animationProviderConsent, engineSelection: selection });
+  assert.equal(normalized.videoEngine, scenario.engine);
+  assert.equal(normalized.identityConsent, true);
+  assert.equal(normalized.identityMode, scenario.count === 1 ? 'professional' : 'reference_team');
+  assert.equal(normalized.teamVideoProviderConsent, scenario.consent);
+  assert.equal(normalized.teamVideoVeoConsent, false);
+  assert.equal(normalized.inspirationImages.length, scenario.count);
+  const again = await save(route, saved);
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).settings.automations.publish.metadata[INR_AGENT_MEDIA_REFERENCES_KEY].animationProviderConsent, scenario.consent, 'ordinary save never changes provider consent');
+});
+
+test('the settings API rejects missing, unknown or forged group consent before downloading or persisting references', async () => {
+  for (const consent of [null, 'heygen', 'HEYGEN-AVATAR', 'kling', 'veo-lite ', true]) {
+    const db = database(), route = settingsRoute(db, { referenceStorage: true });
+    const input = sanitizeInrAgentSettings(null);
+    input.automations.publish.publicationMediaTypes = { singleImage: true, video: true, carousel: false };
+    input.automations.publish.metadata[INR_AGENT_MEDIA_REFERENCES_KEY] = { version: 1, authorized: true, animationProviderConsent: consent,
+      items: [0, 1].map(index => ({ id: `55555555-5555-4555-8555-55555555555${index}`, role: 'character', usage: 'required' })) };
+    const response = await save(route, input);
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, 'inr_agent_reference_animation_consent_required');
+    assert.equal(db.writes.length, 0);
+    assert.equal(db.referenceDownloads.length, 0);
+  }
+});
 
 test('a temporary connection lookup outage cannot erase preferences or block their save', async () => {
   const db = database(); const route = settingsRoute(db, { connectionFailure: true });

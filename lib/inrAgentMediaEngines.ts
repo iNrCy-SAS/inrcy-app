@@ -69,12 +69,16 @@ export function selectInrAgentMediaEngine(args: {
       reason: references ? "reference_image" : "compatible_catalogue" } : null;
   }
   const durationSeconds = args.durationSeconds || 8;
+  const requiredCharacters = args.references.filter(image => image.role === "character" && image.usage === "required").length;
   const candidates = AI_MEDIA_AVAILABLE_VIDEO_MODELS.flatMap(model => {
     if (args.available && !args.available.videos.includes(model.id)) return [];
-    if (references ? !model.supportsImageToVideo || references > model.maxReferenceImages : !model.supportsTextToVideo) return [];
+    // Essential generation composes the reference scene into one first frame
+    // for these routes; direct/R2V providers receive the original references.
+    const transmittedReferences = references && model.id !== "wan27" && model.transport !== "kling-direct" && model.transport !== "heygen-direct" ? 1 : references;
+    if (references ? !model.supportsImageToVideo || transmittedReferences > model.maxReferenceImages : !model.supportsTextToVideo) return [];
     // Avatar/Cinematic is chosen deliberately for supplied references, not random portraits.
     if (!references && model.id === "heygen-avatar") return [];
-    if (args.references.some(image => image.role === "character" && image.usage === "required") &&
+    if (requiredCharacters > 1 &&
       args.animationProviderConsent !== model.id) return [];
     const resolution = model.resolutions.includes("720p") ? "720p" : model.defaultResolution;
     if (!canGenerateAiMediaVideoDuration(model.id, durationSeconds, resolution, args.sceneMode || "single")) return [];

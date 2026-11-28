@@ -16,7 +16,7 @@ import { scheduledPublicationPreviewWorkspaceId, withScheduledPublicationWorkspa
 import AgentSettingsMultiSelect from "./_components/AgentSettingsMultiSelect";
 import AgentPremiumFrequencySelect from "./_components/AgentPremiumFrequencySelect";
 import AgentSchedulePopover from "./_components/AgentSchedulePopover";
-import { INR_AGENT_VIDEO_ENGINE } from "@/lib/inrAgentVideoPolicy";
+import { isInrAgentAnimationProviderConsent } from "@/lib/inrAgentMediaReferences";
 import { apiChannelToUi } from "./_lib/agent.config";
 import { pendingInrAgentPublicationChannels, selectedInrAgentPublicationChannels, unvalidatedInrAgentPublicationChannels, preparedInrAgentPublicationChannels, withInrAgentPublicationChannelSelection } from "@/lib/inrAgentPublicationChannelSelection";
 import { canReviseInrAgentPublication, inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicationRevision";
@@ -9079,7 +9079,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                       (settingsConfig.mediaReferences?.items.filter((item) => item.role === "character" && item.usage === "required").length || 0) > 3 ||
                       Boolean(settingsPublicationMediaTypes.video &&
                         (settingsConfig.mediaReferences?.items.filter((item) => item.role === "character" && item.usage === "required").length || 0) > 1 &&
-                        settingsConfig.mediaReferences?.animationProviderConsent !== INR_AGENT_VIDEO_ENGINE)
+                        !isInrAgentAnimationProviderConsent(settingsConfig.mediaReferences?.animationProviderConsent))
                     ))
                   }
                 >

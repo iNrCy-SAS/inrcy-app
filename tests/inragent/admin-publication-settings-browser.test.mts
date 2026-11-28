@@ -8,6 +8,7 @@ import { chromium, expect, type Locator, type Page } from "@playwright/test";
 import { IntlMessageFormat } from "intl-messageformat";
 import postcss from "postcss";
 import ts from "typescript";
+import type { InrAgentMediaReferences } from "../../lib/inrAgentMediaReferences.ts";
 
 const require = createRequire(import.meta.url), repo = fileURLToPath(new URL("../../", import.meta.url));
 const read = (file: string) => readFileSync(resolve(repo, file), "utf8");
@@ -82,6 +83,7 @@ const controls = compile(`export default function Controls(){
     const {normalizeInrAgentPublicationMediaTypes,normalizeInrAgentStudioMediaPreferencePercent:studioMediaPreferenceStep,INR_AGENT_STUDIO_MEDIA_PREFERENCE_DEFAULT}=require("lib/inrAgentSettings.ts");
     const AgentSettingsMultiSelect=require("app/dashboard/agent/_components/AgentSettingsMultiSelect.tsx").default;
     const AgentMediaReferences=require("app/dashboard/agent/_components/AgentMediaReferences.tsx").default;
+    const {isInrAgentAnimationProviderConsent}=require("lib/inrAgentMediaReferences.ts");
     const publish=automations.find(item=>item.key==="publish");
     const settingsAvailableThemes=publish.availableThemes,settingsAvailableChannels=publish.availableChannels,settingsDisplayedChannels=publish.availableChannels;
     const connectedChannelsLoadState="ready",settingsConnectedChannelMessage=null,settingsNoConnectedChannelBlock=false;
@@ -141,7 +143,7 @@ const catalog = (locale: string) => JSON.parse(read(`messages/${locale}/agent.js
 const t = (locale: string, key: string) => String(new IntlMessageFormat(catalog(locale)[key], locale).format());
 type SavedSettings = { globalEnabled: boolean; automations: Record<string, { enabled: boolean; frequency: string; validationMode: string; time: string; metadata: Record<string, unknown> }> };
 type Snapshot = { writes: Array<{ settings: SavedSettings }>; saved: SavedSettings; saveState: string };
-async function mount(page: Page, { admin = true, edition = "basic", serverAccess = null as { highFrequency: boolean; automaticPublish: boolean } | null, locale = "fr-FR", automationKey = "publish", browserAccount = "account-admin", enabled = false, complete = false } = {}) {
+async function mount(page: Page, { admin = true, edition = "basic", serverAccess = null as { highFrequency: boolean; automaticPublish: boolean } | null, locale = "fr-FR", automationKey = "publish", browserAccount = "account-admin", enabled = false, complete = false, mediaReferences = null as InrAgentMediaReferences | null, videoEnabled = false } = {}) {
   const errors: string[] = [], network: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => {
@@ -173,6 +175,8 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
     const {settingsOptions,hourOptions,weekDays}=load(${JSON.stringify(configId)}),{agentFrequencyLabel,agentValidationLabel,agentWeekdayLabel}=load(${JSON.stringify(i18nId)});
     const {inrAgentMonthlyDateCount,normalizeInrAgentMonthDays,normalizeInrAgentMonthScheduleSlots}=load(${JSON.stringify(scheduleId)}),{INR_AGENT_DEFAULT_SETTINGS,sanitizeInrAgentSettings}=load(${JSON.stringify(defaultsId)});
     let saved=structuredClone(INR_AGENT_DEFAULT_SETTINGS);saved.globalEnabled=${JSON.stringify(enabled)};saved.enabled=${JSON.stringify(enabled)};saved.automations.publish.enabled=${JSON.stringify(enabled)};
+    saved.automations.publish.publicationMediaTypes={...saved.automations.publish.publicationMediaTypes,video:${JSON.stringify(videoEnabled)}};
+    if(${JSON.stringify(mediaReferences)}!==null)saved.automations.publish.metadata.mediaGenerationReferences=${JSON.stringify(mediaReferences)};
     const translate=(name,values={})=>{if(!Object.hasOwn(messages,name))throw Error('Missing agent translation '+name);if(!formats.has(name))formats.set(name,new(load('intl-messageformat').IntlMessageFormat)(messages[name],locale));return formats.get(name).format(values)};
     const translateMedia=(name,values={})=>{const id="media."+name;if(!formats.has(id))formats.set(id,new(load('intl-messageformat').IntlMessageFormat)(mediaMessages[name],locale));return formats.get(id).format(values)};
     const styles=${JSON.stringify(agentStyles)},fetch=async(url,options)=>{
@@ -193,6 +197,89 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
   assert.deepEqual(errors, []); return { errors, network };
 }
 const snapshot = (page: Page) => page.evaluate("window.adminSettings.snapshot()") as Promise<Snapshot>;
+
+const personReferences = (count: number, animationProviderConsent: string | null): InrAgentMediaReferences => ({
+  version: 1, authorized: true, animationProviderConsent,
+  items: Array.from({ length: count }, (_, index) => ({
+    id: `aaaaaaaa-1111-4111-8111-${String(index + 1).padStart(12, "0")}`,
+    name: `Personne ${index + 1}`, role: "character", usage: "required",
+  })),
+});
+const savedReferences = (value: Snapshot) => value.saved.automations.publish.metadata.mediaGenerationReferences as InrAgentMediaReferences;
+const submittedReferences = (value: Snapshot) => value.writes.at(-1)!.settings.automations.publish.metadata.mediaGenerationReferences as InrAgentMediaReferences;
+
+test("one authorized reference person can save automatic video settings without inventing group consent", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const references = personReferences(1, null);
+    const { errors } = await mount(page, { complete: true, edition: "premium", videoEnabled: true, mediaReferences: references });
+    await expect(page.getByRole("checkbox", { name: /J’autorise l’animation/ })).toHaveCount(0);
+    const save = page.getByRole("button", { name: "Enregistrer les réglages", exact: true });
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect.poll(async () => (await snapshot(page)).saveState).toBe("saved");
+    const value = await snapshot(page);
+    assert.deepEqual(submittedReferences(value), references);
+    assert.deepEqual(savedReferences(value), references);
+    await page.evaluate("window.adminSettings.remount()");
+    await expect(page.getByRole("checkbox", { name: /J’autorise l’animation/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Enregistrer les réglages", exact: true })).toBeEnabled();
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+for (const count of [2, 3]) test(`${count} reference people preserve Google consent and require an explicit HeyGen choice`, async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const references = personReferences(count, "veo-lite");
+    const { errors } = await mount(page, { complete: true, edition: "premium", videoEnabled: true, mediaReferences: references });
+    const google = page.getByRole("checkbox", { name: /J’autorise l’animation.*Google Veo Lite/ });
+    const heygen = page.getByRole("checkbox", { name: /J’autorise l’animation.*HeyGen/ });
+    const save = page.getByRole("button", { name: "Enregistrer les réglages", exact: true });
+    await expect(google).toBeChecked();
+    await expect(heygen).not.toBeChecked();
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect.poll(async () => (await snapshot(page)).saveState).toBe("saved");
+    assert.deepEqual(submittedReferences(await snapshot(page)), references, "an ordinary save preserves the existing provider token");
+    await page.evaluate("window.adminSettings.remount()");
+    await expect(google).toBeChecked();
+    await expect(heygen).not.toBeChecked();
+    await heygen.check();
+    await expect(google).not.toBeChecked();
+    await expect(heygen).toBeChecked();
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect.poll(async () => (await snapshot(page)).writes.length).toBe(2);
+    await expect.poll(async () => (await snapshot(page)).saveState).toBe("saved");
+    const explicitlyAuthorized = { ...references, animationProviderConsent: "heygen-avatar" };
+    assert.deepEqual(submittedReferences(await snapshot(page)), explicitlyAuthorized);
+    assert.deepEqual(savedReferences(await snapshot(page)), explicitlyAuthorized);
+    await page.evaluate("window.adminSettings.remount()");
+    await expect(google).not.toBeChecked();
+    await expect(heygen).toBeChecked();
+    await heygen.uncheck();
+    await expect(save).toBeDisabled();
+    await expect(google).not.toBeChecked();
+    await expect(heygen).not.toBeChecked();
+    await heygen.check();
+    const general = page.getByRole("checkbox", { name: t("fr-FR", "media_references_consent"), exact: true });
+    await general.uncheck();
+    await expect(google).not.toBeChecked();
+    await expect(heygen).not.toBeChecked();
+    await expect(google).toBeDisabled();
+    await expect(heygen).toBeDisabled();
+    await expect(save).toBeDisabled();
+    await general.check();
+    await expect(google).not.toBeChecked();
+    await expect(heygen).not.toBeChecked();
+    await expect(save).toBeDisabled();
+    assert.equal((await snapshot(page)).writes.length, 2, "revoking consent cannot submit a new settings write");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
 
 test("pending settings persistence disables the complete form and cannot submit a second save", async () => {
   const browser = await chromium.launch({ headless: true });

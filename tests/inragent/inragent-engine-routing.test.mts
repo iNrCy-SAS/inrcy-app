@@ -87,7 +87,8 @@ test("every eligible video selection produces a compatible native duration and r
       const selection = selectInrAgentMediaEngine({ kind: "video", seed: "video-capabilities", format: "story", durationSeconds: 8, withNarration: true, references,
         available: { images: [], videos: [model.id] } });
       if (!selection) {
-        assert.ok(!count && (!model.supportsTextToVideo || model.id === "heygen-avatar") || count > model.maxReferenceImages || !model.supportsImageToVideo, `${model.id}/${count}`);
+        const transmittedReferences = count && model.id !== "wan27" && model.transport !== "kling-direct" && model.transport !== "heygen-direct" ? 1 : count;
+        assert.ok(!count && (!model.supportsTextToVideo || model.id === "heygen-avatar") || transmittedReferences > model.maxReferenceImages || !model.supportsImageToVideo, `${model.id}/${count}`);
         continue;
       }
       assert.equal(selection.videoEngine, model.id);
@@ -118,6 +119,44 @@ test("HeyGen is preferred for compatible reference video, while exact character 
   assert.throws(() => request("video", chosen, characters, "veo-lite"), /Confirmez/);
   const otherConsent = selectInrAgentMediaEngine({ kind: "video", seed: "people", format: "story", durationSeconds: 8, references: characters, animationProviderConsent: "kling", available: all });
   assert.equal(otherConsent?.videoEngine, "kling");
+});
+
+test("one authorized reference person keeps the existing consent contract and can use HeyGen without inventing group consent", () => {
+  const person = [characters[0]];
+  const selection = selectInrAgentMediaEngine({ kind: "video", seed: "one-person", format: "story", durationSeconds: 8,
+    references: person, animationProviderConsent: null, available: all });
+  assert.equal(selection?.videoEngine, "heygen-avatar");
+  assert.ok(selection);
+  const mediaMix = resolveInrAgentMediaMix({ kind: "video", theme: "services", studioMediaPreferencePercent: 0, seed: "person", maxVideoDurationSeconds: 8 });
+  const normalized = buildInrAgentMediaGenerationRequest({ requestId: "one-person-reference", idea: "Présenter le professionnel", theme: "services", kind: "video", mediaMix,
+    videoDurationSeconds: 8, outputFormat: "story", inspirationImages: person, identityConsent: true, identityReferenceSetId: "one-person-authorized",
+    animationProviderConsent: null, engineSelection: selection });
+  assert.equal(normalized.identityMode, "professional");
+  assert.equal(normalized.identityConsent, true);
+  assert.equal(normalized.teamVideoProviderConsent, null);
+  assert.equal(normalized.teamVideoVeoConsent, false);
+  assert.equal(normalized.inspirationImages.length, 1);
+  assert.throws(() => buildInrAgentMediaGenerationRequest({ requestId: "one-person-denied", idea: "Présenter le professionnel", theme: "services", kind: "video", mediaMix,
+    inspirationImages: person, identityConsent: false, engineSelection: selection }), /autorisé/);
+});
+
+test("legacy Google group consent remains usable through the existing composed-first-frame route", () => {
+  for (const count of [2, 3]) {
+    const people = Array.from({ length: count }, (_, index) => ({ ...characters[0], characterIndex: (index + 1) as 1 | 2 | 3 }));
+    const selected = selectInrAgentMediaEngine({ kind: "video", seed: "legacy-group", format: "story", durationSeconds: 8,
+      references: people, animationProviderConsent: "veo-lite", available: all });
+    assert.equal(selected?.videoEngine, "veo-lite");
+    assert.ok(selected);
+    const normalized = request("video", selected, people, "veo-lite");
+    assert.equal(normalized.identityMode, "reference_team");
+    assert.equal(normalized.teamVideoProviderConsent, "veo-lite");
+    assert.equal(normalized.teamVideoVeoConsent, false);
+    assert.equal(normalized.inspirationImages.length, count);
+    const quote = quoteAiMediaCredits({ ...normalized, inspirationImagesCount: count });
+    assert.ok(quote.breakdown.some(item => item.key === "preparation"), "The source references are composed before reaching the one-frame provider");
+    assert.equal(selectInrAgentMediaEngine({ kind: "video", seed: "legacy-group", format: "story", durationSeconds: 8,
+      references: people, animationProviderConsent: null, available: all }), null);
+  }
 });
 
 test("manual selection stays inside the available credit ceiling using real quotes", () => {
