@@ -166,14 +166,14 @@
           "app/dashboard/agent/AgentClient.tsx"
         ]
       },
-      "app/dashboard/agent/AgentClient.tsx#div:dea58e57cd88260e:1": {
+      "app/dashboard/agent/AgentClient.tsx#div:90f61d3d6c238c7d:1": {
         "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [
           "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
         ]
       },
-      "app/dashboard/agent/AgentClient.tsx#button:5c445ddb5135fa06:1": {
+      "app/dashboard/agent/AgentClient.tsx#button:87e0752f1d1dcecf:1": {
         "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [
@@ -299,7 +299,7 @@
           "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
         ]
       },
-      "app/dashboard/agent/AgentClient.tsx#button:3cf4c9734c790332:1": {
+      "app/dashboard/agent/AgentClient.tsx#button:c72401b2b03c45c1:1": {
         "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [
@@ -320,7 +320,7 @@
           "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
         ]
       },
-      "app/dashboard/agent/AgentClient.tsx#button:3cf4c9734c790332:2": {
+      "app/dashboard/agent/AgentClient.tsx#button:c72401b2b03c45c1:2": {
         "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [
@@ -369,7 +369,7 @@
           "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
         ]
       },
-      "app/dashboard/agent/AgentClient.tsx#button:8ab029524c246fd5:1": {
+      "app/dashboard/agent/AgentClient.tsx#button:558a3885b50204a8:1": {
         "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [
@@ -600,7 +600,7 @@
           "app/dashboard/agent/AgentClient.tsx"
         ]
       },
-      "app/dashboard/agent/AgentClient.tsx#AgentSettingsMultiSelect:7f236a1ba67c583b:1": {
+      "app/dashboard/agent/AgentClient.tsx#AgentSettingsMultiSelect:e0d5a6c924d535bb:1": {
         "reason": "Réglage de publication automatisée : planning flottant, source IA, préférence iNrStudio ou choix des canaux/thèmes. Le point d’entrée Réglages et l’ouverture par l’assistant sont absents/refusés en mode planning manuel Basique.",
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [

@@ -16,12 +16,12 @@
     "app/api/agent/actions/actionPublishDraft.foundations.ts": "b2171dc89bd3bc2ae654c915b649aac0809c3591e0cea2867e2961efacfda681",
     "app/api/agent/actions/execute/route.ts": "86a867da04d874f99d6c36d566d5833a472185caff115acbec7c1e8f7b55712c",
     "app/api/agent/actions/route.ts": "42098c0c9d96bd7b0993c5a320a38f1c7f7e0e77a26ca312b1b13caf161a40c2",
-    "app/api/agent/actions/send-stats-report/route.ts": "84c44d8a180be544e6cd42ddd1f978f5c92bb31e87e06ce0734764a7f49f0e27",
-    "app/api/agent/publication-ideas/route.ts": "e66f22eaf022206877822c32538e4dbddf7be514394e668bcc911ad711a38db8",
+    "app/api/agent/actions/send-stats-report/route.ts": "12b4055faf941c9497063e5b51579ad08186db546cccbda111c9e2e471445f34",
+    "app/api/agent/publication-ideas/route.ts": "b8be09259dc71dfbed09884a2f30df177f84bc076e64e5e7eb2ea5a46e8c7684",
     "app/api/agent/scheduled-actions/[id]/execute/route.ts": "cf7994769eacb2ce08bc82691ad47879ceeb16d38feab0f3611b349c5bed4b58",
     "app/api/agent/scheduled-actions/[id]/route.ts": "1c8c10105d6d817b720fe896af1f3ba29aee256b58a97ab71ff7bb685da5b88d",
     "app/api/agent/scheduled-actions/route.ts": "fd633ac6c68ca191fd4c1a70f8a2ea020e4a8356425a4f31cac590b960c41fcb",
-    "app/api/agent/settings/route.ts": "202910c3888c2a35f796d943440a476d2a674d1fb34f1d47cd1f463fd6d838de",
+    "app/api/agent/settings/route.ts": "b80a8f1cd7878d171b47204e95443c9aedf27a10c5de390ec67b9e8dbca962f3",
     "app/api/ai-memory/analysis-schedule/route.ts": "90706a280a6d58b95d28b0fa9e344fdfef475e17e8f71e2113a585b6766abd75",
     "app/api/ai-memory/analyze-channels/route.ts": "002bc6b0a87365a0a97b2167f2c5ad55f082238df77aaec24674169ec3700686",
     "app/api/ai-memory/documents/route.ts": "b6df753d4a94ee02983b7faf73a27be55785276dc25fee4b171b3a539c2388ec",
@@ -442,7 +442,7 @@
     "app/dashboard/ads/adsPublicErrorMessages.ts": "8820593eec6835f2e48c73fa09f34fa7f75092b346314dfc27feef89add642fe",
     "app/dashboard/ads/useAdsErrorMessage.ts": "69aaeed2e595a018bb34bb9c7b4e8387281ecca28a7cae11a0cdb311b6b16c93",
     "app/dashboard/agenda/agenda.shared.ts": "1ec7e04f3bcd33e326a96051664bc2f4d5a58276595e6bb1316f517d0b7d6b79",
-    "app/dashboard/agent/AgentClient.tsx": "87e82650222daf1fda227623af4fcee9fc668b8b22698642c359469812b0312a",
+    "app/dashboard/agent/AgentClient.tsx": "fc908e4f6a1a5016a8c3bdc752f3fb9dd2fc8d00d57395a6542bb234978df78e",
     "app/dashboard/agent/_components/AgentActionModals.tsx": "3a811f07c9523a25143073d72a5ec646339b4370c0310abdb9100092c189ee77",
     "app/dashboard/agent/_components/AgentCampaignAccess.tsx": "8e3f0f5b88450f9ee677423bd50267f22c258cbc138b6140cd73c50f3761b7f8",
     "app/dashboard/agent/_components/AgentCampaignEditors.tsx": "f062dd61bc4cfb19dca2c805a7b60d9c7dfe00fc3ddd5eb2ef069186c425afa3",
@@ -470,12 +470,12 @@
     "app/dashboard/agent/_components/AgentWorkspaceMessages.tsx": "a32534c685d816d4b7b4d8f8e86447121663aed7c1e075c760aa9b75f0c8074d",
     "app/dashboard/agent/_components/DashboardAgentPlanningModal.tsx": "d8f039cd85b9ebf90a2f0eb6288c4ca797b932a06845e318e9d0e3adab3b3c97",
     "app/dashboard/agent/_hooks/useAgentActionExecution.ts": "4e0859c4f78860b5076073d4fe09074243777f6f42cab7bfabbe2cb34d871a83",
-    "app/dashboard/agent/_hooks/useAgentAutomationController.ts": "49da76efa62d0d54b429fd38d31bdd44242f9696865086237e3278b71f025eb8",
+    "app/dashboard/agent/_hooks/useAgentAutomationController.ts": "0990651187946cc676440ea31fe612faba93c52e350e857c5eb2283a237231ad",
     "app/dashboard/agent/_hooks/useAgentCampaignRecipients.ts": "f278af7bbcfe1ac1ff5de99ca91ea523116fec5681eae7f98c3001b403d0444b",
     "app/dashboard/agent/_hooks/useAgentManualCredits.ts": "c702ccd9b6ff6be714b07d75af1e1d7bcf7b9f8323abe68490f3e8146266d52c",
     "app/dashboard/agent/_hooks/useAgentResponsiveUi.ts": "d8b755b8e4179d249700882f256a6b5d033832387275a9f99d21e6a11a5379b5",
     "app/dashboard/agent/_hooks/useAgentRichTextEditors.ts": "018bbbd7c8601dd1199ab025c87cd5255dc6330eeab423e4b74723fcb266411b",
-    "app/dashboard/agent/_hooks/useAgentRuntimeData.ts": "fc00cdc8c48b41a01045c5bd716a70eb57a8234aad6c85b5ea867b89a74a72cf",
+    "app/dashboard/agent/_hooks/useAgentRuntimeData.ts": "5be6f1d7fb789ca63be2ec0696d8a7fa3eaf230fc5500bf2a5fd663b07d8682c",
     "app/dashboard/agent/_hooks/useScheduledStudioCredits.ts": "dd1eca2c3156e4128f2351407e0244be456cf51f4f0f7fc8a28b9f7cc542d37f",
     "app/dashboard/agent/_lib/agent.campaign-preview.ts": "8d5d50fe6d96aac60ddbfc306cb202650ba85e7e876a45eb9f9e18e47574ed3f",
     "app/dashboard/agent/_lib/agent.config.ts": "5fbaba4a4b26dc4ae9b5e03292845401d498f7ebab678badda6a5106a4bbec98",
@@ -489,7 +489,7 @@
     "app/dashboard/agent/_lib/agent.reports.ts": "67ecdc149adcf88ae8bbfce484593fa816574795e3279fa50c07530968ac5b95",
     "app/dashboard/agent/_lib/agent.schedule-items.ts": "48447736386e0c74f291364611b3b5661253f60d9fe1ac38445b3a3c17a6ea34",
     "app/dashboard/agent/_lib/agent.schedule.ts": "509b8ab0e2734837203b1857c374ca6332c3a774ea584afbf4a04dc2a4f21be8",
-    "app/dashboard/agent/_lib/agent.settings.ts": "856a4c9e0a96ec454b37ada7cf58c268654f47969aea4f46aaed7838baeaa8f3",
+    "app/dashboard/agent/_lib/agent.settings.ts": "3d4091f7906163dbb47d52c7b8e0febc7fe7845ed598e4ab788c02c186335b10",
     "app/dashboard/agent/_lib/agent.types.ts": "0292278d42c7ba6ee655657d5f00b994e87bd11dc9a5c61288914949c7d29da0",
     "app/dashboard/agent/_lib/agent.utils.ts": "4e45342dd06c142e631b32da8ae01f8e10ac392005affd230190f725069bc98b",
     "app/dashboard/agent/_lib/agent.workspace-messages.ts": "9d3627308c0172d6116c8242a8d1611465e21f7ea66d9e7b91b1d69e966e9ecd",
@@ -1136,9 +1136,10 @@
     "lib/inrAgentAdminPublishPolicy.ts": "9a22bfe362dc909d2e7e50cdda22b4b82e22d2c0e9d7522ab407ba7a991e8045",
     "lib/inrAgentAdminPublishServer.ts": "46061805b09f10a544c4332578891c1f8898fe8ed115916fa59dde505fb175a1",
     "lib/inrAgentAdminPublishWorkerServer.ts": "87041649ab6183065366bf6b67f280d0588d076e86cd63e6ada1da3b705e2256",
+    "lib/inrAgentAutomationSnapshot.ts": "5e07311e5c98ef0f5f05d43ccfbe45e00159d7594c17f756957c9b25b7a0a24a",
     "lib/inrAgentEditorialGenerationLease.ts": "e45f2228cc39668eb2865036247e343d078e662a9500193bdfe63bf46328a42d",
     "lib/inrAgentEditorialMediaPolicy.ts": "7e744d6f15e2926385e545db62ac9e9ba7175a74df757aa52b6ea65965a0b0bb",
-    "lib/inrAgentEditorialPlanServer.ts": "d7b22985253259e4a619cc346c081eeb2a15b71192be258b00f28d986566c5e1",
+    "lib/inrAgentEditorialPlanServer.ts": "02248345cbfa0a4e852f406754f7a3265679a39c2073c578f7993eaf0740d0b3",
     "lib/inrAgentEditorialPlanning.ts": "1ce31f5ce0a3c5c0dc5fca5faf471569d3e543c280227fc72a7663d4b1e195e6",
     "lib/inrAgentEditorialRecoveryPolicy.ts": "f46f183e6f681b90d418dea4ee83440c674c86acfde92a24c5ad026fe53992ae",
     "lib/inrAgentEditorialRetryPolicy.ts": "2ec1b230705bff5588c12fc98e0aee52ce522d16eda9845ac33a8c67e41f777c",
@@ -1243,7 +1244,7 @@
     "lib/inrAssistantClientContext.ts": "c10dddeaae52d8ae631a188868abd7e78aee20fa81ee515db65c7b578e91a5b1",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "c9c5013fa65641829bc39cf28bd2b2c7d87267bb6f69d6157cda4ab886ef8775",
+    "lib/inrAssistantCodeIndex.generated.ts": "8591243fe9d4cedc86f94ee378574b42aecbc363905410938d602cae0b89219f",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "adf43e53336059c901c489d72ec6ae431ca32acd388183fe7c9812aec1649c3b",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -1277,7 +1278,7 @@
     "lib/inrAssistantGuidesAccount.ts": "09e60371e9e36f54d1e8ff5a4f7cfa6f95857e6fe77da8f745eb702666493dee",
     "lib/inrAssistantGuidesBasic.ts": "5ee5017ca98925fdfdf157f9da8284fcde3d63da888be0dd4aea9749476198be",
     "lib/inrAssistantGuidesContentLimits.ts": "dcdba643d6a24d46c2f73a93c18759086f570182a051fec07a797013ab533d53",
-    "lib/inrAssistantGuidesCreation.ts": "69e05833fa6613ffa2dfb15e5582b0dcc13b9d914bb98bf62440ad7f9bcaf438",
+    "lib/inrAssistantGuidesCreation.ts": "3fdd9d54bd2f2f27c65c572740073d11d8da4ebd960fe7d1f0eb5a8dcc0f81af",
     "lib/inrAssistantGuidesManagement.ts": "ad4e29f95194a5b7e9d03b00232b21c0b26b6ac7c9a816eef1fbd8d83f3b1bdb",
     "lib/inrAssistantGuidesRecovery.ts": "c358fbf35f7b6dd6747752708f5135e130c685f1f08c5d8dff5950e4cf2fdc87",
     "lib/inrAssistantHistoryUiSelection.ts": "8c50a751e1ebbdea554c89c8d573b501b5d89d70f8dfabe603495ea43a0d2c69",
@@ -5574,14 +5575,14 @@
             "app/dashboard/agent/AgentClient.tsx"
           ]
         },
-        "app/dashboard/agent/AgentClient.tsx#div:dea58e57cd88260e:1": {
+        "app/dashboard/agent/AgentClient.tsx#div:90f61d3d6c238c7d:1": {
           "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
           "gateAnchor": "!props.manualPlanningOnly",
           "gateFiles": [
             "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
           ]
         },
-        "app/dashboard/agent/AgentClient.tsx#button:5c445ddb5135fa06:1": {
+        "app/dashboard/agent/AgentClient.tsx#button:87e0752f1d1dcecf:1": {
           "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
           "gateAnchor": "!props.manualPlanningOnly",
           "gateFiles": [
@@ -5707,7 +5708,7 @@
             "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
           ]
         },
-        "app/dashboard/agent/AgentClient.tsx#button:3cf4c9734c790332:1": {
+        "app/dashboard/agent/AgentClient.tsx#button:c72401b2b03c45c1:1": {
           "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
           "gateAnchor": "!props.manualPlanningOnly",
           "gateFiles": [
@@ -5728,7 +5729,7 @@
             "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
           ]
         },
-        "app/dashboard/agent/AgentClient.tsx#button:3cf4c9734c790332:2": {
+        "app/dashboard/agent/AgentClient.tsx#button:c72401b2b03c45c1:2": {
           "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
           "gateAnchor": "!props.manualPlanningOnly",
           "gateFiles": [
@@ -5777,7 +5778,7 @@
             "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
           ]
         },
-        "app/dashboard/agent/AgentClient.tsx#button:8ab029524c246fd5:1": {
+        "app/dashboard/agent/AgentClient.tsx#button:558a3885b50204a8:1": {
           "reason": "Réglages, idées et remplacement automatique sont accessibles depuis les boutons d’automatisation masqués en mode manuel Basique.",
           "gateAnchor": "!props.manualPlanningOnly",
           "gateFiles": [
@@ -6008,7 +6009,7 @@
             "app/dashboard/agent/AgentClient.tsx"
           ]
         },
-        "app/dashboard/agent/AgentClient.tsx#AgentSettingsMultiSelect:7f236a1ba67c583b:1": {
+        "app/dashboard/agent/AgentClient.tsx#AgentSettingsMultiSelect:e0d5a6c924d535bb:1": {
           "reason": "Réglage de publication automatisée : planning flottant, source IA, préférence iNrStudio ou choix des canaux/thèmes. Le point d’entrée Réglages et l’ouverture par l’assistant sont absents/refusés en mode planning manuel Basique.",
           "gateAnchor": "!props.manualPlanningOnly",
           "gateFiles": [
@@ -6025,7 +6026,7 @@
           ]
         }
       },
-      "sourceDigest": "87e82650222daf1fda227623af4fcee9fc668b8b22698642c359469812b0312a",
+      "sourceDigest": "fc908e4f6a1a5016a8c3bdc752f3fb9dd2fc8d00d57395a6542bb234978df78e",
       "controlIds": [
         "app/dashboard/agent/AgentClient.tsx#button:380930998349ff4d:1",
         "app/dashboard/agent/AgentClient.tsx#a:0cac81d26c803ef6:1",
@@ -6113,9 +6114,9 @@
         "app/dashboard/agent/AgentClient.tsx#div:dc6f6224dc772f30:1",
         "app/dashboard/agent/AgentClient.tsx#section:f10af305796ab3f3:1",
         "app/dashboard/agent/AgentClient.tsx#button:34ee2154ef835463:1",
-        "app/dashboard/agent/AgentClient.tsx#div:dea58e57cd88260e:1",
+        "app/dashboard/agent/AgentClient.tsx#div:90f61d3d6c238c7d:1",
         "app/dashboard/agent/AgentClient.tsx#section:4c6e281f2a56a377:1",
-        "app/dashboard/agent/AgentClient.tsx#button:5c445ddb5135fa06:1",
+        "app/dashboard/agent/AgentClient.tsx#button:87e0752f1d1dcecf:1",
         "app/dashboard/agent/AgentClient.tsx#AgentPremiumFrequencySelect:f9e6aa513e1a5b21:1",
         "app/dashboard/agent/AgentClient.tsx#select:9dc783458d7bdac3:1",
         "app/dashboard/agent/AgentClient.tsx#option:a83b4d94191f2351:1",
@@ -6130,7 +6131,7 @@
         "app/dashboard/agent/AgentClient.tsx#input:4006164296f86c7d:1",
         "app/dashboard/agent/AgentClient.tsx#input:9ec61f47a6186f0b:1",
         "app/dashboard/agent/AgentClient.tsx#input:0bdd5e115e3c6cb3:1",
-        "app/dashboard/agent/AgentClient.tsx#AgentSettingsMultiSelect:7f236a1ba67c583b:1",
+        "app/dashboard/agent/AgentClient.tsx#AgentSettingsMultiSelect:e0d5a6c924d535bb:1",
         "app/dashboard/agent/AgentClient.tsx#AgentSettingsMultiSelect:264fee27bf23bf74:1",
         "app/dashboard/agent/AgentClient.tsx#AgentMediaReferences:ec5c627e4b6075de:1",
         "app/dashboard/agent/AgentClient.tsx#select:6d5da73df58bbc1e:1",
@@ -6157,13 +6158,13 @@
         "app/dashboard/agent/AgentClient.tsx#option:1dd02aa9e4615777:4",
         "app/dashboard/agent/AgentClient.tsx#select:a424dce4effaa936:1",
         "app/dashboard/agent/AgentClient.tsx#option:ed79c0eac79efab8:1",
-        "app/dashboard/agent/AgentClient.tsx#button:3cf4c9734c790332:1",
+        "app/dashboard/agent/AgentClient.tsx#button:c72401b2b03c45c1:1",
         "app/dashboard/agent/AgentClient.tsx#button:3f86ac71b63bec0a:1",
         "app/dashboard/agent/AgentClient.tsx#input:5bbbf2f3e43f2ab5:1",
-        "app/dashboard/agent/AgentClient.tsx#button:3cf4c9734c790332:2",
+        "app/dashboard/agent/AgentClient.tsx#button:c72401b2b03c45c1:2",
         "app/dashboard/agent/AgentClient.tsx#button:3f86ac71b63bec0a:2",
         "app/dashboard/agent/AgentClient.tsx#button:06b7951383d109fa:1",
-        "app/dashboard/agent/AgentClient.tsx#button:8ab029524c246fd5:1",
+        "app/dashboard/agent/AgentClient.tsx#button:558a3885b50204a8:1",
         "app/dashboard/agent/AgentClient.tsx#button:219215dbb42c1879:1",
         "app/dashboard/agent/AgentClient.tsx#div:ee41d671c4f26740:1",
         "app/dashboard/agent/AgentClient.tsx#section:ea7a728011fc1aa4:1",
