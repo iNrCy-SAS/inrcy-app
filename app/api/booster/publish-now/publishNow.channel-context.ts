@@ -8,6 +8,7 @@ import {
 import type { VideoSettingsByChannel } from "@/lib/boosterVideoSettings";
 import { getVariantForChannel } from "@/lib/boosterVideoTransforms";
 import { validateVideoPublicationForChannel } from "@/lib/videoPublicationPolicy";
+import { getGoogleBusinessVideoPreparationDecision } from "@/lib/googleBusinessMediaPolicy";
 import {
   normalizeHashtag,
   type ChannelKey,
@@ -51,7 +52,31 @@ export function createPublishNowVideoContext(params: {
       height: publicationVideo.sourceMetadata?.height,
     });
     if (usesOriginalSource) {
-      return sourceValidation.ok ? publicationVideo : null;
+      if (channel !== "gmb") {
+        return sourceValidation.ok ? publicationVideo : null;
+      }
+      const preparation = getGoogleBusinessVideoPreparationDecision({
+        name: publicationVideo.name,
+        type: publicationVideo.type,
+        storagePath: publicationVideo.storagePath,
+        sizeBytes: publicationVideo.size,
+        durationSeconds: publicationVideo.duration,
+        width: publicationVideo.sourceMetadata?.width,
+        height: publicationVideo.sourceMetadata?.height,
+        videoCodec: publicationVideo.sourceMetadata?.videoCodec,
+        audioCodec: publicationVideo.sourceMetadata?.audioCodec,
+        frameRate: publicationVideo.sourceMetadata?.frameRate,
+        fps: publicationVideo.sourceMetadata?.fps,
+        hasAudio: publicationVideo.sourceMetadata?.hasAudio,
+        containerFormats: publicationVideo.sourceMetadata?.containerFormats,
+        pixelFormat: publicationVideo.sourceMetadata?.pixelFormat,
+      });
+      if (preparation.action === "block") return null;
+      if (sourceValidation.ok && preparation.action === "direct") {
+        return publicationVideo;
+      }
+      // Original keeps the chosen framing, but Google may still require a
+      // technical derivative. Resolve the prepared variant before dispatch.
     }
 
     const variant = getVariantForChannel(
@@ -99,6 +124,20 @@ export function createPublishNowVideoContext(params: {
         // The original FPS describes different bytes. Only use output proof.
         frameRate: variant.frameRate ?? null,
         fps: variant.frameRate ?? null,
+        // The Google derivative is encoded by our server as H.264/AAC MP4.
+        // Do not send the source codec proof with different output bytes.
+        ...(channel === "gmb"
+          ? {
+              compatibilityProof: "canonical_derivative",
+              videoCodec: "h264",
+              audioCodec:
+                publicationVideo.sourceMetadata?.hasAudio === false
+                  ? "none"
+                  : "aac",
+              containerFormats: ["mp4"],
+              pixelFormat: "yuv420p",
+            }
+          : {}),
       },
       transformedVariant: variant,
       sourceVideo: {
