@@ -35,7 +35,7 @@ assert.ok(calendar, "the actual AgentClient calendar JSX is selected");
 assert.ok(dateSheet, "the actual AgentClient date-sheet conditional JSX is selected");
 const harness = compile(`import React,{useState}from'react';import{useLocale,useTranslations}from'next-intl';import{AgentScheduleModal}from'./AgentActionModals';import CampaignScheduleModal from'./CampaignScheduleModal';import DialogProvider from'./DialogProvider';import styles from'./agent.module.css';
 export default function Harness(){
- const locale=useLocale(),i18nT=useTranslations('agent');
+ const locale=useLocale(),i18nT=useTranslations('agent'),agentSettings={timezone:'Europe/Paris'},actions=[];
  const[scheduleOpen,setScheduleOpen]=useState(true),[scheduledActions,setScheduledActions]=useState(window.fixtureActions),[scheduleOnlyEdit,setScheduleOnlyEdit]=useState(null),[scheduleOnlyEditError,setScheduleOnlyEditError]=useState(null),[scheduleMutationState,setScheduleMutationState]=useState('idle');
  const[automationScheduleEdit,setAutomationScheduleEdit]=useState(null),[,setAutomationScheduleEditError]=useState(null);
  const workspace='publications',manualPlanningOnly=false,upcomingScheduleItems=window.fixtureItems,scheduledEditSession=null;
@@ -47,6 +47,7 @@ export default function Harness(){
  return <main><div data-testid="agent-home">Agent home</div>${calendar}${dateSheet}<DialogProvider/></main>;
 }`);
 const modules = {
+  "@/lib/publicationScheduleTime": compile(read("lib/publicationScheduleTime.ts")),
   react: pkg("react", "react.development.js"), "react/jsx-runtime": pkg("react", "react-jsx-runtime.development.js"), "react-dom": pkg("react-dom", "react-dom.development.js"), "react-dom/client": pkg("react-dom", "react-dom-client.development.js"), scheduler: pkg("scheduler", "scheduler.development.js"),
   harness,
   "./AgentActionModals": compile(read("app/dashboard/agent/_components/AgentActionModals.tsx")),
@@ -98,11 +99,11 @@ async function setup(page: Page) {
     const React=require('react'),root=require('react-dom/client').createRoot(document.getElementById('root'));
     window.calls={patches:[],notices:[]};
     window.fixtureItems=Array.from({length:22},(_,index)=>{const date=index===0?new Date('2026-11-15T17:00:00Z'):new Date(Date.UTC(2026,11,index,17));return{id:'publication-'+index,scheduledActionId:'scheduled-'+index,automationKey:'publish',action:'Conseils',contentTitle:'Une publication programmée pour vérifier le retour au même planning',date:date.getDate()+'/'+(date.getMonth()+1)+'/'+date.getFullYear(),time:'18:00',typeLabel:'Publication',channelLabel:'Facebook',channelLabels:['Facebook','Instagram','LinkedIn','TikTok','Pinterest','X','Google Business'],originLabel:'Programmé',source:'manual',status:'Scheduled',statusKey:'scheduled',scheduledAtIso:date.toISOString(),editable:true,removable:true,mediaKind:'image'}});
-    window.fixtureActions=window.fixtureItems.map(item=>({id:item.scheduledActionId,scheduledAt:item.scheduledAtIso}));
+    window.fixtureActions=window.fixtureItems.map(item=>({id:item.scheduledActionId,scheduledAt:item.scheduledAtIso,updatedAt:'2026-11-30T12:00:00Z'}));
     root.render(React.createElement(require('harness').default));
   ` });
   page.setDefaultTimeout(4_000);
-  await page.getByRole("dialog", { name: messages.agent.actions_programmees_77ae2684 }).waitFor();
+  await page.getByRole("dialog", { name: messages.agent.actions_programmees_77ae2684 }).waitFor().catch(error => { throw new Error(errors.join("\n") || String(error)); });
   assert.equal(errors.length, 0);
   return { messages, errors, requests };
 }
@@ -193,7 +194,7 @@ for (const [width, touch] of [[320, true], [390, false], [768, true], [1093, fal
       await dateSheet.locator('input[type="time"]').fill("18:30");
       await dateSheet.getByRole("button", { name: messages.agent.enregistrer_f7c8bcd8, exact: true }).click();
       await dateSheet.waitFor({ state: "detached" });
-      assert.deepEqual(await page.evaluate("window.calls.patches"), [{ id: "scheduled-21", patch: { scheduledAt: "2026-12-27T17:30:00.000Z" } }]);
+      assert.deepEqual(await page.evaluate("window.calls.patches"), [{ id: "scheduled-21", patch: { expectedUpdatedAt: "2026-11-30T12:00:00Z", scheduledAt: "2026-12-27T17:30:00.000Z" } }]);
       assert.equal(await planning.isVisible(), true);
       assert.equal(await planning.locator('.' + agent.classes.scheduleMonthNavigation + ' strong').textContent(), month);
       assert.equal(await planning.locator('.' + agent.classes.scheduleCalendarViewport).evaluate(element => element.scrollTop), scroll);

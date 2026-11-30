@@ -187,7 +187,8 @@ test("le prompt Veo transmet la réplique complète et réserve une fin silencie
     "le clic unique doit pouvoir auto-réparer deux brouillons avant la génération vidéo"
   );
   assert.match(narration, /brouillon_rejete_a_ne_pas_reprendre/);
-  assert.match(narration, /lexicalSimilarity >= 0\.82/);
+  assert.match(narration, /lexicalSimilarity < 0\.82\) return false/);
+  assert.match(narration, /reusedPairs\.length \/ \(candidateTokens\.length - 1\) >= 0\.65/);
   assert.match(narrationAudio, /environ 120 à 140 mots par minute/);
   assert.match(narrationAudio, /ne compresse jamais les mots/);
   assert.match(narrationAudio, /sans pause entre chaque mot/);

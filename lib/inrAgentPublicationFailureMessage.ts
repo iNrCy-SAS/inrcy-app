@@ -12,6 +12,15 @@ const PUBLIC_PREPARATION_MESSAGES = new Map([
 ]);
 
 /** Match only canonical public copy or a known code; diagnostics are never UI text. */
+export function inrAgentPublicationFailurePublicCode(value: unknown) {
+  if (typeof value !== "string") return null;
+  const message = value.trim();
+  for (const [code, entry] of Object.entries(AI_MEDIA_PUBLIC_ERROR_CATALOG)) {
+    if (message === code || message === `${entry.reason} ${entry.action}`) return code;
+  }
+  return null;
+}
+
 export function inrAgentPublicationFailureMessageKey(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const text = value.trim();

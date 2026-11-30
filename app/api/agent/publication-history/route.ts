@@ -70,7 +70,7 @@ export async function GET(request: Request) {
           .select("id,type,payload,created_at")
           .eq("user_id", activeUserId)
           .in("type", ["publish", "valorize"])
-          .or("payload->>source.eq.inr_agent,payload->origin->>source.eq.inr_agent")
+          .or("payload->>source.in.(inr_agent,booster_scheduled),payload->origin->>source.in.(inr_agent,booster_scheduled)")
           .gte("created_at", from).lt("created_at", to)
           .order("created_at", { ascending: false }).range(start, end)),
       readAllRows<AgentHistoryEventRow>((start, end) =>
@@ -78,7 +78,7 @@ export async function GET(request: Request) {
           .select("id,type,payload,created_at")
           .eq("user_id", activeUserId)
           .eq("type", "publish_async_job")
-          .eq("payload->finalPayloadBase->>source", "inr_agent")
+          .in("payload->finalPayloadBase->>source", ["inr_agent", "booster_scheduled"])
           .gte("created_at", from).lt("created_at", to)
           .order("created_at", { ascending: false }).range(start, end)),
       readOptionalRows<AgentHistoryScheduledRow>((start, end) =>

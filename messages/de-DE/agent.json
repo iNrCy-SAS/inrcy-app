@@ -939,5 +939,10 @@
   "publication_preparation_content_rejected": "Die Anfrage oder das Ergebnis wurde bei der Sicherheitsprüfung des Modells abgelehnt. Prüfen Sie die Beschreibung und die Referenzen, bevor Sie die Anfrage ändern. Bereits erstellte Medien bleiben erhalten.",
   "publication_preparation_media_unavailable": "Die Medien für diesen Beitrag konnten nicht vorbereitet werden. Versuchen Sie es in Kürze erneut.",
   "publication_preparation_reference_unavailable": "Die Medien mit Ihren erforderlichen Referenzen konnten nicht vorbereitet werden. Prüfen Sie Einstellungen — Veröffentlichen. Bereits erstellte Medien bleiben erhalten.",
-  "publication_preparation_carousel_incomplete": "Das Karussell ist unvollständig: Alle drei Bilder müssen vor der Freigabe vorbereitet sein. Bereits erstellte Bilder bleiben erhalten."
+  "publication_preparation_carousel_incomplete": "Das Karussell ist unvollständig: Alle drei Bilder müssen vor der Freigabe vorbereitet sein. Bereits erstellte Bilder bleiben erhalten.",
+  "schedule_partial_saved": "{saved} von {total} Planungen gespeichert. Wiederholen Sie den Vorgang ohne Änderungen, um nur die übrigen Einträge zu speichern.",
+  "schedule_partial_changed": "Einige Einträge sind bereits gespeichert. Wiederholen Sie dieselbe Auswahl oder schließen Sie dieses Formular und bearbeiten Sie die gespeicherten Einträge im Planer.",
+  "schedule_revision_expired": "Neu planen — Termin abgelaufen, Veröffentlichung pausiert",
+  "schedule_revision_suspended": "Planung pausiert — erneute Freigabe erforderlich",
+  "schedule_eligibility_suspended": "Neu planen — Abonnement erforderlich, Planung pausiert"
 }

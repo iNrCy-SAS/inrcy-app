@@ -85,7 +85,7 @@ export function buildKlingAiVideoRequest(args: AiVideoProviderGenerationArgs, in
   const aspectRatio = args.request.format === "story" ? "9:16" : args.request.format === "landscape" ? "16:9" : "1:1";
   const scenePrompt = args.request.creationMode === "free"
     ? buildAiMediaFreeVideoScenePrompt(args, index, durations[index])
-    : buildGoogleVideoScenePrompt(args, index, durations[index]);
+    : buildGoogleVideoScenePrompt(args, index, durations[index], { maximumPromptChars: 10_000 });
   const prompt = [scenePrompt,
     images.length ? `INPUT IDS: ${images.map((image, i) => `#${i + 1}=@image_${i + 1} (${image.role || "inspiration"}/${image.usage || "inspiration"})`).join("; ")}.` : "",
     buildAiMediaVideoCharacterReferenceDirection(args.request),

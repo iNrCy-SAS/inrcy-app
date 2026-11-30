@@ -1211,7 +1211,8 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
   assert.match(veo, /DEFAULT_SUBMIT_ATTEMPTS = 4/);
   assert.match(veo, /DEFAULT_DOWNLOAD_ATTEMPTS = 3/);
   assert.match(veo, /MAX_VEO_PROMPT_CHARS = 3_200/);
-  assert.match(veo, /requiredPrompt\.length > MAX_VEO_PROMPT_CHARS/);
+  assert.match(veo, /maximumPromptChars = options\.maximumPromptChars \?\? MAX_VEO_PROMPT_CHARS/);
+  assert.match(veo, /requiredPrompt\.length > maximumPromptChars/);
   assert.match(
     veo,
     /const filmModels = durations\.length > 1 \? \[primaryModel\] : models/

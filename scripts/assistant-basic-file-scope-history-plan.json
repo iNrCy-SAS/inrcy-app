@@ -1,7 +1,7 @@
 {
   "app/dashboard/agent/AgentClient.tsx": {
     "disposition": "basic",
-    "reason": "Planning des publications manuelles Booster disponible en Basique ; aucune idée, automatisation, campagne ou génération Agent activée.",
+    "reason": "Planning des publications manuelles Booster disponible en Basique ; aucune idée, automatisation, campagne ou génération Agent activée. Relecture programmation : fuseau explicite, sauvegarde liée à la version et au compte courant, reprise des seuls groupes restants ; aucune permission ni génération/envoi implicite ajouté.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -620,7 +620,7 @@
   },
   "app/dashboard/agent/_components/AgentActionModals.tsx": {
     "disposition": "basic",
-    "reason": "Planning des publications manuelles Booster disponible en Basique ; aucune idée, automatisation, campagne ou génération Agent activée.",
+    "reason": "Planning des publications manuelles Booster disponible en Basique ; aucune idée, automatisation, campagne ou génération Agent activée. Relecture programmation : fuseau explicite, sauvegarde liée à la version et au compte courant, reprise des seuls groupes restants ; aucune permission ni génération/envoi implicite ajouté.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -1082,7 +1082,7 @@
   },
   "app/dashboard/mails/MailboxClient.tsx": {
     "disposition": "basic",
-    "reason": "Historique et brouillons Publications utilisables en Basique ; seules les branches publications sont retenues, mails/campagnes et comptabilité gardent leurs gates.",
+    "reason": "Historique et brouillons Publications utilisables en Basique ; seules les branches publications sont retenues, mails/campagnes et comptabilité gardent leurs gates. Relecture programmation : fuseau explicite, sauvegarde liée à la version et au compte courant, reprise des seuls groupes restants ; aucune permission ni génération/envoi implicite ajouté.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],

@@ -1,4 +1,5 @@
 import "server-only";
+import { blocksAiMediaEditorialRetry } from "./aiMediaGenerationPublicErrors.ts";
 
 import type { NormalizedAiGenerationProfile } from "@/lib/aiGenerationProfile";
 import type { AiMediaCreativePlan } from "@/lib/aiMediaCreativePlan";
@@ -752,6 +753,7 @@ export async function writeAiMediaHeadline(args: {
       idea: args.request.idea,
     });
   } catch (error) {
+    if (blocksAiMediaEditorialRetry(error)) throw error;
     if (
       error instanceof Error &&
       ["ai_media_visible_copy_unavailable", "ai_media_character_dialogue_unavailable"].includes(error.message)

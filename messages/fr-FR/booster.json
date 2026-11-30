@@ -3185,5 +3185,9 @@
   "execution_result_video_width_rule": "{channel} : réduisez la largeur de la vidéo à 1920 px maximum.",
   "execution_result_video_aspect_ratio_rule": "{channel} : adaptez le rapport largeur/hauteur entre 0,1:1 et 10:1. Le format 9:16 est conseillé.",
   "execution_result_video_metadata_unverified": "Les caractéristiques du média seront vérifiées pendant sa préparation avant l’envoi.",
-  "execution_result_video_vertical_recommended": "{channel} : le format vertical 9:16 est conseillé pour éviter le recadrage ou les bandes."
+  "execution_result_video_vertical_recommended": "{channel} : le format vertical 9:16 est conseillé pour éviter le recadrage ou les bandes.",
+  "schedule_timezone": "Fuseau horaire : {timezone}",
+  "schedule_invalid_local_time": "Cette heure est inexistante ou ambiguë dans le fuseau {timezone} (changement d’heure). Choisissez une autre heure.",
+  "schedule_partial_saved": "{saved} programmation(s) sur {total} enregistrée(s). Réessayez sans modifier le formulaire pour enregistrer seulement les éléments restants.",
+  "schedule_partial_changed": "Une partie est déjà enregistrée. Réessayez avec les mêmes choix, ou fermez ce formulaire et modifiez les éléments enregistrés dans le planning."
 }

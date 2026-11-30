@@ -74,6 +74,19 @@ function generatedCopy(duration: 8 | 16 | 24) {
   };
 }
 
+test("short narration can use shared vocabulary in a new sentence but rejects copied phrasing", async () => {
+  const phrase = scripts[8];
+  const env = runtime(8, [{ script: phrase }]);
+  const narration = env.load<typeof import("../../lib/aiMediaNarration.ts")>("lib/aiMediaNarration.ts");
+  const unique = await narration.writeAiMediaNarration({ ...env.args, recentPublications: [
+    { title: "Jardin avec robot", idea: "Un rosier", content: "Le soin dans le choix du sol compte pour chaque plante." },
+  ] });
+  assert.equal(unique?.script, phrase);
+  assert.equal(env.calls.length, 1);
+  const replay = await narration.writeAiMediaNarration({ ...env.args, recentPublications: [{ content: phrase }] });
+  assert.notEqual(replay?.script, phrase);
+});
+
 test("a rich narration history fits the real input budget by omitting oldest whole examples only", async () => {
   const env = runtime(8, [{ script: scripts[8] }]);
   env.args.profile.preferences.customInstructions = `RÈGLE À CONSERVER ${"I".repeat(850)}`;

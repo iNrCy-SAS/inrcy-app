@@ -3185,5 +3185,9 @@
   "execution_result_video_width_rule": "{channel}：请将视频宽度缩小至不超过 1920 像素。",
   "execution_result_video_aspect_ratio_rule": "{channel}：请将宽高比调整为 0.1:1 至 10:1。建议使用 9:16 格式。",
   "execution_result_video_metadata_unverified": "系统将在发送前的准备阶段检查媒体属性。",
-  "execution_result_video_vertical_recommended": "{channel}：建议使用 9:16 竖屏格式，以避免裁剪或黑边。"
+  "execution_result_video_vertical_recommended": "{channel}：建议使用 9:16 竖屏格式，以避免裁剪或黑边。",
+  "schedule_timezone": "时区：{timezone}",
+  "schedule_invalid_local_time": "由于夏令时切换，{timezone} 中此时间不存在或不明确。请选择其他时间。",
+  "schedule_partial_saved": "已保存 {saved}/{total} 个计划。请保持表单不变并重试，仅保存剩余项目。",
+  "schedule_partial_changed": "部分项目已保存。请使用相同选项重试，或关闭此表单并在日历中修改已保存的项目。"
 }

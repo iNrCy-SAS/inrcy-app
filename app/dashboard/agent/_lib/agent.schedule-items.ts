@@ -1,6 +1,6 @@
 import { pendingActionStatuses } from "./agent.config";
 import { publicationValidationState } from "./agent.publication-validation";
-import { inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicationRevision";
+import { inrAgentPublicationNeedsRevisionReview, getInrAgentPublicationRevisionScheduleState, resolveInrAgentPublicationRevisionPlan } from "@/lib/inrAgentPublicationRevision";
 import type { AgentPublicationHistoryItem } from "@/lib/inrAgentPublicationHistory";
 import {
   agentActionStatusLabel,
@@ -51,6 +51,7 @@ type BuildAgentScheduleItemsArgs = {
   configs: Record<AutomationKey, AutomationConfig>;
   connectedChannels: ConnectedChannelMap | null;
   locale: string;
+  timezone?: string;
   translate: AgentTranslator;
 };
 
@@ -92,6 +93,7 @@ export function buildAgentScheduleItems({
   configs,
   connectedChannels,
   locale,
+  timezone = "Europe/Paris",
   translate,
 }: BuildAgentScheduleItemsArgs): ScheduleListItem[] {
   const rows: ScheduleListItem[] = [];
@@ -162,12 +164,13 @@ export function buildAgentScheduleItems({
     const config = configs[automation.key];
     if (!config?.enabled) continue;
     if (automation.key === "publish" && hasEditorialPublishPlan) continue;
-    const nextOccurrence = computeNextOccurrence(config);
+    const nextOccurrence = computeNextOccurrence(config, timezone);
     const dateParts = scheduleDateParts(
       nextOccurrence,
       agentWeekdayLabel(config.day, translate) || "—",
       config.time || "—",
       locale,
+      timezone,
     );
     const channels =
       automation.key === "stats"
@@ -215,7 +218,7 @@ export function buildAgentScheduleItems({
     const scheduledFor =
       action.scheduledFor || String(editorialPlan?.scheduledFor || "");
     if (!scheduledFor) continue;
-    const dateParts = scheduleDateParts(scheduledFor, "—", "—", locale);
+    const dateParts = scheduleDateParts(scheduledFor, "—", "—", locale, timezone);
     const channels = normalizeUiChannels(
       action.targetChannels,
       editorialPlan?.channels,
@@ -237,7 +240,8 @@ export function buildAgentScheduleItems({
     const contentTitle = scheduledContentTitle(action, channels);
     const mediaKind = scheduledMediaKind(action, channels);
     const validationState = publicationValidationState(action);
-    rows.push({
+    const revisionSchedule = getInrAgentPublicationRevisionScheduleState(action);
+    const row: ScheduleListItem = {
       id: `editorial-${action.id}`,
       action: action.title || agentAutomationTitle("publish", translate),
       themeLabel: themeLabel || undefined,
@@ -252,7 +256,7 @@ export function buildAgentScheduleItems({
       channelLabel: channelLabels.join(" · ") || "—",
       channelLabels,
       originLabel: translate("automatique_f8a3c37b"),
-      status: agentActionStatusLabel(action.status, translate),
+      status: revisionSchedule === "needs_reschedule" ? translate("schedule_revision_expired") : revisionSchedule === "ready" ? translate("schedule_revision_suspended") : agentActionStatusLabel(action.status, translate),
       statusKey:
         action.status === "draft" || action.status === "executing"
           ? "running"
@@ -266,7 +270,20 @@ export function buildAgentScheduleItems({
       editable: true,
       removable: true,
       source: "editorial",
-    });
+    };
+    if (revisionSchedule !== "none") {
+      const plan = resolveInrAgentPublicationRevisionPlan({ payload: action.payload, scheduledFor: action.scheduledFor, channels });
+      const groups = new Map<string, ChannelKey[]>();
+      for (const selection of plan.selections) {
+        const group = groups.get(selection.scheduledAt) || []; group.push(selection.channel as ChannelKey); groups.set(selection.scheduledAt, group);
+      }
+      for (const [at, group] of groups) {
+        const parts = scheduleDateParts(at, "—", "—", locale, timezone);
+        const labels = group.map(channel => agentScheduleChannelLabel(scheduleChannelLabelFromAutomation("publish", channel), translate));
+        rows.push({ ...row, id: row.id + "-" + at, scheduledAtIso: at, date: parts.date, time: parts.time, channelLabel: labels.join(" · "), channelLabels: labels });
+      }
+      if (!groups.size) rows.push(row);
+    } else rows.push(row);
   }
 
   for (const action of activeManualScheduledActions) {
@@ -276,6 +293,7 @@ export function buildAgentScheduleItems({
       "—",
       "—",
       locale,
+      timezone,
     );
     const preparedAction = scheduledActionToPreparedAction(action);
     const scheduledChannels = preparedAction
@@ -317,7 +335,7 @@ export function buildAgentScheduleItems({
         agentScheduleChannelLabel(label, translate),
       ),
       originLabel: translate("programme_bab7d71e"),
-      status: agentScheduledStatusLabel(action.status, translate),
+      status: action.status === "scheduled" && asRecord(action.payload)?.scheduledEligibilityBlocked === true ? translate("schedule_eligibility_suspended") : agentScheduledStatusLabel(action.status, translate),
       statusKey: action.status,
       approvalState:
         validationState === "validated"
@@ -355,10 +373,10 @@ export function buildAgentScheduleItems({
     const occurredAt = new Date(publication.occurredAt);
     const dateParts = {
       date: new Intl.DateTimeFormat(locale, {
-        timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric",
+        timeZone: timezone, day: "2-digit", month: "2-digit", year: "numeric",
       }).format(occurredAt),
       time: new Intl.DateTimeFormat(locale, {
-        timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+        timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
       }).format(occurredAt),
     };
     const channels = normalizeUiChannels(publication.channels);
@@ -395,7 +413,7 @@ export function buildAgentScheduleItems({
     });
   }
 
-  return rows.sort((a, b) => {
+  return rows.map(row => ({ ...row, timezone })).sort((a, b) => {
     if (a.statusKey === "failed" && b.statusKey !== "failed") return -1;
     if (b.statusKey === "failed" && a.statusKey !== "failed") return 1;
     return (

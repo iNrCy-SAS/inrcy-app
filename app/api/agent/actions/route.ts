@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import { saveAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelectionServer";
 import { saveInrAgentPublicationRevision } from "@/lib/inrAgentPublicationRevisionServer";
 import { inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicationRevision";
+import { rescheduleAgentPublication, InrAgentScheduleMutationError } from "@/lib/inrAgentScheduleMutationServer";
 import { normalizeBoosterSoundtrackId } from "@/lib/boosterSoundtracks";
 import {
   applyInrAgentPublicationSoundtrack,
@@ -1383,7 +1384,6 @@ export async function PATCH(request: Request) {
         "pending",
         "draft",
         "refused",
-        "executing",
         "failed",
       ].includes(currentAction.status)
     ) {
@@ -1394,62 +1394,15 @@ export async function PATCH(request: Request) {
     }
 
     const scheduledFor = new Date(scheduledTimestamp).toISOString();
-    const updatedAt = new Date().toISOString();
-    const nextPayload = {
-      ...currentPayload,
-      ...(currentEditorialPlan ? { editorialPlan: {
-        ...currentEditorialPlan,
-        scheduledFor,
-        manuallyRescheduledAt: updatedAt,
-      } } : {}),
-      ...(inrAgentPublicationNeedsRevisionReview(currentPayload) ? { publicationRevisionReview: {
-        ...(asRecord(currentPayload.publicationRevisionReview) || {}), scheduledFor,
-        scheduleSelections: normalizePublishChannels(selectedInrAgentPublicationChannels(currentPayload, currentAction.targetChannels))
-          .map(channel => ({ channel, scheduledAt: scheduledFor })),
-      } } : {}),
-      lastManualEdit: {
-        editType: "reschedule_editorial",
-        editedAt: updatedAt,
-        previousScheduledFor:
-          currentAction.scheduledFor ||
-          cleanText(currentEditorialPlan?.scheduledFor, 80) ||
-          null,
-        scheduledFor,
-      },
-    };
-
-    const { data, error } = await supabaseAdmin
-      .from("inr_agent_actions")
-      .update({
-        scheduled_for: scheduledFor,
-        payload: nextPayload,
-        updated_at: updatedAt,
-        last_error: null,
-      })
-      .eq("id", actionId)
-      .eq("user_id", activeUserId)
-      .select(ACTION_SELECT)
-      .single();
-
-    if (error) {
-      if (isMissingTableError(error)) {
-        return NextResponse.json(
-          {
-            error: "La table inr_agent_actions doit être créée dans Supabase.",
-            tableMissing: true,
-          },
-          { status: 500 },
-        );
-      }
+    try {
+      const saved = await rescheduleAgentPublication({ accountId: activeUserId, actionId,
+        expectedUpdatedAt: requestBody?.expectedUpdatedAt, scheduledFor });
+      return NextResponse.json({ action: await refreshActionImageUrls(rowToInrAgentAction(saved)), saved: true });
+    } catch (error) {
+      if (error instanceof InrAgentScheduleMutationError) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
       console.warn("[inr-agent-actions] editorial reschedule failed", error);
-      return NextResponse.json(
-        { error: "Modification de la programmation impossible." },
-        { status: 500 },
-      );
+      return NextResponse.json({ error: "Modification de la programmation impossible." }, { status: 500 });
     }
-
-    const action = await refreshActionImageUrls(rowToInrAgentAction(data));
-    return NextResponse.json({ action, saved: true });
   }
 
   if (editType === "remove_publish_channel") {

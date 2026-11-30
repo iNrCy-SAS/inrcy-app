@@ -211,10 +211,7 @@ test("une publication éditoriale iNr’Agent peut être reprogrammée sans chan
     actionsRoute.indexOf('if (editType === "reschedule_editorial")'),
     actionsRoute.indexOf('if (editType === "remove_publish_channel")')
   );
-  const rescheduleUpdateSource = rescheduleRouteSource.slice(
-    rescheduleRouteSource.indexOf(".update({"),
-    rescheduleRouteSource.indexOf('})\n      .eq("id"')
-  );
+
 
   assert.match(editorialItemSource, /editable: true/);
   assert.match(
@@ -222,12 +219,10 @@ test("une publication éditoriale iNr’Agent peut être reprogrammée sans chan
     /item\.source === "editorial"[\s\S]*?setScheduleOnlyEdit\(\{[\s\S]*?source: "editorial"/,
   );
   assert.match(client, /editType: "reschedule_editorial"/);
-  assert.match(rescheduleRouteSource, /scheduled_for: scheduledFor/);
-  assert.match(
-    rescheduleRouteSource,
-    /editorialPlan:\s*\{[\s\S]*?scheduledFor,[\s\S]*?manuallyRescheduledAt/,
-  );
-  assert.doesNotMatch(rescheduleUpdateSource, /\bstatus:/);
+  assert.match(rescheduleRouteSource, /await rescheduleAgentPublication\(/);
+  assert.match(rescheduleRouteSource, /expectedUpdatedAt: requestBody\?\.expectedUpdatedAt/);
+  assert.match(rescheduleRouteSource, /scheduledFor[ ,}]/);
+  assert.doesNotMatch(rescheduleRouteSource, /\.update\(/);
 });
 
 test("Modifier depuis le planning ouvre bien la publication exacte, même hors carrousel", () => {

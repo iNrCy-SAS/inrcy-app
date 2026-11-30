@@ -214,7 +214,7 @@ test("iNrAgent n'a aucun prompt parallèle et passe uniquement par le composeur 
   assert.match(server, /writeAiMediaHeadline\(\{/);
   assert.match(
     server,
-    /teamVideoSpeechMode === "characters" \|\|\s*providerRequest\.withNarration/
+    /providerRequest\.withText \|\| \(providerRequest\.kind === "video" && providerRequest\.teamVideoSpeechMode === "characters"\)\s*\? measure\("headline"/
   );
   assert.match(copywriter, /voiceoverNarrationRequested/);
   assert.match(copywriter, /spokenCopyRequested/);

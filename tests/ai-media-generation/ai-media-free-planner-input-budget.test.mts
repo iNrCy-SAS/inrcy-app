@@ -42,6 +42,21 @@ test("the production 3234+9837 overflow fits the unchanged 12000 ceiling while e
   assert.deepEqual(JSON.parse(repaired).rewrite_direction, repair.rewrite_direction);
 });
 
+test("guided narration keeps the exact brief and rules when long business news crowds out the voiceover", () => {
+  const system = "R".repeat(3_100), schema = { type: "object" };
+  const brief = "Une séance de suivi dans notre atelier. ".repeat(56);
+  const dna = { actualites_recentes: ["A".repeat(6_000)], activite_et_prestations: { entreprise: "Atelier Horizon" },
+    identite_valeurs_vocabulaire: { vocabulaire_interdit: ["miracle"] } };
+  const input = { idee_du_professionnel: brief, adn_de_l_entreprise: dna, consigne_ponctuelle: "Conserver la référence." };
+  const packed = prompts.fitAiMediaEditorialInput({ system, input, schema });
+  assert.ok(total(system, packed, schema) <= getAiFeaturePolicy("media.video").maxInputChars);
+  const actual = JSON.parse(packed);
+  assert.equal(actual.idee_du_professionnel, brief);
+  assert.equal(actual.consigne_ponctuelle, input.consigne_ponctuelle);
+  assert.deepEqual(actual.adn_de_l_entreprise.identite_valeurs_vocabulaire, dna.identite_valeurs_vocabulaire);
+  assert.equal(dna.actualites_recentes[0].length, 6_000);
+});
+
 test("irreducible input refuses before any model call instead of cutting a brief, rule or exact fact", () => {
   assert.throws(() => prompts.fitAiMediaEditorialInput({ system: "R".repeat(3_234),
     input: { brief: 'Texte exact "\\"\n'.repeat(800), company: null }, schema: { type: "object" } }),

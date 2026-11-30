@@ -1,3 +1,5 @@
+import { preparedInrAgentPublicationChannels, selectedInrAgentPublicationChannels } from "./inrAgentPublicationChannelSelection.ts";
+
 type PublicationRevisionAction = {
   automationKey: string | null;
   actionType: string;
@@ -31,4 +33,36 @@ export function inrAgentPublicationRevisionSchedule(payload: Record<string, unkn
   return inrAgentPublicationNeedsRevisionReview(payload) && Array.isArray(review?.scheduleSelections)
     ? review.scheduleSelections as Array<{ channel: string; scheduledAt: string }>
     : [];
+}
+
+type RevisionPlanAction = {
+  payload?: Record<string, unknown> | null;
+  scheduledFor?: string | null;
+  targetChannels?: string[];
+};
+
+/** The selected per-channel dates are authoritative; scheduledFor is only their summary. */
+export function resolveInrAgentPublicationRevisionPlan(args: {
+  payload?: Record<string, unknown> | null; scheduledFor?: string | null;
+  channels: readonly string[]; now?: number;
+}) {
+  const raw = inrAgentPublicationRevisionSchedule(args.payload || {});
+  const channels = [...new Set(args.channels.filter(Boolean))];
+  const selected = raw.filter(item => item && channels.includes(String(item.channel)));
+  const selections = selected.map(item => ({ channel: String(item.channel), scheduledAt: String(item.scheduledAt || "") }));
+  for (const channel of channels) if (!selections.some(item => item.channel === channel)) {
+    selections.push({ channel, scheduledAt: String(args.scheduledFor || "") });
+  }
+  const unique = [...new Map(selections.map(item => [`${item.channel}:${item.scheduledAt}`, item])).values()];
+  const timestamps = unique.map(item => Date.parse(item.scheduledAt));
+  const valid = unique.length > 0 && timestamps.every(value => Number.isFinite(value) && value > (args.now ?? Date.now()) + 30_000);
+  const finite = timestamps.filter(Number.isFinite);
+  return { valid, selections: unique, scheduledFor: finite.length ? new Date(Math.min(...finite)).toISOString() : null };
+}
+
+export function getInrAgentPublicationRevisionScheduleState(action: RevisionPlanAction | null | undefined, now = Date.now()): "none" | "ready" | "needs_reschedule" {
+  if (!action || !inrAgentPublicationNeedsRevisionReview(action.payload)) return "none";
+  const payload = action.payload || {};
+  const channels = selectedInrAgentPublicationChannels(payload, preparedInrAgentPublicationChannels(payload, action.targetChannels || []));
+  return resolveInrAgentPublicationRevisionPlan({ payload, scheduledFor: action.scheduledFor, channels, now }).valid ? "ready" : "needs_reschedule";
 }

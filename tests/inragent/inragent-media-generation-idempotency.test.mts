@@ -8,16 +8,16 @@ import { buildInrAgentMediaGenerationRequest } from "../../lib/inrAgentMediaRequ
 import { resolveInrAgentMediaMix } from "../../lib/inrAgentMediaMix.ts";
 import { quoteAiMediaCredits } from "../../lib/aiMediaCreditsPricing.ts";
 import { inrAgentVideoFailureNeedsRecovery } from "../../lib/inrAgentVideoPolicy.ts";
-import { isAiMediaContentPolicyRejection } from "../../lib/aiMediaGenerationPublicErrors.ts";
+import { classifyAiMediaGenerationError, isAiMediaContentPolicyRejection } from "../../lib/aiMediaGenerationPublicErrors.ts";
 import { emptyInrAgentMediaReferences, inrAgentReferencesSignature } from "../../lib/inrAgentMediaReferences.ts";
-import { canReplaceFailedInrAgentVideoWithImage, INR_AGENT_VIDEO_TECHNICAL_FAILURE } from "../../lib/inrAgentMediaFallback.ts";
+import { canReplaceFailedInrAgentVideoWithImage, isInrAgentEditorialVideoPlanningFailure, INR_AGENT_VIDEO_TECHNICAL_FAILURE } from "../../lib/inrAgentMediaFallback.ts";
 import type { AiMediaInspirationImage } from "../../lib/aiMediaGenerationContracts.ts";
 import { AiVideoProviderPending, isAiVideoProviderPending } from "../../lib/aiMediaPendingVideo.ts";
 import { runtimeModules } from "./runtime-module-loader.mts";
 import * as mediaEngines from "../../lib/inrAgentMediaEngines.ts";
 
-type Job = { id: string; accountId: string; status: string; fingerprint: string; amount: number; kind: string; mediaId?: string; errorCode?: string; acceptedVideoPending?: boolean; engineSelection?: unknown };
-type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; imageFallbackFormat?: "portrait" | "story" | "square" | "landscape"; enginePolicyVersion?: 2; allowImageFallback?: boolean };
+type Job = { id: string; accountId: string; status: string; fingerprint: string; amount: number; kind: string; mediaId?: string; errorCode?: string; acceptedVideoPending?: boolean; engineSelection?: unknown; videoPlanningVersion?: unknown };
+type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; imageFallbackFormat?: "portrait" | "story" | "square" | "landscape"; enginePolicyVersion?: 2; allowImageFallback?: boolean; maximumCredits?: number };
 const source = readFileSync(new URL("../../lib/inrAgentMediaGeneration.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
@@ -96,15 +96,15 @@ function harness(options: {
     "./inrAgentMediaReferencesServer.ts": { loadInrAgentMediaReferences: async () => options.referenceInput ?? ({ references: emptyInrAgentMediaReferences(), images: [] }) },
     "./inrAgentMediaReferences.ts": { inrAgentReferencesSignature },
     "./inrAgentVideoPolicy.ts": { inrAgentVideoFailureNeedsRecovery },
-    "./aiMediaGenerationPublicErrors.ts": { isAiMediaContentPolicyRejection },
-    "./inrAgentMediaFallback.ts": { canReplaceFailedInrAgentVideoWithImage, INR_AGENT_VIDEO_TECHNICAL_FAILURE },
+    "./aiMediaGenerationPublicErrors.ts": { classifyAiMediaGenerationError, isAiMediaContentPolicyRejection },
+    "./inrAgentMediaFallback.ts": { canReplaceFailedInrAgentVideoWithImage, isInrAgentEditorialVideoPlanningFailure, INR_AGENT_VIDEO_TECHNICAL_FAILURE },
     "./inrAgentMediaCheckpoint.ts": checkpointModule,
     "./aiMediaPendingVideo.ts": { isAiVideoProviderPending },
     "./inrAgentMediaEngines.ts": { ...mediaEngines, configuredInrAgentMediaEngines: () => availableEngines },
     "./inrAgentPreviousMediaJob.ts": { getInrAgentPreviousMediaJob: async (accountId:string,requestKey:string,kind="video") => {
       const job=jobs.get(`${accountId}:${requestKey}`);
       if (job && job.kind !== kind) return null;
-      return job?{id:job.id,status:job.status,errorCode:job.errorCode||null,requestFingerprint:job.fingerprint,acceptedVideoPending:job.acceptedVideoPending,engineSelection:job.engineSelection}:null;
+      return job?{id:job.id,status:job.status,errorCode:job.errorCode||null,requestFingerprint:job.fingerprint,acceptedVideoPending:job.acceptedVideoPending,engineSelection:job.engineSelection,videoPlanningVersion:job.videoPlanningVersion}:null;
     } },
     "@/lib/aiMediaGenerationQuotaPolicy": { createAiMediaRequestFingerprint },
     "@/lib/aiMediaCreditQuoteServer": { quoteAiMediaRequest: (accountId:string,request:ReturnType<typeof buildInrAgentMediaGenerationRequest>) => {
@@ -143,7 +143,7 @@ function harness(options: {
           return { outcome: "replayed", jobId: existing.id, status: existing.status };
         }
         const job = { id: `job-${jobs.size + 1}`, accountId: args.accountId, status: "reserved", fingerprint: args.requestFingerprint, amount: args.quotaAmount, kind: args.mediaKind,
-          engineSelection: args.metadata?.agent_engine_selection };
+          engineSelection: args.metadata?.agent_engine_selection, videoPlanningVersion: args.metadata?.agent_video_planning_version };
         jobs.set(key, job);
         return { outcome: "reserved", jobId: job.id, status: job.status };
       },
@@ -342,6 +342,21 @@ test("les échecs persistants sont bornés à trois tentatives, jamais une clé 
   assert.equal(h.providerCalls.length, 3); assert.equal(h.jobs.size, 3); assert.equal(h.counts.used, 0);
 });
 
+test("legacy editorial narration failures can recover once without replaying or charging for a second film", async () => {
+  const error = "ai_media_narration_unavailable:ai_media_narration_copy_unavailable";
+  const h = harness({ providerFailures: 3, providerError: error });
+  const args = { kind: "video", automaticEditorialActionId: "slot", videoDurationSeconds: 8 } as const;
+  for (let i = 0; i < 3; i++) await h.run(args);
+  assert.equal((await h.run(args)).errorCode, "AI_MEDIA_NARRATION_UNAVAILABLE");
+  assert.equal(h.providerCalls.length, 3);
+  for (const job of h.jobs.values()) delete job.videoPlanningVersion;
+  const recovered = await h.run(args);
+  assert.equal(recovered.outcome, "generated");
+  assert.equal((await h.run(args)).item?.id, recovered.item?.id);
+  assert.equal(h.providerCalls.length, 4);
+  assert.equal(h.counts.completions, 1);
+});
+
 test("les erreurs de complétion ou d'acceptation reprennent le même média", async () => {
   for (const options of [{ completionFailures: 1 }, { acceptanceFailures: 1 }, { persistThenThrow: 1 }]) {
     const h = harness(options);
@@ -463,6 +478,24 @@ test("a certified failed video falls back to one image and replays that image wi
     "explicitly keeping the original format must recover the already paid legacy fallback");
   assert.equal(h.providerCalls.length, 2); assert.equal(h.jobs.size, 2); assert.equal(h.counts.used, 7);
   assert.equal([...h.jobs.values()][0].errorCode, INR_AGENT_VIDEO_TECHNICAL_FAILURE);
+});
+
+test("each confirmed local planning failure produces a usable fallback with one final debit", async () => {
+  for (const message of ["ai_media_visible_copy_unavailable", "ai_video_instruction_contract_too_long:30:3474",
+    "ai_media_narration_unavailable:ai_media_narration_copy_unavailable", "ai_media_narration_unavailable:ai_media_narration_unavailable"]) {
+    const h = harness({ providerFailures: 1, providerFailure: Object.assign(new Error(message), { agentVideoPreflight: true }) });
+    const args = { kind: "video", outputFormat: "story", automaticEditorialActionId: "slot", videoDurationSeconds: 8 } as const;
+    const first = await h.run(args);
+    const expectedKind = message.includes("narration") ? "video" : "image";
+    assert.equal(first.kind, expectedKind); assert.equal(first.outcome, "generated");
+    if (expectedKind === "video") {
+      assert.equal(h.providerCalls[0].request.withNarration, true);
+      assert.equal(h.providerCalls[1].request.withNarration, false);
+      assert.equal(h.providerCalls[1].request.videoEngine, h.providerCalls[0].request.videoEngine);
+    }
+    assert.equal((await h.run(args)).item?.id, first.item?.id);
+    assert.equal(h.counts.completions, 1); assert.equal(h.providerCalls.length, 2);
+  }
 });
 
 test("a story video can fall back to a native portrait image with one stable reservation through two replays", async () => {
@@ -623,5 +656,21 @@ test("a version-two job freezes its selected engine through credential and walle
     assert.equal(replay.outcome, "generated"); assert.equal(replay.item?.id, first.item?.id);
     assert.deepEqual([...h.jobs.values()][0].engineSelection, snapshot);
     assert.equal(h.providerCalls.length, 1); assert.equal(h.jobs.size, 1); assert.equal(h.counts.completions, 1);
+  }
+});
+
+test("an automatic recovery enforces its approved quote before any reservation or provider call", async () => {
+  for (const kind of ["video", "image"] as const) {
+    const h = harness();
+    const args = { kind, automaticEditorialActionId: "approved-slot", videoDurationSeconds: 8 } as const;
+    await h.run({ ...args, enginePolicyVersion: 2, maximumCredits: 0 });
+    const legacy = await h.run({ ...args, maximumCredits: 0 });
+    assert.equal(legacy.errorCode, "inr_agent_recovery_quote_exceeded");
+    assert.equal(h.reservations.length, 0);
+    assert.equal(h.providerCalls.length, 0);
+    assert.equal(h.counts.used, 0);
+    const funded = await h.run({ ...args, enginePolicyVersion: 2, maximumCredits: 130 });
+    assert.equal(funded.outcome, "generated");
+    assert.ok(h.counts.used > 0 && h.counts.used <= 130);
   }
 });

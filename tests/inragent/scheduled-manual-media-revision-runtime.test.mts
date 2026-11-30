@@ -76,6 +76,39 @@ test("foreign or incomplete replacement sources fail before a graph can be publi
   }
 });
 
+test("a video keeps slot five even when its channel precedes the first image", async () => {
+  const h = harness();
+  const id = "33333333-3333-4333-8333-333333333333";
+  h.media.push(mediaRow(id, { media_type: "video", mime_type: "video/mp4", storage_path: "account-a/clip.mp4" }));
+  const original = payload(a);
+  const edited = { ...original, publishPayload: { ...original.publishPayload,
+    mediaModeByChannel: { facebook: "video", instagram: "images" },
+    videoByChannel: { facebook: { id, storagePath: "account-a/clip.mp4" } },
+  } };
+  const revision = await h.helper.createScheduledPublicationMediaRevision({ ...params(), payload: edited });
+  assert.deepEqual(h.links.filter(link => link.workspace_id === revision.workspaceId)
+    .map(link => [link.media_id, link.position, link.media_role]), [[id, 5, "secondary"], [a, 0, "primary"]]);
+});
+
+test("a partial image replacement preserves the untouched channel despite a stale global pool", async () => {
+  const h = harness();
+  const c = "33333333-3333-4333-8333-333333333333";
+  h.media.push(mediaRow(c));
+  h.links[0].selected_channels = ["facebook"];
+  h.links.push({ workspace_id: "snapshot-A", media_id: b, position: 1, selected_channels: ["instagram"] });
+  const original = { ...payload(a), publishPayload: { ...payload(a).publishPayload, imagesByChannel: {},
+    imageSettingsByChannel: { instagram: { imageKeys: [b + ".png__100__123"], format: "portrait" } } } };
+  for (const facebook of [[asset(c)], []]) {
+    const revision = await h.helper.createScheduledPublicationMediaRevision({ ...params(), previousPayload: original,
+      payload: { ...original, publishPayload: { ...original.publishPayload, imagesByChannel: { facebook }, imageSettingsByChannel: {} } } });
+    const publish = revision.payload.publishPayload as Row;
+    const selected = publish.imagesByChannel as Record<string, Array<{ id: string }>>;
+    assert.deepEqual(selected.facebook.map(item => item.id), facebook.map(item => item.id));
+    assert.deepEqual(selected.instagram.map(item => item.id), [b]);
+    assert.deepEqual((publish.imageSettingsByChannel as Row).instagram, original.publishPayload.imageSettingsByChannel.instagram);
+  }
+});
+
 test("a partial graph write is discarded and never changes the existing schedule snapshot", async () => {
   const h = harness({ linkFailure: true });
   await assert.rejects(h.helper.createScheduledPublicationMediaRevision(params()));

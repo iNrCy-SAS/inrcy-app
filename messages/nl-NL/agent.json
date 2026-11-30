@@ -939,5 +939,10 @@
   "publication_preparation_content_rejected": "Het model heeft de aanvraag of het resultaat bij de veiligheidscontrole geweigerd. Controleer de beschrijving en referenties voordat u de aanvraag wijzigt. Eerder gemaakte media blijven bewaard.",
   "publication_preparation_media_unavailable": "De media voor deze publicatie konden niet worden voorbereid. Probeer het over enkele ogenblikken opnieuw.",
   "publication_preparation_reference_unavailable": "De media met uw verplichte referenties konden niet worden voorbereid. Controleer Instellingen — Publiceren. Eerder gemaakte media blijven bewaard.",
-  "publication_preparation_carousel_incomplete": "De carrousel is onvolledig: alle drie de afbeeldingen moeten klaar zijn vóór goedkeuring. Eerder gemaakte afbeeldingen blijven bewaard."
+  "publication_preparation_carousel_incomplete": "De carrousel is onvolledig: alle drie de afbeeldingen moeten klaar zijn vóór goedkeuring. Eerder gemaakte afbeeldingen blijven bewaard.",
+  "schedule_partial_saved": "{saved} van {total} planningen opgeslagen. Probeer opnieuw zonder het formulier te wijzigen om alleen de resterende items op te slaan.",
+  "schedule_partial_changed": "Sommige items zijn al opgeslagen. Herhaal dezelfde keuzes of sluit dit formulier en bewerk de opgeslagen items in de planner.",
+  "schedule_revision_expired": "Opnieuw plannen — datum verstreken, publicatie opgeschort",
+  "schedule_revision_suspended": "Planning opgeschort — opnieuw goedkeuren vereist",
+  "schedule_eligibility_suspended": "Opnieuw plannen — abonnement vereist, planning opgeschort"
 }

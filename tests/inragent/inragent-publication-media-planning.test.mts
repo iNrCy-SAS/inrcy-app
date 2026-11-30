@@ -105,14 +105,14 @@ test("les horizons courts successifs réalisent aussi le mix pour toutes les fr�
   }
 });
 
-test("le rang reste continu lorsque les dates de fin de mois fusionnent en février", () => {
+test("le rang reste continu lorsque les dates de fin de mois sont réparties en février", () => {
   const config = automation({ frequency: "three_times_monthly", metadata: { monthDays: [29, 30, 31] } });
   const slots = new Map<string, InrAgentEditorialSlot>();
   for (let month = 0; month < 6; month += 1) {
     for (const slot of planned(config, new Date(Date.UTC(2026, month, 20)).toISOString(), 15)) slots.set(slot.slotKey, slot);
   }
   const ordered = [...slots.values()].sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor));
-  assert.equal(ordered.filter((slot) => slot.scheduledFor.startsWith("2026-02")).length, 1);
+  assert.deepEqual(ordered.filter((slot) => slot.scheduledFor.startsWith("2026-02")).map(slot => slot.scheduledFor.slice(0, 10)), ["2026-02-26", "2026-02-27", "2026-02-28"]);
   assertMix(ordered.slice(0, 10));
   assertMix(ordered.slice(1, 11));
 });

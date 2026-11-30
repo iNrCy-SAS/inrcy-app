@@ -92,18 +92,23 @@ function harness({ status = "scheduled", started = false, dueChild = false, stal
   const queryGuards: [string, string, unknown][] = [];
   const db = {
     async rpc(name: string, args: Record<string, unknown>) {
-      assert.equal(name, "inrcy_set_agent_publication_channels");
+      assert.equal(name, "inrcy_save_publication_revision");
       rpcCalls.push(args);
       assert.equal(args.p_user_id, "account");
       assert.equal(args.p_expected_updated_at, source.updated_at);
-      if (started || dueChild) return { data: { outcome: started ? "publication_started" : "schedule_due" }, error: null };
-      assert.deepEqual(args.p_channels, []);
+      if (started || dueChild || race) return { data: { outcome: started ? "publication_started" : dueChild ? "schedule_due" : "stale" }, error: null };
+      assert.equal(args.p_require_future, true);
+      const scheduleSelections = rows.flatMap(row => (row.channels as string[]).map(channel => ({ channel, scheduledAt: row.scheduled_at })));
+      source.payload = { ...(args.p_payload as Record<string, unknown>),
+        scheduledExecution: { scheduledActionIds: [] }, publicationRevisionReview: { required: true, scheduleSelections } };
+      source.status = "pending_validation"; source.validated_at = null; source.refused_at = null;
       source.updated_at = "2026-10-22T12:00:00Z";
       for (const row of rows) {
-        row.payload = { ...(row.payload as Record<string, unknown>), publicationChannelSelectionRowChannels: row.channels, publicationChannelSelectionPaused: true };
+        row.payload = { ...(row.payload as Record<string, unknown>), publicationChannelSelectionRowChannels: row.channels,
+          retiredForPublicationRevision: true, publicationChannelSelectionPaused: false };
         row.channels = []; row.status = "cancelled"; row.updated_at = source.updated_at;
       }
-      return { data: { outcome: "saved", action: structuredClone(source), scheduledActions: structuredClone(rows) }, error: null };
+      return { data: { outcome: "saved", action: structuredClone(source) }, error: null };
     },
     from(table: string) {
       const filters: [string, unknown][] = [];
@@ -146,7 +151,7 @@ test("annuler une validation retire tous les anciens jobs sans changer le conten
     assert.deepEqual(review.scheduleSelections, [{ channel: "facebook", scheduledAt: future }, { channel: "tiktok", scheduledAt: later }]);
     assert.ok(h.rows.every(row => row.status === "cancelled" && (row.payload as Record<string, unknown>).publicationChannelSelectionPaused === false));
     assert.equal(h.rpcCalls.length, 1);
-    assert.ok(h.queryGuards.some(([table, key]) => table === "inr_agent_actions" && key === "scheduled_for"));
+    assert.equal(h.rpcCalls[0].p_require_future, true);
     await assert.rejects(h.restoreInrAgentPublicationReview(restoreArgs));
   }
 });
@@ -162,9 +167,9 @@ test("une diffusion commencée, une échéance de canal atteinte ou une autre ve
 
 test("une course après suspension échoue en sécurité sans reprendre les anciens jobs", async () => {
   const h = harness({ race: true });
-  await assert.rejects(h.restoreInrAgentPublicationReview(restoreArgs), /suspendue/);
+  await assert.rejects(h.restoreInrAgentPublicationReview(restoreArgs), /publication a changé/);
   assert.equal(h.source.status, "scheduled");
-  assert.ok(h.rows.every(row => row.status === "cancelled"));
+  assert.ok(h.rows.every(row => row.status === "scheduled"));
   assert.equal(h.rpcCalls.length, 1);
   assert.ok((h.source.payload as Record<string, unknown>).postByChannel);
 });

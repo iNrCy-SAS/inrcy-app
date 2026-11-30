@@ -11,6 +11,8 @@ import { isStandardAgentActionDescriptor, isManualBoosterPublicationSchedule } f
 import { insertNotificationOnce } from "@/lib/notificationWriter";
 import { isInrAgentAdminScheduledPublicationAuthorized, parkInrAgentAdminAutomaticPublications } from "@/lib/inrAgentAdminPublishServer";
 
+import { markExpiredPublicationRevisions, recoverInterruptedPublicationRevisions } from "@/lib/inrAgentRevisionExpiryServer";
+
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
@@ -367,7 +369,8 @@ async function refuseExpiredEditorialValidations(args: {
       .eq("execution_policy", "manual_validation")
       .eq("validation_required", true)
       .lte("scheduled_for", args.nowIso)
-      .contains("metadata", { editorialPlan: true });
+      .contains("metadata", { editorialPlan: true })
+      .not("payload", "cs", JSON.stringify({ publicationRevisionReview: { required: true } }));
     if (error) throw error;
     return Array.isArray(data) ? data.length : 0;
   }
@@ -391,6 +394,7 @@ async function refuseExpiredEditorialValidations(args: {
     .eq("validation_required", true)
     .lte("scheduled_for", args.nowIso)
     .contains("metadata", { editorialPlan: true })
+      .not("payload", "cs", JSON.stringify({ publicationRevisionReview: { required: true } }))
     .select("id");
   if (error) throw error;
   return Array.isArray(data) ? data.length : 0;
@@ -409,6 +413,9 @@ async function claimAction(row: ScheduledActionCronRow) {
     .eq("id", row.id)
     .eq("user_id", row.user_id)
     .eq("status", "scheduled")
+    .eq("updated_at", row.updated_at)
+    .eq("scheduled_at", row.scheduled_at)
+    .lte("scheduled_at", new Date().toISOString())
     .select(SCHEDULED_ACTION_SELECT)
     .maybeSingle();
 
@@ -789,8 +796,31 @@ async function executeScheduledAction(row: ScheduledActionCronRow, origin: strin
   };
 }
 
+async function updateSelectedScheduledAction(row: ScheduledActionCronRow, patch: Record<string, unknown>) {
+  const { data, error } = await supabaseAdmin.from("inr_agent_scheduled_actions").update(patch)
+    .eq("id", row.id).eq("user_id", row.user_id).eq("status", "scheduled")
+    .eq("updated_at", row.updated_at).eq("scheduled_at", row.scheduled_at)
+    .select("id").maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
+}
+
+async function parkIneligibleScheduledAction(row: ScheduledActionCronRow, reason: string) {
+  const now = new Date().toISOString();
+  // Keep the publication and its stable idempotency key. A deliberate reschedule
+  // clears this marker; upgrading must not publish an old backlog unexpectedly.
+  return updateSelectedScheduledAction(row, {
+    payload: { ...asRecord(row.payload), scheduledEligibilityBlocked: true,
+      scheduledEligibilityReason: reason, scheduledEligibilityBlockedAt: now },
+    last_error: "Programmation suspendue : abonnement ou offre incompatible. Après activation, choisissez une nouvelle date ou lancez explicitement cette action.",
+    updated_at: now,
+  });
+}
+
 async function processDueScheduledActions(args: { origin: string; maxRows: number; timeoutMs: number; dryRun: boolean }) {
-  await resetStaleRunningActions();
+  // Leave time to persist the final claim outcome before the function deadline.
+  const deadline = Date.now() + 95_000;
+  if (!args.dryRun) await resetStaleRunningActions();
 
   const nowIso = new Date().toISOString();
   let expiredEditorialValidations = 0;
@@ -800,6 +830,8 @@ async function processDueScheduledActions(args: { origin: string; maxRows: numbe
       nowIso,
       dryRun: args.dryRun,
     });
+    await recoverInterruptedPublicationRevisions({ supabase: supabaseAdmin, dryRun: args.dryRun });
+    await markExpiredPublicationRevisions({ supabase: supabaseAdmin, nowIso, dryRun: args.dryRun });
   } catch (expirationError) {
     editorialExpirationError =
       expirationError instanceof Error
@@ -811,119 +843,66 @@ async function processDueScheduledActions(args: { origin: string; maxRows: numbe
     );
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("inr_agent_scheduled_actions")
-    .select(SCHEDULED_ACTION_SELECT)
-    .eq("status", "scheduled")
-    .lte("scheduled_at", nowIso)
-    .order("scheduled_at", { ascending: true })
-    .limit(args.maxRows);
-
-  if (error) {
-    if (isMissingTableError(error)) {
-      return {
-        tableMissing: true,
-        results: [] as ExecutionResult[],
-        expiredEditorialValidations,
-        editorialExpirationError,
-      };
-    }
-    throw error;
-  }
-
-  const rows = (Array.isArray(data) ? data : []) as ScheduledActionCronRow[];
   const results: ExecutionResult[] = [];
-  const activeAccountIds = await getActiveSubscriptionAccountIds(
-    rows.map((row) => row.user_id),
-    Date.parse(nowIso),
-  );
-  const editionsByAccount = await getDashboardEditionsForAccountIds(
-    rows.map((row) => row.user_id),
-  );
+  const pageSize = Math.max(20, args.maxRows);
+  let cursor: { at: string; id: string } | null = null;
+  let scanned = 0;
+  let executions = 0;
+  pages: while (scanned < 500 && Date.now() < deadline - 5_000 && executions < args.maxRows) {
+    let selection = supabaseAdmin.from("inr_agent_scheduled_actions")
+      .select(SCHEDULED_ACTION_SELECT).eq("status", "scheduled")
+      .is("payload->>scheduledEligibilityBlocked", null)
+      .lte("scheduled_at", nowIso).order("scheduled_at", { ascending: true })
+      .order("id", { ascending: true }).limit(pageSize);
+    if (cursor) selection = selection.or(
+      `scheduled_at.gt.${cursor.at},and(scheduled_at.eq.${cursor.at},id.gt.${cursor.id})`,
+    );
+    const { data, error } = await selection;
+    if (error) {
+      if (isMissingTableError(error)) return { tableMissing: true, results, expiredEditorialValidations, editorialExpirationError };
+      throw error;
+    }
+    const rows = (Array.isArray(data) ? data : []) as ScheduledActionCronRow[];
+    if (!rows.length) break;
+    scanned += rows.length;
+    const lastRow = rows[rows.length - 1];
+    cursor = { at: String(lastRow.scheduled_at), id: lastRow.id };
+    const activeAccountIds = await getActiveSubscriptionAccountIds(rows.map((row) => row.user_id), Date.parse(nowIso));
+    const editionsByAccount = await getDashboardEditionsForAccountIds(rows.map((row) => row.user_id));
 
-  for (const row of rows) {
-    if (editionsByAccount.get(row.user_id) === "basic" && !isManualBoosterPublicationSchedule(row)) {
-      results.push({ ok: true, status: "skipped", scheduledActionId: row.id,
-        targetTool: String(row.target_tool || "agent"), detail: "standard_required" });
-      continue;
-    }
-    if (!activeAccountIds.has(row.user_id)) {
-      if (!args.dryRun) {
-        const { error: inactiveError } = await supabaseAdmin
-          .from("inr_agent_scheduled_actions")
-          .update({
-            status: "failed",
-            last_error: "Non envoyée : période d’essai expirée ou abonnement inactif. Réactivez votre abonnement puis relancez cette action manuellement.",
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", row.id)
-          .eq("user_id", row.user_id)
-          .eq("status", "scheduled");
-        if (inactiveError) throw inactiveError;
+    for (const row of rows) {
+      if (Date.now() >= deadline - 5_000 || executions >= args.maxRows) break pages;
+
+    const edition = editionsByAccount.get(row.user_id);
+    const eligibilityReason = edition === "basic" && !isManualBoosterPublicationSchedule(row)
+      ? "standard_required"
+      : !activeAccountIds.has(row.user_id)
+        ? "subscription_inactive"
+        : edition === "standard" && !isStandardAgentActionDescriptor(row)
+          ? "premium_required" : null;
+    if (eligibilityReason) {
+      try {
+        const parked = args.dryRun || await parkIneligibleScheduledAction(row, eligibilityReason);
+        results.push({ ok: true, status: "skipped", scheduledActionId: row.id,
+          targetTool: String(row.target_tool || "agent"),
+          detail: parked ? eligibilityReason + (args.dryRun ? "_dry_run" : "") : "revision_changed" });
+      } catch (parkingError) {
+        results.push({ ok: false, status: "failed", scheduledActionId: row.id,
+          targetTool: String(row.target_tool || "agent"),
+          error: parkingError instanceof Error ? parkingError.message : "Suspension de la programmation impossible.", retriable: true });
       }
-      results.push({
-        ok: true,
-        status: "skipped",
-        scheduledActionId: row.id,
-        targetTool: String(row.target_tool || "agent"),
-        detail: args.dryRun ? "subscription_inactive_dry_run" : "subscription_inactive",
-      });
-      continue;
-    }
-    if (
-      editionsByAccount.get(row.user_id) === "standard" &&
-      !isStandardAgentActionDescriptor(row)
-    ) {
-      if (!args.dryRun) {
-        const { error: cancelError } = await supabaseAdmin
-          .from("inr_agent_scheduled_actions")
-          .update({
-            status: "cancelled",
-            last_error:
-              "Automatisation annulée : cette action nécessite iNrCy Premium.",
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", row.id)
-          .eq("user_id", row.user_id)
-          .eq("status", "scheduled");
-        if (cancelError) {
-          results.push({
-            ok: false,
-            status: "failed",
-            scheduledActionId: row.id,
-            targetTool: String(row.target_tool || "agent"),
-            error: "Annulation de l’action Premium impossible.",
-            detail: "premium_required",
-            retriable: true,
-          });
-          continue;
-        }
-      }
-      results.push({
-        ok: true,
-        status: "skipped",
-        scheduledActionId: row.id,
-        targetTool: String(row.target_tool || "agent"),
-        detail: args.dryRun ? "premium_required_dry_run" : "premium_required",
-      });
       continue;
     }
     try {
       const stillAuthorized = await automaticPublicationStillAuthorized(row);
       if (!stillAuthorized) {
         if (!args.dryRun) {
-          await supabaseAdmin
-            .from("inr_agent_scheduled_actions")
-            .update({
-              status: "cancelled",
-              last_error:
-                "Publication automatique annulée : le professionnel a modifié ses réglages iNr’Agent.",
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", row.id)
-            .eq("user_id", row.user_id)
-            .eq("status", "scheduled");
-          await parkInrAgentAdminAutomaticPublications({ supabase: supabaseAdmin, accountId: row.user_id,
+          const cancelled = await updateSelectedScheduledAction(row, {
+            status: "cancelled",
+            last_error: "Publication automatique annulée : le professionnel a modifié ses réglages iNr’Agent.",
+            updated_at: new Date().toISOString(),
+          });
+          if (cancelled) await parkInrAgentAdminAutomaticPublications({ supabase: supabaseAdmin, accountId: row.user_id,
             actionId: trimDiagnosticText(asRecord(row.payload).sourceActionId, 120) || row.id });
         }
         results.push({
@@ -952,6 +931,7 @@ async function processDueScheduledActions(args: { origin: string; maxRows: numbe
       continue;
     }
     if (args.dryRun) {
+      executions += 1;
       results.push({
         ok: true,
         status: "skipped",
@@ -989,18 +969,30 @@ async function processDueScheduledActions(args: { origin: string; maxRows: numbe
       continue;
     }
 
+    executions += 1;
     // Recheck after the durable claim: a role or opt-in may have changed since selection.
-    if (!await automaticPublicationStillAuthorized(claimed)) {
-      await supabaseAdmin.from("inr_agent_scheduled_actions").update({ status: "cancelled",
-        last_error: "L’autorisation de publication automatique a été révoquée.", updated_at: new Date().toISOString() })
-        .eq("id", claimed.id).eq("user_id", claimed.user_id).eq("status", "running").eq("updated_at", claimed.updated_at);
-      await parkInrAgentAdminAutomaticPublications({ supabase: supabaseAdmin, accountId: claimed.user_id,
-        actionId: trimDiagnosticText(asRecord(claimed.payload).sourceActionId, 120) || claimed.id });
-      results.push({ ok: true, status: "skipped", scheduledActionId: claimed.id,
-        targetTool: String(claimed.target_tool || "agent"), detail: "automatic_authorization_revoked" });
-      continue;
+    let result: ExecutionResult;
+    try {
+      if (!await automaticPublicationStillAuthorized(claimed)) {
+        const cancelled = await supabaseAdmin.from("inr_agent_scheduled_actions").update({ status: "cancelled",
+          last_error: "L’autorisation de publication automatique a été révoquée.", updated_at: new Date().toISOString() })
+          .eq("id", claimed.id).eq("user_id", claimed.user_id).eq("status", "running").eq("updated_at", claimed.updated_at)
+          .select("id").maybeSingle();
+        if (cancelled.error) throw cancelled.error;
+        if (cancelled.data) await parkInrAgentAdminAutomaticPublications({ supabase: supabaseAdmin, accountId: claimed.user_id,
+          actionId: trimDiagnosticText(asRecord(claimed.payload).sourceActionId, 120) || claimed.id });
+        results.push({ ok: true, status: "skipped", scheduledActionId: claimed.id,
+          targetTool: String(claimed.target_tool || "agent"), detail: "automatic_authorization_revoked" });
+        continue;
+      }
+      result = await executeScheduledAction(claimed, args.origin, Math.min(args.timeoutMs, Math.max(1, deadline - Date.now() - 5_000)));
+    } catch (executionError) {
+      // One unavailable dependency must not abandon the rest of the batch or
+      // leave an acquired job running until stale-claim recovery.
+      result = { ok: false, status: "failed", scheduledActionId: claimed.id,
+        targetTool: String(claimed.target_tool || "agent"), retriable: true,
+        error: executionError instanceof Error ? executionError.message : "Exécution temporairement indisponible." };
     }
-    const result = await executeScheduledAction(claimed, args.origin, args.timeoutMs);
     try {
       if (result.ok) {
         const transitioned = await markDone(claimed, {
@@ -1075,6 +1067,8 @@ async function processDueScheduledActions(args: { origin: string; maxRows: numbe
     }
 
     results.push(result);
+    }
+    if (rows.length < pageSize) break;
   }
 
   return {

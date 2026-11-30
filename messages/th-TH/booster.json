@@ -3185,5 +3185,9 @@
   "execution_result_video_width_rule": "{channel}: ลดความกว้างของวิดีโอให้ไม่เกิน 1920 พิกเซล",
   "execution_result_video_aspect_ratio_rule": "{channel}: ปรับอัตราส่วนความกว้างต่อความสูงให้อยู่ระหว่าง 0.1:1 ถึง 10:1 แนะนำรูปแบบ 9:16",
   "execution_result_video_metadata_unverified": "ระบบจะตรวจสอบคุณสมบัติของสื่อระหว่างการเตรียมก่อนส่ง",
-  "execution_result_video_vertical_recommended": "{channel}: แนะนำรูปแบบแนวตั้ง 9:16 เพื่อหลีกเลี่ยงการครอบตัดหรือขอบภาพ"
+  "execution_result_video_vertical_recommended": "{channel}: แนะนำรูปแบบแนวตั้ง 9:16 เพื่อหลีกเลี่ยงการครอบตัดหรือขอบภาพ",
+  "schedule_timezone": "เขตเวลา: {timezone}",
+  "schedule_invalid_local_time": "เวลานี้ไม่มีอยู่หรือกำกวมในเขตเวลา {timezone} เนื่องจากการปรับเวลา โปรดเลือกเวลาอื่น",
+  "schedule_partial_saved": "บันทึกกำหนดการแล้ว {saved} จาก {total} รายการ ลองอีกครั้งโดยไม่แก้ไขแบบฟอร์มเพื่อบันทึกเฉพาะรายการที่เหลือ",
+  "schedule_partial_changed": "บันทึกบางรายการแล้ว ลองอีกครั้งด้วยตัวเลือกเดิม หรือปิดแบบฟอร์มนี้แล้วแก้ไขรายการที่บันทึกในปฏิทิน"
 }

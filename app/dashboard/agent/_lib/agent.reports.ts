@@ -178,17 +178,19 @@ export function formatMiniDateLabel(value: string | null | undefined, locale = "
   }).format(date);
 }
 
-export function formatReportDateLabel(value: string | null | undefined, locale = "fr-FR") {
+export function formatReportDateLabel(value: string | null | undefined, locale = "fr-FR", timezone = "Europe/Paris") {
   if (!value) return { date: "—", time: "" };
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return { date: "—", time: "" };
   return {
     date: new Intl.DateTimeFormat(locale, {
+      timeZone: timezone,
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
     }).format(date),
     time: new Intl.DateTimeFormat(locale, {
+      timeZone: timezone,
       hour: "2-digit",
       minute: "2-digit",
     }).format(date),

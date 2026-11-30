@@ -1,3 +1,4 @@
+import { publicationScheduleIso } from "@/lib/publicationScheduleTime";
 import {
   INR_AGENT_FREQUENCIES,
   getInrAgentDefaultScheduleDays,
@@ -97,50 +98,17 @@ function getLocalParts(date: Date, timeZone: string) {
   };
 }
 
-function getTimeZoneOffsetMs(date: Date, timeZone: string) {
-  const parts = getLocalParts(date, timeZone);
-  return (
-    Date.UTC(
-      parts.year,
-      parts.month - 1,
-      parts.day,
-      parts.hour,
-      parts.minute,
-      parts.second,
-    ) - date.getTime()
-  );
-}
-
 function zonedTimeToUtc(
-  parts: {
-    year: number;
-    month: number;
-    day: number;
-    hour: number;
-    minute: number;
-  },
+  parts: { year: number; month: number; day: number; hour: number; minute: number },
   timeZone: string,
 ) {
-  let utc = Date.UTC(
-    parts.year,
-    parts.month - 1,
-    parts.day,
-    parts.hour,
-    parts.minute,
-    0,
-  );
-  for (let index = 0; index < 3; index += 1) {
-    utc =
-      Date.UTC(
-        parts.year,
-        parts.month - 1,
-        parts.day,
-        parts.hour,
-        parts.minute,
-        0,
-      ) - getTimeZoneOffsetMs(new Date(utc), timeZone);
-  }
-  return new Date(utc);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const date = parts.year + "-" + pad(parts.month) + "-" + pad(parts.day);
+  const time = pad(parts.hour) + ":" + pad(parts.minute);
+  // Recurrence and its client preview share the manual selector's DST rule:
+  // do not silently move a nonexistent time or choose an ambiguous instant.
+  const iso = publicationScheduleIso(date, time, timeZone);
+  return iso ? new Date(iso) : null;
 }
 
 function addLocalDays(base: ReturnType<typeof getLocalParts>, days: number) {
@@ -407,6 +375,7 @@ export function buildInrAgentEditorialPlan(args: {
         { ...localDate, hour, minute },
         timezone,
       );
+      if (!candidate) continue;
       const local = getLocalParts(candidate, timezone);
       if (
         candidate.getTime() <= now.getTime() ||

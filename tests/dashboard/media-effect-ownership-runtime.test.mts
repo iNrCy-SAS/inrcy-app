@@ -20,6 +20,7 @@ async function setup(page: Page, componentFile: string, fixture: string, mocks =
     "react-dom/client": packageSource("react-dom", "react-dom-client.development.js"),
     scheduler: packageSource("scheduler", "scheduler.development.js"),
     subject: compile(componentFile),
+    "@/lib/publicationScheduleTime": compile("lib/publicationScheduleTime.ts"),
     "./useInrAssistantRefresh": compile("app/dashboard/_hooks/useInrAssistantRefresh.ts"),
     "../_hooks/useInrAssistantRefresh": compile("app/dashboard/_hooks/useInrAssistantRefresh.ts"),
     "@/lib/inrAssistantRefresh": compile("lib/inrAssistantRefresh.ts"),

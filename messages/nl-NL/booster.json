@@ -3185,5 +3185,9 @@
   "execution_result_video_width_rule": "{channel}: verklein de videobreedte tot maximaal 1920 px.",
   "execution_result_video_aspect_ratio_rule": "{channel}: pas de verhouding tussen breedte en hoogte aan naar een waarde tussen 0,1:1 en 10:1. Het formaat 9:16 wordt aanbevolen.",
   "execution_result_video_metadata_unverified": "De media-eigenschappen worden tijdens de voorbereiding vóór verzending gecontroleerd.",
-  "execution_result_video_vertical_recommended": "{channel}: het verticale formaat 9:16 wordt aanbevolen om bijsnijden of randen te voorkomen."
+  "execution_result_video_vertical_recommended": "{channel}: het verticale formaat 9:16 wordt aanbevolen om bijsnijden of randen te voorkomen.",
+  "schedule_timezone": "Tijdzone: {timezone}",
+  "schedule_invalid_local_time": "Dit tijdstip bestaat niet of is dubbelzinnig in {timezone} door de klokverzetting. Kies een ander tijdstip.",
+  "schedule_partial_saved": "{saved} van {total} planningen opgeslagen. Probeer opnieuw zonder het formulier te wijzigen om alleen de resterende items op te slaan.",
+  "schedule_partial_changed": "Sommige items zijn al opgeslagen. Herhaal dezelfde keuzes of sluit dit formulier en bewerk de opgeslagen items in de planner."
 }

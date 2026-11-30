@@ -1,3 +1,5 @@
+import { clearPublicationScheduleBatch } from "@/lib/publicationScheduleBatch";
+import { publicationScheduleTimezone } from "@/lib/publicationScheduleTime";
 import { createPublicationSubmission } from "./publicationSubmission";
 import { buildPublicationPlacementReviews, getPublicationTargetFailures } from "./publicationPlacementReview";
 import { loadPublicationDraft, savePublicationDraft } from "./publicationDraftSession";
@@ -316,6 +318,15 @@ export default function PublishModal({
   companyName?: string;
 }) {
   const { metaPilotEnabled, activeAccountId, actorUserId } = useDashboardViewerAccess();
+  const [scheduleTimezoneState, setScheduleTimezoneState] = useState({ accountId: "", timezone: "Europe/Paris" });
+  const scheduleTimezone = scheduleTimezoneState.accountId === activeAccountId ? scheduleTimezoneState.timezone : "Europe/Paris";
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/agent/settings", { cache: "no-store" }).then(response => response.ok ? response.json() : null).then(payload => {
+      if (active) setScheduleTimezoneState({ accountId: activeAccountId, timezone: publicationScheduleTimezone(payload?.settings?.timezone) });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [activeAccountId, actorUserId]);
   const CHANNEL_KEYS = useMemo(() => ALL_CHANNEL_KEYS.filter((key) => key !== "threads" || metaPilotEnabled), [metaPilotEnabled]);
   const i18nT = useTranslations("booster");
   const channelBubbleT = useTranslations("dashboard.channelBubble");
@@ -436,6 +447,7 @@ export default function PublishModal({
     publicationActorScopeRef.current = { actorUserId, accountId: activeAccountId };
     latestPublicationSummaryRef.current = null;
     scheduleSubmissionRef.current = undefined;
+    clearPublicationScheduleBatch(scheduleStartGuardRef);
     setLivePublicationResult(null);
     setSoundtrackByChannel({});
     setContentAdjustmentSession(null);
@@ -3014,6 +3026,7 @@ export default function PublishModal({
     setScheduleReviewPosts(null);
     setPendingScheduleRequest(null);
     scheduleSubmissionRef.current = undefined;
+    clearPublicationScheduleBatch(scheduleStartGuardRef);
     setShowPublicationPreview(false);
   };
 
@@ -4208,6 +4221,8 @@ export default function PublishModal({
         scheduleSaving,
         scheduleStartGuardRef,
         scheduleSubmissionRef,
+        scheduleTimezone,
+        scheduleOperationKey: publicationDraftIdParam || mediaWorkspaceClientKey || "current",
       },
       media: {
         persistentMediaWorkspaceEnabled,
@@ -5540,6 +5555,7 @@ export default function PublishModal({
         </PublishWizardScreen>
         <PublishWizardScreen active={activeWizardStep === "validation"} step="validation">
       <PublishScheduleModal
+        timezone={scheduleTimezone}
         showReviewSummary={false}
         confirmLabel={i18nT("programmer_ad97007f")}
         open={scheduleModalOpen}

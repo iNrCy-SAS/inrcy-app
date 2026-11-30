@@ -90,7 +90,7 @@ function database(edition: 'basic' | 'standard' | 'premium' | 'founder' = 'basic
         not(key: string, operator: string, value: unknown) {
           filters.push(row => operator === 'in'
             ? !String(value).slice(1, -1).split(',').map(item => item.replaceAll('"', '')).includes(valueAt(row, key))
-            : valueAt(row, key) !== value); return this;
+            : operator === 'cs' ? !contains(valueAt(row, key), typeof value === 'string' ? JSON.parse(value) : value) : valueAt(row, key) !== value); return this;
         },
         lt(key: string, value: Row[string]) { filters.push(row => row[key] < value); return this; },
         lte(key: string, value: Row[string]) { filters.push(row => row[key] <= value); return this; },
@@ -102,6 +102,10 @@ function database(edition: 'basic' | 'standard' | 'premium' | 'founder' = 'basic
       return query;
     },
     async rpc(name: string, args: Row) {
+      if (name === 'inrcy_recover_publication_revisions') {
+        assert.equal(args.p_limit, 100); assert.equal(typeof args.p_dry_run, 'boolean');
+        return { data: { recovered: 0 }, error: null };
+      }
       if (name === 'inrcy_inr_agent_publication_plan_rights') {
         assert.equal(args.p_user_id, accountId);
         return { data: [{ can_use_high_frequency: ['premium', 'founder'].includes(subscription.edition),
@@ -508,7 +512,7 @@ test('a non-admin collaborator cannot run or cancel an authorized automatic job;
       '@/app/api/booster/publish-now/route': { POST() { throw new Error('No provider dispatch'); } },
       '@/lib/inrAssistantActionPreview': { scheduledPublicationFingerprint: () => 'fixture' },
     })<typeof import('../../app/api/agent/scheduled-actions/[id]/execute/route.ts')>('app/api/agent/scheduled-actions/[id]/execute/route.ts');
-    const response = await route.POST(new Request('http://isolated.test/api/agent/scheduled-actions/fixture/execute', { method: 'POST' }), { params: Promise.resolve({ id: actionId }) });
+    const response = await route.POST(new Request('http://isolated.test/api/agent/scheduled-actions/fixture/execute', { method: 'POST', headers: { 'If-Match': initial.updated_at } }), { params: Promise.resolve({ id: actionId }) });
     assert.equal(response.status, 403);
     if (revokedAccount) {
       assert.equal(db.tables.inr_agent_scheduled_actions[0].status, 'cancelled');

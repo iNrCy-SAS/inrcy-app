@@ -7,6 +7,7 @@ import type { AiMediaCreativePlan } from "@/lib/aiMediaCreativePlan";
 import type { AiMediaGenerationRequest } from "@/lib/aiMediaGenerationContracts";
 import { buildAiMediaBusinessDnaPayload } from "@/lib/aiMediaBusinessDna";
 import { buildAiMediaGlobalConstraints } from "./aiMediaGlobalConstraints.ts";
+import { blocksAiMediaEditorialRetry } from "./aiMediaGenerationPublicErrors.ts";
 import { buildAiContentLocationInstruction, resolveAiContentLocation } from "./aiContentLocation.ts";
 import { isAiMediaTechnicalCopyAllowed } from "./aiMediaTechnicalText.ts";
 import { aiGenerateJSON, type AiGenerateJsonOptions } from "@/lib/aiGatewayClient";
@@ -128,13 +129,19 @@ function repeatsRecentNarration(
       }`
     );
     if (recent.includes(candidate)) return true;
-    const recentSet = new Set(recent.split(/\s+/u).filter(Boolean));
+    const recentTokens = recent.split(/\s+/u).filter(Boolean);
+    const recentSet = new Set(recentTokens);
     const sharedTokenCount = Array.from(candidateSet).filter((token) =>
       recentSet.has(token),
     ).length;
     const lexicalSimilarity =
       candidateSet.size > 0 ? sharedTokenCount / candidateSet.size : 0;
-    return candidateTokens.length >= 7 && lexicalSimilarity >= 0.82;
+    if (candidateTokens.length < 7 || lexicalSimilarity < 0.82) return false;
+    // Sharing a trade, service and location with a whole publication is
+    // expected. Compare phrasing too before rejecting a short new script.
+    const pairs = new Set(recentTokens.slice(1).map((token, index) => recentTokens[index] + " " + token));
+    const reusedPairs = candidateTokens.slice(1).filter((token, index) => pairs.has(candidateTokens[index] + " " + token));
+    return reusedPairs.length / (candidateTokens.length - 1) >= 0.65;
   });
 }
 
@@ -330,6 +337,11 @@ function safeFallback(args: {
     duration,
     args.maximumSpeechUnits,
   );
+  // Only complete sentences from the professional's own description can
+  // supplement the plan when its titles are too short for a spoken line.
+  const descriptiveSentences = args.request.subjectSource === "custom" ? [] :
+    [business.description, args.profile.memory.detailedDescription].flatMap(value =>
+      String(value || "").match(/[^.!?。！？\n]+[.!?。！？]+(?=\s|$)/gu) || []);
   const rawFacts = [
     args.request.idea,
     args.request.aiInstruction,
@@ -345,6 +357,7 @@ function safeFallback(args: {
     ...business.strengths,
     business.professionLabel,
     resolveAiContentLocation(args.profile)?.primaryArea ?? (business.city || business.interventionZones[0]),
+    ...descriptiveSentences.slice(0, 24),
   ];
   const facts = Array.from(
     new Set(
@@ -623,6 +636,7 @@ export async function writeAiMediaNarration(args: {
         rejectedReasons = rejectionReasons;
       }
     } catch (error) {
+      if (blocksAiMediaEditorialRetry(error)) throw error;
       narrationDiagnostic({ request: args.request, attempt: qualityAttempt + 1, stage: "generation_error", reasons: ["generation_failed"], error });
       // Une passe rédactionnelle indisponible ne déclenche jamais une vidéo
       // muette : les autres passes puis le secours cohérent prennent le relais.

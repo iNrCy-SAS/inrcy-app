@@ -118,6 +118,8 @@ function scheduledActionForResponse(
 export async function GET(request: Request) {
   const { errorResponse, authUserId, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
+  const expectedAccountId = request.headers.get("X-Inrcy-Expected-Account-Id");
+  if (expectedAccountId && expectedAccountId !== activeUserId) return NextResponse.json({ error: "Le compte actif a changé. Rouvrez cette programmation dans le bon compte.", code: "ACTIVE_ACCOUNT_CHANGED" }, { status: 409 });
   const edition = await getDashboardEditionForAuthUser(authUserId);
   const standardMode = edition === "standard";
   const basicMode = edition === "basic";
@@ -229,6 +231,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const { errorResponse, authUserId, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
+  const expectedAccountId = request.headers.get("X-Inrcy-Expected-Account-Id");
+  if (expectedAccountId && expectedAccountId !== activeUserId) return NextResponse.json({ error: "Le compte actif a changé. Rouvrez cette programmation dans le bon compte.", code: "ACTIVE_ACCOUNT_CHANGED" }, { status: 409 });
   const edition = await getDashboardEditionForAuthUser(authUserId);
   const standardMode = edition === "standard";
   const basicMode = edition === "basic";
@@ -322,6 +326,11 @@ export async function POST(request: Request) {
     }
   }
 
+  // A replay of an existing request id remains readable after its due time;
+  // only creation of a new schedule requires a future instant.
+  if (Date.parse(scheduledAt) <= Date.now() + 30_000) {
+    return NextResponse.json({ error: "Choisissez une date de programmation future.", code: "SCHEDULE_FUTURE_DATE_REQUIRED" }, { status: 400 });
+  }
   if (row.action_type === "publication" && row.target_tool === "booster") {
     const duplicate = await findSimilarScheduledPublication({
       supabase: supabaseAdmin,

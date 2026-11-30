@@ -347,6 +347,11 @@ export async function generateAndSaveAiMedia(args: {
         await beginBillableWork();
       }
       return await action();
+    } catch (error) {
+      if (args.agentVideoFallback && error instanceof Error && (stage === "headline" || stage === "narration_pipeline")) {
+        Object.assign(error, { agentVideoPreflight: true });
+      }
+      throw error;
     } finally {
       pipelineTimingsMs[stage] = roundedDurationMs(startedAt);
     }
@@ -579,10 +584,7 @@ export async function generateAndSaveAiMedia(args: {
           return prepareAiMediaFreeCreativePlan({ accountId: args.accountId, request: providerRequest, profile, businessDnaContext,
             brandColors: brandKit.hasOfficialPalette ? brandKit.colors : [], signal: args.signal });
         })
-      : providerRequest.withText ||
-    (providerRequest.kind === "video" &&
-      (providerRequest.teamVideoSpeechMode === "characters" ||
-        providerRequest.withNarration))
+      : providerRequest.withText || (providerRequest.kind === "video" && providerRequest.teamVideoSpeechMode === "characters")
       ? measure("headline", () =>
           writeAiMediaHeadline({
             accountId: args.accountId,

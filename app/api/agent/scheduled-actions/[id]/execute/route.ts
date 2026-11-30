@@ -237,10 +237,12 @@ async function guardAutomaticPublication(row: any, actorAuthUserId: string) {
   if (await isInrAgentAdminScheduledPublicationAuthorized({ supabase: supabaseAdmin, row, actorAuthUserId, isCron: false })) return null;
   // A non-admin collaborator cannot cancel an otherwise authorized admin job.
   if (!await isInrAgentAdminScheduledPublicationAuthorized({ supabase: supabaseAdmin, row, isCron: true })) {
-    await supabaseAdmin.from("inr_agent_scheduled_actions").update({ status: "cancelled",
+    const cancelled = await supabaseAdmin.from("inr_agent_scheduled_actions").update({ status: "cancelled",
       last_error: "L’autorisation de publication automatique a été révoquée.", updated_at: new Date().toISOString() })
-      .eq("id", row.id).eq("user_id", row.user_id).in("status", ["scheduled", "running", "failed"]);
-    await parkInrAgentAdminAutomaticPublications({ supabase: supabaseAdmin, accountId: row.user_id,
+      .eq("id", row.id).eq("user_id", row.user_id).eq("status", row.status).eq("updated_at", row.updated_at)
+      .select("id").maybeSingle();
+    if (cancelled.error) throw cancelled.error;
+    if (cancelled.data) await parkInrAgentAdminAutomaticPublications({ supabase: supabaseAdmin, accountId: row.user_id,
       actionId: cleanText(asRecord(row.payload).sourceActionId, 120) || row.id });
   }
   return NextResponse.json({ error: "Cette publication attend une validation manuelle.", code: "INR_AGENT_ADMIN_AUTOMATIC_PUBLISH_FORBIDDEN" }, { status: 403 });
@@ -390,6 +392,8 @@ async function executeBoosterPublicationNow(row: any, userId: string, actorAuthU
 export async function POST(_request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { errorResponse, authUserId, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
+  const expectedAccountId = _request.headers.get("X-Inrcy-Expected-Account-Id");
+  if (expectedAccountId && expectedAccountId !== activeUserId) return NextResponse.json({ error: "Le compte actif a changé. Rouvrez cette programmation dans le bon compte.", code: "ACTIVE_ACCOUNT_CHANGED" }, { status: 409 });
   const edition = await getDashboardEditionForAuthUser(authUserId);
   const standardMode = edition === "standard";
   const basicMode = edition === "basic";
@@ -414,6 +418,10 @@ export async function POST(_request: Request, ctx: { params: Promise<{ id: strin
   }
   if (basicMode ? !isManualBoosterPublicationSchedule(scheduledRow) : standardMode && !isStandardAgentActionDescriptor(scheduledRow)) {
     return premiumRequiredApiResponse();
+  }
+  const expectedUpdatedAt = requestBody.expectedUpdatedAt ?? _request.headers.get("if-match")?.replace(/^"|"$/g, "");
+  if (!("expectedState" in requestBody) && (typeof expectedUpdatedAt !== "string" || !scheduledRow.updated_at || expectedUpdatedAt !== scheduledRow.updated_at)) {
+    return NextResponse.json({ error: "Cette programmation a changé. Actualisez avant de la lancer.", code: "SCHEDULE_REVISION_CONFLICT" }, { status: 409 });
   }
   const currentStatus = cleanText(scheduledRow.status, 40).toLowerCase();
   const publishNow = requestBody.expectedOperation === "publish_now";
@@ -454,7 +462,11 @@ export async function POST(_request: Request, ctx: { params: Promise<{ id: strin
     })
     .eq("id", id)
     .eq("user_id", activeUserId)
-    .in("status", ["scheduled", "failed"]);
+    .eq("status", currentStatus)
+    .eq("updated_at", scheduledRow.updated_at);
+  claim = scheduledRow.scheduled_at == null ? claim.is("scheduled_at", null) : claim.eq("scheduled_at", scheduledRow.scheduled_at);
+  claim = scheduledRow.executed_at == null ? claim.is("executed_at", null) : claim.eq("executed_at", scheduledRow.executed_at);
+  claim = scheduledRow.attempt_count == null ? claim.is("attempt_count", null) : claim.eq("attempt_count", scheduledRow.attempt_count);
   if (basicMode) {
     claim = claim.eq("source", "manual");
     claim = scheduledRow.updated_at == null ? claim.is("updated_at", null) : claim.eq("updated_at", scheduledRow.updated_at);

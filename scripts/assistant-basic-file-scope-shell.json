@@ -82,7 +82,7 @@
   },
   "app/dashboard/_components/CampaignScheduleModal.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Auxiliaire utilisé exclusivement par les écrans Premium de campagnes Propulser/Fidéliser, de composeur mail individuel ou de CRM/agenda ; aucun de ces appels n’est un parcours Basique. Les droits de destination et API sont revérifiés côté serveur.",
+    "reason": "Auxiliaire utilisé exclusivement par les écrans Premium de campagnes Propulser/Fidéliser, de composeur mail individuel ou de CRM/agenda ; aucun de ces appels n’est un parcours Basique. Les droits de destination et API sont revérifiés côté serveur. Relecture programmation : fuseau explicite, sauvegarde liée à la version et au compte courant, reprise des seuls groupes restants ; aucune permission ni génération/envoi implicite ajouté.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],

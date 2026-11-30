@@ -9,5 +9,6 @@ export async function getInrAgentPreviousMediaJob(accountId: string, requestKey:
     .eq("account_id", accountId).eq("request_key", requestKey).eq("media_kind", kind).maybeSingle());
   if (error) throw new Error("inr_agent_previous_job_read_unavailable", { cause: error });
   return data ? { id: String(data.id), status: String(data.status), errorCode: data.error_code ? String(data.error_code) : null, requestFingerprint: String(data.request_fingerprint), engineSelection: data.metadata?.agent_engine_selection || null,
+    videoPlanningVersion: data.metadata?.agent_video_planning_version,
     acceptedVideoPending: Boolean(data.metadata?.ai_media_pending_video_receipt) } : null;
 }

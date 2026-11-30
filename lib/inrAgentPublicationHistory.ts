@@ -217,7 +217,7 @@ export function mergeAgentPublicationHistory({
       ? { ...record(durablePayload.finalPayloadBase), ...durablePayload }
       : durablePayload;
     const origin = record(payload.origin);
-    if (firstString(origin.source, payload.source) !== "inr_agent") continue;
+    if (!["inr_agent", "booster_scheduled"].includes(firstString(origin.source, payload.source))) continue;
     const post = postFromPayload(payload);
     const summary = record(payload.summary);
     const channels = strings(payload.attemptedChannels).length

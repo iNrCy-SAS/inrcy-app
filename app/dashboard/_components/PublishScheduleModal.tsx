@@ -1,3 +1,4 @@
+import { publicationScheduleIso, publicationScheduleParts, publicationScheduleTimezone } from "@/lib/publicationScheduleTime";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -33,6 +34,7 @@ type PublishModalStyles = Readonly<Record<string, string>>;
 
 type PublishScheduleModalProps = {
   open: boolean;
+  timezone?: string;
   styles: PublishModalStyles;
   items: PublishScheduleItem[];
   isMobile: boolean;
@@ -54,24 +56,12 @@ type PublishScheduleModalProps = {
   showReviewSummary?: boolean;
 };
 
-function pad2(value: number) {
-  return String(value).padStart(2, "0");
+function getDefaultDateTime(timezone = "Europe/Paris") {
+  return publicationScheduleParts(Math.ceil((Date.now() + 3_600_000) / 900_000) * 900_000, timezone);
 }
 
-function getDefaultDateTime() {
-  const date = new Date();
-  date.setMinutes(date.getMinutes() + 60);
-  date.setMinutes(Math.ceil(date.getMinutes() / 15) * 15, 0, 0);
-  return {
-    date: `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`,
-    time: `${pad2(date.getHours())}:${pad2(date.getMinutes())}`,
-  };
-}
-
-function toLocalIso(date: string, time: string) {
-  const value = new Date(`${date}T${time || "00:00"}:00`);
-  if (!Number.isFinite(value.getTime())) return "";
-  return value.toISOString();
+function toLocalIso(date: string, time: string, timezone = "Europe/Paris") {
+  return publicationScheduleIso(date, time, timezone);
 }
 
 function openNativeDateTimePicker(input: HTMLInputElement | null) {
@@ -150,6 +140,7 @@ function ScheduleDateTimeField({
 
 export default function PublishScheduleModal({
   open,
+  timezone = "Europe/Paris",
   styles,
   items,
   isMobile,
@@ -175,7 +166,7 @@ export default function PublishScheduleModal({
     () => items.filter((item) => !item.blockers.length),
     [items],
   );
-  const defaultDateTime = useMemo(() => open ? getDefaultDateTime() : { date: "", time: "" }, [open]);
+  const defaultDateTime = useMemo(() => open ? getDefaultDateTime(timezone) : { date: "", time: "" }, [open, timezone]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [dateByChannel, setDateByChannel] = useState<Record<string, string>>(
     {},
@@ -221,8 +212,9 @@ export default function PublishScheduleModal({
       if (selection?.scheduledAt) {
         const date = new Date(selection.scheduledAt);
         if (Number.isFinite(date.getTime())) {
-          nextDates[item.channel] = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-          nextTimes[item.channel] = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+          const local = publicationScheduleParts(date, timezone);
+          nextDates[item.channel] = local.date;
+          nextTimes[item.channel] = local.time;
         }
       }
     }
@@ -400,6 +392,7 @@ export default function PublishScheduleModal({
             scheduledAt: toLocalIso(
               generalDate || defaultDateTime.date,
               generalTime || defaultDateTime.time,
+              timezone,
             ),
           }))
         : publishableItems
@@ -409,9 +402,14 @@ export default function PublishScheduleModal({
               scheduledAt: toLocalIso(
                 getDate(item.channel),
                 getTime(item.channel),
+                timezone,
               ),
             }))
-    ).filter((item) => item.scheduledAt);
+    );
+    if (selections.some(item => !item.scheduledAt)) {
+      setLocalError(i18nT("schedule_invalid_local_time", { timezone: publicationScheduleTimezone(timezone) }));
+      return;
+    }
 
     if (!selections.length) {
       setLocalError(i18nT("schedule_select_channel_error"));
@@ -502,6 +500,7 @@ export default function PublishScheduleModal({
           <button type="button" className={css.close} aria-label={i18nT("schedule_close")} disabled={busy} onClick={() => void confirmExit()}>×</button>
         </header>
         <div className={css.body}>
+          <p>{i18nT("schedule_timezone", { timezone: publicationScheduleTimezone(timezone) })}</p>
           <div className={css.modes} role="radiogroup" aria-label={i18nT("schedule_eyebrow")}>
             <label className={css.mode} data-active={scheduleMode === "general"}>
               <input type="radio" name={titleId + "-mode"} checked={scheduleMode === "general"} onChange={activateGeneralMode} disabled={busy || !publishableItems.length} />

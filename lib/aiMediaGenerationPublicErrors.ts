@@ -455,6 +455,15 @@ export function isAiMediaContentPolicyRejection(error: unknown): boolean {
   return CONTENT_POLICY_REJECTION.test(text) || SAFETY_FILTER_REJECTION.test(text);
 }
 
+/** An editorial retry must not turn a refusal or a credit limit into a
+ * generic writing failure that another media job would subsequently retry. */
+export function blocksAiMediaEditorialRetry(error: unknown): boolean {
+  if (isAiMediaContentPolicyRejection(error) || isAiMediaProviderBillingFailure(error)) return true;
+  const reason = classifyAiMediaGenerationError(error);
+  return Boolean(reason && (reason.status === 401 || reason.status === 403 || reason.status === 429 ||
+    reason.code === "AI_MEDIA_GUARD_UNAVAILABLE" || reason.code === "AI_MEDIA_GATEWAY_NOT_CONFIGURED"));
+}
+
 /** Order matters: a precise nested cause takes priority over a generic wrapper. */
 export function classifyAiMediaGenerationError(error: unknown): AiMediaPublicError | null {
   const raw = diagnosticText(error);

@@ -98,7 +98,7 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
     ["@/lib/aiMediaFreeDnaContextServer", { loadAiMediaFreeDnaContext: async () => ({ coordonnees: {}, liens: {}, informations_demandees: [] }) }],
     ["@/lib/aiMediaBrandRenderer", { renderAiMediaVideoOverlay: async (input:Row) => { overlayCalls.push(input); await options.overlayPreparation; if(options.overlayFailure)throw new Error("synthetic private logo renderer failure"); return Buffer.from("overlay"); } }],
     ["@/lib/aiMediaCreativePlan", { buildAiMediaCreativePlan: () => plan }],
-    ["@/lib/aiMediaCopywriter", { writeAiMediaHeadline: async () => plan }],
+    ["@/lib/aiMediaCopywriter", { writeAiMediaHeadline: async () => { events.push("headline"); return plan; } }],
     ["@/lib/aiMediaCastingVariation", { chooseAiMediaCastingVariation: () => null }],
     ["@/lib/aiMediaFreeGenerationPlan", { buildAiMediaFreeBasePlan: () => plan, prepareAiMediaFreeCreativePlan: async () => plan, writeAiMediaFreeNarration: freeNarration }],
     ["@/lib/aiMediaFreeGenerationPrompt", { AI_MEDIA_FREE_PROMPT_VERSION: "test-free-version", getAiMediaFreeImageSize: () => "1024x1536",
@@ -466,13 +466,16 @@ test("original product and character references keep their roles, bytes and acco
   }
 });
 
-test("legacy guided narration retains its measured external audio preparation", async () => {
+test("guided Studio voiceover validates audio before rendering and never requires a visible headline for a film without titles", async () => {
   const env = harness();
   await env.generate(request("grok", { creationMode: "guided", inputMode: "essential", subjectSource: "custom",
     idea: "Une céramiste façonne un vase.", textMode: "none", withText: false, logoMode: "none" }));
   assert.equal(env.ttsCalls.length, 1);
+  assert.equal(env.events.includes("headline"), false);
+  assert.ok(env.events.indexOf("audio-preflight") >= 0 && env.events.indexOf("audio-preflight") < env.events.indexOf("video"));
   assert.equal((env.videoCalls[0].request as contracts.AiMediaGenerationRequest).withNarration, true);
   assert.equal(env.seedCalls.length, 0);
+  assert.equal(env.saved.length, 1);
 });
 
 enabledComparisonTest("enabling legacy comparison cannot add a paid review to a native film",async()=>{

@@ -39,6 +39,8 @@ type ExitScheduledEditSession = (
 ) => boolean;
 
 type UseAgentActionExecutionParams = {
+  activeAccountId?: string;
+  isCurrentSchedulingScope?: () => boolean;
   selectedPreparedAction: AgentPreparedAction | null;
   scheduledEditSession: ScheduledActionEditSession | null;
   setActions: Setter<AgentPreparedAction[]>;
@@ -64,6 +66,8 @@ function wait(ms: number) {
 }
 
 export function useAgentActionExecution({
+  activeAccountId,
+  isCurrentSchedulingScope,
   selectedPreparedAction,
   scheduledEditSession,
   setActions,
@@ -353,16 +357,17 @@ export function useAgentActionExecution({
     }
 
     try {
-      await patchScheduledAction(
+      const savedScheduledAction = await patchScheduledAction(
         session.scheduledAction.id,
         scheduledEditUpdateFromAction(actionToExecute, {
           scheduledAt: session.scheduledAction.scheduledAt,
         }),
       );
 
+      if (isCurrentSchedulingScope && !isCurrentSchedulingScope()) throw new Error(i18nT("scheduled_action_run_failed"));
       const response = await fetch(
         `/api/agent/scheduled-actions/${session.scheduledAction.id}/execute`,
-        { method: "POST" },
+        { method: "POST", headers: { "Content-Type": "application/json", ...(activeAccountId ? { "X-Inrcy-Expected-Account-Id": activeAccountId } : {}) }, body: JSON.stringify({ expectedUpdatedAt: savedScheduledAction.updatedAt }) },
       );
       const payload = (await response.json().catch(() => null)) as {
         scheduledAction?: AgentScheduledAction;

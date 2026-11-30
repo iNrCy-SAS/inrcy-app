@@ -94,6 +94,7 @@ function reportScheduleResponseLoss(params: {
 
 async function recoverScheduledAction(params: {
   requestId: string;
+  expectedAccountId: string;
   fetchImpl: FetchLike;
   sleepImpl: (ms: number) => Promise<void>;
   maxAttempts: number;
@@ -108,7 +109,7 @@ async function recoverScheduledAction(params: {
       const response = await fetchWithBrowserDeadline({
         fetchImpl: params.fetchImpl,
         input: `/api/agent/scheduled-actions?${query}`,
-        init: { method: "GET", cache: "no-store" },
+        init: { method: "GET", cache: "no-store", headers: params.expectedAccountId ? { "X-Inrcy-Expected-Account-Id": params.expectedAccountId } : {} },
         timeoutMs: params.timeoutMs,
         timeoutCode: "booster_schedule_recovery_timeout",
       });
@@ -120,7 +121,7 @@ async function recoverScheduledAction(params: {
           scheduleRequestId: params.requestId,
         };
       }
-      if ([400, 401, 403].includes(response.status)) break;
+      if ([400, 401, 403, 409].includes(response.status)) break;
     } catch {
       // Une lecture de reçu ne crée jamais une seconde programmation.
     }
@@ -150,6 +151,7 @@ export async function postBoosterScheduledAction(
       options.recoveryTimeoutMs || SCHEDULE_RECOVERY_TIMEOUT_MS,
     ),
   );
+  const expectedAccountId = String(payload.expectedAccountId || "").trim();
   const requestId = String(
     payload.scheduleRequestId || createBoosterScheduleRequestId(),
   ).trim();
@@ -161,6 +163,7 @@ export async function postBoosterScheduledAction(
   const recover = async (reportWhenMissing = true) => {
     const result = await recoverScheduledAction({
       requestId,
+      expectedAccountId,
       fetchImpl,
       sleepImpl,
       maxAttempts: maxRecoveryAttempts,
@@ -183,7 +186,7 @@ export async function postBoosterScheduledAction(
         input: "/api/agent/scheduled-actions",
         init: {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(expectedAccountId ? { "X-Inrcy-Expected-Account-Id": expectedAccountId } : {}) },
           body: JSON.stringify(requestPayload),
         },
         timeoutMs: requestTimeoutMs,

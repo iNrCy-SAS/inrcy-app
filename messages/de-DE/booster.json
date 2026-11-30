@@ -3185,5 +3185,9 @@
   "execution_result_video_width_rule": "{channel}: Verringere die Videobreite auf höchstens 1920 px.",
   "execution_result_video_aspect_ratio_rule": "{channel}: Passe das Verhältnis von Breite zu Höhe auf einen Wert zwischen 0,1:1 und 10:1 an. Das Format 9:16 wird empfohlen.",
   "execution_result_video_metadata_unverified": "Die Medieneigenschaften werden bei der Vorbereitung vor dem Senden geprüft.",
-  "execution_result_video_vertical_recommended": "{channel}: Das Hochformat 9:16 wird empfohlen, um Beschnitt oder Ränder zu vermeiden."
+  "execution_result_video_vertical_recommended": "{channel}: Das Hochformat 9:16 wird empfohlen, um Beschnitt oder Ränder zu vermeiden.",
+  "schedule_timezone": "Zeitzone: {timezone}",
+  "schedule_invalid_local_time": "Diese Uhrzeit existiert in {timezone} nicht oder ist wegen der Zeitumstellung mehrdeutig. Wählen Sie eine andere Uhrzeit.",
+  "schedule_partial_saved": "{saved} von {total} Planungen gespeichert. Wiederholen Sie den Vorgang ohne Änderungen, um nur die übrigen Einträge zu speichern.",
+  "schedule_partial_changed": "Einige Einträge sind bereits gespeichert. Wiederholen Sie dieselbe Auswahl oder schließen Sie dieses Formular und bearbeiten Sie die gespeicherten Einträge im Planer."
 }

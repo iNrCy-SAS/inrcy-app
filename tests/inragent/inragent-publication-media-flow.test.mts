@@ -538,6 +538,16 @@ test("an accepted render or paid finalization waits before reference errors and 
   }
 });
 
+test("an editorial narration failure preserves required references and reports the voiceover error", async () => {
+  const h = harness({ imageCount: 1 });
+  const result = await h.run({ generateInrAgentMedia: async () => ({ item: null, kind: "video",
+    outcome: "generation_failed", referencesRequired: true, errorCode: "ai_media_narration_unavailable:ai_media_narration_copy_unavailable" }) });
+  assert.equal(result.status, 503);
+  assert.equal(result.body.code, "AI_MEDIA_NARRATION_UNAVAILABLE");
+  assert.match(String(result.body.error), /voix off/);
+  assert.equal(h.storedAction, null);
+});
+
 test("a library backup never hides a moderation refusal", async () => {
   const existing: Media = { id: "library-backup", kind: "image", mediaType: "image", source: "pro_media_library", librarySource: "pro_media_library", storagePath: "account/backup.jpg" };
   const h = harness({ imageCount: 1, existingAssets: [existing] });

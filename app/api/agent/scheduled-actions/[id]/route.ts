@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
+import { hasLinkedAgentPublicationSource, patchScheduledPublicationAtomically } from "@/lib/inrAgentScheduleMutationServer";
 import { saveAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelectionServer";
 import { rowToInrAgentScheduledAction } from "@/lib/inrAgentScheduledActions";
 import { requireUser } from "@/lib/requireUser";
@@ -75,6 +77,8 @@ function scheduledActionForResponse(
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { errorResponse, authUserId, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
+  const expectedAccountId = request.headers.get("X-Inrcy-Expected-Account-Id");
+  if (expectedAccountId && expectedAccountId !== activeUserId) return NextResponse.json({ error: "Le compte actif a changé. Rouvrez cette programmation dans le bon compte.", code: "ACTIVE_ACCOUNT_CHANGED" }, { status: 409 });
   const edition = await getDashboardEditionForAuthUser(authUserId);
   const standardMode = edition === "standard";
   const basicMode = edition === "basic";
@@ -108,6 +112,8 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { errorResponse, authUserId, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
+  const expectedAccountId = request.headers.get("X-Inrcy-Expected-Account-Id");
+  if (expectedAccountId && expectedAccountId !== activeUserId) return NextResponse.json({ error: "Le compte actif a changé. Rouvrez cette programmation dans le bon compte.", code: "ACTIVE_ACCOUNT_CHANGED" }, { status: 409 });
   const edition = await getDashboardEditionForAuthUser(authUserId);
   const standardMode = edition === "standard";
   const basicMode = edition === "basic";
@@ -124,6 +130,37 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (record?.editType === "publish_channel_selection") {
     if (standardMode || basicMode) return premiumRequiredApiResponse();
     return saveAgentPublicationChannels({ userId: activeUserId, scheduledActionId: id, channels: record.channels, expectedUpdatedAt: record.expectedUpdatedAt, tiktokPublicationSettings: record.tiktokPublicationSettings, confirmPending: record.confirmPending === true });
+  }
+  if (!record) return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
+  const { data: mutationRevisionRow, error: mutationReadError } = await supabaseAdmin
+    .from("inr_agent_scheduled_actions").select(SCHEDULED_ACTION_SELECT)
+    .eq("id", id).eq("user_id", activeUserId).maybeSingle();
+  if (mutationReadError) return NextResponse.json({ error: "Vérification de la programmation impossible." }, { status: 500 });
+  if (!mutationRevisionRow) return NextResponse.json({ error: "Action programmée introuvable." }, { status: 404 });
+  if (basicMode ? !isManualBoosterPublicationSchedule(mutationRevisionRow) : standardMode && !isStandardAgentActionDescriptor(mutationRevisionRow)) {
+    return premiumRequiredApiResponse();
+  }
+  const mutationRequestId = typeof record.scheduleRequestId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(record.scheduleRequestId)
+    ? record.scheduleRequestId : null;
+  const mutationFingerprint = mutationRequestId ? createHash("sha256").update(JSON.stringify({ body: record, ifMatch: request.headers.get("If-Match") })).digest("hex") : null;
+  const previousMutation = asRecord(asRecord(mutationRevisionRow.payload)?.scheduledMutationRequest);
+  if (mutationRequestId && previousMutation?.id === mutationRequestId) {
+    if (previousMutation.fingerprint !== mutationFingerprint) return NextResponse.json({ error: "Cette reprise utilise une modification différente. Actualisez le planning.", code: "SCHEDULE_REQUEST_CONFLICT" }, { status: 409 });
+    return NextResponse.json({ scheduledAction: scheduledActionForResponse(mutationRevisionRow, request.url, activeUserId), tableMissing: false, idempotent: true });
+  }
+  const expectedUpdatedAt = record.expectedUpdatedAt ?? request.headers.get("If-Match")?.replace(/^"|"$/g, "");
+  if (!mutationRevisionRow.updated_at || (!("expectedState" in record)
+    && (typeof expectedUpdatedAt !== "string" || expectedUpdatedAt !== mutationRevisionRow.updated_at))) {
+    return NextResponse.json({ error: "La programmation a changé. Actualisez avant de la modifier.", code: "SCHEDULE_REVISION_CONFLICT" }, { status: 409 });
+  }
+  const cancelling = record.status === "cancelled";
+  if (cancelling && Object.keys(record).some(key => !["status", "expectedState", "expectedUpdatedAt"].includes(key))) {
+    return NextResponse.json({ error: "Annulez la programmation séparément des modifications de contenu." }, { status: 400 });
+  }
+  if (cancelling
+    ? !["scheduled", "failed"].includes(String(mutationRevisionRow.status)) || Boolean(mutationRevisionRow.executed_at)
+    : mutationRevisionRow.status !== "scheduled" || Number(mutationRevisionRow.attempt_count || 0) !== 0 || Boolean(mutationRevisionRow.executed_at)) {
+    return NextResponse.json({ error: "La diffusion a commencé ou est terminée. Cette programmation ne peut plus être modifiée.", code: "SCHEDULE_ALREADY_DISPATCHED" }, { status: 409 });
   }
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
   let previewRevisionRow: Record<string, unknown> | null = null;
@@ -196,6 +233,20 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     const scheduledAt = sanitizeFutureDate(record.scheduledAt);
     if (!scheduledAt) return NextResponse.json({ error: "Date de programmation invalide" }, { status: 400 });
     updates.scheduled_at = scheduledAt;
+  }
+  if (!cancelling) {
+    const effectiveDate = Date.parse(String(updates.scheduled_at || mutationRevisionRow.scheduled_at || ""));
+    const changedDate = updates.scheduled_at && effectiveDate !== Date.parse(String(mutationRevisionRow.scheduled_at));
+    if (!Number.isFinite(effectiveDate) || effectiveDate <= Date.now() + (changedDate ? 30_000 : 0)) {
+      return NextResponse.json({ error: "Choisissez une date de programmation future.", code: "SCHEDULE_FUTURE_DATE_REQUIRED" }, { status: 400 });
+    }
+    if (updates.scheduled_at) {
+      const resumedPayload = { ...(asRecord(updates.payload) || asRecord(mutationRevisionRow.payload) || {}) };
+      delete resumedPayload.scheduledEligibilityBlocked;
+      delete resumedPayload.scheduledEligibilityReason;
+      delete resumedPayload.scheduledEligibilityBlockedAt;
+      updates.payload = resumedPayload;
+    }
   }
   if (contentChanged && updates.status !== "cancelled") {
     updates.status = "scheduled";
@@ -305,11 +356,21 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     }
   }
 
+  if (mutationRequestId && !cancelling) {
+    updates.payload = { ...(asRecord(updates.payload) || asRecord(mutationRevisionRow.payload) || {}),
+      scheduledMutationRequest: { id: mutationRequestId, fingerprint: mutationFingerprint } };
+  }
+
   let updateQuery = supabaseAdmin
     .from("inr_agent_scheduled_actions")
     .update(updates)
     .eq("id", id)
-    .eq("user_id", activeUserId);
+    .eq("user_id", activeUserId)
+    .eq("status", mutationRevisionRow.status)
+    .eq("updated_at", mutationRevisionRow.updated_at)
+    .is("executed_at", null);
+  updateQuery = mutationRevisionRow.attempt_count == null
+    ? updateQuery.is("attempt_count", null) : updateQuery.eq("attempt_count", mutationRevisionRow.attempt_count);
   if (basicRevisionRow) {
     updateQuery = updateQuery.eq("source", "manual").eq("status", basicRevisionRow.status);
     updateQuery = basicRevisionRow.updated_at == null
@@ -330,7 +391,9 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       .eq("payload", JSON.stringify(previewRevisionRow.payload)).is("executed_at", null);
     updateQuery = previewRevisionRow.attempt_count == null ? updateQuery.is("attempt_count", null) : updateQuery.eq("attempt_count", previewRevisionRow.attempt_count);
   }
-  const { data, error } = await updateQuery.select(SCHEDULED_ACTION_SELECT).maybeSingle();
+  const { data, error } = updates.scheduled_at && hasLinkedAgentPublicationSource(mutationRevisionRow)
+    ? await patchScheduledPublicationAtomically({ accountId: activeUserId, currentRow: mutationRevisionRow, updates })
+    : await updateQuery.select(SCHEDULED_ACTION_SELECT).maybeSingle();
 
   if ((error || !data) && discardMediaRevision) await discardMediaRevision();
 
@@ -340,10 +403,10 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     }
 
     console.warn("[inr-agent-scheduled-actions] update failed", error);
-    return NextResponse.json({ error: "Modification de l’action programmée impossible" }, { status: 500 });
+    return NextResponse.json({ error: error.message || "Modification de l’action programmée impossible", code: "code" in error ? error.code : undefined }, { status: "status" in error && typeof error.status === "number" ? error.status : 500 });
   }
 
-  if (!data) return NextResponse.json({ error: soundtrackRevisionRow || previewRevisionRow || basicRevisionRow || mediaRevisionRow ? "La programmation a changé. Actualisez avant de la modifier." : "Action programmée introuvable" }, { status: soundtrackRevisionRow || previewRevisionRow || basicRevisionRow || mediaRevisionRow ? 409 : 404 });
+  if (!data) return NextResponse.json({ error: "La programmation a changé. Actualisez avant de la modifier.", code: "SCHEDULE_REVISION_CONFLICT" }, { status: 409 });
   return NextResponse.json({
     scheduledAction: scheduledActionForResponse(data, request.url, activeUserId),
     tableMissing: false,
@@ -353,11 +416,27 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
 export async function DELETE(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { errorResponse, authUserId, activeUserId } = await requireUser();
   if (errorResponse) return errorResponse;
+  const expectedAccountId = request.headers.get("X-Inrcy-Expected-Account-Id");
+  if (expectedAccountId && expectedAccountId !== activeUserId) return NextResponse.json({ error: "Le compte actif a changé. Rouvrez cette programmation dans le bon compte.", code: "ACTIVE_ACCOUNT_CHANGED" }, { status: 409 });
   const edition = await getDashboardEditionForAuthUser(authUserId);
   const standardMode = edition === "standard";
   const basicMode = edition === "basic";
   const { id } = await ctx.params;
 
+  const body = asRecord(await request.json().catch(() => null));
+  const expectedUpdatedAt = body?.expectedUpdatedAt ?? request.headers.get("If-Match")?.replace(/^"|"$/g, "");
+  const { data: mutationRevisionRow, error: mutationReadError } = await supabaseAdmin
+    .from("inr_agent_scheduled_actions").select(SCHEDULED_ACTION_SELECT)
+    .eq("id", id).eq("user_id", activeUserId).maybeSingle();
+  if (mutationReadError) return NextResponse.json({ error: "Vérification de la programmation impossible." }, { status: 500 });
+  if (!mutationRevisionRow) return NextResponse.json({ error: "Action programmée introuvable." }, { status: 404 });
+  if (basicMode ? !isManualBoosterPublicationSchedule(mutationRevisionRow) : standardMode && !isStandardAgentActionDescriptor(mutationRevisionRow)) return premiumRequiredApiResponse();
+  if (!mutationRevisionRow.updated_at || typeof expectedUpdatedAt !== "string" || expectedUpdatedAt !== mutationRevisionRow.updated_at) {
+    return NextResponse.json({ error: "La programmation a changé. Actualisez avant de l’annuler.", code: "SCHEDULE_REVISION_CONFLICT" }, { status: 409 });
+  }
+  if (!["scheduled", "failed"].includes(String(mutationRevisionRow.status)) || mutationRevisionRow.executed_at) {
+    return NextResponse.json({ error: "La diffusion a commencé ou est terminée. Cette programmation ne peut plus être annulée.", code: "SCHEDULE_ALREADY_DISPATCHED" }, { status: 409 });
+  }
   let basicRevisionRow: Record<string, unknown> | null = null;
   if (standardMode || basicMode) {
     const { data: currentRow, error: currentError } = await supabaseAdmin
@@ -393,7 +472,12 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
     .from("inr_agent_scheduled_actions")
     .update({ status: "cancelled", updated_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("user_id", activeUserId);
+    .eq("user_id", activeUserId)
+    .eq("status", mutationRevisionRow.status)
+    .eq("updated_at", mutationRevisionRow.updated_at)
+    .is("executed_at", null);
+  cancelQuery = mutationRevisionRow.attempt_count == null
+    ? cancelQuery.is("attempt_count", null) : cancelQuery.eq("attempt_count", mutationRevisionRow.attempt_count);
   if (basicRevisionRow) {
     cancelQuery = cancelQuery.eq("source", "manual").eq("status", basicRevisionRow.status);
     cancelQuery = basicRevisionRow.updated_at == null
@@ -410,7 +494,7 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
     return NextResponse.json({ error: "Annulation de l’action programmée impossible" }, { status: 500 });
   }
 
-  if (!data) return NextResponse.json({ error: basicRevisionRow ? "La programmation a changé. Actualisez avant de l’annuler." : "Action programmée introuvable" }, { status: basicRevisionRow ? 409 : 404 });
+  if (!data) return NextResponse.json({ error: "La programmation a changé. Actualisez avant de l’annuler.", code: "SCHEDULE_REVISION_CONFLICT" }, { status: 409 });
   return NextResponse.json({
     scheduledAction: scheduledActionForResponse(data, request.url, activeUserId),
     cancelled: true,

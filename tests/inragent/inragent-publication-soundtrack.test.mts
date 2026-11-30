@@ -120,11 +120,16 @@ function patchHarness({ status = "pending_validation", payload = publicationPayl
         return { data: structuredClone(row), error: null };
       },
     }; return query;
-  }, async rpc(_name: string, args: Row) {
+  }, async rpc(name: string, args: Row) {
+    assert.equal(name, "inrcy_save_publication_revision");
     rpcs.push(args);
     if (started) return { error: null, data: { outcome: "publication_started" } };
-    row.updated_at = "paused-version";
-    return { error: null, data: { outcome: "saved", action: row, scheduledActions: [] } };
+    if (args.p_expected_updated_at !== row.updated_at) return { error: null, data: { outcome: "stale" } };
+    const payload = structuredClone(args.p_payload) as Row;
+    if (["scheduled", "validated"].includes(String(row.status))) payload.publicationRevisionReview = { required: true, scheduleSelections: [] };
+    const patch = { payload, updated_at: "saved-version", status: "pending_validation", validatedAt: null };
+    writes.push(patch); Object.assign(row, patch);
+    return { error: null, data: { outcome: "saved", action: structuredClone(row) } };
   } };
   const toAction = (value: Row) => ({ ...value, updatedAt: value.updated_at });
   const revision = runtimeModules({ "@/lib/supabaseAdmin": { supabaseAdmin: db },
@@ -166,7 +171,7 @@ test("music revisions reuse guarded approval/schedule invalidation and reject na
   const scheduled = patchHarness({ status: "scheduled" });
   assert.equal((await scheduled.run({ channel: "facebook", soundtrackId: "jazz-velours" })).status, 200);
   assert.equal(scheduled.rpcs.length, 1);
-  assert.deepEqual(scheduled.rpcs[0].p_channels, []);
+  assert.deepEqual(scheduled.rpcs[0].p_selected_channels, ["facebook", "instagram"]);
   assert.equal(scheduled.row.status, "pending_validation");
   assert.equal(record(record(scheduled.row.payload).publicationRevisionReview).required, true);
   for (const options of [{ race: true }, { status: "executing" }, { status: "scheduled", started: true },
@@ -240,7 +245,7 @@ function scheduledHarness({ attemptCount = 0, status = "scheduled", sourceLinked
   };
   const { PATCH } = runtimeModules(services)<typeof import("../../app/api/agent/scheduled-actions/[id]/route.ts")>("app/api/agent/scheduled-actions/[id]/route.ts");
   const run = (payload: Row) => PATCH(new Request("http://localhost/api/agent/scheduled-actions/job", {
-    method: "PATCH", body: JSON.stringify({ payload }), headers: { "Content-Type": "application/json" },
+    method: "PATCH", body: JSON.stringify({ payload, expectedUpdatedAt: updatedAt }), headers: { "Content-Type": "application/json" },
   }), { params: Promise.resolve({ id: "job" }) });
   return { run, writes, reads, row };
 }

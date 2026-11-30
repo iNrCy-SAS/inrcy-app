@@ -1,3 +1,4 @@
+import { publicationScheduleBatch, savePublicationScheduleGroup, publicationScheduleBatchProgress } from "@/lib/publicationScheduleBatch";
 import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
 import { type PublishExecutionSummary } from "../../_components/PublishExecutionResultModal";
 import { getPublicationDestinationStatus, type PublicationProgressDestination } from "../../_components/PublishExecutionProgress";
@@ -1135,6 +1136,10 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
       authoritativeChannelsRef,
       connectedChannelsScopeRef,
       activeAccountId,
+      actorUserId,
+      publicationActorScopeRef,
+      scheduleTimezone = "Europe/Paris",
+      scheduleOperationKey,
       i18nT,
       saving,
       draftSaving,
@@ -1241,6 +1246,9 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
       )
       .filter((channel) => !requestedChannelsToSchedule.includes(channel));
 
+    const stillCurrent = () => publicationActorScopeRef.current.accountId === activeAccountId
+      && publicationActorScopeRef.current.actorUserId === actorUserId
+      && connectedChannelsScopeRef.current === (getActiveBrowserUserId() || activeAccountId || null);
     scheduleStartGuardRef.current = true;
     setScheduleSaving(true);
     setPublishError("");
@@ -1510,13 +1518,27 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
         }, new Map<string, ChannelKey[]>()),
       );
 
+      let batch;
+      try {
+        batch = publicationScheduleBatch(scheduleStartGuardRef, JSON.stringify({
+          account: activeAccountId, selections, immediateChannels, preparedPostsByChannel, tiktokSettingsForSchedule,
+          creationMode, idea, theme, imageMetaByKey, images: images.map(file => [file.name, file.size, file.lastModified]),
+          video: videoFile ? [videoFile.name, videoFile.size, videoFile.lastModified] : null,
+          videoSettingsByChannel, videoFormatByChannel, videoAdaptationModeByChannel,
+          threadsPublicationMode, instagramPublicationPlacement, instagramStoryEnabled, facebookPublicationPlacement,
+          facebookStoryEnabled, pinterestBoardId, pinterestBoardName,
+        }), scheduleGroups.length, "booster:" + activeAccountId + ":" + (scheduleOperationKey || mediaWorkspaceClientKey || "current"));
+      } catch { throw new Error(i18nT("schedule_partial_changed")); }
+
       for (let index = 0; index < scheduleGroups.length; index += 1) {
+        if (!stillCurrent()) throw new Error(i18nT("connections_loading"));
         const [scheduledAt, groupChannels] = scheduleGroups[index];
         const labels = groupChannels
           .map((channel) => CHANNEL_LABELS[channel] || channel)
           .join(", ");
         const isMultichannel = groupChannels.length > 1;
-        await postBoosterScheduledAction({
+        await savePublicationScheduleGroup(batch, String(index), {
+          expectedAccountId: activeAccountId,
           automationKey: "publish",
           actionType: "publication",
           targetTool: "booster",
@@ -1528,7 +1550,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
             ? `Publication programmée sur ${labels}`
             : `Publication programmée sur ${labels}`,
           scheduledAt,
-          timezone: "Europe/Paris",
+          timezone: scheduleTimezone,
           channels: groupChannels,
           payload: {
               creationMode,
@@ -1627,7 +1649,8 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
                   : null,
               },
           },
-        });
+        }, async payload => await postBoosterScheduledAction(payload));
+        if (!stillCurrent()) return;
         setPublishProgress(
           clampPercent(76 + ((index + 1) / scheduleGroups.length) * 20),
         );
@@ -1681,16 +1704,19 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
       onUnsavedChange?.(blocked.length > 0);
       return immediatePublishRequest;
     } catch (e) {
-      const message = getSimpleFrenchErrorMessage(
-        e,
-        i18nT("publication_schedule_failed"),
-      );
+      if (!stillCurrent()) throw e;
+      const progress = publicationScheduleBatchProgress(scheduleStartGuardRef);
+      const message = e instanceof Error && e.message === i18nT("schedule_partial_changed")
+        ? e.message
+        : progress.saved > 0 && progress.saved < progress.total
+          ? i18nT("schedule_partial_saved", { saved: progress.saved, total: progress.total })
+          : getSimpleFrenchErrorMessage(e, i18nT("publication_schedule_failed"));
       setScheduleError(message);
       setPublishError(message);
       throw new Error(message);
     } finally {
       scheduleStartGuardRef.current = false;
-      setScheduleSaving(false);
+      if (stillCurrent()) setScheduleSaving(false);
     }
   };
 

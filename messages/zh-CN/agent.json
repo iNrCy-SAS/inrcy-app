@@ -939,5 +939,10 @@
   "publication_preparation_content_rejected": "生成引擎在安全检查中拒绝了请求或生成结果。请先检查创作说明和参考素材，再修改请求。已创建的素材会保留。",
   "publication_preparation_media_unavailable": "无法准备这篇帖子的素材。请稍后重试。",
   "publication_preparation_reference_unavailable": "无法使用必需的参考素材完成准备。请检查“设置 — 发布”。已创建的素材会保留。",
-  "publication_preparation_carousel_incomplete": "轮播图尚不完整：三张图片全部准备好后才能批准。已创建的图片会保留。"
+  "publication_preparation_carousel_incomplete": "轮播图尚不完整：三张图片全部准备好后才能批准。已创建的图片会保留。",
+  "schedule_partial_saved": "已保存 {saved}/{total} 个计划。请保持表单不变并重试，仅保存剩余项目。",
+  "schedule_partial_changed": "部分项目已保存。请使用相同选项重试，或关闭此表单并在日历中修改已保存的项目。",
+  "schedule_revision_expired": "需要重新安排 — 日期已过，发布已暂停",
+  "schedule_revision_suspended": "计划已暂停 — 需要重新批准",
+  "schedule_eligibility_suspended": "需要重新安排 — 需要订阅，计划已暂停"
 }

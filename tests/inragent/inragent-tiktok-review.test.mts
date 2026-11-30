@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import { runtimeModules } from "./runtime-module-loader.mts";
+import * as scheduleBatch from "../../lib/publicationScheduleBatch.ts";
 import { withInrAgentPublicationChannelSelection } from "../../lib/inrAgentPublicationChannelSelection.ts";
 import {
   createInrAgentTiktokValidationSession,
@@ -180,13 +181,17 @@ test("le bouton de validation d’une programmation détachée impose aussi une 
 test("l’édition programmée conserve les réglages TikTok réellement revus dans son payload", async () => {
   const load = runtimeModules();
   const { scheduledEditUpdateFromAction } = load<typeof import("../../app/dashboard/agent/_lib/agent.schedule.ts")>("app/dashboard/agent/_lib/agent.schedule.ts");
-  const scheduledAction = { id: "scheduled-one" };
+  const scheduledAction = { id: "scheduled-one", updatedAt: "2030-10-19T12:00:00Z" };
   const sourceAction = { ...action, automationKey: "publish", actionType: "publication", targetTool: "booster",
     targetChannels: ["tiktok"], payload: { ...action.payload, selectedChannels: ["tiktok"] } };
   const before = structuredClone(sourceAction);
   const writes: Array<Record<string, unknown>> = [];
   const save = uiFunction("saveScheduledEditPublication", {
     scheduledEditSession: { action: sourceAction, scheduledAction }, scheduledEditUpdateFromAction,
+    ...scheduleBatch, scheduledEditBatchOwnerRef: { current: {} }, activeAccountId: "fixture-account", actorUserId: "fixture-actor",
+    scheduledEditorScopeRef: { current: { activeAccountId: "fixture-account", actorUserId: "fixture-actor", session: { action: sourceAction, scheduledAction } } },
+    preparedActionDirtySignature: (value: unknown) => JSON.stringify(value), i18nT: (key: string) => key,
+    setScheduledActions: () => {}, refreshActions: async () => {},
     asRecord: (value: unknown) => value && typeof value === "object" ? value : null,
     patchScheduledAction: async (_id: string, body: Record<string, unknown>) => { writes.push(body); return scheduledAction; },
     applySavedScheduledEdit: () => {}, refreshScheduledActions: async () => {},

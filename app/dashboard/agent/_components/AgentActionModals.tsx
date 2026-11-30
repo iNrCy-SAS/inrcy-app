@@ -1,7 +1,8 @@
+import { publicationScheduleParts } from "@/lib/publicationScheduleTime";
 import { useLocale, useTranslations } from "next-intl";
 import { useInrAssistantLocalInterface } from "../../_hooks/useInrAssistantLocalInterface";
 import { parseInrAssistantPlanningDaySelection, parseInrAssistantPlanningFilterSelection, parseInrAssistantPlanningItemSelection } from "@/lib/inrAssistantHistoryUiSelection";
-import { agentPublicationHistoryWindow, parisHistoryCalendarParts } from "@/lib/inrAgentPublicationHistory";
+import { agentPublicationHistoryWindow } from "@/lib/inrAgentPublicationHistory";
 import {
   useEffect,
   useLayoutEffect,
@@ -753,10 +754,16 @@ function scheduleFilterKey(item: ScheduleListItem): ScheduleFilterKey {
   return "publications";
 }
 
+function publicationCalendarParts(value: string | Date, timezone: string) {
+  const local = publicationScheduleParts(value, timezone);
+  const [hour, minute] = local.time.split(":").map(Number);
+  return { ...local, hour, minute };
+}
+
 function scheduleItemLocalDate(item: ScheduleListItem) {
-  if (item.source === "history" && item.scheduledAtIso) {
-    const paris = parisHistoryCalendarParts(item.scheduledAtIso);
-    if (paris) return new Date(paris.year, paris.month - 1, paris.day, paris.hour, paris.minute);
+  if (item.scheduledAtIso) {
+    const local = publicationScheduleParts(item.scheduledAtIso, item.timezone);
+    if (local.date) { const [hour, minute] = local.time.split(":").map(Number); return new Date(local.year, local.month - 1, local.day, hour, minute); }
   }
   const dateParts = item.date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   const timeParts = item.time.match(/^(\d{1,2}):(\d{2})/);
@@ -834,6 +841,7 @@ function scheduleApprovalState(item: ScheduleListItem) {
 
 type AgentScheduleModalProps = {
   open: boolean;
+  timezone?: string;
   suspended?: boolean;
   items: ScheduleListItem[];
   mutationState: "idle" | "saving";
@@ -852,6 +860,7 @@ type AgentScheduleModalProps = {
 
 export function AgentScheduleModal({
   open,
+  timezone = "Europe/Paris",
   suspended = false,
   items,
   mutationState,
@@ -898,7 +907,7 @@ export function AgentScheduleModal({
     [items, showCampaigns, showStats]
   );
   const initialMonth = useMemo(() => {
-    const currentParis = parisHistoryCalendarParts(new Date());
+    const currentParis = publicationCalendarParts(new Date(), timezone);
     const now = currentParis
       ? new Date(currentParis.year, currentParis.month - 1, currentParis.day, currentParis.hour, currentParis.minute)
       : new Date();
@@ -911,13 +920,13 @@ export function AgentScheduleModal({
     );
     const anchor = firstUpcoming || now;
     return new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-  }, [eligibleItems]);
+  }, [eligibleItems, timezone]);
   const [visibleMonth, setVisibleMonth] = useState(initialMonth);
   const wasOpenRef = useRef(false);
   const visibleMonthItems = useMemo(() => {
     const year = visibleMonth.getFullYear();
     const month = visibleMonth.getMonth();
-    const historyStart = parisHistoryCalendarParts(agentPublicationHistoryWindow(new Date(nowTimestamp)).from);
+    const historyStart = publicationCalendarParts(agentPublicationHistoryWindow(new Date(nowTimestamp)).from, timezone);
     const historyStartMonth = historyStart ? historyStart.year * 12 + historyStart.month - 1 : -Infinity;
     return eligibleItems.filter((item) => {
       const date = scheduleItemLocalDate(item);
@@ -928,7 +937,7 @@ export function AgentScheduleModal({
           date.getMonth() === month
       );
     });
-  }, [eligibleItems, nowTimestamp, visibleMonth]);
+  }, [eligibleItems, nowTimestamp, visibleMonth, timezone]);
   const filterCounts = useMemo(
     () => ({
       publications: groupScheduleItems(
@@ -1010,7 +1019,7 @@ export function AgentScheduleModal({
     year: "numeric",
   }).format(visibleMonth);
   const hasCalendarOverflow = calendarModel.days.length > 16;
-  const currentParis = parisHistoryCalendarParts(new Date());
+  const currentParis = publicationCalendarParts(new Date(), timezone);
   const todayKey = scheduleDayKey(currentParis
     ? new Date(currentParis.year, currentParis.month - 1, currentParis.day)
     : new Date());

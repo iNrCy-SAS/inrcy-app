@@ -371,6 +371,10 @@ export async function POST(request: Request) {
     kind: "image", channels: channels.filter((channel) => channel !== "youtube_shorts" &&
       (channel !== "threads" || threadsPublicationSettings?.mode !== "ghost")),
   }) : null;
+  const recoveryCap = editorialTarget?.metadata.editorialRecoveryMediaCreditLimit;
+  const partLimit = typeof recoveryCap === "number" && Number.isSafeInteger(recoveryCap) && recoveryCap >= 0
+    ? Math.floor(recoveryCap / Math.max(1, requestedGenerationCount)) : undefined;
+  const imagePartLimit = partLimit === undefined ? undefined : Math.floor(partLimit / Math.max(1, fallbackImagePlan?.formats.length || 1));
   const generatePart = (kind: "image" | "video", outputFormat: InrAgentMediaFormatPlan["defaultFormat"] | undefined, index: number, imageFallback = false) => {
     const requestFormat = imageFallback ? originalGenerationFormatPlan?.defaultFormat : outputFormat;
     const baseRequestId = `${mediaRequestScope}${requestFormat ? `:format:${requestFormat}` : ""}:part:${index}`;
@@ -387,6 +391,7 @@ export async function POST(request: Request) {
         ? `${baseRequestId}:image-fallback${outputFormat && outputFormat !== requestFormat ? `:format:${outputFormat}` : ""}` : baseRequestId,
       videoDurationSeconds: kind === "video" ? videoDurationSeconds : undefined,
       outputFormat, automaticEditorialActionId: isCron ? editorialTarget?.id : undefined,
+      maximumCredits: imageFallback ? imagePartLimit : partLimit, fallbackImageCreditLimit: imagePartLimit,
       enginePolicyVersion: mediaSnapshot.enginePolicyVersion === 2 ? 2 : undefined,
       engineSeed: mediaRequestScope,
       allowImageFallback: channels.some((channel) => channel !== "youtube_shorts"),
@@ -447,6 +452,12 @@ export async function POST(request: Request) {
   // This also covers failed settings reads and withdrawn authorizations.
   if (generatedMediaResults.some(blocksInrAgentReferenceFallback)) {
     const quotaReached = generatedMediaResults.some((result) => result.outcome === "quota_reached");
+    const referenceUnavailable = generatedMediaResults.some(result => result.outcome === "reference_unavailable");
+    if (!quotaReached && !referenceUnavailable) {
+      const failed = generatedMediaResults.find(result => !result.item && result.referencesRequired);
+      const cause = getAiMediaGenerationPublicError(failed?.errorCode);
+      return NextResponse.json({ error: cause.message, code: cause.code }, { status: cause.status });
+    }
     return NextResponse.json({ error: quotaReached
       ? "Les crédits sont insuffisants pour générer le média avec vos références obligatoires. Aucun autre visuel ne les remplacera."
       : "Le média avec vos références obligatoires n’a pas pu être préparé. Vérifiez Réglages — Publier, puis reprenez la génération.",
@@ -573,7 +584,8 @@ export async function POST(request: Request) {
           requestedCount: requestedGenerationCount,
           generatedCount: generatedMediaResults.filter((result) => Boolean(result.item)).length,
           outcomes: generatedMediaResults.map((result) => result.outcome),
-          fallback: imageFallbackUsed ? { fromKind: "video", toKind: "image", reason: "technical_failure" } : null,
+          fallback: imageFallbackUsed ? { fromKind: "video", toKind: "image", reason: "technical_failure" }
+            : generatedMediaResult.withoutGeneratedNarration ? { fromKind: "video", toKind: "video", reason: "narration_unavailable" } : null,
           consumedSharedStudioQuota: generatedMediaResults.some(
             (result) => result.outcome === "generated"
           ),

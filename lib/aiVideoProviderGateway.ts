@@ -111,13 +111,21 @@ export function buildGatewayAiVideoRequest(
     throw new AiMediaRequestValidationError("Grok Imagine 1.5 accepte plusieurs références en 720p uniquement. Choisissez 720p ou une seule image de référence pour générer en 1080p.");
   }
   assertAiVideoReferenceTeamProviderEgress(args, model.provider);
+  // Guided prompts must reach the engine's existing final validator rather
+  // than inheriting Veo's smaller preliminary budget (Grok stays at 3,200).
+  const finalPromptLimit = model.id === "wan-flash" ? 1_500
+    : model.id === "heygen" && args.request.creationMode !== "free" ? 32_000
+    : getAiMediaFreeVideoPromptMaxCharacters(model.id);
+  const characterReferenceDirection = nativeSubjectReferences
+    ? buildAiMediaVideoCharacterReferenceDirection(args.request) : "";
+  const scenePromptLimit = finalPromptLimit - characterReferenceDirection.length;
   const completePrompt = args.request.creationMode === "free"
     ? model.id === "wan-flash" ? buildAiMediaFreeWanFlashPrompt(args, index, duration, Boolean(continuityFrame))
       : buildAiMediaFreeVideoScenePrompt(args, index, duration, { continuationFrame: Boolean(continuityFrame) })
-    : buildGoogleVideoScenePrompt(args, index, duration, { continuationFrame: Boolean(continuityFrame) });
+    : buildGoogleVideoScenePrompt(args, index, duration, { continuationFrame: Boolean(continuityFrame), maximumPromptChars: model.id === "wan-flash" ? undefined : scenePromptLimit });
   let text = model.id === "wan-flash" && args.request.creationMode !== "free" ? buildWanFlashVideoPrompt(args, completePrompt, index, duration) : completePrompt;
   if (nativeSubjectReferences) {
-    text += buildAiMediaVideoCharacterReferenceDirection(args.request);
+    text += characterReferenceDirection;
     if (model.id === "wan27" && text.length > 5_000) throw new AiMediaRequestValidationError("La consigne complète dépasse la limite de 5 000 caractères de Wan 2.7. Raccourcissez le brief avant de générer.");
     if (model.id === "wan3" && text.length > 20_000) throw new AiMediaRequestValidationError("La consigne complète dépasse la limite de 20 000 caractères de Wan 3.0. Raccourcissez le brief avant de générer.");
   }
@@ -137,9 +145,6 @@ export function buildGatewayAiVideoRequest(
   if (model.id === "heygen" && text.length > 32_000) {
     throw new AiMediaRequestValidationError("La consigne complète dépasse la limite de 32 000 caractères de HeyGen. Raccourcissez le brief avant de générer.");
   }
-  const finalPromptLimit = model.id === "wan-flash" ? 1_500
-    : model.id === "heygen" && args.request.creationMode !== "free" ? 32_000
-    : getAiMediaFreeVideoPromptMaxCharacters(model.id);
   if (text.length > finalPromptLimit) {
     throw new Error(`ai_video_instruction_contract_too_long:${text.length}:${finalPromptLimit}`);
   }

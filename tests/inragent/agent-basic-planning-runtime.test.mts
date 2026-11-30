@@ -6,6 +6,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import * as history from "../../lib/inrAgentPublicationHistory.ts";
+import * as scheduleTime from "../../lib/publicationScheduleTime.ts";
 import * as localDriver from "../../lib/inrAssistantLocalInterface.ts";
 import * as selection from "../../lib/inrAssistantHistoryUiSelection.ts";
 import type { ScheduleListItem } from "../../app/dashboard/agent/_lib/agent.types.ts";
@@ -64,6 +65,7 @@ function fixture(nativePorts = false, exportName = "AgentScheduleModal") {
       return messages[key];
     } };
     if (id === "@/lib/inrAgentPublicationHistory") return history;
+    if (id === "@/lib/publicationScheduleTime") return scheduleTime;
     if (id.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, key) => String(key) }) };
     if (id.includes("MediaLibraryPickerModal")) return { __esModule: true, default: () => null };
     if (id.endsWith("agent.config")) return { channelOptions: {} };

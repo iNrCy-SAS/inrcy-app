@@ -1,4 +1,8 @@
 "use client";
+import { publicationScheduleParts } from "@/lib/publicationScheduleTime";
+import { publicationScheduleBatch, savePublicationScheduleGroup, publicationScheduleBatchProgress, clearPublicationScheduleBatch } from "@/lib/publicationScheduleBatch";
+import { postBoosterScheduledAction } from "@/lib/boosterScheduleClient";
+import { getLocalizedAiMediaGenerationErrorMessage } from "@/lib/aiMediaGenerationPublicErrorI18n";
 import { useInrAssistantAgentSettingsControls } from '../_hooks/useInrAssistantAgentSettingsControls';
 import { useInrAssistantPlanningWorkspaceControls } from "../_hooks/useInrAssistantPlanningWorkspaceControls";
 
@@ -368,7 +372,7 @@ import {
 } from "./_lib/agent.schedule";
 import { buildAgentScheduleItems } from "./_lib/agent.schedule-items";
 import { publicationValidationState, publicationReviewStates, publicationChannelReviewState, countPublicationValidationStates, filterPublicationsByValidation, type PublicationValidationFilters } from "./_lib/agent.publication-validation";
-import { inrAgentPublicationFailureMessageKey } from "@/lib/inrAgentPublicationFailureMessage";
+import { inrAgentPublicationFailureMessageKey, inrAgentPublicationFailurePublicCode } from "@/lib/inrAgentPublicationFailureMessage";
 import AgentPublicationNavigation from "./_components/AgentPublicationNavigation";
 import {
   hasPublicationSchedulePassed,
@@ -450,6 +454,8 @@ function publicationFailureMessage(action: AgentPreparedAction | null, locale: s
   if (schedulingErrorKey && translate) return translate(schedulingErrorKey);
   const preparationErrorKey = inrAgentPublicationFailureMessageKey(action.lastError);
   if (preparationErrorKey && translate) return translate(preparationErrorKey);
+  const mediaCode = inrAgentPublicationFailurePublicCode(action.lastError);
+  if (mediaCode) return getLocalizedAiMediaGenerationErrorMessage(mediaCode, locale);
   // This reviewed public sentence is already returned by prepare-publish.
   // Unknown diagnostics still go through the strict, localized error boundary.
   const publicMediaPreparationFailure = action.lastError ===
@@ -659,6 +665,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const [scheduleOpen, setScheduleOpen] = useState(manualPlanningOnly);
   const [scheduledEditSession, setScheduledEditSession] =
     useState<ScheduledActionEditSession | null>(null);
+  const scheduledEditBatchOwnerRef = useRef({});
   const scheduledEditorScopeRef = useRef({ activeAccountId, actorUserId, session: scheduledEditSession });
   useLayoutEffect(() => { scheduledEditorScopeRef.current = { activeAccountId, actorUserId, session: scheduledEditSession }; }, [activeAccountId, actorUserId, scheduledEditSession]);
   const scheduledEditorOpenVersion = useRef(0);
@@ -1205,6 +1212,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       connectedChannels: agentConnectedChannels,
       locale,
       translate: runtimeT,
+      timezone: agentSettings.timezone,
     });
     const manualAutomations = new Map(scheduledActions.map((action) => [
       action.id, scheduledActionToPreparedAction(action)?.automationKey ?? scheduledAutomationKey(action),
@@ -1221,6 +1229,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     runtimeT,
     scheduledActions,
     visibleAutomations,
+    agentSettings.timezone,
   ]);
 
   const selectedConfig = configs[selected.key];
@@ -2001,7 +2010,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     : i18nT("aucun_b2ed82f1");
   const statsNextRunLabel = formatDateTimeLabel(
     selectedAutomationSettings?.nextRunAt ||
-      (selected.key === "stats" ? computeNextOccurrence(selectedConfig) : null),
+      (selected.key === "stats" ? computeNextOccurrence(selectedConfig, agentSettings.timezone) : null),
     i18nT("schedule_inactive"),
     locale
   );
@@ -4171,6 +4180,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     setValidationChoiceOpen(false);
     setValidationScheduleOpen(false);
     setSelectedKey(nextKey);
+    clearPublicationScheduleBatch(scheduledEditBatchOwnerRef.current);
     setScheduledEditSession({
       scheduledAction,
       action,
@@ -4187,8 +4197,13 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   ) {
     const response = await fetch(`/api/agent/scheduled-actions/${actionId}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", "X-Inrcy-Expected-Account-Id": activeAccountId },
+      body: JSON.stringify({
+        ...body,
+        expectedUpdatedAt: body.expectedUpdatedAt ?? (scheduledEditSession?.scheduledAction.id === actionId
+          ? scheduledEditSession.scheduledAction.updatedAt
+          : scheduledActions.find(action => action.id === actionId)?.updatedAt),
+      }),
     });
     const payload = (await readAgentApiJson(
       response,
@@ -4206,28 +4221,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   }
 
   async function createExtraScheduledAction(body: Record<string, unknown>) {
-    const response = await fetch("/api/agent/scheduled-actions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        source: "manual",
-        timezone: agentSettings.timezone || "Europe/Paris",
-        ...body,
-      }),
-    });
-    const payload = (await readAgentApiJson(
-      response,
-      i18nT("schedule_update_failed")
-    )) as {
-      scheduledAction?: AgentScheduledAction;
-      error?: string;
-      tableMissing?: boolean;
-    };
-    if (!response.ok || !payload?.scheduledAction) {
-      if (payload?.tableMissing) setScheduledActionsTableMissing(true);
-      throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed")));
-    }
-    return payload.scheduledAction;
+    const payload = await postBoosterScheduledAction({ expectedAccountId: activeAccountId, source: "manual", timezone: agentSettings.timezone || "Europe/Paris", ...body });
+    if (!payload.scheduledAction) throw new Error(i18nT("schedule_update_failed"));
+    return payload.scheduledAction as AgentScheduledAction;
   }
 
   function applySavedScheduledEdit(
@@ -4262,6 +4258,14 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     tiktokPublicationSettings?: TiktokPublicationSettings | null
   ) {
     const session = scheduledEditSession;
+    const stillCurrent = () => {
+      const current = scheduledEditorScopeRef.current;
+      return Boolean(session && current.session
+        && current.activeAccountId === activeAccountId && current.actorUserId === actorUserId
+        && current.session.scheduledAction.id === session.scheduledAction.id
+        && current.session.scheduledAction.updatedAt === session.scheduledAction.updatedAt
+        && preparedActionDirtySignature(current.session.action) === preparedActionDirtySignature(session.action));
+    };
     if (!session) return;
     if (!selections.length) {
       throw new Error(i18nT("schedule_channels_required"));
@@ -4287,34 +4291,35 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         publishPayload: { ...(asRecord(session.action.payload.publishPayload) || {}), tiktokPublicationSettings } },
     } : session.action;
 
+    const intent = JSON.stringify({ account: activeAccountId, id: session.scheduledAction.id, selections, action: preparedActionDirtySignature(reviewedAction) });
+    let batch;
+    try { batch = publicationScheduleBatch(scheduledEditBatchOwnerRef.current, intent, grouped.length, "agent:" + activeAccountId + ":" + session.scheduledAction.id); }
+    catch { throw new Error(i18nT("schedule_partial_changed")); }
     const savedActions: AgentScheduledAction[] = [];
-    const [firstScheduledAt, firstChannels] = grouped[0] as [
-      string,
-      BoosterChannelKey[]
-    ];
-    savedActions.push(
-      await patchScheduledAction(
-        session.scheduledAction.id,
-        scheduledEditUpdateFromAction(reviewedAction, {
-          scheduledAt: firstScheduledAt,
-          channels: firstChannels,
-        })
-      )
-    );
-
-    for (const [scheduledAt, channels] of grouped.slice(1)) {
-      savedActions.push(
-        await createExtraScheduledAction(
-          scheduledEditUpdateFromAction(reviewedAction, {
-            scheduledAt,
-            channels,
-          })
-        )
-      );
+    try {
+      for (let index = 0; index < grouped.length; index += 1) {
+        if (!stillCurrent()) throw new Error(i18nT("schedule_update_failed"));
+        const [scheduledAt, channels] = grouped[index];
+        const body = scheduledEditUpdateFromAction(reviewedAction, { scheduledAt, channels });
+        const saved = await savePublicationScheduleGroup<AgentScheduledAction>(batch, String(index), {
+          ...body, ...(index === 0 ? { expectedUpdatedAt: session.scheduledAction.updatedAt } : {}),
+        }, payload => index === 0
+          ? patchScheduledAction(session.scheduledAction.id, payload)
+          : createExtraScheduledAction(payload));
+        if (!stillCurrent()) return;
+        savedActions.push(saved);
+        // Make each durable receipt visible even if a later group fails.
+        setScheduledActions(current => [saved, ...current.filter(action => action.id !== saved.id)]);
+      }
+      applySavedScheduledEdit(savedActions, { closeEdit: false });
+      await Promise.all([refreshScheduledActions(true), refreshActions(true)]);
+    } catch (error) {
+      if (!stillCurrent()) throw error;
+      await Promise.all([refreshScheduledActions(true), refreshActions(true)]);
+      const progress = publicationScheduleBatchProgress(scheduledEditBatchOwnerRef.current);
+      if (progress.saved) throw new Error(i18nT("schedule_partial_saved", { saved: progress.saved, total: progress.total }));
+      throw error;
     }
-
-    applySavedScheduledEdit(savedActions, { closeEdit: false });
-    await refreshScheduledActions(true);
   }
 
   async function saveScheduledEditCampaign(scheduledAt: string) {
@@ -4336,7 +4341,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     try {
       const response = await fetch(
         `/api/agent/scheduled-actions/${session.scheduledAction.id}`,
-        { method: "DELETE" }
+        { method: "DELETE", headers: { "Content-Type": "application/json", "X-Inrcy-Expected-Account-Id": activeAccountId }, body: JSON.stringify({ expectedUpdatedAt: session.scheduledAction.updatedAt }) }
       );
       const payload = (await response.json().catch(() => null)) as {
         error?: string;
@@ -4381,12 +4386,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       throw new Error(i18nT("future_date_required"));
     }
 
-    const day = apiToDay[date.getDay()] || config.day || "Lundi";
-    const time = `${String(date.getHours()).padStart(2, "0")}:${String(
-      date.getMinutes()
-    ).padStart(2, "0")}`;
+    const local = publicationScheduleParts(date, agentSettings.timezone);
+    const day = apiToDay[local.weekday] || config.day || "Lundi";
+    const time = local.time;
     const normalizedSlots = normalizeConfigScheduleSlots(config);
-    const previousDay = previousScheduledAt ? apiToDay[new Date(previousScheduledAt).getDay()] : config.day;
+    const previousDay = previousScheduledAt ? apiToDay[publicationScheduleParts(previousScheduledAt, agentSettings.timezone).weekday] : config.day;
     const targetSlot = normalizedSlots.findIndex((slot) => slot.day === day);
     const sourceSlot = targetSlot >= 0 ? targetSlot : Math.max(0, normalizedSlots.findIndex((slot) => slot.day === previousDay));
     const scheduleSlots = normalizedSlots.map((slot, index) => index === sourceSlot ? { day, time } : slot);
@@ -4432,6 +4436,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           body: JSON.stringify({
             actionId: scheduleOnlyEdit.actionId,
             editType: "reschedule_editorial",
+            expectedUpdatedAt: scheduleOnlyEdit.expectedUpdatedAt,
             scheduledFor: scheduledAt,
           }),
         });
@@ -4451,17 +4456,18 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         await refreshActions(true);
       } else {
         const saved = await patchScheduledAction(scheduleOnlyEdit.actionId, {
+          expectedUpdatedAt: scheduleOnlyEdit.expectedUpdatedAt,
           scheduledAt,
         });
         setScheduledActions((current) =>
           current.map((action) => (action.id === saved.id ? saved : action))
         );
-        await refreshScheduledActions(true);
+        await Promise.all([refreshScheduledActions(true), refreshActions(true)]);
       }
       setScheduleOnlyEdit(null);
       showNotice(i18nT("programmation_mise_a_jour_ea5f575f"));
-    } catch {
-      const message = i18nT("schedule_update_failed");
+    } catch (error) {
+      const message = getLocalizedErrorMessage(error, locale, i18nT("schedule_update_failed"));
       setScheduleOnlyEditError(message);
       throw new Error(message);
     }
@@ -4472,6 +4478,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     try {
       const response = await fetch(`/api/agent/scheduled-actions/${actionId}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json", "X-Inrcy-Expected-Account-Id": activeAccountId },
+        body: JSON.stringify({ expectedUpdatedAt: scheduledActions.find(action => action.id === actionId)?.updatedAt }),
       });
       const payload = (await response.json().catch(() => null)) as {
         error?: string;
@@ -4634,6 +4642,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           label: item.action,
           scheduledAtIso,
           source: "editorial",
+          expectedUpdatedAt: actions.find(action => action.id === actionId)?.updatedAt,
         });
       };
       if (
@@ -4661,6 +4670,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           label: item.action,
           scheduledAtIso: scheduledAction.scheduledAt,
           source: "manual",
+          expectedUpdatedAt: scheduledAction.updatedAt,
         });
       };
       if (
@@ -5065,8 +5075,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       try {
         await saveScheduledEditPublication(selections, effectiveTiktokSettings);
         setPendingImmediateAgentPublishAfterSchedule(null);
-      } catch {
-        const message = i18nT("scheduled_publication_update_failed");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : i18nT("scheduled_publication_update_failed");
         showNotice(message);
         throw new Error(message);
       } finally {
@@ -5129,6 +5139,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     executeImmediateAgentPublicationAfterSchedule,
     updateActionStatus,
   } = useAgentActionExecution({
+    activeAccountId,
+    isCurrentSchedulingScope: () => scheduledEditorScopeRef.current.activeAccountId === activeAccountId && scheduledEditorScopeRef.current.actorUserId === actorUserId,
     selectedPreparedAction,
     scheduledEditSession,
     setActions,
@@ -5717,7 +5729,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                       report.document.createdAt ||
                                         report.completedAt ||
                                         report.createdAt,
-                                      locale
+                                      locale,
+                                      agentSettings.timezone
                                     ).date
                                   }
                                 </strong>
@@ -5727,7 +5740,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                       report.document.createdAt ||
                                         report.completedAt ||
                                         report.createdAt,
-                                      locale
+                                      locale,
+                                      agentSettings.timezone
                                     ).time
                                   }
                                 </small>
@@ -7903,6 +7917,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       )}
 
       <AgentScheduleModal
+        timezone={agentSettings.timezone}
         open={scheduleOpen}
         suspended={Boolean(scheduleOnlyEdit || automationScheduleEdit)}
         items={upcomingScheduleItems}
@@ -7960,6 +7975,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         !selectedEditorialPlan &&
         selectedPreparedAction?.automationKey === "publish" && (
           <PublishScheduleModal
+            timezone={agentSettings.timezone}
             open={validationScheduleOpen}
             styles={dashboardStyles}
             items={agentPublishScheduleItems}
@@ -7996,6 +8012,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         selectedPreparedAction &&
         selectedPreparedAction.automationKey !== "publish" && (
           <CampaignScheduleModal
+          timezone={agentSettings.timezone}
             open={validationScheduleOpen}
             description={i18nT("campaign_schedule_description", {
               automation: agentAutomationTitle(
@@ -8027,6 +8044,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       {automationScheduleEdit && (
         <div className={styles.scheduleEditLayer}>
         <CampaignScheduleModal
+          timezone={agentSettings.timezone}
           open={Boolean(automationScheduleEdit)}
           title={i18nT("modifier_la_programmation_2bdd7cdc")}
           kicker={i18nT("programmation_6255df3b")}
@@ -8066,6 +8084,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       {scheduleOnlyEdit && (
         <div className={styles.scheduleEditLayer}>
         <CampaignScheduleModal
+          timezone={agentSettings.timezone}
           open={Boolean(scheduleOnlyEdit)}
           title={i18nT("modifier_la_programmation_2bdd7cdc")}
           kicker={i18nT("programmation_6255df3b")}

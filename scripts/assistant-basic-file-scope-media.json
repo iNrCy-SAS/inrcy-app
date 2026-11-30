@@ -231,7 +231,7 @@
   },
   "app/dashboard/_components/PublishScheduleModal.tsx": {
     "disposition": "basic",
-    "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables.",
+    "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables. Relecture programmation : fuseau explicite, sauvegarde liée à la version et au compte courant, reprise des seuls groupes restants ; aucune permission ni génération/envoi implicite ajouté.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -293,7 +293,7 @@
   },
   "app/dashboard/booster/publier/PublishModal.tsx": {
     "disposition": "basic",
-    "reason": "Revue explicite de protection du travail Booster : l’état du parcours inachevé est distinct du snapshot à sauvegarder. Choix de création/canaux, contenu, documents locaux et traitements restent protégés, y compris après sauvegarde/restauration ; la sortie peut être annulée. Un accusé de programmation ou publication partiel ne libère pas la garde ; seul le résultat terminal le fait. Droits, publication, devis et confirmations restent natifs. Revue Google : publication sélectionnable seulement après validation confirmée ; la raison de blocage reste distincte du statut OAuth. Les champs, sauvegardes, confirmations et garde de sortie existants restent applicables.",
+    "reason": "Revue explicite de protection du travail Booster : l’état du parcours inachevé est distinct du snapshot à sauvegarder. Choix de création/canaux, contenu, documents locaux et traitements restent protégés, y compris après sauvegarde/restauration ; la sortie peut être annulée. Un accusé de programmation ou publication partiel ne libère pas la garde ; seul le résultat terminal le fait. Droits, publication, devis et confirmations restent natifs. Revue Google : publication sélectionnable seulement après validation confirmée ; la raison de blocage reste distincte du statut OAuth. Les champs, sauvegardes, confirmations et garde de sortie existants restent applicables. Relecture programmation : fuseau explicite, sauvegarde liée à la version et au compte courant, reprise des seuls groupes restants ; aucune permission ni génération/envoi implicite ajouté.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],

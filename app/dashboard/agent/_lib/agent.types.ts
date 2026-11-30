@@ -352,6 +352,7 @@ export type ScheduledActionEditSession = {
 
 export type ScheduleOnlyEditState = {
   actionId: string;
+  expectedUpdatedAt?: string | null;
   label: string;
   scheduledAtIso: string | null;
   source: "manual" | "editorial";
@@ -385,6 +386,7 @@ export type ScheduledActionsResponse = {
 
 export type ScheduleListItem = {
   id: string;
+  timezone?: string;
   action: string;
   themeLabel?: string;
   contentTitle?: string;

@@ -4,9 +4,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import ts from "typescript";
-import { userFacingErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
+import { aiMediaPublicErrorsFixture, userFacingErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
 import { inrAgentEditorialPreparationState } from "../../app/dashboard/agent/_lib/agent.utils.ts";
-import { inrAgentPublicationFailureMessageKey } from "../../lib/inrAgentPublicationFailureMessage.ts";
+import { inrAgentPublicationFailureMessageKey, inrAgentPublicationFailurePublicCode } from "../../lib/inrAgentPublicationFailureMessage.ts";
 import { AI_MEDIA_PUBLIC_ERROR_CATALOG } from "../../lib/aiMediaGenerationPublicErrors.ts";
 
 type ErrorAction = { status: string; lastError?: string | null; automationKey?: string; actionType?: string; executionPolicy?: string; validationRequired?: boolean; payload?: Record<string, unknown> };
@@ -25,10 +25,10 @@ assert.ok(failureBinding);
 const javascript = ts.transpileModule([...declarations.entries()].filter(([name]) => ["publicationFailureMessage", "PublicationFailureNotice", "isAgentActionAwaitingValidation"].includes(name)).map(([, node]) => node.getText(source)).join("\n"), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
 }).outputText;
-const { message, Notice, canReview } = new Function("getLocalizedErrorMessage", "inrAgentEditorialPreparationState", "styles", "React", "asRecord", "pendingActionStatuses", "inrAgentPublicationFailureMessageKey", javascript + ";return {message:publicationFailureMessage,Notice:PublicationFailureNotice,canReview:isAgentActionAwaitingValidation};")(
+const { message, Notice, canReview } = new Function("getLocalizedErrorMessage", "inrAgentEditorialPreparationState", "styles", "React", "asRecord", "pendingActionStatuses", "inrAgentPublicationFailureMessageKey", "inrAgentPublicationFailurePublicCode", "getLocalizedAiMediaGenerationErrorMessage", javascript + ";return {message:publicationFailureMessage,Notice:PublicationFailureNotice,canReview:isAgentActionAwaitingValidation};")(
   userFacingErrorsFixture.getLocalizedErrorMessage, inrAgentEditorialPreparationState, { publishTextUrlError: "publication-error" }, { createElement },
   (value: unknown) => value && typeof value === "object" ? value : null, new Set(["prepared", "pending_validation", "pending"]),
-  inrAgentPublicationFailureMessageKey,
+  inrAgentPublicationFailureMessageKey, inrAgentPublicationFailurePublicCode, aiMediaPublicErrorsFixture.getLocalizedAiMediaGenerationErrorMessage,
 ) as {
   message: (action: ErrorAction | null, locale: string, translate?: (key: string) => string) => string | null;
   Notice: (props: { message: string | null }) => ReturnType<typeof createElement> | null;

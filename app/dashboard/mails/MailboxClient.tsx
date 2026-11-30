@@ -406,6 +406,7 @@ export default function MailboxClient({
 
   type ScheduledMailEditState = {
     id: string;
+    updatedAt: string | null;
     scheduledAt: string | null;
     title: string;
     payload: Record<string, any>;
@@ -642,8 +643,8 @@ export default function MailboxClient({
       `/api/agent/scheduled-actions/${scheduledMailEdit.id}`,
       {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json", "X-Inrcy-Expected-Account-Id": activeAccountId },
+        body: JSON.stringify({ ...body, expectedUpdatedAt: scheduledMailEdit.updatedAt }),
       },
     );
     const data = (await response.json().catch(() => null)) as {
@@ -657,6 +658,7 @@ export default function MailboxClient({
     }
     return {
       id: String(data.scheduledAction.id),
+      updatedAt: data.scheduledAction.updatedAt || null,
       scheduledAt: data.scheduledAction.scheduledAt || null,
       title: String(data.scheduledAction.title || i18nT("scheduled_mail_default_title")),
       payload: asScheduledRecord(data.scheduledAction.payload),
@@ -692,10 +694,11 @@ export default function MailboxClient({
     if (!body) return;
     setScheduledMailEditSaving(true);
     try {
-      await patchScheduledMailEdit(body);
+      const saved = await patchScheduledMailEdit(body);
+      setScheduledMailEdit(saved);
       const response = await fetch(
         `/api/agent/scheduled-actions/${scheduledMailEdit.id}/execute`,
-        { method: "POST" },
+        { method: "POST", headers: { "Content-Type": "application/json", "X-Inrcy-Expected-Account-Id": activeAccountId }, body: JSON.stringify({ expectedUpdatedAt: saved.updatedAt }) },
       );
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -2100,6 +2103,7 @@ export default function MailboxClient({
 
     setScheduledMailEdit({
       id: editId,
+      updatedAt: action.updatedAt || null,
       scheduledAt: action.scheduledAt || null,
       title: String(action.title || i18nT("scheduled_mail_default_title")),
       payload,
@@ -2549,7 +2553,7 @@ export default function MailboxClient({
 
       const response = await fetch("/api/agent/scheduled-actions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Inrcy-Expected-Account-Id": activeAccountId },
         body: JSON.stringify({
           automationKey: null,
           actionType: scheduleActionType,

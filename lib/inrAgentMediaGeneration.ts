@@ -8,7 +8,7 @@ import {
 } from "@/lib/aiGeneratedMediaRegistry";
 import { getInrAgentPreviousMediaJob } from "./inrAgentPreviousMediaJob.ts";
 import { inrAgentVideoFailureNeedsRecovery } from "./inrAgentVideoPolicy.ts";
-import { isAiMediaContentPolicyRejection } from "./aiMediaGenerationPublicErrors.ts";
+import { classifyAiMediaGenerationError, isAiMediaContentPolicyRejection } from "./aiMediaGenerationPublicErrors.ts";
 import {
   type AiMediaKind,
   type AiMediaGenerationRequest,
@@ -33,13 +33,14 @@ import { quoteAiMediaRequest } from "@/lib/aiMediaCreditQuoteServer";
 import { loadInrAgentMediaReferences } from "./inrAgentMediaReferencesServer.ts";
 import { inrAgentReferencesSignature } from "./inrAgentMediaReferences.ts";
 import { configuredInrAgentMediaEngines, readInrAgentMediaEngineSelection, selectInrAgentMediaEngine, type InrAgentMediaEngineSelection } from "./inrAgentMediaEngines.ts";
-import { canReplaceFailedInrAgentVideoWithImage, INR_AGENT_VIDEO_TECHNICAL_FAILURE } from "./inrAgentMediaFallback.ts";
+import { canReplaceFailedInrAgentVideoWithImage, isInrAgentEditorialVideoPlanningFailure, INR_AGENT_VIDEO_TECHNICAL_FAILURE } from "./inrAgentMediaFallback.ts";
 import { createInrAgentMediaCheckpoint, recoverInrAgentMediaCheckpoint } from "./inrAgentMediaCheckpoint.ts";
 import { isAiVideoProviderPending } from "./aiMediaPendingVideo.ts";
 
 type SupabaseLike = Parameters<typeof generateAndSaveAiMedia>[0]["supabase"];
 
 const MAX_GENERATION_ATTEMPTS = 3;
+const VIDEO_RETRY_WITHOUT_NARRATION = "INR_AGENT_VIDEO_RETRY_WITHOUT_GENERATED_NARRATION";
 
 export type InrAgentGeneratedMediaOutcome =
   | "generated"
@@ -56,6 +57,9 @@ export type InrAgentGeneratedMediaResult = {
   kind: AiMediaKind;
   errorCode?: string;
   referencesRequired?: boolean;
+  replacementCreditLimit?: number;
+  replacementEngine?: InrAgentMediaEngineSelection | null;
+  withoutGeneratedNarration?: boolean;
   fallback?: { fromKind: "video"; reasonCode: typeof INR_AGENT_VIDEO_TECHNICAL_FAILURE; outputFormat?: AiMediaGenerationRequest["format"] };
 };
 
@@ -97,6 +101,11 @@ async function generateMediaWithReferences(args: {
   /** A new format of an existing film must retain its media type. */
   allowImageFallback?: boolean;
   imageFallbackFormat?: AiMediaGenerationRequest["format"];
+  /** Server-side limit for an explicitly authorized recovery. */
+  maximumCredits?: number;
+  fallbackImageCreditLimit?: number;
+  withoutGeneratedNarration?: boolean;
+  retainedEngine?: InrAgentMediaEngineSelection | null;
 }, referenceInput: Awaited<ReturnType<typeof loadInrAgentMediaReferences>>): Promise<InrAgentGeneratedMediaResult> {
   const edition = await getDashboardEditionForAccountId(args.accountId);
   const videoEntitlement =
@@ -119,6 +128,7 @@ async function generateMediaWithReferences(args: {
       args.variantSeed ||
       `${args.accountId}:${args.theme}:${args.kind}:${args.idea}`,
   });
+  if (args.withoutGeneratedNarration) mediaMix.withNarration = false;
   const referenceSignature = referenceInput.images.length
     ? createHash("sha256").update(inrAgentReferencesSignature(referenceInput.references)).digest("hex") : "";
   const generationRequestId = args.generationRequestId?.trim();
@@ -133,6 +143,7 @@ async function generateMediaWithReferences(args: {
       const previous = await getInrAgentPreviousMediaJob(args.accountId, requestId, args.kind);
       engineSelection = readInrAgentMediaEngineSelection(previous?.engineSelection, args.kind);
       if (previous && !engineSelection) return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_engine_snapshot_unavailable" };
+      engineSelection ||= args.retainedEngine || null;
       engineSelection ||= selectInrAgentMediaEngine({
         kind: args.kind, seed: args.engineSeed || args.variantSeed || requestId,
         format: args.outputFormat || mediaMix.format,
@@ -141,7 +152,9 @@ async function generateMediaWithReferences(args: {
         withNarration: mediaMix.withNarration, logoRequested: mediaMix.logoMode !== "none",
         references: referenceInput.images,
         animationProviderConsent: referenceInput.references.animationProviderConsent,
-        maxCredits: args.adminUnlimited || args.automaticEditorialActionId ? undefined : wallet.credits.remaining,
+        maxCredits: args.adminUnlimited || args.automaticEditorialActionId
+          ? args.maximumCredits
+          : Math.min(wallet.credits.remaining, args.maximumCredits ?? Infinity),
         available: configuredInrAgentMediaEngines(process.env),
       });
       if (!engineSelection) return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: "INR_AGENT_MEDIA_ENGINE_UNAVAILABLE" };
@@ -173,6 +186,9 @@ async function generateMediaWithReferences(args: {
     request,
   });
   const quote = quoteAiMediaRequest(args.accountId, request);
+  if (args.maximumCredits !== undefined && quote.totalCredits > args.maximumCredits) {
+    return { item: null, outcome: "quota_reached", kind: args.kind, errorCode: "inr_agent_recovery_quote_exceeded" };
+  }
 
   const reservationArgs = {
     accountId: args.accountId,
@@ -203,12 +219,14 @@ async function generateMediaWithReferences(args: {
       studio_media_preference_mode: mediaMix.mode,
       studio_media_preference_blocks: mediaMix.appliedStudioBlockIds,
       agent_reference_count: referenceInput.images.length,
+      ...(args.kind === "video" ? { agent_video_planning_version: 2 } : {}),
       agent_reference_signature: referenceSignature || null,
       ...(engineSelection ? { agent_engine_selection: engineSelection } : {}),
     },
   };
   let reservation: Awaited<ReturnType<typeof reserveAiMediaGeneration>> | null = null;
-  for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt += 1) {
+  let attemptLimit = MAX_GENERATION_ATTEMPTS;
+  for (let attempt = 0; attempt < attemptLimit; attempt += 1) {
     try {
       reservation = await reserveAiMediaGeneration(reservationArgs);
     } catch (error) {
@@ -306,17 +324,31 @@ async function generateMediaWithReferences(args: {
         if (!failed || (args.kind === "video" && inrAgentVideoFailureNeedsRecovery(failed.errorCode))) {
           return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failed_job_requires_recovery" };
         }
-        if (args.kind === "video" && failed.errorCode === INR_AGENT_VIDEO_TECHNICAL_FAILURE) {
+        if (args.kind === "video" && (failed.errorCode === INR_AGENT_VIDEO_TECHNICAL_FAILURE || failed.errorCode === VIDEO_RETRY_WITHOUT_NARRATION)) {
           // A previous attempt already selected the image fallback. Reuse its
           // stable job instead of submitting another paid video on replay.
-          return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: INR_AGENT_VIDEO_TECHNICAL_FAILURE };
+          return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: failed.errorCode, replacementCreditLimit: quote.totalCredits, replacementEngine: engineSelection };
+        }
+        if (attempt + 1 >= attemptLimit) {
+          // A legacy copy failure happened before video submission. All prior
+          // jobs, stored outputs and provider receipts have been checked above.
+          // Allow one deterministic recovery under the new narration policy.
+          const legacyCopyFailure = args.kind === "video" && args.automaticEditorialActionId &&
+            request.sceneMode === "single" && request.durationSeconds === 8 &&
+            failed.status === "failed" && failed.videoPlanningVersion !== 2 &&
+            isInrAgentEditorialVideoPlanningFailure(failed.errorCode);
+          if (attemptLimit === MAX_GENERATION_ATTEMPTS && legacyCopyFailure) attemptLimit += 1;
+          else {
+            const cause = classifyAiMediaGenerationError(failed.errorCode);
+            if (cause) return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: cause.code };
+          }
         }
       } catch {
         return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failed_job_check_unavailable" };
       }
       // Le ledger ne rouvre pas les jobs terminaux. Deux retries concurrents
       // dérivent la même clé du job échoué : un seul peut réserver la suite.
-      if (attempt + 1 < MAX_GENERATION_ATTEMPTS) {
+      if (attempt + 1 < attemptLimit) {
         reservationArgs.requestKey = `${request.requestId}:retry:${reservation.jobId}`;
         continue;
       }
@@ -399,8 +431,12 @@ async function generateMediaWithReferences(args: {
       await checkpoint.release();
       return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: "inr_agent_ai_media_generation_in_progress" };
     }
-    const canUseImageFallback = args.kind === "video" && args.allowImageFallback !== false && canReplaceFailedInrAgentVideoWithImage(error);
-    const failureCode = isAiMediaContentPolicyRejection(error) ? "AI_MEDIA_CONTENT_POLICY_REJECTED" : canUseImageFallback ? INR_AGENT_VIDEO_TECHNICAL_FAILURE : errorCode(error);
+    const technicalFailure = args.kind === "video" && canReplaceFailedInrAgentVideoWithImage(error);
+    const retryWithoutNarration = technicalFailure && args.automaticEditorialActionId && request.withNarration &&
+      !args.withoutGeneratedNarration && error instanceof Error && error.message.startsWith("ai_media_narration_unavailable:");
+    const canUseImageFallback = technicalFailure && args.allowImageFallback !== false;
+    const failureCode = isAiMediaContentPolicyRejection(error) ? "AI_MEDIA_CONTENT_POLICY_REJECTED"
+      : retryWithoutNarration ? VIDEO_RETRY_WITHOUT_NARRATION : canUseImageFallback ? INR_AGENT_VIDEO_TECHNICAL_FAILURE : errorCode(error);
     if (!mediaPersisted && !quotaCompleted) {
       try {
         mediaPersisted = Boolean(await getPersistedGeneratedAiMediaId({
@@ -420,7 +456,7 @@ async function generateMediaWithReferences(args: {
           errorMessage: error instanceof Error ? error.message : String(error),
           metadata: { source: "inr_agent" },
         }).catch(() => null);
-        if (canUseImageFallback && (failed?.status !== "failed" || failed.mediaId)) {
+        if ((canUseImageFallback || retryWithoutNarration) && (failed?.status !== "failed" || failed.mediaId)) {
           return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failure_recording_unavailable" };
         }
       }
@@ -430,6 +466,7 @@ async function generateMediaWithReferences(args: {
       outcome: mediaPersisted ? "finalization_failed" : failureCode === "AI_MEDIA_CONTENT_POLICY_REJECTED" ? "content_rejected" : "generation_failed",
       kind: args.kind,
       errorCode: failureCode,
+      ...(retryWithoutNarration ? { replacementCreditLimit: quote.totalCredits, replacementEngine: engineSelection } : {}),
     };
   }
 }
@@ -447,10 +484,21 @@ export async function generateInrAgentMedia(args: Parameters<typeof generateMedi
   const generationArgs = args.generationRequestId?.trim()
     ? args : { ...args, generationRequestId: `inr-agent:${randomUUID()}` };
   let result = await generateMediaWithReferences(generationArgs, referenceInput);
+  if (args.kind === "video" && args.automaticEditorialActionId && result.outcome === "generation_failed" &&
+    result.errorCode === VIDEO_RETRY_WITHOUT_NARRATION) {
+    // Keep every video destination. The alternate has its own quote and
+    // stable job; accepted output is recovered before considering a still.
+    result = await generateMediaWithReferences({ ...generationArgs, withoutGeneratedNarration: true, retainedEngine: result.replacementEngine,
+      maximumCredits: Math.min(args.maximumCredits ?? Infinity, result.replacementCreditLimit ?? 0),
+      generationRequestId: `${generationArgs.generationRequestId}:without-generated-narration`,
+    }, referenceInput);
+    if (result.item) result = { ...result, withoutGeneratedNarration: true };
+  }
   if (args.kind === "video" && args.allowImageFallback !== false && result.outcome === "generation_failed" &&
     result.errorCode === INR_AGENT_VIDEO_TECHNICAL_FAILURE) {
     const outputFormat = args.imageFallbackFormat || args.outputFormat;
     const image = await generateMediaWithReferences({ ...generationArgs, kind: "image", videoDurationSeconds: undefined, outputFormat,
+      maximumCredits: args.fallbackImageCreditLimit ?? args.maximumCredits,
       generationRequestId: `${generationArgs.generationRequestId}:image-fallback${args.imageFallbackFormat && args.imageFallbackFormat !== args.outputFormat ? `:format:${args.imageFallbackFormat}` : ""}`,
     }, referenceInput);
     result = { ...image, fallback: { fromKind: "video", reasonCode: INR_AGENT_VIDEO_TECHNICAL_FAILURE, ...(outputFormat ? { outputFormat } : {}) } };

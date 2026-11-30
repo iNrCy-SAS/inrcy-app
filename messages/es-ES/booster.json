@@ -3185,5 +3185,9 @@
   "execution_result_video_width_rule": "{channel}: reduce la anchura del vídeo a un máximo de 1920 px.",
   "execution_result_video_aspect_ratio_rule": "{channel}: ajusta la relación entre anchura y altura a un valor entre 0,1:1 y 10:1. Se recomienda el formato 9:16.",
   "execution_result_video_metadata_unverified": "Las características del archivo se comprobarán durante la preparación antes del envío.",
-  "execution_result_video_vertical_recommended": "{channel}: se recomienda el formato vertical 9:16 para evitar recortes o bordes."
+  "execution_result_video_vertical_recommended": "{channel}: se recomienda el formato vertical 9:16 para evitar recortes o bordes.",
+  "schedule_timezone": "Zona horaria: {timezone}",
+  "schedule_invalid_local_time": "Esta hora no existe o es ambigua en {timezone} por el cambio de hora. Elige otra hora.",
+  "schedule_partial_saved": "Se han guardado {saved} de {total} programaciones. Reintenta sin cambiar el formulario para guardar solo las restantes.",
+  "schedule_partial_changed": "Algunos elementos ya están guardados. Repite las mismas opciones o cierra este formulario y edítalos en el calendario."
 }

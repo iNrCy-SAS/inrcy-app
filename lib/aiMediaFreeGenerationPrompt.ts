@@ -480,6 +480,19 @@ export function fitAiMediaEditorialInput(args: {
     }
   }
   if (full.length <= inputBudget) return full;
+  // Guided voiceovers put their business context under a different key from
+  // Studio free creation. Remove optional sections as whole records so dates,
+  // names and numbers are never cut in half. The brief and rules stay intact.
+  const guidedDna = input.adn_de_l_entreprise;
+  if (guidedDna && typeof guidedDna === "object" && !Array.isArray(guidedDna)) {
+    const remaining = { ...guidedDna } as Record<string, unknown>;
+    input.adn_de_l_entreprise = remaining;
+    for (const section of ["actualites_recentes", "offres_et_strategie_premium", "clients_et_positionnement", "zones_et_horaires"]) {
+      delete remaining[section];
+      full = JSON.stringify(input);
+      if (full.length <= inputBudget) return full;
+    }
+  }
   const company = input.company && typeof input.company === "object" && !Array.isArray(input.company)
     ? input.company as ReturnType<typeof buildAiMediaFreeBusinessContext> : null;
   const { identite, coordonnees, liens, informations_demandees, localisation_editoriale, horaires, ...background } = company || {};

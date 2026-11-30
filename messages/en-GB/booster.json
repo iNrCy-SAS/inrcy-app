@@ -3185,5 +3185,9 @@
   "execution_result_video_width_rule": "{channel}: reduce the video width to 1920 px or less.",
   "execution_result_video_aspect_ratio_rule": "{channel}: adjust the width-to-height ratio to between 0.1:1 and 10:1. The 9:16 format is recommended.",
   "execution_result_video_metadata_unverified": "The media properties will be checked during preparation before sending.",
-  "execution_result_video_vertical_recommended": "{channel}: vertical 9:16 format is recommended to avoid cropping or borders."
+  "execution_result_video_vertical_recommended": "{channel}: vertical 9:16 format is recommended to avoid cropping or borders.",
+  "schedule_timezone": "Time zone: {timezone}",
+  "schedule_invalid_local_time": "This time does not exist or is ambiguous in {timezone} (clock change). Choose another time.",
+  "schedule_partial_saved": "{saved} of {total} schedules saved. Retry without changing the form to save only the remaining items.",
+  "schedule_partial_changed": "Some items are already saved. Retry the same choices, or close this form and edit the saved items in the planner."
 }

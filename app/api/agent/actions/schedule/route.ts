@@ -9,7 +9,7 @@ import { captureApiException } from "@/lib/observability/sentry";
 import { withApi } from "@/lib/observability/withApi";
 import { getDashboardEditionForAccountId, premiumRequiredApiResponse } from "@/lib/dashboardEditionServer";
 import { isStandardAgentActionDescriptor } from "@/lib/standardAgentPolicy";
-import { inrAgentPublicationNeedsRevisionReview, inrAgentPublicationRevisionSchedule } from "@/lib/inrAgentPublicationRevision";
+import { inrAgentPublicationNeedsRevisionReview, resolveInrAgentPublicationRevisionPlan } from "@/lib/inrAgentPublicationRevision";
 import { ACTION_SELECT, SCHEDULED_ACTION_SELECT, EDITORIAL_VALIDATION_EXPIRED_MESSAGE, schedulableStatuses, asRecord, cleanText, sanitizeFutureDate, sanitizeAutomaticScheduledDate, normalizeScheduleSelections, isMissingTableError, normalizeBoosterChannels, isManualEditorialPublicationAction } from "@/lib/inrAgentSchedulePolicy";
 import { scheduleValidatedInrAgentAction } from "@/lib/inrAgentScheduleService";
 import { INR_AGENT_ADMIN_PUBLISH_MODE, inrAgentAdminMarkerMatchesOptIn, readInrAgentAdminAutomaticPublish } from "@/lib/inrAgentAdminPublishPolicy";
@@ -100,7 +100,7 @@ async function scheduleAgentActionHandler(request: Request) {
   if (standardMode && !isStandardAgentActionDescriptor(action)) {
     return premiumRequiredApiResponse();
   }
-  const confirmingRevisionPlan = Boolean(action.scheduledFor) && inrAgentPublicationNeedsRevisionReview(action.payload)
+  const confirmingRevisionPlan = inrAgentPublicationNeedsRevisionReview(action.payload)
     && action.automationKey === "publish" && action.actionType === "publication" && action.targetTool === "booster";
   const confirmingEditorialPlan =
     confirmExistingPlan && isManualEditorialPublicationAction(action) && !confirmingRevisionPlan;
@@ -160,26 +160,18 @@ async function scheduleAgentActionHandler(request: Request) {
     scheduleSelections = [];
   }
   if (confirmingRevisionPlan) {
-    const retainedSelections = inrAgentPublicationRevisionSchedule(action.payload);
-    const retainedDate = String(action.scheduledFor || "");
-    if (action.status !== "pending_validation" || !retainedDate || !Number.isFinite(Date.parse(retainedDate))
-      || Date.parse(retainedDate) <= Date.now()
-      || retainedSelections.some(selection => !Number.isFinite(Date.parse(selection.scheduledAt)) || Date.parse(selection.scheduledAt) <= Date.now())) {
-      return NextResponse.json({ error: "La date prévue est dépassée ou la publication n’attend plus de validation.", code: "INR_AGENT_REVISION_DATE_EXPIRED" }, { status: 409 });
-    }
-    // A revision confirms the server's original per-channel dates. Browser
-    // dates cannot silently move the publication while approving its content.
-    scheduledAt = retainedDate;
-    scheduleSelections = normalizeScheduleSelections(retainedSelections);
-    if (retainedSelections.length && scheduleSelections.length !== retainedSelections.length) {
-      return NextResponse.json({ error: "Vérifiez les dates de la publication avant de la valider." }, { status: 409 });
-    }
     const selectedChannels = filterInrAgentPublicationChannels(action.payload,
       normalizeBoosterChannels(action.payload.selectedChannels || action.payload.channels || action.targetChannels));
-    for (const channel of selectedChannels) {
-      if (!scheduleSelections.some(selection => selection.channel === channel)) {
-        scheduleSelections.push({ channel, scheduledAt: retainedDate });
-      }
+    const retainedPlan = resolveInrAgentPublicationRevisionPlan({ payload: action.payload,
+      scheduledFor: action.scheduledFor, channels: selectedChannels });
+    if (action.status !== "pending_validation" || !retainedPlan.valid || !retainedPlan.scheduledFor) {
+      return NextResponse.json({ error: "La date d’au moins un canal est dépassée. Choisissez de nouvelles dates avant de valider.", code: "INR_AGENT_REVISION_DATE_EXPIRED" }, { status: 409 });
+    }
+    // Validate the actual selected channel dates; the parent date is only a summary.
+    scheduledAt = retainedPlan.scheduledFor;
+    scheduleSelections = normalizeScheduleSelections(retainedPlan.selections);
+    if (scheduleSelections.length !== retainedPlan.selections.length) {
+      return NextResponse.json({ error: "Vérifiez les dates de la publication avant de la valider." }, { status: 409 });
     }
   }
   if (automaticExecution) {

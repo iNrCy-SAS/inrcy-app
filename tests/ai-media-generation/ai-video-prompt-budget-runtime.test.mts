@@ -1,3 +1,5 @@
+import { runtimeModules } from "../inragent/runtime-module-loader.mts";
+import * as modelCatalog from "../../lib/aiMediaModelCatalog.ts";
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -66,6 +68,19 @@ function loadPromptRuntime() {
 }
 
 const runtime = loadPromptRuntime();
+
+test("a guided Kling clip retains a long account rule and full subject within its own engine budget", () => {
+  const args = longBrief("fr", "auto", "story", "voiceover");
+  args.request.videoEngine = "kling-flash";
+  args.request.idea = Array.from({ length: 28 }, (_, index) => "Étape " + (index + 1) + " de la prestation et de son déroulement en atelier.").join(" ");
+  args.request.aiInstruction = args.request.idea;
+  const rule = "Conserver les détails et l'identité de la marque. ".repeat(20).trim();
+  args.providerContract = providerContract.buildAiMediaVideoProviderContract({ request: args.request, globalMediaConstraints: rule, durationSeconds: 8, brandColors: args.brandColors });
+  const prompt = runtime.buildGoogleVideoScenePrompt(args, 0, 8, { maximumPromptChars: 10_000 });
+  assert.ok(prompt.length > 3_200 && prompt.length <= 10_000);
+  assert.ok(prompt.includes(rule)); assert.ok(prompt.includes(runtime.buildGoogleVideoInstructionContract(args.request.idea)));
+  assert.throws(() => runtime.buildGoogleVideoScenePrompt(args, 0, 8), /contract_too_long/);
+});
 
 test("a divination cabinet keeps its actual profession in guided video without becoming a healthcare practice", () => {
   const scenePrompt = (profession: string, idea: string) => {
@@ -540,4 +555,88 @@ test("une variante safety hors budget refuse la requête sans tronquer USER ni P
   const tooTight = prompt.replace("a".repeat(2_840), "a".repeat(3_025));
   assert.ok(tooTight.length <= 3_200);
   assert.throws(() => runtime.buildGoogleVideoSafetyFallbackPrompt(tooTight), /ai_video_veo_safety_prompt_budget_exceeded/);
+});
+
+function guidedSingleShotBudgetArgs() {
+  const args = longBrief("fr", "professional", "landscape", "voiceover");
+  Object.assign(args.request, {
+    creationMode: "guided", videoEngine: "grok-lite", durationSeconds: 8, sceneMode: "single",
+    idea: ("Flora, artisane adulte, conserve son visage et ses vêtements dans le même atelier. " + Array.from({ length: 16 }, (_, index) => "Étape " + (index + 1) + " : montrer une composition florale précise avec le même vase et une fleur distinctive numérotée verbalement " + (index + 1) + ".").join(" ")).slice(0, 1830),
+    aiInstruction: "Conserver exactement le mot demandé « AZUR », la bague dorée et le ruban jaune. Ne jamais montrer de feu, de fumées, ni remplacer les trois orchidées blanches. Caméra fixe, gestes naturels, lumière de fenêtre à gauche.",
+    inspirationImages: [{ data: "AA==", mimeType: "image/jpeg", role: "character", usage: "required", characterIndex: 1 }],
+  });
+  args.plan.scenes = [args.plan.scenes[0]];
+  args.providerContract = providerContract.buildAiMediaVideoProviderContract({ request: args.request, durationSeconds: 8, brandColors: args.brandColors });
+  args.canonicalPrompt = "Complete guided video requested by the professional.";
+  args.canonicalPromptSha256 = providerContract.hashAiMediaCanonicalPrompt(args.canonicalPrompt);
+  return args;
+}
+
+test("the 3463-character guided eight-second template fits 3200 without losing any user or reference contract", () => {
+  const args = guidedSingleShotBudgetArgs();
+  const before = structuredClone(args);
+  const prompt = runtime.buildGoogleVideoScenePrompt(args, 0, 8);
+  assert.ok(prompt.length <= 3200, String(prompt.length));
+  for (const immutable of [
+    runtime.buildGoogleVideoInstructionContract(args.request.idea),
+    runtime.buildGoogleVideoInstructionContract(args.request.aiInstruction),
+    args.providerContract.parameters, args.providerContract.references,
+  ]) assert.ok(prompt.includes(immutable), "full immutable field is retained");
+  for (const prohibition of ["no swaps", "never show/recite USER", "no still/freeze/slideshow/pan-zoom/reset/cut", "text/pseudo-text/numbers/UI/logos/watermarks/swatches/color charts/hex codes/technical annotations", "Never draw PARAMS", "no minors"]) assert.ok(prompt.includes(prohibition), prohibition);
+  assert.ok(prompt.includes("same face/hair/build each act"));
+  assert.ok(prompt.includes("no merge/omit/duplicate/swap"));
+  assert.ok(prompt.includes("no native speech/vocals/lyrics/music"));
+  assert.deepEqual(args, before);
+});
+
+test("the final dense template still refuses a genuinely irreducible combined user contract", () => {
+  const args = guidedSingleShotBudgetArgs();
+  args.request.aiInstruction = Array.from({ length: 12 }, (_, index) => "Obligation " + (index + 1) + " : garder la fleur " + (index + 1) + " au même emplacement et sans en changer la matière ni la couleur.").join(" ");
+  args.providerContract = providerContract.buildAiMediaVideoProviderContract({ request: args.request, durationSeconds: 8, brandColors: args.brandColors });
+  assert.throws(() => runtime.buildGoogleVideoScenePrompt(args, 0, 8), /ai_video_instruction_contract_too_long/);
+});
+
+test("guided Gateway engines use their existing final budget while Grok retains its 3200 ceiling", () => {
+  const load = runtimeModules({
+    "server-only": {},
+    ai: { createDownload: () => () => assert.fail("unexpected download"), experimental_generateVideo: () => assert.fail("unexpected paid generation") },
+    "./aiSdkSafeWarnings.ts": { installSafeAiSdkWarningLogger() {} },
+    "@/lib/aiGatewayAccountGuard": {},
+    "./aiMediaVideoContinuity.ts": {}, "./aiMediaVideoTemporaryImages.ts": {},
+    "@/lib/aiVideoProviderGoogleVeo": runtime,
+  });
+  const gateway = load<typeof import("../../lib/aiVideoProviderGateway.ts")>("lib/aiVideoProviderGateway.ts");
+  const rule = "Conserver chaque détail et toutes les identités autorisées, sans ajouter ni supprimer de produit. ".repeat(5).trim();
+  for (const engine of ["wan27", "wan3", "heygen", "grok-lite"] as const) {
+    const args = guidedSingleShotBudgetArgs(); args.request.videoEngine = engine;
+    args.request.videoResolution = modelCatalog.getAiMediaVideoModel(engine).defaultResolution;
+    args.providerContract = providerContract.buildAiMediaVideoProviderContract({ request: args.request, durationSeconds: 8, brandColors: args.brandColors, globalMediaConstraints: rule });
+    if (engine === "grok-lite") {
+      assert.throws(() => gateway.buildGatewayAiVideoRequest(args), /ai_video_instruction_contract_too_long/);
+      continue;
+    }
+    const request = gateway.buildGatewayAiVideoRequest(args);
+    const text = typeof request.prompt === "string" ? request.prompt : (request.prompt as { text: string }).text;
+    assert.ok(text.length > 3200);
+    const limit = engine === "wan27" ? 5000 : engine === "wan3" ? 20000 : 32000;
+    assert.ok(text.length <= limit);
+    if (engine === "wan27") assert.ok(text.includes(freePrompts.buildAiMediaVideoCharacterReferenceDirection(args.request)), "full Wan reference suffix remains inside the final budget");
+    for (const [name, invariant] of Object.entries({ rule, subject: args.providerContract.subject, instruction: args.providerContract.instruction, references: args.providerContract.references, parameters: args.providerContract.parameters })) assert.ok(text.includes(invariant), engine + ": immutable " + name + " retained (" + invariant.length + " chars)");
+  }
+});
+
+test("guided Wan 2.7 reserves the complete reference suffix before fitting optional scaffolding", () => {
+  const load = runtimeModules({ "server-only": {}, ai: { createDownload: () => () => assert.fail("unexpected download") }, "./aiSdkSafeWarnings.ts": { installSafeAiSdkWarningLogger() {} }, "@/lib/aiGatewayAccountGuard": {}, "./aiMediaVideoContinuity.ts": {}, "./aiMediaVideoTemporaryImages.ts": {}, "@/lib/aiVideoProviderGoogleVeo": runtime });
+  const gateway = load<typeof import("../../lib/aiVideoProviderGateway.ts")>("lib/aiVideoProviderGateway.ts");
+  for (const repeat of [10, 11, 12]) {
+    const args = guidedSingleShotBudgetArgs(); args.request.videoEngine = "wan27";
+    args.request.videoResolution = modelCatalog.getAiMediaVideoModel("wan27").defaultResolution;
+    const rule = "Conserver chaque détail et toutes les identités autorisées, sans ajouter ni supprimer de produit. ".repeat(repeat).trim();
+    args.providerContract = providerContract.buildAiMediaVideoProviderContract({ request: args.request, durationSeconds: 8, brandColors: args.brandColors, globalMediaConstraints: rule });
+    const request = gateway.buildGatewayAiVideoRequest(args);
+    const text = typeof request.prompt === "string" ? request.prompt : (request.prompt as { text: string }).text;
+    assert.ok(text.length <= 5000); assert.ok(text.includes(rule));
+    assert.ok(text.includes(freePrompts.buildAiMediaVideoCharacterReferenceDirection(args.request)));
+    assert.ok(text.includes(args.providerContract.subject)); assert.ok(text.includes(args.providerContract.instruction));
+  }
 });

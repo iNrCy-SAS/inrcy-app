@@ -51,6 +51,8 @@ export type PublicationSubmissionContext = {
     pinterestBoardName: string;
     channelDetails: Record<ChannelKey, ChannelConnectionDetail>;
     scheduleSaving: boolean;
+    scheduleTimezone?: string;
+    scheduleOperationKey?: string;
     scheduleStartGuardRef: RefObject<boolean>;
     scheduleSubmissionRef: RefObject<PendingImmediatePublishAfterSchedule | null | undefined>;
   };

@@ -1,3 +1,4 @@
+import { publicationScheduleIso, publicationScheduleParts } from "@/lib/publicationScheduleTime";
 import { filterInrAgentPublicationChannels, preparedInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
 import { readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "@/lib/inrAgentThreadsPublication";
 import { INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT } from "@/lib/mediaRules";
@@ -52,8 +53,9 @@ export function scheduleDateParts(
   fallbackDate = "—",
   fallbackTime = "—",
   locale = "fr-FR",
+  timezone = "Europe/Paris",
 ) {
-  const formatted = formatReportDateLabel(value, locale);
+  const formatted = formatReportDateLabel(value, locale, timezone);
   return {
     date: formatted.date === "—" ? fallbackDate : formatted.date,
     time: formatted.time || fallbackTime,
@@ -1255,7 +1257,7 @@ export function scheduledEditUpdateFromAction(
   };
 }
 
-export function computeNextOccurrence(config: AutomationConfig): string | null {
+export function computeNextOccurrence(config: AutomationConfig, timezone = "Europe/Paris", now = new Date()): string | null {
   if (!config.enabled) return null;
 
   const weekdayMap: Record<string, number> = {
@@ -1280,17 +1282,14 @@ export function computeNextOccurrence(config: AutomationConfig): string | null {
     config.time,
   );
   const normalizedSlots = normalizeConfigScheduleSlots(config);
-  const now = new Date();
-  const isFirstWeekday = (date: Date, targetDay: number) =>
-    date.getDay() === targetDay && date.getDate() <= 7;
+  const localNow = publicationScheduleParts(now, timezone);
 
   for (let offset = 0; offset <= 120; offset += 1) {
-    const date = new Date(now.getTime());
-    date.setSeconds(0, 0);
-    date.setDate(date.getDate() + offset);
+    const date = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day + offset, 12));
+    const localDate = date.toISOString().slice(0, 10);
     const monthlyTime = monthlyDateCount > 0
       ? inrAgentMonthlyScheduleTimeForDate(
-          { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() },
+          { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() },
           monthlyScheduleSlots,
         )
       : null;
@@ -1300,16 +1299,14 @@ export function computeNextOccurrence(config: AutomationConfig): string | null {
     const candidates = daySlots
       .map((slot) => {
         const targetDay = weekdayMap[slot.day] ?? 1;
-        const [hour, minute] = slot.time
-          .split(":")
-          .map((value) => Number(value || 0));
-        const candidate = new Date(date.getTime());
-        candidate.setHours(hour, minute, 0, 0);
+        const iso = publicationScheduleIso(localDate, slot.time, timezone);
+        if (!iso) return null;
+        const candidate = new Date(iso);
         if (candidate.getTime() <= now.getTime()) return null;
         const matches =
           monthlyDateCount > 0 || (config.frequency === "Chaque trimestre"
-            ? [0, 3, 6, 9].includes(candidate.getMonth()) && isFirstWeekday(candidate, targetDay)
-            : candidate.getDay() === targetDay);
+            ? [0, 3, 6, 9].includes(date.getUTCMonth()) && date.getUTCDay() === targetDay && date.getUTCDate() <= 7
+            : date.getUTCDay() === targetDay);
         return matches ? candidate : null;
       })
       .filter((candidate): candidate is Date => Boolean(candidate))

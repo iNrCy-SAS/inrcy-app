@@ -64,9 +64,12 @@ export function effectiveInrAgentMonthDays(
   monthDays: readonly number[],
 ) {
   const lastDay = new Date(Date.UTC(year, month, 0, 12)).getUTCDate();
-  return Array.from(
-    new Set(monthDays.map((day) => Math.min(lastDay, Math.max(1, day)))),
-  ).sort((a, b) => a - b);
+  const requested = Array.from(new Set(monthDays)).sort((a, b) => a - b);
+  const effective = requested.map(day => Math.min(lastDay, Math.max(1, day)));
+  for (let index = effective.length - 2; index >= 0; index -= 1) {
+    effective[index] = Math.min(effective[index], effective[index + 1] - 1);
+  }
+  return effective;
 }
 
 export function isInrAgentScheduledMonthDay(
@@ -131,10 +134,8 @@ export function inrAgentMonthlyScheduleTimeForDate(
   local: { year: number; month: number; day: number },
   slots: readonly InrAgentMonthScheduleSlot[],
 ): string | null {
-  const lastDay = new Date(Date.UTC(local.year, local.month, 0, 12)).getUTCDate();
-  const match = slots
-    .map((slot) => ({ ...slot, effectiveDay: Math.min(lastDay, Math.max(1, slot.day)) }))
-    .filter((slot) => slot.effectiveDay === local.day)
-    .sort((left, right) => left.day - right.day)[0];
-  return match?.time ?? null;
+  const ordered = [...slots].sort((left, right) => left.day - right.day);
+  const days = effectiveInrAgentMonthDays(local.year, local.month, ordered.map(slot => slot.day));
+  const index = days.indexOf(local.day);
+  return index < 0 ? null : ordered[index]?.time ?? null;
 }

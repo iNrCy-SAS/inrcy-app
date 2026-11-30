@@ -733,8 +733,9 @@ export function buildGoogleVideoScenePrompt(
   args: AiVideoProviderGenerationArgs,
   index: number,
   durationSeconds: number,
-  options: { continuation?: boolean; continuationFrame?: boolean; firstFrameTag?: boolean } = {},
+  options: { continuation?: boolean; continuationFrame?: boolean; firstFrameTag?: boolean; maximumPromptChars?: number } = {},
 ) {
+  const maximumPromptChars = options.maximumPromptChars ?? MAX_VEO_PROMPT_CHARS;
   const scene = args.plan.scenes[index];
   const providerContract =
     args.providerContract ||
@@ -831,6 +832,7 @@ export function buildGoogleVideoScenePrompt(
   // même pose ou que seule la seconde tranche anime la référence.
   let actAction = priorityPromptSnippet(actionSource, actionBudget);
   let compactGeneratedDirections = false;
+  let denseSingleShot = false;
   const sequenceHeader = options.continuation
     ? "[# Sources <PREVIOUS_VIDEO>@Video1] Continue prior frame: same scene/motion; no intro/reset/recap/cut."
     : options.continuationFrame
@@ -847,7 +849,24 @@ export function buildGoogleVideoScenePrompt(
   // Contrat commun image→vidéo : l'ordre reflète la hiérarchie produit. Les
   // garde-fous de texte arrivent avant tout contexte facultatif afin que Veo
   // ne génère plus de faux panneaux (« Agenice », « Agenue », etc.).
-  const requiredSections = () => [
+  const requiredSections = () => denseSingleShot ? [
+    // The full brief, reference policies, selected settings and speech direction
+    // remain untouched. Only redundant generated scaffolding is consolidated.
+    providerContract.globalMediaConstraints || "",
+    `ACT: ${durationSeconds}s continuous; ${customSubject ? "" : actAction + "; "}move 0s-end; no still/freeze/slideshow/pan-zoom/reset/cut.`,
+    subjectRepeatedInInstruction ? "SUBJECT: see USER." : `SUBJECT: ${subjectSource}`,
+    userDirection ? `USER: ${punctualInstruction === exactIdea ? "same as SUBJECT" : userDirection}` : "",
+    "Keep all SUBJECT/USER/PARAMS; no swaps; never show/recite USER.",
+    `REFERENCE: ${referenceContract}`,
+    "NO VISUAL TEXT: no text/pseudo-text/numbers/UI/logos/watermarks/swatches/color charts/hex codes/technical annotations, refs too; blank surfaces. Never draw PARAMS.",
+    !nativeDialogueRequested
+      ? `${args.request.teamVideoMode === "cinematic" ? "VOICE-OVER" : "AUDIO"}: ambience only; no native speech/vocals/lyrics/music; no speaking/articulation/lip-sync. Natural gestures/gaze/smiles; final audio is added separately.`
+      : speechDirection,
+    `PARAMS: ${selectedParameters}.`,
+    "ORIGINALITY: non-stock/brief-led; no unrequested items.",
+    args.request.peopleMode === "none" ? adultSafety
+      : providerContract.globalMediaConstraints ? adultSafety : "PEOPLE: adults 25+; no minors.",
+  ].filter(Boolean) : [
     providerContract.globalMediaConstraints || "",
     compactGeneratedDirections && options.continuationFrame
       ? `${options.firstFrameTag ? "[# Sources <FIRST_FRAME>@Image1] " : ""}Continue prior frame's motion; no reset/cut.`
@@ -887,25 +906,31 @@ export function buildGoogleVideoScenePrompt(
   // Reduce only generated scene descriptions, preserving beginning AND ending;
   // never drop dialogue, references, selected settings or complete guardrails.
   while (
-    requiredPrompt.length > MAX_VEO_PROMPT_CHARS &&
+    requiredPrompt.length > maximumPromptChars &&
     actionBudget > 36
   ) {
-    const reduction = Math.max(4, Math.ceil((requiredPrompt.length - MAX_VEO_PROMPT_CHARS) / 2));
+    const reduction = Math.max(4, Math.ceil((requiredPrompt.length - maximumPromptChars) / 2));
     actionBudget = Math.max(36, actionBudget - reduction);
     actAction = priorityPromptSnippet(actionSource, actionBudget);
     sections = requiredSections();
     requiredPrompt = sections.join(" ");
   }
-  if (requiredPrompt.length > MAX_VEO_PROMPT_CHARS) {
+  if (requiredPrompt.length > maximumPromptChars) {
     compactGeneratedDirections = true;
     sections = requiredSections();
     requiredPrompt = sections.join(" ");
   }
-  if (requiredPrompt.length > MAX_VEO_PROMPT_CHARS) {
+  if (requiredPrompt.length > maximumPromptChars && durationSeconds === 8
+      && args.plan.scenes.length === 1 && !options.continuation && !options.continuationFrame) {
+    denseSingleShot = true;
+    sections = requiredSections();
+    requiredPrompt = sections.join(" ");
+  }
+  if (requiredPrompt.length > maximumPromptChars) {
     if (userDirection) {
-      throw new Error(
+      throw Object.assign(new Error(
         `ai_video_instruction_contract_too_long:${userDirection.length}:${requiredPrompt.length}`,
-      );
+      ), { agentVideoPreflight: index === 0 && args.plan.scenes.length === 1 });
     }
     throw new Error(
       `ai_video_veo_required_prompt_budget_exceeded:${requiredPrompt.length}:${sections
@@ -928,7 +953,7 @@ export function buildGoogleVideoScenePrompt(
       : "",
     businessContext ? `VERIFIED CONTEXT: ${priorityPromptSnippet(businessContext, 110)}.` : "",
     "Credible anatomy, action and continuity; clean composition and comfortable edge margins.",
-  ]);
+  ], maximumPromptChars);
 }
 
 async function submitOperation(args: {

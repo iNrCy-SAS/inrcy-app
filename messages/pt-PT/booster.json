@@ -3185,5 +3185,9 @@
   "execution_result_video_width_rule": "{channel}: reduza a largura do vídeo para um máximo de 1920 px.",
   "execution_result_video_aspect_ratio_rule": "{channel}: ajuste a relação entre largura e altura para um valor entre 0,1:1 e 10:1. Recomenda-se o formato 9:16.",
   "execution_result_video_metadata_unverified": "As características do ficheiro serão verificadas durante a preparação antes do envio.",
-  "execution_result_video_vertical_recommended": "{channel}: recomenda-se o formato vertical 9:16 para evitar cortes ou margens."
+  "execution_result_video_vertical_recommended": "{channel}: recomenda-se o formato vertical 9:16 para evitar cortes ou margens.",
+  "schedule_timezone": "Fuso horário: {timezone}",
+  "schedule_invalid_local_time": "Esta hora não existe ou é ambígua em {timezone} devido à mudança de hora. Escolha outra hora.",
+  "schedule_partial_saved": "{saved} de {total} agendamentos guardados. Tente novamente sem alterar o formulário para guardar apenas os restantes.",
+  "schedule_partial_changed": "Alguns elementos já estão guardados. Repita as mesmas opções ou feche este formulário e edite-os no calendário."
 }

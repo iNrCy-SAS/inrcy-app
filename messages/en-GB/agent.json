@@ -939,5 +939,10 @@
   "publication_preparation_content_rejected": "The engine rejected the request or its output during a safety check. Review the brief and references before changing the request. Media already created is preserved.",
   "publication_preparation_media_unavailable": "The media for this publication could not be prepared. Try again in a few moments.",
   "publication_preparation_reference_unavailable": "The media using your required references could not be prepared. Check Settings — Publish. Media already created is preserved.",
-  "publication_preparation_carousel_incomplete": "The carousel is incomplete: all three images must be prepared before approval. Images already created are preserved."
+  "publication_preparation_carousel_incomplete": "The carousel is incomplete: all three images must be prepared before approval. Images already created are preserved.",
+  "schedule_partial_saved": "{saved} of {total} schedules saved. Retry without changing the form to save only the remaining items.",
+  "schedule_partial_changed": "Some items are already saved. Retry the same choices, or close this form and edit the saved items in the planner.",
+  "schedule_revision_expired": "Rescheduling required — date expired, publication suspended",
+  "schedule_revision_suspended": "Schedule suspended — approval required again",
+  "schedule_eligibility_suspended": "Rescheduling required — subscription required, schedule suspended"
 }

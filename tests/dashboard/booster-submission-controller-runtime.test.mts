@@ -1,3 +1,4 @@
+import * as scheduleBatch from "../../lib/publicationScheduleBatch.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -17,7 +18,7 @@ type Json = Record<string, unknown>;
 type Submission = ReturnType<typeof import("../../app/dashboard/booster/publier/publicationSubmission.ts").createPublicationSubmission>;
 const read = (file: string) => readFileSync(`app/dashboard/booster/publier/${file}`, "utf8");
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
-function fixture() {
+function fixture(scheduleFailure?: (payload: Json) => void) {
   const writes: Record<string, unknown[]> = {}, requests: Json[] = [], scheduled: Json[] = [], successes: Json[] = [];
   const state = {
     saving: false, draftSaving: false, scheduleSaving: false, voiceInputBusy: false,
@@ -48,11 +49,12 @@ function fixture() {
   };
   const actions = new Proxy(actionValues, { get(target, key: string) { if (key in target) return target[key]; if (key.startsWith("set")) return (value: unknown) => { (writes[key] ||= []).push(value); }; throw new Error(`Unexpected action ${key}`); } });
   const modules: Record<string, Json> = {
+    "@/lib/publicationScheduleBatch": scheduleBatch,
     "@/lib/browserAccountCache": { getActiveBrowserUserId: () => state.activeAccountId },
     "../../_components/PublishExecutionProgress": { getPublicationDestinationStatus: (entry: Json) => isBoosterPublicationPendingStatus(entry.status) ? "pending" : entry.status === "published" ? "published" : entry.status === "published_with_warning" ? "warning" : "failed" },
     "@/lib/boosterPublicationOutcome": { mergePreflightFailuresIntoPublicationSummary },
     "@/lib/publicationStorySequenceRetry": storyRetry,
-    "@/lib/boosterScheduleClient": { postBoosterScheduledAction: async (payload: Json) => { scheduled.push(payload); return { ok: true }; } },
+    "@/lib/boosterScheduleClient": { postBoosterScheduledAction: async (payload: Json) => { scheduled.push(payload); scheduleFailure?.(payload); return { ok: true }; } },
     "@/lib/userFacingErrors": { getClientUserFacingErrorMessage: (error: Error) => error.message },
     "@/lib/boosterProgressPhases": { mapProgressRange, resolvePublicationBilanProgress },
     "@/lib/boosterPublicationStatus": { isBoosterPublicationPendingStatus },
@@ -246,4 +248,20 @@ test("durable video scheduling verifies the original before recording and leaves
   assert.deepEqual(publishPayload.videoSettingsByChannel, { gmb: { format: "original", adaptationMode: "fit" } });
   assert.deepEqual(f.requests, [], "recording a schedule must not publish now");
   assert.equal(f.state.scheduleStartGuardRef.current, false);
+});
+
+test("a partial real Booster scheduling loop retries only its missing group across attempts", async () => {
+ let fail=true;const f=fixture(payload=>{if((payload.channels as string[]).includes("gmb")&&fail){fail=false;throw Error("network interrupted");}});
+ const selections=[{channel:"facebook" as const,scheduledAt:"2099-04-05T10:00:00.000Z"},{channel:"gmb" as const,scheduledAt:"2099-04-06T10:00:00.000Z"}];
+ await assert.rejects(f.api.performSchedulePublication(selections,f.posts,null),/schedule_partial_saved/);
+ assert.equal(f.scheduled.length,2);assert.equal(f.state.scheduleSubmissionRef.current,undefined);
+ await f.api.performSchedulePublication(selections,f.posts,null);
+ assert.equal(f.scheduled.length,3);assert.equal(f.scheduled[1].scheduleRequestId,f.scheduled[2].scheduleRequestId);
+ assert.deepEqual(f.scheduled.map(row=>row.channels),[["facebook"],["gmb"],["gmb"]]);
+});
+
+test("account switch after the first group stops scheduling the remaining groups",async()=>{
+ let f:ReturnType<typeof fixture>;f=fixture(()=>{f.state.activeAccountId="account-b";f.state.publicationActorScopeRef.current={actorUserId:"actor-a",accountId:"account-b"};});
+ await f.api.performSchedulePublication([{channel:"facebook",scheduledAt:"2099-04-05T10:00:00Z"},{channel:"gmb",scheduledAt:"2099-04-06T10:00:00Z"}],f.posts,null);
+ assert.equal(f.scheduled.length,1);assert.equal(f.scheduled[0].expectedAccountId,"account-a");
 });

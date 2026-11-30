@@ -1,3 +1,4 @@
+import { publicationScheduleIso, publicationScheduleTimezone } from "../../lib/publicationScheduleTime.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -30,7 +31,8 @@ function harness(overrides: Record<string, unknown> = {}) {
     defaultDateTime: { date: "2099-04-05", time: "12:45" },
     publishableItems: [{ channel: "facebook", label: "Facebook" }, { channel: "youtube_shorts", label: "YouTube" }],
     isSelected: () => true, getDate: () => "2099-04-06", getTime: () => "08:30",
-    toLocalIso: compile("toLocalIso", {}),
+    timezone: "Europe/Paris", publicationScheduleTimezone,
+    toLocalIso: compile("toLocalIso", { publicationScheduleIso }),
     enableImmediateUnselectedWarning: true,
     confirmInrcy: async (request: unknown) => { result.warnings.push(request); return true; },
     i18nT: translate, getSafeClientErrorMessage: userFacingErrorsFixture.getClientUserFacingErrorMessage,
@@ -47,8 +49,8 @@ test("general scheduling dispatches every ready channel at the same future local
   const h = harness();
   await h.submit();
   assert.deepEqual(h.result.submissions, [{ selections: [
-    { channel: "facebook", scheduledAt: new Date("2099-04-05T12:45:00").toISOString() },
-    { channel: "youtube_shorts", scheduledAt: new Date("2099-04-05T12:45:00").toISOString() },
+    { channel: "facebook", scheduledAt: publicationScheduleIso("2099-04-05", "12:45", "Europe/Paris") },
+    { channel: "youtube_shorts", scheduledAt: publicationScheduleIso("2099-04-05", "12:45", "Europe/Paris") },
   ], immediate: [] }]);
   assert.deepEqual(h.result.warnings, []);
   assert.deepEqual(h.result.busy, [true, false]);
@@ -65,8 +67,8 @@ test("per-channel scheduling preserves individual slots and confirms channels le
   });
   await h.submit();
   assert.deepEqual(h.result.submissions, [{ selections: [
-    { channel: "facebook", scheduledAt: new Date("2099-04-06T08:30:00").toISOString() },
-    { channel: "instagram", scheduledAt: new Date("2099-04-07T19:15:00").toISOString() },
+    { channel: "facebook", scheduledAt: publicationScheduleIso("2099-04-06", "08:30", "Europe/Paris") },
+    { channel: "instagram", scheduledAt: publicationScheduleIso("2099-04-07", "19:15", "Europe/Paris") },
   ], immediate: ["youtube_shorts"] }]);
   assert.equal(h.result.warnings.length, 1);
 });
@@ -193,4 +195,10 @@ test("the schedule completion callback reads the current receipt and continues o
   assert.deepEqual(h.overlays, [false]);
   assert.deepEqual(h.continuations, [acknowledged]);
   assert.equal(h.closed(), 0, "explicit immediate channels keep their execution/result screen");
+});
+
+test("DST gap is rejected before any ready channel is silently omitted", async () => {
+ const h=harness({generalDate:"2099-03-29",generalTime:"02:30"});
+ // 2099 Paris clock moves forward on March 29.
+ await h.submit();assert.equal(h.result.submissions.length,0);assert.match(h.result.errors[0],/inexistante|ambiguë/);
 });

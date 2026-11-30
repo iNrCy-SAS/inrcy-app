@@ -69,6 +69,7 @@ const controls = compile(`export default function Controls(){
   const { useDashboardSubscriptionEdition } = require("app/dashboard/_components/DashboardEditionProvider.tsx");
   const { getInrAgentPublicationOptionAccess, isInrAgentHighPublicationFrequency } = require("lib/inrAgentAdminPublishPolicy.ts");
   const { apiToDay }=require("app/dashboard/agent/_lib/agent.config.ts");
+  const { publicationScheduleParts }=require("lib/publicationScheduleTime.ts");
   const serverPublicationOptionAccess=window.adminSettings.serverPublicationOptionAccess;
   ${["settingsMonthlyDateCount", "subscriptionEdition", "publicationOptionAccess", "settingsPublishDaily", "settingsPublishWithoutApproval", "settingsMonthDays"].map(declaration).join("\n")}
   ${functions}
@@ -127,6 +128,7 @@ const settingsId = addSource(resolve(repo, "app/dashboard/agent/_lib/agent.setti
 const configId = addSource(resolve(repo, "app/dashboard/agent/_lib/agent.config.ts"));
 const i18nId = addSource(resolve(repo, "app/dashboard/agent/_lib/agent.i18n.ts"));
 const scheduleId = addSource(resolve(repo, "lib/inrAgentMonthSchedule.ts"));
+addSource(resolve(repo, "lib/publicationScheduleTime.ts"));
 const defaultsId = addSource(resolve(repo, "lib/inrAgentSettings.ts"));
 const providerId = addSource(resolve(repo, "app/dashboard/_components/DashboardViewerAccessProvider.tsx"));
 const editionProviderId = addSource(resolve(repo, "app/dashboard/_components/DashboardEditionProvider.tsx"));

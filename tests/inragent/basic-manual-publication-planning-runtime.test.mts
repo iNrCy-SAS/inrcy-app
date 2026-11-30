@@ -76,7 +76,7 @@ function harness(initialRows: Row[], edition = "basic", conflict = false) {
   };
 }
 const context = (id = "manual") => ({ params: Promise.resolve({ id }) });
-const request = (method = "GET", body?: unknown, suffix = "") => new Request(`https://fixture.invalid/api/agent/scheduled-actions${suffix}`, { method, ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
+const request = (method = "GET", body?: unknown, suffix = "", version = revision) => new Request(`https://fixture.invalid/api/agent/scheduled-actions${suffix}`, { method, headers: { "Content-Type": "application/json", ...(method !== "GET" ? { "If-Match": version } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
 test("Basic allows only manual planning surfaces, while other editions preserve automation access", () => {
   for (const path of ["/dashboard/agent", "/dashboard/agent/publications"]) assert.equal(isDashboardDestinationAllowedForEdition(path, "basic"), true);
@@ -175,7 +175,7 @@ test("an unchanged imminent schedule can be saved and launched manually; a newly
   const imminent = new Date(Date.now() + 10_000).toISOString();
   const h = harness([manual({ scheduled_at: imminent })]);
   assert.equal((await h.detail.PATCH(request("PATCH", { scheduledAt: imminent, title: "Texte validé" }), context())).status, 200);
-  assert.equal((await h.execution.POST(request("POST", {}), context())).status, 200);
+  assert.equal((await h.execution.POST(request("POST", {}, "", String(h.rows[0].updated_at)), context())).status, 200);
   assert.equal(h.published.length, 1);
   const changed = harness([manual()]);
   assert.equal((await changed.detail.PATCH(request("PATCH", { scheduledAt: new Date(Date.now() - 30_000).toISOString() }), context())).status, 400);
@@ -209,4 +209,91 @@ test("a media revision is discarded if a concurrent worker wins the schedule cla
   const changed = { ...manual().payload as Row, publishPayload: { ...(manual().payload as Row).publishPayload as Row, imagesByChannel: { facebook: [{ id: "B", url: "https://fixture.invalid/B.png" }] } } };
   assert.equal((await h.detail.PATCH(request("PATCH", { payload: changed }), context())).status, 409);
   assert.equal(h.revisions.length, 1); assert.equal(h.discardedRevisions, 1); assert.equal((h.rows[0].payload as Row).mediaWorkspaceId, undefined);
+});
+
+test("every edition refuses stale or missing editor versions and never resurrects running or completed work", async () => {
+  for (const edition of ["basic", "standard", "premium"]) {
+    for (const status of ["running", "done"]) {
+      const h = harness([manual({ status, attempt_count: 1, executed_at: status === "done" ? revision : null })], edition);
+      assert.equal((await h.detail.PATCH(request("PATCH", { title: "Late edit" }), context())).status, 409);
+      assert.equal((await h.detail.DELETE(request("DELETE"), context())).status, 409);
+      assert.equal(h.rows[0].status, status);
+      assert.equal(h.queries.some(q => q.operation === "update"), false);
+    }
+    const h = harness([manual()], edition);
+    const unversioned = (method: string) => new Request("https://fixture.invalid/api/agent/scheduled-actions/manual", { method, headers: {"Content-Type":"application/json"}, ...(method === "DELETE" ? {} : { body: JSON.stringify({ title: "Stale" }) }) });
+    assert.equal((await h.detail.PATCH(unversioned("PATCH"), context())).status, 409);
+    assert.equal((await h.detail.DELETE(unversioned("DELETE"), context())).status, 409);
+    assert.equal((await h.execution.POST(unversioned("POST"), context())).status, 409);
+    assert.equal((await h.detail.PATCH(request("PATCH", { title: "Stale", expectedUpdatedAt: "old" }), context())).status, 409);
+    assert.equal(h.published.length, 0);
+    assert.equal(h.queries.some(q => q.operation === "update"), false);
+    const raced = harness([manual()], edition, true);
+    assert.equal((await raced.detail.PATCH(request("PATCH", { title: "Lost race" }), context())).status, 409);
+    assert.equal((await raced.detail.DELETE(request("DELETE"), context())).status, 409);
+    assert.equal((await raced.execution.POST(request("POST", {}), context())).status, 409);
+    assert.equal(raced.published.length, 0);
+  }
+});
+
+test("all editions use the visible revision when saving, cancelling and launching a manual publication", async () => {
+  for (const edition of ["basic", "standard", "premium"]) {
+    const h = harness([manual()], edition);
+    assert.equal((await h.detail.PATCH(request("PATCH", { title: "Current revision" }), context())).status, 200);
+    assert.equal(h.rows[0].title, "Current revision");
+    const nextVersion = String(h.rows[0].updated_at);
+    assert.equal((await h.execution.POST(request("POST", {}, "", nextVersion), context())).status, 200);
+    assert.equal(h.published.length, 1);
+    assert.equal(h.queries.find(q => q.operation === "update" && q.patch.status === "running")?.filters.updated_at, nextVersion);
+    const pending = harness([manual()], edition);
+    assert.equal((await pending.detail.DELETE(request("DELETE"), context())).status, 200);
+    assert.equal(pending.rows[0].status, "cancelled");
+  }
+});
+
+test("an intentional future reschedule clears reversible eligibility suspension without replacing the publication id", async () => {
+  const row = manual(); row.payload = { ...row.payload as Row, scheduledEligibilityBlocked: true, scheduledEligibilityReason: "subscription_inactive", scheduledEligibilityBlockedAt: revision };
+  const h = harness([row], "premium");
+  assert.equal((await h.detail.PATCH(request("PATCH", { scheduledAt: "2099-12-01T10:00:00Z" }), context())).status, 200);
+  assert.equal(h.rows[0].id, "manual");
+  assert.equal((h.rows[0].payload as Row).scheduledEligibilityBlocked, undefined);
+});
+
+test("new schedules require a future date but an acknowledged creation can be replayed after its date", async () => {
+  const body = { source: "manual", actionType: "publication", targetTool: "booster", channels: ["facebook"], payload: manual().payload, scheduledAt: "2020-01-01T10:00:00Z" };
+  const h = harness([]);
+  assert.equal((await h.collection.POST(request("POST", body))).status, 400);
+  assert.equal(h.queries.some(q => q.operation === "insert"), false);
+  const existing = manual({ id: "77777777-7777-4777-8777-777777777777", scheduled_at: body.scheduledAt });
+  const replay = harness([existing]);
+  const response = await replay.collection.POST(request("POST", { ...body, scheduleRequestId: "77777777-7777-4777-8777-777777777777" }));
+  assert.equal(response.status, 200);
+  assert.equal(replay.rows.length, 1);
+});
+
+test("an acknowledged PATCH can be replayed after its response is lost, while reusing its request id for other content conflicts", async () => {
+  const h = harness([manual()], "premium");
+  const body = { title: "Acknowledged revision", expectedUpdatedAt: revision, scheduleRequestId: "88888888-8888-4888-8888-888888888888" };
+  assert.equal((await h.detail.PATCH(request("PATCH", body), context())).status, 200);
+  const writes = h.queries.filter(q => q.operation === "update").length;
+  const repeated = await h.detail.PATCH(request("PATCH", body), context());
+  assert.equal(repeated.status, 200); assert.equal((await repeated.json()).idempotent, true);
+  assert.equal(h.queries.filter(q => q.operation === "update").length, writes);
+  assert.equal((await h.detail.PATCH(request("PATCH", { ...body, title: "Different mutation" }), context())).status, 409);
+  assert.equal(h.rows[0].title, "Acknowledged revision");
+});
+
+test("an operation captured before switching accounts cannot read, save, cancel or launch work in the new active account", async () => {
+  const h = harness([manual()], "premium");
+  const scoped = (method: string, suffix = "", body?: unknown) => new Request("https://fixture.invalid/api/agent/scheduled-actions" + suffix, {
+    method, headers: { "Content-Type": "application/json", "X-Inrcy-Expected-Account-Id": "previous-account", "If-Match": revision },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  for (const response of [await h.collection.GET(scoped("GET")),
+    await h.collection.POST(scoped("POST", "", { scheduledAt, source: "manual", actionType: "publication", targetTool: "booster", payload: manual().payload })),
+    await h.detail.GET(scoped("GET", "/manual"), context()), await h.detail.PATCH(scoped("PATCH", "/manual", { title: "Wrong account" }), context()),
+    await h.detail.DELETE(scoped("DELETE", "/manual"), context()), await h.execution.POST(scoped("POST", "/manual/execute", {}), context())]) {
+    assert.equal(response.status, 409); assert.equal((await response.json()).code, "ACTIVE_ACCOUNT_CHANGED");
+  }
+  assert.equal(h.queries.length, 0); assert.equal(h.published.length, 0);
 });

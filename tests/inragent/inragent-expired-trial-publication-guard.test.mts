@@ -62,7 +62,7 @@ test("le cron écarte un compte expiré avant de réclamer puis d'exécuter sa p
     route.indexOf("export async function POST"),
   );
   const eligibilityLookup = process.indexOf("getActiveSubscriptionAccountIds(");
-  const eligibilityGuard = process.indexOf("if (!activeAccountIds.has(row.user_id))");
+  const eligibilityGuard = process.indexOf("!activeAccountIds.has(row.user_id)");
   const claim = process.indexOf("claimAction(row)");
   const dispatch = process.indexOf("executeScheduledAction(claimed");
 

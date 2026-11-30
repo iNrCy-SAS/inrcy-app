@@ -1,3 +1,4 @@
+import { publicationScheduleIso, publicationScheduleParts, publicationScheduleTimezone } from "@/lib/publicationScheduleTime";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -6,6 +7,7 @@ import { useUnsavedExitGuard } from "../_hooks/useUnsavedExitGuard";
 
 export type CampaignScheduleModalProps = {
   open: boolean;
+  timezone?: string;
   title?: string;
   kicker?: string;
   description: string;
@@ -23,40 +25,15 @@ export type CampaignScheduleModalProps = {
   onSuccess?: () => void | Promise<void>;
 };
 
-function pad2(value: number) {
-  return String(value).padStart(2, "0");
+function dateTimeFromIso(value?: string | null, timezone = "Europe/Paris") {
+  const local = publicationScheduleParts(value && Number.isFinite(Date.parse(value)) ? value : Date.now() + 3_600_000, timezone);
+  return { date: local.date, time: local.time };
 }
 
-function dateTimeFromIso(value?: string | null) {
-  const date = value ? new Date(value) : new Date(Date.now() + 60 * 60 * 1000);
-  if (!Number.isFinite(date.getTime())) {
-    return dateTimeFromIso(null);
-  }
-  date.setSeconds(0, 0);
-  return {
-    date: `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`,
-    time: `${pad2(date.getHours())}:${pad2(date.getMinutes())}`,
-  };
-}
+function defaultDateTime(timezone = "Europe/Paris") { return dateTimeFromIso(null, timezone); }
 
-function defaultDateTime() {
-  return dateTimeFromIso(null);
-}
-
-function localInputsToIso(date: string, time: string) {
-  const [year, month, day] = date.split("-").map((value) => Number(value));
-  const [hour, minute] = time.split(":").map((value) => Number(value));
-  const scheduled = new Date(
-    year,
-    (month || 1) - 1,
-    day || 1,
-    hour || 0,
-    minute || 0,
-    0,
-    0,
-  );
-  if (!Number.isFinite(scheduled.getTime())) return "";
-  return scheduled.toISOString();
+function localInputsToIso(date: string, time: string, timezone = "Europe/Paris") {
+  return publicationScheduleIso(date, time, timezone);
 }
 
 function openNativeDateTimePicker(input: HTMLInputElement | null) {
@@ -98,6 +75,7 @@ function ClockMiniIcon() {
 
 export default function CampaignScheduleModal({
   open,
+  timezone = "Europe/Paris",
   title = "Programmer l’envoi",
   kicker = "Programmation iNr’Agent",
   description,
@@ -115,8 +93,8 @@ export default function CampaignScheduleModal({
   onSuccess,
 }: CampaignScheduleModalProps) {
   const i18nT = useTranslations("booster");
-  const [date, setDate] = useState(() => defaultDateTime().date);
-  const [time, setTime] = useState(() => defaultDateTime().time);
+  const [date, setDate] = useState(() => defaultDateTime(timezone).date);
+  const [time, setTime] = useState(() => defaultDateTime(timezone).time);
   const [localError, setLocalError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [doneMessage, setDoneMessage] = useState("");
@@ -126,14 +104,14 @@ export default function CampaignScheduleModal({
 
   useEffect(() => {
     if (!open) return;
-    const next = dateTimeFromIso(initialScheduledAt);
+    const next = dateTimeFromIso(initialScheduledAt, timezone);
     setDate(next.date);
     setTime(next.time);
     setBaseline(JSON.stringify(next));
     setLocalError("");
     setSubmitting(false);
     setDoneMessage("");
-  }, [open, initialScheduledAt]);
+  }, [open, initialScheduledAt, timezone]);
 
   const hasUnsavedChanges = open && Boolean(baseline) && JSON.stringify({ date, time }) !== baseline;
   const { confirmExit } = useUnsavedExitGuard({
@@ -154,9 +132,9 @@ export default function CampaignScheduleModal({
 
   const submit = async () => {
     if (busy || doneMessage) return;
-    const scheduledAt = localInputsToIso(date, time);
+    const scheduledAt = localInputsToIso(date, time, timezone);
     if (!scheduledAt) {
-      setLocalError(i18nT("choisissez_une_date_et_une_heure_6da66356"));
+      setLocalError(i18nT("schedule_invalid_local_time", { timezone: publicationScheduleTimezone(timezone) }));
       return;
     }
     if (new Date(scheduledAt).getTime() <= Date.now() + 30_000) {
@@ -201,6 +179,7 @@ export default function CampaignScheduleModal({
               {title}
             </h3>
             <p className={styles.hint}>{description}</p>
+            <p className={styles.hint}>{i18nT("schedule_timezone", { timezone: publicationScheduleTimezone(timezone) })}</p>
           </div>
           <button
             className={styles.closeBtn}

@@ -4,9 +4,16 @@ import { getAiVideoProviderRecoverableStatus } from "./aiVideoProviderTypes.ts";
 /** Persisted only after a definite rejection, absent output and a failed job. */
 export const INR_AGENT_VIDEO_TECHNICAL_FAILURE = "INR_AGENT_VIDEO_TECHNICAL_FAILURE" as const;
 
+/** Codes emitted by the local planning stages, before any video submission. */
+export function isInrAgentEditorialVideoPlanningFailure(code: unknown) {
+  return /^(?:ai_media_visible_copy_unavailable|ai_media_narration_unavailable:(?:ai_media_narration_copy_unavailable|ai_media_narration_unavailable)|ai_video_instruction_contract_too_long:\d+:\d+)$/.test(String(code || ""));
+}
+
 /** A different medium never bypasses moderation, consent, account or credit limits. */
 export function canReplaceFailedInrAgentVideoWithImage(error: unknown): boolean {
   if (isAiMediaContentPolicyRejection(error) || isAiMediaProviderBillingFailure(error)) return false;
+  if (error instanceof Error && "agentVideoPreflight" in error && error.agentVideoPreflight === true &&
+    isInrAgentEditorialVideoPlanningFailure(error.message)) return true;
   if (![500, 502, 503].includes(getAiVideoProviderRecoverableStatus(error))) return false;
   let candidate = error;
   let rejectedBeforeOutput = false;
