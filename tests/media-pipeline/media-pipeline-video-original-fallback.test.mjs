@@ -70,9 +70,22 @@ test("strict scheduling snapshots verified originals and the durable worker prep
   assert.match(publishRoute, /reason:\s*"video_variant_required"/);
   assert.match(publishRoute, /preparePublicationVariants\(\s*internalAsyncPreparationDispatch,?\s*\)/);
   assert.match(publish, /const usesOriginalSource = settings\.format === "original"/);
+  const originalSelectionStart = channelContext.indexOf("if (usesOriginalSource) {");
+  const variantSelectionStart = channelContext.indexOf(
+    "const variant = getVariantForChannel(",
+    originalSelectionStart,
+  );
+  assert.ok(originalSelectionStart >= 0 && variantSelectionStart > originalSelectionStart);
+  const originalSelection = channelContext.slice(originalSelectionStart, variantSelectionStart);
   assert.match(
-    publish,
-    /if \(usesOriginalSource\) \{\s*return sourceValidation\.ok \? publicationVideo : null;\s*\}/,
+    originalSelection,
+    /if \(usesOriginalSource\) \{\s*if \(channel !== "gmb"\) \{\s*return sourceValidation\.ok \? publicationVideo : null;\s*\}/,
+  );
+  assert.match(originalSelection, /const preparation = getGoogleBusinessVideoPreparationDecision\(\{/);
+  assert.match(originalSelection, /if \(preparation\.action === "block"\) return null;/);
+  assert.match(
+    originalSelection,
+    /if \(sourceValidation\.ok && preparation\.action === "direct"\) \{\s*return publicationVideo;\s*\}/,
   );
   assert.match(
     publish,
