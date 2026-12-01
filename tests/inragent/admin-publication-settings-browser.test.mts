@@ -578,8 +578,8 @@ test("Standard desktop frequency choices expose Premium crowns and skip locked c
 test("Premium and Founder accounts can edit five distinct weekly days, save their times and reopen the schedule", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const edition of ["premium", "founder"]) {
-      const page = await browser.newPage({ viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true });
+    for (const [edition, timezoneId] of [["premium", "UTC"], ["founder", "America/Los_Angeles"]] as const) {
+      const page = await browser.newPage({ viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true, timezoneId });
       try {
         const h = await mount(page, { admin: false, edition, complete: true });
         const frequency = page.getByRole("combobox", { name: /^Fréquence/ });
@@ -601,10 +601,13 @@ test("Premium and Founder accounts can edit five distinct weekly days, save thei
         const publish = (await snapshot(page)).saved.automations.publish;
         assert.equal(publish.frequency, "five_times_weekly");
         assert.equal((publish.metadata.scheduleSlots as unknown[]).length, 5);
-        const moved = await page.evaluate("window.adminSettings.moveCalendarSlot('2030-01-13T16:30:00','2030-01-08T09:00:00')") as { scheduleSlots: { day: string; time: string }[] };
+        // The calendar submits UTC instants. The Paris account owns the weekday and time.
+        const moved = await page.evaluate("window.adminSettings.moveCalendarSlot('2030-01-13T15:30:00Z','2030-01-08T08:00:00Z')") as { scheduleSlots: { day: string; time: string }[] };
         assert.deepEqual(moved.scheduleSlots.map(slot => slot.day), ["Lundi", "Dimanche", "Mercredi", "Jeudi", "Samedi"]);
         assert.deepEqual(moved.scheduleSlots[1], { day: "Dimanche", time: "16:30" });
         assert.deepEqual(moved.scheduleSlots[4], { day: "Samedi", time: "14:00" });
+        const summer = await page.evaluate("window.adminSettings.moveCalendarSlot('2030-07-06T22:30:00Z','2030-07-02T07:00:00Z')") as typeof moved;
+        assert.deepEqual(summer.scheduleSlots[1], { day: "Dimanche", time: "00:30" });
         await page.evaluate("window.adminSettings.remount()");
         await expect(frequency).toHaveValue("5 fois par semaine");
         await planning.click();
