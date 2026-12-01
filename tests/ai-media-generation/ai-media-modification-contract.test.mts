@@ -770,7 +770,7 @@ test("le client et le serveur réservent le canvas source au chemin Modifier", (
   );
   assert.match(server, /providerRequest\.operation === "modify"/);
   assert.match(server, /canvasMode: modificationCanvas \? "source" : "preset"/);
-  assert.match(normalizer, /fit: "cover", position: preservesSourceCanvas \? "attention" : "centre"/);
+  assert.match(normalizer, /fit: alignNativePixelGrid \? "fill" : "cover", position: preservesSourceCanvas \? "attention" : "centre"/);
   assert.doesNotMatch(normalizer, /\.blur\(|foreground =|\.composite\(/);
 });
 
