@@ -10,6 +10,8 @@ type SnapshotParams = {
   scheduledAt: string;
   sourceWorkspaceId: string;
   selectedChannels: string[];
+  /** Private attempt identity: retries never reuse a half-created snapshot. */
+  snapshotAttemptId?: string;
 };
 
 function asRecord(value: unknown): JsonRecord {
@@ -80,7 +82,9 @@ export async function snapshotScheduledPublicationWorkspace(
   const scheduledActionId = String(params.scheduledActionId || "").trim();
   if (!accountId || !sourceWorkspaceId || !scheduledActionId) return null;
 
-  const clientWorkspaceKey = `scheduled-publication:${scheduledActionId}`;
+  const clientWorkspaceKey = params.snapshotAttemptId
+    ? `scheduled-publication:${scheduledActionId}:attempt:${params.snapshotAttemptId}`
+    : `scheduled-publication:${scheduledActionId}`;
   const existing = await supabaseAdmin
     .from("publication_workspaces")
     .select("id")
@@ -141,6 +145,7 @@ export async function snapshotScheduledPublicationWorkspace(
         scheduled_action_id: scheduledActionId,
         scheduled_at: params.scheduledAt,
         snapshot_version: 1,
+        ...(params.snapshotAttemptId ? { snapshot_attempt_id: params.snapshotAttemptId } : {}),
       },
       revision: Math.max(1, Number(source.data.revision || 1)),
       scheduled_for: params.scheduledAt,

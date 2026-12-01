@@ -69,6 +69,7 @@ export async function normalizeGeneratedAiImage(
 ): Promise<NormalizedAiImage> {
   const { width, height } = resolveImageCanvasDimensions(options);
   const preservesSourceCanvas = options.canvasMode === "source";
+  let alignNativePixelGrid = false;
   const base = sharp(input, {
     failOn: "error",
     limitInputPixels: 50_000_000,
@@ -96,11 +97,17 @@ export async function normalizeGeneratedAiImage(
       contentHeight = crop.height;
     }
     if (options.preserveComposition && (!contentWidth || !contentHeight || Math.abs(contentWidth * height - contentHeight * width) > 1)) {
-      throw new Error("ai_image_native_frame_mismatch");
+      // Gemini's documented 4:5 and 9:16 canvases are quantized on its pixel grid.
+      // Fit those specific native grids to the requested raster without cutting a border.
+      const nativeGrids = [[4, 5, 928, 1152], [9, 16, 768, 1376], [16, 9, 1376, 768]];
+      const sourceWidth = contentWidth ?? 0, sourceHeight = contentHeight ?? 0;
+      alignNativePixelGrid = sourceWidth > 0 && sourceHeight > 0 && nativeGrids.some(([w, h, gridW, gridH]) =>
+        width * h === height * w && sourceWidth * gridH === sourceHeight * gridW);
+      if (!alignNativePixelGrid) throw new Error("ai_image_native_frame_mismatch");
     }
   }
   const rendered = await base.resize({
-      width, height, fit: "cover", position: preservesSourceCanvas ? "attention" : "centre",
+      width, height, fit: alignNativePixelGrid ? "fill" : "cover", position: preservesSourceCanvas ? "attention" : "centre",
       withoutEnlargement: false,
     })
     .flatten({ background: { r: 255, g: 255, b: 255 } })

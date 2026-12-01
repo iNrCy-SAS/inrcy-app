@@ -32,6 +32,11 @@ function score(seed: string, engine: string) {
   return hash >>> 0;
 }
 
+export function supportsInrAgentNativeImageFormat(engine: AiMediaImageEngine, format: "portrait" | "story" | "square" | "landscape") {
+  if (engine === "recraft") return format === "square";
+  return engine !== "grok" || format !== "portrait";
+}
+
 /** Stable randomness: the same slot/part keeps its engine on every replay.
  * Eligibility comes from the Studio catalogue, including retired-model limits.
  * HeyGen's existing cinematic route handles product, place and people references.
@@ -47,6 +52,8 @@ export function selectInrAgentMediaEngine(args: {
   references: readonly { role?: string; usage?: string }[];
   animationProviderConsent?: string | null;
   maxCredits?: number;
+  requireNativeFormat?: boolean;
+  excludedImageEngine?: AiMediaImageEngine;
   available?: { images: readonly AiMediaImageEngine[]; videos: readonly AiMediaVideoEngine[] };
 }): InrAgentMediaEngineSelection | null {
   const references = args.references.length;
@@ -59,6 +66,8 @@ export function selectInrAgentMediaEngine(args: {
     const inputReferences = references + Number(Boolean(args.logoRequested));
     const candidates = AI_MEDIA_IMAGE_MODELS.filter(model =>
       (!args.available || args.available.images.includes(model.id)) &&
+      model.id !== args.excludedImageEngine &&
+      (!args.requireNativeFormat || supportsInrAgentNativeImageFormat(model.id, args.format)) &&
       (!inputReferences || model.supportsReferences) && inputReferences <= model.maxReferenceImages &&
       // Identity preservation retains the two established identity-capable routes.
       (!args.references.some(image => image.role === "character") || model.id === "openai" || model.id === "gemini") &&

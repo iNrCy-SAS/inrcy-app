@@ -852,6 +852,7 @@ async function processDueScheduledActions(args: { origin: string; maxRows: numbe
     let selection = supabaseAdmin.from("inr_agent_scheduled_actions")
       .select(SCHEDULED_ACTION_SELECT).eq("status", "scheduled")
       .is("payload->>scheduledEligibilityBlocked", null)
+      .is("payload->>scheduledBatchPreparationPending", null)
       .lte("scheduled_at", nowIso).order("scheduled_at", { ascending: true })
       .order("id", { ascending: true }).limit(pageSize);
     if (cursor) selection = selection.or(

@@ -3,6 +3,7 @@ import test from "node:test";
 import { scheduledPublicationPreviewWorkspaceId, withScheduledPublicationWorkspacePreview } from "../../lib/scheduledPublicationWorkspacePreview.ts";
 import type { MediaWorkspaceSnapshot } from "../../lib/mediaWorkspaceClient.ts";
 import { runtimeModules } from "./runtime-module-loader.mts";
+import { preparedInrAgentPublicationChannels, selectedInrAgentPublicationChannels } from "../../lib/inrAgentPublicationChannelSelection.ts";
 
 const load = runtimeModules();
 const schedule = load<typeof import("../../app/dashboard/agent/_lib/agent.schedule.ts")>("app/dashboard/agent/_lib/agent.schedule.ts");
@@ -33,6 +34,24 @@ test("workspace-only Booster schedule displays its real image through the produc
   assert.equal(action.scheduledFor, original.scheduledAt);
   assert.deepEqual(original.payload.publishPayload.images, []);
   assert.equal(scheduledPublicationPreviewWorkspaceId(original.payload), "snapshot-13", "read the immutable snapshot, never the mutable source workspace");
+});
+
+test("editing a completed split leaves each sibling destination on its own date", () => {
+  const original = row();
+  const groups = original.channels.map((channel, index) => ({
+    ...original, id: "split-" + index, channels: [channel], scheduledAt: new Date(Date.parse(original.scheduledAt) + index * 86400_000).toISOString(),
+    payload: { ...original.payload, boosterChannels: original.channels, publishPayload: { ...original.payload.publishPayload, channels: [channel] } },
+  }));
+  for (const group of groups) {
+    const reopened = schedule.scheduledActionToPreparedAction(group)!;
+    const available = preparedInrAgentPublicationChannels(reopened.payload, reopened.targetChannels);
+    const selected = selectedInrAgentPublicationChannels(reopened.payload, available);
+    assert.deepEqual(new Set(available), new Set(original.channels));
+    assert.deepEqual(selected, group.channels);
+    const edited = schedule.scheduledEditUpdateFromAction(reopened);
+    assert.deepEqual(edited.channels, group.channels);
+    assert.equal(edited.scheduledAt, group.scheduledAt);
+  }
 });
 
 test("text/date saves preserve the durable media payload and never save display-only references", () => {

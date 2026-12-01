@@ -586,6 +586,10 @@ test("the 3463-character guided eight-second template fits 3200 without losing a
   assert.ok(prompt.includes("same face/hair/build each act"));
   assert.ok(prompt.includes("no merge/omit/duplicate/swap"));
   assert.ok(prompt.includes("no native speech/vocals/lyrics/music"));
+  const order = ["SUBJECT:", "USER:", "REFERENCE:", "ACT:", "NO VISUAL TEXT:", "ambience only", "PARAMS:"];
+  for (let index = 1; index < order.length; index++) {
+    assert.ok(prompt.indexOf(order[index - 1]) >= 0 && prompt.indexOf(order[index - 1]) < prompt.indexOf(order[index]), order[index]);
+  }
   assert.deepEqual(args, before);
 });
 

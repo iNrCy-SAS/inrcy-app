@@ -18,12 +18,13 @@ type Json = Record<string, unknown>;
 type Submission = ReturnType<typeof import("../../app/dashboard/booster/publier/publicationSubmission.ts").createPublicationSubmission>;
 const read = (file: string) => readFileSync(`app/dashboard/booster/publier/${file}`, "utf8");
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
-function fixture(scheduleFailure?: (payload: Json) => void) {
+function fixture(scheduleFailure?: (payload: Json) => void, server: { rows: Map<string, Json>; verificationCalls: number; draftHash?: string } = { rows: new Map<string, Json>(), verificationCalls: 0 }) {
   const writes: Record<string, unknown[]> = {}, requests: Json[] = [], scheduled: Json[] = [], successes: Json[] = [];
   const state = {
     saving: false, draftSaving: false, scheduleSaving: false, voiceInputBusy: false,
     publishStartGuardRef: { current: false }, scheduleStartGuardRef: { current: false },
     scheduleSubmissionRef: { current: undefined as PendingImmediatePublishAfterSchedule | null | undefined },
+    scheduleAllowRebase: false, scheduleSourceDraftId: undefined as string | undefined, scheduleTimezone: "Europe/Paris",
     authoritativeChannelsRef: { current: true }, connectedChannelsScopeRef: { current: "account-a" }, activeAccountId: "account-a",
     actorUserId: "actor-a", publicationActorScopeRef: { current: { actorUserId: "actor-a", accountId: "account-a" } },
     latestPublicationSummaryRef: { current: null as PublishExecutionSummary | null }, phasedPublicationProgressRef: { current: false },
@@ -49,12 +50,19 @@ function fixture(scheduleFailure?: (payload: Json) => void) {
   };
   const actions = new Proxy(actionValues, { get(target, key: string) { if (key in target) return target[key]; if (key.startsWith("set")) return (value: unknown) => { (writes[key] ||= []).push(value); }; throw new Error(`Unexpected action ${key}`); } });
   const modules: Record<string, Json> = {
-    "@/lib/publicationScheduleBatch": scheduleBatch,
+    "@/lib/publicationScheduleBatch": { ...scheduleBatch,
+      preparePublicationScheduleBatch: (args: Parameters<typeof scheduleBatch.preparePublicationScheduleBatch>[0]) => scheduleBatch.preparePublicationScheduleBatch({ ...args, sourceProof: async id => ({ sourceDraftId: id, sourceDraftHash: server.draftHash || "a".repeat(64) }), verify: async batch => {
+        server.verificationCalls += 1;
+        if (batch.manifest?.sourceDraftHash && batch.manifest.sourceDraftHash !== (server.draftHash || "a".repeat(64))) throw new Error("schedule_recovery_unavailable");
+        const groups = (batch.manifest?.groups || []).filter(group => server.rows.has(group.requestId)).map(group => ({ key: group.key, result: server.rows.get(group.requestId) }));
+        return { manifest: batch.manifest, groups, notCommitted: !groups.length };
+      } }),
+    },
     "@/lib/browserAccountCache": { getActiveBrowserUserId: () => state.activeAccountId },
     "../../_components/PublishExecutionProgress": { getPublicationDestinationStatus: (entry: Json) => isBoosterPublicationPendingStatus(entry.status) ? "pending" : entry.status === "published" ? "published" : entry.status === "published_with_warning" ? "warning" : "failed" },
     "@/lib/boosterPublicationOutcome": { mergePreflightFailuresIntoPublicationSummary },
     "@/lib/publicationStorySequenceRetry": storyRetry,
-    "@/lib/boosterScheduleClient": { postBoosterScheduledAction: async (payload: Json) => { scheduled.push(payload); scheduleFailure?.(payload); return { ok: true }; } },
+    "@/lib/boosterScheduleClient": { postBoosterScheduledAction: async (payload: Json) => { scheduled.push(payload); scheduleFailure?.(payload); const row = { ...payload, id: payload.scheduleRequestId, updatedAt: "2026-12-01T10:00:00Z" }; server.rows.set(String(payload.scheduleRequestId), row); return { ok: true, scheduledAction: row }; } },
     "@/lib/userFacingErrors": { getClientUserFacingErrorMessage: (error: Error) => error.message },
     "@/lib/boosterProgressPhases": { mapProgressRange, resolvePublicationBilanProgress },
     "@/lib/boosterPublicationStatus": { isBoosterPublicationPendingStatus },
@@ -69,7 +77,7 @@ function fixture(scheduleFailure?: (payload: Json) => void) {
   modules["./publicationSubmissionPayload"] = load("publicationSubmissionPayload.ts");
   const factory = load("publicationSubmission.ts").createPublicationSubmission as (read: () => PublicationSubmissionContext) => Submission;
   const api = factory(() => ({ state, media, preparation, actions }) as unknown as PublicationSubmissionContext);
-  return { api, state, media, preparation, actionValues, posts, requests, scheduled, successes, writes, setWorkspaceWait: (fn: typeof waitForIdle) => { waitForIdle = fn; } };
+  return { api, state, media, preparation, actionValues, posts, requests, scheduled, successes, writes, server, setWorkspaceWait: (fn: typeof waitForIdle) => { waitForIdle = fn; } };
 }
 
 test("duration preflight reaches the dispatch plan as a non-retryable failure and preserves the valid channel result", async () => {
@@ -261,7 +269,67 @@ test("a partial real Booster scheduling loop retries only its missing group acro
 });
 
 test("account switch after the first group stops scheduling the remaining groups",async()=>{
- let f:ReturnType<typeof fixture>;f=fixture(()=>{f.state.activeAccountId="account-b";f.state.publicationActorScopeRef.current={actorUserId:"actor-a",accountId:"account-b"};});
+ const f: ReturnType<typeof fixture> = fixture(() => {
+   f.state.activeAccountId = "account-b";
+   f.state.publicationActorScopeRef.current = {actorUserId:"actor-a",accountId:"account-b"};
+ });
  await f.api.performSchedulePublication([{channel:"facebook",scheduledAt:"2099-04-05T10:00:00Z"},{channel:"gmb",scheduledAt:"2099-04-06T10:00:00Z"}],f.posts,null);
  assert.equal(f.scheduled.length,1);assert.equal(f.scheduled[0].expectedAccountId,"account-a");
+});
+
+test("Booster predeclares all three groups and a fresh owner verifies partial receipts before resuming unreached groups", async () => {
+ const records=new Map<string,string>(),oldWindow=Object.getOwnPropertyDescriptor(globalThis,"window");
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{sessionStorage:{getItem:(key:string)=>records.get(key)||null,setItem:(key:string,value:string)=>records.set(key,value),removeItem:(key:string)=>records.delete(key)}}});
+ try {
+  const server={rows:new Map<string,Json>(),verificationCalls:0};let fail=true;
+  const first=fixture(payload=>{if((payload.channels as string[]).includes("gmb")&&fail){fail=false;throw Error("network interrupted");}},server);
+  function allChannels(f:ReturnType<typeof fixture>){f.state.selectedChannels=["facebook","gmb","instagram"];(f.posts as Json).instagram={title:"Instagram",content:"Ready",cta:""};}
+  allChannels(first);
+  const selections=[{channel:"facebook" as const,scheduledAt:"2099-04-05T10:00:00Z"},{channel:"gmb" as const,scheduledAt:"2099-04-06T10:00:00Z"},{channel:"instagram" as const,scheduledAt:"2099-04-07T10:00:00Z"}];
+  await assert.rejects(first.api.performSchedulePublication(selections,first.posts,null),/schedule_partial_saved/);
+  assert.equal(first.scheduled.length,2);
+  const manifest=(first.scheduled[0].payload as Json).scheduledBatchManifest as {groups:Array<{requestId:string}>};
+  assert.equal(manifest.groups.length,3,"all groups exist before the first POST");
+  const afterReload=fixture(undefined,server);allChannels(afterReload);
+  await afterReload.api.performSchedulePublication(selections,afterReload.posts,null);
+  assert.equal(server.verificationCalls,1);assert.equal(server.rows.size,3);
+  assert.deepEqual(afterReload.scheduled.map(row=>row.channels),[["gmb"],["instagram"]]);
+  assert.equal(afterReload.scheduled[0].scheduleRequestId,manifest.groups[1].requestId);
+  assert.equal(afterReload.scheduled[1].scheduleRequestId,manifest.groups[2].requestId);
+ }finally{if(oldWindow)Object.defineProperty(globalThis,"window",oldWindow);else Reflect.deleteProperty(globalThis,"window");}
+});
+
+test("soundtrack edits after a partial Booster save cannot be replayed as the old intent", async()=>{
+ let fail=true;const f=fixture(payload=>{if((payload.channels as string[]).includes("gmb")&&fail){fail=false;throw Error("network interrupted");}});
+ const selections=[{channel:"facebook" as const,scheduledAt:"2099-04-05T10:00:00Z"},{channel:"gmb" as const,scheduledAt:"2099-04-06T10:00:00Z"}];
+ await assert.rejects(f.api.performSchedulePublication(selections,f.posts,null),/schedule_partial_saved/);
+ f.preparation.getPublicationSoundtracks=()=>({facebook:{mediaId:"another-soundtrack"}});
+ await assert.rejects(f.api.performSchedulePublication(selections,f.posts,null),/schedule_partial_changed/);
+ assert.equal(f.scheduled.length,2);assert.equal(f.server.verificationCalls,1);
+});
+
+for (const { savedDraftChanged, originalDirty } of [{ savedDraftChanged: false, originalDirty: false }, { savedDraftChanged: true, originalDirty: false }, { savedDraftChanged: false, originalDirty: true }]) test("Booster reload " + (originalDirty ? "refuses hidden unsaved content from the original partial operation" : savedDraftChanged ? "refuses a saved draft changed after the partial operation" : "recovers reconstructed image metadata only with unchanged server draft proof"), async()=>{
+ const records=new Map<string,string>(),oldWindow=Object.getOwnPropertyDescriptor(globalThis,"window");
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{sessionStorage:{getItem:(key:string)=>records.get(key)||null,setItem:(key:string,value:string)=>records.set(key,value),removeItem:(key:string)=>records.delete(key)}}});
+ try {
+  const server={rows:new Map<string,Json>(),verificationCalls:0,draftHash:"a".repeat(64)};let fail=true;
+  const first=fixture(payload=>{if((payload.channels as string[]).includes("gmb")&&fail){fail=false;throw Error("network interrupted");}},server);
+  first.state.scheduleSourceDraftId="00000000-0000-4000-8000-000000000001";first.state.scheduleAllowRebase=!originalDirty;
+  if(originalDirty)first.state.idea="Unsaved content visible only before reload";
+  const selections=[{channel:"facebook" as const,scheduledAt:"2099-04-05T10:00:00Z"},{channel:"gmb" as const,scheduledAt:"2099-04-06T10:00:00Z"}];
+  await assert.rejects(first.api.performSchedulePublication(selections,first.posts,null),/schedule_partial_saved/);
+  if(savedDraftChanged)server.draftHash="b".repeat(64);
+  const restored=fixture(undefined,server);restored.state.scheduleSourceDraftId=first.state.scheduleSourceDraftId;restored.state.scheduleAllowRebase=true;
+  restored.media.imageMetaByKey={restored:{width:1080,height:1080,ratio:1}};
+  if(savedDraftChanged)restored.state.idea="The draft was explicitly edited and saved";
+  if(savedDraftChanged || originalDirty){await assert.rejects(restored.api.performSchedulePublication(selections,restored.posts,null));assert.equal(restored.scheduled.length,0);}
+  else{await restored.api.performSchedulePublication(selections,restored.posts,null);assert.deepEqual(restored.scheduled.map(row=>row.channels),[["gmb"]]);assert.equal(restored.scheduled[0].scheduleRequestId,first.scheduled[1].scheduleRequestId);}
+  assert.equal(server.verificationCalls,1);
+ }finally{if(oldWindow)Object.defineProperty(globalThis,"window",oldWindow);else Reflect.deleteProperty(globalThis,"window");}
+});
+
+test("Booster records the account timezone rather than a hardcoded Paris timezone", async()=>{
+ const f=fixture();f.state.scheduleTimezone="America/New_York";
+ await f.api.performSchedulePublication([{channel:"gmb",scheduledAt:"2099-04-05T13:00:00Z"}],f.posts,null);
+ assert.equal(f.scheduled[0].timezone,"America/New_York");
 });

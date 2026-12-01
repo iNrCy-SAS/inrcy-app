@@ -674,3 +674,79 @@ test("an automatic recovery enforces its approved quote before any reservation o
     assert.ok(h.counts.used > 0 && h.counts.used <= 130);
   }
 });
+
+test("a confirmed unusable native image switches engine within its approved budget and reuses the successful output", async () => {
+  const h = harness({ providerFailures: 1, providerError: "ai_image_provider_output_invalid" });
+  h.setAvailableEngines({ images: ["gemini"], videos: [] });
+  const args = { kind: "image", automaticEditorialActionId: "slot", enginePolicyVersion: 2, outputFormat: "portrait", maximumCredits: 12 } as const;
+  assert.equal((await h.run(args)).outcome, "generation_failed");
+  h.setAvailableEngines({ images: ["gemini", "grok", "openai"], videos: [] });
+  const recovered = await h.run(args);
+  assert.equal(recovered.outcome, "generated");
+  assert.deepEqual(h.providerCalls.map(call => call.request.imageEngine), ["gemini", "openai"]);
+  assert.equal((await h.run(args)).item?.id, recovered.item?.id);
+  assert.equal(h.counts.completions, 1);
+  assert.equal(h.counts.used, 7);
+  assert.equal(h.providerCalls.length, 2);
+});
+
+test("a lone eligible native image engine recovers an invalid frame once and reuses the saved media", async () => {
+  const h = harness({ providerFailures: 1, providerError: "ai_image_provider_output_invalid" });
+  h.setAvailableEngines({ images: ["gemini"], videos: [] });
+  const args = { kind: "image", automaticEditorialActionId: "slot", enginePolicyVersion: 2, outputFormat: "portrait", maximumCredits: 12 } as const;
+  assert.equal((await h.run(args)).outcome, "generation_failed");
+  const recovered = await h.run(args);
+  assert.equal(recovered.outcome, "generated");
+  assert.equal((await h.run(args)).item?.id, recovered.item?.id);
+  assert.deepEqual(h.providerCalls.map(call => call.request.imageEngine), ["gemini", "gemini"]);
+  assert.equal(h.counts.completions, 1);
+  assert.ok(h.counts.used > 0 && h.counts.used <= 12);
+});
+
+test("Omni migration recovers a pending historical composition before considering a different engine", async () => {
+  const h = harness({ legacyStatus: "failed" });
+  const legacy = [...h.jobs.values()][0];
+  h.checkpoints.set(legacy.id, { accountId: legacy.accountId, jobId: legacy.id, acceptedComposition: true });
+  const result = await h.run({ kind: "video", videoDurationSeconds: 8 });
+  assert.equal(result.errorCode, "inr_agent_ai_media_generation_in_progress");
+  assert.equal(h.checkpointCounts.recovered, 1);
+  assert.equal(h.providerCalls.length, 0); assert.equal(h.jobs.size, 1); assert.equal(h.counts.used, 0);
+});
+
+test("Omni migration accepts its completed historical composition with one debit and no new provider submission", async () => {
+  const h = harness({ legacyStatus: "failed" });
+  const legacy = [...h.jobs.values()][0];
+  h.checkpoints.set(legacy.id, { accountId: legacy.accountId, jobId: legacy.id, acceptedComposition: true });
+  h.finishPendingProvider();
+  const result = await h.run({ kind: "video", videoDurationSeconds: 8 });
+  assert.equal(result.outcome, "generated"); assert.equal(result.item?.id, "media-job-legacy");
+  assert.equal(h.checkpointCounts.recovered, 1);
+  assert.equal(h.providerCalls.length, 0); assert.equal(h.jobs.size, 1);
+  assert.equal(h.counts.completions, 1); assert.equal(h.counts.used, legacy.amount);
+  assert.equal((await h.run({ kind: "video", videoDurationSeconds: 8 })).item?.id, result.item?.id);
+  assert.equal(h.counts.completions, 1); assert.equal(h.providerCalls.length, 0);
+});
+
+test("Omni migration never resubmits after a failed storage-only accepted receipt or metadata-only accepted render", async () => {
+  for (const storageOnly of [true, false]) {
+    const h = harness({ legacyStatus: "failed" });
+    const legacy = [...h.jobs.values()][0]; legacy.acceptedVideoPending = true;
+    if (storageOnly) h.failStorageOnlyPendingProvider();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await h.run({ kind: "video", videoDurationSeconds: 8 });
+      assert.equal(result.errorCode, "inr_agent_ai_media_failed_job_requires_recovery");
+      assert.equal(result.outcome, "finalization_failed");
+    }
+    assert.equal(h.providerCalls.length, 0); assert.equal(h.jobs.size, 1); assert.equal(h.counts.used, 0);
+  }
+});
+
+test("Omni migration without any paid receipt remains allowed but still obeys its approved quote", async () => {
+  const denied = harness({ legacyStatus: "failed" });
+  assert.equal((await denied.run({ kind: "video", videoDurationSeconds: 8, maximumCredits: 0 })).errorCode, "inr_agent_recovery_quote_exceeded");
+  assert.equal(denied.providerCalls.length, 0); assert.equal(denied.reservations.length, 0);
+  const allowed = harness({ legacyStatus: "failed" });
+  assert.equal((await allowed.run({ kind: "video", videoDurationSeconds: 8, maximumCredits: 26 })).outcome, "generated");
+  assert.equal(allowed.providerCalls.length, 1); assert.equal(allowed.jobs.size, 2);
+  assert.equal(allowed.counts.completions, 1); assert.ok(allowed.counts.used <= 26);
+});

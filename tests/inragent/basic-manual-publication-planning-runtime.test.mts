@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { canonicalScheduleBatchBody } from "../../lib/publicationScheduleBatchProof.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isApiRouteAllowedForEdition, isDashboardDestinationAllowedForEdition } from "../../lib/dashboardEdition.ts";
@@ -15,12 +17,13 @@ function manual(patch: Row = {}): Row {
     payload: { kind: "manual_publish_schedule", publishPayload: { source: "booster_scheduled", channels: ["facebook"], postByChannel: { facebook: { content: "Texte initial" } }, mediaModeByChannel: { facebook: "none" } } }, ...patch };
 }
 
-function harness(initialRows: Row[], edition = "basic", conflict = false) {
+function harness(initialRows: Row[], edition = "basic", conflict = false, freeze?: () => Promise<Row | null>) {
   const rows = structuredClone(initialRows);
   const queries: Array<{ operation: string; filters: Row; patch: Row }> = [];
   const published: Row[] = [];
   const revisions: Array<{ accountId: string; payload: unknown; channels: string[] }> = [];
   let discardedRevisions = 0;
+  const snapshots: Row[] = [], discardedSnapshots: string[] = [];
   const load = runtimeModules({
     "next/server": { NextResponse: Response },
     "@/lib/requireUser": { requireUser: async () => ({ authUserId: "actor-distinct-from-account", activeUserId: accountId, errorResponse: null }) },
@@ -39,11 +42,15 @@ function harness(initialRows: Row[], edition = "basic", conflict = false) {
     "@/lib/storageContentUrl": { buildAbsoluteStorageContentUrl: () => "https://fixture.invalid/media" },
     "@/lib/scheduledPublicationDedupe": { findSimilarScheduledPublication: async (args: Row) => { assert.equal(args.userId, accountId); return { duplicate: false }; } },
     "@/lib/scheduledCampaignDedupe": { findSimilarScheduledCampaign: () => { throw new Error("campaign_must_remain_unreachable_in_basic"); } },
-    "@/lib/scheduledPublicationMediaSnapshot": { getScheduledPublicationMediaWorkspaceId: () => "", snapshotScheduledPublicationWorkspace: () => { throw new Error("fixture_has_no_media"); } },
-    "@/lib/mediaWorkspaceConsumption": { syncPublicationWorkspaceContext: async (params: { accountId: string; workspaceId: string }) => { assert.equal(params.accountId, accountId); assert.equal(params.workspaceId, "revision-B"); return true; } },
+    "@/lib/scheduledPublicationMediaSnapshot": { ...runtimeModules({ "@/lib/supabaseAdmin": { supabaseAdmin: {} } })<typeof import("../../lib/scheduledPublicationMediaSnapshot.ts")>("lib/scheduledPublicationMediaSnapshot.ts"), snapshotScheduledPublicationWorkspace: async (params: Row) => { snapshots.push(params); if (freeze) return freeze(); throw new Error("fixture_has_no_media"); } },
+    "@/lib/mediaWorkspaceConsumption": { syncPublicationWorkspaceContext: async (params: { accountId: string; workspaceId: string }) => { assert.equal(params.accountId, accountId); assert.ok(params.workspaceId === "revision-B" || params.workspaceId.startsWith("snapshot-")); return true; } },
     "@/app/api/agent/actions/execute/route": { POST: () => { throw new Error("basic_must_never_execute_ai_action"); } },
     "@/app/api/booster/publish-now/route": { POST: async (request: Request) => { published.push(await request.json() as Row); return Response.json({ ok: true, publicationId: "publication-manual", status: "done", results: { facebook: { ok: true } } }); } },
     "@/lib/supabaseAdmin": { supabaseAdmin: { from(table: string) {
+      if (table === "publication_workspaces") {
+        const scope: Row = {};
+        const cleanup = { delete() { return this; }, eq(k: string, v: unknown) { scope[k] = v; return this; }, then(resolve: (v: { error: null }) => unknown) { assert.equal(scope.account_id, accountId); assert.match(String(scope.client_workspace_key), /:attempt:/); discardedSnapshots.push(String(scope.id)); return Promise.resolve(resolve({ error: null })); } }; return cleanup;
+      }
       assert.equal(table, "inr_agent_scheduled_actions");
       let operation = "read", patch: Row = {}, single = false;
       const filters: Row = {};
@@ -52,7 +59,7 @@ function harness(initialRows: Row[], edition = "basic", conflict = false) {
         if (operation !== "insert") assert.equal(filters.user_id, accountId, "every access is scoped to active account, never merely actor");
         else assert.equal(patch.user_id, accountId);
         const found = rows.filter(row => Object.entries(filters).every(([key, value]) => Array.isArray(value) ? value.includes(row[key]) : row[key] === value));
-        if (operation === "insert") { const row = { ...patch, id: patch.id || "new-manual", updated_at: revision, created_at: revision }; rows.push(row); return { data: row, error: null }; }
+        if (operation === "insert") { if (patch.id && rows.some(r => r.id === patch.id)) return { data: null, error: { code: "23505" } }; const row = { attempt_count: 0, executed_at: null, ...patch, id: patch.id || "new-manual", updated_at: revision, created_at: revision }; rows.push(row); return { data: row, error: null }; }
         if (operation === "update") {
           if (conflict) return { data: null, error: null };
           found.forEach(row => Object.assign(row, patch));
@@ -69,7 +76,7 @@ function harness(initialRows: Row[], edition = "basic", conflict = false) {
     } } },
   });
   return {
-    rows, queries, published, revisions, get discardedRevisions() { return discardedRevisions; },
+    rows, queries, published, revisions, snapshots, discardedSnapshots, get discardedRevisions() { return discardedRevisions; },
     collection: load<typeof import("../../app/api/agent/scheduled-actions/route.ts")>("app/api/agent/scheduled-actions/route.ts"),
     detail: load<typeof import("../../app/api/agent/scheduled-actions/[id]/route.ts")>("app/api/agent/scheduled-actions/[id]/route.ts"),
     execution: load<typeof import("../../app/api/agent/scheduled-actions/[id]/execute/route.ts")>("app/api/agent/scheduled-actions/[id]/execute/route.ts"),
@@ -296,4 +303,100 @@ test("an operation captured before switching accounts cannot read, save, cancel 
     assert.equal(response.status, 409); assert.equal((await response.json()).code, "ACTIVE_ACCOUNT_CHANGED");
   }
   assert.equal(h.queries.length, 0); assert.equal(h.published.length, 0);
+});
+
+function addBatchProof(body: Row, kind: "POST" | "PATCH", targetId: string) {
+  const requestId = "99999999-9999-4999-8999-999999999999";
+  body.scheduleRequestId = kind === "POST" ? targetId : requestId;
+  const manifest = { version: 1, id: "88888888-8888-4888-8888-888888888888", accountId, actorUserId: "actor-distinct-from-account", scope: "fixture-batch", intentHash: "a".repeat(64), selectionSignature: "facebook:2099", groups: [{ key: "0", kind, targetId, requestId: body.scheduleRequestId, bodyHash: createHash("sha256").update(canonicalScheduleBatchBody(body)).digest("hex"), ...(kind === "PATCH" ? { expectedUpdatedAt: revision } : {}) }] };
+  body.payload = { ...body.payload as Row, scheduledBatchManifest: manifest }; return body;
+}
+test("POST and PATCH store the exact final batch content proof and refuse an edited receipt on replay", async () => {
+  const createdId = "77777777-7777-4777-8777-777777777777";
+  const creating = harness([], "premium");
+  const body = addBatchProof({ source: "manual", actionType: "publication", targetTool: "booster", title: "Confirmed batch", scheduledAt, channels: ["facebook"], payload: manual().payload }, "POST", createdId);
+  assert.equal((await creating.collection.POST(request("POST", body))).status, 200);
+  assert.equal(typeof ((creating.rows[0].payload as Row).scheduledBatchCommit as Row).contentHash, "string");
+  assert.equal((await creating.collection.POST(request("POST", body))).status, 200);
+  creating.rows[0].title = "Concurrent editor";
+  assert.equal((await creating.collection.POST(request("POST", body))).status, 409);
+  assert.equal(creating.rows.length, 1);
+  const editing = harness([manual({ id: createdId })], "premium");
+  const edit = addBatchProof({ title: "Confirmed edit", expectedUpdatedAt: revision, payload: manual().payload }, "PATCH", createdId);
+  assert.equal((await editing.detail.PATCH(request("PATCH", edit), context(createdId))).status, 200);
+  assert.equal((await editing.detail.PATCH(request("PATCH", edit), context(createdId))).status, 200);
+  editing.rows[0].title = "Concurrent editor";
+  assert.equal((await editing.detail.PATCH(request("PATCH", edit), context(createdId))).status, 409);
+  assert.equal(editing.rows[0].title, "Concurrent editor");
+});
+test("a mismatched batch body is rejected before creation, while ordinary edits invalidate old batch envelopes", async () => {
+  const id = "77777777-7777-4777-8777-777777777777";
+  const h = harness([], "premium");
+  const body = addBatchProof({ source: "manual", actionType: "publication", targetTool: "booster", title: "Original", scheduledAt, channels: ["facebook"], payload: manual().payload }, "POST", id);
+  assert.equal((await h.collection.POST(request("POST", { ...body, title: "Changed after confirmation" }))).status, 409);
+  assert.equal(h.rows.length, 0);
+  assert.equal((await h.collection.POST(request("POST", body))).status, 200);
+  const current = h.rows[0];
+  assert.equal((await h.detail.PATCH(request("PATCH", { expectedUpdatedAt: current.updated_at, payload: { ...current.payload as Row, note: "ordinary editor" } }), context(id))).status, 200);
+  assert.equal((h.rows[0].payload as Row).scheduledBatchManifest, undefined);
+  assert.equal((h.rows[0].payload as Row).scheduledBatchCommit, undefined);
+});
+
+
+test("a batch freezes its complete workspace before INSERT and publishes its proof atomically", async () => {
+  let release!: () => void, entered!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; }); const started = new Promise<void>(resolve => { entered = resolve; });
+  const h = harness([], "premium", false, async () => { entered(); await gate; return { workspaceId: "snapshot-final", created: true }; });
+  const id = "77777777-7777-4777-8777-777777777777";
+  const payload = { ...manual().payload as Row, publishPayload: { ...(manual().payload as Row).publishPayload as Row, mediaWorkspaceId: "original-workspace" } };
+  const body = addBatchProof({ source: "manual", actionType: "publication", targetTool: "booster", scheduledAt, channels: ["facebook"], payload }, "POST", id);
+  const saving = h.collection.POST(request("POST", body)); await started;
+  assert.equal(h.rows.length, 0, "an interrupted snapshot cannot leave a permanently pending scheduled row");
+  assert.equal(h.queries.some(q => q.operation === "insert"), false);
+  release(); assert.equal((await saving).status, 200);
+  assert.equal((h.rows[0].payload as Row).scheduledBatchPreparationPending, undefined);
+  assert.equal(typeof ((h.rows[0].payload as Row).scheduledBatchCommit as Row).contentHash, "string");
+  assert.equal((await h.collection.POST(request("POST", body))).status, 200);
+  assert.equal(h.rows.length, 1); assert.equal(h.snapshots.length, 1); assert.equal(typeof h.snapshots[0].snapshotAttemptId, "string");
+});
+
+test("a missing required workspace snapshot cannot accept a mutable source and its same request remains retryable", async () => {
+  let attempts = 0;
+  const h = harness([], "premium", false, async () => ++attempts === 1 ? null : { workspaceId: "snapshot-final", created: true });
+  const id = "77777777-7777-4777-8777-777777777777";
+  const payload = { ...manual().payload as Row, publishPayload: { ...(manual().payload as Row).publishPayload as Row, mediaWorkspaceId: "required-source", mediaModeByChannel: { facebook: "images" } } };
+  const body = addBatchProof({ source: "manual", actionType: "publication", targetTool: "booster", scheduledAt, channels: ["facebook"], payload }, "POST", id);
+  assert.equal((await h.collection.POST(request("POST", body))).status, 503);
+  assert.equal(h.rows.length, 0); assert.equal(h.discardedSnapshots.length, 0);
+  assert.equal((await h.collection.POST(request("POST", body))).status, 200);
+  assert.equal(h.rows.length, 1); assert.equal((h.rows[0].payload as Row).mediaWorkspaceId, "snapshot-final");
+});
+
+test("concurrent batch attempts keep one receipt and discard only the losing attempt's private snapshot", async () => {
+  let release!: () => void, entered!: () => void, calls = 0;
+  const gate = new Promise<void>(resolve => { release = resolve; }); const started = new Promise<void>(resolve => { entered = resolve; });
+  const h = harness([], "premium", false, async () => { const n = ++calls; if (n === 2) entered(); await gate; return { workspaceId: "snapshot-" + n, created: true }; });
+  const id = "77777777-7777-4777-8777-777777777777";
+  const payload = { ...manual().payload as Row, publishPayload: { ...(manual().payload as Row).publishPayload as Row, mediaWorkspaceId: "original-workspace" } };
+  const body = addBatchProof({ source: "manual", actionType: "publication", targetTool: "booster", scheduledAt, channels: ["facebook"], payload }, "POST", id);
+  const first = h.collection.POST(request("POST", body)), second = h.collection.POST(request("POST", body)); await started;
+  assert.equal(h.rows.length, 0); release(); const results = await Promise.all([first, second]);
+  assert.deepEqual(results.map(r => r.status), [200, 200]); assert.equal(h.rows.length, 1);
+  const winner = (h.rows[0].payload as Row).mediaWorkspaceId;
+  assert.equal(h.discardedSnapshots.length, 1); assert.notEqual(h.discardedSnapshots[0], winner);
+  assert.notEqual(h.snapshots[0].snapshotAttemptId, h.snapshots[1].snapshotAttemptId);
+});
+
+test("an explicit invalid date is marked rejected before any batch media or schedule write", async () => {
+  const id = "77777777-7777-4777-8777-777777777777";
+  const create = harness([], "premium", false, async () => { throw new Error("must_not_prepare_media"); });
+  const body = addBatchProof({ source: "manual", actionType: "publication", targetTool: "booster", scheduledAt: "2020-01-01T10:00:00Z", channels: ["facebook"], payload: { ...manual().payload as Row, publishPayload: { ...(manual().payload as Row).publishPayload as Row, mediaWorkspaceId: "source" } } }, "POST", id);
+  const refused = await create.collection.POST(request("POST", body));
+  assert.equal(refused.status, 400); assert.equal((await refused.json()).scheduleRejectedBeforeMutation, true);
+  assert.equal(create.rows.length, 0); assert.equal(create.snapshots.length, 0);
+  const edit = harness([manual({ id })], "premium");
+  const editBody = addBatchProof({ expectedUpdatedAt: revision, scheduledAt: "invalid-date", payload: manual().payload }, "PATCH", id);
+  const denied = await edit.detail.PATCH(request("PATCH", editBody), context(id));
+  assert.equal(denied.status, 400); assert.equal((await denied.json()).scheduleRejectedBeforeMutation, true);
+  assert.equal(edit.queries.some(q => q.operation === "update"), false); assert.equal(edit.revisions.length, 0);
 });

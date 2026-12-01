@@ -13,10 +13,15 @@ function channelValues(value: unknown): RecordValue {
   return Object.fromEntries(Object.entries(record(value)).map(([key, item]) => [channelKey(key), item]));
 }
 const mediaFields = ["mediaWorkspaceId", "images", "video", "imagesByChannel", "videoByChannel", "mediaModeByChannel", "imageSettingsByChannel", "videoSettingsByChannel", "videoFormatByChannel", "videoAdaptationModeByChannel"] as const;
+// In older schedules the outer video mirrors the last saved publication.
+// The editor explicitly writes null into publishPayload to clear its video.
+function publicationVideo(payload: RecordValue, publish: RecordValue) {
+  return Object.hasOwn(publish, "video") ? publish.video : payload.video;
+}
 function mediaSignature(value: unknown) {
   const payload = record(value), publish = record(payload.publishPayload);
   return JSON.stringify(Object.fromEntries(mediaFields.map(key => {
-    const field = publish[key] ?? payload[key] ?? null;
+    const field = (key === "video" ? publicationVideo(payload, publish) : publish[key] ?? payload[key]) ?? null;
     return [key, field && typeof field === "object" && Object.keys(field).length === 0 ? null : field];
   })));
 }
@@ -43,7 +48,7 @@ export async function createScheduledPublicationMediaRevision(params: {
     const owner = await supabaseAdmin.from("publication_workspaces").select("id").eq("id", previousWorkspaceId).eq("account_id", params.accountId).maybeSingle();
     if (owner.error) throw owner.error;
     if (!owner.data) throw new ScheduledPublicationMediaRevisionError("L’espace média de cette programmation est introuvable.");
-    const links = await supabaseAdmin.from("publication_workspace_media").select("media_id,selected_channels,position,pro_media_library!inner(id,user_id,media_type,upload_status,bucket_name,storage_path,client_media_key,original_file_name,mime_type,size_bytes,media_metadata)")
+    const links = await supabaseAdmin.from("publication_workspace_media").select("media_id,selected_channels,position,media_settings,channel_settings,pro_media_library!inner(id,user_id,media_type,upload_status,bucket_name,storage_path,client_media_key,original_file_name,mime_type,size_bytes,media_metadata)")
       .eq("workspace_id", previousWorkspaceId).eq("pro_media_library.user_id", params.accountId).order("position", { ascending: true });
     if (links.error) throw links.error;
     previousLinks = links.data || [];
@@ -78,15 +83,19 @@ export async function createScheduledPublicationMediaRevision(params: {
     return candidates.map(row => ({ id: row.id, storagePath: row.storage_path, type: row.mime_type }));
   };
   const globalImages = publish.images ?? payload.images;
-  const globalVideo = publish.video ?? payload.video;
+  const previousImages = previousPublish.images ?? previous.images;
+  const globalVideo = publicationVideo(payload, publish);
+  const previousVideo = publicationVideo(previous, previousPublish);
   const useGlobalImages = Array.isArray(globalImages) && !Object.keys(byImages).length &&
-    (!previousWorkspaceId || JSON.stringify(globalImages) !== JSON.stringify(previousPublish.images ?? previous.images));
+    (!previousWorkspaceId || JSON.stringify(globalImages) !== JSON.stringify(previousImages));
   const useGlobalVideo = globalVideo !== undefined && !Object.keys(byVideos).length &&
-    (!previousWorkspaceId || JSON.stringify(globalVideo) !== JSON.stringify(previousPublish.video ?? previous.video));
+    (!previousWorkspaceId || JSON.stringify(globalVideo ?? null) !== JSON.stringify(previousVideo ?? null));
   const selections = channels.map(channel => {
     const mode = text(modes[channel]);
-    const retainedImages = () => previousWorkspaceId ? previousMediaFor(channel, "image") : Object.hasOwn(oldImages, channel) ? oldImages[channel] : globalImages;
-    const retainedVideo = () => previousWorkspaceId ? previousMediaFor(channel, "video")[0] : Object.hasOwn(oldVideos, channel) ? oldVideos[channel] : globalVideo;
+    const retainedImages = () => previousWorkspaceId ? previousMediaFor(channel, "image")
+      : Object.hasOwn(oldImages, channel) ? oldImages[channel] : previousImages ?? globalImages;
+    const retainedVideo = () => previousWorkspaceId ? previousMediaFor(channel, "video")[0]
+      : Object.hasOwn(oldVideos, channel) ? oldVideos[channel] : previousVideo === undefined ? globalVideo : previousVideo;
     const images = mode === "video" || mode === "none" ? [] :
       Object.hasOwn(byImages, channel) ? byImages[channel] : useGlobalImages ? globalImages : retainedImages();
     const video = mode === "images" || mode === "none" ? {} :
@@ -110,7 +119,8 @@ export async function createScheduledPublicationMediaRevision(params: {
     if (result.error) throw result.error;
     media.push(...result.data || []);
   }
-  const assets = new Map<string, { row: RecordValue; channels: Set<string>; settings: RecordValue }>();
+  const previousLinksByMediaId = new Map(previousLinks.map(link => [text(link.media_id), link]));
+  const assets = new Map<string, { row: RecordValue; channels: Set<string> }>();
   const resolve = (reference: RecordValue, channel: string, kind: "image" | "video") => {
     const id = text(reference.mediaId || reference.media_id || reference.id), path = text(reference.storagePath || reference.storage_path || reference.path);
     const row = media.find(item => item.user_id === params.accountId && text(item.id) === id)
@@ -119,7 +129,7 @@ export async function createScheduledPublicationMediaRevision(params: {
       throw new ScheduledPublicationMediaRevisionError("Un média n’a pas de source durable disponible pour cet établissement. Réimportez-le avant d’enregistrer.");
     }
     const key = text(row.id);
-    const link = assets.get(key) || { row, channels: new Set<string>(), settings: {} };
+    const link = assets.get(key) || { row, channels: new Set<string>() };
     link.channels.add(channel); assets.set(key, link);
     const url = buildAbsoluteStorageContentUrl(text(row.bucket_name), text(row.storage_path), params.requestUrl);
     return { ...reference, id: key, mediaId: key, imageKey: imageKey(row), bucket: row.bucket_name, bucketName: row.bucket_name,
@@ -157,9 +167,11 @@ export async function createScheduledPublicationMediaRevision(params: {
     let imagePosition = 0;
     const links = [...assets.values()].map(item => {
       const position = item.row.media_type === "video" ? 5 : imagePosition++;
+      const previousLink = previousLinksByMediaId.get(text(item.row.id));
       return { workspace_id: workspaceId, media_id: item.row.id, position,
         media_role: position === 0 ? "primary" : "secondary", selected_channels: [...item.channels],
-        media_settings: item.settings, channel_settings: {}, added_by_auth_user_id: params.actorAuthUserId };
+        media_settings: record(previousLink?.media_settings), channel_settings: record(previousLink?.channel_settings),
+        added_by_auth_user_id: params.actorAuthUserId };
     });
     if (links.length) { const result = await supabaseAdmin.from("publication_workspace_media").insert(links); if (result.error) throw result.error; }
   } catch (error) { await discard(); throw error; }

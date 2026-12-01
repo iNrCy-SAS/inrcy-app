@@ -53,6 +53,8 @@ export type PublicationSubmissionContext = {
     scheduleSaving: boolean;
     scheduleTimezone?: string;
     scheduleOperationKey?: string;
+    scheduleAllowRebase?: boolean;
+    scheduleSourceDraftId?: string;
     scheduleStartGuardRef: RefObject<boolean>;
     scheduleSubmissionRef: RefObject<PendingImmediatePublishAfterSchedule | null | undefined>;
   };

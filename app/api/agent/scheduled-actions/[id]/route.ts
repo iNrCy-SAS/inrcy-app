@@ -1,3 +1,4 @@
+import { validateScheduledBatchMutation, inspectScheduledBatchReceipt, payloadWithScheduledBatchCommit, withoutScheduledBatchProof, ScheduledBatchProofError } from "@/lib/publicationScheduleBatchServer";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { hasLinkedAgentPublicationSource, patchScheduledPublicationAtomically } from "@/lib/inrAgentScheduleMutationServer";
@@ -142,11 +143,20 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   }
   const mutationRequestId = typeof record.scheduleRequestId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(record.scheduleRequestId)
     ? record.scheduleRequestId : null;
+  let batchMutation: ReturnType<typeof validateScheduledBatchMutation>;
+  try { batchMutation = validateScheduledBatchMutation({ body: record, accountId: activeUserId, actorUserId: authUserId, kind: "PATCH", requestId: mutationRequestId || "", targetId: id }); }
+  catch (error) { return NextResponse.json({ error: error instanceof ScheduledBatchProofError ? error.message : "Lot de programmation invalide.", code: "SCHEDULE_BATCH_CONFLICT" }, { status: 409 }); }
   const mutationFingerprint = mutationRequestId ? createHash("sha256").update(JSON.stringify({ body: record, ifMatch: request.headers.get("If-Match") })).digest("hex") : null;
   const previousMutation = asRecord(asRecord(mutationRevisionRow.payload)?.scheduledMutationRequest);
   if (mutationRequestId && previousMutation?.id === mutationRequestId) {
     if (previousMutation.fingerprint !== mutationFingerprint) return NextResponse.json({ error: "Cette reprise utilise une modification différente. Actualisez le planning.", code: "SCHEDULE_REQUEST_CONFLICT" }, { status: 409 });
-    return NextResponse.json({ scheduledAction: scheduledActionForResponse(mutationRevisionRow, request.url, activeUserId), tableMissing: false, idempotent: true });
+    if (batchMutation) {
+          try {
+            const receiptState = inspectScheduledBatchReceipt({ row: mutationRevisionRow, manifest: batchMutation.manifest, group: batchMutation.group, accountId: activeUserId });
+            if (receiptState !== "committed") return NextResponse.json({ error: "Les médias du lot sont encore en préparation.", code: "SCHEDULE_BATCH_PENDING" }, { status: 425 });
+          } catch { return NextResponse.json({ error: "Ce reçu de programmation a changé. Vérifiez le planning avant de reprendre.", code: "SCHEDULE_BATCH_CONFLICT" }, { status: 409 }); }
+        }
+        return NextResponse.json({ scheduledAction: scheduledActionForResponse(mutationRevisionRow, request.url, activeUserId), tableMissing: false, idempotent: true });
   }
   const expectedUpdatedAt = record.expectedUpdatedAt ?? request.headers.get("If-Match")?.replace(/^"|"$/g, "");
   if (!mutationRevisionRow.updated_at || (!("expectedState" in record)
@@ -231,14 +241,14 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   );
   if (record && "scheduledAt" in record) {
     const scheduledAt = sanitizeFutureDate(record.scheduledAt);
-    if (!scheduledAt) return NextResponse.json({ error: "Date de programmation invalide" }, { status: 400 });
+    if (!scheduledAt) return NextResponse.json({ error: "Date de programmation invalide", code: "SCHEDULE_DATE_INVALID", scheduleRejectedBeforeMutation: true }, { status: 400 });
     updates.scheduled_at = scheduledAt;
   }
   if (!cancelling) {
     const effectiveDate = Date.parse(String(updates.scheduled_at || mutationRevisionRow.scheduled_at || ""));
     const changedDate = updates.scheduled_at && effectiveDate !== Date.parse(String(mutationRevisionRow.scheduled_at));
     if (!Number.isFinite(effectiveDate) || effectiveDate <= Date.now() + (changedDate ? 30_000 : 0)) {
-      return NextResponse.json({ error: "Choisissez une date de programmation future.", code: "SCHEDULE_FUTURE_DATE_REQUIRED" }, { status: 400 });
+      return NextResponse.json({ error: "Choisissez une date de programmation future.", code: "SCHEDULE_FUTURE_DATE_REQUIRED", scheduleRejectedBeforeMutation: true }, { status: 400 });
     }
     if (updates.scheduled_at) {
       const resumedPayload = { ...(asRecord(updates.payload) || asRecord(mutationRevisionRow.payload) || {}) };
@@ -360,6 +370,9 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     updates.payload = { ...(asRecord(updates.payload) || asRecord(mutationRevisionRow.payload) || {}),
       scheduledMutationRequest: { id: mutationRequestId, fingerprint: mutationFingerprint } };
   }
+
+  if (batchMutation) updates.payload = payloadWithScheduledBatchCommit({ ...mutationRevisionRow, ...updates, id }, batchMutation, activeUserId);
+  else if (updates.payload) updates.payload = withoutScheduledBatchProof(updates.payload);
 
   let updateQuery = supabaseAdmin
     .from("inr_agent_scheduled_actions")

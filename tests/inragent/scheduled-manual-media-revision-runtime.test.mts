@@ -76,6 +76,21 @@ test("foreign or incomplete replacement sources fail before a graph can be publi
   }
 });
 
+test("editing one channel preserves the retained media's workspace settings without applying them to its replacement", async () => {
+  const h = harness();
+  const sourceSettings = { source_metadata: { width: 1080, height: 1350 }, rotation: 90 };
+  const channelSettings = { instagram: { format: "portrait" } };
+  Object.assign(h.links[0], { media_settings: sourceSettings, channel_settings: channelSettings });
+  const revision = await h.helper.createScheduledPublicationMediaRevision(params());
+  const links = h.links.filter(link => link.workspace_id === revision.workspaceId);
+  const retained = links.find(link => link.media_id === a);
+  const replaced = links.find(link => link.media_id === b);
+  assert.deepEqual(retained?.media_settings, sourceSettings);
+  assert.deepEqual(retained?.channel_settings, channelSettings);
+  assert.deepEqual(replaced?.media_settings, {});
+  assert.deepEqual(replaced?.channel_settings, {});
+});
+
 test("a video keeps slot five even when its channel precedes the first image", async () => {
   const h = harness();
   const id = "33333333-3333-4333-8333-333333333333";
@@ -107,6 +122,32 @@ test("a partial image replacement preserves the untouched channel despite a stal
     assert.deepEqual(selected.instagram.map(item => item.id), [b]);
     assert.deepEqual((publish.imageSettingsByChannel as Row).instagram, original.publishPayload.imageSettingsByChannel.instagram);
   }
+});
+
+test("clearing the scheduled video cannot revive the previous top-level mirror", async () => {
+  const h = harness();
+  const clip = { id: b, storagePath: "account-a/clip.mp4" };
+  h.media[1] = mediaRow(b, { media_type: "video", mime_type: "video/mp4", storage_path: clip.storagePath });
+  h.links.push({ workspace_id: "snapshot-A", media_id: b, position: 5, selected_channels: ["facebook"] });
+  const original = payload(a);
+  const previous = { ...original, video: clip, publishPayload: { ...original.publishPayload,
+    video: clip, mediaModeByChannel: { facebook: "video", instagram: "images" } } };
+  const edited = { ...previous, publishPayload: { ...previous.publishPayload, video: null } };
+  assert.equal(h.helper.scheduledPublicationMediaChanged(previous, edited), true);
+  const revision = await h.helper.createScheduledPublicationMediaRevision({ ...params(), previousPayload: previous, payload: edited });
+  assert.equal((revision.payload.publishPayload as Row).video, null);
+  assert.equal(h.links.some(link => link.workspace_id === revision.workspaceId && link.media_id === b), false);
+  assert.equal(h.links.some(link => link.workspace_id === "snapshot-A" && link.media_id === b), true);
+});
+
+test("editing one channel on a legacy schedule retains the other channel's global image", async () => {
+  const h = harness();
+  const previous = { kind: "manual_publish_schedule", publishPayload: { images: [asset(a)] } };
+  const edited = { kind: previous.kind, publishPayload: { imagesByChannel: { facebook: [asset(b)] } } };
+  const revision = await h.helper.createScheduledPublicationMediaRevision({ ...params(), previousPayload: previous, payload: edited });
+  const byChannel = (revision.payload.publishPayload as Row).imagesByChannel as Record<string, Array<{ id: string }>>;
+  assert.deepEqual(byChannel.facebook.map(item => item.id), [b]);
+  assert.deepEqual(byChannel.instagram.map(item => item.id), [a]);
 });
 
 test("a partial graph write is discarded and never changes the existing schedule snapshot", async () => {

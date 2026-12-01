@@ -153,6 +153,10 @@ test("Agent requests exact native provider canvases and refuses a wrong provider
   }
   const accepted = await normalizeGeneratedAiImage(await photo(480, 600), { width: 480, height: 600, preserveComposition: true });
   await assertWholeImage(`data:image/jpeg;base64,${accepted.buffer.toString("base64")}`, 480, 600);
+  for (const [sourceWidth, sourceHeight, width, height] of [[928, 1152, 480, 600], [768, 1376, 360, 640], [1376, 768, 640, 360]]) {
+    const rounded = await normalizeGeneratedAiImage(await photo(sourceWidth, sourceHeight), { width, height, preserveComposition: true });
+    await assertWholeImage(`data:image/jpeg;base64,${rounded.buffer.toString("base64")}`, width, height);
+  }
   await assert.rejects(normalizeGeneratedAiImage(await photo(400, 600), { width: 480, height: 600, preserveComposition: true }), /ai_image_native_frame_mismatch/);
 });
 

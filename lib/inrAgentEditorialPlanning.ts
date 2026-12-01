@@ -1,4 +1,4 @@
-import { publicationScheduleIso } from "@/lib/publicationScheduleTime";
+import { publicationScheduleIso } from "./publicationScheduleTime.ts";
 import {
   INR_AGENT_FREQUENCIES,
   getInrAgentDefaultScheduleDays,

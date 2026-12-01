@@ -30,6 +30,7 @@ async function mount(page: Page) {
     Header: compile("app/dashboard/_components/DashboardTopbar.tsx"), Planning: compile("app/dashboard/agent/_components/AgentActionModals.tsx"),
     "../_hooks/useDashboardToolOverlayOpen": compile("app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"),
     "@/lib/inrAgentPublicationHistory": compile("lib/inrAgentPublicationHistory.ts"),
+    "@/lib/publicationScheduleTime": compile("lib/publicationScheduleTime.ts"),
     "@/lib/dashboardEdition": compile("lib/dashboardEdition.ts"),
     "./reviewerAccess.ts": compile("lib/reviewerAccess.ts"),
   };

@@ -832,7 +832,6 @@ export function buildGoogleVideoScenePrompt(
   // même pose ou que seule la seconde tranche anime la référence.
   let actAction = priorityPromptSnippet(actionSource, actionBudget);
   let compactGeneratedDirections = false;
-  let denseSingleShot = false;
   const sequenceHeader = options.continuation
     ? "[# Sources <PREVIOUS_VIDEO>@Video1] Continue prior frame: same scene/motion; no intro/reset/recap/cut."
     : options.continuationFrame
@@ -849,24 +848,25 @@ export function buildGoogleVideoScenePrompt(
   // Contrat commun image→vidéo : l'ordre reflète la hiérarchie produit. Les
   // garde-fous de texte arrivent avant tout contexte facultatif afin que Veo
   // ne génère plus de faux panneaux (« Agenice », « Agenue », etc.).
-  const requiredSections = () => denseSingleShot ? [
+  const denseSingleShotSections = () => [
     // The full brief, reference policies, selected settings and speech direction
     // remain untouched. Only redundant generated scaffolding is consolidated.
     providerContract.globalMediaConstraints || "",
-    `ACT: ${durationSeconds}s continuous; ${customSubject ? "" : actAction + "; "}move 0s-end; no still/freeze/slideshow/pan-zoom/reset/cut.`,
     subjectRepeatedInInstruction ? "SUBJECT: see USER." : `SUBJECT: ${subjectSource}`,
-    userDirection ? `USER: ${punctualInstruction === exactIdea ? "same as SUBJECT" : userDirection}` : "",
+    userDirection && punctualInstruction !== exactIdea ? `USER: ${userDirection}` : "",
     "Keep all SUBJECT/USER/PARAMS; no swaps; never show/recite USER.",
     `REFERENCE: ${referenceContract}`,
+    `ACT: ${durationSeconds}s continuous; ${customSubject ? "" : actAction + "; "}move 0s-end; no still/freeze/slideshow/pan-zoom/reset/cut.`,
     "NO VISUAL TEXT: no text/pseudo-text/numbers/UI/logos/watermarks/swatches/color charts/hex codes/technical annotations, refs too; blank surfaces. Never draw PARAMS.",
     !nativeDialogueRequested
-      ? `${args.request.teamVideoMode === "cinematic" ? "VOICE-OVER" : "AUDIO"}: ambience only; no native speech/vocals/lyrics/music; no speaking/articulation/lip-sync. Natural gestures/gaze/smiles; final audio is added separately.`
+      ? `${args.request.teamVideoMode === "cinematic" ? "VOICE-OVER" : "AUDIO"}: ambience only; no native speech/vocals/lyrics/music; mouths silent, no lip-sync; natural gestures; mix later.`
       : speechDirection,
     `PARAMS: ${selectedParameters}.`,
     "ORIGINALITY: non-stock/brief-led; no unrequested items.",
     args.request.peopleMode === "none" ? adultSafety
       : providerContract.globalMediaConstraints ? adultSafety : "PEOPLE: adults 25+; no minors.",
-  ].filter(Boolean) : [
+  ].filter(Boolean);
+  const requiredSections = () => [
     providerContract.globalMediaConstraints || "",
     compactGeneratedDirections && options.continuationFrame
       ? `${options.firstFrameTag ? "[# Sources <FIRST_FRAME>@Image1] " : ""}Continue prior frame's motion; no reset/cut.`
@@ -922,8 +922,7 @@ export function buildGoogleVideoScenePrompt(
   }
   if (requiredPrompt.length > maximumPromptChars && durationSeconds === 8
       && args.plan.scenes.length === 1 && !options.continuation && !options.continuationFrame) {
-    denseSingleShot = true;
-    sections = requiredSections();
+    sections = denseSingleShotSections();
     requiredPrompt = sections.join(" ");
   }
   if (requiredPrompt.length > maximumPromptChars) {

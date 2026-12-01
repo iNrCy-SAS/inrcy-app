@@ -14,3 +14,16 @@ test("lost-response recovery keeps the account that approved the schedule in eve
   assert.equal(result.recoveredAfterTransportLoss, true);
   assert.deepEqual(calls, [{ method: "POST", scope: "approved-account" }, { method: "GET", scope: "approved-account" }]);
 });
+
+test("a visible batch INSERT is not acknowledged until its final media snapshot proof exists", async () => {
+  let reads = 0;
+  const result = await postBoosterScheduledAction({ expectedAccountId: "approved-account", scheduleRequestId: "11111111-1111-4111-8111-111111111111" }, {
+    maxAttempts: 1, maxRecoveryAttempts: 3, sleepImpl: async () => {}, fetchImpl: async (_url, init) => {
+      if (init?.method !== "POST") reads++;
+      return Response.json({ scheduledAction: { id: "known", payload: reads < 2
+        ? { scheduledBatchManifest: { id: "batch" }, scheduledBatchPreparationPending: true }
+        : { scheduledBatchManifest: { id: "batch" }, scheduledBatchCommit: { contentHash: "final" } } } });
+    },
+  });
+  assert.equal(reads, 2); assert.equal(result.recoveredAfterTransportLoss, true);
+});

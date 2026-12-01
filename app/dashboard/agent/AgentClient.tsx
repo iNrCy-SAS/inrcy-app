@@ -1,6 +1,7 @@
 "use client";
+import { isChannelKey as isBoosterChannelKey } from "../booster/publier/publishModal.foundations";
 import { publicationScheduleParts } from "@/lib/publicationScheduleTime";
-import { publicationScheduleBatch, savePublicationScheduleGroup, publicationScheduleBatchProgress, clearPublicationScheduleBatch } from "@/lib/publicationScheduleBatch";
+import { preparePublicationScheduleBatch, savePublicationScheduleGroup, publicationScheduleBatchProgress, clearPublicationScheduleBatch, completePublicationScheduleBatch, recoverablePublicationScheduleSelections } from "@/lib/publicationScheduleBatch";
 import { postBoosterScheduledAction } from "@/lib/boosterScheduleClient";
 import { getLocalizedAiMediaGenerationErrorMessage } from "@/lib/aiMediaGenerationPublicErrorI18n";
 import { useInrAssistantAgentSettingsControls } from '../_hooks/useInrAssistantAgentSettingsControls';
@@ -4215,7 +4216,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     };
     if (!response.ok || !payload?.scheduledAction) {
       if (payload?.tableMissing) setScheduledActionsTableMissing(true);
-      throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed")));
+      throw Object.assign(new Error(getLocalizedErrorMessage(payload, locale, i18nT("schedule_update_failed"))), { status: response.status, scheduleRejectedBeforeMutation: response.status === 400 && (payload as Record<string, unknown>)?.scheduleRejectedBeforeMutation === true });
     }
     return payload.scheduledAction;
   }
@@ -4292,18 +4293,23 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     } : session.action;
 
     const intent = JSON.stringify({ account: activeAccountId, id: session.scheduledAction.id, selections, action: preparedActionDirtySignature(reviewedAction) });
+    const requests = grouped.map(([scheduledAt, channels], index) => ({ key: String(index), kind: index === 0 ? "PATCH" as const : "POST" as const,
+      ...(index === 0 ? { targetId: session.scheduledAction.id } : {}), body: {
+        expectedAccountId: activeAccountId, source: "manual", timezone: agentSettings.timezone || "Europe/Paris",
+        ...scheduledEditUpdateFromAction(reviewedAction, { scheduledAt, channels }),
+        ...(index === 0 ? { expectedUpdatedAt: session.scheduledAction.updatedAt } : {}),
+      } }));
     let batch;
-    try { batch = publicationScheduleBatch(scheduledEditBatchOwnerRef.current, intent, grouped.length, "agent:" + activeAccountId + ":" + session.scheduledAction.id); }
+    try { batch = await preparePublicationScheduleBatch({ owner: scheduledEditBatchOwnerRef.current,
+      scope: "agent:" + activeAccountId + ":" + session.scheduledAction.id, accountId: activeAccountId, actorUserId,
+      intent, selectionSignature: JSON.stringify(selections), requests,
+      allowRebase: preparedActionDirtySignature(session.action) === session.baselineSignature }); }
     catch { throw new Error(i18nT("schedule_partial_changed")); }
     const savedActions: AgentScheduledAction[] = [];
     try {
       for (let index = 0; index < grouped.length; index += 1) {
         if (!stillCurrent()) throw new Error(i18nT("schedule_update_failed"));
-        const [scheduledAt, channels] = grouped[index];
-        const body = scheduledEditUpdateFromAction(reviewedAction, { scheduledAt, channels });
-        const saved = await savePublicationScheduleGroup<AgentScheduledAction>(batch, String(index), {
-          ...body, ...(index === 0 ? { expectedUpdatedAt: session.scheduledAction.updatedAt } : {}),
-        }, payload => index === 0
+        const saved = await savePublicationScheduleGroup<AgentScheduledAction>(batch, String(index), requests[index].body, payload => index === 0
           ? patchScheduledAction(session.scheduledAction.id, payload)
           : createExtraScheduledAction(payload));
         if (!stillCurrent()) return;
@@ -4311,6 +4317,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         // Make each durable receipt visible even if a later group fails.
         setScheduledActions(current => [saved, ...current.filter(action => action.id !== saved.id)]);
       }
+      completePublicationScheduleBatch(scheduledEditBatchOwnerRef.current);
       applySavedScheduledEdit(savedActions, { closeEdit: false });
       await Promise.all([refreshScheduledActions(true), refreshActions(true)]);
     } catch (error) {
@@ -4965,7 +4972,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     try {
       if (isPublication) {
         const seen = new Set<BoosterChannelKey>();
-        const selections = selectedPublishChannels
+        const recovered = recoverablePublicationScheduleSelections("agent:" + activeAccountId + ":" + session.scheduledAction.id, activeAccountId, actorUserId);
+        const pendingSelections = recovered?.flatMap(selection => isBoosterChannelKey(selection.channel) ? [{ ...selection, channel: selection.channel }] : []);
+        if (recovered && recovered.length !== pendingSelections?.length) throw new Error(i18nT("schedule_partial_changed"));
+        const selections = pendingSelections || selectedPublishChannels
           .map(boosterChannelKeyFromAgentChannel)
           .filter((channel) => {
             if (seen.has(channel)) return false;

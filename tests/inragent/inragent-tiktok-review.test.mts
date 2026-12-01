@@ -189,6 +189,7 @@ test("l’édition programmée conserve les réglages TikTok réellement revus d
   const save = uiFunction("saveScheduledEditPublication", {
     scheduledEditSession: { action: sourceAction, scheduledAction }, scheduledEditUpdateFromAction,
     ...scheduleBatch, scheduledEditBatchOwnerRef: { current: {} }, activeAccountId: "fixture-account", actorUserId: "fixture-actor",
+    agentSettings: { timezone: "Europe/Paris" },
     scheduledEditorScopeRef: { current: { activeAccountId: "fixture-account", actorUserId: "fixture-actor", session: { action: sourceAction, scheduledAction } } },
     preparedActionDirtySignature: (value: unknown) => JSON.stringify(value), i18nT: (key: string) => key,
     setScheduledActions: () => {}, refreshActions: async () => {},

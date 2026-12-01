@@ -1,3 +1,4 @@
+import { validateScheduledBatchMutation, inspectScheduledBatchReceipt, payloadWithScheduledBatchCommit, ScheduledBatchProofError } from "@/lib/publicationScheduleBatchServer";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { createScheduledPublicationMediaRevision, ScheduledPublicationMediaRevisionError } from "@/lib/scheduledPublicationMediaRevision";
@@ -248,9 +249,12 @@ export async function POST(request: Request) {
   const scheduleRequestId = sanitizeScheduleRequestId(
     record?.scheduleRequestId ?? record?.requestId,
   );
+  let batchMutation: ReturnType<typeof validateScheduledBatchMutation>;
+  try { batchMutation = validateScheduledBatchMutation({ body: record, accountId: activeUserId, actorUserId: authUserId, kind: "POST", requestId: scheduleRequestId, targetId: scheduleRequestId }); }
+  catch (error) { return NextResponse.json({ error: error instanceof ScheduledBatchProofError ? error.message : "Lot de programmation invalide.", code: "SCHEDULE_BATCH_CONFLICT" }, { status: 409 }); }
   const scheduledAt = sanitizeFutureDate(record?.scheduledAt ?? record?.scheduled_at);
   if (!scheduledAt) {
-    return NextResponse.json({ error: "Date de programmation invalide" }, { status: 400 });
+    return NextResponse.json({ error: "Date de programmation invalide", code: "SCHEDULE_DATE_INVALID", scheduleRejectedBeforeMutation: true }, { status: 400 });
   }
 
   const automationKey = includesValue(INR_AGENT_AUTOMATION_KEYS, record?.automationKey)
@@ -317,7 +321,13 @@ export async function POST(request: Request) {
       if (basicMode ? !isManualBoosterPublicationSchedule(existing.data) : standardMode && !isStandardAgentActionDescriptor(existing.data)) {
         return premiumRequiredApiResponse();
       }
-      return NextResponse.json({
+      if (batchMutation) {
+          try {
+            const receiptState = inspectScheduledBatchReceipt({ row: existing.data, manifest: batchMutation.manifest, group: batchMutation.group, accountId: activeUserId });
+            if (receiptState !== "committed") return NextResponse.json({ error: "Les médias du lot sont encore en préparation.", code: "SCHEDULE_BATCH_PENDING" }, { status: 425 });
+          } catch { return NextResponse.json({ error: "Ce reçu de programmation a changé. Vérifiez le planning avant de reprendre.", code: "SCHEDULE_BATCH_CONFLICT" }, { status: 409 }); }
+        }
+        return NextResponse.json({
         scheduledAction: scheduledActionForResponse(existing.data, request.url, activeUserId),
         tableMissing: false,
         idempotent: true,
@@ -329,7 +339,7 @@ export async function POST(request: Request) {
   // A replay of an existing request id remains readable after its due time;
   // only creation of a new schedule requires a future instant.
   if (Date.parse(scheduledAt) <= Date.now() + 30_000) {
-    return NextResponse.json({ error: "Choisissez une date de programmation future.", code: "SCHEDULE_FUTURE_DATE_REQUIRED" }, { status: 400 });
+    return NextResponse.json({ error: "Choisissez une date de programmation future.", code: "SCHEDULE_FUTURE_DATE_REQUIRED", scheduleRejectedBeforeMutation: true }, { status: 400 });
   }
   if (row.action_type === "publication" && row.target_tool === "booster") {
     const duplicate = await findSimilarScheduledPublication({
@@ -384,9 +394,34 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error instanceof ScheduledPublicationMediaRevisionError ? error.message : "Les médias n’ont pas pu être programmés de façon fiable. Réessayez." }, { status: 409 });
     }
   }
+  // A batch receipt is published only after the complete original workspace
+  // graph is frozen. Every concurrent attempt owns a different private key.
+  if (batchMutation && row.action_type === "publication" && row.target_tool === "booster" && !mediaRevision) {
+    const sourceWorkspaceId = getScheduledPublicationMediaWorkspaceId(row.payload);
+    if (sourceWorkspaceId) {
+      const snapshotAttemptId = randomUUID();
+      try {
+        const snapshot = await snapshotScheduledPublicationWorkspace({ accountId: activeUserId, scheduledActionId: revisionScheduleId,
+          scheduledAt, sourceWorkspaceId, selectedChannels: row.channels, snapshotAttemptId });
+        if (!snapshot?.workspaceId || snapshot.created !== true) throw new Error("scheduled_batch_private_snapshot_unavailable");
+        const workspaceId = snapshot.workspaceId;
+        mediaRevision = { workspaceId, payload: applyScheduledPublicationMediaSnapshot(row.payload, workspaceId, sourceWorkspaceId),
+          discard: async () => {
+            const cleanup = await supabaseAdmin.from("publication_workspaces").delete().eq("id", workspaceId)
+              .eq("account_id", activeUserId).eq("client_workspace_key", `scheduled-publication:${revisionScheduleId}:attempt:${snapshotAttemptId}`);
+            if (cleanup.error) console.warn("[scheduled-batch] private snapshot cleanup failed", { workspaceId });
+          } };
+      } catch (snapshotError) {
+        console.warn("[scheduled-batch] snapshot preparation failed", snapshotError instanceof Error ? snapshotError.message : "snapshot_unavailable");
+        return NextResponse.json({ error: "Les médias n’ont pas pu être figés. Aucun groupe supplémentaire n’a été créé.", code: "SCHEDULE_BATCH_SNAPSHOT_UNAVAILABLE" }, { status: 503 });
+      }
+    }
+  }
+  let insertRow = mediaRevision ? { ...row, id: revisionScheduleId, payload: mediaRevision.payload } : scheduleRequestId ? { ...row, id: scheduleRequestId } : row;
+  if (batchMutation) insertRow = { ...insertRow, payload: payloadWithScheduledBatchCommit({ ...insertRow, id: scheduleRequestId }, batchMutation, activeUserId) };
   const { data, error } = await supabaseAdmin
     .from("inr_agent_scheduled_actions")
-    .insert(mediaRevision ? { ...row, id: revisionScheduleId, payload: mediaRevision.payload } : scheduleRequestId ? { ...row, id: scheduleRequestId } : row)
+    .insert(insertRow)
     .select(SCHEDULED_ACTION_SELECT)
     .single();
 
@@ -407,6 +442,12 @@ export async function POST(request: Request) {
       if (existing.data) {
         if (basicMode ? !isManualBoosterPublicationSchedule(existing.data) : standardMode && !isStandardAgentActionDescriptor(existing.data)) {
           return premiumRequiredApiResponse();
+        }
+        if (batchMutation) {
+          try {
+            const receiptState = inspectScheduledBatchReceipt({ row: existing.data, manifest: batchMutation.manifest, group: batchMutation.group, accountId: activeUserId });
+            if (receiptState !== "committed") return NextResponse.json({ error: "Les médias du lot sont encore en préparation.", code: "SCHEDULE_BATCH_PENDING" }, { status: 425 });
+          } catch { return NextResponse.json({ error: "Ce reçu de programmation a changé. Vérifiez le planning avant de reprendre.", code: "SCHEDULE_BATCH_CONFLICT" }, { status: 409 }); }
         }
         return NextResponse.json({
           scheduledAction: scheduledActionForResponse(existing.data, request.url, activeUserId),
@@ -443,20 +484,15 @@ export async function POST(request: Request) {
           selectedChannels: row.channels,
         });
         if (snapshot) {
-          createdSnapshotWorkspaceId = snapshot.created ? snapshot.workspaceId : "";
-          mediaWorkspaceId = snapshot.workspaceId;
-          const nextPayload = applyScheduledPublicationMediaSnapshot(
-            storedScheduledPayload,
-            snapshot.workspaceId,
-            sourceMediaWorkspaceId,
-          );
-          const updated = await supabaseAdmin
-            .from("inr_agent_scheduled_actions")
-            .update({ payload: nextPayload })
-            .eq("id", storedRow.id)
-            .eq("user_id", activeUserId)
-            .select(SCHEDULED_ACTION_SELECT)
-            .single();
+          createdSnapshotWorkspaceId = snapshot?.created ? snapshot.workspaceId : "";
+          mediaWorkspaceId = snapshot?.workspaceId || sourceMediaWorkspaceId;
+          let nextPayload = snapshot ? applyScheduledPublicationMediaSnapshot(storedScheduledPayload, snapshot.workspaceId, sourceMediaWorkspaceId) : storedScheduledPayload;
+          if (batchMutation) nextPayload = payloadWithScheduledBatchCommit({ ...storedRow, payload: nextPayload }, batchMutation, activeUserId);
+          let snapshotUpdate = supabaseAdmin.from("inr_agent_scheduled_actions")
+            .update({ payload: nextPayload, ...(batchMutation ? { updated_at: new Date().toISOString() } : {}) })
+            .eq("id", storedRow.id).eq("user_id", activeUserId);
+          if (batchMutation) snapshotUpdate = snapshotUpdate.eq("status", "scheduled").eq("updated_at", storedRow.updated_at);
+          const updated = await snapshotUpdate.select(SCHEDULED_ACTION_SELECT).single();
           if (updated.error) throw updated.error;
           storedRow = updated.data;
         }

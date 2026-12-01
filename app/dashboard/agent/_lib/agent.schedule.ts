@@ -1,5 +1,5 @@
 import { publicationScheduleIso, publicationScheduleParts } from "@/lib/publicationScheduleTime";
-import { filterInrAgentPublicationChannels, preparedInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
+import { filterInrAgentPublicationChannels, preparedInrAgentPublicationChannels, selectedInrAgentPublicationChannels, withInrAgentPublicationChannelSelection } from "@/lib/inrAgentPublicationChannelSelection";
 import { readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "@/lib/inrAgentThreadsPublication";
 import { INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT } from "@/lib/mediaRules";
 import { compactInrAgentScheduledPayload } from "@/lib/inrAgentScheduledPayload";
@@ -270,17 +270,21 @@ export function scheduledActionToPreparedAction(
     String(scheduledAction.targetTool || "").toLowerCase() === "booster"
   ) {
     const publishPayload = asRecord(payload.publishPayload) || payload;
-    const channels = normalizeUiChannels(
+    const availableChannels = normalizeUiChannels(
       preparedInrAgentPublicationChannels(payload, scheduledAction.channels),
       publishPayload.channels,
       payload.selectedChannels,
       payload.channels,
       scheduledAction.channels,
     );
-    const finalChannels = channels.length
-      ? channels
-      : normalizeUiChannels(scheduledAction.channels);
+    // After splitting dates the payload can retain prepared copies for sibling jobs.
+    // Reopening a manual job restores only its own destinations as selected.
+    const rowChannels = normalizeUiChannels(scheduledAction.channels);
+    const narrowedManualGroup = isManualBoosterPublicationSchedule(scheduledAction) &&
+      rowChannels.length > 0 && availableChannels.some(channel => !rowChannels.includes(channel));
+    const finalChannels = narrowedManualGroup ? rowChannels : availableChannels;
     const boosterChannels = finalChannels.map(boosterChannelKeyFromAgentChannel);
+    const preparedChannels = availableChannels.map(boosterChannelKeyFromAgentChannel);
     const retained = asRecord(payload.retainedPublicationPayload) || {};
     const postByChannel = {
       ...(asRecord(retained.postByChannel) || {}),
@@ -289,7 +293,7 @@ export function scheduledActionToPreparedAction(
     };
     const canonicalPostByChannel = canonicalizeRecordForBoosterChannels(
       postByChannel,
-      boosterChannels,
+      preparedChannels,
     );
     const images = Array.isArray(publishPayload.images)
       ? publishPayload.images.filter(Boolean)
@@ -342,6 +346,10 @@ export function scheduledActionToPreparedAction(
       ...payload,
       ...publishPayload,
       ...retainedRecords,
+      ...(narrowedManualGroup ? { publicationChannelSelection: withInrAgentPublicationChannelSelection(
+        payload, preparedChannels, selectedInrAgentPublicationChannels(payload, boosterChannels).filter(channel =>
+          boosterChannels.some(active => channel === active)),
+      ).publicationChannelSelection } : {}),
       imagesByChannel,
       publishPayload: {
         ...publishPayload,

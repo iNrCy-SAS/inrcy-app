@@ -267,7 +267,7 @@ test("les médias générés remplissent leur format avant l’adaptation iNrAge
   // Generated files fill their chosen canvas; source modifications retain their
   // own canvas. Publishing still preserves that finished file without another
   // automatic crop. Actual pixels are covered by ai-media-full-frame-runtime.
-  assert.match(normalizer, /fit: "cover", position: preservesSourceCanvas \? "attention" : "centre"/);
+  assert.match(normalizer, /fit: alignNativePixelGrid \? "fill" : "cover", position: preservesSourceCanvas \? "attention" : "centre"/);
   assert.match(normalizer, /detectAiMediaUniformBorderCrop/);
   assert.doesNotMatch(normalizer, /input: foreground\.data|\.blur\(/);
   assert.match(schedule, /prepareInrAgentPublicationImages/);

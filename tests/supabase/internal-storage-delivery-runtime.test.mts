@@ -12,6 +12,7 @@ import * as metaImageMotionTiming from "../../lib/metaImageMotionTiming.ts";
 import * as agentSoundtrack from "../../lib/inrAgentPublicationSoundtrack.ts";
 import * as standardAgentPolicy from "../../lib/standardAgentPolicy.ts";
 import * as soundtrackDefinitions from "../../lib/aiMediaSoundtrackDefinitions.ts";
+import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
 const account = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
@@ -114,10 +115,12 @@ function scheduledRoute(file: string) {
   const soundtrackCatalog = load("lib/aiMediaSoundtrackCatalog.ts", { "node:crypto": nativeRequire("node:crypto"), "./inrAssistantRequestClauses.ts": requestClauses, "./aiMediaSoundtrackDefinitions.ts": soundtrackDefinitions });
   const soundtrackSelection = load("lib/boosterSoundtracks.ts", { "@/lib/aiMediaSoundtrackCatalog": soundtrackCatalog });
   const writes: AnyRecord[] = []; const minted: string[] = [];
-  const filters: Array<[string, unknown]> = []; let row: AnyRecord = {};
+  const filters: Array<[string, unknown]> = [];
+  let row: AnyRecord = { status: "scheduled", updated_at: new Date().toISOString(), attempt_count: 0, executed_at: null };
   const query = { insert(value: AnyRecord) { writes.push(value); row = value; return query; },
-    update(value: AnyRecord) { writes.push(value); row = value; return query; }, select() { return query; },
+    update(value: AnyRecord) { writes.push(value); row = { ...row, ...value }; return query; }, select() { return query; },
     eq(key: string, value: unknown) { filters.push([key, value]); return query; },
+    is(key: string, value: unknown) { filters.push([key, value]); return query; },
     single: async () => ({ data: { ...row, id: "schedule-a" }, error: null }),
     maybeSingle: async () => ({ data: { ...row, id: "schedule-a" }, error: null }) };
   const route = load(file, {
@@ -125,6 +128,8 @@ function scheduledRoute(file: string) {
     "@/lib/boosterSoundtracks": soundtrackSelection,
     "@/lib/inrAgentPublicationSoundtrack": agentSoundtrack,
     "@/lib/inrAssistantActionPreview": actionPreview,
+    "@/lib/publicationScheduleBatchServer": runtimeModules()("lib/publicationScheduleBatchServer.ts"),
+    "@/lib/inrAgentScheduleMutationServer": runtimeModules({ "@/lib/supabaseAdmin": { supabaseAdmin: { from: () => query } } })("lib/inrAgentScheduleMutationServer.ts"),
     "@/lib/inrAgentScheduledActions": { scheduledActionToDbRow: (args: AnyRecord) => ({ ...args, user_id: args.userId, action_type: "custom", target_tool: "agent" }), rowToInrAgentScheduledAction: (value: AnyRecord) => value },
     "@/lib/inrAgentSettings": { INR_AGENT_AUTOMATION_KEYS: [] },
     "@/lib/inrAgentActions": { INR_AGENT_ACTION_TYPES: [], INR_AGENT_TARGET_TOOLS: [] },
@@ -137,7 +142,7 @@ function scheduledRoute(file: string) {
     "@/lib/supabaseAdmin": { supabaseAdmin: { from: () => query } },
     "@/lib/storageContentUrl": { buildAbsoluteStorageContentUrl: (bucket: string, path: string) => { minted.push(`${bucket}:${path}`); return `https://app.test/signed/${bucket}/${path}`; } },
   }) as { POST(request: Request): Promise<Response>; PATCH(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> };
-  return { route, writes, minted, filters };
+  return { route, writes, minted, filters, revision: () => row.updated_at };
 }
 
 test("schedule POST and PATCH reject internal, foreign-account and unknown storage before signing or writing", async () => {
@@ -146,7 +151,7 @@ test("schedule POST and PATCH reject internal, foreign-account and unknown stora
     for (const [bucket, path] of [["inrcy-ai-composition", internal], ["inrcy-pro-media", internal], ["booster", `${other}/a.jpg`],
       ["inrcy-pro-media", `users/${other}/a.jpg`], ["unknown", `${account}/a.jpg`]]) {
       const request = new Request("https://app.test/api/agent/scheduled-actions", { method, body: JSON.stringify({
-        scheduledAt: "2026-12-01T10:00:00Z", accountId: other,
+        scheduledAt: new Date(Date.now() + 86400_000).toISOString(), accountId: other, expectedUpdatedAt: h.revision(),
         payload: { images: [{ dataUrl: "data:image/png;base64,AAAA", imageMeta: { bucket, storagePath: path } }] },
       }) });
       const response = method === "POST" ? await h.route.POST(request) : await h.route.PATCH(request, { params: Promise.resolve({ id: "schedule-a" }) });
@@ -154,7 +159,7 @@ test("schedule POST and PATCH reject internal, foreign-account and unknown stora
     }
     assert.deepEqual(h.minted, []); assert.deepEqual(h.writes, []);
     for (const [bucket, path] of [["booster", `${account}/a.jpg`], ["inrcy-pro-media", `users/${account}/a.jpg`], ["inrcy-image-bank", "shared/a.jpg"]]) {
-      const request = new Request("https://app.test/api/agent/scheduled-actions", { method, body: JSON.stringify({ scheduledAt: "2026-12-01T10:00:00Z",
+      const request = new Request("https://app.test/api/agent/scheduled-actions", { method, body: JSON.stringify({ scheduledAt: new Date(Date.now() + 86400_000).toISOString(), expectedUpdatedAt: h.revision(),
         payload: { media: { dataUrl: "data:image/png;base64,AAAA", bucket, storagePath: path } } }) });
       const response = method === "POST" ? await h.route.POST(request) : await h.route.PATCH(request, { params: Promise.resolve({ id: "schedule-a" }) });
       assert.equal(response.status, 200);

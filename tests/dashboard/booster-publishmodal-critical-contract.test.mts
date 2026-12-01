@@ -227,7 +227,8 @@ test("scheduling preserves the workspace and separates immediate channels", () =
   assert.match(withUiCopy(submission), /postBoosterScheduledAction\(/);
   assert.match(withUiCopy(scheduleClient), /\/api\/agent\/scheduled-actions/);
   assert.match(withUiCopy(scheduleClient), /scheduleRequestId/);
-  assert.match(withUiCopy(submission), /timezone:\s*"Europe\/Paris"/);
+  assert.match(withUiCopy(submission), /timezone:\s*scheduleTimezone/);
+  assert.match(withUiCopy(submission), /scheduleTimezone = "Europe\/Paris"/);
   assert.match(withUiCopy(submission), /scheduleGroups/);
   assert.match(withUiCopy(submission), /immediateChannelsToPublish/);
   assert.match(withUiCopy(publishModal), /publishImmediateChannelsAfterSchedule/);

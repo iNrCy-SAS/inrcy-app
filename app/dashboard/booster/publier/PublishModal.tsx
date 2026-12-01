@@ -1,4 +1,4 @@
-import { clearPublicationScheduleBatch } from "@/lib/publicationScheduleBatch";
+import { clearPublicationScheduleBatch, recoverablePublicationScheduleSelections } from "@/lib/publicationScheduleBatch";
 import { publicationScheduleTimezone } from "@/lib/publicationScheduleTime";
 import { createPublicationSubmission } from "./publicationSubmission";
 import { buildPublicationPlacementReviews, getPublicationTargetFailures } from "./publicationPlacementReview";
@@ -4223,6 +4223,8 @@ export default function PublishModal({
         scheduleSubmissionRef,
         scheduleTimezone,
         scheduleOperationKey: publicationDraftIdParam || mediaWorkspaceClientKey || "current",
+        scheduleAllowRebase: !hasUnsavedChanges && Boolean(publicationDraftIdParam),
+        scheduleSourceDraftId: publicationDraftIdParam || undefined,
       },
       media: {
         persistentMediaWorkspaceEnabled,
@@ -4367,6 +4369,13 @@ export default function PublishModal({
       }
     };
   }); // Expose the save handler from every committed render, including current edits.
+
+  const recoveredScheduleSelections = useMemo(() => {
+    if (!scheduleModalOpen || pendingScheduleRequest?.selections) return undefined;
+    const scope = "booster:" + activeAccountId + ":" + (publicationDraftIdParam || mediaWorkspaceClientKey || "current");
+    return recoverablePublicationScheduleSelections(scope, activeAccountId, actorUserId)
+      ?.filter((selection): selection is PublishScheduleSelection => isChannelKey(selection.channel)) || undefined;
+  }, [scheduleModalOpen, pendingScheduleRequest?.selections, activeAccountId, actorUserId, publicationDraftIdParam, mediaWorkspaceClientKey]);
 
   const openSchedulePublicationModal = () => {
     if (saving || draftSaving || scheduleSaving || voiceInputBusy) return;
@@ -5561,7 +5570,7 @@ export default function PublishModal({
         open={scheduleModalOpen}
         styles={styles}
         items={scheduleModalItems}
-        initialSelections={pendingScheduleRequest?.selections}
+        initialSelections={pendingScheduleRequest?.selections || recoveredScheduleSelections}
         isMobile={isMobile}
         saving={scheduleSaving}
         error={scheduleError}

@@ -1,4 +1,4 @@
-import { publicationScheduleBatch, savePublicationScheduleGroup, publicationScheduleBatchProgress } from "@/lib/publicationScheduleBatch";
+import { preparePublicationScheduleBatch, savePublicationScheduleGroup, publicationScheduleBatchProgress, completePublicationScheduleBatch } from "@/lib/publicationScheduleBatch";
 import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
 import { type PublishExecutionSummary } from "../../_components/PublishExecutionResultModal";
 import { getPublicationDestinationStatus, type PublicationProgressDestination } from "../../_components/PublishExecutionProgress";
@@ -1140,6 +1140,8 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
       publicationActorScopeRef,
       scheduleTimezone = "Europe/Paris",
       scheduleOperationKey,
+      scheduleAllowRebase = false,
+      scheduleSourceDraftId,
       i18nT,
       saving,
       draftSaving,
@@ -1518,26 +1520,16 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
         }, new Map<string, ChannelKey[]>()),
       );
 
-      let batch;
-      try {
-        batch = publicationScheduleBatch(scheduleStartGuardRef, JSON.stringify({
-          account: activeAccountId, selections, immediateChannels, preparedPostsByChannel, tiktokSettingsForSchedule,
-          creationMode, idea, theme, imageMetaByKey, images: images.map(file => [file.name, file.size, file.lastModified]),
-          video: videoFile ? [videoFile.name, videoFile.size, videoFile.lastModified] : null,
-          videoSettingsByChannel, videoFormatByChannel, videoAdaptationModeByChannel,
-          threadsPublicationMode, instagramPublicationPlacement, instagramStoryEnabled, facebookPublicationPlacement,
-          facebookStoryEnabled, pinterestBoardId, pinterestBoardName,
-        }), scheduleGroups.length, "booster:" + activeAccountId + ":" + (scheduleOperationKey || mediaWorkspaceClientKey || "current"));
-      } catch { throw new Error(i18nT("schedule_partial_changed")); }
-
-      for (let index = 0; index < scheduleGroups.length; index += 1) {
+      // Snapshot every group before the first write, including groups that a
+      // lost earlier response would otherwise prevent the loop from reaching.
+      const soundtrackByChannel = getPublicationSoundtracks(channelsToSchedule);
+      const requests = scheduleGroups.map(([scheduledAt, groupChannels], index) => {
         if (!stillCurrent()) throw new Error(i18nT("connections_loading"));
-        const [scheduledAt, groupChannels] = scheduleGroups[index];
         const labels = groupChannels
           .map((channel) => CHANNEL_LABELS[channel] || channel)
           .join(", ");
         const isMultichannel = groupChannels.length > 1;
-        await savePublicationScheduleGroup(batch, String(index), {
+        return { key: String(index), kind: "POST" as const, body: {
           expectedAccountId: activeAccountId,
           automationKey: "publish",
           actionType: "publication",
@@ -1649,7 +1641,32 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
                   : null,
               },
           },
-        }, async payload => await postBoosterScheduledAction(payload));
+        } };
+      });
+      const scope = "booster:" + activeAccountId + ":" + (scheduleOperationKey || mediaWorkspaceClientKey || "current");
+      const intent = JSON.stringify({
+        account: activeAccountId, selections, immediateChannels, preparedPostsByChannel, tiktokSettingsForSchedule,
+        creationMode, idea, theme, imageMetaByKey, images: images.map(file => [file.name, file.size, file.lastModified]),
+        video: videoFile ? [videoFile.name, videoFile.size, videoFile.lastModified] : null,
+        videoSettingsByChannel, videoFormatByChannel, videoAdaptationModeByChannel,
+        soundtrackByChannel, channelSettings,
+        threadsPublicationMode, instagramPublicationPlacement, instagramStoryEnabled, facebookPublicationPlacement,
+        facebookStoryEnabled, pinterestBoardId, pinterestBoardName,
+      });
+      let batch;
+      try {
+        batch = await preparePublicationScheduleBatch({ owner: scheduleStartGuardRef, scope,
+          accountId: activeAccountId, actorUserId, intent, requests, sourceDraftId: scheduleSourceDraftId,
+          selectionSignature: JSON.stringify({ selections, immediateChannels }), allowRebase: scheduleAllowRebase });
+      } catch (error) {
+        if (error instanceof Error && error.message === "schedule_partial_changed") throw new Error(i18nT("schedule_partial_changed"));
+        throw error;
+      }
+      for (let index = 0; index < requests.length; index += 1) {
+        if (!stillCurrent()) throw new Error(i18nT("connections_loading"));
+        const request = requests[index];
+        await savePublicationScheduleGroup(batch, request.key, request.body,
+          async payload => await postBoosterScheduledAction(payload));
         if (!stillCurrent()) return;
         setPublishProgress(
           clampPercent(76 + ((index + 1) / scheduleGroups.length) * 20),
@@ -1696,6 +1713,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
           }
         : null;
       scheduleSubmissionRef.current = immediatePublishRequest;
+      completePublicationScheduleBatch(scheduleStartGuardRef);
 
       setScheduleReviewPosts(null);
       setTiktokPublicationSettings(null);

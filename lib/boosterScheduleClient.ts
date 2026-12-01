@@ -115,6 +115,10 @@ async function recoverScheduledAction(params: {
       });
       const json = asRecord(await response.json().catch(() => ({})));
       if (response.ok && Object.keys(asRecord(json.scheduledAction)).length) {
+        const payload = asRecord(asRecord(json.scheduledAction).payload);
+        // A visible INSERT is not yet a durable receipt while its private
+        // media snapshot is being saved by the original request.
+        if (payload.scheduledBatchPreparationPending === true || payload.scheduledBatchManifest && !asRecord(payload.scheduledBatchCommit).contentHash) continue;
         return {
           ...json,
           recoveredAfterTransportLoss: true,
@@ -205,7 +209,15 @@ export async function postBoosterScheduledAction(
     }
 
     const json = asRecord(await response.json().catch(() => ({})));
-    if (response.ok) return json;
+    if (response.ok) {
+      const scheduledPayload = asRecord(asRecord(json.scheduledAction).payload);
+      if (scheduledPayload.scheduledBatchPreparationPending === true || scheduledPayload.scheduledBatchManifest && !asRecord(scheduledPayload.scheduledBatchCommit).contentHash) {
+        const recovered = await recover();
+        if (recovered) return recovered;
+        throw new BoosterScheduleError("La préparation des médias est encore en cours. Reprenez ce même lot après vérification du planning.", 425, { code: "SCHEDULE_BATCH_PENDING" });
+      }
+      return json;
+    }
     if (response.status === 409) {
       // Une première requête peut avoir inséré la ligne juste après le contrôle
       // initial de la nouvelle tentative. Seul le reçu portant exactement le

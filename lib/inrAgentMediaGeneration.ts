@@ -32,7 +32,7 @@ import { buildInrAgentMediaGenerationRequest } from "@/lib/inrAgentMediaRequest"
 import { quoteAiMediaRequest } from "@/lib/aiMediaCreditQuoteServer";
 import { loadInrAgentMediaReferences } from "./inrAgentMediaReferencesServer.ts";
 import { inrAgentReferencesSignature } from "./inrAgentMediaReferences.ts";
-import { configuredInrAgentMediaEngines, readInrAgentMediaEngineSelection, selectInrAgentMediaEngine, type InrAgentMediaEngineSelection } from "./inrAgentMediaEngines.ts";
+import { configuredInrAgentMediaEngines, readInrAgentMediaEngineSelection, selectInrAgentMediaEngine, supportsInrAgentNativeImageFormat, type InrAgentMediaEngineSelection } from "./inrAgentMediaEngines.ts";
 import { canReplaceFailedInrAgentVideoWithImage, isInrAgentEditorialVideoPlanningFailure, INR_AGENT_VIDEO_TECHNICAL_FAILURE } from "./inrAgentMediaFallback.ts";
 import { createInrAgentMediaCheckpoint, recoverInrAgentMediaCheckpoint } from "./inrAgentMediaCheckpoint.ts";
 import { isAiVideoProviderPending } from "./aiMediaPendingVideo.ts";
@@ -106,6 +106,7 @@ async function generateMediaWithReferences(args: {
   fallbackImageCreditLimit?: number;
   withoutGeneratedNarration?: boolean;
   retainedEngine?: InrAgentMediaEngineSelection | null;
+  excludedImageEngine?: NonNullable<InrAgentMediaEngineSelection["imageEngine"]>;
 }, referenceInput: Awaited<ReturnType<typeof loadInrAgentMediaReferences>>): Promise<InrAgentGeneratedMediaResult> {
   const edition = await getDashboardEditionForAccountId(args.accountId);
   const videoEntitlement =
@@ -155,6 +156,8 @@ async function generateMediaWithReferences(args: {
         maxCredits: args.adminUnlimited || args.automaticEditorialActionId
           ? args.maximumCredits
           : Math.min(wallet.credits.remaining, args.maximumCredits ?? Infinity),
+        requireNativeFormat: Boolean(args.outputFormat),
+        excludedImageEngine: args.excludedImageEngine,
         available: configuredInrAgentMediaEngines(process.env),
       });
       if (!engineSelection) return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: "INR_AGENT_MEDIA_ENGINE_UNAVAILABLE" };
@@ -237,7 +240,22 @@ async function generateMediaWithReferences(args: {
           const previous = await getInrAgentPreviousMediaJob(args.accountId, reservationArgs.requestKey);
           const legacyFingerprint = createAiMediaRequestFingerprint({ contract: "inrcy-agent-ai-media-v1", request: { ...request, videoEngine: "omni" } });
           if (previous && previous.requestFingerprint === legacyFingerprint) {
-            const mediaId = await getPersistedGeneratedAiMediaId({ accountId: args.accountId, jobId: previous.id });
+            let mediaId = await getPersistedGeneratedAiMediaId({ accountId: args.accountId, jobId: previous.id });
+            if (!mediaId) {
+              // An engine migration changes the fingerprint before the usual
+              // replay branch. Recover the old paid composition here too.
+              const recovered = await recoverInrAgentMediaCheckpoint({ accountId: args.accountId, jobId: previous.id });
+              if (recovered.status === "completed") mediaId = recovered.mediaId;
+              else if (recovered.status === "pending") return {
+                item: null, outcome: "generation_failed", kind: args.kind, errorCode: "inr_agent_ai_media_generation_in_progress",
+              };
+              else if (recovered.status === "failed") return {
+                item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failed_job_requires_recovery",
+              };
+            }
+            if (!mediaId && previous.acceptedVideoPending) return {
+              item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failed_job_requires_recovery",
+            };
             if (mediaId) {
               await completeAiMediaGeneration({ accountId: args.accountId, jobId: previous.id, mediaId, metadata: { source: "inr_agent", recovered_before_engine_migration: true } });
               const item = await acceptGeneratedAiMediaDraft({ accountId: args.accountId, authUserId: args.actorAuthUserId, mediaId });
@@ -323,6 +341,25 @@ async function generateMediaWithReferences(args: {
         }
         if (!failed || (args.kind === "video" && inrAgentVideoFailureNeedsRecovery(failed.errorCode))) {
           return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_failed_job_requires_recovery" };
+        }
+        if (args.kind === "image" && args.automaticEditorialActionId && args.outputFormat && !args.excludedImageEngine &&
+          engineSelection?.imageEngine && failed.status === "failed" && failed.errorCode === "ai_image_provider_output_invalid" &&
+          request.identityMode === "auto" && !referenceInput.images.some(image => image.role === "character")) {
+          // A legacy retry may already have produced or reserved the next image.
+          // Follow that chain before changing the engine of a confirmed invalid frame.
+          const nextKey = `${request.requestId}:retry:${reservation.jobId}`;
+          const next = await getInrAgentPreviousMediaJob(args.accountId, nextKey, "image");
+          if (!next) {
+            const replacement = await generateMediaWithReferences({
+              ...args, retainedEngine: null, excludedImageEngine: engineSelection.imageEngine,
+              maximumCredits: args.maximumCredits ?? quote.totalCredits,
+              generationRequestId: `${generationRequestId}:native-image-replacement`,
+            }, referenceInput);
+            if (replacement.errorCode !== "INR_AGENT_MEDIA_ENGINE_UNAVAILABLE" ||
+              !configuredInrAgentMediaEngines(process.env).images.includes(engineSelection.imageEngine) ||
+              !supportsInrAgentNativeImageFormat(engineSelection.imageEngine, args.outputFormat)) return replacement;
+            // The only eligible engine can still produce a valid frame through the bounded retry below.
+          }
         }
         if (args.kind === "video" && (failed.errorCode === INR_AGENT_VIDEO_TECHNICAL_FAILURE || failed.errorCode === VIDEO_RETRY_WITHOUT_NARRATION)) {
           // A previous attempt already selected the image fallback. Reuse its
