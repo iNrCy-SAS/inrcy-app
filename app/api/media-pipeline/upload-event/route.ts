@@ -21,6 +21,7 @@ import {
 import { INR_MEDIA_VIDEO_PUBLISH_MAX_BYTES } from "@/lib/mediaRules";
 import { sanitizeClientMediaMetadata } from "@/lib/mediaClientMetadata";
 import { probeStoredBoosterVideoForPublication } from "@/lib/boosterVideoVariantServer";
+import { invalidateMissingStorageObject } from "@/lib/safeStorageSignedUrl";
 
 export const runtime = "nodejs";
 // The response is returned as soon as the durable job is committed. Vercel
@@ -245,6 +246,10 @@ export async function POST(request: Request) {
           { status: 409 },
         );
       }
+      invalidateMissingStorageObject(
+        String(current.data.bucket_name || ""),
+        String(current.data.storage_path || ""),
+      );
     }
 
     if (event === "uploading") {

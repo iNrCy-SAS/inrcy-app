@@ -7,21 +7,29 @@ import ts from "typescript";
 import * as dashboardEdition from "../../lib/dashboardEdition.ts";
 
 type Row = Record<string, unknown>;
-type GatewayRequest = { model: string; body: { model: string; reasoning?: { effort: string }; max_output_tokens: number }; attempt: number; timeoutMs: number };
+type GatewayRequest = { url: string; model: string; body: { model: string; reasoning?: { effort: string }; max_output_tokens: number; input: Array<{ content: Row[] }>; text?: { format?: { schema?: { properties?: { versions?: { properties?: Row } } } } } }; attempt: number; timeoutMs: number; deadlineAt: number };
+type HttpPlan = { durationMs: number; value?: unknown; error?: Error; status?: number };
 type HttpOptions = { body: string; retries: number; timeoutMs: number; deadlineAt: number; onAttempt?: (attempt: number) => Promise<void>; onAttemptSettled?: (result: { attempt: number; error?: Error; response?: Response; willRetry: boolean }) => Promise<void> };
 const root = path.resolve(import.meta.dirname, "../..");
 const nativeRequire = createRequire(import.meta.url);
 
 // Run the real prompt, generation client, fallback chain, output validation and
 // operation budget. Only HTTP and the Redis/accounting boundary are replaced.
-function runtime(options: { publication?: boolean } = {}) {
+function runtime(options: {
+  publication?: boolean;
+  gateway?: boolean;
+  direct?: boolean;
+  env?: Record<string, string>;
+  http?: (request: GatewayRequest, index: number) => HttpPlan;
+} = {}) {
   const publication = options.publication === true;
   let now = Date.parse("2026-10-30T12:00:00Z");
   const startedAt = now;
   const requests: GatewayRequest[] = [];
   const accounting = { reserved: 0, committed: 0, rolledBack: 0 };
   const cache = new Map<string, Row>();
-  const quiet = { info() {}, warn() {}, error() {} };
+  const diagnostics: unknown[][] = [];
+  const quiet = { info() {}, warn(...args: unknown[]) { diagnostics.push(args); }, error(...args: unknown[]) { diagnostics.push(args); } };
   const payload = { versions: { facebook: {
     title: "Préparez votre projet avec nous",
     content: "Un projet commence par un échange concret. Prenez le temps de préciser vos besoins et vos attentes pour préparer chaque étape avec notre équipe.",
@@ -29,7 +37,7 @@ function runtime(options: { publication?: boolean } = {}) {
   } } };
   const config = {
     cleanAiGatewayEnv: (value: unknown) => String(value || "").trim(),
-    getAiGatewayCredential: () => "synthetic-test-credential",
+    getAiGatewayCredential: () => options.gateway === false ? "" : "synthetic-test-credential",
     normalizeAiGatewayBaseUrl: () => "https://gateway.invalid/v1",
     normalizeGatewayModelId: (value: unknown) => String(value || "").trim(),
   };
@@ -43,16 +51,33 @@ function runtime(options: { publication?: boolean } = {}) {
     },
     "lib/aiGatewayOperationTelemetry.ts": { recordAiGatewayOperationCall() {} },
     "lib/observability/fetch.ts": {
-      fetchWithRetry: async (_url: string, options: HttpOptions) => {
-        const body = JSON.parse(options.body);
-        for (let attempt = 0; attempt <= options.retries; attempt++) {
-          await options.onAttempt?.(attempt);
-          requests.push({ model: body.model, body, attempt, timeoutMs: options.timeoutMs });
+      fetchWithRetry: async (url: string, httpOptions: HttpOptions) => {
+        const body = JSON.parse(httpOptions.body);
+        for (let attempt = 0; attempt <= httpOptions.retries; attempt++) {
+          await httpOptions.onAttempt?.(attempt);
+          const request = { url, model: body.model, body, attempt, timeoutMs: httpOptions.timeoutMs, deadlineAt: httpOptions.deadlineAt };
+          requests.push(request);
+          const plan = options.http?.(request, requests.length - 1);
+          if (plan) {
+            const available = Math.min(httpOptions.timeoutMs, httpOptions.deadlineAt - now);
+            now += Math.min(plan.durationMs, available);
+            const error = plan.durationMs > available ? Object.assign(new Error(`Request timed out after ${available} ms.`), { code: "fetch_timeout" }) : plan.error;
+            if (error) {
+              await httpOptions.onAttemptSettled?.({ attempt, error, willRetry: attempt < httpOptions.retries });
+              if (attempt < httpOptions.retries) continue;
+              throw error;
+            }
+            const response = plan.status && plan.status >= 400
+              ? Response.json({ error: "Provider unavailable" }, { status: plan.status })
+              : Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(plan.value || payload) }] }], usage: { input_tokens: 100, output_tokens: 100, total_tokens: 200 } });
+            await httpOptions.onAttemptSettled?.({ attempt, response, willRetry: false });
+            return response;
+          }
           if (body.model.startsWith("anthropic/")) {
-            now = Math.min(now + options.timeoutMs, options.deadlineAt);
+            now = Math.min(now + httpOptions.timeoutMs, httpOptions.deadlineAt);
             const error = new Error("Request timed out after 50000 ms.");
-            await options.onAttemptSettled?.({ attempt, error, willRetry: attempt < options.retries });
-            if (attempt < options.retries) continue;
+            await httpOptions.onAttemptSettled?.({ attempt, error, willRetry: attempt < httpOptions.retries });
+            if (attempt < httpOptions.retries) continue;
             throw error;
           }
           now += 1_000;
@@ -64,7 +89,7 @@ function runtime(options: { publication?: boolean } = {}) {
             output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: complete ? JSON.stringify(body.model.startsWith("google/") && !publication ? stats : payload) : '{"globalSummary":"unfinished' }] }],
             usage: { input_tokens: 100, output_tokens: complete ? 100 : 1285, total_tokens: complete ? 200 : 1385 },
           });
-          await options.onAttemptSettled?.({ attempt, response, willRetry: false });
+          await httpOptions.onAttemptSettled?.({ attempt, response, willRetry: false });
           return response;
         }
         throw new Error("unreachable");
@@ -95,7 +120,7 @@ function runtime(options: { publication?: boolean } = {}) {
       : key === "app/api/agent/actions/send-stats-report/route.ts"
       ? "\nexport { generateAiInsights as testGenerateAiInsights };" : "";
     const code = ts.transpileModule(readFileSync(file, "utf8") + extra, {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
     }).outputText;
     const moduleRecord = { exports: {} as Row }; cache.set(file, moduleRecord.exports);
     const require = (id: string): unknown => {
@@ -111,11 +136,11 @@ function runtime(options: { publication?: boolean } = {}) {
       assert.ok(target, id);
       return load(target);
     };
-    new Function("module", "exports", "require", "process", "console", "Date", code)(moduleRecord, moduleRecord.exports, require, { env: {} }, quiet, Clock);
+    new Function("module", "exports", "require", "process", "console", "Date", code)(moduleRecord, moduleRecord.exports, require, { env: { ...options.env, ...(options.direct ? { OPENAI_API_KEY: "synthetic-direct-credential" } : {}) } }, quiet, Clock);
     cache.set(file, moduleRecord.exports);
     return moduleRecord.exports;
   }
-  return { load, requests, accounting, elapsed: () => now - startedAt, payload };
+  return { load, requests, accounting, diagnostics, elapsed: () => now - startedAt, payload };
 }
 
 test("a slow text-only Booster provider leaves time for the different-provider fallback within the original budget", async () => {
@@ -172,4 +197,242 @@ test("stats reports retain their bounded policy allowance and produce complete J
   assert.equal(h.requests[0].body.max_output_tokens, (h.load("lib/aiGatewayPolicy.ts") as typeof import("../../lib/aiGatewayPolicy.ts")).getAiFeaturePolicy("agent.stats-report").maxOutputTokens);
   assert.equal(h.requests[0].body.max_output_tokens, 1800, "the approved policy ceiling is unchanged");
   assert.deepEqual(h.accounting, { reserved: 1, committed: 1, rolledBack: 0 });
+});
+
+const NINE_CHANNELS = ["site_web", "gmb", "inr_search", "facebook", "instagram", "linkedin", "tiktok", "youtube_shorts", "x"] as const;
+const FIVE_IMAGES = Array.from({ length: 5 }, () => ({ dataUrl: "data:image/png;base64,AAAA", detail: "low" as const }));
+const CTA_DEFAULTS = { preferredWebsiteUrl: "", preferredWebsiteLabel: "", siteWebUrl: "", phone: "", preferredCta: "none" as const };
+
+function requestedChannels(request: GatewayRequest) {
+  return Object.keys(request.body.text?.format?.schema?.properties?.versions?.properties || {});
+}
+
+function publicationPayload(channels: string[], shortFacebook = false) {
+  const lengths: Record<string, number> = { site_web: 1800, inr_search: 230, gmb: 800, facebook: 900, instagram: 700, threads: 300, linkedin: 1100, pinterest: 360, tiktok: 450, youtube_shorts: 1100, x: 175 };
+  const sentence = "Prenez le temps de préparer votre projet avec notre équipe et découvrez des conseils adaptés à vos besoins. ";
+  return { versions: Object.fromEntries(channels.map(channel => [channel, {
+    title: "Votre projet",
+    content: shortFacebook && channel === "facebook" ? sentence.trim() : `${sentence.repeat(20).slice(0, lengths[channel] || 550).trimEnd()}.`,
+    cta: "", hashtags: [],
+  }])) };
+}
+
+for (const calibration of [1, 1.35]) test(`five-image nine-channel Booster keeps time for direct recovery and an 8.2s repair (calibration ${calibration})`, async () => {
+  const h = runtime({
+    direct: true,
+    env: { AI_ENGINE_CALIBRATION_JSON: JSON.stringify({ anthropic: { timeoutMultiplier: calibration } }) },
+    http: (request, index) => {
+      if (index === 0) {
+        assert.match(request.model, /^anthropic\//);
+        assert.equal(request.body.input[1].content.filter(part => part.type === "input_image").length, 5);
+        assert.equal(requestedChannels(request).length, 9);
+        // The observed primary needs 64s: it must yield its reserved recovery
+        // window rather than waiting until the operation is almost exhausted.
+        return { durationMs: 64_000 };
+      }
+      assert.match(request.url, /^https:\/\/api\.openai\.com\//);
+      if (index === 1) return { durationMs: 32_000, value: publicationPayload(requestedChannels(request), true) };
+      assert.equal(index, 2, "one bounded quality repair, with no replay on Claude or the Gateway");
+      assert.deepEqual(requestedChannels(request), ["facebook"]);
+      return { durationMs: 8_200, value: publicationPayload(["facebook"]) };
+    },
+  });
+  const generation = h.load("lib/boosterPublishGeneration.ts") as typeof import("../../lib/boosterPublishGeneration.ts");
+  const result = await generation.generateSharedBoosterPosts({
+    idea: "Préparer mon projet avec des conseils concrets et adaptés à chaque besoin.",
+    theme: "conseil", style: "equilibre", channels: [...NINE_CHANNELS], preferredEngine: "anthropic",
+    ctaDefaults: CTA_DEFAULTS, profile: {}, business: { emoji_level: "none", ai_length: "long" }, imagesForAI: FIVE_IMAGES,
+    accountId: "account-test",
+  });
+  assert.equal(Object.keys(result.versions).length, 9);
+  assert.deepEqual(result.recoveredChannels, ["facebook"], JSON.stringify(h.diagnostics));
+  assert.equal(result.aiFallback?.stage, "openai_direct");
+  assert.equal(result.aiFallback?.primaryEngine, "anthropic");
+  assert.equal(h.requests.length, 3);
+  assert.equal(h.requests[0].timeoutMs, 54_250);
+  assert.ok(h.requests[1].timeoutMs >= 35_000);
+  assert.ok(h.requests[2].timeoutMs >= 8_200);
+  assert.ok(h.elapsed() < 100_000, `whole generation including repair took ${h.elapsed()}ms`);
+  assert.equal(result.performance?.repairMs, 8_200);
+  assert.deepEqual(h.accounting, { reserved: 3, committed: 2, rolledBack: 1 });
+});
+
+test("a fast primary rejection still uses the different-provider Gateway fallback", async () => {
+  const h = runtime({ direct: true, http: (_request, index) => index === 0
+    ? { durationMs: 200, status: 503 }
+    : { durationMs: 1_000 } });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  const policy = h.load("lib/aiGatewayPolicy.ts") as typeof import("../../lib/aiGatewayPolicy.ts");
+  const budget = policy.createAiOperationBudget("booster.publish");
+  await gateway.aiGenerateJSON({ feature: "booster.publish", engine: "anthropic", system: "Réponds en JSON.", input: "Projet", timeoutMs: 64_000, budget });
+  assert.equal(h.requests.length, 2);
+  assert.ok(h.requests.every(request => request.url.startsWith("https://gateway.invalid/")));
+  assert.match(h.requests[1].model, /^openai\//);
+  assert.equal(budget.calls, 1);
+  assert.deepEqual(h.accounting, { reserved: 2, committed: 1, rolledBack: 1 });
+});
+
+test("quality repair preserves the exact configured Gateway model that recovered the writer", async () => {
+  const recoveredModel = "openai/gpt-5.4";
+  const h = runtime({ direct: true,
+    env: { AI_GATEWAY_FALLBACK_MODEL: recoveredModel, AI_GATEWAY_ALLOWED_MODELS: recoveredModel },
+    http: (request, index) => {
+      if (index === 0) return { durationMs: 200, status: 503 };
+      assert.equal(request.model, recoveredModel);
+      assert.match(request.url, /^https:\/\/gateway\.invalid\//);
+      return { durationMs: index === 1 ? 1_000 : 8_200, value: publicationPayload(requestedChannels(request), index === 1) };
+    },
+  });
+  const generation = h.load("lib/boosterPublishGeneration.ts") as typeof import("../../lib/boosterPublishGeneration.ts");
+  const result = await generation.generateSharedBoosterPosts({
+    idea: "Préparer mon projet avec notre équipe.", theme: "conseil", channels: ["facebook"], preferredEngine: "anthropic",
+    ctaDefaults: CTA_DEFAULTS, profile: {}, business: { emoji_level: "none", ai_length: "long" }, imagesForAI: FIVE_IMAGES,
+  });
+  assert.deepEqual(result.recoveredChannels, ["facebook"], JSON.stringify(h.diagnostics));
+  assert.equal(h.requests.length, 3);
+  assert.equal(result.aiFallback?.finalModel, recoveredModel);
+  assert.deepEqual(h.accounting, { reserved: 3, committed: 2, rolledBack: 1 });
+});
+
+test("repair recovery reports its actual direct transport while retaining the original selected provider", async () => {
+  const recoveredModel = "openai/gpt-5.4";
+  const h = runtime({ direct: true,
+    env: { AI_GATEWAY_FALLBACK_MODEL: recoveredModel, AI_GATEWAY_ALLOWED_MODELS: recoveredModel },
+    http: (request, index) => {
+      if (index === 0) return { durationMs: 200, status: 503 };
+      if (index === 1) return { durationMs: 1_000, value: publicationPayload(["facebook"], true) };
+      if (index === 2) {
+        assert.equal(request.model, recoveredModel);
+        return { durationMs: 200, status: 401 };
+      }
+      assert.equal(index, 3);
+      assert.match(request.url, /^https:\/\/api\.openai\.com\//);
+      return { durationMs: 8_200, value: publicationPayload(["facebook"]) };
+    },
+  });
+  const generation = h.load("lib/boosterPublishGeneration.ts") as typeof import("../../lib/boosterPublishGeneration.ts");
+  const result = await generation.generateSharedBoosterPosts({
+    idea: "Préparer mon projet avec notre équipe.", theme: "conseil", channels: ["facebook"], preferredEngine: "anthropic",
+    ctaDefaults: CTA_DEFAULTS, profile: {}, business: { emoji_level: "none", ai_length: "long" }, imagesForAI: FIVE_IMAGES,
+  });
+  assert.deepEqual(result.recoveredChannels, ["facebook"], JSON.stringify(h.diagnostics));
+  assert.equal(h.requests.length, 4);
+  assert.equal(result.aiFallback?.stage, "openai_direct");
+  assert.equal(result.aiFallback?.transport, "openai_direct");
+  assert.equal(result.aiFallback?.finalModel, `openai/${h.requests[3].model}`);
+  assert.equal(result.aiFallback?.primaryEngine, "anthropic");
+  assert.equal(result.aiFallback?.primaryModel, h.requests[0].model);
+  assert.deepEqual(h.accounting, { reserved: 4, committed: 2, rolledBack: 2 });
+});
+
+test("a slow Gateway fallback after a fast rejection also preserves the direct recovery window", async () => {
+  const h = runtime({ direct: true, http: (_request, index) => index === 0
+    ? { durationMs: 200, status: 503 }
+    : index === 1 ? { durationMs: 35_000 }
+    : { durationMs: 32_000 } });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  await gateway.aiGenerateJSON({ feature: "booster.publish", engine: "anthropic", system: "Réponds en JSON.", input: "Projet", timeoutMs: 64_000 });
+  assert.equal(h.requests.length, 3);
+  assert.equal(h.requests[1].timeoutMs, 30_000);
+  assert.match(h.requests[2].url, /^https:\/\/api\.openai\.com\//);
+  assert.ok(h.requests[2].timeoutMs >= 32_000);
+  assert.ok(h.elapsed() < 100_000);
+});
+
+test("provider fallback opt-out keeps the selected provider and never sends its images elsewhere", async () => {
+  const h = runtime({ direct: true });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  await assert.rejects(gateway.aiGenerateJSON({ feature: "booster.publish", engine: "anthropic", system: "JSON", input: "Projet", images: FIVE_IMAGES, timeoutMs: 64_000, allowProviderFallback: false }), /timed out/);
+  assert.equal(h.requests.length, 1);
+  assert.match(h.requests[0].model, /^anthropic\//);
+  assert.equal(h.requests[0].timeoutMs, 64_000);
+});
+
+test("missing direct credentials preserve the existing Gateway-only recovery", async () => {
+  const h = runtime();
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  await gateway.aiGenerateJSON({ feature: "booster.publish", engine: "anthropic", system: "JSON", input: "Projet", images: FIVE_IMAGES, timeoutMs: 64_000 });
+  assert.equal(h.requests[0].timeoutMs, 64_000);
+  assert.equal(h.requests.length, 2);
+  assert.ok(h.requests.every(request => request.url.startsWith("https://gateway.invalid/")));
+});
+
+test("missing Gateway credentials retain the existing direct-only transport", async () => {
+  const h = runtime({ gateway: false, direct: true });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  await gateway.aiGenerateJSON({ feature: "booster.publish", engine: "anthropic", system: "JSON", input: "Projet", timeoutMs: 64_000 });
+  assert.equal(h.requests.length, 1);
+  assert.match(h.requests[0].url, /^https:\/\/api\.openai\.com\//);
+  assert.equal(h.requests[0].timeoutMs, 28_000);
+});
+
+test("a short existing operation deadline is never extended by Booster recovery", async () => {
+  const h = runtime({ direct: true, http: (_request, index) => index === 0 ? { durationMs: 64_000 } : { durationMs: 8_000 } });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  const policy = h.load("lib/aiGatewayPolicy.ts") as typeof import("../../lib/aiGatewayPolicy.ts");
+  const budget = policy.createAiOperationBudget("booster.publish", { maxDurationMs: 15_000 });
+  await gateway.aiGenerateJSON({ feature: "booster.publish", engine: "anthropic", system: "JSON", input: "Projet", timeoutMs: 64_000, budget });
+  assert.equal(h.requests.length, 2);
+  assert.ok(h.elapsed() < 15_000);
+  assert.ok(h.requests.every(request => request.deadlineAt === budget.startedAt + budget.maxDurationMs));
+  assert.equal(budget.calls, 1);
+});
+
+test("another feature keeps its original provider timeout and fallback order", async () => {
+  const h = runtime({ direct: true });
+  const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
+  await gateway.aiGenerateJSON({ feature: "agent.publish", engine: "anthropic", system: "JSON", input: "Projet", timeoutMs: 64_000 });
+  assert.equal(h.requests[0].timeoutMs, 64_000);
+  assert.equal(h.requests.length, 2);
+  assert.ok(h.requests.every(request => request.url.startsWith("https://gateway.invalid/")));
+});
+
+function repairFailureScenario(options: { unsafe?: "missing" | "meta" | "language"; errorCode?: string; errorMessage?: string } = {}) {
+  const h = runtime({ direct: true, http: (request, index) => {
+    if (index === 0) return { durationMs: 64_000 };
+    if (index === 1) {
+      const value = publicationPayload(requestedChannels(request), true);
+      if (options.unsafe === "missing") value.versions.facebook.content = "";
+      if (options.unsafe === "meta") value.versions.facebook.content = "La description doit rester claire et cette publication peut servir à présenter un message. ".repeat(4);
+      if (options.unsafe === "language") value.versions.facebook.content = "我们为您的项目提供服务和质量。".repeat(15);
+      return { durationMs: 32_000, value };
+    }
+    assert.equal(index, 2, "quality repair remains one call on the recovered direct transport");
+    return options.errorCode
+      ? { durationMs: 100, error: Object.assign(new Error(options.errorMessage || "Request timed out while checking the guard."), { code: options.errorCode }) }
+      : { durationMs: 30_000 };
+  } });
+  const generation = h.load("lib/boosterPublishGeneration.ts") as typeof import("../../lib/boosterPublishGeneration.ts");
+  const result = generation.generateSharedBoosterPosts({
+    idea: "Préparer mon projet avec notre équipe.", theme: "conseil", channels: [...NINE_CHANNELS], preferredEngine: "anthropic",
+    ctaDefaults: CTA_DEFAULTS, profile: {}, business: { emoji_level: "none", ai_length: "long" }, imagesForAI: FIVE_IMAGES,
+  });
+  return { h, result };
+}
+
+test("an optional length repair timing out retains all nine already safe primary versions inside 100s", async () => {
+  const { h, result } = repairFailureScenario();
+  const output = await result;
+  assert.equal(Object.keys(output.versions).length, 9);
+  assert.equal(output.versions.facebook?.content, publicationPayload(["facebook"], true).versions.facebook.content);
+  assert.deepEqual(output.recoveredChannels, []);
+  assert.equal(h.requests.length, 3);
+  assert.ok(h.elapsed() < 100_000);
+  assert.deepEqual(h.accounting, { reserved: 3, committed: 1, rolledBack: 2 });
+});
+
+for (const unsafe of ["missing", "meta", "language"] as const) test(`a repair timeout never returns primary content with a ${unsafe} safety defect`, async () => {
+  const { h, result } = repairFailureScenario({ unsafe });
+  await assert.rejects(result);
+  assert.ok(h.elapsed() < 100_000);
+});
+
+for (const errorCode of ["ai_operation_budget_exceeded", "ai_gateway_account_limit_reached", "ai_gateway_guard_unavailable", "ai_gateway_auth", "ai_gateway_rate_limit", "ai_quota_reached"]) test(`optional repair does not suppress ${errorCode}, even with timeout text in its message`, async () => {
+  const { result } = repairFailureScenario({ errorCode });
+  await assert.rejects(result, (error: unknown) => Boolean(error && typeof error === "object" && "code" in error && error.code === errorCode));
+});
+
+for (const errorCode of ["ai_quota_reached", "ai_quota_unavailable"]) test(`optional repair keeps ${errorCode} blocking without relying on timeout wording`, async () => {
+  const { result } = repairFailureScenario({ errorCode, errorMessage: "La protection du quota IA bloque cette action." });
+  await assert.rejects(result, (error: unknown) => Boolean(error && typeof error === "object" && "code" in error && error.code === errorCode));
 });

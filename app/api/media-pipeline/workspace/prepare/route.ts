@@ -18,6 +18,7 @@ import {
   hasServerVideoProbeProvenance,
 } from "@/lib/mediaVideoSourceCompatibility";
 import { INR_MEDIA_VIDEO_PUBLISH_MAX_BYTES } from "@/lib/mediaRules";
+import { invalidateMissingStorageObject } from "@/lib/safeStorageSignedUrl";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -391,6 +392,8 @@ async function repairCompletedStorageUploads(params: {
     if (!stored || !Number.isFinite(storedSize) || storedSize !== item.sizeBytes) {
       continue;
     }
+
+    invalidateMissingStorageObject(item.bucket, item.storagePath);
 
     const now = new Date().toISOString();
     const updated = await supabaseAdmin

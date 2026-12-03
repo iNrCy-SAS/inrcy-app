@@ -6,6 +6,7 @@ import {
   type AiJsonResponseSchema,
 } from "@/lib/aiGatewayClient";
 import { createAiOperationBudget, type AiOperationBudget } from "@/lib/aiGatewayPolicy";
+import { BOOSTER_QUALITY_REPAIR_RESERVE_MS } from "@/lib/boosterAiFallbackTiming";
 import {
   getAiGenerationFallbackInfo,
   type AiGenerationFallbackInfo,
@@ -217,6 +218,8 @@ function shouldAbortAiRecovery(error: unknown): boolean {
       ? String((error as { code?: unknown }).code || "")
       : "";
   if ([
+    "ai_quota_reached",
+    "ai_quota_unavailable",
     "ai_operation_budget_exceeded",
     "ai_operation_deadline_exceeded",
     "ai_gateway_account_limit_reached",
@@ -237,6 +240,27 @@ function shouldAbortAiRecovery(error: unknown): boolean {
 
 function rethrowIfRecoveryMustStop(error: unknown): void {
   if (shouldAbortAiRecovery(error)) throw error;
+}
+
+function canRetainSafeVersionsOnRepairTimeout(args: {
+  error: unknown;
+  aiFeature: AiGenerationFeature;
+  channels: BoosterChannels[];
+  versions: Partial<Record<BoosterChannels, ChannelPost>>;
+  languageCode: string;
+}) {
+  if (args.aiFeature !== "booster.publish") return false;
+  const code = args.error && typeof args.error === "object" && "code" in args.error
+    ? String((args.error as { code?: unknown }).code || "")
+    : "";
+  // An explicit economic, authentication or quota failure must remain blocking,
+  // even when its diagnostic message also mentions a timeout.
+  if (code && !["fetch_timeout", "ai_operation_deadline_exceeded"].includes(code)) return false;
+  const isTimeoutOrTransportLoss = Boolean(code) ||
+    /timed out|timeout|aborterror|fetch failed|network error|econnreset|econnrefused|enotfound|socket hang up/i.test(generationErrorMessage(args.error));
+  return isTimeoutOrTransportLoss && args.channels.every((channel) =>
+    isGeneratedPostSafe({ channel, post: args.versions[channel], languageCode: args.languageCode }),
+  );
 }
 
 const MAX_BOOSTER_EXTRA_INSTRUCTIONS_CHARS = 8_000;
@@ -1077,6 +1101,7 @@ async function generateVersions(args: {
   budget?: AiOperationBudget;
   deadlineAt?: number;
   mode?: "primary" | "repair";
+  fallbackContinuation?: AiGenerationFallbackInfo;
 }) {
   const mode = args.mode || "primary";
   const compiledPrompt = compileBoosterGenerationPrompt({
@@ -1103,7 +1128,9 @@ async function generateVersions(args: {
     feature: args.aiFeature,
     accountId: args.accountId,
     budget: args.budget,
-    engine: args.generationProfile.preferences.engine,
+    ...(args.fallbackContinuation?.transport === "vercel_ai_gateway"
+      ? { model: args.fallbackContinuation.finalModel }
+      : { engine: args.generationProfile.preferences.engine }),
     responseSchema: buildBoosterResponseSchema(args.channels),
     normalizeResponseBeforeValidation: (output) =>
       normalizeBoosterStructuredResponse(output, args.channels),
@@ -1129,6 +1156,7 @@ async function generateVersions(args: {
       engine: args.generationProfile.preferences.engine,
     }),
     deadlineAt: args.deadlineAt,
+    fallbackContinuation: args.fallbackContinuation,
     // Un timeout du moteur principal doit laisser la réserve de temps au secours.
     // Rejouer le même appel texte de 50 s consommait les 100 s de l'opération
     // avant ce basculement. Chaque moteur garde donc une seule tentative HTTP.
@@ -1332,6 +1360,7 @@ async function repairChannelsOnce(args: {
   accountId?: string;
   budget?: AiOperationBudget;
   deadlineAt?: number;
+  fallbackContinuation?: AiGenerationFallbackInfo;
 }) {
   if (!args.channels.length) {
     return { recoveredChannels: [] as BoosterChannels[], aiFallback: undefined };
@@ -1358,6 +1387,7 @@ async function repairChannelsOnce(args: {
     accountId: args.accountId,
     budget: args.budget,
     deadlineAt: args.deadlineAt,
+    fallbackContinuation: args.fallbackContinuation,
     mode: "repair",
     mediaContext: args.mediaContext,
     documentContext: args.documentContext,
@@ -1752,6 +1782,12 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
   // critique ni diminuer la qualité des canaux Approfondi.
   const rawVersions: Partial<Record<BoosterChannels, Partial<ChannelPost>>> = {};
   const primaryGenerationStartedAt = Date.now();
+  const primaryDeadlineAt = aiFeature === "booster.publish"
+    ? operationDeadlineAt - Math.min(
+        BOOSTER_QUALITY_REPAIR_RESERVE_MS,
+        Math.max(0, operationDeadlineAt - Date.now() - 6_000),
+      )
+    : operationDeadlineAt;
   try {
     const primaryResults = await Promise.allSettled(
       primaryBatches.map((batch) =>
@@ -1775,7 +1811,7 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
           aiFeature,
           accountId: args.accountId,
           budget,
-          deadlineAt: operationDeadlineAt,
+          deadlineAt: primaryDeadlineAt,
           mode: "primary",
         }),
       ),
@@ -1868,12 +1904,18 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
   // restent parallèles et il n'existe aucune boucle de reprise canal par canal.
   if (repairChannels.length) {
     const repairStartedAt = Date.now();
+    // Do not return to an unavailable selected model after another provider has
+    // already recovered the content. Keep its successful transport for repair.
+    const repairFallback = aiFeature === "booster.publish" ? aiFallback : undefined;
+    const repairProfile = repairFallback
+      ? { ...generationProfile, preferences: { ...generationProfile.preferences, engine: repairFallback.finalEngine } }
+      : generationProfile;
     try {
       const repairBatches = buildOutputSafeChannelBatches(
         repairChannels,
         "repair",
-        generationProfile.preferences.engine,
-        generationProfile.preferences,
+        repairProfile.preferences.engine,
+        repairProfile.preferences,
       );
       const repairResults = await Promise.allSettled(
         repairBatches.map((batch) =>
@@ -1889,7 +1931,8 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
             style,
             profile: args.profile,
             business: args.business,
-            generationProfile,
+            generationProfile: repairProfile,
+            fallbackContinuation: repairFallback,
             recentPublications: args.recentPublications,
             hiddenAngle: operationHiddenAngle,
             imagesForAI: preparedMedia.imagesForWriter,
@@ -1906,7 +1949,9 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
       );
       for (const result of repairResults) {
         if (result.status === "rejected") {
-          rethrowIfRecoveryMustStop(result.reason);
+          if (!canRetainSafeVersionsOnRepairTimeout({
+            error: result.reason, aiFeature, channels, versions: safeVersions, languageCode,
+          })) rethrowIfRecoveryMustStop(result.reason);
           continue;
         }
         aiFallback = result.value.aiFallback || aiFallback;
@@ -1923,7 +1968,9 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
         durationMs: elapsedMs(repairStartedAt),
         error,
       });
-      rethrowIfRecoveryMustStop(error);
+      if (!canRetainSafeVersionsOnRepairTimeout({
+        error, aiFeature, channels, versions: safeVersions, languageCode,
+      })) rethrowIfRecoveryMustStop(error);
     } finally {
       timing.repairMs = elapsedMs(repairStartedAt);
     }

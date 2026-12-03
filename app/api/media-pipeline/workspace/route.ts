@@ -3,8 +3,10 @@ import { requireUser } from "@/lib/requireUser";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getMediaImageRecoverySummary } from "@/lib/mediaImageRecoverySummary";
+import { verifyMediaLibraryStoredUpload } from "@/lib/mediaStoredUploadIntegrity";
 import {
   createSafeStorageSignedUrl,
+  invalidateMissingStorageObject,
   probeStorageObject,
 } from "@/lib/safeStorageSignedUrl";
 
@@ -54,18 +56,48 @@ async function signWorkspaceSource(params: {
   storagePath: string;
   uploadStatus: string;
   uploadErrorCode: string;
+  uploadedAt: string | null;
+  sizeBytes: number;
   originalDeletedAt: unknown;
 }) {
   if (
     params.uploadStatus !== "uploaded" ||
-    params.uploadErrorCode === STORAGE_OBJECT_MISSING_CODE ||
     params.originalDeletedAt
   ) {
     return null;
   }
 
-  const probe = await probeStorageObject(params.bucket, params.storagePath);
+  // An earlier read can precede the upload acknowledgement in this or another
+  // invocation. A negative cache entry is not authoritative after completion.
+  const probe = await probeStorageObject(params.bucket, params.storagePath, {
+    bypassMissingCache: true,
+  });
   if (probe === "exists") {
+    if (params.uploadErrorCode === STORAGE_OBJECT_MISSING_CODE) {
+      const verified = await verifyMediaLibraryStoredUpload({
+        storage: supabaseAdmin.storage,
+        bucket: params.bucket,
+        storagePath: params.storagePath,
+        expectedSize: params.sizeBytes,
+      }).catch(() => false);
+      if (!verified) return null;
+      invalidateMissingStorageObject(params.bucket, params.storagePath);
+      let repair = supabaseAdmin
+        .from("pro_media_library")
+        .update({ upload_error_code: null, upload_error_message: null })
+        .eq("id", params.mediaId)
+        .eq("user_id", params.accountId)
+        .eq("bucket_name", params.bucket)
+        .eq("storage_path", params.storagePath)
+        .eq("upload_status", "uploaded")
+        .eq("upload_error_code", STORAGE_OBJECT_MISSING_CODE)
+        .is("original_deleted_at", null);
+      repair = params.uploadedAt
+        ? repair.eq("uploaded_at", params.uploadedAt)
+        : repair.is("uploaded_at", null);
+      const repaired = await repair.select("id");
+      if (repaired.error || !repaired.data?.length) return null;
+    }
     return createSafeStorageSignedUrl(
       params.bucket,
       params.storagePath,
@@ -74,7 +106,15 @@ async function signWorkspaceSource(params: {
   }
   if (probe === "unknown") return null;
 
-  const marked = await supabaseAdmin
+  // Never label a source missing while a just-confirmed upload is becoming
+  // visible. The next workspace read probes Storage again, without its cache.
+  const uploadedAtMs = Date.parse(params.uploadedAt || "");
+  if (
+    params.uploadErrorCode ||
+    (Number.isFinite(uploadedAtMs) && Date.now() - uploadedAtMs < 10_000)
+  ) return null;
+
+  let marker = supabaseAdmin
     .from("pro_media_library")
     .update({
       upload_error_code: STORAGE_OBJECT_MISSING_CODE,
@@ -83,7 +123,16 @@ async function signWorkspaceSource(params: {
     })
     .eq("id", params.mediaId)
     .eq("user_id", params.accountId)
-    .eq("upload_status", "uploaded");
+    .eq("bucket_name", params.bucket)
+    .eq("storage_path", params.storagePath)
+    .eq("upload_status", "uploaded")
+    .is("upload_error_code", null)
+    .is("original_deleted_at", null);
+  // A concurrent finalization must win over the diagnostic from this snapshot.
+  marker = params.uploadedAt
+    ? marker.eq("uploaded_at", params.uploadedAt)
+    : marker.is("uploaded_at", null);
+  const marked = await marker;
   if (marked.error) {
     console.warn("[media-pipeline] missing workspace source marker failed", {
       mediaId: params.mediaId,
@@ -244,7 +293,7 @@ export async function GET(request: Request) {
     const mediaResult = await supabaseAdmin
       .from("publication_workspace_media")
       .select(
-        "position,media_id,pro_media_library!inner(id,user_id,media_type,upload_status,upload_progress,upload_error_code,original_deleted_at,bucket_name,storage_path,original_file_name,client_media_key,mime_type,size_bytes,width,height,duration_seconds,processing_status,processing_progress,processing_error_code,processing_error_message,publication_status,media_metadata)",
+        "position,media_id,pro_media_library!inner(id,user_id,media_type,upload_status,upload_progress,upload_error_code,uploaded_at,original_deleted_at,bucket_name,storage_path,original_file_name,client_media_key,mime_type,size_bytes,width,height,duration_seconds,processing_status,processing_progress,processing_error_code,processing_error_message,publication_status,media_metadata)",
       )
       .eq("workspace_id", workspaceId)
       .eq("pro_media_library.user_id", activeUserId)
@@ -293,6 +342,8 @@ export async function GET(request: Request) {
                 storagePath,
                 uploadStatus: String(item?.upload_status || ""),
                 uploadErrorCode: String(item?.upload_error_code || ""),
+                uploadedAt: item?.uploaded_at ? String(item.uploaded_at) : null,
+                sizeBytes: Number(item?.size_bytes || 0),
                 originalDeletedAt: item?.original_deleted_at,
               })
             : null;

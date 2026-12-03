@@ -54,6 +54,11 @@ function clearMissingObject(bucket: string, path: string) {
   missingObjectCache.delete(objectKey(bucket, path));
 }
 
+/** Use only after Storage has confirmed the complete uploaded object. */
+export function invalidateMissingStorageObject(bucket: string, storagePath: string) {
+  clearMissingObject(String(bucket || "").trim(), normalizePath(storagePath));
+}
+
 function pruneCache(now: number) {
   for (const [key, validUntil] of missingObjectCache) {
     if (validUntil <= now) missingObjectCache.delete(key);
@@ -125,11 +130,12 @@ async function probeStorageObjectByListing(
 export async function probeStorageObject(
   bucket: string,
   storagePath: string,
+  options: { bypassMissingCache?: boolean } = {},
 ): Promise<StorageObjectProbe> {
   const normalizedBucket = String(bucket || "").trim();
   const path = normalizePath(storagePath);
   if (!normalizedBucket || !path || isInternalStorageReference(normalizedBucket, path)) return "missing";
-  if (isKnownMissingObject(normalizedBucket, path)) return "missing";
+  if (!options.bypassMissingCache && isKnownMissingObject(normalizedBucket, path)) return "missing";
 
   try {
     const { data, error } = await supabaseAdmin.rpc(

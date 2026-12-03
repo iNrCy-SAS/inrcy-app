@@ -1,6 +1,7 @@
 import "server-only";
 import { resolveAiMediaEditorialReasoning } from "./aiGatewayReasoning.ts";
 import { resolveBusinessDnaStageTimeoutMs } from "./businessDnaAnalysisTiming.ts";
+import { resolveBoosterStageTimeoutMs } from "./boosterAiFallbackTiming.ts";
 
 import { fetchWithRetry } from "@/lib/observability/fetch";
 import {
@@ -55,6 +56,7 @@ import {
   getOpenAiDirectFallbackCredential,
   getOpenAiDirectFallbackModel,
   resolveGatewayFallbackRouting,
+  type AiGenerationFallbackInfo,
   type AiGenerationFallbackReason,
   type AiGenerationTransport,
 } from "@/lib/aiGenerationFallback";
@@ -133,6 +135,8 @@ type AiGenerateJsonBaseOptions = {
   images?: Array<{ dataUrl: string; detail?: "low" | "high" | "auto" }>;
   /** Keep sensitive images on the selected provider; never use cross-provider fallback. */
   allowProviderFallback?: boolean;
+  /** A Booster quality repair continues on the transport that recovered its writer. */
+  fallbackContinuation?: AiGenerationFallbackInfo;
   maxOutputTokens?: number;
   temperature?: number;
   retries?: number;
@@ -802,6 +806,17 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
   const gatewayFallbackAvailable = opts.allowProviderFallback !== false &&
     Boolean(gatewayCredential && resolveGatewayFallbackRouting(primaryModel));
   const directFallbackAvailable = opts.allowProviderFallback !== false && Boolean(directCredential);
+  const boosterContinuation = opts.feature === "booster.publish" && opts.allowProviderFallback !== false
+    ? opts.fallbackContinuation
+    : undefined;
+  const boosterStageTimeout = (stage: AiGenerationAttemptStage) => {
+    const timeout = resolveBoosterStageTimeoutMs({
+      stage, hardDeadlineAt, requestedTimeoutMs,
+      preserveDirectFallback: directFallbackAvailable && !boosterContinuation,
+    });
+    if (!timeout) throw new AiOperationDeadlineExceededError();
+    return timeout;
+  };
   const dnaStageTimeout = (stage: AiGenerationAttemptStage) => {
     const timeout = resolveBusinessDnaStageTimeoutMs({
       stage, hardDeadlineAt, requestedTimeoutMs,
@@ -824,9 +839,11 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
   };
 
   try {
-  if (gatewayCredential) {
+  if (gatewayCredential && !(boosterContinuation?.transport === "openai_direct" && directFallbackAvailable)) {
     const primaryTimeoutMs = opts.feature === "business-dna.analyze"
       ? dnaStageTimeout("primary")
+      : opts.feature === "booster.publish" && directFallbackAvailable
+      ? boosterStageTimeout("primary")
       : opts.feature === "ads.generate"
       ? resolveAdsStageTimeoutMs({
           stage: "primary",
@@ -877,7 +894,13 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
       if (!classification.eligible) throw error;
       fallbackReason = classification.reason;
 
-      const gatewayFallback = classification.skipGatewayModelFallback
+      const boosterGatewayTimeoutMs = opts.feature === "booster.publish" && directFallbackAvailable
+        ? resolveBoosterStageTimeoutMs({
+            stage: "gateway_model", hardDeadlineAt, requestedTimeoutMs,
+            preserveDirectFallback: !boosterContinuation,
+          })
+        : undefined;
+      const gatewayFallback = classification.skipGatewayModelFallback || boosterGatewayTimeoutMs === 0
         ? null
         : resolveGatewayFallbackRouting(primaryModel);
 
@@ -888,6 +911,8 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
         );
         const gatewayFallbackTimeoutMs = opts.feature === "business-dna.analyze"
           ? dnaStageTimeout("gateway_model")
+          : boosterGatewayTimeoutMs !== undefined
+          ? boosterGatewayTimeoutMs
           : opts.feature === "ads.generate"
           ? resolveAdsStageTimeoutMs({
               stage: "gateway_model",
@@ -942,8 +967,8 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
             buildAiGenerationFallbackInfo({
               stage: "gateway_model",
               reason: fallbackReason,
-              primaryEngine,
-              primaryModel,
+              primaryEngine: boosterContinuation?.primaryEngine ?? primaryEngine,
+              primaryModel: boosterContinuation?.primaryModel ?? primaryModel,
               finalEngine: gatewayFallback.engine,
               finalModel: gatewayFallback.model,
               transport: "vercel_ai_gateway",
@@ -964,6 +989,8 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
     const accountingModel = getOpenAiDirectAccountingModel();
     const directTimeoutMs = opts.feature === "business-dna.analyze"
       ? dnaStageTimeout("openai_direct")
+      : opts.feature === "booster.publish" && gatewayCredential
+      ? boosterStageTimeout("openai_direct")
       : opts.feature === "ads.generate"
       ? resolveAdsStageTimeoutMs({
           stage: "openai_direct",
@@ -1013,9 +1040,11 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
       result,
       buildAiGenerationFallbackInfo({
         stage: "openai_direct",
-        reason: fallbackReason,
-        primaryEngine,
-        primaryModel,
+        reason: boosterContinuation?.transport === "openai_direct"
+          ? boosterContinuation.reason
+          : fallbackReason,
+        primaryEngine: boosterContinuation?.primaryEngine ?? primaryEngine,
+        primaryModel: boosterContinuation?.primaryModel ?? primaryModel,
         finalEngine: "openai",
         finalModel: accountingModel,
         transport: "openai_direct",
