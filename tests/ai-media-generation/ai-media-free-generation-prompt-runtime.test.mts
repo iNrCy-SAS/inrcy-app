@@ -23,6 +23,7 @@ import { assertAiJsonMatchesSchema } from "../../lib/aiJsonSchemaValidation.ts";
 import * as aiGatewayResponse from "../../lib/aiGatewayResponse.ts";
 import type { AiGenerateJsonOptions } from "../../lib/aiGatewayClient.ts";
 import * as businessDnaTiming from "../../lib/businessDnaAnalysisTiming.ts";
+import * as boosterFallbackTiming from "../../lib/boosterAiFallbackTiming.ts";
 
 const profile = {
   business: {
@@ -190,6 +191,7 @@ function loadDialogueGateway(responses: unknown[]) {
     ["server-only", {}],
     ["./aiGatewayReasoning.ts", { resolveAiMediaEditorialReasoning: () => undefined }],
     ["./businessDnaAnalysisTiming.ts", businessDnaTiming],
+    ["./boosterAiFallbackTiming.ts", boosterFallbackTiming],
     ["@/lib/aiGatewayConfig", config],
     ["@/lib/aiEnginePreference", engines],
     ["@/lib/aiGatewayPolicy", {

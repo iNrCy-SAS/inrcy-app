@@ -2110,7 +2110,7 @@
     "tests/ai-assistant/ui-tools.test.mts": "0a6a0f3562f6b21929b414a176ae36c1712d3047dd7769deabb595aa2f68e9e8",
     "tests/ai-media-generation/ai-media-direct-video-pipeline-runtime.test.mts": "4f01046c34faee59c59dd4d43d0ef95db670f66489e35b5a9d9fd8145c2f98bf",
     "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts": "6dfa766553ce464fdd46fc04f3ba66ad6ecbd05a0a76defa9fa679abe52a84ba",
-    "tests/ai-media-generation/ai-media-free-generation-prompt-runtime.test.mts": "fe02e6d6573001923b1d307f80f1e9a84a7c3edce45c13457416790e25a2a353",
+    "tests/ai-media-generation/ai-media-free-generation-prompt-runtime.test.mts": "aa4f91e5212aea6847fa2de61648e9664f4ec87f94133bc0ff8cfa0a8a1d77ae",
     "tests/ai-media-generation/ai-media-free-grok-voiceover-runtime.test.mts": "875735ccea91f7858c582f827a32495ef1baeb16a3e230e7117978e969a86289",
     "tests/ai-media-generation/ai-media-model-credit-pricing.test.mts": "97cc9723ba662ab6745f91deb95a69a5853fc56b6de01214833f6640ea058a27",
     "tests/ai-media-generation/ai-media-native-image-logo-ui-runtime.test.mts": "10c95eae401fe0fa4525b2fe634d9457933f5e196acd4d7f998b28cff30c8575",
