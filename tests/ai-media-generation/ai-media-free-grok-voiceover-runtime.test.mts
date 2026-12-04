@@ -4,6 +4,7 @@ import * as nativeQa from "../../lib/aiMediaNativeDialogueQa.ts";
 import * as speechBudget from "../../lib/aiMediaVideoSpeechBudget.ts";
 import { AiVideoProviderBillableFailure } from "../../lib/aiVideoProviderTypes.ts";
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
+import * as videoProviderContract from "../../lib/aiMediaVideoProviderContract.ts";
 import { loadNarrationPreparationRuntime } from "./narration-preparation-runtime.mjs";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
@@ -26,7 +27,7 @@ import * as spokenScript from "../../lib/aiMediaSpokenScript.ts";
 import * as pronunciation from "../../lib/aiMediaPronunciation.ts";
 import { classifyVeoFailure } from "../../lib/aiVideoReliability.ts";
 import { getAiVideoProviderRecoverableStatus } from "../../lib/aiVideoProviderTypes.ts";
-import { buildAiMediaFreeVideoBusinessDnaDirection, getAiMediaFreeBrandPolicy, getAiMediaFreeLogoPlacement, resolveAiMediaFreeSpeechLanguage, usesAiMediaAutomaticImageLogo } from "../../lib/aiMediaFreeGenerationPrompt.ts";
+import { buildAiMediaFreeVideoBusinessDnaDirection, getAiMediaFreeBrandPolicy, getAiMediaFreeLogoPlacement, getAiMediaFreeVideoPromptMaxCharacters, resolveAiMediaFreeSpeechLanguage, usesAiMediaAutomaticImageLogo } from "../../lib/aiMediaFreeGenerationPrompt.ts";
 import * as localLogoComposition from "../../lib/aiMediaLocalLogoCompositionPrompt.ts";
 import * as globalConstraints from "../../lib/aiMediaGlobalConstraints.ts";
 import { getAiMediaVideoSegmentDurations } from "../../lib/aiMediaVideoTimeline.ts";
@@ -61,12 +62,12 @@ function request(engine: contracts.AiMediaVideoEngine, overrides: Row = {}) {
     withMusic: false, freePrompt: `Une céramiste façonne un vase. Voix off exacte : « ${script} »`, ...overrides });
 }
 
-function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed" | "video" | "composition", withOfficialIdentity = false, options: { overlayPreparation?: Promise<void>; overlayFailure?: boolean; qaAdvisories?: string[]; narrationLanguage?: string; videoError?: Error; fallbackVideoError?: Error; primaryVideoFailureOnly?: boolean; nativeQaStatus?: "passed" | "rejected" | "unavailable" | "inconclusive"; nativeQaStatuses?: Array<"passed" | "rejected" | "unavailable">; nativeQaAudit?: (args: Row) => Promise<nativeQa.AiMediaNativeDialogueQaResult>; nativeQaError?: Error; nativeVoiceover?: boolean; nativeVideoProvider?: string; finalFrameLayout?: "passed" | "rejected" | "unavailable" } = {}) {
+function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed" | "video" | "composition", withOfficialIdentity = false, options: { overlayPreparation?: Promise<void>; overlayFailure?: boolean; qaAdvisories?: string[]; narrationLanguage?: string; videoError?: Error; fallbackVideoError?: Error; primaryVideoFailureOnly?: boolean; nativeQaStatus?: "passed" | "rejected" | "unavailable" | "inconclusive"; nativeQaStatuses?: Array<"passed" | "rejected" | "unavailable">; nativeQaAudit?: (args: Row) => Promise<nativeQa.AiMediaNativeDialogueQaResult>; nativeQaError?: Error; nativeVoiceover?: boolean; nativeVideoProvider?: string; finalFrameLayout?: "passed" | "rejected" | "unavailable"; profile?: Row; dnaContext?: Row; realProviderContract?: boolean } = {}) {
   const events: string[] = [], videoCalls: Row[] = [], ttsCalls: Row[] = [], narrationCalls: Row[] = [], soundtrackCalls: Row[] = [], composeCalls: Row[] = [], saved: Row[] = [], contractCalls: Row[] = [], seedCalls: Row[] = [], googleFallbackCalls: Row[] = [];
   const voicePreflightCalls: Row[] = [], localFallbackCalls: Row[] = [], nativeQaCalls: Row[] = [];
   const warnings: unknown[][] = [], overlayCalls: Row[] = [], transparentCalls: Row[] = [];
   const forbiddenLocalFallback = async (args: Row) => { localFallbackCalls.push(args); throw new Error("unexpected_local_fallback"); };
-  const profile = { business: { companyName: "Atelier", professionLabel: "Céramiste", sectorLabel: "Artisanat", phone: "" }, preferences: { language: "fr" } };
+  const profile = options.profile || { business: { companyName: "Atelier", professionLabel: "Céramiste", sectorLabel: "Artisanat", phone: "" }, preferences: { language: "fr" }, memory: {} };
   const plan = { companyName: "Atelier", headline: "", cta: "", subline: "Une céramiste façonne un vase.",
     scenes: [{ eyebrow: "", title: "", body: "", visualBrief: "Une céramiste façonne un vase.", spokenLine: "Bonjour, je façonne un vase.", layout: "editorial" }] };
   const normalized = { kind: "video", buffer: Buffer.from("synthetic-composed-video"), mimeType: "video/mp4", extension: "mp4", width: 720, height: 1280, durationSeconds: 15 };
@@ -95,7 +96,7 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
     ["@/lib/aiGenerationProfile", { buildNormalizedAiGenerationProfile: () => profile }],
     ["@/lib/aiMediaBusinessDna", { buildAiMediaVideoDnaBrief: () => "" }],
     ["@/lib/aiMediaBrandKit", { loadAiMediaBrandKit: async () => ({ logo: withOfficialIdentity ? Buffer.from("official-test-logo") : null, colors: ["#123456", "#654321", "#abcdef"], hasOfficialPalette: withOfficialIdentity }) }],
-    ["@/lib/aiMediaFreeDnaContextServer", { loadAiMediaFreeDnaContext: async () => ({ coordonnees: {}, liens: {}, informations_demandees: [] }) }],
+    ["@/lib/aiMediaFreeDnaContextServer", { loadAiMediaFreeDnaContext: async () => options.dnaContext || ({ coordonnees: {}, liens: {}, informations_demandees: [] }) }],
     ["@/lib/aiMediaBrandRenderer", { renderAiMediaVideoOverlay: async (input:Row) => { overlayCalls.push(input); await options.overlayPreparation; if(options.overlayFailure)throw new Error("synthetic private logo renderer failure"); return Buffer.from("overlay"); } }],
     ["@/lib/aiMediaCreativePlan", { buildAiMediaCreativePlan: () => plan }],
     ["@/lib/aiMediaCopywriter", { writeAiMediaHeadline: async () => { events.push("headline"); return plan; } }],
@@ -134,7 +135,9 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
     }, composeOriginalAiVideo: async (args: Row) => { events.push("compose"); composeCalls.push(args); if (failure === "composition") throw new Error("ai_narration_too_long_for_natural_pace"); return normalized; } }],
     ["@/lib/aiMediaVideoLayout", { AI_MEDIA_VIDEO_TEXT_LAYOUT: "test-full-frame" }],
     ["@/lib/aiMediaVideoLocalQa", { inspectAiMediaVideoBufferLocally: async () => ({ version: 1, status: options.qaAdvisories?.length ? "advisory" : "ok", blocking: false, advisories: options.qaAdvisories || [] }) }],
-    ["@/lib/aiMediaVideoProviderContract", { buildAiMediaVideoProviderContract: (args: Row) => { contractCalls.push(args); return { version: "test" }; } }],
+    ["@/lib/aiMediaVideoProviderContract", { buildAiMediaVideoProviderContract: (args: Parameters<typeof videoProviderContract.buildAiMediaVideoProviderContract>[0]) => {
+      contractCalls.push(args); return options.realProviderContract ? videoProviderContract.buildAiMediaVideoProviderContract(args) : { version: "test" };
+    } }],
     ["@/lib/aiMediaIdentityReferences", { AiMediaIdentityReferenceValidationError: class extends Error {}, prepareAiMediaIdentityReferences: async (images: contracts.AiMediaInspirationImage[]) => ({ providerImages: images, buffers: images.map(() => Buffer.from("sanitized-reference")) }) }],
     ["@/lib/aiMediaNarration", { writeAiMediaNarration: freeNarration }],
     ["@/lib/aiMediaNarrationAudio", { generateAiMediaNarrationAudio: async (args: Row) => {
@@ -500,6 +503,61 @@ test("checked ADN adds only the requested identity without an extra paid frame",
     assert.equal(env.ttsCalls.length, 0, engine);
     assert.match(String(env.videoCalls[0].businessDnaDirection), /#123456|logo is added locally/);
     assert.equal((env.saved[0].metadata as {provenance: Row}).provenance.exact_logo_applied, true);
+  }
+});
+
+test("short Veo Lite silent and Grok Lite exact briefs fit the unchanged provider budget with one relevant rich ADN projection", async (t) => {
+  const instruction = "Conserver les objets utiles et représenter les références fidèlement.";
+  const prohibition = "Ne jamais montrer de personne non demandée ni inventer de tarif ou de coordonnées.";
+  const profile = {
+    business: { companyName: "Atelier Démo", professionLabel: "Studio créatif", sectorLabel: "Communication",
+      description: "Un studio créatif et une équipe professionnelle. ".repeat(32),
+      services: Array.from({ length: 16 }, (_, index) => `Service créatif ${index + 1} pour les professionnels`),
+      interventionZones: ["France"], strengths: ["Création soignée"], customerTypologies: ["Professionnels"] },
+    preferences: { language: "fr", customInstructions: instruction, forbiddenInstructions: prohibition, premiumEnabled: true },
+    memory: { mission: "Des créations utiles. ".repeat(20), specialties: ["Création visuelle"],
+      targetAudiences: ["Professionnels"], customerNeeds: ["Communication créative"], differentiators: ["Identités distinctes"],
+      values: ["Soin"], brandPersonality: ["Calme"], commitments: ["Respect des références"], recentNewsItems: [] },
+  };
+  const dnaContext = { localisation_editoriale: { zone: "France", sens: "Une activité de création au service des professionnels. ".repeat(10) },
+    coordonnees: { telephone: "01 23 45 67 89", email: "contact@example.test", adresse: "10 rue Exemple" },
+    liens: Object.fromEntries(["site_web", "facebook", "instagram", "linkedin"].map(key => [key, `https://example.test/${key}/${"archives/".repeat(18)}`])),
+    informations_demandees: Array.from({ length: 10 }, (_, index) => `mission : Historique interne ${index + 1}. ${"Une longue présentation documentaire de l’entreprise. ".repeat(8)}`) };
+  const cases = [
+    { engine: "veo-lite", prompt: "Animez doucement le décor de référence avec un lent mouvement de caméra vers l’avant et une lumière chaleureuse. Conservez les objets, sans personnage ni parole. Courte séquence calme pour vérifier le mouvement et le texte à l’écran.", speech: undefined },
+    { engine: "grok-lite", prompt: "Animez les lueurs du visuel numérique de référence avec un mouvement lent vers l’avant. Gardez une ambiance technologique bleue et violette, sans personnage. Ajoutez de petites particules lumineuses et une profondeur douce.", speech: "Bonjour, créons ensemble avec iNrCy." },
+  ] as const;
+  assert.equal(cases[0].prompt.length, 233);
+  assert.equal(cases[1].prompt.length, 223);
+  assert.ok(JSON.stringify(dnaContext).length > 3_200, "the former complete context alone exceeded the engine budget");
+  for (const { engine, prompt, speech } of cases) for (const useBusinessDna of [true, false]) {
+    const env = harness(undefined, true, { profile, dnaContext, realProviderContract: true });
+    const input = request(engine, { durationSeconds: 4, freePrompt: prompt, useBusinessDna,
+      withNarration: Boolean(speech), withSubtitles: false, ...(speech ? { exactDialogue: [{ speaker: "ai_voice", text: speech }] }
+        : { textMode: "exact", exactText: "Été créatif — 15 €", videoTextPosition: "top" }),
+      inspirationImages: [{ mimeType: "image/png", data: "A".repeat(88), role: "environment", usage: "required" }] });
+    const original = structuredClone(input);
+    await env.generate(input);
+    const call = env.videoCalls[0];
+    const compiled = directVideo.buildAiMediaDirectVideoScenePrompt({ request: call.request as contracts.AiMediaGenerationRequest,
+      plan: call.plan as ReturnType<typeof directVideo.buildAiMediaDirectVideoPlan>,
+      providerContract: call.providerContract as videoProviderContract.AiMediaVideoProviderContract,
+      businessDnaDirection: call.businessDnaDirection as string | undefined, nativeNarrationLines: call.nativeNarrationLines as string[] | undefined }, 0, 4);
+    assert.ok(compiled.length <= getAiMediaFreeVideoPromptMaxCharacters(engine), `${engine}/${useBusinessDna}: ${compiled.length}`);
+    t.diagnostic(`${engine}/ADN ${useBusinessDna ? "ON" : "OFF"}: ${compiled.length}/3200 characters`);
+    assert.ok(compiled.includes(prompt));
+    assert.ok(compiled.includes(instruction));
+    assert.ok(compiled.includes(prohibition), "global rules remain complete even with ADN unchecked");
+    if (speech) assert.ok(compiled.includes(speech));
+    assert.equal((compiled.match(/RELEVANT BUSINESS FACTS:/g) || []).length, Number(useBusinessDna));
+    assert.equal((compiled.match(/Atelier Démo/g) || []).length, Number(useBusinessDna), "identity is included once rather than duplicated in raw contexts");
+    assert.doesNotMatch(compiled, /01 23 45 67 89|contact@example\.test|https:\/\/example\.test/, "unrequested contacts and links consume no prompt budget");
+    assert.deepEqual(input, original);
+    assert.equal(env.videoCalls.length, 1);
+    assert.equal(env.seedCalls.length, 0);
+    assert.equal(env.ttsCalls.length, 0);
+    assert.equal(env.events.includes("headline"), false);
+    assert.equal(env.narrationCalls.length, Number(Boolean(speech)), "only the existing exact speech adapter is used");
   }
 });
 

@@ -4,7 +4,7 @@ import type { AiMediaCreativePlan } from "./aiMediaCreativePlan.ts";
 import type { AiMediaGenerationRequest } from "./aiMediaGenerationContracts.ts";
 import { getAiMediaVideoSegmentDurations } from "./aiMediaVideoTimeline.ts";
 
-export const AI_MEDIA_DIRECT_VIDEO_PROMPT_VERSION = "inrcy-video-direct-v1";
+export const AI_MEDIA_DIRECT_VIDEO_PROMPT_VERSION = "inrcy-video-direct-v2";
 type SpokenTurn = NonNullable<AiMediaCreativePlan["scenes"][number]["spokenTurns"]>[number];
 
 /** The plan is transport bookkeeping only. The user's scene is never rewritten. */

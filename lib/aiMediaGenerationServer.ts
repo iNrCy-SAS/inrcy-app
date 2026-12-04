@@ -1130,10 +1130,11 @@ export async function generateAndSaveAiMedia(args: {
         contentLanguage: speechLanguage,
         nativeNarrationLines,
         subtitleLines,
-        ...(useFreeDna ? { businessDnaDirection: [
-          ...(isDirectVideo ? [buildAiMediaVideoDnaBrief(profile), businessDnaContext ? JSON.stringify(businessDnaContext) : ""] : []),
-          buildAiMediaFreeVideoBusinessDnaDirection({ colors: promptBrandColors, hasLocalLogo: Boolean(localDnaLogo) }),
-        ].filter(Boolean).join("\n") } : {}),
+        ...(useFreeDna ? { businessDnaDirection: buildAiMediaFreeVideoBusinessDnaDirection({
+          colors: promptBrandColors,
+          hasLocalLogo: Boolean(localDnaLogo),
+          ...(isDirectVideo ? { publicationDna: { profile, prompt: request.freePrompt || "", context: businessDnaContext } } : {}),
+        }) } : {}),
         ...overrides,
         identityTeamProviderEgressConsent: request.teamVideoProviderConsent,
         signal: args.signal,

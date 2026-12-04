@@ -62,8 +62,13 @@ export function buildAiMediaVideoCharacterReferenceDirection(request: AiMediaGen
   return (characters.length ? `\nCHARACTER REFERENCES: ${characters.join(". ")}. Never exchange faces or voice assignments.` : "") + offscreen;
 }
 
-export function buildAiMediaFreeVideoBusinessDnaDirection(args: { colors: readonly string[]; hasLocalLogo: boolean }) {
+export function buildAiMediaFreeVideoBusinessDnaDirection(args: {
+  colors: readonly string[];
+  hasLocalLogo: boolean;
+  publicationDna?: Parameters<typeof selectAiMediaFreePublicationDna>[0];
+}) {
   return [
+    args.publicationDna ? `RELEVANT BUSINESS FACTS: ${JSON.stringify(selectAiMediaFreePublicationDna(args.publicationDna))}` : "",
     args.colors.length ? `Use the official palette ${args.colors.join(", ")} unless the brief specifies other colours.` : "",
     args.hasLocalLogo ? "The exact official logo is added locally afterwards; do not draw or duplicate it in the scene." : "",
     "Use exact requested business facts from the creative direction only; no automatic contact text, slogans, captions or subtitles. Explicit brief overrides business defaults.",
