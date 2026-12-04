@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import vm from "node:vm";
+import ts from "typescript";
 
 import {
   AiMediaRequestValidationError,
@@ -850,10 +852,36 @@ test("les textes d’image guidée sont composés localement et jamais dessinés
   const prompt = readPromptArchitecture();
   const renderer = read("lib/aiMediaBrandRenderer.ts");
 
-  assert.match(
-    server,
-    /const useDeterministicImageComposition =\s*!isFreeCreation &&\s*providerRequest\.operation !== "modify" &&\s*providerRequest\.kind === "image" &&\s*\(providerRequest\.withText \|\| useExactContactComposition\)/
-  );
+  const syntax = ts.createSourceFile("aiMediaGenerationServer.ts", server, ts.ScriptTarget.Latest, true);
+  const initializers: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
+        node.name.text === "useDeterministicImageComposition" && node.initializer) {
+      initializers.push(node.initializer.getText(syntax));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(syntax);
+  assert.equal(initializers.length, 1);
+  const cases = [
+    { label: "guided exact text", free: false, kind: "image", operation: "generate", text: true, contact: false, explicit: false, expected: true },
+    { label: "guided exact contact", free: false, kind: "image", operation: "generate", text: false, contact: true, explicit: false, expected: true },
+    { label: "guided image without copy", free: false, kind: "image", operation: "generate", text: false, contact: false, explicit: false, expected: false },
+    { label: "Free Texts ON uses the local composer", free: true, kind: "image", operation: "generate", text: true, contact: false, explicit: true, expected: true },
+    { label: "Free Texts OFF keeps provider copy suppressed", free: true, kind: "image", operation: "generate", text: false, contact: false, explicit: true, expected: true },
+    { label: "legacy Free image remains unchanged", free: true, kind: "image", operation: "generate", text: true, contact: false, explicit: false, expected: false },
+    { label: "Modifier keeps text corrections in its edit prompt", free: false, kind: "image", operation: "modify", text: true, contact: true, explicit: false, expected: false },
+    { label: "Free Modifier cannot invoke this composer", free: true, kind: "image", operation: "modify", text: true, contact: true, explicit: true, expected: false },
+    { label: "video never invokes the image composer", free: false, kind: "video", operation: "generate", text: true, contact: true, explicit: true, expected: false },
+  ];
+  for (const entry of cases) {
+    assert.equal(vm.runInNewContext(`(${initializers[0]})`, {
+      isFreeCreation: entry.free,
+      providerRequest: { operation: entry.operation, kind: entry.kind, withText: entry.text },
+      useExactContactComposition: entry.contact,
+      explicitImageTextControls: entry.explicit,
+    }), entry.expected, entry.label);
+  }
   assert.match(
     server,
     /deferVisibleElementsToComposer: useDeterministicImageComposition/

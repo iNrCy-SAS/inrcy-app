@@ -172,6 +172,10 @@ test("the five controls, publication content and footer stay ordered and readabl
               hero: rect(".publishPostCard")!, band: rect("[data-publication-info]"),
               spinner: rect("[data-publication-spinner]"), status: rect("[data-publication-info] [role=status]"),
               title: rect(".publishTitleLine"), footer: rect(".publishReviewFooter")!, cta: rect(".publishCtaStandalone")!,
+              scrollingPreview: (() => {
+                const body = document.querySelector<HTMLElement>(".previewBody")!;
+                return /auto|scroll/.test(getComputedStyle(body).overflowY) && body.scrollHeight > body.clientHeight + 1;
+              })(),
               horizontalOverflow: document.documentElement.scrollWidth > innerWidth + 1,
             };
           });
@@ -184,7 +188,24 @@ test("the five controls, publication content and footer stay ordered and readabl
           assert.ok(contentGap >= -1 && contentGap <= 32, context);
           assert.ok(geometry.hero.height > 0, context);
           assert.ok(geometry.hero.bottom <= geometry.cta.top + 1, context);
-          assert.ok(geometry.cta.bottom <= geometry.footer.top + 1, context);
+          if (!geometry.scrollingPreview) assert.ok(geometry.cta.bottom <= geometry.footer.top + 1, context);
+          // On desktop the preview body scrolls above a separate footer. Its
+          // content may initially extend below that viewport; the entire CTA
+          // must become visible through the real scroll owner without being
+          // covered by the footer or another element.
+          const cta = page.locator(".publishCtaStandalone");
+          await cta.scrollIntoViewIfNeeded();
+          const visibleCta = await cta.evaluate(node => {
+            const box = node.getBoundingClientRect();
+            const footer = document.querySelector(".publishReviewFooter")!.getBoundingClientRect();
+            return { top: box.top, bottom: box.bottom, footerTop: footer.top,
+              unobscured: [box.top + 2, box.top + box.height / 2, box.bottom - 2].every(y =>
+                node.contains(document.elementFromPoint(box.left + box.width / 2, y))) };
+          });
+          const ctaContext = `${context}; scrolled CTA: ${JSON.stringify(visibleCta)}`;
+          assert.ok(visibleCta.top >= 0 && visibleCta.bottom <= viewport.height + 1, ctaContext);
+          assert.ok(visibleCta.bottom <= visibleCta.footerTop + 1, ctaContext);
+          assert.ok(visibleCta.unobscured, ctaContext);
           if (geometry.spinner) {
             const spinner = geometry.spinner, hero = geometry.hero;
             assert.ok(Math.abs((spinner.left + spinner.right - hero.left - hero.right) / 2) <= 1, context);

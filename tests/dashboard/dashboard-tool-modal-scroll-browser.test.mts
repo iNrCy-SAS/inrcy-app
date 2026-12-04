@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createElement as h } from "react";
-import { chromium, webkit, type Page } from "@playwright/test";
+import { chromium, webkit, expect, type Page } from "@playwright/test";
 import { responsiveSurfaceFixture } from "../helpers/responsive-surface-fixture.mts";
+import { waitForNativeScrollRest } from "../helpers/native-scroll-rest.mts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 const sizes = [{ width: 375, height: 600 }, { width: 820, height: 600 }, { width: 1180, height: 600 }, { width: 1440, height: 400 }];
@@ -72,6 +73,7 @@ async function onScreen(page: Page, selector: string, bottom: number) {
   }, bottom);
 }
 async function wheel(page: Page, direction: number) {
+  await waitForNativeScrollRest(page);
   const bounds = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-inrcy-tool-dialog], [data-inrcy-tool-dialog] *")]
     .filter(element => /auto|scroll/.test(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight + 5)
     .sort((a, b) => b.clientHeight - a.clientHeight).map(element => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })[0]);
@@ -103,18 +105,29 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
           if (family === "workflow-step") assert.ok(await page.locator("[data-inrcy-tool-body] > div").evaluate(element => Math.abs(element.clientHeight - element.parentElement!.clientHeight) < 30), "the step workspace retains its bounded full-height viewport");
           assert.ok(await onScreen(page, header, usefulBottom), `${family}: header initially reachable`);
           await page.locator(keyboardAnchor).focus();
+          await waitForNativeScrollRest(page);
+          const beforeKeyboard = await scrollTotal(page);
           await page.keyboard.press("PageDown");
-          await page.waitForTimeout(200);
-          assert.ok(await scrollTotal(page) > 10, `${family}: PageDown scrolls an actual production container`);
-          for (let index = 0; index < 3; index++) { await page.keyboard.press("PageUp"); await page.waitForTimeout(90); }
-          await page.waitForTimeout(200);
-          assert.ok(await onScreen(page, header, usefulBottom), `${family}: keyboard returns to the header`);
+          await expect.poll(() => scrollTotal(page), { timeout: 3000,
+            message: `${family}: PageDown scrolls an actual production container` }).toBeGreaterThan(beforeKeyboard + 10);
+          await waitForNativeScrollRest(page);
+          for (let index = 0; index < 3; index++) {
+            await page.keyboard.press("PageUp");
+            await waitForNativeScrollRest(page);
+          }
+          await expect.poll(() => onScreen(page, header, usefulBottom), { timeout: 3000,
+            message: `${family}: keyboard returns to the header` }).toBe(true);
+          await waitForNativeScrollRest(page);
           assert.ok(!await onScreen(page, "[data-modal-bottom-action]", usefulBottom), `${family}: the long fixture genuinely requires scrolling`);
           await wheel(page, 1);
-          assert.ok(await onScreen(page, "[data-modal-bottom-action]", usefulBottom), `${family}: wheel reaches the final action`);
+          await expect.poll(() => onScreen(page, "[data-modal-bottom-action]", usefulBottom), { timeout: 3000,
+            message: `${family}: wheel reaches the final action` }).toBe(true);
+          await waitForNativeScrollRest(page);
           assert.ok(await page.locator("[data-modal-bottom-action]").evaluate(element => { const r = element.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return hit === element || Boolean(hit && element.contains(hit)); }), `${family}: the last action is not covered`);
           await wheel(page, -1);
-          assert.ok(await onScreen(page, header, usefulBottom), `${family}: wheel returns to the header`);
+          await expect.poll(() => onScreen(page, header, usefulBottom), { timeout: 3000,
+            message: `${family}: wheel returns to the header` }).toBe(true);
+          await waitForNativeScrollRest(page);
           assert.deepEqual(errors, []); assert.deepEqual(apiRequests, []);
         } catch (error) {
           const diagnostics = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-inrcy-tool-dialog], [data-inrcy-tool-body], [data-modal-header-close], [data-modal-bottom-action]")].map(element => {

@@ -69,7 +69,25 @@ function publication() {
   return fixture.markup(shell).replace("<body>", '<body style="padding:0;margin:0">');
 }
 
+async function waitForScrollRest(page: Page) {
+  await page.evaluate(async () => {
+    const positions = () => [window.scrollY, ...[...document.querySelectorAll<HTMLElement>("*")].map(element => element.scrollTop)].join(",");
+    const started = performance.now();
+    let previous = positions(), stableSince = started;
+    while (performance.now() - started < 2500) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      const current = positions(), now = performance.now();
+      if (current !== previous) { previous = current; stableSince = now; }
+      if (now - stableSince >= 150) return;
+    }
+    throw new Error("Native scrolling did not settle before the next input");
+  });
+}
+
 async function resetScroll(page: Page) {
+  // Finish the previous native animation before resetting. Otherwise a late
+  // wheel frame could be mistaken for the following keyboard input's effect.
+  await waitForScrollRest(page);
   await page.evaluate(async () => {
     window.scrollTo({ top: 0, behavior: "instant" });
     for (const element of document.querySelectorAll<HTMLElement>("*")) if (element.scrollTop) element.scrollTo({ top: 0, behavior: "instant" });
@@ -79,6 +97,18 @@ async function resetScroll(page: Page) {
 
 async function scrollPosition(page: Page) {
   return page.evaluate(() => window.scrollY + [...document.querySelectorAll<HTMLElement>("*")].filter(element => element !== document.scrollingElement).reduce((sum, element) => sum + element.scrollTop, 0));
+}
+
+async function waitForInputScroll(page: Page, required: boolean) {
+  if (required) {
+    // Native wheel/PageDown scrolling is asynchronous in WebKit. Observe its
+    // effect rather than sampling after an arbitrary 100 ms on a busy CI host.
+    await page.waitForFunction(() => window.scrollY + [...document.querySelectorAll<HTMLElement>("*")]
+      .filter(element => element !== document.scrollingElement).reduce((sum, element) => sum + element.scrollTop, 0) > 0,
+    undefined, { timeout: 2000 }).catch(() => undefined);
+  }
+  await waitForScrollRest(page);
+  return scrollPosition(page);
 }
 
 for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as const) test(`${name}: narrowing the actual Agent workspace keeps wheel keyboard preview and footer access usable`, async t => {
@@ -128,19 +158,22 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
         const bounds = await page.locator(selector).boundingBox();
         if (!bounds) { failures.push(`${context}: missing ${origin}`); continue; }
         await page.mouse.move(Math.max(8, Math.min(width - 8, bounds.x + bounds.width / 2)), Math.max(8, Math.min(height - 8, bounds.y + bounds.height / 2)));
-        await page.mouse.wheel(0, height); await page.waitForTimeout(100);
-        wheel[origin] = await scrollPosition(page);
-        if (width <= 1250 && (origin === "cards" || width <= 1100) && wheel[origin] < 1) failures.push(`${context}: wheel from ${origin} cannot scroll (${wheel[origin]}px)`);
+        const required = width <= 1250 && (origin === "cards" || width <= 1100);
+        await page.mouse.wheel(0, height);
+        wheel[origin] = await waitForInputScroll(page, required);
+        if (required && wheel[origin] < 1) failures.push(`${context}: wheel from ${origin} cannot scroll (${wheel[origin]}px)`);
       }
       await resetScroll(page);
       await page.locator("[data-agent-workspace-header] button").first().focus();
-      await page.keyboard.press("PageDown"); await page.waitForTimeout(100);
-      const keyboard = await scrollPosition(page);
+      await resetScroll(page);
+      await page.keyboard.press("PageDown");
+      const keyboard = await waitForInputScroll(page, width <= 1100);
       if (width <= 1100 && keyboard < 1) failures.push(`${context}: PageDown from header cannot scroll (${keyboard}px)`);
       await resetScroll(page);
       await page.locator("[data-tablet-cards] button:visible").first().focus();
-      await page.keyboard.press("PageDown"); await page.waitForTimeout(100);
-      const cardKeyboard = await scrollPosition(page);
+      await resetScroll(page);
+      await page.keyboard.press("PageDown");
+      const cardKeyboard = await waitForInputScroll(page, width <= 1250);
       if (width <= 1250 && cardKeyboard < 1) failures.push(`${context}: PageDown from cards cannot scroll (${cardKeyboard}px)`);
       await page.locator("[data-tablet-primary]").focus();
       await page.waitForFunction(() => { const box = document.querySelector("[data-tablet-primary]")!.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight; }, undefined, { timeout: 800 }).catch(() => undefined);

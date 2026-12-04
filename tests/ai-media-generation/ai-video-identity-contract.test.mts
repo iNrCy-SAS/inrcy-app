@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import vm from "node:vm";
+import ts from "typescript";
 
 import { normalizeAiMediaGenerationRequest } from "../../lib/aiMediaGenerationContracts.ts";
 import { assertAiVideoReferenceTeamGoogleEgress } from "../../lib/aiVideoProviderTypes.ts";
+import { usesSeparateAiMediaFreeVoiceover } from "../../lib/aiMediaFreeVoiceoverPolicy.ts";
 
 const ROOT = process.cwd();
 const read = (relativePath: string) =>
@@ -111,7 +114,41 @@ test("l’équipe cinématique conserve le moteur et les consentements choisis s
   assert.match(fallback, /request\.identityMode !== "auto"/);
   assert.match(fallback, /request\.teamVideoProviderConsent \|\| request\.teamVideoVeoConsent/);
   assert.match(fallback, /args\.identityTeamPrecomposed \|\| args\.identityTeamProviderEgressConsent/);
-  assert.match(server, /const modelRequest = usesSeparateAiMediaFreeVoiceover\(request\)[\s\S]*?\? \{ \.\.\.request, withNarration: false, withSubtitles: false \}/);
+  const syntax = ts.createSourceFile("aiMediaGenerationServer.ts", server, ts.ScriptTarget.Latest, true);
+  const initializers = new Map<string, string>();
+  const visit = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
+        ["separateVoiceover", "modelRequest"].includes(node.name.text) && node.initializer) {
+      assert.equal(initializers.has(node.name.text), false);
+      initializers.set(node.name.text, node.initializer.getText(syntax));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(syntax);
+  assert.equal(initializers.size, 2);
+  for (const narrationVoiceMode of ["ai", "provided"] as const) {
+    for (const nativeSubtitleScript of [undefined, "Bonjour, bienvenue."]) {
+      const request = Object.freeze({
+        creationMode: "free" as const, operation: "generate" as const, kind: "video" as const,
+        videoEngine: "veo" as const, teamVideoSpeechMode: "voiceover" as const,
+        teamVideoVeoConsent: true, teamVideoProviderConsent: true,
+        inspirationImages: [{ role: "character", data: "unchanged-original-portrait" }],
+        withNarration: true, withSubtitles: true, narrationVoiceMode,
+      });
+      const modelRequest = vm.runInNewContext(
+        `const separateVoiceover = ${initializers.get("separateVoiceover")}; (${initializers.get("modelRequest")})`,
+        { request, nativeSubtitleScript, usesSeparateAiMediaFreeVoiceover },
+      ) as typeof request;
+      const separateVoiceover = narrationVoiceMode === "provided";
+      assert.deepEqual({ ...modelRequest }, {
+        ...request,
+        withNarration: !separateVoiceover,
+        withSubtitles: !separateVoiceover && !nativeSubtitleScript,
+      });
+      assert.equal(modelRequest.inspirationImages, request.inspirationImages);
+      if (!separateVoiceover && !nativeSubtitleScript) assert.equal(modelRequest, request);
+    }
+  }
   assert.match(server, /generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateOriginalAiVideoClips\)/);
   assert.doesNotMatch(server, /request: \{ \.\.\.request, videoEngine: "omni" \}/);
   assert.match(fallback, /request: \{ \.\.\.args\.request, videoEngine: engine \}/);

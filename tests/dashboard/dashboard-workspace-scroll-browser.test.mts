@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
-import { chromium, webkit } from "@playwright/test";
+import { chromium, webkit, expect } from "@playwright/test";
 import { responsiveSurfaceFixture } from "../helpers/responsive-surface-fixture.mts";
+import { waitForNativeScrollRest } from "../helpers/native-scroll-rest.mts";
 
 const families = [
   { name: "Stats", file: "app/dashboard/stats/stats.module.css", root: "page", attributes: { "data-stats-layout": "panorama" } },
@@ -89,13 +90,16 @@ test("the actual dashboard scroll owners reveal terminal actions by wheel and fo
           await page.setContent(html);
           const pane = await page.locator("[data-scroll-pane]").count() ? await page.locator("[data-scroll-pane]").boundingBox() : null;
           await page.mouse.move(pane ? pane.x + pane.width / 2 : Math.min(viewport.width / 2, 400), pane ? Math.max(50, Math.min(viewport.height - 100, pane.y + pane.height / 2)) : 220);
+          await waitForNativeScrollRest(page);
           const before = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("*")].reduce((sum, node) => sum + node.scrollTop, 0));
           await page.mouse.wheel(0, 900);
-          await page.waitForTimeout(100);
-          const after = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("*")].reduce((sum, node) => sum + node.scrollTop, 0));
           const context = `${engine}/${family.name}/${viewport.width}`;
-          assert.ok(after > before, `${context}: a real wheel must reach an existing scroll owner`);
+          await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("*")]
+            .reduce((sum, node) => sum + node.scrollTop, 0)), { timeout: 3000,
+            message: `${context}: a real wheel must reach an existing scroll owner` }).toBeGreaterThan(before);
+          await waitForNativeScrollRest(page);
           await page.locator("[data-terminal-action]").focus();
+          await waitForNativeScrollRest(page);
           const terminal = await page.locator("[data-terminal-action]").boundingBox();
           assert.ok(terminal, context);
           const dockTop = await page.locator("[data-dashboard-dock-bar]").evaluate(node => getComputedStyle(node.parentElement!).display === "none" ? innerHeight : node.getBoundingClientRect().top);

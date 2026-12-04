@@ -385,7 +385,25 @@ test("Modifier garde les corrections textuelles explicites sans originalité ni 
 
   const server = readFileSync(path.join(LIB_ROOT, "aiMediaGenerationServer.ts"), "utf8");
   assert.match(server, /const profilePhoneDisplayRequested =\s*!isFreeCreation &&\s*providerRequest\.operation !== "modify" &&/);
-  assert.match(server, /const useDeterministicImageComposition =\s*!isFreeCreation &&\s*providerRequest\.operation !== "modify" &&/);
+  const syntax = ts.createSourceFile("aiMediaGenerationServer.ts", server, ts.ScriptTarget.Latest, true);
+  const initializers: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
+        node.name.text === "useDeterministicImageComposition" && node.initializer) {
+      initializers.push(node.initializer.getText(syntax));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(syntax);
+  assert.equal(initializers.length, 1);
+  for (const isFreeCreation of [false, true]) {
+    assert.equal(vm.runInNewContext(`(${initializers[0]})`, {
+      providerRequest: { ...request, withText: true },
+      isFreeCreation,
+      explicitImageTextControls: true,
+      useExactContactComposition: true,
+    }), false, "Modifier must not replace its literal edit with a generated copy layer");
+  }
   assert.match(server, /const profileLogoRequested = providerRequest\.operation === "modify" \? providerRequest\.kind === "image" && explicitProfileLogo/);
   assert.match(server, /const explicitProfileLogo = providerRequest\.kind === "image" && isAiMediaProfileLogoApplicationRequested/);
 });
