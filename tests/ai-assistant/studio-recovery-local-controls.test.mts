@@ -148,8 +148,8 @@ test("both Studio guides retain recovery safeguards and the reviewed automatic-d
     }
     assert.match(guide.content, /plans (?:automatiques en Studio |Auto en )Libre/, guide.id + ": automatic plans remain scoped to Free Studio");
     assert.match(guide.content, /Wan 3(?: et |\/)MiniMax H3 retirés(?: de tous les parcours de génération)?\./, guide.id + ": both retired engines remain excluded");
-    for (const fact of [/Voix\/Script\/Textes/, /(?:trois|3) onglets/, /600 caractères/, /haut\/centre\/bas/,
-      /Logo image\/vidéo local, hors des cinq médias/, /Recraft (?:sans photo reste )?compatible/]) assert.match(guide.content, fact, guide.id);
+    for (const fact of [/Image : (?:bouton )?Textes/, /[Vv]idéo : Voix\/Script\/Textes/, /(?:trois|3) onglets/, /600 caractères/, /haut\/centre\/bas/,
+      /Logo image\/vidéo local, hors des cinq médias/, /Coordonnées via Textes/, /Recraft (?:sans photo reste )?compatible/]) assert.match(guide.content, fact, guide.id);
     assert.doesNotMatch(guide.content, /logo en référence|Recraft incompatible|2 boutons|2 onglets/);
     for (const file of ["app/dashboard/_hooks/useMediaGeneration.ts", "app/dashboard/_components/MediaEngineCreditControls.tsx",
       "lib/aiMediaNarrationSubtitles.ts", "lib/aiMediaNarrationPreparation.ts", "lib/aiMediaModelCatalog.ts"]) assert.ok(guide.sourceFiles.includes(file), guide.id + ": " + file);

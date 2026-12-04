@@ -119,7 +119,7 @@ function resultContext() {
     soundtrackId: null, projectedReferences: [], submittedVoicePaths: { current: new Set<string>() },
     providedNarrationVoiceActive: false, narrationVoiceSample: undefined, narrationVoiceMode: "ai", narrationVoiceConsent: false, activeNarrationProfile: undefined,
     effectiveWithSubtitles: false, withCharacterVoiceover: false,
-    withVideoText: false, videoText: "", videoTextPosition: "bottom",
+    withTextOverlay: false, overlayText: "", overlayTextPosition: "bottom",
     videoModel: { provider: "google" },
     setCreationScreen: (value: boolean) => { events.push(`creation:${value}`); },
     setFinishing: (value: boolean) => { events.push(`finishing:${value}`); },
@@ -156,10 +156,12 @@ test("un changement de compte invalide aussi les formulaires Libre masqués", ()
   assert.match(accountReset, /setGenerationSession\(\(value\) => value \+ 1\)/);
   assert.match(accountReset, /setVisitedFreeTypes\(\[initialFreeMediaType\]\)/);
   assert.match(accountReset, /ACTIVE_INRCY_ACCOUNT_EVENT/);
+  assert.match(accountReset, /setGenerationPanels\(\{\}\)/);
+  assert.match(accountReset, /workingDraftScopeInvalidated\.current = true/);
   assert.match(modal, /<div key=\{generationSession\}/);
   const localReset = source.slice(source.indexOf("const clearAccountState"), source.indexOf("const resetConsent"));
   assert.match(localReset, /sequence\.current \+= 1/);
-  for (const call of ['setPrompt("")', "setUseBusinessDna(true)", "setReferences([])", "setIdentityConsent(false)", "setTeamConsent(false)", 'setSpeechMode("voiceover")']) {
+  for (const call of ['setPrompt("")', "setUseBusinessDna(true)", "setReferences([])", "setIdentityConsent(false)", "setTeamConsent(false)", 'setSpeechMode("voiceover")', 'setWithTextOverlay(false)', 'setOverlayText("")', 'setOverlayTextPosition("bottom")']) {
     assert.ok(localReset.includes(call), `Le changement de compte doit effacer ${call}`);
   }
   assert.match(localReset, /return \(\) => \{\s*sequence\.current \+= 1/);
@@ -414,6 +416,35 @@ test("les commandes UI Libre transmettent le son choisi sans fuite des paramètr
     assert.equal(normalized.narrationVoice, sound === "voiceover" ? "male" : null);
     assert.equal(normalized.narrationVoiceVariant, sound === "voiceover" ? "Charon" : null);
   }
+});
+
+test("the actual Image handler sends only an explicitly enabled exact inscription and keeps the OFF position marker without leaking its saved words", async () => {
+  const exact = 'OFFRE ÉTÉ\n99 €';
+  for (const enabled of [false, true]) for (const position of ['top', 'center', 'bottom']) {
+    const context = resultContext(), requests: Record<string, unknown>[] = [];
+    const run = handler('handleGenerate', {
+      ...context, result: null, canGenerate: true, source: 'studio', kind: 'image', format: 'square', fixedFormat: undefined,
+      setStopConfirmOpen() {}, setIdentityConsent() {}, setTeamConsent() {},
+      generate: async (request: Record<string, unknown>) => { requests.push(request); }, discardDraft: async () => {},
+      prompt: 'Une vitrine lumineuse.', effectivePrompt: 'Une vitrine lumineuse.', duration: 8, sceneMode: 'single',
+      withMusic: false, ...audioControls('image', 'voiceover'), voice: 'female', voiceVariant: 'Kore',
+      references: [], projectedReferences: [], referencesForRequest: (value: unknown) => value, personReferences: [],
+      identityRequired: false, identityConsent: false, teamConsentRequired: false, teamConsent: false, referenceSetId: { current: '' },
+      withTextOverlay: enabled, overlayText: exact, overlayTextPosition: position,
+    });
+    await run(); assert.equal(requests.length, 1);
+    const request = requests[0];
+    assert.equal(request.kind, 'image'); assert.equal(request.textMode, enabled ? 'exact' : 'none'); assert.equal(request.withText, enabled);
+    assert.equal(request.exactText, enabled ? exact : ''); assert.equal(request.imageTextPosition, position);
+    assert.equal(request.videoTextPosition, undefined, 'Image never sends the Video-specific overlay position');
+    const normalized = normalizeAiMediaGenerationRequest({ ...request, requestId: `image-text-${position}-${enabled}` });
+    assert.equal(normalized.textMode, enabled ? 'exact' : 'none'); assert.equal(normalized.withText, enabled);
+    assert.equal(normalized.imageTextPosition, position);
+  }
+  let requests = 0;
+  await handler('handleGenerate', { ...resultContext(), result: null, canGenerate: false, generationEligibilityRef: { current: false },
+    kind: 'image', withTextOverlay: true, overlayText: '', overlayTextPosition: 'center', generate: async () => { requests++; } })();
+  assert.equal(requests, 0, 'An empty enabled Image inscription cannot reach the generation hook even through a stale direct callback');
 });
 
 test("les lignes de voix sont indépendantes, Sans paroles conserve le brouillon et le routage historique suit les photos", () => {

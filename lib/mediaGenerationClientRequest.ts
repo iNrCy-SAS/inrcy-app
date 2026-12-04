@@ -178,6 +178,7 @@ export type MediaGenerationRequest = {
   textMode?: MediaGenerationTextMode;
   exactText?: string;
   videoTextPosition?: "top" | "center" | "bottom";
+  imageTextPosition?: "top" | "center" | "bottom";
   withText?: boolean;
   textKeywords: string[];
   withMusic?: boolean;
@@ -255,6 +256,8 @@ export function hasStrictIdentityReferences(request: MediaGenerationRequest) {
 }
 
 export function resolveMediaGenerationTextMode(request: MediaGenerationRequest) {
+  if (request.creationMode === "free" && request.kind === "image") return request.imageTextPosition !== undefined
+    ? request.textMode || (request.withText ? "exact" : "none") : "none";
   return request.textMode || (request.withText ? "ai" : "none");
 }
 
@@ -326,9 +329,10 @@ export function buildGenerationAttemptKey(
     subjectSource: request.subjectSource,
     idea,
     aiInstruction,
-    textMode: request.textMode,
-    exactText: request.exactText,
+    textMode: request.creationMode === "free" && request.kind === "image" && request.imageTextPosition === undefined ? "none" : request.textMode,
+    exactText: request.creationMode === "free" && request.kind === "image" && (request.imageTextPosition === undefined || textMode === "none") ? "" : request.exactText,
     videoTextPosition: request.kind === "video" && textMode === "exact" ? request.videoTextPosition ?? "bottom" : undefined,
+    imageTextPosition: request.creationMode === "free" && request.kind === "image" && request.imageTextPosition !== undefined ? textMode === "exact" ? request.imageTextPosition : "bottom" : undefined,
     withText: textMode !== "none",
     textKeywords: textMode === "ai" ? request.textKeywords : [],
     withMusic: request.kind === "video" && Boolean(request.withMusic),

@@ -117,12 +117,22 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
       },
     },
   }, enabled && ready, disabled);
+  const feedback = new Map<string, 'status' | 'alert'>();
+  const addFeedback = (message: string | undefined, role: 'status' | 'alert') => {
+    const text = message?.trim();
+    if (text) feedback.set(text, role === 'alert' || feedback.get(text) === 'alert' ? 'alert' : 'status');
+  };
+  const specificLocalIssue = missing || mixedProvided || count > MEDIA_EXACT_DIALOGUE_MAX_CHARS;
+  if (specificLocalIssue || empty && !validationMessage?.trim()) addFeedback(t(mixedProvided
+    ? 'ai_generator_exact_dialogue_provided_mix' : count > MEDIA_EXACT_DIALOGUE_MAX_CHARS
+    ? 'ai_generator_exact_dialogue_limit' : missing ? 'ai_generator_exact_dialogue_choose_speaker' : 'ai_generator_exact_dialogue_empty'), 'status');
+  addFeedback(validationMessage, 'alert');
+  if (count > MEDIA_EXACT_DIALOGUE_MAX_CHARS) addFeedback(t('ai_generator_exact_dialogue_limit'), 'alert');
   const editorContent = <>
       <header>{embedded ? <h3 id={`${id}-title`}>{t('ai_generator_exact_dialogue_title')}</h3> : <h2 id={`${id}-title`}>{t('ai_generator_exact_dialogue_title')}</h2>}{!embedded ? <button type="button" disabled={disabled} aria-label={t('ai_generator_video_settings_close')} onClick={() => setOpen(false)}>×</button> : null}</header>
       <p className={styles.help}>{t('ai_generator_exact_dialogue_help')}</p>
-      {empty || missing || mixedProvided || count > MEDIA_EXACT_DIALOGUE_MAX_CHARS ? <p className={styles.hint} role="status">{t(mixedProvided ? 'ai_generator_exact_dialogue_provided_mix' : count > MEDIA_EXACT_DIALOGUE_MAX_CHARS ? 'ai_generator_exact_dialogue_limit' : missing ? 'ai_generator_exact_dialogue_choose_speaker' : 'ai_generator_exact_dialogue_empty')}</p> : null}
+      {[...feedback].map(([message, role]) => <p key={message} className={role === 'status' ? styles.hint : undefined} role={role}>{message}</p>)}
       {legacyImported ? <p role="status">{t('ai_generator_exact_dialogue_legacy')}</p> : null}
-      {validationMessage ? <p role="alert">{validationMessage}</p> : null}
       <ol className={styles.rows}>
         {rows.map((row, index) => {
           const character = characters.find(item => item.id === row.characterId);
@@ -156,7 +166,6 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
           : <>{t('ai_generator_video_speech_count', { count: speechBudget.units.toLocaleString(), max: speechBudget.maxUnits.toLocaleString(), unit: speechBudget.unitLabel })}{' · '}{t('ai_generator_video_speech_character_count', { count: speechBudget.characters.toLocaleString(), max: speechBudget.maxCharacters.toLocaleString() })}</>}</strong>
       </div> : null}
         <button type="button" disabled={disabled || rows.length >= MEDIA_EXACT_DIALOGUE_MAX_ROWS} data-exact-dialogue-add onClick={() => onChange([...rows, createNextRow()])}>{t('ai_generator_exact_dialogue_add')}</button></footer>
-      {count > MEDIA_EXACT_DIALOGUE_MAX_CHARS ? <p role="alert">{t('ai_generator_exact_dialogue_limit')}</p> : null}
   </>;
   return <div className={styles.editor} data-exact-dialogue-editor>
     {embedded ? enabled ? <section className={styles.inline} aria-labelledby={`${id}-title`} data-exact-dialogue-inline>{editorContent}</section> : null : <>

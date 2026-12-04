@@ -61,6 +61,18 @@ function args(overrides: Record<string, unknown> = {}): AiMediaPromptBuilderArgs
   return { request: request(overrides), profile, brandColors: ["#abcdef"], hasLogo: true };
 }
 
+test("explicit image Texts controls override prompt lettering without exposing the local exact words to the image model",()=>{
+  const freePrompt="Une affiche : inscris ANCIEN_TITRE_DU_BRIEF.";
+  for(const enabled of [false,true]){
+    const input=args({freePrompt,publicationSubject:freePrompt,imageTextPosition:"bottom",textMode:enabled?"exact":"none",withText:enabled,exactText:"Été — 39,90 € CONFIDENTIEL_LOCAL"});
+    const prompt=freePrompts.buildAiMediaFreeImagePrompt({...input,hasLogo:false});
+    assert.ok(prompt.includes(freePrompt),"the complete visual brief is retained");
+    assert.match(prompt,/réglages structurés Textes décident seuls/i);
+    assert.match(prompt,/fournisseur crée le fond visuel sans ajouter de texte éditorial/);
+    assert.doesNotMatch(prompt,/CONFIDENTIEL_LOCAL|Le fournisseur produit le résultat ENTIER|écrire une accroche originale/);
+  }
+});
+
 test("a Booster topic remains editorial context and permits original optional copy instead of printing the subject", () => {
   const topic = "Pourquoi entretenir sa terrasse avant l'été ?";
   for (const imageEngine of ["openai", "gemini", "flux", "grok", "recraft"]) {

@@ -1218,5 +1218,6 @@
   "ai_generator_video_text_center": "Al centro",
   "ai_generator_video_text_bottom": "In basso",
   "ai_generator_video_text_required": "Inserisci il testo da mostrare (massimo 600 caratteri).",
-  "ai_generator_video_text_hint": "Questo testo appare sullo schermo indipendentemente dal parlato e dai sottotitoli."
+  "ai_generator_video_text_hint": "Questo testo appare sullo schermo indipendentemente dal parlato e dai sottotitoli.",
+  "ai_generator_image_text_hint": "Il testo viene aggiunto all’immagine esattamente come lo scrivi."
 }

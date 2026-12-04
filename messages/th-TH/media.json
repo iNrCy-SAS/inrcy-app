@@ -1218,5 +1218,6 @@
   "ai_generator_video_text_center": "ตรงกลาง",
   "ai_generator_video_text_bottom": "ด้านล่าง",
   "ai_generator_video_text_required": "กรอกข้อความที่จะแสดง (ไม่เกิน 600 ตัวอักษร)",
-  "ai_generator_video_text_hint": "ข้อความนี้แสดงบนหน้าจอแยกจากเสียงพูดและคำบรรยาย"
+  "ai_generator_video_text_hint": "ข้อความนี้แสดงบนหน้าจอแยกจากเสียงพูดและคำบรรยาย",
+  "ai_generator_image_text_hint": "ข้อความนี้จะถูกเพิ่มลงในภาพตามที่คุณพิมพ์ทุกคำ"
 }

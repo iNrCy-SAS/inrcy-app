@@ -853,6 +853,22 @@ test("changing the editorial role of an inherited image subject cannot replay a 
   assert.equal(route.generationCalls.length, 1);
 });
 
+test("image text routing fingerprints exact words positions and explicit OFF independently of legacy prompt lettering",async()=>{
+  const input={textMode:"exact",withText:true,exactText:"Été — 39,90 €",imageTextPosition:"bottom"};
+  const route=loadRoute();assert.equal((await route.post(body(input))).status,200);
+  for(const patch of [{exactText:"Été — 49,90 €"},{imageTextPosition:"top"},{imageTextPosition:"center"},{textMode:"none",withText:false}]){
+    assert.equal((await route.post(body({...input,...patch}))).status,409);
+  }
+  assert.equal(route.generationCalls.length,1);
+  const off=loadRoute();assert.equal((await off.post(body({textMode:"none",withText:false,imageTextPosition:"top"}))).status,200);
+  const replay=await off.post(body({textMode:"none",withText:false,imageTextPosition:"bottom",exactText:"Brouillon inactif"}));
+  assert.equal(replay.status,200);assert.equal((await replay.json()).replayed,true);
+  assert.equal((await off.post(body({textMode:"none",withText:false}))).status,409,"legacy did not disable lettering requested in the prompt");
+  assert.equal(off.generationCalls.length,1);
+  const invalid=loadRoute();assert.equal((await invalid.post(body({...input,exactText:"x".repeat(601)}))).status,400);
+  assert.equal(invalid.reservationCalls.length,0);assert.equal(invalid.generationCalls.length,0);
+});
+
 test("l'empreinte sépare les parcours et couvre la fin d'un long prompt Libre", async () => {
   const prefix = "Un monde imaginaire aux couleurs lumineuses. ".repeat(70);
   const fingerprints: string[] = [];

@@ -160,6 +160,20 @@ test("the real Free hook preserves exact video overlay text and position through
   assert.equal(blocked.attempts.length, 0); blocked.dispose();
 });
 
+test("the real Free image hook preserves explicit local text controls and never transports dormant copy when OFF", async () => {
+  const exactText="Offre d’été — 39,90 €\nTéléphone : 01 23 45 67 89";
+  for(const imageTextPosition of ["top","center","bottom"] as const)for(const enabled of [false,true]){
+    const h=harness();const request={...input(),imageTextPosition,textMode:enabled?"exact" as const:"none" as const,withText:enabled,exactText};
+    const task=h.status().generate(request);h.render();const body=h.attempts[0].body;
+    assert.equal(body.imageTextPosition,imageTextPosition);assert.equal(body.withText,enabled);assert.equal(body.textMode,enabled?"exact":"none");
+    assert.equal(body.exactText,enabled?exactText:"");assert.equal(contracts.normalizeAiMediaGenerationRequest(body).imageTextPosition,imageTextPosition);
+    const stream=h.startStream(0);stream.send(successfulResult());stream.close();await task;await h.flush();h.dispose();
+  }
+  const h=harness();
+  for(const exactText of ["","x".repeat(601),"Prix\u0000caché"])await assert.rejects(h.status().generate({...input(),imageTextPosition:"bottom",textMode:"exact",withText:true,exactText}),/1 et 600/);
+  assert.equal(h.attempts.length,0);h.dispose();
+});
+
 test("the real hook transports optional exact speech and subtitles without merging them into the visual brief", async () => {
   for (const spokenScript of [undefined, "", " \n\t ", "Bonjour, Océane !\r\n58 € HT/mois."]) {
     for (const withSubtitles of [false, true]) {

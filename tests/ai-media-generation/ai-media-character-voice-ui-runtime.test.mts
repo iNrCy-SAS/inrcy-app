@@ -11,7 +11,7 @@ type Element = { type: string; props: Record<string, unknown> };
 type Slot = { value?: unknown; deps?: unknown[]; cleanup?: () => void };
 const label = (suffix: string) => `ai_generator_character_voice_${suffix}`;
 
-function harness() {
+function harness({ compact = false } = {}) {
   const slots: Slot[] = []; const effects: Array<() => void> = []; const listeners = new Map<string, () => void>();
   const uploaded: FormData[] = []; const requests: RequestInit[] = []; const samples: unknown[] = []; const revoked: string[] = []; const deleted: string[] = [];
   let cursor = 0; let dirty = false; let tree!: Element; let mode: "ai" | "provided" = "ai"; let sample: unknown;
@@ -66,7 +66,7 @@ function harness() {
     let count = 0;
     do {
       assert.ok(++count < 20); cursor = 0; dirty = false;
-      tree = moduleRecord.exports.default({ mode, sample, disabled, onBusyChange: busy, onModeChange: (value: "ai" | "provided") => { mode = value; dirty = true; }, onSampleChange: (value: unknown) => { sample = value; samples.push(value); dirty = true; } });
+      tree = moduleRecord.exports.default({ compact, mode, sample, disabled, onBusyChange: busy, onModeChange: (value: "ai" | "provided") => { mode = value; dirty = true; }, onSampleChange: (value: unknown) => { sample = value; samples.push(value); dirty = true; } });
       for (const effect of effects.splice(0)) effect();
     } while (dirty);
   };
@@ -117,15 +117,29 @@ test("provided voice exposes three direct sources and keeps limits and library s
   h.click("import"); assert.equal(h.fileDialogCalls(), 1); assert.equal(h.beginCalls(), 0); h.dispose();
 });
 
-test("an imported vocal preserves all direct sources, previews its metadata and moves its saved status into information", async () => {
-  const h = harness(); h.selectProvided(); h.upload(); await h.flush();
-  assert.equal(h.uploaded.length, 1); assert.equal(h.beginCalls(), 0);
-  for (const action of ["import", "record", "library"]) assert.ok(h.elements("button").some((button) => button.props.children === label(action)));
-  assert.equal(h.elements("button").some((button) => button.props.children === label("replace")), false);
-  assert.equal(h.elements("audio")[0].props.preload, "metadata");
-  assert.equal(h.elements("p").find((item) => item.props.role === "status")?.props.children, label("saved"));
-  assert.equal(h.elements("small").some((item) => item.props.children === label("saved")), false);
-  h.click("remove"); assert.equal(h.samples.at(-1), undefined); assert.equal(h.elements("audio").length, 0); h.dispose();
+test("an imported vocal shows one name, player and removal then restores all direct sources after deletion", async () => {
+  for (const compact of [false, true]) {
+    const h = harness({ compact }); h.selectProvided(); h.upload(); await h.flush();
+    assert.equal(h.uploaded.length, 1); assert.equal(h.beginCalls(), 0);
+    assert.equal(h.elements("div").find((item) => item.props["data-character-voice-mode"] === "provided")?.props["data-character-voice-compact"], compact || undefined);
+    for (const action of ["import", "record", "library"]) assert.equal(h.elements("button").some((button) => button.props.children === label(action)), false);
+    assert.equal(h.elements("button").some((button) => button.props["aria-label"] === label("info_label")), false);
+    const loaded = h.elements("div").find((item) => "data-character-voice-loaded" in item.props);
+    assert.ok(loaded);
+    assert.deepEqual((loaded.props.children as Element[]).map((child) => child.type), ["small", "audio", "button"], "the visual and keyboard order stays filename, player, removal");
+    const names = h.elements("small").filter((item) => "data-character-voice-name" in item.props);
+    assert.equal(names.length, 1); assert.equal(names[0].props.children, "vocal.wav"); assert.equal(names[0].props.title, "vocal.wav");
+    assert.equal(h.elements("audio").length, 1); assert.equal(h.elements("audio")[0].props.preload, "metadata");
+    h.setExternalBusy(true);
+    assert.equal(h.elements("button").find((item) => "data-character-voice-remove" in item.props)?.props.disabled, true);
+    h.setExternalBusy(false); h.click("remove");
+    assert.equal(h.samples.at(-1), undefined); assert.equal(h.elements("audio").length, 0);
+    for (const action of ["import", "record", "library"]) assert.ok(h.elements("button").some((button) => button.props.children === label(action)));
+    assert.equal(h.elements("input").find((item) => item.props.type === "file")?.props["aria-label"], label("import"));
+    h.click("import"); assert.equal(h.fileDialogCalls(), 1);
+    h.upload(); await h.flush(); assert.equal(h.uploaded.length, 2); assert.equal(h.beginCalls(), 0); assert.equal(h.deleted.length, 0);
+    h.dispose();
+  }
 });
 
 test("a library voice reuses its identifier without asking for microphone or re-uploading the permanent audio", async () => {

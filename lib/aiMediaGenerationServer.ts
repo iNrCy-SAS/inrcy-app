@@ -545,11 +545,12 @@ export async function generateAndSaveAiMedia(args: {
   // aucune accroche ne peut être redessinée, mal orthographiée ou tronquée par
   // le fournisseur. Le téléphone et le logo conservent leur composition locale.
   const useExactContactComposition = profilePhoneDisplayRequested;
+  const explicitImageTextControls = isFreeCreation && providerRequest.kind === "image" && providerRequest.imageTextPosition !== undefined;
+  const localImageText = explicitImageTextControls && providerRequest.textMode === "exact" && providerRequest.withText;
   const useDeterministicImageComposition =
-    !isFreeCreation &&
     providerRequest.operation !== "modify" &&
     providerRequest.kind === "image" &&
-    (providerRequest.withText || useExactContactComposition);
+    (explicitImageTextControls || !isFreeCreation && (providerRequest.withText || useExactContactComposition));
   const initialCreativePlan = isDirectVideo ? buildAiMediaDirectVideoPlan(providerRequest) : isFreeCreation ? buildAiMediaFreeBasePlan(providerRequest) : buildAiMediaCreativePlan({
     request: providerRequest,
     profile,
@@ -628,7 +629,7 @@ export async function generateAndSaveAiMedia(args: {
   });
   const prompt = isDirectVideo ? compiledPrompt
     : `${compiledPrompt}${localImageLogo ? `\n\n${buildAiMediaLocalLogoCompositionPrompt({ operation: providerRequest.operation ?? "generate",
-        logoBrief, logoPlacement: freeLogoPlacement, imageLogoReservation })}` : ""}${profileLogoRequested && !officialLogo ? "\n\nAucun fichier de logo officiel n’est disponible : ne pas en inventer ni en dessiner un. Conserver les autres éléments demandés." : ""}`;
+        logoBrief, logoPlacement: freeLogoPlacement, imageLogoReservation })}` : ""}${profileLogoRequested && !officialLogo ? "\n\nAucun fichier de logo officiel n’est disponible : ne pas en inventer ni en dessiner un. Conserver les autres éléments demandés." : ""}${explicitImageTextControls ? "\n\nPRIORITÉ AUX RÉGLAGES TEXTES : aucun texte éditorial ajouté par le moteur, même si le brief demande d’autres mots. Les éventuelles lettres choisies dans Textes seront composées séparément. Ne pas les dupliquer, ni inventer de prix, coordonnées, titre ou slogan." : ""}`;
   const promptHash = promptSha256(prompt);
   const format = AI_MEDIA_FORMAT_SPECS[providerRequest.format];
   const imageGenerationSize = isFreeCreation ? getAiMediaFreeImageSize(providerRequest.format) : format.generationSize;
@@ -814,7 +815,21 @@ export async function generateAndSaveAiMedia(args: {
       args.signal?.throwIfAborted();
       throw new Error("ai_image_provider_output_invalid", { cause: error });
     }
-    if (
+    if (localImageText) {
+      try {
+        normalized = { ...normalized, buffer: await measure("image_exact_copy_composition", () => composeAiMediaBrandedImage({
+          input: normalized.buffer, width: normalized.width || format.width, height: normalized.height || format.height,
+          scene: creativePlan.scenes[0], logo: null, requireLogo: false, logoMode: "none", colors: effectiveColors,
+          companyName: "", visualStyle: providerRequest.visualStyle, withText: true, exactText: providerRequest.exactText,
+          imageTextPosition: providerRequest.imageTextPosition, imageLogoReservation,
+        })) };
+        deterministicImageCompositionApplied = true;
+      } catch (error) {
+        args.signal?.throwIfAborted();
+        throw new Error("ai_image_exact_copy_composition_failed", { cause: error });
+      }
+    } else if (
+      !explicitImageTextControls &&
       useExactContactComposition &&
       providerRequest.textMode !== "exact"
     ) {
@@ -938,9 +953,10 @@ export async function generateAndSaveAiMedia(args: {
       deterministic_image_composition_applied:
         deterministicImageCompositionApplied,
       local_logo_composition_applied: localImageLogo,
+      ...(localImageText ? { image_text_position: providerRequest.imageTextPosition } : {}),
       logo_application_method: localImageLogo ? "local_composition" : "none",
       profile_phone_requested: profilePhoneDisplayRequested,
-      profile_phone_applied: Boolean(profilePhone),
+      profile_phone_applied: !explicitImageTextControls && exactContactCompositionApplied && Boolean(profilePhone),
     };
   } else {
     args.signal?.throwIfAborted();
@@ -2070,7 +2086,7 @@ export async function generateAndSaveAiMedia(args: {
             deterministicImageCompositionApplied,
           local_logo_composition_applied: localImageLogo,
           profile_phone_display_requested: profilePhoneDisplayRequested,
-          profile_phone_display_applied: Boolean(profilePhone),
+          profile_phone_display_applied: !explicitImageTextControls && exactContactCompositionApplied && Boolean(profilePhone),
           brand_palette_applied: isFreeCreation ? promptBrandColors : providerRequest.useBrandColors ? brandKit.colors : [],
           professional_library_images_used: 0,
           original_ai_video:

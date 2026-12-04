@@ -271,6 +271,8 @@ export type AiMediaGenerationRequest = {
   /** Texte utilisateur à composer sans reformulation lorsque `textMode=exact`. */
   exactText?: string;
   videoTextPosition?: AiMediaVideoTextPosition;
+  /** Presence opts Free images into their explicit local text controls, including OFF. */
+  imageTextPosition?: AiMediaVideoTextPosition;
   withText: boolean;
   textKeywords: string[];
   withMusic: boolean;
@@ -741,6 +743,16 @@ export function normalizeAiMediaGenerationRequest(
       throw new AiMediaRequestValidationError("Décrivez le média souhaité avant de générer.");
     }
     const videoTextMode = body.kind === "video" ? body.textMode ?? (body.withText === true ? "exact" : "none") : "none";
+    const explicitImageText = body.kind === "image" && Object.hasOwn(body, "imageTextPosition");
+    const imageTextMode = explicitImageText ? body.textMode ?? (body.withText === true ? "exact" : "none") : "none";
+    if (explicitImageText) {
+      if (!["top", "center", "bottom"].includes(String(body.imageTextPosition))) throw new AiMediaRequestValidationError("Position du texte image invalide.");
+      if (!["none", "exact"].includes(String(imageTextMode))) throw new AiMediaRequestValidationError("Choisissez un texte image exact ou désactivez le texte.");
+      if (body.withText !== undefined && typeof body.withText !== "boolean") throw new AiMediaRequestValidationError("L’option de texte image est invalide.");
+      if (imageTextMode === "exact" && (typeof body.exactText !== "string" || !body.exactText.trim() || body.exactText.length > 600 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(body.exactText))) {
+        throw new AiMediaRequestValidationError("Saisissez un texte image exact entre 1 et 600 caractères.");
+      }
+    }
     if (body.kind === "video" && !["none", "exact"].includes(String(videoTextMode))) {
       throw new AiMediaRequestValidationError("Choisissez un texte vidéo exact ou désactivez le texte.");
     }
@@ -780,8 +792,10 @@ export function normalizeAiMediaGenerationRequest(
       expectedCredits: body.expectedCredits, creditTariffVersion: body.creditTariffVersion,
       creditQuoteId: body.creditQuoteId, teamVideoMode: "cinematic",
       teamVideoSpeechMode: explicitEmptySpokenScript ? "voiceover" : body.teamVideoSpeechMode,
-      useBrandColors: false, logoMode: "none", textMode: videoTextMode,
+      useBrandColors: false, logoMode: "none", textMode: body.kind === "image" ? imageTextMode : videoTextMode,
       ...(videoTextMode === "exact" ? { exactText: body.exactText, videoTextPosition: body.videoTextPosition ?? "bottom" } : {}),
+      ...(explicitImageText ? { imageTextPosition: body.imageTextPosition,
+        ...(imageTextMode === "exact" ? { exactText: body.exactText } : {}) } : {}),
     };
   }
 
@@ -1432,6 +1446,7 @@ export function normalizeAiMediaGenerationRequest(
     textMode,
     exactText: textMode === "exact" ? exactText : "",
     ...(creationMode === "free" && kind === "video" && textMode === "exact" ? { videoTextPosition: body.videoTextPosition as AiMediaVideoTextPosition } : {}),
+    ...(creationMode === "free" && kind === "image" && body.imageTextPosition !== undefined ? { imageTextPosition: body.imageTextPosition as AiMediaVideoTextPosition } : {}),
     withText,
     textKeywords: textMode === "ai" ? normalizedTextKeywords : [],
     withMusic,

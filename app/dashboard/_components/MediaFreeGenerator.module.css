@@ -1855,7 +1855,7 @@
 .speechPersonImage:focus-visible,.speechPersonRemove:focus-visible { outline:2px solid #9adcf5; outline-offset:3px; }
 .speechPersonRemove { position:absolute; top:-5px; right:-6px; display:grid; place-items:center; width:18px; height:18px; padding:0; border:1px solid #809ebd70; border-radius:50%; color:#eaf4ff; background:#162b43; font:inherit; font-size:13px; line-height:1; cursor:pointer; }
 .speechPersonImage:disabled,.speechPersonRemove:disabled { opacity:.5; cursor:default; }
-.videoSpeechInline .speechVoiceRow { grid-template-columns:minmax(165px,1.15fr) minmax(104px,.7fr) minmax(0,1.7fr); }
+.videoSpeechInline .speechVoiceRow { grid-template-columns:minmax(180px,1fr) minmax(110px,.55fr) minmax(0,2fr); }
 .videoSpeechInline .speechVoiceRow > [role="cell"] { padding:6px; }
 .videoSpeechInline .speechPersonCell,.videoSpeechInline .speechVoiceType,.videoSpeechInline .voiceAiCriteria label { gap:3px; }
 .videoSpeechInline .speechPersonCell > span,.videoSpeechInline .speechVoiceType > span,.videoSpeechInline .voiceAiCriteria label { font-size:11px; line-height:1.3; }
@@ -1865,16 +1865,17 @@
 .videoSpeechInline .speechPersonCell input { min-height:20px; height:20px; padding:1px 5px; font-size:11px; }
 .videoSpeechInline .voiceAiCriteria { gap:6px; }
 .videoSpeechInline .speechNarrator { min-height:36px; font-size:13px; }
-.videoSpeechInline .speechVoiceRow + .speechVoiceRow :is(.speechPersonCell > span,.speechVoiceType > span,.voiceAiCriteria label > span) { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.videoSpeechInline .speechVoiceRow + .speechVoiceRow :is(.speechPersonCell > span,.speechVoiceType > span,.voiceAiCriteria label > span,.voiceRealCriteria > span) { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 .videoSpeechInline .speechVoiceRow[data-voice-active="false"] > [role="cell"]:last-child { display:none; }
 .videoSpeechInline .speechSettingsSection { gap:6px; padding-top:8px; }
 .videoSpeechInline .speechSettingsScriptHeading { gap:8px; }
 .videoSpeechInline .speechSettingsScriptHeading h3 { font-size:13px; }
 .videoSpeechInline [data-avatar-duration-advisory] { margin:0; font-size:11px; line-height:1.35; }
 .videoSpeechInline .speechSettingsFooter { gap:8px; padding-top:8px; }
-.videoSpeechInline .voiceRealCriteria { gap:5px; }
+.videoSpeechInline .voiceRealCriteria { gap:3px; }
+.videoSpeechInline .voiceRealCriteria > span { font-size:11px; line-height:1.3; }
 .videoSpeechInline .voiceRealCriteria audio { height:32px; }
-@container studio-speech (max-width:499px) {
+@container studio-speech (max-width:749px) {
   .videoSpeechInline .speechVoiceRow { grid-template-columns:minmax(0,1.3fr) minmax(110px,.9fr); }
   .videoSpeechInline .speechVoiceRow > [role="cell"]:last-child { grid-column:1 / -1; padding-top:0; }
   .videoSpeechInline .speechPersonCell input { height:36px; min-height:36px; font-size:12px; }
@@ -1938,17 +1939,18 @@
 .generationWarnings p { display:flex; align-items:flex-start; gap:6px; min-width:0; max-width:100%; margin:0; color:#f6bf68; font-size:11px; line-height:1.4; }
 .generationWarnings p > span { min-width:0; overflow-wrap:anywhere; }
 .generationWarnings .warningTriangle { margin-top:1px; }
-.videoTextSettings { display:flex; flex-direction:column; gap:12px; min-width:0; }
-.videoTextField,.videoTextPosition { display:flex; flex-direction:column; gap:6px; min-width:0; color:#c4d5e8; font-size:12px; }
-.videoTextField > span { display:flex; align-items:center; gap:6px; }
-.videoTextField textarea { box-sizing:border-box; width:100%; min-height:100px; max-height:220px; resize:vertical; padding:10px 12px; border:1px solid #819bb55c; border-radius:9px; color:#e4effb; background:#0b1c31; font:inherit; font-size:14px; line-height:1.5; }
-.videoTextField textarea[aria-invalid="true"] { border-color:#d9a957; }
-.videoTextField textarea:focus-visible { outline:2px solid #9adcf5; outline-offset:2px; }
-.videoTextField small { align-self:flex-end; color:#94a7c7; }
-.videoTextPosition select { width:min(220px,100%); min-height:36px; padding:6px 10px; border:1px solid #819bb55c; border-radius:9px; color:#e4effb; background:#0b1c31; font:inherit; }
-@media(max-width:760px) { .videoTextField textarea { font-size:16px; } }
+.overlayTextSettings { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.overlayTextField,.overlayTextPosition { display:flex; flex-direction:column; gap:6px; min-width:0; color:#c4d5e8; font-size:12px; }
+.overlayTextField > span { display:flex; align-items:center; gap:6px; }
+.overlayTextField textarea { box-sizing:border-box; width:100%; min-height:100px; max-height:220px; resize:vertical; padding:10px 12px; border:1px solid #819bb55c; border-radius:9px; color:#e4effb; background:#0b1c31; font:inherit; font-size:14px; line-height:1.5; }
+.overlayTextField textarea[aria-invalid="true"] { border-color:#d9a957; }
+.overlayTextField textarea:focus-visible { outline:2px solid #9adcf5; outline-offset:2px; }
+.overlayTextField small { align-self:flex-end; color:#94a7c7; }
+.overlayTextPosition select { width:min(220px,100%); min-height:36px; padding:6px 10px; border:1px solid #819bb55c; border-radius:9px; color:#e4effb; background:#0b1c31; font:inherit; }
+@media(max-width:760px) { .overlayTextField textarea { font-size:16px; } }
 .referenceIconWarning { background:none; }
 .mediaSettingsDialog[data-media-settings-dialog="audio"] { width:min(720px,calc(100vw - 24px)); height:fit-content; max-height:85dvh; aspect-ratio:auto; border-radius:16px; }
+.mediaSettingsDialog[data-media-settings-dialog="audio"]:has([data-media-speech-tab="voices"][aria-selected="true"]) { width:min(960px,calc(100vw - 24px)); }
 .mediaSettingsDialog[data-media-settings-dialog="audio"][open] { display:flex; flex-direction:column; overflow:hidden; }
 .mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogHeader { padding:12px 16px; }
 .mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogHeader h2 { display:flex; align-items:center; gap:9px; font-size:16px; }
@@ -1959,3 +1961,7 @@
 .speechTabs button[aria-selected="true"] { color:#fff; border-color:#8ad9f5aa; background:#234966; }
 .speechTabs button:disabled { opacity:.55; cursor:default; }
 .mediaSettingsDialog[data-media-settings-dialog="audio"] .speechSettingsSection { border:0; padding-top:0; }
+.mediaSettingsDialog[data-media-settings-dialog="texts"] { width:min(720px,calc(100vw - 24px)); height:fit-content; max-height:85dvh; aspect-ratio:auto; border-radius:16px; }
+.mediaSettingsDialog[data-media-settings-dialog="texts"] .mediaSettingsDialogHeader { padding:12px 16px; }
+.mediaSettingsDialog[data-media-settings-dialog="texts"] .mediaSettingsDialogHeader h2 { font-size:16px; }
+.mediaSettingsDialog[data-media-settings-dialog="texts"] .mediaSettingsDialogBody { display:flex; flex-direction:column; gap:10px; padding:12px; max-height:calc(85dvh - 64px); overflow:auto; }

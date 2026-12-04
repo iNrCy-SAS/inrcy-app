@@ -15,6 +15,7 @@ type Props = {
   context?: "character" | "narration";
   active?: boolean;
   hideModeControl?: boolean;
+  compact?: boolean;
   mode?: "ai" | "provided";
   sample?: AiMediaCharacterVoiceSample;
   disabled: boolean;
@@ -24,7 +25,7 @@ type Props = {
 };
 type RecordingState = "closed" | "idle" | "starting" | "recording" | "preview";
 
-export default function MediaCharacterVoiceInput({ context = "character", active = true, hideModeControl = false, mode = "ai", sample, disabled, onModeChange, onSampleChange, onBusyChange }: Props) {
+export default function MediaCharacterVoiceInput({ context = "character", active = true, hideModeControl = false, compact = false, mode = "ai", sample, disabled, onModeChange, onSampleChange, onBusyChange }: Props) {
   const t = useTranslations("media");
   const { paidActionsLocked, subscriptionLabel, openSubscription } = usePaidMediaAction();
   const id = useId();
@@ -163,7 +164,7 @@ export default function MediaCharacterVoiceInput({ context = "character", active
     }
   };
 
-  return <div className={styles.voice} data-character-voice-mode={mode} data-voice-context={context}>
+  return <div className={`${styles.voice}${compact ? ` ${styles.compact}` : ""}`} data-character-voice-mode={mode} data-voice-context={context} data-character-voice-compact={compact || undefined}>
     {!hideModeControl ? <>
     <label className={styles.srOnly} htmlFor={`${id}-mode`}>{t("ai_generator_character_voice_label")}</label>
     <select id={`${id}-mode`} aria-label={t("ai_generator_character_voice_label")} value={mode} disabled={!paidActionsLocked && (disabled || uploading || recordingOpen)} onChange={(event) => {
@@ -177,7 +178,7 @@ export default function MediaCharacterVoiceInput({ context = "character", active
       <input ref={inputRef} id={`${id}-file`} className={styles.fileInput} type="file" accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,.mp3,.wav" disabled={disabled || uploading || recordingOpen} aria-label={t("ai_generator_character_voice_import")} aria-describedby={`${id}-limits`} onChange={(event) => {
         const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void uploadSample(file);
       }} />
-      {!recordingOpen ? <div className={styles.sourceActions}>
+      {!sample && !recordingOpen ? <div className={styles.sourceActions}>
         <button type="button" disabled={!paidActionsLocked && (disabled || uploading)} onClick={() => paidActionsLocked ? openSubscription() : inputRef.current?.click()} title={paidActionsLocked ? subscriptionLabel : undefined} style={paidActionsLocked ? { filter: "grayscale(1)", opacity: 0.65 } : undefined}>{t("ai_generator_character_voice_import")}</button>
         <button type="button" disabled={!paidActionsLocked && (disabled || uploading)} onClick={() => { if (paidActionsLocked) { openSubscription(); return; } setError(""); setRecordingState("idle"); }} title={paidActionsLocked ? subscriptionLabel : undefined} style={paidActionsLocked ? { filter: "grayscale(1)", opacity: 0.65 } : undefined}>{t("ai_generator_character_voice_record")}</button>
         <button type="button" disabled={!paidActionsLocked && (disabled || uploading)} onClick={() => { if (paidActionsLocked) { openSubscription(); return; } setLibraryOpen(true); setBusy(true); }} title={paidActionsLocked ? subscriptionLabel : undefined} style={paidActionsLocked ? { filter: "grayscale(1)", opacity: 0.65 } : undefined}>{t("ai_generator_character_voice_library")}</button>
@@ -198,13 +199,11 @@ export default function MediaCharacterVoiceInput({ context = "character", active
         <p id={`${id}-limits`}>{t("ai_generator_character_voice_limits")}</p>
         <p role={sample?.libraryMediaId ? "status" : undefined}>{t(sample?.libraryMediaId ? "ai_generator_character_voice_saved" : "ai_generator_character_voice_storage_help")}</p>
       </div>
-      {sample && !recordingOpen ? <>
-        <div className={styles.sampleHeading}>
-          <small className={styles.fileName} title={sample.name}>{sample.name}</small>
-          <button type="button" className={styles.removeButton} disabled={disabled || uploading} aria-label={t("ai_generator_character_voice_remove")} title={t("ai_generator_character_voice_remove")} onClick={() => { setError(""); onSampleChange(undefined); }}>×</button>
-        </div>
+      {sample && !recordingOpen ? <div className={styles.loadedSample} data-character-voice-loaded>
+        <small className={styles.fileName} data-character-voice-name title={sample.name}>{sample.name}</small>
         <audio ref={sampleAudioRef} key={sample.path} controls preload="metadata" src={getCharacterVoicePreviewUrl(sample)} aria-label={t(context === "narration" ? "ai_generator_narration_voice_label" : "ai_generator_character_voice_preview")} />
-      </> : null}
+        <button type="button" className={styles.removeButton} data-character-voice-remove disabled={disabled || uploading} aria-label={t("ai_generator_character_voice_remove")} title={t("ai_generator_character_voice_remove")} onClick={() => { setError(""); onSampleChange(undefined); }}>×</button>
+      </div> : null}
       {libraryOpen ? <MediaCharacterVoiceLibraryPicker onClose={() => { setLibraryOpen(false); setBusy(false); }} onSelect={(mediaId) => void selectLibrarySample(mediaId)} /> : null}
       {recordingOpen ? <div className={styles.recorder}>
         {recordingState === "starting" ? <small role="status">{t("ai_generator_character_voice_record_starting")}</small> : null}

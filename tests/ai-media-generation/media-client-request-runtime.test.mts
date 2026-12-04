@@ -25,6 +25,15 @@ test("an exact video overlay and each selected position identify distinct genera
   assert.equal(key(off), key({ ...off, videoTextPosition: "top" }), "inactive positioning is irrelevant");
 });
 
+test("image attempts distinguish exact positions and explicit text OFF from the legacy prompt-rendered path", () => {
+  const on=request({kind:"image",creationMode:"free",textMode:"exact",withText:true,exactText:"Offre d’été — 39,90 €",imageTextPosition:"bottom"});
+  for(const imageTextPosition of ["top","center"] as const)assert.notEqual(key(on),key({...on,imageTextPosition}));
+  assert.notEqual(key(on),key({...on,exactText:"Offre d’été — 49,90 €"}));
+  const off={...on,textMode:"none" as const,withText:false};
+  assert.equal(key(off),key({...off,imageTextPosition:"top",exactText:"Brouillon inactif"}),"inactive text and position do not alter explicit OFF output");
+  assert.notEqual(key(off),key({...off,imageTextPosition:undefined}),"legacy prompt-rendered lettering and explicit OFF have different results");
+});
+
 test("attempt identity keeps consent and reference changes distinct without mutating the request", () => {
   const original = request({ identityMode: "reference_team", identityConsent: true,
     identityReferenceSetId: "selection-a", inspirationImages: [{ mimeType: "image/jpeg", data: "aGVsbG8=", name: "photo.jpg", role: "character", usage: "required" }] });

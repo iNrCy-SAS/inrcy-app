@@ -1218,5 +1218,6 @@
   "ai_generator_video_text_center": "Centre",
   "ai_generator_video_text_bottom": "Bottom",
   "ai_generator_video_text_required": "Enter the text to display (600 characters maximum).",
-  "ai_generator_video_text_hint": "This text appears on screen independently of speech and subtitles."
+  "ai_generator_video_text_hint": "This text appears on screen independently of speech and subtitles.",
+  "ai_generator_image_text_hint": "This text is added to the image exactly as you enter it."
 }

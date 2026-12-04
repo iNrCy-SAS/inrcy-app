@@ -141,3 +141,23 @@ test("the native image flag leaves legacy image and video overlays unchanged by 
   const video = await runtime.exports.renderAiMediaVideoOverlay(legacy);
   assert.deepEqual(video, await runtime.exports.renderAiMediaVideoOverlay({ ...legacy, nativeLogoTextSafeZone: false }));
 });
+
+test("Free image exact copy rasterizes French accents prices and coordinates once at each selected vertical position",async()=>{
+  const width=840,height=1200;
+  const input=await sharp({create:{width,height,channels:3,background:"#eeeeee"}}).png().toBuffer();
+  const exactText="Offre d’été : 39,90 €\nTéléphone : 01 23 45 67 89";
+  for(const [index,imageTextPosition] of ["top","center","bottom"].entries()){
+    capturedText.length=0;
+    const output=await runtime.exports.composeAiMediaBrandedImage(args(input,width,height,{exactText,imageTextPosition:imageTextPosition as "top"|"center"|"bottom",nativeLogoTextSafeZone:false}));
+    assert.deepEqual(capturedText,[exactText],"all literal glyphs reach real Sharp/Pango once, without OCR or invented copy");
+    const metadata=await sharp(output).metadata();assert.equal(metadata.width,width);assert.equal(metadata.height,height);
+    for(let band=0;band<3;band++){
+      const channels=await mean(output,{left:0,top:band*400,width,height:400});
+      assert.ok(channels.every(value=>band===index?value<225:value>233),`${imageTextPosition}/${band}: ${channels}`);
+    }
+  }
+  capturedText.length=0;
+  await runtime.exports.composeAiMediaBrandedImage(args(input,width,height,{exactText:"É".repeat(600),imageTextPosition:"center",nativeLogoTextSafeZone:false}));
+  assert.ok(capturedText.length>0&&capturedText.every(value=>value==="É".repeat(600)),"each adaptive font attempt receives the complete 600-character text instead of truncating it");
+  await assert.rejects(runtime.exports.composeAiMediaBrandedImage(args(input,width,height,{exactText:"É".repeat(601),imageTextPosition:"center"})),/exact_text_invalid/);
+});

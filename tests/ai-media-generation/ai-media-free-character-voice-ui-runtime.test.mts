@@ -22,6 +22,7 @@ import { quoteAiMediaCredits, type AiMediaCreditsQuoteInput } from "../../lib/ai
 import type { MediaGenerationRequest } from "../../app/dashboard/_hooks/useMediaGeneration.ts";
 import { userFacingErrorsFixture, aiMediaPublicErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
 import { studioReferenceMemoryFixture, studioReferenceLibraryUploadFixture } from "../helpers/studio-reference-memory-fixture.mts";
+import type { StudioReferenceDraft } from "../../lib/studioReferenceMemoryClient.ts";
 
 type Props = Record<string, unknown>;
 type Element = { type: unknown; props: Props; key?: string };
@@ -51,7 +52,7 @@ const find = (tree: unknown, predicate: (node: Element) => boolean) => { const n
 const text = (tree: unknown): string => Array.isArray(tree) ? tree.map(text).join("") : typeof tree === "string" || typeof tree === "number" ? String(tree) : tree && typeof tree === "object" && "props" in tree ? text((tree as Element).props.children) : "";
 
 /** Execute the real Free editor, reusable voice input and engine controls; only external IO is mocked. */
-function harness(kind: "video" | "image" = "video", initialEngine: models.AiMediaVideoEngine = "omni", sampleDurationSeconds = 2, options: { initialPrompt?: string; initialWorkingPanel?: Props; locale?: string; realEnginePreference?: boolean; generationError?: Error; chooseCharacterGender?: boolean } = {}) {
+function harness(kind: "video" | "image" = "video", initialEngine: models.AiMediaVideoEngine = "omni", sampleDurationSeconds = 2, options: { initialPrompt?: string; initialWorkingPanel?: Props; locale?: string; realEnginePreference?: boolean; generationError?: Error; chooseCharacterGender?: boolean; durableVoiceSamples?: boolean } = {}) {
   const parentSlots: Slot[] = []; const childSlots = new Map<string, Slot[]>();
   let slots = parentSlots; let cursor = 0; let dirty = false; let tree!: Element;
   const effects: Array<() => void> = []; const listeners = new Map<string, Set<() => void>>();
@@ -165,6 +166,7 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
       path: sample.path.replace(/000000000001\.wav$/, `${String(uploadNumber).padStart(12, "0")}.wav`),
       name: `voix-${uploadNumber}.wav`,
     };
+    if (options.durableVoiceSamples) uploadedSample.libraryMediaId = `11111111-1111-4111-8111-${String(uploadNumber).padStart(12, "0")}`;
     uploadedSamples.push(uploadedSample);
     return Response.json({ ok: true, sample: uploadedSample });
   };
@@ -350,7 +352,7 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     setLocked(locked: boolean) { hook.busy = locked; render(); },
     setQuotaAccess(patch: Partial<typeof quota>) { Object.assign(quota, patch); render(); },
     removePoolVocal() { const remove = find(voiceTree, node => node.type === "button" && node.props["aria-label"] === "ai_generator_character_voice_remove"); assert.equal(remove.props.disabled, false); (remove.props.onClick as () => void)(); render(); },
-    async importNarrator() {selectedVoiceInput="narration";chooseMainVoice("provided");beginPoolImport();const input = find(voiceTree, node => node.type === "input" && node.props.type === "file"); (input.props.onChange as (event: unknown) => void)({ currentTarget: { files: [new File(["wav-voice"], "narration.wav", { type: "audio/wav" })], value: "" } }); await flush();},
+    async importNarrator() {selectedVoiceInput="narration";chooseMainVoice("provided");beginPoolImport();const button=find(voiceTree,node=>node.type==="button"&&node.props.children==="ai_generator_character_voice_import");assert.equal(button.props.disabled,false);(button.props.onClick as()=>void)();const input = find(voiceTree, node => node.type === "input" && node.props.type === "file"); (input.props.onChange as (event: unknown) => void)({ currentTarget: { files: [new File(["wav-voice"], "narration.wav", { type: "audio/wav" })], value: "" } }); await flush();},
     narrationConsent(checked = true) {openSettings("audio");const label=find(tree,node=>node.type==="label"&&text(node).includes("ai_generator_narration_voice_consent"));const input=find(label,node=>node.type==="input"&&node.props.type==="checkbox");(input.props.onChange as(event:unknown)=>void)({target:{checked}});render();},
     renderEngines() { const node = find(tree, (item) => item.type === controls.default); return renderChild("engines", controls, node.props); },
     renderEngineInfo() { const node = find(tree, (item) => item.type === controls.default); let child = renderChild("engines", controls, node.props); (find(child, (item) => item.type === "button" && item.props["aria-haspopup"] === "dialog").props.onClick as () => void)(); child = renderChild("engines", controls, node.props); const info = find(child, (item) => typeof item.type === "function" && item.type.name === "MediaEngineInfoModal"); return renderChild("engine-info", { default: info.type as (props: Props) => Element }, info.props); },
@@ -366,7 +368,7 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     chooseMainVoice,
     voiceSnapshot: () => interfaces.get("studio_free_form") as Props & { voiceReferences: Array<{ id: string; name: string; voiceMode: string; referenceIndex: number }>; voiceMode: string; spokenScriptOpen: boolean; spokenScript: string },
     selectVoicePerson,
-    async uploadVoice(index: number) { const child = renderVoice(index); const input = find(child, (node) => node.type === "input" && node.props.type === "file"); (input.props.onChange as (event: unknown) => void)({ currentTarget: { files: [new File(["wav-voice"], "vocal.wav", { type: "audio/wav" })], value: "" } }); await flush(); },
+    async uploadVoice(index: number) { const child = renderVoice(index); const button = find(child, node => node.type === "button" && node.props.children === "ai_generator_character_voice_import"); assert.equal(button.props.disabled, false, "import requires a visible enabled source action"); (button.props.onClick as () => void)(); const input = find(child, (node) => node.type === "input" && node.props.type === "file"); (input.props.onChange as (event: unknown) => void)({ currentTarget: { files: [new File(["wav-voice"], "vocal.wav", { type: "audio/wav" })], value: "" } }); await flush(); },
     // Test interaction intent is consumed only by clicking the real confirmation.
     consent(checked = true) { generationAuthorizationIntent=checked; },
     regenerationConsent(checked: boolean) { generationAuthorizationIntent=checked; },
@@ -662,11 +664,50 @@ test("replacing one person's real vocal preserves the other source and stable ph
     await h.addPhoto("Alice.png","character");await h.addPhoto("Bob.png","character");h.setSound("characters");
     await h.uploadVoice(0);await h.uploadVoice(1);
     const before=h.voiceProfiles(),paths=h.uploadedSamples.map(sample=>sample.path);
+    h.renderVoice(0);h.removePoolVocal();
     await h.uploadVoice(0);
     assert.equal(h.voiceProfiles().length,2);assert.deepEqual(h.voiceProfiles().map(profile=>JSON.stringify(profile.target)).sort(),before.map(profile=>JSON.stringify(profile.target)).sort());
     h.consent();await h.generate();assert.equal(h.requests.length,1);
     assert.deepEqual(h.requests[0].inspirationImages!.map(reference=>reference.voiceSample?.path),[h.uploadedSamples[2].path,paths[1]]);
     assert.ok(h.deleted.includes(paths[0]));assert.ok(!h.deleted.includes(paths[1]));
+  }finally{h.dispose();}
+});
+
+test("moving a narrator vocal to Alice then importing or removing narration preserves both character bindings and valid remembered media", async () => {
+  const h=harness("video","wan27",8,{durableVoiceSamples:true});
+  try {
+    await h.addPhoto("Alice.png","character");await h.addPhoto("Bob.png","character");h.setSound("characters");
+    const [alice,bob]=h.voiceSnapshot().voiceReferences;
+    await h.uploadVoice(1);const bobPath=h.uploadedSamples[0].path;
+    await h.importNarrator();const alicePath=h.uploadedSamples[1].path;
+    h.narrationConsent(true);
+    const narrator=h.voiceProfiles().find(profile=>profile.target==="narration")!;assert.ok(narrator);
+    h.chooseVoice(0,"provided");
+    const aliceRow=find(h.tree(),node=>node.props["data-character-voice-sample"]===alice.id);
+    const assignment=find(aliceRow,node=>node.type==="select"&&node.props["aria-label"]==="ai_generator_character_voice_label");
+    assert.equal(assignment.props.disabled,false);(assignment.props.onChange as(event:unknown)=>void)({target:{value:narrator.id}});h.render();
+    const before=structuredClone(h.voiceProfiles());
+    const expectCharactersIntact=()=>{
+      const panel=h.workingPanel() as unknown as StudioReferenceDraft;
+      assert.deepEqual(panel.references.map(reference=>[reference.id,reference.voiceMode,reference.voiceSample?.path]),[[alice.id,"provided",alicePath],[bob.id,"provided",bobPath]]);
+      for(const profile of before) assert.deepEqual(h.voiceProfiles().find(current=>current.id===profile.id),profile);
+      assert.ok(!h.deleted.includes(alicePath));assert.ok(!h.deleted.includes(bobPath));assert.equal(h.requests.length,0);
+    };
+    const expectRememberedLinks=async()=>{
+      const panel=h.workingPanel() as unknown as StudioReferenceDraft;
+      const memory=await studioReferenceMemoryFixture.prepareStudioReferenceMemory({references:panel.references,voices:panel.voices,activeNarrationVoiceId:panel.activeNarrationVoiceId},
+        {accountId:"account-a",signal:new AbortController().signal,isCurrent:()=>true},async()=>globalThis.crypto.randomUUID(),()=>{});
+      for(const id of [alice.id,bob.id]) assert.equal(memory.voices.filter(voice=>voice.target&&typeof voice.target==="object"&&voice.target.referenceId===id).length,1);
+      assert.equal(memory.activeNarrationVoiceId,panel.activeNarrationVoiceId);
+    };
+    assert.equal((h.workingPanel() as Props).activeNarrationVoiceId,null,"moving the active narrator clears its former editing identity");
+    expectCharactersIntact();await expectRememberedLinks();
+    await h.importNarrator();expectCharactersIntact();await expectRememberedLinks();
+    const newNarrator=h.voiceProfiles().find(profile=>profile.target==="narration")!;assert.ok(newNarrator);assert.notEqual(newNarrator.id,narrator.id);
+    const consent=find(h.tree(),node=>node.type==="label"&&text(node).includes("ai_generator_narration_voice_consent"));
+    assert.equal(find(consent,node=>node.type==="input").props.checked,false,"assigning and reimporting a voice never carries previous narration consent");
+    h.removePoolVocal();expectCharactersIntact();await expectRememberedLinks();
+    assert.equal((h.workingPanel() as Props).activeNarrationVoiceId,null);assert.equal(h.voiceProfiles().length,2);
   }finally{h.dispose();}
 });
 
@@ -1294,7 +1335,11 @@ test("the actual Free callbacks retain submitted voice samples through recovery 
     if (change === "role") h.criteria(0, "environment", "inspiration");
     else if (change === "voice") h.chooseVoice(0, "ai");
     else if (change === "remove") h.removePhoto(0);
-    else await h.uploadVoice(0);
+    else {
+      h.renderVoice(0);h.removePoolVocal();
+      assert.deepEqual(h.deleted, [], `${phase}/replace: removing the draft assignment cannot release submitted audio`);
+      await h.uploadVoice(0);
+    }
     assert.deepEqual(h.deleted, [], `${phase}/${change}: original submitted audio is retained for existing expiry`);
     assert.equal(h.requests.length, 1, "editing or pausing never starts another request");
     assert.equal(h.requests[0].inspirationImages![0].voiceSample!.path, submittedPath, "the submitted request keeps its own immutable audio association");
@@ -1498,11 +1543,16 @@ test("voice Inspiration retains permission and its reusable source while silent 
 
 test("switching back to AI restores regular engines, and pending voice uploads lock the actual Free editor and clear on account change", async () => {
   const h = harness(); await h.addPhoto(); h.criteria(0, "character", "inspiration"); h.chooseVoice(0, "provided"); await h.uploadVoice(0); h.chooseVoice(0, "ai");
-  assert.equal(h.quoteInputs.at(-1)!.videoEngine, "omni"); assert.deepEqual(h.deleted, []); assert.equal((h.voiceProfiles() as unknown[]).length, 1);
-  h.chooseVoice(0, "provided"); h.deferVoiceUpload(); const pending = h.uploadVoice(0); await h.flush();
+  assert.equal(h.quoteInputs.at(-1)!.videoEngine, "omni"); assert.equal(h.deleted.length, 0); assert.equal((h.voiceProfiles() as unknown[]).length, 1);
+  h.chooseVoice(0, "provided");
+  await h.addPhoto("nouveau-personnage.png", "character");
+  assert.equal((h.voiceProfiles() as unknown[]).length, 1, "a pending import for another person preserves the existing source");
+  assert.equal(h.deleted.length, 0);
+  h.deferVoiceUpload(); const pending = h.uploadVoice(1); await h.flush();
   assert.equal(find(h.tree(), (node) => node.type === "textarea").props.disabled, true);
   h.changeAccount(); assert.equal(h.cards().length, 0); h.finishVoiceUpload(); await pending;
-  assert.equal(h.cards().length, 0); assert.equal(h.requests.length, 0); h.dispose();
+  assert.equal(h.cards().length, 0); assert.equal(h.requests.length, 0);
+  assert.ok(!h.deleted.includes(h.sample.path), "account invalidation never deletes the other person's existing reusable vocal");h.dispose();
 });
 
 

@@ -426,6 +426,65 @@ test("the actual image server composes official logo pixels after five untouched
   });
 });
 
+test("every image engine composes explicitly enabled exact text locally and explicit OFF suppresses hidden prompt lettering",async()=>{
+  await withCredentials(async()=>{
+    for(const engine of nativeLogoEngines)for(const enabled of [false,true]){
+      const h=serverHarness();const exactText="Été — 39,90 € · 01 23 45 67 89";
+      const input=request(engine,{creationMode:"free",useBusinessDna:false,freePrompt:"Un décor avec ANCIEN_TITRE_DU_BRIEF.",
+        imageTextPosition:"center",textMode:enabled?"exact":"none",withText:enabled,exactText});
+      await h.generate(input);
+      assert.equal(h.providerCalls.length,1);assert.equal(h.providerCalls[0].officialLogo,null);
+      assert.match(String(h.providerCalls[0].prompt),/PRIORITÉ AUX RÉGLAGES TEXTES/);
+      assert.doesNotMatch(String(h.providerCalls[0].prompt),/Été — 39,90/);
+      assert.equal(h.promptCalls[0].deferVisibleElementsToComposer,true);
+      assert.equal(h.composerCalls.length,enabled?1:0);
+      if(enabled){assert.equal(h.composerCalls[0].exactText,exactText);assert.equal(h.composerCalls[0].imageTextPosition,"center");assert.equal(h.composerCalls[0].withText,true);}
+      const metadata=h.saved[0].metadata as {gateway:RecordValue};assert.equal(metadata.gateway.deterministic_image_composition_applied,enabled);
+    }
+  });
+});
+
+test("the actual image server preserves five references and official logo pixels alongside positioned exact French text",async()=>{
+  const renderer=compile("lib/aiMediaBrandRenderer.ts",new Map<string,unknown>([
+    ["server-only",{}],["sharp",sharp],["@/lib/aiMediaVideoLayout",videoLayout],["@/lib/aiMediaTextIntegrity",textIntegrity],
+  ])) as unknown as typeof import("../../lib/aiMediaBrandRenderer.ts");
+  const logo=await sharp({create:{width:100,height:60,channels:3,background:"#dd0000"}}).png().toBuffer();
+  const providerImage=await sharp({create:{width:1080,height:1080,channels:3,background:"#eeeeee"}}).png().toBuffer();
+  await withCredentials(async()=>{
+    const h=serverHarness(false,{logo,providerImage,composer:args=>renderer.composeAiMediaBrandedImage(args as Parameters<typeof renderer.composeAiMediaBrandedImage>[0])});
+    await h.generate(request("gemini",{creationMode:"free",useBusinessDna:true,format:"square",freePrompt:"Une affiche avec le logo du profil en bas à gauche et ANCIEN_TITRE.",
+      inspirationImages:Array.from({length:5},ref),imageTextPosition:"bottom",textMode:"exact",withText:true,exactText:"Offre d’été : 39,90 €\n01 23 45 67 89"}));
+    assert.equal((h.providerCalls[0].identityReferences as Buffer[]).length,5);assert.equal(h.providerCalls[0].officialLogo,null);
+    assert.equal(h.composerCalls.length,2);assert.equal(h.composerCalls[0].withText,true);assert.equal(h.composerCalls[1].withText,false);
+    const pixels=await sharp((h.saved[0].media as {buffer:Buffer}).buffer).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    assert.equal(pixels.info.width,1080);assert.equal(pixels.info.height,1080);
+    const at=(x:number,y:number)=>[...pixels.data.subarray((y*1080+x)*3,(y*1080+x)*3+3)];
+    const actualLogo=at(75,1000);assert.ok(actualLogo[0]>190&&actualLogo[1]<30&&actualLogo[2]<30,String(actualLogo));
+    const textPanel=at(410,1000);assert.ok(textPanel.every(value=>value<100),String(textPanel));
+    assert.ok(at(1000,75).every(value=>value>230),"unrelated background stays intact");
+    const metadata=h.saved[0].metadata as {gateway:RecordValue;provenance:RecordValue};
+    assert.equal(metadata.gateway.deterministic_image_composition_applied,true);assert.equal(metadata.provenance.exact_logo_applied,true);
+    assert.equal(metadata.gateway.image_text_position,"bottom");
+  });
+});
+
+test("explicit image Texts ON or OFF never adds a profile phone outside the typed exact words while legacy contact composition is retained",async()=>{
+  await withCredentials(async()=>{
+    for(const enabled of [false,true]){
+      const h=serverHarness(false,{phone:"01 23 45 67 89"});
+      const exactText="Été — 39,90 € · 01 23 45 67 89";
+      await h.generate(request("gemini",{creationMode:"free",useBusinessDna:false,freePrompt:"Une affiche : ajoute mon téléphone du profil et ANCIEN_TITRE.",
+        imageTextPosition:"bottom",textMode:enabled?"exact":"none",withText:enabled,exactText}));
+      assert.equal(h.contactCalls.length,0);assert.equal(h.composerCalls.length,enabled?1:0);
+      if(enabled){assert.equal(h.composerCalls[0].exactText,exactText);assert.equal(h.composerCalls[0].contactPhone,undefined);}
+      const metadata=h.saved[0].metadata as {gateway:RecordValue;provenance:RecordValue};
+      assert.equal(metadata.gateway.profile_phone_applied,false);assert.equal(metadata.provenance.profile_phone_display_applied,false);
+    }
+    const legacy=serverHarness(false,{phone:"01 23 45 67 89"});await legacy.generate(request("gemini",{textMode:"ai",withText:true,aiInstruction:"Ajoute mon téléphone."}));
+    assert.equal(legacy.contactCalls.length,1);assert.equal((legacy.saved[0].metadata as {gateway:RecordValue}).gateway.profile_phone_applied,true);
+  });
+});
+
 test("a provider safety refusal never changes supplier or saves another image", async () => {
   await withCredentials(async () => {
     const error = new Error("Your request was rejected by the safety system.");

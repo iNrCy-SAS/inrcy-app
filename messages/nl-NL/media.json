@@ -1218,5 +1218,6 @@
   "ai_generator_video_text_center": "Midden",
   "ai_generator_video_text_bottom": "Onder",
   "ai_generator_video_text_required": "Voer de tekst in die je wilt tonen (maximaal 600 tekens).",
-  "ai_generator_video_text_hint": "Deze tekst verschijnt los van de gesproken tekst en ondertiteling in beeld."
+  "ai_generator_video_text_hint": "Deze tekst verschijnt los van de gesproken tekst en ondertiteling in beeld.",
+  "ai_generator_image_text_hint": "Deze tekst wordt precies zoals je hem invoert aan de afbeelding toegevoegd."
 }

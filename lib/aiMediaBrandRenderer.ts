@@ -43,6 +43,7 @@ type RenderBaseArgs = {
   exactText?: string;
   /** Explicit Free video copy is positioned independently from guided layouts. */
   videoTextPosition?: "top" | "center" | "bottom";
+  imageTextPosition?: "top" | "center" | "bottom";
   videoTextWithSubtitles?: boolean;
   /** Numéro vérifié du profil, composé localement avec le texte exact. */
   contactPhone?: string;
@@ -1380,6 +1381,25 @@ async function renderPositionedVideoTextOverlay(args: RenderBaseArgs) {
  * Le fournisseur d'images ne dessine ainsi aucune lettre : iNrCy maîtrise
  * exactement les mots, les retours à la ligne, les marges et le logo.
  */
+async function renderPositionedImageTextOverlay(args: RenderBaseArgs) {
+  if (!args.exactText?.trim() || args.exactText.length > 600) throw new Error("ai_media_image_exact_text_invalid");
+  const reservation = args.imageLogoReservation;
+  // Keep the requested vertical position while reserving a separate column
+  // for the original logo. The provider never receives either local layer.
+  let left = 0, width = args.width;
+  if (reservation) {
+    const before = Math.max(1, Math.floor((reservation.left - 0.02) * args.width));
+    const afterLeft = Math.min(args.width - 1, Math.ceil((reservation.left + reservation.width + 0.02) * args.width));
+    const after = args.width - afterLeft;
+    if (before >= after) width = before;
+    else { left = afterLeft; width = after; }
+  }
+  const overlay = await renderPositionedVideoTextOverlay({ ...args, width, videoTextPosition: args.imageTextPosition, videoTextWithSubtitles: false });
+  if (!reservation) return overlay;
+  return sharp({ create: { width: args.width, height: args.height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: overlay, left, top: 0 }]).png().toBuffer();
+}
+
 export async function composeAiMediaBrandedImage(
   args: RenderBaseArgs & {
     input: Buffer;
@@ -1393,8 +1413,9 @@ export async function composeAiMediaBrandedImage(
   // copy separately keeps every video overlay and its dimensions unchanged.
   const copyArgs = { ...args, logo: null, requireLogo: false, logoMode: "none" as const };
   const portrait = args.height > args.width * 1.12;
-  const restrictCopy = args.nativeLogoTextSafeZone && !args.exactText?.trim();
-  const moveCopy = args.nativeLogoTextSafeZone && (portrait
+  const positionedImageCopy = Boolean(args.withText && args.exactText?.trim() && args.imageTextPosition);
+  const restrictCopy = !positionedImageCopy && args.nativeLogoTextSafeZone && !args.exactText?.trim();
+  const moveCopy = !positionedImageCopy && args.nativeLogoTextSafeZone && (portrait
     ? args.logoPlacement?.vertical === "bottom" : args.logoPlacement?.horizontal === "left");
   const copyCanvasArgs = restrictCopy ? { ...copyArgs,
     width: portrait ? args.width : Math.round(args.width * 0.5),
@@ -1402,7 +1423,7 @@ export async function composeAiMediaBrandedImage(
     nativeLogoTextSafeZone: false,
   } : copyArgs;
   let overlay =
-    args.withText && args.exactText?.trim()
+    positionedImageCopy ? await renderPositionedImageTextOverlay(copyArgs) : args.withText && args.exactText?.trim()
       ? await renderAiMediaVideoOverlay(copyArgs)
       : isStructuredCommercialImagePurpose(args.imagePurpose)
       ? await renderAiMediaStructuredCommercialOverlay(copyCanvasArgs)

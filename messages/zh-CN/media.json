@@ -1218,5 +1218,6 @@
   "ai_generator_video_text_center": "居中",
   "ai_generator_video_text_bottom": "底部",
   "ai_generator_video_text_required": "请输入要显示的文字（最多600个字符）。",
-  "ai_generator_video_text_hint": "此文字独立于对白和字幕显示在画面上。"
+  "ai_generator_video_text_hint": "此文字独立于对白和字幕显示在画面上。",
+  "ai_generator_image_text_hint": "文字将按你输入的内容原样添加到图片中。"
 }

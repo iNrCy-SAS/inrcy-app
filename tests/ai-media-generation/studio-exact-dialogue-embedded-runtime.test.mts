@@ -161,3 +161,42 @@ test("indicative timing never disables the exact editor's hard character warning
   assert.equal(find(h.tree(), node => node.props['data-exact-dialogue-budget'] !== undefined).props['data-invalid'], true);
   assert.ok(nodes(h.tree()).some(node => node.props.role === 'alert'));
 });
+
+test("Exact deduplicates identical local and external messages while keeping the alert priority", () => {
+  for (const [rows,message] of [
+    [[{id:"long",speaker:"ai_voice",text:"x".repeat(editor.MEDIA_EXACT_DIALOGUE_MAX_CHARS+1)}],"ai_generator_exact_dialogue_limit"],
+    [[{id:"empty",speaker:"ai_voice",text:""}],"ai_generator_exact_dialogue_empty"],
+    [[{id:"missing",speaker:"character",characterId:"removed",text:"Des mots conservés."}],"ai_generator_exact_dialogue_choose_speaker"],
+    [[{id:"real",speaker:"provided_voice",text:"Bonjour."},{id:"ai",speaker:"ai_voice",text:"Bienvenue."}],"ai_generator_exact_dialogue_provided_mix"],
+  ] as const) {
+    const h=harness({rows:structuredClone(rows),validationMessage:message});
+    const visible=nodes(h.tree()).filter(node=>node.type==="p"&&content(node)===message);
+    assert.equal(visible.length,1,`${message}: one visible message for the same cause`);
+    assert.equal(visible[0].props.role,"alert",`${message}: external validation promotes the local status`);
+  }
+});
+
+test("Exact preserves distinct local external and hard-limit causes alongside its legacy hint", () => {
+  const h=harness({rows:[{id:"real",speaker:"provided_voice",text:"x".repeat(editor.MEDIA_EXACT_DIALOGUE_MAX_CHARS+1)},
+    {id:"ai",speaker:"ai_voice",text:"Bienvenue."}],validationMessage:"Le moteur choisi est indisponible.",legacyImported:true});
+  for(const [message,role] of [["ai_generator_exact_dialogue_provided_mix","status"],["Le moteur choisi est indisponible.","alert"],
+    ["ai_generator_exact_dialogue_limit","alert"],["ai_generator_exact_dialogue_legacy","status"]]){
+    const visible=nodes(h.tree()).filter(node=>node.type==="p"&&content(node)===message);
+    assert.equal(visible.length,1,message);assert.equal(visible[0].props.role,role,message);
+  }
+  assert.equal((h.props.rows as editor.MediaExactDialogueRow[])[0].text.length,editor.MEDIA_EXACT_DIALOGUE_MAX_CHARS+1,"feedback never truncates the draft");
+});
+
+test("an empty Exact script shows its specific supplied-voice alert instead of a second generic request for text", () => {
+  const message="ai_generator_voice_exact_script_needed";
+  const h=harness({rows:[{id:"empty",speaker:"ai_voice",text:""}],validationMessage:message,legacyImported:true});
+  const paragraphs=()=>nodes(h.tree()).filter(node=>node.type==="p");
+  assert.equal(paragraphs().filter(node=>content(node)==="ai_generator_exact_dialogue_empty").length,0);
+  assert.deepEqual(paragraphs().filter(node=>node.props.role==="alert").map(content),[message]);
+  assert.equal(paragraphs().filter(node=>content(node)==="ai_generator_exact_dialogue_legacy").length,1);
+  h.props.rows=[{id:"missing",speaker:"unassigned",text:""}];h.render();
+  assert.equal(paragraphs().filter(node=>content(node)==="ai_generator_exact_dialogue_choose_speaker").length,1,"a distinct missing speaker still needs its own explanation");
+  assert.deepEqual(paragraphs().filter(node=>node.props.role==="alert").map(content),[message]);
+  h.props.rows=[{id:"empty",speaker:"ai_voice",text:""}];h.props.validationMessage="";h.render();
+  assert.equal(paragraphs().filter(node=>content(node)==="ai_generator_exact_dialogue_empty").length,1,"the generic text hint returns when no specific validation explains it");
+});

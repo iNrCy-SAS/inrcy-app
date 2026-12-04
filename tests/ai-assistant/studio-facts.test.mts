@@ -17,6 +17,11 @@ test("native image FAQ names every current image engine and only the actual rast
     assert.ok(answer.includes(model.description));
   }
   assert.match(answer, /images raster/);
+  assert.match(answer, /bouton Textes seul/);
+  assert.match(answer, /copie exacte \(600 caractères maximum\)/);
+  assert.match(answer, /haut, centre ou bas/);
+  assert.match(answer, /composé localement sur l’image/);
+  assert.match(answer, /désactiver conserve la copie du brouillon sans l’ajouter au résultat/);
   assert.match(answer, /Recraft V4\.1[^\n]*sans photo de référence ni retouche/);
   assert.doesNotMatch(answer, /SVG|vectoriel|meilleur|Kling|Wan/);
   assert.match(answer, /Aucune génération n’a été lancée/);
@@ -35,7 +40,7 @@ test("native public voice FAQ distinguishes sample bounds from clips and keeps t
   assert.equal(hasTooShortAiMediaCharacterVoice("wan27", [sample]), false);
   assert.match(answer, /facultatif pour une génération ordinaire/);
   assert.match(answer, /nécessaire pour chaque personnage réglé sur Réelle/);
-  assert.match(answer, /Studio → boutons Voix, Script et Textes : une même fenêtre, trois onglets/);
+  assert.match(answer, /Studio vidéo → boutons Voix, Script et Textes : une même fenêtre, trois onglets/);
   assert.match(answer, /Chaque bouton ouvre son onglet ; changer d’onglet conserve le brouillon/);
   assert.match(answer, /Nouvelle création : Auto/);
   assert.match(answer, /Voix off toujours visible \(Désactivée\/IA\/Réelle\)/);
@@ -87,7 +92,7 @@ test("supplied voice advice follows only the currently available native catalogu
   assert.match(facts, /Vidéos retirées et indisponibles pour générer : .*Wan 3/);
   assert.doesNotMatch(facts, /Photo\/personnage[^\n]*(?:MiniMax|Wan 3|HeyGen)|referenceMediaIds|spokenScript|supplier|USD/);
   assert.match(facts, /5 à 10 secondes/);
-  assert.match(facts, /Studio → boutons Voix, Script et Textes : une même fenêtre, trois onglets/);
+  assert.match(facts, /Studio vidéo → boutons Voix, Script et Textes : une même fenêtre, trois onglets/);
   assert.match(facts, /Réelle \(Importer\/Enregistrer\/Médiathèque\)/);
   assert.match(facts, /fourni OPTIONNEL/);
   assert.match(facts, /obligatoire seulement si ce mode est choisi/);
@@ -142,6 +147,9 @@ test("image options keep image engines separate and video duration facts respect
   const image = inrAssistantStudioFacts("Explique les options pour créer une image sans lancer de génération", 2500);
   assert.match(image, /aucun moteur vidéo/);
   assert.match(image, /Images :/);
+  assert.match(image, /Textes seul : activer, copie exacte de 600 caractères maximum, haut\/centre\/bas/);
+  assert.match(image, /composition locale/);
+  assert.match(image, /Désactiver conserve le brouillon sans texte au résultat/);
   assert.doesNotMatch(image, /Vidéos proposées|Wan|Kling/);
   const video = inrAssistantStudioFacts("moteurs vidéo", 5000);
   assert.doesNotMatch(video, /\(2–|\(3–|undefined/);

@@ -68,7 +68,7 @@ test("the Studio catalogue reserves room for its discovery disclosure even when 
 test("the bounded Studio creation guide preserves three tabs separate logos and human generation safeguards", () => {
   const guide = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "studio-create")!;
   assert.ok(guide.content.length <= 2500);
-  for (const fact of [/Voix\/Script\/Textes/, /trois onglets/, /600 caractères max/, /haut\/centre\/bas/,
+  for (const fact of [/Image : bouton Textes/, /Vidéo : Voix\/Script\/Textes/, /trois onglets/, /600 caractères max/, /haut\/centre\/bas/,
     /distincte des paroles\/sous-titres/, /Logo image\/vidéo local, hors des cinq médias/, /Recraft compatible/,
     /Consignes ET Interdictions intégrales, interdictions priment/, /Homme\/Femme obligatoire/,
     /autorisation humaine/, /même tentative, sans relance/, /soumission incertaine/, /arrêt ≠ absence de débit/])

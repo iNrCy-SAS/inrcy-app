@@ -245,3 +245,57 @@ test("working drafts retain the optional independent voiceover choice without ac
   await saveStudioWorkingDraft("account-voiceover-invalid", invalid);
   assert.equal(Object.hasOwn((await readStudioWorkingDraft("account-voiceover-invalid"))!.panels.video!, "includeVoiceover"), false);
 });
+
+test("working drafts keep image text and historical video text independent when switching media types", async (t) => {
+  const stored = new Map<string, Response>();
+  const cache = { match: async (request: Request) => stored.get(request.url)?.clone(), put: async (request: Request, response: Response) => { stored.set(request.url, response); }, delete: async (request: Request) => stored.delete(request.url) };
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { origin: "https://fixture.invalid" }, caches: { open: async () => cache } } });
+  t.after(() => { if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow); else Reflect.deleteProperty(globalThis, "window"); });
+  const draft = { prompt: "Une offre à l’atelier", mediaType: "image", panels: {
+    image: { references: [], voices: [], withImageText: true, imageText: "Prix image : 29 €", imageTextPosition: "top" },
+    video: { references: [], voices: [], withVideoText: true, videoText: "Le texte de la vidéo", videoTextPosition: "bottom" },
+  } } as unknown as StudioWorkingDraft;
+  await saveStudioWorkingDraft("account-text-panels", draft);
+  const restored = await readStudioWorkingDraft("account-text-panels"); assert.ok(restored?.panels.image); assert.ok(restored.panels.video);
+  assert.deepEqual([restored.panels.image.withImageText, restored.panels.image.imageText, restored.panels.image.imageTextPosition], [true, "Prix image : 29 €", "top"]);
+  assert.deepEqual([restored.panels.video.withVideoText, restored.panels.video.videoText, restored.panels.video.videoTextPosition], [true, "Le texte de la vidéo", "bottom"]);
+  assert.equal(Object.hasOwn(restored.panels.image, "videoText"), false);
+  assert.equal(Object.hasOwn(restored.panels.video, "imageText"), false);
+  restored.mediaType = "video"; restored.panels.image.withImageText = false; restored.panels.image.imageTextPosition = "center";
+  await saveStudioWorkingDraft("account-text-panels", restored);
+  const switched = await readStudioWorkingDraft("account-text-panels"); assert.ok(switched?.panels.image); assert.ok(switched.panels.video);
+  assert.equal(switched.mediaType, "video");
+  assert.deepEqual([switched.panels.image.withImageText, switched.panels.image.imageText, switched.panels.image.imageTextPosition], [false, "Prix image : 29 €", "center"], "disabling image text preserves its own editable copy and position");
+  assert.deepEqual([switched.panels.video.withVideoText, switched.panels.video.videoText, switched.panels.video.videoTextPosition], [true, "Le texte de la vidéo", "bottom"], "switching type never substitutes one panel's text for the other");
+  assert.equal(await readStudioWorkingDraft("another-account-text-panels"), null);
+});
+
+test("working drafts validate image text fields without activating or rewriting legacy video drafts", async (t) => {
+  const stored = new Map<string, Response>();
+  const cache = { match: async (request: Request) => stored.get(request.url)?.clone(), put: async (request: Request, response: Response) => { stored.set(request.url, response); }, delete: async (request: Request) => stored.delete(request.url) };
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { origin: "https://fixture.invalid" }, caches: { open: async () => cache } } });
+  t.after(() => { if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow); else Reflect.deleteProperty(globalThis, "window"); });
+  for (const [withImageText, imageText, imageTextPosition] of [[false, "", "bottom"], [true, "x".repeat(600), "top"], [false, "Copie conservée", "center"]] as const) {
+    const draft = { prompt: "Atelier", mediaType: "image", panels: { image: { references: [], voices: [], withImageText, imageText, imageTextPosition } } } as unknown as StudioWorkingDraft;
+    await saveStudioWorkingDraft("account-image-text-validation", draft);
+    const imagePanel = (await readStudioWorkingDraft("account-image-text-validation"))?.panels.image; assert.ok(imagePanel);
+    assert.deepEqual([imagePanel.withImageText, imagePanel.imageText, imagePanel.imageTextPosition], [withImageText, imageText, imageTextPosition]);
+  }
+  for (const invalid of [{ withImageText: "true", imageText: 29, imageTextPosition: "left" }, { withImageText: null, imageText: "x".repeat(601), imageTextPosition: null }, { withImageText: 1, imageText: ["texte"], imageTextPosition: 2 }]) {
+    const draft = { prompt: "Atelier", mediaType: "image", panels: { image: { references: [], voices: [], ...invalid } } } as unknown as StudioWorkingDraft;
+    await saveStudioWorkingDraft("account-image-text-validation", draft);
+    const imagePanel = (await readStudioWorkingDraft("account-image-text-validation"))?.panels.image; assert.ok(imagePanel);
+    for (const key of ["withImageText", "imageText", "imageTextPosition"]) assert.equal(Object.hasOwn(imagePanel, key), false, `${key}: invalid saved values are ignored`);
+  }
+  for (const video of [{ references: [], voices: [] }, { references: [], voices: [], withVideoText: false, videoText: "Ancienne copie inactive", videoTextPosition: "top" }]) {
+    const draft = { prompt: "Atelier vidéo", mediaType: "video", panels: { video } } as unknown as StudioWorkingDraft;
+    await saveStudioWorkingDraft("account-legacy-video-text", draft);
+    const restored = (await readStudioWorkingDraft("account-legacy-video-text"))?.panels.video; assert.ok(restored);
+    assert.equal(restored.withVideoText, "withVideoText" in video ? video.withVideoText : undefined);
+    assert.equal(restored.videoText, "videoText" in video ? video.videoText : undefined);
+    assert.equal(restored.videoTextPosition, "videoTextPosition" in video ? video.videoTextPosition : undefined);
+    for (const key of ["withImageText", "imageText", "imageTextPosition"]) assert.equal(Object.hasOwn(restored, key), false, "legacy video draft never acquires image text settings");
+  }
+});

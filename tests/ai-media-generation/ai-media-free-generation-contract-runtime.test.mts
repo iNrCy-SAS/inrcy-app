@@ -46,6 +46,23 @@ const reference = (role: string, usage: string, extra = {}) => ({
   ...extra,
 });
 
+test("Free images opt into exact local text explicitly while legacy hidden text stays inactive", () => {
+  const exactText="Offre d’été : 39,90 €\nAppelez le 01 23 45 67 89";
+  for(const imageTextPosition of ["top","center","bottom"] as const){
+    const request=normalizeAiMediaGenerationRequest(freeInput({imageTextPosition,textMode:"exact",withText:true,exactText}));
+    assert.equal(request.exactText,exactText);assert.equal(request.imageTextPosition,imageTextPosition);assert.equal(request.withText,true);assert.equal(request.textMode,"exact");
+    const off=normalizeAiMediaGenerationRequest(freeInput({imageTextPosition,textMode:"none",withText:false,exactText}));
+    assert.equal(off.imageTextPosition,imageTextPosition);assert.equal(off.exactText,"");assert.equal(off.withText,false);assert.equal(off.textMode,"none");
+  }
+  const legacy=normalizeAiMediaGenerationRequest(freeInput({textMode:"exact",withText:true,exactText}));
+  assert.equal(legacy.withText,false);assert.equal(legacy.exactText,"");assert.equal(legacy.imageTextPosition,undefined);
+  assert.equal(normalizeAiMediaGenerationRequest(freeInput({imageTextPosition:"bottom",textMode:"exact",exactText:"x".repeat(600)})).exactText!.length,600);
+  for(const patch of [{textMode:"ai"},{textMode:"exact",exactText:""},{textMode:"exact",exactText:"x".repeat(601)},
+    {textMode:"exact",exactText:"Prix\u0000caché"},{imageTextPosition:"outside"},{withText:"true"}]){
+    assert.throws(()=>normalizeAiMediaGenerationRequest(freeInput({imageTextPosition:"bottom",textMode:"exact",exactText,...patch})),AiMediaRequestValidationError);
+  }
+});
+
 test("Libre conserve tout le brief et accepte un flyer sans réglage de texte guidé", () => {
   const prompt = `${"Description de la composition. ".repeat(105)}Fin exacte : 39,90 € / 03 21 00 00 00.`;
   assert.ok(prompt.length > 2_000 && prompt.length < AI_MEDIA_FREE_PROMPT_MAX_CHARS);

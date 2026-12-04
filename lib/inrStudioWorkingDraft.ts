@@ -23,6 +23,9 @@ export type StudioWorkingPanel = StudioReferenceDraft & {
   withVideoText?: boolean;
   videoText?: string;
   videoTextPosition?: "top" | "center" | "bottom";
+  withImageText?: boolean;
+  imageText?: string;
+  imageTextPosition?: "top" | "center" | "bottom";
   speechMode: "voiceover" | "characters" | "silent";
   includeVoiceover?: boolean;
   voice: MediaGenerationNarrationVoice;
@@ -63,12 +66,15 @@ export async function readStudioWorkingDraft(key: string): Promise<StudioWorking
         const panel = panels[kind];
         if (!panel || typeof panel !== "object") continue;
         const characterVoiceGender = panel.characterVoiceGender === "male" ? "male" : "female";
-        const { includeVoiceover, withVideoText, videoText, videoTextPosition, ...savedPanel } = panel;
+        const { includeVoiceover, withVideoText, videoText, videoTextPosition, withImageText, imageText, imageTextPosition, ...savedPanel } = panel;
         panels[kind] = { ...savedPanel,
           ...(typeof includeVoiceover === "boolean" ? { includeVoiceover } : {}),
           ...(typeof withVideoText === "boolean" ? { withVideoText } : {}),
           ...(typeof videoText === "string" && videoText.length <= 600 ? { videoText } : {}),
-          ...(["top", "center", "bottom"].includes(videoTextPosition) ? { videoTextPosition } : {}), characterVoiceGender,
+          ...(["top", "center", "bottom"].includes(videoTextPosition) ? { videoTextPosition } : {}),
+          ...(typeof withImageText === "boolean" ? { withImageText } : {}),
+          ...(typeof imageText === "string" && imageText.length <= 600 ? { imageText } : {}),
+          ...(["top", "center", "bottom"].includes(imageTextPosition) ? { imageTextPosition } : {}), characterVoiceGender,
           characterVoiceVariant: isAiMediaNarrationVoiceVariantForGender(panel.characterVoiceVariant, characterVoiceGender)
             ? panel.characterVoiceVariant : defaultAiMediaNarrationVoiceVariant(characterVoiceGender) };
       }

@@ -62,11 +62,11 @@ window.studioRequests=[];window.studioQuotes=[];window.networkCalls=0;window.fix
 window.fixtureUseRealWorkspace=false;window.fixtureUnlimited=true;window.fixtureRecovery={pending:false,checking:false,cancelling:false};window.recoveryOperations={reads:0,pauses:0,cancels:0};
 window.fixtureStudioInterfaces={};window.fixtureWorkingPanels={};window.parentEscapes=0;
 window.fixtureReferencePreparationEnabled=false;window.referencePreparations=0;
-window.fixtureVoiceUploadsEnabled=false;window.fixtureVoiceUploads=0;window.fixtureMusicCatalogueEnabled=false;window.fixtureMusicCatalogueCalls=0;window.fixtureAudioPlays=[];window.fixtureAudioPauses=0;
+window.fixtureVoiceUploadsEnabled=false;window.fixtureVoiceUploads=0;window.fixtureVoiceDeletes=[];window.fixtureMusicCatalogueEnabled=false;window.fixtureMusicCatalogueCalls=0;window.fixtureAudioPlays=[];window.fixtureAudioPauses=0;
 const fixturePngCanvas=document.createElement('canvas');fixturePngCanvas.width=fixturePngCanvas.height=2;
 const fixturePngContext=fixturePngCanvas.getContext('2d');fixturePngContext.fillStyle='#4080c0';fixturePngContext.fillRect(0,0,2,2);window.fixtureReferencePng=fixturePngCanvas.toDataURL('image/png').split(',')[1];
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented)window.parentEscapes++});
-window.fetch=(url,init)=>{if(url==='/api/media-generation/references'&&init?.method==='GET')return Promise.resolve(Response.json({ok:true,accountId:'fixture',memory:null,media:[],unavailableMediaIds:[]}));if(url==='/api/media-generation/voice-reference'&&window.fixtureVoiceUploadsEnabled){window.fixtureVoiceUploads++;if(init.method!=='POST')throw Error('Only local test uploads');return Promise.resolve(Response.json({ok:true,sample:{path:'_studio-voice-references/2026-11-07/fixture__1794042000000__00000000-0000-4000-8000-'+String(window.fixtureVoiceUploads).padStart(12,'0')+'.wav',mimeType:'audio/wav',name:'vocal-'+window.fixtureVoiceUploads+'.wav',durationSeconds:8,sizeBytes:256044}}))}if(url==='/api/booster/soundtracks'&&window.fixtureMusicCatalogueEnabled){window.fixtureMusicCatalogueCalls++;return Promise.resolve(Response.json({ok:true,soundtracks:['piano-serein','guitare-solaire'].map(id=>({id,label:id,description:'Extrait local de test',durationSeconds:24,audioPreview:'/api/booster/soundtracks/'+id+'/preview?v=24'}))}))}window.networkCalls++;throw Error('This local fixture never calls a remote API')};
+window.fetch=(url,init)=>{if(String(url).startsWith('/api/media-generation/voice-reference?path=')&&init?.method==='DELETE'&&window.fixtureVoiceUploadsEnabled){const path=new URL(url,location.href).searchParams.get('path');if(!path?.startsWith('_studio-voice-references/2026-11-07/fixture__1794042000000__00000000-0000-4000-8000-')){window.networkCalls++;throw Error('Only this fixture owns its synthetic vocal cleanup')}window.fixtureVoiceDeletes.push(path);return Promise.resolve(Response.json({ok:true}))}if(url==='/api/media-generation/references'&&init?.method==='GET')return Promise.resolve(Response.json({ok:true,accountId:'fixture',memory:null,media:[],unavailableMediaIds:[]}));if(url==='/api/media-generation/voice-reference'&&window.fixtureVoiceUploadsEnabled){window.fixtureVoiceUploads++;if(init.method!=='POST')throw Error('Only local test uploads');return Promise.resolve(Response.json({ok:true,sample:{path:'_studio-voice-references/2026-11-07/fixture__1794042000000__00000000-0000-4000-8000-'+String(window.fixtureVoiceUploads).padStart(12,'0')+'.wav',mimeType:'audio/wav',name:init.body?.get('file')?.name||'vocal-'+window.fixtureVoiceUploads+'.wav',durationSeconds:8,sizeBytes:256044}}))}if(url==='/api/booster/soundtracks'&&window.fixtureMusicCatalogueEnabled){window.fixtureMusicCatalogueCalls++;return Promise.resolve(Response.json({ok:true,soundtracks:['piano-serein','guitare-solaire'].map(id=>({id,label:id,description:'Extrait local de test',durationSeconds:24,audioPreview:'/api/booster/soundtracks/'+id+'/preview?v=24'}))}))}window.networkCalls++;throw Error('This local fixture never calls a remote API')};
 const noOp=()=>{};
 function require(name){
  if(loaded[name])return loaded[name].exports;
@@ -104,6 +104,7 @@ const React=require('react'),Free=require('app/dashboard/_components/MediaFreeGe
 window.fixtureRoot=require('react-dom/client').createRoot(document.getElementById('root'));
 const captureWorkingPanel=(kind,panel)=>{window.fixtureWorkingPanels[kind]=panel};
 window.renderStudio=(prompt='Un jardinier taille une haie. Lumière naturelle, plan rapproché.',kind='video')=>window.fixtureRoot.render(React.createElement(Free,{key:kind+'-'+window.fixtureLocale,source:'studio',acceptMode:'library',mediaType:kind,initialPrompt:prompt,onAccepted:noOp,onWorkingPanelChange:captureWorkingPanel}));
+window.restoreStudioPanel=(prompt,kind,panel)=>window.fixtureRoot.render(React.createElement(Free,{key:kind+'-'+window.fixtureLocale+'-restored',source:'studio',acceptMode:'library',mediaType:kind,initialPrompt:prompt,initialWorkingPanel:panel,onAccepted:noOp,onWorkingPanelChange:captureWorkingPanel}));
 window.renderStudio();
 window.renderLibrary=()=>{
  const fetchStudio=window.fetch;
@@ -120,7 +121,7 @@ const globalCss = readFileSync(require.resolve("tailwindcss/preflight.css"), "ut
 const html = `<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${globalCss}</style><style>${css}</style></head><body><div class="modal-layer" data-inrcy-tool-overlay data-disable-pull-refresh="true"><section class="modal-dialog" data-inrcy-tool-dialog data-studio-tab="generate" data-creation-mode="free"><header class="modal-header"><div class="modal-moduleIdentity"><span class="modal-icon" aria-hidden="true">✦</span><div><div class="modal-studioTitleRow"><strong class="modal-studioWordmark"><span>iNrS</span><b>tudio</b></strong></div><p>${messages.ai_generator_made_inrcy_hint}</p></div></div><div class="modal-heading"><nav class="modal-studioTabs"><button type="button" class="modal-studioTab" data-studio-tab="generate" data-active="true">${messages.ai_generator_studio_tab_generate}</button><button type="button" class="modal-studioTab" data-studio-tab="modify" data-active="false">${messages.ai_generator_studio_tab_modify}</button><button type="button" class="modal-studioTab" data-studio-tab="retouch" data-active="false">${messages.ai_generator_studio_tab_retouch}</button></nav><div class="modal-mediaTypeTabs"><button type="button"><span aria-hidden="true">▣</span>${messages.image_50e19fda}</button><button type="button" data-active="true"><span aria-hidden="true">▶</span>${messages.video_304f6ca4}</button></div></div><div class="modal-headerActions"><a class="modal-mediaLibraryLink"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4.75 5.75h14.5v12.5H4.75z"/><path d="m7.25 15 3.15-3.15 2.35 2.35 1.65-1.65 2.35 2.45"/><circle cx="15.5" cy="9" r="1.35"/></svg><span>${messages.mediatheque_e4fa8e31}</span></a><button type="button" class="modal-close"><span>${messages.fermer_5ab4ec64}</span><i aria-hidden="true">×</i></button></div></header><div class="modal-body"><div id="root" class="modal-generationWorkspace"></div></div></section></div><script>${fixture.replace(/<\/script/gi, "<\\/script")}</script></body></html>`;
 
 type LocalInterface = { snapshot: unknown; handlers: Record<string, { invoke(value: string | null): unknown; matches(snapshot: unknown, value: string | null): boolean }>; enabled: boolean; locked: boolean };
-type FixtureWindow = Window & { studioRequests: Array<Record<string, unknown>>; networkCalls: number; fixtureLocale: string; renderStudio(prompt?: string, kind?: string): void; fixtureUseRealWorkspace: boolean; fixtureRecovery: { pending: boolean; checking: boolean; cancelling: boolean }; refreshRecovery(): void; recoveryOperations: { reads: number; pauses: number; cancels: number }; fixtureStudioInterfaces: Record<string, LocalInterface>; parentEscapes: number; fixtureReferencePreparationEnabled: boolean; fixtureReferencePng: string; referencePreparations: number; fixtureVoiceUploadsEnabled: boolean; fixtureVoiceUploads: number; fixtureMusicCatalogueEnabled: boolean; fixtureMusicCatalogueCalls: number; fixtureAudioPlays: string[]; fixtureAudioPauses: number };
+type FixtureWindow = Window & { studioRequests: Array<Record<string, unknown>>; networkCalls: number; fixtureLocale: string; renderStudio(prompt?: string, kind?: string): void; fixtureUseRealWorkspace: boolean; fixtureRecovery: { pending: boolean; checking: boolean; cancelling: boolean }; refreshRecovery(): void; recoveryOperations: { reads: number; pauses: number; cancels: number }; fixtureStudioInterfaces: Record<string, LocalInterface>; parentEscapes: number; fixtureReferencePreparationEnabled: boolean; fixtureReferencePng: string; referencePreparations: number; fixtureVoiceUploadsEnabled: boolean; fixtureVoiceUploads: number; fixtureVoiceDeletes: string[]; fixtureMusicCatalogueEnabled: boolean; fixtureMusicCatalogueCalls: number; fixtureAudioPlays: string[]; fixtureAudioPauses: number };
 async function mount(page: Page) {
   page.setDefaultTimeout(30_000);
   mkdirSync(path.join(taskRoot, "outputs"), { recursive: true });
@@ -470,6 +471,12 @@ test("the compact Image panel retains 4000 characters, four role launchers and r
         assert.equal(await prompt.getAttribute("maxlength"), "4000");
         assert.equal(await page.locator('[role="tablist"]').count(), 0, "Image and Video both have a single settings view");
         assert.equal(await page.locator('[data-video-audio-button],[data-video-script-button],select[id$="-video-speech-mode"],textarea[id$="-spoken-script"]').count(), 0, "Image never gains video audio options");
+        assert.equal(await page.locator('[data-image-text-button]').count(), 1, `${locale}: Image exposes only its Texts settings launcher`);
+        await page.locator('[data-image-text-button]').click();
+        const texts = page.locator('[data-media-settings-dialog="texts"]'); await texts.waitFor({ state: 'visible' });
+        assert.equal(await texts.locator('[role="tablist"],[data-video-audio-tab]').count(), 0, 'Image Texts has no redundant single tab or Voice/Script navigation');
+        assert.equal(await texts.locator('[data-media-text-enabled]').count(), 1);
+        await page.keyboard.press('Escape'); await texts.waitFor({ state: 'detached' });
         const roleLaunchers = page.locator('[data-media-role-add]');
         assert.equal(await roleLaunchers.count(), 4);
         assert.deepEqual(await roleLaunchers.evaluateAll(buttons => buttons.map(button => button.getAttribute("data-media-role-add"))), ["inspiration", "character", "environment", "product"]);
@@ -507,6 +514,80 @@ test("the compact Image panel retains 4000 characters, four role launchers and r
     assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+test("Image Texts keeps its exact content and position across panel hydration, excludes video controls and clears account scope before another request", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    try { for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const page = await browser.newPage({ viewport }), errors = await mount(page);
+      const brief = 'Une vitrine lumineuse et une composition sobre.', exact = 'OFFRE ÉTÉ\n99 €';
+      await page.evaluate(brief => { const state = window as unknown as FixtureWindow; state.fixtureUseRealWorkspace = true; state.renderStudio(brief, 'image'); }, brief);
+      await page.waitForFunction(() => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_free_form.snapshot as { kind?: string }).kind === 'image');
+      const openImageTexts = async () => {
+        await page.locator('[data-image-text-button]').click();
+        const dialog = page.locator('[data-media-settings-dialog="texts"]'); await dialog.waitFor({ state: 'visible' });
+        assert.equal(await dialog.locator('[role="tablist"],[data-video-audio-tab]').count(), 0);
+        assert.equal(await page.locator('[data-video-audio-button],[data-video-script-button]').count(), 0);
+        return dialog;
+      };
+      const closeImageTexts = async () => { await page.keyboard.press('Escape'); await page.locator('[data-media-settings-dialog="texts"]').waitFor({ state: 'detached' }); };
+      let texts = await openImageTexts();
+      assert.equal(await texts.locator('[data-media-text-enabled]').isChecked(), false);
+      assert.equal(await texts.locator('[data-media-text-value],[data-media-text-position]').count(), 0);
+      await texts.locator('[data-media-text-enabled]').check();
+      const field = texts.locator('[data-media-text-value]');
+      assert.equal(await field.getAttribute('maxlength'), '600');
+      assert.equal(await field.inputValue(), '');
+      const freshPosition = await texts.locator('[data-media-text-position]').inputValue();
+      await closeImageTexts();
+      const generate = page.locator('[data-media-primary-action]');
+      assert.equal(await generate.isDisabled(), true, 'An explicitly enabled but empty Image inscription blocks the real Generate control');
+      await generate.evaluate(button => (button as HTMLButtonElement).click());
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0, 'Empty Image Texts cannot reach the generation hook');
+      texts = await openImageTexts(); await texts.locator('[data-media-text-value]').fill(exact); await texts.locator('[data-media-text-position]').selectOption('top');
+      assert.equal(await texts.evaluate(dialog => dialog.scrollWidth > dialog.clientWidth + 1), false);
+      if (engine === chromium) await texts.screenshot({ path: path.join(taskRoot, `outputs/studio-image-texts-${viewport.width}.png`) });
+      await closeImageTexts(); await generate.click();
+      await page.waitForFunction(() => (window as unknown as FixtureWindow).studioRequests.length === 1);
+      const active = await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests[0]);
+      assert.equal(active.kind, 'image'); assert.equal(active.textMode, 'exact'); assert.equal(active.withText, true);
+      assert.equal(active.exactText, exact); assert.equal(active.imageTextPosition, 'top');
+      texts = await openImageTexts(); await texts.locator('[data-media-text-enabled]').uncheck();
+      assert.equal(await texts.locator('[data-media-text-value],[data-media-text-position]').count(), 0);
+      await closeImageTexts(); await generate.click();
+      await page.waitForFunction(() => (window as unknown as FixtureWindow).studioRequests.length === 2);
+      const inactive = await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests[1]);
+      assert.equal(inactive.textMode, 'none'); assert.equal(inactive.withText, false); assert.equal(inactive.exactText, '');
+      assert.equal(inactive.imageTextPosition, 'top', 'OFF retains only its explicit Image opt-in position marker, never the active inscription');
+      const imagePanel = await page.evaluate(() => (window as unknown as { fixtureWorkingPanels: Record<string, Record<string, unknown>> }).fixtureWorkingPanels.image);
+      assert.equal(imagePanel.withImageText, false); assert.equal(imagePanel.imageText, exact); assert.equal(imagePanel.imageTextPosition, 'top');
+      await page.evaluate(() => (window as unknown as FixtureWindow).renderStudio(undefined, 'video'));
+      await page.waitForFunction(() => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_free_form.snapshot as { kind?: string }).kind === 'video');
+      assert.equal(await page.locator('[data-video-audio-button],[data-video-script-button],[data-video-text-button]').count(), 3, 'Video retains its three independent launchers');
+      const videoTexts = await openSpeechSettings(page, 'texts');
+      assert.equal(await videoTexts.locator('[data-video-audio-tab]').count(), 3);
+      assert.equal(await videoTexts.locator('[data-media-text-enabled]').isChecked(), false, 'Image inscription never enables the Video overlay');
+      await videoTexts.locator('[data-media-text-enabled]').check(); await videoTexts.locator('[data-media-text-value]').fill('VIDÉO SEULE'); await videoTexts.locator('[data-media-text-position]').selectOption('center');
+      await closeSpeechSettings(page);
+      const videoPanel = await page.evaluate(() => (window as unknown as { fixtureWorkingPanels: Record<string, Record<string, unknown>> }).fixtureWorkingPanels.video);
+      assert.equal(videoPanel.withVideoText, true); assert.equal(videoPanel.videoText, 'VIDÉO SEULE'); assert.equal(videoPanel.videoTextPosition, 'center');
+      await page.evaluate(({ brief, panel }) => (window as unknown as { restoreStudioPanel(prompt: string, kind: string, panel: Record<string, unknown>): void }).restoreStudioPanel(brief, 'image', panel), { brief, panel: imagePanel });
+      texts = await openImageTexts(); assert.equal(await texts.locator('[data-media-text-enabled]').isChecked(), false);
+      await texts.locator('[data-media-text-enabled]').check();
+      assert.equal(await texts.locator('[data-media-text-value]').inputValue(), exact); assert.equal(await texts.locator('[data-media-text-position]').inputValue(), 'top', 'The Image draft resumes its own exact content and position');
+      await page.evaluate(() => window.dispatchEvent(new Event('inrcy:active-account-changed')));
+      await texts.waitFor({ state: 'detached' });
+      texts = await openImageTexts(); assert.equal(await texts.locator('[data-media-text-enabled]').isChecked(), false);
+      await texts.locator('[data-media-text-enabled]').check();
+      assert.equal(await texts.locator('[data-media-text-value]').inputValue(), '', 'The previous account inscription is cleared before a fresh form can resume');
+      assert.equal(await texts.locator('[data-media-text-position]').inputValue(), freshPosition);
+      await closeImageTexts(); assert.equal(await generate.isDisabled(), true);
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 2);
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
+      assert.deepEqual(errors, []); await page.close();
+    } } finally { await browser.close(); }
+  }
 });
 
 test("Voice and Script launchers share one tabbed dialog while Images isolates Escape and preserves drafts", async () => {
@@ -648,7 +729,7 @@ test("the shared Voice and Script dialog preserves a supplied narrator, exact or
 test("real character voice rows keep three independent sources, AI styles and original photo bindings", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
-    try { for (const viewport of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, { width: 360, height: 800 }]) {
+    try { for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1366, height: 768 }, { width: 820, height: 1180 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 360, height: 800 }]) {
       const page = await browser.newPage({ viewport }), errors = await mount(page);
       await page.evaluate(() => { const state = window as unknown as FixtureWindow; state.fixtureVoiceUploadsEnabled = true; state.fixtureReferencePreparationEnabled = true; HTMLMediaElement.prototype.pause = function() {}; });
       for (let index = 0; index < 3; index++) {
@@ -669,20 +750,56 @@ test("real character voice rows keep three independent sources, AI styles and or
         await row.locator('[data-character-ai-variant]').selectOption(index === 1 ? "Aoede" : "Puck");
         await row.locator('select[data-character-voice-mode]').selectOption("provided");
         for (const key of ["import", "record", "library"]) assert.equal(await row.getByRole("button", { name: messages["ai_generator_character_voice_" + key], exact: true }).isVisible(), true);
-        await row.locator('input[type=file]').setInputFiles({ name: "voice-" + index + ".wav", mimeType: "audio/wav", buffer: Buffer.from("local-synthetic-vocal") });
+        const name = "voix-personnage-" + (index + 1) + "-unique.wav";
+        await row.locator('input[type=file]').setInputFiles({ name, mimeType: "audio/wav", buffer: Buffer.from("local-synthetic-vocal") });
         await row.locator('audio').waitFor();
         assert.equal(await row.getAttribute('data-character-ai-voice'), ids[index]); assert.equal(await rows.locator('audio').count(), index + 1);
+        assert.equal(await row.locator('[data-character-voice-name]').textContent(), name, "the assigned character keeps its unique imported filename");
+        assert.equal(await row.locator('[data-character-voice-sample] > select').count(), 0, "an assigned vocal is shown directly without a redundant profile dropdown");
+        for (const key of ["import", "record", "library"]) assert.equal(await row.getByRole("button", { name: messages["ai_generator_character_voice_" + key], exact: true }).count(), 0, "source actions disappear once a vocal is assigned");
+        const player = await row.locator('audio').evaluate(audio => {
+          if (!(audio instanceof HTMLAudioElement)) throw new Error('The character preview must be a native audio element');
+          return { width: audio.getBoundingClientRect().width, controls: audio.controls };
+        });
+        assert.equal(player.controls, true); assert.ok(player.width >= 200, "the native audio player retains at least 200px for its full controls");
+        if (viewport.width >= 820) {
+          const layout = await row.evaluate(element => {
+            const cells = [...element.querySelectorAll<HTMLElement>(':scope > [role="cell"]')].map(cell => cell.getBoundingClientRect());
+            return { cells: cells.length, horizontal: cells.every((cell, index) => !index || cell.left >= cells[index - 1].right - 1),
+              verticalOverlap: Math.min(...cells.map(cell => cell.bottom)) > Math.max(...cells.map(cell => cell.top)), rows: getComputedStyle(element).gridTemplateRows.split(/\s+/).length };
+          });
+          assert.equal(layout.cells, 3); assert.equal(layout.rows, 1, "each desktop character uses exactly one grid row");
+          assert.ok(layout.horizontal && layout.verticalOverlap, "identity, voice type and assigned audio remain on the same desktop row");
+        }
       }
+      const originalAudioSources = await rows.locator('audio').evaluateAll(players => players.map(player => (player as HTMLAudioElement).src));
+      if (engine === chromium && [1440, 390].includes(viewport.width)) await dialog.screenshot({ path: path.join(taskRoot, `outputs/studio-assigned-vocals-${viewport.width}.png`) });
+      const first = rows.nth(0);
+      await first.getByRole('button', { name: messages.ai_generator_character_voice_remove, exact: true }).click();
+      await first.locator('audio').waitFor({ state: 'detached' });
+      assert.equal(await first.getAttribute('data-character-ai-voice'), ids[0], "deleting a vocal keeps the same original character binding");
+      for (const key of ["import", "record", "library"]) assert.equal(await first.getByRole("button", { name: messages["ai_generator_character_voice_" + key], exact: true }).isVisible(), true, "deleting a vocal restores the three source choices");
+      for (const index of [1, 2]) assert.equal(await rows.nth(index).locator('audio').evaluate(audio => {
+        if (!(audio instanceof HTMLAudioElement)) throw new Error('The untouched character preview must remain a native audio element');
+        return audio.src;
+      }), originalAudioSources[index], "removing one vocal never replaces another character's source");
+      await first.locator('input[type=file]').setInputFiles({ name: 'nouvelle-voix-personnage-1.wav', mimeType: 'audio/wav', buffer: Buffer.from('local-synthetic-retake') });
+      await first.locator('audio').waitFor();
+      assert.equal(await first.locator('[data-character-voice-name]').textContent(), 'nouvelle-voix-personnage-1.wav');
+      assert.equal(await first.getAttribute('data-character-ai-voice'), ids[0]);
+      for (const key of ["import", "record", "library"]) assert.equal(await first.getByRole("button", { name: messages["ai_generator_character_voice_" + key], exact: true }).count(), 0);
       await rows.nth(1).locator('select[data-character-voice-mode]').selectOption("ai");
       assert.equal(await rows.nth(1).locator('[data-character-ai-gender]').inputValue(), "female");
       assert.equal(await rows.nth(1).locator('[data-character-ai-variant]').inputValue(), "Aoede");
       for (const index of [0, 2]) assert.equal(await rows.nth(index).locator('select[data-character-voice-mode]').inputValue(), "provided");
-      const fit = await dialog.evaluate(element => { const bounds = element.getBoundingClientRect(); return { fits: bounds.x >= 0 && bounds.right <= innerWidth + 1, horizontal: element.scrollWidth <= element.clientWidth + 1 }; });
+      const fit = await dialog.evaluate(element => { const bounds = element.getBoundingClientRect(); return { width: bounds.width, fits: bounds.x >= 0 && bounds.right <= innerWidth + 1, horizontal: element.scrollWidth <= element.clientWidth + 1 }; });
       assert.equal(fit.fits, true); assert.equal(fit.horizontal, true);
+      if (viewport.width >= 1280) assert.ok(fit.width >= 920 && fit.width <= 961, "the Voice dialog stays within its compact desktop width");
       await closeSpeechSettings(page); await openSpeechSettings(page, 'voices');
       assert.deepEqual(await rows.evaluateAll(items => items.map(item => item.getAttribute('data-character-ai-voice'))), ids);
       assert.equal(await rows.nth(1).locator('[data-character-ai-variant]').inputValue(), "Aoede");
-      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).fixtureVoiceUploads), 3);
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).fixtureVoiceUploads), 4);
+      assert.deepEqual(await page.evaluate(() => (window as unknown as FixtureWindow).fixtureVoiceDeletes), [new URL(originalAudioSources[0]).searchParams.get('path')], "only the removed character's old synthetic vocal is released");
       assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
       assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
       assert.deepEqual(errors, []); await page.close();

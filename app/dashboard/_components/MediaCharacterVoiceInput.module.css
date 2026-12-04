@@ -32,7 +32,16 @@
 .sample { display: grid; gap: 8px; min-width: 0; }
 .sample small { color: #aebfdd; font-size: 10px; line-height: 1.45; }
 .sample .fileName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sampleHeading { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.loadedSample { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; gap: 6px; min-width: 0; }
+.loadedSample > .fileName { grid-column: 1; grid-row: 1; }
+.loadedSample > .removeButton { grid-column: 2; grid-row: 1; }
+.loadedSample > audio { grid-column: 1 / -1; grid-row: 2; }
+.compact { container: character-voice-input / inline-size; }
+@container character-voice-input (min-width: 380px) {
+  .compact .loadedSample { grid-template-columns: minmax(0, 1fr) minmax(200px, 1.5fr) 30px; gap: 8px; }
+  .compact .loadedSample > audio { grid-column: 2; grid-row: 1; }
+  .compact .loadedSample > .removeButton { grid-column: 3; }
+}
 .sample audio { display: block; width: 100%; min-width: 0; height: 34px; color-scheme: dark; }
 .fileInput { display: none; }
 .actions, .sourceActions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }

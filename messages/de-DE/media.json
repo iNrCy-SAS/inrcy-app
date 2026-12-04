@@ -1218,5 +1218,6 @@
   "ai_generator_video_text_center": "Mitte",
   "ai_generator_video_text_bottom": "Unten",
   "ai_generator_video_text_required": "Geben Sie den anzuzeigenden Text ein (maximal 600 Zeichen).",
-  "ai_generator_video_text_hint": "Dieser Text erscheint unabhängig von Sprache und Untertiteln im Bild."
+  "ai_generator_video_text_hint": "Dieser Text erscheint unabhängig von Sprache und Untertiteln im Bild.",
+  "ai_generator_image_text_hint": "Dieser Text wird genau so in das Bild eingefügt, wie du ihn eingibst."
 }
