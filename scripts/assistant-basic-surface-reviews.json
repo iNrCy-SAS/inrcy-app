@@ -258,7 +258,7 @@
     "app/dashboard/_components/MediaCharacterVoiceLibraryPicker.tsx": "25736ff7aef44265474e10c6416635f871ad7311a84268147e045c4c9a7e4844",
     "app/dashboard/_components/MediaEngineCreditControls.module.css": "70e8131ba2520810f6dffa0c95d28df1d97fc72dccb1ee07661fa5aafe48b7d0",
     "app/dashboard/_components/MediaEngineCreditControls.tsx": "794530d8430f3c5459bfdf00472e3d8abd318f590f1b08ae24b2129874791722",
-    "app/dashboard/_components/MediaFreeGenerator.module.css": "f5df1446ab3369194aa84b0f8e7e512f6d608d85f54a920ab62793fcf10c6298",
+    "app/dashboard/_components/MediaFreeGenerator.module.css": "0e14cb29789d821928fb3c76a578e78055a8979398e035d361f46ec15cdb7014",
     "app/dashboard/_components/MediaFreeGenerator.tsx": "1f164e35ec47360c80bd424bd192ec6e9e0eb534300a2acf028a5e244b3d297e",
     "app/dashboard/_components/MediaGenerationCreationWorkspace.module.css": "85d35f291229ddb8a3e15ddd970eaa333e4bf2d7a99aa98a1ef115a76a8fb4fc",
     "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "8f2d7aee4bab75b8e9d643cf028f7a598a7cbe3dfecde8f4dc29e6a9e39abf92",

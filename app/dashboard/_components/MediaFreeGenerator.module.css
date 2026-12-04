@@ -1821,6 +1821,9 @@
   .mediaFormatRow > .videoFormatControl { flex: 1 1 100%; max-width: none; }
 }
 @media (min-width: 1101px) {
+  .workspace[data-view="editor"] .videoBriefFrame + .videoTools {
+    margin-block-start: 12px;
+  }
   .workspace[data-view="editor"][data-media-kind="video"] .videoBriefFrame .promptContainer textarea {
     height: clamp(148px, calc(21vh - 32px), 188px);
     min-height: clamp(148px, calc(21vh - 32px), 188px);
