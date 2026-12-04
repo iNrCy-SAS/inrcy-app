@@ -8,8 +8,13 @@ import { aiMediaPublicErrorsFixture, userFacingErrorsFixture } from "../helpers/
 import { inrAgentEditorialPreparationState } from "../../app/dashboard/agent/_lib/agent.utils.ts";
 import { inrAgentPublicationFailureMessageKey, inrAgentPublicationFailurePublicCode } from "../../lib/inrAgentPublicationFailureMessage.ts";
 import { AI_MEDIA_PUBLIC_ERROR_CATALOG } from "../../lib/aiMediaGenerationPublicErrors.ts";
+import { runtimeModules } from "./runtime-module-loader.mts";
+import { canReviseInrAgentPublication } from "../../lib/inrAgentPublicationRevision.ts";
+import { publicationReviewStates } from "../../lib/inrAgentPublicationReview.ts";
 
-type ErrorAction = { status: string; lastError?: string | null; automationKey?: string; actionType?: string; executionPolicy?: string; validationRequired?: boolean; payload?: Record<string, unknown> };
+const { rowToInrAgentAction } = runtimeModules()<typeof import("../../lib/inrAgentActions.ts")>("lib/inrAgentActions.ts");
+
+type ErrorAction = { status: string; lastError?: string | null; automationKey?: string | null; actionType?: string | null; executionPolicy?: string | null; validationRequired?: boolean; payload?: Record<string, unknown> };
 const file = new URL("../../app/dashboard/agent/AgentClient.tsx", import.meta.url);
 const source = ts.createSourceFile("AgentClient.tsx", readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const declarations = new Map<string, ts.FunctionDeclaration>();
@@ -41,6 +46,68 @@ function render(value: string | null) { return renderToStaticMarkup(createElemen
 const editorialDraft = { automationKey: "publish", actionType: "publication", status: "draft", payload: { editorialPlan: { state: "draft" } } };
 const readyAutomatic = { ...editorialDraft, status: "prepared", executionPolicy: "automatic_after_settings", validationRequired: false,
   payload: { editorialPlan: { state: "ready" } }, lastError: "TikTok attend la validation de ses paramètres avant programmation." };
+
+test("the public editorial projection announces only a real retry and never leaks generation metadata", () => {
+  const row = { id: "blocked-slot", automation_key: "publish", action_type: "publication", status: "draft",
+    last_error: "AI_MEDIA_LOGO_NO_SAFE_PLACEMENT", validation_required: true, execution_policy: "manual_validation",
+    payload: { editorialPlan: { state: "queued" } },
+    metadata: { editorialPlan: true, editorialState: "retry", editorialRetryable: true,
+      editorialNextRetryAt: "2026-12-04T18:15:00Z", editorialMediaGeneration: { idea: "private generation snapshot" }, secret: "private token" } };
+  const retry = rowToInrAgentAction(row);
+  assert.equal(inrAgentEditorialPreparationState(retry), "retry");
+  assert.deepEqual(retry.payload.editorialPreparation, { state: "retry", retryable: true, retryAt: "2026-12-04T18:15:00Z" });
+  assert.equal(Object.hasOwn(row.payload, "editorialPreparation"), false);
+  assert.doesNotMatch(JSON.stringify(retry.payload), /private|secret|editorialMediaGeneration/);
+  for (const metadata of [
+    { ...row.metadata, editorialNextRetryAt: null },
+    { ...row.metadata, editorialRetryable: false },
+    { ...row.metadata, editorialState: "failed" },
+  ]) {
+    const stopped = rowToInrAgentAction({ ...row, metadata });
+    assert.equal(inrAgentEditorialPreparationState(stopped), "failed");
+    assert.equal(stopped.validationRequired, true);
+    assert.equal(stopped.executionPolicy, "manual_validation");
+    assert.ok(message(stopped, "fr-FR"), "A stopped preparation stays visible without an automatic retry promise");
+    assert.equal(canReview(stopped), false);
+  }
+});
+
+test("a permanently blocked calendar publication keeps its precise explanation localized in nine languages", () => {
+  for (const code of ["AI_MEDIA_LOGO_NO_SAFE_PLACEMENT", "AI_MEDIA_IDEMPOTENCY_CONFLICT", "AI_MEDIA_NARRATION_VOICE_CONSENT_REQUIRED"] as const) {
+    const action = rowToInrAgentAction({ id: "blocked-slot", automation_key: "publish", action_type: "publication", target_tool: "booster", status: "failed", scheduled_for: "2026-12-09T08:00:00Z",
+      last_error: `${AI_MEDIA_PUBLIC_ERROR_CATALOG[code].reason} ${AI_MEDIA_PUBLIC_ERROR_CATALOG[code].action}`,
+      payload: { editorialPlan: { state: "queued" } }, metadata: { editorialPlan: true, editorialState: "failed", editorialRetryable: false },
+      validation_required: true, execution_policy: "manual_validation" });
+    assert.equal(inrAgentEditorialPreparationState(action), "failed");
+    for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+      const copy = message(action, locale)!;
+      assert.equal(copy, aiMediaPublicErrorsFixture.getLocalizedAiMediaGenerationErrorMessage(code, locale));
+      assert.match(render(copy), /role="alert"/);
+      assert.doesNotMatch(copy, /AI_MEDIA_|private|token=/);
+    }
+    assert.equal(canReview(action), false);
+    assert.deepEqual(publicationReviewStates(action, Date.parse("2026-12-04T18:00:00Z")), ["failed"]);
+    assert.equal(canReviseInrAgentPublication(action), true, "The blocked future publication remains available for an explicit correction");
+    assert.equal(action.status, "failed");
+  }
+});
+
+test("an existing media awaiting credit reconciliation asks for support in nine languages without promising an automatic retry", () => {
+  const copy = "Le média déjà créé est conservé. Sa reprise nécessite une vérification par l’assistance.";
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+    const catalog = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
+    for (const lastError of [copy, "inr_agent_ai_media_credit_reconciliation_required"]) {
+      assert.equal(inrAgentPublicationFailureMessageKey(lastError), "publication_preparation_credit_reconciliation_required");
+      const action = { ...editorialDraft, status: "failed", lastError,
+        payload: { ...editorialDraft.payload, editorialPreparation: { state: "failed", retryable: false, retryAt: null } } };
+      assert.equal(inrAgentEditorialPreparationState(action), "failed");
+      const localized = message(action, locale, key => catalog[key]);
+      assert.equal(localized, catalog.publication_preparation_credit_reconciliation_required);
+      assert.match(render(localized), /role="alert"/);
+    }
+  }
+  assert.equal(inrAgentPublicationFailureMessageKey(`${copy} token=secret`), null);
+});
 
 test("le refus de sécurité de la publication du 8 décembre conserve son explication publique dans chaque langue", () => {
   const entry = AI_MEDIA_PUBLIC_ERROR_CATALOG.AI_MEDIA_CONTENT_POLICY_REJECTED;

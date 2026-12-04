@@ -426,7 +426,46 @@ export type AiMediaImageLogoLayout = {
   top: number;
   /** Display scale relative to the default footprint for this output format. */
   scale: number;
+  fallback?: "reserved-band";
+  photo?: { left: number; top: number; width: number; height: number };
 };
+
+/** An Agent-only last resort: keep the complete image and logo in disjoint regions. */
+async function composeImageWithReservedLogoBand(
+  args: RenderBaseArgs & { input: Buffer; onLogoLayout?: (layout: AiMediaImageLogoLayout) => void }
+) {
+  const logo = await prepareLogo(args.logo, args.width, args.height, args.logoMode, args.logoPlacement, true);
+  if (!logo || args.logoMode === "none") throw new Error("ai_media_required_logo_not_composed");
+  const padding = Math.max(4, Math.round(Math.min(args.width, args.height) * 0.045));
+  const bandHeight = logo.height + padding * 2;
+  const vertical = args.logoPlacement?.vertical || "bottom";
+  const bandTop = vertical === "top" ? 0 : vertical === "center" ? Math.floor((args.height - bandHeight) / 2) : args.height - bandHeight;
+  const photoTop = vertical === "top" ? bandHeight : 0;
+  const photoHeight = vertical === "center" ? bandTop : args.height - bandHeight;
+  if (bandTop < 0 || photoHeight < 1 || logo.width > args.width - padding * 2) throw new Error("ai_media_logo_no_safe_placement");
+  const decoded = await sharp(logo.buffer).toColourspace("srgb").ensureAlpha().raw().toBuffer();
+  let luminance = 0, opacity = 0;
+  for (let offset = 0; offset < decoded.length; offset += 4) {
+    const alpha = decoded[offset + 3] / 255;
+    luminance += (0.2126 * decoded[offset] + 0.7152 * decoded[offset + 1] + 0.0722 * decoded[offset + 2]) * alpha;
+    opacity += alpha;
+  }
+  if (!opacity) throw new Error("ai_media_required_logo_not_composed");
+  const background = luminance / opacity > 150 ? "#101c30" : "#ffffff";
+  const contained = await sharp(args.input, { failOn: "error", pages: 1, limitInputPixels: 50_000_000 })
+    .resize({ width: args.width, height: photoHeight, fit: "inside", withoutEnlargement: true })
+    .png().toBuffer({ resolveWithObject: true });
+  const photo = { left: Math.floor((args.width - contained.info.width) / 2),
+    top: photoTop + Math.floor((photoHeight - contained.info.height) / 2), width: contained.info.width, height: contained.info.height };
+  const horizontal = args.logoPlacement?.horizontal || "right";
+  const left = horizontal === "left" ? padding : horizontal === "center" ? Math.floor((args.width - logo.width) / 2) : args.width - padding - logo.width;
+  const top = bandTop + padding;
+  const buffer = await sharp({ create: { width: args.width, height: args.height, channels: 3, background } })
+    .composite([{ input: contained.data, left: photo.left, top: photo.top }, { input: logo.buffer, left, top }])
+    .jpeg({ quality: 90, mozjpeg: true, progressive: true, chromaSubsampling: "4:2:0", optimiseCoding: true, optimiseScans: true }).toBuffer();
+  args.onLogoLayout?.({ width: logo.width, height: logo.height, left, top, scale: 1, fallback: "reserved-band", photo });
+  return buffer;
+}
 
 /**
  * Choose a quiet, contrasting edge of this image, not a fixed corner. This
@@ -1407,6 +1446,8 @@ export async function composeAiMediaBrandedImage(
     withText: boolean;
     copy?: AiMediaImageCompositionCopy;
     onLogoLayout?: (layout: AiMediaImageLogoLayout) => void;
+    /** Trusted Agent orchestration only. Studio retains strict safe placement. */
+    logoFallback?: "reserved-band";
   }
 ) {
   // Image logos have their own sizing and scene-aware placement. Rendering
@@ -1453,7 +1494,13 @@ export async function composeAiMediaBrandedImage(
     .toColourspace("srgb")
     .png()
     .toBuffer();
-  const logos = await buildImageBrandOverlays({ ...args, input: imageWithCopy });
+  let logos: ImageLogoOverlay[];
+  try {
+    logos = await buildImageBrandOverlays({ ...args, input: imageWithCopy });
+  } catch (error) {
+    if (args.logoFallback !== "reserved-band" || !(error instanceof Error) || error.message !== "ai_media_logo_no_safe_placement") throw error;
+    return composeImageWithReservedLogoBand({ ...args, input: imageWithCopy });
+  }
   return await sharp(imageWithCopy)
     .composite(logos)
     .jpeg({

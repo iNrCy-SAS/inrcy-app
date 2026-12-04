@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { INR_AGENT_EDITORIAL_SLOT_CHANGED, inrAgentEditorialRetryDecision } from "../../lib/inrAgentEditorialRetryPolicy.ts";
+import { INR_AGENT_EDITORIAL_SLOT_CHANGED, INR_AGENT_LEGACY_IMAGE_REPAIR_VERSION, shouldRearmLegacyInrAgentEditorialImage, inrAgentEditorialErrorCode, inrAgentEditorialPreparationError, inrAgentEditorialPublicErrorMessage, inrAgentEditorialRetryDecision, inrAgentEditorialRetryReason } from "../../lib/inrAgentEditorialRetryPolicy.ts";
 import { INR_AGENT_MEDIA_UNREADABLE, isPermanentlyUnreadableInrAgentMedia } from "../../lib/inrAgentMediaUnderstandingError.ts";
 import { isAiMediaContentPolicyRejection } from "../../lib/aiMediaGenerationPublicErrors.ts";
 import {
@@ -185,8 +185,9 @@ function coordinator(db: ReturnType<typeof database>, provider: "success" | "fai
     if (provider === "contended") db.actions[0].status = "prepared";
     return new Response(provider === "success" ? "{}" : JSON.stringify({ error: "provider unavailable" }), { status: provider === "success" ? 200 : 503 });
   };
-  const prepare = new Function("withInrAgentEditorialGenerationLease", "EDITORIAL_ACTION_SELECT", "buildInternalCronHeaders", "fetch", "inrAgentEditorialRetryDecision", "isAiMediaContentPolicyRejection", "INR_AGENT_MEDIA_UNREADABLE", "isPermanentlyUnreadableInrAgentMedia", "INR_AGENT_EDITORIAL_SLOT_CHANGED", `${compiled};return prepareNextInrAgentEditorialSlot;`)(
+  const prepare = new Function("withInrAgentEditorialGenerationLease", "EDITORIAL_ACTION_SELECT", "buildInternalCronHeaders", "fetch", "inrAgentEditorialRetryDecision", "isAiMediaContentPolicyRejection", "INR_AGENT_MEDIA_UNREADABLE", "isPermanentlyUnreadableInrAgentMedia", "INR_AGENT_EDITORIAL_SLOT_CHANGED", "inrAgentEditorialErrorCode", "inrAgentEditorialPreparationError", "inrAgentEditorialPublicErrorMessage", "inrAgentEditorialRetryReason", `${compiled};return prepareNextInrAgentEditorialSlot;`)(
     withInrAgentEditorialGenerationLease, "id,status,metadata,payload", () => ({}), fetch, inrAgentEditorialRetryDecision, isAiMediaContentPolicyRejection, INR_AGENT_MEDIA_UNREADABLE, isPermanentlyUnreadableInrAgentMedia, INR_AGENT_EDITORIAL_SLOT_CHANGED,
+    inrAgentEditorialErrorCode, inrAgentEditorialPreparationError, inrAgentEditorialPublicErrorMessage, inrAgentEditorialRetryReason,
   ) as (args: { supabase: typeof db.client; userId: string; origin: string; now: Date }) => Promise<{ status: string; generationStarted: boolean; actionId?: string | null }>;
   return { run: () => prepare({ supabase: db.client, userId: "account", origin: "https://isolated.invalid", now: new Date("2026-11-21T09:00:00Z") }), calls: () => providerCalls };
 }
@@ -194,6 +195,66 @@ function coordinator(db: ReturnType<typeof database>, provider: "success" | "fai
 function queuedCandidate() {
   return { id: "candidate", user_id: "account", automation_key: "publish", status: "draft", scheduled_for: "2026-11-22T09:00:00Z", metadata: { editorialPlan: true, editorialState: "queued", editorialAttempts: 0 }, payload: { editorialPlan: { slotKey: "fixture" } } };
 }
+
+function legacyRepairHarness() {
+  const source = readFileSync(new URL("../../lib/inrAgentEditorialPlanServer.ts", import.meta.url), "utf8");
+  const ast = ts.createSourceFile("inrAgentEditorialPlanServer.ts", source, ts.ScriptTarget.Latest, true);
+  const names = ["asRecord", "rowEditorialPlan", "rearmLegacyInrAgentEditorialImage"];
+  const declarations = names.map(name => {
+    const node = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
+    assert.ok(node, name); return node.getText(ast);
+  });
+  const compiled = ts.transpileModule(declarations.join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let row: Row = { id: "legacy", user_id: "account", status: "failed", scheduled_for: "2026-12-09T08:00:00Z", updated_at: "2026-12-04T17:00:00Z",
+    validated_at: null, refused_at: null, validation_required: true, execution_policy: "manual_validation", image_assets: [{ id: "saved-image" }],
+    payload: { editorialPlan: { mediaKind: "image" } }, metadata: { editorialPlan: true, editorialState: "failed", editorialAttempts: 8,
+      editorialRetryReason: "transient_error", editorialLastError: "Le média de cette publication n’a pas pu être préparé. Réessayez dans quelques instants.",
+      editorialMediaGeneration: { signature: "old-signature", idea: "Le chantier", existingAssets: [{ id: "saved-image" }] } } };
+  const patches: Row[] = [];
+  const db = { from(table: string) {
+    assert.equal(table, "inr_agent_actions");
+    const filters = new Map<string, unknown>(); let patch: Row = {};
+    return { update(value: Row) { patch = value; return this; },
+      eq(key: string, value: unknown) { filters.set(key, value); return this; },
+      is(key: string, value: unknown) { filters.set(key, value); return this; }, select() { return this; },
+      async maybeSingle() {
+        assert.equal(filters.get("user_id"), "account"); assert.equal(filters.get("id"), "legacy");
+        assert.equal(filters.get("status"), "failed"); assert.equal(filters.get("validated_at"), null); assert.equal(filters.get("refused_at"), null);
+        if ([...filters].some(([key, value]) => row[key] !== value)) return { data: null, error: null };
+        patches.push(structuredClone(patch)); row = { ...row, ...structuredClone(patch) }; return { data: { id: row.id }, error: null };
+      } };
+  } };
+  const repair = new Function("shouldRearmLegacyInrAgentEditorialImage", "INR_AGENT_LEGACY_IMAGE_REPAIR_VERSION", `${compiled};return rearmLegacyInrAgentEditorialImage;`)(
+    shouldRearmLegacyInrAgentEditorialImage, INR_AGENT_LEGACY_IMAGE_REPAIR_VERSION,
+  );
+  return { get row() { return row; }, patches,
+    run: (snapshot = structuredClone(row)) => repair({ supabase: db, userId: "account", row: snapshot, automationEnabled: true, now: new Date("2026-12-04T18:00:00Z") }) as Promise<boolean> };
+}
+
+test("the actual versioned legacy repair rearms once and preserves media snapshots and manual approval", async () => {
+  const h = legacyRepairHarness(); const before = structuredClone(h.row);
+  assert.equal(await h.run(), true);
+  assert.equal(h.row.status, "draft");
+  const metadata = h.row.metadata as Row;
+  assert.equal(metadata.editorialLegacyImageRepairVersion, 1);
+  assert.equal(metadata.editorialAttemptsBeforeLegacyImageRepair, 8);
+  assert.equal(metadata.editorialAttempts, 0);
+  assert.equal(metadata.editorialNextRetryAt, "2026-12-04T18:00:00.000Z");
+  assert.deepEqual(metadata.editorialMediaGeneration, (before.metadata as Row).editorialMediaGeneration);
+  for (const key of ["image_assets", "payload", "validation_required", "execution_policy", "validated_at", "refused_at"]) assert.deepEqual(h.row[key], before[key]);
+  assert.equal(await h.run(before), false, "A second worker holding the same old row loses the CAS");
+  h.row.status = "failed";
+  assert.equal(await h.run(), false, "The same repair version cannot reset exhausted attempts again");
+  assert.equal(h.patches.length, 1);
+});
+
+test("the actual legacy repair cannot reopen a concurrent validation refusal or edited row", async () => {
+  for (const [key, value] of [["validated_at", "2026-12-04T17:50:00Z"], ["refused_at", "2026-12-04T17:50:00Z"],
+    ["status", "cancelled"], ["updated_at", "2026-12-04T17:55:00Z"]]) {
+    const h = legacyRepairHarness(); const before = structuredClone(h.row); h.row[key] = value;
+    assert.equal(await h.run(before), false, key); assert.equal(h.patches.length, 0);
+  }
+});
 
 for (const options of [{ candidateError: true }, { candidateThrow: true }, { claimError: true }, { claimThrow: true }]) test(`the real coordinator marks ${Object.keys(options)[0]} as a pre-generation failure`, async () => {
   const db = database(options);

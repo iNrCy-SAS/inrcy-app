@@ -7,6 +7,7 @@ import {
   getPersistedGeneratedAiMediaId,
 } from "@/lib/aiGeneratedMediaRegistry";
 import { getInrAgentPreviousMediaJob } from "./inrAgentPreviousMediaJob.ts";
+import { getInrAgentLegacyMediaFingerprint } from "./inrAgentMediaLegacyFingerprint.ts";
 import { inrAgentVideoFailureNeedsRecovery } from "./inrAgentVideoPolicy.ts";
 import { classifyAiMediaGenerationError, isAiMediaContentPolicyRejection } from "./aiMediaGenerationPublicErrors.ts";
 import {
@@ -96,6 +97,8 @@ async function generateMediaWithReferences(args: {
   automaticEditorialActionId?: string;
   /** Frozen only for new preparations; historical requests retain their engine. */
   enginePolicyVersion?: 2;
+  /** Only a server-owned, unchanged historical publication snapshot may migrate. */
+  legacyFrozenRequest?: boolean;
   /** Keep one engine across carousel parts and native formats of a publication. */
   engineSeed?: string;
   /** A new format of an existing film must retain its media type. */
@@ -188,6 +191,56 @@ async function generateMediaWithReferences(args: {
     contract: "inrcy-agent-ai-media-v1",
     request,
   });
+  let logoRecoveryJobId: string | null = null;
+  if (args.kind === "image" && args.legacyFrozenRequest && generationRequestId) {
+    try {
+      const previous = await getInrAgentPreviousMediaJob(args.accountId, requestId, "image");
+      if (previous) {
+        const historicalFingerprint = !referenceInput.images.length ? getInrAgentLegacyMediaFingerprint(request) : null;
+        if (previous.requestFingerprint !== fingerprint && previous.requestFingerprint !== historicalFingerprint) {
+          return { item: null, outcome: "generation_failed", kind: args.kind, errorCode: "AI_MEDIA_IDEMPOTENCY_CONFLICT" };
+        }
+        let mediaId = await getPersistedGeneratedAiMediaId({ accountId: args.accountId, jobId: previous.id });
+        const terminal = previous.status === "failed" || previous.status === "expired";
+        if (mediaId && terminal) return {
+          item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_credit_reconciliation_required",
+        };
+        if (!mediaId) {
+          const recovered = await recoverInrAgentMediaCheckpoint({ accountId: args.accountId, jobId: previous.id });
+          if (recovered.status === "completed") mediaId = recovered.mediaId;
+          else if (recovered.status !== "absent") return {
+            item: null, outcome: "finalization_failed", kind: args.kind,
+            errorCode: recovered.status === "pending" ? "inr_agent_ai_media_generation_in_progress" : "inr_agent_ai_media_failed_job_requires_recovery",
+          };
+        }
+        if (mediaId) {
+          // A terminal reservation has already returned its credits. It must
+          // be reconciled separately, never exposed as a free completed job.
+          if (terminal) return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_credit_reconciliation_required" };
+          if (previous.status !== "completed") await completeAiMediaGeneration({
+            accountId: args.accountId, jobId: previous.id, mediaId,
+            metadata: { source: "inr_agent", recovered_from_legacy_snapshot: true },
+          });
+          const item = await acceptGeneratedAiMediaDraft({ accountId: args.accountId, authUserId: args.actorAuthUserId, mediaId });
+          return { item, outcome: item ? "generated" : "finalization_failed", kind: args.kind,
+            ...(item ? {} : { errorCode: "inr_agent_ai_media_accept_failed" }) };
+        }
+        if (previous.status === "completed") return {
+          item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_completed_media_unavailable",
+        };
+        if (previous.status === "failed" && classifyAiMediaGenerationError(previous.errorCode)?.code === "AI_MEDIA_LOGO_NO_SAFE_PLACEMENT") {
+          // Both output and private receipts are confirmed absent. All
+          // concurrent cron passes use this same, single repair namespace.
+          logoRecoveryJobId = previous.id;
+        } else if (previous.requestFingerprint !== fingerprint || previous.status !== "failed") return {
+          item: null, outcome: "finalization_failed", kind: args.kind,
+          errorCode: previous.status === "expired" ? "inr_agent_ai_media_expired_requires_review" : "inr_agent_ai_media_generation_in_progress",
+        };
+      }
+    } catch {
+      return { item: null, outcome: "finalization_failed", kind: args.kind, errorCode: "inr_agent_ai_media_previous_job_check_unavailable" };
+    }
+  }
   const quote = quoteAiMediaRequest(args.accountId, request);
   if (args.maximumCredits !== undefined && quote.totalCredits > args.maximumCredits) {
     return { item: null, outcome: "quota_reached", kind: args.kind, errorCode: "inr_agent_recovery_quote_exceeded" };
@@ -196,7 +249,7 @@ async function generateMediaWithReferences(args: {
   const reservationArgs = {
     accountId: args.accountId,
     actorAuthUserId: args.actorAuthUserId,
-    requestKey: request.requestId,
+    requestKey: logoRecoveryJobId ? `${request.requestId}:logo-recovery-v1:${logoRecoveryJobId}` : request.requestId,
     requestFingerprint: fingerprint,
     mediaKind: args.kind,
     surface: "booster" as const,
@@ -225,6 +278,7 @@ async function generateMediaWithReferences(args: {
       ...(args.kind === "video" ? { agent_video_planning_version: 2 } : {}),
       agent_reference_signature: referenceSignature || null,
       ...(engineSelection ? { agent_engine_selection: engineSelection } : {}),
+      ...(logoRecoveryJobId ? { agent_image_logo_recovery_of_job: logoRecoveryJobId, agent_image_logo_recovery_version: 1 } : {}),
     },
   };
   let reservation: Awaited<ReturnType<typeof reserveAiMediaGeneration>> | null = null;
@@ -233,7 +287,7 @@ async function generateMediaWithReferences(args: {
     try {
       reservation = await reserveAiMediaGeneration(reservationArgs);
     } catch (error) {
-      if (args.kind === "video" && errorCode(error) === "ai_media_idempotency_conflict" && attempt === 0) {
+      if (args.kind === "video" && errorCode(error).toLowerCase() === "ai_media_idempotency_conflict" && attempt === 0) {
         // Changing engines changes both quote and fingerprint. A stable old
         // slot must first recover its output or wait for its running job.
         try {
@@ -421,6 +475,7 @@ async function generateMediaWithReferences(args: {
       request,
       videoMaxDurationSeconds,
       preserveOutputComposition: Boolean(args.outputFormat),
+      agentImageLogoFallback: args.kind === "image",
       agentVideoFallback: args.kind === "video",
       ...(args.kind === "video" ? { onCompositionReady: checkpoint.onCompositionReady } : {}),
     });
@@ -472,8 +527,11 @@ async function generateMediaWithReferences(args: {
     const retryWithoutNarration = technicalFailure && args.automaticEditorialActionId && request.withNarration &&
       !args.withoutGeneratedNarration && error instanceof Error && error.message.startsWith("ai_media_narration_unavailable:");
     const canUseImageFallback = technicalFailure && args.allowImageFallback !== false;
+    const logoFailure = args.kind === "image" ? classifyAiMediaGenerationError(error) : null;
     const failureCode = isAiMediaContentPolicyRejection(error) ? "AI_MEDIA_CONTENT_POLICY_REJECTED"
-      : retryWithoutNarration ? VIDEO_RETRY_WITHOUT_NARRATION : canUseImageFallback ? INR_AGENT_VIDEO_TECHNICAL_FAILURE : errorCode(error);
+      : retryWithoutNarration ? VIDEO_RETRY_WITHOUT_NARRATION : canUseImageFallback ? INR_AGENT_VIDEO_TECHNICAL_FAILURE
+      : logoFailure?.code === "AI_MEDIA_LOGO_NO_SAFE_PLACEMENT" || logoFailure?.code === "AI_MEDIA_PROFILE_LOGO_UNAVAILABLE"
+        ? logoFailure.code : errorCode(error);
     if (!mediaPersisted && !quotaCompleted) {
       try {
         mediaPersisted = Boolean(await getPersistedGeneratedAiMediaId({

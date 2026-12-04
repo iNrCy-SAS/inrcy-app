@@ -30,6 +30,7 @@ import * as spokenScript from "../../lib/aiMediaSpokenScript.ts";
 import * as pronunciation from "../../lib/aiMediaPronunciation.ts";
 import * as globalConstraints from "../../lib/aiMediaGlobalConstraints.ts";
 import * as localLogoComposition from "../../lib/aiMediaLocalLogoCompositionPrompt.ts";
+import type { composeAiMediaBrandedImage } from "../../lib/aiMediaBrandRenderer.ts";
 
 type RecordValue = Record<string, unknown>;
 function compile(file: string, modules: Map<string, unknown>, quiet = false) {
@@ -537,5 +538,33 @@ test("the server locks cancellation once before the first billable plan or image
       signal: controller.signal, onBillableWorkStarted: () => controller.abort(new DOMException("Preparation cancelled", "AbortError")),
     }), { name: "AbortError" });
     assert.equal(h.counts.creative, 0); assert.equal(h.counts.provider, 0); assert.equal(h.counts.saved, 0);
+  });
+});
+
+test("only the internal Agent option repairs a busy generated image with the real local logo composer and no extra provider", async () => {
+  const renderer = compile("lib/aiMediaBrandRenderer.ts", new Map<string, unknown>([
+    ["server-only", {}], ["sharp", sharp], ["@/lib/aiMediaVideoLayout", videoLayout], ["@/lib/aiMediaTextIntegrity", textIntegrity],
+  ])) as unknown as { composeAiMediaBrandedImage: typeof composeAiMediaBrandedImage };
+  const providerImage = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800"><defs><pattern id="busy" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="white"/><rect width="8" height="8" fill="black"/><rect x="8" y="8" width="8" height="8" fill="black"/></pattern></defs><rect width="1000" height="800" fill="url(#busy)"/></svg>')).png().toBuffer();
+  const logo = await sharp({ create: { width: 600, height: 140, channels: 4, background: "#ed1f8a" } }).png().toBuffer();
+  await withCredentials(async () => {
+    for (const agent of [false, true]) {
+      const h = serverHarness(false, { logo, providerImage, normalizedCanvas: { width: 1000, height: 800 },
+        composer: value => renderer.composeAiMediaBrandedImage(value as Parameters<typeof composeAiMediaBrandedImage>[0]) });
+      if (agent) {
+        await h.generate(request("gemini", { source: "booster" }), { preserveOutputComposition: true, agentImageLogoFallback: true });
+        const metadata = h.saved[0].metadata as { gateway: RecordValue; provenance: RecordValue };
+        assert.equal(metadata.gateway.image_logo_fallback, "reserved-band");
+        assert.equal(metadata.provenance.image_logo_fallback, "reserved-band");
+        assert.equal(metadata.provenance.exact_logo_applied, true);
+        const output = await sharp((h.saved[0].media as RecordValue).buffer as Buffer).metadata();
+        assert.equal(output.width, 1000); assert.equal(output.height, 800); assert.equal(h.counts.saved, 1);
+      } else {
+        await assert.rejects(h.generate(request("gemini")), (error: unknown) => error instanceof Error && error.message === "ai_image_logo_composition_failed" && error.cause instanceof Error && error.cause.message === "ai_media_logo_no_safe_placement");
+        assert.equal(h.composerCalls[0].logoFallback, undefined); assert.equal(h.counts.saved, 0);
+      }
+      assert.equal(h.counts.provider, 1); assert.equal(h.counts.fallback, 0); assert.equal(h.counts.branded, 1);
+      assert.equal(h.providerCalls[0].officialLogo, null, "the separate logo is never added as another provider reference");
+    }
   });
 });

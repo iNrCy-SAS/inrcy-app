@@ -155,6 +155,21 @@ export function rowToInrAgentAction(row: DbInrAgentActionRow): InrAgentAction {
   const status = includesValue(INR_AGENT_ACTION_STATUSES, row.status) ? row.status : "pending_validation";
   const executionPolicy = includesValue(INR_AGENT_EXECUTION_POLICIES, row.execution_policy) ? row.execution_policy : "manual_validation";
   const fallbackTitle = INR_AGENT_ACTION_LABELS[actionType];
+  const payload = { ...sanitizePayload(row.payload ?? row.metadata) };
+  const metadata = row.metadata;
+  if (metadata?.editorialPlan === true) {
+    const state = typeof metadata.editorialState === "string" && ["queued", "generating", "retry", "ready", "failed"].includes(metadata.editorialState)
+      ? metadata.editorialState : "queued";
+    const retryAt = typeof metadata.editorialNextRetryAt === "string" && Number.isFinite(Date.parse(metadata.editorialNextRetryAt))
+      ? metadata.editorialNextRetryAt : null;
+    // Only these display fields are public; generation snapshots and diagnostics
+    // stay in server metadata. This is never an authorization decision.
+    payload.editorialPreparation = {
+      state,
+      retryAt,
+      retryable: typeof metadata.editorialRetryable === "boolean" ? metadata.editorialRetryable : null,
+    };
+  }
 
   return {
     id: String(row.id || ""),
@@ -168,7 +183,7 @@ export function rowToInrAgentAction(row: DbInrAgentActionRow): InrAgentAction {
     targetThemes: Array.from(new Set(sanitizeStringArray(row.target_themes).map(canonicalSiteWebChannel))),
     recipients: sanitizeUnknownArray(row.recipients),
     imageAssets: sanitizeUnknownArray(row.image_assets),
-    payload: sanitizePayload(row.payload ?? row.metadata),
+    payload,
     validationRequired: typeof row.validation_required === "boolean" ? row.validation_required : executionPolicy === "manual_validation",
     executionPolicy,
     status,

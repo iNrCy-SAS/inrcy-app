@@ -289,3 +289,50 @@ test("a busy image omits an optional logo without covering its content", async (
   for (let index = 0; index < original.length; index++) difference += Math.abs(original[index] - delivered[index]);
   assert.ok(difference / original.length < 5, "the generated background is retained, without a logo plate or replacement");
 });
+
+async function fullyOccupiedImage(width: number, height: number) {
+  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><defs><pattern id="busy" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="white"/><rect width="8" height="8" fill="black"/><rect x="8" y="8" width="8" height="8" fill="black"/></pattern></defs><rect width="100%" height="100%" fill="url(#busy)"/><rect width="32" height="32" fill="red"/><rect x="${width - 32}" width="32" height="32" fill="lime"/><rect y="${height - 32}" width="32" height="32" fill="blue"/><rect x="${width - 32}" y="${height - 32}" width="32" height="32" fill="yellow"/></svg>`)).png().toBuffer();
+}
+
+test("the Agent logo band retains all four image corners and the complete official logo in every native format", async () => {
+  for (const [width, height] of [[1080, 1080], [1080, 1350], [1080, 1920], [1920, 1080]]) {
+    const input = await fullyOccupiedImage(width, height);
+    const layouts: NonNullable<Parameters<NonNullable<ImageArgs["onLogoLayout"]>>[0]>[] = [];
+    const output = await runtime.exports.composeAiMediaBrandedImage(args(input, await logo(600, 140), {
+      width, height, logoFallback: "reserved-band", onLogoLayout: layout => layouts.push(layout),
+    }));
+    const decoded = await sharp(output).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert.equal(decoded.info.width, width); assert.equal(decoded.info.height, height);
+    assert.equal(layouts.length, 1); const layout = layouts[0]; const photo = layout.photo;
+    assert.equal(layout.fallback, "reserved-band"); assert.equal(layout.scale, 1); assert.ok(photo);
+    assert.ok(photo.top + photo.height <= layout.top, "photo and logo never overlap");
+    assert.ok(layout.left >= 0 && layout.top >= 0 && layout.left + layout.width <= width && layout.top + layout.height <= height);
+    assert.ok(Math.abs(photo.width / photo.height - width / height) < 0.002, "contain preserves the image aspect ratio");
+    for (const [x, y, expected] of [[16, 16, [255, 0, 0]], [width - 16, 16, [0, 255, 0]], [16, height - 16, [0, 0, 255]], [width - 16, height - 16, [255, 255, 0]]] as const) {
+      const sampleX = photo.left + Math.floor(x * photo.width / width), sampleY = photo.top + Math.floor(y * photo.height / height);
+      const offset = (sampleY * width + sampleX) * 3;
+      for (let channel = 0; channel < 3; channel++) assert.ok(Math.abs(decoded.data[offset + channel] - expected[channel]) < 30, "every original corner remains visible");
+    }
+    const mark = await coloredLogoBounds(output);
+    assert.ok(Math.abs(mark.width / mark.height - 600 / 140) < 0.15, "the complete official mark keeps its aspect ratio");
+    assert.ok(mark.count > 5_000 && mark.minY >= layout.top - 2 && mark.maxY <= layout.top + layout.height + 2);
+  }
+});
+
+test("the local band is opt-in, respects requested logo axes and never hides an undecodable official logo", async () => {
+  const input = await fullyOccupiedImage(1000, 800); const mark = await logo(600, 140);
+  await assert.rejects(runtime.exports.composeAiMediaBrandedImage(args(input, mark)), /ai_media_logo_no_safe_placement/);
+  for (const vertical of ["top", "center", "bottom"] as const) {
+    let layout: Parameters<NonNullable<ImageArgs["onLogoLayout"]>>[0] | undefined;
+    await runtime.exports.composeAiMediaBrandedImage(args(input, mark, { logoFallback: "reserved-band",
+      logoPlacement: { horizontal: "center", vertical }, onLogoLayout: value => { layout = value; } }));
+    assert.ok(layout?.photo); assert.equal(layout.fallback, "reserved-band");
+    assert.ok(Math.abs(layout.left + layout.width / 2 - 500) <= 1);
+    if (vertical === "top") assert.ok(layout.top + layout.height <= layout.photo.top);
+    else assert.ok(layout.photo.top + layout.photo.height <= layout.top);
+    if (vertical === "center") assert.ok(Math.abs(layout.top + layout.height / 2 - 400) <= 1);
+  }
+  await assert.rejects(runtime.exports.composeAiMediaBrandedImage(args(input, Buffer.from("not-an-image"), { logoFallback: "reserved-band" })), /ai_media_required_logo_not_composed/);
+  const quietArgs = args(await solid(), mark);
+  assert.deepEqual(await runtime.exports.composeAiMediaBrandedImage({ ...quietArgs, logoFallback: "reserved-band" }), await runtime.exports.composeAiMediaBrandedImage(quietArgs), "a safe ordinary placement remains byte-for-byte unchanged");
+});

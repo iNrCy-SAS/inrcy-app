@@ -938,6 +938,7 @@
   "publication_status_failed": "Bloquée",
   "publication_preparation_content_rejected": "Le moteur a refusé la demande ou le rendu lors de son contrôle de sécurité. Vérifiez le brief et les références avant de modifier la demande. Les médias déjà créés sont conservés.",
   "publication_preparation_media_unavailable": "Le média de cette publication n’a pas pu être préparé. Réessayez dans quelques instants.",
+  "publication_preparation_credit_reconciliation_required": "Le média déjà créé est conservé. Sa reprise nécessite une vérification par l’assistance.",
   "publication_preparation_reference_unavailable": "Le média avec vos références obligatoires n’a pas pu être préparé. Vérifiez Réglages — Publier. Les médias déjà créés sont conservés.",
   "publication_preparation_carousel_incomplete": "Le carrousel est incomplet : ses trois images doivent être préparées avant validation. Les images déjà obtenues sont conservées.",
   "schedule_partial_saved": "{saved} programmation(s) sur {total} enregistrée(s). Réessayez sans modifier le formulaire pour enregistrer seulement les éléments restants.",

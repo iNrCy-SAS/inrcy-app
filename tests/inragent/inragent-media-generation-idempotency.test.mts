@@ -15,9 +15,11 @@ import type { AiMediaInspirationImage } from "../../lib/aiMediaGenerationContrac
 import { AiVideoProviderPending, isAiVideoProviderPending } from "../../lib/aiMediaPendingVideo.ts";
 import { runtimeModules } from "./runtime-module-loader.mts";
 import * as mediaEngines from "../../lib/inrAgentMediaEngines.ts";
+import { getInrAgentLegacyMediaFingerprint } from "../../lib/inrAgentMediaLegacyFingerprint.ts";
+import type { AiMediaGenerationRequest } from "../../lib/aiMediaGenerationContracts.ts";
 
 type Job = { id: string; accountId: string; status: string; fingerprint: string; amount: number; kind: string; mediaId?: string; errorCode?: string; acceptedVideoPending?: boolean; engineSelection?: unknown; videoPlanningVersion?: unknown };
-type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; imageFallbackFormat?: "portrait" | "story" | "square" | "landscape"; enginePolicyVersion?: 2; allowImageFallback?: boolean; maximumCredits?: number };
+type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; imageFallbackFormat?: "portrait" | "story" | "square" | "landscape"; enginePolicyVersion?: 2; allowImageFallback?: boolean; maximumCredits?: number; legacyFrozenRequest?: boolean };
 const source = readFileSync(new URL("../../lib/inrAgentMediaGeneration.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
@@ -37,10 +39,14 @@ function harness(options: {
   legacyOutput?: boolean;
   legacyDifferentIdea?: boolean;
   legacyBillable?: boolean;
+  legacyImage?: { status: "failed" | "processing" | "completed" | "expired"; output?: boolean;
+    subjectSource?: "custom" | "publication"; requestChanges?: Partial<AiMediaGenerationRequest>; errorCode?: string };
+  previousJobReadFailures?: number;
+  checkpointReadFailures?: number;
 } = {}) {
   const jobs = new Map<string, Job>();
   const media = new Map<string, { id: string; accountId: string; media_type: string }>();
-  const providerCalls: Array<{ accountId: string; request: ReturnType<typeof buildInrAgentMediaGenerationRequest>; preserveOutputComposition?: boolean }> = [];
+  const providerCalls: Array<{ accountId: string; request: ReturnType<typeof buildInrAgentMediaGenerationRequest>; preserveOutputComposition?: boolean; agentImageLogoFallback?: boolean }> = [];
   const reservations: Array<{ requestKey: string; quotaAmount: number; automaticEditorialActionId?: string; mediaKind?: string; metadata?: Record<string, unknown> }> = [];
   const counts = { completions: 0, failures: 0, used: 0 };
   const failures = { ...options };
@@ -76,6 +82,7 @@ function harness(options: {
         return { accountId: input.accountId, jobId: input.jobId, leaseToken: "lease-test" };
       },
       hasAiMediaCompositionCheckpoint: async ({ accountId, jobId }: { accountId: string; jobId: string }) => {
+        if ((failures.checkpointReadFailures ?? 0) > 0) { failures.checkpointReadFailures!--; throw new Error("checkpoint_read_unavailable"); }
         jobById(jobId, accountId); return checkpoints.has(jobId);
       },
       releaseAiMediaCompositionCheckpoint: async () => { checkpointCounts.released++; return true; },
@@ -101,7 +108,9 @@ function harness(options: {
     "./inrAgentMediaCheckpoint.ts": checkpointModule,
     "./aiMediaPendingVideo.ts": { isAiVideoProviderPending },
     "./inrAgentMediaEngines.ts": { ...mediaEngines, configuredInrAgentMediaEngines: () => availableEngines },
+    "./inrAgentMediaLegacyFingerprint.ts": { getInrAgentLegacyMediaFingerprint },
     "./inrAgentPreviousMediaJob.ts": { getInrAgentPreviousMediaJob: async (accountId:string,requestKey:string,kind="video") => {
+      if ((failures.previousJobReadFailures ?? 0) > 0) { failures.previousJobReadFailures!--; throw new Error("previous_job_unavailable"); }
       const job=jobs.get(`${accountId}:${requestKey}`);
       if (job && job.kind !== kind) return null;
       return job?{id:job.id,status:job.status,errorCode:job.errorCode||null,requestFingerprint:job.fingerprint,acceptedVideoPending:job.acceptedVideoPending,engineSelection:job.engineSelection,videoPlanningVersion:job.videoPlanningVersion}:null;
@@ -209,6 +218,25 @@ function harness(options: {
     if(options.legacyOutput){old.mediaId="media-legacy";media.set(old.mediaId,{id:old.mediaId,accountId:old.accountId,media_type:"video"});}
     if(options.legacyStatus==="completed"){counts.completions=1;counts.used=old.amount;}
     jobs.set(`account-A:${request.requestId}`,old);
+  }
+  if (options.legacyImage) {
+    const historical = buildInrAgentMediaGenerationRequest({
+      requestId: `inr-agent:${crypto.createHash("sha256").update("target-1:signature-1:part-0").digest("hex")}`,
+      idea: "Montrer les étapes de la rénovation d'une cuisine", theme: "realisations", kind: "image",
+      mediaMix: resolveInrAgentMediaMix({ kind: "image", theme: "realisations", studioMediaPreferencePercent: 0,
+        maxVideoDurationSeconds: 24, seed: "target-1:part-0" }),
+    });
+    Object.assign(historical, { subjectSource: options.legacyImage.subjectSource || "custom" }, options.legacyImage.requestChanges);
+    const old: Job = { id: "job-legacy-image", accountId: "account-A", status: options.legacyImage.status,
+      fingerprint: createAiMediaRequestFingerprint({ contract: "inrcy-agent-ai-media-v1", request: historical }),
+      amount: quoteAiMediaCredits({ ...historical, inspirationImagesCount: historical.inspirationImages.length }).totalCredits,
+      kind: "image", errorCode: options.legacyImage.errorCode };
+    if (options.legacyImage.output) {
+      old.mediaId = "media-legacy-image";
+      media.set(old.mediaId, { id: old.mediaId, accountId: old.accountId, media_type: "image" });
+    }
+    if (old.status === "completed") { counts.completions = 1; counts.used = old.amount; }
+    jobs.set(`account-A:${historical.requestId}`, old);
   }
   return { run, jobs, media, providerCalls, reservations, counts, checkpoints, checkpointCounts,
     setRemainingCredits(value: number) { remainingCredits = value; },
@@ -749,4 +777,153 @@ test("Omni migration without any paid receipt remains allowed but still obeys it
   assert.equal((await allowed.run({ kind: "video", videoDurationSeconds: 8, maximumCredits: 26 })).outcome, "generated");
   assert.equal(allowed.providerCalls.length, 1); assert.equal(allowed.jobs.size, 2);
   assert.equal(allowed.counts.completions, 1); assert.ok(allowed.counts.used <= 26);
+});
+
+test("a frozen historical image reuses either attested subject source before any reservation or provider submission", async () => {
+  for (const subjectSource of ["custom", "publication"] as const) {
+    const h = harness({ legacyImage: { status: "completed", output: true, subjectSource } });
+    const results = await Promise.all([h.run({ legacyFrozenRequest: true }), h.run({ legacyFrozenRequest: true })]);
+    assert.ok(results.every(result => result.outcome === "generated" && result.item?.id === "media-legacy-image"));
+    assert.equal(h.reservations.length, 0); assert.equal(h.providerCalls.length, 0);
+    assert.equal(h.jobs.size, 1); assert.equal(h.counts.completions, 1); assert.equal(h.counts.used, 7);
+  }
+});
+
+test("historical subject compatibility is opt-in and cannot silently replace a new preparation", async () => {
+  const h = harness({ legacyImage: { status: "completed", output: true } });
+  const result = await h.run();
+  assert.notEqual(result.outcome, "generated"); assert.equal(result.item, null);
+  assert.equal(h.providerCalls.length, 0); assert.equal(h.jobs.size, 1); assert.equal(h.counts.completions, 1);
+});
+
+test("legacy image recovery rejects a genuinely changed brief, format, text, reference role or consent", async () => {
+  const reference = { mimeType: "image/jpeg" as const, data: "historical-reference-bytes", name: "Référence",
+    role: "product" as const, usage: "required" as const };
+  const changes: Partial<AiMediaGenerationRequest>[] = [
+    { idea: "Une autre prestation" }, { format: "story" },
+    { textMode: "exact", withText: true, exactText: "Prix exact : 149 €" },
+    { inspirationImages: [reference] }, { inspirationImages: [{ ...reference, role: "environment" }] },
+    { identityConsent: true }, { teamVideoProviderConsent: "heygen-avatar" },
+  ];
+  for (const requestChanges of changes) {
+    const h = harness({ legacyImage: { status: "completed", output: true, requestChanges } });
+    const previouslyUsed = h.counts.used;
+    const result = await h.run({ legacyFrozenRequest: true });
+    assert.notEqual(result.outcome, "generated"); assert.equal(result.item, null);
+    assert.equal(h.providerCalls.length, 0); assert.equal(h.jobs.size, 1);
+    assert.equal(h.counts.completions, 1); assert.equal(h.counts.used, previouslyUsed);
+  }
+});
+
+test("a completed historical image with missing media never creates a replacement paid job", async () => {
+  const h = harness({ legacyImage: { status: "completed" } });
+  const result = await h.run({ legacyFrozenRequest: true });
+  assert.equal(result.outcome, "finalization_failed"); assert.equal(result.item, null);
+  assert.equal(h.reservations.length, 0); assert.equal(h.providerCalls.length, 0);
+  assert.equal(h.jobs.size, 1); assert.equal(h.counts.completions, 1);
+});
+
+test("a terminal historical job with saved output cannot receive a free acceptance or bypass released-credit reconciliation", async () => {
+  for (const status of ["failed", "expired"] as const) {
+    const h = harness({ legacyImage: { status, output: true } });
+    const result = await h.run({ legacyFrozenRequest: true });
+    assert.equal(result.outcome, "finalization_failed"); assert.equal(result.item, null);
+    assert.equal(h.reservations.length, 0); assert.equal(h.providerCalls.length, 0);
+    assert.equal(h.jobs.size, 1); assert.equal(h.counts.completions, 0); assert.equal(h.counts.used, 0);
+  }
+});
+
+test("a running frozen image and unavailable historical reads never justify another reservation or provider call", async () => {
+  for (const options of [
+    { legacyImage: { status: "processing" as const } },
+    { legacyImage: { status: "completed" as const, output: true }, previousJobReadFailures: 1 },
+    { legacyImage: { status: "completed" as const, output: true }, registryFailures: 1 },
+  ]) {
+    const h = harness(options), result = await h.run({ legacyFrozenRequest: true });
+    assert.notEqual(result.outcome, "generated"); assert.equal(result.item, null);
+    assert.equal(h.reservations.length, 0); assert.equal(h.providerCalls.length, 0); assert.equal(h.jobs.size, 1);
+  }
+});
+
+test("historical image recovery never looks up or accepts another account's completed output", async () => {
+  const h = harness({ legacyImage: { status: "completed", output: true } });
+  const result = await h.run({ accountId: "account-B", legacyFrozenRequest: true });
+  assert.equal(result.outcome, "generated"); assert.notEqual(result.item?.id, "media-legacy-image");
+  assert.equal(h.providerCalls.length, 1); assert.equal(h.providerCalls[0].accountId, "account-B");
+  assert.equal(h.reservations.length, 1); assert.equal(h.jobs.size, 2);
+  const original = [...h.jobs.values()].find(job => job.accountId === "account-A");
+  assert.equal(original?.status, "completed"); assert.equal(original?.mediaId, "media-legacy-image");
+});
+
+test("an attested failed legacy logo creates one deterministic local-logo recovery and reuses its single successful debit", async () => {
+  for (const subjectSource of ["custom", "publication"] as const) for (const errorCode of ["ai_media_logo_no_safe_placement", "AI_MEDIA_LOGO_NO_SAFE_PLACEMENT"]) {
+    const h = harness({ legacyImage: { status: "failed", errorCode, subjectSource } });
+    const result = await h.run({ legacyFrozenRequest: true });
+    assert.equal(result.outcome, "generated"); assert.ok(result.item);
+    assert.equal((await h.run({ legacyFrozenRequest: true })).item?.id, result.item.id);
+    assert.equal((await h.run({ legacyFrozenRequest: true })).item?.id, result.item.id);
+    const old = [...h.jobs.values()].find(job => job.id === "job-legacy-image");
+    const baseKey = `inr-agent:${crypto.createHash("sha256").update("target-1:signature-1:part-0").digest("hex")}`;
+    assert.equal(old?.status, "failed");
+    assert.ok(h.reservations.every(reservation => reservation.requestKey === `${baseKey}:logo-recovery-v1:job-legacy-image`));
+    assert.equal(h.jobs.size, 2); assert.equal(h.providerCalls.length, 1);
+    assert.equal(h.providerCalls[0].agentImageLogoFallback, true);
+    assert.equal(h.counts.completions, 1); assert.equal(h.counts.used, 7);
+  }
+});
+
+test("concurrent retries of the same failed historical logo share one new job and cannot submit the provider twice", async () => {
+  let release!: () => void, entered!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const h = harness({ legacyImage: { status: "failed", errorCode: "ai_media_logo_no_safe_placement" },
+    gate: async () => { entered(); await paused; } });
+  const first = h.run({ legacyFrozenRequest: true });
+  try {
+    assert.equal(await Promise.race([started.then(() => true), first.then(() => false)]), true, "the first recovery must reach its single provider call");
+    const concurrent = await h.run({ legacyFrozenRequest: true });
+    assert.notEqual(concurrent.outcome, "generated");
+    assert.equal(h.providerCalls.length, 1); assert.equal(h.jobs.size, 2);
+  } finally { release(); }
+  const result = await first;
+  assert.equal(result.outcome, "generated");
+  assert.equal((await h.run({ legacyFrozenRequest: true })).item?.id, result.item?.id);
+  assert.equal(new Set(h.reservations.map(reservation => reservation.requestKey)).size, 1);
+  assert.equal(h.providerCalls.length, 1); assert.equal(h.counts.completions, 1); assert.equal(h.counts.used, 7);
+});
+
+test("legacy logo recovery waits for an existing paid checkpoint and treats an unavailable checkpoint read as uncertainty", async () => {
+  for (const unavailable of [false, true]) {
+    const h = harness({ legacyImage: { status: "failed", errorCode: "ai_media_logo_no_safe_placement" },
+      checkpointReadFailures: unavailable ? 1 : 0 });
+    if (!unavailable) h.checkpoints.set("job-legacy-image", { accountId: "account-A", jobId: "job-legacy-image", acceptedComposition: true });
+    const result = await h.run({ legacyFrozenRequest: true });
+    assert.notEqual(result.outcome, "generated"); assert.equal(result.item, null);
+    assert.equal(h.reservations.length, 0); assert.equal(h.providerCalls.length, 0);
+    assert.equal(h.jobs.size, 1); assert.equal(h.counts.completions, 0); assert.equal(h.counts.used, 0);
+  }
+});
+
+test("repeated cron passes cannot reset the bounded failed-logo recovery chain or reuse a returned credit twice", async () => {
+  const h = harness({ legacyImage: { status: "failed", errorCode: "ai_media_logo_no_safe_placement" },
+    providerFailures: 20, providerError: "ai_media_logo_no_safe_placement" });
+  for (let pass = 0; pass < 8; pass++) {
+    const result = await h.run({ legacyFrozenRequest: true });
+    assert.notEqual(result.outcome, "generated");
+  }
+  assert.equal(h.providerCalls.length, 3); assert.equal(h.jobs.size, 4);
+  assert.equal(new Set(h.reservations.map(reservation => reservation.requestKey)).size, 3);
+  assert.equal(h.counts.completions, 0); assert.equal(h.counts.used, 0);
+  assert.ok([...h.jobs.values()].every(job => job.status === "failed"));
+});
+
+test("failed-logo recovery still requires its approved credit cap while completed historical media needs no new quote reservation", async () => {
+  const failed = harness({ legacyImage: { status: "failed", errorCode: "ai_media_logo_no_safe_placement" } });
+  const denied = await failed.run({ legacyFrozenRequest: true, maximumCredits: 0 });
+  assert.equal(denied.outcome, "quota_reached"); assert.equal(denied.errorCode, "inr_agent_recovery_quote_exceeded");
+  assert.equal(failed.providerCalls.length, 0); assert.equal(failed.reservations.length, 0); assert.equal(failed.jobs.size, 1);
+  const completed = harness({ legacyImage: { status: "completed", output: true } });
+  assert.equal((await completed.run({ legacyFrozenRequest: true, maximumCredits: 0 })).item?.id, "media-legacy-image");
+  assert.equal(completed.providerCalls.length, 0); assert.equal(completed.reservations.length, 0);
+  assert.equal(completed.counts.completions, 1); assert.equal(completed.counts.used, 7);
 });

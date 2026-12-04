@@ -76,6 +76,21 @@ test("the bounded Studio creation guide preserves three tabs separate logos and 
   assert.doesNotMatch(guide.content, /logo en référence|logo compris|Recraft incompatible/);
 });
 
+test("Agent recovery guidance preserves paid media and limits the one-time historical repair without granting publication rights", () => {
+  const media = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "agent-media-engines")!;
+  const agents = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "agents")!;
+  assert.ok(media.content.length <= 2500); assert.ok(agents.content.length <= 2500);
+  for (const safeguard of [/même brief sans génération ni nouveau débit/, /une seule fois/, /futures, non validées/,
+    /automatisation activée/, /pas de remise à zéro répétée/, /réconcilier demande l’assistance/,
+    /sans recharge ni reprise automatique/, /n’autorise ni validation ni publication/,
+    /résultat facturable incertain ne déclenche pas de nouvelle génération payante/]) assert.match(media.content, safeguard);
+  assert.match(agents.content, /reprise réellement prévue/);
+  assert.match(agents.content, /Idées, Générer, Réglages et activation Agent sont exclus/);
+  assert.match(agents.content, /Validation manuelle par défaut/);
+  assert.ok(media.sourceFiles.includes("lib/inrAgentMediaLegacyFingerprint.ts"));
+  assert.ok(media.sourceFiles.includes("lib/inrAgentEditorialRetryPolicy.ts"));
+});
+
 test("notification guides explain current pack targeting for historical alerts without granting mailbox access", () => {
   const notifications = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "notifications")!;
   const basic = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "basic-account-services")!;

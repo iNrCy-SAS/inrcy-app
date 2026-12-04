@@ -16,6 +16,7 @@ import { loadAiMediaFreeDnaContext } from "@/lib/aiMediaFreeDnaContextServer";
 import {
   composeAiMediaBrandedImage,
   renderAiMediaVideoOverlay,
+  type AiMediaImageLogoLayout,
 } from "@/lib/aiMediaBrandRenderer";
 import { composeAiMediaContactImage } from "@/lib/aiMediaImageContactComposer";
 import { buildAiMediaCreativePlan } from "@/lib/aiMediaCreativePlan";
@@ -312,6 +313,8 @@ export async function generateAndSaveAiMedia(args: {
   preserveOutputComposition?: boolean;
   /** Trusted Agent orchestration only; never accepted from the Studio request. */
   agentVideoFallback?: boolean;
+  /** Trusted Agent only: retain a busy image by reserving a separate logo band. */
+  agentImageLogoFallback?: boolean;
   signal?: AbortSignal;
   /** Trusted route deadline; never read from the user generation request. */
   deadlineAt?: number;
@@ -767,6 +770,7 @@ export async function generateAndSaveAiMedia(args: {
   let localFallbackUsed = false;
   let exactContactCompositionApplied = false;
   let deterministicImageCompositionApplied = false;
+  let imageLogoFallbackApplied = false;
   let teamPrecompositionGateway: AiMediaGatewayResult | null = null;
   let teamPrecompositionModel = "";
   let teamPrecompositionMetadata: Record<string, unknown> | null = null;
@@ -930,6 +934,8 @@ export async function generateAndSaveAiMedia(args: {
           input: normalized.buffer, width: normalized.width || format.width, height: normalized.height || format.height,
           scene: creativePlan.scenes[0], logo: officialLogo, requireLogo: true,
           logoMode: effectiveLogoMode, logoPlacement: freeLogoPlacement, imageLogoReservation,
+          ...(args.agentImageLogoFallback ? { logoFallback: "reserved-band" as const,
+            onLogoLayout: (layout: AiMediaImageLogoLayout) => { imageLogoFallbackApplied = layout.fallback === "reserved-band"; } } : {}),
           colors: effectiveColors, companyName: "", visualStyle: providerRequest.visualStyle, withText: false,
         })) };
       } catch (error) {
@@ -953,6 +959,7 @@ export async function generateAndSaveAiMedia(args: {
       deterministic_image_composition_applied:
         deterministicImageCompositionApplied,
       local_logo_composition_applied: localImageLogo,
+      ...(imageLogoFallbackApplied ? { image_logo_fallback: "reserved-band" } : {}),
       ...(localImageText ? { image_text_position: providerRequest.imageTextPosition } : {}),
       logo_application_method: localImageLogo ? "local_composition" : "none",
       profile_phone_requested: profilePhoneDisplayRequested,
@@ -2085,6 +2092,7 @@ export async function generateAndSaveAiMedia(args: {
           deterministic_image_composition_applied:
             deterministicImageCompositionApplied,
           local_logo_composition_applied: localImageLogo,
+          ...(imageLogoFallbackApplied ? { image_logo_fallback: "reserved-band" } : {}),
           profile_phone_display_requested: profilePhoneDisplayRequested,
           profile_phone_display_applied: !explicitImageTextControls && exactContactCompositionApplied && Boolean(profilePhone),
           brand_palette_applied: isFreeCreation ? promptBrandColors : providerRequest.useBrandColors ? brandKit.colors : [],

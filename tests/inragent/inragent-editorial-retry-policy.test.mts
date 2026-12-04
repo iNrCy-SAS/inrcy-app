@@ -3,11 +3,95 @@ import test from "node:test";
 
 import {
   inrAgentEditorialRetryDecision,
+  inrAgentEditorialErrorCode,
+  inrAgentEditorialPreparationError,
+  inrAgentEditorialPublicErrorMessage,
+  inrAgentEditorialRetryReason,
   isInrAgentEditorialQuotaLimitError,
   isTerminalInrAgentEditorialFailure,
   shouldRecoverInrAgentEditorialFailure,
   shouldResumeInrAgentMediaCreditFailure,
+  shouldRearmLegacyInrAgentEditorialImage,
 } from "../../lib/inrAgentEditorialRetryPolicy.ts";
+
+test("only known future unapproved legacy image failures can receive the one versioned repair", () => {
+  const args = { automationEnabled: true, status: "failed", scheduledFor: "2026-12-09T08:00:00Z",
+    mediaKind: "image", nowMs: Date.parse("2026-12-04T18:00:00Z"), validatedAt: null, refusedAt: null,
+    metadata: { editorialPlan: true, editorialState: "failed", editorialAttempts: 8, editorialRetryReason: "transient_error",
+      editorialLastError: "Le média de cette publication n’a pas pu être préparé. Réessayez dans quelques instants.",
+      editorialMediaGeneration: { signature: "legacy-signature", idea: "Le chantier", enginePolicyVersion: null } } };
+  assert.equal(shouldRearmLegacyInrAgentEditorialImage(args), true);
+  assert.equal(shouldRearmLegacyInrAgentEditorialImage({ ...args, metadata: { ...args.metadata,
+    editorialLastErrorCode: "AI_MEDIA_LOGO_NO_SAFE_PLACEMENT", editorialLastError: "ai_media_logo_no_safe_placement" } }), true);
+  for (const status of ["draft", "executing", "refused", "cancelled", "validated", "scheduled", "completed", "pending_validation"])
+    assert.equal(shouldRearmLegacyInrAgentEditorialImage({ ...args, status }), false, status);
+  for (const patch of [
+    { automationEnabled: false }, { validatedAt: "2026-12-04T17:00:00Z" }, { refusedAt: "2026-12-04T17:00:00Z" },
+    { mediaKind: "video" }, { scheduledFor: "2026-12-03T08:00:00Z" }, { scheduledFor: null },
+  ]) assert.equal(shouldRearmLegacyInrAgentEditorialImage({ ...args, ...patch }), false);
+  for (const metadata of [
+    { ...args.metadata, editorialLegacyImageRepairVersion: 1 }, { ...args.metadata, editorialPlan: false },
+    { ...args.metadata, editorialRetryable: false }, { ...args.metadata, editorialRetryReason: "quota" },
+    { ...args.metadata, editorialRetryReason: "content_policy" }, { ...args.metadata, editorialRetryReason: "configuration" },
+    { ...args.metadata, editorialRetryReason: "inr_agent_media_unreadable" },
+    { ...args.metadata, editorialLastError: "another unknown error" },
+    { ...args.metadata, editorialMediaGeneration: { ...args.metadata.editorialMediaGeneration, enginePolicyVersion: 2 } },
+  ]) assert.equal(shouldRearmLegacyInrAgentEditorialImage({ ...args, metadata }), false);
+  for (const editorialLastErrorCode of ["AI_MEDIA_NARRATION_VOICE_CONSENT_REQUIRED", "AI_MEDIA_ACCOUNT_ACCESS_DENIED", "AI_MEDIA_QUOTA_REACHED",
+    "AI_MEDIA_CONTENT_POLICY_REJECTED", "AI_MEDIA_PROFILE_LOGO_UNAVAILABLE", "INR_AGENT_AI_MEDIA_CREDIT_RECONCILIATION_REQUIRED"]) {
+    assert.equal(shouldRearmLegacyInrAgentEditorialImage({ ...args, metadata: { ...args.metadata, editorialLastErrorCode } }), false, editorialLastErrorCode);
+  }
+});
+
+test("the HTTP cause survives while only allowlisted media explanations reach the action", () => {
+  const error = inrAgentEditorialPreparationError({
+    code: "AI_MEDIA_GENERATION_TIMEOUT", error: "private upstream token=secret", retryable: true,
+  }, 504);
+  assert.equal(error.code, "AI_MEDIA_GENERATION_TIMEOUT");
+  assert.equal(error.status, 504);
+  assert.equal(error.retryable, true);
+  assert.equal(inrAgentEditorialErrorCode(error), "AI_MEDIA_GENERATION_TIMEOUT");
+  assert.match(inrAgentEditorialPublicErrorMessage(error), /délai disponible/);
+  assert.doesNotMatch(inrAgentEditorialPublicErrorMessage(error), /private|token|secret/);
+  assert.doesNotMatch(inrAgentEditorialPublicErrorMessage(new Error("https://private.example?token=secret")), /https|private|secret/);
+});
+
+test("consent configuration access and permanent refusals stop even when transport suggests retrying", () => {
+  for (const code of ["AI_MEDIA_NARRATION_VOICE_CONSENT_REQUIRED", "AI_MEDIA_PROFILE_LOGO_UNAVAILABLE",
+    "AI_MEDIA_REFERENCE_REQUIRED", "AI_MEDIA_ACCOUNT_ACCESS_DENIED", "AI_MEDIA_GATEWAY_NOT_CONFIGURED",
+    "AI_MEDIA_VIDEO_CONFIGURATION_REJECTED", "AI_MEDIA_IDEMPOTENCY_CONFLICT", "INR_AGENT_AI_MEDIA_ENGINE_SNAPSHOT_UNAVAILABLE"]) {
+    const error = inrAgentEditorialPreparationError({ code, error: "temporary timeout", retryable: true }, 503);
+    assert.equal(inrAgentEditorialRetryReason(error), "configuration", code);
+    assert.deepEqual(inrAgentEditorialRetryDecision({ error, attempts: 1, nowMs: 0 }), { quotaLimited: false, retry: false, retryAt: null });
+    const row = { status: "failed", editorialState: "failed", attempts: 1, error: "temporary timeout", errorCode: code, retryReason: "transient_error" };
+    assert.equal(shouldRecoverInrAgentEditorialFailure(row), false, code);
+    assert.equal(isTerminalInrAgentEditorialFailure(row), true, code);
+  }
+  for (const status of [400, 401, 403, 404, 422]) {
+    assert.equal(inrAgentEditorialRetryDecision({ error: inrAgentEditorialPreparationError({}, status), attempts: 1, nowMs: 0 }).retry, false);
+  }
+  const stopped = inrAgentEditorialPreparationError({ error: "unknown failure", retryable: false }, 503);
+  assert.equal(inrAgentEditorialRetryReason(stopped), "permanent_error");
+  assert.equal(inrAgentEditorialRetryDecision({ error: stopped, attempts: 1, nowMs: 0 }).retry, false);
+});
+
+test("temporary provider and finalization failures retain bounded retries and quotas retain their slower limit", () => {
+  for (const code of ["AI_MEDIA_GENERATION_TIMEOUT", "AI_MEDIA_CONNECTION_INTERRUPTED", "INR_AGENT_AI_MEDIA_FINALIZATION_PENDING"]) {
+    const error = inrAgentEditorialPreparationError({ code, retryable: true }, 503);
+    assert.equal(inrAgentEditorialRetryDecision({ error, attempts: 7, nowMs: 0 }).retryAt, "1970-01-01T00:15:00.000Z");
+    assert.equal(inrAgentEditorialRetryDecision({ error, attempts: 8, nowMs: 0 }).retry, false);
+  }
+  const pending = inrAgentEditorialPreparationError({ code: "INR_AGENT_AI_MEDIA_FINALIZATION_PENDING" }, 503);
+  assert.equal(inrAgentEditorialRetryReason(pending), "finalization_pending");
+  assert.match(inrAgentEditorialPublicErrorMessage(pending), /fichiers déjà créés sont conservés/);
+  assert.equal(shouldRecoverInrAgentEditorialFailure({ status: "failed", editorialState: "failed", attempts: 2,
+    error: "pending", retryReason: "finalization_pending" }), true);
+  for (const quota of [inrAgentEditorialPreparationError({}, 429), inrAgentEditorialPreparationError({ code: "AI_MEDIA_QUOTA_REACHED" }, 403)]) {
+    assert.deepEqual(inrAgentEditorialRetryDecision({ error: quota, attempts: 11, nowMs: 0 }), { quotaLimited: true, retry: true, retryAt: "1970-01-01T06:00:00.000Z" });
+    assert.equal(inrAgentEditorialRetryDecision({ error: quota, attempts: 12, nowMs: 0 }).retry, false);
+  }
+  assert.equal(inrAgentEditorialRetryDecision({ error: { code: "AI_MEDIA_PROVIDER_BALANCE_INSUFFICIENT" }, attempts: 1, nowMs: 0 }).retry, false);
+});
 
 test("les avances reprennent uniquement les futurs créneaux bloqués par les crédits médias", () => {
   const args = {status:"failed",editorialPlan:true,scheduledFor:"2026-10-20T12:00:00Z",error:"Le quota de médias est insuffisant pour terminer cette publication. Les médias déjà préparés sont conservés pour la reprise.",nowMs:Date.parse("2026-10-16T12:00:00Z")};

@@ -443,8 +443,8 @@ function studioMediaPreferenceStep(value: number): StudioMediaPreferenceStep {
 }
 
 function publicationFailureMessage(action: AgentPreparedAction | null, locale: string, translate?: (key: string) => string) {
-  if (!action || (action.status !== "failed" && !["retry", "scheduling_retry"].includes(inrAgentEditorialPreparationState(action) || ""))) return null;
-  if (action.status !== "failed" && action.lastError === "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés.") return null;
+  if (!action || (action.status !== "failed" && !["failed", "retry", "scheduling_retry"].includes(inrAgentEditorialPreparationState(action) || ""))) return null;
+  if (inrAgentEditorialPreparationState(action) === "retry" && action.lastError === "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés.") return null;
   const schedulingErrorKey = action.lastError === "TikTok attend la validation de ses paramètres avant programmation."
     ? "publication_scheduling_tiktok_review"
     : action.lastError === "Cette publication attend une validation manuelle."

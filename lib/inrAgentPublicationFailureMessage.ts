@@ -6,6 +6,9 @@ const SAFETY_CODES = [
 ] as const;
 
 const PUBLIC_PREPARATION_MESSAGES = new Map([
+  ["inr_agent_ai_media_credit_reconciliation_required", "publication_preparation_credit_reconciliation_required"],
+  ["INR_AGENT_AI_MEDIA_CREDIT_RECONCILIATION_REQUIRED", "publication_preparation_credit_reconciliation_required"],
+  ["Le média déjà créé est conservé. Sa reprise nécessite une vérification par l’assistance.", "publication_preparation_credit_reconciliation_required"],
   ["Le média de cette publication n’a pas pu être préparé. Réessayez dans quelques instants.", "publication_preparation_media_unavailable"],
   ["Le média avec vos références obligatoires n’a pas pu être préparé. Vérifiez Réglages — Publier, puis reprenez la génération.", "publication_preparation_reference_unavailable"],
   ["Le carrousel doit contenir ses trois images avant validation. La préparation sera reprise sans regénérer les images déjà obtenues.", "publication_preparation_carousel_incomplete"],

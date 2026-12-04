@@ -938,6 +938,7 @@
   "publication_status_failed": "Geblokkeerd",
   "publication_preparation_content_rejected": "Het model heeft de aanvraag of het resultaat bij de veiligheidscontrole geweigerd. Controleer de beschrijving en referenties voordat u de aanvraag wijzigt. Eerder gemaakte media blijven bewaard.",
   "publication_preparation_media_unavailable": "De media voor deze publicatie konden niet worden voorbereid. Probeer het over enkele ogenblikken opnieuw.",
+  "publication_preparation_credit_reconciliation_required": "Het al aangemaakte mediabestand blijft behouden. Om de voorbereiding te hervatten, moet de ondersteuning dit controleren.",
   "publication_preparation_reference_unavailable": "De media met uw verplichte referenties konden niet worden voorbereid. Controleer Instellingen — Publiceren. Eerder gemaakte media blijven bewaard.",
   "publication_preparation_carousel_incomplete": "De carrousel is onvolledig: alle drie de afbeeldingen moeten klaar zijn vóór goedkeuring. Eerder gemaakte afbeeldingen blijven bewaard.",
   "schedule_partial_saved": "{saved} van {total} planningen opgeslagen. Probeer opnieuw zonder het formulier te wijzigen om alleen de resterende items op te slaan.",

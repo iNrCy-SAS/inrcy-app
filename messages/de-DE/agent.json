@@ -938,6 +938,7 @@
   "publication_status_failed": "Blockiert",
   "publication_preparation_content_rejected": "Die Anfrage oder das Ergebnis wurde bei der Sicherheitsprüfung des Modells abgelehnt. Prüfen Sie die Beschreibung und die Referenzen, bevor Sie die Anfrage ändern. Bereits erstellte Medien bleiben erhalten.",
   "publication_preparation_media_unavailable": "Die Medien für diesen Beitrag konnten nicht vorbereitet werden. Versuchen Sie es in Kürze erneut.",
+  "publication_preparation_credit_reconciliation_required": "Die bereits erstellte Mediendatei bleibt erhalten. Bevor die Vorbereitung fortgesetzt werden kann, muss der Support sie prüfen.",
   "publication_preparation_reference_unavailable": "Die Medien mit Ihren erforderlichen Referenzen konnten nicht vorbereitet werden. Prüfen Sie Einstellungen — Veröffentlichen. Bereits erstellte Medien bleiben erhalten.",
   "publication_preparation_carousel_incomplete": "Das Karussell ist unvollständig: Alle drei Bilder müssen vor der Freigabe vorbereitet sein. Bereits erstellte Bilder bleiben erhalten.",
   "schedule_partial_saved": "{saved} von {total} Planungen gespeichert. Wiederholen Sie den Vorgang ohne Änderungen, um nur die übrigen Einträge zu speichern.",

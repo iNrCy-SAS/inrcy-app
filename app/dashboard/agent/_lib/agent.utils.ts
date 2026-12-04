@@ -66,6 +66,13 @@ export function inrAgentEditorialPreparationState(
   if (safeString(editorialPlan.state).toLowerCase() === "ready") return null;
   if (action.status === "executing") return "generating";
   if (action.status !== "draft") return null;
+  const preparation = asRecord(action.payload?.editorialPreparation);
+  if (preparation) {
+    if (preparation.state === "failed" || preparation.retryable === false) return "failed";
+    if (preparation.state === "retry" && Number.isFinite(Date.parse(safeString(preparation.retryAt)))) return "retry";
+    // An error alone does not prove that the worker has scheduled a retry.
+    return safeString(action.lastError) ? "failed" : "queued";
+  }
   // Retries keep the draft status; the public action already carries their error.
   return safeString(action.lastError) ? "retry" : "queued";
 }

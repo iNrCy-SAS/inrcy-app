@@ -36,14 +36,18 @@ import {
   matchingInrAgentPublicationIdeaRow,
 } from "@/lib/inrAgentPublicationIdeaSelection";
 import { getBoosterGenerationContext } from "@/lib/boosterGenerationContext";
-import { isAiMediaContentPolicyRejection } from "@/lib/aiMediaGenerationPublicErrors";
-import { INR_AGENT_MEDIA_UNREADABLE, isPermanentlyUnreadableInrAgentMedia } from "@/lib/inrAgentMediaUnderstandingError";
 import {
   INR_AGENT_EDITORIAL_SLOT_CHANGED,
+  INR_AGENT_LEGACY_IMAGE_REPAIR_VERSION,
+  inrAgentEditorialErrorCode,
+  inrAgentEditorialPreparationError,
+  inrAgentEditorialPublicErrorMessage,
   inrAgentEditorialRetryDecision,
+  inrAgentEditorialRetryReason,
   isTerminalInrAgentEditorialFailure,
   shouldRecoverInrAgentEditorialFailure,
   shouldResumeInrAgentMediaCreditFailure,
+  shouldRearmLegacyInrAgentEditorialImage,
 } from "@/lib/inrAgentEditorialRetryPolicy";
 import {
   deterministicEditorialActionId,
@@ -113,12 +117,13 @@ type EditorialActionRow = {
   payload: JsonRecord | null;
   metadata: JsonRecord | null;
   refused_at?: string | null;
+  validated_at?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 };
 
 const EDITORIAL_ACTION_SELECT =
-  "id,status,title,preview_text,scheduled_for,validation_required,execution_policy,target_channels,image_assets,payload,metadata,refused_at,created_at,updated_at";
+  "id,status,title,preview_text,scheduled_for,validation_required,execution_policy,target_channels,image_assets,payload,metadata,refused_at,validated_at,created_at,updated_at";
 const EDITORIAL_MUTABLE_STATUSES = new Set([
   "draft",
   "executing",
@@ -304,6 +309,8 @@ function isTerminalEditorialFailureRow(row: EditorialActionRow) {
     editorialState: cleanText(metadata.editorialState, 40),
     attempts: Number(metadata.editorialAttempts) || 0,
     error: metadata.editorialLastError,
+    errorCode: metadata.editorialLastErrorCode,
+    retryable: metadata.editorialRetryable,
     retryReason: metadata.editorialRetryReason,
   });
 }
@@ -340,6 +347,47 @@ function isMutableEditorialRow(row: EditorialActionRow) {
     (row.status === "scheduled" &&
       cleanText(row.execution_policy, 80) === "automatic_after_settings")
   );
+}
+
+async function rearmLegacyInrAgentEditorialImage(args: {
+  supabase: SupabaseLike;
+  userId: string;
+  row: EditorialActionRow;
+  automationEnabled: boolean;
+  now: Date;
+}) {
+  const { row } = args;
+  const metadata = asRecord(row.metadata);
+  if (!row.updated_at || !shouldRearmLegacyInrAgentEditorialImage({
+    automationEnabled: args.automationEnabled,
+    status: row.status,
+    scheduledFor: row.scheduled_for,
+    validatedAt: row.validated_at,
+    refusedAt: row.refused_at,
+    mediaKind: rowEditorialPlan(row).mediaKind,
+    metadata,
+    nowMs: args.now.getTime(),
+  })) return false;
+  const nowIso = args.now.toISOString();
+  const { data, error } = await args.supabase.from("inr_agent_actions").update({
+    status: "draft",
+    metadata: {
+      ...metadata,
+      editorialState: "retry",
+      editorialAttemptsBeforeLegacyImageRepair: Math.max(0, Number(metadata.editorialAttempts) || 0),
+      editorialAttempts: 0,
+      editorialNextRetryAt: nowIso,
+      editorialRetryable: true,
+      editorialRetryReason: "legacy_image_repair",
+      editorialIdeaReservationTerminal: false,
+      editorialLegacyImageRepairVersion: INR_AGENT_LEGACY_IMAGE_REPAIR_VERSION,
+      editorialLegacyImageRepairAt: nowIso,
+    },
+    updated_at: nowIso,
+  }).eq("id", row.id).eq("user_id", args.userId).eq("status", "failed")
+    .eq("updated_at", row.updated_at).is("validated_at", null).is("refused_at", null).select("id").maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
 }
 
 function scheduledExecutionIds(row: EditorialActionRow) {
@@ -909,6 +957,8 @@ export async function reconcileInrAgentEditorialPlan(args: {
           editorialAttempts: 0,
           editorialNextRetryAt: null,
           editorialLastError: null,
+          editorialLastErrorCode: null,
+          editorialRetryable: null,
           automationFrequency: args.automation.frequency,
         },
         created_at: nowIso,
@@ -1017,6 +1067,8 @@ export async function reconcileInrAgentEditorialPlan(args: {
             editorialAttempts: 0,
             editorialNextRetryAt: nowIso,
             editorialLastError: null,
+            editorialLastErrorCode: null,
+            editorialRetryable: null,
             editorialRetryReason: "media_credit_advance_enabled",
             editorialIdeaReservationTerminal: false,
             editorialRecoveredAt: nowIso,
@@ -1024,6 +1076,13 @@ export async function reconcileInrAgentEditorialPlan(args: {
           updated_at: nowIso,
         }).eq("id", row.id).eq("user_id", args.userId).eq("status", row.status);
         if (!error) requeued += 1;
+        continue;
+      }
+      if (await rearmLegacyInrAgentEditorialImage({
+        supabase: args.supabase, userId: args.userId, row,
+        automationEnabled: args.automation.enabled, now,
+      })) {
+        requeued += 1;
         continue;
       }
       // Un échec définitif reste historique : ni réparation de canal ni
@@ -1090,6 +1149,8 @@ export async function reconcileInrAgentEditorialPlan(args: {
               editorialReactivatedAt: nowIso,
               editorialNextRetryAt: null,
               editorialLastError: null,
+              editorialLastErrorCode: null,
+              editorialRetryable: null,
             },
             updated_at: nowIso,
           })
@@ -1109,6 +1170,8 @@ export async function reconcileInrAgentEditorialPlan(args: {
           editorialState: cleanText(rowMetadata.editorialState, 40),
           attempts: editorialAttempts,
           error: rowMetadata.editorialLastError,
+          errorCode: rowMetadata.editorialLastErrorCode,
+          retryable: rowMetadata.editorialRetryable,
           retryReason: rowMetadata.editorialRetryReason,
         });
       if (recoverableEditorialFailure) {
@@ -1223,6 +1286,8 @@ export async function reconcileInrAgentEditorialPlan(args: {
               editorialAttempts: 0,
               editorialNextRetryAt: null,
               editorialLastError: null,
+              editorialLastErrorCode: null,
+              editorialRetryable: null,
               editorialGeneratedAt: null,
               editorialPreviouslyGeneratedIdea: previouslyGeneratedIdea,
               editorialChannelRepairAt: nowIso,
@@ -1323,6 +1388,8 @@ export async function reconcileInrAgentEditorialPlan(args: {
           editorialAttempts: 0,
           editorialNextRetryAt: null,
           editorialLastError: null,
+          editorialLastErrorCode: null,
+          editorialRetryable: null,
           editorialGeneratedAt: null,
           editorialPreviouslyGeneratedIdea: null,
           editorialReplannedAt: nowIso,
@@ -1692,6 +1759,7 @@ export async function prepareNextInrAgentEditorialSlot(args: {
     .filter((row) => {
       const metadata = asRecord(row.metadata);
       if (metadata.editorialPlan !== true) return false;
+      if (metadata.editorialRetryable === false) return false;
       const state = cleanText(metadata.editorialState, 40) || "queued";
       if (!['queued', 'retry'].includes(state)) return false;
       const retryAt = Date.parse(cleanText(metadata.editorialNextRetryAt, 80));
@@ -1752,23 +1820,19 @@ export async function prepareNextInrAgentEditorialSlot(args: {
       if (response.status === 409 && parsed.code === INR_AGENT_EDITORIAL_SLOT_CHANGED) {
         return { status: "contended" as const, actionId: candidate.id, generationStarted: true as const };
       }
-      throw Object.assign(new Error(
-        cleanText(parsed.error || parsed.message || responseText, 1_000) ||
-          `Préparation éditoriale refusée (${response.status}).`,
-      ), { code: cleanText(parsed.code, 120) });
+      throw inrAgentEditorialPreparationError(parsed, response.status);
     }
     return { status: "prepared" as const, actionId: candidate.id, generationStarted: true as const };
   } catch (cause) {
-    const message = errorMessage(cause);
+    const message = inrAgentEditorialPublicErrorMessage(cause);
+    const errorCode = inrAgentEditorialErrorCode(cause);
     const retryDecision = inrAgentEditorialRetryDecision({
       error: cause,
       attempts,
       nowMs: now.getTime(),
     });
-    const { retry, retryAt, quotaLimited: isQuotaLimited } = retryDecision;
-    const retryReason = isAiMediaContentPolicyRejection(cause) ? "content_policy"
-      : isPermanentlyUnreadableInrAgentMedia(cause) ? INR_AGENT_MEDIA_UNREADABLE
-      : isQuotaLimited ? "quota" : "transient_error";
+    const { retry, retryAt } = retryDecision;
+    const retryReason = inrAgentEditorialRetryReason(cause);
     // La préparation peut avoir figé les parties d'un carrousel avant un
     // échec partiel. Conserver ces données récentes pour reprendre sans débit double.
     const latest = await args.supabase.from("inr_agent_actions")
@@ -1789,6 +1853,9 @@ export async function prepareNextInrAgentEditorialSlot(args: {
           editorialNextRetryAt: retryAt,
           editorialIdeaReservationTerminal: !retry,
           editorialLastError: message,
+          editorialLastErrorCode: errorCode,
+          editorialLastErrorStatus: cause && typeof cause === "object" && "status" in cause ? cause.status : null,
+          editorialRetryable: retry,
           editorialLastErrorAt: new Date().toISOString(),
           editorialRetryReason: retryReason,
         },

@@ -938,6 +938,7 @@
   "publication_status_failed": "Bloqueada",
   "publication_preparation_content_rejected": "O motor recusou o pedido ou o resultado durante a verificação de segurança. Verifique as instruções e as referências antes de alterar o pedido. Os ficheiros já criados são preservados.",
   "publication_preparation_media_unavailable": "Não foi possível preparar o ficheiro desta publicação. Tente novamente dentro de instantes.",
+  "publication_preparation_credit_reconciliation_required": "O conteúdo multimédia já criado é preservado. Para retomar a sua preparação, é necessária uma verificação pela assistência.",
   "publication_preparation_reference_unavailable": "Não foi possível preparar o ficheiro com as suas referências obrigatórias. Verifique Definições — Publicar. Os ficheiros já criados são preservados.",
   "publication_preparation_carousel_incomplete": "O carrossel está incompleto: as três imagens têm de estar preparadas antes da aprovação. As imagens já criadas são preservadas.",
   "schedule_partial_saved": "{saved} de {total} agendamentos guardados. Tente novamente sem alterar o formulário para guardar apenas os restantes.",

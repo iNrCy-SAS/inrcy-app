@@ -14,7 +14,7 @@ import { normalizeInrAgentPublicationMediaTypes, type InrAgentTheme, type InrAge
 import { rowToInrAgentAction } from "@/lib/inrAgentActions";
 import { videoAiContextReferenceAliases } from "@/lib/videoAiContextReference";
 import { generateInrAgentMedia } from "@/lib/inrAgentMediaGeneration";
-import { getAiMediaGenerationPublicError } from "@/lib/aiMediaGenerationPublicErrors";
+import { classifyAiMediaGenerationError, getAiMediaGenerationPublicError } from "@/lib/aiMediaGenerationPublicErrors";
 import { getAiMediaQuotaSnapshot } from "@/lib/aiMediaGenerationQuota";
 import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
 import { inrAgentManualCreditAvailability, inrAgentManualPublishCreditBudget } from "@/lib/inrAgentManualCreditPolicy";
@@ -393,6 +393,7 @@ export async function POST(request: Request) {
       outputFormat, automaticEditorialActionId: isCron ? editorialTarget?.id : undefined,
       maximumCredits: imageFallback ? imagePartLimit : partLimit, fallbackImageCreditLimit: imagePartLimit,
       enginePolicyVersion: mediaSnapshot.enginePolicyVersion === 2 ? 2 : undefined,
+      legacyFrozenRequest: reuseMediaSnapshot && mediaSnapshot.enginePolicyVersion !== 2,
       engineSeed: mediaRequestScope,
       allowImageFallback: channels.some((channel) => channel !== "youtube_shorts"),
       imageFallbackFormat: fallbackImagePlan?.defaultFormat,
@@ -442,11 +443,15 @@ export async function POST(request: Request) {
     const refusal = getAiMediaGenerationPublicError("AI_MEDIA_CONTENT_POLICY_REJECTED");
     return NextResponse.json({ error: refusal.message, code: refusal.code }, { status: refusal.status });
   }
+  if (generatedMediaResults.some(result => result.errorCode === "inr_agent_ai_media_credit_reconciliation_required")) return NextResponse.json({
+    error: "Le média déjà créé est conservé. Sa reprise nécessite une vérification par l’assistance.",
+    code: "inr_agent_ai_media_credit_reconciliation_required", retryable: false,
+  }, { status: 409 });
   const mediaAwaitingRecovery = generatedMediaResults.find((result) =>
     result.errorCode === "inr_agent_ai_media_generation_in_progress" || result.outcome === "finalization_failed");
   if (mediaAwaitingRecovery) return NextResponse.json({
     error: "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés.",
-    code: mediaAwaitingRecovery.errorCode || "inr_agent_ai_media_generation_in_progress",
+    code: mediaAwaitingRecovery.errorCode || "inr_agent_ai_media_generation_in_progress", retryable: true,
   }, { status: 503 });
   // A configured reference must never disappear behind an image-bank fallback.
   // This also covers failed settings reads and withdrawn authorizations.
@@ -479,6 +484,12 @@ export async function POST(request: Request) {
     }
     const primaryOutcome = outcomes.includes("quota_reached") ? "quota_reached"
       : outcomes.find((outcome) => outcome !== "generated") || "generation_failed";
+    const causes = generatedMediaResults.filter(result => !result.item).map(result => classifyAiMediaGenerationError(result.errorCode))
+      .filter((cause): cause is NonNullable<typeof cause> => Boolean(cause));
+    const cause = causes.find(cause => cause.status >= 400 && cause.status < 500 && cause.status !== 429 && cause.code !== "AI_MEDIA_QUOTA_REACHED") || causes[0];
+    if (primaryOutcome !== "quota_reached" && cause) return NextResponse.json({
+      error: cause.message, code: cause.code, retryable: cause.status === 429 || cause.status >= 500, outcomes,
+    }, { status: cause.status });
     return NextResponse.json(
       {
         error: primaryOutcome === "quota_reached"
@@ -487,6 +498,7 @@ export async function POST(request: Request) {
           ? "Le carrousel doit contenir ses trois images avant validation. La préparation sera reprise sans regénérer les images déjà obtenues."
           : "Le média de cette publication n’a pas pu être préparé. Réessayez dans quelques instants.",
         code: "editorial_media_required_unavailable",
+        retryable: true,
         outcomes,
       },
       { status: primaryOutcome === "quota_reached" ? 429 : 503 }

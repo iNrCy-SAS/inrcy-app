@@ -5,8 +5,8 @@ import test from "node:test";
 import ts from "typescript";
 import sharp from "sharp";
 import { normalizeAiMediaGeneratorPreferences } from "../../lib/aiMediaGenerationPreferences.ts";
-import { INR_AGENT_EDITORIAL_SLOT_CHANGED, inrAgentEditorialRetryDecision } from "../../lib/inrAgentEditorialRetryPolicy.ts";
-import { getAiMediaGenerationPublicError, isAiMediaContentPolicyRejection } from "../../lib/aiMediaGenerationPublicErrors.ts";
+import { INR_AGENT_EDITORIAL_SLOT_CHANGED, inrAgentEditorialErrorCode, inrAgentEditorialPreparationError, inrAgentEditorialPublicErrorMessage, inrAgentEditorialRetryDecision, inrAgentEditorialRetryReason } from "../../lib/inrAgentEditorialRetryPolicy.ts";
+import { classifyAiMediaGenerationError, getAiMediaGenerationPublicError, isAiMediaContentPolicyRejection } from "../../lib/aiMediaGenerationPublicErrors.ts";
 import { buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants } from "../../lib/inrAgentMediaFormats.ts";
 import { MEDIA_FIRST_PUBLICATION_IDEA } from "../../lib/aiMediaSubject.ts";
 import { blocksInrAgentReferenceFallback } from "../../lib/inrAgentMediaReferences.ts";
@@ -44,7 +44,7 @@ const services = [
 }).join("\n");
 const compiled = ts.transpileModule(`${services}\nasync function run(){${body}}`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
-function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?: boolean; refusedCredits?: boolean; failedSnapshot?: boolean; failedPart?: number; mediaFailureOutcome?: string; failedText?: boolean; failedPersistence?: boolean; lostEditorialWrite?: boolean; existingAssets?: Media[]; alternativeAssets?: Media[]; imageCount?: 1 | 3; unreadableImages?: Set<string>; temporaryStorageError?: boolean } = {}) {
+function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?: boolean; refusedCredits?: boolean; failedSnapshot?: boolean; failedPart?: number; mediaFailureOutcome?: string; mediaFailureCode?: string; failedText?: boolean; failedPersistence?: boolean; lostEditorialWrite?: boolean; existingAssets?: Media[]; alternativeAssets?: Media[]; imageCount?: 1 | 3; unreadableImages?: Set<string>; temporaryStorageError?: boolean } = {}) {
   const accountId = options.accountId || "account";
   const events: string[] = [];
   const generated = new Map<string, { item: Media; request: string }>();
@@ -106,7 +106,7 @@ function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?
     const scope: Record<string, unknown> = {
       createHash, randomUUID, normalizeAiMediaGeneratorPreferences, MEDIA_FIRST_PUBLICATION_IDEA, blocksInrAgentReferenceFallback,
       InrAgentMediaUnderstandingError, isPermanentlyUnreadableInrAgentMedia,
-      getAiMediaGenerationPublicError, INR_AGENT_EDITORIAL_SLOT_CHANGED,
+      classifyAiMediaGenerationError, getAiMediaGenerationPublicError, INR_AGENT_EDITORIAL_SLOT_CHANGED,
       preparationContext: { accountId, actorAuthUserId: "actor", isCron: true },
       supabase, supabaseAdmin: supabase, userId: accountId, quotaAccountId: accountId, actorUserId: "actor", authUserId: "actor",
       adminAutomaticPublish: null, effectiveValidationMode: "notify_before_validation",
@@ -147,7 +147,7 @@ function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?
         const request = JSON.stringify([args.idea, args.theme, args.variantSeed, args.studioPreferences, args.videoDurationSeconds]);
         const cached = generated.get(key);
         if (cached) { assert.equal(request, cached.request, "retry must preserve each part's inputs"); events.push("media-replayed"); return { item: cached.item, outcome: "generated", kind: "image" }; }
-        if (!failedPart && options.failedPart !== undefined && key.endsWith(`:part:${options.failedPart}`)) { failedPart = true; events.push("media-failed"); return { item: null, outcome: options.mediaFailureOutcome || "generation_failed", kind: "image" }; }
+        if (!failedPart && options.failedPart !== undefined && key.endsWith(`:part:${options.failedPart}`)) { failedPart = true; events.push("media-failed"); return { item: null, outcome: options.mediaFailureOutcome || "generation_failed", kind: "image", errorCode: options.mediaFailureCode }; }
         const item = proMedia(`image-${generated.size + 1}`); generated.set(key, { item, request }); events.push("media-generated");
         return { item, outcome: "generated", kind: "image" };
       },
@@ -181,6 +181,45 @@ function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?
   }
   return { run, events, credits, generated, mediaCalls, textCalls, proMedia, setFallback: (assets: Media[]) => { fallbackAssets = assets; }, get metadata() { return metadata; }, get storedAction() { return storedAction; } };
 }
+
+test("the actual preparation HTTP response preserves precise permanent and temporary media causes", async () => {
+  for (const [code, status, retryable] of [
+    ["AI_MEDIA_LOGO_NO_SAFE_PLACEMENT", 422, false], ["AI_MEDIA_IDEMPOTENCY_CONFLICT", 409, false],
+    ["AI_MEDIA_IMAGE_PROVIDERS_UNAVAILABLE", 503, true],
+  ] as const) {
+    const h = harness({ imageCount: 1, failedPart: 0, mediaFailureCode: code });
+    const result = await h.run();
+    assert.equal(result.status, status, code);
+    assert.equal(result.body.code, code);
+    assert.equal(result.body.retryable, retryable);
+    assert.equal(result.body.error, getAiMediaGenerationPublicError(code).message);
+    assert.deepEqual(result.body.outcomes, ["generation_failed"]);
+    assert.equal(h.storedAction, null); assert.equal(h.textCalls.length, 0);
+    assert.equal(h.credits.committed, 0); assert.equal(h.credits.rolledBack, 1);
+  }
+  const h = harness({ imageCount: 1, failedPart: 0, mediaFailureCode: "private upstream token=secret https://private.example" });
+  const result = await h.run();
+  assert.equal(result.status, 503);
+  assert.equal(result.body.retryable, true);
+  assert.doesNotMatch(JSON.stringify(result.body), /private|token|secret|https/);
+});
+
+test("an existing terminal media needing credit reconciliation is retained for review instead of another generation", async () => {
+  const h = harness({ imageCount: 1, failedPart: 0, mediaFailureCode: "inr_agent_ai_media_credit_reconciliation_required", mediaFailureOutcome: "finalization_failed" });
+  const result = await h.run();
+  assert.equal(result.status, 409);
+  assert.equal(result.body.code, "inr_agent_ai_media_credit_reconciliation_required");
+  assert.equal(result.body.retryable, false);
+  assert.match(String(result.body.error), /média déjà créé est conservé.*assistance/);
+  assert.equal(h.mediaCalls.length, 1); assert.equal(h.textCalls.length, 0); assert.equal(h.storedAction, null);
+  assert.equal(h.credits.committed, 0); assert.equal(h.credits.rolledBack, 1);
+  const worker = retryCoordinatorHarness({ code: String(result.body.code), error: String(result.body.error), retryable: false, httpStatus: 409 });
+  assert.equal((await worker.run()).status, "failed");
+  assert.equal(worker.row.last_error, result.body.error);
+  assert.equal((worker.row.metadata as RecordValue).editorialNextRetryAt, null);
+  assert.equal((await worker.run()).status, "idle");
+  assert.equal(worker.preparationCalls, 1);
+});
 
 test("le flux réel réserve les crédits avant les médias et analyse/persiste les trois images", async () => {
   const h = harness(); const result = await h.run();
@@ -413,7 +452,7 @@ test("un quota média épuisé après une première image reste une attente quot
   assert.equal(h.credits.rolledBack, 1); assert.equal(h.textCalls.length, 0);
 });
 
-function retryCoordinatorHarness(options: { readFailure?: boolean; concurrentCompletion?: boolean; lostEditorialWrite?: boolean; priorAttempts?: number; error?: string; code?: string } = {}) {
+function retryCoordinatorHarness(options: { readFailure?: boolean; concurrentCompletion?: boolean; lostEditorialWrite?: boolean; priorAttempts?: number; error?: string; code?: string; retryable?: boolean; httpStatus?: number } = {}) {
   const serverFile = "lib/inrAgentEditorialPlanServer.ts";
   const ast = ts.createSourceFile(serverFile, readFileSync(new URL(`../../${serverFile}`, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
   const declaration = ast.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "prepareNextInrAgentEditorialSlot");
@@ -422,6 +461,7 @@ function retryCoordinatorHarness(options: { readFailure?: boolean; concurrentCom
   const snapshot = { signature: "snapshot-1", idea: "Cuisine", existingAssets: [], theme: "realisations" };
   let row: RecordValue = { id: "slot-1", status: "draft", payload: {}, metadata: { editorialPlan: true, editorialState: "queued", editorialAttempts: options.priorAttempts || 0 } };
   const patches: RecordValue[] = [];
+  let preparationCalls = 0;
   const supabase = {
     from(table: string) {
       assert.equal(table, "inr_agent_actions");
@@ -448,6 +488,7 @@ function retryCoordinatorHarness(options: { readFailure?: boolean; concurrentCom
   };
   const scope = {
     EDITORIAL_ACTION_SELECT: "id,status,metadata,payload", inrAgentEditorialRetryDecision, INR_AGENT_EDITORIAL_SLOT_CHANGED,
+    inrAgentEditorialErrorCode, inrAgentEditorialPreparationError, inrAgentEditorialPublicErrorMessage, inrAgentEditorialRetryReason,
     withInrAgentEditorialGenerationLease: async (_args: unknown, prepare: () => Promise<unknown>) => prepare(),
     isAiMediaContentPolicyRejection, INR_AGENT_MEDIA_UNREADABLE, isPermanentlyUnreadableInrAgentMedia,
     asRecord: (value: unknown) => value && typeof value === "object" ? value : {},
@@ -455,18 +496,60 @@ function retryCoordinatorHarness(options: { readFailure?: boolean; concurrentCom
     errorMessage: (error: unknown) => error instanceof Error ? error.message : String(error),
     buildInternalCronHeaders: () => ({}), rowEditorialPlan: () => ({}),
     fetch: async () => {
+      preparationCalls += 1;
       row.metadata = { ...(row.metadata as RecordValue), editorialMediaGeneration: snapshot };
       if (options.concurrentCompletion) row.status = "pending_validation";
       if (options.lostEditorialWrite) {
         row.status = "cancelled";
         return { ok: false, status: 409, text: async () => JSON.stringify({ code: INR_AGENT_EDITORIAL_SLOT_CHANGED }) };
       }
-      return { ok: false, status: options.code ? 422 : 503, text: async () => JSON.stringify({ error: options.error || "Préparation temporairement indisponible", code: options.code }) };
+      return { ok: false, status: options.httpStatus ?? (options.code ? 422 : 503), text: async () => JSON.stringify({ error: options.error || "Préparation temporairement indisponible", code: options.code, retryable: options.retryable }) };
     },
   };
   const execute = new Function(...Object.keys(scope), `${code}\nreturn prepareNextInrAgentEditorialSlot;`)(...Object.values(scope));
-  return { run: () => execute({ supabase, userId: "account", origin: "https://app.example", now: new Date("2026-09-30T12:00:00Z") }), patches, snapshot, get row() { return row; } };
+  return { run: () => execute({ supabase, userId: "account", origin: "https://app.example", now: new Date("2026-09-30T12:00:00Z") }), patches, snapshot, get row() { return row; }, get preparationCalls() { return preparationCalls; } };
 }
+
+test("the actual worker preserves precise permanent causes without another attempt or a publication decision", async () => {
+  for (const [code, status] of [["AI_MEDIA_LOGO_NO_SAFE_PLACEMENT", 422], ["AI_MEDIA_IDEMPOTENCY_CONFLICT", 409],
+    ["AI_MEDIA_NARRATION_VOICE_CONSENT_REQUIRED", 400]] as const) {
+    const h = retryCoordinatorHarness({ code, httpStatus: status, retryable: false, error: "private provider token=secret" });
+    const result = await h.run();
+    assert.equal(result.status, "failed", code);
+    assert.equal(h.row.status, "failed", "The action is kept; it is never refused, validated or scheduled");
+    const metadata = h.row.metadata as RecordValue;
+    assert.equal(metadata.editorialLastErrorCode, code);
+    assert.equal(metadata.editorialLastErrorStatus, status);
+    assert.equal(metadata.editorialRetryable, false);
+    assert.equal(metadata.editorialRetryReason, "configuration");
+    assert.equal(metadata.editorialNextRetryAt, null);
+    assert.deepEqual(metadata.editorialMediaGeneration, h.snapshot);
+    assert.doesNotMatch(String(h.row.last_error), /private|token|secret/);
+    assert.equal((await h.run()).status, "idle");
+    assert.equal(h.preparationCalls, 1);
+  }
+});
+
+test("the actual worker stores bounded temporary and finalization retries with safe public messages", async () => {
+  for (const code of ["AI_MEDIA_GENERATION_TIMEOUT", "INR_AGENT_AI_MEDIA_FINALIZATION_PENDING"]) {
+    const h = retryCoordinatorHarness({ code, httpStatus: 503, retryable: true, error: "private provider token=secret" });
+    assert.equal((await h.run()).status, "retry");
+    const metadata = h.row.metadata as RecordValue;
+    assert.equal(metadata.editorialLastErrorCode, code);
+    assert.equal(metadata.editorialLastErrorStatus, 503);
+    assert.equal(metadata.editorialRetryable, true);
+    assert.equal(metadata.editorialNextRetryAt, "2026-09-30T12:15:00.000Z");
+    assert.equal(metadata.editorialRetryReason, code.includes("FINALIZATION") ? "finalization_pending" : "transient_error");
+    assert.doesNotMatch(String(h.row.last_error), /private|token|secret/);
+    assert.deepEqual(metadata.editorialMediaGeneration, h.snapshot);
+    const exhausted = retryCoordinatorHarness({ code, httpStatus: 503, retryable: true, priorAttempts: 7 });
+    assert.equal((await exhausted.run()).status, "failed");
+    assert.equal((exhausted.row.metadata as RecordValue).editorialNextRetryAt, null);
+  }
+  const unknown = retryCoordinatorHarness({ httpStatus: 503, error: "https://private.example/internal?token=secret" });
+  assert.equal((await unknown.run()).status, "retry");
+  assert.doesNotMatch(String(unknown.row.last_error), /https|private|token|secret/);
+});
 
 test("le coordinateur de reprise conserve le snapshot écrit après la prise du créneau", async () => {
   const h = retryCoordinatorHarness();
