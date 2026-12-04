@@ -1,6 +1,7 @@
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import * as modelCatalog from "../../lib/aiMediaModelCatalog.ts";
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
+import * as characterAiVoices from "../../lib/aiMediaCharacterAiVoice.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,6 +31,7 @@ function loadPromptRuntime() {
     compilerOptions: { esModuleInterop: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const stubs = new Map<string, unknown>([
+    ["./aiMediaCharacterAiVoice.ts", characterAiVoices],
     ["server-only", {}], ["./aiMediaCharacterVoices.ts", characterVoices], ["@/lib/aiMediaCharacterVoices", characterVoices],
     ["@google/genai", { GoogleGenAI: class { constructor() { throw new Error("unexpected_network_client"); } } }],
     ["@/lib/aiGatewayAccountGuard", {}],
@@ -68,6 +70,40 @@ function loadPromptRuntime() {
 }
 
 const runtime = loadPromptRuntime();
+
+test("character AI gender and style reach guided and free native video prompts, including compact Wan", () => {
+  for (const engine of ["omni", "veo", "grok", "grok-lite", "wan-flash", "wan27", "kling-flash", "kling"] as const) {
+    for (const creationMode of ["guided", "free"] as const) {
+      const args = longBrief("fr", "reference_team", "story", "characters");
+      args.request.videoEngine = engine; args.request.creationMode = creationMode;
+      args.request.freePrompt = "Deux personnes présentent leur atelier.";
+      args.request.idea = "Deux personnes présentent leur atelier."; args.request.aiInstruction = "";
+      args.plan.scenes = [{ ...args.plan.scenes[0], visualBrief: "Deux personnes dans un atelier.", spokenLine: "Bonjour." }];
+      args.request.inspirationImages = [
+        { data: "AA==", mimeType: "image/jpeg", role: "character", usage: "required", characterIndex: 1, voiceMode: "ai", aiVoiceGender: "male", aiVoiceVariant: "Puck" },
+        { data: "AA==", mimeType: "image/jpeg", role: "environment", usage: "required" },
+        { data: "AA==", mimeType: "image/jpeg", role: "character", usage: "required", characterIndex: 2, voiceMode: "ai", aiVoiceGender: "female", aiVoiceVariant: "Sulafat" },
+      ];
+      args.providerContract = providerContract.buildAiMediaVideoProviderContract({ request: args.request, durationSeconds: 8, brandColors: [] });
+      const prompt = creationMode === "free" ? engine === "wan-flash"
+        ? freePrompts.buildAiMediaFreeWanFlashPrompt(args, 0, 8)
+        : freePrompts.buildAiMediaFreeVideoScenePrompt(args, 0, 8)
+        : runtime.buildGoogleVideoScenePrompt(args, 0, 8);
+      assert.match(prompt, /Character 1\/Image 1: male, upbeat, positive and energetic/, engine + ":" + creationMode);
+      assert.match(prompt, /Character 2\/Image 3: female, warm, gentle and welcoming/, engine + ":" + creationMode);
+      assert.doesNotMatch(prompt, /Puck|Sulafat/);
+    }
+  }
+});
+
+test("generated cast voice choices stay in native dialogue and do not alter voiceover", () => {
+  const args = longBrief("fr", "auto", "story", "characters");
+  args.request.characterVoiceGender = "male"; args.request.characterVoiceVariant = "Orus";
+  const prompt = runtime.buildGoogleVideoScenePrompt(args, 0, 8);
+  assert.match(prompt, /Generated speaking characters: male, assertive, direct and professional/);
+  args.request.teamVideoSpeechMode = "voiceover";
+  assert.doesNotMatch(runtime.buildGoogleVideoScenePrompt(args, 0, 8), /CHARACTER AI VOICES|Generated speaking characters/);
+});
 
 test("a guided Kling clip retains a long account rule and full subject within its own engine budget", () => {
   const args = longBrief("fr", "auto", "story", "voiceover");

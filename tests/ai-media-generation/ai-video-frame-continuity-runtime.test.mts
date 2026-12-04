@@ -1,4 +1,5 @@
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
+import * as characterAiVoices from "../../lib/aiMediaCharacterAiVoice.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -229,6 +230,7 @@ function createHarness(engine: Engine, options: {
   }
 
   const commonStubs = new Map<string, unknown>([
+    ["./aiMediaCharacterAiVoice.ts", characterAiVoices],
     ["server-only", {}], ["./aiMediaCharacterVoices.ts", characterVoices], ["@/lib/aiMediaCharacterVoices", characterVoices],
     ["@google/genai", {
       GoogleGenAI: class {

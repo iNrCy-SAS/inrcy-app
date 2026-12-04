@@ -27,11 +27,18 @@ export type StudioReferenceDraft = {
   activeNarrationVoiceId: string | null;
 };
 
+function referenceAiVoiceFields(reference: Pick<MediaGenerationInspirationImage, "aiVoiceGender" | "aiVoiceVariant">) {
+  return {
+    ...(reference.aiVoiceGender !== undefined ? { aiVoiceGender: reference.aiVoiceGender } : {}),
+    ...(reference.aiVoiceVariant !== undefined ? { aiVoiceVariant: reference.aiVoiceVariant } : {}),
+  };
+}
+
 /** Temp WAV paths and uploaded-image identities do not change a saved draft. */
 export function studioReferenceDraftFingerprint(draft: StudioReferenceDraft): string {
   return JSON.stringify({
     references: draft.references.map(reference => ({ id: reference.id, role: reference.role, usage: reference.usage,
-      characterName: reference.characterName ?? "", voiceMode: reference.voiceMode ?? "ai" })),
+      characterName: reference.characterName ?? "", voiceMode: reference.voiceMode ?? "ai", ...referenceAiVoiceFields(reference) })),
     voices: draft.voices.map(voice => ({ id: voice.id, mediaId: voice.sample.libraryMediaId ?? voice.sample.path,
       target: voice.target, gender: voice.gender })),
     activeNarrationVoiceId: draft.activeNarrationVoiceId,
@@ -42,7 +49,7 @@ export function studioReferenceDraftFingerprint(draft: StudioReferenceDraft): st
 export function studioSavedReferenceFingerprint(memory: StudioReferenceMemory): string {
   return JSON.stringify({
     references: memory.references.map(reference => ({ id: reference.id, role: reference.role, usage: reference.usage,
-      characterName: reference.characterName ?? "", voiceMode: reference.voiceMode })),
+      characterName: reference.characterName ?? "", voiceMode: reference.voiceMode, ...referenceAiVoiceFields(reference) })),
     voices: memory.voices.map(voice => ({ id: voice.id, mediaId: voice.libraryMediaId,
       target: voice.target && voice.target !== "narration" ? { characterId: voice.target.referenceId } : voice.target, gender: voice.gender })),
     activeNarrationVoiceId: memory.activeNarrationVoiceId,
@@ -101,7 +108,7 @@ export async function prepareStudioReferenceMemory(draft: StudioReferenceDraft, 
   // Validate roles, names and links before uploading even the first image.
   normalizeStudioReferenceMemory({ version: 1, references: draft.references.map(reference => ({ id: reference.id,
     mediaLibraryId: reference.libraryMediaId ?? reference.id, role: reference.role, usage: reference.usage,
-    ...(reference.characterName ? { characterName: reference.characterName } : {}), voiceMode: reference.voiceMode ?? "ai" })), voices,
+    ...(reference.characterName ? { characterName: reference.characterName } : {}), voiceMode: reference.voiceMode ?? "ai", ...referenceAiVoiceFields(reference) })), voices,
     activeNarrationVoiceId: draft.activeNarrationVoiceId });
   const references: StudioReferenceMemory["references"] = [];
   for (const reference of draft.references) {
@@ -111,7 +118,7 @@ export async function prepareStudioReferenceMemory(draft: StudioReferenceDraft, 
     if (!mediaLibraryId) throw new Error("studio_reference_memory_image_unavailable");
     if (!reference.libraryMediaId) onUploaded(reference.id, mediaLibraryId);
     references.push({ id: reference.id, mediaLibraryId, role: reference.role!, usage: reference.usage!,
-      ...(reference.characterName ? { characterName: reference.characterName } : {}), voiceMode: reference.voiceMode ?? "ai" });
+      ...(reference.characterName ? { characterName: reference.characterName } : {}), voiceMode: reference.voiceMode ?? "ai", ...referenceAiVoiceFields(reference) });
   }
   return normalizeStudioReferenceMemory({ version: 1, references, voices, activeNarrationVoiceId: draft.activeNarrationVoiceId })!;
 }
@@ -136,7 +143,7 @@ export async function hydrateStudioReferenceMemory(response: StudioReferencesRes
       const image = await prepareImage(new File([blob], media.original_file_name || media.title || "reference.jpg", { type: blob.type || media.mime_type || "image/jpeg" }));
       assertCurrent(scope);
       references.push({ ...image, id: reference.id, libraryMediaId: reference.mediaLibraryId, role: reference.role, usage: reference.usage,
-        voiceMode: reference.voiceMode, ...(reference.characterName ? { characterName: reference.characterName } : {}), fromVideo: false });
+        voiceMode: reference.voiceMode, ...(reference.characterName ? { characterName: reference.characterName } : {}), ...referenceAiVoiceFields(reference), fromVideo: false });
     }
     for (const voice of memory.voices) {
       assertCurrent(scope);

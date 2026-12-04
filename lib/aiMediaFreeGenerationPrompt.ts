@@ -1,4 +1,5 @@
 import { getAiMediaNativeNarrationTone as nativeNarrationTone } from "./aiMediaNarrationVoices.ts";
+import { buildAiMediaCharacterAiVoiceDirection } from "./aiMediaCharacterAiVoice.ts";
 import { buildAiMediaDirectVideoScenePrompt } from "./aiMediaDirectVideoPipeline.ts";
 import { getAiMediaFreeSpeechBudget, getAiMediaFreeRequestedLanguage, getAiMediaFreeRequestedDialogue, splitAiMediaFreeQuotedSpeech, getAiMediaVideoSpeechState, splitAiMediaExactDialogueScenes } from "./aiMediaVideoSpeechBudget.ts";
 import { AI_MEDIA_EXACT_DIALOGUE_MAX_TURNS, AI_MEDIA_OFFSCREEN_NARRATOR, assertAiMediaExactDialogueBindings } from "./aiMediaExactDialogue.ts";
@@ -734,6 +735,7 @@ function renderAiMediaFreeVideoScenePrompt(
     ...(pronunciationAliases.length
       ? [`AUDIO PRONUNCIATION: ${JSON.stringify(pronunciationAliases)}. Apply only to how these names sound; do not read this guide aloud or change the script or displayed spelling.`]
       : []),
+    buildAiMediaCharacterAiVoiceDirection(args.request),
     nativeDialogue
       ? dialogueTurns.length
         ? `NATIVE DIALOGUE: ${args.contentLanguage || "the requested language"}; ${compactEnvelope ? "" : "ordered turns, no overlap. "}${dialogueTurns.map((turn, turnIndex) => {
@@ -794,7 +796,7 @@ function renderAiMediaFreeWanFlashPrompt(args: FreeVideoScenePromptArgs, index: 
   const separateVoiceover = args.request.teamVideoSpeechMode !== "characters";
   const user = separateVoiceover ? splitAiMediaFreeQuotedSpeech(args.providerContract.instruction).visualPrompt : args.providerContract.instruction;
   const subject = separateVoiceover ? splitAiMediaFreeQuotedSpeech(args.providerContract.subject).visualPrompt : args.providerContract.subject;
-  const audio = envelope.split("\n").filter(line => /^(?:NATIVE DIALOGUE:|NATIVE VOICEOVER:|AUDIO PRONUNCIATION:|EXTERNAL VOICEOVER CAPTIONS:)/.test(line)).join("\n");
+  const audio = envelope.split("\n").filter(line => /^(?:NATIVE DIALOGUE:|NATIVE VOICEOVER:|AUDIO PRONUNCIATION:|EXTERNAL VOICEOVER CAPTIONS:|CHARACTER AI VOICES:)/.test(line)).join("\n");
   return [
     args.providerContract.globalMediaConstraints || "",
     `SHOT ${index + 1}/${args.plan.scenes.length};${duration}s;${AI_MEDIA_FORMAT_SPECS[args.request.format].aspectRatio}. Full frame; no bars.${continuation ? " Continue final frame; same cast/place; no restart." : " Move from frame 1."}`,

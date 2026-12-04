@@ -1170,17 +1170,19 @@ export default function useMediaGeneration() {
                 ? Boolean(request.withNarration)
                 : undefined,
             narrationVoice:
-              request.kind === "video" && request.withNarration
+              request.kind === "video" && (request.withNarration || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
                 ? request.narrationVoice || "female"
                 : undefined,
             narrationVoiceVariant:
-              request.kind === "video" && request.withNarration
+              request.kind === "video" && (request.withNarration || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
                 ? request.narrationVoiceVariant
                 : undefined,
             narrationVoiceMode: providedNarrator ? "provided" : undefined,
             narrationVoiceSample: providedNarrator ? request.narrationVoiceSample : undefined,
             narrationVoiceConsent: providedNarrator ? request.narrationVoiceConsent === true : undefined,
             narrationVoiceGender: providedNarrator ? request.narrationVoiceGender || "auto" : undefined,
+            characterVoiceGender: request.kind === "video" && request.teamVideoSpeechMode === "characters" && !request.inspirationImages?.some(image => image.role === "character") ? request.characterVoiceGender : undefined,
+            characterVoiceVariant: request.kind === "video" && request.teamVideoSpeechMode === "characters" && !request.inspirationImages?.some(image => image.role === "character") ? request.characterVoiceVariant : undefined,
             format: request.format,
             typology: request.typology || "service",
             visualStyle: request.visualStyle || "brand",
@@ -1254,6 +1256,8 @@ export default function useMediaGeneration() {
                   characterName: image.role === "character" ? image.characterName : undefined,
                   voiceMode: request.kind === "video" && image.role === "character" ? image.voiceMode || "ai" : undefined,
                   voiceSample: request.kind === "video" && isProvidedCharacterVoice(image) ? image.voiceSample : undefined,
+                  aiVoiceGender: request.kind === "video" && image.role === "character" && !isProvidedCharacterVoice(image) ? image.aiVoiceGender : undefined,
+                  aiVoiceVariant: request.kind === "video" && image.role === "character" && !isProvidedCharacterVoice(image) ? image.aiVoiceVariant : undefined,
                 }))
               : undefined,
             source: request.source,

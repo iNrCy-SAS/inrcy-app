@@ -1188,5 +1188,11 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "Each person speaks in a separate shot. Avatar mode does not compose a group scene. Final length follows the speech; the selected duration is a guide.",
   "ai_generator_model_reference_duration_available": "With multiple photos, available durations: {durations}.",
   "ai_generator_image_logo_reference_limit": "If your saved logo is used, it counts towards the {count} reference images allowed.",
-  "ai_generator_image_logo_unavailable": "To include your saved logo, choose a model that accepts reference images."
+  "ai_generator_image_logo_unavailable": "To include your saved logo, choose a model that accepts reference images.",
+  "ai_generator_speech_settings_title": "Settings",
+  "ai_generator_speech_settings_mode": "Speech mode",
+  "ai_generator_speech_settings_voices": "Character voices",
+  "ai_generator_speech_settings_script": "Dialogue / script",
+  "ai_generator_speech_settings_type": "Voice type",
+  "ai_generator_speech_settings_parameters": "Settings"
 }

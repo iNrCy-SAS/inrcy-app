@@ -57,36 +57,37 @@ async function openStudio(page: Page, holdGeneration = false) {
   const studio = page.getByRole('dialog', { name: 'Générer un média', exact: true });
   await expect(studio).toBeVisible();
   await studio.getByRole('radio', { name: 'Vidéo', exact: true }).check();
-  await expect(studio.getByRole('combobox', { name: 'Personnages', exact: true })).toBeVisible();
+  await expect(studio.getByRole('button', { name: 'Réglages', exact: true })).toHaveCount(1);
   return { studio, releaseGeneration, submissionCount: () => submissions, submittedBody: () => submittedBody, memoryReadCount: () => memoryReads };
 }
 
 test.describe('iNrStudio creation controls without supplier billing', () => {
   test.skip(!hasCredentials, 'E2E_EMAIL et E2E_PASSWORD sont requis');
 
-  test('voice settings fit their two options and stay available for an empty exact script', async ({ page }) => {
+  test('one settings dialog keeps voice criteria and chronological Exact dialogue together', async ({ page }) => {
     const runtime = attachRuntimeErrorTracking(page);
     const { studio, submissionCount } = await openStudio(page);
-    await studio.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true }).selectOption('exact');
-    await expect(studio.getByRole('combobox', { name: 'Personnages', exact: true })).toBeEnabled();
-    await expect(studio.getByRole('combobox', { name: 'Voix', exact: true })).toBeEnabled();
     await studio.getByRole('button', { name: 'Réglages', exact: true }).click();
-    const voice = studio.getByRole('dialog', { name: 'Voix', exact: true });
-    await expect(voice).toBeVisible();
-    await expect(voice.getByRole('combobox')).toHaveCount(2);
-    await expect(voice.getByRole('combobox', { name: 'Voix', exact: true })).toBeVisible();
-    await expect(voice.getByRole('combobox', { name: 'Style de voix', exact: true })).toBeVisible();
-    const bounds = await voice.boundingBox();
+    const settings = page.getByRole('dialog', { name: 'Réglages', exact: true });
+    await expect(settings).toBeVisible();
+    await expect(settings.getByRole('combobox', { name: 'Mode de parole', exact: true })).toBeEnabled();
+    await settings.getByRole('combobox', { name: 'Mode de parole', exact: true }).selectOption('voiceover');
+    await settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true }).selectOption('exact');
+    await expect(settings.locator('[data-character-ai-gender="narration"]')).toBeVisible();
+    await expect(settings.locator('[data-character-ai-variant="narration"]')).toBeVisible();
+    await expect(settings.locator('[data-exact-dialogue-inline]')).toBeVisible();
+    await expect(settings.getByRole('dialog')).toHaveCount(0);
+    await expect(settings.locator('[data-exact-dialogue-settings]')).toHaveCount(0);
+    const bounds = await settings.boundingBox();
     expect(bounds).not.toBeNull();
-    expect(bounds!.width).toBeLessThanOrEqual(500);
-    expect(bounds!.height).toBeLessThan(300);
-    await voice.getByRole('button', { name: 'Fermer', exact: true }).click();
-    await expect(voice).toBeHidden();
-    await studio.getByRole('combobox', { name: 'Personnages', exact: true }).selectOption('characters');
-    await expect(studio.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true })).toHaveValue('exact');
-    await expect(studio.getByRole('combobox', { name: 'Voix', exact: true })).toHaveValue('ai');
-    await expect(studio.getByRole('button', { name: 'Réglages', exact: true })).toHaveCount(0);
-    await studio.getByRole('combobox', { name: 'Personnages', exact: true }).selectOption('voiceover');
+    const viewport = page.viewportSize();
+    if (viewport) { expect(bounds!.width).toBeLessThanOrEqual(viewport.width); expect(bounds!.height).toBeLessThanOrEqual(viewport.height); }
+    await settings.getByRole('combobox', { name: 'Mode de parole', exact: true }).selectOption('characters');
+    await expect(settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true })).toHaveValue('exact');
+    await expect(settings.locator('[data-character-ai-gender="generated"]')).toBeVisible();
+    await settings.getByRole('button', { name: 'Fermer', exact: true }).last().click();
+    await expect(settings).toBeHidden();
+    await expect(studio.getByRole('button', { name: 'Réglages', exact: true })).toHaveCount(1);
     await expect(studio.getByRole('button', { name: 'Réglages', exact: true })).toBeEnabled();
     expect(submissionCount()).toBe(0);
     await runtime.expectNoErrors();

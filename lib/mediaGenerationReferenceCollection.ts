@@ -6,7 +6,7 @@ export type StudioReferenceImage = MediaGenerationInspirationImage & {
   clientReferenceId?: string;
 };
 
-export function normalizeCharacterReferenceIndexes(images: StudioReferenceImage[]) {
+export function normalizeCharacterReferenceIndexes<T extends StudioReferenceImage>(images: T[]) {
   let characterIndex = 0;
   return images.map((image) => {
     if (image.role !== "character") {
@@ -14,6 +14,8 @@ export function normalizeCharacterReferenceIndexes(images: StudioReferenceImage[
       delete withoutCharacterIndex.characterIndex;
       delete withoutCharacterIndex.voiceMode;
       delete withoutCharacterIndex.voiceSample;
+      delete withoutCharacterIndex.aiVoiceGender;
+      delete withoutCharacterIndex.aiVoiceVariant;
       return withoutCharacterIndex;
     }
     characterIndex += 1;

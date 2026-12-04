@@ -60,19 +60,22 @@ Planning manuel même Basique : consulter, modifier, reprogrammer, annuler, publ
     id: "studio-create",
     title: "iNrStudio : générer une image ou une vidéo",
     keywords: ["studio", "inrstudio", "générer", "generation", "image", "vidéo", "prompt", "création", "paroles", "crédits", "voix", "vocal", "musiques", "narration", "sous-titres"],
-    content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Format/moteur/durée ; plans automatiques en Studio Libre, choix explicite conservé. Moteurs disponibles compatibles références/vocaux originaux, ≤16 crédits/s. Wan 3 et MiniMax H3 retirés de tous les parcours de génération.
-Libre : prompt vidéo intégral + références au moteur, sans image substituée ni analyse IA bloquante.
-Vidéo/image : 500/4 000 caractères ; paroles à part. Utiliser mon ADN coché ; sinon logo sur demande. Consignes ET Interdictions intégrales de Ma communication ; interdictions priment. Booster sans copie. Image : logo en référence au moteur (+1 photo ; Recraft incompatible), fidélité à vérifier. Vidéo : logo local. Coordonnées sur demande.
-Inspiration facultative ; Personnage/Décor/Produit requis. Importer/Médiathèque : vérifier identités/doublons.
-Musique iNrCy Auto/Sans/piste : préécoute, hors vocaux.
-Menus indépendants Personnages/Voix off/Sans paroles, Auto/Exact, IA/Réelle globale ; textes/vocaux/moteur gardés. Exact→Réglages : ligne locuteur/texte, ajout/retrait/ordre. Voix off→narrateur ; Personnages restaure voix/mix IA hors champ. Vide/cible absente/incompatible : bloqué sans moteur automatique. Sans paroles omet texte ; durée estimée non bloquante.
-Voix off IA : Femme/Homme, style au prompt, native. Voix réelle : 3 vocaux max, Importer/Enregistrer/Médiathèque→usage/genre. Voix off sans photo : Chatterbox hors moteur vidéo, 5 à 10 s, un narrateur actif. Personnages : Wan 2.7/Kling Omni/HeyGen Avatar, un vocal/personne ; Kling 5 à 10 s, un locuteur/vocal. Timbre réel/genre descriptif ; droits/import/enregistrement humains.
-Libre Exact compatible/audio réel trop long : une resynthèse supplémentaire, mêmes paroles/vocal ; jamais après erreur réseau/soumission incertaine, ni substitution de voix.
-Sous-titres : durée mesurée, départ estimé, pas d’alignement mot à mot ; ≈% vidéo estimés, sans délai garanti.
-Coût→Générer→Enregistrer/Utiliser ; régénérer peut débiter. HeyGen : cinématique native sans portrait parlant, durée choisie ; Avatar photo/Personnages, coût/audio exact.
-Vérifier mon média : même tentative sans relance. Pause/fermeture garde l’identifiant ; critères restent modifiables ; nouvelle génération attend sa résolution. Annuler la génération : confirmation distincte ; arrêt ≠ absence de débit.
+    content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Format/moteur/durée ; plans auto en Libre, choix conservés. Références/vocaux compatibles, ≤16 crédits/s. Wan 3 et MiniMax H3 retirés.
+Brief et références intégraux au moteur, sans image substituée ni analyse IA bloquante. Vidéo/image : 500/4 000 caractères ; paroles à part. ADN coché, sinon marque/logo sur demande. Ma communication : consignes/interdictions intégrales, interdictions prioritaires. Logo image en référence (+1 photo ; Recraft incompatible), fidélité à vérifier ; vidéo : logo local. Coordonnées sur demande ; Booster sans copie.
+Inspiration facultative ; Personnage/Décor/Produit requis. Vérifier identités/doublons.
+Réglages : une fenêtre avec Mode de parole (Personnages/Voix off/Sans paroles), voix puis Discours/script global Auto/Exact. Personnages : une ligne par photo, IA (Femme/Homme et style) ou Réelle (Importer/Enregistrer/Médiathèque). Mélange possible ; chaque choix suit sa photo. Sans photo : personnages créés en IA. Voix off : narrateur IA ou Réelle.
+En Exact, modifier locuteur/texte, ajouter/retirer/ordonner les répliques du film dans cette fenêtre. Changer de mode conserve textes et vocaux ; retour Personnages restaure les cibles et la voix IA hors champ. Vide/cible absente/moteur incompatible : bloqué sans substitution automatique. Sans paroles n’envoie aucun dialogue.
+Trois vocaux max ; droits/import/enregistrement humains. Personnages avec vocal : Wan 2.7/Kling Omni/HeyGen Avatar ; Kling exige 5 à 10 s et un locuteur/vocal. Voix off réelle sans photo : Chatterbox, 5 à 10 s, un narrateur actif. Le vocal donne le timbre ; paroles distinctes.
+Mémoriser conserve les voix et choix IA par personnage ; le brouillon en cours reste prioritaire.
+Exact/audio long : une resynthèse bornée, mêmes paroles/vocal ; jamais après réseau/soumission incertaine.
+Musique Auto/Sans/piste : préécoute, hors vocaux. Sous-titres et progression estimés, pas d’alignement mot à mot ni délai garanti.
+Coût/solde → Générer → Enregistrer/Utiliser ; régénérer peut débiter. HeyGen : cinématique native ou Avatar photo/Personnages, devis/audio exact.
+Vérifier mon média reprend la même tentative ; pause/fermeture garde son identifiant. Nouvelle génération après résolution ; annulation avec confirmation distincte, arrêt ≠ absence de débit.
 Basique : 50 crédits/mois ; recharges permettent de générer sans changer d’offre. Booster fixe type/format.`,
     sourceFiles: ["lib/aiMediaNarration.ts", "lib/aiMediaCopywriter.ts", "lib/aiMediaGenerationPublicErrors.ts", "lib/aiVideoProviderGoogleVeo.ts",
+      "lib/aiMediaCharacterAiVoice.ts",
+      "lib/inrStudioWorkingDraft.ts",
+      "lib/mediaGenerationClientRequest.ts",
       "lib/inrAssistantMediaTools.ts",
       "lib/studioReferences.ts",
       "app/api/media-generation/references/route.ts",
@@ -144,11 +147,12 @@ Basique : 50 crédits/mois ; recharges permettent de générer sans changer d’
     keywords: ["studio", "inrstudio", "mémoriser", "mémoire", "médias", "références", "personnages", "photos", "noms", "voix", "vocaux", "oublier", "retrouver"],
     content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Dans Studio Libre, Mémoriser conserve les médias sélectionnés, noms des personnages et voix associées pour le seul établissement actif. Les fichiers nécessaires peuvent être ajoutés à la Médiathèque ; aucune création IA n’est lancée.
 Mettre à jour remplace ce jeu ; Oublier retire la mémoire sans supprimer les fichiers de la Médiathèque.
-Le jeu est restauré à la prochaine ouverture, aussi depuis une publication, sauf brouillon ou références déjà fournis : ces choix restent prioritaires. Les associations photo/voix sont conservées ; ne jamais deviner ou permuter les personnages.
+Le jeu est restauré à la prochaine ouverture, aussi depuis une publication, sauf brouillon ou références déjà fournis : ces choix restent prioritaires. Les associations photo/voix, choix IA Femme/Homme et style sont conservés par personnage, y compris le mélange IA/Réelle ; ne jamais deviner ou permuter les personnages.
 Ne mémorise ni consignes, dialogues, moteur ni autorisations. Les droits d’identité et de voix restent à confirmer par le professionnel ; la mémoire ne vaut pas consentement.
 Les fichiers devenus indisponibles sont signalés, sans remplacement silencieux.
 L’assistant agit uniquement sur la sélection affichée du compte courant, sur demande explicite de mémoriser, mettre à jour ou oublier. Il ne choisit pas des fichiers à la place du professionnel et ne lance ni génération ni achat.`,
     sourceFiles: [
+      "lib/inrStudioWorkingDraft.ts",
       "lib/studioReferences.ts",
       "lib/studioReferencesServer.ts",
       "lib/studioReferenceMemoryClient.ts",

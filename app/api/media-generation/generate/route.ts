@@ -192,6 +192,8 @@ function generationFingerprint(request: AiMediaGenerationRequest) {
     withNarration: request.withNarration,
     narrationVoice: request.narrationVoice,
     narrationVoiceVariant: request.narrationVoiceVariant,
+    ...(request.characterVoiceGender ? { characterVoiceGender: request.characterVoiceGender } : {}),
+    ...(request.characterVoiceVariant ? { characterVoiceVariant: request.characterVoiceVariant } : {}),
     ...(request.narrationVoiceMode === "provided" ? {
       narrationVoiceMode: "provided", narrationVoiceSample: request.narrationVoiceSample?.path,
       narrationVoiceConsent: request.narrationVoiceConsent === true, narrationVoiceGender: request.narrationVoiceGender || "auto",
@@ -233,6 +235,10 @@ function generationFingerprint(request: AiMediaGenerationRequest) {
       usage: image.usage || null,
       characterIndex: image.characterIndex || null,
       ...(image.characterName ? { characterName: image.characterName } : {}),
+      ...(image.voiceMode !== "provided" ? {
+        ...(image.aiVoiceGender ? { aiVoiceGender: image.aiVoiceGender } : {}),
+        ...(image.aiVoiceVariant ? { aiVoiceVariant: image.aiVoiceVariant } : {}),
+      } : {}),
       ...(image.voiceMode === "provided" && image.voiceSample ? {
         voiceMode: "provided", voiceReferencePath: image.voiceSample.path,
       } : {}),
@@ -472,6 +478,9 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
         narration_voice_variant: normalizedRequest.narrationVoiceVariant,
         narration_voice_mode: normalizedRequest.narrationVoiceMode || "ai",
         narration_voice_gender: normalizedRequest.narrationVoiceGender || "auto",
+        character_voice_gender: normalizedRequest.characterVoiceGender || null,
+        character_voice_variant: normalizedRequest.characterVoiceVariant || null,
+        character_ai_voices: normalizedRequest.inspirationImages.filter(image => image.role === "character" && image.voiceMode !== "provided" && image.aiVoiceGender).map(image => ({ character_index: image.characterIndex, gender: image.aiVoiceGender, variant: image.aiVoiceVariant || null })),
         narration_voice_consent_recorded_at: normalizedRequest.narrationVoiceConsent ? new Date().toISOString() : null,
         format: normalizedRequest.format,
         typology: normalizedRequest.typology,

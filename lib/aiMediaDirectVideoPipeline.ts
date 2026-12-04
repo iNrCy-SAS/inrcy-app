@@ -1,4 +1,5 @@
 import { buildAiMediaNativeNarratorVoiceDirection } from "./aiMediaNarrationVoices.ts";
+import { buildAiMediaCharacterAiVoiceDirection } from "./aiMediaCharacterAiVoice.ts";
 import type { AiMediaCreativePlan } from "./aiMediaCreativePlan.ts";
 import type { AiMediaGenerationRequest } from "./aiMediaGenerationContracts.ts";
 import { getAiMediaVideoSegmentDurations } from "./aiMediaVideoTimeline.ts";
@@ -65,6 +66,7 @@ export function buildAiMediaDirectVideoScenePrompt(args:DirectPromptInput,index:
     refs.length ? "ORIGINAL REFERENCES: "+refs.join("; ")+". Preserve their declared role and distinct identities." : "",
     continuation || index>0 ? "Continue the same requested film without restarting or repeating prior dialogue." : "",
     audio,
+    buildAiMediaCharacterAiVoiceDirection(request),
     audible ? "SPEECH LANGUAGE: "+(args.contentLanguage || "fr")+". Preserve supplied exact words without translation." : "",
     nativeNarrator ? "NARRATOR VOICE DIRECTION: "+buildAiMediaNativeNarratorVoiceDirection(request) : "",
     audible ? "Do not display spoken words as visual text unless subtitles are enabled or the brief explicitly requests that text." : "",

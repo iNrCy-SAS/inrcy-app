@@ -1188,5 +1188,11 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "Iedere persoon spreekt in een eigen beeld. De avatarmodus maakt geen groepsscène. De uiteindelijke duur volgt de spraak; de gekozen duur is een richtlijn.",
   "ai_generator_model_reference_duration_available": "Bij meerdere foto's zijn deze lengtes beschikbaar: {durations}.",
   "ai_generator_image_logo_reference_limit": "Als je opgeslagen logo wordt gebruikt, telt het mee voor de {count} toegestane referentieafbeeldingen.",
-  "ai_generator_image_logo_unavailable": "Kies een model dat referentieafbeeldingen ondersteunt om je opgeslagen logo toe te voegen."
+  "ai_generator_image_logo_unavailable": "Kies een model dat referentieafbeeldingen ondersteunt om je opgeslagen logo toe te voegen.",
+  "ai_generator_speech_settings_title": "Instellingen",
+  "ai_generator_speech_settings_mode": "Spraakmodus",
+  "ai_generator_speech_settings_voices": "Stemmen van personages",
+  "ai_generator_speech_settings_script": "Dialoog / script",
+  "ai_generator_speech_settings_type": "Stemtype",
+  "ai_generator_speech_settings_parameters": "Instellingen"
 }

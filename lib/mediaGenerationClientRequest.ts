@@ -146,6 +146,8 @@ export type MediaGenerationInspirationImage = {
   characterName?: string;
   voiceMode?: "ai" | "provided";
   voiceSample?: AiMediaCharacterVoiceSample;
+  aiVoiceGender?: "female" | "male";
+  aiVoiceVariant?: AiMediaNarrationVoiceVariant;
 };
 
 export type MediaGenerationRequest = {
@@ -183,6 +185,8 @@ export type MediaGenerationRequest = {
   narrationVoiceSample?: AiMediaCharacterVoiceSample | null;
   narrationVoiceConsent?: boolean;
   narrationVoiceGender?: "auto" | "female" | "male";
+  characterVoiceGender?: "female" | "male";
+  characterVoiceVariant?: AiMediaNarrationVoiceVariant;
   format: MediaGenerationFormat;
   typology?: MediaGenerationTypology;
   visualStyle?: MediaGenerationVisualStyle;
@@ -323,16 +327,20 @@ export function buildGenerationAttemptKey(
     ...(request.kind === "video" && request.withMusic && request.soundtrackId ? { soundtrackId: request.soundtrackId } : {}),
     withNarration: request.kind === "video" && Boolean(request.withNarration),
     narrationVoice:
-      request.kind === "video" && request.withNarration
+      request.kind === "video" && (request.withNarration || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
         ? request.narrationVoice || "female"
         : null,
     narrationVoiceVariant:
-      request.kind === "video" && request.withNarration
+      request.kind === "video" && (request.withNarration || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
         ? request.narrationVoiceVariant || null
         : null,
     ...(request.kind === "video" && request.withNarration && request.teamVideoSpeechMode !== "characters" && request.narrationVoiceMode === "provided" ? {
       narrationVoiceMode: "provided", narrationVoiceSample: request.narrationVoiceSample?.path,
       narrationVoiceConsent: request.narrationVoiceConsent === true, narrationVoiceGender: request.narrationVoiceGender || "auto",
+    } : {}),
+    ...(request.kind === "video" && request.teamVideoSpeechMode === "characters" && !request.inspirationImages?.some(image => image.role === "character") ? {
+      ...(request.characterVoiceGender ? { characterVoiceGender: request.characterVoiceGender } : {}),
+      ...(request.characterVoiceVariant ? { characterVoiceVariant: request.characterVoiceVariant } : {}),
     } : {}),
     format: request.format,
     typology: request.typology || "service",
@@ -397,6 +405,10 @@ export function buildGenerationAttemptKey(
       ...(image.characterName ? { characterName: image.characterName } : {}),
       voiceMode: request.kind === "video" && image.role === "character" ? image.voiceMode || "ai" : null,
       voiceSamplePath: request.kind === "video" && isProvidedCharacterVoice(image) ? image.voiceSample?.path || null : null,
+      ...(request.kind === "video" && image.role === "character" && !isProvidedCharacterVoice(image) ? {
+        ...(image.aiVoiceGender ? { aiVoiceGender: image.aiVoiceGender } : {}),
+        ...(image.aiVoiceVariant ? { aiVoiceVariant: image.aiVoiceVariant } : {}),
+      } : {}),
     })),
     source: request.source,
   });

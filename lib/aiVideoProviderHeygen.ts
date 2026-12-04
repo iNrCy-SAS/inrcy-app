@@ -12,6 +12,7 @@ import { generateHeygenCinematicVideo } from "./aiVideoHeygenCinematic.ts";
 import { prepareAiMediaIdentityReferences } from "./aiMediaIdentityReferences.ts";
 import { prepareHeygenBackground, prepareHeygenAvatarImage, createHeygenSilenceWav } from "./aiVideoHeygenBackground.ts";
 import { getAiMediaCharacterVoiceSignedUrls } from "./aiMediaCharacterVoiceStorage.ts";
+import { getAiMediaCharacterAiVoiceChoice, getAiMediaOffscreenAiVoiceChoice, selectAiMediaPublicCharacterVoice, type AiMediaCharacterAiVoiceChoice, type AiMediaPublicCharacterVoice } from "./aiMediaCharacterAiVoice.ts";
 import { getAiMediaVideoResolution, getAiMediaVideoSupplierRate } from "./aiMediaModelCatalog.ts";
 import { AiVideoProviderBillableFailure, assertAiVideoReferenceTeamProviderEgress, type AiVideoProvider, type AiVideoProviderGenerationArgs } from "./aiVideoProviderTypes.ts";
 
@@ -98,9 +99,14 @@ export const heygenAiVideoProvider: AiVideoProvider = {
       const voices = await getAiMediaCharacterVoiceSignedUrls({ accountId: args.accountId,
         images: args.request.inspirationImages.map((image, index) => speakingReferences.has(index + 1) ? image
           : { ...image, voiceMode: "ai" as const, voiceSample: undefined }), videoEngine: "heygen-avatar", signal: args.signal });
-      const needsPublicVoice = turns.some(turn => turn.text.trim() &&
-        (turn.offscreen ? !turn.providedOffscreen : !voices[turn.reference - 1]));
-      const publicVoices = needsPublicVoice ? await client.publicVoices(language, args.signal) : [];
+      const publicCatalogs = new Map<string, Promise<AiMediaPublicCharacterVoice[]>>();
+      const publicVoice = async (choice?: AiMediaCharacterAiVoiceChoice, characterIndex = 1) => {
+        const catalogKey = choice?.gender || "legacy";
+        if (!publicCatalogs.has(catalogKey)) publicCatalogs.set(catalogKey, client.publicVoices(language, args.signal, choice?.gender));
+        return selectAiMediaPublicCharacterVoice(await publicCatalogs.get(catalogKey)!, choice, characterIndex).id;
+      };
+      const aiOffscreenVoice = turns.some(turn => turn.offscreen && !turn.providedOffscreen && turn.text.trim())
+        ? await publicVoice(getAiMediaOffscreenAiVoiceChoice(args.request)) : undefined;
       const voiceIds = new Map<number, string>();
       const avatars = new Map<number, string>();
       const references = [...new Set(turns.map(turn => turn.reference).filter(reference => reference > 0))];
@@ -116,7 +122,10 @@ export const heygenAiVideoProvider: AiVideoProvider = {
             const voiceId = await client.createVoice(voiceUrl, `${key}-voice-${reference}`, language, `${key}-voice-${reference}`, args.signal,
               id => temporaryVoiceIds.push(id));
             voiceIds.set(reference, voiceId);
-          } else voiceIds.set(reference, publicVoices[(reference - 1) % publicVoices.length]);
+          } else {
+            const image = args.request.inspirationImages[reference - 1];
+            voiceIds.set(reference, await publicVoice(getAiMediaCharacterAiVoiceChoice(image), image.characterIndex || 1));
+          }
         }
       }
       // Only narration's selected recording can supply a real offscreen voice.
@@ -129,6 +138,8 @@ export const heygenAiVideoProvider: AiVideoProvider = {
           id => temporaryVoiceIds.push(id));
       }
       const publicAvatar = turns.some(turn => !turn.reference && !turn.offscreen && turn.text.trim()) ? await client.publicAvatar(args.signal) : null;
+      if (publicAvatar) voiceIds.set(0, await publicVoice(getAiMediaCharacterAiVoiceChoice({ role: "character",
+        aiVoiceGender: args.request.characterVoiceGender, aiVoiceVariant: args.request.characterVoiceVariant })));
       const silentDuration = duration / turns.length;
       let silentAsset: HeygenAsset | undefined;
       if (turns.some(turn => turn.reference > 0 && !turn.text.trim())) {
@@ -141,7 +152,7 @@ export const heygenAiVideoProvider: AiVideoProvider = {
         if (turn.offscreen && turn.text.trim()) {
           if (turn.providedOffscreen && !providedNarratorVoice) throw new Error("ai_media_heygen_voice_missing");
           return { type: "image", source: backgroundAsset, script: turn.text,
-            voice_id: turn.providedOffscreen ? providedNarratorVoice! : publicVoices[0] };
+            voice_id: turn.providedOffscreen ? providedNarratorVoice! : aiOffscreenVoice! };
         }
         const avatarId = avatars.get(turn.reference) || publicAvatar;
         if (!turn.text.trim() && !avatarId) return { type: "image", source: backgroundAsset, duration: silentDuration };
@@ -153,8 +164,10 @@ export const heygenAiVideoProvider: AiVideoProvider = {
           if (!silentAsset) throw new Error("ai_media_heygen_silence_missing");
           return { type: "avatar_video", input: { ...visualInput, audio_asset_id: silentAsset.asset_id } };
         }
+        const voiceId = voiceIds.get(turn.reference);
+        if (!voiceId) throw new Error("ai_media_heygen_voice_missing");
         return { type: "avatar_video", input: { ...visualInput,
-          script: turn.text, voice_id: voiceIds.get(turn.reference) || publicVoices[0] } };
+          script: turn.text, voice_id: voiceId } };
       });
       // Creating a photo avatar acknowledges its ID before training finishes.
       // Wait by read-only status checks before the one billable video submission.

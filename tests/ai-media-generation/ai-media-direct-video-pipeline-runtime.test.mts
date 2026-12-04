@@ -164,12 +164,12 @@ test("native narrator gender and style selections reach Auto and Exact direct pr
 });
 
 test("mixed exact character and off-screen turns retain speaker order, language and disabled captions in the direct envelope", () => {
-  const input = request({ videoEngine: "kling", withSubtitles: false, freePrompt: "Dans un jardin. Ajoute des sous-titres et une enseigne qui affiche Atelier.", inspirationImages: [portrait],
+  const input = request({ videoEngine: "kling", withSubtitles: false, narrationVoice: "male", narrationVoiceVariant: "Puck", freePrompt: "Dans un jardin. Ajoute des sous-titres et une enseigne qui affiche Atelier.", inspirationImages: [portrait],
     exactDialogue: [{ speaker: "character", characterIndex: 1, text: "  Bonjour, David !\nVoici iNrCy.  " }, { speaker: "ai_voice", text: "Bienvenue, Océane — 12,50 €." }] });
   const before = structuredClone(input), prompt = direct.buildAiMediaDirectVideoScenePrompt({ request: input, plan: direct.buildAiMediaDirectVideoPlan(input), contentLanguage: "fr" }, 0, 8);
   assert.ok(prompt.indexOf("Character 1:") < prompt.indexOf("Off-screen narrator:"));
   for (const turn of input.exactDialogue!) assert.equal(prompt.split(turn.text).length, 2);
-  assert.match(prompt, /SPEECH LANGUAGE: fr/); assert.match(prompt, /NARRATOR VOICE DIRECTION: off-screen narrator/);
+  assert.match(prompt, /SPEECH LANGUAGE: fr/); assert.match(prompt, /NARRATOR VOICE DIRECTION: male off-screen narrator; upbeat, positive and energetic tone/);
   assert.match(prompt, /Subtitles: disabled, including speech captions requested in the brief/);
   assert.match(prompt, /preserve other explicitly requested visual lettering/); assert.ok(prompt.startsWith(input.freePrompt!));
   assert.deepEqual(input, before);

@@ -1,7 +1,7 @@
 {
   "app/dashboard/_components/StudioExactDialogueEditor.tsx": {
     "disposition": "basic",
-    "reason": "Éditeur manuel des répliques exactes du Studio, accessible dans le parcours Basique. Chaque contrôle possède un bridge natif borné, lié aux lignes et photos stables du compte courant. Les paroles, le locuteur, l’ordre et les limites sont vérifiés sans génération, fichier, consentement ni écriture chez un fournisseur.",
+    "reason": "Éditeur Exact réutilisable : intégré dans le parent Réglages en Studio Libre, dialogue historique pour les autres hôtes. Le bridge conserve texte/locuteur/ordre/add/remove sur les IDs de ligne et de photo ; la fermeture autonome est refusée en mode intégré. Verrous, compte et validations natifs préservés, aucune génération, fichier ou consentement.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -87,7 +87,7 @@
   },
   "app/dashboard/_components/MediaFreeGenerator.tsx": {
     "disposition": "basic",
-    "reason": "Revue explicite Studio Libre : éditeur Exact par lignes avec locuteur numéroté, liaison stable photo/vocal, préservation du brouillon lors du retour à Automatiques et de la voix off réelle sans photo. Les autres contrôles natifs sont indisponibles derrière le dialogue ouvert. Le sujet Booster conserve son contexte seulement tant qu’il est inchangé ; reset retire ce contexte. Droits, devis, crédits et consentements restent natifs, aucune génération implicite. Ancien textarea global supprimé et setter caché refusé. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs.",
+    "reason": "Revue explicite de la fenêtre unique Réglages : mode de parole et sous-titres, voix IA/Réelle individuelles par photo avec critères et imports directs, puis discours global Auto/Exact et répliques chronologiques intégrées. Les réglages suivent les IDs stables ; un choix natif assistant de type voix ne vise que son personnage capturé et confirme cet état. Les nouveaux critères sans bridge restent un parcours humain explicite. Sans paroles conserve le brouillon mais omet le dialogue. Imports, enregistrements, droits, crédits, devis et confirmations restent natifs ; aucune génération ou autorisation implicite.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],

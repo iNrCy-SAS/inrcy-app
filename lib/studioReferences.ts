@@ -1,4 +1,5 @@
 import { normalizeAiMediaCharacterName } from './aiMediaCharacterVoices.ts';
+import { isAiMediaNarrationVoiceVariantForGender, type AiMediaNarrationVoiceVariant } from './aiMediaNarrationVoices.ts';
 
 export const STUDIO_REFERENCES_VERSION = 1 as const;
 export const STUDIO_REFERENCES_NAMESPACE = 'studio_references' as const;
@@ -7,7 +8,7 @@ export const STUDIO_REFERENCES_MAX_BODY_BYTES = 12_000;
 export type StudioReferenceRole = 'character' | 'environment' | 'product' | 'inspiration';
 export type StudioReferenceMemory = {
   version: 1;
-  references: Array<{ id: string; mediaLibraryId: string; role: StudioReferenceRole; usage: 'required' | 'inspiration'; characterName?: string; voiceMode: 'ai' | 'provided' }>;
+  references: Array<{ id: string; mediaLibraryId: string; role: StudioReferenceRole; usage: 'required' | 'inspiration'; characterName?: string; voiceMode: 'ai' | 'provided'; aiVoiceGender?: 'female' | 'male'; aiVoiceVariant?: AiMediaNarrationVoiceVariant }>;
   voices: Array<{ id: string; libraryMediaId: string; target: null | 'narration' | { referenceId: string }; gender: 'auto' | 'female' | 'male' }>;
   activeNarrationVoiceId: string | null;
 };
@@ -40,13 +41,18 @@ export function normalizeStudioReferenceMemory(value: unknown): StudioReferenceM
   if (row.version !== 1) throw new StudioReferencesVersionError();
   if (!Array.isArray(row.references) || row.references.length > 5 || !Array.isArray(row.voices) || row.voices.length > 3) return invalid();
   const references: StudioReferenceMemory['references'] = row.references.map(value => {
-    const item = object(value, ['id', 'mediaLibraryId', 'role', 'usage', 'characterName', 'voiceMode']);
+    const item = object(value, ['id', 'mediaLibraryId', 'role', 'usage', 'characterName', 'voiceMode', 'aiVoiceGender', 'aiVoiceVariant']);
     if (typeof item.role !== 'string' || !['character', 'environment', 'product', 'inspiration'].includes(item.role) ||
       typeof item.usage !== 'string' || !['required', 'inspiration'].includes(item.usage) || typeof item.voiceMode !== 'string' || !['ai', 'provided'].includes(item.voiceMode)) return invalid();
     const characterName = item.characterName === undefined ? undefined : normalizeAiMediaCharacterName(item.characterName);
     if (characterName === null || item.role !== 'character' && (Boolean(characterName) || item.voiceMode !== 'ai')) return invalid();
+    if ((item.aiVoiceGender !== undefined || item.aiVoiceVariant !== undefined) && item.role !== 'character') return invalid();
+    if (item.aiVoiceGender !== undefined && item.aiVoiceGender !== 'female' && item.aiVoiceGender !== 'male') return invalid();
+    if (item.aiVoiceVariant !== undefined && (item.aiVoiceGender === undefined || !isAiMediaNarrationVoiceVariantForGender(item.aiVoiceVariant, item.aiVoiceGender as 'female' | 'male'))) return invalid();
     return { id: id(item.id), mediaLibraryId: id(item.mediaLibraryId), role: item.role as StudioReferenceRole,
-      usage: item.usage as 'required' | 'inspiration', voiceMode: item.voiceMode as 'ai' | 'provided', ...(characterName ? { characterName } : {}) };
+      usage: item.usage as 'required' | 'inspiration', voiceMode: item.voiceMode as 'ai' | 'provided', ...(characterName ? { characterName } : {}),
+      ...(item.aiVoiceGender !== undefined ? { aiVoiceGender: item.aiVoiceGender as 'female' | 'male' } : {}),
+      ...(item.aiVoiceVariant !== undefined ? { aiVoiceVariant: item.aiVoiceVariant as AiMediaNarrationVoiceVariant } : {}) };
   });
   if (new Set(references.map(item => item.id)).size !== references.length || references.filter(item => item.role === 'character').length > 3) return invalid();
   const names = references.flatMap(item => item.characterName ? [item.characterName.toLowerCase()] : []);

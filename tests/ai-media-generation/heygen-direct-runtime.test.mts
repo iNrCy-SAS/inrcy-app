@@ -1,4 +1,5 @@
 import * as nativeNarrationVoices from "../../lib/aiMediaNarrationVoices.ts";
+import * as characterAiVoices from "../../lib/aiMediaCharacterAiVoice.ts";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -113,7 +114,7 @@ function args(): types.AiVideoProviderGenerationArgs {
   result.providerContract=boundary.buildAiMediaVideoProviderContract({request:result.request,durationSeconds:16,brandColors:[]});
   return result;
 }
-function providerHarness(options: { submission?: "rejected" | "uncertain"; invalidTemporaryIds?: boolean } = {}) {
+function providerHarness(options: { submission?: "rejected" | "uncertain"; invalidTemporaryIds?: boolean; catalog?: characterAiVoices.AiMediaPublicCharacterVoice[]; forceAvatarRoute?: boolean } = {}) {
   const events: string[] = [], submitted: Array<{ scenes: Api.HeygenStudioScene[] }> = [];
   const cinematicSubmitted: Api.HeygenCinematicVideoRequest[] = [];
   const audioUploads: Buffer[] = [], clonedVoices: string[] = [], signedImages: Array<unknown[]> = [];
@@ -123,13 +124,14 @@ function providerHarness(options: { submission?: "rejected" | "uncertain"; inval
     uploadAudio: async (buffer: Buffer) => { audioUploads.push(Buffer.from(buffer)); return { type: "asset_id", asset_id: "silence" }; },
     waitForAvatar: async (id:string) => {events.push("ready:"+id);}, createPhotoAvatar: async (asset: Api.HeygenAsset) => ({ id: `avatar-${asset.asset_id}`, groupId: `group-${asset.asset_id}` }),
     createVoice: async (url: string, _name: string, _language: string, _key: string, _signal: unknown, track: (id: string) => void) => { const id = `cloned-${url}`; track(id); clonedVoices.push(id); return id; },
-    publicVoices: async () => { events.push("public-voices"); return ["ai-voice"]; },
+    publicVoices: async (_language: string, _signal: unknown, gender?: "female" | "male") => { events.push("public-voices"); return (options.catalog || [{ id: "ai-voice", name: "Default", language: "fr", tags: [] }]).filter(voice => !gender || voice.gender === gender); },
     publicAvatar: async () => "public-avatar",
     submitVideo: async (input: { scenes: Api.HeygenStudioScene[] }) => { submitted.push(input); if (options.submission) throw new api.HeygenApiError(options.submission === "rejected" ? 402 : 503, "request_failed", options.submission === "uncertain"); return "video-1"; },
     submitCinematicVideo: async (input: Api.HeygenCinematicVideoRequest) => { cinematicSubmitted.push(input); return "cinematic-1"; },
     deleteVoice: async (id: string) => { events.push(`delete:${id}`); }, deleteAvatarGroup: async (id: string) => { events.push(`delete:${id}`); }, deleteAsset: async (id: string) => { events.push(`delete:${id}`); },
   };
   const dependencies = {
+    "./aiMediaCharacterAiVoice.ts": characterAiVoices,
     "node:crypto": crypto, "@/lib/aiGatewayAccountGuard": {
       reserveAiGatewayAccountAttempt: async (_account:string,input:{estimatedCostMicroUsd:number}) => { reservations.push(input); events.push("reserve"); return {}; },
       commitAiGatewayAccountAttempt: async (input:{actualCostMicroUsd:number}) => { commits.push(input); events.push("commit"); }, rollbackAiGatewayAccountAttempt: async () => { events.push("rollback"); }, recordAiGatewayAccountFailure: async () => {},
@@ -141,7 +143,7 @@ function providerHarness(options: { submission?: "rejected" | "uncertain"; inval
     "./aiMediaModelCatalog.ts": catalog, "./aiVideoProviderTypes.ts": { ...types, assertAiVideoReferenceTeamProviderEgress: () => {} },
   };
   const cinematic=load<typeof Cinematic>("aiVideoHeygenCinematic.ts", {...dependencies,"./aiMediaHeygenRoute.ts":routes,"./aiMediaVideoProviderContract.ts":boundary,"./aiMediaNarrationVoices.ts":nativeNarrationVoices});
-  const provider=load<typeof Provider>("aiVideoProviderHeygen.ts", {...dependencies,"./aiMediaHeygenRoute.ts":routes,"./aiVideoHeygenCinematic.ts":cinematic});
+  const provider=load<typeof Provider>("aiVideoProviderHeygen.ts", {...dependencies,"./aiMediaHeygenRoute.ts":options.forceAvatarRoute ? { ...routes, usesHeygenAvatarRoute: () => true } : routes,"./aiVideoHeygenCinematic.ts":cinematic});
   return { provider, submitted, cinematicSubmitted, events, audioUploads, clonedVoices, signedImages, reservations, commits };
 }
 
@@ -164,6 +166,81 @@ test("dialogue slots keep their own original photo and voice even when reference
   assert.ok(!h.events.includes("public-voices"));
   assert.deepEqual(h.events, ["reserve","background","ready:avatar-person1","ready:avatar-person2"]);
   assert.equal(h.commits.length,0,"the accepted ID reaches the caller before accounting");
+});
+
+const publicCatalog: characterAiVoices.AiMediaPublicCharacterVoice[] = [
+  { id: "solange", name: "Solange Clear Insightful", language: "fr", gender: "female", tags: ["Young", "Clear"] },
+  { id: "tanguy", name: "Tanguy Calm Informative", language: "fr", gender: "male", tags: ["Mature", "Smooth"] },
+  { id: "loic", name: "Loic Upbeat Energetic", language: "fr", gender: "male", tags: ["Young", "Bright"] },
+];
+
+test("MCD regression: a male character uses a male public voice even when Solange is first", async () => {
+  const h = providerHarness({ catalog: publicCatalog }), input = args();
+  input.request.inspirationImages[2] = { ...input.request.inspirationImages[2], voiceMode: "ai", aiVoiceGender: "male", aiVoiceVariant: "Charon" };
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input), pending.isAiVideoProviderPending);
+  const scenes = h.submitted[0].scenes as Array<Extract<Api.HeygenStudioScene,{type:"avatar_video"}>>;
+  assert.deepEqual(scenes.map(scene => scene.input.voice_id), ["tanguy", "cloned-voice2"]);
+  assert.equal(h.clonedVoices.length, 1, "the other character's real voice is preserved");
+});
+
+test("AI characters keep distinct selected styles when the decor and catalog are reordered", async () => {
+  const observed: string[][] = [];
+  for (const reorder of [false, true]) {
+    const h = providerHarness({ catalog: reorder ? [...publicCatalog].reverse() : publicCatalog }), input = args();
+    input.request.inspirationImages[0] = { ...input.request.inspirationImages[0], voiceMode: "ai", aiVoiceGender: "male", aiVoiceVariant: "Puck" };
+    input.request.inspirationImages[2] = { ...input.request.inspirationImages[2], voiceMode: "ai", aiVoiceGender: "male", aiVoiceVariant: "Charon" };
+    if (reorder) input.request.inspirationImages = [input.request.inspirationImages[1], input.request.inspirationImages[2], input.request.inspirationImages[0]];
+    await assert.rejects(h.provider.heygenAiVideoProvider.generate(input), pending.isAiVideoProviderPending);
+    observed.push(h.submitted[0].scenes.map(scene => "input" in scene ? scene.input.voice_id! : ""));
+    assert.equal(h.events.filter(event => event === "public-voices").length, 1, "same-gender catalog is read once per generation");
+  }
+  assert.deepEqual(observed, [["tanguy", "loic"], ["tanguy", "loic"]]);
+});
+
+test("offscreen AI uses its own selected voice and never changes the characters' supplied recordings", async () => {
+  const h = providerHarness({ catalog: publicCatalog }), input = args();
+  input.request.narrationVoice = "male"; input.request.narrationVoiceVariant = "Puck";
+  input.request.exactDialogue!.splice(1, 0, { speaker: "ai_voice", text: "Bienvenue dans notre atelier." });
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input), pending.isAiVideoProviderPending);
+  const scenes = h.submitted[0].scenes;
+  assert.deepEqual(scenes.map(scene => "input" in scene ? scene.input.voice_id : "voice_id" in scene ? scene.voice_id : undefined), ["cloned-voice1", "loic", "cloned-voice2"]);
+});
+
+test("an unavailable selected gender stops before video submission, while legacy AI remains supported", async () => {
+  const input = args(); input.request.inspirationImages[2] = { ...input.request.inspirationImages[2], voiceMode: "ai", aiVoiceGender: "male", aiVoiceVariant: "Charon" };
+  const missing = providerHarness({ catalog: [publicCatalog[0]] });
+  await assert.rejects(missing.provider.heygenAiVideoProvider.generate(input), /preparation_failed/);
+  assert.equal(missing.submitted.length, 0); assert.ok(missing.events.includes("rollback"));
+  delete input.request.inspirationImages[2].aiVoiceGender; delete input.request.inspirationImages[2].aiVoiceVariant;
+  const legacy = providerHarness();
+  await assert.rejects(legacy.provider.heygenAiVideoProvider.generate(input), pending.isAiVideoProviderPending);
+  assert.equal((legacy.submitted[0].scenes[0] as Extract<Api.HeygenStudioScene,{type:"avatar_video"}>).input.voice_id, "ai-voice");
+});
+
+test("the dormant public-avatar path binds the generated character's selected AI voice", async () => {
+  const h = providerHarness({ catalog: publicCatalog, forceAvatarRoute: true }), input = args();
+  input.request.inspirationImages = []; delete input.request.exactDialogue;
+  input.request.characterVoiceGender = "male"; input.request.characterVoiceVariant = "Puck";
+  input.plan.scenes = [{ ...input.plan.scenes[0], visualBrief: "Atelier", spokenLine: "Bienvenue.", spokenTurns: undefined }];
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input), pending.isAiVideoProviderPending);
+  const scene = h.submitted[0].scenes[0] as Extract<Api.HeygenStudioScene,{type:"avatar_video"}>;
+  assert.equal(scene.input.avatar_id, "public-avatar"); assert.equal(scene.input.voice_id, "loic");
+});
+
+test("public voice discovery retains gender and style metadata and requests the documented gender filter", async () => {
+  const urls: string[] = [];
+  const client = api.createHeygenApiClient({ apiKey: "synthetic", fetch: async url => {
+    urls.push(String(url)); return Response.json({ data: [
+      { voice_id: "solange", name: "Solange", language: "fr", gender: "female", tags: ["Clear"], status: "ACTIVE" },
+      { voice_id: "tanguy", name: "Tanguy", language: "fr", gender: "male", tags: ["Smooth"], description: "Calm", status: "ACTIVE" },
+      { voice_id: "pending", status: "PENDING" },
+    ] });
+  } });
+  assert.deepEqual(await client.publicVoices("fr", undefined, "male"), [
+    { id: "solange", name: "Solange", language: "fr", gender: "female", tags: ["Clear"] },
+    { id: "tanguy", name: "Tanguy", language: "fr", gender: "male", tags: ["Smooth"], description: "Calm" },
+  ]);
+  assert.match(urls[0], /language=fr&limit=50&gender=male$/);
 });
 
 test("automatic two-person turns preserve attribution; an unbound speaker never spends", () => {

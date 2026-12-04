@@ -155,6 +155,10 @@ export async function prepareAiMediaIdentityReferences(
           : {}),
         ...(image.voiceMode ? { voiceMode: image.voiceMode } : {}),
         ...(image.characterName ? { characterName: image.characterName } : {}),
+        ...(image.role === "character" && image.voiceMode !== "provided" ? {
+          ...(image.aiVoiceGender ? { aiVoiceGender: image.aiVoiceGender } : {}),
+          ...(image.aiVoiceVariant ? { aiVoiceVariant: image.aiVoiceVariant } : {}),
+        } : {}),
         ...(image.voiceMode === "provided" && image.voiceSample
           ? { voiceSample: { ...image.voiceSample } }
           : {}),

@@ -1188,5 +1188,11 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "แต่ละคนพูดในภาพของตนเอง โหมดอวตารไม่สร้างฉากกลุ่ม ความยาวจริงขึ้นอยู่กับคำพูด ระยะเวลาที่เลือกเป็นเพียงแนวทาง",
   "ai_generator_model_reference_duration_available": "เมื่อใช้หลายรูป ระยะเวลาที่ใช้ได้คือ {durations}",
   "ai_generator_image_logo_reference_limit": "หากใช้โลโก้ที่บันทึกไว้ โลโก้จะนับเป็นหนึ่งในภาพอ้างอิงที่อนุญาต {count} ภาพ",
-  "ai_generator_image_logo_unavailable": "หากต้องการใส่โลโก้ที่บันทึกไว้ ให้เลือกโมเดลที่รองรับภาพอ้างอิง"
+  "ai_generator_image_logo_unavailable": "หากต้องการใส่โลโก้ที่บันทึกไว้ ให้เลือกโมเดลที่รองรับภาพอ้างอิง",
+  "ai_generator_speech_settings_title": "การตั้งค่า",
+  "ai_generator_speech_settings_mode": "โหมดการพูด",
+  "ai_generator_speech_settings_voices": "เสียงตัวละคร",
+  "ai_generator_speech_settings_script": "บทสนทนา / สคริปต์",
+  "ai_generator_speech_settings_type": "ประเภทเสียง",
+  "ai_generator_speech_settings_parameters": "การตั้งค่า"
 }

@@ -129,6 +129,8 @@ export type AiMediaInspirationImage = {
   /** Vocal reference associated only with this character, independently of visual usage. */
   voiceMode?: "ai" | "provided";
   voiceSample?: AiMediaCharacterVoiceSample;
+  aiVoiceGender?: "female" | "male";
+  aiVoiceVariant?: AiMediaNarrationVoiceVariant;
 };
 
 export const AI_MEDIA_INSPIRATION_MAX_COUNT = 5;
@@ -274,6 +276,9 @@ export type AiMediaGenerationRequest = {
   narrationVoiceSample?: AiMediaCharacterVoiceSample | null;
   narrationVoiceConsent?: boolean;
   narrationVoiceGender?: AiMediaNarrationVoiceGender;
+  /** AI dialogue for characters created without a reference photo. */
+  characterVoiceGender?: "female" | "male";
+  characterVoiceVariant?: AiMediaNarrationVoiceVariant;
   format: AiMediaOutputFormat;
   typology: AiMediaTypology;
   visualStyle: AiMediaVisualStyle;
@@ -496,6 +501,19 @@ function normalizeTextKeywords(value: unknown) {
   return keywords;
 }
 
+function normalizeCharacterAiVoice(gender: unknown, variant: unknown) {
+  if (gender !== undefined && gender !== "female" && gender !== "male") {
+    throw new AiMediaRequestValidationError("Genre de voix IA du personnage invalide.");
+  }
+  if (variant !== undefined && (gender === undefined || !isAiMediaNarrationVoiceVariantForGender(variant, gender as "female" | "male"))) {
+    throw new AiMediaRequestValidationError("Variante de voix IA du personnage invalide pour ce genre.");
+  }
+  return {
+    ...(gender !== undefined ? { aiVoiceGender: gender as "female" | "male" } : {}),
+    ...(variant !== undefined ? { aiVoiceVariant: variant as AiMediaNarrationVoiceVariant } : {}),
+  };
+}
+
 function normalizeInspirationImages(
   value: unknown,
   inputMode: AiMediaInputMode,
@@ -595,6 +613,10 @@ function normalizeInspirationImages(
       (source?.voiceSample !== undefined && rawVoiceMode !== "provided")) {
       throw new AiMediaRequestValidationError("Insérez un vocal valide pour chaque personnage en voix fournie.");
     }
+    if ((source?.aiVoiceGender !== undefined || source?.aiVoiceVariant !== undefined) && rawRole !== "character") {
+      throw new AiMediaRequestValidationError("Le choix de voix IA appartient uniquement à une référence Personnage.");
+    }
+    const aiVoice = rawVoiceMode === "provided" ? {} : normalizeCharacterAiVoice(source?.aiVoiceGender, source?.aiVoiceVariant);
     if (
       rawRole === "character" &&
       (usage === "required" || rawVoiceMode === "provided") &&
@@ -615,6 +637,7 @@ function normalizeInspirationImages(
       ...(rawRole === "character" && rawVoiceMode ? { voiceMode: rawVoiceMode } : {}),
       ...(characterName ? { characterName } : {}),
       ...(voiceSample ? { voiceSample } : {}),
+      ...aiVoice,
     };
   });
 
@@ -729,6 +752,7 @@ export function normalizeAiMediaGenerationRequest(
       narrationVoice: body.narrationVoice, narrationVoiceVariant: body.narrationVoiceVariant,
       narrationVoiceMode: body.narrationVoiceMode, narrationVoiceSample: body.narrationVoiceSample,
       narrationVoiceConsent: body.narrationVoiceConsent, narrationVoiceGender: body.narrationVoiceGender,
+      characterVoiceGender: body.characterVoiceGender, characterVoiceVariant: body.characterVoiceVariant,
       videoEngine: body.videoEngine, imageEngine: body.imageEngine,
       videoResolution: body.videoResolution,
       expectedCredits: body.expectedCredits, creditTariffVersion: body.creditTariffVersion,
@@ -1007,18 +1031,20 @@ export function normalizeAiMediaGenerationRequest(
   const withText = textMode !== "none";
   const requestedWithNarration =
     kind === "video" && body.withNarration === true;
+  const exactHasAiNarrator = kind === "video" && Boolean(exactDialogue?.some(turn => turn.speaker === "ai_voice"));
   const rawNarrationVoice = cleanText(body.narrationVoice, 24) || "female";
   if (
     kind === "video" &&
-    requestedWithNarration &&
+    (requestedWithNarration || exactHasAiNarrator) &&
     !["female", "male"].includes(rawNarrationVoice)
   ) {
     throw new AiMediaRequestValidationError("Voix de narration invalide.");
   }
   const rawNarrationVoiceVariant = cleanText(body.narrationVoiceVariant, 24);
+  const characterAiVoice = normalizeCharacterAiVoice(body.characterVoiceGender, body.characterVoiceVariant);
   if (
     kind === "video" &&
-    requestedWithNarration &&
+    (requestedWithNarration || exactHasAiNarrator) &&
     rawNarrationVoiceVariant &&
     !isAiMediaNarrationVoiceVariantForGender(
       rawNarrationVoiceVariant,
@@ -1378,14 +1404,18 @@ export function normalizeAiMediaGenerationRequest(
     soundtrackId: soundtrack?.id ?? null,
     withNarration,
     narrationVoice:
-      kind === "video" && withNarration
+      kind === "video" && (withNarration || exactHasAiNarrator)
         ? (rawNarrationVoice as AiMediaNarrationVoice)
         : null,
     narrationVoiceVariant:
-      kind === "video" && withNarration && rawNarrationVoiceVariant
+      kind === "video" && (withNarration || exactHasAiNarrator) && rawNarrationVoiceVariant
         ? (rawNarrationVoiceVariant as AiMediaNarrationVoiceVariant)
         : null,
     narrationVoiceMode, narrationVoiceSample, narrationVoiceConsent, narrationVoiceGender,
+    ...(kind === "video" && teamVideoSpeechMode === "characters" && !inspirationImages.some(image => image.role === "character") ? {
+      ...(characterAiVoice.aiVoiceGender ? { characterVoiceGender: characterAiVoice.aiVoiceGender } : {}),
+      ...(characterAiVoice.aiVoiceVariant ? { characterVoiceVariant: characterAiVoice.aiVoiceVariant } : {}),
+    } : {}),
     format: format as AiMediaOutputFormat,
     typology: typology as AiMediaTypology,
     visualStyle: visualStyle as AiMediaVisualStyle,

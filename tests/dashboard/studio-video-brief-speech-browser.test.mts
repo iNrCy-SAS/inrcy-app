@@ -193,26 +193,12 @@ function assertSameVideoGeometry(before: Awaited<ReturnType<typeof videoGeometry
 }
 
 async function assertSpeechHeaderCompact(page: Page, context: string) {
-  const layout = await page.locator(".free-spokenScriptSection").evaluate(section => {
-    const row = section.querySelector<HTMLElement>(".free-spokenScriptHeading")!;
-    const labels = Array.from(row.querySelectorAll<HTMLSelectElement>("select")).map(select => Array.from(row.querySelectorAll<HTMLLabelElement>("label")).find(label => label.htmlFor === select.id && label.getBoundingClientRect().width > 1)!);
-    const titleLines = Math.max(...labels.map(label => { const range = document.createRange(); range.selectNodeContents(label.querySelector("span") ?? label); return Array.from(range.getClientRects()).filter(rect => rect.width > 0).length; }));
-    const rowBounds = row.getBoundingClientRect();
-    const controls = Array.from(row.querySelectorAll<HTMLElement>("select")).map(element => ({
-      height: element.getBoundingClientRect().height,
-      fits: element.scrollWidth <= element.clientWidth + 1,
-    }));
-    const exact = row.querySelector<HTMLSelectElement>('select[id$="-spoken-script-mode"]')?.value === "exact";
-    return { exact, dialogueSettings: row.querySelectorAll('[data-exact-dialogue-settings]').length, responsive: innerWidth <= 1100, stacked: [...row.querySelectorAll<HTMLSelectElement>('select')].every(select => select.getBoundingClientRect().width >= rowBounds.width - 2), titleLines, titleCount: labels.length, detailsCount: row.querySelectorAll("[data-video-audio-button]").length, rowHeight: rowBounds.height, controls };
-  });
-  assert.ok(layout.titleLines >= 1 && layout.titleLines <= 2, `${context}: the sound and speech title remains compact`);
-  assert.equal(layout.controls.length, 3, `${context}: Personnages, Paroles and Voix retain their original three-column controls`);
-  assert.equal(layout.titleCount, layout.controls.length, `${context}: each menu keeps its own visible label`);
-  assert.equal(layout.dialogueSettings, layout.exact ? 1 : 0, `${context}: the dialogue Settings trigger sits inside the speech-menu row`);
-  assert.equal(layout.detailsCount, 1, `${context}: the voice settings button remains present`);
-  if (layout.responsive) assert.ok(layout.stacked, `${context}: each mobile speech menu occupies its own complete line`);
-  else assert.ok(layout.rowHeight <= 3 * Math.max(...layout.controls.map(control => control.height)) + 24, `${context}: menus, their labels and the visible Settings/subtitle row remain compact ${JSON.stringify(layout)}`);
-  assert.equal(layout.controls.every(control => control.fits), true, `${context}: speech controls are not clipped`);
+  const heading = page.locator(".free-spokenScriptHeading");
+  assert.equal(await heading.locator("select").count(), 0, context + ": the old three menus live only inside Settings");
+  assert.equal(await heading.locator("[data-video-audio-button]").count(), 1, context + ": exactly one Settings launcher");
+  assert.equal(await heading.locator("[data-exact-dialogue-settings]").count(), 0, context + ": Exact has no separate launcher");
+  const fits = await heading.locator("[data-video-audio-button]").evaluate(button => { const r = button.getBoundingClientRect(); return r.width > 40 && r.height >= 24 && button.scrollWidth <= button.clientWidth + 1; });
+  assert.equal(fits, true, context + ": Settings stays readable without clipping");
 }
 
 async function assertFramesNeverOverlap(page: Page, context: string) {
@@ -266,29 +252,50 @@ async function fillCommittedStudioText(page: Page, field: "prompt" | "spokenScri
     await page.waitForFunction(value => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_free_form.snapshot as Record<string, unknown>).prompt === value, value);
     return;
   }
-  await page.locator('[data-exact-dialogue-settings]').click();
-  const editor = page.locator('[data-exact-dialogue-dialog]');
+  const settings = await openSpeechSettings(page);
+  const editor = settings.locator('[data-exact-dialogue-inline]');
   await editor.waitFor({ state: "visible" });
-  assert.equal(await editor.evaluate(element => element.contains(document.activeElement)), true, "dialogue settings receive focus");
+  assert.equal(await settings.evaluate(element => element.contains(document.activeElement)), true, "the parent Settings owns focus");
   await editor.locator('[data-exact-dialogue-row] textarea').first().fill(value);
   await page.waitForFunction(value => {
     const entry = (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_exact_dialogue;
     const rows = (entry?.snapshot as { rows?: Array<{ text: string }> })?.rows;
     return rows?.[0]?.text === value;
   }, value);
-  await editor.locator('header button').click();
-  await editor.waitFor({ state: "hidden" });
+  await closeSpeechSettings(page);
 }
 
+async function openSpeechSettings(page: Page) {
+  const settings = page.locator('[data-media-settings-dialog="audio"]');
+  if (!await settings.isVisible()) await page.locator('[data-video-audio-button]').click();
+  await settings.waitFor({ state: "visible" });
+  return settings;
+}
+async function closeSpeechSettings(page: Page) {
+  const settings = page.locator('[data-media-settings-dialog="audio"]');
+  if (await settings.isVisible()) await settings.locator('.free-mediaSettingsDialogHeader > button').click();
+  await settings.waitFor({ state: "detached" });
+}
+async function selectSpeechSetting(page: Page, suffix: string, value: string) {
+  const settings = await openSpeechSettings(page);
+  await settings.locator(`select[id$="-${suffix}"]`).selectOption(value);
+  await closeSpeechSettings(page);
+}
+async function savedSpeech(page: Page) {
+  return page.evaluate(() => {
+    const state = (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_exact_dialogue?.snapshot as { rows?: Array<{ text: string }> } | undefined;
+    return state?.rows?.[0]?.text ?? "";
+  });
+}
 async function assertExactDialogueBudget(page: Page, expectedText?: string) {
-  await page.locator('[data-exact-dialogue-settings]').click();
-  const editor = page.locator('[data-exact-dialogue-dialog]');
+  const settings = await openSpeechSettings(page);
+  const editor = settings.locator('[data-exact-dialogue-inline]');
   await editor.waitFor({ state: "visible" });
   const budget = editor.locator('[data-exact-dialogue-budget]');
   if (expectedText) await budget.filter({ hasText: expectedText }).waitFor();
   assert.equal(await budget.getAttribute("aria-live"), "polite", "the actual speech budget is announced inside dialogue settings");
-  await editor.locator('header button').click();
-  await editor.waitFor({ state: "hidden" });
+  assert.equal(await settings.locator('dialog').count(), 0, "Exact stays inline");
+  await closeSpeechSettings(page);
   assert.equal(await page.locator('[id$="-spoken-script-count"]').count(), 0, "the main panel has no budget information below Subtitles");
 }
 
@@ -310,7 +317,7 @@ test("fixed visual prompts retain the speech banner position across Auto and Exa
       await page.evaluate(() => { const fixture = window as unknown as FixtureWindow; fixture.fixtureReferencePreparationEnabled = true; fixture.fixtureUseRealWorkspace = true; fixture.refreshRecovery(); });
       const visual = page.getByLabel("Consignes visuelles", { exact: true });
       const speech = page.locator('[data-exact-dialogue-row] textarea').first();
-      const mode = page.locator('select[id$="-spoken-script-mode"]');
+      const mode = { selectOption: (value: string) => selectSpeechSetting(page, "spoken-script-mode", value) };
       const referencePng = await page.evaluate(() => (window as unknown as FixtureWindow).fixtureReferencePng);
       let lastAutomaticGeometry!: Awaited<ReturnType<typeof videoGeometry>>;
       for (let referenceCount = 0; referenceCount <= 5; referenceCount++) {
@@ -367,7 +374,7 @@ test("fixed visual prompts retain the speech banner position across Auto and Exa
       await fillCommittedStudioText(page, "prompt", "x".repeat(501));
       await fillCommittedStudioText(page, "spokenScript", "mot ".repeat(1000));
       assert.equal(await visual.inputValue(), "x".repeat(501));
-      assert.equal(await speech.inputValue(), "mot ".repeat(1000));
+      assert.equal(await savedSpeech(page), "mot ".repeat(1000));
       assert.equal(await page.locator("[data-media-primary-action]").isDisabled(), true);
       await assertFramesRemainUsable(page, `${viewport.width}x${viewport.height} long draft errors`);
       assertSameVideoGeometry(lastAutomaticGeometry, await videoGeometry(page), `${viewport.width}x${viewport.height} long draft feedback`);
@@ -376,7 +383,7 @@ test("fixed visual prompts retain the speech banner position across Auto and Exa
       await page.getByText(messages.ai_generator_video_visual_brief_hint, { exact: true }).waitFor();
       await page.getByText(messages.ai_generator_video_speech_frame_hint, { exact: true }).waitFor();
       await page.keyboard.press("Escape");
-      assert.equal(await speech.inputValue(), "mot ".repeat(1000));
+      assert.equal(await savedSpeech(page), "mot ".repeat(1000));
       assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).referencePreparations), 5);
       assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
       assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
@@ -398,7 +405,7 @@ test("compact video instructions fit all nine locales and retain the image text 
       await assertSpeechHeaderCompact(page, locale);
       assert.equal(await page.locator('[id$="-prompt-count"]').getAttribute("aria-live"), "polite");
       assert.equal(await page.locator('[data-exact-dialogue-row] textarea').first().count(), 0);
-      await page.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
+      await selectSpeechSetting(page, "spoken-script-mode", "exact");
       await assertFramesRemainUsable(page, `${locale} exact`);
       await assertExactDialogueBudget(page);
     }
@@ -486,10 +493,10 @@ test("the single video panel keeps the prompt visible while native Images/Audio 
       await format.selectOption("landscape");
       assert.equal(await visual.isVisible(), true);
       assert.equal(await page.locator('.free-videoSettingsPane [role="tablist"]').count(), 0, "video criteria no longer require a hidden second tab; vocal tabs stay in their own closed dialog");
-      await page.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
+      await selectSpeechSetting(page, "spoken-script-mode", "exact");
       const speech = page.locator('[data-exact-dialogue-row] textarea').first();
       await fillCommittedStudioText(page, "spokenScript", "Bonjour, nous prenons soin de votre jardin.");
-      const prompt = await visual.inputValue(), script = await speech.inputValue();
+      const prompt = await visual.inputValue(), script = await savedSpeech(page);
       for (const kind of ["images", "audio"] as const) {
         const button = page.locator(`[${kind === "images" ? "data-media-role-add=\"inspiration\"" : "data-video-audio-button"}]`);
         await button.click();
@@ -505,37 +512,13 @@ test("the single video panel keeps the prompt visible while native Images/Audio 
           const side = Math.min(420, viewport.width - 32, viewport.height - 32);
           assert.ok(Math.abs(bounds.width - side) <= 1 && (viewport.width <= 1100 || Math.abs(bounds.height - side) <= 1), `images ${viewport.width}x${viewport.height}: the reference chooser fits its content and viewport ${JSON.stringify(bounds)}`);
         } else {
-          assert.ok(Math.abs(bounds.width - Math.min(460, viewport.width - 32)) <= 1, `audio width fits its two controls ${JSON.stringify(bounds)}`);
-          assert.ok(bounds.height < 320 && bounds.height <= viewport.height - 32, `audio height follows its content ${JSON.stringify(bounds)}`);
-          const layout = await dialog.evaluate(element => {
-            const body = element.querySelector<HTMLElement>('.free-mediaSettingsDialogBody')!;
-            const options = element.querySelector<HTMLElement>('.free-voiceOptions')!;
-            const bodyRect = body.getBoundingClientRect(), optionsRect = options.getBoundingClientRect(), bodyStyle = getComputedStyle(body);
-            return {
-              contentLeft: bodyRect.left + parseFloat(bodyStyle.paddingLeft), contentRight: bodyRect.right - parseFloat(bodyStyle.paddingRight),
-              left: optionsRect.left, right: optionsRect.right, width: optionsRect.width,
-              fields: Array.from(options.querySelectorAll('select')).map(select => {
-                const rect = select.getBoundingClientRect(), label = select.closest('label')!.getBoundingClientRect();
-                return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, labelWidth: label.width };
-              }),
-            };
-          });
-          assert.equal(layout.fields.length, 2);
-          assert.ok(Math.abs(layout.left - layout.contentLeft) <= 1 && Math.abs(layout.right - layout.contentRight) <= 1, "voice options use the full dialog content width");
-          for (const field of layout.fields) assert.ok(Math.abs(field.width - field.labelWidth) <= 1, "each selector fills its label");
-          const [genderField, styleField] = layout.fields;
-          if (viewport.width <= 380) {
-            assert.ok(styleField.top >= genderField.bottom && Math.abs(genderField.width - layout.width) <= 1 && Math.abs(styleField.width - layout.width) <= 1, "narrow phones stack two full-width selectors");
-          } else {
-            assert.ok(Math.abs(genderField.top - styleField.top) <= 1 && styleField.left > genderField.right, "voice selectors share a balanced row");
-            assert.ok(Math.abs(genderField.left - layout.left) <= 1 && Math.abs(styleField.right - layout.right) <= 1, "the row has no empty side column");
-          }
-          const gender = dialog.locator('.free-voiceOptions select').nth(0);
-          const style = dialog.locator('.free-voiceOptions select').nth(1);
-          await gender.selectOption("male");
-          assert.equal(await style.inputValue(), "Charon", "changing gender selects a compatible default voice");
-          await style.selectOption("Puck");
-          assert.equal(await style.inputValue(), "Puck", "the style selector remains interactive");
+          assert.equal(await dialog.locator('[data-exact-dialogue-inline]').isVisible(), true);
+          assert.equal(await dialog.locator('dialog,[data-exact-dialogue-settings]').count(), 0);
+          const layout = await dialog.evaluate(element => { const bounds = element.getBoundingClientRect(); return Array.from(element.querySelectorAll('select,textarea')).filter(field => field.getClientRects().length).every(field => { const r = field.getBoundingClientRect(); return r.width > 40 && r.left >= bounds.left - 1 && r.right <= bounds.right + 1; }); });
+          assert.equal(layout, true, "every native criterion and exact row fits the settings width");
+          const gender = dialog.locator('[data-character-ai-gender="narration"]'), style = dialog.locator('[data-character-ai-variant="narration"]');
+          await gender.selectOption("male"); assert.equal(await style.inputValue(), "Charon");
+          await style.selectOption("Puck"); assert.equal(await style.inputValue(), "Puck");
         }
         assert.ok(Math.abs(bounds.x + bounds.width / 2 - viewport.width / 2) <= 1 && Math.abs(bounds.y + bounds.height / 2 - viewport.height / 2) <= 1, `${kind} ${viewport.width}x${viewport.height}: actual dialog is centered despite the production dialog margin reset ${JSON.stringify(bounds)}`);
         const scrollLayout = await dialog.evaluate(element => {
@@ -546,7 +529,7 @@ test("the single video panel keeps the prompt visible while native Images/Audio 
           return { before, after: header.getBoundingClientRect().top, overflow: getComputedStyle(body).overflowY, bodyHeight: body.clientHeight };
         });
         assert.equal(scrollLayout.before, scrollLayout.after, "scrolling content preserves the close header position");
-        assert.equal(scrollLayout.overflow, viewport.width <= 1100 ? "visible" : "auto"); assert.ok(scrollLayout.bodyHeight > 0);
+        assert.equal(scrollLayout.overflow, kind === "images" && viewport.width <= 1100 ? "visible" : "auto"); assert.ok(scrollLayout.bodyHeight > 0);
         if (kind === "images") {
           assert.equal(await dialog.locator('select,[data-reference-add-role]').count(), 0, "the clicked icon owns the add role");
           await dialog.locator('input[type="file"]').setInputFiles([]);
@@ -560,15 +543,15 @@ test("the single video panel keeps the prompt visible while native Images/Audio 
         await dialog.waitFor({ state: "detached" });
         assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).parentEscapes), parentEscapes, "child Escape cannot reach or close the parent Studio");
         assert.equal(await button.evaluate(element => document.activeElement === element), true, "focus returns to the opening control");
-        assert.equal(await visual.inputValue(), prompt); assert.equal(await speech.inputValue(), script);
+        assert.equal(await visual.inputValue(), prompt); assert.equal(await savedSpeech(page), script);
         assert.equal(await format.inputValue(), "landscape");
       }
+      await openSpeechSettings(page);
       await page.locator('[data-media-subtitles]').check();
-      await page.locator('[data-video-audio-button]').click();
       const reopenedAudio = page.locator('[data-media-settings-dialog="audio"]');
       await reopenedAudio.waitFor();
-      assert.equal(await reopenedAudio.locator('.free-voiceOptions select').nth(0).inputValue(), "male", "closing and reopening preserves gender");
-      assert.equal(await reopenedAudio.locator('.free-voiceOptions select').nth(1).inputValue(), "Puck", "closing and reopening preserves voice style");
+      assert.equal(await reopenedAudio.locator('[data-character-ai-gender="narration"],[data-character-ai-variant="narration"]').nth(0).inputValue(), "male", "closing and reopening preserves gender");
+      assert.equal(await reopenedAudio.locator('[data-character-ai-gender="narration"],[data-character-ai-variant="narration"]').nth(1).inputValue(), "Puck", "closing and reopening preserves voice style");
       assert.equal(await page.locator('[data-media-subtitles]').isChecked(), true, "the visible main checkbox retains its state through voice settings");
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
@@ -591,10 +574,10 @@ test("the real Studio music dialog previews live catalogue choices and retains t
         HTMLMediaElement.prototype.pause = function() { fixture.fixtureAudioPauses++; Object.defineProperty(this, "paused", { configurable: true, value: true }); };
         HTMLMediaElement.prototype.load = function() {};
       });
-      await page.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
+      await selectSpeechSetting(page, "spoken-script-mode", "exact");
       await fillCommittedStudioText(page, "spokenScript", "Bonjour, bienvenue chez nous.");
       const visual = page.locator('textarea[id$="-prompt"]'), speech = page.locator('[data-exact-dialogue-row] textarea').first();
-      const initial = { prompt: await visual.inputValue(), script: await speech.inputValue() };
+      const initial = { prompt: await visual.inputValue(), script: await savedSpeech(page) };
       const launcher = page.locator("[data-video-music-button]"); await launcher.click();
       const dialog = page.locator('[data-media-settings-dialog="music"]'); await dialog.waitFor({ state: "visible" });
       await page.waitForFunction(() => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music?.snapshot as { ready?: boolean })?.ready === true);
@@ -616,14 +599,14 @@ test("the real Studio music dialog previews live catalogue choices and retains t
       await page.keyboard.press("Escape"); await dialog.waitFor({ state: "detached" });
       await page.waitForFunction(before => (window as unknown as FixtureWindow).fixtureAudioPauses > before, pauses);
       assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).parentEscapes), parentEscapes, "closing the music dialog does not close its Studio parent");
-      assert.equal(await visual.inputValue(), initial.prompt); assert.equal(await speech.inputValue(), initial.script);
+      assert.equal(await visual.inputValue(), initial.prompt); assert.equal(await savedSpeech(page), initial.script);
       await launcher.click(); await dialog.waitFor({ state: "visible" });
       await dialog.locator("[data-studio-music-auto]").click(); await page.waitForFunction(() => { const state = (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music.snapshot as { withMusic?: boolean; soundtrackId?: string | null }; return state.withMusic === true && state.soundtrackId === null; });
       assert.equal(await dialog.locator("[data-studio-music-auto]").getAttribute("aria-pressed"), "true");
       await dialog.locator("[data-studio-music-off]").click(); await page.waitForFunction(() => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_video_music.snapshot as { withMusic?: boolean }).withMusic === false);
       assert.equal(await dialog.locator("[data-studio-music-off]").getAttribute("aria-pressed"), "true");
       await page.keyboard.press("Escape"); await dialog.waitFor({ state: "detached" });
-      assert.equal(await speech.inputValue(), initial.script);
+      assert.equal(await savedSpeech(page), initial.script);
       assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0); assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
       assert.deepEqual(errors, []); await page.close();
     }
@@ -631,143 +614,83 @@ test("the real Studio music dialog previews live catalogue choices and retains t
 });
 
 
-test("real Studio voice Settings opens the three-source pool and preserves new speech and the visible subtitle checkbox without a photo", async () => {
+test("real narration settings preserve a supplied vocal, exact order, subtitles and explicit consent without a photo", async () => {
   const browser = await chromium.launch({ headless: true });
-  try {
-    for (const viewport of [{ width: 1707, height: 842 }, { width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 390, height: 844 }]) {
-      const page = await browser.newPage({ viewport }); const errors = await mount(page);
-      await page.evaluate(() => { const fixture = window as unknown as FixtureWindow; fixture.fixtureVoiceUploadsEnabled = true; fixture.fixtureReferencePreparationEnabled = true; HTMLMediaElement.prototype.pause = function() {}; });
-      const visual = page.getByLabel("Consignes visuelles", { exact: true });
-      const prompt = await visual.inputValue();
-      await page.locator('select[id$="-spoken-script-mode"]').selectOption("exact"); await fillCommittedStudioText(page, "spokenScript", "Bonjour, bienvenue dans notre atelier.");
-      await page.locator('select[id$="-video-voice-mode"]').selectOption("provided");
-      await page.locator('[data-exact-dialogue-settings]').click();
-      const dialogue = page.locator('[data-exact-dialogue-dialog]');
-      await dialogue.waitFor({ state: "visible" });
-      const narrator = dialogue.locator('[data-exact-dialogue-row] select').first();
-      assert.equal(await narrator.isDisabled(), true, "the narrator follows the explicit global source rather than a contradictory per-row choice");
-      assert.equal(await narrator.inputValue(), "provided_voice");
-      await page.waitForFunction(() => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_exact_dialogue.snapshot as { rows: Array<{ speaker: string }> }).rows[0].speaker === "provided_voice");
-      await dialogue.locator('header button').click();
-      await dialogue.waitFor({ state: "hidden" });
-      assert.equal(await page.locator('select[id$="-video-voice-mode"]').inputValue(), "provided", "Exact preserves the explicit main voice-source choice");
-      const settings = page.locator('[data-voice-pool-settings]'); await settings.waitFor();
-      assert.equal(await page.locator('[data-video-audio-button]').count(), 0, "Real uses one Settings entry rather than a second hidden gear");
-      assert.equal(await page.locator('[data-voice-pool-import]').count(), 0, "no file import or three vocal chips are shown in the main panel");
-      const subtitles = page.locator('[data-media-subtitles]'); assert.equal(await subtitles.isVisible(), true); await subtitles.check();
-      await settings.click(); const dialog = page.locator('[data-media-settings-dialog="voices"]'); await dialog.waitFor({ state: "visible" });
-      assert.equal(await dialog.locator('h2').innerText(), messages.ai_generator_voice_real, "the vocal editor has a contextual title");
-      assert.equal(await dialog.locator('[data-voice-pool-add]').count(), 1, "the selected Add tab exposes the first vocal's sources");
-      assert.equal(await dialog.locator('[data-voice-pool-add]').getAttribute('aria-selected'), "true");
-      assert.equal(await dialog.locator('select').count(), 0, "usage and gender are available after a vocal has been imported");
-      assert.equal(await dialog.locator('input[type="file"]').count(), 1, "the actual reusable voice importer is mounted in Settings");
-      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).fixtureVoiceUploads), 0, "opening Settings never uploads or records a vocal");
-      await dialog.locator('input[type="file"]').setInputFiles({ name: "voix.wav", mimeType: "audio/wav", buffer: Buffer.from("local-synthetic-audio") });
-      await page.waitForFunction(() => (((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_voice_pool.snapshot as { profiles: unknown[] }).profiles.length === 1));
-      assert.equal(await dialog.locator('[data-voice-profile]').count(), 1);
-      assert.equal(await dialog.locator('[data-voice-pool-add]').count(), 1, "a saved vocal exposes one action for adding another source");
-      const portalLayout = await dialog.evaluate(element => {
-        const chip = element.querySelector<HTMLElement>('[data-voice-profile]')!, row = chip.closest<HTMLElement>('.pool-inline')!, count = row.querySelector<HTMLElement>('.pool-count')!;
-        const chipBounds = chip.getBoundingClientRect(), dialogBounds = element.getBoundingClientRect(), chipStyle = getComputedStyle(chip), rowStyle = getComputedStyle(row);
-        return { side: dialogBounds.width, height: dialogBounds.height, centerX: dialogBounds.x + dialogBounds.width / 2, centerY: dialogBounds.y + dialogBounds.height / 2, chipHeight: chipBounds.height, chipFont: parseFloat(chipStyle.fontSize), paddingX: parseFloat(chipStyle.paddingLeft), paddingY: parseFloat(chipStyle.paddingTop), gap: parseFloat(rowStyle.gap), countFont: parseFloat(getComputedStyle(count).fontSize), selected: chip.getAttribute('aria-selected') };
-      });
-      assert.ok(Math.abs(portalLayout.side - Math.min(520, viewport.width - 32)) <= 1 && portalLayout.height <= viewport.height - 32 && Math.abs(portalLayout.centerX - viewport.width / 2) <= 1 && Math.abs(portalLayout.centerY - viewport.height / 2) <= 1, "the actual portaled pool fits its controls and stays centered");
-      assert.ok(portalLayout.chipHeight >= 34 && portalLayout.chipFont >= 12 && portalLayout.paddingX >= 10 && portalLayout.paddingY >= 6 && portalLayout.gap >= 8 && portalLayout.countFont >= 12, `portaled vocal chips retain their real readable styles ${JSON.stringify(portalLayout)}`);
-      assert.equal(portalLayout.selected, "true");
-      const pool = await page.evaluate(() => (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_voice_pool.snapshot as { profiles: Array<{ id: string; target: unknown }> });
-      assert.equal(pool.profiles[0].target, "narration"); assert.equal(await page.locator('[data-media-reference-open]').count(), 0);
-      await page.evaluate(() => (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_voice_pool.handlers.select.invoke("gender:0:male"));
-      await page.waitForFunction(() => (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_voice_pool.handlers.select.matches((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_voice_pool.snapshot, "gender:0:male"));
-      assert.equal(await dialog.locator('input[type="checkbox"]').isChecked(), false, "import and gender choice cannot grant voice cloning consent");
-      await dialog.locator('input[type="checkbox"]').check();
-      const parentEscapes = await page.evaluate(() => (window as unknown as FixtureWindow).parentEscapes); await page.keyboard.press("Escape");
-      await dialog.waitFor({ state: "hidden" }); assert.equal(await settings.evaluate(element => document.activeElement === element), true);
-      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).parentEscapes), parentEscapes);
-      assert.equal(await subtitles.isVisible(), true); assert.equal(await subtitles.isChecked(), true); await subtitles.uncheck(); assert.equal(await subtitles.isChecked(), false);
-      assert.equal(await visual.inputValue(), prompt); assert.equal(await page.locator('[data-exact-dialogue-row] textarea').first().inputValue(), "Bonjour, bienvenue dans notre atelier.");
-      await settings.click(); await dialog.waitFor({ state: "visible" });
-      assert.equal(await dialog.locator('[data-voice-profile]').count(), 1); assert.equal(await dialog.locator('input[type="checkbox"]').isChecked(), true);
-      await page.keyboard.press("Escape"); await dialog.waitFor({ state: "hidden" });
-      if (viewport.width > 760) {
-        await assertUsualDesktopPanelNeedsNoScroll(page, `${viewport.width}x${viewport.height} Real voiceover with Exact and no photo`);
-        await page.locator('[data-media-role-add="character"]').click();
-        const imageDialog = page.locator('[data-media-settings-dialog="images"]');
-        const referencePng = await page.evaluate(() => (window as unknown as FixtureWindow).fixtureReferencePng);
-        await imageDialog.locator('input[type="file"]').setInputFiles({ name: "moi.png", mimeType: "image/png", buffer: Buffer.from(referencePng, "base64") });
-        await imageDialog.waitFor({ state: "detached" });
-        await page.waitForFunction(() => document.querySelectorAll('[data-media-reference-open]').length === 1);
-        assert.equal(await page.locator('select[id$="-video-speech-mode"]').isDisabled(), false, "the independent speaker menu remains editable after a photo is added");
-        assert.equal(await page.locator('select[id$="-video-speech-mode"]').inputValue(), "voiceover");
-        assert.equal(await page.locator('select[id$="-video-voice-mode"]').inputValue(), "provided");
-        await assertUsualDesktopPanelNeedsNoScroll(page, `${viewport.width}x${viewport.height} Real voiceover with one required photo and Exact`);
-      }
-      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).fixtureVoiceUploads), 1);
-      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0); assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
-      assert.deepEqual(errors, []); await page.close();
-    }
-  } finally { await browser.close(); }
+  try { for (const viewport of [{ width: 1707, height: 842 }, { width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+    const page = await browser.newPage({ viewport }), errors = await mount(page);
+    await page.evaluate(() => { (window as unknown as FixtureWindow).fixtureVoiceUploadsEnabled = true; HTMLMediaElement.prototype.pause = function() {}; });
+    const visual = page.getByLabel("Consignes visuelles", { exact: true }), prompt = await visual.inputValue();
+    await selectSpeechSetting(page, "spoken-script-mode", "exact"); await fillCommittedStudioText(page, "spokenScript", "Bonjour, bienvenue dans notre atelier.");
+    const dialog = await openSpeechSettings(page);
+    await dialog.locator('select[id$="-video-voice-mode"]').selectOption("provided");
+    assert.equal(await dialog.locator('[data-exact-dialogue-row] select').first().inputValue(), "provided_voice");
+    assert.equal(await dialog.locator('[data-exact-dialogue-row] select').first().isDisabled(), true);
+    assert.equal(await dialog.locator('[data-character-voice-sample="narration"] input[type=file]').count(), 1);
+    assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).fixtureVoiceUploads), 0);
+    for (const key of ["import", "record", "library"]) assert.equal(await dialog.getByRole("button", { name: messages["ai_generator_character_voice_" + key], exact: true }).isVisible(), true);
+    await dialog.locator('[data-character-voice-sample="narration"] input[type=file]').setInputFiles({ name: "voix.wav", mimeType: "audio/wav", buffer: Buffer.from("local-synthetic-audio") });
+    await dialog.locator('audio').waitFor();
+    const consent = dialog.locator('.free-consent input[type=checkbox]');
+    assert.equal(await consent.isChecked(), false, "import never grants cloning consent");
+    await consent.check(); await dialog.locator('[data-media-subtitles]').check();
+    const escapes = await page.evaluate(() => (window as unknown as FixtureWindow).parentEscapes);
+    await page.keyboard.press("Escape"); await dialog.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).parentEscapes), escapes);
+    assert.equal(await page.locator('[data-video-audio-button]').evaluate(button => document.activeElement === button), true);
+    await openSpeechSettings(page);
+    assert.equal(await dialog.locator('audio').count(), 1); assert.equal(await consent.isChecked(), true);
+    assert.equal(await dialog.locator('[data-media-subtitles]').isChecked(), true);
+    assert.equal(await savedSpeech(page), "Bonjour, bienvenue dans notre atelier.");
+    await closeSpeechSettings(page); assert.equal(await visual.inputValue(), prompt);
+    assert.equal(await page.locator('[data-video-audio-button]').count(), 1);
+    assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).fixtureVoiceUploads), 1);
+    assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
+    assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
+    assert.deepEqual(errors, []); await page.close();
+  } } finally { await browser.close(); }
 });
 
-test("real vocal tabs keep sources first and reveal independent settings only after each import", async () => {
+test("real character voice rows keep three independent sources, AI styles and original photo bindings", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
-    try {
-      for (const viewport of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, { width: 360, height: 800 }]) {
-        const page = await browser.newPage({ viewport }); const errors = await mount(page);
-        await page.evaluate(() => { (window as unknown as FixtureWindow).fixtureVoiceUploadsEnabled = true; HTMLMediaElement.prototype.pause = function() {}; });
-        await page.locator('select[id$="-video-voice-mode"]').selectOption("provided");
-        await page.locator('[data-voice-pool-settings]').click();
-        const dialog = page.locator('[data-media-settings-dialog="voices"]'); await dialog.waitFor({ state: "visible" });
-        const add = dialog.getByRole("tab", { name: messages.ai_generator_character_voice_upload, exact: true });
-        for (let index = 0; index < 3; index++) {
-          if (index) await add.click();
-          assert.equal(await add.getAttribute("aria-selected"), "true");
-          assert.equal(await dialog.locator('[data-voice-profile]').count(), index);
-          assert.equal(await dialog.locator('select').count(), 0, "an empty vocal tab shows sources before usage or gender");
-          for (const key of ["import", "record", "library"]) assert.equal(await dialog.getByRole("button", { name: messages[`ai_generator_character_voice_${key}`], exact: true }).isVisible(), true);
-          await dialog.locator('input[type="file"]').setInputFiles({ name: `voice-${index + 1}.wav`, mimeType: "audio/wav", buffer: Buffer.from("local-synthetic-vocal") });
-          await page.waitForFunction(count => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_voice_pool.snapshot as { profiles: unknown[] }).profiles.length === count, index + 1);
-          assert.equal(await dialog.locator('[data-voice-profile]').nth(index).getAttribute("aria-selected"), "true");
-          assert.equal(await dialog.locator('select').count(), 2);
-          const target = dialog.getByLabel(messages.ai_generator_voice_pool_target, { exact: true });
-          const gender = dialog.getByLabel(messages.ai_generator_voice_pool_gender, { exact: true });
-          await gender.selectOption(index === 1 ? "female" : "male");
-          if (index === 1) await target.selectOption("none");
-          const order = await target.evaluate(element => {
-            const panel = element.closest('[data-voice-pool-panel]')!, source = panel.querySelector('[data-character-voice-mode]')!;
-            return { sourceBottom: source.getBoundingClientRect().bottom, optionsTop: element.parentElement!.getBoundingClientRect().top,
-              firstChild: panel.firstElementChild === source };
-          });
-          assert.equal(order.firstChild, true);
-          assert.ok(order.sourceBottom <= order.optionsTop, "import, recording, library and preview precede per-vocal settings");
-          assert.equal(await add.count(), index < 2 ? 1 : 0, "the next Add tab appears until the three-vocal limit");
-          if (process.env.INRCY_STUDIO_CAPTURE === "1" && engine === chromium && index === 1) await dialog.screenshot({ path: path.join(taskRoot, "outputs", `studio-vocaux-deux-onglets-${viewport.width}.png`) });
-        }
-        const tabs = dialog.locator('[data-voice-profile]');
-        assert.equal(await dialog.getByRole("tab").count(), 3);
-        await tabs.nth(0).click();
-        assert.equal(await dialog.getByLabel(messages.ai_generator_voice_pool_gender, { exact: true }).inputValue(), "male");
-        await page.keyboard.press("ArrowRight");
-        await page.waitForFunction(() => document.querySelectorAll('[data-voice-profile]')[1]?.getAttribute('aria-selected') === 'true');
-        assert.equal(await dialog.getByLabel(messages.ai_generator_voice_pool_gender, { exact: true }).inputValue(), "female");
-        assert.equal(await dialog.getByLabel(messages.ai_generator_voice_pool_target, { exact: true }).inputValue(), "none");
-        await page.keyboard.press("End");
-        await page.waitForFunction(() => document.querySelectorAll('[data-voice-profile]')[2]?.getAttribute('aria-selected') === 'true');
-        assert.equal(await dialog.getByLabel(messages.ai_generator_voice_pool_gender, { exact: true }).inputValue(), "male");
-        await page.keyboard.press("Home");
-        await page.waitForFunction(() => document.querySelectorAll('[data-voice-profile]')[0]?.getAttribute('aria-selected') === 'true');
-        const fit = await dialog.evaluate(element => {
-          const bounds = element.getBoundingClientRect();
-          return { fits: bounds.x >= 0 && bounds.right <= innerWidth + 1 && bounds.y >= 0 && bounds.bottom <= innerHeight + 1,
-            controlsFit: Array.from(element.querySelectorAll('button,select,audio')).filter(node => node.getClientRects().length).every(node => { const r = node.getBoundingClientRect(); return r.x >= bounds.x && r.right <= bounds.right + 1; }) };
-        });
-        assert.equal(fit.fits, true); assert.equal(fit.controlsFit, true);
-        assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).fixtureVoiceUploads), 3);
-        assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
-        assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
-        assert.deepEqual(errors, []); await page.close();
+    try { for (const viewport of [{ width: 1366, height: 768 }, { width: 820, height: 1180 }, { width: 360, height: 800 }]) {
+      const page = await browser.newPage({ viewport }), errors = await mount(page);
+      await page.evaluate(() => { const state = window as unknown as FixtureWindow; state.fixtureVoiceUploadsEnabled = true; state.fixtureReferencePreparationEnabled = true; HTMLMediaElement.prototype.pause = function() {}; });
+      for (let index = 0; index < 3; index++) {
+        await page.locator('[data-media-role-add="character"]').click();
+        const imageDialog = page.locator('[data-media-settings-dialog="images"]');
+        const png = await page.evaluate(() => (window as unknown as FixtureWindow).fixtureReferencePng);
+        await imageDialog.locator('input[type=file]').setInputFiles({ name: "person-" + index + ".png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+        await imageDialog.waitFor({ state: "detached" });
       }
-    } finally { await browser.close(); }
+      await selectSpeechSetting(page, "video-speech-mode", "characters");
+      const dialog = await openSpeechSettings(page), rows = dialog.locator('[data-character-ai-voice]');
+      assert.equal(await rows.count(), 3); assert.equal(await dialog.locator('[data-voice-profile], [data-voice-pool-settings]').count(), 0);
+      const ids = await rows.evaluateAll(items => items.map(item => item.getAttribute('data-character-ai-voice')));
+      for (let index = 0; index < 3; index++) {
+        const row = rows.nth(index);
+        await row.locator('[data-character-ai-gender]').selectOption(index === 1 ? "female" : "male");
+        await row.locator('[data-character-ai-variant]').selectOption(index === 1 ? "Aoede" : "Puck");
+        await row.locator('select[data-character-voice-mode]').selectOption("provided");
+        for (const key of ["import", "record", "library"]) assert.equal(await row.getByRole("button", { name: messages["ai_generator_character_voice_" + key], exact: true }).isVisible(), true);
+        await row.locator('input[type=file]').setInputFiles({ name: "voice-" + index + ".wav", mimeType: "audio/wav", buffer: Buffer.from("local-synthetic-vocal") });
+        await row.locator('audio').waitFor();
+        assert.equal(await row.getAttribute('data-character-ai-voice'), ids[index]); assert.equal(await rows.locator('audio').count(), index + 1);
+      }
+      await rows.nth(1).locator('select[data-character-voice-mode]').selectOption("ai");
+      assert.equal(await rows.nth(1).locator('[data-character-ai-gender]').inputValue(), "female");
+      assert.equal(await rows.nth(1).locator('[data-character-ai-variant]').inputValue(), "Aoede");
+      for (const index of [0, 2]) assert.equal(await rows.nth(index).locator('select[data-character-voice-mode]').inputValue(), "provided");
+      const fit = await dialog.evaluate(element => { const bounds = element.getBoundingClientRect(); return { fits: bounds.x >= 0 && bounds.right <= innerWidth + 1 && bounds.y >= 0 && bounds.bottom <= innerHeight + 1, horizontal: element.scrollWidth <= element.clientWidth + 1 }; });
+      assert.equal(fit.fits, true); assert.equal(fit.horizontal, true);
+      await closeSpeechSettings(page); await openSpeechSettings(page);
+      assert.deepEqual(await rows.evaluateAll(items => items.map(item => item.getAttribute('data-character-ai-voice'))), ids);
+      assert.equal(await rows.nth(1).locator('[data-character-ai-variant]').inputValue(), "Aoede");
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).fixtureVoiceUploads), 3);
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
+      assert.deepEqual(errors, []); await page.close();
+    } } finally { await browser.close(); }
   }
 });
 
@@ -875,7 +798,7 @@ test("real fixed geometry survives 0, 500, 501 and whitespace-heavy visual draft
       const page = await browser.newPage({ viewport });
       const errors = await mount(page);
       const visual = page.getByLabel("Consignes visuelles", { exact: true });
-      const mode = page.locator('select[id$="-spoken-script-mode"]');
+      const mode = { selectOption: (value: string) => selectSpeechSetting(page, "spoken-script-mode", value) };
       const speech = page.locator('[data-exact-dialogue-row] textarea').first();
       const generate = page.locator("[data-media-primary-action]");
       await visual.fill("");
@@ -898,7 +821,7 @@ test("real fixed geometry survives 0, 500, 501 and whitespace-heavy visual draft
         assert.equal(await speech.count(), 0);
         await mode.selectOption("exact");
         await fillCommittedStudioText(page, "spokenScript", "Bonjour, nous prenons soin de votre jardin.");
-        assert.equal(await speech.inputValue(), "Bonjour, nous prenons soin de votre jardin.");
+        assert.equal(await savedSpeech(page), "Bonjour, nous prenons soin de votre jardin.");
         assert.equal(await generate.isDisabled(), !valid, `${context}: opening speech never bypasses the visual limit`);
         assertSameVideoGeometry(emptyGeometry, await videoGeometry(page), `${context} exact`);
         await assertFramesRemainUsable(page, `${context} exact`);
@@ -926,7 +849,7 @@ test("short windows keep both video frames separate and the speech header on two
       await page.setViewportSize(viewport);
       for (const locale of Object.keys(catalogs)) {
         await page.evaluate(locale => { const fixture = window as unknown as FixtureWindow; fixture.fixtureLocale = locale; fixture.renderStudio(); }, locale);
-        await page.locator('select[id$="-spoken-script-mode"]').waitFor();
+        await page.locator('[data-video-audio-button]').waitFor();
         const context = `${viewport.width}x${viewport.height} ${locale}`;
         const automaticGeometry = await videoGeometry(page);
         await assertFramesNeverOverlap(page, context);
@@ -945,40 +868,36 @@ test("short windows keep both video frames separate and the speech header on two
         const speech = page.locator('[data-exact-dialogue-row] textarea').first();
         assert.equal(await speech.count(), 0, `${context}: automatic mode has no editor`);
         assert.equal(await page.getByText(catalogs[locale].ai_generator_video_speech_automatic_hint, { exact: true }).count(), 0, "the main panel has no explanatory prose below Subtitles");
-        await page.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
+        await selectSpeechSetting(page, "spoken-script-mode", "exact");
         await fillCommittedStudioText(page, "spokenScript", "Bonjour, nous prenons soin de votre jardin.");
         await assertFramesNeverOverlap(page, `${context} exact`);
         await assertSpeechHeaderCompact(page, `${context} exact`);
         assertSameVideoGeometry(automaticGeometry, await videoGeometry(page), `${context} Auto→Exact`);
-        await page.locator('select[id$="-spoken-script-mode"]').selectOption("automatic");
+        await selectSpeechSetting(page, "spoken-script-mode", "automatic");
         assert.equal(await speech.count(), 0);
         assertSameVideoGeometry(automaticGeometry, await videoGeometry(page), `${context} Exact→Auto`);
-        await page.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
-        assert.equal(await speech.inputValue(), "Bonjour, nous prenons soin de votre jardin.", "returning to Exact restores its dialogue draft without making it active in Auto");
-        await page.locator('select[id$="-spoken-script-mode"]').selectOption("automatic");
-        await page.locator('select[id$="-video-speech-mode"]').selectOption("silent");
+        await selectSpeechSetting(page, "spoken-script-mode", "exact");
+        assert.equal(await savedSpeech(page), "Bonjour, nous prenons soin de votre jardin.", "returning to Exact restores its dialogue draft without making it active in Auto");
+        await selectSpeechSetting(page, "spoken-script-mode", "automatic");
+        await selectSpeechSetting(page, "video-speech-mode", "silent");
         await assertSpeechHeaderCompact(page, `${context} silent`);
         await assertFramesNeverOverlap(page, `${context} silent`);
         assert.equal(await speech.count(), 0, "silent mode has no inactive speech editor or 0/0 counter");
         assert.equal(await page.locator('[id$="-spoken-script-count"]').count(), 0);
-        assert.equal(await page.locator('select[id$="-spoken-script-mode"]').isEnabled(), true, "an explicit dialogue can be selected after silent Auto without relying on its old global mode");
-        await page.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
-        assert.equal(await speech.count(), 0, "selecting Exact cannot reactivate speech over the independent silent choice");
-        assert.equal(await page.locator('[data-exact-dialogue-settings]').count(), 0);
-        assert.equal(await page.locator('select[id$="-video-speech-mode"]').isDisabled(), false);
-        assert.equal(await page.locator('select[id$="-video-speech-mode"]').inputValue(), "silent");
-        await page.locator('select[id$="-video-speech-mode"]').selectOption("voiceover");
-        await speech.waitFor({ state: "attached" });
-        assert.equal(await speech.inputValue(), "Bonjour, nous prenons soin de votre jardin.", "an explicit speaker choice restores the intact Exact draft");
-        assert.equal(await page.locator('[data-exact-dialogue-settings]').isVisible(), true);
-        assert.equal(await page.locator('select[id$="-video-speech-mode"]').isDisabled(), false);
-        assert.equal(await page.locator('select[id$="-video-speech-mode"]').inputValue(), "voiceover");
-        await page.locator('select[id$="-spoken-script-mode"]').selectOption("automatic");
-        await page.locator('select[id$="-video-speech-mode"]').selectOption("voiceover");
-        assert.equal(await page.locator('select[id$="-spoken-script-mode"]').isVisible(), true);
+        const settings = await openSpeechSettings(page);
+        assert.equal(await settings.locator('select[id$="-spoken-script-mode"]').count(), 0, "silent mode has no inactive script selector");
+        const speechMode = settings.locator('select[id$="-video-speech-mode"]');
+        assert.equal(await speechMode.isEnabled(), true); assert.equal(await speechMode.inputValue(), "silent");
+        await speechMode.selectOption("voiceover");
+        await settings.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
+        assert.equal(await settings.locator('[data-exact-dialogue-inline]').isVisible(), true);
+        assert.equal(await savedSpeech(page), "Bonjour, nous prenons soin de votre jardin.", "an explicit speaker choice restores the intact Exact draft");
+        await settings.locator('select[id$="-spoken-script-mode"]').selectOption("automatic");
+        await closeSpeechSettings(page);
+        assert.equal(await page.locator('[data-video-audio-button]').isVisible(), true);
       }
       await page.evaluate(() => { const fixture = window as unknown as FixtureWindow; fixture.fixtureLocale = "fr-FR"; fixture.renderStudio(); });
-      await page.locator('select[id$="-spoken-script-mode"]').waitFor();
+      await page.locator('[data-video-audio-button]').waitFor();
       await page.screenshot({ path: path.join(taskRoot, `outputs/studio-paroles-compact-${viewport.width}x${viewport.height}.png`), fullPage: true });
     }
     assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
@@ -1005,9 +924,9 @@ test("real recovery card keeps check and pause visible on desktop and mobile whi
       await page.getByRole("heading", { name: messages.ai_generator_recovery_checking, exact: true }).waitFor();
       assert.equal(await pause.isEnabled(), true);
       const visual = page.getByLabel("Consignes visuelles", { exact: true });
-      await page.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
+      await selectSpeechSetting(page, "spoken-script-mode", "exact");
       const speech = page.locator('[data-exact-dialogue-row] textarea').first();
-      const dialogueSettings = page.locator('[data-exact-dialogue-settings]');
+      const dialogueSettings = page.locator('[data-video-audio-button]');
       await dialogueSettings.waitFor({ state: "visible" });
       assert.equal(await page.locator('textarea[id$="-spoken-script"]').count(), 0, "Exact no longer exposes a free-text block");
       assert.equal(await visual.isEditable(), true);
@@ -1016,7 +935,7 @@ test("real recovery card keeps check and pause visible on desktop and mobile whi
       assert.equal(await visual.inputValue(), "Un nouveau jardin, en lumière naturelle.");
       await page.waitForFunction(() => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_free_form.snapshot as { prompt?: string }).prompt === "Un nouveau jardin, en lumière naturelle.");
       await fillCommittedStudioText(page, "spokenScript", "Bonjour, nous prenons soin de votre jardin.");
-      assert.equal(await speech.inputValue(), "Bonjour, nous prenons soin de votre jardin.");
+      assert.equal(await savedSpeech(page), "Bonjour, nous prenons soin de votre jardin.");
       await page.waitForFunction(() => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_exact_dialogue.snapshot as { rows: Array<{text: string}> }).rows[0]?.text === "Bonjour, nous prenons soin de votre jardin.");
       const engines = page.locator("[data-media-engine-controls]");
       assert.equal(await engines.locator('select[id$="-engine"]').isEnabled(), true);
@@ -1026,7 +945,7 @@ test("real recovery card keeps check and pause visible on desktop and mobile whi
       assert.equal(await check.isEnabled(), true);
       assert.equal(await pause.isDisabled(), true);
       assert.equal(await visual.inputValue(), "Un nouveau jardin, en lumière naturelle.");
-      assert.equal(await speech.inputValue(), "Bonjour, nous prenons soin de votre jardin.");
+      assert.equal(await savedSpeech(page), "Bonjour, nous prenons soin de votre jardin.");
       for (const field of [visual, dialogueSettings]) {
         const cardBounds = await card.boundingBox(), fieldBounds = await field.boundingBox();
         assert.ok(cardBounds && fieldBounds && (cardBounds.y + cardBounds.height <= fieldBounds.y || fieldBounds.y + fieldBounds.height <= cardBounds.y || cardBounds.x + cardBounds.width <= fieldBounds.x || fieldBounds.x + fieldBounds.width <= cardBounds.x), "the recovery card never overlays either editable field");
@@ -1066,10 +985,10 @@ test("real Studio video frames keep speech estimates advisory and preserve absol
       const page = await browser.newPage({ viewport });
       const errors = await mount(page);
       const visual = page.getByLabel("Consignes visuelles", { exact: true });
-      await page.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
+      await selectSpeechSetting(page, "spoken-script-mode", "exact");
       const speech = page.locator('[data-exact-dialogue-row] textarea').first();
       assert.equal(await page.locator('textarea[id$="-spoken-script"]').count(), 0);
-      assert.equal(await page.locator('[data-exact-dialogue-settings]').isVisible(), true);
+      assert.equal(await page.locator('[data-video-audio-button]').isVisible(), true);
       assert.equal(await visual.getAttribute("maxlength"), null);
       await fillCommittedStudioText(page, "spokenScript", "un deux trois quatre cinq six sept");
       const duration = page.locator('select[id$="-duration"]');
@@ -1078,12 +997,12 @@ test("real Studio video frames keep speech estimates advisory and preserve absol
       const generate = page.locator("[data-media-primary-action]");
       assert.equal(await generate.isDisabled(), false, "an estimated speech rate is guidance, not a refusal");
       await duration.selectOption("8:single");
-      assert.equal(await speech.inputValue(), "un deux trois quatre cinq six sept");
+      assert.equal(await savedSpeech(page), "un deux trois quatre cinq six sept");
       await assertExactDialogueBudget(page, "7 / 14 mots");
       assert.equal(await generate.isDisabled(), false);
       await fillCommittedStudioText(page, "spokenScript", "x".repeat(4001));
       assert.equal(await generate.isDisabled(), true, "the real 4000-character input cap is still enforced");
-      assert.equal(await speech.inputValue(), "x".repeat(4001));
+      assert.equal(await savedSpeech(page), "x".repeat(4001));
       await fillCommittedStudioText(page, "spokenScript", "un deux trois quatre cinq six sept");
       await visual.fill("x".repeat(501));
       assert.equal(await visual.inputValue(), "x".repeat(501));
@@ -1120,7 +1039,7 @@ test("responsive Studio stacks complete media controls and references in one glo
         await dialog.waitFor({ state: "detached" });
         await page.waitForFunction(count => document.querySelectorAll('[data-media-reference-open]').length === count, index);
       }
-      await page.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
+      await selectSpeechSetting(page, "spoken-script-mode", "exact");
       await fillCommittedStudioText(page, "spokenScript", "Bonjour à tous. ".repeat(45));
       const geometry = await page.evaluate(() => {
         const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON();

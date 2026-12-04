@@ -175,7 +175,6 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
   }
   const voice = load("app/dashboard/_components/MediaCharacterVoiceInput.tsx"); modules.set("./MediaCharacterVoiceInput", { __esModule: true, ...voice });
   const music = load("app/dashboard/_components/StudioMusicLibrary.tsx"); modules.set("./StudioMusicLibrary", { __esModule: true, ...music });
-  const pool = load("app/dashboard/_components/StudioVoicePool.tsx"); modules.set("./StudioVoicePool", { __esModule: true, ...pool });
   const exact = load("app/dashboard/_components/StudioExactDialogueEditor.tsx"); modules.set("./StudioExactDialogueEditor", { __esModule:true,...exact });
   const controls = load("app/dashboard/_components/MediaEngineCreditControls.tsx"); modules.set("./MediaEngineCreditControls", { __esModule: true, ...controls });
   if (options.realEnginePreference) modules.set("../_hooks/useMediaEnginePreference", { __esModule: true, ...load("app/dashboard/_hooks/useMediaEnginePreference.ts") });
@@ -212,45 +211,61 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     rendered = elements(tree).filter(node => node.props["data-reference-id"]);
     return rendered;
   };
-  let poolTree: Element, voiceTree: Element, exactTree: Element | null = null;
+  let poolTree: Element | null = null, voiceTree: Element | null = null, exactTree: Element | null = null;
+  let lastExactEntry: NativeEntry | undefined;
+  let selectedVoiceInput = "narration";
+  const voiceTrees = new Map<string, Element>();
+  const unmountChild = (key: string) => { const bank = childSlots.get(key); if (!bank) return; for (const slot of bank) slot.cleanup?.(); childSlots.delete(key); };
   const renderExact=()=>{
     const node=elements(tree).find(item=>item.type===exact.default);
-    if(node)exactTree=renderChild('exact',exact,node.props,commitRefs);
-    else {exactTree=null;nativeEntries.delete('studio_exact_dialogue');}
+    if(node){exactTree=renderChild('exact',exact,node.props,commitRefs);lastExactEntry=nativeEntries.get('studio_exact_dialogue');}
+    else {exactTree=null;if(lastExactEntry)lastExactEntry={...lastExactEntry,snapshot:{...lastExactEntry.snapshot,open:false},enabled:false};unmountChild('exact');nativeEntries.delete('studio_exact_dialogue');}
   };
-  const closeExact=()=>{if(!exactTree)return;const dialog=find(exactTree,node=>node.type==='dialog');(dialog.props.onCancel as(event:unknown)=>void)({preventDefault(){},stopPropagation(){}});render();};
-  const openExact=()=>{if(nativeEntries.get('studio_voice_pool')?.snapshot.open)closePool();closeSettings();if(!exactTree)return;if(nativeEntries.get('studio_exact_dialogue')?.snapshot.open)return;const button=find(exactTree,node=>node.props['data-exact-dialogue-settings']!==undefined);assert.equal(button.props.disabled,false);(button.props.onClick as()=>void)();render();};
-  const setExactSpeaker=(index:number,value:string)=>{openExact();const select=elements(exactTree).filter(node=>node.type==='select')[index];assert.ok(select);assert.equal(select.props.disabled,false);(select.props.onChange as(event:unknown)=>void)({target:{value}});render();closeExact();};
+  const closeExact=()=>{if(!exactTree)return;const dialog=elements(exactTree).find(node=>node.type==='dialog');if(!dialog){closeSettings();return;}(dialog.props.onCancel as(event:unknown)=>void)({preventDefault(){},stopPropagation(){}});render();};
+  const openExact=()=>{openSettings('audio');if(!exactTree){const menu=find(tree,node=>node.type==='select'&&String(node.props.id).endsWith('-spoken-script-mode'));assert.equal(menu.props.disabled,false);(menu.props.onChange as(event:unknown)=>void)({target:{value:'exact'}});render();}assert.ok(exactTree);if(nativeEntries.get('studio_exact_dialogue')?.snapshot.open)return;const button=elements(exactTree).find(node=>node.props['data-exact-dialogue-settings']!==undefined);if(button){assert.equal(button.props.disabled,false);(button.props.onClick as()=>void)();render();}};
+  const setExactSpeaker=(index:number,value:string)=>{openExact();const select=elements(exactTree).filter(node=>node.type==='select')[index];assert.ok(select);assert.equal(select.props.disabled,false);(select.props.onChange as(event:unknown)=>void)({target:{value}});render();};
   const renderPool = () => {
-    const node = find(tree, item => item.type === pool.default);
-    poolTree = renderChild("pool", pool, node.props, commitRefs);
-    const child = elements(poolTree).find(item => item.type === voice.default);
-    if (child) voiceTree = renderChild("pool-voice", voice, child.props, commitRefs);
-    return poolTree;
+    const mounted = new Set<string>();voiceTrees.clear();
+    for (const child of elements(tree).filter(item=>item.type===voice.default)) {
+      const wrapper=elements(tree).find(item=>item.props["data-character-voice-sample"]!==undefined&&elements(item).includes(child));
+      const referenceId=wrapper?String(wrapper.props["data-character-voice-sample"]):"narration";
+      const key=`direct-voice:${referenceId}`;mounted.add(key);
+      voiceTrees.set(referenceId,renderChild(key,voice,child.props,commitRefs));
+    }
+    for(const key of [...childSlots.keys()].filter(key=>key.startsWith("direct-voice:")&&!mounted.has(key)))unmountChild(key);
+    voiceTree=voiceTrees.get(selectedVoiceInput)??voiceTrees.get("narration")??null;
+    poolTree=null;nativeEntries.delete("studio_voice_pool");return voiceTree;
   };
-  const closePool = () => { const dialog = find(poolTree, node => node.type === "dialog"); (dialog.props.onCancel as (event: unknown) => void)({ preventDefault() {}, stopPropagation() {} }); render(); };
+  const closePool = () => { const dialog = elements(poolTree).find(node => node.type === "dialog"); if(!dialog){closeSettings();return;}(dialog.props.onCancel as (event: unknown) => void)({ preventDefault() {}, stopPropagation() {} }); render(); };
   const selectVoicePerson = (referenceId: string) => {
     if (nativeEntries.get("studio_voice_pool")?.snapshot.open) closePool();
-    closeSettings();
+    openSettings("audio");
     const audio = find(tree, node => node.type === "select" && String(node.props.id).endsWith("-video-speech-mode"));
     if (audio.props.value !== "characters") { (audio.props.onChange as (event: unknown) => void)({ target: { value: "characters" } }); render(); }
     const select = nativeEntries.get("studio_free_form")!.handlers.select;
     select.invoke(JSON.stringify({ field: "voiceReferenceId", value: referenceId })); render();
-    closeSettings();
+    openSettings("audio");
+  };
+  const chooseCharacterVoice = (referenceId: string, mode: "ai" | "provided") => {
+    openSettings("audio");const select=find(tree,node=>node.type==="select"&&node.props["data-character-voice-mode"]===referenceId);
+    assert.equal(select.props.disabled,false);(select.props.onChange as(event:unknown)=>void)({target:{value:mode}});render();
   };
   const chooseMainVoice = (mode: "ai" | "provided") => {
-    if (nativeEntries.get("studio_voice_pool")?.snapshot.open) closePool();
-    closeSettings(); const select = find(tree, node => node.type === "select" && String(node.props.id).endsWith("-video-voice-mode"));
-    assert.equal(select.props.disabled, false); (select.props.onChange as (event: unknown) => void)({ target: { value: mode } }); render();
+    openSettings("audio");const select=elements(tree).find(node=>node.type==="select"&&String(node.props.id).endsWith("-video-voice-mode"));
+    if(select){assert.equal(select.props.disabled,false);(select.props.onChange as(event:unknown)=>void)({target:{value:mode}});render();return;}
+    // Historical scenarios explicitly choose the same option on every person;
+    // the product no longer exposes or simulates a global character source.
+    const ids=elements(tree).filter(node=>node.type==="select"&&node.props["data-character-voice-mode"]!==undefined&&!node.props.disabled).map(node=>String(node.props["data-character-voice-mode"]));
+    for(const id of ids)chooseCharacterVoice(id,mode);
+  };
+  const beginPoolImport = () => {
+    openSettings("audio");render();assert.ok(voiceTree,"the selected real-source row mounts its own native vocal input");
   };
   const renderVoice = (index: number) => {
     const referenceId = String(cards()[index].props["data-reference-id"]);
     selectVoicePerson(referenceId);
-    const snapshot = nativeEntries.get("studio_voice_pool")!.snapshot as Props & { profiles: Array<{ id: string; target: { characterId: string } | string | null }> };
-    const profile = snapshot.profiles.find(profile => profile.target && typeof profile.target === "object" && profile.target.characterId === referenceId);
-    if (profile) { const button = find(poolTree, node => node.props["data-voice-profile"] === profile.id); (button.props.onClick as () => void)(); render(); }
-    else { chooseMainVoice("provided"); const button = find(poolTree, node => node.props["data-voice-pool-settings"] !== undefined); assert.equal(button.props.disabled, false); (button.props.onClick as () => void)(); render(); if (nativeEntries.get("studio_voice_pool")!.snapshot.editingId) { const add = find(poolTree, node => node.props["data-voice-pool-add"] !== undefined); (add.props.onClick as () => void)(); render(); } }
-    return voiceTree;
+    chooseCharacterVoice(referenceId,"provided");
+    selectedVoiceInput=referenceId;render();const child=voiceTrees.get(referenceId);assert.ok(child);return child;
   };
   const flush = async () => { for (let at = 0; at < 5; at++) { await new Promise((resolve) => setImmediate(resolve)); render(); } };
   const renderMusic = () => {
@@ -287,21 +302,20 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     mountedInterfaces: () => [...nativeEntries.keys()],
     storedEnginePreference: () => JSON.parse(localStorage.getItem(preferenceKey) || "null") as Props,
     renderVoice, poolTree: () => poolTree, voiceTree: () => voiceTree, closePool, exactTree:()=>exactTree,openExact,closeExact,setExactSpeaker,
-    setExactCharacter(index:number,characterIndex:number) {const snapshot=nativeEntries.get('studio_exact_dialogue')!.snapshot;const character=(snapshot.characters as Array<{id:string,characterIndex:number}>).find(item=>item.characterIndex===characterIndex);assert.ok(character);setExactSpeaker(index,`character:${character.id}`);},
-    addExactRow() {openExact();const button=find(exactTree,node=>node.props['data-exact-dialogue-add']!==undefined);assert.equal(button.props.disabled,false);(button.props.onClick as()=>void)();render();closeExact();},
-    setExactText(index:number,value:string) {openExact();const input=elements(exactTree).filter(node=>node.type==='textarea')[index];assert.ok(input);(input.props.onChange as(event:unknown)=>void)({target:{value}});render();closeExact();},
-    exactNative:()=>nativeEntries.get('studio_exact_dialogue')!,
-    poolNative: () => nativeEntries.get("studio_voice_pool")!,
+    setExactCharacter(index:number,characterIndex:number) {openExact();const snapshot=nativeEntries.get('studio_exact_dialogue')!.snapshot;const character=(snapshot.characters as Array<{id:string,characterIndex:number}>).find(item=>item.characterIndex===characterIndex);assert.ok(character);setExactSpeaker(index,`character:${character.id}`);},
+    addExactRow() {openExact();const button=find(exactTree,node=>node.props['data-exact-dialogue-add']!==undefined);assert.equal(button.props.disabled,false);(button.props.onClick as()=>void)();render();},
+    setExactText(index:number,value:string) {openExact();const input=elements(exactTree).filter(node=>node.type==='textarea')[index];assert.ok(input);(input.props.onChange as(event:unknown)=>void)({target:{value}});render();},
+    exactNative:()=>{const entry=nativeEntries.get('studio_exact_dialogue')??lastExactEntry;assert.ok(entry);return entry;},
+    voiceProfiles: () => (interfaces.get("studio_video_audio")?.profiles??[]) as Array<{id:string;target:"narration"|{characterId:string}|null;gender:string}>,
     formNative: () => nativeEntries.get("studio_free_form")!,
     audioNative: () => nativeEntries.get("studio_video_audio")!,
     setVoiceUploadError(value: boolean) { voiceUploadError = value; },
-    beginVocalImport() { chooseMainVoice("provided"); const button = find(poolTree, node => node.props["data-voice-pool-settings"] !== undefined); assert.equal(button.props.disabled, false); (button.props.onClick as () => void)(); render(); if (nativeEntries.get("studio_voice_pool")!.snapshot.editingId) { const add = find(poolTree, node => node.props["data-voice-pool-add"] !== undefined); (add.props.onClick as () => void)(); render(); } },
+    beginVocalImport() { selectedVoiceInput="narration";chooseMainVoice("provided");beginPoolImport(); },
     async selectVocalFile(file: File) { const input = find(voiceTree, node => node.type === "input" && node.props.type === "file"); (input.props.onChange as (event: unknown) => void)({ currentTarget: { files: [file], value: "" } }); await flush(); },
-    reverseProfiles() { const component = find(tree, node => node.type === pool.default); (component.props.onChange as (profiles: unknown[]) => void)([...(component.props.profiles as unknown[])].reverse()); render(); },
     setLocked(locked: boolean) { hook.busy = locked; render(); },
     removePoolVocal() { const remove = find(voiceTree, node => node.type === "button" && node.props["aria-label"] === "ai_generator_character_voice_remove"); assert.equal(remove.props.disabled, false); (remove.props.onClick as () => void)(); render(); },
-    async importNarrator() { chooseMainVoice("provided"); const button = find(poolTree, node => node.props["data-voice-pool-settings"] !== undefined); assert.equal(button.props.disabled, false); (button.props.onClick as () => void)(); render(); if (nativeEntries.get("studio_voice_pool")!.snapshot.editingId) { const add = find(poolTree, node => node.props["data-voice-pool-add"] !== undefined); (add.props.onClick as () => void)(); render(); } const input = find(voiceTree, node => node.type === "input" && node.props.type === "file"); (input.props.onChange as (event: unknown) => void)({ currentTarget: { files: [new File(["wav-voice"], "narration.wav", { type: "audio/wav" })], value: "" } }); await flush(); },
-    narrationConsent(checked = true) { const input = find(poolTree, node => node.type === "input" && node.props.type === "checkbox"); (input.props.onChange as (event: unknown) => void)({ target: { checked } }); render(); },
+    async importNarrator() {selectedVoiceInput="narration";chooseMainVoice("provided");beginPoolImport();const input = find(voiceTree, node => node.type === "input" && node.props.type === "file"); (input.props.onChange as (event: unknown) => void)({ currentTarget: { files: [new File(["wav-voice"], "narration.wav", { type: "audio/wav" })], value: "" } }); await flush();},
+    narrationConsent(checked = true) {openSettings("audio");const label=find(tree,node=>node.type==="label"&&text(node).includes("ai_generator_narration_voice_consent"));const input=find(label,node=>node.type==="input"&&node.props.type==="checkbox");(input.props.onChange as(event:unknown)=>void)({target:{checked}});render();},
     renderEngines() { const node = find(tree, (item) => item.type === controls.default); return renderChild("engines", controls, node.props); },
     renderEngineInfo() { const node = find(tree, (item) => item.type === controls.default); let child = renderChild("engines", controls, node.props); (find(child, (item) => item.type === "button" && item.props["aria-haspopup"] === "dialog").props.onClick as () => void)(); child = renderChild("engines", controls, node.props); const info = find(child, (item) => typeof item.type === "function" && item.type.name === "MediaEngineInfoModal"); return renderChild("engine-info", { default: info.type as (props: Props) => Element }, info.props); },
     selectEngine(engine: models.AiMediaVideoEngine, resolution = models.getAiMediaVideoModel(engine).defaultResolution) { const node = find(tree, (item) => item.type === controls.default); const child = renderChild("engines", controls, node.props); const menu = find(child, (item) => item.type === "select" && String(item.props.id).endsWith("-engine")); (menu.props.onChange as (event: unknown) => void)({ target: { value: `${engine}:${resolution}` } }); render(); },
@@ -312,12 +326,12 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     beginReferenceAddition, selectReferenceFiles,
     async addPhoto(name = "personnage.png", role = "inspiration") { beginReferenceAddition(role); await selectReferenceFiles([new File(["synthetic-photo"], name, { type: "image/png" })]); assert.equal(currentVideoDialog(), undefined, "only a successful import closes the add chooser"); },
     criteria(index: number, role: string, usage: string) { const menu = find(cards()[index], node => node.type === "select"); (menu.props.onChange as (event: unknown) => void)({ target: { value: role } }); render(); const toggle = find(cards()[index], node => node.props["data-reference-inspiration-toggle"] !== undefined); if (toggle.props["aria-pressed"] !== (usage === "inspiration")) (toggle.props.onClick as () => void)(); render(); },
-    chooseVoice(index: number, mode: "ai" | "provided") { const id = String(cards()[index].props["data-reference-id"]); selectVoicePerson(id); chooseMainVoice(mode); },
+    chooseVoice(index: number, mode: "ai" | "provided") { const id = String(cards()[index].props["data-reference-id"]); selectVoicePerson(id);chooseCharacterVoice(id,mode); },
     chooseMainVoice,
     voiceSnapshot: () => interfaces.get("studio_free_form") as Props & { voiceReferences: Array<{ id: string; name: string; voiceMode: string; referenceIndex: number }>; voiceMode: string; spokenScriptOpen: boolean; spokenScript: string },
     selectVoicePerson,
     async uploadVoice(index: number) { const child = renderVoice(index); const input = find(child, (node) => node.type === "input" && node.props.type === "file"); (input.props.onChange as (event: unknown) => void)({ currentTarget: { files: [new File(["wav-voice"], "vocal.wav", { type: "audio/wav" })], value: "" } }); await flush(); },
-    consent(checked = true) { const authorization = find(tree, (node) => node.props["data-media-final-authorization"] !== undefined); (find(authorization, (node) => node.type === "input").props.onChange as (event: unknown) => void)({ target: { checked } }); render(); },
+    consent(checked = true) {closeSettings();const authorization = find(tree, (node) => node.props["data-media-final-authorization"] !== undefined); (find(authorization, (node) => node.type === "input").props.onChange as (event: unknown) => void)({ target: { checked } }); render(); },
     regenerationConsent(checked: boolean) { const consents = find(tree, (node) => node.type === "preview").props.regenerationConsents as Array<{ onChange: (checked: boolean) => void }>; assert.equal(consents.length, 1); consents[0].onChange(checked); render(); },
     failNextGenerationForRecovery() { failGenerationForRecovery = true; },
     beginRecoveryChecking() { hook.busy = true; hook.recovering = true; hook.canRecover = true; hook.canPauseRecovery = true; hook.recoveryContext = { kind, format: "story" }; render(); },
@@ -327,24 +341,18 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     editRecovered() { (find(tree, (node) => node.type === "preview").props.handleEditCriteria as () => void)(); render(); },
     async abandonRecovery() { (find(tree, (node) => node.type === "preview").props.handleConfirmGenerationStop as () => void)(); await flush(); },
     removePhoto(index: number) { (find(cards()[index], (node) => node.type === "button").props.onClick as () => void)(); render(); },
-    setSound(value: string) { const audioWasOpen = currentVideoDialog()?.props.kind === "audio"; closeSettings(); const select = find(tree, node => node.type === "select" && String(node.props.id).endsWith("-video-speech-mode")); (select.props.onChange as (event: unknown) => void)({ target: { value } }); render(); const settings = elements(tree).find(node => node.props["data-video-audio-button"] !== undefined); if (audioWasOpen && settings && !settings.props.disabled) openSettings("audio"); },
+    setSound(value: string) {openSettings("audio");const select = find(tree, node => node.type === "select" && String(node.props.id).endsWith("-video-speech-mode")); (select.props.onChange as (event: unknown) => void)({ target: { value } }); render();},
     enterPrompt(value: string) { const input = find(tree, (node) => node.type === "textarea" && String(node.props.id).endsWith("-prompt")); (input.props.onChange as (event: unknown) => void)({ target: { value } }); render(); },
     setDuration(seconds: number, mode: "single" | "multi" = "single") { const node = find(tree, (item) => item.type === controls.default); (node.props.onDurationSceneChange as (seconds: number, mode: string) => void)(seconds, mode); render(); },
     async invokeGenerateCallback() { await (find(tree, node => node.type === "preview").props.handleGenerate as () => Promise<void>)(); await flush(); },
-    addSpeech() { const menu = find(tree, (node) => node.type === "select" && String(node.props.id).endsWith("-spoken-script-mode")); if (!menu.props.disabled) (menu.props.onChange as (event: unknown) => void)({ target: { value: "exact" } }); render(); },
+    addSpeech() {openSettings("audio");const menu = find(tree, (node) => node.type === "select" && String(node.props.id).endsWith("-spoken-script-mode")); if (!menu.props.disabled) (menu.props.onChange as (event: unknown) => void)({ target: { value: "exact" } }); render();},
     enterSpeech(value: string) {
-      if(nativeEntries.get('studio_voice_pool')?.snapshot.open)closePool();closeSettings();
-      if (!exactTree) {
-        const menu = find(tree, node => node.type === "select" && String(node.props.id).endsWith("-spoken-script-mode"));
-        assert.equal(menu.props.disabled, false);
-        (menu.props.onChange as (event: unknown) => void)({ target: { value: "exact" } }); render();
-      }
       openExact();
-      const input = find(exactTree, (node) => node.type === 'textarea'); assert.equal(input.props.disabled, false); (input.props.onChange as (event: unknown) => void)({ target: { value } }); render();closeExact();
+      const input = find(exactTree, (node) => node.type === 'textarea'); assert.equal(input.props.disabled, false); (input.props.onChange as (event: unknown) => void)({ target: { value } }); render();
     },
-    removeSpeech() { const menu = find(tree, (node) => node.type === "select" && String(node.props.id).endsWith("-spoken-script-mode")); (menu.props.onChange as (event: unknown) => void)({ target: { value: "automatic" } }); render(); },
-    setSubtitles(checked: boolean) { const input = find(tree, (node) => node.props["data-media-subtitles"] !== undefined); if (!input.props.disabled) (input.props.onChange as (event: unknown) => void)({ target: { checked } }); render(); },
-    async generate() { const button = find(tree, (node) => node.props["data-media-primary-action"] !== undefined); if (button.props.disabled) return; (button.props.onClick as () => void)(); await flush(); },
+    removeSpeech() {openSettings("audio");const menu = find(tree, (node) => node.type === "select" && String(node.props.id).endsWith("-spoken-script-mode")); (menu.props.onChange as (event: unknown) => void)({ target: { value: "automatic" } }); render();},
+    setSubtitles(checked: boolean) {openSettings("audio");const input = find(tree, (node) => node.props["data-media-subtitles"] !== undefined); if (!input.props.disabled) (input.props.onChange as (event: unknown) => void)({ target: { checked } }); render();},
+    async generate() {if(currentVideoDialog()&&!currentVideoDialog()!.props.closeBlocked)closeSettings();const button = find(tree, (node) => node.props["data-media-primary-action"] !== undefined); if (button.props.disabled) return; (button.props.onClick as () => void)(); await flush();},
     deferVoiceUpload() { deferUpload = true; }, finishVoiceUpload() { uploadReply?.(); },
     changeAccount() { for (const callback of [...listeners.get("account-change") || []]) callback(); render(); },
     dispose() { for (const bank of [parentSlots, ...childSlots.values()]) for (const slot of bank) slot.cleanup?.(); },
@@ -499,139 +507,104 @@ test("Studio music controls reject unavailable tracks and stale playback while l
 });
 
 
-test("the real Studio vocal pool imports at most three sources and binds native choices to captured profile and photo IDs", async () => {
-  const h = harness("video", "minimax-h3", 8);
+test("one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request", async () => {
+  const h=harness("video","kling",7);
   try {
-    await h.addPhoto("Produit.png", "product"); await h.addPhoto("Alice.png", "character");
-    h.chooseMainVoice("provided"); let pendingEntry = h.poolNative();
-    pendingEntry.handlers.open.invoke(null); h.render(); pendingEntry = h.poolNative(); assert.equal(pendingEntry.handlers.open.matches(pendingEntry.snapshot, null), true); assert.equal(h.uploads.length, 0);
-    pendingEntry.handlers.open.invoke("new"); h.render(); pendingEntry = h.poolNative(); assert.equal(pendingEntry.handlers.open.matches(pendingEntry.snapshot, "new"), true); assert.equal(h.uploads.length, 0, "opening a draft never uploads, records or grants consent");
-    pendingEntry.handlers.close.invoke(null); h.render(); assert.equal(h.poolNative().handlers.close.matches(h.poolNative().snapshot, null), true);
-    for (let at = 0; at < 3; at++) await h.importNarrator();
-    let entry = h.poolNative();
-    const profiles = entry.snapshot.profiles as Array<{ id: string; target: unknown; gender: string }>;
-    assert.equal(profiles.length, 3); assert.equal(new Set(profiles.map(profile => profile.id)).size, 3);
-    assert.equal(h.uploads.length, 3); assert.equal(elements(h.poolTree()).some(node => node.props["data-voice-pool-add"] !== undefined), false);
-    assert.throws(() => entry.handlers.open.invoke("new"), /full/); assert.equal(h.uploads.length, 3);
-    const activate = entry.handlers.select; activate.invoke("active:2"); h.render(); entry = h.poolNative(); assert.equal(activate.matches(entry.snapshot, "active:2"), true); assert.equal(entry.snapshot.activeNarrationVoiceId, profiles[2].id);
-    const firstId = profiles[0].id;
-    entry.handlers.open.invoke("voice:0"); h.render(); entry = h.poolNative();
-    const gender = entry.handlers.select; gender.invoke("gender:0:female"); assert.equal(gender.matches(entry.snapshot, "gender:0:female"), false);
-    h.render(); entry = h.poolNative(); assert.equal(gender.matches(entry.snapshot, "gender:0:female"), true);
-    h.reverseProfiles(); entry = h.poolNative(); assert.equal(gender.matches(entry.snapshot, "gender:0:female"), true, "reorder does not redirect the captured vocal ID");
-    assert.equal((entry.snapshot.profiles as Array<{ id: string; gender: string }>).find(profile => profile.id === firstId)!.gender, "female");
-    const target = entry.handlers.select; target.invoke("target:2:reference:1"); h.render(); entry = h.poolNative();
-    assert.equal(target.matches(entry.snapshot, "target:2:reference:1"), true);
-    const attached = (entry.snapshot.profiles as Array<{ id: string; target: unknown }>).find(profile => profile.id === firstId)!;
-    assert.deepEqual(attached.target, { characterId: (entry.snapshot.characters as Array<{ id: string }>)[0].id });
-    assert.equal(h.uploads.length, 3); assert.equal(h.requests.length, 0);
-    const pendingConsent = find(h.tree(), node => node.props["data-media-final-authorization"] !== undefined);
-    assert.equal(find(pendingConsent, node => node.type === "input").props.checked, false, "native assignment never grants image or voice permission");
-    entry.handlers.open.invoke("voice:0"); h.render(); entry = h.poolNative();
-    assert.throws(() => entry.handlers.select.invoke("target:0:reference:1"), /target_unavailable/, "one photo cannot silently receive a second source");
-    entry.handlers.open.invoke("voice:2"); h.render(); entry = h.poolNative();
-    entry.handlers.select.invoke("target:2:none"); h.render(); entry = h.poolNative(); assert.equal(entry.handlers.select.matches(entry.snapshot, "target:2:none"), true);
-    assert.equal((entry.snapshot.profiles as Array<{ id: string; target: unknown }>).find(profile => profile.id === firstId)!.target, null); assert.deepEqual(h.deleted, []);
-    const beforeScope = entry;
-    h.setLocked(true); entry = h.poolNative(); assert.equal(entry.locked, true);
-    for (const action of [() => entry.handlers.open.invoke("voice:0"), () => entry.handlers.close.invoke(null), () => entry.handlers.select.invoke("gender:2:male")]) assert.throws(action);
-    h.setLocked(false); h.removePoolVocal(); entry = h.poolNative(); assert.equal(beforeScope.handlers.select.matches(entry.snapshot, "target:2:none"), false, "an explicitly removed source cannot acknowledge the previous captured ID");
-    h.changeMusicAccount("account-b"); entry = h.poolNative(); assert.equal(entry.snapshot.scopeKey, "account-b");
-    assert.deepEqual(entry.snapshot.profiles, []); assert.equal(beforeScope.handlers.select.matches(entry.snapshot, "target:2:none"), false);
-    assert.equal(h.requests.length, 0);
-  } finally { h.dispose(); }
+    assert.equal(elements(h.tree()).filter(node=>node.props["data-video-audio-button"]!==undefined).length,1);
+    assert.equal(elements(h.tree()).some(node=>node.type==="select"&&String(node.props.id).endsWith("-video-speech-mode")),false);
+    await h.addPhoto("Alice.png","character");await h.addPhoto("Bob.png","character");h.setSound("characters");h.setDuration(16);
+    const [alice,bob]=h.voiceSnapshot().voiceReferences;
+    h.chooseVoice(0,"provided");await h.uploadVoice(0);
+    changeAiVoiceControl(h,"gender",bob.id,"male");changeAiVoiceControl(h,"variant",bob.id,"Orus");
+    assert.equal(elements(h.tree()).filter(node=>typeof node.type==="function"&&node.type.name==="MediaSettingsDialog").length,1);
+    assert.equal(h.mountedInterfaces().includes("studio_voice_pool"),false);
+    assert.equal(elements(h.tree()).some(node=>node.props["data-voice-pool-settings"]!==undefined),false);
+    assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>[reference.id,reference.voiceMode]),[[alice.id,"provided"],[bob.id,"ai"]]);
+    h.enterSpeech("Bonjour, bienvenue dans notre atelier.");h.setExactCharacter(0,1);
+    h.addExactRow();h.setExactText(1,"Découvrez notre travail.");h.setExactCharacter(1,2);
+    const expected=[{speaker:"character",characterIndex:1,text:"Bonjour, bienvenue dans notre atelier."},{speaker:"character",characterIndex:2,text:"Découvrez notre travail."}];
+    assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,expected);
+    h.consent();await h.generate();assert.equal(h.requests.length,1);
+    const body=realRequestBody(h.requests[0]),photos=body.inspirationImages as Props[];
+    assert.equal(photos[0].voiceMode,"provided");assert.equal((photos[0].voiceSample as Props).path,h.sample.path);
+    assert.equal(photos[0].aiVoiceGender,undefined);assert.equal(photos[1].voiceMode,"ai");
+    assert.equal(photos[1].aiVoiceGender,"male");assert.equal(photos[1].aiVoiceVariant,"Orus");assert.equal(photos[1].voiceSample,undefined);
+    assert.deepEqual(body.exactDialogue,expected);assert.equal(body.withNarration,false);
+  } finally {h.dispose();}
 });
 
 
-test("a second independent vocal preserves an occupied character assignment and stays unassigned until an explicit new choice", async () => {
-  const h = harness("video", "wan27", 8);
+test("replacing one person's real vocal preserves the other source and stable photo assignment", async () => {
+  const h=harness("video","wan27",8);
   try {
-    await h.addPhoto("Alice.png", "character"); h.chooseVoice(0, "provided"); await h.uploadVoice(0);
-    const first = (h.poolNative().snapshot.profiles as Array<{ id: string; target: unknown }>)[0];
-    h.poolNative().handlers.open.invoke("new"); h.render();
-    await h.selectVocalFile(new File(["wav"], "second.wav", { type: "audio/wav" }));
-    const profiles = h.poolNative().snapshot.profiles as Array<{ id: string; target: unknown }>;
-    assert.equal(profiles.length, 2); assert.deepEqual(profiles[0].target, first.target); assert.equal(profiles[1].target, null, "a new source cannot silently compete for an already occupied photo");
-    assert.deepEqual(h.deleted, []); h.closePool(); h.enterSpeech("Bonjour, bienvenue dans notre atelier."); h.setExactCharacter(0,1); h.consent(); await h.generate();
-    assert.equal(h.requests.length, 1); assert.equal(h.requests[0].inspirationImages![0].voiceSample!.path, h.uploadedSamples[0].path); assert.notEqual(h.uploadedSamples[0].path, h.uploadedSamples[1].path);
-  } finally { h.dispose(); }
+    await h.addPhoto("Alice.png","character");await h.addPhoto("Bob.png","character");h.setSound("characters");
+    await h.uploadVoice(0);await h.uploadVoice(1);
+    const before=h.voiceProfiles(),paths=h.uploadedSamples.map(sample=>sample.path);
+    await h.uploadVoice(0);
+    assert.equal(h.voiceProfiles().length,2);assert.deepEqual(h.voiceProfiles().map(profile=>JSON.stringify(profile.target)).sort(),before.map(profile=>JSON.stringify(profile.target)).sort());
+    h.consent();await h.generate();assert.equal(h.requests.length,1);
+    assert.deepEqual(h.requests[0].inspirationImages!.map(reference=>reference.voiceSample?.path),[h.uploadedSamples[2].path,paths[1]]);
+    assert.ok(h.deleted.includes(paths[0]));assert.ok(!h.deleted.includes(paths[1]));
+  }finally{h.dispose();}
 });
 
-test("the real voiceover pool accepts a vocal without a photo and keeps new Exact words gender subtitles and consent in its synthesis payload", async () => {
-  for (const speech of ["auto", "exact"]) {
-    const h = harness("video", "minimax-h3", 8);
-    try {
-      assert.equal(h.audioNative().enabled, true, "the mounted AI settings entry is initially available");
-      h.chooseMainVoice("provided"); assert.equal(h.audioNative().enabled, false, "Real exposes only the vocal pool rather than the hidden AI settings");
-      assert.throws(() => h.audioNative().handlers.open.invoke(null)); assert.equal(h.poolNative().enabled, true);
-      await h.importNarrator(); const entry = h.poolNative();
-      assert.equal((entry.snapshot.profiles as unknown[]).length, 1); assert.equal(h.quoteInputs.at(-1)!.enabled, false);
-      assert.equal(h.voiceSnapshot().voiceMode, "provided"); assert.deepEqual(h.voiceSnapshot().voiceReferences, []); assert.equal(h.voiceSnapshot().voiceReferenceId, undefined);
-      assert.equal(h.quoteInputs.at(-1)!.videoEngine, "minimax-h3", "voiceover cloning does not select a character-only Wan engine");
-      await h.invokeGenerateCallback(); assert.equal(h.requests.length, 0, "upload alone never grants cloning consent");
-      entry.handlers.select.invoke("gender:0:male"); h.render(); h.narrationConsent();
-      h.addSpeech(); h.enterSpeech(""); assert.equal(h.quoteInputs.at(-1)!.enabled, false);
-      await h.invokeGenerateCallback(); assert.equal(h.requests.length, 0); assert.equal(h.voiceSnapshot().spokenScriptOpen, true); assert.equal(h.voiceSnapshot().spokenScript, "");
-      const words = "Bonjour, bienvenue dans notre atelier.";
-      if (speech === "auto") h.removeSpeech(); else h.enterSpeech(words);
-      h.setSubtitles(true); assert.equal(h.quoteInputs.at(-1)!.enabled, true);
-      await h.generate(); assert.equal(h.requests.length, 1);
-      const request = h.requests[0]; assert.equal(request.narrationVoiceMode, "provided"); assert.equal(request.narrationVoiceSample!.path, h.sample.path);
-      assert.equal(request.narrationVoiceConsent, true); assert.equal(request.narrationVoiceGender, "male"); assert.equal(request.withNarration, true); assert.equal(request.withSubtitles, true);
-      assert.equal(request.inspirationImages?.length ?? 0, 0); assert.equal(Object.hasOwn(request, "spokenScript"), false); assert.equal(Object.hasOwn(request, "exactDialogue"), speech === "exact");
-      if (speech === "exact") assert.deepEqual(request.exactDialogue, [{speaker:"provided_voice",text:words}], "the source vocal is a reference for new words rather than a replay request");
-      assert.deepEqual(h.deleted, []);
-    } finally { h.dispose(); }
+test("the unified voiceover row accepts a real vocal without a photo and preserves Exact words subtitles and explicit consent", async () => {
+  for(const speech of ["auto","exact"]){
+    const h=harness("video","minimax-h3",8);
+    try{
+      h.chooseMainVoice("provided");assert.equal(h.audioNative().enabled,true,"the same Settings entry remains available for a real narrator");
+      await h.importNarrator();assert.equal(h.voiceProfiles().length,1);assert.equal(h.quoteInputs.at(-1)!.enabled,false);
+      assert.equal(h.voiceSnapshot().voiceMode,"provided");assert.deepEqual(h.voiceSnapshot().voiceReferences,[]);
+      await h.invokeGenerateCallback();assert.equal(h.requests.length,0,"upload alone never grants cloning consent");
+      h.enterSpeech("");assert.equal(h.quoteInputs.at(-1)!.enabled,false);await h.invokeGenerateCallback();assert.equal(h.requests.length,0);
+      if(speech==="auto")h.removeSpeech();else h.enterSpeech("Bonjour, bienvenue dans notre atelier.");
+      h.setSubtitles(true);h.narrationConsent();assert.equal(h.quoteInputs.at(-1)!.enabled,true);
+      await h.generate();assert.equal(h.requests.length,1);
+      const request=h.requests[0];assert.equal(request.narrationVoiceMode,"provided");assert.equal(request.narrationVoiceSample!.path,h.sample.path);
+      assert.equal(request.narrationVoiceConsent,true);assert.equal(request.narrationVoiceGender,"auto");
+      assert.equal(request.withNarration,true);assert.equal(request.withSubtitles,true);assert.equal(request.inspirationImages?.length??0,0);
+      assert.equal(Object.hasOwn(request,"exactDialogue"),speech==="exact");if(speech==="exact")assert.deepEqual(request.exactDialogue,[{speaker:"provided_voice",text:"Bonjour, bienvenue dans notre atelier."}]);
+      assert.deepEqual(h.deleted,[]);
+    }finally{h.dispose();}
   }
 });
 
 test("the real direct vocal importer keeps invalid format and upload errors visible without adding a source or generating", async () => {
   const h = harness("video", "wan27", 8);
   try {
-    h.beginVocalImport(); assert.equal(h.poolNative().snapshot.open, true);
+    h.beginVocalImport(); assert.equal(h.audioNative().snapshot.open, true);
     await h.selectVocalFile(new File(["not-audio"], "video.mp4", { type: "video/mp4" }));
-    assert.equal(h.uploads.length, 0); assert.equal(h.poolNative().snapshot.open, true); assert.match(text(find(h.voiceTree(), node => node.props.role === "alert")), /file_error/);
+    assert.equal(h.uploads.length, 0); assert.equal(h.audioNative().snapshot.open, true); assert.match(text(find(h.voiceTree(), node => node.props.role === "alert")), /file_error/);
     h.setVoiceUploadError(true); await h.selectVocalFile(new File(["wav"], "vocal.wav", { type: "audio/wav" }));
-    assert.equal(h.uploads.length, 1); assert.equal(h.poolNative().snapshot.open, true); assert.match(text(find(h.voiceTree(), node => node.props.role === "alert")), /n’a pas pu être importé/);
-    assert.deepEqual(h.poolNative().snapshot.profiles, []); assert.equal(h.requests.length, 0);
+    assert.equal(h.uploads.length, 1); assert.equal(h.audioNative().snapshot.open, true); assert.match(text(find(h.voiceTree(), node => node.props.role === "alert")), /n’a pas pu être importé/);
+    assert.deepEqual(h.voiceProfiles(), []); assert.equal(h.requests.length, 0);
     h.setVoiceUploadError(false); await h.selectVocalFile(new File(["wav"], "vocal.wav", { type: "audio/wav" }));
-    assert.equal((h.poolNative().snapshot.profiles as unknown[]).length, 1); assert.equal(elements(h.voiceTree()).some(node => node.props.role === "alert"), false);
+    assert.equal((h.voiceProfiles() as unknown[]).length, 1); assert.equal(elements(h.voiceTree()).some(node => node.props.role === "alert"), false);
   } finally { h.dispose(); }
 });
 
-test("the real three-menu voice source is global while supplied audio remains attached only to its explicit photo", async () => {
-  const h = harness();
-  try {
-    await h.addPhoto("Alice.png", "character"); await h.addPhoto("Bob.png", "character");
-    h.setSound("characters"); const [alice, bob] = h.voiceSnapshot().voiceReferences;
-    assert.equal(h.audioNative().enabled, true, "two AI characters retain the person selector");
-    h.openAudioSettings();
-    assert.equal(elements(h.tree()).some(node => node.type === "select" && String(node.props.id).endsWith("-voice-character")), true);
-    h.closeSettings();
-    h.chooseMainVoice("provided");
-    assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference => reference.voiceMode), ["provided", "provided"], "the visible source applies to all speaking people without creating vocals");
-    assert.equal(h.quoteInputs.at(-1)!.enabled, false, "separate vocals still need to exist before generation");
-    h.selectVoicePerson(bob.id); assert.equal(h.voiceSnapshot().voiceMode, "provided", "selecting an editing target cannot change the global source");
-    const actions = elements(h.renderVoice(1)).filter(node => node.type === "button").map(node => node.props.children);
-    for (const action of ["import", "record", "library"]) assert.ok(actions.includes(`ai_generator_character_voice_${action}`));
-    assert.equal(h.uploads.length, 0, "opening the three native choices never imports or records a voice");
-    await h.uploadVoice(1); h.selectVoicePerson(alice.id);
-    assert.equal(h.voiceSnapshot().voiceReferences.find(reference => reference.id === alice.id)!.voiceMode, "provided", "Alice still needs her own vocal; inspection cannot borrow Bob's sample");
-    assert.equal(h.voiceSnapshot().voiceReferences.find(reference => reference.id === bob.id)!.voiceMode, "provided");
-    const profiles = structuredClone(h.poolNative().snapshot.profiles);
-    assert.deepEqual(h.deleted, []); h.chooseMainVoice("ai"); assert.deepEqual(h.deleted, [], "global AI leaves the saved vocal and photo binding intact");
-    assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference => reference.voiceMode), ["ai", "ai"]);
-    h.selectVoicePerson(bob.id); assert.equal(h.voiceSnapshot().voiceMode, "ai");
-    assert.deepEqual(h.poolNative().snapshot.profiles, profiles);
-    h.chooseMainVoice("provided"); assert.deepEqual(h.poolNative().snapshot.profiles, profiles); assert.equal(h.uploads.length, 1);
-    assert.equal(h.requests.length, 0);
-  } finally { h.dispose(); }
+test("each person's real or AI source is selected independently without lending another person's sample",async()=>{
+  const h=harness("video","wan27");
+  try{
+    await h.addPhoto("Alice.png","character");await h.addPhoto("Bob.png","character");h.setSound("characters");
+    const [alice,bob]=h.voiceSnapshot().voiceReferences;
+    h.chooseVoice(1,"provided");assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>reference.voiceMode),["ai","provided"]);
+    assert.equal(h.quoteInputs.at(-1)!.enabled,false);await h.uploadVoice(1);
+    assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>reference.voiceMode),["ai","provided"]);
+    assert.equal(h.quoteInputs.at(-1)!.enabled,true,"one supplied voice may coexist with a configurable AI character");
+    assert.equal(h.voiceProfiles()[0].target&&typeof h.voiceProfiles()[0].target==="object"?(h.voiceProfiles()[0].target as {characterId:string}).characterId:null,bob.id);
+    h.chooseVoice(0,"provided");assert.equal(h.quoteInputs.at(-1)!.enabled,false,"Alice explicitly asks for a real source and cannot borrow Bob's");
+    h.chooseVoice(0,"ai");assert.equal(h.quoteInputs.at(-1)!.enabled,true);
+    assert.equal(h.voiceSnapshot().voiceReferences.find(reference=>reference.id===alice.id)!.voiceMode,"ai");
+    assert.equal(h.voiceSnapshot().voiceReferences.find(reference=>reference.id===bob.id)!.voiceMode,"provided");
+    assert.equal(h.uploads.length,1);assert.deepEqual(h.deleted,[]);assert.equal(h.requests.length,0);
+  }finally{h.dispose();}
 });
 
 test("provided voice with Exact empty preserves its photo and blocks spending until Auto or a complete targeted line is chosen", async () => {
   for(const resolution of ['auto','exact']){const h=harness('video','minimax-h3',2,{realEnginePreference:true});try{
     await h.addPhoto('Moi.png','character');h.chooseVoice(0,'provided');await h.uploadVoice(0);h.enterSpeech('');h.setExactCharacter(0,1);
-    assert.equal(h.exactNative().snapshot.open,false);assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[0].text,'');assert.equal(h.quoteInputs.at(-1)!.enabled,false);
+    assert.equal(h.exactNative().snapshot.open,true);assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[0].text,'');assert.equal(h.quoteInputs.at(-1)!.enabled,false);
     h.openExact();assert.ok(elements(h.exactTree()).some(node=>node.props.role==='alert'&&text(node).includes('ai_generator_voice_exact_script_needed')));h.closeExact();h.consent();await h.invokeGenerateCallback();assert.equal(h.requests.length,0);assert.equal(h.uploads.length,1);
     assert.equal(h.quoteInputs.at(-1)!.videoEngine,models.restoreAiMediaVideoPreference('minimax-h3','768p').videoEngine,'Exact keeps the canonical restored preference rather than selecting a supplied-voice fallback');assert.equal(h.storedEnginePreference().videoEngine,'minimax-h3');
     if(resolution==='auto')h.removeSpeech();else h.enterSpeech('Bonjour, bienvenue chez nous.');
@@ -641,15 +614,14 @@ test("provided voice with Exact empty preserves its photo and blocks spending un
   }finally{h.dispose();}}
 });
 
-test("the global voice choice survives speech choices while each attached sample remains linked", async () => {
-  const h = harness('video','wan27');
-  try {
-    h.setSound("characters"); h.chooseMainVoice("provided"); assert.equal(h.uploads.length, 0); h.setSound("silent"); h.setSound("voiceover");
-    await h.addPhoto("Moi.png", "character"); h.setSound("characters"); assert.equal(h.voiceSnapshot().voiceReferences[0].voiceMode, "provided", "who speaks cannot reset the separate voice source"); assert.equal(h.quoteInputs.at(-1)!.enabled,false,'no vocal was created by menu choices');
-    h.chooseMainVoice("provided"); await h.uploadVoice(0); const path = h.sample.path;
-    h.setSound("voiceover"); h.setSound("characters"); h.consent(); await h.generate();
-    assert.equal(h.requests[0].inspirationImages![0].voiceSample!.path, path); assert.deepEqual(h.deleted, []);
-  } finally { h.dispose(); }
+test("a photo's real voice choice survives dialogue and silence while the independent narrator stays AI",async()=>{
+  const h=harness("video","wan27");
+  try{
+    await h.addPhoto("Moi.png","character");await h.uploadVoice(0);const path=h.sample.path;
+    h.setSound("silent");h.setSound("voiceover");assert.equal(h.voiceSnapshot().voiceMode,"ai","narration has its own source selection");
+    h.setSound("characters");assert.equal(h.voiceSnapshot().voiceReferences[0].voiceMode,"provided");
+    h.consent();await h.generate();assert.equal(h.requests.length,1);assert.equal(h.requests[0].inspirationImages![0].voiceSample!.path,path);assert.deepEqual(h.deleted,[]);
+  }finally{h.dispose();}
 });
 
 test("native role launchers make Inspiration optional and Personne Decor Produit required without migrating existing references", async () => {
@@ -732,7 +704,7 @@ test("the compact Free editor retains both Personne usages and opens the real in
   for (const usage of ["required", "inspiration"]) {
     const h = harness(); await h.addPhoto(); h.criteria(0, "character", usage);
     h.chooseVoice(0, "provided");
-    assert.equal(find(h.tree(), node => node.type === "select" && String(node.props.id).endsWith("-video-voice-mode")).props.value, "provided");
+    assert.equal(find(h.tree(), node => node.type === "select" && node.props["data-character-voice-mode"]===h.voiceSnapshot().voiceReferences[0].id).props.value,"provided");
     assert.equal(find(h.cards()[0], node => node.props["data-reference-inspiration-toggle"] !== undefined).props["aria-pressed"], usage === "inspiration", "only the explicit inspiration toggle makes the reference optional");
     const directActions = elements(h.renderVoice(0)).filter((node) => node.type === "button").map((node) => node.props.children);
     for (const action of ["import", "record", "library"]) assert.ok(directActions.includes(`ai_generator_character_voice_${action}`));
@@ -745,14 +717,14 @@ test("the compact Free editor retains both Personne usages and opens the real in
 });
 
 test("the actual ordered dialogue editor keeps exact words separate from the brief in both quote and generation",async()=>{
- const h=harness();try{const menu=find(h.tree(),node=>node.type==='select'&&String(node.props.id).endsWith('-spoken-script-mode'));assert.equal(menu.props.value,'automatic');assert.equal(elements(h.tree()).some(node=>node.type==='textarea'&&String(node.props.id).endsWith('-spoken-script')),false);assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);
+ const h=harness();try{h.openAudioSettings();const menu=find(h.tree(),node=>node.type==='select'&&String(node.props.id).endsWith('-spoken-script-mode'));assert.equal(menu.props.value,'automatic');assert.equal(elements(h.tree()).some(node=>node.type==='textarea'&&String(node.props.id).endsWith('-spoken-script')),false);assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);
  h.changePreferredVideoEngine('veo');const script='  Bonjour, je suis Océane.\n« iNrCy », notre application.  ';h.enterSpeech(script);h.openExact();const input=find(h.exactTree(),node=>node.type==='textarea');assert.equal(input.props.maxLength,undefined);assert.equal(input.props.value,script);h.closeExact();assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,[{speaker:'ai_voice',text:script}]);assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'spokenScript'),false);
  h.openAudioSettings();assert.equal(h.audioNative().snapshot.open,true);h.closeSettings();assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[0].text,script);await h.generate();assert.equal(h.requests.length,1);assert.deepEqual(h.requests[0].exactDialogue,[{speaker:'ai_voice',text:script}]);assert.equal(h.requests[0].freePrompt,'Le personnage présente son métier avec sa voix.');assert.equal(h.requests[0].teamVideoSpeechMode,'voiceover');
  }finally{h.dispose();}
 });
 
 test("an unfinished Exact row remains editable and blocks spending instead of submitting empty dialogue",async()=>{
- for(const script of ['',' \n\t ']){const h=harness();try{assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);h.enterSpeech(script);assert.equal(h.quoteInputs.at(-1)!.enabled,false);h.openExact();assert.equal(find(h.exactTree(),node=>node.type==='textarea').props.value,script);h.closeExact();h.openAudioSettings();const settings=elements(h.tree()).find(node=>typeof node.type==='function'&&node.type.name==='MediaSettingsDialog')!;assert.equal(elements(settings).filter(node=>node.type==='select').length,2);h.closeSettings();await h.invokeGenerateCallback();assert.equal(h.requests.length,0);h.removeSpeech();assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);assert.equal(h.quoteInputs.at(-1)!.enabled,true);}finally{h.dispose();}}
+ for(const script of ['',' \n\t ']){const h=harness();try{assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);h.enterSpeech(script);assert.equal(h.quoteInputs.at(-1)!.enabled,false);h.openExact();assert.equal(find(h.exactTree(),node=>node.type==='textarea').props.value,script);h.closeExact();h.openAudioSettings();const settings=elements(h.tree()).find(node=>typeof node.type==='function'&&node.type.name==='MediaSettingsDialog')!;assert.ok(elements(settings).some(node=>node.type==='select'&&String(node.props.id).endsWith('-spoken-script-mode')));assert.ok(elements(settings).some(node=>node.type==='select'&&String(node.props.id).endsWith('-video-speech-mode')));h.closeSettings();await h.invokeGenerateCallback();assert.equal(h.requests.length,0);h.removeSpeech();assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);assert.equal(h.quoteInputs.at(-1)!.enabled,true);}finally{h.dispose();}}
 });
 
 test("Exact keeps editable global speech and subtitle choices without inventing a missing character",()=>{
@@ -770,7 +742,7 @@ test("the real subtitle checkbox keeps its explicit preference visible and edita
     const h = harness();
     try {
       h.setSound("voiceover"); h.setSubtitles(true); h.addSpeech();
-      const control = () => find(h.tree(), node => node.props["data-media-subtitles"] !== undefined);
+      const control = () => {h.openAudioSettings();return find(h.tree(), node => node.props["data-media-subtitles"] !== undefined);};
       assert.equal(control().props.checked, true, "temporarily empty Exact cannot disguise the stored subtitle preference");
       assert.equal(control().props.disabled, false, "the professional can turn subtitles off before writing speech");
       h.setSubtitles(selected);
@@ -794,19 +766,23 @@ test("the real subtitle checkbox keeps its explicit preference visible and edita
       await h.generate();
       assert.equal(h.requests.length, 1); assert.equal(h.requests[0].withSubtitles, selected);
       assert.deepEqual(h.requests[0].exactDialogue, [{speaker:"ai_voice",text:"Bienvenue chez nous."}]);
-      h.setLocked(true); assert.equal(control().props.disabled, true);
+      h.openAudioSettings();h.setLocked(true); assert.equal(control().props.disabled, true);
       h.setSubtitles(!selected); assert.equal(control().props.checked, selected, "the existing operation lock still protects the preference");
     } finally { h.dispose(); }
   }
 });
 
-test("Auto and silence omit Exact speech while preserving its draft for an explicit return",async()=>{
- const h=harness();try{
-  h.enterSpeech('Bonjour, bienvenue chez nous.');assert.equal(find(h.tree(),node=>node.type==='select'&&String(node.props.id).endsWith('-video-speech-mode')).props.disabled,false);assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,[{speaker:'ai_voice',text:'Bonjour, bienvenue chez nous.'}]);
-  const action=h.formNative().handlers.select,encoded=JSON.stringify({field:'speechMode',value:'silent'});action.invoke(encoded);h.render();assert.equal(action.matches(h.formNative().snapshot,encoded),true);assert.equal(h.quoteInputs.at(-1)!.withNarration,false);assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);
-  h.removeSpeech();assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);assert.equal(find(h.tree(),node=>node.type==='select'&&String(node.props.id).endsWith('-video-voice-mode')).props.disabled,true);await h.generate();assert.equal(h.requests.length,1);assert.equal(Object.hasOwn(h.requests[0],'exactDialogue'),false);
-  h.addSpeech();assert.equal(h.quoteInputs.at(-1)!.withNarration,false,'retained Exact text cannot override explicit silence');h.setSound('voiceover');assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[0].text,'Bonjour, bienvenue chez nous.');assert.equal(h.quoteInputs.at(-1)!.withNarration,true);
- }finally{h.dispose();}
+test("Auto and silence omit Exact speech while the unified popup preserves its draft for an explicit return",async()=>{
+  const h=harness();
+  try{
+    h.enterSpeech("Bonjour, bienvenue chez nous.");assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,[{speaker:"ai_voice",text:"Bonjour, bienvenue chez nous."}]);
+    h.setSound("silent");assert.equal(h.quoteInputs.at(-1)!.withNarration,false);assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,"exactDialogue"),false);
+    assert.equal(find(h.tree(),node=>node.props["data-video-audio-button"]!==undefined).props.disabled,false);
+    assert.equal(elements(h.tree()).some(node=>node.type==="select"&&String(node.props.id).endsWith("-spoken-script-mode")),false);
+    await h.generate();assert.equal(h.requests.length,1);assert.equal(Object.hasOwn(h.requests[0],"exactDialogue"),false);
+    h.setSound("voiceover");h.openExact();assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[0].text,"Bonjour, bienvenue chez nous.");
+    h.removeSpeech();assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,"exactDialogue"),false);assert.equal(h.quoteInputs.at(-1)!.withNarration,true);
+  }finally{h.dispose();}
 });
 
 test("account changes erase speech and image creation never offers or submits it", async () => {
@@ -843,8 +819,9 @@ test("video subtitles default off and the same explicit choice reaches quote and
     h.closeSettings();
     if (mode === "voiceover") h.openAudioSettings();
     else {
-      assert.equal(h.audioNative().enabled, false);
-      assert.equal(elements(h.tree()).some(node => node.props["data-video-audio-button"] !== undefined), false, "no AI character options means no redundant Settings entry");
+      assert.equal(h.audioNative().enabled, true);
+      assert.equal(elements(h.tree()).some(node => node.props["data-video-audio-button"] !== undefined), true, "AI character Settings remains available with no reference photo");
+      h.openAudioSettings();
     }
     assert.equal(find(h.tree(), (node) => node.props["data-media-subtitles"] !== undefined).props.checked, true);
     assert.equal(h.quoteInputs.at(-1)!.withSubtitles, true);
@@ -855,9 +832,68 @@ test("video subtitles default off and the same explicit choice reaches quote and
   }
 });
 
+function changeAiVoiceControl(h: ReturnType<typeof harness>, kind: "gender" | "variant" | "person", id: string, value: string) {
+  h.openAudioSettings();
+  const control = find(h.tree(), node => node.type === "select" && node.props[`data-character-ai-${kind}`] === id);
+  assert.equal(control.props.disabled, false);
+  (control.props.onChange as (event: unknown) => void)({ target: { value } }); h.render();
+}
+
+test("one AI character retains the standard Settings launcher in Auto and Exact and submits its male voice and style", async () => {
+  const h = harness("video", "heygen-avatar");
+  try {
+    await h.addPhoto("MCD.png", "character"); h.setSound("characters");
+    const character = h.voiceSnapshot().voiceReferences[0];
+    assert.equal(h.audioNative().enabled, true);
+    changeAiVoiceControl(h, "gender", character.id, "male");
+    changeAiVoiceControl(h, "variant", character.id, "Orus");
+    h.closeSettings(); h.enterSpeech("Bonjour, voici mon activité professionnelle.");
+    h.openAudioSettings(); assert.equal(h.audioNative().snapshot.open, true);
+    assert.equal(find(h.tree(), n => n.props["data-character-ai-gender"] === character.id).props.value, "male");
+    h.closeSettings(); h.consent(); await h.generate();
+    assert.equal(h.requests.length, 1);
+    const body = realRequestBody(h.requests[0]);
+    const photo = (body.inspirationImages as Props[])[0];
+    assert.equal(photo.aiVoiceGender, "male"); assert.equal(photo.aiVoiceVariant, "Orus");
+    assert.equal(body.withNarration, false);
+  } finally { h.dispose(); }
+});
+
+test("AI voice rows explicitly reassign two independent choices and preserve them across Real and AI", async () => {
+  const h = harness();
+  try {
+    await h.addPhoto("Alice.png", "character"); await h.addPhoto("Bob.png", "character"); h.setSound("characters");
+    const [alice, bob] = h.voiceSnapshot().voiceReferences;
+    changeAiVoiceControl(h, "gender", alice.id, "male"); changeAiVoiceControl(h, "variant", alice.id, "Puck");
+    changeAiVoiceControl(h, "variant", bob.id, "Sulafat");
+    changeAiVoiceControl(h, "person", alice.id, bob.id);
+    const rows = elements(h.tree()).filter(n => n.props["data-character-ai-voice"] !== undefined);
+    assert.deepEqual(rows.map(n => n.props["data-character-ai-voice"]), [bob.id, alice.id]);
+    h.closeSettings(); h.chooseMainVoice("provided"); h.chooseMainVoice("ai");
+    h.consent(); await h.generate(); assert.equal(h.requests.length, 1);
+    const photos = (realRequestBody(h.requests[0]).inspirationImages as Props[]);
+    assert.deepEqual(photos.map(p => [p.aiVoiceGender, p.aiVoiceVariant]), [["female", "Sulafat"], ["male", "Puck"]]);
+  } finally { h.dispose(); }
+});
+
+test("AI generated characters have their own voice settings without changing the existing female voiceover preference", async () => {
+  const h = harness();
+  try {
+    h.setSound("characters"); changeAiVoiceControl(h, "gender", "generated", "male"); changeAiVoiceControl(h, "variant", "generated", "Charon");
+    h.closeSettings(); await h.generate(); assert.equal(h.requests.length, 1);
+    const characters = realRequestBody(h.requests[0]);
+    assert.equal(characters.characterVoiceGender, "male"); assert.equal(characters.characterVoiceVariant, "Charon");
+    h.setSound("voiceover"); h.openAudioSettings();
+    assert.equal(find(h.tree(), n => n.type === "select" && n.props.value === "female").props.value, "female");
+    h.closeSettings(); await h.generate(); assert.equal(h.requests.length, 2);
+    const narrator = realRequestBody(h.requests[1]);
+    assert.equal(narrator.narrationVoice, "female"); assert.equal(narrator.characterVoiceGender, undefined);
+  } finally { h.dispose(); }
+});
+
 test("silent video disables subtitles without blocking generation; account reset clears the choice and images omit it", async () => {
   const h = harness(); h.setSubtitles(true); h.setSound("silent");
-  assert.equal(find(h.tree(), node => node.props["data-video-audio-button"] !== undefined).props.disabled, true, "silent mode keeps the voice settings unavailable");
+  assert.equal(find(h.tree(), node => node.props["data-video-audio-button"] !== undefined).props.disabled,false,"silent mode retains the same Settings entry so speech can be restored");
   assert.equal(find(h.tree(), node => node.props["data-media-subtitles"] !== undefined).props.disabled, true, "the visible subtitle checkbox remains disabled in silent mode");
   assert.equal(h.quoteInputs.at(-1)!.withSubtitles, false);
   await h.generate(); assert.equal(h.requests.length, 1); assert.equal(h.requests[0].withSubtitles, false);
@@ -911,7 +947,7 @@ test("the real Free voice import enables only supported engines and aligns quote
   }
   await h.generate(); assert.equal(h.requests.length, 0, "a selected supplied voice without a vocal cannot generate");
   await h.uploadVoice(0); assert.equal(h.uploads.length, 1); assert.equal(h.uploads[0].get("file") instanceof File, true);
-  assert.equal(h.quoteInputs.at(-1)!.enabled,false,'the second speaking person cannot borrow the first vocal');await h.uploadVoice(1);assert.equal(h.uploads.length,2);
+  assert.equal(h.quoteInputs.at(-1)!.enabled,true,'the other person retains their explicitly selected AI voice');h.chooseVoice(1,"provided");assert.equal(h.quoteInputs.at(-1)!.enabled,false,'a person explicitly switched to Real cannot borrow the first vocal');await h.uploadVoice(1);assert.equal(h.uploads.length,2);
   await h.generate(); assert.equal(h.requests.length, 0, "the real consent checkbox still gates generation");
   h.consent(); await h.generate(); assert.equal(h.requests.length, 1);
   const request = h.requests[0]; assert.equal(request.videoEngine, "wan27"); assert.equal(request.identityConsent, true); assert.equal(request.withNarration, false);
@@ -1003,104 +1039,58 @@ test("Free recovery hydration and ordinary AI changes preserve the independent v
     if (pending) { h.beginRecoveryChecking(); h.pauseRecoveryChecking(); }
     h.chooseVoice(0, "ai");
     assert.deepEqual(h.deleted, [], "AI only makes the reusable source inactive");
-    assert.ok((h.poolNative().snapshot.profiles as Array<{ target: unknown }>)[0].target, 'the photo binding survives the source toggle');
-    h.chooseVoice(0, "provided"); const entry = h.poolNative(); entry.handlers.open.invoke("voice:0"); h.render(); h.removePoolVocal();
+    assert.ok((h.voiceProfiles() as Array<{ target: unknown }>)[0].target, 'the photo binding survives the source toggle');
+    h.chooseVoice(0,"provided");h.renderVoice(0);h.removePoolVocal();
     assert.deepEqual(h.deleted, pending ? [] : [h.sample.path], "only explicit source removal releases an unsubmitted vocal");
     assert.equal(h.requests.length, 0);
     h.dispose();
   }
 });
 
-test("assigned pool voices enable two-character generation without an active character editing cursor", async () => {
-  for (const engine of ["wan27", "kling"] as const) {
-    const h = harness("video", engine, 8);
-    try {
-      h.beginReferenceAddition("character");
-      await h.selectReferenceFiles([new File(["photo"], "Alice.png", { type: "image/png" }), new File(["photo"], "Bob.png", { type: "image/png" })]);
-      h.setSound("characters"); h.chooseMainVoice("provided");
-      assert.equal(h.voiceSnapshot().voiceReferenceId, undefined);
-      await h.importNarrator(); await h.importNarrator();
-      for (let index = 0; index < 2; index++) {
-        h.poolNative().handlers.open.invoke(`voice:${index}`); h.render();
-        h.poolNative().handlers.select.invoke(`target:${index}:reference:${index}`); h.render();
-      }
-      h.closePool();
-      assert.equal(h.voiceSnapshot().voiceReferenceId, undefined, "pool assignments do not choose a character editing cursor");
-      assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference => reference.voiceMode), ["provided", "provided"]);
-      await h.generate(); assert.equal(h.requests.length, 0, "assignments never grant provider consent");
-      h.consent(); await h.generate();
-      assert.equal(h.requests.length, 1, "both assigned voices are sufficient even when no character editor is selected");
-      assert.deepEqual(h.requests[0].inspirationImages!.map(reference => reference.voiceSample?.path), h.uploadedSamples.map(sample => sample.path));
-      assert.equal(h.requests[0].videoEngine, engine);
-      assert.equal(h.requests[0].spokenScript, undefined, "automatic words remain automatic");
-    } finally { h.dispose(); }
+test("two row-assigned real voices enable automatic dialogue without requiring an active editing cursor",async()=>{
+  for(const engine of ["wan27","kling"] as const){
+    const h=harness("video",engine,8);
+    try{
+      await h.addPhoto("Alice.png","character");await h.addPhoto("Bob.png","character");await h.uploadVoice(0);await h.uploadVoice(1);
+      h.closeSettings();assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>reference.voiceMode),["provided","provided"]);
+      await h.generate();assert.equal(h.requests.length,0,"assigning real sources never grants permission");
+      h.consent();await h.generate();assert.equal(h.requests.length,1);
+      assert.deepEqual(h.requests[0].inspirationImages!.map(reference=>reference.voiceSample?.path),h.uploadedSamples.map(sample=>sample.path));
+      assert.equal(h.requests[0].videoEngine,engine);assert.equal(h.requests[0].spokenScript,undefined);
+    }finally{h.dispose();}
   }
 });
 
-test("Basic character naming commits only its assigned photo and acknowledges the same profile identity and account without voice or consent effects", async () => {
-  const h = harness("video", "kling", 16);
+test("native voice selection applies only to the explicitly selected photo and cannot alter the other character", async () => {
+  const h=harness("video","kling",7);
   try {
-    h.beginReferenceAddition("character");
-    await h.selectReferenceFiles([new File(["photo"], "first-photo.png", { type: "image/png" }), new File(["photo"], "second-photo.png", { type: "image/png" })]);
-    h.setSound("characters"); h.chooseMainVoice("provided"); await h.importNarrator(); await h.importNarrator();
-    for (let index = 0; index < 2; index++) {
-      h.poolNative().handlers.open.invoke(`voice:${index}`); h.render();
-      h.poolNative().handlers.select.invoke(`target:${index}:reference:${index}`); h.render();
-    }
-    h.poolNative().handlers.open.invoke("voice:0"); h.render();
-    let entry = h.poolNative();
-    const beforeProfiles = structuredClone(entry.snapshot.profiles);
-    const paths = h.uploadedSamples.map(sample => sample.path);
-    const value = JSON.stringify({ field: "characterName", referenceIndex: 0, value: "Alex" });
-    const select = entry.handlers.select;
-    select.invoke(value);
-    assert.equal(select.matches(entry.snapshot, value), false, "a requested label is not acknowledged before the rendered state commits");
-    h.render(); entry = h.poolNative();
-    assert.equal(select.matches(entry.snapshot, value), true);
-    const characters = entry.snapshot.characters as Array<{ id: string; referenceIndex: number; characterName?: string }>;
-    assert.deepEqual(characters.map(character => character.characterName || ""), ["Alex", ""]);
-    assert.deepEqual(entry.snapshot.profiles, beforeProfiles, "naming a photo never changes either vocal assignment or profile");
-    for (const referenceIndex of [1, 4]) assert.throws(() => entry.handlers.select.invoke(JSON.stringify({ field: "characterName", referenceIndex, value: "Autre" })), /studio_character_name_unavailable/);
-    assert.equal(select.matches({ ...entry.snapshot, scopeKey: "account-b" }, value), false);
-    assert.equal(select.matches({ ...entry.snapshot, editingId: "another-profile" }, value), false);
-    assert.equal(select.matches({ ...entry.snapshot, characters: characters.map(character => character.referenceIndex === 0 ? { ...character, id: "replacement-photo" } : character) }, value), false);
-    assert.equal(select.matches({ ...entry.snapshot, characters: characters.map(character => character.referenceIndex === 0 ? { ...character, referenceIndex: 3 } : character) }, value), false);
-    assert.equal(select.matches({ ...entry.snapshot, profiles: (entry.snapshot.profiles as Array<Props>).map(profile => ({ ...profile, target: null })) }, value), false);
-    h.setLocked(true); entry = h.poolNative(); assert.equal(entry.locked, true);
-    assert.throws(() => entry.handlers.select.invoke(value), /studio_voice_pool_unavailable/);
-    h.setLocked(false); entry = h.poolNative();
-    entry.handlers.open.invoke("voice:1"); h.render(); entry = h.poolNative();
-    assert.throws(() => entry.handlers.select.invoke(JSON.stringify({ field: "characterName", referenceIndex: 1, value: "Alex" })), /studio_character_name_unavailable/, "an existing person's label cannot silently identify another photo");
-    assert.deepEqual(entry.snapshot.profiles, beforeProfiles);
-    assert.deepEqual(h.uploadedSamples.map(sample => sample.path), paths);
-    const authorization = find(h.tree(), node => node.props["data-media-final-authorization"] !== undefined);
-    assert.equal(find(authorization, node => node.type === "input").props.checked, false);
-    assert.deepEqual(h.deleted, []); assert.equal(h.uploads.length, 2); assert.equal(h.requests.length, 0);
-    h.changeMusicAccount("account-b"); entry = h.poolNative();
-    assert.equal(entry.snapshot.scopeKey, "account-b");
-    assert.equal(select.matches(entry.snapshot, value), false, "a label from the previous account cannot acknowledge in the new account");
-    assert.equal(h.requests.length, 0);
-  } finally { h.dispose(); }
+    await h.addPhoto("Alice.png","character");await h.addPhoto("Bob.png","character");h.setSound("characters");
+    const [alice,bob]=h.voiceSnapshot().voiceReferences;
+    h.selectVoicePerson(alice.id);let entry=h.formNative();
+    const select=JSON.stringify({field:"voiceMode",value:"provided"});
+    entry.handlers.select.invoke(select);h.render();
+    assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>reference.voiceMode),["provided","ai"]);
+    await h.uploadVoice(0);const profiles=structuredClone(h.voiceProfiles());
+    h.selectVoicePerson(bob.id);entry=h.formNative();entry.handlers.select.invoke(JSON.stringify({field:"voiceMode",value:"ai"}));h.render();
+    assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>reference.voiceMode),["provided","ai"]);
+    assert.deepEqual(h.voiceProfiles(),profiles);assert.deepEqual(h.deleted,[]);assert.equal(h.requests.length,0);
+  }finally{h.dispose();}
 });
 
-test("the real optional name field stays on its assigned photo and reaches generation without changing either library vocal",async()=>{
- const h=harness("video","kling",16);
- try{
-  h.beginReferenceAddition("character");
-  await h.selectReferenceFiles([new File(["photo"],"first-photo.png",{type:"image/png"}),new File(["photo"],"second-photo.png",{type:"image/png"})]);
-  h.setSound("characters");h.chooseMainVoice("provided");await h.importNarrator();await h.importNarrator();
-  for(let index=0;index<2;index++){
-   h.poolNative().handlers.open.invoke(`voice:${index}`);h.render();
-   h.poolNative().handlers.select.invoke(`target:${index}:reference:${index}`);h.render();
-   const input=find(h.poolTree(),node=>node.props["data-character-name-input"]!==undefined);
-   (input.props.onChange as(event:unknown)=>void)({target:{value:index===0?"Alex":"Léa"}});h.render();
-  }
-  h.closePool();h.consent();await h.generate();
-  assert.equal(h.requests.length,1);
-  assert.deepEqual(h.requests[0].inspirationImages!.map(reference=>reference.characterName),["Alex","Léa"]);
-  assert.deepEqual(h.requests[0].inspirationImages!.map(reference=>reference.voiceSample?.path),h.uploadedSamples.map(sample=>sample.path));
-  assert.deepEqual(h.deleted,[]);
- }finally{h.dispose();}
+test("individual real and AI selections survive closing the shared popup without changing photo identities", async () => {
+  const h=harness("video","heygen-avatar",7);
+  try {
+    await h.addPhoto("Alice.png","character");await h.addPhoto("Bob.png","character");h.setSound("characters");
+    const ids=h.voiceSnapshot().voiceReferences.map(reference=>reference.id);
+    await h.uploadVoice(0);changeAiVoiceControl(h,"gender",ids[1],"male");changeAiVoiceControl(h,"variant",ids[1],"Puck");
+    const profiles=structuredClone(h.voiceProfiles());h.closeSettings();h.openAudioSettings();
+    assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>reference.id),ids);
+    assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>reference.voiceMode),["provided","ai"]);
+    assert.deepEqual(h.voiceProfiles(),profiles);
+    assert.equal(find(h.tree(),node=>node.props["data-character-ai-gender"]===ids[1]).props.value,"male");
+    assert.equal(find(h.tree(),node=>node.props["data-character-ai-variant"]===ids[1]).props.value,"Puck");
+    assert.equal(h.uploads.length,1);assert.deepEqual(h.deleted,[]);
+  }finally{h.dispose();}
 });
 
 test("one explicit footer authorization covers two required people and their distinct voices on every supported engine", async () => {
@@ -1122,7 +1112,7 @@ test("one explicit footer authorization covers two required people and their dis
     assert.equal(elements(footer).filter((node) => node.type === "input" && node.props.type === "checkbox").length, 1);
     assert.equal(elements(h.tree()).some((node) => node.type === "settings-tabs"), false, "video has one settings view");
     assert.equal(find(h.tree(), node => node.props["data-media-role-add"] === "inspiration").props["data-invalid"], undefined);
-    assert.equal(find(h.poolTree(), node => node.props["data-voice-pool-settings"] !== undefined).props["data-invalid"], undefined, "Missing footer authorization must not point to the voice settings");
+    assert.equal(find(h.tree(),node=>node.props["data-video-audio-button"]!==undefined).props["data-invalid"],undefined,"Missing footer authorization must not point to the voice settings");
     const settingsDialog = elements(h.tree()).find(node => typeof node.type === "function" && node.type.name === "MediaSettingsDialog");
     if (settingsDialog) assert.equal(elements(settingsDialog).some((node) => node.type === "label" && node.props.className === "consent"), false);
     assert.equal(find(providerConsent, (node) => node.type === "input").props.checked, false);
@@ -1282,7 +1272,7 @@ test("voice Inspiration retains permission and its reusable source while silent 
 
 test("switching back to AI restores regular engines, and pending voice uploads lock the actual Free editor and clear on account change", async () => {
   const h = harness(); await h.addPhoto(); h.criteria(0, "character", "inspiration"); h.chooseVoice(0, "provided"); await h.uploadVoice(0); h.chooseVoice(0, "ai");
-  assert.equal(h.quoteInputs.at(-1)!.videoEngine, "omni"); assert.deepEqual(h.deleted, []); assert.equal((h.poolNative().snapshot.profiles as unknown[]).length, 1);
+  assert.equal(h.quoteInputs.at(-1)!.videoEngine, "omni"); assert.deepEqual(h.deleted, []); assert.equal((h.voiceProfiles() as unknown[]).length, 1);
   h.chooseVoice(0, "provided"); h.deferVoiceUpload(); const pending = h.uploadVoice(0); await h.flush();
   assert.equal(find(h.tree(), (node) => node.type === "textarea").props.disabled, true);
   h.changeAccount(); assert.equal(h.cards().length, 0); h.finishVoiceUpload(); await pending;
@@ -1304,11 +1294,11 @@ test("mixed offscreen AI and a character preserve ordered targets and removed ph
  const h=harness('video','kling',7,{initialPrompt:'Un jardin en automne.'});try{await h.addPhoto('premiere.png','character');await h.addPhoto('seconde.png','character');h.setSound('characters');h.setDuration(16);h.enterSpeech('Bienvenue dans notre jardin.');h.setExactSpeaker(0,'ai_voice');h.addExactRow();h.setExactText(1,'Les feuilles sont magnifiques.');h.setExactCharacter(1,2);const expected=[{speaker:'ai_voice',text:'Bienvenue dans notre jardin.'},{speaker:'character',characterIndex:2,text:'Les feuilles sont magnifiques.'}];assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,expected);assert.equal(h.quoteInputs.at(-1)!.withNarration,false);assert.equal(h.quoteInputs.at(-1)!.enabled,true);h.consent();await h.generate();assert.equal(h.requests.length,1);assert.deepEqual(h.requests[0].exactDialogue,expected);assert.equal(h.requests[0].withNarration,false);h.removePhoto(1);assert.equal(h.quoteInputs.at(-1)!.enabled,false);h.consent();await h.invokeGenerateCallback();assert.equal(h.requests.length,1);assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[1].speaker,'character','the missing stable target remains visible for explicit repair');}finally{h.dispose();}
 });
 
-test('global voice and Auto/Exact choices preserve both bindings and align the actual JSON request, preflight and credit quote',async()=>{
+test('explicit per-person voice and Auto/Exact choices preserve both bindings and align the actual JSON request, preflight and credit quote',async()=>{
  const h=harness('video','kling',7,{realEnginePreference:true,initialPrompt:'Deux personnes présentent un jardin.'});
  try{
   await h.addPhoto('David.png','character');await h.addPhoto('Kathia.png','character');h.chooseVoice(0,'provided');await h.uploadVoice(0);await h.uploadVoice(1);h.closePool();h.selectEngine('kling','1080p');h.setDuration(16);
-  const profiles=structuredClone(h.poolNative().snapshot.profiles),paths=h.uploadedSamples.map(sample=>sample.path),preference=structuredClone(h.storedEnginePreference());
+  const profiles=structuredClone(h.voiceProfiles()),paths=h.uploadedSamples.map(sample=>sample.path),preference=structuredClone(h.storedEnginePreference());
   h.enterSpeech('Bonjour de David.');assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[0].characterId,h.voiceSnapshot().voiceReferences[1].id,'first Exact line respects the actual current editing target');
   h.setExactCharacter(0,1);h.addExactRow();h.setExactText(1,'Bonjour de Kathia.');h.setExactCharacter(1,2);
   const rows=structuredClone(h.exactNative().snapshot.rows);
@@ -1316,7 +1306,7 @@ test('global voice and Auto/Exact choices preserve both bindings and align the a
   for(const exact of [false,true])for(const source of ['provided','ai','provided'] as const){
    if(exact)h.addSpeech();else h.removeSpeech();h.chooseMainVoice(source);
    assert.equal(h.voiceSnapshot().voiceMode,source);assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>reference.voiceMode),[source,source]);
-   assert.deepEqual(h.poolNative().snapshot.profiles,profiles);assert.equal(h.uploads.length,2);assert.deepEqual(h.storedEnginePreference(),preference);
+   assert.deepEqual(h.voiceProfiles(),profiles);assert.equal(h.uploads.length,2);assert.deepEqual(h.storedEnginePreference(),preference);
    const quote=h.quoteInputs.at(-1)!;assert.equal(quote.enabled,true);assert.equal(quote.videoEngine,'kling');assert.equal(quote.hasProvidedCharacterVoice,source==='provided');
    if(exact)assert.deepEqual(quote.exactDialogue,[{speaker:'character',characterIndex:1,text:'Bonjour de David.'},{speaker:'character',characterIndex:2,text:'Bonjour de Kathia.'}]);else assert.equal(Object.hasOwn(quote,'exactDialogue'),false);
    h.consent();await h.generate();const client=h.requests.at(-1)!;assert.equal(client.expectedCredits,quoteAiMediaCredits(quote as AiMediaCreditsQuoteInput).totalCredits);
@@ -1331,24 +1321,24 @@ test('global voice and Auto/Exact choices preserve both bindings and align the a
   assert.deepEqual(h.exactNative().snapshot.rows,rows);assert.deepEqual(h.deleted,[]);
   h.setSound('silent');const silentQuote=h.quoteInputs.at(-1)!;assert.equal(silentQuote.withNarration,false);assert.equal(silentQuote.hasProvidedCharacterVoice,false);assert.equal(Object.hasOwn(silentQuote,'exactDialogue'),false);
   h.consent();await h.generate();const silent=realRequestBody(h.requests.at(-1)!);assert.equal(Object.hasOwn(silent,'exactDialogue'),false);assert.equal(silent.withNarration,false);assert.ok((silent.inspirationImages as Array<{voiceSample?:unknown}>).every(image=>!image.voiceSample));
-  h.setSound('characters');assert.equal(h.voiceSnapshot().voiceMode,'provided');assert.deepEqual(h.exactNative().snapshot.rows,rows);assert.deepEqual(h.poolNative().snapshot.profiles,profiles);
+  h.setSound('characters');assert.equal(h.voiceSnapshot().voiceMode,'provided');assert.deepEqual(h.exactNative().snapshot.rows,rows);assert.deepEqual(h.voiceProfiles(),profiles);
  }finally{h.dispose();}
 });
 
-test('Exact voiceover edits effective narrators while retaining mixed character IDs and source intent for the return',async()=>{
+test('Exact voiceover edits its independent narrator while retaining each real character and ordered dialogue for the return',async()=>{
  const h=harness('video','kling',7,{initialPrompt:'Deux personnes dans un jardin.'});try{
   await h.addPhoto('David.png','character');await h.addPhoto('Kathia.png','character');h.chooseVoice(0,'provided');await h.uploadVoice(0);await h.uploadVoice(1);h.closePool();h.selectEngine('kling','1080p');h.setDuration(16);h.enterSpeech('Bonjour David.');h.setExactCharacter(0,1);h.addExactRow();h.setExactText(1,'Bonjour Kathia.');h.setExactCharacter(1,2);h.addExactRow();h.setExactText(2,'Bienvenue à tous.');
-  const before=structuredClone(h.exactNative().snapshot.rows) as exactEditor.MediaExactDialogueRow[],profiles=structuredClone(h.poolNative().snapshot.profiles);
-  h.setSound('voiceover');assert.equal(h.voiceSnapshot().voiceMode,'provided','changing who speaks never resets the third menu');assert.equal(h.quoteInputs.at(-1)!.enabled,false,'a dedicated narrator is required; character recordings are not borrowed');
+  const before=structuredClone(h.exactNative().snapshot.rows) as exactEditor.MediaExactDialogueRow[],profiles=structuredClone(h.voiceProfiles());
+  h.setSound('voiceover');assert.equal(h.voiceSnapshot().voiceMode,'ai','the narrator keeps its own source independently of the character rows');h.chooseMainVoice('provided');assert.equal(h.quoteInputs.at(-1)!.enabled,false,'a dedicated narrator is required; character recordings are not borrowed');
   h.openExact();assert.ok((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[]).every(row=>row.speaker==='provided_voice'&&!row.characterId));assert.ok(elements(h.exactTree()).filter(node=>node.type==='select').every(node=>node.props.disabled===true));
   const add=JSON.stringify({field:'add'}),editor=h.exactNative().handlers.select;editor.invoke(add);h.render();assert.equal(editor.matches(h.exactNative().snapshot,add),true);assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[3].speaker,'provided_voice','adding narration inherits the effective global source without inserting an AI voice');h.exactNative().handlers.select.invoke(JSON.stringify({field:'remove',rowIndex:3}));h.render();
   assert.throws(()=>h.exactNative().handlers.select.invoke(JSON.stringify({field:'speaker',rowIndex:0,value:'character:0'})),'a hidden character choice cannot contradict the global narrator mode');h.closeExact();
   h.chooseMainVoice('ai');assert.ok((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[]).every(row=>row.speaker==='ai_voice'));assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,false);assert.equal(h.quoteInputs.at(-1)!.withNarration,true);
   h.setExactText(1,'Kathia révisée.');h.openExact();const move=h.exactNative().handlers.select,encoded=JSON.stringify({field:'move',rowIndex:2,value:'up'});move.invoke(encoded);h.render();assert.equal(move.matches(h.exactNative().snapshot,encoded),true);h.closeExact();
   h.consent();await h.generate();let client=h.requests.at(-1)!;assert.deepEqual(client.exactDialogue,[{speaker:'ai_voice',text:before[0].text},{speaker:'ai_voice',text:before[2].text},{speaker:'ai_voice',text:'Kathia révisée.'}]);assert.ok(client.inspirationImages!.every(image=>!image.voiceSample));
-  h.setSound('characters');assert.equal(h.voiceSnapshot().voiceMode,'ai');const restored=h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[];
+  h.setSound('characters');assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>reference.voiceMode),['provided','provided']);const restored=h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[];
   assert.deepEqual(restored.map(row=>[row.id,row.speaker,row.characterId,row.text]),[[before[0].id,'character',before[0].characterId,before[0].text],[before[2].id,'ai_voice',undefined,before[2].text],[before[1].id,'character',before[1].characterId,'Kathia révisée.']]);
-  assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,false);h.chooseMainVoice('provided');assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,true);assert.deepEqual(h.poolNative().snapshot.profiles,profiles);h.consent();await h.generate();client=h.requests.at(-1)!;assert.deepEqual(client.inspirationImages!.map(image=>image.voiceSample?.path),h.uploadedSamples.map(sample=>sample.path));
+  assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,true);h.chooseMainVoice('provided');assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,true);assert.deepEqual(h.voiceProfiles(),profiles);h.consent();await h.generate();client=h.requests.at(-1)!;assert.deepEqual(client.inspirationImages!.map(image=>image.voiceSample?.path),h.uploadedSamples.map(sample=>sample.path));
   h.selectEngine('wan27');assert.equal(h.quoteInputs.at(-1)!.enabled,false,'an unsupported mixed request remains blocked without changing engine');h.openExact();assert.ok(text(h.exactTree()).includes('ai_generator_exact_dialogue_engine_incompatible'));assert.ok(!text(h.exactTree()).includes(frenchMessages.ai_generator_video_speech_too_long));h.closeExact();h.selectEngine('kling');
   h.removePhoto(1);assert.equal(h.quoteInputs.at(-1)!.enabled,false);assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[2].characterId,before[1].characterId);assert.deepEqual(h.deleted,[]);
  }finally{h.dispose();}

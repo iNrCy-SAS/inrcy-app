@@ -224,13 +224,14 @@ test("the actual compact video dialog callbacks preserve native locks and wait f
     if (dialog === "audio") {
       deps.exactDialogueOpen = true; assert.throws(() => handlers.open.invoke(null), /studio_audio_unavailable/); deps.exactDialogueOpen = false;
       deps.speechMode = "characters"; deps.voiceReferences = [{}];
-      assert.throws(() => handlers.open.invoke(null), /studio_audio_unavailable/, "single native character has no empty settings modal");
+      handlers.open.invoke(null); pending.splice(0).forEach(commit => commit());
+      assert.equal(open, "audio", "one character retains access to the unified settings");
       deps.voiceReferences = [{}, {}]; handlers.open.invoke(null); pending.splice(0).forEach(commit => commit());
       assert.equal(open, "audio", "multiple explicit character voices retain useful settings");
       deps.speechMode = "voiceover"; deps.voiceReferences = [];
     }
     deps.locked = true; assert.throws(() => handlers.open.invoke(null)); assert.throws(() => handlers.close.invoke(null)); deps.locked = false;
-    if (dialog === "audio") { deps.speechMode = "silent"; assert.throws(() => handlers.open.invoke(null)); deps.speechMode = "voiceover"; deps.voicePoolOpen = true; assert.throws(() => handlers.open.invoke(null)); deps.voicePoolOpen = false; deps.selectedVoiceMode = "provided"; assert.throws(() => handlers.open.invoke(null)); deps.selectedVoiceMode = "ai"; }
+    if (dialog === "audio") { deps.speechMode = "silent"; handlers.open.invoke(null); deps.speechMode = "voiceover"; deps.voicePoolOpen = true; assert.throws(() => handlers.open.invoke(null)); deps.voicePoolOpen = false; deps.selectedVoiceMode = "provided"; handlers.open.invoke(null); pending.splice(0).forEach(commit => commit()); deps.selectedVoiceMode = "ai"; }
     if (dialog === "images") { deps.libraryOpen = true; assert.throws(() => handlers.close.invoke(null)); deps.libraryOpen = false; }
     handlers.close.invoke(null); assert.equal(handlers.close.matches({ open: true }, null), false); pending.splice(0).forEach(commit => commit()); assert.equal(open, null); assert.equal(handlers.close.matches({ open: false }, null), true);
     deps.kind = "image";
@@ -377,28 +378,39 @@ test("the native subtitle checkbox requires the requested checked state without 
   for (const field of ["identityConsent", "narrationVoiceConsent", "teamConsent"]) assert.equal(parseInrAssistantStudioFormSelection(encode(field, true), free()), null);
 });
 
-test("native voice source is global while vocal editing targets retain their captured photo ID across reorder removal and account reset", () => {
+test("native voice changes only its captured character across cursor moves, reorder, removal and account reset", () => {
   let state: InrAssistantStudioFormSnapshot = { ...free(), speechMode: "characters", voiceMode: "ai", voiceReferenceId: "person-a", voiceReferences: [
     { id: "person-a", name: "Alice.png", voiceMode: "ai", referenceIndex: 1 },
     { id: "person-b", name: "Bob.png", voiceMode: "ai", referenceIndex: 3 },
   ] };
-  const pending: Array<() => void> = [], modes: Array<{ id: string | null; mode: string }> = [];
+  const pending: Array<() => void> = [], modes: Array<{ id: string; mode: string }> = [];
   const voiceAction: { current: { encoded: string; targetId: string | null } | null } = { current: null };
   const deps = { quotaLoading: true, voiceAction, isSettingsNavigationApplied: () => true,
     get assistantFormSnapshot() { return state; }, get selectedVoiceReference() { return state.voiceReferences?.find(reference => reference.id === state.voiceReferenceId); },
+    get references() { return state.voiceReferences ?? []; }, get locked() { return state.locked; },
+    get voiceConfigurationMode() { return state.voiceSelectionMode ?? state.speechMode; }, voiceSelectionRevision: { current: 0 }, resetConsent: () => {},
     parseInrAssistantStudioFormSelection, isInrAssistantStudioFormSelectionApplied,
     setVoiceReferenceId: (id: string) => pending.push(() => { state = { ...state, voiceReferenceId: id }; }),
-    chooseVoiceMode: (mode: "ai" | "provided") => { modes.push({ id: null, mode }); pending.push(() => { state = { ...state, voiceMode: mode, voiceReferences: state.voiceReferences?.map(reference => ({ ...reference, voiceMode: mode })) }; }); },
+    setReferences: (update: (references: NonNullable<InrAssistantStudioFormSnapshot["voiceReferences"]>) => NonNullable<InrAssistantStudioFormSnapshot["voiceReferences"]>) => pending.push(() => {
+      const before = state.voiceReferences ?? [], next = update(before);
+      next.forEach(reference => { if (before.find(item => item.id === reference.id)?.voiceMode !== reference.voiceMode) modes.push({ id: reference.id, mode: reference.voiceMode }); });
+      state = { ...state, voiceReferences: next, voiceMode: next.find(reference => reference.id === state.voiceReferenceId)?.voiceMode ?? state.voiceMode };
+    }),
+    setVoiceSourcePreference: () => assert.fail("A character source selection never changes narration"),
+    setNarrationVoiceConsent: () => assert.fail("A character source selection never changes narration consent"),
     generate: () => assert.fail("A voice selection never generates"), upload: () => assert.fail("A voice selection never uploads"), setIdentityConsent: () => assert.fail("A voice selection never grants consent"),
   };
+  Object.assign(deps, { updateReference: actualFreeCallback("updateReference", deps) });
+  Object.assign(deps, { chooseVoiceMode: actualFreeCallback("chooseVoiceMode", deps) });
   const native = actualHandlers("app/dashboard/_components/MediaFreeGenerator.tsx", deps, "studio_free_form").select;
   const photo = encode("voiceReferenceId", "reference:3"); native.invoke(photo); assert.equal(native.matches(state, photo), false);
   state.voiceReferences!.reverse(); pending.splice(0).forEach(commit => commit()); assert.equal(state.voiceReferenceId, "person-b"); assert.equal(native.matches(state, photo), true, "the ID captured before render survives a reorder");
   assert.deepEqual(modes, [], "inspecting another person never changes their voice mode");
   const real = encode("voiceMode", "provided"); native.invoke(real); assert.equal(native.matches(state, real), false); pending.splice(0).forEach(commit => commit()); assert.equal(native.matches(state, real), true);
-  assert.deepEqual(modes, [{ id: null, mode: "provided" }]); assert.equal(state.voiceReferences!.find(reference => reference.id === "person-a")!.voiceMode, "provided");
-  state = { ...state, voiceReferenceId: "person-a", voiceMode: "provided" }; assert.equal(native.matches(state, real), true, "changing the editing cursor cannot disguise an already committed global choice");
+  assert.deepEqual(modes, [{ id: "person-b", mode: "provided" }]); assert.equal(state.voiceReferences!.find(reference => reference.id === "person-a")!.voiceMode, "ai");
+  state = { ...state, voiceReferenceId: "person-a", voiceMode: "ai" }; assert.equal(native.matches(state, real), true, "acknowledgement follows the captured photo, independently of the current editing cursor");
   state = { ...state, voiceReferenceId: "person-b", voiceReferences: state.voiceReferences!.filter(reference => reference.id !== "person-b") }; assert.equal(native.matches(state, photo), false, "a removed editing target cannot acknowledge its captured selection");
+  state = { ...state, voiceMode: "provided", voiceReferences: state.voiceReferences!.map(reference => ({ ...reference, voiceMode: "provided" })) }; assert.equal(native.matches(state, real), false, "another real-voice character cannot acknowledge the removed target");
   voiceAction.current = null; state = { ...state, voiceReferenceId: "new-account-person", voiceReferences: [{ id: "new-account-person", name: "New.png", voiceMode: "provided", referenceIndex: 3 }] };
   assert.equal(native.matches(state, photo), false); assert.equal(native.matches(state, real), false); assert.throws(() => native.invoke(encode("voiceReferenceId", "person-b")), "an old account ID cannot be reused");
   state = { ...free(), exactDialogueEditor: true, spokenScriptOpen: true, speechMode: 'silent', voiceSelectionMode: 'characters', voiceReferenceId: 'person-b', voiceReferences: [
@@ -411,7 +423,22 @@ test("native voice source is global while vocal editing targets retain their cap
   assert.equal(modes.length, 1, 'selecting a visible numbered character never changes either vocal source');
   state = { ...state, voiceReferences: state.voiceReferences!.map(reference => reference.id === 'person-a' ? { ...reference, id: 'replacement' } : reference) };
   assert.equal(native.matches(state, numbered), false);
+  voiceAction.current = { encoded: real, targetId: null }; state = { ...free(), voiceMode: "provided" };
+  assert.equal(native.matches(state, real), true, "a captured narration choice confirms only the active voiceover source");
+  state = { ...state, speechMode: "characters", voiceReferences: [{ id: "another", name: "Other.png", voiceMode: "provided" }] };
+  assert.equal(native.matches(state, real), false, "a character voice cannot acknowledge a narration operation");
 });
+
+/** Evaluate the actual component callback; only React's queued state writes are simulated. */
+function actualFreeCallback(name: string, deps: Record<string, unknown>) {
+  const source = readFileSync(new URL("../../app/dashboard/_components/MediaFreeGenerator.tsx", import.meta.url), "utf8");
+  const ast = ts.createSourceFile("MediaFreeGenerator.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let initializer: ts.Expression | undefined;
+  const visit = (node: ts.Node) => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === name) initializer = node.initializer; ts.forEachChild(node, visit); };
+  visit(ast); assert.ok(initializer, "Actual Studio callback " + name);
+  const compiled = ts.transpileModule(`(${initializer.getText(ast)})`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText.trim().replace(/;$/, "");
+  return vm.runInNewContext(`(function(deps){with(deps){return ${compiled};}})`)(deps);
+}
 
 function actualHandlers(file: string, deps: Record<string, unknown>, interfaceId?: string) {
   if (file.endsWith("MediaFreeGenerator.tsx")) {

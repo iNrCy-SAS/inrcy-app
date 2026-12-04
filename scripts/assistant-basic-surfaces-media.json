@@ -1801,144 +1801,122 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Les trois menus principaux restent éditables en Automatiques et Exact : speechMode est le choix canonique Personnages/Voix off/Sans paroles. Cette sélection conserve source IA/réelle, moteur et brouillon de répliques. Voix off projette les mêmes textes sur le narrateur ; retour Personnages retrouve les affectations par ID. Sans paroles omet les paroles et vocaux inactifs, sans effacer le brouillon ni couper la musique. Configuration absente ou incompatible bloque la génération. ACK après rendu, verrou et compte inchangés ; aucun droit ou lancement implicite.",
+    "notes": "Dans la fenêtre unique Réglages, studio_free_form.select(speechMode) choisit Personnages, Voix off ou Sans paroles. Les voix sont propres à chaque personnage ; le narrateur est indépendant. Le script global ordonné et les sources sont conservés au retour, tandis que Sans paroles omet les dialogues et vocaux inactifs. Validation native avant devis/génération, ACK après rendu dans le compte courant ; aucun droit ni lancement implicite.",
     "testFiles": [
-      "tests/ai-assistant/studio-native-form-controls.test.mts",
-      "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-      "tests/dashboard/studio-reference-memory-browser.test.mts"
+      "tests/ai-assistant/studio-native-form-controls.test.mts"
     ],
     "testAnchor": "the actual free Studio callbacks preserve prompt ownership and reset native speech authorizations without granting them",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:da3e29a27af70413:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:b1ae1ff849328bee:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:9dcb3a82ad886ed5:1"
     ],
     "additionalProofs": [
       {
-        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "the single video panel keeps the prompt visible while native Images/Audio dialogs isolate Escape and preserve drafts"
-      },
-      {
-        "file": "tests/dashboard/studio-reference-memory-browser.test.mts",
-        "testAnchor": "real Studio remembers photos and their dedicated voices across fresh sessions and forgets only the default on desktop and mobile"
+        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
+        "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request"
       }
     ]
   },
   {
     "id": "basic.media.0074",
-    "label": "Choisir Change",
+    "label": "Voix IA du personnage ou narrateur — Femme/Homme",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
-    "sourceAnchor": "<select\n                      value={voice}\n                      disabled={locked}\n                      onChange={(event) => {\n                        const next = event.target\n                          .value as MediaGenerationNarrationVoice;\n                        voiceSelectionRevision.current += 1; setVoice(next);\n                        setVoiceVariant(\n                          defaultAiMediaNarrationVoiceVariant(next)\n                        );\n                      }}\n                    >\n                      {([\"female\", \"male\"] as const).map((gender) => (\n                        <option key={gender} value={gender}>\n                          {t(`ai_generator_narration_voice_${gender}`)}\n                        </option>\n                      ))}\n                    </select>",
+    "sourceAnchor": "data-character-ai-gender",
     "capabilityId": "studio.form",
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "Champ IA de studio_free_form pour le genre ou la variante de narration. Disponible seulement en voix off IA ; les vocaux réels utilisent leur profil séparé et descriptif. Liste native finie, compte, verrou, champ réellement visible et ACK après rendu ; aucun lancement ni consentement accordé.",
+    "mode": "handoff",
+    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
     "testFiles": [
-      "tests/ai-assistant/studio-native-form-controls.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the actual free Studio callbacks preserve prompt ownership and reset native speech authorizations without granting them",
-    "coverageStatus": "implemented",
+    "testAnchor": "one AI character retains the standard Settings launcher in Auto and Exact and submits its male voice and style",
+    "coverageStatus": "human_required",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:9079d36ef1f346af:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:23b0d852c895b4f8:1"
     ],
-    "additionalProofs": [
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "free narration gender and style remain editable only for AI voice-over, including empty Exact drafts"
-      }
-    ]
+    "additionalProofs": [],
+    "handoffReason": "Les nouveaux critères par personnage se choisissent dans leur ligne ; le bridge de narration seul ne prouve pas une modification de chaque personnage."
   },
   {
     "id": "basic.media.0075",
-    "label": "Choisir gender",
+    "label": "Voix IA — options Femme/Homme",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
-    "sourceAnchor": "<option key={gender} value={gender}>\n                          {t(`ai_generator_narration_voice_${gender}`)}\n                        </option>",
+    "sourceAnchor": "<option key={gender} value={gender}>",
     "capabilityId": "studio.form",
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "Champ IA de studio_free_form pour le genre ou la variante de narration. Disponible seulement en voix off IA ; les vocaux réels utilisent leur profil séparé et descriptif. Liste native finie, compte, verrou, champ réellement visible et ACK après rendu ; aucun lancement ni consentement accordé.",
+    "mode": "handoff",
+    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
     "testFiles": [
-      "tests/ai-assistant/studio-native-form-controls.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the actual free Studio callbacks preserve prompt ownership and reset native speech authorizations without granting them",
-    "coverageStatus": "implemented",
+    "testAnchor": "one AI character retains the standard Settings launcher in Auto and Exact and submits its male voice and style",
+    "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:1042df8d1b7ecf00:1"
     ],
-    "additionalProofs": [
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "free narration gender and style remain editable only for AI voice-over, including empty Exact drafts"
-      }
-    ]
+    "additionalProofs": [],
+    "handoffReason": "Choix individuel explicite dans la ligne de la voix visée."
   },
   {
     "id": "basic.media.0076",
-    "label": "Choisir Change",
+    "label": "Voix IA du personnage ou narrateur — style",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
-    "sourceAnchor": "<select\n                      value={voiceVariant}\n                      disabled={locked}\n                      onChange={(event) => {\n                        voiceSelectionRevision.current += 1;\n                        setVoiceVariant(\n                          event.target\n                            .value as MediaGenerationNarrationVoiceVariant\n                        );\n                      }}\n                    >\n                      {AI_MEDIA_NARRATION_VOICE_VARIANTS[voice].map(\n                        (variant) => (\n                          <option key={variant} value={variant}>\n                            {t(\n                              `ai_generator_narration_voice_variant_${variant.toLowerCase()}`\n                            )}\n                          </option>\n                        )\n                      )}\n                    </select>",
+    "sourceAnchor": "data-character-ai-variant",
     "capabilityId": "studio.form",
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "Champ IA de studio_free_form pour le genre ou la variante de narration. Disponible seulement en voix off IA ; les vocaux réels utilisent leur profil séparé et descriptif. Liste native finie, compte, verrou, champ réellement visible et ACK après rendu ; aucun lancement ni consentement accordé.",
+    "mode": "handoff",
+    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
     "testFiles": [
-      "tests/ai-assistant/studio-native-form-controls.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the actual free Studio callbacks preserve prompt ownership and reset native speech authorizations without granting them",
-    "coverageStatus": "implemented",
+    "testAnchor": "one AI character retains the standard Settings launcher in Auto and Exact and submits its male voice and style",
+    "coverageStatus": "human_required",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:85429379816bb437:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:6e8886a9c6281200:1"
     ],
-    "additionalProofs": [
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "free narration gender and style remain editable only for AI voice-over, including empty Exact drafts"
-      }
-    ]
+    "additionalProofs": [],
+    "handoffReason": "Le style par personnage se choisit dans la même ligne ; il ne constitue pas un choix global de toutes les voix."
   },
   {
     "id": "basic.media.0077",
-    "label": "Choisir variant",
+    "label": "Voix IA — styles proposés",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
-    "sourceAnchor": "<option key={variant} value={variant}>\n                            {t(\n                              `ai_generator_narration_voice_variant_${variant.toLowerCase()}`\n                            )}\n                          </option>",
+    "sourceAnchor": "<option key={variant} value={variant}>",
     "capabilityId": "studio.form",
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "Champ IA de studio_free_form pour le genre ou la variante de narration. Disponible seulement en voix off IA ; les vocaux réels utilisent leur profil séparé et descriptif. Liste native finie, compte, verrou, champ réellement visible et ACK après rendu ; aucun lancement ni consentement accordé.",
+    "mode": "handoff",
+    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
     "testFiles": [
-      "tests/ai-assistant/studio-native-form-controls.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the actual free Studio callbacks preserve prompt ownership and reset native speech authorizations without granting them",
-    "coverageStatus": "implemented",
+    "testAnchor": "AI voice rows explicitly reassign two independent choices and preserve them across Real and AI",
+    "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:642b5f22a3d83233:1"
     ],
-    "additionalProofs": [
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "free narration gender and style remain editable only for AI voice-over, including empty Exact drafts"
-      }
-    ]
+    "additionalProofs": [],
+    "handoffReason": "Choix individuel dans la liste native correspondant au genre de la voix."
   },
   {
     "id": "basic.media.0078",
@@ -2141,47 +2119,21 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "studio_free_form.select(spokenScriptOpen) choisit Automatiques ou Exactes sans changer les menus Personnages/Voix off et IA/Réelle ni le moteur. Une seule ligne vide initiale utilise le personnage explicitement sélectionné par ID stable, sinon le premier personnage disponible ; une cible disparue reste à réassocier. Texte hérité et répliques déjà écrites priment et ne sont jamais écrasés. Automatiques masque et omet Exact sans supprimer son brouillon. ACK après rendu, verrous conservés ; aucun import vocal, droit ou génération implicite.",
+    "notes": "Dans Réglages, le choix global Auto/Exact concerne le discours du film. studio_free_form.select(spokenScriptOpen) conserve les répliques ordonnées, leurs locuteurs et les voix individuelles ; Exact se modifie dans l’éditeur intégré. Une ligne vide ou une cible absente bloque la génération sans substitution. Aucun lancement, fichier ou consentement implicite.",
     "testFiles": [
-      "tests/ai-assistant/studio-native-form-controls.test.mts",
-      "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-      "tests/ai-assistant/studio-exact-dialogue-native.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the actual free Studio callbacks preserve prompt ownership and reset native speech authorizations without granting them",
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:6471d42daf38c336:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:7d0018adb7380f91:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:9f944cd37c813c70:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:e876ef7049b0c400:1"
     ],
     "additionalProofs": [
       {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "Studio speech mode choices require an explicit unquoted request for the matching Exact or Automatic option"
-      },
-      {
-        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "short windows keep both video frames separate and the speech header on two rows in every locale"
-      },
-      {
-        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "real fixed geometry survives 0, 500, 501 and whitespace-heavy visual drafts through Auto→Exact→Auto"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "provided voice with Exact empty preserves its photo and blocks spending until Auto or a complete targeted line is chosen"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real voiceover pool accepts a vocal without a photo and keeps new Exact words gender subtitles and consent in its synthesis payload"
-      },
-      {
-        "file": "tests/ai-assistant/studio-exact-dialogue-native.test.mts",
-        "testAnchor": "the Exact native form follows editable global speech choices while keeping speaker numbers and advisory reading budgets"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "the real native Exact entry retains the selected stable character and source without resetting existing mixed rows"
+        "file": "tests/ai-media-generation/studio-exact-dialogue-embedded-runtime.test.mts",
+        "testAnchor": "embedded Exact renders editable lines and counters without a launcher, dialog or portal"
       }
     ]
   },
@@ -15089,10 +15041,9 @@
     ],
     "mode": "form",
     "coverageStatus": "implemented",
-    "sourceAnchor": "<button key={role} type=\"button\" className={styles.referenceRoleButton} data-media-role-add={role}\n                  data-invalid={Boolean(roleWarning) || undefined}\n                  disabled={locked || !referencePickerVisible || references.length >= AI_MEDIA_INSPIRATION_MAX_COUNT}\n                  aria-label={label} title={tooltip} data-inrcy-tooltip-title={tooltip} aria-haspopup=\"dialog\" aria-expanded={mediaSettingsDialog === \"images\" && pendingReferenceRole === role}\n                  aria-controls={mediaSettingsDialog === \"images\" ? `${instanceId}-media-images-dialog` : undefined}\n                  aria-describedby={visibleReferenceWarning ? `${instanceId}-media-images-warning` : undefined}\n                  onClick={() => { setPendingReferenceRole(role); setSelectedReferenceId(null); setActionError(\"\"); setMediaSettingsDialog(\"images\"); }}>\n                  <svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" strokeWidth=\"1.7\" strokeLinecap=\"round\" strokeLinejoin=\"round\" aria-hidden=\"true\"><path d={REFERENCE_ROLE_PATHS[role]} /></svg>\n                  <span className={styles.referenceRoleLabel}>{label}</span>\n                  {roleWarning ? <span className={styles.referenceIconWarning} aria-hidden=\"true\">!</span> : null}\n                </button>",
+    "sourceAnchor": "data-media-role-add={role}",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:a89e5c7563f605be:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:5b28ef8b6e55cab2:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:a89e5c7563f605be:1"
     ],
     "notes": "studio_media_images.open(role:inspiration|character|environment|product) déduit le rôle avant ajout, sans select À ajouter. Snapshot open+pendingReferenceRole confirmé ; open(null) ouvre Inspiration. Nouvelles inspirations facultatives, trois autres rôles Obligatoires, existants conservés. Fenêtre Importer/Médiathèque fermée après ajout réussi ; limites, compte et verrou natifs. Aucune importation, génération, identité fidèle ou voix autorisée implicitement. Un template natif présente quatre choix, sans inventer quatre contrôles par image ou compte. En mode Personnages, Ajouter un personnage depuis les réglages Voix ouvre ce même parcours d’ajout ; aucune photo nécessaire à une voix off réelle. Le rôle Personnage reste attaché à sa photo originale même avec identité automatique. Les originaux, leurs rôles et les droits du compte sont transmis directement ; aucun cadre synthétique ne remplace les médias. Le contrat distingue identités et nombre de fichiers/plans : pas de double involontaire dans un même cadre, groupes conservés. Ceci renforce les consignes ; seul un contrôle visuel du résultat peut confirmer sa qualité.",
     "testFiles": [
@@ -15130,7 +15081,7 @@
   },
   {
     "id": "basic.studio.video-sound-open",
-    "label": "Voix IA — Réglages",
+    "label": "Vidéo — fenêtre unique Réglages",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx",
@@ -15144,26 +15095,17 @@
     "coverageStatus": "implemented",
     "sourceAnchor": "data-video-audio-button",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:272318e75bfe7051:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:0bc8fefb9dd2c450:1"
     ],
-    "notes": "studio_video_audio.open ouvre les vrais réglages de la voix IA du panneau vidéo, distincts du catalogue Musiques et des profils de voix réelles. Personnages conserve son sélecteur de photo ; la voix off IA conserve genre et variante. État ouvert confirmé après rendu, sous compte et verrou natifs. Aucun son, fichier, consentement ou média créé à l’ouverture.",
+    "notes": "studio_video_audio.open ouvre la fenêtre unique Réglages dans tous les modes, y compris Sans paroles et Personnages IA. Elle contient mode de parole, table des voix par personnage, discours global Auto/Exact et éditeur chronologique intégré. Aucun sous-dialogue de réglages vocaux ou de paroles ; import/enregistrement/médiathèque restent humains. Visibilité confirmée après rendu, compte et verrous natifs, aucun média généré à l’ouverture.",
     "testFiles": [
-      "tests/ai-assistant/studio-native-form-controls.test.mts",
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the actual compact video dialog callbacks preserve native locks and wait for committed visibility",
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": [
       {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native voice source is global while vocal editing targets retain their captured photo ID across reorder removal and account reset"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native Real voiceover accepts no photo while character voices retain their explicit image target"
-      },
-      {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real Studio vocal pool imports at most three sources and binds native choices to captured profile and photo IDs"
+        "testAnchor": "one AI character retains the standard Settings launcher in Auto and Exact and submits its male voice and style"
       }
     ]
   },
@@ -15381,93 +15323,65 @@
   },
   {
     "id": "basic.studio.voice-mode",
-    "label": "Voix IA / Voix réelle",
+    "label": "Type IA/Réelle du personnage visé ou du narrateur",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx",
       "lib/inrAssistantLocalInterface.ts",
       "lib/inrAssistantStudioFormSelection.ts"
     ],
-    "sourceAnchor": "id={`${instanceId}-video-voice-mode`}",
+    "sourceAnchor": "data-character-voice-mode={reference?.id ?? \"generated\"}",
     "capabilityId": "studio.form",
     "toolNames": [
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "studio_free_form.select(voiceMode) est la source globale IA/Réelle, indépendante de Personnages/Voix off et Automatiques/Exactes. IA retire tous les vocaux personnages sortants ; Réelle exige le vocal assigné de chaque personnage actif, ou un narrateur distinct en Voix off. Profils, fichiers, liaisons et moteur restent conservés. Une demande locale visant David, une photo numérotée ou sa voix ne peut déclencher ce changement global. Les réglages vocaux gèrent les cibles explicites. ACK de la source après rendu et dans le compte courant, aucun import, droit ou lancement.",
+    "notes": "studio_free_form.select(voiceMode) agit sur le personnage explicitement sélectionné par voiceReferenceId, ou sur le narrateur en Voix off. Aucun choix global IA/Réelle pour tous les personnages. Le mode, l’ID cible et son état effectif sont confirmés après rendu ; un déplacement du curseur ne prouve pas la modification d’un autre personnage, et suppression/remplacement/compte changé sont refusés. Les autres voix et les vocaux dormant restent conservés ; aucun import, consentement ou lancement.",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:3c3de75defb8be95:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:e9f35b131c7bf041:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:f425158f480b6f16:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:fe0ec7c00fbf85d1:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#option:9dec90f1f0128c60:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:9dec90f1f0128c60:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:fe0ec7c00fbf85d1:2",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:9dec90f1f0128c60:2"
     ],
     "testFiles": [
-      "tests/ai-assistant/studio-native-form-controls.test.mts",
-      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-      "tests/ai-assistant/studio-exact-dialogue-native.test.mts"
+      "tests/ai-assistant/studio-native-form-controls.test.mts"
     ],
-    "testAnchor": "native Real voiceover accepts no photo while character voices retain their explicit image target",
+    "testAnchor": "native voice changes only its captured character across cursor moves, reorder, removal and account reset",
     "additionalProofs": [
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real voiceover pool accepts a vocal without a photo and keeps new Exact words gender subtitles and consent in its synthesis payload"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native voice source is global while vocal editing targets retain their captured photo ID across reorder removal and account reset"
-      },
-      {
-        "file": "tests/ai-assistant/studio-exact-dialogue-native.test.mts",
-        "testAnchor": "the Exact native form follows editable global speech choices while keeping speaker numbers and advisory reading budgets"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "global voice and Auto/Exact choices preserve both bindings and align the actual JSON request, preflight and credit quote"
+        "testAnchor": "native voice selection applies only to the explicitly selected photo and cannot alter the other character"
       }
     ]
   },
   {
     "id": "basic.studio.voice-person",
-    "label": "Voix Personnages — choisir la photo",
+    "label": "Réaffecter la voix à un personnage",
     "domain": "studio",
     "sourceFiles": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx",
-      "lib/inrAssistantLocalInterface.ts",
-      "lib/inrAssistantStudioFormSelection.ts"
+      "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
-    "sourceAnchor": "id={`${instanceId}-voice-character`}",
+    "sourceAnchor": "data-character-ai-person",
     "capabilityId": "studio.form",
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "studio_free_form.select(voiceReferenceId) choisit seulement le curseur des réglages vocaux : character:0..2 désigne le Personnage visible 1..3, reference:0..4 sa photo parmi toutes les images. Résolution vers un ID privé existant ; aucun nom ou ID deviné. Capture avant modification, ACK après réordre mais refusé après suppression/remplacement/compte changé. Ne change ni la source globale IA/Réelle, ni les vocaux ou leurs liaisons, ni les droits ou la génération.",
-    "coverageStatus": "implemented",
+    "mode": "handoff",
+    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
+    "coverageStatus": "human_required",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:a451637e31d3da82:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#option:327e054c86baa631:2",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#option:4c045fb9bdcc80b0:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:d8161ce9c3d2a176:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:ae58250d361d9470:1"
     ],
     "testFiles": [
-      "tests/ai-assistant/studio-native-form-controls.test.mts",
-      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-      "tests/ai-assistant/studio-exact-dialogue-native.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "native voice source is global while vocal editing targets retain their captured photo ID across reorder removal and account reset",
-    "additionalProofs": [
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native Real voiceover accepts no photo while character voices retain their explicit image target"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real Studio vocal pool imports at most three sources and binds native choices to captured profile and photo IDs"
-      },
-      {
-        "file": "tests/ai-assistant/studio-exact-dialogue-native.test.mts",
-        "testAnchor": "the Exact native form follows editable global speech choices while keeping speaker numbers and advisory reading budgets"
-      }
-    ]
+    "testAnchor": "AI voice rows explicitly reassign two independent choices and preserve them across Real and AI",
+    "additionalProofs": [],
+    "handoffReason": "Le nouveau sélecteur échange réellement les affectations de deux lignes ; l’ancien curseur assistant ne prouve pas cet échange."
   },
   {
     "id": "basic.studio.voice-pool-settings",
@@ -15475,7 +15389,6 @@
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/StudioVoicePool.tsx",
-      "app/dashboard/_components/MediaFreeGenerator.tsx",
       "lib/inrAssistantLocalInterface.ts"
     ],
     "sourceAnchor": "data-voice-pool-settings disabled=",
@@ -15483,37 +15396,18 @@
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "studio_voice_pool.open(null) ouvre les Réglages réels ; open(voice:N) ouvre le profil existant explicitement demandé. Pool maximum trois vocaux indépendants, identifiants stables et compte courant. Les callbacks du conteneur ne donnent aucun droit à importer, enregistrer, supprimer un fichier ou cocher le consentement. Ces gestes humains restent classés séparément. Le bridge couvre ouverture, sélections finies et nom exact explicitement demandé pour une photo numérotée déjà affectée au profil ouvert. Aucun lancement automatique.",
-    "coverageStatus": "implemented",
+    "mode": "handoff",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "coverageStatus": "human_required",
     "controlIds": [
-      "app/dashboard/_components/StudioVoicePool.tsx#button:35ddf84be8076c29:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioVoicePool:b787d628ad995983:1"
+      "app/dashboard/_components/StudioVoicePool.tsx#button:35ddf84be8076c29:1"
     ],
     "testFiles": [
-      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-      "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-      "tests/ai-assistant/studio-native-form-controls.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the real Studio vocal pool imports at most three sources and binds native choices to captured profile and photo IDs",
-    "additionalProofs": [
-      {
-        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "real Studio voice Settings opens the three-source pool and preserves new speech and the visible subtitle checkbox without a photo"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real voiceover pool accepts a vocal without a photo and keeps new Exact words gender subtitles and consent in its synthesis payload"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native Real voiceover accepts no photo while character voices retain their explicit image target"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native voice source is global while vocal editing targets retain their captured photo ID across reorder removal and account reset"
-      }
-    ]
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "additionalProofs": [],
+    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
   },
   {
     "id": "basic.studio.voice-pool-open",
@@ -15528,37 +15422,19 @@
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "studio_voice_pool.open(voice:N|new) ouvre le profil explicitement choisi ou prépare un emplacement vide si moins de trois sources existent. ACK sur ID du profil ou du brouillon capturé, compte identique, fenêtre ouverte après rendu. Ajouter prépare seulement Importer/Enregistrer/Médiathèque ; aucun fichier ni enregistrement créé par ce contrôle. Parcours relu : sources du vocal en premier, réglages visibles seulement après import ; onglet Ajouter unique jusqu’à trois sources. Les IDs stables, verrous et droits humains restent déterminants.",
-    "coverageStatus": "implemented",
+    "mode": "handoff",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#button:5d23c658af64fd47:1",
       "app/dashboard/_components/StudioVoicePool.tsx#button:f3345c26effbda2c:1"
     ],
     "testFiles": [
-      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-      "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-      "tests/ai-assistant/studio-native-form-controls.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the real Studio vocal pool imports at most three sources and binds native choices to captured profile and photo IDs",
-    "additionalProofs": [
-      {
-        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "real Studio voice Settings opens the three-source pool and preserves new speech and the visible subtitle checkbox without a photo"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real voiceover pool accepts a vocal without a photo and keeps new Exact words gender subtitles and consent in its synthesis payload"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native Real voiceover accepts no photo while character voices retain their explicit image target"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native voice source is global while vocal editing targets retain their captured photo ID across reorder removal and account reset"
-      }
-    ]
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "additionalProofs": [],
+    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
   },
   {
     "id": "basic.studio.voice-pool-close",
@@ -15573,37 +15449,19 @@
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "studio_voice_pool.close ferme le vrai dialogue avec croix, Escape ou extérieur sans supprimer les vocaux ni le brouillon. Verrou et ACK de fermeture, propagation isolée et retour de focus natifs conservés. Aucun abandon, annulation de job ou nouvelle génération.",
-    "coverageStatus": "implemented",
+    "mode": "handoff",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#dialog:cd1c38038cd9f90f:1",
       "app/dashboard/_components/StudioVoicePool.tsx#button:2629d6ed505832b6:1"
     ],
     "testFiles": [
-      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-      "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-      "tests/ai-assistant/studio-native-form-controls.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the real Studio vocal pool imports at most three sources and binds native choices to captured profile and photo IDs",
-    "additionalProofs": [
-      {
-        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "real Studio voice Settings opens the three-source pool and preserves new speech and the visible subtitle checkbox without a photo"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real voiceover pool accepts a vocal without a photo and keeps new Exact words gender subtitles and consent in its synthesis payload"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native Real voiceover accepts no photo while character voices retain their explicit image target"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native voice source is global while vocal editing targets retain their captured photo ID across reorder removal and account reset"
-      }
-    ]
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "additionalProofs": [],
+    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
   },
   {
     "id": "basic.studio.voice-pool-target",
@@ -15618,9 +15476,9 @@
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "studio_voice_pool.select(target:N:narration|none|reference:M) agit sur le profil sauvegardé déjà ouvert et la photo Personnage explicitement désignée. ACK sur IDs profil et photo capturés ; aucun déplacement vers une photo réordonnée, remplacée ou étrangère. Affectation double d’une photo refusée ; none retire seulement le lien et conserve le vocal. Les réglages sont visibles uniquement après import ; aucune voix clonée ou autorisée implicitement. Parcours relu : sources du vocal en premier, réglages visibles seulement après import ; onglet Ajouter unique jusqu’à trois sources. Les IDs stables, verrous et droits humains restent déterminants.",
-    "coverageStatus": "implemented",
+    "mode": "handoff",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#select:4c5408f78b658ed3:1",
       "app/dashboard/_components/StudioVoicePool.tsx#option:fda82d713a866b7d:1",
@@ -15628,29 +15486,11 @@
       "app/dashboard/_components/StudioVoicePool.tsx#option:9a9ab37cc277286e:1"
     ],
     "testFiles": [
-      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-      "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-      "tests/ai-assistant/studio-native-form-controls.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the real Studio vocal pool imports at most three sources and binds native choices to captured profile and photo IDs",
-    "additionalProofs": [
-      {
-        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "real Studio voice Settings opens the three-source pool and preserves new speech and the visible subtitle checkbox without a photo"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real voiceover pool accepts a vocal without a photo and keeps new Exact words gender subtitles and consent in its synthesis payload"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native Real voiceover accepts no photo while character voices retain their explicit image target"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native voice source is global while vocal editing targets retain their captured photo ID across reorder removal and account reset"
-      }
-    ]
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "additionalProofs": [],
+    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
   },
   {
     "id": "basic.studio.voice-pool-gender",
@@ -15665,9 +15505,9 @@
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "studio_voice_pool.select(gender:N:auto|female|male) renseigne uniquement le profil sauvegardé explicitement ouvert, ACK sur son ID stable. Genre descriptif de la voix réelle, sans prétendre détecter, transformer le sexe vocal ou remplacer la référence. Compte et verrou natifs préservés ; aucun consentement ni synthèse lancée. Parcours relu : sources du vocal en premier, réglages visibles seulement après import ; onglet Ajouter unique jusqu’à trois sources. Les IDs stables, verrous et droits humains restent déterminants.",
-    "coverageStatus": "implemented",
+    "mode": "handoff",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#select:1b947bf375624772:1",
       "app/dashboard/_components/StudioVoicePool.tsx#option:5b3fc80626ecdc1d:1",
@@ -15675,29 +15515,11 @@
       "app/dashboard/_components/StudioVoicePool.tsx#option:1cdd038cc3fb6f9f:1"
     ],
     "testFiles": [
-      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-      "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-      "tests/ai-assistant/studio-native-form-controls.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the real Studio vocal pool imports at most three sources and binds native choices to captured profile and photo IDs",
-    "additionalProofs": [
-      {
-        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "real Studio voice Settings opens the three-source pool and preserves new speech and the visible subtitle checkbox without a photo"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real voiceover pool accepts a vocal without a photo and keeps new Exact words gender subtitles and consent in its synthesis payload"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native Real voiceover accepts no photo while character voices retain their explicit image target"
-      },
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "native voice source is global while vocal editing targets retain their captured photo ID across reorder removal and account reset"
-      }
-    ]
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "additionalProofs": [],
+    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
   },
   {
     "id": "basic.studio.voice-pool-active",
@@ -15716,30 +15538,18 @@
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "studio_voice_pool.select(active:N) choisit un unique profil déjà affecté à la narration. ACK sur le même ID actif après rendu ; aucun mélange arbitraire des trois vocaux. La voix réelle lit de nouvelles paroles Auto/Exact via le fournisseur configuré, pas une simple lecture du fichier source. Cette sélection ne lance aucune synthèse et ne remplace pas l’autorisation humaine.",
-    "coverageStatus": "implemented",
+    "mode": "handoff",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#button:a73595fbd99c7f16:1"
     ],
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the real voiceover pool accepts a vocal without a photo and keeps new Exact words gender subtitles and consent in its synthesis payload",
-    "additionalProofs": [
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real Studio vocal pool imports at most three sources and binds native choices to captured profile and photo IDs"
-      },
-      {
-        "file": "tests/ai-media-generation/studio-narration-voice-integration-runtime.test.mts",
-        "testAnchor": "the real narration preparation sends new words and the owned reference to the clone provider and retains measured audio"
-      },
-      {
-        "file": "tests/ai-media-generation/narration-voice-clone-runtime.test.mts",
-        "testAnchor": "one POST sends exact new French words and original vocal; two status GETs precede result and unauthenticated audio download"
-      }
-    ]
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "additionalProofs": [],
+    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
   },
   {
     "id": "basic.studio.character-name",
@@ -15757,32 +15567,18 @@
     "toolNames": [
       "controlLocalInterface"
     ],
-    "mode": "form",
-    "notes": "studio_voice_pool.select reçoit uniquement le JSON borné {field:characterName,referenceIndex:0..4,value:nom exact}. Il faut une instruction actuelle nommant le Studio, une seule photo numérotée et son nom littéral normalisé, limité à 40 caractères. Aucun nom déduit du fichier ; demandes ambiguës, négatives, rapportées ou anciennes refusées. La photo doit déjà être affectée au profil vocal ouvert, dans le compte courant et hors verrou. ACK après rendu sur le même ID de profil, ID et index de photo, nom exact et compte ; doublons refusés. Aucun transfert vocal, import, consentement, devis ni génération.",
-    "coverageStatus": "implemented",
+    "mode": "handoff",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#input:9ee8ca57063587ea:1"
     ],
     "testFiles": [
-      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-      "tests/ai-assistant/studio-native-form-controls.test.mts",
-      "tests/ai-assistant/basic-local-interface.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "Basic character naming commits only its assigned photo and acknowledges the same profile identity and account without voice or consent effects",
-    "additionalProofs": [
-      {
-        "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "Studio character names require the literal name and one explicitly numbered photo in a current Studio directive"
-      },
-      {
-        "file": "tests/ai-assistant/basic-local-interface.test.mts",
-        "testAnchor": "Basic character naming emits only an exact requested photo label and refuses ambiguous, negated or stale scopes"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real optional name field stays on its assigned photo and reaches generation without changing either library vocal"
-      }
-    ]
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "additionalProofs": [],
+    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
   },
   {
     "id": "basic.studio.voice-pool-consent",
@@ -15790,7 +15586,8 @@
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/StudioVoicePool.tsx",
-      "lib/inrAssistantLocalInterface.ts"
+      "lib/inrAssistantLocalInterface.ts",
+      "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
     "sourceAnchor": "<input type=\"checkbox\" checked={narrationConsent} disabled={disabled} onChange={event => onNarrationConsentChange(event.target.checked)} />",
     "capabilityId": "studio.generate",
@@ -15801,23 +15598,14 @@
     "notes": "Le professionnel confirme personnellement les droits et l’autorisation de faire lire de nouvelles paroles avec le vocal narrateur actif. L’assistant peut ouvrir les Réglages et expliquer le choix ; aucune opération native ne coche ce consentement. Le changement de source ou d’affectation le révoque. Sans autorisation, sans vocal valide ou en Exact vide, devis et génération restent bloqués.",
     "coverageStatus": "human_required",
     "controlIds": [
-      "app/dashboard/_components/StudioVoicePool.tsx#input:4d6faf349362a738:1"
+      "app/dashboard/_components/StudioVoicePool.tsx#input:4d6faf349362a738:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#input:ddd2f320f660babd:1"
     ],
     "testFiles": [
-      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-      "tests/dashboard/studio-video-brief-speech-browser.test.mts"
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "the real voiceover pool accepts a vocal without a photo and keeps new Exact words gender subtitles and consent in its synthesis payload",
-    "additionalProofs": [
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "the real Studio vocal pool imports at most three sources and binds native choices to captured profile and photo IDs"
-      },
-      {
-        "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "real Studio voice Settings opens the three-source pool and preserves new speech and the visible subtitle checkbox without a photo"
-      }
-    ],
+    "testAnchor": "the unified voiceover row accepts a real vocal without a photo and preserves Exact words subtitles and explicit consent",
+    "additionalProofs": [],
     "handoffReason": "Autorisation personnelle d’utilisation et de synthèse de la voix, non délégable à l’assistant."
   },
   {
@@ -15844,26 +15632,18 @@
     "testAnchor": "the real Exact dialogue native bridge commits row text speaker add remove and order only after render on captured line and photo IDs",
     "additionalProofs": [
       {
-        "file": "tests/ai-assistant/studio-exact-dialogue-native-ui.test.mts",
-        "testAnchor": "the real Exact dialogue native bridge refuses unavailable speakers limits locks and late account acknowledgments without external effects"
-      },
-      {
-        "file": "tests/ai-assistant/studio-exact-dialogue-native.test.mts",
-        "testAnchor": "Basic Exact dialogue tool emits only a requested draft command and rejects stale revision or account without exposing rows"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "Exact voiceover edits effective narrators while retaining mixed character IDs and source intent for the return"
+        "file": "tests/ai-media-generation/studio-exact-dialogue-embedded-runtime.test.mts",
+        "testAnchor": "inline assistant edits remain local, cannot close the parent dialog and respect locked state"
       }
     ],
     "id": "basic.studio.exact-dialogue-open",
-    "label": "Paroles exactes — ouvrir Réglages",
+    "label": "Paroles exactes — éditeur intégré",
     "sourceAnchor": "data-exact-dialogue-settings",
     "controlIds": [
       "app/dashboard/_components/StudioExactDialogueEditor.tsx#button:62b2c19aa10f03ea:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioExactDialogueEditor:8852c2453efc5ee5:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioExactDialogueEditor:332dbd10317a2421:1"
     ],
-    "notes": "studio_exact_dialogue.open(null) ouvre Réglages réellement monté en Exact, dans le compte courant, hors Sans paroles et déverrouillé. Les locuteurs affichés sont effectifs : narrateur unique en Voix off, personnages et mix IA hors champ en Personnages. Une première ligne vide respecte le choix canonique et son ID de photo, aucun remap d’une photo disparue. ACK sur ouverture rendue, aucun texte, fichier, droit ou génération inventé."
+    "notes": "Dans le Studio Libre, l’éditeur Exact est intégré dans la fenêtre Réglages et son ouverture est celle du parent. studio_exact_dialogue conserve les commandes bornées de texte, locuteur, ajout, suppression et ordre avec IDs stables ; sa fermeture autonome est refusée en mode intégré. Les autres hôtes conservent le dialogue historique. Aucun texte inventé, fichier, consentement ou lancement."
   },
   {
     "domain": "studio",
@@ -15943,7 +15723,7 @@
       },
       {
         "file": "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts",
-        "testAnchor": "compact Exact rows keep two columns, real speech budget, controls and both replies visible on desktop and mobile"
+        "testAnchor": "Exact rows keep the speaker above full-width words on mobile and compact columns on desktop"
       }
     ],
     "id": "basic.studio.exact-dialogue-text",
@@ -15987,7 +15767,7 @@
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "Exact voiceover edits effective narrators while retaining mixed character IDs and source intent for the return"
+        "testAnchor": "Exact voiceover edits its independent narrator while retaining each real character and ordered dialogue for the return"
       }
     ],
     "id": "basic.studio.exact-dialogue-speaker",
@@ -16034,7 +15814,7 @@
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "Exact voiceover edits effective narrators while retaining mixed character IDs and source intent for the return"
+        "testAnchor": "Exact voiceover edits its independent narrator while retaining each real character and ordered dialogue for the return"
       }
     ],
     "id": "basic.studio.exact-dialogue-add",
@@ -16203,5 +15983,80 @@
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#button:d9b658a098da2f85:1"
     ]
+  },
+  {
+    "id": "basic.studio.character-row-name",
+    "domain": "studio",
+    "label": "Nommer le personnage de cette ligne",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx"
+    ],
+    "sourceAnchor": "data-character-name-input",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "controlIds": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx#input:bff8fdb02ffeb490:1"
+    ],
+    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
+    "handoffReason": "La saisie du nom reste locale à la photo de la ligne ; le bridge historique du profil vocal séparé ne cible pas ce nouveau champ.",
+    "testFiles": [
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
+    ],
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "additionalProofs": []
+  },
+  {
+    "id": "basic.studio.character-profile",
+    "domain": "studio",
+    "label": "Affecter un vocal déjà présent à cette ligne",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx"
+    ],
+    "sourceAnchor": "onChange={event => assignVoiceProfile(targetId, event.target.value)}",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "controlIds": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:cd04973f5930686c:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:29e2a012c027af0e:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:327e054c86baa631:2"
+    ],
+    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
+    "handoffReason": "Le professionnel choisit le vocal dans la ligne voulue ; l’assistant ne peut déduire une nouvelle affectation depuis le seul curseur de personnage.",
+    "testFiles": [
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
+    ],
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "additionalProofs": []
+  },
+  {
+    "id": "basic.studio.speech-settings-close",
+    "label": "Fermer la fenêtre Réglages",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx"
+    ],
+    "sourceAnchor": "className={styles.speechSettingsFooter}",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "form",
+    "coverageStatus": "implemented",
+    "controlIds": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:718a4e7344d6b535:1"
+    ],
+    "notes": "studio_video_audio.close ferme le parent Réglages quand le verrou natif le permet. Les voix et le script courant restent conservés ; aucun enregistrement, consentement ou lancement implicite.",
+    "testFiles": [
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
+    ],
+    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request"
   }
 ]

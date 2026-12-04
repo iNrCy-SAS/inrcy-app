@@ -17,13 +17,16 @@ type Props = {
   narrationOnly?: 'ai' | 'provided'; requireCharacter?: boolean;
   speechBudget?: { units: number; maxUnits: number; characters: number; maxCharacters: number; unitLabel: string; engineLabel: string; durationSeconds: number };
   validationMessage?: string;
+  embedded?: boolean;
 };
 
-export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey, rows, characters, onChange, onOpenChange, legacyImported, defaultSpeaker = 'ai_voice', defaultCharacterId, narrationOnly, requireCharacter = false, speechBudget, validationMessage }: Props) {
+export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey, rows, characters, onChange, onOpenChange, legacyImported, defaultSpeaker = 'ai_voice', defaultCharacterId, narrationOnly, requireCharacter = false, speechBudget, validationMessage, embedded = false }: Props) {
   const t = useTranslations('media'), id = useId();
   const [open, setOpen] = useState(false), [ready, setReady] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const expected = useRef<{ value: string; rows: MediaExactDialogueRow[] } | null>(null);
+  const embeddedSession = useRef<string | null>(null);
+  const editorOpen = embedded ? enabled : open;
   const count = countMediaExactDialogueCharacters(rows);
   const empty = !rows.length || rows.some(row => !row.text.trim());
   const missing = requireCharacter && !rows.some(row => row.speaker === 'character') || rows.some(row => row.speaker === 'unassigned' || row.speaker === 'character' && !characters.some(character => character.id === row.characterId));
@@ -31,18 +34,24 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
   useEffect(() => { setReady(true); }, []);
   useEffect(() => { setOpen(false); expected.current = null; }, [scopeKey]);
   useEffect(() => { if (!enabled) setOpen(false); }, [enabled]);
-  useLayoutEffect(() => { onOpenChange?.(open); return () => onOpenChange?.(false); }, [open, onOpenChange]);
+  useEffect(() => {
+    if (!embedded || !enabled) { embeddedSession.current = null; return; }
+    if (disabled || embeddedSession.current === scopeKey) return;
+    embeddedSession.current = scopeKey;
+    if (!rows.length) onChange(initializeMediaExactDialogueRows(rows, '', characters, { speechMode: defaultSpeaker === 'character' ? 'characters' : 'voiceover', characterId: defaultCharacterId, narrationVoiceMode: defaultSpeaker === 'provided_voice' ? 'provided' : 'ai' }));
+  }, [embedded, enabled, disabled, scopeKey, rows, characters, defaultSpeaker, defaultCharacterId, onChange]);
+  useLayoutEffect(() => { if (embedded) return; onOpenChange?.(open); return () => onOpenChange?.(false); }, [embedded, open, onOpenChange]);
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (!open || !element) return;
+    if (embedded || !open || !element) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     element.showModal(); element.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true });
     return () => { element.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
-  }, [open, ready]);
+  }, [embedded, open, ready]);
   const openEditor = () => {
     if (!enabled || disabled) return;
     if (!rows.length) onChange(initializeMediaExactDialogueRows(rows, '', characters, { speechMode: defaultSpeaker === 'character' ? 'characters' : 'voiceover', characterId: defaultCharacterId, narrationVoiceMode: defaultSpeaker === 'provided_voice' ? 'provided' : 'ai' }));
-    setOpen(true);
+    if (!embedded) setOpen(true);
   };
   const changeSpeaker = (row: MediaExactDialogueRow, value: string): MediaExactDialogueRow => {
     if (narrationOnly) return row;
@@ -56,12 +65,12 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
     [next[index], next[destination]] = [next[destination], next[index]]; return next;
   };
   type Snapshot = { scopeKey: string; open: boolean; locked: boolean; rows: MediaExactDialogueRow[]; characters: MediaExactDialogueCharacter[]; narrationOnly?: 'ai' | 'provided' };
-  useInrAssistantLocalInterface('studio_exact_dialogue', { scopeKey, open, locked: disabled, rows, narrationOnly, characters: characters.map(({ preview: _preview, ...character }) => character) }, {
+  useInrAssistantLocalInterface('studio_exact_dialogue', { scopeKey, open: editorOpen, locked: disabled, rows, narrationOnly, characters: characters.map(({ preview: _preview, ...character }) => character) }, {
     open: { invoke: () => { if (!enabled || disabled) throw new Error('studio_exact_dialogue_unavailable'); openEditor(); }, matches: value => (value as Snapshot)?.scopeKey === scopeKey && (value as Snapshot)?.open === true },
-    close: { invoke: () => { if (disabled) throw new Error('studio_exact_dialogue_busy'); setOpen(false); }, matches: value => (value as Snapshot)?.scopeKey === scopeKey && (value as Snapshot)?.open === false },
+    close: { invoke: () => { if (disabled) throw new Error('studio_exact_dialogue_busy'); if (embedded) throw new Error('studio_exact_dialogue_parent_controls_close'); setOpen(false); }, matches: value => (value as Snapshot)?.scopeKey === scopeKey && (value as Snapshot)?.open === false },
     select: {
       invoke: value => {
-        if (!enabled || !open || disabled) throw new Error('studio_exact_dialogue_unavailable');
+        if (!enabled || !editorOpen || disabled) throw new Error('studio_exact_dialogue_unavailable');
         const selection = parseInrAssistantStudioExactDialogueSelection(value);
         if (!selection) throw new Error('studio_exact_dialogue_selection_invalid');
         let next: MediaExactDialogueRow[] | null = null;
@@ -93,13 +102,8 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
       },
     },
   }, enabled && ready, disabled);
-  return <div className={styles.editor} data-exact-dialogue-editor>
-    {enabled ? <div className={styles.summary}>
-      <button type="button" data-exact-dialogue-settings disabled={disabled || !ready} aria-label={t('ai_generator_exact_dialogue_settings')} aria-haspopup="dialog" aria-controls={`${id}-dialog`} aria-expanded={open} onClick={openEditor}>{t('ai_generator_voice_details')}</button></div> : null}
-    {ready ? createPortal(<dialog ref={dialog} id={`${id}-dialog`} className={styles.dialog} aria-labelledby={`${id}-title`} aria-modal="true" data-exact-dialogue-dialog
-      onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!disabled) setOpen(false); }} onClose={event => event.stopPropagation()}
-      onClick={event => { if (event.target !== event.currentTarget || disabled) return; const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setOpen(false); }}>
-      <header><h2 id={`${id}-title`}>{t('ai_generator_exact_dialogue_title')}</h2><button type="button" disabled={disabled} aria-label={t('ai_generator_video_settings_close')} onClick={() => setOpen(false)}>×</button></header>
+  const editorContent = <>
+      <header>{embedded ? <h3 id={`${id}-title`}>{t('ai_generator_exact_dialogue_title')}</h3> : <h2 id={`${id}-title`}>{t('ai_generator_exact_dialogue_title')}</h2>}{!embedded ? <button type="button" disabled={disabled} aria-label={t('ai_generator_video_settings_close')} onClick={() => setOpen(false)}>×</button> : null}</header>
       <p className={styles.help}>{t('ai_generator_exact_dialogue_help')}</p>
       {empty || missing || mixedProvided || count > MEDIA_EXACT_DIALOGUE_MAX_CHARS ? <p className={styles.hint} role="status">{t(mixedProvided ? 'ai_generator_exact_dialogue_provided_mix' : count > MEDIA_EXACT_DIALOGUE_MAX_CHARS ? 'ai_generator_exact_dialogue_limit' : missing ? 'ai_generator_exact_dialogue_choose_speaker' : 'ai_generator_exact_dialogue_empty')}</p> : null}
       {legacyImported ? <p role="status">{t('ai_generator_exact_dialogue_legacy')}</p> : null}
@@ -135,6 +139,14 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
       </div> : null}
         <button type="button" disabled={disabled || rows.length >= MEDIA_EXACT_DIALOGUE_MAX_ROWS} data-exact-dialogue-add onClick={() => onChange([...rows, createMediaExactDialogueRow(narrationOnly === 'provided' ? 'provided_voice' : 'ai_voice')])}>{t('ai_generator_exact_dialogue_add')}</button></footer>
       {count > MEDIA_EXACT_DIALOGUE_MAX_CHARS ? <p role="alert">{t('ai_generator_exact_dialogue_limit')}</p> : null}
-    </dialog>, document.body) : null}
+  </>;
+  return <div className={styles.editor} data-exact-dialogue-editor>
+    {embedded ? enabled ? <section className={styles.inline} aria-labelledby={`${id}-title`} data-exact-dialogue-inline>{editorContent}</section> : null : <>
+      {enabled ? <div className={styles.summary}>
+        <button type="button" data-exact-dialogue-settings disabled={disabled || !ready} aria-label={t('ai_generator_exact_dialogue_settings')} aria-haspopup="dialog" aria-controls={`${id}-dialog`} aria-expanded={open} onClick={openEditor}>{t('ai_generator_voice_details')}</button></div> : null}
+      {ready ? createPortal(<dialog ref={dialog} id={`${id}-dialog`} className={styles.dialog} aria-labelledby={`${id}-title`} aria-modal="true" data-exact-dialogue-dialog
+        onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!disabled) setOpen(false); }} onClose={event => event.stopPropagation()}
+        onClick={event => { if (event.target !== event.currentTarget || disabled) return; const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setOpen(false); }}>{editorContent}</dialog>, document.body) : null}
+    </>}
   </div>;
 }

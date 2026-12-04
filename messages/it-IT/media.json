@@ -1188,5 +1188,11 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "Ogni persona parla nella propria inquadratura. La modalità avatar non compone una scena di gruppo. La durata finale segue il parlato; la durata scelta è indicativa.",
   "ai_generator_model_reference_duration_available": "Con più foto, le durate disponibili sono: {durations}.",
   "ai_generator_image_logo_reference_limit": "Se viene utilizzato il logo salvato, viene conteggiato tra le {count} immagini di riferimento consentite.",
-  "ai_generator_image_logo_unavailable": "Per includere il logo salvato, scegli un modello che accetti immagini di riferimento."
+  "ai_generator_image_logo_unavailable": "Per includere il logo salvato, scegli un modello che accetti immagini di riferimento.",
+  "ai_generator_speech_settings_title": "Impostazioni",
+  "ai_generator_speech_settings_mode": "Modalità parlato",
+  "ai_generator_speech_settings_voices": "Voci dei personaggi",
+  "ai_generator_speech_settings_script": "Dialogo / copione",
+  "ai_generator_speech_settings_type": "Tipo di voce",
+  "ai_generator_speech_settings_parameters": "Parametri"
 }

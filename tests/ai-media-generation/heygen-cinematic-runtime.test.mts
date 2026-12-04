@@ -1,4 +1,5 @@
 import * as nativeNarrationVoices from "../../lib/aiMediaNarrationVoices.ts";
+import * as characterAiVoices from "../../lib/aiMediaCharacterAiVoice.ts";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -59,6 +60,7 @@ function harness(options: { rejection?: "definite" | "uncertain"; invalidAsset?:
     deleteAsset: async (id: string) => { events.push("delete:" + id); },
   };
   const runtime = load<typeof Cinematic>("aiVideoHeygenCinematic.ts", {
+    "./aiMediaCharacterAiVoice.ts": characterAiVoices,
     "./aiMediaNarrationVoices.ts": nativeNarrationVoices,
     "node:crypto": crypto, "./aiVideoHeygenApi.ts": { ...api, createHeygenApiClient: () => client },
     "./aiMediaPendingVideo.ts": pending, "./aiMediaHeygenRoute.ts": routes,
@@ -179,9 +181,10 @@ test("voiceoff with original people and product references preserves their order
   assert.equal(receipt.task.temporaryAvatarGroupIds.length,0);assert.equal(receipt.task.temporaryVoiceIds.length,0);
 });
 test("people generated without photographs receive native automatic dialogue and no invented public avatar", async () => {
-  const h=harness();await accepted(h,args({teamVideoSpeechMode:"characters",withNarration:false}));
+  const h=harness();await accepted(h,args({teamVideoSpeechMode:"characters",withNarration:false,characterVoiceGender:"male",characterVoiceVariant:"Puck"}));
   assert.match(h.submissions[0].prompt,/visible characters speak naturally in fr/);
   assert.match(h.submissions[0].prompt,/Write concise natural speech/);assert.equal(h.uploads.length,0);
+  assert.match(h.submissions[0].prompt,/Generated speaking characters: male, upbeat, positive and energetic/);
 });
 test("dedicated exact words, account directions and business context survive the native prompt intact", () => {
   const h=harness(),input=args({spokenScript:"Bienvenue dans notre agence, nous sommes ravis de vous accueillir."});

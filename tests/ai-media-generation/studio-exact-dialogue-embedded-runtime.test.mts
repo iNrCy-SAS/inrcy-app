@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import ts from "typescript";
+import * as editor from "../../lib/mediaExactDialogueEditor.ts";
+import * as selections from "../../lib/inrAssistantStudioExactDialogue.ts";
+
+type Props = Record<string, unknown>;
+type Element = { type: unknown; props: Props };
+type Slot = { value?: unknown; deps?: unknown[]; cleanup?: () => void };
+type Handler = { invoke(value: string | null): void; matches(snapshot: unknown, value: string | null): boolean };
+const nodes = (tree: unknown): Element[] => Array.isArray(tree) ? tree.flatMap(nodes) : tree && typeof tree === "object" && "props" in tree ? [tree as Element, ...nodes((tree as Element).props.children)] : [];
+const find = (tree: unknown, predicate: (node: Element) => boolean) => { const result = nodes(tree).find(predicate); assert.ok(result, "Expected rendered dialogue control"); return result; };
+const content = (tree: unknown): string => Array.isArray(tree) ? tree.map(content).join("") : tree && typeof tree === "object" && "props" in tree ? content((tree as Element).props.children) : typeof tree === "string" || typeof tree === "number" ? String(tree) : "";
+
+function harness(initial: Props = {}) {
+  const slots: Slot[] = [], effects: (() => void)[] = [];
+  let cursor = 0, dirty = false, portals = 0, tree: unknown;
+  let snapshot: Props = {}, handlers: Record<string, Handler> = {};
+  const callbacks: boolean[] = [];
+  const react = {
+    useId: () => "exact-test",
+    useState(value: unknown) {
+      const slot = slots[cursor++] ||= { value };
+      return [slot.value, (next: unknown) => { if (!Object.is(slot.value, next)) { slot.value = next; dirty = true; } }];
+    },
+    useRef(value: unknown) { return (slots[cursor++] ||= { value: { current: value } }).value; },
+    useEffect(callback: () => void | (() => void), deps: unknown[]) {
+      const slot = slots[cursor++] ||= {};
+      if (!slot.deps || deps.length !== slot.deps.length || deps.some((value, i) => value !== slot.deps![i])) {
+        slot.deps = deps; effects.push(() => { slot.cleanup?.(); slot.cleanup = callback() || undefined; });
+      }
+    },
+    useLayoutEffect(callback: () => void | (() => void), deps: unknown[]) { react.useEffect(callback, deps); },
+  };
+  const jsx = (type: unknown, props: Props) => ({ type, props });
+  const dependencies: Record<string, unknown> = {
+    react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "react-dom": { createPortal: (value: unknown) => { portals++; return value; } },
+    "next-intl": { useTranslations: () => (key: string, values?: Props) => key + (values ? JSON.stringify(values) : "") },
+    "../_hooks/useInrAssistantLocalInterface": { useInrAssistantLocalInterface: (_name: string, state: Props, actions: Record<string, Handler>) => { snapshot = state; handlers = actions; } },
+    "@/lib/mediaExactDialogueEditor": editor,
+    "@/lib/inrAssistantStudioExactDialogue": selections,
+    "./StudioExactDialogueEditor.module.css": { __esModule: true, default: new Proxy({}, { get: (_target, key) => key }) },
+  };
+  const compiled = ts.transpileModule(readFileSync(new URL("../../app/dashboard/_components/StudioExactDialogueEditor.tsx", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const record = { exports: {} as { default: (props: Props) => unknown } };
+  new Function("module", "exports", "require", "document", "HTMLElement", compiled)(record, record.exports, (name: string) => {
+    assert.ok(name in dependencies, "Unexpected editor dependency " + name); return dependencies[name];
+  }, { body: {} }, class {});
+  const props: Props = { enabled: true, disabled: false, scopeKey: "account-a", embedded: true,
+    rows: [{ id: "first", speaker: "character", characterId: "person", text: "Bonjour." }, { id: "second", speaker: "ai_voice", text: "Bienvenue." }],
+    characters: [{ id: "person", characterIndex: 1, referenceIndex: 0, voiceLabel: "Voix réelle · Paul.wav" }],
+    speechBudget: { units: 2, maxUnits: 20, characters: 20, maxCharacters: 120, unitLabel: "mots", engineLabel: "HeyGen", durationSeconds: 8 },
+    onChange: (rows: unknown) => { props.rows = rows; dirty = true; }, onOpenChange: (open: boolean) => callbacks.push(open), ...initial };
+  const render = () => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      dirty = false; cursor = 0; tree = record.exports.default(props); effects.splice(0).forEach(effect => effect());
+      if (!dirty) return tree;
+    }
+    throw new Error("Editor did not settle");
+  };
+  const click = (node: Element) => { assert.equal(node.props.disabled, false); (node.props.onClick as () => void)(); return render(); };
+  render();
+  return { props, render, click, tree: () => tree, portals: () => portals, callbacks, snapshot: () => snapshot, handlers: () => handlers };
+}
+
+test("embedded Exact renders editable lines and counters without a launcher, dialog or portal", () => {
+  const h = harness();
+  assert.ok(nodes(h.tree()).some(node => node.props["data-exact-dialogue-inline"] !== undefined));
+  assert.ok(!nodes(h.tree()).some(node => node.type === "dialog" || node.props["data-exact-dialogue-settings"] !== undefined));
+  assert.equal(h.portals(), 0); assert.deepEqual(h.callbacks, []); assert.equal(h.snapshot().open, true);
+  const textarea = find(h.tree(), node => node.type === "textarea");
+  (textarea.props.onChange as (event: unknown) => void)({ target: { value: "Bonjour à tous." } }); h.render();
+  assert.equal((h.props.rows as editor.MediaExactDialogueRow[])[0].text, "Bonjour à tous.");
+  assert.match(content(h.tree()), /Voix réelle · Paul.wav/);
+  assert.match(content(find(h.tree(), node => node.props["data-exact-dialogue-budget"] !== undefined)), /"count":"2","max":"20"/);
+  h.click(find(h.tree(), node => node.props["aria-label"] === 'ai_generator_exact_dialogue_down{"index":1}'));
+  assert.deepEqual((h.props.rows as editor.MediaExactDialogueRow[]).map(row => row.id), ["second", "first"]);
+  h.click(find(h.tree(), node => node.props["data-exact-dialogue-add"] !== undefined));
+  assert.equal((h.props.rows as editor.MediaExactDialogueRow[]).length, 3);
+});
+
+test("embedded Exact initializes once per opening and keeps an intentionally empty editor empty", () => {
+  const h = harness({ rows: [], defaultSpeaker: "character", defaultCharacterId: "person" });
+  assert.equal((h.props.rows as editor.MediaExactDialogueRow[])[0].characterId, "person");
+  h.click(find(h.tree(), node => node.props["aria-label"] === 'ai_generator_exact_dialogue_remove{"index":1}'));
+  assert.deepEqual(h.props.rows, []); h.render(); assert.deepEqual(h.props.rows, []);
+  h.props.enabled = false; h.render(); assert.ok(!nodes(h.tree()).some(node => node.props["data-exact-dialogue-inline"] !== undefined));
+  h.props.enabled = true; h.render(); assert.equal((h.props.rows as editor.MediaExactDialogueRow[]).length, 1);
+});
+
+test("inline assistant edits remain local, cannot close the parent dialog and respect locked state", () => {
+  const h = harness();
+  h.handlers().select.invoke(JSON.stringify({ field: "move", rowIndex: 1, value: "up" })); h.render();
+  assert.deepEqual((h.props.rows as editor.MediaExactDialogueRow[]).map(row => row.id), ["second", "first"]);
+  assert.throws(() => h.handlers().close.invoke(null), /parent_controls_close/);
+  h.props.disabled = true; h.render();
+  assert.throws(() => h.handlers().select.invoke(JSON.stringify({ field: "add" })), /unavailable/);
+  assert.ok(nodes(h.tree()).filter(node => node.type === "textarea").every(node => node.props.disabled));
+});
+
+test("legacy Exact keeps its default launcher and own dialog", () => {
+  const h = harness({ embedded: false });
+  assert.ok(h.portals() > 0);
+  assert.ok(nodes(h.tree()).some(node => node.type === "dialog"));
+  assert.equal(h.snapshot().open, false);
+  h.click(find(h.tree(), node => node.props["data-exact-dialogue-settings"] !== undefined));
+  assert.equal(h.snapshot().open, true); assert.ok(h.callbacks.includes(true));
+  h.handlers().close.invoke(null); h.render(); assert.equal(h.snapshot().open, false);
+});

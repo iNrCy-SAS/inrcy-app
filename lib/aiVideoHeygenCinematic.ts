@@ -1,4 +1,5 @@
 import { buildAiMediaNativeNarratorVoiceDirection } from "./aiMediaNarrationVoices.ts";
+import { buildAiMediaCharacterAiVoiceDirection } from "./aiMediaCharacterAiVoice.ts";
 import "server-only";
 import { createHash } from "node:crypto";
 import {
@@ -47,6 +48,7 @@ export function buildHeygenCinematicPrompt(args: AiVideoProviderGenerationArgs):
       : "AUDIO: No dialogue, voice-over or intelligible speech. Only natural location ambience.",
     ...(narrationSpeech && !characterSpeech && request.narrationVoiceMode !== "provided"
       ? ["NARRATOR VOICE DIRECTION: " + buildAiMediaNativeNarratorVoiceDirection(request)] : []),
+    buildAiMediaCharacterAiVoiceDirection(request),
     ...(speech && exact.trim() ? ["SPOKEN WORDS (verbatim, once, in order):\n" + exact]
       : speech ? ["Write concise natural speech matching the brief and selected duration."] : []),
     request.withMusic ? "No generated music; the selected soundtrack is added separately." : "No music.",

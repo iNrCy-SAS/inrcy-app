@@ -7,6 +7,7 @@ import type {
 } from "./mediaGenerationClientRequest";
 import type { MediaExactDialogueRow } from "./mediaExactDialogueEditor";
 import type { StudioReferenceDraft } from "./studioReferenceMemoryClient";
+import { defaultAiMediaNarrationVoiceVariant, isAiMediaNarrationVoiceVariantForGender } from "./aiMediaNarrationVoices.ts";
 
 export type StudioWorkingPanel = StudioReferenceDraft & {
   format: MediaGenerationFormat;
@@ -22,6 +23,8 @@ export type StudioWorkingPanel = StudioReferenceDraft & {
   speechMode: "voiceover" | "characters" | "silent";
   voice: MediaGenerationNarrationVoice;
   voiceVariant: MediaGenerationNarrationVoiceVariant;
+  characterVoiceGender: "female" | "male";
+  characterVoiceVariant: MediaGenerationNarrationVoiceVariant;
   voiceSourcePreference: "ai" | "provided";
   voiceReferenceId: string | null;
 };
@@ -51,7 +54,16 @@ export async function readStudioWorkingDraft(key: string): Promise<StudioWorking
     const entry = await response.json();
     if (typeof entry?.savedAt === "number" && Date.now() - entry.savedAt <= MAX_AGE_MS &&
         typeof entry.draft?.prompt === "string" && ["image", "video"].includes(entry.draft.mediaType) && entry.draft.panels) {
-      return entry.draft;
+      const panels = { ...entry.draft.panels };
+      for (const kind of ["image", "video"] as const) {
+        const panel = panels[kind];
+        if (!panel || typeof panel !== "object") continue;
+        const characterVoiceGender = panel.characterVoiceGender === "male" ? "male" : "female";
+        panels[kind] = { ...panel, characterVoiceGender,
+          characterVoiceVariant: isAiMediaNarrationVoiceVariantForGender(panel.characterVoiceVariant, characterVoiceGender)
+            ? panel.characterVoiceVariant : defaultAiMediaNarrationVoiceVariant(characterVoiceGender) };
+      }
+      return { ...entry.draft, panels };
     }
     await cache.delete(request);
   } catch {

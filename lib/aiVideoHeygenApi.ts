@@ -1,4 +1,5 @@
 import "server-only";
+import type { AiMediaPublicCharacterVoice } from "./aiMediaCharacterAiVoice.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { AI_MEDIA_MAX_PROVIDER_VIDEO_DURATION_SECONDS } from "./aiMediaPendingVideo.ts";
 
@@ -171,10 +172,20 @@ export function createHeygenApiClient(options: { apiKey: string; fetch?: typeof 
       }
       throw new HeygenApiError(0, "voice_pending", true);
     },
-    async publicVoices(language: string, signal?: AbortSignal) {
-      const result = await request<Array<{ voice_id?: unknown }>>(`/v3/models/audio/voices?type=public&language=${encodeURIComponent(language)}&limit=20`, { signal });
+    async publicVoices(language: string, signal?: AbortSignal, gender?: "female" | "male"): Promise<AiMediaPublicCharacterVoice[]> {
+      const result = await request<Array<{ voice_id?: unknown; name?: unknown; language?: unknown; gender?: unknown; tags?: unknown; description?: unknown; status?: unknown }>>(
+        `/v3/models/audio/voices?type=public&language=${encodeURIComponent(language)}&limit=50${gender ? `&gender=${gender}` : ""}`, { signal });
       if (!Array.isArray(result)) throw new HeygenApiError(0, "voice_response_invalid");
-      const voices = result.flatMap(item => typeof item.voice_id === "string" && ID.test(item.voice_id) ? [item.voice_id] : []);
+      const clean = (value: unknown, maximum: number) => typeof value === "string" ? value.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, maximum) : "";
+      const voices = result.flatMap(item => {
+        if (typeof item.voice_id !== "string" || !ID.test(item.voice_id) || (item.status && item.status !== "ACTIVE")) return [];
+        const voiceGender = clean(item.gender, 12).toLowerCase();
+        return [{ id: item.voice_id, name: clean(item.name, 120), language: clean(item.language, 24),
+          ...(voiceGender === "female" || voiceGender === "male" ? { gender: voiceGender } : {}),
+          tags: Array.isArray(item.tags) ? item.tags.slice(0, 30).flatMap(tag => typeof tag === "string" ? [clean(tag, 64)] : []) : [],
+          ...(typeof item.description === "string" ? { description: clean(item.description, 1000) } : {}),
+        }] satisfies AiMediaPublicCharacterVoice[];
+      });
       if (!voices.length) throw new HeygenApiError(0, "voice_unavailable");
       return voices;
     },

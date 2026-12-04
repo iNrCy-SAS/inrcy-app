@@ -1188,5 +1188,11 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "Jede Person spricht in einer eigenen Einstellung. Der Avatar-Modus erstellt keine Gruppenszene. Die endgültige Länge folgt der Sprache; die gewählte Dauer ist ein Richtwert.",
   "ai_generator_model_reference_duration_available": "Bei mehreren Fotos sind diese Dauern verfügbar: {durations}.",
   "ai_generator_image_logo_reference_limit": "Wenn Ihr gespeichertes Logo verwendet wird, zählt es zu den {count} erlaubten Referenzbildern.",
-  "ai_generator_image_logo_unavailable": "Um Ihr gespeichertes Logo einzufügen, wählen Sie ein Modell, das Referenzbilder unterstützt."
+  "ai_generator_image_logo_unavailable": "Um Ihr gespeichertes Logo einzufügen, wählen Sie ein Modell, das Referenzbilder unterstützt.",
+  "ai_generator_speech_settings_title": "Einstellungen",
+  "ai_generator_speech_settings_mode": "Sprechmodus",
+  "ai_generator_speech_settings_voices": "Figurenstimmen",
+  "ai_generator_speech_settings_script": "Dialog / Skript",
+  "ai_generator_speech_settings_type": "Stimmtyp",
+  "ai_generator_speech_settings_parameters": "Einstellungen"
 }

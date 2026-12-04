@@ -14,6 +14,7 @@ import * as freePrompts from "../../lib/aiMediaFreeGenerationPrompt.ts";
 import * as promptShared from "../../lib/aiMediaPromptShared.ts";
 import * as dialogue from "../../lib/aiMediaDialogue.ts";
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
+import * as characterAiVoices from "../../lib/aiMediaCharacterAiVoice.ts";
 import * as imageCatalog from "../../lib/aiMediaModelCatalog.ts";
 import {
   normalizeAiMediaGenerationRequest,
@@ -286,6 +287,7 @@ function loadVideoProviderPromptRuntime() {
     },
   }).outputText;
   const stubs = new Map<string, unknown>([
+    ["./aiMediaCharacterAiVoice.ts", characterAiVoices],
     ["server-only", {}],
     [
       "@google/genai",

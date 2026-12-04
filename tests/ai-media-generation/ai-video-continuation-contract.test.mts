@@ -1,4 +1,5 @@
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
+import * as characterAiVoices from "../../lib/aiMediaCharacterAiVoice.ts";
 import assert from "node:assert/strict";
 import { getAiMediaTechnicalFallbackStatus } from "../../lib/aiMediaTechnicalFallback.ts";
 import { readFileSync } from "node:fs";
@@ -47,6 +48,7 @@ function loadVeoPromptRuntime() {
   const nativeRequire = createRequire(import.meta.url);
   const noOp = () => undefined;
   const stubs = new Map<string, unknown>([
+    ["./aiMediaCharacterAiVoice.ts", characterAiVoices],
     ["server-only", {}], ["./aiMediaCharacterVoices.ts", characterVoices], ["@/lib/aiMediaCharacterVoices", characterVoices],
     ["./aiMediaVideoContinuity.ts", {}],
     ["./aiMediaGenerationPublicErrors.ts", publicErrors],

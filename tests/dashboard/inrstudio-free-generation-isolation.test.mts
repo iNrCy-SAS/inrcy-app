@@ -59,7 +59,7 @@ function audioControls(kind: "image" | "video", speechMode: "voiceover" | "chara
   const context: Record<string, unknown> = { kind, speechMode, spokenScriptOpen: options.exactRows !== undefined,
     exactRows: options.exactRows?.map((row, index) => ({ id: `isolation-line-${index}`, ...row })) ?? [],
     voiceReferences: [], voiceReferenceId: null, voiceSourcePreference: options.narrationVoiceMode ?? "ai", projectMediaExactDialogueRows };
-  for (const name of ["narrationVoiceMode", "exactSpeechEditorVisible", "exactSpeechActive", "explicitlyEmptySpokenScript", "voiceConfigurationMode", "selectedVoiceReference", "selectedVoiceMode", "effectiveExactRows", "exactHasCharacters", "exactHasProvidedNarrator", "speakingCharacterIds"]) {
+  for (const name of ["narrationVoiceMode", "exactSpeechEditorVisible", "exactSpeechActive", "explicitlyEmptySpokenScript", "voiceConfigurationMode", "selectedVoiceReference", "selectedVoiceMode", "effectiveExactRows", "exactHasCharacters", "exactHasAiNarrator", "exactHasProvidedNarrator", "speakingCharacterIds"]) {
     context[name] = evaluate(initializer(name), context);
   }
   return {
@@ -107,7 +107,8 @@ function resultContext() {
     hasSpokenScript: false,
     spokenScript: "",
     spokenScriptOpen: false,
-    exactSpeechEditorVisible: false, exactSpeechActive: false, exactHasCharacters: false, exactCharacters: [], speakingCharacterIds: new Set<string>(),
+    exactSpeechEditorVisible: false, exactSpeechActive: false, exactHasCharacters: false, exactHasAiNarrator: false, exactCharacters: [], speakingCharacterIds: new Set<string>(),
+    voiceReferences: [], characterVoiceGender: "female", characterVoiceVariant: "Kore",
     soundtrackId: null, projectedReferences: [], submittedVoicePaths: { current: new Set<string>() },
     providedNarrationVoiceActive: false, narrationVoiceSample: undefined, narrationVoiceMode: "ai", narrationVoiceConsent: false, activeNarrationProfile: undefined,
     effectiveWithSubtitles: false,
@@ -433,7 +434,7 @@ test("le groupe vocal est exclusif, ses transitions restaurent la voix off et la
       "Auto and Exact share the same editable speech selector, while an active operation still locks it.");
   }
   const voiceOptions = nodes.find((node): node is ts.ConditionalExpression =>
-    ts.isConditionalExpression(node) && node.whenTrue.getText(parsed).includes("styles.voiceOptions"));
+    ts.isConditionalExpression(node) && node.whenTrue.getText(parsed).includes("styles.voiceRealCriteria"));
   assert.ok(voiceOptions);
   for (const speechMode of ["voiceover", "characters", "silent"] as const) {
     for (const narrationVoiceMode of ["ai", "provided"] as const) {
@@ -442,9 +443,9 @@ test("le groupe vocal est exclusif, ses transitions restaurent la voix off et la
           speaker: speechMode === "characters" ? "character" as const : narrationVoiceMode === "provided" ? "provided_voice" as const : "ai_voice" as const,
           text: state.empty ? "" : "Bonjour, bienvenue.",
         }] } : {}) });
-        assert.equal(evaluate(voiceOptions.condition, derived),
-          speechMode === "voiceover" && narrationVoiceMode === "ai",
-          "Voice-over AI settings remain editable even with an empty Exact draft; character and supplied-voice modes do not show them.");
+        assert.equal(evaluate(voiceOptions.condition, { mode: narrationVoiceMode }),
+          narrationVoiceMode === "provided",
+          "Each row renders its own real-source controls or AI criteria independently of Exact draft completeness.");
         if (state.empty) assert.equal(derived.effectiveWithNarration, false,
           "Keeping voice settings visible must never activate empty narration.");
       }
@@ -473,8 +474,7 @@ test("le groupe vocal est exclusif, ses transitions restaurent la voix off et la
     onChange({ target: { value: next } });
     assert.equal(speechMode, next);
     assert.equal(evaluate(attribute(select.openingElement, "value"), { speechMode, exactSpeechEditorVisible: false }), next);
-    const derived = audioControls("video", speechMode);
-    assert.equal(evaluate(voiceOptions.condition, { ...derived, narrationVoiceMode: "ai" }), next === "voiceover");
+    assert.equal(evaluate(voiceOptions.condition, { mode: "ai" }), false);
     assert.equal(withMusic, true, "Changing the speech selector must not change music.");
   }
   assert.deepEqual(consentChanges, [false, false, false, false, false, false]);
@@ -501,7 +501,7 @@ test("le groupe vocal est exclusif, ses transitions restaurent la voix off et la
       assert.equal(speechMode, next);
       const committed = audioControls("video", speechMode, { narrationVoiceMode, exactRows: savedExactRows });
       assert.equal(evaluate(attribute(select.openingElement, "value"), committed), next);
-      assert.equal(committed.selectedVoiceMode, narrationVoiceMode);
+      assert.equal(committed.selectedVoiceMode, next === "characters" ? "ai" : narrationVoiceMode);
       assert.equal(committed.effectiveWithNarration, next === "voiceover");
       assert.equal(voiceSelectionRevision.current, revision + 1);
       assert.equal(consentChanges.length, consentCount + 1);
