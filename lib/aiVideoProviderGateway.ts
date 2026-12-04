@@ -24,7 +24,8 @@ import { getAiMediaVideoSegmentDurations } from "./aiMediaVideoTimeline.ts";
 import { extractAiMediaVideoContinuityFrame, type AiMediaVideoContinuityFrame } from "./aiMediaVideoContinuity.ts";
 import { createAiMediaVideoTemporaryImageStore } from "./aiMediaVideoTemporaryImages.ts";
 import { redactAiMediaSensitiveText, safeAiVideoProviderErrorMetadata, safeAiVideoProviderFailureDiagnostics,
-  type AiVideoProviderFailurePhase } from "@/lib/aiMediaSensitiveText";
+  safeAiVideoProviderObservation, safeAiVideoProviderResultObservation,
+  type AiVideoProviderFailurePhase, type AiVideoProviderObservation } from "@/lib/aiMediaSensitiveText";
 import { assertAiMediaVideoProviderBoundary } from "./aiMediaVideoProviderContract.ts";
 import { buildGoogleVideoScenePrompt, buildGoogleVideoTeamSpeechDirection } from "@/lib/aiVideoProviderGoogleVeo";
 import {
@@ -276,6 +277,7 @@ export function createGatewayAiVideoProvider(engine: AiMediaVideoEngine): AiVide
         clipIndex: number; clipDurationSeconds: number; clipStartedAt: number;
         currentClipAssetObserved: boolean; phase: AiVideoProviderFailurePhase;
         activeClipController?: AbortController;
+        observation?: AiVideoProviderObservation;
       };
       const inputContext: ClipContext = { clipIndex: 0, clipDurationSeconds: 0, clipStartedAt: startedAt,
         currentClipAssetObserved: false, phase: "input_storage" };
@@ -284,6 +286,7 @@ export function createGatewayAiVideoProvider(engine: AiMediaVideoEngine): AiVide
         const filmDeadline = controller.signal.aborted && controller.signal.reason instanceof Error && controller.signal.reason.message === "ai_video_gateway_timeout";
         const clipDeadline = context.activeClipController?.signal.aborted === true && context.activeClipController.signal.reason instanceof Error && context.activeClipController.signal.reason.message === "ai_video_gateway_timeout";
         return {
+          ...context.observation,
           phase: context.phase, clipIndex: context.clipIndex, clipDurationSeconds: context.clipDurationSeconds,
           elapsedMs: Math.max(0, failedAt - startedAt), clipElapsedMs: Math.max(0, failedAt - context.clipStartedAt),
           currentClipAssetObserved: context.currentClipAssetObserved, callerAborted: args.signal?.aborted === true,
@@ -303,7 +306,8 @@ export function createGatewayAiVideoProvider(engine: AiMediaVideoEngine): AiVide
         // A clip owns its diagnostic phase, timeout and reservation even when its peer runs concurrently.
         const generateClip = async (index: number) => {
           const context: ClipContext = { clipIndex: index + 1, clipDurationSeconds: durations[index], clipStartedAt: Date.now(),
-            currentClipAssetObserved: false, phase: "continuity" };
+            currentClipAssetObserved: false, phase: "continuity",
+            observation: safeAiVideoProviderObservation({ applicationRequestId: args.request.requestId }) };
           let observedClipFailure: ReturnType<typeof failureContext> | undefined;
           try {
             controller.signal.throwIfAborted();
@@ -340,15 +344,19 @@ export function createGatewayAiVideoProvider(engine: AiMediaVideoEngine): AiVide
             const clipTimeout = setTimeout(() => clipController.abort(new Error("ai_video_gateway_timeout")), 600_000);
             try {
               context.phase = "provider_submission";
+              context.observation = safeAiVideoProviderObservation({ ...context.observation, resultReceived: false });
               const result = await generateVideo({
                 ...input, abortSignal: clipSignal,
                 download: async (options) => {
                   context.phase = "asset_download";
                   context.currentClipAssetObserved = true;
+                  context.observation = safeAiVideoProviderObservation({ ...context.observation, resultReceived: true });
                   billable = true; filmBillable = true;
                   return downloadClip(options);
                 },
               });
+              context.observation = safeAiVideoProviderObservation({ ...context.observation,
+                ...safeAiVideoProviderResultObservation(result, model.provider) });
               billable ||= result.videos.length > 0;
               filmBillable ||= billable;
               context.currentClipAssetObserved ||= billable;
@@ -370,8 +378,10 @@ export function createGatewayAiVideoProvider(engine: AiMediaVideoEngine): AiVide
                 ? "video_continuity_original_subject_references_preserved_at_capacity" : "video_continuity_original_subject_references_preserved");
               // Completion order must never change the film's planned scene order.
               clips[index] = { buffer, mediaType: "video/mp4", durationSeconds: input.duration,
-                requestId: args.request.requestId, model: model.modelId, warnings: clipWarnings };
+                requestId: context.observation?.providerTaskId || context.observation?.providerRequestId, observation: context.observation,
+                model: model.modelId, warnings: clipWarnings };
             } catch (error) {
+              context.observation = safeAiVideoProviderObservation({ ...context.observation, ...safeAiVideoProviderErrorMetadata(error) });
               observedClipFailure = failureContext(context);
               const uncertainSubmission = context.phase === "provider_submission" && isUncertainGatewaySubmission(error, clipSignal);
               if (uncertainSubmission) { billable = true; filmBillable = true; }

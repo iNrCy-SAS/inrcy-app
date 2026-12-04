@@ -67,7 +67,7 @@ function virtualClock(latencies: number[]) {
   };
 }
 
-function loadRuntime(mode: "success" | "rejected" | "http-rejected" | "balance-insufficient" | "bad-asset" | "download-failed" | "second-rejected" | "frame-failed" | "storage-failed" | "warnings-with-url" | "await-abort" = "success", failure?: { error: unknown; call: number }, clock?: ReturnType<typeof virtualClock>) {
+function loadRuntime(mode: "success" | "rejected" | "http-rejected" | "balance-insufficient" | "bad-asset" | "download-failed" | "second-rejected" | "frame-failed" | "storage-failed" | "warnings-with-url" | "await-abort" = "success", failure?: { error: unknown; call: number }, clock?: ReturnType<typeof virtualClock>, sdkGenerate?: (input: Record<string, unknown>) => Promise<unknown>) {
   const counters = { requests: 0, reservations: 0, commits: 0, rollbacks: 0 };
   let observed: Record<string, unknown> | undefined;
   const submissions: Record<string, unknown>[] = [];
@@ -94,6 +94,7 @@ function loadRuntime(mode: "success" | "rejected" | "http-rejected" | "balance-i
         activeRequests += 1; peakRequests = Math.max(peakRequests, activeRequests);
         try {
         if (failure && call === failure.call) throw failure.error;
+        if (sdkGenerate) return await sdkGenerate(input);
         if (clock) await new Promise<void>((resolve, reject) => {
           const signal = input.abortSignal as AbortSignal;
           const abort = () => { clock.clear(timer); reject(signal.reason); };
@@ -365,6 +366,77 @@ test("the installed AI SDK serializes HeyGen native options and an inline first 
   } });
   const result = await experimental_generateVideo({ ...input, model: gateway.video("heygen/heygen-video-1") } as Parameters<typeof experimental_generateVideo>[0]);
   assert.equal(calls, 1); assert.equal(result.videos.length, 1);
+});
+
+test("the real SDK and Gateway transport preserve observed correlation IDs without substituting the application request or persisting private headers", async () => {
+  const { createGateway, experimental_generateVideo } = await import("ai");
+  for (const withIds of [true, false]) {
+    let calls = 0;
+    const bytes = Buffer.alloc(24); bytes.write("ftyp", 4);
+    const gateway = createGateway({ apiKey: "offline-credential", fetch: async url => {
+      calls++; assert.ok(String(url).endsWith("/video-model"));
+      const event = { type: "result", videos: [{ type: "base64", mediaType: "video/mp4", data: bytes.toString("base64") }], warnings: [],
+        ...(withIds ? { providerMetadata: { gateway: { generationId: "gen_OBS1234567890", prompt: "PRIVATE_PROMPT" },
+          alibaba: { requestId: "wan_req_1234567890", videos: [{ taskId: "wan_task_1234567890", url: "https://private.invalid/video?token=SECRET" }] } } } : {}) };
+      return new Response(`data: ${JSON.stringify(event)}\n\n`, { headers: { "content-type": "text/event-stream",
+        ...(withIds ? { "x-request-id": "http_req_1234567890" } : {}),
+        authorization: "Bearer PRIVATE_AUTH_TOKEN", location: "https://private.invalid/?signature=SECRET", "x-debug-prompt": "PRIVATE_PROMPT" } });
+    } });
+    const context = loadRuntime("success", undefined, undefined, input => experimental_generateVideo({ ...input,
+      model: gateway.video("alibaba/wan-v2.7-r2v") } as Parameters<typeof experimental_generateVideo>[0]));
+    const result = await context.runtime.createGatewayAiVideoProvider("wan27").generate(argsFor("wan27", 1, 4));
+    assert.equal(calls, 1);
+    assert.equal(result.clips[0].requestId, withIds ? "wan_task_1234567890" : undefined);
+    assert.deepEqual(result.clips[0].observation, { applicationRequestId: "generation-test",
+      ...(withIds ? { gatewayGenerationId: "gen_OBS1234567890", providerRequestId: "wan_req_1234567890",
+        providerTaskId: "wan_task_1234567890", responseRequestId: "http_req_1234567890" } : {}),
+      responseReceived: true, resultReceived: true });
+    assert.doesNotMatch(JSON.stringify(result), /PRIVATE_|SECRET|https?:|authorization|signature|x-debug-prompt/);
+    assert.deepEqual(context.counters, { requests: 1, reservations: 1, commits: 1, rollbacks: 0 });
+  }
+});
+
+test("the real SDK interrupted after HTTP 200 SSE records response receipt and no result without retrying or refunding uncertain supplier spend", async () => {
+  const { createGateway, experimental_generateVideo } = await import("ai");
+  const clock = virtualClock([]), responseStarted = Promise.withResolvers<void>(); let calls = 0;
+  const gateway = createGateway({ apiKey: "offline-credential", fetch: async (url, init) => {
+    calls++; assert.ok(String(url).endsWith("/video-model"));
+    const body = new ReadableStream({ start(controller) {
+      init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason), { once: true });
+    } });
+    responseStarted.resolve();
+    return new Response(body, { status: 200, headers: { "content-type": "text/event-stream", "x-request-id": "http_req_sse_123456",
+      authorization: "Bearer PRIVATE_AUTH_TOKEN", "x-private-audio": "PRIVATE_AUDIO" } });
+  } });
+  const context = loadRuntime("success", undefined, clock, input => experimental_generateVideo({ ...input,
+    model: gateway.video("alibaba/wan-v2.7-r2v") } as Parameters<typeof experimental_generateVideo>[0]));
+  const pending = context.runtime.createGatewayAiVideoProvider("wan27").generate(argsFor("wan27", 1, 4));
+  const rejected = assert.rejects(pending, error => {
+    assert.ok(providerTypes.isAiVideoProviderBillableFailure(error));
+    assert.match(error.message, /Invalid error response format/);
+    assert.equal(error.diagnostics?.responseReceived, true);
+    assert.equal(error.diagnostics?.responseHttpStatus, 200);
+    assert.equal(error.diagnostics?.resultReceived, false);
+    assert.equal(error.diagnostics?.responseRequestId, "http_req_sse_123456");
+    assert.equal(error.diagnostics?.applicationRequestId, "generation-test");
+    assert.equal(error.diagnostics?.providerRequestId, undefined);
+    assert.equal(error.diagnostics?.gatewayGenerationId, undefined);
+    assert.equal(error.diagnostics?.deadlineKind, "film");
+    assert.equal(error.diagnostics?.elapsedMs, 600_000);
+    assert.equal(error.diagnostics?.currentClipAssetObserved, false);
+    assert.doesNotMatch(JSON.stringify(sensitiveText.safeAiMediaErrorDetails(error)), /PRIVATE_|authorization|x-private|https?:/);
+    assert.equal(getAiMediaGenerationPublicError(error).code, "AI_MEDIA_GENERATION_TIMEOUT");
+    assert.doesNotMatch(JSON.stringify(getAiMediaGenerationPublicError(error)), /http_req|generation-test|responseReceived|responseHttpStatus/);
+    return true;
+  });
+  await responseStarted.promise;
+  await new Promise(resolve => setImmediate(resolve));
+  clock.advance(600_000);
+  await rejected;
+  assert.equal(calls, 1);
+  assert.deepEqual(context.counters, { requests: 1, reservations: 1, commits: 1, rollbacks: 0 });
+  assert.deepEqual(context.costs, [400_000]);
+  assert.equal(clock.pending(), 0);
 });
 
 test("Veo Fast and Lite send a real PNG first frame and the pinned Google route through the installed SDK after WebP precomposition", async () => {
@@ -1198,7 +1270,9 @@ test("a Wan timeout after submission retains its uncertain supplier spend withou
   const context=loadRuntime("await-abort");const pending=context.runtime.createGatewayAiVideoProvider("wan27").generate(argsFor("wan27",1,8));
   for(let tick=0;tick<30&&!context.counters.requests;tick++)await Promise.resolve();
   assert.equal(context.counters.requests,1);context.expireTimeout();
-  await assert.rejects(pending,error=>{assert.ok(providerTypes.isAiVideoProviderBillableFailure(error));return true;});
+  await assert.rejects(pending,error=>{assert.ok(providerTypes.isAiVideoProviderBillableFailure(error));
+    assert.equal(error.diagnostics?.responseReceived,undefined,"a timeout before any observed response keeps receipt unknown");
+    assert.equal(error.diagnostics?.responseHttpStatus,undefined);assert.equal(error.diagnostics?.resultReceived,false);return true;});
   assert.deepEqual(context.counters,{requests:1,reservations:1,commits:1,rollbacks:0});assert.equal(context.costs[0],context.reservedCosts[0]);
  });
 });

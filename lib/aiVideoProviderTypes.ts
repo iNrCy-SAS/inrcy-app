@@ -4,7 +4,7 @@ import type { AiMediaVideoProviderContract } from "@/lib/aiMediaVideoProviderCon
 import { getAiMediaVideoModel } from "./aiMediaModelCatalog.ts";
 import { hasProvidedAiMediaCharacterVoice, isAiMediaCharacterVoiceEngine } from "./aiMediaCharacterVoices.ts";
 import { isAiMediaProviderBillingFailure } from "./aiMediaGenerationPublicErrors.ts";
-import { safeAiVideoProviderFailureDiagnostics, type AiVideoProviderFailureDiagnostics } from "./aiMediaSensitiveText.ts";
+import { safeAiVideoProviderFailureDiagnostics, type AiVideoProviderFailureDiagnostics, type AiVideoProviderObservation } from "./aiMediaSensitiveText.ts";
 
 export type AiVideoProviderClip = {
   buffer: Buffer;
@@ -16,7 +16,9 @@ export type AiVideoProviderClip = {
    * A new generation contains at most two clips.
    */
   sourceStartSeconds?: number;
-  requestId: string;
+  /** Observed upstream task/request ID only; absent when the provider did not expose one. */
+  requestId?: string;
+  observation?: AiVideoProviderObservation;
   model: string;
   warnings: string[];
 };

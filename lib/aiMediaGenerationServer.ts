@@ -89,6 +89,7 @@ import {
 import {
   redactAiMediaSensitiveText,
   safeAiMediaErrorDetails,
+  safeAiVideoProviderObservation,
 } from "@/lib/aiMediaSensitiveText";
 import {
   cleanAiMediaProfilePhone,
@@ -1742,6 +1743,11 @@ export async function generateAndSaveAiMedia(args: {
     let nativeCharacterDialoguePreserved =
       characterDialogueRequested &&
       !characterDialogueProviderFallback;
+    const providerRequestIds = videoGateway.clips.flatMap(clip => clip.requestId ? [clip.requestId] : []);
+    const providerObservations = videoGateway.clips.flatMap(clip => {
+      const observation = safeAiVideoProviderObservation(clip.observation);
+      return observation ? [observation] : [];
+    });
 
     const clips = videoGateway.clips.map((clip) => ({
       buffer: clip.buffer,
@@ -1773,7 +1779,8 @@ export async function generateAndSaveAiMedia(args: {
       input: durableInput,
       metadata: {
         provider: videoGateway.provider, model: videoGateway.model,
-        provider_request_ids: videoGateway.clips.map((clip) => clip.requestId),
+        provider_request_ids: providerRequestIds,
+        ...(providerObservations.length ? { provider_observations: providerObservations } : {}),
         warnings: [...new Set([...videoGateway.warnings, ...pipelineWarnings])],
         estimated_cost_micro_usd: videoGateway.estimatedCostMicroUsd,
         prompt_version: activePromptVersion, prompt_sha256: promptHash,
@@ -1992,7 +1999,8 @@ export async function generateAndSaveAiMedia(args: {
       technical_fallback_used: Boolean(technicalFallbackEngine),
       agent_video_fallback_used: videoGateway.warnings.includes("inr_agent_veo_lite_fallback_to_grok_lite"),
       original_clip_count: videoGateway.clips.length,
-      provider_request_ids: videoGateway.clips.map((clip) => clip.requestId),
+      provider_request_ids: providerRequestIds,
+      ...(providerObservations.length ? { provider_observations: providerObservations } : {}),
       estimated_cost_micro_usd: videoGateway.estimatedCostMicroUsd,
       warnings: Array.from(
         new Set([...videoGateway.warnings, ...pipelineWarnings])

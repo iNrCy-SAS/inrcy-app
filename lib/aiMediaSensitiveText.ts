@@ -2,7 +2,17 @@ const REDACTION = "[media-reference-redacted]";
 
 export type AiVideoProviderFailurePhase = "input_storage" | "continuity" | "cost_reservation" |
   "provider_submission" | "asset_download" | "output_validation" | "cost_commit";
-export type AiVideoProviderFailureDiagnostics = Readonly<{
+export type AiVideoProviderObservation = Readonly<{
+  applicationRequestId?: string;
+  gatewayGenerationId?: string;
+  providerRequestId?: string;
+  providerTaskId?: string;
+  responseRequestId?: string;
+  responseReceived?: boolean;
+  responseHttpStatus?: number;
+  resultReceived?: boolean;
+}>;
+export type AiVideoProviderFailureDiagnostics = AiVideoProviderObservation & Readonly<{
   phase?: AiVideoProviderFailurePhase;
   providerHttpStatus?: number;
   providerErrorName?: string;
@@ -43,11 +53,59 @@ const PROVIDER_ERROR_CODES = new Set([
   "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ABORT_ERR",
 ]);
 
-/** No arbitrary SDK strings, request identifiers, URLs or response bodies enter diagnostics. */
+function safeVideoIdentifier(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(value) ||
+    /(?:token|secret|signature|authorization|bearer|private|prompt|base64)|^(?:sk[-_]|AIza|eyJ)/i.test(value)) return undefined;
+  return value;
+}
+
+function videoRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+/** Only explicitly named correlation fields; never copy headers, bodies or URLs. */
+export function safeAiVideoProviderObservation(value: unknown): AiVideoProviderObservation | undefined {
+  const input = videoRecord(value), output: Record<string, unknown> = {};
+  for (const key of ["applicationRequestId", "gatewayGenerationId", "providerRequestId", "providerTaskId", "responseRequestId"] as const) {
+    const id = safeVideoIdentifier(input[key]);
+    if (id) output[key] = id;
+  }
+  for (const key of ["responseReceived", "resultReceived"] as const) {
+    if (typeof input[key] === "boolean") output[key] = input[key];
+  }
+  if (typeof input.responseHttpStatus === "number" && Number.isInteger(input.responseHttpStatus) &&
+    input.responseHttpStatus >= 100 && input.responseHttpStatus <= 599) output.responseHttpStatus = input.responseHttpStatus;
+  return Object.keys(output).length ? Object.freeze(output) as AiVideoProviderObservation : undefined;
+}
+
+function responseRequestId(headers: unknown) {
+  const values = videoRecord(headers);
+  return safeVideoIdentifier(values["x-request-id"] ?? values["X-Request-Id"]);
+}
+
+/** SDK result metadata only: a Gateway ID is never relabelled as a provider task ID. */
+export function safeAiVideoProviderResultObservation(value: unknown, provider: string): AiVideoProviderObservation {
+  const result = videoRecord(value), output: Record<string, unknown> = {};
+  const responses = Array.isArray(result.responses) ? result.responses.slice(0, 2) : [];
+  if (responses.length) output.responseReceived = true;
+  if (Array.isArray(result.videos)) output.resultReceived = true;
+  for (const response of [result, ...responses]) {
+    const row = videoRecord(response), metadata = videoRecord(row.providerMetadata);
+    const gateway = videoRecord(metadata.gateway), native = videoRecord(metadata[provider]);
+    const video = videoRecord(Array.isArray(native.videos) ? native.videos[0] : undefined);
+    output.gatewayGenerationId ||= safeVideoIdentifier(gateway.generationId);
+    output.providerTaskId ||= safeVideoIdentifier(native.taskId) || safeVideoIdentifier(video.taskId);
+    output.providerRequestId ||= safeVideoIdentifier(native.requestId) || safeVideoIdentifier(video.requestId);
+    output.responseRequestId ||= responseRequestId(row.headers);
+  }
+  return safeAiVideoProviderObservation(output) || {};
+}
+
+/** No arbitrary SDK strings, URLs or response bodies enter diagnostics. */
 export function safeAiVideoProviderFailureDiagnostics(value: unknown): AiVideoProviderFailureDiagnostics | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const input = value as Record<string, unknown>;
-  const output: Record<string, unknown> = {};
+  const output: Record<string, unknown> = { ...safeAiVideoProviderObservation(input) };
   if (VIDEO_FAILURE_PHASES.has(input.phase as AiVideoProviderFailurePhase)) output.phase = input.phase;
   if (input.deadlineKind === "clip" || input.deadlineKind === "film") output.deadlineKind = input.deadlineKind;
   for (const [key, allowed] of [["providerErrorName", PROVIDER_ERROR_NAMES], ["providerErrorType", PROVIDER_ERROR_TYPES], ["providerErrorCode", PROVIDER_ERROR_CODES]] as const) {
@@ -80,8 +138,21 @@ export function safeAiVideoProviderErrorMetadata(error: unknown): AiVideoProvide
     if ((!output.providerErrorName || output.providerErrorName === "Error") && typeof record.name === "string" && PROVIDER_ERROR_NAMES.has(record.name)) output.providerErrorName = record.name;
     if (!output.providerErrorType && typeof record.type === "string" && PROVIDER_ERROR_TYPES.has(record.type)) output.providerErrorType = record.type;
     if (!output.providerErrorCode && typeof record.code === "string" && PROVIDER_ERROR_CODES.has(record.code)) output.providerErrorCode = record.code;
+    if (!output.gatewayGenerationId && typeof record.name === "string" &&
+      PROVIDER_ERROR_NAMES.has(record.name) && record.name.startsWith("Gateway")) {
+      output.gatewayGenerationId = safeVideoIdentifier(record.generationId);
+    }
     const status = record.statusCode ?? record.status;
     if (!output.providerHttpStatus && typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599) output.providerHttpStatus = status;
+    // A Gateway error's default status is not proof of an HTTP response.
+    // APICallError retains actual response evidence, including an interrupted 2xx SSE.
+    if ((record.name === "AI_APICallError" || record.name === "APICallError") &&
+      typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599 &&
+      (record.responseHeaders && typeof record.responseHeaders === "object" || typeof record.responseBody === "string")) {
+      output.responseReceived = true;
+      output.responseHttpStatus ??= status;
+      output.responseRequestId ||= responseRequestId(record.responseHeaders);
+    }
     current = record.cause;
   }
   return safeAiVideoProviderFailureDiagnostics(output) || {};

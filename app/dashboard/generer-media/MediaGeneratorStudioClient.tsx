@@ -1,5 +1,5 @@
 "use client";
-import { persistStudioVideoRetouch } from "@/lib/studioVideoRetouchPersistence";
+import { persistStudioVideoRetouch, prepareStudioVideoRetouchSource, recoverStudioVideoRetouch, type StudioVideoRetouchRecoveryState } from "@/lib/studioVideoRetouchPersistence";
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -187,6 +187,7 @@ export default function MediaGeneratorStudioClient({
   const insertionRef = useRef(false);
   const seenDraftRef = useRef("");
   const scopeRef = useRef({ actorUserId, activeAccountId, mounted: true });
+  const videoRetouchRecoveryRef = useRef<StudioVideoRetouchRecoveryState>({ attempts: [] });
   useEffect(() => {
     scopeRef.current = { actorUserId, activeAccountId, mounted: true };
     setAssistantDraft(null);
@@ -409,6 +410,21 @@ export default function MediaGeneratorStudioClient({
       const isCurrent = () => scopeRef.current === scope && scope.mounted && options?.isCurrent?.() !== false;
       const assertCurrent = () => { if (!isCurrent()) throw new Error("La vidéo ou le compte a changé. Enregistrement interrompu."); };
       assertCurrent();
+      const copyScope = {
+        actorUserId: scope.actorUserId || "", accountId: scope.activeAccountId || "",
+        sourceIdentity: value.source.file || value.source.libraryItem?.id || value.source.storagePath || value.source.url,
+        sourceName: value.source.name, sourceMediaId: value.source.libraryItem?.id,
+        channel: value.channel, format: value.format, adaptationMode: value.adaptationMode,
+        recovery: videoRetouchRecoveryRef.current, isCurrent,
+      };
+      if (!handoff) {
+        const recovered = await recoverStudioVideoRetouch(copyScope, { fetch });
+        assertCurrent();
+        if (recovered) {
+          if (!options?.keepOpen) router.replace("/dashboard/mediatheque");
+          return { mediaId: recovered.id };
+        }
+      }
       const sourceFile = value.source.file;
       let storagePath = value.source.storagePath;
       let publicUrl = String(value.source.url || "").trim();
@@ -420,7 +436,8 @@ export default function MediaGeneratorStudioClient({
         sourceFile &&
         (!storagePath || !publicUrl || publicUrl.startsWith("blob:"))
       ) {
-        const uploaded = await uploadFileToMediaLibrary(sourceFile, {
+        const uploaded = await prepareStudioVideoRetouchSource(copyScope, () => uploadFileToMediaLibrary(sourceFile, {
+          accountId: scope.activeAccountId || undefined,
           title: sourceFile.name.replace(/\.[^.]+$/, ""),
           source: "studio_video_retouch_source",
           width: value.source.sourceMetadata?.width || null,
@@ -431,7 +448,7 @@ export default function MediaGeneratorStudioClient({
             studio_action: "retouch_video_source",
             channel: value.channel,
           },
-        });
+        }));
         assertCurrent();
         storagePath = String(
           uploaded.storage_path || uploaded.storagePath || ""
@@ -450,6 +467,8 @@ export default function MediaGeneratorStudioClient({
       if (!handoff || !value.deferTechnicalPreparationUntilPublish) {
         const response = await requestBoosterVideoTransforms({
           source: {
+            bucket: typeof libraryItem?.bucket_name === "string" ? libraryItem.bucket_name
+              : typeof value.mediaRecord?.bucket_name === "string" ? value.mediaRecord.bucket_name : undefined,
             storagePath: storagePath || undefined,
             publicUrl: publicUrl || undefined,
             url: publicUrl || undefined,
@@ -514,9 +533,8 @@ export default function MediaGeneratorStudioClient({
 
       if (!handoff) {
         const persisted = await persistStudioVideoRetouch({
-          sourceName: value.source.name, sourceMediaId: value.source.libraryItem?.id,
-          channel: value.channel, format: value.format, adaptationMode: value.adaptationMode,
-          variants: preparedVariants, isCurrent,
+          ...copyScope, variants: preparedVariants,
+          originalMediaId: typeof libraryItem?.id === "string" ? libraryItem.id : undefined,
         }, { fetch, upload: uploadFileToMediaLibrary });
         assertCurrent();
         if (!options?.keepOpen) router.replace("/dashboard/mediatheque");

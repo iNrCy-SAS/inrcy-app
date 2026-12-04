@@ -4,6 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import { createTranslator } from "next-intl";
 import { userFacingErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
+import { persistStudioVideoRetouch, prepareStudioVideoRetouchSource, recoverStudioVideoRetouch, type StudioVideoRetouchRecoveryState } from "../../lib/studioVideoRetouchPersistence.ts";
 
 const i18nT = createTranslator({ locale: "fr-FR", messages: JSON.parse(readFileSync(new URL("../../messages/fr-FR/shell.json", import.meta.url), "utf8")) });
 
@@ -87,7 +88,8 @@ test("the actual standalone Studio saver always prepares the variant even if a s
   visit(tree); assert.ok(initializer);
   let transformed = 0, persisted = 0;
   const ports = {
-    useCallback: (callback: unknown) => callback, handoff: null, scopeRef: { current: { mounted: true } },
+    useCallback: (callback: unknown) => callback, handoff: null, scopeRef: { current: { mounted: true, actorUserId: "actor-a", activeAccountId: "account-a" } },
+    videoRetouchRecoveryRef: { current: { attempts: [] } }, recoverStudioVideoRetouch: async () => null,
     router: { replace() { throw new Error("keepOpen must not navigate"); } }, deliverReturnedMedia() { throw new Error("standalone must persist"); },
     uploadFileToMediaLibrary() { throw new Error("existing source must not reupload"); },
     requestBoosterVideoTransforms: async () => { transformed++; return { ok: true, variants: [{ format: "9_16" }] }; },
@@ -100,4 +102,63 @@ test("the actual standalone Studio saver always prepares the variant even if a s
   const result = await run({ source: { file: null, storagePath: "owned/source.mp4", url: "/api/media-library/content?id=A", name: "A.mp4", libraryItem: { id: "A" } }, format: "9_16", adaptationMode: "cover_crop", channel: "site_web", transformedVariants: [], deferTechnicalPreparationUntilPublish: true }, { keepOpen: true, isCurrent: () => true });
   assert.deepEqual(result, { mediaId: "new-copy" });
   assert.equal(transformed, 1); assert.equal(persisted, 1);
+});
+
+for (const local of [false, true]) for (const failure of ["confirmation", "upload"] as const) test(`the actual Studio saver resumes ${failure} uncertainty for a ${local ? "local" : "library"} video without repeating source preparation or upload`, async () => {
+  const file = "app/dashboard/generer-media/MediaGeneratorStudioClient.tsx", text = readFileSync(file, "utf8");
+  const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let initializer: ts.Expression | undefined;
+  const visit = (node: ts.Node) => { if (ts.isVariableDeclaration(node) && node.name.getText(tree) === "saveRetouchedVideo") initializer = node.initializer; ts.forEachChild(node, visit); };
+  visit(tree); assert.ok(initializer);
+  const id = "22222222-2222-4222-8222-222222222222", sourceId = "11111111-1111-4111-8111-111111111111";
+  const variant = { channel: "site_web", format: "9_16", adaptationMode: "cover_crop", signature: "portrait-crop", target: { width: 720, height: 1280 },
+    storagePath: "owned/output.mp4", publicUrl: "https://fixture.invalid/output", contentType: "video/mp4", size: 4, duration: 4 };
+  const recovery: StudioVideoRetouchRecoveryState = { attempts: [] };
+  let transformed = 0, uploaded = 0, sourceUploads = 0, confirmations = 0, allowRead = false;
+  let metadata: Record<string, unknown> = {};
+  const navigations: string[] = [];
+  const ports = {
+    useCallback: (callback: unknown) => callback, handoff: null,
+    scopeRef: { current: { mounted: true, actorUserId: "actor-a", activeAccountId: "account-a" } },
+    videoRetouchRecoveryRef: { current: recovery }, persistStudioVideoRetouch, prepareStudioVideoRetouchSource, recoverStudioVideoRetouch,
+    router: { replace: (href: string) => navigations.push(href) }, deliverReturnedMedia() { throw new Error("standalone must persist"); },
+    uploadFileToMediaLibrary: async (_file: File, options: { accountId: string; metadata: Record<string, unknown> }) => {
+      assert.equal(options.accountId, "account-a"); uploaded++; metadata = options.metadata;
+      if (options.metadata.studio_action === "retouch_video_source") {
+        uploaded--; sourceUploads++;
+        return { id: sourceId, bucket_name: "inrcy-pro-media", storage_path: "owned/source.mp4", signed_url: "/api/media-library/content?id=A" };
+      }
+      if (failure === "upload") throw new Error("upload acknowledgement lost");
+      return { id };
+    },
+    requestBoosterVideoTransforms: async (args: { source: { bucket: string; storagePath: string } }) => {
+      assert.equal(args.source.bucket, "inrcy-pro-media"); assert.equal(args.source.storagePath, "owned/source.mp4");
+      transformed++; return { ok: true, variants: [variant] };
+    },
+    mergeVideoVariants: (_old: unknown, generated: unknown) => generated,
+    fetch: async (url: string) => {
+      if (url === variant.publicUrl) return new Response(new Uint8Array([1, 2, 3, 4]), { headers: { "Content-Type": "video/mp4" } });
+      assert.equal(url, `/api/media-library/items?id=${id}`); confirmations++;
+      return allowRead ? Response.json({ items: [{ id, user_id: "account-a", media_type: "video", size_bytes: 4, media_metadata: metadata }] }) : new Response(null, { status: 503 });
+    },
+  };
+  const code = ts.transpileModule(`const handler = ${initializer.getText(tree)};`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
+  const run = new Function(...Object.keys(ports), `${code}\nreturn handler;`)(...Object.values(ports));
+  const original = new File([new Uint8Array([5, 6, 7, 8])], "A.mp4", { type: "video/mp4" });
+  const value = { source: { file: local ? original : null, storagePath: local ? null : "owned/source.mp4", url: local ? "blob:original" : "/api/media-library/content?id=A", name: "A.mp4", libraryItem: local ? null : { id: sourceId, bucket_name: "inrcy-pro-media" } },
+    format: "9_16", adaptationMode: "cover_crop", channel: "site_web", transformedVariants: [], deferTechnicalPreparationUntilPublish: false };
+  await assert.rejects(run(value, { isCurrent: () => true }));
+  assert.deepEqual(navigations, []); assert.equal(transformed, 1); assert.equal(uploaded, 1);
+  allowRead = true;
+  if (failure === "confirmation") {
+    assert.deepEqual(await run(value, { isCurrent: () => true }), { mediaId: id });
+    assert.equal(confirmations, 2); assert.deepEqual(navigations, ["/dashboard/mediatheque"]);
+  } else {
+    await assert.rejects(run(value, { isCurrent: () => true }), /n’a pas été confirmé/);
+    assert.equal(confirmations, 0); assert.deepEqual(navigations, []);
+  }
+  assert.equal(transformed, 1); assert.equal(uploaded, 1);
+  assert.equal(sourceUploads, Number(local));
+  assert.equal(value.source.libraryItem?.id, local ? undefined : sourceId);
+  assert.equal(value.source.file, local ? original : null);
 });

@@ -352,13 +352,14 @@ async function loadBoosterVideoProbeRegistryRow(params: {
   const result = await supabaseAdmin
     .from("pro_media_library")
     .select(
-      "id,user_id,bucket_name,storage_path,media_type,upload_status,size_bytes,duration_seconds,width,height,mime_type,media_metadata",
+      "id,user_id,bucket_name,storage_path,media_type,upload_status,is_active,size_bytes,duration_seconds,width,height,mime_type,media_metadata",
     )
     .eq("user_id", params.accountId)
     .eq("bucket_name", params.bucket)
     .eq("storage_path", params.storagePath)
     .eq("media_type", "video")
     .eq("upload_status", "uploaded")
+    .eq("is_active", true)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -1093,6 +1094,16 @@ export async function prepareBoosterVideoVariantsOnServer(params: {
   const sourceBucket = sanitizeBucketName(params.source.bucket);
   const sourcePath = sanitizeStoragePath(params.source.storagePath);
   const sourceUrl = String(params.source.publicUrl || params.source.url || "").trim() || null;
+  // A client-selected private path is not a proof of ownership. Authorize its
+  // exact uploaded video row before cache lookup, signing or downloading it.
+  if (sourcePath && sourceBucket !== BOOSTER_BUCKET) {
+    const registryRow = await loadBoosterVideoProbeRegistryRow({
+      accountId: params.accountId, bucket: sourceBucket, storagePath: sourcePath,
+    });
+    authorizeStoredVideoProbeSource({
+      accountId: params.accountId, bucket: sourceBucket, storagePath: sourcePath, registryRow,
+    });
+  }
   const emptySource = {
     bucket: sourceBucket,
     storagePath: sourcePath || null,

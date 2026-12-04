@@ -711,13 +711,17 @@ test("legacy JSON also detaches client abort after paid work while wrong Accept 
 });
 
 test("stream errors carry only the existing public message and preserve their HTTP status", async () => {
-  const route = loadRoute({ providerError: new Error("private failure https://provider.invalid/private-key diagnostics") });
+  const providerError = Object.assign(new Error("private failure https://provider.invalid/private-key diagnostics"), { diagnostics: {
+    applicationRequestId: "app_OBS1234567890", gatewayGenerationId: "gen_OBS1234567890", providerTaskId: "wan_task_1234567890",
+    responseRequestId: "http_req_1234567890", responseReceived: true, responseHttpStatus: 200, resultReceived: false,
+  } });
+  const route = loadRoute({ providerError });
   const response = await route.post(body(), { headers: streamHeaders });
   let locks = 0;
   const result = await generationTransport.readAiMediaGenerationResponse(response, () => { locks += 1; });
   assert.equal(locks, 1); assert.equal(result.status, 502); assert.equal(result.ok, false);
   assert.equal((result.payload as { code: string }).code, "AI_MEDIA_GENERATION_FAILED");
-  assert.doesNotMatch(JSON.stringify(result.payload), /provider.invalid|private-key|diagnostics/);
+  assert.doesNotMatch(JSON.stringify(result.payload), /provider.invalid|private-key|diagnostics|OBS123|wan_task|http_req|responseReceived|responseHttpStatus/);
   assert.equal(route.failureCalls.length, 1);
 });
 

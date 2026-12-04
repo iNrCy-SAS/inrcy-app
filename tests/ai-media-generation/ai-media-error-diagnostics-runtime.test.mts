@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { redactAiMediaSensitiveText, safeAiMediaErrorDetails, safeAiMediaErrorMessage,
-  safeAiVideoProviderFailureDiagnostics, safeAiVideoProviderErrorMetadata } from "../../lib/aiMediaSensitiveText.ts";
+  safeAiVideoProviderFailureDiagnostics, safeAiVideoProviderErrorMetadata, safeAiVideoProviderObservation,
+  safeAiVideoProviderResultObservation } from "../../lib/aiMediaSensitiveText.ts";
 
 test("empty failures retain their category instead of persisting an empty message", () => {
   assert.equal(safeAiMediaErrorMessage(new Error()), "ai_media_unknown_error");
@@ -77,4 +78,24 @@ test("video diagnostics reject malformed values and extract categories from a bo
     providerErrorName: "GatewayResponseError", providerHttpStatus: 504,
     providerErrorType: "response_error", providerErrorCode: "UND_ERR_BODY_TIMEOUT",
   });
+});
+
+test("video observations accept only named bounded identifiers and never treat synthetic SDK status as a received HTTP response", () => {
+  assert.deepEqual(safeAiVideoProviderErrorMetadata({ name: "GatewayUntrusted", generationId: "gen_OBS1234567890" }), {});
+  for (const value of ["https://private.invalid/?token=SECRET", "Bearer PRIVATE_AUTH", "data:audio/wav;base64,AAAA", "eyJhbGciOiJIUzI1NiJ9", "sk-abcdef", "private-token", "x".repeat(161)]) {
+    assert.equal(safeAiVideoProviderObservation({ applicationRequestId: value, gatewayGenerationId: value,
+      providerRequestId: value, providerTaskId: value, responseRequestId: value }), undefined);
+  }
+  assert.deepEqual(safeAiVideoProviderErrorMetadata(Object.assign(new Error("synthetic SDK status"), {
+    name: "GatewayResponseError", type: "response_error", statusCode: 500, generationId: "gen_OBS1234567890",
+    requestBodyValues: { prompt: "PRIVATE_PROMPT" }, response: { audio: "PRIVATE_AUDIO" },
+  })), { gatewayGenerationId: "gen_OBS1234567890", providerHttpStatus: 500, providerErrorName: "GatewayResponseError", providerErrorType: "response_error" });
+  const observation = safeAiVideoProviderResultObservation({ videos: [], responses: [{ headers: {
+    "x-request-id": "http_req_123456", authorization: "Bearer PRIVATE_TOKEN", location: "https://private.invalid/?token=SECRET" },
+    providerMetadata: { gateway: { generationId: "gen_OBS1234567890" }, alibaba: { taskId: "wan_task_123456" },
+      other: { taskId: "unrelated_task_123456" } } }] }, "alibaba");
+  assert.deepEqual(observation, { gatewayGenerationId: "gen_OBS1234567890", providerTaskId: "wan_task_123456",
+    responseRequestId: "http_req_123456", responseReceived: true, resultReceived: true });
+  assert.ok(Object.isFrozen(observation));
+  assert.doesNotMatch(JSON.stringify(observation), /PRIVATE|SECRET|https?:|authorization|location|unrelated/);
 });

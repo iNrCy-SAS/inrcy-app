@@ -62,7 +62,7 @@ function request(engine: contracts.AiMediaVideoEngine, overrides: Row = {}) {
     withMusic: false, freePrompt: `Une céramiste façonne un vase. Voix off exacte : « ${script} »`, ...overrides });
 }
 
-function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed" | "video" | "composition", withOfficialIdentity = false, options: { overlayPreparation?: Promise<void>; overlayFailure?: boolean; qaAdvisories?: string[]; narrationLanguage?: string; videoError?: Error; fallbackVideoError?: Error; primaryVideoFailureOnly?: boolean; nativeQaStatus?: "passed" | "rejected" | "unavailable" | "inconclusive"; nativeQaStatuses?: Array<"passed" | "rejected" | "unavailable">; nativeQaAudit?: (args: Row) => Promise<nativeQa.AiMediaNativeDialogueQaResult>; nativeQaError?: Error; nativeVoiceover?: boolean; nativeVideoProvider?: string; finalFrameLayout?: "passed" | "rejected" | "unavailable"; profile?: Row; dnaContext?: Row; realProviderContract?: boolean } = {}) {
+function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed" | "video" | "composition", withOfficialIdentity = false, options: { overlayPreparation?: Promise<void>; overlayFailure?: boolean; qaAdvisories?: string[]; narrationLanguage?: string; videoError?: Error; fallbackVideoError?: Error; primaryVideoFailureOnly?: boolean; nativeQaStatus?: "passed" | "rejected" | "unavailable" | "inconclusive"; nativeQaStatuses?: Array<"passed" | "rejected" | "unavailable">; nativeQaAudit?: (args: Row) => Promise<nativeQa.AiMediaNativeDialogueQaResult>; nativeQaError?: Error; nativeVoiceover?: boolean; nativeVideoProvider?: string; finalFrameLayout?: "passed" | "rejected" | "unavailable"; profile?: Row; dnaContext?: Row; realProviderContract?: boolean; providerRequestId?: string | null; providerObservation?: Row } = {}) {
   const events: string[] = [], videoCalls: Row[] = [], ttsCalls: Row[] = [], narrationCalls: Row[] = [], soundtrackCalls: Row[] = [], composeCalls: Row[] = [], saved: Row[] = [], contractCalls: Row[] = [], seedCalls: Row[] = [], googleFallbackCalls: Row[] = [];
   const voicePreflightCalls: Row[] = [], localFallbackCalls: Row[] = [], nativeQaCalls: Row[] = [];
   const warnings: unknown[][] = [], overlayCalls: Row[] = [], transparentCalls: Row[] = [];
@@ -166,7 +166,9 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
       events.push("video"); videoCalls.push(args);
       if (failure === "video" && (!options.primaryVideoFailureOnly || videoCalls.length === 1)) throw (videoCalls.length === 1 ? options.videoError : options.fallbackVideoError) || new Error(videoCalls.length === 1 ? "selected_video_unavailable" : "fallback_video_unavailable");
       return { provider: options.nativeVideoProvider || "vercel-ai-gateway", model: "test-grok", warnings: [], estimatedCostMicroUsd: 0,
-        clips: [{ buffer: Buffer.from("synthetic-native-video"), mediaType: "video/mp4", requestId: "test-provider-request", durationSeconds: 15, sourceStartSeconds: 0 }] };
+        clips: [{ buffer: Buffer.from("synthetic-native-video"), mediaType: "video/mp4",
+          requestId: options.providerRequestId === null ? undefined : options.providerRequestId || "test-provider-request",
+          observation: options.providerObservation, durationSeconds: 15, sourceStartSeconds: 0 }] };
     } }],
     ["@/lib/aiVideoProviderTypes", { AiVideoProviderBillableFailure, isAiVideoProviderBillableFailure: () => false, getAiVideoProviderRecoverableStatus }],
     ["@/lib/aiVideoReliability", { classifyVeoFailure }],
@@ -489,6 +491,25 @@ test("composition checkpoints contain reusable native clips and audio policy wit
   assert.equal((checkpoints[0].input as Row).nativeAudioMode, "dialogue");
   assert.ok(!("signal" in (checkpoints[0].input as Row)));
   assert.ok(!JSON.stringify(checkpoints[0].metadata).includes(input.freePrompt!));
+});
+
+test("the actual server persists only observed upstream IDs and sanitized private observations in both finishing and saved metadata", async () => {
+  for (const withProviderId of [true, false]) {
+    const observation = { applicationRequestId: "separate-free-voiceover-test", responseReceived: true, resultReceived: true,
+      ...(withProviderId ? { gatewayGenerationId: "gen_OBS1234567890", providerTaskId: "wan_task_1234567890" } : {}) };
+    const env = harness(undefined, false, { providerRequestId: withProviderId ? "wan_task_1234567890" : null,
+      providerObservation: { ...observation, headers: { authorization: "Bearer PRIVATE_AUTH_TOKEN" },
+        prompt: "PRIVATE_PROMPT", audio: "PRIVATE_AUDIO", url: "https://private.invalid/?signature=SECRET" } });
+    const checkpoints: Row[] = [];
+    await env.generate(request("grok-lite", { withNarration: false }), { onCompositionReady: async (value: Row) => { checkpoints.push(value); } });
+    const gateway = (env.saved[0].metadata as Row).gateway as Row;
+    for (const metadata of [checkpoints[0].metadata as Row, gateway]) {
+      assert.deepEqual(metadata.provider_request_ids, withProviderId ? ["wan_task_1234567890"] : []);
+      assert.deepEqual(metadata.provider_observations, [observation]);
+      assert.doesNotMatch(JSON.stringify(metadata), /PRIVATE_|SECRET|https?:|authorization|signature/);
+    }
+    assert.equal(env.videoCalls.length, 1);
+  }
 });
 
 test("checked ADN adds only the requested identity without an extra paid frame", async () => {

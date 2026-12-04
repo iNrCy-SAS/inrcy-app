@@ -6,6 +6,7 @@ export type StoredVideoProbeRegistryIdentity = {
   storage_path?: unknown;
   media_type?: unknown;
   upload_status?: unknown;
+  is_active?: unknown;
 };
 
 export type StoredVideoProbeAuthorization = {
@@ -68,7 +69,8 @@ export function authorizeStoredVideoProbeSource(params: {
       normalizeBucket(row.bucket_name) === bucket &&
       normalizeStoragePath(row.storage_path) === storagePath &&
       String(row.media_type || "").trim() === "video" &&
-      String(row.upload_status || "").trim() === "uploaded",
+      String(row.upload_status || "").trim() === "uploaded" &&
+      row.is_active !== false,
   );
   if (registryAuthorized) {
     return {
