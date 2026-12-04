@@ -124,6 +124,8 @@ test.describe('iNrStudio creation controls without supplier billing', () => {
   test('a person photo waits for explicit generation authorization and cancellation sends nothing', async ({ page }) => {
     const runtime = attachRuntimeErrorTracking(page);
     const controls = await openStudio(page);
+    await controls.video.getByRole('textbox', { name: 'Consignes visuelles', exact: true })
+      .fill('Un personnage présente calmement un jardin lumineux.');
     const png = await page.evaluate(() => {
       const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
       const context = canvas.getContext('2d')!; context.fillStyle = '#4080c0'; context.fillRect(0, 0, 512, 512);
