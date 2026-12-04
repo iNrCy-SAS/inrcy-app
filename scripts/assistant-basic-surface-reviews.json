@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "dd3d00c5419bc84b353ec8acbd25ea2084b9f573880a98b1f60a087020c72abc",
+  "fragmentsDigest": "1239a372dc33fcd40d06c34a870a3aee5752b7d28eed547cb520416d64271c4b",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -258,8 +258,8 @@
     "app/dashboard/_components/MediaCharacterVoiceLibraryPicker.tsx": "25736ff7aef44265474e10c6416635f871ad7311a84268147e045c4c9a7e4844",
     "app/dashboard/_components/MediaEngineCreditControls.module.css": "42955b4d4dcad2faf93e72ed2bf25f3528b219d324b05ad772c71c8fc38d8c0d",
     "app/dashboard/_components/MediaEngineCreditControls.tsx": "d40529fef7c7f63cf7a715336821a85d01f5502356a55791989fbf1e8661b090",
-    "app/dashboard/_components/MediaFreeGenerator.module.css": "c33418ca445607ebc62df8a9397032036d43d1c3c9447280617d976ae45a9215",
-    "app/dashboard/_components/MediaFreeGenerator.tsx": "37920f0119a141bc165260c2c156ce8734118cc0249c7cee61b0420ae733a30e",
+    "app/dashboard/_components/MediaFreeGenerator.module.css": "40636ece7167bca366df3032f03bc7fcd6cff1e0ef156b07d4673b455921fd7f",
+    "app/dashboard/_components/MediaFreeGenerator.tsx": "2f72253c33bdf167b5eee970085140147537b1e00100ee3d14e55b5f7c83fd32",
     "app/dashboard/_components/MediaGenerationCreationWorkspace.module.css": "6f4a5ad1ffb26cd5ab91a7d512bf2f274be834267d132696a49f05e21a07f4e8",
     "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "8f2d7aee4bab75b8e9d643cf028f7a598a7cbe3dfecde8f4dc29e6a9e39abf92",
     "app/dashboard/_components/MediaGenerationWarning.module.css": "0b5d1ece3c24c2ac58e13089b4a7cfe212a143623af62e02f4cb57bfbcb79589",
@@ -1258,7 +1258,7 @@
     "lib/inrAssistantClientContext.ts": "c10dddeaae52d8ae631a188868abd7e78aee20fa81ee515db65c7b578e91a5b1",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "59078a56cac45ee175466ac00537aaf5e78540cf7522c3c49b4c56839cb9f675",
+    "lib/inrAssistantCodeIndex.generated.ts": "4a2026b2dc637ad412f7177014ba3fcb89f7fa2b01671a69b623d5f4eaddf64e",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "adf43e53336059c901c489d72ec6ae431ca32acd388183fe7c9812aec1649c3b",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -3350,7 +3350,7 @@
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "37920f0119a141bc165260c2c156ce8734118cc0249c7cee61b0420ae733a30e",
+      "sourceDigest": "2f72253c33bdf167b5eee970085140147537b1e00100ee3d14e55b5f7c83fd32",
       "controlIds": [
         "app/dashboard/_components/MediaFreeGenerator.tsx#dialog:66a3dc9f9a0799b3:1",
         "app/dashboard/_components/MediaFreeGenerator.tsx#button:707a09cd18884eb8:1",
@@ -3402,6 +3402,7 @@
         "app/dashboard/_components/MediaFreeGenerator.tsx#button:10f9c461900e05a1:1",
         "app/dashboard/_components/MediaFreeGenerator.tsx#button:3303992939f8dc8e:1",
         "app/dashboard/_components/MediaFreeGenerator.tsx#button:889b4b8e44cda799:1",
+        "app/dashboard/_components/MediaFreeGenerator.tsx#button:b4dd0af5cae8f6dc:1",
         "app/dashboard/_components/MediaFreeGenerator.tsx#button:5596aee69d9a0589:1",
         "app/dashboard/_components/MediaFreeGenerator.tsx#button:12bb9d56e31ea0d2:1",
         "app/dashboard/_components/MediaFreeGenerator.tsx#button:50d9326432063e06:1",

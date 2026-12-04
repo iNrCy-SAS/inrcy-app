@@ -1801,7 +1801,8 @@
     "coverageStatus": "server_equivalent",
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#button:e8d054e55268562b:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:729d4a4e6bca5655:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:729d4a4e6bca5655:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:b4dd0af5cae8f6dc:1"
     ]
   },
   {

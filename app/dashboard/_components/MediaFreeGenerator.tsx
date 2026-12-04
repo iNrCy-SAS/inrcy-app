@@ -2052,6 +2052,11 @@ export default function MediaFreeGenerator({
                 aria-haspopup="dialog" onClick={() => { setSelectedReferenceId(reference.id); setPendingReferenceRole(reference.role ?? null); setMediaSettingsDialog("images"); }}>
                 <img src={`data:${reference.mimeType};base64,${reference.data}`} alt="" />
               </button>
+              <button type="button" className={styles.mediaReferenceRemove} data-media-reference-remove={index} disabled={locked}
+                aria-label={t("ai_generator_free_reference_remove", { index: index + 1 })}
+                title={t("ai_generator_free_reference_remove", { index: index + 1 })} onClick={() => removeReference(reference.id)}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+              </button>
               {exactCharacters.some(character => character.id === reference.id) ? <span className={styles.mediaCharacterCaption}>
                 <span aria-hidden="true">{exactCharacters.find(character => character.id === reference.id)!.characterIndex}</span>
                 <span className={styles.srOnly}>{t("ai_generator_exact_dialogue_character", { index: exactCharacters.find(character => character.id === reference.id)!.characterIndex })}{reference.characterName ? ` · ${reference.characterName}` : ""}</span>
