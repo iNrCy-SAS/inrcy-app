@@ -206,6 +206,28 @@ test("offscreen AI uses its own selected voice and never changes the characters'
   assert.deepEqual(scenes.map(scene => "input" in scene ? scene.input.voice_id : "voice_id" in scene ? scene.voice_id : undefined), ["cloned-voice1", "loic", "cloned-voice2"]);
 });
 
+test("automatic character dialogue renders its explicitly requested narrator between the original supplied voices", async () => {
+  const h = providerHarness({ catalog: publicCatalog }), input = args();
+  delete input.request.exactDialogue;
+  input.request.withCharacterVoiceover = true;
+  input.request.narrationVoice = "male"; input.request.narrationVoiceVariant = "Puck";
+  input.plan.scenes[0].spokenTurns = [
+    { reference: 3, speaker: "David", text: "Bonjour, je suis David." },
+    { reference: 0, speaker: "Voix off IA", text: "Bienvenue dans notre atelier." },
+    { reference: 1, speaker: "Kathia", text: "Bonjour, je suis Kathia." },
+  ];
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input), pending.isAiVideoProviderPending);
+  const scenes = h.submitted[0].scenes;
+  assert.deepEqual(scenes.map(scene => "input" in scene ? scene.input.voice_id : "voice_id" in scene ? scene.voice_id : undefined), ["cloned-voice1", "loic", "cloned-voice2"]);
+  assert.equal(scenes[1].type, "image"); assert.equal(h.clonedVoices.length, 2);
+});
+
+test("an automatic requested narrator missing from the prepared plan cannot submit or reserve a render", async () => {
+  const h = providerHarness(), input = args(); delete input.request.exactDialogue; input.request.withCharacterVoiceover = true;
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input), /dialogue_missing/);
+  assert.equal(h.submitted.length, 0); assert.equal(h.reservations.length, 0);
+});
+
 test("an unavailable selected gender stops before video submission, while legacy AI remains supported", async () => {
   const input = args(); input.request.inspirationImages[2] = { ...input.request.inspirationImages[2], voiceMode: "ai", aiVoiceGender: "male", aiVoiceVariant: "Charon" };
   const missing = providerHarness({ catalog: [publicCatalog[0]] });

@@ -1194,5 +1194,9 @@
   "ai_generator_speech_settings_voices": "Voci dei personaggi",
   "ai_generator_speech_settings_script": "Dialogo / copione",
   "ai_generator_speech_settings_type": "Tipo di voce",
-  "ai_generator_speech_settings_parameters": "Parametri"
+  "ai_generator_speech_settings_parameters": "Parametri",
+  "ai_generator_speech_voiceover_add": "Aggiungi una voce fuori campo",
+  "ai_generator_speech_voiceover_remove": "Rimuovi la voce fuori campo",
+  "ai_generator_speech_voices": "Voci",
+  "ai_generator_speech_voice_sample": "Campione vocale di riferimento"
 }

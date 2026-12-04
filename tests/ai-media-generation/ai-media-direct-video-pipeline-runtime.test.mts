@@ -91,12 +91,12 @@ test("provided narrators use external audio while every current native-audio eng
   }
 });
 
-function avatarRuntime() {
+function avatarRuntime(turns = [{ reference: 2, text: "Nous entretenons votre jardin." }, { reference: 3, text: "Bienvenue chez DK !" }]) {
   const calls: Record<string, unknown>[] = [], events: string[] = [];
   const load = runtimeModules({
     "@/lib/aiGatewayClient": { aiGenerateJSON: async (args: Record<string, unknown>) => {
       events.push("speech"); calls.push(args);
-      const value = { turns: [{ reference: 2, text: "Nous entretenons votre jardin." }, { reference: 3, text: "Bienvenue chez DK !" }] };
+      const value = { turns };
       (args.normalizeResponseBeforeValidation as (value: unknown) => unknown)(value);
       return { ...value, inventedVisual: "A white background" };
     } },
@@ -123,6 +123,51 @@ test("only actual portrait-avatar Auto needs a speech adapter, which cannot repl
   assert.deepEqual(sent.characters.map((item: {reference: number}) => item.reference), [2, 3]);
   assert.doesNotMatch(env.calls[0].input as string, /A{30}|C{30}|inventedVisual/);
   assert.match(env.calls[0].system as string, /Do not write or change visual directions/);
+});
+
+test("an explicit automatic narrator retains its gender and style without enabling separate narration", () => {
+  for (const videoEngine of ["kling", "heygen-avatar"]) {
+    const input = request({ videoEngine, teamVideoProviderConsent: videoEngine, teamVideoSpeechMode: "characters", withNarration: true,
+      inspirationImages: [portrait], withCharacterVoiceover: true, narrationVoice: "male", narrationVoiceVariant: "Puck" });
+    assert.equal(input.withCharacterVoiceover, true); assert.equal(input.withNarration, false);
+    assert.equal(input.narrationVoice, "male"); assert.equal(input.narrationVoiceVariant, "Puck");
+    assert.equal(usesSeparateAiMediaFreeVoiceover(input), false);
+    const contract = buildAiMediaVideoProviderContract({ request: input, durationSeconds: 8, brandColors: [] });
+    assert.match(contract.parameters, /voiceover=native/);
+    const prompt = direct.buildAiMediaDirectVideoScenePrompt({ request: input, plan: direct.buildAiMediaDirectVideoPlan(input), contentLanguage: "fr" }, 0, 8);
+    assert.match(prompt, /ADDITIONAL OFF-SCREEN AI NARRATOR/);
+    assert.match(prompt, /male off-screen narrator; upbeat, positive and energetic tone/);
+    assert.match(prompt, /never uses a character's supplied voice/);
+  }
+});
+
+test("automatic offscreen narration fails explicitly for unsupported or contradictory requests", () => {
+  const valid = { videoEngine: "kling", teamVideoProviderConsent: "kling", teamVideoSpeechMode: "characters", withNarration: false,
+    inspirationImages: [portrait], withCharacterVoiceover: true };
+  for (const patch of [
+    { videoEngine: "wan27", teamVideoProviderConsent: "wan27" }, { videoEngine: "kling-flash", teamVideoProviderConsent: "kling-flash" },
+    { inspirationImages: [] }, { teamVideoSpeechMode: "voiceover" }, { narrationVoiceMode: "provided" },
+    { spokenScript: "Bonjour." }, { spokenScript: "" }, { exactDialogue: [{ speaker: "character", characterIndex: 1, text: "Bonjour." }] },
+    { withCharacterVoiceover: "true" }, { narrationVoice: "male", narrationVoiceVariant: "Kore" },
+  ]) assert.throws(() => request({ ...valid, ...patch }), { name: "AiMediaRequestValidationError" }, JSON.stringify(patch));
+  assert.equal(Object.hasOwn(request({ ...valid, withCharacterVoiceover: false }), "withCharacterVoiceover"), false);
+});
+
+test("Avatar automatic narration has an explicit independent target and cannot silently omit it", async () => {
+  const pictures = [{ role: "environment", usage: "required", mimeType: "image/png", data: "C".repeat(88) }, portrait,
+    { ...portrait, characterIndex: 2, characterName: "Kathia" }];
+  const input = request({ videoEngine: "heygen-avatar", teamVideoProviderConsent: "heygen-avatar", teamVideoSpeechMode: "characters", withNarration: false,
+    inspirationImages: pictures, withCharacterVoiceover: true, narrationVoice: "male", narrationVoiceVariant: "Puck" });
+  const before = structuredClone(input), env = avatarRuntime([{ reference: 2, text: "Bonjour." }, { reference: 0, text: "Bienvenue au jardin." }, { reference: 3, text: "À bientôt." }]);
+  const plan = await env.prepare({ accountId: "account-a", request: input, profile: profile as never });
+  assert.deepEqual(plan.scenes.flatMap(scene => scene.spokenTurns || []).map(turn => turn.reference), [2, 0, 3]);
+  assert.match(env.calls[0].system as string, /off-screen AI narrator, reference 0/);
+  const schema = env.calls[0].responseSchema as { schema: { properties: { turns: { items: { properties: { reference: { enum: number[] } } } } } } };
+  assert.deepEqual(schema.schema.properties.turns.items.properties.reference.enum, [2, 3, 0]);
+  assert.deepEqual(input, before);
+  for (const invalid of [[{ reference: 2, text: "Narrateur oublié." }], [{ reference: 0, text: "Personnages oubliés." }], [{ reference: 1, text: "Le décor ne parle pas." }, { reference: 0, text: "Voix off." }]]) {
+    await assert.rejects(avatarRuntime(invalid).prepare({ accountId: "account-a", request: input, profile: profile as never }), /direct_dialogue_invalid/);
+  }
 });
 
 test("cinematic/no-portrait, voiceoff, exact and every other engine bypass avatar speech generation entirely", async () => {

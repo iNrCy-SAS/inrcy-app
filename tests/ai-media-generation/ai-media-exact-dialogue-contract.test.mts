@@ -133,6 +133,24 @@ test("the confirmed price quote binds structured speaker order as well as the mo
   } finally { if (previous === undefined) delete process.env.KLING_API_KEY; else process.env.KLING_API_KEY = previous; }
 });
 
+test("an automatic extra narrator binds the quote and voice choice without changing the commercial duration", () => {
+  const quotes = runtimeModules()<typeof import("../../lib/aiMediaCreditQuoteServer.ts")>("lib/aiMediaCreditQuoteServer.ts");
+  const previous = process.env.KLING_API_KEY; process.env.KLING_API_KEY = "offline-test-key-only";
+  try {
+    const input = { kind: "video", creationMode: "free", videoEngine: "kling", durationSeconds: 16, videoResolution: "720p", teamVideoSpeechMode: "characters",
+      inspirationImagesCount: pictures.length, inspirationImages: pictures.map(({ role, characterIndex }) => ({ role, characterIndex })),
+      withCharacterVoiceover: true, narrationVoice: "male", narrationVoiceVariant: "Puck" };
+    const quote = quotes.createAiMediaServerQuote("account-a", input);
+    const normalized = normalizeAiMediaGenerationRequest(raw({ exactDialogue: undefined, ...input, inspirationImages: pictures }));
+    assert.equal(quote.quoteId, quotes.quoteAiMediaRequest("account-a", normalized).quoteId);
+    const absent = quotes.createAiMediaServerQuote("account-a", { ...input, withCharacterVoiceover: undefined });
+    assert.equal(quote.totalCredits, absent.totalCredits); assert.notEqual(quote.quoteId, absent.quoteId);
+    assert.notEqual(quote.quoteId, quotes.createAiMediaServerQuote("account-a", { ...input, narrationVoiceVariant: "Orus" }).quoteId);
+    assert.throws(() => quotes.createAiMediaServerQuote("account-a", { ...input, videoEngine: "wan27" }), /mélange.*Kling/);
+    assert.throws(() => quotes.createAiMediaServerQuote("account-a", { ...input, narrationVoiceMode: "provided" }), /voix off réelle/);
+  } finally { if (previous === undefined) delete process.env.KLING_API_KEY; else process.env.KLING_API_KEY = previous; }
+});
+
 test("the real planner cannot change exact actor order or words, even when its response invents other speech", async () => {
   let calls = 0;
   const load = runtimeModules({ "@/lib/aiEnginePreference": { getAiEngineOption: () => ({ model: "offline-planner" }) },

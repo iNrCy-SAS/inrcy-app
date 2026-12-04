@@ -1790,33 +1790,27 @@
   },
   {
     "id": "basic.media.0073",
-    "label": "Mode Voix off / Personnages / Sans parole",
+    "label": "Sans paroles — activer ou désactiver",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
-    "sourceAnchor": "id={`${instanceId}-video-speech-mode`}",
+    "sourceAnchor": "data-media-silent",
     "capabilityId": "studio.form",
     "toolNames": [
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans la fenêtre unique Réglages, studio_free_form.select(speechMode) choisit Personnages, Voix off ou Sans paroles. Les voix sont propres à chaque personnage ; le narrateur est indépendant. Le script global ordonné et les sources sont conservés au retour, tandis que Sans paroles omet les dialogues et vocaux inactifs. Validation native avant devis/génération, ACK après rendu dans le compte courant ; aucun droit ni lancement implicite.",
+    "notes": "La case Sans paroles du pied de Réglages utilise speechMode comme valeur de compatibilité : silent coupe dialogues et vocaux sortants, characters/voiceover réactive le routage dérivé des lignes de voix réellement présentes. Aucun sélecteur global Personnages/Voix off ne subsiste. Les textes, photos et profils du brouillon restent conservés ; la case sous-titres est distincte et ne crée aucun dialogue. Compte, verrous, validation et ACK natifs restent requis, aucune génération ou autorisation implicite.",
     "testFiles": [
-      "tests/ai-assistant/studio-native-form-controls.test.mts"
+      "tests/dashboard/inrstudio-free-generation-isolation.test.mts"
     ],
-    "testAnchor": "the actual free Studio callbacks preserve prompt ownership and reset native speech authorizations without granting them",
+    "testAnchor": "les lignes de voix sont indépendantes, Sans paroles conserve le brouillon et le routage historique suit les photos",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:b1ae1ff849328bee:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#option:9dcb3a82ad886ed5:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#input:9d324752d81b406e:1"
     ],
-    "additionalProofs": [
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request"
-      }
-    ]
+    "additionalProofs": []
   },
   {
     "id": "basic.media.0074",
@@ -15095,9 +15089,9 @@
     "coverageStatus": "implemented",
     "sourceAnchor": "data-video-audio-button",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:0bc8fefb9dd2c450:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:8b37a8b87383c9cd:1"
     ],
-    "notes": "studio_video_audio.open ouvre la fenêtre unique Réglages dans tous les modes, y compris Sans paroles et Personnages IA. Elle contient mode de parole, table des voix par personnage, discours global Auto/Exact et éditeur chronologique intégré. Aucun sous-dialogue de réglages vocaux ou de paroles ; import/enregistrement/médiathèque restent humains. Visibilité confirmée après rendu, compte et verrous natifs, aucun média généré à l’ouverture.",
+    "notes": "studio_video_audio.open ouvre la fenêtre unique Réglages dans tous les cas, y compris Sans paroles et personnages IA. Elle contient les lignes de voix par personnage, Ajouter/Retirer la voix off et le discours global Auto/Exact dans l’éditeur chronologique intégré. Sans paroles et sous-titres sont distincts en bas du panneau ; aucun menu global IA/Réelle ou Personnages/Voix off. Imports, enregistrements et médiathèque restent humains. Visibilité confirmée après rendu, compte et verrous natifs, aucun média créé à l’ouverture.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -15323,7 +15317,7 @@
   },
   {
     "id": "basic.studio.voice-mode",
-    "label": "Type IA/Réelle du personnage visé ou du narrateur",
+    "label": "Type IA/Réelle du personnage visé",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx",
@@ -15336,13 +15330,10 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "studio_free_form.select(voiceMode) agit sur le personnage explicitement sélectionné par voiceReferenceId, ou sur le narrateur en Voix off. Aucun choix global IA/Réelle pour tous les personnages. Le mode, l’ID cible et son état effectif sont confirmés après rendu ; un déplacement du curseur ne prouve pas la modification d’un autre personnage, et suppression/remplacement/compte changé sont refusés. Les autres voix et les vocaux dormant restent conservés ; aucun import, consentement ou lancement.",
+    "notes": "studio_free_form.select(voiceMode) agit seulement sur le personnage capturé avec voiceReferenceId. Aucun choix global IA/Réelle pour tous les personnages. Le mode, l’ID cible et son état effectif sont confirmés après rendu ; un déplacement du curseur ne prouve pas la modification d’un autre personnage, et suppression/remplacement/compte changé sont refusés. Les autres voix et les vocaux dormants restent conservés ; aucun import, consentement ou lancement. La voix off ajoutée possède son propre contrôle dans sa ligne.",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:e9f35b131c7bf041:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#select:f425158f480b6f16:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#option:fe0ec7c00fbf85d1:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#option:9dec90f1f0128c60:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:fe0ec7c00fbf85d1:2",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:9dec90f1f0128c60:2"
     ],
@@ -15641,7 +15632,7 @@
     "sourceAnchor": "data-exact-dialogue-settings",
     "controlIds": [
       "app/dashboard/_components/StudioExactDialogueEditor.tsx#button:62b2c19aa10f03ea:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioExactDialogueEditor:332dbd10317a2421:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioExactDialogueEditor:b9f9d3e3b8477d8b:1"
     ],
     "notes": "Dans le Studio Libre, l’éditeur Exact est intégré dans la fenêtre Réglages et son ouverture est celle du parent. studio_exact_dialogue conserve les commandes bornées de texte, locuteur, ajout, suppression et ordre avec IDs stables ; sa fermeture autonome est refusée en mode intégré. Les autres hôtes conservent le dialogue historique. Aucun texte inventé, fichier, consentement ou lancement."
   },
@@ -15767,19 +15758,19 @@
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "Exact voiceover edits its independent narrator while retaining each real character and ordered dialogue for the return"
+        "testAnchor": "adding or removing an offscreen voice preserves each real character and every ordered word"
       }
     ],
     "id": "basic.studio.exact-dialogue-speaker",
     "label": "Réplique — choisir Voix off IA, Voix off réelle ou Personnage",
     "sourceAnchor": "aria-label={t('ai_generator_exact_dialogue_speaker_line', { index: index + 1 })}",
     "controlIds": [
-      "app/dashboard/_components/StudioExactDialogueEditor.tsx#select:97af4356ec056566:1",
       "app/dashboard/_components/StudioExactDialogueEditor.tsx#option:24ea94418f073a72:1",
       "app/dashboard/_components/StudioExactDialogueEditor.tsx#option:22273d661a183044:1",
-      "app/dashboard/_components/StudioExactDialogueEditor.tsx#option:e63e6ab74579a6fa:1"
+      "app/dashboard/_components/StudioExactDialogueEditor.tsx#option:e63e6ab74579a6fa:1",
+      "app/dashboard/_components/StudioExactDialogueEditor.tsx#select:51dd8483b98ca033:1"
     ],
-    "notes": "studio_exact_dialogue.select(speaker) modifie une seule ligne et un locuteur explicitement demandé en Personnages. La source IA/réelle globale reste indépendante ; Voix IA seul ne signifie pas narrateur hors champ. Capture de l’ID de ligne/photo, ACK sur tableau rendu, même compte et cible existante. En mode global Voix off le locuteur est fixé par le menu principal et ce contrôle est désactivé/refusé ; la projection conserve les affectations dormantes. Vocal absent, mix non pris en charge ou moteur incompatible bloque avant dépense. Aucun import, droit ou génération."
+    "notes": "studio_exact_dialogue.select(speaker) modifie une seule réplique, sur un personnage/photo présent ou la voix off effectivement configurée dans sa ligne indépendante. Aucun menu global de source vocale. Une cible disparue ou retirée conserve les mots mais devient non assignée et bloque la génération jusqu’à correction explicite. Capture de l’ID ligne/photo, ACK après rendu dans le même compte ; aucun import, consentement ou lancement. Sans photo, seul le narrateur configuré est disponible ; le contrôle de locuteur est fixé à cette source."
   },
   {
     "domain": "studio",
@@ -15805,25 +15796,21 @@
     "testAnchor": "the real Exact dialogue native bridge commits row text speaker add remove and order only after render on captured line and photo IDs",
     "additionalProofs": [
       {
-        "file": "tests/ai-assistant/studio-exact-dialogue-native-ui.test.mts",
-        "testAnchor": "the real Exact dialogue native bridge refuses unavailable speakers limits locks and late account acknowledgments without external effects"
+        "file": "tests/ai-media-generation/studio-exact-dialogue-embedded-runtime.test.mts",
+        "testAnchor": "an explicit cast without narration exposes only characters and appends the configured character each time"
       },
       {
-        "file": "tests/ai-assistant/studio-exact-dialogue-native.test.mts",
-        "testAnchor": "Basic Exact dialogue tool emits only a requested draft command and rejects stale revision or account without exposing rows"
-      },
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "Exact voiceover edits its independent narrator while retaining each real character and ordered dialogue for the return"
+        "file": "tests/ai-media-generation/studio-exact-dialogue-embedded-runtime.test.mts",
+        "testAnchor": "explicit narration exposes its configured source alongside characters and preserves stale words for reassignment"
       }
     ],
     "id": "basic.studio.exact-dialogue-add",
     "label": "Paroles exactes — ajouter une ligne vide",
     "sourceAnchor": "data-exact-dialogue-add",
     "controlIds": [
-      "app/dashboard/_components/StudioExactDialogueEditor.tsx#button:295a933f90aeee6a:1"
+      "app/dashboard/_components/StudioExactDialogueEditor.tsx#button:4e208d49cfcdc761:1"
     ],
-    "notes": "studio_exact_dialogue.select(add) exige une demande actuelle d’ajouter UNE ligne vide en fin. Nouveau ID, aucune parole inventée : voix off IA en Personnages, source du narrateur global en Voix off. Maximum douze lignes, verrou/limite vérifiés. Fusion par row.id conserve les anciennes attributions dormantes lors des éditions de narration. ACK sur tableau complet après rendu, même compte et ordre, aucun effet externe."
+    "notes": "Ajouter une réplique utilise un locuteur de la distribution réellement configurée : personnages présents, puis voix off uniquement si elle est ajoutée. Pas de narrateur implicite. La limite native de lignes et le verrou sont conservés ; texte vide reste à compléter, aucun droit ou lancement."
   },
   {
     "domain": "studio",
@@ -16058,5 +16045,82 @@
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
     "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request"
+  },
+  {
+    "id": "basic.studio.optional-voiceover-add",
+    "domain": "studio",
+    "label": "Ajouter une voix off",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx"
+    ],
+    "sourceAnchor": "data-add-voiceover",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "controlIds": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:8d661e3b5d0b4eb1:1"
+    ],
+    "notes": "L’assistant ouvre Réglages ; le professionnel utilise la ligne de voix off indépendante. Les personnages gardent leurs propres voix et le script reste un dialogue global ordonné. Le bridge historique de mode global ne prouve pas cette action. Aucun import, consentement, écriture fournisseur ou génération implicite.",
+    "handoffReason": "La voix off facultative se règle dans sa propre ligne ; aucun bridge ne cible actuellement ces nouveaux contrôles.",
+    "testFiles": [
+      "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts"
+    ],
+    "testAnchor": "Exact rows keep the speaker above full-width words on mobile and compact columns on desktop",
+    "additionalProofs": []
+  },
+  {
+    "id": "basic.studio.optional-voiceover-remove",
+    "domain": "studio",
+    "label": "Retirer la voix off",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx"
+    ],
+    "sourceAnchor": "data-remove-voiceover",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "controlIds": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:e59e83c5c9aed0b9:1"
+    ],
+    "notes": "L’assistant ouvre Réglages ; le professionnel utilise la ligne de voix off indépendante. Les personnages gardent leurs propres voix et le script reste un dialogue global ordonné. Le bridge historique de mode global ne prouve pas cette action. Aucun import, consentement, écriture fournisseur ou génération implicite.",
+    "handoffReason": "La voix off facultative se règle dans sa propre ligne ; aucun bridge ne cible actuellement ces nouveaux contrôles.",
+    "testFiles": [
+      "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts"
+    ],
+    "testAnchor": "Exact rows keep the speaker above full-width words on mobile and compact columns on desktop",
+    "additionalProofs": []
+  },
+  {
+    "id": "basic.studio.narrator-row-type",
+    "domain": "studio",
+    "label": "Type IA/Réelle de la voix off",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx"
+    ],
+    "sourceAnchor": "id={`${instanceId}-video-voice-mode`}",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "controlIds": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:7ae205194fc42a50:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:fe0ec7c00fbf85d1:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:9dec90f1f0128c60:1"
+    ],
+    "notes": "L’assistant ouvre Réglages ; le professionnel utilise la ligne de voix off indépendante. Les personnages gardent leurs propres voix et le script reste un dialogue global ordonné. Le bridge historique de mode global ne prouve pas cette action. Aucun import, consentement, écriture fournisseur ou génération implicite.",
+    "handoffReason": "La voix off facultative se règle dans sa propre ligne ; aucun bridge ne cible actuellement ces nouveaux contrôles.",
+    "testFiles": [
+      "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts"
+    ],
+    "testAnchor": "Exact rows keep the speaker above full-width words on mobile and compact columns on desktop",
+    "additionalProofs": []
   }
 ]

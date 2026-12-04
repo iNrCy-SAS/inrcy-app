@@ -1989,6 +1989,7 @@ export async function generateAndSaveAiMedia(args: {
           with_narration: providerRequest.withNarration,
           narration_voice: providerRequest.narrationVoice,
           narration_voice_variant: providerRequest.narrationVoiceVariant,
+          ...(providerRequest.withCharacterVoiceover ? { with_character_voiceover: true } : {}),
           narration_voice_mode: providerRequest.narrationVoiceMode || "ai",
           narration_voice_gender: providerRequest.narrationVoiceGender || "auto",
           format: providerRequest.format,

@@ -1194,5 +1194,9 @@
   "ai_generator_speech_settings_voices": "Stemmen van personages",
   "ai_generator_speech_settings_script": "Dialoog / script",
   "ai_generator_speech_settings_type": "Stemtype",
-  "ai_generator_speech_settings_parameters": "Instellingen"
+  "ai_generator_speech_settings_parameters": "Instellingen",
+  "ai_generator_speech_voiceover_add": "Voice-over toevoegen",
+  "ai_generator_speech_voiceover_remove": "Voice-over verwijderen",
+  "ai_generator_speech_voices": "Stemmen",
+  "ai_generator_speech_voice_sample": "Referentiestem"
 }

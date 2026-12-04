@@ -269,6 +269,18 @@ test("dedicated HeyGen dialogue keeps visual edits stable and invalidates when i
   assert.equal(h.status().ready, true); assert.ok(h.status().quote!.totalCredits > 100); h.dispose();
 });
 
+test("adding an automatic offscreen narrator or changing its voice clears the confirmed quote immediately", async () => {
+  const first: MediaCreditQuoteInput = { ...input("kling"), teamVideoSpeechMode: "characters", inspirationImagesCount: 1,
+    inspirationImages: [{ role: "character", characterIndex: 1 }] };
+  const h = harness(first); h.runTimers(); h.respond(0, "account-a"); await h.flush();
+  h.update({ ...first, withCharacterVoiceover: true, narrationVoice: "male", narrationVoiceVariant: "Puck" });
+  assert.equal(h.status().ready, false); assert.deepEqual(h.status().authorization, {});
+  h.runTimers(); assert.equal(h.requests[1].input.withCharacterVoiceover, true); assert.equal(h.requests[1].input.narrationVoiceVariant, "Puck");
+  h.respond(1, "account-a"); await h.flush(); assert.equal(h.status().ready, true);
+  h.update({ ...first, withCharacterVoiceover: true, narrationVoice: "male", narrationVoiceVariant: "Orus" });
+  assert.equal(h.status().ready, false); assert.deepEqual(h.status().authorization, {}); h.dispose();
+});
+
 test("HeyGen cinematic character typing without a portrait keeps its fixed confirmed quote",async()=>{
  const first:MediaCreditQuoteInput={...input("heygen-avatar"),teamVideoSpeechMode:"characters",freePrompt:"Une équipe discute dans une agence."};
  const h=harness(first);h.runTimers();h.respond(0,"account-a");await h.flush();const authorization=h.status().authorization;

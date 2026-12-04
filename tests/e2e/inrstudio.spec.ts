@@ -70,8 +70,9 @@ test.describe('iNrStudio creation controls without supplier billing', () => {
     await studio.getByRole('button', { name: 'Réglages', exact: true }).click();
     const settings = page.getByRole('dialog', { name: 'Réglages', exact: true });
     await expect(settings).toBeVisible();
-    await expect(settings.getByRole('combobox', { name: 'Mode de parole', exact: true })).toBeEnabled();
-    await settings.getByRole('combobox', { name: 'Mode de parole', exact: true }).selectOption('voiceover');
+    await expect(settings.getByRole('combobox', { name: 'Mode de parole', exact: true })).toHaveCount(0);
+    await expect(settings.locator('[data-voice-row="narration"]')).toHaveCount(1);
+    await expect(settings.locator('[data-add-voiceover]')).toHaveCount(0);
     await settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true }).selectOption('exact');
     await expect(settings.locator('[data-character-ai-gender="narration"]')).toBeVisible();
     await expect(settings.locator('[data-character-ai-variant="narration"]')).toBeVisible();
@@ -82,9 +83,8 @@ test.describe('iNrStudio creation controls without supplier billing', () => {
     expect(bounds).not.toBeNull();
     const viewport = page.viewportSize();
     if (viewport) { expect(bounds!.width).toBeLessThanOrEqual(viewport.width); expect(bounds!.height).toBeLessThanOrEqual(viewport.height); }
-    await settings.getByRole('combobox', { name: 'Mode de parole', exact: true }).selectOption('characters');
     await expect(settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true })).toHaveValue('exact');
-    await expect(settings.locator('[data-character-ai-gender="generated"]')).toBeVisible();
+    await expect(settings.locator('[data-character-ai-gender="narration"]')).toBeVisible();
     await settings.getByRole('button', { name: 'Fermer', exact: true }).last().click();
     await expect(settings).toBeHidden();
     await expect(studio.getByRole('button', { name: 'Réglages', exact: true })).toHaveCount(1);

@@ -18,18 +18,32 @@ type Props = {
   speechBudget?: { units: number; maxUnits: number; characters: number; maxCharacters: number; unitLabel: string; engineLabel: string; durationSeconds: number };
   validationMessage?: string;
   embedded?: boolean;
+  narratorVoiceMode?: 'ai' | 'provided' | null;
 };
 
-export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey, rows, characters, onChange, onOpenChange, legacyImported, defaultSpeaker = 'ai_voice', defaultCharacterId, narrationOnly, requireCharacter = false, speechBudget, validationMessage, embedded = false }: Props) {
+function configuredDialogueRow(characters: MediaExactDialogueCharacter[], defaultSpeaker: 'ai_voice' | 'provided_voice' | 'character', defaultCharacterId: string | null | undefined, narratorMode: 'ai' | 'provided' | null | undefined, explicitNarrator: boolean) {
+  if (defaultSpeaker === 'character' || explicitNarrator && narratorMode === null) {
+    return initializeMediaExactDialogueRows([], '', characters, { speechMode: 'characters', characterId: defaultCharacterId })[0];
+  }
+  return createMediaExactDialogueRow(narratorMode === 'provided' || !explicitNarrator && defaultSpeaker === 'provided_voice' ? 'provided_voice' : 'ai_voice');
+}
+
+export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey, rows, characters, onChange, onOpenChange, legacyImported, defaultSpeaker = 'ai_voice', defaultCharacterId, narrationOnly, requireCharacter = false, speechBudget, validationMessage, embedded = false, narratorVoiceMode }: Props) {
   const t = useTranslations('media'), id = useId();
   const [open, setOpen] = useState(false), [ready, setReady] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const expected = useRef<{ value: string; rows: MediaExactDialogueRow[] } | null>(null);
   const embeddedSession = useRef<string | null>(null);
   const editorOpen = embedded ? enabled : open;
+  const explicitNarrator = embedded && narratorVoiceMode !== undefined;
+  const configuredNarrator = explicitNarrator ? narratorVoiceMode : narrationOnly;
+  const effectiveNarrationOnly = explicitNarrator ? undefined : narrationOnly;
+  const speakerAvailable = (speaker: MediaExactDialogueRow['speaker']) => speaker !== 'ai_voice' && speaker !== 'provided_voice' || !explicitNarrator ||
+    (speaker === 'ai_voice' ? configuredNarrator === 'ai' : configuredNarrator === 'provided');
+  const createNextRow = () => configuredDialogueRow(characters, defaultSpeaker, defaultCharacterId, configuredNarrator, explicitNarrator);
   const count = countMediaExactDialogueCharacters(rows);
   const empty = !rows.length || rows.some(row => !row.text.trim());
-  const missing = requireCharacter && !rows.some(row => row.speaker === 'character') || rows.some(row => row.speaker === 'unassigned' || row.speaker === 'character' && !characters.some(character => character.id === row.characterId));
+  const missing = requireCharacter && !rows.some(row => row.speaker === 'character') || rows.some(row => row.speaker === 'unassigned' || !speakerAvailable(row.speaker) || row.speaker === 'character' && !characters.some(character => character.id === row.characterId));
   const mixedProvided = rows.some(row => row.speaker === 'provided_voice') && rows.some(row => row.speaker !== 'provided_voice');
   useEffect(() => { setReady(true); }, []);
   useEffect(() => { setOpen(false); expected.current = null; }, [scopeKey]);
@@ -38,8 +52,8 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
     if (!embedded || !enabled) { embeddedSession.current = null; return; }
     if (disabled || embeddedSession.current === scopeKey) return;
     embeddedSession.current = scopeKey;
-    if (!rows.length) onChange(initializeMediaExactDialogueRows(rows, '', characters, { speechMode: defaultSpeaker === 'character' ? 'characters' : 'voiceover', characterId: defaultCharacterId, narrationVoiceMode: defaultSpeaker === 'provided_voice' ? 'provided' : 'ai' }));
-  }, [embedded, enabled, disabled, scopeKey, rows, characters, defaultSpeaker, defaultCharacterId, onChange]);
+    if (!rows.length) onChange([configuredDialogueRow(characters, defaultSpeaker, defaultCharacterId, configuredNarrator, explicitNarrator)]);
+  }, [embedded, enabled, disabled, scopeKey, rows, characters, defaultSpeaker, defaultCharacterId, configuredNarrator, explicitNarrator, onChange]);
   useLayoutEffect(() => { if (embedded) return; onOpenChange?.(open); return () => onOpenChange?.(false); }, [embedded, open, onOpenChange]);
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -50,12 +64,12 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
   }, [embedded, open, ready]);
   const openEditor = () => {
     if (!enabled || disabled) return;
-    if (!rows.length) onChange(initializeMediaExactDialogueRows(rows, '', characters, { speechMode: defaultSpeaker === 'character' ? 'characters' : 'voiceover', characterId: defaultCharacterId, narrationVoiceMode: defaultSpeaker === 'provided_voice' ? 'provided' : 'ai' }));
+    if (!rows.length) onChange([createNextRow()]);
     if (!embedded) setOpen(true);
   };
   const changeSpeaker = (row: MediaExactDialogueRow, value: string): MediaExactDialogueRow => {
-    if (narrationOnly) return row;
-    if (value === 'ai_voice' || value === 'provided_voice') return { ...row, speaker: value, characterId: undefined };
+    if (effectiveNarrationOnly) return row;
+    if (value === 'ai_voice' || value === 'provided_voice') return speakerAvailable(value) ? { ...row, speaker: value, characterId: undefined } : row;
     const character = characters.find(character => `character:${character.id}` === value);
     return character ? { ...row, speaker: 'character' as const, characterId: character.id } : row;
   };
@@ -64,8 +78,8 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
     if (destination < 0 || destination >= next.length) return null;
     [next[index], next[destination]] = [next[destination], next[index]]; return next;
   };
-  type Snapshot = { scopeKey: string; open: boolean; locked: boolean; rows: MediaExactDialogueRow[]; characters: MediaExactDialogueCharacter[]; narrationOnly?: 'ai' | 'provided' };
-  useInrAssistantLocalInterface('studio_exact_dialogue', { scopeKey, open: editorOpen, locked: disabled, rows, narrationOnly, characters: characters.map(({ preview: _preview, ...character }) => character) }, {
+  type Snapshot = { scopeKey: string; open: boolean; locked: boolean; rows: MediaExactDialogueRow[]; characters: MediaExactDialogueCharacter[]; narrationOnly?: 'ai' | 'provided'; narratorVoiceMode?: 'ai' | 'provided' | null };
+  useInrAssistantLocalInterface('studio_exact_dialogue', { scopeKey, open: editorOpen, locked: disabled, rows, narrationOnly: effectiveNarrationOnly, ...(explicitNarrator ? { narratorVoiceMode } : {}), characters: characters.map(({ preview: _preview, ...character }) => character) }, {
     open: { invoke: () => { if (!enabled || disabled) throw new Error('studio_exact_dialogue_unavailable'); openEditor(); }, matches: value => (value as Snapshot)?.scopeKey === scopeKey && (value as Snapshot)?.open === true },
     close: { invoke: () => { if (disabled) throw new Error('studio_exact_dialogue_busy'); if (embedded) throw new Error('studio_exact_dialogue_parent_controls_close'); setOpen(false); }, matches: value => (value as Snapshot)?.scopeKey === scopeKey && (value as Snapshot)?.open === false },
     select: {
@@ -74,14 +88,15 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
         const selection = parseInrAssistantStudioExactDialogueSelection(value);
         if (!selection) throw new Error('studio_exact_dialogue_selection_invalid');
         let next: MediaExactDialogueRow[] | null = null;
-        if (selection.field === 'add') { if (rows.length < MEDIA_EXACT_DIALOGUE_MAX_ROWS) next = [...rows, createMediaExactDialogueRow(narrationOnly === 'provided' ? 'provided_voice' : 'ai_voice')]; }
+        if (selection.field === 'add') { if (rows.length < MEDIA_EXACT_DIALOGUE_MAX_ROWS) next = [...rows, createNextRow()]; }
         else {
           const row = rows[selection.rowIndex];
           if (!row) throw new Error('studio_exact_dialogue_row_unavailable');
           if (selection.field === 'text') next = rows.map(item => item.id === row.id ? { ...item, text: selection.value } : item);
           else if (selection.field === 'speaker') {
-            if (narrationOnly) throw new Error('studio_exact_dialogue_narrator_selected');
+            if (effectiveNarrationOnly) throw new Error('studio_exact_dialogue_narrator_selected');
             const offscreen = selection.value === 'ai_voice' || selection.value === 'provided_voice';
+            if (offscreen && !speakerAvailable(selection.value as 'ai_voice' | 'provided_voice')) throw new Error('studio_exact_dialogue_narrator_unavailable');
             const character = offscreen ? null : characters.find(item => item.characterIndex === Number(selection.value.slice(10)) + 1);
             if (!offscreen && !character) throw new Error('studio_exact_dialogue_character_unavailable');
             next = rows.map(item => item.id === row.id ? changeSpeaker(item, character ? `character:${character.id}` : selection.value) : item);
@@ -113,13 +128,13 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
           const character = characters.find(item => item.id === row.characterId);
           return <li key={row.id} data-exact-dialogue-row={row.id}>
             <div className={styles.speakerColumn}><strong>{t('ai_generator_exact_dialogue_line', { index: index + 1 })}</strong>
-            <label><span className={styles.srOnly}>{t('ai_generator_exact_dialogue_speaker')}</span><select disabled={disabled || Boolean(narrationOnly)} aria-label={t('ai_generator_exact_dialogue_speaker_line', { index: index + 1 })}
-              value={row.speaker === 'character' ? `character:${row.characterId}` : row.speaker} onChange={event => onChange(rows.map(item => item.id === row.id ? changeSpeaker(item, event.target.value) : item))}>
+            <label><span className={styles.srOnly}>{t('ai_generator_exact_dialogue_speaker')}</span><select disabled={disabled || Boolean(effectiveNarrationOnly)} aria-label={t('ai_generator_exact_dialogue_speaker_line', { index: index + 1 })}
+              value={!speakerAvailable(row.speaker) ? 'unassigned' : row.speaker === 'character' ? `character:${row.characterId}` : row.speaker} onChange={event => onChange(rows.map(item => item.id === row.id ? changeSpeaker(item, event.target.value) : item))}>
               <option value="unassigned" disabled>{t('ai_generator_exact_dialogue_choose_speaker')}</option>
-              <option value="ai_voice">{t('ai_generator_exact_dialogue_ai_voice')}</option>
-              <option value="provided_voice">{t('ai_generator_exact_dialogue_provided_narrator')}</option>
+              {!explicitNarrator || configuredNarrator === 'ai' ? <option value="ai_voice">{t('ai_generator_exact_dialogue_ai_voice')}</option> : null}
+              {!explicitNarrator || configuredNarrator === 'provided' ? <option value="provided_voice">{t('ai_generator_exact_dialogue_provided_narrator')}</option> : null}
               {row.speaker === 'character' && !character ? <option value={`character:${row.characterId}`} disabled>{t('ai_generator_exact_dialogue_missing')}</option> : null}
-              {!narrationOnly ? characters.map(item => <option key={item.id} value={`character:${item.id}`}>{t('ai_generator_exact_dialogue_character', { index: item.characterIndex })}{item.name ? ` · ${item.name}` : ''}</option>) : null}
+              {!effectiveNarrationOnly ? characters.map(item => <option key={item.id} value={`character:${item.id}`}>{t('ai_generator_exact_dialogue_character', { index: item.characterIndex })}{item.name ? ` · ${item.name}` : ''}</option>) : null}
             </select></label>
             {row.speaker === 'character' && character?.voiceLabel ? <p className={styles.voiceLabel} title={character.voiceLabel}>{character.voiceLabel}</p> : null}
             </div>
@@ -137,7 +152,7 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
         <span>{t('ai_generator_video_speech_budget_short', { seconds: speechBudget.durationSeconds, model: speechBudget.engineLabel })}</span>
         <strong>{t('ai_generator_video_speech_count', { count: speechBudget.units.toLocaleString(), max: speechBudget.maxUnits.toLocaleString(), unit: speechBudget.unitLabel })}{' · '}{t('ai_generator_video_speech_character_count', { count: speechBudget.characters.toLocaleString(), max: speechBudget.maxCharacters.toLocaleString() })}</strong>
       </div> : null}
-        <button type="button" disabled={disabled || rows.length >= MEDIA_EXACT_DIALOGUE_MAX_ROWS} data-exact-dialogue-add onClick={() => onChange([...rows, createMediaExactDialogueRow(narrationOnly === 'provided' ? 'provided_voice' : 'ai_voice')])}>{t('ai_generator_exact_dialogue_add')}</button></footer>
+        <button type="button" disabled={disabled || rows.length >= MEDIA_EXACT_DIALOGUE_MAX_ROWS} data-exact-dialogue-add onClick={() => onChange([...rows, createNextRow()])}>{t('ai_generator_exact_dialogue_add')}</button></footer>
       {count > MEDIA_EXACT_DIALOGUE_MAX_CHARS ? <p role="alert">{t('ai_generator_exact_dialogue_limit')}</p> : null}
   </>;
   return <div className={styles.editor} data-exact-dialogue-editor>

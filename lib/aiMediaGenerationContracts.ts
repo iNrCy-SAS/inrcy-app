@@ -3,6 +3,7 @@ import {
   type AiMediaNarrationVoiceVariant,
 } from "./aiMediaNarrationVoices.ts";
 import { INR_MEDIA_IMAGE_MAX_BYTES } from "./mediaRules.ts";
+import { assertAiMediaCharacterVoiceover } from "./aiMediaCharacterVoiceover.ts";
 import { normalizeAiMediaExactDialogue, aiMediaExactDialogueScript, assertAiMediaExactDialogueBindings, type AiMediaExactDialogueTurn } from "./aiMediaExactDialogue.ts";
 export type { AiMediaExactDialogueTurn } from "./aiMediaExactDialogue.ts";
 import { findAiMediaSoundtrack } from "./aiMediaSoundtrackDefinitions.ts";
@@ -238,6 +239,8 @@ export type AiMediaGenerationRequest = {
   spokenScript?: string;
   /** Ordered, explicit speaker targets from the Exact dialogue editor. */
   exactDialogue?: AiMediaExactDialogueTurn[];
+  /** Automatic character dialogue with a separate native AI narrator. */
+  withCharacterVoiceover?: boolean;
   /** Optional native subtitles for free Studio video only. */
   withSubtitles?: boolean;
   /** Optional verified business facts; never restores hidden guided settings. */
@@ -753,6 +756,7 @@ export function normalizeAiMediaGenerationRequest(
       narrationVoiceMode: body.narrationVoiceMode, narrationVoiceSample: body.narrationVoiceSample,
       narrationVoiceConsent: body.narrationVoiceConsent, narrationVoiceGender: body.narrationVoiceGender,
       characterVoiceGender: body.characterVoiceGender, characterVoiceVariant: body.characterVoiceVariant,
+      withCharacterVoiceover: body.withCharacterVoiceover,
       videoEngine: body.videoEngine, imageEngine: body.imageEngine,
       videoResolution: body.videoResolution,
       expectedCredits: body.expectedCredits, creditTariffVersion: body.creditTariffVersion,
@@ -1031,7 +1035,11 @@ export function normalizeAiMediaGenerationRequest(
   const withText = textMode !== "none";
   const requestedWithNarration =
     kind === "video" && body.withNarration === true;
-  const exactHasAiNarrator = kind === "video" && Boolean(exactDialogue?.some(turn => turn.speaker === "ai_voice"));
+  let withCharacterVoiceover = false;
+  try { withCharacterVoiceover = assertAiMediaCharacterVoiceover({ ...body, kind, creationMode, videoEngine, exactDialogue,
+    spokenScript, inspirationImages: Array.isArray(body.inspirationImages) ? body.inspirationImages : [] }); }
+  catch (error) { throw new AiMediaRequestValidationError(error instanceof Error ? error.message : "Option de voix off invalide."); }
+  const exactHasAiNarrator = kind === "video" && (withCharacterVoiceover || Boolean(exactDialogue?.some(turn => turn.speaker === "ai_voice")));
   const rawNarrationVoice = cleanText(body.narrationVoice, 24) || "female";
   if (
     kind === "video" &&
@@ -1382,6 +1390,7 @@ export function normalizeAiMediaGenerationRequest(
     publicationSubject,
     spokenScript,
     ...(exactDialogue ? { exactDialogue } : {}),
+    ...(withCharacterVoiceover ? { withCharacterVoiceover: true } : {}),
     withSubtitles,
     useBusinessDna: creationMode === "free" ? useBusinessDna : undefined,
     operation,

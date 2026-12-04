@@ -40,6 +40,8 @@ export function createAiMediaServerQuote(accountId: string, input: AiMediaCredit
   // even when a bounded model has the same commercial price in every format.
   const quoteId = createHash("sha256").update(JSON.stringify({ accountId, ...quote,
     ...(input.exactDialogue !== undefined ? { exactDialogue: normalizeAiMediaExactDialogue(input.exactDialogue) } : {}),
+    ...(input.withCharacterVoiceover === true ? { withCharacterVoiceover: true,
+      narrationVoice: input.narrationVoice || "female", narrationVoiceVariant: input.narrationVoiceVariant || null } : {}),
   })).digest("hex");
   return { ...quote, quoteId };
 }

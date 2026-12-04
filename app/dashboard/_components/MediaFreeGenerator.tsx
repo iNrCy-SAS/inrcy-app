@@ -50,7 +50,7 @@ import StudioMusicLibrary from "./StudioMusicLibrary";
 import type { StudioVoiceProfile } from "./StudioVoicePool";
 import MediaCharacterVoiceInput from "./MediaCharacterVoiceInput";
 import StudioExactDialogueEditor from "./StudioExactDialogueEditor";
-import { initializeMediaExactDialogueRows, projectMediaExactDialogueRows, mergeMediaExactDialogueRows, serializeMediaExactDialogueRows, buildMediaExactDialogueCharacters, getMediaExactDialogueDisplayBudget, type MediaExactDialogueRow, type MediaExactDialogueCharacter } from "@/lib/mediaExactDialogueEditor";
+import { initializeMediaExactDialogueRows, serializeMediaExactDialogueRows, buildMediaExactDialogueCharacters, getMediaExactDialogueDisplayBudget, type MediaExactDialogueRow, type MediaExactDialogueCharacter } from "@/lib/mediaExactDialogueEditor";
 import { deleteCharacterVoiceSample, getCharacterVoiceSelectionState } from "@/lib/aiMediaCharacterVoiceClient";
 import { AI_MEDIA_CHARACTER_VOICE_VIDEO_ENGINES, AI_MEDIA_NARRATION_VOICE_MIN_SECONDS, exceedsAiMediaCharacterVoiceEngineDuration, hasTooShortAiMediaCharacterVoice, isAiMediaCharacterVoiceEngine, normalizeAiMediaCharacterName } from "@/lib/aiMediaCharacterVoices";
 import MediaPromptHelp from "./MediaPromptHelp";
@@ -161,7 +161,7 @@ function MediaSettingsDialog({ id, kind, title, closeLabel, closeBlocked, initia
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
     } }}>
     <header className={styles.mediaSettingsDialogHeader}><h2 id={titleId}>
-      {kind === "audio" ? <span className={styles.audioDialogIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3m-3 0h6" /></svg></span> : null}
+      {kind === "audio" ? <span className={styles.audioDialogIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h8m4 0h4M4 17h3m4 0h9M12 4v6M7 14v6" /></svg></span> : null}
       {title}</h2>
       <button ref={closeRef} type="button" disabled={closeBlocked} aria-label={closeLabel} onClick={onClose}>×</button>
     </header>
@@ -234,7 +234,7 @@ export default function MediaFreeGenerator({
   const [spokenScriptOpen, setSpokenScriptOpen] = useState(initialWorkingPanel?.spokenScriptOpen ?? false);
   const [exactRows, setExactRows] = useState<MediaExactDialogueRow[]>(initialWorkingPanel?.exactRows ?? []);
   const [exactDialogueOpen, setExactDialogueOpen] = useState(false);
-  const [legacyExactImported, setLegacyExactImported] = useState(Boolean(initialWorkingPanel?.exactRows.length));
+  const [legacyExactImported, setLegacyExactImported] = useState(false);
   const [useBusinessDna, setUseBusinessDna] = useState(initialWorkingPanel?.useBusinessDna ?? true);
   const [format, setFormat] = useState<MediaGenerationFormat>(
     fixedFormat || initialWorkingPanel?.format || (kind === "video" ? "story" : "square")
@@ -253,8 +253,14 @@ export default function MediaFreeGenerator({
   const [activeNarrationVoiceId, setActiveNarrationVoiceId] = useState<string | null>(initialWorkingPanel?.activeNarrationVoiceId ?? null);
   const [narrationVoiceConsent, setNarrationVoiceConsent] = useState(false);
   const [withSubtitles, setWithSubtitles] = useState(initialWorkingPanel?.withSubtitles ?? false);
-  const [speechMode, setSpeechMode] =
+  const [speechModePreference, setSpeechMode] =
     useState<"voiceover" | "characters" | "silent">(initialWorkingPanel?.speechMode ?? "voiceover");
+  const [includeVoiceover, setIncludeVoiceover] = useState(initialWorkingPanel?.includeVoiceover ?? false);
+  const voiceReferences = references.filter(reference => reference.role === "character");
+  // The voice rows own the configuration. The legacy mode is only a provider
+  // routing value; adding a photo never turns an existing speaker into a narrator.
+  const speechMode = speechModePreference === "silent" ? "silent" : voiceReferences.length ? "characters" : "voiceover";
+  const showNarratorRow = !voiceReferences.length || includeVoiceover || exactRows.some(row => row.speaker === "ai_voice" || row.speaker === "provided_voice");
   const exactSpeechEditorVisible = kind === "video" && spokenScriptOpen;
   const exactSpeechActive = exactSpeechEditorVisible && speechMode !== "silent";
   const explicitlyEmptySpokenScript = exactSpeechActive && !exactRows.some(row => row.text.trim());
@@ -311,7 +317,6 @@ export default function MediaFreeGenerator({
     if (sample && !recoveryPending && !submittedVoicePaths.current.has(sample.path)) void deleteCharacterVoiceSample(sample);
   };
   const referencePickerVisible = editorAvailable && !stopConfirmOpen && !voicePoolOpen && !exactDialogueOpen;
-  const voiceReferences = references.filter(reference => reference.role === "character");
   // Global generation intent is independent of the saved photo/voice bindings.
   const voiceConfigurationMode = speechMode;
   const selectedVoiceReference = voiceConfigurationMode === "characters" ? voiceReferences.find(reference => reference.id === voiceReferenceId) ?? (!voiceReferenceId && voiceReferences.length === 1 ? voiceReferences[0] ?? null : null) : null;
@@ -390,13 +395,12 @@ export default function MediaFreeGenerator({
       ? reference.voiceSample ? t("ai_generator_exact_dialogue_provided_voice", { name: reference.voiceSample.name }) : t("ai_generator_character_voice_sample_missing")
       : t("ai_generator_character_voice_ai") };
   });
-  const effectiveExactRows = projectMediaExactDialogueRows(exactRows, speechMode, narrationVoiceMode);
+  const effectiveExactRows = speechMode === "silent" ? [] : exactRows;
   const serializedExact = serializeMediaExactDialogueRows(effectiveExactRows, exactCharacters);
   const exactHasCharacters = exactSpeechActive && effectiveExactRows.some(row => row.speaker === "character");
   const exactHasProvidedNarrator = exactSpeechActive && effectiveExactRows.some(row => row.speaker === "provided_voice");
   const exactHasAiNarrator = exactSpeechActive && effectiveExactRows.some(row => row.speaker === "ai_voice");
-  const exactNeedsCharacter = exactSpeechActive && speechMode === "characters" && !exactHasCharacters;
-  const exactInvalid = exactSpeechActive && (Boolean(serializedExact.issue) || exactNeedsCharacter);
+  const exactInvalid = exactSpeechActive && Boolean(serializedExact.issue);
   const speakingCharacterIds = new Set(effectiveExactRows.flatMap(row => row.speaker === "character" && row.characterId ? [row.characterId] : []));
   const generationReferences: Reference[] = kind === "video" ? projectedReferences.map(reference => {
     if (reference.role !== "character" || speechMode === "characters" && (!exactSpeechActive || speakingCharacterIds.has(reference.id))) return reference;
@@ -409,7 +413,7 @@ export default function MediaFreeGenerator({
   const characterNameInvalid = names.some(name => name === null) || new Set(namedCharacters.map(name => name.toLowerCase())).size !== namedCharacters.length;
   const activeNarrationProfile = voiceProfiles.find(profile => profile.id === activeNarrationVoiceId && profile.target === "narration");
   const narrationVoiceSample = activeNarrationProfile?.sample;
-  const providedNarrationVoiceActive = kind === "video" && speechMode !== "silent" && (exactSpeechActive ? exactHasProvidedNarrator : speechMode === "voiceover" && narrationVoiceMode === "provided");
+  const providedNarrationVoiceActive = kind === "video" && speechMode !== "silent" && (exactSpeechActive ? exactHasProvidedNarrator : showNarratorRow && narrationVoiceMode === "provided");
   const narrationVoiceMissing = providedNarrationVoiceActive && !narrationVoiceSample;
   const narrationVoiceTooShort = providedNarrationVoiceActive && Boolean(narrationVoiceSample && narrationVoiceSample.durationSeconds < AI_MEDIA_NARRATION_VOICE_MIN_SECONDS);
   const narrationVoiceUnauthorized = providedNarrationVoiceActive && !narrationVoiceConsent;
@@ -419,7 +423,10 @@ export default function MediaFreeGenerator({
   const characterVoiceEngineUnsupported = characterVoiceSelection.hasProvidedVoice && !isAiMediaCharacterVoiceEngine(selectedVideoEngine);
   const videoModel = getAiMediaVideoModelForCharacterVoice(selectedVideoEngine, characterVoiceSelection.hasProvidedVoice);
   const requestSpeechMode: MediaGenerationTeamVideoSpeechMode =
-    !explicitlyEmptySpokenScript && speechMode === "characters" ? "characters" : "voiceover";
+    !explicitlyEmptySpokenScript && (exactSpeechActive ? exactHasCharacters : speechMode === "characters") ? "characters" : "voiceover";
+  const withCharacterVoiceover = kind === "video" && speechMode === "characters" && !exactSpeechActive && showNarratorRow && narrationVoiceMode === "ai";
+  const automaticRealVoiceoverMix = kind === "video" && speechMode === "characters" && !exactSpeechActive && showNarratorRow && narrationVoiceMode === "provided";
+  const automaticVoiceoverUnsupported = withCharacterVoiceover && !["kling", "heygen-avatar"].includes(selectedVideoEngine);
   const hasCharacterReferences = generationReferences.some(reference => reference.role === "character");
   const videoResolution = getMediaVideoContextResolution(selectedVideoEngine, enginePreference.videoResolution,
     { format: fixedFormat || format, teamVideoSpeechMode: requestSpeechMode, hasCharacterReferences });
@@ -458,7 +465,7 @@ export default function MediaFreeGenerator({
       provider: kind === "video" ? videoModel.providerLabel : imageModel.providerLabel,
     });
   const effectiveWithNarration =
-    kind === "video" && !explicitlyEmptySpokenScript && speechMode === "voiceover";
+    kind === "video" && speechMode !== "silent" && !explicitlyEmptySpokenScript && requestSpeechMode === "voiceover";
   const effectiveWithSubtitles =
     kind === "video" && !explicitlyEmptySpokenScript && speechMode !== "silent" && withSubtitles;
   const referenceCriteriaIncomplete = references.some(
@@ -514,7 +521,8 @@ export default function MediaFreeGenerator({
     ? referenceCompatibilityReason
     : referenceCriteriaIncomplete ? t("ai_generator_free_reference_criteria_required")
     : roleLimitExceeded ? t("ai_generator_free_role_limit")
-    : exactNeedsCharacter ? t("ai_generator_exact_dialogue_choose_speaker")
+    : automaticRealVoiceoverMix ? t("ai_generator_exact_dialogue_provided_mix")
+    : automaticVoiceoverUnsupported ? t("ai_generator_exact_dialogue_engine_incompatible")
     : providedVoiceWithEmptyScript ? t("ai_generator_voice_exact_script_needed")
     : narrationVoiceMissing ? t("ai_generator_voice_pool_select_narration")
     : narrationVoiceTooShort ? t("ai_generator_narration_voice_reference_limits")
@@ -532,7 +540,9 @@ export default function MediaFreeGenerator({
     ? t("ai_generator_reference_photo_needed", { model: videoModel.label }) : referenceSettingsWarning;
   const audioSettingsWarning = exactSpeechActive && serializedExact.issue === "missing_character" ? t("ai_generator_exact_dialogue_missing")
     : exactSpeechActive && serializedExact.issue === "provided_mix" ? t("ai_generator_exact_dialogue_provided_mix")
-    : exactSpeechActive && serializedExact.issue === "unassigned" || exactNeedsCharacter ? t("ai_generator_exact_dialogue_choose_speaker")
+    : exactSpeechActive && serializedExact.issue === "unassigned" ? t("ai_generator_exact_dialogue_choose_speaker")
+    : automaticRealVoiceoverMix ? t("ai_generator_exact_dialogue_provided_mix")
+    : automaticVoiceoverUnsupported ? t("ai_generator_exact_dialogue_engine_incompatible")
     : providedVoiceWithEmptyScript ? t("ai_generator_voice_exact_script_needed")
     : narrationVoiceMissing ? t("ai_generator_voice_pool_select_narration")
     : narrationVoiceTooShort ? t("ai_generator_narration_voice_reference_limits")
@@ -547,6 +557,7 @@ export default function MediaFreeGenerator({
     videoResolution, durationSeconds: kind === "video" ? duration : undefined,
     sceneMode: kind === "video" ? sceneMode : undefined,
     inspirationImagesCount: references.length, withNarration: effectiveWithNarration,
+    ...(withCharacterVoiceover ? { withCharacterVoiceover: true, narrationVoice: voice, narrationVoiceVariant: voiceVariant } : {}),
     ...(kind === "video" ? { narrationVoiceMode: providedNarrationVoiceActive ? "provided" : narrationVoiceMode } : {}),
     hasProvidedCharacterVoice: characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount,
     teamVideoSpeechMode: requestSpeechMode,
@@ -554,7 +565,7 @@ export default function MediaFreeGenerator({
       inspirationImages: referencesForRequest(generationReferences, exactSpeechEditorVisible ? exactHasCharacters : speechMode === "characters", exactSpeechEditorVisible ? exactCharacters : undefined)
         .map(reference => ({ role: reference.role, characterIndex: reference.characterIndex, characterName: reference.characterName })) } : {}),
     ...(exactSpeechActive && !serializedExact.issue ? { exactDialogue: serializedExact.turns, inspirationImages: exactCharacters.map(character => ({ role: "character" as const, characterIndex: character.characterIndex })) } : {}),
-  }, quota, !paidActionsLocked && !exactInvalid && !characterNameInvalid && !durationUnavailable && !referenceDurationUnsupported && referenceCompatible && briefCompatible && !characterVoiceSelection.missingSample && !providedVoiceWithEmptyScript && !characterVoiceTooShort && !narrationVoiceMissing && !narrationVoiceTooShort && !narrationVoiceUnauthorized && (kind !== "video" || !speechInvalid && !misplacedSpeechBlocking && promptReady));
+  }, quota, !paidActionsLocked && !automaticRealVoiceoverMix && !automaticVoiceoverUnsupported && !exactInvalid && !characterNameInvalid && !durationUnavailable && !referenceDurationUnsupported && referenceCompatible && briefCompatible && !characterVoiceSelection.missingSample && !providedVoiceWithEmptyScript && !characterVoiceTooShort && !narrationVoiceMissing && !narrationVoiceTooShort && !narrationVoiceUnauthorized && (kind !== "video" || !speechInvalid && !misplacedSpeechBlocking && promptReady));
   const creditInsufficient = creditQuote.insufficient;
   const modelRecommendation = recommendAiMediaModel({ kind, format: fixedFormat || format, operation: "generate", brief: effectivePrompt,
     ...(source === "studio" ? { recommendationContext: "studio-free" as const } : {}),
@@ -578,6 +589,7 @@ export default function MediaFreeGenerator({
     briefCompatible &&
     !referenceCriteriaIncomplete &&
     !roleLimitExceeded &&
+    !automaticRealVoiceoverMix && !automaticVoiceoverUnsupported &&
     !exactInvalid &&
     !characterNameInvalid &&
     !providedVoiceWithEmptyScript &&
@@ -615,18 +627,18 @@ export default function MediaFreeGenerator({
   const hasDraftSettings = Boolean(
     references.length || !useBusinessDna || format !== (fixedFormat || (kind === "video" ? "story" : "square")) ||
     (kind === "video" && (spokenScript.trim() || exactRows.length || duration !== 8 || sceneMode !== "single" ||
-      !withMusic || soundtrackId || voiceProfiles.length || withSubtitles || speechMode !== "voiceover" ||
+      !withMusic || soundtrackId || voiceProfiles.length || withSubtitles || speechMode !== "voiceover" || includeVoiceover ||
       voice !== "female" || voiceVariant !== "Kore" || characterVoiceGender !== "female" || characterVoiceVariant !== "Kore" || voiceSourcePreference !== "ai"))
   );
   useLayoutEffect(() => {
     if (references.length && !referenceSetId.current) referenceSetId.current = globalThis.crypto.randomUUID();
     onWorkingPanelChange?.(kind, hasDraftSettings ? {
       references, format, useBusinessDna, duration, sceneMode, withMusic, soundtrackId,
-      spokenScript, spokenScriptOpen, exactRows, withSubtitles, speechMode, voice, voiceVariant, characterVoiceGender, characterVoiceVariant,
+      spokenScript, spokenScriptOpen, exactRows, withSubtitles, speechMode, includeVoiceover, voice, voiceVariant, characterVoiceGender, characterVoiceVariant,
       voiceSourcePreference, voiceReferenceId, voices: voiceProfiles, activeNarrationVoiceId,
     } : null);
   }, [activeNarrationVoiceId, characterVoiceGender, characterVoiceVariant, duration, exactRows, format, hasDraftSettings, kind, onWorkingPanelChange,
-    references, sceneMode, soundtrackId, speechMode, spokenScript, spokenScriptOpen, useBusinessDna, voice,
+    references, sceneMode, soundtrackId, speechMode, includeVoiceover, spokenScript, spokenScriptOpen, useBusinessDna, voice,
     voiceProfiles, voiceReferenceId, voiceSourcePreference, voiceVariant, withMusic, withSubtitles]);
 
   const restoredWorkingPanel = useRef(Boolean(initialWorkingPanel));
@@ -709,6 +721,7 @@ export default function MediaFreeGenerator({
       voiceAction.current = null;
       setWithSubtitles(false);
       setSpeechMode("voiceover");
+      setIncludeVoiceover(false);
       setVoice("female");
       setVoiceVariant("Kore");
       setCharacterVoiceGender("female"); setCharacterVoiceVariant("Kore"); setAiVoiceRowOrder([]);
@@ -1100,12 +1113,13 @@ export default function MediaFreeGenerator({
         ...(kind === "video" ? { soundtrackId: withMusic ? soundtrackId : null } : {}),
         ...(kind === "video" ? { withSubtitles: effectiveWithSubtitles } : {}),
         withNarration: effectiveWithNarration,
-        narrationVoice: effectiveWithNarration || exactHasAiNarrator ? voice : undefined,
+        ...(withCharacterVoiceover ? { withCharacterVoiceover: true } : {}),
+        narrationVoice: effectiveWithNarration || exactHasAiNarrator || withCharacterVoiceover ? voice : undefined,
         narrationVoiceVariant:
-          effectiveWithNarration || exactHasAiNarrator ? voiceVariant : undefined,
+          effectiveWithNarration || exactHasAiNarrator || withCharacterVoiceover ? voiceVariant : undefined,
         ...(kind === "video" && speechMode === "characters" && !voiceReferences.length
           ? { characterVoiceGender, characterVoiceVariant } : {}),
-        ...(kind === "video" && speechMode === "voiceover" ? { narrationVoiceMode: providedNarrationVoiceActive ? "provided" : narrationVoiceMode, narrationVoiceSample: providedNarrationVoiceActive ? narrationVoiceSample : undefined,
+        ...(kind === "video" && (requestSpeechMode === "voiceover" || providedNarrationVoiceActive) ? { narrationVoiceMode: providedNarrationVoiceActive ? "provided" : narrationVoiceMode, narrationVoiceSample: providedNarrationVoiceActive ? narrationVoiceSample : undefined,
           narrationVoiceConsent: providedNarrationVoiceActive && narrationVoiceConsent, narrationVoiceGender: providedNarrationVoiceActive ? activeNarrationProfile?.gender ?? "auto" : undefined } : {}),
         videoEngine: selectedVideoEngine,
         teamVideoSpeechMode: kind === "video" ? requestSpeechMode : undefined,
@@ -1527,6 +1541,7 @@ export default function MediaFreeGenerator({
     const sample = profile?.sample ?? reference?.voiceSample;
     const key = narrator ? "narration" : reference?.id ?? "generated";
     return mode === "provided" ? <div className={styles.voiceRealCriteria} data-character-voice-sample={key}>
+      <span>{t("ai_generator_speech_voice_sample")}</span>
       {voiceProfiles.length ? <select aria-label={t("ai_generator_character_voice_label")} value={profile?.id ?? ""} disabled={locked}
         onChange={event => assignVoiceProfile(targetId, event.target.value)}>
         <option value="" disabled>{t("ai_generator_character_voice_sample_missing")}</option>
@@ -1563,54 +1578,53 @@ export default function MediaFreeGenerator({
   };
 
   const narratorVoiceRow = (mode = narrationVoiceMode) => <div role="row" className={styles.speechVoiceRow} data-voice-row="narration">
-    <div role="cell">{t("ai_generator_free_audio_voiceover")}</div>
-    <label role="cell"><span className={styles.srOnly}>{t("ai_generator_speech_settings_type")}</span>
-      <select id={speechMode === "voiceover" ? `${instanceId}-video-voice-mode` : undefined} value={mode} disabled={locked || speechMode === "characters"}
-        onChange={event => { setVoiceSourcePreference(event.target.value === "provided" ? "provided" : "ai"); setNarrationVoiceConsent(false); resetConsent(); }}>
+    <div role="cell" className={styles.speechPersonCell}><span>{t("ai_generator_speech_voices")}</span><div className={styles.speechNarrator}>
+      <strong>{t("ai_generator_free_audio_voiceover")}</strong>
+      {voiceReferences.length ? <button type="button" className={styles.speechVoiceRemove} data-remove-voiceover disabled={locked}
+        aria-label={t("ai_generator_speech_voiceover_remove")} onClick={() => {
+          setIncludeVoiceover(false); setExactRows(rows => rows.map(row => row.speaker === "ai_voice" || row.speaker === "provided_voice" ? { ...row, speaker: "unassigned", characterId: undefined } : row)); resetConsent();
+        }}>×</button> : null}
+    </div></div>
+    <label role="cell" className={styles.speechVoiceType}><span>{t("ai_generator_speech_settings_type")}</span>
+      <select id={`${instanceId}-video-voice-mode`} value={mode} disabled={locked}
+        onChange={event => {
+          const next = event.target.value === "provided" ? "provided" : "ai";
+          setVoiceSourcePreference(next); setNarrationVoiceConsent(false);
+          setExactRows(rows => rows.map(row => row.speaker === "ai_voice" || row.speaker === "provided_voice" ? { ...row, speaker: next === "provided" ? "provided_voice" : "ai_voice" } : row)); resetConsent();
+        }}>
         <option value="ai">{t("ai_generator_character_voice_ai")}</option><option value="provided">{t("ai_generator_voice_real")}</option>
       </select>
     </label><div role="cell">{voiceCriteria(undefined, true, mode)}</div>
   </div>;
 
   const audioControls = <div className={styles.audioSection} data-media-speech-settings>
-    <div className={styles.speechSettingsGeneral}>
-      <label><span>{t("ai_generator_speech_settings_mode")}</span>
-        <select id={`${instanceId}-video-speech-mode`} value={speechMode} disabled={locked} onChange={event => {
-          voiceSelectionRevision.current += 1; setSpeechMode(event.target.value as typeof speechMode); resetConsent();
-        }}>{(["voiceover", "characters", "silent"] as const).map(mode => <option key={mode} value={mode}>{t(`ai_generator_free_audio_${mode}`)}</option>)}</select>
-      </label>
-      <label className={styles.inlineSubtitles}><input type="checkbox" checked={withSubtitles} disabled={locked || speechMode === "silent"}
-        data-media-subtitles onChange={event => setWithSubtitles(event.target.checked)} />{t("ai_generator_free_subtitles")}</label>
-    </div>
-    {audioSettingsWarning ? <p className={styles.muted} role="alert">{audioSettingsWarning}</p> : null}
-    {speechMode !== "silent" ? <section className={styles.speechSettingsSection}>
-      <h3>{t(speechMode === "characters" ? "ai_generator_speech_settings_voices" : "ai_generator_free_audio_voiceover")}</h3>
+    {audioSettingsWarning && !exactSpeechActive ? <p className={styles.muted} role="alert">{audioSettingsWarning}</p> : null}
+    <section className={styles.speechVoicesSection}>
       <div role="table" aria-label={t("ai_generator_voice_pool_settings_label")} className={styles.speechVoiceTable}>
-        <div role="row" className={`${styles.speechVoiceRow} ${styles.speechVoiceHeader}`}>
-          <span role="columnheader">{t("ai_generator_free_role_character")}</span><span role="columnheader">{t("ai_generator_speech_settings_type")}</span><span role="columnheader">{t("ai_generator_speech_settings_parameters")}</span>
-        </div>
-        {speechMode === "characters" ? (aiVoiceRows.length ? aiVoiceRows : [undefined]).map((reference, index) => <div key={index} role="row" className={styles.speechVoiceRow}
+        {aiVoiceRows.map((reference, index) => <div key={reference.id} role="row" className={styles.speechVoiceRow}
           data-character-ai-voice={reference?.id ?? "generated"} data-voice-row={reference?.id ?? "generated"}>
           <div role="cell" className={styles.speechPersonCell}>
-            {reference ? <><img src={`data:${reference.mimeType};base64,${reference.data}`} alt="" />
+            <span>{t("ai_generator_speech_voices")}</span>
+            {reference ? <div className={styles.speechPersonIdentity}><img src={`data:${reference.mimeType};base64,${reference.data}`} alt="" />
               <div><select id={`${instanceId}-voice-character${index ? `-${index}` : ""}`} aria-label={`${t("ai_generator_voice_choose_person")} ${index + 1}`}
                 value={reference.id} disabled={locked} data-character-ai-person={reference.id} onChange={event => reassignCharacterAiVoice(reference.id, event.target.value)}>
                 {voiceReferences.map(character => <option key={character.id} value={character.id}>{character.characterName || t("ai_generator_exact_dialogue_character", { index: exactCharacters.find(item => item.id === character.id)?.characterIndex ?? index + 1 })}</option>)}
               </select><input type="text" data-character-name-input aria-label={t("ai_generator_character_name_label")} value={reference.characterName ?? ""} maxLength={40}
                 placeholder={reference.name} disabled={locked} onChange={event => setReferences(current => current.map(item => item.id === reference.id ? { ...item, characterName: event.target.value } : item))} /></div>
-            </> : t("ai_generator_free_audio_characters")}
+            </div> : <strong className={styles.speechNarrator}>{t("ai_generator_free_audio_characters")}</strong>}
           </div>
-          <label role="cell"><span className={styles.srOnly}>{t("ai_generator_speech_settings_type")}</span>
+          <label role="cell" className={styles.speechVoiceType}><span>{t("ai_generator_speech_settings_type")}</span>
             <select aria-label={`${t("ai_generator_speech_settings_type")} ${index + 1}`} data-character-voice-mode={reference?.id ?? "generated"} value={reference?.voiceMode ?? "ai"} disabled={locked || !reference}
               onChange={event => { if (!reference) return; setVoiceReferenceId(reference.id); updateReference(reference.id, { voiceMode: event.target.value === "provided" ? "provided" : "ai" }); }}>
               <option value="ai">{t("ai_generator_character_voice_ai")}</option>{reference ? <option value="provided">{t("ai_generator_voice_real")}</option> : null}
             </select>
           </label><div role="cell">{voiceCriteria(reference)}</div>
-        </div>) : narratorVoiceRow()}
-        {speechMode === "characters" && exactHasAiNarrator ? narratorVoiceRow("ai") : null}
-        {speechMode === "characters" && exactHasProvidedNarrator ? narratorVoiceRow("provided") : null}
+        </div>)}
+        {showNarratorRow ? narratorVoiceRow() : null}
       </div>
-    </section> : null}
+      {voiceReferences.length && !showNarratorRow ? <button type="button" className={styles.speechVoiceAdd} data-add-voiceover disabled={locked}
+        onClick={() => { setIncludeVoiceover(true); resetConsent(); }}><span aria-hidden="true">＋</span>{t("ai_generator_speech_voiceover_add")}</button> : null}
+    </section>
     {speechMode !== "silent" ? <section className={styles.speechSettingsSection}>
       <div className={styles.speechSettingsScriptHeading}><h3>{t("ai_generator_speech_settings_script")}</h3>
         <label><span className={styles.srOnly}>{t("ai_generator_speech_menu_label")}</span>
@@ -1622,12 +1636,17 @@ export default function MediaFreeGenerator({
         </label>
       </div>
       {exactSpeechEditorVisible ? <StudioExactDialogueEditor embedded enabled={editorAvailable && mediaSettingsDialog === "audio" && !libraryOpen} disabled={locked}
-        scopeKey={quota?.accountId ?? ""} rows={effectiveExactRows} onChange={edited => setExactRows(current => mergeMediaExactDialogueRows(current, edited, speechMode))} characters={exactCharacters}
-        narrationOnly={speechMode === "voiceover" ? narrationVoiceMode : undefined} requireCharacter={speechMode === "characters"}
+        scopeKey={quota?.accountId ?? ""} rows={effectiveExactRows} onChange={setExactRows} characters={exactCharacters}
+        narrationOnly={!voiceReferences.length ? narrationVoiceMode : undefined} narratorVoiceMode={showNarratorRow ? narrationVoiceMode : null}
         speechBudget={{ units: speechDisplayBudget.units, maxUnits: speechDisplayBudget.maxUnits, characters: speechDisplayBudget.characters, maxCharacters: speechDisplayBudget.maxCharacters, unitLabel: speechUnit, engineLabel: videoModel.label, durationSeconds: duration }}
         validationMessage={audioSettingsWarning || undefined} legacyImported={legacyExactImported} defaultSpeaker={speechMode === "characters" ? "character" : narrationVoiceMode === "provided" ? "provided_voice" : "ai_voice"} defaultCharacterId={voiceReferenceId} /> : null}
     </section> : null}
-    <div className={styles.speechSettingsFooter}><button type="button" className={styles.secondaryButton} disabled={locked}
+    <div className={styles.speechSettingsFooter}><div className={styles.speechSettingsOptions}>
+      <label className={styles.inlineSubtitles}><input type="checkbox" checked={speechMode === "silent"} disabled={locked} data-media-silent
+        onChange={event => { voiceSelectionRevision.current += 1; setSpeechMode(event.target.checked ? "silent" : voiceReferences.length ? "characters" : "voiceover"); resetConsent(); }} />{t("ai_generator_free_audio_silent")}</label>
+      <label className={styles.inlineSubtitles}><input type="checkbox" checked={withSubtitles} disabled={locked || speechMode === "silent"}
+        data-media-subtitles onChange={event => setWithSubtitles(event.target.checked)} />{t("ai_generator_free_subtitles")}</label>
+    </div><button type="button" className={styles.secondaryButton} disabled={locked}
       onClick={() => setMediaSettingsDialog(null)}>{t("ai_generator_video_settings_close")}</button></div>
   </div>;
 
@@ -1900,9 +1919,9 @@ export default function MediaFreeGenerator({
           {kind === "video" ? <div className={styles.spokenScriptSection} data-exact={exactSpeechEditorVisible}>
             <div className={styles.spokenScriptPanel} data-video-speech-frame data-invalid={speechInvalid ? true : undefined}>
               <div className={`${styles.spokenScriptHeading} ${styles.videoSpeechModeRow}`} data-silent={!exactSpeechEditorVisible && speechMode === "silent"}>
-                <button type="button" className={`${styles.voiceSettingsMain} ${styles.videoSpeechSettingsLauncher}`} data-video-audio-button disabled={locked || !editorAvailable || stopConfirmOpen}
+                <button type="button" className={styles.videoSpeechSettingsLauncher} data-video-audio-button disabled={locked || !editorAvailable || stopConfirmOpen}
                   aria-haspopup="dialog" aria-expanded={mediaSettingsDialog === "audio"} aria-controls={mediaSettingsDialog === "audio" ? `${instanceId}-video-audio-dialog` : undefined}
-                  onClick={() => setMediaSettingsDialog("audio")}>{t("ai_generator_voice_details")}</button>
+                  onClick={() => setMediaSettingsDialog("audio")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h3m4 0h9M12 4v6M7 14v6" /></svg><span>{t("ai_generator_voice_details")}</span></button>
               </div>
             </div>
           </div> : <p id={`${instanceId}-prompt-help`} className={styles.srOnly}>

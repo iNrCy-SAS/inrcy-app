@@ -54,7 +54,7 @@ export function buildAiMediaDirectVideoScenePrompt(args:DirectPromptInput,index:
   const exact=structured ? structured.map(turn=>(turn.speaker==="character" ? "Character "+turn.characterIndex : "Off-screen narrator")+":\n"+turn.text).join("\n")
     : request.teamVideoSpeechMode==="characters" ? args.plan.scenes[index]?.spokenLine || "" : args.nativeNarrationLines?.[index] || "";
   const audible=request.teamVideoSpeechMode==="characters" || request.withNarration;
-  const nativeNarrator=request.narrationVoiceMode!=="provided" && (request.withNarration || structured?.some(turn=>turn.speaker==="ai_voice"));
+  const nativeNarrator=request.narrationVoiceMode!=="provided" && (request.withNarration || request.withCharacterVoiceover || structured?.some(turn=>turn.speaker==="ai_voice"));
   const audio=request.teamVideoSpeechMode==="characters"
     ? exact ? "EXACT ORDERED DIALOGUE (keep every word and its speaker):\n"+exact : "Create natural character dialogue from the user brief in "+(args.contentLanguage || "fr")+". Each referenced voice belongs exclusively to its own character."
     : request.withNarration
@@ -66,6 +66,7 @@ export function buildAiMediaDirectVideoScenePrompt(args:DirectPromptInput,index:
     refs.length ? "ORIGINAL REFERENCES: "+refs.join("; ")+". Preserve their declared role and distinct identities." : "",
     continuation || index>0 ? "Continue the same requested film without restarting or repeating prior dialogue." : "",
     audio,
+    request.withCharacterVoiceover ? "ADDITIONAL OFF-SCREEN AI NARRATOR: Include a separate unseen narrator as well as the visible characters. Alternate their complete turns naturally, with no overlap. Visible people keep their mouths closed during narration. The narrator never uses a character's supplied voice." : "",
     buildAiMediaCharacterAiVoiceDirection(request),
     audible ? "SPEECH LANGUAGE: "+(args.contentLanguage || "fr")+". Preserve supplied exact words without translation." : "",
     nativeNarrator ? "NARRATOR VOICE DIRECTION: "+buildAiMediaNativeNarratorVoiceDirection(request) : "",

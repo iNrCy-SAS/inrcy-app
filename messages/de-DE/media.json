@@ -1194,5 +1194,9 @@
   "ai_generator_speech_settings_voices": "Figurenstimmen",
   "ai_generator_speech_settings_script": "Dialog / Skript",
   "ai_generator_speech_settings_type": "Stimmtyp",
-  "ai_generator_speech_settings_parameters": "Einstellungen"
+  "ai_generator_speech_settings_parameters": "Einstellungen",
+  "ai_generator_speech_voiceover_add": "Voiceover hinzufügen",
+  "ai_generator_speech_voiceover_remove": "Voiceover entfernen",
+  "ai_generator_speech_voices": "Stimmen",
+  "ai_generator_speech_voice_sample": "Referenzaufnahme"
 }

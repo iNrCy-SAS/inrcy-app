@@ -297,7 +297,7 @@
         "lib/inrAssistantMediaLibraryTools.ts": "4a08f0e1a2081ce5d21b81efdf65b1f97e3c457781eb89b79366b262e373d567",
         "lib/inrAssistantMediaUiTools.ts": "2f15e337d2db730aae585760d3d98b392b52f7876aa6005f33744298ccb29ebf",
         "lib/productNavigation.ts": "9537cd6ca864baead2e54689290c4cf2c29e765c0ab8c2b91f667f9c9f665eed",
-        "messages/fr-FR/media.json": "ead382699f5fa01722ed24bee5b3ebfe75240352084677001ac57e0f813ed2f5"
+        "messages/fr-FR/media.json": "3f19b074c4b4ff23c3b85daae2984d00e900cd3de2ac99e02f8e1991eae00013"
       }
     },
     "basic-reputation": {
@@ -337,32 +337,32 @@
       }
     },
     "basic-studio-create": {
-      "guideDigest": "b0b19e41d1ea5f82fe7079a7cd3597543f2a5365741e3e8bf693b341526bcab2",
+      "guideDigest": "2f6c292e07c370fd724074923c20f25f5f73ec01280b83220bbe3dba9a58a528",
       "sources": {
-        "app/api/media-generation/generate/route.ts": "9c0756fc97bc91bd4ecf5310c71bb30713fa93114c38b5a3e38fd83c3a63c0f6",
+        "app/api/media-generation/generate/route.ts": "2eb706cdca876879828a4694b25122d29550250b52ec02d23f491596d8b2b0cc",
         "app/api/media-generation/normalize-reference/route.ts": "16cfd97b92fb3ee618bab493d4933fa977a36100dc572679d3eb5b85b23642df",
         "app/dashboard/_components/MediaCharacterVoiceInput.tsx": "7164986b4235b6fed88d88f06c7e10bd99f54bb0c279b74d4dcad3faa2eddc8c",
         "app/dashboard/_components/MediaEngineCreditControls.tsx": "0c772a7cb281299e6e9114b31f8b05e496f394761cb0b0420a5c7a1dd63139af",
-        "app/dashboard/_components/MediaFreeGenerator.tsx": "531efb4abf7b2e8a90a5499231ea504dfd87acc9785b8deb76e69c210227499c",
+        "app/dashboard/_components/MediaFreeGenerator.tsx": "ee96278443405badca4596adfd1c0c492d26da9741622424131868af04b9c4a1",
         "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "5b17c488aa840adea3babf47630f1da9b7d7788c91a65b006cd497a14882f8ab",
         "app/dashboard/_components/MediaGeneratorModal.tsx": "d38a8f9b6150e635410bff5ea2abe7e94618c6b56687320bf450713c005f3684",
         "app/dashboard/_components/StudioVoicePool.tsx": "a1546dfc0ef2ed9f85e2652435c3e673accf62ebbf92e6a2278298bd77eb8462",
-        "app/dashboard/_hooks/useMediaCreditQuote.ts": "7ed9dbb9a56059b5d561f98e89500eef3a94f3bfa922e7b2dda024465c5bd6b1",
-        "app/dashboard/_hooks/useMediaGeneration.ts": "981e284b60e83cf8a83e81b5934aea329e91dec103c0107b0eefc98f27894468",
+        "app/dashboard/_hooks/useMediaCreditQuote.ts": "c47ddc3ae123b08ff962161c0f3208910162733f5e66074bc15ddc5a10e62377",
+        "app/dashboard/_hooks/useMediaGeneration.ts": "edacb3b3764d58a62891f394993ef64b5d880d6e4963ccc07b80b9bcfb1f23cc",
         "app/dashboard/generer-media/MediaGeneratorStudioClient.tsx": "187b4ae369cb1492573b93b1ae859c4eede19d462f75b7f0fd5661365944529a",
         "app/dashboard/generer-media/page.tsx": "f54b22c7dd115ad020cf0e8697ca169838fccaaeef9a8b421c2cc6cacff5c6ea",
         "lib/aiMediaBrandRenderer.ts": "88c665dfd4575b585294b99745ee5eff74cee0fedb73f3678b7f495425425236",
-        "lib/aiMediaCharacterAiVoice.ts": "f4eb96214742d09b4333db29a519355e0ab70135eecaea027223a0acd82e4563",
-        "lib/aiMediaCreditsPricing.ts": "77cf6ba7293b18ae4c8eb0ae3f3fc3b118e5f04ff08911e31158c013f007348d",
-        "lib/aiMediaDirectAvatarDialogue.ts": "2518eec7583113a6146074ff870e5c71f27d81419d72dec9936961d2b51eaba4",
-        "lib/aiMediaDirectVideoPipeline.ts": "9249bee018afe55206049ca585dd408bcbb58e85c128b68ba2048b32320695fd",
+        "lib/aiMediaCharacterAiVoice.ts": "cf957879a265749eb7d614cad3d27231d0933584c2b669c0e186e21ff6768c97",
+        "lib/aiMediaCreditsPricing.ts": "41f52aae9f10e30a90edaae60017a3d227e6ee9c5eca09e290bb280df7df5ddc",
+        "lib/aiMediaDirectAvatarDialogue.ts": "24453c8fd5cc63dc49cc8eb013d87399e08bc2e65a129adec4921d385cfcb400",
+        "lib/aiMediaDirectVideoPipeline.ts": "10e66fe7b52071eb1be946d1953feb712378250f7cd8e31f5a6cdf2f1dfaa598",
         "lib/aiMediaFreeDnaContext.ts": "5daf8a16404c0aa7c70fdaca2fe0067c6372a9a9916c11bb94687f2c9b91db2d",
         "lib/aiMediaFreeGenerationPlan.ts": "5592a5261baf0441a2568bc5242ec49d5ad24f783d7392c24cb022ab0f0940c0",
         "lib/aiMediaFreeGenerationPrompt.ts": "ffd66f9834139248a624534f5a21e4889e63f7d9e6617536192b4e951b355c40",
         "lib/aiMediaGateway.ts": "59bbb4995f7852ae402ba63e1b728d7137e2affd9e9d5975ced7e408ca0f21cd",
         "lib/aiMediaGeneratedVideo.ts": "7c608b4ede57d523e90abeb411552bc4876950bdca4f969c141d3e9b0d14fce0",
-        "lib/aiMediaGenerationContracts.ts": "68ff0007cbf803c7067a25345f019e2584c5ad6d92e112e7c04b4badb919f379",
-        "lib/aiMediaGenerationServer.ts": "076c1fd7aabbd17d90660e5c2bf36acd4a3b32d6bbd2e9c3b191e66130acb469",
+        "lib/aiMediaGenerationContracts.ts": "00d7a9d2fb9411d42c347441499723e4de1b1398ca5519143de9d06ef6b4ef7f",
+        "lib/aiMediaGenerationServer.ts": "90f88c0031a9217d1d261ea917a72f78863d2c3b3abc4fb7af81ef4ac66e0418",
         "lib/aiMediaGlobalConstraints.ts": "cd7221213bb54cb8da142a8564e562cffea7ad62c4dbba6bbd0c4d921f003545",
         "lib/aiMediaHeygenBilling.ts": "7dfb9252d653e3d9b026f950d9502e7a27acda3ec7081610be6f95ec475b4bd6",
         "lib/aiMediaHeygenRoute.ts": "5963f762a3fda6fe51c9ef71872b65bdfd84847216401cfb1e2e25f06e1822e4",
@@ -388,11 +388,11 @@
         "lib/inrAssistantStudioFormSelection.ts": "2ade76448dfaf3934c35e0b8a350fd5c78725621dcbe531db037f8d341affd45",
         "lib/inrAssistantStudioPreferenceTools.ts": "41f89f164a9b51d4400e4e4c3ebaaedea9e722a1054e145bf3433b86265d0a5d",
         "lib/inrStudioModalPolicy.ts": "5d19deaa55cb56782d3b0b24faac54826430d7153bb2e165916b0bf30cc15948",
-        "lib/inrStudioWorkingDraft.ts": "79fc42aa51d2249cfd945b7fa970946395a1e70adb42742fe426e892bcda28a7",
-        "lib/mediaGenerationClientRequest.ts": "e3e2dea4a7ca45ae5285e7ab547fc953c02258f18c5b770a56b35187a47bd1ec",
+        "lib/inrStudioWorkingDraft.ts": "fe5ad0650907a92a5979b480ca6ed3502f36fd9212c5ed46ce9f439c11846a3e",
+        "lib/mediaGenerationClientRequest.ts": "ae47d1272614515fff55f2f026128be00ddd31b52c91b2b93d9e4d3a3f84fe71",
         "lib/productNavigation.ts": "9537cd6ca864baead2e54689290c4cf2c29e765c0ab8c2b91f667f9c9f665eed",
         "lib/studioInspirationImagePolicy.ts": "0ab78c05540a02cc11912ed154430592824fa53492768bd0efb9c62772f8c3c0",
-        "messages/fr-FR/media.json": "ead382699f5fa01722ed24bee5b3ebfe75240352084677001ac57e0f813ed2f5"
+        "messages/fr-FR/media.json": "3f19b074c4b4ff23c3b85daae2984d00e900cd3de2ac99e02f8e1991eae00013"
       }
     },
     "basic-studio-edit": {
@@ -408,7 +408,7 @@
         "lib/inrAssistantStudioUiCommands.ts": "9838413a08c3207b019d3756e5adb7d447d3378018c60bca2e665345db436fa1",
         "lib/inrStudioModalPolicy.ts": "5d19deaa55cb56782d3b0b24faac54826430d7153bb2e165916b0bf30cc15948",
         "lib/productNavigation.ts": "9537cd6ca864baead2e54689290c4cf2c29e765c0ab8c2b91f667f9c9f665eed",
-        "messages/fr-FR/media.json": "ead382699f5fa01722ed24bee5b3ebfe75240352084677001ac57e0f813ed2f5"
+        "messages/fr-FR/media.json": "3f19b074c4b4ff23c3b85daae2984d00e900cd3de2ac99e02f8e1991eae00013"
       }
     },
     "basic-studio-preview": {
@@ -420,7 +420,7 @@
         "lib/aiMediaBrandKit.ts": "09e611ef7a5b1c00d553724178fff44f114d7162b15e7f139004fddece963723",
         "lib/aiMediaBrandRenderer.ts": "88c665dfd4575b585294b99745ee5eff74cee0fedb73f3678b7f495425425236",
         "lib/aiMediaGateway.ts": "59bbb4995f7852ae402ba63e1b728d7137e2affd9e9d5975ced7e408ca0f21cd",
-        "lib/aiMediaGenerationServer.ts": "076c1fd7aabbd17d90660e5c2bf36acd4a3b32d6bbd2e9c3b191e66130acb469",
+        "lib/aiMediaGenerationServer.ts": "90f88c0031a9217d1d261ea917a72f78863d2c3b3abc4fb7af81ef4ac66e0418",
         "lib/aiMediaImageGenerationPrompt.ts": "26206bd178fd9b352e33e8061bef998e9a9aa028c0ec1625818421fdbec011f2",
         "lib/aiMediaVideoClientOptions.ts": "37e4927d921645159f2128fa41e1a48fb11a7b82aea9f18c13ff194663751164",
         "lib/inrAssistantAttachmentStorage.ts": "faf1e254c5e7852fcded376a5846e9ce0c096eb6ddc646c94630bc854f9a7fa1",
@@ -791,7 +791,7 @@
         "lib/inrAssistantMediaLibraryTools.ts": "4a08f0e1a2081ce5d21b81efdf65b1f97e3c457781eb89b79366b262e373d567",
         "lib/inrAssistantMediaUiTools.ts": "2f15e337d2db730aae585760d3d98b392b52f7876aa6005f33744298ccb29ebf",
         "lib/productNavigation.ts": "9537cd6ca864baead2e54689290c4cf2c29e765c0ab8c2b91f667f9c9f665eed",
-        "messages/fr-FR/media.json": "ead382699f5fa01722ed24bee5b3ebfe75240352084677001ac57e0f813ed2f5"
+        "messages/fr-FR/media.json": "3f19b074c4b4ff23c3b85daae2984d00e900cd3de2ac99e02f8e1991eae00013"
       }
     },
     "notifications": {
@@ -923,38 +923,38 @@
       }
     },
     "studio-create": {
-      "guideDigest": "271958ef83cb9dab48309e8832c258663c8afe7cf03b27a9d5b0cce1b30c69ff",
+      "guideDigest": "3d1060d32818c2d2c71ee4b9f36dd4e8b0ae2bbb3982c5ced84dde750520c14e",
       "sources": {
-        "app/api/media-generation/generate/route.ts": "9c0756fc97bc91bd4ecf5310c71bb30713fa93114c38b5a3e38fd83c3a63c0f6",
+        "app/api/media-generation/generate/route.ts": "2eb706cdca876879828a4694b25122d29550250b52ec02d23f491596d8b2b0cc",
         "app/api/media-generation/normalize-reference/route.ts": "16cfd97b92fb3ee618bab493d4933fa977a36100dc572679d3eb5b85b23642df",
         "app/api/media-generation/references/route.ts": "71067e9a7e4c698b3ff2e561f28fec604d9e5e0fcf2c9ab3b8269dce4ed42c7b",
         "app/dashboard/_components/MediaCharacterVoiceInput.tsx": "7164986b4235b6fed88d88f06c7e10bd99f54bb0c279b74d4dcad3faa2eddc8c",
         "app/dashboard/_components/MediaEngineCreditControls.tsx": "0c772a7cb281299e6e9114b31f8b05e496f394761cb0b0420a5c7a1dd63139af",
-        "app/dashboard/_components/MediaFreeGenerator.tsx": "531efb4abf7b2e8a90a5499231ea504dfd87acc9785b8deb76e69c210227499c",
+        "app/dashboard/_components/MediaFreeGenerator.tsx": "ee96278443405badca4596adfd1c0c492d26da9741622424131868af04b9c4a1",
         "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "5b17c488aa840adea3babf47630f1da9b7d7788c91a65b006cd497a14882f8ab",
         "app/dashboard/_components/MediaGeneratorModal.tsx": "d38a8f9b6150e635410bff5ea2abe7e94618c6b56687320bf450713c005f3684",
         "app/dashboard/_components/MediaModifier.tsx": "e346c216cdbe7d4d405b3607584f871db0d0a631f1b21bfe08de612a851acd92",
         "app/dashboard/_components/StudioMusicLibrary.tsx": "c29208bc21d328f967ed8fbdb353dcc86394bbecd68ca5171c96bd4aa9dc7907",
         "app/dashboard/_components/StudioVoicePool.tsx": "a1546dfc0ef2ed9f85e2652435c3e673accf62ebbf92e6a2278298bd77eb8462",
-        "app/dashboard/_hooks/useMediaCreditQuote.ts": "7ed9dbb9a56059b5d561f98e89500eef3a94f3bfa922e7b2dda024465c5bd6b1",
-        "app/dashboard/_hooks/useMediaGeneration.ts": "981e284b60e83cf8a83e81b5934aea329e91dec103c0107b0eefc98f27894468",
+        "app/dashboard/_hooks/useMediaCreditQuote.ts": "c47ddc3ae123b08ff962161c0f3208910162733f5e66074bc15ddc5a10e62377",
+        "app/dashboard/_hooks/useMediaGeneration.ts": "edacb3b3764d58a62891f394993ef64b5d880d6e4963ccc07b80b9bcfb1f23cc",
         "app/dashboard/generer-media/MediaGeneratorStudioClient.tsx": "187b4ae369cb1492573b93b1ae859c4eede19d462f75b7f0fd5661365944529a",
         "app/dashboard/generer-media/page.tsx": "f54b22c7dd115ad020cf0e8697ca169838fccaaeef9a8b421c2cc6cacff5c6ea",
         "lib/aiMediaBrandRenderer.ts": "88c665dfd4575b585294b99745ee5eff74cee0fedb73f3678b7f495425425236",
-        "lib/aiMediaCharacterAiVoice.ts": "f4eb96214742d09b4333db29a519355e0ab70135eecaea027223a0acd82e4563",
+        "lib/aiMediaCharacterAiVoice.ts": "cf957879a265749eb7d614cad3d27231d0933584c2b669c0e186e21ff6768c97",
         "lib/aiMediaCompositionRecovery.ts": "932a3ca3b3ed76d76033eb83e213624814c6fc1be5b39ee22dc591a78deb39f4",
         "lib/aiMediaCopywriter.ts": "37725d3f63236f901d239d43fb82ee59674fa54bda5ad6384053c585f8a6a1a7",
-        "lib/aiMediaCreditsPricing.ts": "77cf6ba7293b18ae4c8eb0ae3f3fc3b118e5f04ff08911e31158c013f007348d",
-        "lib/aiMediaDirectAvatarDialogue.ts": "2518eec7583113a6146074ff870e5c71f27d81419d72dec9936961d2b51eaba4",
-        "lib/aiMediaDirectVideoPipeline.ts": "9249bee018afe55206049ca585dd408bcbb58e85c128b68ba2048b32320695fd",
+        "lib/aiMediaCreditsPricing.ts": "41f52aae9f10e30a90edaae60017a3d227e6ee9c5eca09e290bb280df7df5ddc",
+        "lib/aiMediaDirectAvatarDialogue.ts": "24453c8fd5cc63dc49cc8eb013d87399e08bc2e65a129adec4921d385cfcb400",
+        "lib/aiMediaDirectVideoPipeline.ts": "10e66fe7b52071eb1be946d1953feb712378250f7cd8e31f5a6cdf2f1dfaa598",
         "lib/aiMediaFreeDnaContext.ts": "5daf8a16404c0aa7c70fdaca2fe0067c6372a9a9916c11bb94687f2c9b91db2d",
         "lib/aiMediaFreeGenerationPlan.ts": "5592a5261baf0441a2568bc5242ec49d5ad24f783d7392c24cb022ab0f0940c0",
         "lib/aiMediaFreeGenerationPrompt.ts": "ffd66f9834139248a624534f5a21e4889e63f7d9e6617536192b4e951b355c40",
         "lib/aiMediaGateway.ts": "59bbb4995f7852ae402ba63e1b728d7137e2affd9e9d5975ced7e408ca0f21cd",
         "lib/aiMediaGeneratedVideo.ts": "7c608b4ede57d523e90abeb411552bc4876950bdca4f969c141d3e9b0d14fce0",
-        "lib/aiMediaGenerationContracts.ts": "68ff0007cbf803c7067a25345f019e2584c5ad6d92e112e7c04b4badb919f379",
+        "lib/aiMediaGenerationContracts.ts": "00d7a9d2fb9411d42c347441499723e4de1b1398ca5519143de9d06ef6b4ef7f",
         "lib/aiMediaGenerationPublicErrors.ts": "5ddc8240d5ed812190121aa999084b88374e93cb5f74842a78a501cf2b46d64c",
-        "lib/aiMediaGenerationServer.ts": "076c1fd7aabbd17d90660e5c2bf36acd4a3b32d6bbd2e9c3b191e66130acb469",
+        "lib/aiMediaGenerationServer.ts": "90f88c0031a9217d1d261ea917a72f78863d2c3b3abc4fb7af81ef4ac66e0418",
         "lib/aiMediaGenerationSoundtracks.ts": "4fae5eae20652b2db8e924fee6f91813acd4433dad6317aca579af1a268da9fe",
         "lib/aiMediaGlobalConstraints.ts": "cd7221213bb54cb8da142a8564e562cffea7ad62c4dbba6bbd0c4d921f003545",
         "lib/aiMediaHeygenBilling.ts": "7dfb9252d653e3d9b026f950d9502e7a27acda3ec7081610be6f95ec475b4bd6",
@@ -981,7 +981,7 @@
         "lib/aiVideoProvider.ts": "71eebf4c50e870f8f00e9912cd32e269ddc91245418d3c251258e5682811485a",
         "lib/aiVideoProviderGateway.ts": "b7fd5942404860d595e06706370925186cc39593685baf5e1f3ea42548c2e671",
         "lib/aiVideoProviderGoogleVeo.ts": "6c7bbf9ca368065b374b9e846d3b313dbd8eb4f0a5c68dd7d4adba2a0ac746f4",
-        "lib/aiVideoProviderHeygen.ts": "12dc738a475bc4d135987dced8462600242ebcc2cd0e69a3cf38690842e47134",
+        "lib/aiVideoProviderHeygen.ts": "914a930924dd25317b0a49351998ec935b6a80346258cbe0b6dfda8d2b6e2a07",
         "lib/aiVideoProviderKling.ts": "a81f66fe5a3e112e4c1bf2e778d1aee4b6d0ab4d951ffa8f617b06d547510a2c",
         "lib/dashboardEdition.ts": "e6d4ac302594a9fce73217d5a527b4496546b616bf910fe15fb830bb2982e3b1",
         "lib/inrAssistantLocalInterface.ts": "6dd57f2407c91aff3191a92d00a38ccae33a4d5df7491c0a969c1258ecdbb8a5",
@@ -989,12 +989,12 @@
         "lib/inrAssistantMediaTools.ts": "2ac195eeec89b4ba824d017862e1761822022e9bb2be236a58cf39ceb19a820c",
         "lib/inrAssistantStudioReferenceMemory.ts": "64d5809f9e93f22d3360188f073eba6cff56075a2e10aceabd02dcf7d6d8aadd",
         "lib/inrStudioModalPolicy.ts": "5d19deaa55cb56782d3b0b24faac54826430d7153bb2e165916b0bf30cc15948",
-        "lib/inrStudioWorkingDraft.ts": "79fc42aa51d2249cfd945b7fa970946395a1e70adb42742fe426e892bcda28a7",
-        "lib/mediaGenerationClientRequest.ts": "e3e2dea4a7ca45ae5285e7ab547fc953c02258f18c5b770a56b35187a47bd1ec",
+        "lib/inrStudioWorkingDraft.ts": "fe5ad0650907a92a5979b480ca6ed3502f36fd9212c5ed46ce9f439c11846a3e",
+        "lib/mediaGenerationClientRequest.ts": "ae47d1272614515fff55f2f026128be00ddd31b52c91b2b93d9e4d3a3f84fe71",
         "lib/productNavigation.ts": "9537cd6ca864baead2e54689290c4cf2c29e765c0ab8c2b91f667f9c9f665eed",
         "lib/studioInspirationImagePolicy.ts": "0ab78c05540a02cc11912ed154430592824fa53492768bd0efb9c62772f8c3c0",
         "lib/studioReferences.ts": "439d9426847bab0416f46497fbde274ce47a0e29fe96482f4f0fbdcf930c364c",
-        "messages/fr-FR/media.json": "ead382699f5fa01722ed24bee5b3ebfe75240352084677001ac57e0f813ed2f5"
+        "messages/fr-FR/media.json": "3f19b074c4b4ff23c3b85daae2984d00e900cd3de2ac99e02f8e1991eae00013"
       }
     },
     "studio-edit": {
@@ -1010,7 +1010,7 @@
         "lib/inrAssistantStudioUiCommands.ts": "9838413a08c3207b019d3756e5adb7d447d3378018c60bca2e665345db436fa1",
         "lib/inrStudioModalPolicy.ts": "5d19deaa55cb56782d3b0b24faac54826430d7153bb2e165916b0bf30cc15948",
         "lib/productNavigation.ts": "9537cd6ca864baead2e54689290c4cf2c29e765c0ab8c2b91f667f9c9f665eed",
-        "messages/fr-FR/media.json": "ead382699f5fa01722ed24bee5b3ebfe75240352084677001ac57e0f813ed2f5"
+        "messages/fr-FR/media.json": "3f19b074c4b4ff23c3b85daae2984d00e900cd3de2ac99e02f8e1991eae00013"
       }
     },
     "studio-transfer-recovery": {
@@ -1099,28 +1099,28 @@
       }
     },
     "studio-models-voices": {
-      "guideDigest": "658e1b39abfcc614638346ce9f51f9168160f52fc8bc16526e1b4150394f3dc6",
+      "guideDigest": "66cbc71bc7e69162471fb38dd0705944a90f9cd53f35b65a1a79abfddb83e023",
       "sources": {
         "app/dashboard/_components/MediaCharacterVoiceInput.tsx": "7164986b4235b6fed88d88f06c7e10bd99f54bb0c279b74d4dcad3faa2eddc8c",
-        "app/dashboard/_components/MediaFreeGenerator.tsx": "531efb4abf7b2e8a90a5499231ea504dfd87acc9785b8deb76e69c210227499c",
+        "app/dashboard/_components/MediaFreeGenerator.tsx": "ee96278443405badca4596adfd1c0c492d26da9741622424131868af04b9c4a1",
         "app/dashboard/_components/StudioVoicePool.tsx": "a1546dfc0ef2ed9f85e2652435c3e673accf62ebbf92e6a2278298bd77eb8462",
-        "lib/aiMediaCharacterAiVoice.ts": "f4eb96214742d09b4333db29a519355e0ab70135eecaea027223a0acd82e4563",
+        "lib/aiMediaCharacterAiVoice.ts": "cf957879a265749eb7d614cad3d27231d0933584c2b669c0e186e21ff6768c97",
         "lib/aiMediaCharacterVoices.ts": "8890e96a682af7a3207138fcfd078d53b62672c0f1b1c48bdbc225b4c5cd0bf3",
         "lib/aiMediaModelCatalog.ts": "8476797af3988df898c03522eb1d0dc7c65341bd7d21090aebcbe0efe28f97c2",
         "lib/aiMediaNarrationVoices.ts": "bf666be8001da52f372009942e8a44a3aa388becf3828463a85114543bf81d04",
-        "lib/inrAssistantStudioFacts.ts": "56175f4e9e7ff953798bdfd66fee72950095fdbe608e1a5f24e586efdbcdf184",
-        "messages/fr-FR/media.json": "ead382699f5fa01722ed24bee5b3ebfe75240352084677001ac57e0f813ed2f5"
+        "lib/inrAssistantStudioFacts.ts": "29f4bdf9233244765ab0dc8d662bb1ca6ee61f274c8eaf0bfe4bc7f0d140b6e2",
+        "messages/fr-FR/media.json": "3f19b074c4b4ff23c3b85daae2984d00e900cd3de2ac99e02f8e1991eae00013"
       }
     },
     "studio-reference-memory": {
       "guideDigest": "212cc7c4534c974fc6a3db296af1dadc711274d967a84201d433820f93624f1f",
       "sources": {
         "app/api/media-generation/references/route.ts": "71067e9a7e4c698b3ff2e561f28fec604d9e5e0fcf2c9ab3b8269dce4ed42c7b",
-        "app/dashboard/_components/MediaFreeGenerator.tsx": "531efb4abf7b2e8a90a5499231ea504dfd87acc9785b8deb76e69c210227499c",
+        "app/dashboard/_components/MediaFreeGenerator.tsx": "ee96278443405badca4596adfd1c0c492d26da9741622424131868af04b9c4a1",
         "app/dashboard/_components/StudioVoicePool.tsx": "a1546dfc0ef2ed9f85e2652435c3e673accf62ebbf92e6a2278298bd77eb8462",
         "lib/inrAssistantLocalInterface.ts": "6dd57f2407c91aff3191a92d00a38ccae33a4d5df7491c0a969c1258ecdbb8a5",
         "lib/inrAssistantStudioReferenceMemory.ts": "64d5809f9e93f22d3360188f073eba6cff56075a2e10aceabd02dcf7d6d8aadd",
-        "lib/inrStudioWorkingDraft.ts": "79fc42aa51d2249cfd945b7fa970946395a1e70adb42742fe426e892bcda28a7",
+        "lib/inrStudioWorkingDraft.ts": "fe5ad0650907a92a5979b480ca6ed3502f36fd9212c5ed46ce9f439c11846a3e",
         "lib/studioReferenceMemoryClient.ts": "4069c84db4398df5d879aac51db692a6128b4e0c2b124ba85e79f74f6df797eb",
         "lib/studioReferences.ts": "439d9426847bab0416f46497fbde274ce47a0e29fe96482f4f0fbdcf930c364c",
         "lib/studioReferencesServer.ts": "d650643127d2f6fd94fd1a427a2441554f9dc61483e5027c5ba04ecb4081b8a7"
@@ -1132,7 +1132,7 @@
         "app/api/agent/actions/prepare-publish/route.ts": "d49c3e22bf069199bd5199e845abd5facbb1ce398eac0c01bcb9eab5d049e117",
         "lib/aiMediaFreeGenerationPrompt.ts": "ffd66f9834139248a624534f5a21e4889e63f7d9e6617536192b4e951b355c40",
         "lib/aiMediaGenerationPublicErrors.ts": "5ddc8240d5ed812190121aa999084b88374e93cb5f74842a78a501cf2b46d64c",
-        "lib/aiMediaGenerationServer.ts": "076c1fd7aabbd17d90660e5c2bf36acd4a3b32d6bbd2e9c3b191e66130acb469",
+        "lib/aiMediaGenerationServer.ts": "90f88c0031a9217d1d261ea917a72f78863d2c3b3abc4fb7af81ef4ac66e0418",
         "lib/aiMediaImageFallback.ts": "71a216aa705abc07998f9ca9f417e6abe9249ee3351c15c56358cef81e76b8c3",
         "lib/aiMediaNarration.ts": "2c8fe9872f57d15dc03449964427860e841cc10d764af3f7bef50bdde8d6314a",
         "lib/aiMediaVideoFallback.ts": "93f2f479a0262be0bb32b78a72cca9e5712c4658cf6a79e62ef1e67def02de4a",

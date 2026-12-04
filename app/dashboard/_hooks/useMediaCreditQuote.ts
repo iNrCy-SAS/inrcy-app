@@ -10,7 +10,7 @@ import { usesHeygenAvatarRoute } from "@/lib/aiMediaHeygenRoute";
 import type { MediaGenerationQuota, MediaGenerationRequest } from "./useMediaGeneration";
 
 export type MediaCreditQuoteInput = Pick<MediaGenerationRequest,
-  "kind" | "operation" | "creationMode" | "freePrompt" | "spokenScript" | "withSubtitles" | "videoEngine" | "imageEngine" | "format" | "durationSeconds" | "sceneMode" | "videoResolution" | "withNarration" | "teamVideoSpeechMode" | "narrationVoiceMode" | "identityMode" | "inputMode"
+  "kind" | "operation" | "creationMode" | "freePrompt" | "spokenScript" | "withSubtitles" | "videoEngine" | "imageEngine" | "format" | "durationSeconds" | "sceneMode" | "videoResolution" | "withNarration" | "teamVideoSpeechMode" | "narrationVoiceMode" | "narrationVoice" | "narrationVoiceVariant" | "withCharacterVoiceover" | "identityMode" | "inputMode"
 > & { inspirationImagesCount: number; hasProvidedCharacterVoice?: boolean; providedCharacterVoicesCount?: number;
   exactDialogue?: import("@/lib/aiMediaExactDialogue").AiMediaExactDialogueTurn[];
   inspirationImages?: readonly { role?: string; characterIndex?: number }[] };

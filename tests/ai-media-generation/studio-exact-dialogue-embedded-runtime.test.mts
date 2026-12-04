@@ -111,3 +111,35 @@ test("legacy Exact keeps its default launcher and own dialog", () => {
   assert.equal(h.snapshot().open, true); assert.ok(h.callbacks.includes(true));
   h.handlers().close.invoke(null); h.render(); assert.equal(h.snapshot().open, false);
 });
+
+test("an explicit cast without narration exposes only characters and appends the configured character each time", () => {
+  const h = harness({ rows: [], narratorVoiceMode: null, defaultSpeaker: "character", defaultCharacterId: "person-b",
+    characters: [{ id: "person-a", characterIndex: 1, referenceIndex: 0 }, { id: "person-b", characterIndex: 2, referenceIndex: 1 }] });
+  const available = nodes(find(h.tree(), node => node.type === "select").props.children).filter(node => node.type === "option").map(node => node.props.value);
+  assert.deepEqual(available, ["unassigned", "character:person-a", "character:person-b"]);
+  for (let index = 0; index < 2; index++) h.click(find(h.tree(), node => node.props["data-exact-dialogue-add"] !== undefined));
+  assert.deepEqual((h.props.rows as editor.MediaExactDialogueRow[]).map(row => [row.speaker, row.characterId]), [["character", "person-b"], ["character", "person-b"], ["character", "person-b"]]);
+  h.handlers().select.invoke(JSON.stringify({ field: "add" })); h.render();
+  assert.equal((h.props.rows as editor.MediaExactDialogueRow[]).at(-1)?.characterId, "person-b");
+  assert.throws(() => h.handlers().select.invoke(JSON.stringify({ field: "speaker", rowIndex: 0, value: "ai_voice" })), /narrator_unavailable/);
+});
+
+test("explicit narration exposes its configured source alongside characters and preserves stale words for reassignment", () => {
+  for (const [mode, visible, hidden] of [["ai", "ai_voice", "provided_voice"], ["provided", "provided_voice", "ai_voice"]] as const) {
+    const h = harness({ narratorVoiceMode: mode, narrationOnly: "ai", rows: [{ id: "stale", speaker: hidden, text: "Des mots à conserver." }] });
+    const select = find(h.tree(), node => node.type === "select");
+    const available = nodes(select.props.children).filter(node => node.type === "option").map(node => node.props.value);
+    assert.ok(available.includes(visible)); assert.ok(!available.includes(hidden)); assert.ok(available.includes("character:person"));
+    assert.equal(select.props.disabled, false); assert.equal(select.props.value, "unassigned");
+    assert.equal((h.props.rows as editor.MediaExactDialogueRow[])[0].text, "Des mots à conserver.");
+    assert.throws(() => h.handlers().select.invoke(JSON.stringify({ field: "speaker", rowIndex: 0, value: hidden })), /narrator_unavailable/);
+    h.handlers().select.invoke(JSON.stringify({ field: "speaker", rowIndex: 0, value: "character:0" })); h.render();
+    assert.deepEqual((h.props.rows as editor.MediaExactDialogueRow[]).map(row => [row.speaker, row.characterId, row.text]), [["character", "person", "Des mots à conserver."]]);
+  }
+});
+
+test("undefined narration configuration retains both legacy options", () => {
+  const h = harness();
+  const available = nodes(find(h.tree(), node => node.type === "select").props.children).filter(node => node.type === "option").map(node => node.props.value);
+  assert.ok(available.includes("ai_voice")); assert.ok(available.includes("provided_voice"));
+});

@@ -281,6 +281,11 @@ async function selectSpeechSetting(page: Page, suffix: string, value: string) {
   await settings.locator(`select[id$="-${suffix}"]`).selectOption(value);
   await closeSpeechSettings(page);
 }
+async function setSpeechSilence(page: Page, checked: boolean) {
+  const settings = await openSpeechSettings(page);
+  await settings.locator('[data-media-silent]').setChecked(checked);
+  await closeSpeechSettings(page);
+}
 async function savedSpeech(page: Page) {
   return page.evaluate(() => {
     const state = (window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_exact_dialogue?.snapshot as { rows?: Array<{ text: string }> } | undefined;
@@ -494,7 +499,6 @@ test("the single video panel keeps the prompt visible while native Images/Audio 
       assert.equal(await visual.isVisible(), true);
       assert.equal(await page.locator('.free-videoSettingsPane [role="tablist"]').count(), 0, "video criteria no longer require a hidden second tab; vocal tabs stay in their own closed dialog");
       await selectSpeechSetting(page, "spoken-script-mode", "exact");
-      const speech = page.locator('[data-exact-dialogue-row] textarea').first();
       await fillCommittedStudioText(page, "spokenScript", "Bonjour, nous prenons soin de votre jardin.");
       const prompt = await visual.inputValue(), script = await savedSpeech(page);
       for (const kind of ["images", "audio"] as const) {
@@ -576,7 +580,7 @@ test("the real Studio music dialog previews live catalogue choices and retains t
       });
       await selectSpeechSetting(page, "spoken-script-mode", "exact");
       await fillCommittedStudioText(page, "spokenScript", "Bonjour, bienvenue chez nous.");
-      const visual = page.locator('textarea[id$="-prompt"]'), speech = page.locator('[data-exact-dialogue-row] textarea').first();
+      const visual = page.locator('textarea[id$="-prompt"]');
       const initial = { prompt: await visual.inputValue(), script: await savedSpeech(page) };
       const launcher = page.locator("[data-video-music-button]"); await launcher.click();
       const dialog = page.locator('[data-media-settings-dialog="music"]'); await dialog.waitFor({ state: "visible" });
@@ -624,7 +628,7 @@ test("real narration settings preserve a supplied vocal, exact order, subtitles 
     const dialog = await openSpeechSettings(page);
     await dialog.locator('select[id$="-video-voice-mode"]').selectOption("provided");
     assert.equal(await dialog.locator('[data-exact-dialogue-row] select').first().inputValue(), "provided_voice");
-    assert.equal(await dialog.locator('[data-exact-dialogue-row] select').first().isDisabled(), true);
+    assert.equal(await dialog.locator('[data-exact-dialogue-row] select option[value="ai_voice"]').count(), 0, 'only the configured offscreen source is available');
     assert.equal(await dialog.locator('[data-character-voice-sample="narration"] input[type=file]').count(), 1);
     assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).fixtureVoiceUploads), 0);
     for (const key of ["import", "record", "library"]) assert.equal(await dialog.getByRole("button", { name: messages["ai_generator_character_voice_" + key], exact: true }).isVisible(), true);
@@ -663,7 +667,6 @@ test("real character voice rows keep three independent sources, AI styles and or
         await imageDialog.locator('input[type=file]').setInputFiles({ name: "person-" + index + ".png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
         await imageDialog.waitFor({ state: "detached" });
       }
-      await selectSpeechSetting(page, "video-speech-mode", "characters");
       const dialog = await openSpeechSettings(page), rows = dialog.locator('[data-character-ai-voice]');
       assert.equal(await rows.count(), 3); assert.equal(await dialog.locator('[data-voice-profile], [data-voice-pool-settings]').count(), 0);
       const ids = await rows.evaluateAll(items => items.map(item => item.getAttribute('data-character-ai-voice')));
@@ -879,16 +882,15 @@ test("short windows keep both video frames separate and the speech header on two
         await selectSpeechSetting(page, "spoken-script-mode", "exact");
         assert.equal(await savedSpeech(page), "Bonjour, nous prenons soin de votre jardin.", "returning to Exact restores its dialogue draft without making it active in Auto");
         await selectSpeechSetting(page, "spoken-script-mode", "automatic");
-        await selectSpeechSetting(page, "video-speech-mode", "silent");
+        await setSpeechSilence(page, true);
         await assertSpeechHeaderCompact(page, `${context} silent`);
         await assertFramesNeverOverlap(page, `${context} silent`);
         assert.equal(await speech.count(), 0, "silent mode has no inactive speech editor or 0/0 counter");
         assert.equal(await page.locator('[id$="-spoken-script-count"]').count(), 0);
         const settings = await openSpeechSettings(page);
-        assert.equal(await settings.locator('select[id$="-spoken-script-mode"]').count(), 0, "silent mode has no inactive script selector");
-        const speechMode = settings.locator('select[id$="-video-speech-mode"]');
-        assert.equal(await speechMode.isEnabled(), true); assert.equal(await speechMode.inputValue(), "silent");
-        await speechMode.selectOption("voiceover");
+        assert.equal(await settings.locator('select[id$="-video-speech-mode"]').count(), 0, "voice rows replace the global mode menu");
+        assert.equal(await settings.locator('[data-media-silent]').isChecked(), true);
+        await settings.locator('[data-media-silent]').uncheck();
         await settings.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
         assert.equal(await settings.locator('[data-exact-dialogue-inline]').isVisible(), true);
         assert.equal(await savedSpeech(page), "Bonjour, nous prenons soin de votre jardin.", "an explicit speaker choice restores the intact Exact draft");
@@ -925,7 +927,6 @@ test("real recovery card keeps check and pause visible on desktop and mobile whi
       assert.equal(await pause.isEnabled(), true);
       const visual = page.getByLabel("Consignes visuelles", { exact: true });
       await selectSpeechSetting(page, "spoken-script-mode", "exact");
-      const speech = page.locator('[data-exact-dialogue-row] textarea').first();
       const dialogueSettings = page.locator('[data-video-audio-button]');
       await dialogueSettings.waitFor({ state: "visible" });
       assert.equal(await page.locator('textarea[id$="-spoken-script"]').count(), 0, "Exact no longer exposes a free-text block");
@@ -986,7 +987,6 @@ test("real Studio video frames keep speech estimates advisory and preserve absol
       const errors = await mount(page);
       const visual = page.getByLabel("Consignes visuelles", { exact: true });
       await selectSpeechSetting(page, "spoken-script-mode", "exact");
-      const speech = page.locator('[data-exact-dialogue-row] textarea').first();
       assert.equal(await page.locator('textarea[id$="-spoken-script"]').count(), 0);
       assert.equal(await page.locator('[data-video-audio-button]').isVisible(), true);
       assert.equal(await visual.getAttribute("maxlength"), null);

@@ -240,8 +240,6 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
   const selectVoicePerson = (referenceId: string) => {
     if (nativeEntries.get("studio_voice_pool")?.snapshot.open) closePool();
     openSettings("audio");
-    const audio = find(tree, node => node.type === "select" && String(node.props.id).endsWith("-video-speech-mode"));
-    if (audio.props.value !== "characters") { (audio.props.onChange as (event: unknown) => void)({ target: { value: "characters" } }); render(); }
     const select = nativeEntries.get("studio_free_form")!.handlers.select;
     select.invoke(JSON.stringify({ field: "voiceReferenceId", value: referenceId })); render();
     openSettings("audio");
@@ -341,7 +339,13 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     editRecovered() { (find(tree, (node) => node.type === "preview").props.handleEditCriteria as () => void)(); render(); },
     async abandonRecovery() { (find(tree, (node) => node.type === "preview").props.handleConfirmGenerationStop as () => void)(); await flush(); },
     removePhoto(index: number) { (find(cards()[index], (node) => node.type === "button").props.onClick as () => void)(); render(); },
-    setSound(value: string) {openSettings("audio");const select = find(tree, node => node.type === "select" && String(node.props.id).endsWith("-video-speech-mode")); (select.props.onChange as (event: unknown) => void)({ target: { value } }); render();},
+    setSound(value: string) {
+      openSettings("audio");
+      const silent=find(tree,node=>node.props["data-media-silent"]!==undefined);
+      if(Boolean(silent.props.checked)!==(value==="silent")){(silent.props.onChange as(event:unknown)=>void)({target:{checked:value==="silent"}});render();}
+      const action=elements(tree).find(node=>node.props[value==="voiceover"?"data-add-voiceover":"data-remove-voiceover"]!==undefined);
+      if(value!=="silent"&&action){assert.equal(action.props.disabled,false);(action.props.onClick as()=>void)();render();}
+    },
     enterPrompt(value: string) { const input = find(tree, (node) => node.type === "textarea" && String(node.props.id).endsWith("-prompt")); (input.props.onChange as (event: unknown) => void)({ target: { value } }); render(); },
     setDuration(seconds: number, mode: "single" | "multi" = "single") { const node = find(tree, (item) => item.type === controls.default); (node.props.onDurationSceneChange as (seconds: number, mode: string) => void)(seconds, mode); render(); },
     async invokeGenerateCallback() { await (find(tree, node => node.type === "preview").props.handleGenerate as () => Promise<void>)(); await flush(); },
@@ -618,7 +622,7 @@ test("a photo's real voice choice survives dialogue and silence while the indepe
   const h=harness("video","wan27");
   try{
     await h.addPhoto("Moi.png","character");await h.uploadVoice(0);const path=h.sample.path;
-    h.setSound("silent");h.setSound("voiceover");assert.equal(h.voiceSnapshot().voiceMode,"ai","narration has its own source selection");
+    h.setSound("silent");h.setSound("voiceover");assert.equal(find(h.tree(),node=>node.type==="select"&&String(node.props.id).endsWith("-video-voice-mode")).props.value,"ai","narration has its own source selection");
     h.setSound("characters");assert.equal(h.voiceSnapshot().voiceReferences[0].voiceMode,"provided");
     h.consent();await h.generate();assert.equal(h.requests.length,1);assert.equal(h.requests[0].inspirationImages![0].voiceSample!.path,path);assert.deepEqual(h.deleted,[]);
   }finally{h.dispose();}
@@ -724,16 +728,18 @@ test("the actual ordered dialogue editor keeps exact words separate from the bri
 });
 
 test("an unfinished Exact row remains editable and blocks spending instead of submitting empty dialogue",async()=>{
- for(const script of ['',' \n\t ']){const h=harness();try{assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);h.enterSpeech(script);assert.equal(h.quoteInputs.at(-1)!.enabled,false);h.openExact();assert.equal(find(h.exactTree(),node=>node.type==='textarea').props.value,script);h.closeExact();h.openAudioSettings();const settings=elements(h.tree()).find(node=>typeof node.type==='function'&&node.type.name==='MediaSettingsDialog')!;assert.ok(elements(settings).some(node=>node.type==='select'&&String(node.props.id).endsWith('-spoken-script-mode')));assert.ok(elements(settings).some(node=>node.type==='select'&&String(node.props.id).endsWith('-video-speech-mode')));h.closeSettings();await h.invokeGenerateCallback();assert.equal(h.requests.length,0);h.removeSpeech();assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);assert.equal(h.quoteInputs.at(-1)!.enabled,true);}finally{h.dispose();}}
+ for(const script of ['',' \n\t ']){const h=harness();try{assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);h.enterSpeech(script);assert.equal(h.quoteInputs.at(-1)!.enabled,false);h.openExact();assert.equal(find(h.exactTree(),node=>node.type==='textarea').props.value,script);h.closeExact();h.openAudioSettings();const settings=elements(h.tree()).find(node=>typeof node.type==='function'&&node.type.name==='MediaSettingsDialog')!;assert.ok(elements(settings).some(node=>node.type==='select'&&String(node.props.id).endsWith('-spoken-script-mode')));assert.ok(elements(settings).some(node=>node.props['data-media-silent']!==undefined));h.closeSettings();await h.invokeGenerateCallback();assert.equal(h.requests.length,0);h.removeSpeech();assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);assert.equal(h.quoteInputs.at(-1)!.enabled,true);}finally{h.dispose();}}
 });
 
-test("Exact keeps editable global speech and subtitle choices without inventing a missing character",()=>{
+test("Exact starts with the configured offscreen voice without inventing a missing character",()=>{
  const h=harness();try{
-  h.setSound('characters');h.setSubtitles(true);h.enterSpeech('');assert.equal(h.quoteInputs.at(-1)!.enabled,false);assert.equal(h.quoteInputs.at(-1)!.withSubtitles,false);
-  assert.equal(find(h.tree(),node=>node.type==='select'&&String(node.props.id).endsWith('-video-speech-mode')).props.disabled,false);
-  h.enterSpeech('Bienvenue chez nous.');assert.equal(h.quoteInputs.at(-1)!.withSubtitles,true);assert.equal(h.quoteInputs.at(-1)!.teamVideoSpeechMode,'characters');assert.equal(h.quoteInputs.at(-1)!.enabled,false,'the missing character must be assigned instead of inventing a narrator');
-  h.setSound('voiceover');assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,[{speaker:'ai_voice',text:'Bienvenue chez nous.'}]);assert.equal(h.quoteInputs.at(-1)!.enabled,true);
-  h.enterSpeech('');assert.equal(h.quoteInputs.at(-1)!.withSubtitles,false);h.removeSpeech();assert.equal(h.quoteInputs.at(-1)!.withSubtitles,true);assert.equal(h.quoteInputs.at(-1)!.teamVideoSpeechMode,'voiceover');
+  h.setSubtitles(true);h.enterSpeech('');assert.equal(h.quoteInputs.at(-1)!.enabled,false);assert.equal(h.quoteInputs.at(-1)!.withSubtitles,false);
+  assert.equal(elements(h.tree()).some(node=>node.type==='select'&&String(node.props.id).endsWith('-video-speech-mode')),false);
+  assert.equal(elements(h.tree()).filter(node=>node.props['data-voice-row']!==undefined).length,1);
+  h.enterSpeech('Bienvenue chez nous.');assert.equal(h.quoteInputs.at(-1)!.withSubtitles,true);assert.equal(h.quoteInputs.at(-1)!.teamVideoSpeechMode,'voiceover');assert.equal(h.quoteInputs.at(-1)!.enabled,true);
+  assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,[{speaker:'ai_voice',text:'Bienvenue chez nous.'}]);
+  h.setSound('silent');assert.equal(h.quoteInputs.at(-1)!.withSubtitles,false);assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);
+  h.setSound('voiceover');assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,[{speaker:'ai_voice',text:'Bienvenue chez nous.'}]);
  }finally{h.dispose();}
 });
 
@@ -815,7 +821,7 @@ test("video subtitles default off and the same explicit choice reaches quote and
   assert.equal(defaultVideo.requests[0].withSubtitles, false);
   defaultVideo.dispose();
   for (const mode of ["voiceover", "characters"]) {
-    const h = harness(); h.openAudioSettings(); h.setSound(mode); h.setSubtitles(true);
+    const h = harness(); if(mode==="characters") await h.addPhoto("speaker.png","character"); h.openAudioSettings(); h.setSound(mode); h.setSubtitles(true);
     h.closeSettings();
     if (mode === "voiceover") h.openAudioSettings();
     else {
@@ -825,6 +831,7 @@ test("video subtitles default off and the same explicit choice reaches quote and
     }
     assert.equal(find(h.tree(), (node) => node.props["data-media-subtitles"] !== undefined).props.checked, true);
     assert.equal(h.quoteInputs.at(-1)!.withSubtitles, true);
+    if(mode==="characters") h.consent();
     await h.generate();
     assert.equal(h.requests[0].withSubtitles, true);
     assert.equal(h.requests[0].teamVideoSpeechMode, mode === "characters" ? "characters" : "voiceover");
@@ -876,19 +883,15 @@ test("AI voice rows explicitly reassign two independent choices and preserve the
   } finally { h.dispose(); }
 });
 
-test("AI generated characters have their own voice settings without changing the existing female voiceover preference", async () => {
-  const h = harness();
-  try {
-    h.setSound("characters"); changeAiVoiceControl(h, "gender", "generated", "male"); changeAiVoiceControl(h, "variant", "generated", "Charon");
-    h.closeSettings(); await h.generate(); assert.equal(h.requests.length, 1);
-    const characters = realRequestBody(h.requests[0]);
-    assert.equal(characters.characterVoiceGender, "male"); assert.equal(characters.characterVoiceVariant, "Charon");
-    h.setSound("voiceover"); h.openAudioSettings();
-    assert.equal(find(h.tree(), n => n.type === "select" && n.props.value === "female").props.value, "female");
-    h.closeSettings(); await h.generate(); assert.equal(h.requests.length, 2);
-    const narrator = realRequestBody(h.requests[1]);
-    assert.equal(narrator.narrationVoice, "female"); assert.equal(narrator.characterVoiceGender, undefined);
-  } finally { h.dispose(); }
+test("without inserted characters one independent offscreen row owns its AI voice and style", async () => {
+ const h=harness();try{
+  h.openAudioSettings();assert.equal(elements(h.tree()).filter(node=>node.props['data-voice-row']!==undefined).length,1);
+  assert.equal(elements(h.tree()).some(node=>node.props['data-add-voiceover']!==undefined),false);
+  changeAiVoiceControl(h,'gender','narration','male');changeAiVoiceControl(h,'variant','narration','Puck');
+  h.closeSettings();await h.generate();assert.equal(h.requests.length,1);
+  const body=realRequestBody(h.requests[0]);assert.equal(body.narrationVoice,'male');assert.equal(body.narrationVoiceVariant,'Puck');assert.equal(body.characterVoiceGender,undefined);
+  h.openAudioSettings();assert.equal(find(h.tree(),node=>node.props['data-character-ai-gender']==='narration').props.value,'male');
+ }finally{h.dispose();}
 });
 
 test("silent video disables subtitles without blocking generation; account reset clears the choice and images omit it", async () => {
@@ -918,7 +921,7 @@ test("silent video disables subtitles without blocking generation; account reset
 test("the real Free voice import enables only supported engines and aligns quote and payload with inspiration voices", async () => {
   const h = harness(); await h.addPhoto("premier.png"); await h.addPhoto("deuxieme.png");
   h.criteria(0, "character", "inspiration"); h.criteria(1, "character", "required"); h.chooseVoice(0, "provided");
-  assert.equal(find(h.tree(), (node) => node.type === "select" && String(node.props.id).endsWith("-video-speech-mode")).props.value, "characters");
+  assert.equal(h.voiceSnapshot().speechMode,"characters");
   assert.equal(h.quoteInputs.at(-1)!.videoEngine, "omni", "the selected incompatible provider is preserved rather than replaced");
   assert.equal(h.quoteInputs.at(-1)!.enabled, false); await h.generate(); assert.equal(h.requests.length,0);
   const incompatibleMenu=find(h.renderEngines(),node=>node.type==='select'&&String(node.props.id).endsWith('-engine'));
@@ -1291,7 +1294,7 @@ test("two supplied voices follow stable photos when Exact starts from the explic
 });
 
 test("mixed offscreen AI and a character preserve ordered targets and removed photos cannot be replaced implicitly",async()=>{
- const h=harness('video','kling',7,{initialPrompt:'Un jardin en automne.'});try{await h.addPhoto('premiere.png','character');await h.addPhoto('seconde.png','character');h.setSound('characters');h.setDuration(16);h.enterSpeech('Bienvenue dans notre jardin.');h.setExactSpeaker(0,'ai_voice');h.addExactRow();h.setExactText(1,'Les feuilles sont magnifiques.');h.setExactCharacter(1,2);const expected=[{speaker:'ai_voice',text:'Bienvenue dans notre jardin.'},{speaker:'character',characterIndex:2,text:'Les feuilles sont magnifiques.'}];assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,expected);assert.equal(h.quoteInputs.at(-1)!.withNarration,false);assert.equal(h.quoteInputs.at(-1)!.enabled,true);h.consent();await h.generate();assert.equal(h.requests.length,1);assert.deepEqual(h.requests[0].exactDialogue,expected);assert.equal(h.requests[0].withNarration,false);h.removePhoto(1);assert.equal(h.quoteInputs.at(-1)!.enabled,false);h.consent();await h.invokeGenerateCallback();assert.equal(h.requests.length,1);assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[1].speaker,'character','the missing stable target remains visible for explicit repair');}finally{h.dispose();}
+ const h=harness('video','kling',7,{initialPrompt:'Un jardin en automne.'});try{await h.addPhoto('premiere.png','character');await h.addPhoto('seconde.png','character');h.setSound('characters');h.setDuration(16);h.setSound('voiceover');h.enterSpeech('Bienvenue dans notre jardin.');h.setExactSpeaker(0,'ai_voice');h.addExactRow();h.setExactText(1,'Les feuilles sont magnifiques.');h.setExactCharacter(1,2);const expected=[{speaker:'ai_voice',text:'Bienvenue dans notre jardin.'},{speaker:'character',characterIndex:2,text:'Les feuilles sont magnifiques.'}];assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,expected);assert.equal(h.quoteInputs.at(-1)!.withNarration,false);assert.equal(h.quoteInputs.at(-1)!.enabled,true);h.consent();await h.generate();assert.equal(h.requests.length,1);assert.deepEqual(h.requests[0].exactDialogue,expected);assert.equal(h.requests[0].withNarration,false);h.removePhoto(1);assert.equal(h.quoteInputs.at(-1)!.enabled,false);h.consent();await h.invokeGenerateCallback();assert.equal(h.requests.length,1);assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[1].speaker,'character','the missing stable target remains visible for explicit repair');}finally{h.dispose();}
 });
 
 test('explicit per-person voice and Auto/Exact choices preserve both bindings and align the actual JSON request, preflight and credit quote',async()=>{
@@ -1325,22 +1328,18 @@ test('explicit per-person voice and Auto/Exact choices preserve both bindings an
  }finally{h.dispose();}
 });
 
-test('Exact voiceover edits its independent narrator while retaining each real character and ordered dialogue for the return',async()=>{
+test('adding or removing an offscreen voice preserves each real character and every ordered word',async()=>{
  const h=harness('video','kling',7,{initialPrompt:'Deux personnes dans un jardin.'});try{
-  await h.addPhoto('David.png','character');await h.addPhoto('Kathia.png','character');h.chooseVoice(0,'provided');await h.uploadVoice(0);await h.uploadVoice(1);h.closePool();h.selectEngine('kling','1080p');h.setDuration(16);h.enterSpeech('Bonjour David.');h.setExactCharacter(0,1);h.addExactRow();h.setExactText(1,'Bonjour Kathia.');h.setExactCharacter(1,2);h.addExactRow();h.setExactText(2,'Bienvenue à tous.');
-  const before=structuredClone(h.exactNative().snapshot.rows) as exactEditor.MediaExactDialogueRow[],profiles=structuredClone(h.voiceProfiles());
-  h.setSound('voiceover');assert.equal(h.voiceSnapshot().voiceMode,'ai','the narrator keeps its own source independently of the character rows');h.chooseMainVoice('provided');assert.equal(h.quoteInputs.at(-1)!.enabled,false,'a dedicated narrator is required; character recordings are not borrowed');
-  h.openExact();assert.ok((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[]).every(row=>row.speaker==='provided_voice'&&!row.characterId));assert.ok(elements(h.exactTree()).filter(node=>node.type==='select').every(node=>node.props.disabled===true));
-  const add=JSON.stringify({field:'add'}),editor=h.exactNative().handlers.select;editor.invoke(add);h.render();assert.equal(editor.matches(h.exactNative().snapshot,add),true);assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[3].speaker,'provided_voice','adding narration inherits the effective global source without inserting an AI voice');h.exactNative().handlers.select.invoke(JSON.stringify({field:'remove',rowIndex:3}));h.render();
-  assert.throws(()=>h.exactNative().handlers.select.invoke(JSON.stringify({field:'speaker',rowIndex:0,value:'character:0'})),'a hidden character choice cannot contradict the global narrator mode');h.closeExact();
-  h.chooseMainVoice('ai');assert.ok((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[]).every(row=>row.speaker==='ai_voice'));assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,false);assert.equal(h.quoteInputs.at(-1)!.withNarration,true);
-  h.setExactText(1,'Kathia révisée.');h.openExact();const move=h.exactNative().handlers.select,encoded=JSON.stringify({field:'move',rowIndex:2,value:'up'});move.invoke(encoded);h.render();assert.equal(move.matches(h.exactNative().snapshot,encoded),true);h.closeExact();
-  h.consent();await h.generate();let client=h.requests.at(-1)!;assert.deepEqual(client.exactDialogue,[{speaker:'ai_voice',text:before[0].text},{speaker:'ai_voice',text:before[2].text},{speaker:'ai_voice',text:'Kathia révisée.'}]);assert.ok(client.inspirationImages!.every(image=>!image.voiceSample));
-  h.setSound('characters');assert.deepEqual(h.voiceSnapshot().voiceReferences.map(reference=>reference.voiceMode),['provided','provided']);const restored=h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[];
-  assert.deepEqual(restored.map(row=>[row.id,row.speaker,row.characterId,row.text]),[[before[0].id,'character',before[0].characterId,before[0].text],[before[2].id,'ai_voice',undefined,before[2].text],[before[1].id,'character',before[1].characterId,'Kathia révisée.']]);
-  assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,true);h.chooseMainVoice('provided');assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,true);assert.deepEqual(h.voiceProfiles(),profiles);h.consent();await h.generate();client=h.requests.at(-1)!;assert.deepEqual(client.inspirationImages!.map(image=>image.voiceSample?.path),h.uploadedSamples.map(sample=>sample.path));
-  h.selectEngine('wan27');assert.equal(h.quoteInputs.at(-1)!.enabled,false,'an unsupported mixed request remains blocked without changing engine');h.openExact();assert.ok(text(h.exactTree()).includes('ai_generator_exact_dialogue_engine_incompatible'));assert.ok(!text(h.exactTree()).includes(frenchMessages.ai_generator_video_speech_too_long));h.closeExact();h.selectEngine('kling');
-  h.removePhoto(1);assert.equal(h.quoteInputs.at(-1)!.enabled,false);assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[2].characterId,before[1].characterId);assert.deepEqual(h.deleted,[]);
+  await h.addPhoto('David.png','character');await h.addPhoto('Kathia.png','character');await h.uploadVoice(0);await h.uploadVoice(1);h.setDuration(16);
+  h.enterSpeech('Bonjour David.');h.setExactCharacter(0,1);h.addExactRow();h.setExactText(1,'Bonjour Kathia.');h.setExactCharacter(1,2);
+  const before=structuredClone(h.exactNative().snapshot.rows),profiles=structuredClone(h.voiceProfiles());
+  h.setSound('voiceover');assert.deepEqual(h.exactNative().snapshot.rows,before);h.chooseMainVoice('provided');assert.deepEqual(h.exactNative().snapshot.rows,before);
+  h.addExactRow();h.setExactText(2,'Bienvenue à tous.');h.setExactSpeaker(2,'provided_voice');assert.equal(h.quoteInputs.at(-1)!.enabled,false,'unsupported real narration cannot borrow a character sample');
+  h.chooseMainVoice('ai');assert.equal((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[])[2].speaker,'ai_voice');assert.deepEqual((h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[]).slice(0,2),before);
+  assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,true);assert.equal(h.quoteInputs.at(-1)!.withNarration,false);assert.equal(h.quoteInputs.at(-1)!.enabled,true);
+  h.consent();await h.generate();assert.equal(h.requests.length,1);assert.deepEqual(h.requests[0].exactDialogue,[{speaker:'character',characterIndex:1,text:'Bonjour David.'},{speaker:'character',characterIndex:2,text:'Bonjour Kathia.'},{speaker:'ai_voice',text:'Bienvenue à tous.'}]);
+  h.setSound('characters');const rows=h.exactNative().snapshot.rows as exactEditor.MediaExactDialogueRow[];assert.equal(rows[2].speaker,'unassigned');assert.equal(rows[2].text,'Bienvenue à tous.');assert.deepEqual(rows.slice(0,2),before);assert.equal(h.quoteInputs.at(-1)!.enabled,false);
+  h.setExactCharacter(2,1);assert.equal(h.quoteInputs.at(-1)!.enabled,true);assert.deepEqual(h.voiceProfiles(),profiles);assert.deepEqual(h.deleted,[]);
  }finally{h.dispose();}
 });
 
@@ -1374,8 +1373,9 @@ test("HeyGen narrow-canvas Free requests resolve 720p before quoting, while real
       assert.equal((h.quoteInputs.at(-1)!.inspirationImages as Array<{ role: string }>)[0].role, "character");
       const returning = h.quoteInputs.length;
       h.setSound("voiceover");
-      assert.ok(h.quoteInputs.slice(returning).every(quote => quote.videoResolution === "720p"));
-      assert.equal(h.storedEnginePreference().videoResolution, "720p");
+      assert.ok(h.quoteInputs.slice(returning).every(quote => quote.videoResolution === "1080p"), "an additional narrator does not turn off the speaking portrait");
+      assert.equal(h.storedEnginePreference().videoResolution, "1080p");
+      h.removePhoto(0);assert.equal(h.quoteInputs.at(-1)!.videoResolution,"720p");
       assert.equal(h.requests.length, 0, "the proof uses only local pricing without generating a video");
     } finally { h.dispose(); }
   }

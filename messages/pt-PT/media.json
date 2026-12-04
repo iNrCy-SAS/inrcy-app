@@ -1194,5 +1194,9 @@
   "ai_generator_speech_settings_voices": "Vozes das personagens",
   "ai_generator_speech_settings_script": "Diálogo / guião",
   "ai_generator_speech_settings_type": "Tipo de voz",
-  "ai_generator_speech_settings_parameters": "Parâmetros"
+  "ai_generator_speech_settings_parameters": "Parâmetros",
+  "ai_generator_speech_voiceover_add": "Adicionar uma voz-off",
+  "ai_generator_speech_voiceover_remove": "Remover a voz-off",
+  "ai_generator_speech_voices": "Vozes",
+  "ai_generator_speech_voice_sample": "Amostra de voz de referência"
 }

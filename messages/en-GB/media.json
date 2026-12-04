@@ -1194,5 +1194,9 @@
   "ai_generator_speech_settings_voices": "Character voices",
   "ai_generator_speech_settings_script": "Dialogue / script",
   "ai_generator_speech_settings_type": "Voice type",
-  "ai_generator_speech_settings_parameters": "Settings"
+  "ai_generator_speech_settings_parameters": "Settings",
+  "ai_generator_speech_voiceover_add": "Add a voiceover",
+  "ai_generator_speech_voiceover_remove": "Remove voiceover",
+  "ai_generator_speech_voices": "Voices",
+  "ai_generator_speech_voice_sample": "Reference voice sample"
 }

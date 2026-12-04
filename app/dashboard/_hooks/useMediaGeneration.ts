@@ -29,6 +29,7 @@ import {
   resolveMediaGenerationConnectScenes,
   normalizeMediaGenerationAiInstruction,
   buildGenerationAttemptKey,
+  assertAiMediaCharacterVoiceover,
 } from "@/lib/mediaGenerationClientRequest";
 import type {
   MediaGenerationKind,
@@ -721,6 +722,7 @@ export default function useMediaGeneration() {
           withNarration: explicitlyEmptySpokenScript || request.teamVideoSpeechMode === "characters" ? false : request.withNarration,
         };
       }
+      assertAiMediaCharacterVoiceover(request);
       if (request.kind === "video") {
         const retiredVideoEngine = getAiMediaVideoEngineRetirementIssue(request.videoEngine);
         if (retiredVideoEngine) throw new Error(retiredVideoEngine.message);
@@ -1170,11 +1172,11 @@ export default function useMediaGeneration() {
                 ? Boolean(request.withNarration)
                 : undefined,
             narrationVoice:
-              request.kind === "video" && (request.withNarration || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
+              request.kind === "video" && (request.withNarration || request.withCharacterVoiceover || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
                 ? request.narrationVoice || "female"
                 : undefined,
             narrationVoiceVariant:
-              request.kind === "video" && (request.withNarration || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
+              request.kind === "video" && (request.withNarration || request.withCharacterVoiceover || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
                 ? request.narrationVoiceVariant
                 : undefined,
             narrationVoiceMode: providedNarrator ? "provided" : undefined,
@@ -1182,6 +1184,7 @@ export default function useMediaGeneration() {
             narrationVoiceConsent: providedNarrator ? request.narrationVoiceConsent === true : undefined,
             narrationVoiceGender: providedNarrator ? request.narrationVoiceGender || "auto" : undefined,
             characterVoiceGender: request.kind === "video" && request.teamVideoSpeechMode === "characters" && !request.inspirationImages?.some(image => image.role === "character") ? request.characterVoiceGender : undefined,
+            ...(request.withCharacterVoiceover === true ? { withCharacterVoiceover: true } : {}),
             characterVoiceVariant: request.kind === "video" && request.teamVideoSpeechMode === "characters" && !request.inspirationImages?.some(image => image.role === "character") ? request.characterVoiceVariant : undefined,
             format: request.format,
             typology: request.typology || "service",

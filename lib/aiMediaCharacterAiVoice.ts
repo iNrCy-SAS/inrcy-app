@@ -68,6 +68,7 @@ type CharacterVoiceRequest = {
   characterVoiceGender?: "female" | "male";
   characterVoiceVariant?: AiMediaNarrationVoiceVariant;
   exactDialogue?: readonly { speaker: string }[];
+  withCharacterVoiceover?: boolean;
   narrationVoice?: "female" | "male" | null;
   narrationVoiceGender?: "auto" | "female" | "male";
   narrationVoiceVariant?: AiMediaNarrationVoiceVariant | null;
@@ -104,7 +105,7 @@ export function buildAiMediaCharacterAiVoiceDirection(request: CharacterVoiceReq
     const choice = getAiMediaCharacterAiVoiceChoice({ role: "character", aiVoiceGender: request.characterVoiceGender, aiVoiceVariant: request.characterVoiceVariant })!;
     directions.push(`Generated speaking characters: ${choice.gender}, ${getAiMediaNativeNarrationTone(choice.variant)}`);
   }
-  if (request.exactDialogue?.some(turn => turn.speaker === "ai_voice")) {
+  if (request.withCharacterVoiceover || request.exactDialogue?.some(turn => turn.speaker === "ai_voice")) {
     const narrator = getAiMediaOffscreenAiVoiceChoice(request);
     if (narrator) directions.push(`Separate off-screen AI narrator: ${narrator.gender}, ${getAiMediaNativeNarrationTone(narrator.variant)}`);
   }

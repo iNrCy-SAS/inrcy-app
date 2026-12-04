@@ -53,6 +53,8 @@ export function buildHeygenDialogueTurns(args: AiVideoProviderGenerationArgs): T
   // HeyGen Studio accepts up to 50 scenes. The editor separately caps exact
   // user turns at 12; automatic turns may span two native segments.
   if (!turns.length || turns.length > 50) throw new Error("ai_media_heygen_dialogue_missing");
+  if (request.withCharacterVoiceover && (!turns.some(turn => turn.offscreen && !turn.providedOffscreen && turn.text.trim()) ||
+    !turns.some(turn => !turn.offscreen && turn.reference > 0 && turn.text.trim()))) throw new Error("ai_media_heygen_dialogue_missing");
   return turns;
 }
 

@@ -8,11 +8,11 @@
     "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
     "exclusions": {
       "app/dashboard/_components/StudioExactDialogueEditor.tsx#option:11c47c162c059375:1": {
-        "reason": "Option toujours désactivée : indique une ligne héritée sans locuteur. Ce libellé ne constitue aucune action sélectionnable ; le bridge impose un choix Voix IA ou personnage existant.",
+        "reason": "Option désactivée de signalement : locuteur manquant ou ancienne photo disparue. Aucune affectation ne peut être choisie via cette option ; les mots restent conservés pour une réaffectation explicite valide.",
         "gateAnchor": "<option value=\"unassigned\" disabled>"
       },
       "app/dashboard/_components/StudioExactDialogueEditor.tsx#option:ffe0c172852d9d4e:1": {
-        "reason": "Option toujours désactivée : signale la disparition d’une photo, sans inventer ni réaffecter le personnage. Le bridge refuse la référence absente.",
+        "reason": "Option désactivée de signalement : locuteur manquant ou ancienne photo disparue. Aucune affectation ne peut être choisie via cette option ; les mots restent conservés pour une réaffectation explicite valide.",
         "gateAnchor": "<option value={`character:${row.characterId}`} disabled>"
       }
     }
@@ -87,7 +87,7 @@
   },
   "app/dashboard/_components/MediaFreeGenerator.tsx": {
     "disposition": "basic",
-    "reason": "Revue explicite de la fenêtre unique Réglages : mode de parole et sous-titres, voix IA/Réelle individuelles par photo avec critères et imports directs, puis discours global Auto/Exact et répliques chronologiques intégrées. Les réglages suivent les IDs stables ; un choix natif assistant de type voix ne vise que son personnage capturé et confirme cet état. Les nouveaux critères sans bridge restent un parcours humain explicite. Sans paroles conserve le brouillon mais omet le dialogue. Imports, enregistrements, droits, crédits, devis et confirmations restent natifs ; aucune génération ou autorisation implicite.",
+    "reason": "Revue explicite de la fenêtre unique Réglages : lignes de voix IA/Réelle par personnage, critères et imports directs, voix off facultative ajoutée/retirée indépendamment, puis discours global Auto/Exact et répliques chronologiques intégrées. Sans paroles et sous-titres restent des choix distincts en bas du panneau. Les réglages suivent les IDs stables ; une commande native de type voix ne vise que son personnage capturé et confirme cet état. Les nouveaux critères sans bridge restent un parcours humain explicite. Sans paroles conserve le brouillon mais omet le dialogue. Imports, enregistrements, droits, crédits, devis et confirmations restent natifs ; aucune génération ou autorisation implicite.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],

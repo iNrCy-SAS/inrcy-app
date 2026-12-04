@@ -178,3 +178,27 @@ test("working drafts retain per-photo voices and normalize legacy global default
   await saveStudioWorkingDraft("account-a", restored);
   assert.equal((await readStudioWorkingDraft("account-a"))?.panels.video?.characterVoiceVariant, "Orus");
 });
+
+test("working drafts retain the optional independent voiceover choice without activating legacy drafts", async (t) => {
+  const stored = new Map<string, Response>();
+  const cache = { match: async (request: Request) => stored.get(request.url)?.clone(), put: async (request: Request, response: Response) => { stored.set(request.url, response); }, delete: async (request: Request) => stored.delete(request.url) };
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { origin: "https://fixture.invalid" }, caches: { open: async () => cache } } });
+  t.after(() => { if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow); else Reflect.deleteProperty(globalThis, "window"); });
+  for (const includeVoiceover of [undefined, true, false]) {
+    const panel = { references: [image(1, { aiVoiceGender: "male", aiVoiceVariant: "Puck" })], voices: [], activeNarrationVoiceId: null,
+      speechMode: "characters", exactRows: [{ id: "turn-1", speaker: "character", characterId: id(1), text: "Bonjour." }],
+      ...(includeVoiceover !== undefined ? { includeVoiceover } : {}) };
+    const draft = { prompt: "Atelier", mediaType: "video", panels: { video: panel } } as unknown as StudioWorkingDraft;
+    await saveStudioWorkingDraft("account-voiceover", draft);
+    const restored = await readStudioWorkingDraft("account-voiceover"); assert.ok(restored?.panels.video);
+    assert.equal(Object.hasOwn(restored.panels.video, "includeVoiceover"), includeVoiceover !== undefined);
+    assert.equal(restored.panels.video.includeVoiceover, includeVoiceover);
+    assert.equal(restored.panels.video.speechMode, "characters");
+    assert.deepEqual(restored.panels.video.references, panel.references);
+    assert.deepEqual(restored.panels.video.exactRows, panel.exactRows);
+  }
+  const invalid = { prompt: "Atelier", mediaType: "video", panels: { video: { references: [], voices: [], includeVoiceover: "true" } } } as unknown as StudioWorkingDraft;
+  await saveStudioWorkingDraft("account-voiceover-invalid", invalid);
+  assert.equal(Object.hasOwn((await readStudioWorkingDraft("account-voiceover-invalid"))!.panels.video!, "includeVoiceover"), false);
+});

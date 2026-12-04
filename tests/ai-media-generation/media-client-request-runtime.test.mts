@@ -61,6 +61,16 @@ test("free video speech and optional DNA are part of identity only in their appl
   for (const field of ["freePrompt", "spokenScript", "withSubtitles", "useBusinessDna"]) assert.equal(Object.hasOwn(guided, field), false);
 });
 
+test("an extra automatic narrator and its selected voice invalidate a pending generation identity", () => {
+  const base = request({ creationMode: "free", teamVideoSpeechMode: "characters", withNarration: false, videoEngine: "kling" });
+  const narrator = { ...base, withCharacterVoiceover: true, narrationVoice: "male" as const, narrationVoiceVariant: "Puck" as const };
+  assert.notEqual(key(base), key(narrator));
+  assert.equal(JSON.parse(key(narrator)).withCharacterVoiceover, true);
+  assert.equal(JSON.parse(key(narrator)).narrationVoiceVariant, "Puck");
+  assert.notEqual(key(narrator), key({ ...narrator, narrationVoiceVariant: "Orus" }));
+  assert.equal(key(base), key({ ...base, withCharacterVoiceover: false }));
+});
+
 test("modification instructions preserve the exact trimmed text and enforce their existing limit", () => {
   const input = request({ operation: "modify", aiInstruction: "  Ajouter une tasse bleue.\n", modificationSourceWidth: 1920, modificationSourceHeight: 1080 });
   assert.equal(normalizeMediaGenerationAiInstruction(input), "Ajouter une tasse bleue.");

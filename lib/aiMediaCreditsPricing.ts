@@ -21,6 +21,7 @@ import { normalizeAiMediaExactDialogue, assertAiMediaExactDialogueBindings } fro
 import { getAiMediaVideoSpeechState } from "./aiMediaVideoSpeechBudget.ts";
 import { getHeygenQuotedBillableDurationSeconds } from "./aiMediaHeygenBilling.ts";
 import { usesHeygenAvatarRoute } from "./aiMediaHeygenRoute.ts";
+import { assertAiMediaCharacterVoiceover } from "./aiMediaCharacterVoiceover.ts";
 
 /** Commercial credit units, independent of supplier USD and credit pack prices. */
 export const AI_MEDIA_CREDIT_TARIFF_VERSION = "inrstudio-media-credits-2026-11-v8" as const;
@@ -39,6 +40,9 @@ export type AiMediaCreditsQuoteInput = {
   voiceMode?: string;
   teamVideoSpeechMode?: string;
   narrationVoiceMode?: string;
+  narrationVoice?: string | null;
+  narrationVoiceVariant?: string | null;
+  withCharacterVoiceover?: boolean;
   providedCharacterVoicesCount?: number;
   spokenScript?: string;
   freePrompt?: string;
@@ -74,6 +78,7 @@ function transmittedVideoReferences(input: AiMediaCreditsQuoteInput, model: Retu
 }
 
 export function quoteAiMediaCredits(input: AiMediaCreditsQuoteInput): AiMediaCreditsQuote {
+  assertAiMediaCharacterVoiceover(input);
   if (input.exactDialogue !== undefined) {
     const turns = normalizeAiMediaExactDialogue(input.exactDialogue)!;
     if (input.kind !== "video" || input.creationMode !== "free") throw new TypeError("Les répliques exactes structurées sont réservées aux vidéos Libres.");

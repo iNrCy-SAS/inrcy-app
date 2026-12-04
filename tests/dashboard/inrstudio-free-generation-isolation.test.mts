@@ -55,18 +55,23 @@ function handler(name: string, context: Record<string, unknown>) {
 function audioControls(kind: "image" | "video", speechMode: "voiceover" | "characters" | "silent", options: {
   exactRows?: Array<{ speaker: "ai_voice" | "provided_voice" | "character"; text: string }>;
   narrationVoiceMode?: "ai" | "provided";
+  includeVoiceover?: boolean;
 } = {}) {
   const context: Record<string, unknown> = { kind, speechMode, spokenScriptOpen: options.exactRows !== undefined,
     exactRows: options.exactRows?.map((row, index) => ({ id: `isolation-line-${index}`, ...row })) ?? [],
-    voiceReferences: [], voiceReferenceId: null, voiceSourcePreference: options.narrationVoiceMode ?? "ai", projectMediaExactDialogueRows };
+    voiceReferences: speechMode === "characters" ? [{ id: "isolation-character", voiceMode: "ai" }] : [], voiceReferenceId: null,
+    includeVoiceover: options.includeVoiceover ?? false, voiceSourcePreference: options.narrationVoiceMode ?? "ai", projectMediaExactDialogueRows };
   for (const name of ["narrationVoiceMode", "exactSpeechEditorVisible", "exactSpeechActive", "explicitlyEmptySpokenScript", "voiceConfigurationMode", "selectedVoiceReference", "selectedVoiceMode", "effectiveExactRows", "exactHasCharacters", "exactHasAiNarrator", "exactHasProvidedNarrator", "speakingCharacterIds"]) {
     context[name] = evaluate(initializer(name), context);
   }
+  context.showNarratorRow = evaluate(initializer("showNarratorRow"), context);
+  context.requestSpeechMode = evaluate(initializer("requestSpeechMode"), context);
   return {
     ...context,
     selectedVoiceMode: context.selectedVoiceMode as "ai" | "provided",
     effectiveWithNarration: evaluate(initializer("effectiveWithNarration"), context) as boolean,
-    requestSpeechMode: evaluate(initializer("requestSpeechMode"), context) as "voiceover" | "characters",
+    requestSpeechMode: context.requestSpeechMode as "voiceover" | "characters",
+    withCharacterVoiceover: evaluate(initializer("withCharacterVoiceover"), context) as boolean,
   };
 }
 
@@ -111,7 +116,7 @@ function resultContext() {
     voiceReferences: [], characterVoiceGender: "female", characterVoiceVariant: "Kore",
     soundtrackId: null, projectedReferences: [], submittedVoicePaths: { current: new Set<string>() },
     providedNarrationVoiceActive: false, narrationVoiceSample: undefined, narrationVoiceMode: "ai", narrationVoiceConsent: false, activeNarrationProfile: undefined,
-    effectiveWithSubtitles: false,
+    effectiveWithSubtitles: false, withCharacterVoiceover: false,
     videoModel: { provider: "google" },
     setCreationScreen: (value: boolean) => { events.push(`creation:${value}`); },
     setFinishing: (value: boolean) => { events.push(`finishing:${value}`); },
@@ -399,126 +404,53 @@ test("les commandes UI Libre transmettent le son choisi sans fuite des paramètr
   }
 });
 
-test("le groupe vocal est exclusif, ses transitions restaurent la voix off et la musique reste indépendante", () => {
+test("les lignes de voix sont indépendantes, Sans paroles conserve le brouillon et le routage historique suit les photos", () => {
   const nodes: ts.Node[] = [];
-  const visit = (node: ts.Node) => { nodes.push(node); ts.forEachChild(node, visit); };
-  visit(parsed);
+  const visit = (node: ts.Node) => { nodes.push(node); ts.forEachChild(node, visit); }; visit(parsed);
   const attribute = (node: ts.JsxSelfClosingElement | ts.JsxOpeningElement, name: string) => {
-    const item = node.attributes.properties.find((property): property is ts.JsxAttribute =>
-      ts.isJsxAttribute(property) && property.name.getText(parsed) === name);
-    assert.ok(item?.initializer && ts.isJsxExpression(item.initializer) && item.initializer.expression, `Missing expression attribute: ${name}`);
+    const item = node.attributes.properties.find((property): property is ts.JsxAttribute => ts.isJsxAttribute(property) && property.name.getText(parsed) === name);
+    assert.ok(item?.initializer && ts.isJsxExpression(item.initializer) && item.initializer.expression, name);
     return item.initializer.expression;
   };
-  const select = nodes.find((node): node is ts.JsxElement =>
-    ts.isJsxElement(node) && node.openingElement.tagName.getText(parsed) === "select" &&
-      node.openingElement.getText(parsed).includes("-video-speech-mode"));
-  assert.ok(select, "The single controlled speech selector is present.");
-  const options = select.children.find((node): node is ts.JsxExpression =>
-    ts.isJsxExpression(node) && !!node.expression && ts.isCallExpression(node.expression) &&
-      ts.isPropertyAccessExpression(node.expression.expression) && node.expression.expression.name.text === "map");
-  assert.ok(options?.expression && ts.isCallExpression(options.expression));
-  const map = options.expression;
-  assert.ok(ts.isPropertyAccessExpression(map.expression));
-  const modes = evaluate(map.expression.expression, {}) as string[];
-  assert.deepEqual(modes, ["voiceover", "characters", "silent"]);
-  const optionCallback = map.arguments[0];
-  assert.ok(ts.isArrowFunction(optionCallback) && ts.isJsxElement(optionCallback.body));
-  const option = optionCallback.body.openingElement;
-  for (const mode of modes) {
-    assert.equal(evaluate(attribute(option, "value"), { mode }), mode);
-    assert.equal(option.attributes.properties.some(property => ts.isJsxAttribute(property) && property.name.getText(parsed) === "disabled"), false,
-      "An explicit speech choice remains available without deleting the dormant Exact draft.");
+  const openings = nodes.filter((node): node is ts.JsxOpeningElement | ts.JsxSelfClosingElement => ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node));
+  assert.equal(openings.some(node => node.tagName.getText(parsed) === "select" && node.getText(parsed).includes("-video-speech-mode")), false);
+  const silent = openings.find(node => node.tagName.getText(parsed) === "input" && node.getText(parsed).includes("data-media-silent"));
+  const person = openings.find(node => node.tagName.getText(parsed) === "select" && node.getText(parsed).includes("data-character-voice-mode"));
+  const narrator = openings.find(node => node.tagName.getText(parsed) === "select" && node.getText(parsed).includes("-video-voice-mode"));
+  assert.ok(silent && person && narrator);
+  for (const locked of [false, true]) assert.equal(evaluate(attribute(silent, "disabled"), { locked }), locked);
+  const references = [{ id: "alice", voiceMode: "ai" }, { id: "bob", voiceMode: "provided" }];
+  let editingTarget = "", resets = 0;
+  const changePerson = evaluate(attribute(person, "onChange"), { reference: references[0], setVoiceReferenceId: (id: string) => { editingTarget = id; },
+    updateReference: (id: string, patch: { voiceMode: string }) => { Object.assign(references.find(item => item.id === id)!, patch); },
+    setVoiceSourcePreference: () => assert.fail("A character cannot change narration.") }) as (event: { target: { value: string } }) => void;
+  changePerson({ target: { value: "provided" } }); assert.equal(editingTarget, "alice");
+  assert.deepEqual(references.map(reference => reference.voiceMode), ["provided", "provided"]);
+  changePerson({ target: { value: "ai" } }); assert.deepEqual(references.map(reference => reference.voiceMode), ["ai", "provided"]);
+  const savedRows = [{ id: "one", speaker: "character", characterId: "alice", text: "Bonjour." }, { id: "two", speaker: "ai_voice", text: "Bienvenue." }];
+  let rows = structuredClone(savedRows), narrationVoiceMode = "ai", narrationConsent = true;
+  const changeNarrator = evaluate(attribute(narrator, "onChange"), { setVoiceSourcePreference: (value: string) => { narrationVoiceMode = value; },
+    setNarrationVoiceConsent: (value: boolean) => { narrationConsent = value; }, setExactRows: (change: (rows: typeof savedRows) => typeof savedRows) => { rows = change(rows); }, resetConsent: () => { resets++; } }) as (event: { target: { value: string } }) => void;
+  changeNarrator({ target: { value: "provided" } }); assert.equal(narrationVoiceMode, "provided"); assert.equal(narrationConsent, false);
+  assert.deepEqual(rows[0], savedRows[0]); assert.equal(rows[1].speaker, "provided_voice"); assert.deepEqual(rows.map(row => row.text), savedRows.map(row => row.text));
+  const voiceSelectionRevision = { current: 0 }; let withMusic = true;
+  for (const count of [0, 1, 2]) for (const preference of ["voiceover", "characters", "silent"]) {
+    const voiceReferences = references.slice(0, count);
+    const derived = evaluate(initializer("speechMode"), { speechModePreference: preference, voiceReferences });
+    assert.equal(derived, preference === "silent" ? "silent" : count ? "characters" : "voiceover");
+    let nextMode = derived;
+    const mute = evaluate(attribute(silent, "onChange"), { voiceReferences, voiceSelectionRevision, setSpeechMode: (mode: string) => { nextMode = mode; },
+      resetConsent: () => { resets++; }, setExactRows: () => assert.fail("Mute cannot erase dialogue."), setVoiceSourcePreference: () => assert.fail("Mute cannot replace a voice."),
+      setWithMusic: () => assert.fail("Mute cannot change music."), generate: () => assert.fail("Mute cannot generate.") }) as (event: { target: { checked: boolean } }) => void;
+    mute({ target: { checked: true } }); assert.equal(nextMode, "silent");
+    mute({ target: { checked: false } }); assert.equal(nextMode, count ? "characters" : "voiceover");
+    assert.deepEqual(savedRows.map(row => row.text), ["Bonjour.", "Bienvenue."]); assert.equal(withMusic, true);
   }
-  for (const locked of [false, true]) for (const exactSpeechEditorVisible of [false, true]) {
-    assert.equal(evaluate(attribute(select.openingElement, "disabled"), { locked, exactSpeechEditorVisible }), locked,
-      "Auto and Exact share the same editable speech selector, while an active operation still locks it.");
-  }
-  const voiceOptions = nodes.find((node): node is ts.ConditionalExpression =>
-    ts.isConditionalExpression(node) && node.whenTrue.getText(parsed).includes("styles.voiceRealCriteria"));
-  assert.ok(voiceOptions);
-  for (const speechMode of ["voiceover", "characters", "silent"] as const) {
-    for (const narrationVoiceMode of ["ai", "provided"] as const) {
-      for (const state of [{ exact: false, empty: false }, { exact: true, empty: false }, { exact: true, empty: true }]) {
-        const derived = audioControls("video", speechMode, { narrationVoiceMode, ...(state.exact ? { exactRows: [{
-          speaker: speechMode === "characters" ? "character" as const : narrationVoiceMode === "provided" ? "provided_voice" as const : "ai_voice" as const,
-          text: state.empty ? "" : "Bonjour, bienvenue.",
-        }] } : {}) });
-        assert.equal(evaluate(voiceOptions.condition, { mode: narrationVoiceMode }),
-          narrationVoiceMode === "provided",
-          "Each row renders its own real-source controls or AI criteria independently of Exact draft completeness.");
-        if (state.empty) assert.equal(derived.effectiveWithNarration, false,
-          "Keeping voice settings visible must never activate empty narration.");
-      }
-    }
-  }
-  assert.doesNotMatch(source, /setWithNarration|checked=\{withNarration\}/);
-
-  let speechMode: "voiceover" | "characters" | "silent" = "voiceover";
-  let withMusic = true;
-  const consentChanges: boolean[] = [];
-  let identityConsent = true;
-  const referenceSetId = { current: "previous-reference-set" };
-  const voiceSelectionRevision = { current: 0 };
-  const resetConsent = evaluate(initializer("resetConsent"), {
-    setIdentityConsent: (value: boolean) => { identityConsent = value; },
-    setTeamConsent: (value: boolean) => { consentChanges.push(value); },
-    referenceSetId,
-  }) as () => void;
-  for (const next of ["characters", "silent", "voiceover", "silent", "characters", "voiceover"] as const) {
-    const onChange = evaluate(attribute(select.openingElement, "onChange"), {
-      voiceSelectionRevision,
-      setVoiceSourcePreference: () => assert.fail("Changing who speaks must not change the voice source."),
-      setSpeechMode: (value: typeof speechMode) => { speechMode = value; },
-      resetConsent,
-    }) as (event: { target: { value: string } }) => void;
-    onChange({ target: { value: next } });
-    assert.equal(speechMode, next);
-    assert.equal(evaluate(attribute(select.openingElement, "value"), { speechMode, exactSpeechEditorVisible: false }), next);
-    assert.equal(evaluate(voiceOptions.condition, { mode: "ai" }), false);
-    assert.equal(withMusic, true, "Changing the speech selector must not change music.");
-  }
-  assert.deepEqual(consentChanges, [false, false, false, false, false, false]);
-  assert.equal(voiceSelectionRevision.current, 6, "each explicit audio choice protects the current draft from a late saved default");
-  assert.equal(identityConsent, false);
-  assert.notEqual(referenceSetId.current, "previous-reference-set");
-  const savedExactRows = [{ speaker: "character" as const, text: "Bonjour." }, { speaker: "ai_voice" as const, text: "Bienvenue." }];
-  const beforeExactRows = structuredClone(savedExactRows);
-  for (const narrationVoiceMode of ["ai", "provided"] as const) {
-    for (const next of ["silent", "characters", "voiceover"] as const) {
-      const derivedExact = audioControls("video", speechMode, { narrationVoiceMode, exactRows: savedExactRows });
-      assert.equal(evaluate(attribute(select.openingElement, "value"), derivedExact), speechMode,
-        "Exact rows do not override the explicit global speech choice.");
-      const revision: number = voiceSelectionRevision.current, consentCount = consentChanges.length;
-      const changeExactMode = evaluate(attribute(select.openingElement, "onChange"), {
-        ...derivedExact, voiceSelectionRevision,
-        setSpeechMode: (value: typeof speechMode) => { speechMode = value; },
-        setVoiceSourcePreference: () => assert.fail("A speech choice must preserve the selected AI or real source."),
-        setExactRows: () => assert.fail("A speech choice must not erase or reassign saved Exact lines."),
-        generate: () => assert.fail("Choosing a speech mode must not generate a media."),
-        resetConsent,
-      }) as (event: { target: { value: string } }) => void;
-      changeExactMode({ target: { value: next } });
-      assert.equal(speechMode, next);
-      const committed = audioControls("video", speechMode, { narrationVoiceMode, exactRows: savedExactRows });
-      assert.equal(evaluate(attribute(select.openingElement, "value"), committed), next);
-      assert.equal(committed.selectedVoiceMode, next === "characters" ? "ai" : narrationVoiceMode);
-      assert.equal(committed.effectiveWithNarration, next === "voiceover");
-      assert.equal(voiceSelectionRevision.current, revision + 1);
-      assert.equal(consentChanges.length, consentCount + 1);
-      assert.equal(consentChanges.at(-1), false, "An explicit mode change revokes earlier authorization.");
-      assert.deepEqual(savedExactRows, beforeExactRows);
-      assert.equal(withMusic, true);
-    }
-  }
-
-  const music = nodes.filter(ts.isJsxSelfClosingElement).find(node => node.tagName.getText(parsed) === "StudioMusicLibrary");
-  assert.ok(music); let soundtrackId: string | null = null;
+  assert.equal(voiceSelectionRevision.current, 18, "each explicit mute choice defeats late saved defaults"); assert.equal(resets, 19);
+  const music = openings.find(node => node.tagName.getText(parsed) === "StudioMusicLibrary"); assert.ok(music); let soundtrackId: string | null = null;
   for (const locked of [false, true]) assert.equal(evaluate(attribute(music, "disabled"), { locked }), locked);
   const changeMusic = evaluate(attribute(music, "onChange"), { setWithMusic: (value: boolean) => { withMusic = value; }, setSoundtrackId: (value: string | null) => { soundtrackId = value; } }) as (enabled: boolean, id: string | null) => void;
-  for (const [enabled, id] of [[false, null], [true, null], [true, "piano-serein"]] as const) {
-    changeMusic(enabled, id); assert.equal(evaluate(attribute(music, "withMusic"), { withMusic }), enabled); assert.equal(soundtrackId, id);
-    assert.equal(speechMode, "voiceover", "Choosing Auto, Off or a catalogue track cannot change speech mode.");
-  }
+  for (const [enabled, id] of [[false, null], [true, null], [true, "piano-serein"]] as const) { changeMusic(enabled, id); assert.equal(withMusic, enabled); assert.equal(soundtrackId, id); }
   for (const mode of ["voiceover", "characters", "silent"] as const) assert.equal(audioControls("image", mode).effectiveWithNarration, false);
 });
 

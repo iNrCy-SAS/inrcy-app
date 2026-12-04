@@ -181,6 +181,24 @@ test("an explicitly empty silent script is transported while subtitles remain of
   }
 });
 
+test("the real generation hook transports the additional automatic narrator and its voice without enabling overlapping audio", async () => {
+  const h = harness();
+  const request: MediaGenerationRequest = { ...input(), kind: "video", videoEngine: "kling", videoResolution: "720p", durationSeconds: 8,
+    teamVideoProviderConsent: "kling", teamVideoSpeechMode: "characters", withNarration: false, withCharacterVoiceover: true,
+    narrationVoice: "male", narrationVoiceVariant: "Puck", identityMode: "reference_team", identityConsent: true,
+    inspirationImages: [{ role: "character", usage: "required", characterIndex: 1, mimeType: "image/png", data: "A".repeat(88), name: "David" }] };
+  const task = h.status().generate(request); h.render();
+  const body = h.attempts[0].body;
+  assert.equal(body.withCharacterVoiceover, true); assert.equal(body.narrationVoice, "male"); assert.equal(body.narrationVoiceVariant, "Puck");
+  assert.equal(body.withNarration, false); assert.equal(body.teamVideoSpeechMode, "characters");
+  const normalized = contracts.normalizeAiMediaGenerationRequest(body);
+  assert.equal(normalized.withCharacterVoiceover, true); assert.equal(normalized.narrationVoiceVariant, "Puck");
+  const stream = h.startStream(0); stream.send(successfulResult()); stream.close(); await task; await h.flush(); h.dispose();
+  const blocked = harness();
+  await assert.rejects(blocked.status().generate({ ...request, videoEngine: "wan27" }), /mélange.*Kling/);
+  assert.equal(blocked.attempts.length, 0); blocked.dispose();
+});
+
 test("le hook transporte l’option ADN sans altérer le brief ni les réglages Libre image et vidéo", async () => {
   for (const kind of ["image", "video"] as const) for (const useBusinessDna of [false, true]) {
     const h = harness();

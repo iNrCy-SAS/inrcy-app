@@ -136,6 +136,8 @@ export type MediaGenerationVideoEngineResult =
   | "veo_omni_fallback"
   | "local_fallback";
 
+export { assertAiMediaCharacterVoiceover } from "./aiMediaCharacterVoiceover.ts";
+
 export type MediaGenerationInspirationImage = {
   mimeType: "image/jpeg" | "image/png" | "image/webp";
   data: string;
@@ -156,6 +158,7 @@ export type MediaGenerationRequest = {
   publicationSubject?: string;
   spokenScript?: string;
   exactDialogue?: import("./aiMediaExactDialogue.ts").AiMediaExactDialogueTurn[];
+  withCharacterVoiceover?: boolean;
   withSubtitles?: boolean;
   useBusinessDna?: boolean;
   operation?: MediaGenerationOperation;
@@ -298,6 +301,7 @@ export function buildGenerationAttemptKey(
     ...(request.creationMode === "free" && request.kind === "image" && request.publicationSubject ? { publicationSubject: request.publicationSubject } : {}),
     spokenScript: request.creationMode === "free" && request.kind === "video" ? request.spokenScript : undefined,
     ...(request.exactDialogue !== undefined ? { exactDialogue: request.exactDialogue } : {}),
+    ...(request.withCharacterVoiceover === true ? { withCharacterVoiceover: true } : {}),
     ...(request.creationMode === "free" && request.kind === "video" && request.withSubtitles &&
       (request.withNarration || request.teamVideoSpeechMode === "characters") ? { withSubtitles: true } : {}),
     ...(request.creationMode === "free" && request.useBusinessDna ? { useBusinessDna: true } : {}),
@@ -327,11 +331,11 @@ export function buildGenerationAttemptKey(
     ...(request.kind === "video" && request.withMusic && request.soundtrackId ? { soundtrackId: request.soundtrackId } : {}),
     withNarration: request.kind === "video" && Boolean(request.withNarration),
     narrationVoice:
-      request.kind === "video" && (request.withNarration || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
+      request.kind === "video" && (request.withNarration || request.withCharacterVoiceover || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
         ? request.narrationVoice || "female"
         : null,
     narrationVoiceVariant:
-      request.kind === "video" && (request.withNarration || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
+      request.kind === "video" && (request.withNarration || request.withCharacterVoiceover || request.exactDialogue?.some(turn => turn.speaker === "ai_voice"))
         ? request.narrationVoiceVariant || null
         : null,
     ...(request.kind === "video" && request.withNarration && request.teamVideoSpeechMode !== "characters" && request.narrationVoiceMode === "provided" ? {

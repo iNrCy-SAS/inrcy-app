@@ -1194,5 +1194,9 @@
   "ai_generator_speech_settings_voices": "เสียงตัวละคร",
   "ai_generator_speech_settings_script": "บทสนทนา / สคริปต์",
   "ai_generator_speech_settings_type": "ประเภทเสียง",
-  "ai_generator_speech_settings_parameters": "การตั้งค่า"
+  "ai_generator_speech_settings_parameters": "การตั้งค่า",
+  "ai_generator_speech_voiceover_add": "เพิ่มเสียงบรรยาย",
+  "ai_generator_speech_voiceover_remove": "ลบเสียงบรรยาย",
+  "ai_generator_speech_voices": "เสียง",
+  "ai_generator_speech_voice_sample": "ตัวอย่างเสียงอ้างอิง"
 }

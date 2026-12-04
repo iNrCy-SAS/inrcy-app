@@ -237,8 +237,8 @@ export function buildAiMediaVideoProviderContract(args: {
       ? `;speech_sha256=${createHash("sha256").update(args.request.spokenScript).digest("hex")}` : "";
     const exactDialogueFingerprint = args.request.exactDialogue
       ? `;exact_dialogue_sha256=${createHash("sha256").update(JSON.stringify(args.request.exactDialogue)).digest("hex")}` : "";
-    const explicitMixedNarrator = args.request.exactDialogue?.some(turn => turn.speaker === "ai_voice") &&
-      args.request.exactDialogue.some(turn => turn.speaker === "character");
+    const explicitMixedNarrator = args.request.withCharacterVoiceover || (args.request.exactDialogue?.some(turn => turn.speaker === "ai_voice") &&
+      args.request.exactDialogue.some(turn => turn.speaker === "character"));
     const subtitleFingerprint = args.request.withSubtitles && args.subtitleLines?.length
       ? `;captions_sha256=${createHash("sha256").update(args.subtitleLines.join("\n")).digest("hex")}` : "";
     const base = {

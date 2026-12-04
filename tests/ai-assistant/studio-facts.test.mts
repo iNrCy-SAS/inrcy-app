@@ -36,9 +36,11 @@ test("native public voice FAQ distinguishes sample bounds from clips and keeps t
   assert.match(answer, /facultatif pour une génération ordinaire/);
   assert.match(answer, /nécessaire pour chaque personnage réglé sur Réelle/);
   assert.match(answer, /Studio → Réglages : une seule fenêtre/);
+  assert.match(answer, /Ajouter\/Retirer la voix off/);
+  assert.match(answer, /Sans paroles et sous-titres/);
   assert.match(answer, /IA \(Femme\/Homme et style\) ou Réelle \(Importer\/Enregistrer\/Médiathèque\)/);
   assert.match(answer, /Mélange possible ; chaque voix reste liée au personnage/);
-  assert.doesNotMatch(answer, /Studio → Voix →/);
+  assert.doesNotMatch(answer, /Studio → Voix →|Mode de parole/);
   assert.doesNotMatch(answer, /fournisseur|USD|5 à 10 secondes[^\n]*Wan|j’ai (?:créé|lancé|modifié)/i);
 });
 

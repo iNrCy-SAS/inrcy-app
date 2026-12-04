@@ -1194,5 +1194,9 @@
   "ai_generator_speech_settings_voices": "角色声音",
   "ai_generator_speech_settings_script": "对话 / 脚本",
   "ai_generator_speech_settings_type": "声音类型",
-  "ai_generator_speech_settings_parameters": "参数"
+  "ai_generator_speech_settings_parameters": "参数",
+  "ai_generator_speech_voiceover_add": "添加旁白",
+  "ai_generator_speech_voiceover_remove": "移除旁白",
+  "ai_generator_speech_voices": "声音",
+  "ai_generator_speech_voice_sample": "参考语音"
 }
