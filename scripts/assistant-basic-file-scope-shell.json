@@ -420,7 +420,8 @@
     "gateFiles": [
       "app/dashboard/_components/WorkflowBaseModal.tsx"
     ],
-    "gateAnchor": "export default function BaseModal"
+    "gateAnchor": "export default function BaseModal",
+    "sourceDigest": "9d85a8b90160b5b02b8526becf67bd097647f282ec229d02056e42df177d5c1a"
   },
   "app/dashboard/_documents/DocumentAdvancedSections.tsx": {
     "disposition": "out_of_pack",

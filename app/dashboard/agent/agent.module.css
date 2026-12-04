@@ -21780,6 +21780,28 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
 .publicationInfoBand > .workspaceEditBanner { padding: 0; border: 0; background: transparent; }
 .publicationInfoBand .workspaceEditBanner button { padding: 4px 9px; }
 .agentWorkspace[data-agent-workspace="campaigns"] .previewMeta { flex-wrap: wrap; }
+@media (min-width: 761px) {
+  .agentWorkspace .agentCanvas > header { flex-shrink: 0; }
+  .agentWorkspace .publishPreview {
+    height: auto !important;
+    min-height: 100%;
+    grid-template-rows: max-content max-content minmax(300px, 1fr) !important;
+  }
+}
+@media (min-width: 1101px) {
+  /* Wrapped controls scroll above the footer instead of consuming the preview. */
+  .agentWorkspace .previewBody {
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+  }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  /* The shared dashboard viewport owns scrolling when the workspace flows vertically. */
+  .agentWorkspace .previewBody {
+    overflow: visible !important;
+    overscroll-behavior-y: auto;
+  }
+}
 @media (max-width: 760px) {
   .agentWorkspace .agentCanvas, .agentWorkspace .mainGrid, .agentWorkspace .workColumn { height: auto !important; overflow: visible !important; }
   .agentWorkspace .agentCanvas { gap: 10px !important; }

@@ -2355,8 +2355,8 @@
 .sameAddressCheck span{ line-height: 1.2; }
 
 .shell{
-  min-height: 100dvh !important;
-  height: 100dvh !important;
+  min-height: var(--inrcy-mobile-content-height, 100dvh) !important;
+  height: var(--inrcy-mobile-content-height, 100dvh) !important;
   gap: 12px;
   padding-bottom: 14px !important;
 }
@@ -2470,8 +2470,8 @@
 
 @media (min-width: 980px){
   .shell{
-    height: 100dvh !important;
-    min-height: 100dvh !important;
+    height: var(--inrcy-mobile-content-height, 100dvh) !important;
+    min-height: var(--inrcy-mobile-content-height, 100dvh) !important;
     overflow: hidden !important;
   }
 
@@ -2494,8 +2494,8 @@
 
 @media (min-width: 980px){
   .shell{
-    height: 100dvh !important;
-    min-height: 100dvh !important;
+    height: var(--inrcy-mobile-content-height, 100dvh) !important;
+    min-height: var(--inrcy-mobile-content-height, 100dvh) !important;
     overflow: hidden !important;
     padding-bottom: 14px !important;
   }

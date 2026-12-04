@@ -261,7 +261,7 @@ export default function BaseModal({
               minWidth: 0,
               boxSizing: "border-box",
               minHeight: compact ? "auto" : "100%",
-              height: compact ? "auto" : "100%",
+              height: compact || !stepWorkspace ? "auto" : "100%",
               width: "100%",
               display: "flex",
               flexDirection: "column",

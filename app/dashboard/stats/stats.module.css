@@ -9297,7 +9297,7 @@
   .page[data-stats-layout="panorama"] {
     display: flex !important;
     flex-direction: column !important;
-    height: 100dvh !important;
+    height: var(--inrcy-mobile-content-height, 100dvh) !important;
     min-height: 0 !important;
     padding: 20px 24px !important;
     overflow: hidden !important;
