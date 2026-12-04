@@ -100,6 +100,10 @@ const nativeSources = {
   "@/app/dashboard/_components/MediaGeneratorModal": compile(read("app/dashboard/_components/MediaGeneratorModal.tsx")),
   "./MediaFreeGenerator": compile(read("app/dashboard/_components/MediaFreeGenerator.tsx")),
   "./MediaBusinessDnaHelp": compile(read("app/dashboard/_components/MediaBusinessDnaHelp.tsx")),
+  "./MediaGenerationWarning": compile(read("app/dashboard/_components/MediaGenerationWarning.tsx")),
+  "./CompatiblePopover": compile(read("app/dashboard/_components/CompatiblePopover.tsx")),
+  "@/lib/browserPopover": compile(read("lib/browserPopover.ts")),
+  "@/lib/inrcyTooltip": compile(read("lib/inrcyTooltip.ts")),
   "./MediaModifier": compile(read("app/dashboard/_components/MediaModifier.tsx")),
   "./MediaGenerationCreationWorkspace": modules.workspace,
   "./DashboardMobileSelect": compile(read("app/dashboard/_components/DashboardMobileSelect.tsx")),
@@ -135,7 +139,7 @@ function require(name){
  if(name.endsWith('usePaidMediaAction'))return {__esModule:true,default:()=>({paidActionsLocked:false,subscriptionLabel:'Mon abonnement',openSubscription:()=>{throw Error('Subscribed fixture must not open subscription')}})};
  if(name.endsWith('useInrAssistantLocalInterface'))name='localInterface';
  if(name.endsWith('useInrAssistantLocalClose'))name='localClose';
- if(name.endsWith('.css')){const prefix=name.includes('MobileSelect')?'select-':name.includes('Modal')?'modal-':name.includes('CreationWorkspace')?'editor-':name.includes('ResultViewer')?'viewer-':name.includes('FreeGenerator')?'free-':name.includes('Modifier')?'modifier-':name.includes('Studio')?'studio-':'generator-';return {__esModule:true,default:new Proxy({},{get:(_,key)=>prefix+String(key)})};}
+ if(name.endsWith('.css')){const prefix=name.includes('MediaGenerationWarning')?'warning-':name.includes('MobileSelect')?'select-':name.includes('Modal')?'modal-':name.includes('CreationWorkspace')?'editor-':name.includes('ResultViewer')?'viewer-':name.includes('FreeGenerator')?'free-':name.includes('Modifier')?'modifier-':name.includes('Studio')?'studio-':'generator-';return {__esModule:true,default:new Proxy({},{get:(_,key)=>prefix+String(key)})};}
  if(name.startsWith('./')&&sources['@/lib/'+name.slice(2).replace(/\\.ts$/,'')])return require('@/lib/'+name.slice(2).replace(/\\.ts$/,''));
  if(name==='next-intl')return {useLocale:()=> 'fr-FR',useTranslations:translate};
  if(name==='next/image')return {__esModule:true,default:({fill,unoptimized,...props})=>React.createElement('img',props)};
@@ -165,7 +169,7 @@ window.fetch=async()=>{window.networkCalls++;throw Error('No API request allowed
 const React=require('react');
 require('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(require('studio').default));
 `;
-const nativeCss = css + prefix(read("app/dashboard/_components/MediaFreeGenerator.module.css"), "free") + prefix(read("app/dashboard/_components/MediaModifier.module.css"), "modifier") + prefix(read("app/dashboard/generer-media/mediaGeneratorStudio.module.css"), "studio") + prefix(read("app/dashboard/_components/DashboardMobileSelect.module.css"), "select");
+const nativeCss = css + prefix(read("app/dashboard/_components/MediaFreeGenerator.module.css"), "free") + prefix(read("app/dashboard/_components/MediaModifier.module.css"), "modifier") + prefix(read("app/dashboard/generer-media/mediaGeneratorStudio.module.css"), "studio") + prefix(read("app/dashboard/_components/DashboardMobileSelect.module.css"), "select") + prefix(read("app/dashboard/_components/MediaGenerationWarning.module.css"), "warning");
 async function mountNative(page: Page, kind: string) {
   page.setDefaultTimeout(5000);
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));

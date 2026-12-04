@@ -43,7 +43,7 @@ for (const unlimited of [true, false]) {
       await page.addInitScript(value => { (window as unknown as { fixtureUnlimited: boolean }).fixtureUnlimited = value; }, unlimited);
       const errors = await mount(page);
       await page.locator('select[id$="-engine"]').selectOption('omni:720p');
-      const prompt = page.getByLabel('Consignes visuelles', { exact: true });
+      const prompt = page.getByRole('textbox', { name: 'Consignes visuelles', exact: true });
       const action = page.locator('[data-media-primary-action]');
       const quote = page.locator('[data-media-credit-details]');
       const short = 'fais moi une video de plusieurs';
@@ -67,7 +67,9 @@ for (const unlimited of [true, false]) {
         assert.equal(await prompt.inputValue(), target);
         assert.equal(await action.isDisabled(), false, `${target.length} valid characters remain generatable during typing`);
         assert.equal(await quote.getAttribute('data-confirmed'), 'true');
-        assert.match(await quote.locator('summary').innerText(), /Coût de la génération/);
+        assert.equal(await quote.locator('..').getByText('Coût de la génération', { exact: true }).isVisible(), true);
+        assert.match(await quote.locator('summary').getAttribute('aria-label') ?? '', /^Coût de la génération : /);
+        assert.match(await quote.locator('summary').innerText(), /crédits/);
       }
       assert.equal((await prompt.inputValue()).length, 500);
       // Read after the quote debounce and the controlled response duration: an
@@ -85,9 +87,12 @@ for (const unlimited of [true, false]) {
       await prompt.pressSequentially('x');
       assert.equal((await prompt.inputValue()).length, 501);
       assert.equal(await action.isDisabled(), true);
-      const limit = page.locator('[id$="-visual-brief-error"][role="alert"]');
-      assert.equal(await limit.isVisible(), true, 'the real 500-character limit has a visible explanation');
-      assert.match(await limit.innerText(), /500/);
+      const warning = page.locator('[data-generation-warning-trigger="prompt"]'), limit = page.locator('[data-generation-warning-popover="prompt"]');
+      assert.equal(await warning.isVisible(), true, 'the real 500-character limit has an actionable explanation');
+      assert.equal(await limit.isVisible(), false);
+      await warning.click(); await limit.waitFor({ state: 'visible' });
+      const expected = JSON.parse(readFileSync(new URL('../../messages/fr-FR/media.json', import.meta.url), 'utf8')).ai_generator_video_brief_too_long.replace('{max}', '500');
+      assert.equal(await limit.getByText(expected, { exact: true }).count(), 1, 'the real limit is readable once at its field');
       await prompt.press('Backspace');
       await page.waitForFunction(() => document.querySelector('[data-media-credit-details]')?.getAttribute('data-confirmed') === 'true');
       assert.equal(await action.isDisabled(), false, 'returning to 500 restores Generate after quote confirmation');

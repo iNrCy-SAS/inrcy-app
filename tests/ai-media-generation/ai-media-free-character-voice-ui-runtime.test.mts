@@ -17,6 +17,8 @@ import * as exactEditor from "../../lib/mediaExactDialogueEditor.ts";
 import * as exactSelection from "../../lib/inrAssistantStudioExactDialogue.ts";
 import * as voiceClient from "../../lib/aiMediaCharacterVoiceClient.ts";
 import * as requestClient from "../../lib/mediaGenerationClientRequest.ts";
+import * as browserPopover from "../../lib/browserPopover.ts";
+import * as tooltipPosition from "../../lib/inrcyTooltip.ts";
 import * as soundtracks from "../../lib/mediaSoundtrackSelection.ts";
 import { quoteAiMediaCredits, type AiMediaCreditsQuoteInput } from "../../lib/aiMediaCreditsPricing.ts";
 import type { MediaGenerationRequest } from "../../app/dashboard/_hooks/useMediaGeneration.ts";
@@ -62,6 +64,7 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
   let uploadReply: (() => void) | undefined; let deferUpload = false; let voiceUploadError = false;
   let generationAuthorizationIntent = false;
   const react = {
+    forwardRef: (render: unknown) => render,
     useId: () => "real-free-voice",
     useState(initial: unknown) {
       const bank = slots; const index = cursor++; const slot = bank[index] ||= { value: typeof initial === "function" ? (initial as () => unknown)() : initial };
@@ -121,6 +124,7 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     ["@/lib/studioReferenceMemoryClient", studioReferenceMemoryFixture], ["@/lib/mediaLibraryUploadClient", studioReferenceLibraryUploadFixture],
     ["../_hooks/useInrAssistantLocalInterface", { useInrAssistantLocalInterface(id: string, snapshot: Props, handlers: NativeEntry["handlers"], enabled = true, locked = false) { interfaces.set(id, snapshot); nativeEntries.set(id, { snapshot, handlers, enabled, locked }); } }],
     ["@/lib/inrAssistantStudioFormSelection", studioForm],
+    ["@/lib/browserPopover", browserPopover], ["@/lib/inrcyTooltip", tooltipPosition],
     ["react", react], ["react/jsx-runtime", { jsx, jsxs: jsx }],
     ["react-dom", { createPortal: (content: Element) => content }],
     ["next-intl", { useLocale: () => options.locale || "fr-FR", useTranslations: () => (key: string, values?: Record<string, string | number>) => {
@@ -179,6 +183,8 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
   const voice = load("app/dashboard/_components/MediaCharacterVoiceInput.tsx"); modules.set("./MediaCharacterVoiceInput", { __esModule: true, ...voice });
   const music = load("app/dashboard/_components/StudioMusicLibrary.tsx"); modules.set("./StudioMusicLibrary", { __esModule: true, ...music });
   const exact = load("app/dashboard/_components/StudioExactDialogueEditor.tsx"); modules.set("./StudioExactDialogueEditor", { __esModule:true,...exact });
+  const compatiblePopover = load("app/dashboard/_components/CompatiblePopover.tsx"); modules.set("./CompatiblePopover", { __esModule: true, ...compatiblePopover });
+  const warning = load("app/dashboard/_components/MediaGenerationWarning.tsx"); modules.set("./MediaGenerationWarning", { __esModule: true, ...warning });
   const controls = load("app/dashboard/_components/MediaEngineCreditControls.tsx"); modules.set("./MediaEngineCreditControls", { __esModule: true, ...controls });
   if (options.realEnginePreference) modules.set("../_hooks/useMediaEnginePreference", { __esModule: true, ...load("app/dashboard/_hooks/useMediaEnginePreference.ts") });
   const free = load("app/dashboard/_components/MediaFreeGenerator.tsx");
@@ -355,6 +361,14 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     async importNarrator() {selectedVoiceInput="narration";chooseMainVoice("provided");beginPoolImport();const button=find(voiceTree,node=>node.type==="button"&&node.props.children==="ai_generator_character_voice_import");assert.equal(button.props.disabled,false);(button.props.onClick as()=>void)();const input = find(voiceTree, node => node.type === "input" && node.props.type === "file"); (input.props.onChange as (event: unknown) => void)({ currentTarget: { files: [new File(["wav-voice"], "narration.wav", { type: "audio/wav" })], value: "" } }); await flush();},
     narrationConsent(checked = true) {openSettings("audio");const label=find(tree,node=>node.type==="label"&&text(node).includes("ai_generator_narration_voice_consent"));const input=find(label,node=>node.type==="input"&&node.props.type==="checkbox");(input.props.onChange as(event:unknown)=>void)({target:{checked}});render();},
     renderEngines() { const node = find(tree, (item) => item.type === controls.default); return renderChild("engines", controls, node.props); },
+    warningTrees() {
+      const engineNode = elements(tree).find(node => node.type === controls.default);
+      const quoteNode = elements(tree).find(node => typeof node.type === "function" && node.type.name === "MediaCreditQuoteSummary");
+      const children = [tree, engineNode ? renderChild("engines", controls, engineNode.props) : null,
+        quoteNode ? renderChild("credit-summary", { default: quoteNode.type as (props: Props) => Element }, quoteNode.props) : null];
+      return children.flatMap(elements).filter(node => node.type === warning.default)
+        .map(node => renderChild(`warning:${node.props.target}`, warning, node.props));
+    },
     renderEngineInfo() { const node = find(tree, (item) => item.type === controls.default); let child = renderChild("engines", controls, node.props); (find(child, (item) => item.type === "button" && item.props["aria-haspopup"] === "dialog").props.onClick as () => void)(); child = renderChild("engines", controls, node.props); const info = find(child, (item) => typeof item.type === "function" && item.type.name === "MediaEngineInfoModal"); return renderChild("engine-info", { default: info.type as (props: Props) => Element }, info.props); },
     selectEngine(engine: models.AiMediaVideoEngine, resolution = models.getAiMediaVideoModel(engine).defaultResolution) { const node = find(tree, (item) => item.type === controls.default); const child = renderChild("engines", controls, node.props); const menu = find(child, (item) => item.type === "select" && String(item.props.id).endsWith("-engine")); (menu.props.onChange as (event: unknown) => void)({ target: { value: `${engine}:${resolution}` } }); render(); },
     selectImageEngine(engine: models.AiMediaImageEngine) { const node = find(tree, (item) => item.type === controls.default); const child = renderChild("engines", controls, node.props); const menu = find(child, (item) => item.type === "select" && String(item.props.id).endsWith("-engine")); (menu.props.onChange as (event: unknown) => void)({ target: { value: engine } }); render(); },
@@ -418,12 +432,18 @@ function businessDnaCheckbox(h: ReturnType<typeof harness>) {
 }
 
 function assertGenerationWarning(h: ReturnType<typeof harness>, target: string, expected: boolean) {
-  const messages = elements(h.tree()).filter(node => node.props["data-generation-warning-target"] === target);
-  assert.equal(messages.length, expected ? 1 : 0, `${target}: the visible footer lists each blocking cause once`);
+  const warnings = h.warningTrees();
+  const messages = warnings.flatMap(elements).filter(node => node.props["data-generation-warning-target"] === target);
+  const triggers = warnings.flatMap(elements).filter(node => node.props["data-generation-warning-trigger"] === target);
+  assert.equal(messages.length, expected ? 1 : 0, `${target}: each field owns one warning explanation`);
+  assert.equal(triggers.length, expected ? 1 : 0, `${target}: the explanation has one clickable warning triangle`);
+  assert.equal(elements(h.tree()).some(node => node.props["data-media-generation-warnings"] !== undefined), false, "blocking criteria never add a footer warning row");
   if (expected) {
     assert.ok(text(messages[0]).trim(), `${target}: the warning explains the missing choice`);
-    assert.equal(messages[0].props.hidden, undefined);
-    assert.ok(elements(messages[0]).some(node => node.props["data-generation-warning-icon"] !== undefined), `${target}: the message carries its warning triangle`);
+    assert.equal(triggers[0].props.type, "button");
+    assert.equal(triggers[0].props["aria-expanded"], false, `${target}: the message starts closed`);
+    assert.ok(triggers[0].props["aria-controls"]);
+    assert.ok(elements(triggers[0]).some(node => node.props["data-generation-warning-icon"] !== undefined));
   }
 }
 
@@ -442,7 +462,7 @@ function assertMissingCharacterGender(h: ReturnType<typeof harness>, ids: string
   }
   const launcher = find(h.tree(), node => node.props["data-video-audio-button"] !== undefined);
   assert.equal(launcher.props["data-character-ai-gender-count"], ids.length || undefined);
-  assert.equal(elements(launcher).some(node => node.props["data-generation-warning-icon"] !== undefined), ids.length > 0);
+  assert.equal(launcher.props["data-generation-warning-marker"], ids.length ? "voices" : undefined);
   assertGenerationWarning(h, "voices", ids.length > 0);
 }
 
@@ -903,12 +923,12 @@ test("an unfinished Exact row remains editable and blocks spending instead of su
   assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!,'exactDialogue'),false);h.enterSpeech(script);assert.equal(h.quoteInputs.at(-1)!.enabled,false);
   assertGenerationWarning(h, "script", true);
   const launcher = find(h.tree(), node => node.props["data-video-script-button"] !== undefined);
-  assert.ok(elements(launcher).some(node => node.props["data-generation-warning-icon"] !== undefined));
+  assert.equal(launcher.props["data-generation-warning-marker"], "script");
   h.openExact();assert.equal(find(h.exactTree(),node=>node.type==='textarea').props.value,script);h.closeExact();h.openScriptSettings();
   const settings=find(h.tree(),node=>typeof node.type==='function'&&node.type.name==='MediaSettingsDialog');assert.ok(elements(settings).some(node=>node.type==='select'&&String(node.props.id).endsWith('-spoken-script-mode')));assert.ok(elements(settings).some(node=>node.props['data-media-silent']!==undefined));
   h.closeSettings();await h.invokeGenerateCallback();assert.equal(h.requests.length,0);h.removeSpeech();
   assertGenerationWarning(h, "script", false);
-  assert.equal(elements(find(h.tree(), node => node.props["data-video-script-button"] !== undefined)).some(node => node.props["data-generation-warning-icon"] !== undefined), false);
+  assert.equal(find(h.tree(), node => node.props["data-video-script-button"] !== undefined).props["data-generation-warning-marker"], undefined);
   assert.equal(Object.hasOwn(h.quoteInputs.at(-1)!, 'exactDialogue'),false);assert.equal(h.quoteInputs.at(-1)!.enabled,true);
  }finally{h.dispose();}}
 });
@@ -1230,8 +1250,14 @@ test("the real Free voice import enables only supported engines and aligns quote
   assert.equal(h.quoteInputs.at(-1)!.videoEngine, "omni", "the selected incompatible provider is preserved rather than replaced");
   assert.equal(h.quoteInputs.at(-1)!.enabled, false); await h.generate(); assert.equal(h.requests.length,0);
   const incompatibleMenu=find(h.renderEngines(),node=>node.type==='select'&&String(node.props.id).endsWith('-engine'));
-  assert.equal(String(incompatibleMenu.props.value).split(':')[0],'omni');assert.match(text(h.renderEngines()),/Voix fournie.*Wan 2\.7/);
+  assert.equal(String(incompatibleMenu.props.value).split(':')[0],'omni');
+  assertGenerationWarning(h, "engine", true); assertGenerationWarning(h, "images", false);
+  const engineWarning = find(h.warningTrees(), node => node.props["data-generation-warning-popover"] === "engine");
+  assert.match(text(engineWarning), /Voix fournie.*Wan 2\.7/);
+  assert.equal(incompatibleMenu.props["aria-describedby"], engineWarning.props.id);
+  assert.equal(elements(h.tree()).some(node => node.props["data-reference-warning"] !== undefined), false, "a voice engine problem is never repeated above the images");
   h.selectEngine('wan27');
+  assertGenerationWarning(h, "engine", false);
   const quote = h.quoteInputs.at(-1)!; assert.equal(quote.videoEngine, "wan27"); assert.equal(quote.withNarration, false); assert.equal(quote.teamVideoSpeechMode, "characters");
   const engines = h.renderEngines(); const engineMenu = find(engines, (node) => node.type === "select" && String(node.props.id).endsWith("-engine"));
   const options = elements(engineMenu).filter((node) => node.type === "option");

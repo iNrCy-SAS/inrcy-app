@@ -1288,14 +1288,14 @@
       "quoteMediaGeneration"
     ],
     "mode": "form",
-    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : props.kind === \"video\". Le devis natif courant (tarif v8) distingue paroles IA natives, personnages et narration réelle fournie externe. La sélection publique respecte le plafond de 16 crédits par seconde et les capacités réelles de résolution, format, photos originales et vocaux. Montants lus du devis, jamais du seul libellé catalogue ; aucun ancien devis réutilisé après changement. Un avertissement fourni ajoute seulement un triangle au libellé et une description accessible ; les choix, options, dimensions et callbacks natifs restent inchangés. Le texte visible est centralisé au pied du formulaire.",
+    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : props.kind === \"video\". Le devis natif courant (tarif v8) distingue paroles IA natives, personnages et narration réelle fournie externe. La sélection publique respecte le plafond de 16 crédits par seconde et les capacités réelles de résolution, format, photos originales et vocaux. Montants lus du devis, jamais du seul libellé catalogue ; aucun ancien devis réutilisé après changement. Le triangle du champ ouvre son explication au clic ou au clavier, dans un popover compatible ; aucun message global n’est dupliqué au pied. Les IDs fournis relient le champ et Générer à la même explication. Une chaîne parent, même vide, fait autorité ; à défaut le contrôle conserve ses causes locales. Choix, catalogue, devis, durées et callbacks restent natifs.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
     "testAnchor": "a Studio cost question calls the native quote only and never accepts an existing draft",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/_components/MediaEngineCreditControls.tsx#select:e528c39449f06cf6:1"
+      "app/dashboard/_components/MediaEngineCreditControls.tsx#select:4a7693b964cae9cc:1"
     ],
     "additionalProofs": [
       {
@@ -1335,7 +1335,7 @@
       "quoteMediaGeneration"
     ],
     "mode": "form",
-    "notes": "Choix explicite d’un moteur et d’une qualité du catalogue public, puis devis natif v8 uniquement ; aucune génération. Les qualités de plus de 16 crédits/seconde sont absentes et les références originales restent soumises aux capacités du moteur. HeyGen cinématique en Carré/Portrait est résolu en 720p avant devis, tandis que les personnages photographiés parlants gardent Avatar 1080p. Une ancienne qualité retirée est normalisée hors opération en cours, sans changer de fournisseur. Les autres valeurs courantes incompatibles restent affichées désactivées avec une raison ; une option non sélectionnable ne déclenche aucun setter ni devis. Les photos multiples de Veo exigent des segments de huit secondes : une durée incompatible ne change pas silencieusement le moteur ou la durée, et les choix valides restent explicites. Le chemin serveur équivalent ne prétend pas modifier un écran monté.",
+    "notes": "Choix explicite d’un moteur et d’une qualité du catalogue public, puis devis natif v8 uniquement ; aucune génération. Les qualités de plus de 16 crédits/seconde sont absentes et les références originales restent soumises aux capacités du moteur. HeyGen cinématique en Carré/Portrait est résolu en 720p avant devis, tandis que les personnages photographiés parlants gardent Avatar 1080p. Une ancienne qualité retirée est normalisée hors opération en cours, sans changer de fournisseur. Les autres valeurs courantes incompatibles restent affichées désactivées avec une raison ; une option non sélectionnable ne déclenche aucun setter ni devis. Les photos multiples de Veo exigent des segments de huit secondes : une durée incompatible ne change pas silencieusement le moteur ou la durée, et les choix valides restent explicites. Le chemin serveur équivalent ne prétend pas modifier un écran monté. L’option courante indisponible conserve sa valeur et reste disabled ; seule son ancienne explication de survol est remplacée par le triangle du champ. Elle ne constitue toujours pas une sélection permise.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts",
       "tests/ai-media-generation/media-engine-unavailable-reasons-runtime.test.mts",
@@ -1345,7 +1345,7 @@
     "coverageStatus": "server_equivalent",
     "controlIds": [
       "app/dashboard/_components/MediaEngineCreditControls.tsx#option:73b995fe9ae912d0:1",
-      "app/dashboard/_components/MediaEngineCreditControls.tsx#option:3a10705ba3112996:1"
+      "app/dashboard/_components/MediaEngineCreditControls.tsx#option:92299d8e33f97f5e:1"
     ],
     "additionalProofs": [
       {
@@ -1383,14 +1383,14 @@
       "quoteMediaGeneration"
     ],
     "mode": "form",
-    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : props.kind === \"image\". Le logo officiel est composé séparément après la génération de l’image : il ne consomme aucun des cinq médias utilisateur et ne change pas l’éligibilité du moteur. Le pied reste compact, sans paragraphe de logo ajouté. Un avertissement fourni ajoute seulement un triangle au libellé et une description accessible ; les choix, options, dimensions et callbacks natifs restent inchangés. Le texte visible est centralisé au pied du formulaire.",
+    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : props.kind === \"image\". Le logo officiel est composé séparément après la génération de l’image : il ne consomme aucun des cinq médias utilisateur et ne change pas l’éligibilité du moteur. Le pied reste compact, sans paragraphe de logo ajouté. Le triangle du champ ouvre son explication au clic ou au clavier, dans un popover compatible ; aucun message global n’est dupliqué au pied. Les IDs fournis relient le champ et Générer à la même explication. Une chaîne parent, même vide, fait autorité ; à défaut le contrôle conserve ses causes locales. Choix, catalogue, devis, durées et callbacks restent natifs.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
     "testAnchor": "a Studio cost question calls the native quote only and never accepts an existing draft",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/_components/MediaEngineCreditControls.tsx#select:a97bc155455431f1:1"
+      "app/dashboard/_components/MediaEngineCreditControls.tsx#select:6ec6104ba124573d:1"
     ],
     "additionalProofs": [
       {
@@ -1449,14 +1449,14 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Le formulaire monté accepte la durée demandée en secondes ; le même catalogue que le sélecteur calcule le couple durée/plans en Studio. Le vrai callback doit commettre les deux valeurs avant acquittement. Verrous, moteur disponible, résolution, budget de paroles et droits restent contrôlés ; aucune génération ni autorisation implicite. Les parcours guidés gardent leur choix natif de scènes. Révision des capacités directes : HeyGen propose cinq à trente secondes ; Veo avec plusieurs photos propose huit ou seize secondes, chaque segment natif durant huit secondes. Une ancienne durée incompatible reste un libellé désactivé avec une explication traduite et attend un choix explicite ; le callback ne commet que durationSceneOptions. Aucun changement silencieux vers un autre moteur. HeyGen Avatar avec photo parlante : la durée choisie est estimée pour le devis ; les paroles fixent la durée finale. Le compteur donne les quantités réelles sans transformer le repère de lecture en erreur. Limite de 4 000 caractères, validation des locuteurs, droits et autres moteurs inchangés. Un avertissement fourni ajoute seulement un triangle au libellé et une description accessible ; les choix, options, dimensions et callbacks natifs restent inchangés. Le texte visible est centralisé au pied du formulaire.",
+    "notes": "Le formulaire monté accepte la durée demandée en secondes ; le même catalogue que le sélecteur calcule le couple durée/plans en Studio. Le vrai callback doit commettre les deux valeurs avant acquittement. Verrous, moteur disponible, résolution, budget de paroles et droits restent contrôlés ; aucune génération ni autorisation implicite. Les parcours guidés gardent leur choix natif de scènes. Révision des capacités directes : HeyGen propose cinq à trente secondes ; Veo avec plusieurs photos propose huit ou seize secondes, chaque segment natif durant huit secondes. Une ancienne durée incompatible reste un libellé désactivé avec une explication traduite et attend un choix explicite ; le callback ne commet que durationSceneOptions. Aucun changement silencieux vers un autre moteur. HeyGen Avatar avec photo parlante : la durée choisie est estimée pour le devis ; les paroles fixent la durée finale. Le compteur donne les quantités réelles sans transformer le repère de lecture en erreur. Limite de 4 000 caractères, validation des locuteurs, droits et autres moteurs inchangés. Le triangle du champ ouvre son explication au clic ou au clavier, dans un popover compatible ; aucun message global n’est dupliqué au pied. Les IDs fournis relient le champ et Générer à la même explication. Une chaîne parent, même vide, fait autorité ; à défaut le contrôle conserve ses causes locales. Choix, catalogue, devis, durées et callbacks restent natifs.",
     "testFiles": [
       "tests/ai-assistant/studio-native-form-controls.test.mts"
     ],
     "testAnchor": "the actual automatic duration callback confirms only the committed catalogue pair and never partially changes an unavailable engine",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaEngineCreditControls.tsx#select:10cec9093192c2bc:1"
+      "app/dashboard/_components/MediaEngineCreditControls.tsx#select:83491965390ec082:1"
     ],
     "additionalProofs": [
       {
@@ -1563,13 +1563,13 @@
       "lib/aiMediaModelCatalog.ts",
       "lib/aiMediaCreditsPricing.ts"
     ],
-    "sourceAnchor": "<summary aria-label={`${label} : ${price}`}>\n      <span className={styles.priceLabel}>{label}</span>\n      <span className={styles.priceValue} role=\"status\" aria-live=\"polite\" aria-busy={status.loading}>\n        {price} <span aria-hidden=\"true\">ⓘ</span>\n      </span>\n    </summary>",
+    "sourceAnchor": "<summary aria-label={`${label} : ${price}`}>\n      <span className={styles.priceValue} role=\"status\" aria-live=\"polite\" aria-busy={status.loading}>\n        {price} <span aria-hidden=\"true\">ⓘ</span>\n      </span>\n    </summary>",
     "capabilityId": "studio.quote",
     "toolNames": [
       "quoteMediaGeneration"
     ],
     "mode": "form",
-    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : contrôle présent dans ce composant manuel. Le devis natif courant (tarif v8) distingue paroles IA natives, personnages et narration réelle fournie externe. La sélection publique respecte le plafond de 16 crédits par seconde et les capacités réelles de résolution, format, photos originales et vocaux. Montants lus du devis, jamais du seul libellé catalogue ; aucun ancien devis réutilisé après changement.",
+    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : contrôle présent dans ce composant manuel. Le devis natif courant (tarif v8) distingue paroles IA natives, personnages et narration réelle fournie externe. La sélection publique respecte le plafond de 16 crédits par seconde et les capacités réelles de résolution, format, photos originales et vocaux. Montants lus du devis, jamais du seul libellé catalogue ; aucun ancien devis réutilisé après changement. Le libellé et le triangle Crédits sont séparés du summary : aucun bouton ni dialog imbriqué dans son contrôle natif. Ouvrir le détail du coût ne corrige ni devis ni solde et ne lance aucune génération.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
@@ -1645,7 +1645,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "En récupération, retry utilise le bridge local du Studio libre, guidé ou Modifier réellement monté : vérifier le même identifiant par GET, sans nouvelle génération, annulation ni acceptation du brouillon. Le navigateur confirme la vérification en cours ou le résultat rendu ; compte, révision et verrou natif restent contrôlés. Hors récupération, génération et confirmation d’annulation gardent leurs parcours distincts ; aucune permission de les lancer ne vient du contrôle retry. Revue du mode découverte : les opérations payantes de ce parcours nécessitent un abonnement ; les preuves existantes portent sur le parcours Basic autorisé et ne certifient pas une transaction fournisseur. Les mêmes critères forment le blocage et les causes visibles groupées par cible au footer, y compris pour Régénérer ; chargement, opération en cours, récupération et accès payant gardent leur présentation native. La validation de génération et le consentement humain sont inchangés.",
+    "notes": "En récupération, retry utilise le bridge local du Studio libre, guidé ou Modifier réellement monté : vérifier le même identifiant par GET, sans nouvelle génération, annulation ni acceptation du brouillon. Le navigateur confirme la vérification en cours ou le résultat rendu ; compte, révision et verrou natif restent contrôlés. Hors récupération, génération et confirmation d’annulation gardent leurs parcours distincts ; aucune permission de les lancer ne vient du contrôle retry. Revue du mode découverte : les opérations payantes de ce parcours nécessitent un abonnement ; les preuves existantes portent sur le parcours Basic autorisé et ne certifient pas une transaction fournisseur. Les mêmes critères forment le blocage et les causes visibles groupées par cible au footer, y compris pour Régénérer ; chargement, opération en cours, récupération et accès payant gardent leur présentation native. La validation de génération et le consentement humain sont inchangés. Les critères bloquants restent liés au bouton par leurs IDs de champ uniques ; son libellé ne répète pas les messages. Les triangles ne donnent aucun consentement et ne lancent ni génération, ni annulation, ni récupération.",
     "testFiles": [
       "tests/ai-assistant/studio-recovery-local-controls.test.mts",
       "tests/dashboard/studio-video-brief-speech-browser.test.mts",
@@ -1654,7 +1654,7 @@
     "testAnchor": "the actual Free Guided and Modifier recovery bridges check the same result or pause locally without generation or cancellation",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:b9909b57f6193b62:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:43d9fa75304b40d7:1"
     ],
     "additionalProofs": [
       {
@@ -2194,7 +2194,7 @@
     "testAnchor": "the actual free Studio callbacks preserve prompt ownership and reset native speech authorizations without granting them",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#textarea:8e7298eef2439178:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#textarea:d5780824f6dd73d7:1"
     ]
   },
   {
@@ -15209,7 +15209,7 @@
     "coverageStatus": "implemented",
     "sourceAnchor": "data-media-role-add={role}",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:a89e5c7563f605be:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:10f9c461900e05a1:1"
     ],
     "notes": "studio_media_images.open(role:inspiration|character|environment|product) déduit le rôle avant ajout, sans select À ajouter. Snapshot open+pendingReferenceRole confirmé ; open(null) ouvre Inspiration. Nouvelles inspirations facultatives, trois autres rôles Obligatoires, existants conservés. Fenêtre Importer/Médiathèque fermée après ajout réussi ; limites, compte et verrou natifs. Aucune importation, génération, identité fidèle ou voix autorisée implicitement. Un template natif présente quatre choix, sans inventer quatre contrôles par image ou compte. En mode Personnages, Ajouter un personnage depuis les réglages Voix ouvre ce même parcours d’ajout ; aucune photo nécessaire à une voix off réelle. Le rôle Personnage reste attaché à sa photo originale même avec identité automatique. Les originaux, leurs rôles et les droits du compte sont transmis directement ; aucun cadre synthétique ne remplace les médias. Le contrat distingue identités et nombre de fichiers/plans : pas de double involontaire dans un même cadre, groupes conservés. Ceci renforce les consignes ; seul un contrôle visuel du résultat peut confirmer sa qualité.",
     "testFiles": [
@@ -15261,9 +15261,9 @@
     "coverageStatus": "implemented",
     "sourceAnchor": "useInrAssistantLocalInterface(\"studio_video_audio\"",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:3fee087d33d36187:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:dc22fd96ec6d9b76:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:eb95a06359636856:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:5596aee69d9a0589:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:12bb9d56e31ea0d2:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:50d9326432063e06:1"
     ],
     "notes": "Parcours vidéo uniquement. Trois boutons Voix/Script/Textes ouvrent la même fenêtre à trois onglets. studio_video_audio.open choisit voices, script ou texts uniquement selon une demande explicite ; open sans valeur ouvre Voix. Le snapshot open/section confirme la fenêtre et l’onglet rendus sous compte et verrous actuels. Changer d’onglet conserve les voix, textes et références. Aucun fichier, consentement ou génération implicite. Textes ouvre seulement cet onglet : le checkbox Afficher du texte, sa copie exacte et sa position ne sont pas modifiés par open/select. Ces trois réglages restent humains faute de setter natif Libre autorisé.",
     "testFiles": [
@@ -15301,7 +15301,7 @@
     "coverageStatus": "implemented",
     "sourceAnchor": "data-media-reference-open={index}",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:2cb031f3f4a6d3a5:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:889b4b8e44cda799:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#button:f58e6cedd69fafcd:1"
     ],
     "notes": "studio_media_images.select(reference:N) ouvre les détails de la référence présente, ID capturé puis ACK sur le même ID après rendu. Indice hors plage, remplacement/suppression ou verrou refusés ; aucune copie, importation ou génération. Les changements de rôle existant restent leur équivalent serveur séparé. La miniature du personnage apparaît dans sa ligne de voix ; les autres références conservent leur emplacement sous les boutons Ajouter. La miniature ouvre les détails Images de la même photo, sans duplication de source.",
@@ -16471,7 +16471,7 @@
     "coverageStatus": "human_required",
     "handoffReason": "La fenêtre Textes Image ne possède pas de bridge local autorisé ; le professionnel utilise ce bouton. Aucune capacité vidéo ne doit être présentée comme une exécution Image.",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:c102ea05a7a431fa:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:f755fe3e8d9adcca:1"
     ],
     "notes": "Le bouton Textes ouvre uniquement sa fenêtre Image, sans onglets Voix/Script. Ouverture manuelle : aucun bridge native Image ne prétend appliquer cette action. Brouillon et critères conservés, génération et autorisation restent séparées.",
     "testFiles": [
@@ -16512,6 +16512,66 @@
       {
         "file": "tests/dashboard/inrstudio-free-generation-isolation.test.mts",
         "testAnchor": "the actual Image handler sends only an explicitly enabled exact inscription and keeps the OFF position marker without leaking its saved words"
+      }
+    ]
+  },
+  {
+    "id": "basic.studio.field-warning-open",
+    "label": "Afficher l’explication du triangle de critère",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaGenerationWarning.tsx"
+    ],
+    "sourceAnchor": "data-generation-warning-trigger={target}",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "handoffReason": "Ce contrôle visuel d’explication ne possède pas de bridge local autorisé. Le professionnel utilise le triangle et sa fermeture ; aucun outil du formulaire ne prétend l’avoir exécuté.",
+    "controlIds": [
+      "app/dashboard/_components/MediaGenerationWarning.tsx#button:c7c21686b156ba94:1"
+    ],
+    "notes": "Le triangle du champ responsable ouvre seulement une explication locale au clic ou au clavier. Aucun message n’est ajouté au pied ni dans un second paragraphe. Le champ conserve aria-invalid et ses liens ; les causes distinctes restent agrégées sans changer les critères. Le popover est borné au viewport, y compris zoom et fenêtre étroite. Aucune saisie, sélection, permission ou génération.",
+    "testFiles": [
+      "tests/ai-media-generation/media-generation-warning-runtime.test.mts"
+    ],
+    "testAnchor": "the actual warning opens only on activation and exposes one labelled message with the caller's ARIA id",
+    "additionalProofs": [
+      {
+        "file": "tests/ai-media-generation/media-generation-warning-runtime.test.mts",
+        "testAnchor": "the actual warning keeps its fixed popover inside the resized visual viewport"
+      }
+    ]
+  },
+  {
+    "id": "basic.studio.field-warning-close",
+    "label": "Fermer l’explication du critère",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaGenerationWarning.tsx"
+    ],
+    "sourceAnchor": "ref={closeButton}",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "handoffReason": "Ce contrôle visuel d’explication ne possède pas de bridge local autorisé. Le professionnel utilise le triangle et sa fermeture ; aucun outil du formulaire ne prétend l’avoir exécuté.",
+    "controlIds": [
+      "app/dashboard/_components/MediaGenerationWarning.tsx#button:d25459cd80bb2871:1"
+    ],
+    "notes": "Fermer, Échap ou le clic extérieur quitte seulement l’explication. Échap est capturé avant les fenêtres parentes ; focus et écouteurs de position sont nettoyés selon le geste natif. Aucun champ corrigé, job annulé ni autorisation accordée ; fermer ne contourne jamais un critère bloquant.",
+    "testFiles": [
+      "tests/ai-media-generation/media-generation-warning-runtime.test.mts"
+    ],
+    "testAnchor": "Escape is captured before Studio handlers and closing cleans viewport listeners without stealing outside focus",
+    "additionalProofs": [
+      {
+        "file": "tests/ai-media-generation/media-generation-warning-runtime.test.mts",
+        "testAnchor": "the actual warning keeps its fixed popover inside the resized visual viewport"
       }
     ]
   }

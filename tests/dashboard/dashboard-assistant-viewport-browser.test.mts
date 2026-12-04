@@ -144,6 +144,10 @@ const studioSources = {
   "@/app/dashboard/_components/MediaGeneratorModal": compile("app/dashboard/_components/MediaGeneratorModal.tsx"),
   "./MediaFreeGenerator": compile("app/dashboard/_components/MediaFreeGenerator.tsx"),
   "./MediaBusinessDnaHelp": compile("app/dashboard/_components/MediaBusinessDnaHelp.tsx"),
+  "./MediaGenerationWarning": compile("app/dashboard/_components/MediaGenerationWarning.tsx"),
+  "./CompatiblePopover": compile("app/dashboard/_components/CompatiblePopover.tsx"),
+  ...browserLibSources("browserPopover"),
+  ...browserLibSources("inrcyTooltip"),
   studioMemoryFixture: compile("tests/helpers/studio-reference-memory-fixture.mts"),
   rawStudioReferenceMemoryClient: compile("lib/studioReferenceMemoryClient.ts"),
   ...browserLibSources("aiMediaExactDialogue"),
@@ -163,7 +167,7 @@ function require(name){
  if(name.endsWith('useInrAssistantLocalInterface'))return {useInrAssistantLocalInterface(){}};
  if(name.endsWith('useInrAssistantLocalClose'))return {useInrAssistantLocalClose(){}};
  if(name==='./DashboardUnsavedNavigationProvider')return {useDashboardUnsavedNavigation:()=>({registerGuard:()=>()=>{}})};
- if(name.endsWith('.css'))return {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};
+ if(name.endsWith('.css'))return {__esModule:true,default:new Proxy({},{get:(_,key)=>(name.includes('MediaGenerationWarning')?'warning-':'')+String(key)})};
  if(name.startsWith('./')&&sources['@/lib/'+name.slice(2).replace(/\\.ts$/,'')])return require('@/lib/'+name.slice(2).replace(/\\.ts$/,''));
  if(name==='./inrAssistantStudioDraft.ts')return require('@/lib/inrAssistantStudioDraft');
  if(name==='next/navigation')return {usePathname:()=>'/dashboard/generer-media',useSearchParams:()=>new URLSearchParams(location.search),useRouter:()=>({replace(){},push(){}})};
@@ -366,7 +370,7 @@ test("free assistant insertion fills the actual Studio prompt and video tab whil
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
-    await page.route("**/*", route => route.fulfill({ contentType: "text/html", body: '<html><body><div id="root"></div></body></html>' }));
+    await page.route("**/*", route => route.fulfill({ contentType: "text/html", body: '<html><head><style>' + read("app/dashboard/_components/MediaGenerationWarning.module.css").replace(/\.([A-Za-z_][\w-]*)/g, '.warning-$1') + '</style></head><body><div id="root"></div></body></html>' }));
     await page.goto("https://fixture.invalid/dashboard/generer-media");
     await page.addScriptTag({ content: studioFixture });
     await page.locator('textarea[id$="-prompt"]').waitFor().catch(error => {

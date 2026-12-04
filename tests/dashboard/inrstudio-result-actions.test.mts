@@ -129,16 +129,20 @@ test("the French result action uses the agreed single word Réajuster", () => {
 });
 
 test("the actual Free footer links current warnings and suppresses them during recovery or an operation lock", () => {
-  const generationIssues = [{ target: "credits", message: "Solde insuffisant" }];
+  const generationIssues = [{ target: "credits", message: "Solde insuffisant" }, { target: "engine", message: "Moteur incompatible avec ce vocal" }, { target: "credits", message: "Devis indisponible" }];
   const blocked = footerAction("MediaFreeGenerator", { generationIssues, canGenerate: false });
   assert.equal(blocked.action.props.disabled, true);
-  assert.equal(blocked.action.props["aria-describedby"], "footer-test-generation-warning-credits");
-  assert.equal(blocked.action.props.title, "Solde insuffisant");
+  assert.equal(blocked.action.props["aria-describedby"], "footer-test-generation-warning-credits footer-test-generation-warning-engine", "the blocked action links each responsible field once even if that field has several causes");
+  assert.doesNotMatch(text(blocked.action), /Solde insuffisant|Moteur incompatible|Devis indisponible/, "the action label does not duplicate field messages");
+  assert.deepEqual(blocked.events, []);
   for (const overrides of [{ canRecover: true }, { operationLocked: true }]) {
     const action = footerAction("MediaFreeGenerator", { generationIssues, canGenerate: false, ...overrides }).action;
     assert.equal(action.props["aria-describedby"], undefined);
     assert.doesNotMatch(String(action.props.title), /Solde insuffisant/);
   }
+  const corrected = footerAction("MediaFreeGenerator", { generationIssues: [], canGenerate: true });
+  assert.equal(corrected.action.props.disabled, false); assert.equal(corrected.action.props["aria-describedby"], undefined);
+  invoke(corrected.action); assert.deepEqual(corrected.events, ["generate"], "correcting criteria restores the actual generation action without changing recovery or Stop");
 });
 
 test("an incompatible stored result cannot activate the free-generation footer recovery button", () => {

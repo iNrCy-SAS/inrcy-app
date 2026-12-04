@@ -7,6 +7,9 @@ import * as exactDialogueEditor from "../../lib/mediaExactDialogueEditor.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import * as React from "react";
+import * as browserPopover from "../../lib/browserPopover.ts";
+import * as tooltip from "../../lib/inrcyTooltip.ts";
 import { IntlMessageFormat } from "intl-messageformat";
 import * as models from "../../lib/aiMediaModelCatalog.ts";
 import * as timeline from "../../lib/aiMediaVideoTimeline.ts";
@@ -44,6 +47,12 @@ function load<T>(path: string, modules: Map<string, unknown>): T {
   const output = ts.transpileModule(read(path), { fileName: path, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const record = { exports: {} as T };
   new Function("module", "exports", "require", output)(record, record.exports, (specifier: string) => {
+    if (specifier === "react") return { ...React, ...modules.get("react") as object };
+    if (specifier.endsWith(".module.css")) return styles;
+    if (specifier === "./MediaGenerationWarning") return load("app/dashboard/_components/MediaGenerationWarning.tsx", modules);
+    if (specifier === "./CompatiblePopover") return load("app/dashboard/_components/CompatiblePopover.tsx", modules);
+    if (specifier === "@/lib/browserPopover") return browserPopover;
+    if (specifier === "@/lib/inrcyTooltip") return tooltip;
     if (specifier.endsWith("useInrAssistantLocalInterface")) return { useInrAssistantLocalInterface() {} };
     if (specifier === "@/lib/userFacingErrors") return userFacingErrorsFixture;
     if (specifier === "@/lib/aiMediaGenerationPublicErrorI18n") return aiMediaPublicErrorsFixture;
@@ -78,6 +87,8 @@ const selectEngine = (tree: unknown, value: string) => {
   const select = find(tree, (node) => node.type === "select" && String(node.props.id).endsWith("-engine"));
   (select.props.onChange as (event: { target: { value: string } }) => void)({ target: { value } });
 };
+const fieldWarning = (tree: unknown, target: string) => elements(tree).find(node => typeof node.type === "function" && node.type.name === "MediaGenerationWarning" && node.props.target === target);
+const fieldMessage = (tree: unknown, target: string) => String(fieldWarning(tree, target)?.props.message ?? "");
 
 test("a current engine excluded by provided voices remains visible and disabled without becoming another priced choice", () => {
   for (const resolution of models.getAiMediaVideoModel("omni").resolutions) {
@@ -88,7 +99,7 @@ test("a current engine excluded by provided voices remains visible and disabled 
     const selected = engineOption(runtime.tree, String(select.props.value));
     assert.equal(selected.props.disabled, true); assert.ok(text(selected).includes("Gemini Omni"));
     assert.ok(text(selected).includes(t("ai_generator_model_unavailable_short")));
-    assert.ok(elements(runtime.tree).some(node => node.props.role === "status" && text(node).includes(t("ai_generator_character_voice_engine_required"))));
+    assert.ok(fieldMessage(runtime.tree, "engine").includes(t("ai_generator_character_voice_engine_required")));
     for (const option of elements(select).filter(node => node.type === "option" && !node.props.disabled)) assert.match(String(option.props.value), /^(?:wan27|kling):/);
     selectEngine(runtime.tree, `omni:${resolution}`); assert.deepEqual(runtime.changes, [], "an unavailable current value is not an actionable engine choice");
     selectEngine(runtime.tree, "wan27:1080p"); assert.deepEqual(runtime.changes, [["engine", "wan27", "1080p"]]);
@@ -101,7 +112,7 @@ test("a saved Wan 2.7 quality stays selected and eligible when dedicated voices 
   const select = find(runtime.tree, node => node.type === "select" && String(node.props.id).endsWith("-engine"));
   assert.equal(select.props.value, "wan27:1080p"); assert.equal(engineOption(runtime.tree, "wan27:1080p").props.disabled, false);
   assert.ok(!text(engineOption(runtime.tree, "wan27:1080p")).includes(t("ai_generator_character_voice_engine_required")));
-  assert.ok(!elements(runtime.tree).some(node => node.props.role === "status" && text(node).includes(t("ai_generator_character_voice_engine_required"))));
+  assert.equal(fieldWarning(runtime.tree, "engine"), undefined);
   assert.ok(!String(select.props.title || "").includes(t("ai_generator_character_voice_engine_required")));
   assert.deepEqual(runtime.changes, []);
 });
@@ -111,8 +122,10 @@ test("a required engine reason is shown only while the current engine fails that
   for (const videoEngine of ["omni", "kling"] as const) {
     const runtime = controls({ videoEngine, referenceCount: 1, requiredVideoEngine: "kling", requiredVideoEngineReason: reason });
     const select = find(runtime.tree, node => node.type === "select" && String(node.props.id).endsWith("-engine"));
-    assert.equal(elements(runtime.tree).some(node => node.props.role === "status" && text(node).includes(reason)), videoEngine !== "kling");
-    assert.equal(String(select.props.title || "").includes(reason), videoEngine !== "kling");
+    assert.equal(fieldMessage(runtime.tree, "engine").includes(reason), videoEngine !== "kling");
+    assert.equal(select.props["aria-invalid"], videoEngine !== "kling" ? true : undefined);
+    assert.equal(select.props["aria-describedby"], fieldWarning(runtime.tree, "engine")?.props.id);
+    assert.equal(String(select.props.title || "").includes(reason), false, "the cause belongs to the explicit field popover rather than a second hover tooltip");
     assert.deepEqual(runtime.changes, []);
   }
 });
@@ -235,30 +248,28 @@ function freeEditor(options: { kind?: "image" | "video"; engine?: models.AiMedia
 const reference = (id: number, role?: "product" | "character", usage?: "required" | "inspiration"): Reference => ({ id: `ref-${id}`, mimeType: "image/png", data: "A".repeat(64), fromVideo: false, role, usage });
 const imagesLauncher = (tree: unknown) => find(tree, node => node.props["data-media-role-add"] === "inspiration");
 const imagesWarning = (tree: unknown) => {
-  const warning = elements(tree).find(node => node.props["data-reference-warning"] !== undefined);
-  if (!warning) return "";
-  assert.equal(warning.type, "p", "The explanation is visible text rather than a screen-reader-only span");
-  assert.notEqual(warning.props.className, "srOnly");
-  return text(warning.props.children).replace(/^!/, "");
+  const warning = fieldWarning(tree, "images");
+  return String(warning?.props.message ?? "");
 };
-const promptError = (tree: unknown) => text(elements(tree).find(node => node.props.role === "alert" && String(node.props.id).endsWith("-visual-brief-error")));
+const promptError = (tree: unknown) => fieldMessage(tree, "prompt");
 
-test("a single visible reference explanation names the photo-based engine without four identical role alerts", () => {
+test("a single reference-field warning explains the engine's photo requirement without four identical role alerts", () => {
   for (const engine of ["wan-flash", "wan27"] as const) {
     const tree = freeEditor({ engine }).render();
-    const message = t("ai_generator_reference_photo_needed", { model: models.getAiMediaVideoModel(engine).label });
-    assert.equal(imagesWarning(tree), message);
-    const warnings = elements(tree).filter(node => node.props["data-reference-warning"] !== undefined);
+    const message = imagesWarning(tree);
+    assert.ok([t("ai_generator_model_photo_required"), t("ai_generator_reference_photo_needed", { model: models.getAiMediaVideoModel(engine).label })].includes(message), "the single Images field explanation retains the selected engine's photo requirement");
+    const warnings = elements(tree).filter(node => typeof node.type === "function" && node.type.name === "MediaGenerationWarning" && node.props.target === "images");
     assert.equal(warnings.length, 1);
-    assert.equal(warnings[0].props.role, "status");
+    assert.ok(warnings[0].props.id); assert.ok(warnings[0].props.label);
+    assert.equal(elements(tree).some(node => node.props["data-reference-warning"] !== undefined || node.props["data-media-generation-warnings"] !== undefined), false, "the same cause has no always-visible paragraph or global footer duplicate");
     const launchers = elements(tree).filter(node => node.props["data-media-role-add"] !== undefined);
     assert.equal(launchers.length, 4);
     for (const launcher of launchers) {
       assert.equal(launcher.props["data-invalid"], undefined);
       assert.equal(elements(launcher).some(node => node.props.className === "referenceIconWarning"), false);
-      assert.equal(launcher.props["aria-describedby"], warnings[0].props.id);
-      assert.ok(String(launcher.props["data-inrcy-tooltip-title"]).includes(message), "The tooltip explains the actual requirement too");
+      assert.equal(launcher.props.disabled, false, "the required-photo warning never blocks a native import source");
     }
+    assert.ok(String(find(tree, node => node.props["data-media-primary-action"] !== undefined).props["aria-describedby"]).split(" ").includes(String(warnings[0].props.id)), "the blocked action points to the one responsible field warning");
     assert.equal(promptError(tree), "");
   }
 });
@@ -275,8 +286,12 @@ test("les lanceurs Images expliquent la photo obligatoire sous Wan et le détail
 });
 
 test("les erreurs de références restent dans Images et Générer demande les autorisations sans RPC avant confirmation", () => {
-  const incomplete = freeEditor({ references: [reference(1)] }).render();
+  const incompleteRuntime = freeEditor({ references: [reference(1)] });
+  const incomplete = incompleteRuntime.render();
   assert.equal(imagesWarning(incomplete), t("ai_generator_free_reference_criteria_required"));
+  const blocked = find(incomplete, node => node.props["data-media-primary-action"] !== undefined);
+  assert.equal(blocked.props.disabled, true);
+  (blocked.props.onClick as () => void)(); assert.equal(incompleteRuntime.generationCalls(), 0, "hiding a criteria paragraph cannot bypass the actual generation guard");
   const exceeded = freeEditor({ references: [1, 2, 3, 4].map((id) => reference(id, "character", "required")) }).render();
   assert.equal(imagesWarning(exceeded), t("ai_generator_free_role_limit"));
   const flaggedRoles = elements(exceeded).filter(node => node.props["data-media-role-add"] !== undefined && node.props["data-invalid"]);
@@ -284,8 +299,8 @@ test("les erreurs de références restent dans Images et Générer demande les a
   const invalidThumbnail = find(incomplete, node => node.props.className === "mediaReferenceThumb");
   assert.equal(invalidThumbnail.props["data-invalid"], true, "An incomplete existing reference remains visibly marked");
   const thumbnailButton = find(invalidThumbnail, node => node.props["data-media-reference-open"] !== undefined);
-  assert.ok(thumbnailButton.props["aria-describedby"]);
-  assert.ok(String(thumbnailButton.props.title).includes(t("ai_generator_free_reference_criteria_required")));
+  assert.equal(thumbnailButton.props["aria-describedby"], fieldWarning(incomplete, "images")?.props.id, "the incomplete photo remains linked to its responsible field explanation");
+  assert.equal(String(thumbnailButton.props.title || "").includes(t("ai_generator_free_reference_criteria_required")), false, "the criterion is explained by explicit click rather than a second hover tooltip");
   const runtime = freeEditor({ engine: "kling", references: [reference(1, "character", "required"), reference(2, "character", "required")].map(item => ({ ...item, aiVoiceGender: "male" as const, aiVoiceVariant: "Orus" as const })) });
   let tree = runtime.render(); assert.equal(imagesWarning(tree), "", "L’autorisation manquante ne doit pas renvoyer vers Images");
   assert.equal(elements(tree).some(node => node.props["data-media-final-authorization"] !== undefined), false);
@@ -311,20 +326,18 @@ test("les avertissements du panneau unique distinguent les références, la cons
     assert.deepEqual(choices(warned.tree), choices(baseline.tree), "warnings cannot alter the chosen value, catalogue or availability");
     assert.equal(elements(baseline.tree).filter(node => node.props["data-generation-warning-icon"] !== undefined).length, 0);
     for (const select of elements(baseline.tree).filter(node => node.type === "select")) assert.equal(select.props["aria-invalid"], undefined);
-    const icons = elements(warned.tree).filter(node => node.props["data-generation-warning-icon"] !== undefined);
-    assert.equal(icons.length, kind === "video" ? 2 : 1);
-    for (const icon of icons) {
-      assert.equal(icon.type, "svg"); assert.equal(icon.props["aria-hidden"], "true");
-      assert.ok(elements(icon).some(node => node.type === "title" && Object.values(warnings).includes(text(node))));
-    }
+    const warningFields = elements(warned.tree).filter(node => typeof node.type === "function" && node.type.name === "MediaGenerationWarning");
+    assert.equal(warningFields.length, kind === "video" ? 2 : 1);
     for (const field of kind === "video" ? ["engine", "duration"] : ["engine"]) {
       const select = find(warned.tree, node => node.type === "select" && String(node.props.id).endsWith(`-${field}`));
       const warningId = `${String(select.props.id)}-warning`;
       assert.equal(select.props["aria-invalid"], true);
       assert.ok(String(select.props["aria-describedby"]).split(" ").includes(warningId));
-      const message = find(warned.tree, node => node.props.id === warningId);
-      assert.equal(message.props.className, "visuallyHidden");
-      assert.equal(text(message), field === "engine" ? warnings.engineWarning : warnings.durationWarning);
+      const message = fieldWarning(warned.tree, field); assert.ok(message);
+      assert.equal(message.props.id, warningId);
+      assert.equal(message.props.message, field === "engine" ? warnings.engineWarning : warnings.durationWarning);
+      assert.ok(message.props.label, "the real warning component receives its responsible field label");
+      assert.equal(elements(warned.tree).filter(node => node.type === "p" && text(node) === message.props.message).length, 0, "parent controls do not duplicate the popover text in a paragraph");
       assert.equal(String(select.props["aria-describedby"]).includes("-image-logo-reference"), false, "the removed footer logo hint cannot leave an orphaned accessible description");
     }
     assert.deepEqual(warned.changes, [], "rendering a warning never selects or generates anything");
@@ -341,7 +354,11 @@ test("les avertissements du panneau unique distinguent les références, la cons
   assert.equal(promptError(long), t("ai_generator_video_brief_too_long", { max: 500 })); assert.equal(imagesWarning(long), "");
   const locked = freeEditor({ engine: "wan-flash", busy: true }).render(); assert.equal(promptError(locked), ""); assert.equal(imagesWarning(locked), ""); assert.equal(imagesLauncher(locked).props.disabled, true);
   const image = freeEditor({ kind: "image", imageEngine: "recraft", references: [reference(1, "product", "required")] }).render();
-  assert.equal(imagesWarning(image), t("ai_generator_image_references_unavailable"));
+  assert.equal(imagesWarning(image), "", "an incompatible image engine is not presented as a missing or malformed reference");
+  const imageEngine = find(image, node => node.type === "engine-controls");
+  assert.equal(imageEngine.props.engineWarning, t("ai_generator_image_references_unavailable"));
+  assert.ok(String(find(image, node => node.props["data-media-primary-action"] !== undefined).props["aria-describedby"]).split(" ").includes(String(imageEngine.props.engineWarningId)));
+  assert.equal(find(image, node => node.props["data-media-primary-action"] !== undefined).props.disabled, true);
 });
 
 test("Veo with two original photos explains unsupported durations without silently changing another selected engine", () => {
@@ -357,7 +374,10 @@ test("Veo with two original photos explains unsupported durations without silent
   const select = find(active.tree, node => node.type === "select" && String(node.props.id).endsWith("-duration"));
   assert.deepEqual(elements(select).filter(node => node.type === "option" && !node.props.disabled).map(node => node.props.value), ["8:single", "16:multi"]);
   assert.equal(select.props.value, "10:multi", "an old invalid duration remains visible until the professional chooses");
-  assert.ok(elements(active.tree).some(node => node.props.role === "status" && text(node).includes("8 secondes / 16 secondes") && node.props.className !== "visuallyHidden"));
+  assert.ok(fieldMessage(active.tree, "duration").includes("8 secondes / 16 secondes"));
+  const activeDuration = find(active.tree, node => node.type === "select" && String(node.props.id).endsWith("-duration"));
+  assert.equal(activeDuration.props["aria-invalid"], true);
+  assert.equal(activeDuration.props["aria-describedby"], fieldWarning(active.tree, "duration")?.props.id);
   active.effects.forEach(effect => effect()); assert.deepEqual(active.changes, []);
   (select.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: "8:single" } });
   assert.deepEqual(active.changes, [["duration", 8, "single"]]);

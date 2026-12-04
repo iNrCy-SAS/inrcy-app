@@ -8,6 +8,7 @@ import { getAutomaticMediaVideoDurationOptions, getMediaVideoEngineQualityChoice
 import type { AiMediaModelRecommendation } from "@/lib/aiMediaModelRecommendation";
 import type { MediaGenerationFormat, MediaGenerationQuota } from "../_hooks/useMediaGeneration";
 import type useMediaCreditQuote from "../_hooks/useMediaCreditQuote";
+import MediaGenerationWarning from "./MediaGenerationWarning";
 import styles from "./MediaEngineCreditControls.module.css";
 
 type Props = {
@@ -22,6 +23,8 @@ type Props = {
   durationLabel?: string;
   engineWarning?: string;
   durationWarning?: string;
+  engineWarningId?: string;
+  durationWarningId?: string;
   sceneMode?: AiMediaVideoSceneMode;
   automaticSceneMode?: boolean;
   videoMaxDurationSeconds?: number;
@@ -43,11 +46,7 @@ type Props = {
   onResolutionChange: (resolution: AiMediaVideoResolution) => void;
 };
 
-function generationWarningIcon(message: string) {
-  return <svg className={styles.warningIcon} data-generation-warning-icon aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-    <title>{message}</title><path d="M12 3 2 21h20L12 3Z" /><path d="M12 9v5m0 3h.01" strokeLinecap="round" />
-  </svg>;
-}
+const warningMessages = (messages: Array<string | undefined | false>) => [...new Set(messages.map(message => typeof message === "string" ? message.trim() : "").filter(Boolean))].join("\n");
 
 function closestDurationSceneOption(options: readonly AiMediaVideoDurationSceneOption[], duration: number, mode: AiMediaVideoSceneMode) {
   return [...options].sort((first, second) => Math.abs(first.durationSeconds - duration) - Math.abs(second.durationSeconds - duration)
@@ -273,9 +272,26 @@ export default function MediaEngineCreditControls(props: Props) {
   const recommendedPair = recommendedPairs.find((choice) => choice.resolution === getAiMediaVideoModel(choice.engine).defaultResolution) ??
     recommendedPairs.sort((first, second) => first.creditsPerSecond - second.creditsPerSecond)[0];
   const selectDescription = [
-    videoCompatibilityReason(props.videoEngine, selectedResolution),
     recommended && props.recommendation ? t("ai_generator_model_recommendation", { model: recommended.label, reason: t(`ai_generator_model_recommendation_${props.recommendation.reason}`) }) : "",
   ].filter(Boolean).join(" ");
+  const referenceIssue = props.kind === "video" ? getAiMediaVideoReferenceCompatibilityIssue(props.videoEngine,
+    { inspirationImagesCount: props.referenceCount, hasProvidedCharacterVoice: props.hasProvidedCharacterVoice, providedCharacterVoicesCount: props.providedCharacterVoicesCount }) : null;
+  const referenceWarning = referenceIssue?.code === "AI_MEDIA_VIDEO_VOICE_ENGINE_UNSUPPORTED" ? t("ai_generator_character_voice_engine_required")
+    : referenceIssue?.code === "AI_MEDIA_VIDEO_CHARACTER_VOICE_COUNT_INVALID" ? t("ai_generator_free_role_limit")
+    : !compatible ? t(props.referenceCount === 0 && !model.supportsTextToVideo ? "ai_generator_model_photo_required"
+      : !model.supportsImageToVideo ? "ai_generator_model_text_only" : "ai_generator_model_reference_limit", { count: model.maxReferenceImages }) : "";
+  const engineWarning = typeof props.engineWarning === "string" ? props.engineWarning.trim() : props.kind === "image"
+    ? imageCompatibilityReason(props.imageEngine) : warningMessages([
+      props.requiredVideoEngine && props.videoEngine !== props.requiredVideoEngine && props.requiredVideoEngineReason,
+      props.allowedVideoEngines && !props.allowedVideoEngines.includes(props.videoEngine) && props.allowedVideoEnginesReason,
+      props.unavailableVideoEngineReasons?.[props.videoEngine], referenceWarning,
+      !isMediaVideoBriefCompatible(props.videoEngine, props.brief ?? "") && t("ai_generator_engine_brief_too_long"),
+      !choices.some(choice => choice.engine === props.videoEngine && choice.resolution === selectedResolution) && t("ai_generator_model_unavailable_short"),
+    ]);
+  const durationWarning = typeof props.durationWarning === "string" ? props.durationWarning.trim()
+    : props.kind === "video" && referenceDurationUnsupported ? referenceDurationReason(props.videoEngine, selectedResolution) : "";
+  const engineWarningId = props.engineWarningId ?? `${id}-engine-warning`;
+  const durationWarningId = props.durationWarningId ?? `${id}-duration-warning`;
   const selectVideoPair = (engine: AiMediaVideoEngine, resolution: AiMediaVideoResolution) => {
     if (!pairSelectable(engine, resolution)) return;
     const options = availableDurationOptions(engine, resolution, maximumDuration, props.automaticSceneMode, props.referenceCount);
@@ -293,12 +309,12 @@ export default function MediaEngineCreditControls(props: Props) {
   return <><fieldset className={styles.controls} data-media-engine-controls data-kind={props.kind}>
     <legend className={styles.visuallyHidden}>{t("ai_generator_media_engine")}</legend>
     <div className={styles.engineField}>
-    <div className={styles.engineLabel}><label htmlFor={`${id}-engine`}>{t(props.kind === "video" ? "ai_generator_engine_quality_label" : "ai_generator_media_engine_choice")}</label>{props.engineWarning ? generationWarningIcon(props.engineWarning) : null}<button type="button" className={styles.engineInfoTrigger} aria-label={t("ai_generator_engine_info_open")} title={t("ai_generator_engine_info_open")} aria-haspopup="dialog" aria-expanded={infoOpen} onClick={() => setInfoOpen(true)}><span aria-hidden="true">i</span></button></div>
-    {props.kind === "video" ? <select id={`${id}-engine`} value={`${props.videoEngine}:${selectedResolution}`} disabled={props.disabled} aria-invalid={Boolean(props.engineWarning) || undefined} aria-describedby={props.engineWarning ? `${id}-engine-warning` : undefined} title={selectDescription || undefined} onChange={(event) => {
+    <div className={styles.engineLabel}><label htmlFor={`${id}-engine`}>{t(props.kind === "video" ? "ai_generator_engine_quality_label" : "ai_generator_media_engine_choice")}</label>{engineWarning ? <MediaGenerationWarning id={engineWarningId} target="engine" label={t(props.kind === "video" ? "ai_generator_engine_quality_label" : "ai_generator_media_engine_choice")} message={engineWarning} /> : null}<button type="button" className={styles.engineInfoTrigger} aria-label={t("ai_generator_engine_info_open")} title={t("ai_generator_engine_info_open")} aria-haspopup="dialog" aria-expanded={infoOpen} onClick={() => setInfoOpen(true)}><span aria-hidden="true">i</span></button></div>
+    {props.kind === "video" ? <select id={`${id}-engine`} value={`${props.videoEngine}:${selectedResolution}`} disabled={props.disabled} aria-invalid={Boolean(engineWarning) || undefined} aria-describedby={engineWarning ? engineWarningId : undefined} title={selectDescription || undefined} onChange={(event) => {
       const choice = choices.find((option) => option.value === event.target.value);
       if (choice) selectVideoPair(choice.engine, choice.resolution);
     }}>
-      {!choices.some(option => option.value === `${props.videoEngine}:${selectedResolution}`) ? <option value={`${props.videoEngine}:${selectedResolution}`} disabled title={videoCompatibilityReason(props.videoEngine, selectedResolution)}>
+      {!choices.some(option => option.value === `${props.videoEngine}:${selectedResolution}`) ? <option value={`${props.videoEngine}:${selectedResolution}`} disabled>
         {model.label} · {selectedResolution} · {t("ai_generator_model_unavailable_short")}
       </option> : null}
       {[...new Set(choices.map((option) => option.family))].map((family) => <optgroup key={family} label={family}>
@@ -308,31 +324,21 @@ export default function MediaEngineCreditControls(props: Props) {
           {recommendedPair?.value === option.value ? ` · ${t("ai_generator_model_recommended_short")}` : ""}
         </option>)}
       </optgroup>)}
-    </select> : <select id={`${id}-engine`} value={props.imageEngine} disabled={props.disabled} aria-invalid={Boolean(props.engineWarning) || undefined} aria-describedby={props.engineWarning ? `${id}-engine-warning` : undefined} title={imageCompatibilityReason(props.imageEngine) || undefined} onChange={(event) => { const engine = normalizeAiMediaImageEngine(event.target.value); if (engine && imageSelectable(engine)) props.onImageEngineChange(engine); }}>
+    </select> : <select id={`${id}-engine`} value={props.imageEngine} disabled={props.disabled} aria-invalid={Boolean(engineWarning) || undefined} aria-describedby={engineWarning ? engineWarningId : undefined} onChange={(event) => { const engine = normalizeAiMediaImageEngine(event.target.value); if (engine && imageSelectable(engine)) props.onImageEngineChange(engine); }}>
       {AI_MEDIA_IMAGE_MODELS.map((option) => <option key={option.id} value={option.id} disabled={!imageSelectable(option.id)}>{option.label} · {t("ai_generator_model_image_credits", { credits: new Intl.NumberFormat(locale).format(getAiMediaImageBaseCredits(option.id, props.format)) })}{!imageSelectable(option.id) ? ` · ${imageCompatibilityReason(option.id)}` : ""}{props.recommendation?.engine === option.id ? ` · ${t("ai_generator_model_recommended_short")}` : ""}</option>)}
     </select>}
-    {props.engineWarning ? <span id={`${id}-engine-warning`} className={styles.visuallyHidden}>{props.engineWarning}</span> : null}
     </div>
     {props.kind === "video" ? <div className={styles.durationField}>
-      <label htmlFor={`${id}-duration`} className={props.durationWarning ? styles.warningLabel : undefined}>{props.durationLabel ?? t("ai_generator_free_duration_label")}{props.durationWarning ? generationWarningIcon(props.durationWarning) : null}</label>
-      <select id={`${id}-duration`} value={`${duration}:${displayedSceneMode}`} disabled={props.disabled} aria-invalid={Boolean(props.durationWarning) || undefined} aria-describedby={props.durationWarning ? `${id}-duration-warning` : undefined} onChange={(event) => {
+      <div className={styles.warningLabel}><label htmlFor={`${id}-duration`}>{props.durationLabel ?? t("ai_generator_free_duration_label")}</label>{durationWarning ? <MediaGenerationWarning id={durationWarningId} target="duration" label={props.durationLabel ?? t("ai_generator_free_duration_label")} message={durationWarning} /> : null}</div>
+      <select id={`${id}-duration`} value={`${duration}:${displayedSceneMode}`} disabled={props.disabled} aria-invalid={Boolean(durationWarning) || undefined} aria-describedby={durationWarning ? durationWarningId : undefined} onChange={(event) => {
         const option = durationSceneOptions.find((candidate) => `${candidate.durationSeconds}:${candidate.sceneMode}` === event.target.value);
         if (option) { changeDurationScene?.(option.durationSeconds, option.sceneMode); setDurationNotice(""); }
       }}>
         {referenceDurationUnsupported ? <option value={`${duration}:${displayedSceneMode}`} disabled>{t("ai_generator_duration_seconds", { seconds: duration })} · {t("ai_generator_model_unavailable_short")}</option> : null}
         {durationSceneOptions.map((option) => <option key={`${option.durationSeconds}:${option.sceneMode}`} value={`${option.durationSeconds}:${option.sceneMode}`}>{t(props.automaticSceneMode ? "ai_generator_duration_seconds" : option.sceneMode === "single" ? "ai_generator_duration_scene_single" : "ai_generator_duration_scene_multi", { seconds: option.durationSeconds })}</option>)}
       </select>
-      {props.durationWarning ? <span id={`${id}-duration-warning`} className={styles.visuallyHidden}>{props.durationWarning}</span> : null}
       <span className={styles.visuallyHidden} role="status" aria-live="polite">{durationNotice}</span>
     </div> : null}
-    {props.kind === "video" ? <>
-      {referenceDurationUnsupported ? <p className={styles.notice} role="status">{referenceDurationReason(props.videoEngine, selectedResolution)}</p> : null}
-      {props.requiredVideoEngine && props.videoEngine !== props.requiredVideoEngine && props.requiredVideoEngineReason ? <p className={styles.notice} role="status">{props.requiredVideoEngineReason}</p> : null}
-      {props.allowedVideoEngines && !props.allowedVideoEngines.includes(props.videoEngine) && props.allowedVideoEnginesReason ? <p className={styles.notice} role="status">{props.allowedVideoEnginesReason}</p> : null}
-      {props.unavailableVideoEngineReasons?.[props.videoEngine] ? <p className={styles.notice} role="status">{props.unavailableVideoEngineReasons[props.videoEngine]}</p> : null}
-      {!compatible ? <p className={styles.notice} role="status">{t(props.referenceCount === 0 && !model.supportsTextToVideo ? "ai_generator_model_photo_required" : !model.supportsImageToVideo ? "ai_generator_model_text_only" : "ai_generator_model_reference_limit", { count: model.maxReferenceImages })}</p> : null}
-      {!isMediaVideoBriefCompatible(props.videoEngine, props.brief ?? "") ? <p className={styles.notice} role="status">{t("ai_generator_engine_brief_too_long")}</p> : null}
-    </> : null}
     {recommended && props.recommendation && (props.kind === "image" || selectable(recommended.id as AiMediaVideoEngine)) ? <small className={styles.recommendation} title={t("ai_generator_model_recommendation", { model: recommended.label, reason: t(`ai_generator_model_recommendation_${props.recommendation.reason}`) })}>{t("ai_generator_model_recommendation", { model: recommended.label, reason: t(`ai_generator_model_recommendation_${props.recommendation.reason}`) })}</small> : null}
   </fieldset>{infoOpen ? <MediaEngineInfoModal kind={props.kind} activeEngine={props.kind === "video" ? props.videoEngine : props.imageEngine} format={props.format} videoMaxDurationSeconds={maximumDuration} hasProvidedCharacterVoice={props.hasProvidedCharacterVoice} hasCharacterReferences={props.hasCharacterReferences} videoAudioChoice={props.videoAudioChoice} onClose={() => setInfoOpen(false)} /> : null}</>;
 }
@@ -342,16 +348,23 @@ export function MediaGenerationActions({ children }: { children: ReactNode }) {
   return <div className={styles.actions} data-media-generation-actions>{children}</div>;
 }
 
-export function MediaCreditQuoteSummary({ status, quota }: { status: ReturnType<typeof useMediaCreditQuote>; quota: MediaGenerationQuota | null }) {
+export function MediaCreditQuoteSummary({ status, quota, warning, warningId }: { status: ReturnType<typeof useMediaCreditQuote>; quota: MediaGenerationQuota | null; warning?: string; warningId?: string }) {
   const t = useTranslations("media");
   const locale = useLocale();
+  const id = useId();
   const credits = status.quote?.totalCredits ?? status.estimate?.totalCredits;
   const number = (value: number) => new Intl.NumberFormat(locale).format(value);
   const price = typeof credits === "number" ? t("ai_generator_credit_quantity", { credits: number(credits) }) : "—";
   const label = t(status.ready ? "ai_generator_credit_cost" : "ai_generator_credit_estimate");
-  return <details className={styles.quote} data-media-credit-details data-confirmed={status.ready}>
+  const message = typeof warning === "string" ? warning.trim() : warningMessages([
+    status.error,
+    status.insufficient && t("ai_generator_credit_insufficient"),
+    quota?.creditsReady === false && t("ai_generator_credits_unavailable"),
+  ]);
+  return <div className={styles.quoteField}>
+    <div className={styles.quoteLabel}><span className={styles.priceLabel}>{label}</span>{message ? <MediaGenerationWarning id={warningId ?? `${id}-credits-warning`} target="credits" label={label} message={message} /> : null}</div>
+    <details className={styles.quote} data-media-credit-details data-confirmed={status.ready}>
     <summary aria-label={`${label} : ${price}`}>
-      <span className={styles.priceLabel}>{label}</span>
       <span className={styles.priceValue} role="status" aria-live="polite" aria-busy={status.loading}>
         {price} <span aria-hidden="true">ⓘ</span>
       </span>
@@ -374,9 +387,8 @@ export function MediaCreditQuoteSummary({ status, quota }: { status: ReturnType<
       <h4>{t("ai_generator_credit_failure_title")}</h4>
       <p>{t("ai_generator_credit_charge_hint")}</p>
     </section>
-    {status.insufficient ? <p className={styles.notice}>{t("ai_generator_credit_insufficient")}</p> : null}
     </div>
-  </details>;
+  </details></div>;
 }
 
 /** Read-only historical cost: no new estimate, remaining-balance forecast or retry action. */

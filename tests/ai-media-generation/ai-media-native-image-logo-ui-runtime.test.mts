@@ -10,6 +10,8 @@ import ts from "typescript";
 import * as models from "../../lib/aiMediaModelCatalog.ts";
 import * as timeline from "../../lib/aiMediaVideoTimeline.ts";
 import * as videoOptions from "../../lib/aiMediaVideoClientOptions.ts";
+import * as browserPopover from "../../lib/browserPopover.ts";
+import * as tooltip from "../../lib/inrcyTooltip.ts";
 
 const nodeRequire = createRequire(import.meta.url);
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -17,23 +19,31 @@ const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", 
 const catalogs = Object.fromEntries(locales.map(locale => [locale, JSON.parse(read(`messages/${locale}/media.json`)) as Record<string, string>]));
 let locale = "fr-FR";
 function productionControls() {
-  const exports: Record<string, any> = {};
   const dependencies: Record<string, unknown> = {
     "react": nodeRequire("react"), "react/jsx-runtime": nodeRequire("react/jsx-runtime"),
     "next-intl": { useLocale: () => locale, useTranslations: () => (key: string, values = {}) => new IntlMessageFormat(catalogs[locale][key] || key, locale).format(values) },
     "@/lib/aiMediaModelCatalog": models,
     "@/lib/aiMediaVideoTimeline": timeline,
     "@/lib/aiMediaVideoClientOptions": videoOptions,
+    "@/lib/browserPopover": browserPopover,
+    "@/lib/inrcyTooltip": tooltip,
     "./MediaEngineCreditControls.module.css": { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) },
   };
-  const source = ts.transpileModule(read("app/dashboard/_components/MediaEngineCreditControls.tsx"), { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
-  } }).outputText;
-  new Function("require", "exports", source + "\nexports.fixtureInfo = MediaEngineInfoModal;")((name: string) => {
-    assert.ok(name in dependencies, `Unexpected production dependency: ${name}`);
-    return dependencies[name];
-  }, exports);
-  return exports;
+  function load(file: string): Record<string, any> {
+    const exports: Record<string, any> = {};
+    const source = ts.transpileModule(read(file), { fileName: file, compilerOptions: {
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
+    } }).outputText;
+    new Function("require", "exports", source + (file.endsWith("/MediaEngineCreditControls.tsx") ? "\nexports.fixtureInfo = MediaEngineInfoModal;" : ""))((name: string) => {
+      if (name === "./MediaGenerationWarning") return load("app/dashboard/_components/MediaGenerationWarning.tsx");
+      if (name === "./CompatiblePopover") return load("app/dashboard/_components/CompatiblePopover.tsx");
+      if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) };
+      assert.ok(name in dependencies, `Unexpected production dependency: ${name}`);
+      return dependencies[name];
+    }, exports);
+    return exports;
+  }
+  return load("app/dashboard/_components/MediaEngineCreditControls.tsx");
 }
 const controls = productionControls();
 const base = { kind: "image", imageEngine: "openai", videoEngine: "omni", format: "square", resolution: "720p", referenceCount: 0,

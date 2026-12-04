@@ -95,7 +95,7 @@ function require(name){
  if(name==='./VideoCreditRecharge')return require('fixture-native-recharge');
  if(name==='./MediaLibraryPickerModal')return {__esModule:true,default:props=>props.open?React.createElement('section',{'data-fixture-library-open':true},React.createElement('button',{type:'button',onClick:props.onClose},'Fermer la médiathèque de test')):null};
  if(name==='./MediaCharacterVoiceLibraryPicker')return {__esModule:true,default:()=>null};
- if(name.endsWith('.css')){const prefix=name.includes('FreeGenerator')?'free-':name.includes('CreationWorkspace')?'editor-':name.includes('EngineCreditControls')?'engine-':name.includes('PromptHelp')?'help-':name.includes('QuotaSummary')?'quota-':name.includes('VideoCreditRecharge')?'recharge-':name.includes('MediaGenerator.module')?'gen-':name.includes('StudioMusicLibrary')?'music-':name.includes('StudioExactDialogueEditor')?'dialogue-':name.includes('StudioVoicePool')?'pool-':name.includes('MediaCharacterVoiceInput')?'voice-':'other-';return {__esModule:true,default:new Proxy({},{get:(_,key)=>prefix+String(key)})};}
+ if(name.endsWith('.css')){const prefix=name.includes('FreeGenerator')?'free-':name.includes('CreationWorkspace')?'editor-':name.includes('MediaGenerationWarning')?'warning-':name.includes('EngineCreditControls')?'engine-':name.includes('PromptHelp')?'help-':name.includes('QuotaSummary')?'quota-':name.includes('VideoCreditRecharge')?'recharge-':name.includes('MediaGenerator.module')?'gen-':name.includes('StudioMusicLibrary')?'music-':name.includes('StudioExactDialogueEditor')?'dialogue-':name.includes('StudioVoicePool')?'pool-':name.includes('MediaCharacterVoiceInput')?'voice-':'other-';return {__esModule:true,default:new Proxy({},{get:(_,key)=>prefix+String(key)})};}
  if(name==='app/dashboard/_components/MediaEngineCreditControls.ts')name='app/dashboard/_components/MediaEngineCreditControls.tsx';
  if(!sources[name])throw Error('Missing browser fixture module '+name);
  const record=loaded[name]={exports:{}};new Function('require','module','exports',sources[name])(require,record,record.exports);return record.exports;
@@ -113,7 +113,7 @@ window.renderLibrary=()=>{
 };
 `;
 const prefix = (css: string, name: string) => css.replace(/\.([a-zA-Z_][\w-]*)/g, `.${name}-$1`);
-const css = prefix(read("app/dashboard/_components/MediaFreeGenerator.module.css"), "free") + prefix(read("app/dashboard/_components/MediaGenerationCreationWorkspace.module.css"), "editor") + prefix(read("app/dashboard/_components/MediaEngineCreditControls.module.css"), "engine") + prefix(read("app/dashboard/_components/MediaGeneratorModal.module.css"), "modal") + prefix(read("app/dashboard/_components/MediaPromptHelp.module.css"), "help") + prefix(read("app/dashboard/_components/MediaGenerator.module.css"), "gen") + prefix(read("app/dashboard/_components/MediaQuotaSummary.module.css"), "quota") + prefix(read("app/dashboard/_components/StudioMusicLibrary.module.css"), "music") + prefix(read("app/dashboard/_components/StudioVoicePool.module.css"), "pool") + prefix(read("app/dashboard/_components/MediaCharacterVoiceInput.module.css"), "voice") + prefix(read("app/dashboard/_components/StudioExactDialogueEditor.module.css"), "dialogue") + prefix(read("app/dashboard/_components/VideoCreditRecharge.module.css"), "recharge");
+const css = prefix(read("app/dashboard/_components/MediaFreeGenerator.module.css"), "free") + prefix(read("app/dashboard/_components/MediaGenerationCreationWorkspace.module.css"), "editor") + prefix(read("app/dashboard/_components/MediaEngineCreditControls.module.css"), "engine") + prefix(read("app/dashboard/_components/MediaGeneratorModal.module.css"), "modal") + prefix(read("app/dashboard/_components/MediaPromptHelp.module.css"), "help") + prefix(read("app/dashboard/_components/MediaGenerator.module.css"), "gen") + prefix(read("app/dashboard/_components/MediaQuotaSummary.module.css"), "quota") + prefix(read("app/dashboard/_components/StudioMusicLibrary.module.css"), "music") + prefix(read("app/dashboard/_components/StudioVoicePool.module.css"), "pool") + prefix(read("app/dashboard/_components/MediaCharacterVoiceInput.module.css"), "voice") + prefix(read("app/dashboard/_components/StudioExactDialogueEditor.module.css"), "dialogue") + prefix(read("app/dashboard/_components/VideoCreditRecharge.module.css"), "recharge") + prefix(read("app/dashboard/_components/MediaGenerationWarning.module.css"), "warning");
 const globalCss = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8") + read("app/globals.css").replace('@import "tailwindcss";', "");
 // Use the real opted-in tool shell attributes and header classes. Its available
 // height follows global workspace CSS and actual navigation content, not a test height.
@@ -129,7 +129,7 @@ async function mount(page: Page) {
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => route.request().resourceType() === "document" ? route.fulfill({ contentType: "text/html", body: html }) : route.abort());
   await page.goto("https://studio-fixture.test/");
-  await page.getByLabel("Consignes visuelles", { exact: true }).waitFor();
+  await page.getByRole("textbox", { name: "Consignes visuelles", exact: true }).waitFor();
   assert.deepEqual(errors, []);
   return errors;
 }
@@ -142,7 +142,7 @@ async function assertFramesRemainUsable(page: Page, context: string) {
       const element = document.querySelector<HTMLElement>(selector);
       return element ? [{ selector, element }] : [];
     });
-    targets.push(...Array.from(document.querySelectorAll<HTMLElement>(".free-promptPanel [role=alert]")).map((element, index) => ({ selector: `validation error ${index + 1}`, element })));
+    targets.push(...Array.from(document.querySelectorAll<HTMLElement>(".free-promptPanel [role=alert]")).filter(element => element.getClientRects().length && !element.closest('[data-generation-warning-popover]')).map((element, index) => ({ selector: `validation error ${index + 1}`, element })));
     const fields = targets.map(({ selector, element }) => {
       const rect = element.getBoundingClientRect();
       const frameBounds = element.closest("[data-video-brief-frame]")?.getBoundingClientRect();
@@ -326,6 +326,22 @@ async function assertExactDialogueBudget(page: Page, expectedText?: string) {
 }
 
 async function assertToolbarFeedbackVisible(page: Page, selector: string, context: string) {
+  if (selector.includes('visual-brief-error')) {
+    const trigger = page.locator('[data-generation-warning-trigger="prompt"]');
+    assert.equal(await trigger.isVisible(), true, context + ': the visual error has a contextual warning trigger');
+    const popover = page.locator('[data-generation-warning-popover="prompt"]');
+    await trigger.click(); await popover.waitFor({ state: 'visible' });
+    const raw = await page.locator('textarea[id$="-prompt"]').inputValue();
+    const locale = await page.evaluate(() => (window as unknown as FixtureWindow).fixtureLocale);
+    const expected = raw.length > 500 ? catalogs[locale].ai_generator_video_brief_too_long.replace('{max}', '500') : catalogs[locale].ai_generator_video_speech_move;
+    assert.equal(await popover.getByText(expected, { exact: true }).count(), 1, context + ': the actual visual error is shown once on request');
+    assert.equal(await popover.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.top >= -1 && bounds.bottom <= innerHeight + 1 && element.scrollWidth <= element.clientWidth + 1;
+    }), true, context + ': contextual feedback stays readable in the viewport');
+    await page.keyboard.press('Escape'); await popover.waitFor({ state: 'hidden' });
+    return;
+  }
   const feedback = page.locator(selector);
   assert.equal(await feedback.isVisible(), true, `${context}: feedback is actually visible`);
   assert.equal(await feedback.evaluate(element => {
@@ -334,6 +350,81 @@ async function assertToolbarFeedbackVisible(page: Page, selector: string, contex
   }), true, `${context}: complete feedback fits beside the real microphone without clipping`);
 }
 
+test("contextual warning triangles keep messages out of the footer and support keyboard Escape outside clicks and corrected engine choices", async () => {
+  for (const browserType of [chromium, webkit]) {
+    const browser = await browserType.launch({ headless: true });
+    try { for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const page = await browser.newPage({ viewport }), errors = await mount(page);
+      await page.evaluate(() => { const state = window as unknown as FixtureWindow; state.fixtureUseRealWorkspace = true; state.fixtureReferencePreparationEnabled = true; state.fixtureVoiceUploadsEnabled = true; state.refreshRecovery(); });
+      const footer = page.locator('[data-media-footer]');
+      const footerLayout = () => footer.evaluate(element => ({ height: (element as HTMLElement).offsetHeight, width: (element as HTMLElement).offsetWidth, top: (element as HTMLElement).offsetTop }));
+      const validFooter = await footerLayout(), prompt = page.locator('textarea[id$="-prompt"]');
+      await prompt.fill('x'.repeat(501));
+      assert.equal(await page.locator('[data-media-generation-warnings]').evaluateAll(elements => elements.some(element => element.getBoundingClientRect().width > 3 && element.getBoundingClientRect().height > 3)), false, 'No visible global warning list remains in the footer');
+      assert.equal(await page.locator('[data-media-primary-action] [data-generation-warning-icon]').count(), 0, 'Generate stays disabled without duplicating the field warning');
+      assert.equal(await page.locator('[data-media-primary-action]').isDisabled(), true);
+      const trigger = page.locator('[data-generation-warning-trigger="prompt"]'), popover = page.locator('[data-generation-warning-popover="prompt"]');
+      assert.equal(await trigger.count(), 1); assert.equal(await trigger.getAttribute('type'), 'button');
+      assert.equal(await popover.isVisible(), false, 'A field message remains hidden until its triangle is activated');
+      const before = await footerLayout(), escapes = await page.evaluate(() => (window as unknown as FixtureWindow).parentEscapes);
+      await trigger.focus(); await page.keyboard.press('Enter'); await popover.waitFor({ state: 'visible' });
+      await page.waitForFunction(() => document.querySelector('[data-generation-warning-trigger="prompt"]')?.getAttribute('aria-expanded') === 'true');
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true'); assert.equal(await trigger.getAttribute('aria-controls'), await popover.getAttribute('id'));
+      assert.equal(await popover.getByText(messages.ai_generator_video_brief_too_long.replace('{max}', '500'), { exact: true }).count(), 1);
+      assert.deepEqual(await footerLayout(), before, 'Opening a contextual warning never changes footer layout');
+      await page.keyboard.press('Escape'); await popover.waitFor({ state: 'hidden' });
+      assert.equal(await trigger.evaluate(element => element === document.activeElement), true, 'Escape restores focus to its triangle');
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).parentEscapes), escapes, 'Escape closes only the warning, not the Studio underneath');
+      await trigger.press('Space'); await popover.waitFor({ state: 'visible' });
+      const promptBounds = await prompt.boundingBox(); assert.ok(promptBounds);
+      await page.mouse.click(promptBounds.x + 12, promptBounds.y + 12); await popover.waitFor({ state: 'hidden' });
+      await prompt.fill('Un jardinier taille une haie en lumière naturelle.');
+      await trigger.waitFor({ state: 'detached' });
+      assert.equal(await page.locator('[data-media-primary-action]').isEnabled(), true, 'Correcting the actual field removes its warning and restores eligibility');
+      assert.ok(Math.abs((await footerLayout()).height - validFooter.height) <= 1, 'Validation never adds an alert row to the footer');
+      await page.locator('[data-media-role-add="character"]').click();
+      const images = page.locator('[data-media-settings-dialog="images"]'), png = await page.evaluate(() => (window as unknown as FixtureWindow).fixtureReferencePng);
+      await images.locator('input[type="file"]').setInputFiles({ name: 'engine-warning-person.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+      await images.waitFor({ state: 'detached' });
+      const voices = await openSpeechSettings(page, 'voices'), row = voices.locator('[data-character-ai-voice]').first();
+      await row.locator('[data-character-voice-mode]').selectOption('provided');
+      await row.locator('input[type="file"]').setInputFiles({ name: 'engine-warning-voice.wav', mimeType: 'audio/wav', buffer: Buffer.from('local-synthetic-warning-voice') });
+      await row.locator('audio').waitFor(); await closeSpeechSettings(page);
+      const engineTrigger = page.locator('[data-generation-warning-trigger="engine"]'), enginePopover = page.locator('[data-generation-warning-popover="engine"]');
+      await engineTrigger.waitFor({ state: 'visible' });
+      assert.equal(await engineTrigger.count(), 1, 'The incompatible engine owns one contextual warning');
+      assert.equal(await page.locator('[data-reference-warning]').evaluateAll(elements => elements.some(element => element.getBoundingClientRect().width > 3 && element.getBoundingClientRect().height > 3)), false, 'The engine reason is not duplicated above the thumbnails');
+      const engineFooter = await footerLayout();
+      assert.ok(Math.abs(engineFooter.height - validFooter.height) <= 1, 'An incompatible engine leaves the compact footer height unchanged');
+      await engineTrigger.click(); await enginePopover.waitFor({ state: 'visible' });
+      assert.equal(await enginePopover.getByText(messages.ai_generator_character_voice_engine_required, { exact: true }).count(), 1, 'Clicking the engine triangle reveals its actual parent validation message');
+      assert.equal(await enginePopover.evaluate(element => {
+        const bounds = element.getBoundingClientRect(); return bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.top >= -1 && bounds.bottom <= innerHeight + 1 && element.scrollWidth <= element.clientWidth + 1;
+      }), true, 'The engine warning stays completely readable on desktop and mobile');
+      assert.deepEqual(await footerLayout(), engineFooter);
+      if (browserType === chromium) await page.screenshot({ path: path.join(taskRoot, `outputs/studio-contextual-engine-warning-${viewport.width}.png`) });
+      await page.keyboard.press('Escape'); await enginePopover.waitFor({ state: 'hidden' });
+      assert.equal(await engineTrigger.evaluate(element => element === document.activeElement), true);
+      const engineSelect = page.locator('select[id$="-engine"]'), compatible = await engineSelect.locator('option[value^="wan27:"]:not([disabled])').first().getAttribute('value');
+      assert.ok(compatible, 'A compatible photo and supplied voice engine remains selectable');
+      await engineSelect.selectOption(compatible); await engineTrigger.waitFor({ state: 'detached' });
+      assert.equal(await engineSelect.getAttribute('aria-invalid'), null, 'Selecting a compatible engine clears its actual validation state');
+      await page.evaluate(() => (window as unknown as FixtureWindow).renderStudio('Une vitrine lumineuse.', 'image'));
+      await page.locator('[data-image-text-button]').waitFor();
+      const gap = await page.locator('[data-image-text-button]').evaluate(button => button.getBoundingClientRect().top - document.querySelector('[data-media-tools]')!.getBoundingClientRect().bottom);
+      assert.ok(Math.abs(gap - 16) <= 1, `${browserType.name()} ${viewport.width}px: Image Texts keeps a 16px gap without references (actual ${gap}px)`);
+      if (browserType === chromium) {
+        const toolsBounds = await page.locator('[data-media-tools]').boundingBox(), textBounds = await page.locator('[data-image-text-button]').boundingBox();
+        assert.ok(toolsBounds && textBounds);
+        await page.screenshot({ path: path.join(taskRoot, `outputs/studio-image-text-spacing-${viewport.width}.png`), clip: { x: Math.max(0, toolsBounds.x - 6), y: Math.max(0, toolsBounds.y - 6), width: toolsBounds.width + 12, height: textBounds.y + textBounds.height - toolsBounds.y + 12 } });
+      }
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
+      assert.deepEqual(errors, []); await page.close();
+    } } finally { await browser.close(); }
+  }
+});
+
 test("visual prompts retain their readable area while the Voice and Script tabs preserve every reference role and exact draft", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -341,7 +432,7 @@ test("visual prompts retain their readable area while the Voice and Script tabs 
       const page = await browser.newPage({ viewport });
       const errors = await mount(page);
       await page.evaluate(() => { const fixture = window as unknown as FixtureWindow; fixture.fixtureReferencePreparationEnabled = true; fixture.fixtureUseRealWorkspace = true; fixture.refreshRecovery(); });
-      const visual = page.getByLabel("Consignes visuelles", { exact: true });
+      const visual = page.getByRole("textbox", { name: "Consignes visuelles", exact: true });
       const speech = page.locator('[data-exact-dialogue-row] textarea').first();
       const mode = { selectOption: (value: string) => selectSpeechSetting(page, "spoken-script-mode", value) };
       const referencePng = await page.evaluate(() => (window as unknown as FixtureWindow).fixtureReferencePng);
@@ -427,7 +518,7 @@ test("compact video instructions fit all nine locales and retain the image text 
     const errors = await mount(page);
     for (const locale of Object.keys(catalogs)) {
       await page.evaluate(locale => { (window as unknown as FixtureWindow).fixtureLocale = locale; (window as unknown as FixtureWindow).renderStudio(); }, locale);
-      await page.getByLabel(catalogs[locale].ai_generator_video_visual_brief_title, { exact: true }).waitFor();
+      await page.getByRole("textbox", { name: catalogs[locale].ai_generator_video_visual_brief_title, exact: true }).waitFor();
       await assertFramesRemainUsable(page, locale);
       await assertSpeechHeaderCompact(page, locale);
       assert.equal(await page.locator('[id$="-prompt-count"]').getAttribute("aria-live"), "polite");
@@ -695,7 +786,7 @@ test("the shared Voice and Script dialog preserves a supplied narrator, exact or
   try { for (const viewport of [{ width: 1707, height: 842 }, { width: 1366, height: 768 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport }), errors = await mount(page);
     await page.evaluate(() => { (window as unknown as FixtureWindow).fixtureVoiceUploadsEnabled = true; HTMLMediaElement.prototype.pause = function() {}; });
-    const visual = page.getByLabel("Consignes visuelles", { exact: true }), prompt = await visual.inputValue();
+    const visual = page.getByRole("textbox", { name: "Consignes visuelles", exact: true }), prompt = await visual.inputValue();
     await selectSpeechSetting(page, "spoken-script-mode", "exact");
     await fillCommittedStudioText(page, "spokenScript", "Bonjour, bienvenue dans notre atelier.");
     const section = await openSpeechSettings(page, 'voices'), narrator = section.locator('select[id$="-video-voice-mode"]');
@@ -904,7 +995,7 @@ test("visual limits and whitespace drafts survive Auto and Exact tab transitions
     for (const viewport of [{ width: 1707, height: 842 }, { width: 1068, height: 570 }, { width: 390, height: 844 }]) {
       const page = await browser.newPage({ viewport });
       const errors = await mount(page);
-      const visual = page.getByLabel("Consignes visuelles", { exact: true });
+      const visual = page.getByRole("textbox", { name: "Consignes visuelles", exact: true });
       const mode = { selectOption: (value: string) => selectSpeechSetting(page, "spoken-script-mode", value) };
       const speech = page.locator('[data-exact-dialogue-row] textarea').first();
       const generate = page.locator("[data-media-primary-action]");
@@ -923,7 +1014,7 @@ test("visual limits and whitespace drafts survive Auto and Exact tab transitions
         assert.equal(await visual.inputValue(), value, `${context}: visual draft stays intact`);
         assert.match(await page.locator('[id$="-prompt-count"]').innerText(), new RegExp(`^${value.length}\\s*/\\s*500$`));
         assert.equal(await generate.isDisabled(), !valid, `${context}: raw visual limit still gates generation`);
-        if (value.length > 500) assert.equal(await page.locator('[id$="-visual-brief-error"][role="alert"]').isVisible(), true, `${context}: the actual active error is visible`);
+        if (value.length > 500) await assertToolbarFeedbackVisible(page, '[id$="-visual-brief-error"]', context);
         assertSameVideoGeometry(emptyGeometry, await videoGeometry(page), `${context} automatic`);
         assert.equal(await speech.count(), 0);
         await mode.selectOption("exact");
@@ -1000,7 +1091,7 @@ test("real recovery card keeps check and pause visible on desktop and mobile whi
       await check.click();
       await page.getByRole("heading", { name: messages.ai_generator_recovery_checking, exact: true }).waitFor();
       assert.equal(await pause.isEnabled(), true);
-      const visual = page.getByLabel("Consignes visuelles", { exact: true });
+      const visual = page.getByRole("textbox", { name: "Consignes visuelles", exact: true });
       await selectSpeechSetting(page, "spoken-script-mode", "exact");
       const dialogueSettings = page.locator('[data-video-script-button]');
       await dialogueSettings.waitFor({ state: "visible" });
@@ -1062,7 +1153,7 @@ test("real Studio video frames keep speech estimates advisory and preserve absol
     for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
       const page = await browser.newPage({ viewport });
       const errors = await mount(page);
-      const visual = page.getByLabel("Consignes visuelles", { exact: true });
+      const visual = page.getByRole("textbox", { name: "Consignes visuelles", exact: true });
       await selectSpeechSetting(page, "spoken-script-mode", "exact");
       assert.equal(await page.locator('textarea[id$="-spoken-script"]').count(), 0);
       assert.equal(await page.locator('[data-video-script-button]').isVisible(), true);

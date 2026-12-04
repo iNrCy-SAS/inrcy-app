@@ -8,6 +8,9 @@ import * as exactDialogueEditor from "../../lib/mediaExactDialogueEditor.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import * as React from "react";
+import * as browserPopover from "../../lib/browserPopover.ts";
+import * as tooltip from "../../lib/inrcyTooltip.ts";
 import * as models from "../../lib/aiMediaModelCatalog.ts";
 import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
 import * as timeline from "../../lib/aiMediaVideoTimeline.ts";
@@ -41,7 +44,7 @@ function runtime(file: string, dependencies: Map<string, unknown>) {
   const slots: Array<{ value?: unknown; deps?: unknown[]; cleanup?: () => void }> = [];
   let cursor = 0; let dirty = false; const effects: Array<() => void> = [];
   const react = {
-    Activity: "activity", useId: () => "recovery-ui",
+    ...React, Activity: "activity", useId: () => "recovery-ui",
     useState(initial: unknown) { const index = cursor++; const slot = slots[index] ||= { value: typeof initial === "function" ? initial() : initial }; return [slot.value, (value: unknown) => { const next = typeof value === "function" ? value(slot.value) : value; if (!Object.is(next, slot.value)) { slot.value = next; dirty = true; } }]; },
     useRef(initial: unknown) { const index = cursor++; return (slots[index] ||= { value: { current: initial } }).value; },
     useCallback(value: unknown, deps: unknown[]) { const index = cursor++; const slot = slots[index] ||= {}; if (!slot.deps || deps.some((item, i) => item !== slot.deps![i])) { slot.deps = deps; slot.value = value; } return slot.value; },
@@ -62,11 +65,16 @@ function runtime(file: string, dependencies: Map<string, unknown>) {
   modules.set("./StudioExactDialogueEditor", { __esModule: true, default: "./StudioExactDialogueEditor" });
   modules.set("@/lib/elementStyleLock", elementStyleLock);
   modules.set("@/lib/browserAccountCache", { getActiveBrowserUserId: () => null });
+  modules.set("@/lib/browserPopover", browserPopover);
+  modules.set("@/lib/inrcyTooltip", tooltip);
   modules.set("next-intl", { useLocale: () => "fr-FR", useTranslations: () => (key: string, values?: Props) => `${key}${values ? JSON.stringify(values) : ""}` });
   modules.set("@/lib/multicompte/constants", { ACTIVE_INRCY_ACCOUNT_EVENT: "account-change" });
-  const output = ts.transpileModule(read(file), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-  const record = { exports: {} as Props };
-  new Function("module", "exports", "require", "window", "document", "HTMLElement", "ResizeObserver", output)(record, record.exports, (name: string) => {
+  function load(path: string): Props {
+    const output = ts.transpileModule(read(path), { fileName: path, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+    const record = { exports: {} as Props };
+    new Function("module", "exports", "require", "window", "document", "HTMLElement", "ResizeObserver", output)(record, record.exports, (name: string) => {
+    if (name === "./MediaGenerationWarning") return load("app/dashboard/_components/MediaGenerationWarning.tsx");
+    if (name === "./CompatiblePopover") return load("app/dashboard/_components/CompatiblePopover.tsx");
     if (name === "@/lib/userFacingErrors") return userFacingErrorsFixture;
     if (name === "@/lib/aiMediaGenerationPublicErrorI18n") return aiMediaPublicErrorsFixture;
     if (name.endsWith(".module.css")) return styles;
@@ -74,8 +82,11 @@ function runtime(file: string, dependencies: Map<string, unknown>) {
     if (name === "@/lib/aiMediaVideoSpeechBudget") return speechBudget;
     assert.ok(modules.has(name), `Unexpected UI dependency: ${name}`); return modules.get(name);
   }, { location: { href: "https://fixture.invalid/dashboard/generer-media" }, history: { state: {}, pushState() {} }, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {}, requestAnimationFrame: () => 1, cancelAnimationFrame() {} }, { activeElement: null, body: { style: inlineStyle(), children: [] }, documentElement: { style: inlineStyle() } }, class {}, class { observe() {} disconnect() {} });
+    return record.exports;
+  }
+  const exports = load(file);
   return {
-    render(props: Props, name = "default") { let tree: unknown; let count = 0; do { assert.ok(++count < 20, "UI effects settle"); dirty = false; cursor = 0; tree = (record.exports[name] as (props: Props) => unknown)(props); for (const effect of effects.splice(0)) effect(); } while (dirty); return tree; },
+    render(props: Props, name = "default") { let tree: unknown; let count = 0; do { assert.ok(++count < 20, "UI effects settle"); dirty = false; cursor = 0; tree = (exports[name] as (props: Props) => unknown)(props); for (const effect of effects.splice(0)) effect(); } while (dirty); return tree; },
     dispose() { for (const slot of slots) slot.cleanup?.(); },
   };
 }

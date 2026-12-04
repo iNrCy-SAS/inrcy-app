@@ -243,14 +243,27 @@ test("real stored engine hydration keeps the DOM selection, effective provider a
         return { effective: state.fixtureStudioInterfaces.studio_free_form.snapshot.videoEngine, dom: select.value, label: select.selectedOptions[0]?.textContent,
           disabled: select.selectedOptions[0]?.disabled, quote: state.studioQuotes.at(-1), generationCalls: state.studioRequests.length,
           title: select.title, notices: [...document.querySelectorAll('[data-media-engine-controls] [role="status"]')].map(element => element.textContent || ""),
+          warning: document.querySelector('[data-generation-warning-popover="engine"]')?.textContent || "",
+          warningExpanded: document.querySelector('[data-generation-warning-trigger="engine"]')?.getAttribute("aria-expanded"),
+          warningId: document.querySelector('[data-generation-warning-popover="engine"]')?.id, describedBy: select.getAttribute("aria-describedby"),
           selectable: [...select.options].filter(option => !option.disabled).map(option => option.value), stored: localStorage.getItem("inrcy:media-engines:v1:fixture") };
       });
       const restored = await readState();
       assert.equal(restored.effective, expectedEngine); assert.equal(restored.dom, `${expectedEngine}:${expectedResolution}`, "the browser must display the effective engine rather than its first surviving option");
       assert.equal(restored.quote?.videoEngine, expectedEngine); assert.equal(restored.quote?.enabled, Boolean(preference));
       assert.equal(restored.disabled, !preference); assert.equal(restored.stored, storedBefore); assert.equal(restored.generationCalls, 0);
-      assert.equal(restored.notices.some(notice => notice.includes(suppliedVoiceReason)), !preference);
-      assert.equal(restored.title.includes(suppliedVoiceReason), !preference);
+      assert.equal(restored.notices.some(notice => notice.includes(suppliedVoiceReason)), false);
+      assert.equal(restored.title.includes(suppliedVoiceReason), false);
+      assert.equal(restored.warning.includes(suppliedVoiceReason), !preference);
+      assert.equal(restored.warningExpanded, preference ? undefined : "false", "a restored engine warning starts closed beside its field");
+      if (!preference) {
+        assert.equal(restored.describedBy, restored.warningId);
+        await page.locator('[data-generation-warning-trigger="engine"]').click();
+        const warning = page.locator('[data-generation-warning-popover="engine"]');
+        assert.equal(await warning.isVisible(), true);
+        assert.ok((await warning.textContent())?.includes(suppliedVoiceReason));
+        await page.keyboard.press("Escape"); assert.equal(await warning.isVisible(), false);
+      }
       for (const value of restored.selectable) assert.match(value, /^(?:wan27|kling|heygen-avatar):/);
       assert.ok(restored.selectable.includes("heygen-avatar:1080p"), "HeyGen remains available with the remembered characters and their supplied voices");
       assert.ok(restored.label?.includes(preference ? "Wan 2.7" : "Gemini Omni"));
@@ -259,13 +272,15 @@ test("real stored engine hydration keeps the DOM selection, effective provider a
         await page.waitForFunction(() => (window as unknown as { studioQuotes: Array<{ enabled: boolean }> }).studioQuotes.at(-1)?.enabled === true);
         const explicit = await readState(); assert.equal(explicit.effective, "kling"); assert.equal(explicit.dom, "kling:720p"); assert.equal(explicit.quote?.videoEngine, "kling");
         assert.ok(!explicit.notices.some(notice => notice.includes(suppliedVoiceReason))); assert.ok(!explicit.title.includes(suppliedVoiceReason));
+        assert.equal(explicit.warning, "", "choosing a compatible engine removes the contextual warning");
         assert.equal(explicit.generationCalls, 0, "selecting a compatible engine never starts a paid generation");
       } else {
-        await page.getByLabel("Consignes visuelles", { exact: true }).fill("");
+        await page.getByRole("textbox", { name: "Consignes visuelles", exact: true }).fill("");
         await page.waitForFunction(() => (window as unknown as { studioQuotes: Array<{ enabled: boolean }> }).studioQuotes.at(-1)?.enabled === false);
         const emptyBrief = await readState(); assert.equal(emptyBrief.effective, "wan27"); assert.equal(emptyBrief.dom, "wan27:1080p");
         assert.equal(emptyBrief.quote?.enabled, false, "an empty brief prevents a quote without invalidating the compatible engine");
         assert.ok(!emptyBrief.notices.some(notice => notice.includes(suppliedVoiceReason))); assert.equal(emptyBrief.generationCalls, 0);
+        assert.equal(emptyBrief.warning, "", "a prompt problem does not create an engine warning");
       }
       assert.deepEqual(errors, []); await page.close();
     }

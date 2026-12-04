@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import * as React from "react";
+import * as browserPopover from "../../lib/browserPopover.ts";
+import * as tooltip from "../../lib/inrcyTooltip.ts";
 import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
 import * as mediaModels from "../../lib/aiMediaModelCatalog.ts";
 import * as videoTimeline from "../../lib/aiMediaVideoTimeline.ts";
@@ -81,7 +84,7 @@ const modules = new Map<string, unknown>([
   ["../_hooks/useInrAssistantLocalInterface", { useInrAssistantLocalInterface() {} }],
   ["../_hooks/usePaidMediaAction", { __esModule: true, default: () => ({ paidActionsLocked: false, subscriptionLabel: "Mon abonnement", openSubscription() { assert.fail("Subscribed fixture must not open subscription"); } }) }],
   ["@/lib/browserAccountCache", { getActiveBrowserUserId: () => null }],
-  ["react", { useId: () => `creation-test-${++instanceCount}`, useState, useCallback: (callback: unknown) => callback }],
+  ["react", { ...React, useId: () => `creation-test-${++instanceCount}`, useState, useRef: (initial: unknown) => useState(() => ({ current: initial }))[0], useEffect() {}, useLayoutEffect() {}, useCallback: (callback: unknown) => callback }],
   ["./MediaResultViewer", { __esModule: true, default: () => null }],
   ["next/image", { __esModule: true, default: (props: Props) => element("img", props) }],
   ["next-intl", { useTranslations: () => (key: string) => key }],
@@ -90,6 +93,7 @@ const modules = new Map<string, unknown>([
   ["@/app/dashboard/_hooks/useMediaResultReveal", { useMediaResultReveal: () => ({ reviewRef: { current: null }, headingRef: { current: null } }) }],
   ["@/lib/aiMediaVideoTimeline", videoTimeline],
   ["@/lib/aiMediaVideoClientOptions", videoOptions],
+  ["@/lib/browserPopover", browserPopover], ["@/lib/inrcyTooltip", tooltip],
   ["./MediaGenerator.module.css", { __esModule: true, default: new Proxy({}, { get: (_target, key) => key }) }],
   ["./MediaGenerationCreationWorkspace.module.css", { __esModule: true, default: new Proxy({}, { get: (_target, key) => key }) }],
   ["./MediaEngineCreditControls.module.css", { __esModule: true, default: new Proxy({}, { get: (_target, key) => key }) }],
@@ -106,15 +110,20 @@ new Function("module", "exports", "require", mobileSelectOutput)(mobileSelectRec
 modules.set("./DashboardMobileSelect", mobileSelectRecord.exports);
 // The real shared action wrapper is a presentation dependency, not a request
 // owner. Execute it too so the existing lifecycle tests retain their meaning.
-const controlsOutput=ts.transpileModule(read("app/dashboard/_components/MediaEngineCreditControls.tsx"),{
-  fileName:"MediaEngineCreditControls.tsx",
-  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true},
-}).outputText;
-const controlsRecord={exports:{} as Record<string,unknown>};
-new Function("module","exports","require",controlsOutput)(controlsRecord,controlsRecord.exports,(specifier:string)=>{
-  assert.ok(modules.has(specifier),`Unexpected controls dependency: ${specifier}`);return modules.get(specifier);
-});
-modules.set("./MediaEngineCreditControls",controlsRecord.exports);
+function loadControls(file: string): Record<string, unknown> {
+  const output = ts.transpileModule(read(file), { fileName: file,
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText;
+  const record = { exports: {} as Record<string, unknown> };
+  new Function("module", "exports", "require", output)(record, record.exports, (specifier: string) => {
+    if (specifier === "./MediaGenerationWarning") return loadControls("app/dashboard/_components/MediaGenerationWarning.tsx");
+    if (specifier === "./CompatiblePopover") return loadControls("app/dashboard/_components/CompatiblePopover.tsx");
+    if (specifier.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, key) => key }) };
+    assert.ok(modules.has(specifier), `Unexpected controls dependency: ${specifier}`); return modules.get(specifier);
+  });
+  return record.exports;
+}
+modules.set("./MediaEngineCreditControls", loadControls("app/dashboard/_components/MediaEngineCreditControls.tsx"));
 const source = read(componentPath);
 const output = ts.transpileModule(source, {
   fileName: componentPath,

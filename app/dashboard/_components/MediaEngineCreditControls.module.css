@@ -1,13 +1,12 @@
 .actions { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:flex-end; gap:10px; width:auto; min-width:0; max-width:100%; }
 .controls { position:relative; display:flex; flex:0 1 auto; width:auto; flex-wrap:nowrap; align-items:flex-end; gap:12px; min-width:0; max-width:100%; border:0; padding:0; margin:0; color:#f5f9ff; }
-.actions>.quote { justify-self:end; }
+.actions>.quote,.actions>.quoteField { justify-self:end; }
 .actions>button { justify-self:end; }
 .engineField { display:grid; gap:5px; flex:0 1 var(--studio-engine-width,300px); width:var(--studio-engine-width,300px); max-width:var(--studio-engine-width,300px); min-width:0; }
 .controls[data-kind=video] .engineField { flex:0 1 var(--studio-engine-width,300px); width:var(--studio-engine-width,300px); }
 .durationField { display:grid; gap:5px; flex:0 0 130px; width:130px; min-width:0; }
-.engineLabel { display:flex; align-items:center; gap:5px; }
-.warningLabel { display:inline-flex; align-items:center; gap:5px; }
-.warningIcon { display:block; flex:none; width:12px; height:12px; color:#f6bf66; }
+.engineLabel { display:flex; align-items:center; gap:5px; min-height:24px; }
+.warningLabel { display:inline-flex; align-items:center; gap:5px; min-height:24px; }
 .engineInfoTrigger { display:inline-grid; place-items:center; flex:0 0 12px; width:12px; height:12px; padding:0; border:1px solid rgba(125,211,252,.44); border-radius:50%; background:rgba(125,211,252,.12); color:#bae6fd; font-size:9px; font-weight:850; line-height:1; cursor:pointer; }
 .engineInfoTrigger:focus-visible { outline:3px solid #a5b4fc; outline-offset:3px; }
 .engineInfoDialog { box-sizing:border-box; width:min(1080px,calc(100vw - 32px)); height:min(820px,calc(100dvh - 32px)); max-height:calc(100dvh - 32px); margin:auto; padding:0; border:1px solid #415578; border-radius:18px; background:#101d35; color:#f5f9ff; box-shadow:0 24px 90px rgba(0,0,0,.5); overflow:hidden; }
@@ -50,9 +49,11 @@
 .controls select { width:100%; min-width:0; min-height:44px; border:1px solid rgba(125,211,252,.3); border-radius:12px; background:#142442; color:#f5f9ff; padding:10px 12px; font:inherit; font-size:12px; font-weight:650; }
 .controls select:focus-visible,.quote summary:focus-visible,.quote button:focus-visible { outline:3px solid #a5b4fc; outline-offset:2px; }
 .quote { position:relative; flex-shrink:0; margin:0; border:0; padding:0; color:#f5f9ff; }
+.quoteField { display:grid; flex-shrink:0; gap:5px; min-width:0; }
+.quoteLabel { display:flex; align-items:center; gap:5px; min-height:24px; }
 .quote summary { display:grid; gap:5px; list-style:none; cursor:pointer; border-radius:10px; }
 .quote summary::-webkit-details-marker { display:none; }
-.quote summary .priceLabel { color:#adc3e2; font-size:11px; font-weight:500; white-space:nowrap; }
+.priceLabel { color:#adc3e2; font-size:11px; font-weight:500; white-space:nowrap; }
 .quote summary .priceValue { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 11px; border:1px solid rgba(163,147,239,.24); border-radius:12px; background:rgba(151,108,230,.08); color:#e4d5ff; font-size:13px; font-weight:750; white-space:nowrap; }
 .quote summary:hover .priceValue { border-color:rgba(190,163,255,.55); background:rgba(151,108,230,.16); }
 .quote summary .priceValue>span { color:#bccbe3; font-size:12px; }
@@ -100,10 +101,13 @@
   .controls label { font-size:10px; line-height:12px; }
   .engineField { gap:3px; }
   .controls select { min-height:38px; padding:8px 10px; font-size:11px; }
-  .quote summary .priceLabel { display:none; }
   .quote summary { gap:0; }
   .quoteDetails { inset-inline-start:0; inset-inline-end:auto; }
   .actions[data-media-generation-actions]>button { min-width:0; min-height:44px; width:100%; padding:0 12px; font-size:12px; }
+}
+
+@media(max-width:640px) {
+  .engineLabel,.warningLabel,.quoteLabel { min-height:32px; }
 }
 
 @media (max-width: 1100px) {

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import * as React from "react";
+import * as browserPopover from "../../lib/browserPopover.ts";
+import * as tooltip from "../../lib/inrcyTooltip.ts";
 import { IntlMessageFormat } from "intl-messageformat";
 import * as models from "../../lib/aiMediaModelCatalog.ts";
 import * as timeline from "../../lib/aiMediaVideoTimeline.ts";
@@ -28,7 +31,7 @@ function controls(overrides: Partial<ControlsProps> = {}, locale = "fr-FR") {
   const states: unknown[] = []; let cursor = 0;
   const changes: unknown[][] = [];
   const modules = new Map<string, unknown>([
-    ["react", { useId: () => "heygen-controls", useRef: () => ({ current: null }), useEffect() {}, useState(initial: unknown) {
+    ["react", { ...React, useId: () => "heygen-controls", useRef: () => ({ current: null }), useEffect() {}, useState(initial: unknown) {
       const index = cursor++;
       if (!(index in states)) states[index] = initial;
       return [states[index], (value: unknown) => { states[index] = typeof value === "function" ? (value as (current: unknown) => unknown)(states[index]) : value; }];
@@ -37,21 +40,28 @@ function controls(overrides: Partial<ControlsProps> = {}, locale = "fr-FR") {
     ["next-intl", { useLocale: () => locale, useTranslations: () => t }],
     ["@/lib/aiMediaModelCatalog", models], ["@/lib/aiMediaVideoTimeline", timeline],
     ["@/lib/aiMediaVideoClientOptions", videoOptions],
+    ["@/lib/browserPopover", browserPopover], ["@/lib/inrcyTooltip", tooltip],
     ["./MediaEngineCreditControls.module.css", { __esModule: true, default: new Proxy({}, { get: (_target, key) => key }) }],
   ]);
-  const file = "app/dashboard/_components/MediaEngineCreditControls.tsx";
-  const output = ts.transpileModule(read(file), { fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-  const record = { exports: {} as { default: (props: ControlsProps) => Element } };
-  new Function("module", "exports", "require", output)(record, record.exports, (name: string) => {
-    assert.ok(modules.has(name), `Unexpected UI dependency: ${name}`);
-    return modules.get(name);
-  });
+  function load<T>(file: string): T {
+    const output = ts.transpileModule(read(file), { fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+    const record = { exports: {} as T };
+    new Function("module", "exports", "require", output)(record, record.exports, (name: string) => {
+      if (name === "./MediaGenerationWarning") return load("app/dashboard/_components/MediaGenerationWarning.tsx");
+      if (name === "./CompatiblePopover") return load("app/dashboard/_components/CompatiblePopover.tsx");
+      if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, key) => key }) };
+      assert.ok(modules.has(name), `Unexpected UI dependency: ${name}`);
+      return modules.get(name);
+    });
+    return record.exports;
+  }
+  const component = load<{ default: (props: ControlsProps) => Element }>("app/dashboard/_components/MediaEngineCreditControls.tsx");
   const props: ControlsProps = { kind: "video", videoEngine: "omni", imageEngine: "openai", resolution: "720p", referenceCount: 0, brief: "Une personne salue devant son atelier.", disabled: false, durationSeconds: 8, sceneMode: "single", videoMaxDurationSeconds: 30,
     onVideoEngineChange: (...value) => changes.push(["engine", ...value]), onImageEngineChange: (...value) => changes.push(["image", ...value]), onResolutionChange: (...value) => changes.push(["resolution", ...value]), onDurationSceneChange: (...value) => changes.push(["duration", ...value]), ...overrides };
-  const render = () => { cursor = 0; return record.exports.default(props); };
+  const render = () => { cursor = 0; return component.default(props); };
   const renderInfo = () => {
     const opened = render();
-    const modal = find(opened, (element) => typeof element.type === "function");
+    const modal = find(opened, (element) => typeof element.type === "function" && element.type.name === "MediaEngineInfoModal");
     return (modal.type as (props: Record<string, unknown>) => Element)(modal.props);
   };
   return { render, renderInfo, changes, t, openInfo() {

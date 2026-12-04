@@ -58,6 +58,7 @@ import MediaGenerationCreationWorkspace from "./MediaGenerationCreationWorkspace
 import editorStyles from "./MediaGenerationCreationWorkspace.module.css";
 import MediaBusinessDnaHelp from "./MediaBusinessDnaHelp";
 import MediaQuotaSummary from "./MediaQuotaSummary";
+import MediaGenerationWarning from "./MediaGenerationWarning";
 import useMediaEnginePreference from "../_hooks/useMediaEnginePreference";
 import useMediaCreditQuote from "../_hooks/useMediaCreditQuote";
 import MediaEngineCreditControls, { isMediaVideoReferenceCompatible, MediaCreditQuoteSummary, MediaRecoveredCreditSummary, MediaGenerationActions } from "./MediaEngineCreditControls";
@@ -546,28 +547,13 @@ export default function MediaFreeGenerator({
     : references.length > imageModel.maxReferenceImages && imageModel.supportsReferences
       ? t("ai_generator_model_reference_limit", { count: imageModel.maxReferenceImages })
       : t("ai_generator_image_references_unavailable");
-  const criteriaWarning = operationLocked ? "" : characterNameInvalid ? t("ai_generator_character_name_invalid") : !referenceCompatible
-    ? referenceCompatibilityReason
-    : referenceCriteriaIncomplete ? t("ai_generator_free_reference_criteria_required")
-    : roleLimitExceeded ? t("ai_generator_free_role_limit")
-    : automaticRealVoiceoverMix ? t("ai_generator_exact_dialogue_provided_mix")
-    : automaticVoiceoverUnsupported ? t("ai_generator_exact_dialogue_engine_incompatible")
-    : providedVoiceWithEmptyScript ? t("ai_generator_voice_exact_script_needed")
-    : narrationVoiceMissing ? t("ai_generator_voice_pool_select_narration")
-    : narrationVoiceTooShort ? t("ai_generator_narration_voice_reference_limits")
-    : narrationVoiceUnauthorized ? t("ai_generator_narration_voice_consent_required")
-    : characterVoiceSelection.missingSample ? t("ai_generator_character_voice_sample_missing")
-    : characterAiGenderMissing ? t("ai_generator_character_voice_gender_required")
-    : characterVoiceTooShort ? t("ai_generator_character_voice_kling_reference_limits")
-    : characterVoiceDurationExceeded ? t("ai_generator_character_voice_wan3_duration_limit") : "";
+  const referenceCompatibilityTarget = characterVoiceEngineUnsupported || references.length > 0 && (kind === "video" ? !videoModel.supportsImageToVideo : !imageModel.supportsReferences) ? "engine" : "images";
   const referencePhotoMissing = kind === "video" && references.length === 0 && !videoModel.supportsTextToVideo;
   const photoRequiredHint = referencePhotoMissing
     ? t("ai_generator_model_photo_required") : "";
-  const referenceSettingsWarning = kind === "image" ? criteriaWarning : characterNameInvalid ? t("ai_generator_character_name_invalid") : !referenceCompatible
+  const referenceSettingsWarning = operationLocked ? "" : characterNameInvalid ? t("ai_generator_character_name_invalid") : !referenceCompatible && referenceCompatibilityTarget === "images"
     ? referenceCompatibilityReason : referenceCriteriaIncomplete ? t("ai_generator_free_reference_criteria_required")
     : roleLimitExceeded ? t("ai_generator_free_role_limit") : "";
-  const visibleReferenceWarning = operationLocked ? "" : referencePhotoMissing
-    ? t("ai_generator_reference_photo_needed", { model: videoModel.label }) : referenceSettingsWarning;
   const audioSettingsWarning = exactSpeechActive && serializedExact.issue === "missing_character" ? t("ai_generator_exact_dialogue_missing")
     : exactSpeechActive && serializedExact.issue === "provided_mix" ? t("ai_generator_exact_dialogue_provided_mix")
     : exactSpeechActive && serializedExact.issue === "unassigned" ? t("ai_generator_exact_dialogue_choose_speaker")
@@ -604,7 +590,7 @@ export default function MediaFreeGenerator({
     if (invalid && !generationIssues.some(issue => issue.target === target && issue.message === message)) generationIssues.push({ target, message });
   };
   addGenerationIssue("prompt", Boolean(promptWarning), promptWarning);
-  addGenerationIssue(characterVoiceEngineUnsupported || references.length > 0 && (kind === "video" ? !videoModel.supportsImageToVideo : !imageModel.supportsReferences) ? "engine" : "images", !referenceCompatible, referenceCompatibilityReason);
+  addGenerationIssue(referenceCompatibilityTarget, !referenceCompatible, referenceCompatibilityReason);
   addGenerationIssue("images", referenceCriteriaIncomplete, t("ai_generator_free_reference_criteria_required"));
   addGenerationIssue("images", roleLimitExceeded, t("ai_generator_free_role_limit"));
   addGenerationIssue(kind === "video" ? "voices" : "images", characterNameInvalid, t("ai_generator_character_name_invalid"));
@@ -632,8 +618,16 @@ export default function MediaFreeGenerator({
   addGenerationIssue("credits", Boolean(quota) && quota?.creditsReady === false, t("ai_generator_credits_unavailable"));
   addGenerationIssue("credits", Boolean(creditQuote.error), creditQuote.error || t("ai_generator_credit_quote_error"));
   const visibleGenerationIssues = !operationLocked && !paidActionsLocked && !canRecover ? generationIssues : [];
-  const generationIssueFor = (target: GenerationIssueTarget) => visibleGenerationIssues.find(issue => issue.target === target);
+  const generationIssueFor = (target: GenerationIssueTarget) => {
+    const issues = visibleGenerationIssues.filter(issue => issue.target === target);
+    return issues.length ? { target, message: issues.map(issue => issue.message).join(" ") } : undefined;
+  };
   const generationWarningId = (target: GenerationIssueTarget) => `${instanceId}-generation-warning-${target}`;
+  const generationWarning = (target: GenerationIssueTarget, label: string) => {
+    const issue = generationIssueFor(target);
+    return issue ? <MediaGenerationWarning id={generationWarningId(target)} target={target} label={label} message={issue.message} /> : null;
+  };
+  const visibleReferenceWarning = generationIssueFor("images")?.message || "";
   const voiceSettingsWarning = generationIssueFor("voices")?.message;
   const scriptSettingsWarning = generationIssueFor("script")?.message;
   const warningTriangle = <svg className={styles.warningTriangle} data-generation-warning-icon viewBox="0 0 24 24" fill="none"
@@ -1836,7 +1830,8 @@ export default function MediaFreeGenerator({
             recommendation={modelRecommendation}
             brief={effectivePrompt}
             referenceCount={references.length} disabled={locked}
-            engineWarning={generationIssueFor("engine")?.message} durationWarning={generationIssueFor("duration")?.message}
+            engineWarning={generationIssueFor("engine")?.message ?? ""} durationWarning={generationIssueFor("duration")?.message ?? ""}
+            engineWarningId={generationWarningId("engine")} durationWarningId={generationWarningId("duration")}
             allowedVideoEngines={characterVoiceSelection.hasProvidedVoice ? AI_MEDIA_CHARACTER_VOICE_VIDEO_ENGINES : undefined}
             allowedVideoEnginesReason={characterVoiceSelection.hasProvidedVoice ? t("ai_generator_character_voice_engine_required") : undefined}
             unavailableVideoEngineReasons={wan3VoiceDurationExceeded ? { wan3: t("ai_generator_character_voice_wan3_duration_limit") } : undefined}
@@ -1850,7 +1845,7 @@ export default function MediaFreeGenerator({
   );
   const creditSummary = paidActionsLocked && !recoveryPending ? null : reviewingRecovery
     ? <MediaRecoveredCreditSummary creditsUsed={result?.creditsUsed} />
-    : <MediaCreditQuoteSummary status={creditQuote} quota={quota} />;
+    : <MediaCreditQuoteSummary status={creditQuote} quota={quota} warning={generationIssueFor("credits")?.message} warningId={generationWarningId("credits")} />;
 
   const generationAction = <button
     type="button" className={styles.primaryButton} data-media-primary-action
@@ -1858,10 +1853,10 @@ export default function MediaFreeGenerator({
     style={paidActionsLocked && !recoveryPending && !busy ? { filter: "grayscale(1)", opacity: 0.55 } : undefined}
     aria-label={paidActionsLocked && !recoveryPending && !busy ? `${t(kind === "video" ? "ai_generator_generate_video" : "ai_generator_generate_image")} — ${subscriptionLabel}` : undefined}
     aria-describedby={visibleGenerationIssues.length ? [...new Set(visibleGenerationIssues.map(issue => generationWarningId(issue.target)))].join(" ") : undefined}
-    title={paidActionsLocked && !recoveryPending && !busy ? subscriptionLabel : recoveryPending ? t("ai_generator_recovery_generation_blocked") : busy && !cancellable ? t("ai_generator_editor_stop_locked") : visibleGenerationIssues.length ? visibleGenerationIssues.map(issue => issue.message).join("\n") : undefined}
+    title={paidActionsLocked && !recoveryPending && !busy ? subscriptionLabel : recoveryPending ? t("ai_generator_recovery_generation_blocked") : busy && !cancellable ? t("ai_generator_editor_stop_locked") : undefined}
     onClick={() => { if (recoveryPending) void handleRecoverResult(); else if (busy) setStopConfirmOpen(true); else if (paidActionsLocked) openSubscription(); else if (!result) void handleGenerate(); }}
   >
-    {visibleGenerationIssues.length ? warningTriangle : <span aria-hidden="true">{busy && !recoveryPending ? "■" : "✦"}</span>}
+    <span aria-hidden="true">{busy && !recoveryPending ? "■" : "✦"}</span>
     {t(recoveryPending ? recovering ? "ai_generator_recovery_checking" : "ai_generator_recovery_check" : busy ? "ai_generator_editor_stop" : kind === "video" ? "ai_generator_generate_video" : "ai_generator_generate_image")}
   </button>;
 
@@ -1929,9 +1924,12 @@ export default function MediaFreeGenerator({
         >
           <div className={styles.videoBriefFrame} data-media-brief-frame data-video-brief-frame={kind === "video" ? true : undefined}>
           <div className={styles.videoFrameHeading}>
-            <label htmlFor={`${instanceId}-prompt`} data-generation-warning-marker={generationIssueFor("prompt") ? "prompt" : undefined}>
-              {t(kind === "video" ? "ai_generator_video_visual_brief_title" : "ai_generator_free_prompt_label")}{generationIssueFor("prompt") ? warningTriangle : null}
-            </label>
+            <div className={styles.fieldHeading}>
+              <label htmlFor={`${instanceId}-prompt`} data-generation-warning-marker={generationIssueFor("prompt") ? "prompt" : undefined}>
+                {t(kind === "video" ? "ai_generator_video_visual_brief_title" : "ai_generator_free_prompt_label")}
+              </label>
+              {generationWarning("prompt", t(kind === "video" ? "ai_generator_video_visual_brief_title" : "ai_generator_free_prompt_label"))}
+            </div>
             <div className={styles.videoBriefHeadingHelp}>
               {kind === "video" ? <p id={`${instanceId}-visual-brief-help`}>{t("ai_generator_video_visual_brief_hint_short")}</p> : null}
               <MediaPromptHelp kind={kind} />
@@ -1957,7 +1955,6 @@ export default function MediaFreeGenerator({
               maxLength={kind === "video" ? undefined : maxUserPromptLength}
               disabled={operationLocked}
               readOnly={voiceBusy}
-              title={promptWarning || undefined}
               required aria-invalid={Boolean(generationIssueFor("prompt")) || undefined}
               aria-describedby={`${kind === "image" ? `${instanceId}-prompt-help` : `${instanceId}-visual-brief-help ${instanceId}-prompt-count${prompt.length > maxUserPromptLength || misplacedSpeechBlocking ? ` ${instanceId}-visual-brief-error` : ""}`}${generationIssueFor("prompt") ? ` ${generationWarningId("prompt")}` : ""}`}
               placeholder={t(
@@ -1976,9 +1973,9 @@ export default function MediaFreeGenerator({
                 <span className={styles.videoBriefFeedbackSizer} aria-hidden="true">{t("ai_generator_video_brief_too_long", { max: maxUserPromptLength })}</span>
                 <span className={styles.videoBriefFeedbackSizer} aria-hidden="true">{t("ai_generator_video_speech_move")}</span>
                 <span className={styles.videoBriefFeedbackSizer} aria-hidden="true">{t("ai_generator_video_speech_override_notice")}</span>
-                {prompt.length > maxUserPromptLength ? <p id={`${instanceId}-visual-brief-error`} className={styles.videoFrameError} role="alert">
+                {prompt.length > maxUserPromptLength ? <p id={`${instanceId}-visual-brief-error`} className={styles.srOnly}>
                   {t("ai_generator_video_brief_too_long", { max: maxUserPromptLength })}
-                </p> : misplacedSpeechBlocking ? <p id={`${instanceId}-visual-brief-error`} className={styles.videoFrameError} role="alert">{t("ai_generator_video_speech_move")}</p>
+                </p> : misplacedSpeechBlocking ? <p id={`${instanceId}-visual-brief-error`} className={styles.srOnly}>{t("ai_generator_video_speech_move")}</p>
                   : misplacedSpeech && spokenScriptOpen ? <p className={styles.promptHelp}>{t("ai_generator_video_speech_override_notice")}</p> : null}
               </div> : null}
               <MediaSubjectVoiceButton
@@ -1997,9 +1994,12 @@ export default function MediaFreeGenerator({
           <div id={`${instanceId}-media-tools`} className={styles.videoTools} data-media-tools tabIndex={-1} role="group" aria-label={t("ai_generator_editor_tab_criteria")}>
             <div className={styles.referenceAddControl}>
               <div className={styles.referenceAddHeading}>
-                <span id={`${instanceId}-add-media-title`} className={styles.mediaToolsTitle} data-generation-warning-marker={generationIssueFor("images") ? "images" : undefined}>
-                  {t("ai_generator_add_media_title")}{generationIssueFor("images") ? warningTriangle : null}
-                </span>
+                <div className={styles.fieldHeading}>
+                  <span id={`${instanceId}-add-media-title`} className={styles.mediaToolsTitle} data-generation-warning-marker={generationIssueFor("images") ? "images" : undefined}>
+                    {t("ai_generator_add_media_title")}
+                  </span>
+                  {generationWarning("images", t("ai_generator_add_media_title"))}
+                </div>
                 <div className={styles.referenceMemoryActions} data-studio-reference-memory>
                   <button type="button" data-reference-memory-remember title={t("ai_generator_reference_memory_hint")}
                     disabled={locked || !referenceMemoryAvailable || !referenceMemory.loaded || !hasMemoryReferences || referenceMemory.saved && !referenceMemoryDirty && !referenceMemory.error}
@@ -2017,13 +2017,13 @@ export default function MediaFreeGenerator({
               {(["inspiration", "character", "environment", "product"] as const).map(role => {
                 const label = t(role === "inspiration" ? "ai_generator_reference_inspiration" : role === "character" ? "ai_generator_add_reference_character" : `ai_generator_free_role_${role}`);
                 const roleWarning = !operationLocked && roleLimitExceeded && role === "character" ? referenceSettingsWarning : "";
-                const tooltip = visibleReferenceWarning ? `${label} — ${visibleReferenceWarning}` : label;
+                const tooltip = label;
                 return <button key={role} type="button" className={styles.referenceRoleButton} data-media-role-add={role}
                   data-invalid={Boolean(roleWarning) || undefined}
                   disabled={locked || !referencePickerVisible || references.length >= AI_MEDIA_INSPIRATION_MAX_COUNT}
                   aria-label={label} title={tooltip} data-inrcy-tooltip-title={tooltip} aria-haspopup="dialog" aria-expanded={mediaSettingsDialog === "images" && pendingReferenceRole === role}
                   aria-controls={mediaSettingsDialog === "images" ? `${instanceId}-media-images-dialog` : undefined}
-                  aria-describedby={visibleReferenceWarning ? `${instanceId}-media-images-warning` : undefined}
+                  aria-describedby={visibleReferenceWarning ? generationWarningId("images") : undefined}
                   onClick={() => { setPendingReferenceRole(role); setSelectedReferenceId(null); setActionError(""); setMediaSettingsDialog("images"); }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={REFERENCE_ROLE_PATHS[role]} /></svg>
                   <span className={styles.referenceRoleLabel}>{label}</span>
@@ -2039,9 +2039,6 @@ export default function MediaFreeGenerator({
               </button> : null}
               </div>
             </div>
-            {visibleReferenceWarning ? <p id={`${instanceId}-media-images-warning`} className={styles.referenceWarning} data-reference-warning role={referencePhotoMissing ? "status" : "alert"}>
-              <span className={styles.referenceWarningIcon} aria-hidden="true">!</span><span>{visibleReferenceWarning}</span>
-            </p> : null}
             {!operationLocked && audioSettingsWarning ? <span id={`${instanceId}-video-audio-warning`} className={styles.srOnly}>{audioSettingsWarning}</span> : null}
           </div>
           {references.length ? <div className={styles.mediaReferenceThumbs} data-media-reference-thumbnails role="list" aria-label={t("ai_generator_free_references_title")}>
@@ -2050,8 +2047,8 @@ export default function MediaFreeGenerator({
               data-invalid={!operationLocked && (!reference.role || !reference.usage || roleLimitExceeded && reference.role === "character") || undefined} role="listitem">
               <button type="button" className={styles.mediaReferenceOpen} data-media-reference-open={index} disabled={locked}
                 aria-label={`${exactCharacters.some(character => character.id === reference.id) ? `${t("ai_generator_exact_dialogue_character", { index: exactCharacters.find(character => character.id === reference.id)!.characterIndex })}${reference.characterName ? ` · ${reference.characterName}` : ""}` : t("ai_generator_free_reference", { index: index + 1 })} · ${reference.name} · ${t(reference.usage === "inspiration" ? "ai_generator_free_usage_inspiration" : reference.usage === "required" ? "ai_generator_free_usage_required" : "ai_generator_free_reference_criteria_required")}`}
-                title={!operationLocked && (!reference.role || !reference.usage || roleLimitExceeded && reference.role === "character") ? `${reference.name} — ${visibleReferenceWarning}` : reference.characterName ? `${reference.characterName} · ${reference.name}` : reference.name}
-                aria-describedby={!operationLocked && (!reference.role || !reference.usage || roleLimitExceeded && reference.role === "character") ? `${instanceId}-media-images-warning` : undefined}
+                title={reference.characterName ? `${reference.characterName} · ${reference.name}` : reference.name}
+                aria-describedby={!operationLocked && (!reference.role || !reference.usage || roleLimitExceeded && reference.role === "character") ? generationWarningId("images") : undefined}
                 aria-haspopup="dialog" onClick={() => { setSelectedReferenceId(reference.id); setPendingReferenceRole(reference.role ?? null); setMediaSettingsDialog("images"); }}>
                 <img src={`data:${reference.mimeType};base64,${reference.data}`} alt="" />
               </button>
@@ -2068,27 +2065,39 @@ export default function MediaFreeGenerator({
             </div>)}
           </div> : null}
           {kind === "video" ? <div className={styles.speechLaunchers}>
+            <div className={styles.speechLauncherGroup}>
             <button type="button" className={styles.speechLauncher} data-video-audio-button disabled={locked}
               data-generation-warning-marker={voiceSettingsWarning ? "voices" : undefined} data-character-ai-gender-count={missingCharacterAiGenders.length || undefined}
-              title={voiceSettingsWarning} aria-describedby={voiceSettingsWarning ? generationWarningId("voices") : undefined}
+              aria-describedby={voiceSettingsWarning ? generationWarningId("voices") : undefined}
               aria-haspopup="dialog" aria-expanded={speechInlineVisible && audioSection === "voices"} aria-controls={`${instanceId}-video-audio-dialog`}
-              onClick={() => { setAudioSection("voices"); setMediaSettingsDialog("audio"); }}>{voiceSettingsWarning ? warningTriangle : null}{t("ai_generator_speech_voices")}</button>
+              onClick={() => { setAudioSection("voices"); setMediaSettingsDialog("audio"); }}>{t("ai_generator_speech_voices")}</button>
+            {generationWarning("voices", t("ai_generator_speech_voices"))}
+            </div>
+            <div className={styles.speechLauncherGroup}>
             <button type="button" className={styles.speechLauncher} data-video-script-button disabled={locked}
-              data-generation-warning-marker={scriptSettingsWarning ? "script" : undefined} title={scriptSettingsWarning}
+              data-generation-warning-marker={scriptSettingsWarning ? "script" : undefined}
               aria-describedby={scriptSettingsWarning ? generationWarningId("script") : undefined}
               aria-haspopup="dialog" aria-expanded={speechInlineVisible && audioSection === "script"} aria-controls={`${instanceId}-video-audio-dialog`}
-              onClick={() => { setAudioSection("script"); setMediaSettingsDialog("audio"); }}>{scriptSettingsWarning ? warningTriangle : null}{t("ai_generator_speech_settings_script")}</button>
+              onClick={() => { setAudioSection("script"); setMediaSettingsDialog("audio"); }}>{t("ai_generator_speech_settings_script")}</button>
+            {generationWarning("script", t("ai_generator_speech_settings_script"))}
+            </div>
+            <div className={styles.speechLauncherGroup}>
             <button type="button" className={styles.speechLauncher} data-video-text-button data-media-text-button disabled={locked}
-              data-generation-warning-marker={generationIssueFor("texts") ? "texts" : undefined} title={generationIssueFor("texts")?.message}
+              data-generation-warning-marker={generationIssueFor("texts") ? "texts" : undefined}
               aria-describedby={generationIssueFor("texts") ? generationWarningId("texts") : undefined}
               aria-haspopup="dialog" aria-expanded={speechInlineVisible && audioSection === "texts"} aria-controls={`${instanceId}-video-audio-dialog`}
-              onClick={() => { setAudioSection("texts"); setMediaSettingsDialog("audio"); }}>{generationIssueFor("texts") ? warningTriangle : null}{t("ai_generator_speech_texts")}</button>
+              onClick={() => { setAudioSection("texts"); setMediaSettingsDialog("audio"); }}>{t("ai_generator_speech_texts")}</button>
+            {generationWarning("texts", t("ai_generator_speech_texts"))}
+            </div>
           </div> : <><div className={styles.speechLaunchers}>
+            <div className={styles.speechLauncherGroup}>
             <button type="button" className={styles.speechLauncher} data-image-text-button data-media-text-button disabled={locked || !textSettingsAvailable}
-              data-generation-warning-marker={generationIssueFor("texts") ? "texts" : undefined} title={generationIssueFor("texts")?.message}
+              data-generation-warning-marker={generationIssueFor("texts") ? "texts" : undefined}
               aria-describedby={generationIssueFor("texts") ? generationWarningId("texts") : undefined}
               aria-haspopup="dialog" aria-expanded={mediaSettingsDialog === "texts"} aria-controls={`${instanceId}-image-text-dialog`}
-              onClick={() => setMediaSettingsDialog("texts")}>{generationIssueFor("texts") ? warningTriangle : null}{t("ai_generator_speech_texts")}</button>
+              onClick={() => setMediaSettingsDialog("texts")}>{t("ai_generator_speech_texts")}</button>
+            {generationWarning("texts", t("ai_generator_speech_texts"))}
+            </div>
           </div><p id={`${instanceId}-prompt-help`} className={styles.srOnly}>
             {requiredPromptSuffix ? i18nT("les_criteres_du_canal_sont_ajoutes_eb227fa2") : t("ai_generator_free_prompt_help")}
           </p></>}
@@ -2123,12 +2132,6 @@ export default function MediaFreeGenerator({
           </div> : generationAction}
           </div>
         </MediaGenerationActions>
-        {visibleGenerationIssues.length ? <div className={styles.generationWarnings} role="alert" data-media-generation-warnings>
-          {[...new Set(visibleGenerationIssues.map(issue => issue.target))].map(target => <p key={target} id={generationWarningId(target)}
-            data-generation-warning-target={target} data-character-ai-gender-warning={target === "voices" && characterAiGenderMissing || undefined}>
-            {warningTriangle}<span>{visibleGenerationIssues.filter(issue => issue.target === target).map(issue => issue.message).join(" ")}</span>
-          </p>)}
-        </div> : null}
       </div>
       {!paidActionsLocked && !quota && !quotaLoading ? (
         <button

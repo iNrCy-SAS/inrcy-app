@@ -8,6 +8,9 @@ import * as exactDialogueEditor from "../../lib/mediaExactDialogueEditor.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import * as React from "react";
+import * as browserPopover from "../../lib/browserPopover.ts";
+import * as tooltip from "../../lib/inrcyTooltip.ts";
 import * as models from "../../lib/aiMediaModelCatalog.ts";
 import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
 import * as timeline from "../../lib/aiMediaVideoTimeline.ts";
@@ -36,6 +39,28 @@ const find = (tree: unknown, predicate: (node: Element) => boolean) => {
 };
 const text = (tree: unknown): string => Array.isArray(tree) ? tree.map(text).join("") : typeof tree === "string" || typeof tree === "number" ? String(tree) : tree && typeof tree === "object" && "props" in tree ? text((tree as Element).props.children) : "";
 const dnaCheckbox = (tree: unknown) => find(find(tree, node => node.type === "label" && text(node).includes("ai_generator_use_business_dna_label")), node => node.type === "input");
+
+/** Load the real shared warning and popover; its interactions have their own runtime/browser coverage. */
+function warningModule() {
+  const cache = new Map<string, { exports: Props }>();
+  const load = (file: string): Props => {
+    const previous = cache.get(file); if (previous) return previous.exports;
+    const record = { exports: {} as Props }; cache.set(file, record);
+    const output = ts.transpileModule(read(file), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+    new Function("module", "exports", "require", output)(record, record.exports, (name: string) => {
+      if (name === "react") return React;
+      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
+      if (name === "next-intl") return { useTranslations: () => (key: string) => key };
+      if (name.endsWith(".module.css")) return styles;
+      if (name === "@/lib/browserPopover") return browserPopover;
+      if (name === "@/lib/inrcyTooltip") return tooltip;
+      if (name === "./CompatiblePopover") return load("app/dashboard/_components/CompatiblePopover.tsx");
+      assert.fail(`Unexpected warning dependency: ${name}`);
+    });
+    return record.exports;
+  };
+  return load("app/dashboard/_components/MediaGenerationWarning.tsx");
+}
 
 /** Execute the real hook's balance derivations without timers, HTTP or a copied pricing rule. */
 function confirmedQuoteInsufficient(quota: { unlimited?: boolean; credits: { remaining: number } }, quote: { totalCredits: number }) {
@@ -90,6 +115,7 @@ function runtime(file: string, dependencies: Map<string, unknown>) {
   const record = { exports: {} as Props };
   new Function("module", "exports", "require", "window", "document", "HTMLElement", "ResizeObserver", output)(record, record.exports, (name: string) => {
     if (name.endsWith(".module.css")) return styles;
+    if (name === "./MediaGenerationWarning") return warningModule();
     if (name === "@/lib/studioInspirationImagePolicy") return inspirationImagePolicy;
     if (name === "@/lib/aiMediaVideoSpeechBudget") return speechBudget;
     assert.ok(modules.has(name), `Unexpected UI dependency: ${name}`); return modules.get(name);
@@ -225,17 +251,17 @@ test("zero and insufficient Studio balances show an accessible generation warnin
       const panel = f.createPanel();
       const props = f.panel(f.render()).props;
       let tree = panel.render(props);
-      const warning = find(tree, node => node.props["data-generation-warning-target"] === "credits");
-      assert.match(text(warning), /ai_generator_video_credit_insufficient/);
-      assert.equal(find(tree, node => node.props["data-media-generation-warnings"] !== undefined).props.role, "alert");
+      const warning = find(tree, node => node.type === "new-quote");
+      assert.match(String(warning.props.warning), /ai_generator_video_credit_insufficient/);
+      assert.ok(warning.props.warningId, "the quote passes the real parent warning ID to the shared field popover");
+      assert.equal(elements(tree).some(node => node.props["data-media-generation-warnings"] !== undefined), false, "criteria are no longer duplicated in a global footer list");
       const balance = find(tree, (node) => node.type === "./MediaQuotaSummary");
       assert.equal((balance.props.counter as { remaining: number }).remaining, remaining);
       assert.equal(balance.props.creditsReady, true);
       assert.equal(find(tree, (node) => node.type === "new-quote").props.status, f.quote);
       const primary = find(tree, (node) => node.props["data-media-primary-action"] !== undefined);
       assert.equal(primary.props.disabled, true, "a confirmed quote alone cannot authorize an insufficient balance");
-      assert.ok(String(primary.props["aria-describedby"]).split(" ").includes(String(warning.props.id)));
-      assert.match(String(primary.props.title), /ai_generator_video_credit_insufficient/);
+      assert.ok(String(primary.props["aria-describedby"]).split(" ").includes(String(warning.props.warningId)));
       click(primary);
       assert.equal(f.generations, 0);
 
@@ -248,7 +274,7 @@ test("zero and insufficient Studio balances show an accessible generation warnin
       f.quote.insufficient = confirmedQuoteInsufficient(f.hookState.quota, f.quote.quote);
       f.quote.ready = true;
       tree = panel.render(props);
-      assert.ok(!elements(tree).some(node => node.props["data-generation-warning-target"] === "credits"));
+      assert.equal(find(tree, node => node.type === "new-quote").props.warning, undefined);
       assert.equal(find(tree, (node) => node.props["data-media-primary-action"] !== undefined).props.disabled, false, "a funded confirmed quote keeps the existing generation action available");
       assert.equal(f.generations, 0);
       f.dispose();
@@ -261,7 +287,7 @@ test("zero and insufficient Studio balances show an accessible generation warnin
     f.quote.insufficient = confirmedQuoteInsufficient(f.hookState.quota, f.quote.quote);
     assert.equal(f.quote.insufficient, false, "the real hook exempts unlimited accounts from finite credit comparisons");
     const tree = f.createPanel().render(f.panel(f.render()).props);
-    assert.ok(!elements(tree).some(node => node.props["data-generation-warning-target"] === "credits"));
+    assert.equal(find(tree, node => node.type === "new-quote").props.warning, undefined);
     assert.equal(find(tree, node => node.props["data-media-primary-action"] !== undefined).props.disabled, false);
     assert.equal(f.generations, 0); f.dispose();
   }
