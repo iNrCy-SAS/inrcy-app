@@ -43,6 +43,28 @@ test("current guides cover each professional tool and retain real source referen
   }
 });
 
+test("the Studio catalogue reserves room for its discovery disclosure even when facts fill their entire text budget", () => {
+  const file = resolve(root, "lib/inrAssistantAppGuides.ts");
+  const output = ts.transpileModule(readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  }).outputText;
+  const filled = { exports: {} as typeof Guides };
+  vm.runInNewContext(`(function(require,module,exports){${output}\n})`, { URL, URLSearchParams })(
+    (dependency: string) => dependency === "./inrAssistantStudioFacts.ts"
+      ? { inrAssistantStudioFacts: (_query: string, budget: number) => "x".repeat(budget) }
+      : load(dependency, dirname(file)), filled, filled.exports,
+  );
+  const guide = filled.exports.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "studio-models-voices");
+  assert.ok(guide);
+  assert.match(guide.content, /^En découverte sans abonnement, la génération IA est verrouillée ; proposer Mon abonnement\. /);
+  assert.equal(guide.content.length, 2500, "The public total includes both the disclosure and a full future facts section");
+  const current = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "studio-models-voices")!;
+  assert.ok(current.content.length <= 2500);
+  assert.match(current.content, /HeyGen/);
+  assert.match(current.content, /deux onglets/);
+  assert.match(current.content, /durée réelle du fichier et l’estimation au lancement/);
+});
+
 test("notification guides explain current pack targeting for historical alerts without granting mailbox access", () => {
   const notifications = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "notifications")!;
   const basic = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "basic-account-services")!;

@@ -51,7 +51,7 @@ const styles = new Proxy({}, { get: (_, key) => 'ads-' + String(key) });
 ${contextDeclaration?.getText(adsAst) || ''}
 ${helpers.join('\n')}
 module.exports = { VoiceTextarea, TagField, context: ${contextDeclaration ? 'AdsVoiceSessionContext' : 'null'} };`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-const adsCss = readFileSync(new URL('../../app/dashboard/ads/Ads.module.css', import.meta.url), 'utf8').replace(/\.([a-zA-Z_][\w-]*)/g, '.ads-$1');
+const adsCss = readFileSync(new URL('../../app/dashboard/ads/ads.module.css', import.meta.url), 'utf8').replace(/\.([a-zA-Z_][\w-]*)/g, '.ads-$1');
 
 test('Ads navigation and demo ownership cancel real field microphones before hiding or making their workspace inert', async () => {
   const browser = await chromium.launch({ headless: true });

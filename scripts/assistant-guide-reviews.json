@@ -1099,7 +1099,7 @@
       }
     },
     "studio-models-voices": {
-      "guideDigest": "1cda84dc6df8d7990fc138c8b82a0663bd0e948c97b066b16d97597be5aee129",
+      "guideDigest": "8aeb507d2b8e85281d9517708cc7c65ad7b7b76488fc76587f8a68d7d9b0ae2b",
       "sources": {
         "app/dashboard/_components/MediaCharacterVoiceInput.tsx": "7164986b4235b6fed88d88f06c7e10bd99f54bb0c279b74d4dcad3faa2eddc8c",
         "app/dashboard/_components/MediaFreeGenerator.tsx": "1f164e35ec47360c80bd424bd192ec6e9e0eb534300a2acf028a5e244b3d297e",
