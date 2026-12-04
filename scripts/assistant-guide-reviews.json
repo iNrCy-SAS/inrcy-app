@@ -400,7 +400,7 @@
       "sources": {
         "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "8f2d7aee4bab75b8e9d643cf028f7a598a7cbe3dfecde8f4dc29e6a9e39abf92",
         "app/dashboard/_components/MediaGeneratorModal.tsx": "d38a8f9b6150e635410bff5ea2abe7e94618c6b56687320bf450713c005f3684",
-        "app/dashboard/_components/MediaModifier.tsx": "e346c216cdbe7d4d405b3607584f871db0d0a631f1b21bfe08de612a851acd92",
+        "app/dashboard/_components/MediaModifier.tsx": "2f74ba45bc1dda5d7463ad82be797e08e3087f1c750ecb27455efe6b3099e447",
         "app/dashboard/_components/MediaRetoucher.tsx": "b53f7b58ad8633a4e49fcef49c5242b6f75632d12b66d2250c935708c1e90f50",
         "app/dashboard/_components/MediaVideoRetoucher.tsx": "f7f45c498d6522f8a9bd84dde11e5b472b2b242626aac3b11b3bdbe345c45ff0",
         "app/dashboard/_hooks/useInrAssistantImageCommands.ts": "7c5242d2af01451a0047d001c8c224a33ba66935d93bf7e49cbc88cc43eae79f",
@@ -933,7 +933,7 @@
         "app/dashboard/_components/MediaFreeGenerator.tsx": "3fa19c395c0e7b53b0aa5f6bd91ffd32c8eb567afdefd074a5104a351aebc3a7",
         "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "8f2d7aee4bab75b8e9d643cf028f7a598a7cbe3dfecde8f4dc29e6a9e39abf92",
         "app/dashboard/_components/MediaGeneratorModal.tsx": "d38a8f9b6150e635410bff5ea2abe7e94618c6b56687320bf450713c005f3684",
-        "app/dashboard/_components/MediaModifier.tsx": "e346c216cdbe7d4d405b3607584f871db0d0a631f1b21bfe08de612a851acd92",
+        "app/dashboard/_components/MediaModifier.tsx": "2f74ba45bc1dda5d7463ad82be797e08e3087f1c750ecb27455efe6b3099e447",
         "app/dashboard/_components/StudioMusicLibrary.tsx": "c29208bc21d328f967ed8fbdb353dcc86394bbecd68ca5171c96bd4aa9dc7907",
         "app/dashboard/_components/StudioVoicePool.tsx": "a1546dfc0ef2ed9f85e2652435c3e673accf62ebbf92e6a2278298bd77eb8462",
         "app/dashboard/_hooks/useMediaCreditQuote.ts": "c47ddc3ae123b08ff962161c0f3208910162733f5e66074bc15ddc5a10e62377",
@@ -1002,7 +1002,7 @@
       "sources": {
         "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "8f2d7aee4bab75b8e9d643cf028f7a598a7cbe3dfecde8f4dc29e6a9e39abf92",
         "app/dashboard/_components/MediaGeneratorModal.tsx": "d38a8f9b6150e635410bff5ea2abe7e94618c6b56687320bf450713c005f3684",
-        "app/dashboard/_components/MediaModifier.tsx": "e346c216cdbe7d4d405b3607584f871db0d0a631f1b21bfe08de612a851acd92",
+        "app/dashboard/_components/MediaModifier.tsx": "2f74ba45bc1dda5d7463ad82be797e08e3087f1c750ecb27455efe6b3099e447",
         "app/dashboard/_components/MediaRetoucher.tsx": "b53f7b58ad8633a4e49fcef49c5242b6f75632d12b66d2250c935708c1e90f50",
         "app/dashboard/_components/MediaVideoRetoucher.tsx": "f7f45c498d6522f8a9bd84dde11e5b472b2b242626aac3b11b3bdbe345c45ff0",
         "app/dashboard/_hooks/useInrAssistantImageCommands.ts": "7c5242d2af01451a0047d001c8c224a33ba66935d93bf7e49cbc88cc43eae79f",

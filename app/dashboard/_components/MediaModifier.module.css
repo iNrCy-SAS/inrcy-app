@@ -829,3 +829,28 @@
 @media (max-width: 760px) {
   .actionBar[data-media-footer] { padding:7px; gap:6px; }
 }
+
+/* Keep quota, model/price and the native action in distinct footer zones. */
+.actionBar[data-media-footer] { display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; }
+.actionBar[data-media-footer] > [data-media-generation-actions] { display:contents; }
+.footerQuota { display:flex; align-items:center; min-width:0; }
+.footerModelCost { display:flex; align-items:flex-end; gap:12px; min-width:0; }
+.footerModelCost > [data-media-engine-controls] { flex:1 1 300px; min-width:0; }
+.footerModelCost > [data-media-credit-details] { flex:0 0 auto; }
+.footerAction { display:flex; align-items:stretch; gap:8px; min-width:0; }
+.footerAction > button { flex:1 1 0; width:100%; min-width:0; min-height:44px; }
+@media (min-width:761px) and (max-width:1100px) {
+  .actionBar[data-media-footer] { grid-template-columns:minmax(0,1fr) minmax(190px,220px); column-gap:24px; }
+  .footerQuota { grid-column:1 / -1; }
+}
+@media (min-width:1101px) {
+  .actionBar[data-media-footer] { grid-template-columns:minmax(150px,1fr) minmax(0,420px) 220px; column-gap:24px; }
+  .footerQuota,.footerModelCost,.footerAction { grid-row:1; align-self:stretch; }
+  .footerQuota > [data-media-credit-balance] { align-self:stretch; }
+  .footerAction > button { min-height:0; padding:8px 12px; white-space:normal; overflow-wrap:anywhere; }
+}
+@media (max-width:760px) {
+  .footerModelCost { flex-wrap:wrap; gap:8px; }
+  .footerModelCost > [data-media-engine-controls] { flex:1 1 100%; }
+  .footerAction { width:100%; }
+}

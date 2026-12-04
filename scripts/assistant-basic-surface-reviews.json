@@ -258,7 +258,7 @@
     "app/dashboard/_components/MediaCharacterVoiceLibraryPicker.tsx": "25736ff7aef44265474e10c6416635f871ad7311a84268147e045c4c9a7e4844",
     "app/dashboard/_components/MediaEngineCreditControls.module.css": "bed5f54f85d6132fb31754fea7264f2e1f3e7205d25e9acfc0377ac4b7495de4",
     "app/dashboard/_components/MediaEngineCreditControls.tsx": "88434dfceaa14780ffdef424933a63e10b7df5d2aaa6012ed51ca1162804db78",
-    "app/dashboard/_components/MediaFreeGenerator.module.css": "58f72f4002b18aaa12f933181109bd0b60df21440145cbc061291ce821e1f2f8",
+    "app/dashboard/_components/MediaFreeGenerator.module.css": "0c6b8d42f8bea510a77b2a368f729d2fd84f6e32ec686caccf80677f0c7aec7b",
     "app/dashboard/_components/MediaFreeGenerator.tsx": "3fa19c395c0e7b53b0aa5f6bd91ffd32c8eb567afdefd074a5104a351aebc3a7",
     "app/dashboard/_components/MediaGenerationCreationWorkspace.module.css": "6f4a5ad1ffb26cd5ab91a7d512bf2f274be834267d132696a49f05e21a07f4e8",
     "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": "8f2d7aee4bab75b8e9d643cf028f7a598a7cbe3dfecde8f4dc29e6a9e39abf92",
@@ -267,12 +267,12 @@
     "app/dashboard/_components/MediaGeneratorModal.module.css": "31e59ebced0a6c532bd3f944f48a7202fb79232a6be51311a32562cac43fe2ef",
     "app/dashboard/_components/MediaGeneratorModal.tsx": "d38a8f9b6150e635410bff5ea2abe7e94618c6b56687320bf450713c005f3684",
     "app/dashboard/_components/MediaLibraryPickerModal.tsx": "0e8ebc9a3ac28769a1ea7c93657f93b3af86dc8caa3ee25429f891f45f938410",
-    "app/dashboard/_components/MediaModifier.module.css": "ac32dc2b2729461592d5a2f2a5da6433c4963cfcbaba79bc9229e98eebb9606a",
-    "app/dashboard/_components/MediaModifier.tsx": "e346c216cdbe7d4d405b3607584f871db0d0a631f1b21bfe08de612a851acd92",
+    "app/dashboard/_components/MediaModifier.module.css": "ac628162aa545351f8cdb50659cf4924165c48851c3af207a6f5ed595f4ed6c0",
+    "app/dashboard/_components/MediaModifier.tsx": "2f74ba45bc1dda5d7463ad82be797e08e3087f1c750ecb27455efe6b3099e447",
     "app/dashboard/_components/MediaOptimizerModal.tsx": "c04f2846ab59333488817b51e32b75a43c6ddb8c268811280d99e0340bc15180",
     "app/dashboard/_components/MediaPromptHelp.module.css": "05a6574a1e304c84939d3ddc89c82854690ba8034ef9c4385b3afcca74d58ca2",
     "app/dashboard/_components/MediaPromptHelp.tsx": "65e2cd9ee55eadf7b1ab57da2216b56d0c73384d6b74e500e0e13dafaa15411c",
-    "app/dashboard/_components/MediaQuotaSummary.module.css": "9b6d98b17b735d34ea44210b6a1a7181ca9ffcbcf8a00e7f28e914287ad2baab",
+    "app/dashboard/_components/MediaQuotaSummary.module.css": "a6bfff5dfa8ceaf70ffa15f323de5539b3f7c5bc6187904cc1edec5bf23035d9",
     "app/dashboard/_components/MediaQuotaSummary.tsx": "2f7df330146613e7b96980d545f8fcfe68d85d7238fbc574747358860d5a57f2",
     "app/dashboard/_components/MediaReferenceInputs.module.css": "470de387f85326f033048c3aed13eb69fd4d73f36f3be4c3d428a771114a802a",
     "app/dashboard/_components/MediaReferenceInputs.tsx": "27ed2d52267315b8b7c0fbf543e2eae71b02845173cc8ec9832d62ba24a53b75",
@@ -1255,7 +1255,7 @@
     "lib/inrAssistantClientContext.ts": "c10dddeaae52d8ae631a188868abd7e78aee20fa81ee515db65c7b578e91a5b1",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "480163d3a753e3ba826d30a416828bff084243df153be9426c7e2ac93047c012",
+    "lib/inrAssistantCodeIndex.generated.ts": "0e3832c519bd694cf5afcb835ad3a7903d8ae07b87e527cd05d00688f72a9924",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "adf43e53336059c901c489d72ec6ae431ca32acd388183fe7c9812aec1649c3b",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -2175,7 +2175,7 @@
     "tests/dashboard/settings-drawer-tab-navigation-runtime.test.mts": "e02aa30e186c730bfed7b1474a3d5bcca2c39e090c27ed9e7cccd81838b0d847",
     "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts": "c64dc6bf10673cf7eaba1184a732609f19547807f4deb0aeb836aeb0190c731a",
     "tests/dashboard/studio-reference-memory-browser.test.mts": "4ca318691e637ad7abda79f037eb10c49c7cc4389ecc570ba942bec84179d00c",
-    "tests/dashboard/studio-video-brief-speech-browser.test.mts": "1c1570c11cbfe30e2c3a5a2fea818f288e4377c04508a1c5305abfec70ce29b9",
+    "tests/dashboard/studio-video-brief-speech-browser.test.mts": "dc2dc2250f9c63eff2437f9b20b3f0f004a6444df4825bee093de5824c922f95",
     "tests/helpers/assistant-native-local-hooks.mts": "913bc6871cfb650b68c03f96983b08dd42b104af1b96552af149b3a3fe822a30",
     "tests/helpers/browser-catalog-runtime.mts": "5a96c406012418525236d74d68fd158e8e0899169c5dc3f6ded4cd8dfff87c13",
     "tests/helpers/catalog-translator.mts": "64cede1a9ffc034760f0ca605e48931a18878b736c38e6f7547331362e5c3629",
@@ -3336,7 +3336,7 @@
     },
     "app/dashboard/_components/MediaFreeGenerator.tsx": {
       "disposition": "basic",
-      "reason": "Studio Libre : trois boutons Voix/Script/Textes ouvrent une seule fenêtre compacte à trois onglets, avec brouillon conservé. studio_video_audio open/select choisit seulement voices/script/texts après demande explicite ; close attend sa fermeture native. Voix par personnage et photo stable, genre Homme/Femme explicite pour nouvelle photo IA parlante, style et vocaux réels humains. Voix off indépendante Désactivée/IA/Réelle ; Script Auto/Exact global, nouveau départ Auto, verrou Sans paroles. Mots préservés si cible absente ; critères par personnage sans bridge restent humains. Format au pied, ID et fixedFormat conservés. Confirmation humaine des droits après Générer liée à la tentative courante ; Annuler/fermer ne soumet rien. Quota, devis, crédits et verrous natifs inchangés. HeyGen Avatar parlant distingue estimation au devis et durée réelle pilotée par les paroles ; autres routes inchangées. Revue des avertissements : une liste centrale des critères conserve les anciennes gardes de génération et les associe aux champs/onglets pertinents, triangles visibles sans nouvel acte assistant. Les genres IA manquants actifs partagent un même ensemble pour garde/required/aria/ligne ; sauvegardes et exemptions inchangées. Les états opérationnels restent distincts des critères ; aucun défaut de devis n’est inventé pendant son chargement, et les critères sont masqués pendant une opération, une récupération ou un paywall. Textes possède son onglet distinct : activation, copie exacte et position sont humaines, sans setter assistant. Mode désactivé conserve le rendu existant ; texte exact actif rendu par PNG puis FFmpeg, reprise stricte et prix inchangés. Changer copie, position ou activation invalide le consentement courant. Mise en page compacte commune revue sur Générer/Modifier/Retoucher image et vidéo, sans déplacer leurs gardes ni activer Modifier vidéo indisponible.",
+      "reason": "Studio Libre : trois boutons Voix/Script/Textes ouvrent une seule fenêtre compacte à trois onglets, avec brouillon conservé. studio_video_audio open/select choisit seulement voices/script/texts après demande explicite ; close attend sa fermeture native. Voix par personnage et photo stable, genre Homme/Femme explicite pour nouvelle photo IA parlante, style et vocaux réels humains. Voix off indépendante Désactivée/IA/Réelle ; Script Auto/Exact global, nouveau départ Auto, verrou Sans paroles. Mots préservés si cible absente ; critères par personnage sans bridge restent humains. Format au pied, ID et fixedFormat conservés. Confirmation humaine des droits après Générer liée à la tentative courante ; Annuler/fermer ne soumet rien. Quota, devis, crédits et verrous natifs inchangés. HeyGen Avatar parlant distingue estimation au devis et durée réelle pilotée par les paroles ; autres routes inchangées. Revue des avertissements : une liste centrale des critères conserve les anciennes gardes de génération et les associe aux champs/onglets pertinents, triangles visibles sans nouvel acte assistant. Les genres IA manquants actifs partagent un même ensemble pour garde/required/aria/ligne ; sauvegardes et exemptions inchangées. Les états opérationnels restent distincts des critères ; aucun défaut de devis n’est inventé pendant son chargement, et les critères sont masqués pendant une opération, une récupération ou un paywall. Textes possède son onglet distinct : activation, copie exacte et position sont humaines, sans setter assistant. Mode désactivé conserve le rendu existant ; texte exact actif rendu par PNG puis FFmpeg, reprise stricte et prix inchangés. Changer copie, position ou activation invalide le consentement courant. Mise en page compacte commune revue sur Générer/Modifier/Retoucher image et vidéo, sans déplacer leurs gardes ni activer Modifier vidéo indisponible. Revue CSS : cinq emplacements de miniatures restent réguliers avec une, deux ou cinq références, badges visibles et aucun média dupliqué. Le pied conserve ses zones et ses causes bloquantes séparées ; quota et action s’étirent uniquement dans la rangée principale desktop. Le solde fini et Recharger se replient dans leur propre zone, sans chevaucher Format, ni modifier valeurs, police, devis ou droits.",
       "gateFiles": [
         "lib/dashboardEdition.ts"
       ],
@@ -3564,12 +3564,12 @@
     },
     "app/dashboard/_components/MediaModifier.tsx": {
       "disposition": "basic",
-      "reason": "Après import, Remplacer conserve le choix appareil et la Médiathèque reste disponible ; le bouton appareil redondant est masqué. La génération est verrouillée en découverte et les autres contrôles restent soumis aux droits et validations natifs.",
+      "reason": "Après import, Remplacer conserve le choix appareil et la Médiathèque reste disponible ; le bouton appareil redondant est masqué. La génération est verrouillée en découverte et les autres contrôles restent soumis aux droits et validations natifs. Revue du pied : trois zones quota / moteur et coût / action, sans inventer de format. Les wrappers conservent MediaGenerationActions, les dataattrs et les callbacks ; quota et action occupent seulement la hauteur utile de la rangée desktop, sans agrandir le bandeau. Les états de quota, prix, consentement et récupération gardent leurs conditions natives ; tablette/mobile restent réorganisés sans débordement.",
       "gateFiles": [
         "lib/dashboardEdition.ts"
       ],
       "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
-      "sourceDigest": "e346c216cdbe7d4d405b3607584f871db0d0a631f1b21bfe08de612a851acd92",
+      "sourceDigest": "2f74ba45bc1dda5d7463ad82be797e08e3087f1c750ecb27455efe6b3099e447",
       "controlIds": [
         "app/dashboard/_components/MediaModifier.tsx#textarea:817b166089b57b3c:1",
         "app/dashboard/_components/MediaModifier.tsx#MediaSubjectVoiceButton:d742e399041436c1:1",
@@ -3614,7 +3614,7 @@
     },
     "app/dashboard/_components/MediaQuotaSummary.tsx": {
       "disposition": "basic",
-      "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables.",
+      "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables. Revue de présentation du solde : montant et unité peuvent se replier avec Recharger compact pour rester dans leur zone sur écran étroit. Aucune valeur financière, police, disponibilité, action ni permission n’est modifiée.",
       "gateFiles": [
         "lib/dashboardEdition.ts"
       ],

@@ -44,14 +44,22 @@ add("app/dashboard/_components/MediaSubjectVoiceButton.tsx");
 add("app/dashboard/_components/MediaQuotaSummary.tsx");
 add("app/dashboard/_components/MediaBusinessDnaHelp.tsx");
 add("app/dashboard/_components/MediaLibraryPickerModal.tsx");
+const rechargeSource = ts.createSourceFile("VideoCreditRecharge.tsx", read("app/dashboard/_components/VideoCreditRecharge.tsx"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const rechargeButton = rechargeSource.statements.find((node): node is ts.FunctionDeclaration => ts.isFunctionDeclaration(node) && node.name?.text === "MediaCreditRechargeButton");
+assert.ok(rechargeButton, "The finite balance uses the actual native recharge button");
+sources["fixture-native-recharge"] = compile(`const {useId,useRef,useState,useEffect}=require("react");const {createPortal}=require("react-dom");const {useTranslations}=require("next-intl");const {useInrAssistantLocalInterface}=require("../_hooks/useInrAssistantLocalInterface");const styles=require("./VideoCreditRecharge.module.css").default;const detectClientBillingPlatform=()=>"web";const MediaCreditPacksPanel=()=>{throw Error("No purchase panel is opened in this fixture")};${rechargeButton.getText(rechargeSource)}`);
 const messages = JSON.parse(read("messages/fr-FR/media.json"));
 const catalogs = Object.fromEntries(["fr-FR", "en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN"].map(locale => [locale, JSON.parse(read(`messages/${locale}/media.json`))]));
 const boosterCatalogs = Object.fromEntries(Object.keys(catalogs).map(locale => [locale, JSON.parse(read(`messages/${locale}/booster.json`))]));
 const shellCatalogs = Object.fromEntries(Object.keys(catalogs).map(locale => [locale, JSON.parse(read(`messages/${locale}/shell.json`))]));
+const settingsCatalogs = Object.fromEntries(Object.keys(catalogs).map(locale => {
+  const settings = JSON.parse(read(`messages/${locale}/settings.json`));
+  return [locale, Object.fromEntries(["video_credit_recharge", "media_credit_recharge_title", "video_credit_close"].map(key => [key, settings[key]]))];
+}));
 const fixture = `
-const sources=${JSON.stringify(sources)},catalogs=${JSON.stringify(catalogs)},boosterCatalogs=${JSON.stringify(boosterCatalogs)},shellCatalogs=${JSON.stringify(shellCatalogs)},loaded={};
+const sources=${JSON.stringify(sources)},catalogs=${JSON.stringify(catalogs)},boosterCatalogs=${JSON.stringify(boosterCatalogs)},shellCatalogs=${JSON.stringify(shellCatalogs)},settingsCatalogs=${JSON.stringify(settingsCatalogs)},loaded={};
 window.studioRequests=[];window.studioQuotes=[];window.networkCalls=0;window.fixtureLocale='fr-FR';
-window.fixtureUseRealWorkspace=false;window.fixtureRecovery={pending:false,checking:false,cancelling:false};window.recoveryOperations={reads:0,pauses:0,cancels:0};
+window.fixtureUseRealWorkspace=false;window.fixtureUnlimited=true;window.fixtureRecovery={pending:false,checking:false,cancelling:false};window.recoveryOperations={reads:0,pauses:0,cancels:0};
 window.fixtureStudioInterfaces={};window.fixtureWorkingPanels={};window.parentEscapes=0;
 window.fixtureReferencePreparationEnabled=false;window.referencePreparations=0;
 window.fixtureVoiceUploadsEnabled=false;window.fixtureVoiceUploads=0;window.fixtureMusicCatalogueEnabled=false;window.fixtureMusicCatalogueCalls=0;window.fixtureAudioPlays=[];window.fixtureAudioPauses=0;
@@ -64,10 +72,10 @@ function require(name){
  if(loaded[name])return loaded[name].exports;
  if(name.endsWith('usePaidMediaAction'))return {__esModule:true,default:()=>({paidActionsLocked:false,subscriptionLabel:'Mon abonnement',openSubscription:()=>{throw Error('Subscribed fixture must not open subscription')}})};
  if(name==='@/lib/mediaLibraryUploadClient')return {uploadFileToMediaLibrary:async()=>{throw Error('Unexpected memory upload in presentation fixture')}};
- if(name==='next-intl')return {useLocale:()=>window.fixtureLocale,useTranslations:namespace=> (key,values={})=>((namespace==='booster'?boosterCatalogs:namespace==='shell'?shellCatalogs:catalogs)[window.fixtureLocale][key]||key).replace(/\\{(\\w+)\\}/g,(_,key)=>String(values[key]??'{'+key+'}'))};
+ if(name==='next-intl')return {useLocale:()=>window.fixtureLocale,useTranslations:namespace=> (key,values={})=>((namespace==='settings'?settingsCatalogs:namespace==='booster'?boosterCatalogs:namespace==='shell'?shellCatalogs:catalogs)[window.fixtureLocale][key]||key).replace(/\\{(\\w+)\\}/g,(_,key)=>String(values[key]??'{'+key+'}'))};
  if(name.endsWith('useMediaGeneration'))return {__esModule:true,default:()=>{
   const[,refresh]=React.useState(0);window.refreshRecovery=()=>refresh(value=>value+1);const state=window.fixtureRecovery;
-  return {quota:{accountId:'fixture',creditsReady:true,unlimited:true,studioEnabled:true,credits:{remaining:10000},videoMaxDurationSeconds:30},quotaLoading:false,busy:state.checking,progress:79,error:'',result:null,canRecover:state.pending,recovering:state.checking,canPauseRecovery:state.checking&&!state.cancelling,cancellationPending:state.cancelling,recoveryContext:state.pending?{kind:'video',format:'story'}:null,loadQuota:noOp,
+  return {quota:{accountId:'fixture',creditsReady:true,unlimited:window.fixtureUnlimited,studioEnabled:true,credits:{remaining:1200,includedRemaining:1000,purchasedRemaining:200,unit:'credit'},images:{remaining:1200,includedRemaining:1000,purchasedRemaining:200,unit:'credit'},videoMaxDurationSeconds:30},quotaLoading:false,busy:state.checking,progress:79,error:'',result:null,canRecover:state.pending,recovering:state.checking,canPauseRecovery:state.checking&&!state.cancelling,cancellationPending:state.cancelling,recoveryContext:state.pending?{kind:'video',format:'story'}:null,loadQuota:noOp,
    generate:async request=>{window.studioRequests.push(request)},
    retryRecovery:()=>{window.recoveryOperations.reads++;state.checking=true;window.refreshRecovery();return new Promise((resolve,reject)=>{window.rejectRecovery=reject})},
    pauseRecovery:()=>{if(!state.checking||state.cancelling)return false;window.recoveryOperations.pauses++;state.checking=false;state.pending=true;window.refreshRecovery();if(window.rejectRecovery){const error=new Error('Recovery paused');error.name='MediaGenerationRecoveryPausedError';window.rejectRecovery(error);window.rejectRecovery=null}return true},
@@ -84,10 +92,10 @@ function require(name){
  if(name==='./MediaResultViewer')return {__esModule:true,default:()=>null};
  if(name==='./DashboardMobileSelect')return {__esModule:true,default:props=>React.createElement('select',{'aria-label':props.ariaLabel,value:props.value,onChange:event=>props.onChange(event.target.value)},props.options.map(option=>React.createElement('option',{key:option.value,value:option.value},option.label)))};
  if(name==='./MediaSubjectVoiceButton'||name==='./MediaQuotaSummary'||name==='./MediaBusinessDnaHelp')return {__esModule:true,default:require('app/dashboard/_components/'+name.slice(2)+'.tsx').default};
- if(name==='./VideoCreditRecharge')return {MediaCreditRechargeButton:()=>{throw Error('No credit purchase is available in this fixture')}};
+ if(name==='./VideoCreditRecharge')return require('fixture-native-recharge');
  if(name==='./MediaLibraryPickerModal')return {__esModule:true,default:props=>props.open?React.createElement('section',{'data-fixture-library-open':true},React.createElement('button',{type:'button',onClick:props.onClose},'Fermer la médiathèque de test')):null};
  if(name==='./MediaCharacterVoiceLibraryPicker')return {__esModule:true,default:()=>null};
- if(name.endsWith('.css')){const prefix=name.includes('FreeGenerator')?'free-':name.includes('CreationWorkspace')?'editor-':name.includes('EngineCreditControls')?'engine-':name.includes('PromptHelp')?'help-':name.includes('QuotaSummary')?'quota-':name.includes('MediaGenerator.module')?'gen-':name.includes('StudioMusicLibrary')?'music-':name.includes('StudioExactDialogueEditor')?'dialogue-':name.includes('StudioVoicePool')?'pool-':name.includes('MediaCharacterVoiceInput')?'voice-':'other-';return {__esModule:true,default:new Proxy({},{get:(_,key)=>prefix+String(key)})};}
+ if(name.endsWith('.css')){const prefix=name.includes('FreeGenerator')?'free-':name.includes('CreationWorkspace')?'editor-':name.includes('EngineCreditControls')?'engine-':name.includes('PromptHelp')?'help-':name.includes('QuotaSummary')?'quota-':name.includes('VideoCreditRecharge')?'recharge-':name.includes('MediaGenerator.module')?'gen-':name.includes('StudioMusicLibrary')?'music-':name.includes('StudioExactDialogueEditor')?'dialogue-':name.includes('StudioVoicePool')?'pool-':name.includes('MediaCharacterVoiceInput')?'voice-':'other-';return {__esModule:true,default:new Proxy({},{get:(_,key)=>prefix+String(key)})};}
  if(name==='app/dashboard/_components/MediaEngineCreditControls.ts')name='app/dashboard/_components/MediaEngineCreditControls.tsx';
  if(!sources[name])throw Error('Missing browser fixture module '+name);
  const record=loaded[name]={exports:{}};new Function('require','module','exports',sources[name])(require,record,record.exports);return record.exports;
@@ -104,7 +112,7 @@ window.renderLibrary=()=>{
 };
 `;
 const prefix = (css: string, name: string) => css.replace(/\.([a-zA-Z_][\w-]*)/g, `.${name}-$1`);
-const css = prefix(read("app/dashboard/_components/MediaFreeGenerator.module.css"), "free") + prefix(read("app/dashboard/_components/MediaGenerationCreationWorkspace.module.css"), "editor") + prefix(read("app/dashboard/_components/MediaEngineCreditControls.module.css"), "engine") + prefix(read("app/dashboard/_components/MediaGeneratorModal.module.css"), "modal") + prefix(read("app/dashboard/_components/MediaPromptHelp.module.css"), "help") + prefix(read("app/dashboard/_components/MediaGenerator.module.css"), "gen") + prefix(read("app/dashboard/_components/MediaQuotaSummary.module.css"), "quota") + prefix(read("app/dashboard/_components/StudioMusicLibrary.module.css"), "music") + prefix(read("app/dashboard/_components/StudioVoicePool.module.css"), "pool") + prefix(read("app/dashboard/_components/MediaCharacterVoiceInput.module.css"), "voice") + prefix(read("app/dashboard/_components/StudioExactDialogueEditor.module.css"), "dialogue");
+const css = prefix(read("app/dashboard/_components/MediaFreeGenerator.module.css"), "free") + prefix(read("app/dashboard/_components/MediaGenerationCreationWorkspace.module.css"), "editor") + prefix(read("app/dashboard/_components/MediaEngineCreditControls.module.css"), "engine") + prefix(read("app/dashboard/_components/MediaGeneratorModal.module.css"), "modal") + prefix(read("app/dashboard/_components/MediaPromptHelp.module.css"), "help") + prefix(read("app/dashboard/_components/MediaGenerator.module.css"), "gen") + prefix(read("app/dashboard/_components/MediaQuotaSummary.module.css"), "quota") + prefix(read("app/dashboard/_components/StudioMusicLibrary.module.css"), "music") + prefix(read("app/dashboard/_components/StudioVoicePool.module.css"), "pool") + prefix(read("app/dashboard/_components/MediaCharacterVoiceInput.module.css"), "voice") + prefix(read("app/dashboard/_components/StudioExactDialogueEditor.module.css"), "dialogue") + prefix(read("app/dashboard/_components/VideoCreditRecharge.module.css"), "recharge");
 const globalCss = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8") + read("app/globals.css").replace('@import "tailwindcss";', "");
 // Use the real opted-in tool shell attributes and header classes. Its available
 // height follows global workspace CSS and actual navigation content, not a test height.
@@ -546,6 +554,7 @@ test("Voice and Script launchers share one tabbed dialog while Images isolates E
       assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
       assert.deepEqual(errors, []); await page.close();
     }
+
   } finally { await browser.close(); }
 });
 
@@ -1017,6 +1026,94 @@ test("responsive Studio keeps photo thumbnails, compact launchers, preview and f
       await format.scrollIntoViewIfNeeded(); assert.equal(await format.evaluate(element => Boolean(element.closest('[data-media-footer]'))), true);
       await format.selectOption('landscape'); assert.equal(await format.inputValue(), 'landscape');
       await page.locator('[data-media-final-action]').scrollIntoViewIfNeeded();
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
+      assert.deepEqual(errors, []); await page.close();
+    }
+    for (const kind of ["image", "video"]) for (const viewport of [{ width: 1440, height: 900 }, { width: 2560, height: 1440 }, { width: 390, height: 844 }, { width: 320, height: 640 }]) {
+      const page = await browser.newPage({ viewport }), errors = await mount(page);
+      await page.evaluate(kind => {
+        const state = window as unknown as FixtureWindow;
+        state.fixtureReferencePreparationEnabled = true; state.fixtureUseRealWorkspace = true; state.renderStudio(undefined, kind);
+      }, kind);
+      await page.waitForFunction(kind => ((window as unknown as FixtureWindow).fixtureStudioInterfaces.studio_free_form.snapshot as { kind?: string }).kind === kind, kind);
+      const measuredWidths: number[] = [];
+      for (let index = 1; index <= 5; index++) {
+        const role = ["character", "character", "environment", "product", "inspiration"][index - 1];
+        await page.locator(`[data-media-role-add="${role}"]`).click();
+        const dialog = page.locator('[data-media-settings-dialog="images"]');
+        const png = await page.evaluate(() => (window as unknown as FixtureWindow).fixtureReferencePng);
+        await dialog.locator('input[type="file"]').setInputFiles({ name: `thumbnail-${kind}-${index}.png`, mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+        await dialog.waitFor({ state: 'detached' });
+        await page.waitForFunction(count => document.querySelectorAll('[data-media-reference-thumbnails] [data-media-reference-open]').length === count, index);
+        if (![1, 2, 5].includes(index)) continue;
+        const strip = page.locator('[data-media-reference-thumbnails]');
+        await strip.scrollIntoViewIfNeeded();
+        const geometry = await strip.evaluate(element => {
+          const strip = element as HTMLElement, bounds = strip.getBoundingClientRect(), style = getComputedStyle(strip);
+          const rect = (element: Element) => { const r = element.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+          const unclipped = (element: HTMLElement) => {
+            const r = element.getBoundingClientRect();
+            for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+              const p = parent.getBoundingClientRect(), css = getComputedStyle(parent);
+              if (/hidden|clip|auto|scroll/.test(css.overflowX) && (r.left < p.left + parent.clientLeft - 1 || r.right > p.left + parent.clientLeft + parent.clientWidth + 1)) return false;
+              if (/hidden|clip|auto|scroll/.test(css.overflowY) && (r.top < p.top + parent.clientTop - 1 || r.bottom > p.top + parent.clientTop + parent.clientHeight + 1)) return false;
+            }
+            return true;
+          };
+          const items = [...strip.querySelectorAll<HTMLElement>('[role="listitem"]')];
+          return { width: bounds.width, columns: style.gridTemplateColumns.split(/\s+/).map(Number.parseFloat), gap: Number.parseFloat(style.columnGap),
+            holders: items.map(rect), photos: items.map(item => rect(item.querySelector('[data-media-reference-open]')!)),
+            badges: items.flatMap(item => [...item.querySelectorAll<HTMLElement>('.free-mediaCharacterCaption,[data-reference-category]')]).map(badge => ({ ...rect(badge), unclipped: unclipped(badge) })),
+            framesUnclipped: items.every(item => unclipped(item.querySelector<HTMLElement>('[data-media-reference-open]')!)),
+            horizontalOverflow: strip.scrollWidth > strip.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth,
+          };
+        });
+        const context = `${kind} ${viewport.width}px ${index} references`;
+        assert.equal(geometry.holders.length, index, context);
+        const slots = 5;
+        assert.equal(geometry.columns.length, slots, context + ": reserved slots are independent of the number of references");
+        const slotWidth = (geometry.width - (slots - 1) * geometry.gap) / slots;
+        for (const holder of geometry.holders) assert.ok(Math.abs(holder.width - slotWidth) <= 1, context + ': every reference uses exactly one reserved column');
+        for (const photo of geometry.photos) assert.ok(photo.width >= 44 && photo.height >= 40 && photo.height <= 100, context + ': photos remain usable and compact');
+        assert.equal(geometry.framesUnclipped, true, context + ': thumbnail borders stay visible');
+        for (const badge of geometry.badges) assert.equal(badge.unclipped, true, context + ': character and category badges are not clipped');
+        assert.equal(geometry.horizontalOverflow, false, context + ': no thumbnail or page horizontal overflow');
+        if (viewport.width > 1100) for (const holder of geometry.holders) assert.ok(Math.abs(holder.top - geometry.holders[0].top) <= 1, context + ': all five desktop slots share one row');
+        measuredWidths.push(geometry.photos[0].width);
+        if (index === 5 && [1440, 390].includes(viewport.width)) {
+          const bounds = await strip.boundingBox(); assert.ok(bounds);
+          await page.screenshot({ path: path.join(taskRoot, `outputs/studio-five-thumbnails-${kind}-${viewport.width}.png`), clip: { x: Math.max(0, bounds.x - 6), y: Math.max(0, bounds.y - 6), width: bounds.width + 12, height: bounds.height + 12 } });
+        }
+      }
+      assert.ok(measuredWidths.every(width => Math.abs(width - measuredWidths[0]) <= 1), `${kind} ${viewport.width}px: one or two references never expand beyond their reserved slot width`);
+      await page.evaluate(() => { const state = window as unknown as FixtureWindow & { fixtureUnlimited: boolean }; state.fixtureUnlimited = false; state.refreshRecovery(); });
+      const footer = page.locator('[data-media-footer]');
+      const recharge = footer.locator('[data-media-credit-balance] button');
+      await recharge.waitFor({ state: 'visible' });
+      assert.equal(await recharge.textContent(), settingsCatalogs['fr-FR'].video_credit_recharge, 'The finite balance uses the actual localized recharge button');
+      await footer.scrollIntoViewIfNeeded();
+      const footerGeometry = await footer.evaluate(element => {
+        const bounds = (element: Element) => { const r = element.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height }; };
+        const quota = element.querySelector<HTMLElement>('[data-media-credit-balance]')!;
+        const format = element.querySelector<HTMLSelectElement>('select[id$="-media-format"]')!.parentElement!;
+        const engine = element.querySelector<HTMLSelectElement>('select[id$="-engine"]')!.parentElement!;
+        return { quota: bounds(quota), format: bounds(format), engine: bounds(engine), action: bounds(element.querySelector('[data-media-primary-action]')!),
+          children: [...quota.querySelectorAll<HTMLElement>('strong,span,small,button')].filter(child => child.getClientRects().length).map(child => ({ text: child.textContent, ...bounds(child) })),
+          horizontalOverflow: element.scrollWidth > element.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth,
+        };
+      });
+      const context = `${kind} ${viewport.width}px finite footer`;
+      assert.equal(footerGeometry.horizontalOverflow, false, context + ': no page or footer horizontal overflow');
+      for (const child of footerGeometry.children) {
+        assert.ok(child.left >= footerGeometry.quota.left - 1 && child.right <= footerGeometry.quota.right + 1 && child.top >= footerGeometry.quota.top - 1 && child.bottom <= footerGeometry.quota.bottom + 1,
+          context + ': every balance label and native recharge control stays within the quota zone ' + JSON.stringify({ child, quota: footerGeometry.quota }));
+        assert.ok(child.right <= footerGeometry.format.left - 1, context + ': the balance cannot overlap Format');
+      }
+      if (viewport.width > 1100) for (const zone of [footerGeometry.quota, footerGeometry.action]) {
+        assert.ok(Math.abs(zone.top - footerGeometry.engine.top) <= 1 && Math.abs(zone.bottom - footerGeometry.engine.bottom) <= 1, context + ': quota and the main action fill the engine row including its label');
+      }
+      assert.equal(await page.locator('dialog[open]').count(), 0, context + ': reading the balance never opens a purchase or another dialog');
       assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).studioRequests.length), 0);
       assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
       assert.deepEqual(errors, []); await page.close();

@@ -1322,10 +1322,10 @@
 .referenceWarning { display: flex; align-items: flex-start; gap: 7px; min-width: 0; margin: 0; color: #e8ce9b; font-size: 11px; line-height: 1.4; }
 .referenceWarning > :last-child { min-width: 0; overflow-wrap: anywhere; }
 .referenceWarningIcon { display: grid; place-items: center; flex: 0 0 15px; width: 15px; height: 15px; margin-top: 1px; border: 1px solid #d5ae68; border-radius: 50%; color: #f2d39e; font-size: 10px; font-weight: 750; }
-.mediaReferenceThumbs { display: flex; flex: 0 0 auto; flex-wrap: nowrap; gap: 10px; margin-block:8px; min-width: 0; }
-.mediaReferenceThumb { position: relative; flex: 0 0 64px; width: 64px; height: 48px; }
-.mediaReferenceOpen { display: block; width: 48px; height: 48px; padding: 0; border: 1px solid #72b4c6; border-radius: 7px; background: #122c45; cursor: pointer; overflow: hidden; }
-.mediaReferenceOpen img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mediaReferenceThumbs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); flex: 0 0 auto; gap: 10px; width: 100%; margin-block:8px; min-width: 0; }
+.mediaReferenceThumb { position: relative; width: 100%; min-width: 0; height: clamp(64px, 5.5vw, 96px); }
+.mediaReferenceOpen { display: block; box-sizing: border-box; width: 100%; height: 100%; padding: 0; border: 1px solid #72b4c6; border-radius: 7px; background: #122c45; cursor: pointer; overflow: hidden; }
+.mediaReferenceOpen img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .mediaCharacterCaption { position:absolute; top:-4px; inset-inline-start:-4px; display:grid; place-items:center; width:17px; height:17px; border:1px solid #92d1eb; border-radius:50%; background:#173e61; color:#e5f7ff; font-size:10px; font-weight:700; line-height:1; pointer-events:none; }
 .mediaReferenceName { position: absolute; inset-inline-start: 1px; bottom: 1px; max-width: calc(100% - 18px); padding: 1px 2px; border-radius: 0 0 4px 4px; color: #f0f8ff; background: #10243ee8; font-size: 9px; line-height: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .mediaReferenceCategory { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid #7388ad; border-radius: 7px; color: #acc2dc; background: #172b47; font: inherit; font-size: 18px; }
@@ -1751,9 +1751,8 @@
   .workspace .referenceRoleToolbar { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .referenceRoleButton { min-height: 58px; padding: 8px; }
   .referenceRoleLabel { white-space: normal; overflow-wrap: normal; word-break: normal; line-height: 1.35; }
-  .mediaReferenceThumbs { flex-wrap: wrap; gap: 8px; }
-  .mediaReferenceThumb { flex-basis: 72px; width: 72px; height: 60px; }
-  .mediaReferenceOpen { width: 60px; height: 60px; }
+  .mediaReferenceThumbs { gap: 8px; }
+  .mediaReferenceThumb { height: 60px; }
   .workspace[data-media-kind="video"] .spokenScriptHeading.videoSpeechModeRow { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .voiceSourceField { grid-column: auto; grid-row: auto; }
   .inlineSubtitles { grid-column: auto; grid-row: auto; }
@@ -1893,9 +1892,9 @@
 }
 .workspace .footer { grid-template-columns:minmax(120px,220px) minmax(150px,180px) minmax(0,auto) minmax(150px,200px); justify-content:space-between; align-items:end; column-gap:var(--studio-footer-gap,24px); row-gap:12px; }
 .workspace .footer > [data-media-generation-actions] { display:contents; }
-.footerQuota { min-width:0; }
+.footerQuota { display:flex; align-self:stretch; min-width:0; }
 .footerEngineCost { display:flex; align-items:flex-end; flex-wrap:nowrap; gap:12px; min-width:0; max-width:100%; }
-.workspace .footer .finalAction { width:100%; max-width:200px; justify-self:end; }
+.workspace .footer .finalAction { width:100%; max-width:200px; align-self:stretch; justify-self:end; }
 .workspace .footer .finalAction:has(.recoveryActions) { min-width:0; }
 .workspace .footer .recoveryActions { flex-direction:column; width:100%; min-width:0; }
 .workspace .footer .recoveryActions > .primaryButton,

@@ -760,12 +760,17 @@ export default function MediaModifier({
       </main>
 
       <footer className={styles.actionBar} data-media-footer>
+        <div className={styles.footerQuota} data-media-footer-quota>
         {paidActionsLocked ? <p role="status">{subscriptionMessage}</p> : <MediaQuotaSummary kind="image" counter={imageCounter} unlimited={quota?.unlimited}
           creditsReady={quota?.creditsReady} resetDate={resetDate} locked={operationLocked}
           onRefresh={() => { void loadQuota({ force: true }); }} />}
+        </div>
         <MediaGenerationActions>
+          <div className={styles.footerModelCost} data-media-footer-model-cost>
           {engineControls}
           {!paidActionsLocked ? <MediaCreditQuoteSummary status={creditQuote} quota={quota} /> : null}
+          </div>
+          <div className={styles.footerAction} data-media-footer-action>
           {canRecover && !generationBusy ? <button type="button" className={styles.secondaryButton} onClick={handleRequestGenerationStop} disabled={operationLocked}>{t("ai_generator_recovery_cancel")}</button> : null}
           <button
             type="button"
@@ -791,6 +796,7 @@ export default function MediaModifier({
             <span aria-hidden="true">{generationBusy ? "■" : "✦"}</span>
             {t(recoveryPending ? recovering ? "ai_generator_recovery_checking" : "ai_generator_recovery_check" : generationBusy ? "ai_generator_recovery_cancel" : "ai_modifier_action")}
           </button>
+          </div>
         </MediaGenerationActions>
       </footer>
 
