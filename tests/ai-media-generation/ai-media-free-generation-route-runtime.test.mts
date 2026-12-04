@@ -52,6 +52,7 @@ type ReservationCall = {
 function loadRoute(options: { authenticated?: boolean; authentication?: Promise<void>; clock?: { now: number }; cancelledKey?: string; cancellationConflictKey?: string; providerFails?: boolean; providerError?: Error; preparationError?: Error; quotaReached?: boolean; maximumDuration?: number; creditsReady?: boolean; preparation?: Promise<void>; work?: Promise<void>; checkpoint?: "saved" | "lost_ack" | "unavailable"; compositionFails?: boolean; cleanupFails?: boolean; anchorUnavailable?: boolean; checkpointSucceedsAt?: number;
   narrator?: { configured?: boolean; language?: string; profileFails?: boolean; error?: Error; reference?: PreparedAiMediaNarrationVoice } } = {}) {
   const reservationCalls: ReservationCall[] = [];
+  const quoteCalls: contracts.AiMediaGenerationRequest[] = [];
   const generationCalls: Array<{ request: contracts.AiMediaGenerationRequest; accountId: string; jobId: string; signal?: AbortSignal; deadlineAt?: number; preparedNarrationVoice?: PreparedAiMediaNarrationVoice | null }> = [];
   const narratorPreflights: Array<{ accountId: string; sample: contracts.AiMediaGenerationRequest["narrationVoiceSample"]; consent: boolean; language: string }> = [];
   const narratorEvents: string[] = [];
@@ -105,7 +106,9 @@ function loadRoute(options: { authenticated?: boolean; authentication?: Promise<
     ["@/lib/aiMediaGenerationTransport", generationTransport],
     ["@/lib/aiGatewayAccountGuard", { AiGatewayAccountLimitError: AccountLimitError, AiGatewayGuardUnavailableError: GuardUnavailableError }],
     ["@/lib/aiMediaGenerationContracts", contracts],
-    ["@/lib/aiMediaCreditQuoteServer", quoteRecord.exports],
+    ["@/lib/aiMediaCreditQuoteServer", { ...quoteRecord.exports, quoteAiMediaRequest: (accountId: string, request: contracts.AiMediaGenerationRequest) => {
+      quoteCalls.push(request); return quoteRecord.exports.quoteAiMediaRequest(accountId, request);
+    } }],
     ["@/lib/aiMediaDirectVideoPipeline", directVideoPipeline],
     ["@/lib/aiMediaGenerationPrompt", { AI_MEDIA_PROMPT_VERSION: "test-version" }],
     ["@/lib/aiMediaFreeGenerationPrompt", { AI_MEDIA_FREE_PROMPT_VERSION: "test-free-version", assertAiMediaFreeExactNarrationFits }],
@@ -201,7 +204,7 @@ function loadRoute(options: { authenticated?: boolean; authentication?: Promise<
     return modules.get(specifier);
   }, { info() {}, warn() {}, error() {} }, routeDate);
   return {
-    reservationCalls, generationCalls, completionCalls, failureCalls, lifetimes, releasedCheckpoints, narratorPreflights, narratorEvents, providerRecoveries, providerWorkerCheckpoints, pendingAnchors,persistedCheckpoints,persistenceWaits,
+    reservationCalls, quoteCalls, generationCalls, completionCalls, failureCalls, lifetimes, releasedCheckpoints, narratorPreflights, narratorEvents, providerRecoveries, providerWorkerCheckpoints, pendingAnchors,persistedCheckpoints,persistenceWaits,
     paidCalls: () => paidCalls, authenticationCalls: () => authenticationCalls,
     post: (body: unknown, init: RequestInit = {}) => record.exports.POST(new Request("https://example.invalid/api/media-generation/generate", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...init,
@@ -253,6 +256,40 @@ test("structured Exact rejects unsupported mixtures and missing characters befor
       teamVideoSpeechMode: "characters", teamVideoProviderConsent: overrides.videoEngine, freePrompt: "Deux personnes dans un jardin.", exactDialogue, ...overrides }));
     assert.equal(response.status, 400);
     assert.equal(route.reservationCalls.length, 0); assert.equal(route.narratorPreflights.length, 0); assert.equal(route.paidCalls(), 0); assert.equal(route.generationCalls.length, 0);
+  }
+});
+
+test("new Free requests reject each active unchosen AI photo before server quotes, credits or providers in Auto and mixed Exact dialogue", async () => {
+  const realSample = narratorRequest().request.narrationVoiceSample;
+  const photo = (characterIndex: number, extra: Record<string, unknown> = {}) => ({ mimeType: "image/png", data: "A".repeat(64),
+    role: "character", usage: "required", characterIndex, voiceMode: "ai", ...extra });
+  const common = { kind: "video", videoEngine: "heygen-avatar", videoResolution: "720p", durationSeconds: 10, format: "story",
+    freePrompt: "Deux personnes présentent leur atelier.", teamVideoSpeechMode: "characters", withNarration: false,
+    identityMode: "reference_team", identityConsent: true, teamVideoProviderConsent: "heygen-avatar",
+    identityReferenceSetId: "11111111-1111-4111-8111-111111111111", requireExplicitCharacterVoiceGender: true };
+  const mixed = [photo(1, { voiceMode: "provided", voiceSample: realSample }), photo(2)];
+  for (const patch of [
+    { inspirationImages: [photo(1)] },
+    { inspirationImages: [photo(1)], exactDialogue: [{ speaker: "character", characterIndex: 1, text: "Bienvenue." }] },
+    { inspirationImages: mixed },
+    { inspirationImages: mixed, exactDialogue: [{ speaker: "character", characterIndex: 1, text: "Bonjour." }, { speaker: "character", characterIndex: 2, text: "Bienvenue." }] },
+  ]) {
+    const route = loadRoute(), response = await route.post(body({ ...common, ...patch }));
+    assert.equal(response.status, 400);
+    assert.match(JSON.stringify(await response.json()), /Choisissez un genre.*chaque personnage/);
+    assert.equal(route.quoteCalls.length, 0); assert.equal(route.reservationCalls.length, 0);
+    assert.equal(route.narratorPreflights.length, 0); assert.equal(route.generationCalls.length, 0); assert.equal(route.paidCalls(), 0);
+  }
+  for (const patch of [
+    { inspirationImages: [photo(1)], requireExplicitCharacterVoiceGender: undefined },
+    { inspirationImages: [photo(1, { aiVoiceGender: "male", aiVoiceVariant: "Charon" })] },
+    { inspirationImages: [mixed[0]] },
+    { inspirationImages: [photo(1)], teamVideoSpeechMode: "voiceover", withNarration: false },
+    { inspirationImages: mixed, exactDialogue: [{ speaker: "character", characterIndex: 1, text: "Bienvenue." }] },
+  ]) {
+    const route = loadRoute(), response = await route.post(body({ ...common, ...patch }));
+    assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+    assert.equal(route.quoteCalls.length, 1); assert.equal(route.reservationCalls.length, 1); assert.equal(route.generationCalls.length, 1);
   }
 });
 

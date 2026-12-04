@@ -20,6 +20,8 @@ type Props = {
   referenceCount: number;
   durationSeconds?: number;
   durationLabel?: string;
+  engineWarning?: string;
+  durationWarning?: string;
   sceneMode?: AiMediaVideoSceneMode;
   automaticSceneMode?: boolean;
   videoMaxDurationSeconds?: number;
@@ -40,6 +42,12 @@ type Props = {
   onImageEngineChange: (engine: AiMediaImageEngine) => void;
   onResolutionChange: (resolution: AiMediaVideoResolution) => void;
 };
+
+function generationWarningIcon(message: string) {
+  return <svg className={styles.warningIcon} data-generation-warning-icon aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+    <title>{message}</title><path d="M12 3 2 21h20L12 3Z" /><path d="M12 9v5m0 3h.01" strokeLinecap="round" />
+  </svg>;
+}
 
 function closestDurationSceneOption(options: readonly AiMediaVideoDurationSceneOption[], duration: number, mode: AiMediaVideoSceneMode) {
   return [...options].sort((first, second) => Math.abs(first.durationSeconds - duration) - Math.abs(second.durationSeconds - duration)
@@ -285,8 +293,8 @@ export default function MediaEngineCreditControls(props: Props) {
   return <><fieldset className={styles.controls} data-media-engine-controls data-kind={props.kind}>
     <legend className={styles.visuallyHidden}>{t("ai_generator_media_engine")}</legend>
     <div className={styles.engineField}>
-    <div className={styles.engineLabel}><label htmlFor={`${id}-engine`}>{t(props.kind === "video" ? "ai_generator_engine_quality_label" : "ai_generator_media_engine_choice")}</label><button type="button" className={styles.engineInfoTrigger} aria-label={t("ai_generator_engine_info_open")} title={t("ai_generator_engine_info_open")} aria-haspopup="dialog" aria-expanded={infoOpen} onClick={() => setInfoOpen(true)}><span aria-hidden="true">i</span></button></div>
-    {props.kind === "video" ? <select id={`${id}-engine`} value={`${props.videoEngine}:${selectedResolution}`} disabled={props.disabled} title={selectDescription || undefined} onChange={(event) => {
+    <div className={styles.engineLabel}><label htmlFor={`${id}-engine`}>{t(props.kind === "video" ? "ai_generator_engine_quality_label" : "ai_generator_media_engine_choice")}</label>{props.engineWarning ? generationWarningIcon(props.engineWarning) : null}<button type="button" className={styles.engineInfoTrigger} aria-label={t("ai_generator_engine_info_open")} title={t("ai_generator_engine_info_open")} aria-haspopup="dialog" aria-expanded={infoOpen} onClick={() => setInfoOpen(true)}><span aria-hidden="true">i</span></button></div>
+    {props.kind === "video" ? <select id={`${id}-engine`} value={`${props.videoEngine}:${selectedResolution}`} disabled={props.disabled} aria-invalid={Boolean(props.engineWarning) || undefined} aria-describedby={props.engineWarning ? `${id}-engine-warning` : undefined} title={selectDescription || undefined} onChange={(event) => {
       const choice = choices.find((option) => option.value === event.target.value);
       if (choice) selectVideoPair(choice.engine, choice.resolution);
     }}>
@@ -300,22 +308,24 @@ export default function MediaEngineCreditControls(props: Props) {
           {recommendedPair?.value === option.value ? ` · ${t("ai_generator_model_recommended_short")}` : ""}
         </option>)}
       </optgroup>)}
-    </select> : <select id={`${id}-engine`} value={props.imageEngine} disabled={props.disabled} aria-describedby={`${id}-image-logo-reference`} title={imageCompatibilityReason(props.imageEngine) || undefined} onChange={(event) => { const engine = normalizeAiMediaImageEngine(event.target.value); if (engine && imageSelectable(engine)) props.onImageEngineChange(engine); }}>
+    </select> : <select id={`${id}-engine`} value={props.imageEngine} disabled={props.disabled} aria-invalid={Boolean(props.engineWarning) || undefined} aria-describedby={`${id}-image-logo-reference${props.engineWarning ? ` ${id}-engine-warning` : ""}`} title={imageCompatibilityReason(props.imageEngine) || undefined} onChange={(event) => { const engine = normalizeAiMediaImageEngine(event.target.value); if (engine && imageSelectable(engine)) props.onImageEngineChange(engine); }}>
       {AI_MEDIA_IMAGE_MODELS.map((option) => <option key={option.id} value={option.id} disabled={!imageSelectable(option.id)}>{option.label} · {t("ai_generator_model_image_credits", { credits: new Intl.NumberFormat(locale).format(getAiMediaImageBaseCredits(option.id, props.format)) })}{!imageSelectable(option.id) ? ` · ${imageCompatibilityReason(option.id)}` : ""}{props.recommendation?.engine === option.id ? ` · ${t("ai_generator_model_recommended_short")}` : ""}</option>)}
     </select>}
+    {props.engineWarning ? <span id={`${id}-engine-warning`} className={styles.visuallyHidden}>{props.engineWarning}</span> : null}
     {props.kind === "image" ? <small id={`${id}-image-logo-reference`} className={styles.imageLogoHint} data-image-logo-reference-hint>
       {t(getAiMediaImageModel(props.imageEngine).supportsReferences ? "ai_generator_image_logo_reference_limit" : "ai_generator_image_logo_unavailable", { count: getAiMediaImageModel(props.imageEngine).maxReferenceImages })}
     </small> : null}
     </div>
     {props.kind === "video" ? <div className={styles.durationField}>
-      <label htmlFor={`${id}-duration`}>{props.durationLabel ?? t("ai_generator_free_duration_label")}</label>
-      <select id={`${id}-duration`} value={`${duration}:${displayedSceneMode}`} disabled={props.disabled} onChange={(event) => {
+      <label htmlFor={`${id}-duration`} className={props.durationWarning ? styles.warningLabel : undefined}>{props.durationLabel ?? t("ai_generator_free_duration_label")}{props.durationWarning ? generationWarningIcon(props.durationWarning) : null}</label>
+      <select id={`${id}-duration`} value={`${duration}:${displayedSceneMode}`} disabled={props.disabled} aria-invalid={Boolean(props.durationWarning) || undefined} aria-describedby={props.durationWarning ? `${id}-duration-warning` : undefined} onChange={(event) => {
         const option = durationSceneOptions.find((candidate) => `${candidate.durationSeconds}:${candidate.sceneMode}` === event.target.value);
         if (option) { changeDurationScene?.(option.durationSeconds, option.sceneMode); setDurationNotice(""); }
       }}>
         {referenceDurationUnsupported ? <option value={`${duration}:${displayedSceneMode}`} disabled>{t("ai_generator_duration_seconds", { seconds: duration })} · {t("ai_generator_model_unavailable_short")}</option> : null}
         {durationSceneOptions.map((option) => <option key={`${option.durationSeconds}:${option.sceneMode}`} value={`${option.durationSeconds}:${option.sceneMode}`}>{t(props.automaticSceneMode ? "ai_generator_duration_seconds" : option.sceneMode === "single" ? "ai_generator_duration_scene_single" : "ai_generator_duration_scene_multi", { seconds: option.durationSeconds })}</option>)}
       </select>
+      {props.durationWarning ? <span id={`${id}-duration-warning`} className={styles.visuallyHidden}>{props.durationWarning}</span> : null}
       <span className={styles.visuallyHidden} role="status" aria-live="polite">{durationNotice}</span>
     </div> : null}
     {props.kind === "video" ? <>

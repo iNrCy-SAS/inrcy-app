@@ -6,6 +6,8 @@
 .controls[data-kind=video] .engineField { flex:1 1 0; width:auto; }
 .durationField { display:grid; gap:5px; flex:0 0 125px; width:125px; min-width:0; }
 .engineLabel { display:flex; align-items:center; gap:5px; }
+.warningLabel { display:inline-flex; align-items:center; gap:5px; }
+.warningIcon { display:block; flex:none; width:12px; height:12px; color:#f6bf66; }
 .engineInfoTrigger { display:inline-grid; place-items:center; flex:0 0 12px; width:12px; height:12px; padding:0; border:1px solid rgba(125,211,252,.44); border-radius:50%; background:rgba(125,211,252,.12); color:#bae6fd; font-size:9px; font-weight:850; line-height:1; cursor:pointer; }
 .engineInfoTrigger:focus-visible { outline:3px solid #a5b4fc; outline-offset:3px; }
 .engineInfoDialog { box-sizing:border-box; width:min(1080px,calc(100vw - 32px)); height:min(820px,calc(100dvh - 32px)); max-height:calc(100dvh - 32px); margin:auto; padding:0; border:1px solid #415578; border-radius:18px; background:#101d35; color:#f5f9ff; box-shadow:0 24px 90px rgba(0,0,0,.5); overflow:hidden; }

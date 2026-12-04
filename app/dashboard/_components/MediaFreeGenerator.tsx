@@ -410,8 +410,10 @@ export default function MediaFreeGenerator({
   const exactHasAiNarrator = exactSpeechActive && effectiveExactRows.some(row => row.speaker === "ai_voice");
   const exactInvalid = exactSpeechActive && Boolean(serializedExact.issue);
   const speakingCharacterIds = new Set(effectiveExactRows.flatMap(row => row.speaker === "character" && row.characterId ? [row.characterId] : []));
-  const characterAiGenderMissing = kind === "video" && speechMode !== "silent" && !explicitlyEmptySpokenScript && projectedReferences.some(reference =>
-    reference.role === "character" && reference.voiceMode !== "provided" && (!exactSpeechActive || speakingCharacterIds.has(reference.id)) && !reference.aiVoiceGender);
+  const missingCharacterAiGenders = kind === "video" && speechMode !== "silent" && !explicitlyEmptySpokenScript ? projectedReferences.filter(reference =>
+    reference.role === "character" && reference.voiceMode !== "provided" && (!exactSpeechActive || speakingCharacterIds.has(reference.id)) && !reference.aiVoiceGender) : [];
+  const missingCharacterAiGenderIds = new Set(missingCharacterAiGenders.map(reference => reference.id));
+  const characterAiGenderMissing = missingCharacterAiGenders.length > 0;
   const generationReferences: Reference[] = kind === "video" ? projectedReferences.map(reference => {
     if (reference.role !== "character" || speechMode === "characters" && (!exactSpeechActive || speakingCharacterIds.has(reference.id))) return reference;
     const { voiceMode: _voiceMode, voiceSample: _voiceSample, ...withoutInactiveVoice } = reference;
@@ -592,6 +594,47 @@ export default function MediaFreeGenerator({
     ...(exactSpeechActive && !serializedExact.issue ? { exactDialogue: serializedExact.turns, inspirationImages: exactCharacters.map(character => ({ role: "character" as const, characterIndex: character.characterIndex })) } : {}),
   }, quota, !paidActionsLocked && !characterAiGenderMissing && !automaticRealVoiceoverMix && !automaticVoiceoverUnsupported && !exactInvalid && !characterNameInvalid && !durationUnavailable && !referenceDurationUnsupported && referenceCompatible && briefCompatible && !characterVoiceSelection.missingSample && !providedVoiceWithEmptyScript && !characterVoiceTooShort && !narrationVoiceMissing && !narrationVoiceTooShort && !narrationVoiceUnauthorized && (kind !== "video" || !speechInvalid && !misplacedSpeechBlocking && promptReady));
   const creditInsufficient = creditQuote.insufficient;
+  type GenerationIssueTarget = "prompt" | "images" | "voices" | "script" | "engine" | "duration" | "credits";
+  const generationIssues: { target: GenerationIssueTarget; message: string }[] = [];
+  const addGenerationIssue = (target: GenerationIssueTarget, invalid: boolean, message: string) => {
+    if (invalid && !generationIssues.some(issue => issue.target === target && issue.message === message)) generationIssues.push({ target, message });
+  };
+  addGenerationIssue("prompt", Boolean(promptWarning), promptWarning);
+  addGenerationIssue(characterVoiceEngineUnsupported || references.length > 0 && (kind === "video" ? !videoModel.supportsImageToVideo : !imageModel.supportsReferences) ? "engine" : "images", !referenceCompatible, referenceCompatibilityReason);
+  addGenerationIssue("images", referenceCriteriaIncomplete, t("ai_generator_free_reference_criteria_required"));
+  addGenerationIssue("images", roleLimitExceeded, t("ai_generator_free_role_limit"));
+  addGenerationIssue(kind === "video" ? "voices" : "images", characterNameInvalid, t("ai_generator_character_name_invalid"));
+  addGenerationIssue("voices", narrationVoiceMissing, t("ai_generator_voice_pool_select_narration"));
+  addGenerationIssue("voices", narrationVoiceTooShort, t("ai_generator_narration_voice_reference_limits"));
+  addGenerationIssue("voices", narrationVoiceUnauthorized, t("ai_generator_narration_voice_consent_required"));
+  addGenerationIssue("voices", characterVoiceSelection.missingSample, t("ai_generator_character_voice_sample_missing"));
+  addGenerationIssue("voices", characterAiGenderMissing, t("ai_generator_character_voice_gender_required"));
+  addGenerationIssue("voices", characterVoiceTooShort, t("ai_generator_character_voice_kling_reference_limits"));
+  addGenerationIssue("duration", characterVoiceDurationExceeded, t("ai_generator_character_voice_wan3_duration_limit"));
+  addGenerationIssue("script", automaticRealVoiceoverMix, t("ai_generator_exact_dialogue_provided_mix"));
+  addGenerationIssue("engine", automaticVoiceoverUnsupported, t("ai_generator_exact_dialogue_engine_incompatible"));
+  addGenerationIssue("script", providedVoiceWithEmptyScript, t("ai_generator_voice_exact_script_needed"));
+  addGenerationIssue("script", exactInvalid, t(serializedExact.issue === "empty" ? "ai_generator_exact_dialogue_empty"
+    : serializedExact.issue === "too_long" ? "ai_generator_exact_dialogue_limit"
+    : serializedExact.issue === "missing_character" ? "ai_generator_exact_dialogue_missing"
+    : serializedExact.issue === "provided_mix" ? "ai_generator_exact_dialogue_provided_mix" : "ai_generator_exact_dialogue_choose_speaker"));
+  addGenerationIssue(speechState.issue?.code === "AI_MEDIA_VIDEO_DURATION_INVALID" ? "duration" : "script", speechInvalid, speechError);
+  addGenerationIssue("duration", durationUnavailable, t("ai_generator_model_duration_unavailable", { seconds: duration }));
+  addGenerationIssue("duration", referenceDurationUnsupported, t("ai_generator_model_duration_unavailable", { seconds: duration }));
+  addGenerationIssue("credits", exhausted || creditInsufficient, t("ai_generator_video_credit_insufficient"));
+  addGenerationIssue("credits", !quota && !quotaLoading, t("ai_generator_free_quota_required"));
+  addGenerationIssue("credits", quota?.studioEnabled === false, subscriptionMessage);
+  addGenerationIssue("credits", Boolean(quota) && quota?.creditsReady === false, t("ai_generator_credits_unavailable"));
+  addGenerationIssue("credits", Boolean(creditQuote.error), creditQuote.error || t("ai_generator_credit_quote_error"));
+  const visibleGenerationIssues = !operationLocked && !paidActionsLocked && !canRecover ? generationIssues : [];
+  const generationIssueFor = (target: GenerationIssueTarget) => visibleGenerationIssues.find(issue => issue.target === target);
+  const generationWarningId = (target: GenerationIssueTarget) => `${instanceId}-generation-warning-${target}`;
+  const voiceSettingsWarning = generationIssueFor("voices")?.message;
+  const scriptSettingsWarning = generationIssueFor("script")?.message;
+  const warningTriangle = <svg className={styles.warningTriangle} data-generation-warning-icon viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M10.3 4.7 2.4 18.4A2 2 0 0 0 4.1 21h15.8a2 2 0 0 0 1.7-2.6L13.7 4.7a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4m0 4h.01" />
+  </svg>;
   const modelRecommendation = recommendAiMediaModel({ kind, format: fixedFormat || format, operation: "generate", brief: effectivePrompt,
     ...(source === "studio" ? { recommendationContext: "studio-free" as const } : {}),
     durationSeconds: duration, sceneMode, withNarration: effectiveWithNarration,
@@ -601,30 +644,10 @@ export default function MediaFreeGenerator({
     !operationLocked &&
     !exactDialogueOpen &&
     !reviewingRecovery &&
-    promptReady &&
     Boolean(quota) &&
     !quotaLoading &&
-    quota?.studioEnabled !== false &&
-    !exhausted &&
-    !durationUnavailable &&
-    !referenceDurationUnsupported &&
-    !creditInsufficient &&
     creditQuote.ready &&
-    referenceCompatible &&
-    briefCompatible &&
-    !referenceCriteriaIncomplete &&
-    !roleLimitExceeded &&
-    !automaticRealVoiceoverMix && !automaticVoiceoverUnsupported &&
-    !exactInvalid &&
-    !characterNameInvalid &&
-    !characterAiGenderMissing &&
-    !providedVoiceWithEmptyScript &&
-    !narrationVoiceMissing && !narrationVoiceTooShort && !narrationVoiceUnauthorized &&
-    !characterVoiceSelection.missingSample &&
-    !characterVoiceTooShort &&
-    !characterVoiceDurationExceeded &&
-    !speechInvalid &&
-    !misplacedSpeechBlocking;
+    generationIssues.length === 0;
   const generationAuthorizationContext = [quota?.accountId, sequence.current, kind, source, authorizationEngine,
     fixedFormat || format, duration, sceneMode, effectivePrompt, publicationSubject, useBusinessDna, references,
     voiceProfiles, exactRows, spokenScript, spokenScriptOpen, speechModePreference, includeVoiceover,
@@ -1619,6 +1642,8 @@ export default function MediaFreeGenerator({
     const profile = narrator ? activeNarrationProfile : voiceProfiles.find(item => item.target && item.target !== "narration" && item.target.characterId === targetId);
     const sample = profile?.sample ?? reference?.voiceSample;
     const key = narrator ? "narration" : reference?.id ?? "generated";
+    const missingGender = Boolean(reference && missingCharacterAiGenderIds.has(reference.id));
+    const genderWarningId = `${instanceId}-character-ai-gender-${key}`;
     return mode === "provided" ? <div className={styles.voiceRealCriteria} data-character-voice-sample={key}>
       <span>{t("ai_generator_speech_voice_sample")}</span>
       {voiceProfiles.length ? <select aria-label={t("ai_generator_character_voice_label")} value={profile?.id ?? ""} disabled={locked}
@@ -1636,7 +1661,7 @@ export default function MediaFreeGenerator({
     </div> : <div className={styles.voiceAiCriteria}>
       <label><span>{t("ai_generator_voice_pool_gender")}</span>
         <select aria-label={`${t("ai_generator_voice_pool_gender")} ${key}`} value={choice.gender ?? ""} disabled={locked}
-          aria-invalid={!choice.gender || undefined}
+          required={missingGender} aria-invalid={missingGender || undefined} aria-describedby={missingGender ? genderWarningId : undefined}
           data-character-ai-gender={key} onChange={event => {
             const gender = event.target.value as MediaGenerationNarrationVoice;
             if (narrator) { setVoice(gender); setVoiceVariant(defaultAiMediaNarrationVoiceVariant(gender)); }
@@ -1645,6 +1670,9 @@ export default function MediaFreeGenerator({
           {!choice.gender ? <option value="" disabled>{t("ai_generator_character_voice_gender_choose")}</option> : null}
           {(["female", "male"] as const).map(gender => <option key={gender} value={gender}>{t(`ai_generator_narration_voice_${gender}`)}</option>)}
         </select>
+        {missingGender ? <small id={genderWarningId} className={styles.voiceFieldWarning} data-character-ai-gender-error={key}>
+          {warningTriangle}{t("ai_generator_free_usage_required")}
+        </small> : null}
       </label>
       <label><span>{t("ai_generator_narration_voice_variant_label")}</span>
         <select aria-label={`${t("ai_generator_narration_voice_variant_label")} ${key}`} value={choice.variant ?? ""} disabled={locked || !choice.gender}
@@ -1687,11 +1715,12 @@ export default function MediaFreeGenerator({
   };
 
   const voiceControls = <div className={styles.audioSection} data-media-speech-settings>
-    {audioSettingsWarning && !exactSpeechActive ? <p className={styles.muted} role="alert">{audioSettingsWarning}</p> : null}
+    {voiceSettingsWarning ? <p className={styles.settingsWarning} role="alert">{warningTriangle}{voiceSettingsWarning}</p> : null}
     <section className={styles.speechVoicesSection}>
       <div role="table" aria-label={t("ai_generator_voice_pool_settings_label")} className={styles.speechVoiceTable}>
         {aiVoiceRows.map((reference, index) => <div key={reference.id} role="row" className={styles.speechVoiceRow}
-          data-character-ai-voice={reference?.id ?? "generated"} data-voice-row={reference?.id ?? "generated"}>
+          data-character-ai-voice={reference?.id ?? "generated"} data-voice-row={reference?.id ?? "generated"}
+          data-voice-row-invalid={missingCharacterAiGenderIds.has(reference.id) || undefined}>
           <div role="cell" className={styles.speechPersonCell}>
             <span>{t("ai_generator_speech_voices")}</span>
             {reference ? <div className={styles.speechPersonIdentity}><div className={styles.speechPersonPhoto}>
@@ -1726,7 +1755,7 @@ export default function MediaFreeGenerator({
 
   const scriptControls = <div className={styles.audioSection} data-media-script-settings>
     <section className={styles.speechSettingsSection}>
-      <div className={styles.speechSettingsScriptHeading}><h3>{t("ai_generator_speech_settings_script")}</h3>
+      <div className={styles.speechSettingsScriptHeading}><h3>{t("ai_generator_speech_settings_script")}{scriptSettingsWarning ? warningTriangle : null}</h3>
         <label><span className={styles.srOnly}>{t("ai_generator_speech_menu_label")}</span>
           <select id={`${instanceId}-spoken-script-mode`} value={spokenScriptOpen ? "exact" : "automatic"} disabled={locked || speechMode === "silent"}
             aria-label={`${t("ai_generator_video_speech_automatic")} / ${t("ai_generator_video_speech_exact")}`} onChange={event => {
@@ -1740,7 +1769,7 @@ export default function MediaFreeGenerator({
         scopeKey={quota?.accountId ?? ""} rows={effectiveExactRows} onChange={setExactRows} characters={exactCharacters}
         narrationOnly={!voiceReferences.length ? narrationVoiceMode : undefined} narratorVoiceMode={showNarratorRow ? narrationVoiceMode : null}
         speechBudget={{ units: speechDisplayBudget.units, maxUnits: speechDisplayBudget.maxUnits, characters: speechDisplayBudget.characters, maxCharacters: speechDisplayBudget.maxCharacters, unitLabel: speechUnit, engineLabel: videoModel.label, durationSeconds: duration, estimateOnly: nativeAvatarDurationEstimate }}
-        validationMessage={audioSettingsWarning || undefined} legacyImported={legacyExactImported} defaultSpeaker={speechMode === "characters" ? "character" : narrationVoiceMode === "provided" ? "provided_voice" : "ai_voice"} defaultCharacterId={voiceReferenceId} /> : null}
+        validationMessage={scriptSettingsWarning || undefined} legacyImported={legacyExactImported} defaultSpeaker={speechMode === "characters" ? "character" : narrationVoiceMode === "provided" ? "provided_voice" : "ai_voice"} defaultCharacterId={voiceReferenceId} /> : null}
     </section>
     <div className={styles.speechSettingsFooter}><div className={styles.speechSettingsOptions}>
       <label className={styles.inlineSubtitles}><input type="checkbox" checked={speechMode === "silent"} disabled={locked} data-media-silent
@@ -1772,6 +1801,7 @@ export default function MediaFreeGenerator({
             recommendation={modelRecommendation}
             brief={effectivePrompt}
             referenceCount={references.length} disabled={locked}
+            engineWarning={generationIssueFor("engine")?.message} durationWarning={generationIssueFor("duration")?.message}
             allowedVideoEngines={characterVoiceSelection.hasProvidedVoice ? AI_MEDIA_CHARACTER_VOICE_VIDEO_ENGINES : undefined}
             allowedVideoEnginesReason={characterVoiceSelection.hasProvidedVoice ? t("ai_generator_character_voice_engine_required") : undefined}
             unavailableVideoEngineReasons={wan3VoiceDurationExceeded ? { wan3: t("ai_generator_character_voice_wan3_duration_limit") } : undefined}
@@ -1792,10 +1822,11 @@ export default function MediaFreeGenerator({
     disabled={paidActionsLocked && !recoveryPending && !busy ? false : recoveryIncompatible || (recoveryPending ? recovering || operationLocked : busy ? !cancellable : Boolean(result) || !canGenerate)}
     style={paidActionsLocked && !recoveryPending && !busy ? { filter: "grayscale(1)", opacity: 0.55 } : undefined}
     aria-label={paidActionsLocked && !recoveryPending && !busy ? `${t(kind === "video" ? "ai_generator_generate_video" : "ai_generator_generate_image")} — ${subscriptionLabel}` : undefined}
-    title={paidActionsLocked && !recoveryPending && !busy ? subscriptionLabel : recoveryPending ? t("ai_generator_recovery_generation_blocked") : busy && !cancellable ? t("ai_generator_editor_stop_locked") : undefined}
+    aria-describedby={visibleGenerationIssues.length ? [...new Set(visibleGenerationIssues.map(issue => generationWarningId(issue.target)))].join(" ") : undefined}
+    title={paidActionsLocked && !recoveryPending && !busy ? subscriptionLabel : recoveryPending ? t("ai_generator_recovery_generation_blocked") : busy && !cancellable ? t("ai_generator_editor_stop_locked") : visibleGenerationIssues.length ? visibleGenerationIssues.map(issue => issue.message).join("\n") : undefined}
     onClick={() => { if (recoveryPending) void handleRecoverResult(); else if (busy) setStopConfirmOpen(true); else if (paidActionsLocked) openSubscription(); else if (!result) void handleGenerate(); }}
   >
-    <span aria-hidden="true">{busy && !recoveryPending ? "■" : "✦"}</span>
+    {visibleGenerationIssues.length ? warningTriangle : <span aria-hidden="true">{busy && !recoveryPending ? "■" : "✦"}</span>}
     {t(recoveryPending ? recovering ? "ai_generator_recovery_checking" : "ai_generator_recovery_check" : busy ? "ai_generator_editor_stop" : kind === "video" ? "ai_generator_generate_video" : "ai_generator_generate_image")}
   </button>;
 
@@ -1863,7 +1894,9 @@ export default function MediaFreeGenerator({
         >
           <div className={styles.videoBriefFrame} data-media-brief-frame data-video-brief-frame={kind === "video" ? true : undefined}>
           <div className={styles.videoFrameHeading}>
-            <label htmlFor={`${instanceId}-prompt`}>{t(kind === "video" ? "ai_generator_video_visual_brief_title" : "ai_generator_free_prompt_label")}</label>
+            <label htmlFor={`${instanceId}-prompt`} data-generation-warning-marker={generationIssueFor("prompt") ? "prompt" : undefined}>
+              {t(kind === "video" ? "ai_generator_video_visual_brief_title" : "ai_generator_free_prompt_label")}{generationIssueFor("prompt") ? warningTriangle : null}
+            </label>
             <div className={styles.videoBriefHeadingHelp}>
               {kind === "video" ? <p id={`${instanceId}-visual-brief-help`}>{t("ai_generator_video_visual_brief_hint_short")}</p> : null}
               <MediaPromptHelp kind={kind} />
@@ -1881,7 +1914,7 @@ export default function MediaFreeGenerator({
                 </label>
                 <MediaBusinessDnaHelp />
               </div>
-          <div className={styles.promptContainer} data-invalid={kind === "video" && (prompt.length > maxUserPromptLength || misplacedSpeechBlocking) ? true : undefined}>
+          <div className={styles.promptContainer} data-invalid={Boolean(generationIssueFor("prompt")) || undefined}>
             <textarea
               ref={promptInputRef}
               id={`${instanceId}-prompt`}
@@ -1890,8 +1923,8 @@ export default function MediaFreeGenerator({
               disabled={operationLocked}
               readOnly={voiceBusy}
               title={promptWarning || undefined}
-              aria-invalid={kind === "video" && (prompt.length > maxUserPromptLength || misplacedSpeechBlocking) ? true : undefined}
-              aria-describedby={kind === "image" ? `${instanceId}-prompt-help` : `${instanceId}-visual-brief-help ${instanceId}-prompt-count${prompt.length > maxUserPromptLength || misplacedSpeechBlocking ? ` ${instanceId}-visual-brief-error` : ""}`}
+              required aria-invalid={Boolean(generationIssueFor("prompt")) || undefined}
+              aria-describedby={`${kind === "image" ? `${instanceId}-prompt-help` : `${instanceId}-visual-brief-help ${instanceId}-prompt-count${prompt.length > maxUserPromptLength || misplacedSpeechBlocking ? ` ${instanceId}-visual-brief-error` : ""}`}${generationIssueFor("prompt") ? ` ${generationWarningId("prompt")}` : ""}`}
               placeholder={t(
                 kind === "video"
                   ? "ai_generator_free_prompt_placeholder_video"
@@ -1929,7 +1962,9 @@ export default function MediaFreeGenerator({
           <div id={`${instanceId}-media-tools`} className={styles.videoTools} data-media-tools tabIndex={-1} role="group" aria-label={t("ai_generator_editor_tab_criteria")}>
             <div className={styles.referenceAddControl}>
               <div className={styles.referenceAddHeading}>
-                <span id={`${instanceId}-add-media-title`} className={styles.mediaToolsTitle}>{t("ai_generator_add_media_title")}</span>
+                <span id={`${instanceId}-add-media-title`} className={styles.mediaToolsTitle} data-generation-warning-marker={generationIssueFor("images") ? "images" : undefined}>
+                  {t("ai_generator_add_media_title")}{generationIssueFor("images") ? warningTriangle : null}
+                </span>
                 <div className={styles.referenceMemoryActions} data-studio-reference-memory>
                   <button type="button" data-reference-memory-remember title={t("ai_generator_reference_memory_hint")}
                     disabled={locked || !referenceMemoryAvailable || !referenceMemory.loaded || !hasMemoryReferences || referenceMemory.saved && !referenceMemoryDirty && !referenceMemory.error}
@@ -1957,7 +1992,7 @@ export default function MediaFreeGenerator({
                   onClick={() => { setPendingReferenceRole(role); setSelectedReferenceId(null); setActionError(""); setMediaSettingsDialog("images"); }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={REFERENCE_ROLE_PATHS[role]} /></svg>
                   <span className={styles.referenceRoleLabel}>{label}</span>
-                  {roleWarning ? <span className={styles.referenceIconWarning} aria-hidden="true">!</span> : null}
+                  {roleWarning ? <span className={styles.referenceIconWarning} aria-hidden="true">{warningTriangle}</span> : null}
                 </button>;
               })}
               {kind === "video" ? <button type="button" className={styles.referenceRoleButton} data-video-music-button disabled={locked || !editorAvailable || stopConfirmOpen}
@@ -1999,11 +2034,15 @@ export default function MediaFreeGenerator({
           </div> : null}
           {kind === "video" ? <div className={styles.speechLaunchers}>
             <button type="button" className={styles.speechLauncher} data-video-audio-button disabled={locked}
+              data-generation-warning-marker={voiceSettingsWarning ? "voices" : undefined} data-character-ai-gender-count={missingCharacterAiGenders.length || undefined}
+              title={voiceSettingsWarning} aria-describedby={voiceSettingsWarning ? generationWarningId("voices") : undefined}
               aria-haspopup="dialog" aria-expanded={speechInlineVisible && audioSection === "voices"} aria-controls={`${instanceId}-video-audio-dialog`}
-              onClick={() => { setAudioSection("voices"); setMediaSettingsDialog("audio"); }}>{t("ai_generator_speech_voices")}</button>
+              onClick={() => { setAudioSection("voices"); setMediaSettingsDialog("audio"); }}>{voiceSettingsWarning ? warningTriangle : null}{t("ai_generator_speech_voices")}</button>
             <button type="button" className={styles.speechLauncher} data-video-script-button disabled={locked}
+              data-generation-warning-marker={scriptSettingsWarning ? "script" : undefined} title={scriptSettingsWarning}
+              aria-describedby={scriptSettingsWarning ? generationWarningId("script") : undefined}
               aria-haspopup="dialog" aria-expanded={speechInlineVisible && audioSection === "script"} aria-controls={`${instanceId}-video-audio-dialog`}
-              onClick={() => { setAudioSection("script"); setMediaSettingsDialog("audio"); }}>{t("ai_generator_speech_settings_script")}</button>
+              onClick={() => { setAudioSection("script"); setMediaSettingsDialog("audio"); }}>{scriptSettingsWarning ? warningTriangle : null}{t("ai_generator_speech_settings_script")}</button>
           </div> : <p id={`${instanceId}-prompt-help`} className={styles.srOnly}>
             {requiredPromptSuffix ? i18nT("les_criteres_du_canal_sont_ajoutes_eb227fa2") : t("ai_generator_free_prompt_help")}
           </p>}
@@ -2034,12 +2073,13 @@ export default function MediaFreeGenerator({
           </div> : generationAction}
           </div>
         </MediaGenerationActions>
+        {visibleGenerationIssues.length ? <div className={styles.generationWarnings} role="alert" data-media-generation-warnings>
+          {[...new Set(visibleGenerationIssues.map(issue => issue.target))].map(target => <p key={target} id={generationWarningId(target)}
+            data-generation-warning-target={target} data-character-ai-gender-warning={target === "voices" && characterAiGenderMissing || undefined}>
+            {warningTriangle}<span>{visibleGenerationIssues.filter(issue => issue.target === target).map(issue => issue.message).join(" ")}</span>
+          </p>)}
+        </div> : null}
       </div>
-      {!canRecover && !busy && durationUnavailable ? (
-        <p className={styles.error} role="status">
-          {t("ai_generator_model_duration_unavailable", { seconds: duration })}
-        </p>
-      ) : null}
       {!paidActionsLocked && !quota && !quotaLoading ? (
         <button
           className={styles.secondaryButton}
@@ -2083,7 +2123,11 @@ export default function MediaFreeGenerator({
                 const next = event.key === "Home" ? "voices" : event.key === "End" ? "script" : audioSection === "voices" ? "script" : "voices";
                 setAudioSection(next);
                 window.requestAnimationFrame(() => document.getElementById(`${instanceId}-speech-tab-${next}`)?.focus());
-              }}>{t(section === "voices" ? "ai_generator_speech_voices" : "ai_generator_speech_settings_script")}</button>)}
+              }} data-generation-warning-marker={generationIssueFor(section) ? section : undefined}
+              aria-describedby={generationIssueFor(section) ? generationWarningId(section) : undefined}
+              title={generationIssueFor(section)?.message}>
+                {generationIssueFor(section) ? warningTriangle : null}{t(section === "voices" ? "ai_generator_speech_voices" : "ai_generator_speech_settings_script")}
+              </button>)}
           </div>
           <div role="tabpanel" id={`${instanceId}-speech-panel-voices`} aria-labelledby={`${instanceId}-speech-tab-voices`} hidden={audioSection !== "voices"}>
             {audioSection === "voices" ? voiceControls : null}

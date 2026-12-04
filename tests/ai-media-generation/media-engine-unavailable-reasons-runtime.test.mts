@@ -300,6 +300,35 @@ test("les erreurs de références restent dans Images et Générer demande les a
 });
 
 test("les avertissements du panneau unique distinguent les références, la consigne, les crédits et une génération en cours", () => {
+  for (const kind of ["image", "video"] as const) {
+    const baseline = controls({ kind });
+    const warnings = { engineWarning: "Choisissez un moteur compatible.", durationWarning: "Choisissez une durée disponible." };
+    const warned = controls({ kind, ...warnings });
+    const choices = (tree: Element) => elements(tree).filter(node => node.type === "select").map(select => ({
+      id: select.props.id, value: select.props.value, disabled: select.props.disabled,
+      options: elements(select).filter(node => node.type === "option").map(option => [option.props.value, option.props.disabled, text(option)]),
+    }));
+    assert.deepEqual(choices(warned.tree), choices(baseline.tree), "warnings cannot alter the chosen value, catalogue or availability");
+    assert.equal(elements(baseline.tree).filter(node => node.props["data-generation-warning-icon"] !== undefined).length, 0);
+    for (const select of elements(baseline.tree).filter(node => node.type === "select")) assert.equal(select.props["aria-invalid"], undefined);
+    const icons = elements(warned.tree).filter(node => node.props["data-generation-warning-icon"] !== undefined);
+    assert.equal(icons.length, kind === "video" ? 2 : 1);
+    for (const icon of icons) {
+      assert.equal(icon.type, "svg"); assert.equal(icon.props["aria-hidden"], "true");
+      assert.ok(elements(icon).some(node => node.type === "title" && Object.values(warnings).includes(text(node))));
+    }
+    for (const field of kind === "video" ? ["engine", "duration"] : ["engine"]) {
+      const select = find(warned.tree, node => node.type === "select" && String(node.props.id).endsWith(`-${field}`));
+      const warningId = `${String(select.props.id)}-warning`;
+      assert.equal(select.props["aria-invalid"], true);
+      assert.ok(String(select.props["aria-describedby"]).split(" ").includes(warningId));
+      const message = find(warned.tree, node => node.props.id === warningId);
+      assert.equal(message.props.className, "visuallyHidden");
+      assert.equal(text(message), field === "engine" ? warnings.engineWarning : warnings.durationWarning);
+      if (kind === "image") assert.ok(String(select.props["aria-describedby"]).includes("-image-logo-reference"), "image guidance remains associated with the same control");
+    }
+    assert.deepEqual(warned.changes, [], "rendering a warning never selects or generates anything");
+  }
   for (const options of [{ kind: "image" as const }, { quoteReady: false }, { remaining: 0 }]) {
     const tree = freeEditor(options).render(); assert.equal(imagesWarning(tree), ""); assert.equal(promptError(tree), "");
   }
