@@ -57,9 +57,11 @@ async function openStudio(page: Page, holdGeneration = false) {
   const studio = page.getByRole('dialog', { name: 'Générer un média', exact: true });
   await expect(studio).toBeVisible();
   await studio.getByRole('radio', { name: 'Vidéo', exact: true }).check();
-  await expect(studio.locator('[data-video-audio-button]')).toBeVisible();
-  await expect(studio.locator('[data-video-script-button]')).toBeVisible();
-  return { studio, releaseGeneration, submissionCount: () => submissions, submittedBody: () => submittedBody, memoryReadCount: () => memoryReads };
+  const video = studio.locator('[data-creation-mode="free"][data-media-kind="video"][data-view="editor"]:visible');
+  await expect(video).toHaveCount(1);
+  await expect(video.locator('[data-video-audio-button]')).toBeVisible();
+  await expect(video.locator('[data-video-script-button]')).toBeVisible();
+  return { studio, video, releaseGeneration, submissionCount: () => submissions, submittedBody: () => submittedBody, memoryReadCount: () => memoryReads };
 }
 
 test.describe('iNrStudio creation controls without supplier billing', () => {
@@ -87,7 +89,9 @@ test.describe('iNrStudio creation controls without supplier billing', () => {
     const viewport = page.viewportSize();
     if (viewport) expect(bounds!.width).toBeLessThanOrEqual(viewport.width);
     await expect(settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true })).toHaveValue('exact');
-    await settings.locator('header > button').first().click();
+    const closeSettings = settings.locator(':scope > header > button');
+    await expect(closeSettings).toHaveCount(1);
+    await closeSettings.click();
     await expect(settings).toBeHidden();
     await studio.locator('[data-video-script-button]').click();
     await expect(settings.locator('[data-media-speech-tab="script"]')).toHaveAttribute('aria-selected', 'true');
@@ -125,17 +129,21 @@ test.describe('iNrStudio creation controls without supplier billing', () => {
       const context = canvas.getContext('2d')!; context.fillStyle = '#4080c0'; context.fillRect(0, 0, 512, 512);
       return canvas.toDataURL('image/png').split(',')[1];
     });
-    await controls.studio.locator('[data-media-role-add="character"]').click();
+    await controls.video.locator('[data-media-role-add="character"]').click();
     const images = page.locator('[data-media-settings-dialog="images"]');
     await images.locator('input[type="file"]').setInputFiles({ name: 'local-character.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
     await expect(images).toBeHidden();
-    const row = page.locator('[data-media-settings-dialog="audio"] [data-character-ai-voice]').first();
-    await controls.studio.locator('[data-video-audio-button]').click();
+    const settings = page.locator('[data-media-settings-dialog="audio"]');
+    await controls.video.locator('[data-video-audio-button]').click();
+    const row = settings.locator('[data-character-ai-voice]');
+    await expect(row).toHaveCount(1);
     await expect(row.locator('[data-character-ai-gender]')).toHaveValue('');
-    const generate = page.locator('[data-media-primary-action]');
+    const generate = controls.video.locator('[data-media-primary-action]');
     await expect(generate).toBeDisabled();
     await row.locator('[data-character-ai-gender]').selectOption('male');
-    await page.locator('[data-media-settings-dialog="audio"] header > button').first().click();
+    const closeSettings = settings.locator(':scope > header > button');
+    await expect(closeSettings).toHaveCount(1);
+    await closeSettings.click();
     await expect(generate).toBeEnabled();
     await generate.click();
     const authorization = page.getByRole('dialog', { name: 'Autorisation des personnes', exact: true });
