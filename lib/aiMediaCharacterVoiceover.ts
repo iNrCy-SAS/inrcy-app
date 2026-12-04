@@ -27,3 +27,28 @@ export function assertAiMediaCharacterVoiceover(input: {
   }
   return true;
 }
+
+/** New Studio requests require an explicit choice only for AI photos that speak. */
+export function assertExplicitAiMediaCharacterVoiceGender(input: {
+  requireExplicitCharacterVoiceGender?: unknown;
+  kind?: unknown;
+  creationMode?: unknown;
+  teamVideoSpeechMode?: unknown;
+  spokenScript?: unknown;
+  exactDialogue?: readonly { speaker: string; characterIndex?: number }[];
+  inspirationImages?: readonly { role?: string; characterIndex?: number; voiceMode?: string; aiVoiceGender?: string }[];
+}): boolean {
+  const flag = input.requireExplicitCharacterVoiceGender;
+  if (flag === undefined || flag === false) return false;
+  if (flag !== true) throw new TypeError("L’option de choix explicite du genre des voix IA est invalide.");
+  if (input.kind !== "video" || input.creationMode !== "free") return false;
+  const activeSlots = input.exactDialogue
+    ? new Set(input.exactDialogue.filter(turn => turn.speaker === "character").map(turn => turn.characterIndex)) : null;
+  const silent = !activeSlots && (input.teamVideoSpeechMode !== "characters" ||
+    typeof input.spokenScript === "string" && !input.spokenScript.trim());
+  if (!silent && input.inspirationImages?.some(image => image.role === "character" && image.voiceMode !== "provided" &&
+    (!activeSlots || activeSlots.has(image.characterIndex)) && image.aiVoiceGender !== "female" && image.aiVoiceGender !== "male")) {
+    throw new TypeError("Choisissez un genre de voix IA, femme ou homme, pour chaque personnage qui parle avant de générer.");
+  }
+  return true;
+}

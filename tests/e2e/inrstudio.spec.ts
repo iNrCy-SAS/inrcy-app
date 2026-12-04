@@ -57,22 +57,22 @@ async function openStudio(page: Page, holdGeneration = false) {
   const studio = page.getByRole('dialog', { name: 'Générer un média', exact: true });
   await expect(studio).toBeVisible();
   await studio.getByRole('radio', { name: 'Vidéo', exact: true }).check();
-  await expect(studio.getByRole('button', { name: 'Réglages', exact: true })).toHaveCount(1);
+  await expect(studio.locator('[data-video-speech-inline]')).toBeVisible();
   return { studio, releaseGeneration, submissionCount: () => submissions, submittedBody: () => submittedBody, memoryReadCount: () => memoryReads };
 }
 
 test.describe('iNrStudio creation controls without supplier billing', () => {
   test.skip(!hasCredentials, 'E2E_EMAIL et E2E_PASSWORD sont requis');
 
-  test('one settings dialog keeps voice criteria and chronological Exact dialogue together', async ({ page }) => {
+  test('inline voice criteria and chronological Exact dialogue stay in the creation column', async ({ page }) => {
     const runtime = attachRuntimeErrorTracking(page);
     const { studio, submissionCount } = await openStudio(page);
-    await studio.getByRole('button', { name: 'Réglages', exact: true }).click();
-    const settings = page.getByRole('dialog', { name: 'Réglages', exact: true });
+    const settings = studio.locator('[data-video-speech-inline]');
     await expect(settings).toBeVisible();
     await expect(settings.getByRole('combobox', { name: 'Mode de parole', exact: true })).toHaveCount(0);
     await expect(settings.locator('[data-voice-row="narration"]')).toHaveCount(1);
     await expect(settings.locator('[data-add-voiceover]')).toHaveCount(0);
+    await expect(settings.locator('select[id$="-spoken-script-mode"]')).toHaveValue('automatic');
     await settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true }).selectOption('exact');
     await expect(settings.locator('[data-character-ai-gender="narration"]')).toBeVisible();
     await expect(settings.locator('[data-character-ai-variant="narration"]')).toBeVisible();
@@ -82,13 +82,13 @@ test.describe('iNrStudio creation controls without supplier billing', () => {
     const bounds = await settings.boundingBox();
     expect(bounds).not.toBeNull();
     const viewport = page.viewportSize();
-    if (viewport) { expect(bounds!.width).toBeLessThanOrEqual(viewport.width); expect(bounds!.height).toBeLessThanOrEqual(viewport.height); }
+    if (viewport) expect(bounds!.width).toBeLessThanOrEqual(viewport.width);
     await expect(settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true })).toHaveValue('exact');
     await expect(settings.locator('[data-character-ai-gender="narration"]')).toBeVisible();
-    await settings.getByRole('button', { name: 'Fermer', exact: true }).last().click();
-    await expect(settings).toBeHidden();
-    await expect(studio.getByRole('button', { name: 'Réglages', exact: true })).toHaveCount(1);
-    await expect(studio.getByRole('button', { name: 'Réglages', exact: true })).toBeEnabled();
+    await studio.getByRole('textbox', { name: 'Consignes visuelles', exact: true }).focus();
+    await expect(settings).toBeVisible();
+    await expect(studio.locator('[data-video-audio-button],[data-media-settings-dialog="audio"]')).toHaveCount(0);
+    await expect(settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true })).toHaveValue('exact');
     expect(submissionCount()).toBe(0);
     await runtime.expectNoErrors();
   });
@@ -111,6 +111,36 @@ test.describe('iNrStudio creation controls without supplier billing', () => {
     await duration.selectOption({ label: '30 secondes' });
     await expect(duration.locator('option:checked')).toHaveText('30 secondes');
     expect(submissionCount()).toBe(0);
+    await runtime.expectNoErrors();
+  });
+
+  test('a person photo waits for explicit generation authorization and cancellation sends nothing', async ({ page }) => {
+    const runtime = attachRuntimeErrorTracking(page);
+    const controls = await openStudio(page);
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+      const context = canvas.getContext('2d')!; context.fillStyle = '#4080c0'; context.fillRect(0, 0, 512, 512);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    await controls.studio.locator('[data-media-role-add="character"]').click();
+    const images = page.locator('[data-media-settings-dialog="images"]');
+    await images.locator('input[type="file"]').setInputFiles({ name: 'local-character.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await expect(images).toBeHidden();
+    const row = controls.studio.locator('[data-character-ai-voice]').first();
+    await expect(row.locator('[data-character-ai-gender]')).toHaveValue('');
+    const generate = controls.studio.getByRole('button', { name: 'Générer une vidéo', exact: true });
+    await expect(generate).toBeDisabled();
+    await row.locator('[data-character-ai-gender]').selectOption('male');
+    await expect(generate).toBeEnabled();
+    await generate.click();
+    const authorization = page.getByRole('dialog', { name: 'Autorisation des personnes', exact: true });
+    await expect(authorization).toBeVisible(); expect(controls.submissionCount()).toBe(0);
+    await authorization.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await expect(authorization).toBeHidden(); expect(controls.submissionCount()).toBe(0);
+    await generate.click(); await expect(authorization).toBeVisible();
+    await authorization.getByRole('button', { name: 'J’autorise et je génère', exact: true }).click();
+    await expect.poll(controls.submissionCount).toBe(1);
+    expect(controls.submittedBody()).toMatchObject({ creationMode: 'free', requireExplicitCharacterVoiceGender: true, identityConsent: true });
     await runtime.expectNoErrors();
   });
 

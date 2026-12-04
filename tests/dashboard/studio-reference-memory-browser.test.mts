@@ -82,6 +82,18 @@ test("real Studio remembers photos and their dedicated voices across fresh sessi
         const memory = state.fixtureStudioInterfaces.studio_reference_memory?.snapshot; return memory?.loaded && !memory.busy;
       });
       const assertNamesAndNumbers = async () => {
+        if (await page.locator('.free-workspace').getAttribute('data-media-kind') === 'video') {
+          const voices = page.locator('[data-video-speech-inline]');
+          assert.equal(await voices.locator('[data-character-ai-voice]').count(), 2);
+          assert.equal(await page.locator('[data-media-reference-thumbnails] [data-character-index]').count(), 0, 'video photo controls live with their own voice');
+          for (const [index, name] of [[1, 'David'], [2, 'Kathia']] as const) {
+            const row = voices.locator(`[data-character-ai-voice="${id(index)}"]`);
+            assert.equal(await row.locator('[data-character-name-input]').inputValue(), name);
+            assert.equal(await row.locator(`[data-character-ai-person="${id(index)}"]`).inputValue(), id(index));
+            assert.match(await row.locator(`button[data-media-reference-open="${id(index)}"]`).getAttribute('aria-label') || '', new RegExp(`Personnage ${index}.*${name}`));
+          }
+          return;
+        }
         const thumbnails = page.locator("[data-media-reference-thumbnails]");
         assert.equal(await thumbnails.locator("[role=listitem]").count(), 2);
         for (const [index, name] of [[1, "David"], [2, "Kathia"]] as const) {
@@ -100,15 +112,17 @@ test("real Studio remembers photos and their dedicated voices across fresh sessi
         return memory?.loaded && !memory.busy;
       });
       await assertNamesAndNumbers();
-      await page.locator("[data-video-audio-button]").click();
-      const settings = page.locator('dialog[data-media-settings-dialog="audio"]'); await settings.waitFor({state:"visible"});
+      const settings = page.locator('[data-video-speech-inline]'); await settings.waitFor({state:"visible"});
+      assert.equal(await page.locator('dialog[data-media-settings-dialog="audio"]').count(), 0);
       const scriptChoice=settings.locator('select[id$="-spoken-script-mode"]');
       const characterType=(referenceId:string)=>settings.locator(`[data-character-voice-mode="${referenceId}"]`);
+      const narratorType=settings.locator('select[id$="-video-voice-mode"]');
       assert.equal(await scriptChoice.inputValue(),"automatic");assert.equal(await settings.locator('select[id$="-video-speech-mode"]').count(),0);
-      assert.equal(await settings.locator('[data-voice-row]').count(),2);
+      assert.equal(await settings.locator('[data-voice-row]').count(),3);
+      assert.equal(await narratorType.inputValue(), 'off');
       for(const referenceId of [id(1),id(2)])assert.equal(await characterType(referenceId).inputValue(),"provided");
       await scriptChoice.selectOption("exact");
-      assert.equal(await settings.locator('[data-voice-row="narration"]').count(),0,"Exact preserves the restored photo voices without inventing a narrator");
+      assert.equal(await settings.locator('[data-voice-row="narration"]').getAttribute('data-voice-active'), 'false', "Exact preserves the restored photo voices without inventing a narrator");
       const exactEditor=settings.locator("[data-exact-dialogue-inline]");await exactEditor.waitFor({state:"visible"});
       assert.equal(await exactEditor.locator("[data-exact-dialogue-row] select").first().inputValue(),`character:${id(1)}`);
       assert.equal(await exactEditor.locator("textarea").first().inputValue(),"","restored defaults never invent speech");
@@ -118,12 +132,11 @@ test("real Studio remembers photos and their dedicated voices across fresh sessi
       await exactEditor.locator("textarea").nth(1).fill("Bonjour Kathia.");
       await exactEditor.locator("[data-exact-dialogue-add]").click();
       await exactEditor.locator("textarea").nth(2).fill("Bienvenue à tous.");
-      await settings.locator('[data-add-voiceover]').click();
+      await narratorType.selectOption('ai');
       await exactEditor.locator("[data-exact-dialogue-row] select").nth(2).selectOption("ai_voice");
       const readRows=()=>page.evaluate(()=>(window as unknown as {fixtureStudioInterfaces:Record<string,{snapshot:{rows:Array<{id:string;speaker:string;characterId?:string;text:string}>}}>}).fixtureStudioInterfaces.studio_exact_dialogue.snapshot.rows);
       const characterRows=await readRows();
       for(const referenceId of [id(1),id(2)]){await characterType(referenceId).selectOption("ai");await characterType(referenceId).selectOption("provided");}
-      const narratorType=settings.locator('select[id$="-video-voice-mode"]');
       assert.equal(await narratorType.inputValue(),"ai","the narrator source remains independent of both real character rows");
       await narratorType.selectOption("provided");
       assert.deepEqual((await readRows()).map(row=>[row.speaker,row.characterId]),[["character",id(1)],["character",id(2)],["provided_voice",undefined]],"changing the optional narrator never changes either real character");
@@ -151,9 +164,10 @@ test("real Studio remembers photos and their dedicated voices across fresh sessi
       }
       assert.equal(await page.locator("[data-exact-dialogue-dialog]").count(),0);
       assert.equal(await page.locator("[data-voice-pool-settings]").count(),0);
-      await settings.locator(":scope > header > button").click();
-      const checkboxes = page.locator("[data-media-final-authorization] input[type=checkbox]");
-      for (const checkbox of await checkboxes.all()) assert.equal(await checkbox.isChecked(), false);
+      await page.getByLabel('Consignes visuelles', { exact: true }).focus();
+      assert.equal(await settings.isVisible(), true, 'returning to the brief preserves the inline voice editor');
+      assert.equal(await page.locator("[data-media-final-authorization] input[type=checkbox]").count(), 0, "remembered sources never restore a footer permission checkbox");
+      assert.equal(await page.locator("[data-media-generation-authorization]").count(), 0, "restoring references cannot open or accept a generation authorization");
       await forget.click(); await page.waitForFunction(() => !document.querySelector("[data-reference-memory-forget]"));
       assert.equal(await update.textContent(), "Mémoriser"); await assertNamesAndNumbers();
       await update.click(); await forget.waitFor({ state: "visible" });
@@ -174,7 +188,7 @@ test("real Studio remembers photos and their dedicated voices across fresh sessi
           state.fixtureDelayMemory = true; state.fixtureResolveMemory = undefined; state.renderStudio("Préserver mon choix audio explicite.", "video");
         });
         await page.waitForFunction(() => Boolean((window as unknown as { fixtureResolveMemory?: () => void }).fixtureResolveMemory));
-        await page.locator("[data-video-audio-button]").click();
+        await page.locator('[data-video-speech-inline]').waitFor({ state: 'visible' });
         const silent = page.locator('[data-media-silent]');
         await silent.setChecked(!explicitMute); await silent.setChecked(explicitMute);
         await page.evaluate(() => (window as unknown as { fixtureResolveMemory: () => void }).fixtureResolveMemory());

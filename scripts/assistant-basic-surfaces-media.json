@@ -321,7 +321,7 @@
       "importMediaAttachment"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel. La capture demeure humaine. Sessions obsolètes ignorées ; fermeture et erreurs libèrent les pistes, Stop coupe immédiatement le microphone avant la finalisation sans réactiver une capture.",
     "testFiles": [
       "tests/ai-assistant/media-library-tools.test.mts"
     ],
@@ -330,6 +330,12 @@
     "handoffReason": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié.",
     "controlIds": [
       "app/dashboard/_components/InrcyCameraCaptureModal.tsx#button:4c7c0dac2bd88895:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/camera-capture-ownership-runtime.test.mts",
+        "testAnchor": "closing or unmounting a pending camera request releases its late stream without reviving capture"
+      }
     ]
   },
   {
@@ -345,7 +351,7 @@
       "importMediaAttachment"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : hasMultipleCameras.",
+    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : hasMultipleCameras. La capture demeure humaine. Sessions obsolètes ignorées ; fermeture et erreurs libèrent les pistes, Stop coupe immédiatement le microphone avant la finalisation sans réactiver une capture.",
     "testFiles": [
       "tests/ai-assistant/media-library-tools.test.mts"
     ],
@@ -354,6 +360,12 @@
     "handoffReason": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié.",
     "controlIds": [
       "app/dashboard/_components/InrcyCameraCaptureModal.tsx#button:f36b786e3f6baa83:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/camera-capture-ownership-runtime.test.mts",
+        "testAnchor": "closing or unmounting a pending camera request releases its late stream without reviving capture"
+      }
     ]
   },
   {
@@ -369,7 +381,7 @@
       "importMediaAttachment"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel. La capture demeure humaine. Sessions obsolètes ignorées ; fermeture et erreurs libèrent les pistes, Stop coupe immédiatement le microphone avant la finalisation sans réactiver une capture.",
     "testFiles": [
       "tests/ai-assistant/media-library-tools.test.mts"
     ],
@@ -378,6 +390,12 @@
     "handoffReason": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié.",
     "controlIds": [
       "app/dashboard/_components/InrcyCameraCaptureModal.tsx#button:e0806d2ac10b23f1:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/camera-capture-ownership-runtime.test.mts",
+        "testAnchor": "closing or unmounting a pending camera request releases its late stream without reviving capture"
+      }
     ]
   },
   {
@@ -393,7 +411,7 @@
       "importMediaAttachment"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel. La capture demeure humaine. Sessions obsolètes ignorées ; fermeture et erreurs libèrent les pistes, Stop coupe immédiatement le microphone avant la finalisation sans réactiver une capture.",
     "testFiles": [
       "tests/ai-assistant/media-library-tools.test.mts"
     ],
@@ -402,6 +420,12 @@
     "handoffReason": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié.",
     "controlIds": [
       "app/dashboard/_components/InrcyCameraCaptureModal.tsx#button:7365e18ff421f7fe:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/camera-capture-ownership-runtime.test.mts",
+        "testAnchor": "closing or unmounting a pending camera request releases its late stream without reviving capture"
+      }
     ]
   },
   {
@@ -411,13 +435,13 @@
     "sourceFiles": [
       "app/dashboard/_components/InrcyCameraCaptureModal.tsx"
     ],
-    "sourceAnchor": "<button\n      type=\"button\"\n      onClick={() => {\n        if (cameraMode === \"video\") {\n          if (canStopVideoRecording) {\n            stopActiveRecording(false);\n          } else if (canStartVideoRecording) {\n            startVideoRecording();\n          }\n          return;\n        }\n        void capture();\n      }}\n      disabled={captureButtonDisabled}\n      aria-label={\n        cameraMode === \"video\"\n          ? canStopVideoRecording\n            ? i18nT(\"capture_stop_video\")\n            : i18nT(\"capture_record_video\")\n          : phase === \"capturing\"\n            ? i18nT(\"capture_adding_photo\")\n            : i18nT(\"capture_take_photo\")\n      }\n      title={\n        cameraMode === \"video\" ? i18nT(\"capture_record_video\") : i18nT(\"capture_take_photo\")\n      }\n      style={{\n        ...captureButtonStyle,\n        cursor: captureButtonDisabled ? \"not-allowed\" : \"pointer\",\n        opacity: captureButtonDisabled ? 0.58 : 1,\n        background: canStopVideoRecording\n          ? \"linear-gradient(135deg, #ef4444, #ff4fd8)\"\n          : captureButtonStyle.background,\n      }}\n    >",
+    "sourceAnchor": "void startVideoRecording();",
     "capabilityId": "media.import",
     "toolNames": [
       "importMediaAttachment"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel. La capture demeure humaine. Sessions obsolètes ignorées ; fermeture et erreurs libèrent les pistes, Stop coupe immédiatement le microphone avant la finalisation sans réactiver une capture.",
     "testFiles": [
       "tests/ai-assistant/media-library-tools.test.mts"
     ],
@@ -425,7 +449,21 @@
     "coverageStatus": "human_required",
     "handoffReason": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié.",
     "controlIds": [
-      "app/dashboard/_components/InrcyCameraCaptureModal.tsx#button:4a97eebd787eeed0:1"
+      "app/dashboard/_components/InrcyCameraCaptureModal.tsx#button:c75058152ae5ac66:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/camera-capture-ownership-runtime.test.mts",
+        "testAnchor": "closing or unmounting a pending camera request releases its late stream without reviving capture"
+      },
+      {
+        "file": "tests/dashboard/camera-capture-ownership-runtime.test.mts",
+        "testAnchor": "Stop releases the microphone before recorder flush and slow saving cannot close the next camera session"
+      },
+      {
+        "file": "tests/dashboard/camera-capture-ownership-runtime.test.mts",
+        "testAnchor": "native recorder errors and constructor or start failures release all capture tracks"
+      }
     ]
   },
   {
@@ -441,7 +479,7 @@
       "importMediaAttachment"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel. La capture demeure humaine. Sessions obsolètes ignorées ; fermeture et erreurs libèrent les pistes, Stop coupe immédiatement le microphone avant la finalisation sans réactiver une capture.",
     "testFiles": [
       "tests/ai-assistant/media-library-tools.test.mts"
     ],
@@ -450,6 +488,12 @@
     "handoffReason": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié.",
     "controlIds": [
       "app/dashboard/_components/InrcyCameraCaptureModal.tsx#div:ee1852c571e9f668:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/camera-capture-ownership-runtime.test.mts",
+        "testAnchor": "closing or unmounting a pending camera request releases its late stream without reviving capture"
+      }
     ]
   },
   {
@@ -465,7 +509,7 @@
       "importMediaAttachment"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : phase === \"error\" ; phase !== \"ready\" && phase !== \"capturing\".",
+    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : phase === \"error\" ; phase !== \"ready\" && phase !== \"capturing\". La capture demeure humaine. Sessions obsolètes ignorées ; fermeture et erreurs libèrent les pistes, Stop coupe immédiatement le microphone avant la finalisation sans réactiver une capture.",
     "testFiles": [
       "tests/ai-assistant/media-library-tools.test.mts"
     ],
@@ -474,6 +518,12 @@
     "handoffReason": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié.",
     "controlIds": [
       "app/dashboard/_components/InrcyCameraCaptureModal.tsx#button:af6e9354a0819b63:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/camera-capture-ownership-runtime.test.mts",
+        "testAnchor": "closing or unmounting a pending camera request releases its late stream without reviving capture"
+      }
     ]
   },
   {
@@ -489,7 +539,7 @@
       "importMediaAttachment"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié. Contraintes UI : contrôle présent dans ce composant manuel. La capture demeure humaine. Sessions obsolètes ignorées ; fermeture et erreurs libèrent les pistes, Stop coupe immédiatement le microphone avant la finalisation sans réactiver une capture.",
     "testFiles": [
       "tests/ai-assistant/media-library-tools.test.mts"
     ],
@@ -498,6 +548,12 @@
     "handoffReason": "Le professionnel choisit le fichier local ou autorise sa caméra dans le sélecteur natif. Un fichier déjà joint au chat peut ensuite être importé par son identifiant vérifié.",
     "controlIds": [
       "app/dashboard/_components/InrcyCameraCaptureModal.tsx#input:6d4b8dce990c69b5:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/camera-capture-ownership-runtime.test.mts",
+        "testAnchor": "closing or unmounting a pending camera request releases its late stream without reviving capture"
+      }
     ]
   },
   {
@@ -1555,18 +1611,18 @@
   },
   {
     "id": "basic.media.0061",
-    "label": "Format Image / Vidéo",
+    "label": "Format dans le pied du Studio",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
-    "sourceAnchor": "<select id={`${instanceId}-media-format`} value={format} disabled={locked || Boolean(fixedFormat)} onChange={event => setFormat(event.target.value as MediaGenerationFormat)}>\n                  {FORMATS.filter(option => !fixedFormat || option.id === fixedFormat).map(option => <option key={option.id} value={option.id}>{t(`ai_generator_format_${option.id}`)} · {option.ratio}</option>)}\n                </select>",
+    "sourceAnchor": "id={`${instanceId}-media-format`}",
     "capabilityId": "studio.form",
     "toolNames": [
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Champ format de studio_free_form, commun Image/Vidéo dans le panneau unique. Liste finie et format imposé natif préservés ; ACK après rendu, sans génération ni consentement.",
+    "notes": "Champ format de studio_free_form, commun Image/Vidéo, placé dans le pied avant les contrôles moteur/durée. Même ID, liste finie et verrou du format imposé natif préservés ; ACK après rendu, sans génération, changement de compte ou consentement implicite.",
     "testFiles": [
       "tests/ai-assistant/studio-native-form-controls.test.mts",
       "tests/dashboard/studio-video-brief-speech-browser.test.mts"
@@ -1654,7 +1710,7 @@
     "additionalProofs": [
       {
         "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "real assistant callbacks focus the mounted video sections including same-value aliases and open the actual library through Images"
+        "testAnchor": "real assistant callbacks focus inline video controls and open the actual image library without changing drafts"
       },
       {
         "file": "tests/ai-media-generation/studio-inspiration-images-only-runtime.test.mts",
@@ -1686,7 +1742,8 @@
     "testAnchor": "Studio image references are resolved by owned IDs and included in native quote and generation",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:e8d054e55268562b:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:e8d054e55268562b:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:729d4a4e6bca5655:1"
     ]
   },
   {
@@ -1801,7 +1858,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "La case Sans paroles du pied de Réglages utilise speechMode comme valeur de compatibilité : silent coupe dialogues et vocaux sortants, characters/voiceover réactive le routage dérivé des lignes de voix réellement présentes. Aucun sélecteur global Personnages/Voix off ne subsiste. Les textes, photos et profils du brouillon restent conservés ; la case sous-titres est distincte et ne crée aucun dialogue. Compte, verrous, validation et ACK natifs restent requis, aucune génération ou autorisation implicite.",
+    "notes": "La case Sans paroles en bas de la colonne gauche utilise speechMode comme valeur de compatibilité : silent coupe dialogues et vocaux sortants, characters/voiceover réactive le routage dérivé des lignes de voix réellement présentes. Aucun sélecteur global Personnages/Voix off ne subsiste. Les textes, photos et profils du brouillon restent conservés ; la case sous-titres est distincte et ne crée aucun dialogue. Compte, verrous, validation et ACK natifs restent requis, aucune génération ou autorisation implicite.",
     "testFiles": [
       "tests/dashboard/inrstudio-free-generation-isolation.test.mts"
     ],
@@ -1825,16 +1882,26 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans Voix/Discours-script, dans la colonne gauche. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement. Nouvelle photo IA parlante : Choisir reste vide jusqu’au choix explicite Homme/Femme, le style est désactivé et la génération bloquée. Les personnages sans réplique Exact et les vocaux réels ne reçoivent aucun genre inventé.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one AI character retains the standard Settings launcher in Auto and Exact and submits its male voice and style",
+    "testAnchor": "new video creation keeps Auto inline and requires an explicit gender for every speaking AI photo",
     "coverageStatus": "human_required",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:23b0d852c895b4f8:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:89cb194906268ec8:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:327e054c86baa631:3"
     ],
-    "additionalProofs": [],
+    "additionalProofs": [
+      {
+        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
+        "testAnchor": "a real vocal and a silent video do not require an invented AI gender"
+      },
+      {
+        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
+        "testAnchor": "Exact validates only AI characters that actually have a spoken turn"
+      }
+    ],
     "handoffReason": "Les nouveaux critères par personnage se choisissent dans leur ligne ; le bridge de narration seul ne prouve pas une modification de chaque personnage."
   },
   {
@@ -1850,11 +1917,11 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans Voix/Discours-script, dans la colonne gauche. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one AI character retains the standard Settings launcher in Auto and Exact and submits its male voice and style",
+    "testAnchor": "new video creation keeps Auto inline and requires an explicit gender for every speaking AI photo",
     "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:1042df8d1b7ecf00:1"
@@ -1875,14 +1942,15 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans Voix/Discours-script, dans la colonne gauche. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one AI character retains the standard Settings launcher in Auto and Exact and submits its male voice and style",
+    "testAnchor": "one AI character uses inline settings in Auto and Exact and submits its selected male voice and style",
     "coverageStatus": "human_required",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:6e8886a9c6281200:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:a10794d279bdfaa8:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:327e054c86baa631:4"
     ],
     "additionalProofs": [],
     "handoffReason": "Le style par personnage se choisit dans la même ligne ; il ne constitue pas un choix global de toutes les voix."
@@ -1900,7 +1968,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans Voix/Discours-script, dans la colonne gauche. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -2095,7 +2163,7 @@
     "additionalProofs": [
       {
         "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "fixed visual prompts retain the speech banner position across Auto and Exact while both frames remain usable"
+        "testAnchor": "visual prompts retain their readable area while inline Auto and Exact speech remain reachable with every reference role"
       }
     ]
   },
@@ -2113,14 +2181,14 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Dans Réglages, le choix global Auto/Exact concerne le discours du film. studio_free_form.select(spokenScriptOpen) conserve les répliques ordonnées, leurs locuteurs et les voix individuelles ; Exact se modifie dans l’éditeur intégré. Une ligne vide ou une cible absente bloque la génération sans substitution. Aucun lancement, fichier ou consentement implicite.",
+    "notes": "Dans la colonne gauche, le discours global Auto/Exact est toujours visible ; la liste est désactivée en Sans paroles. Une nouvelle création commence en Auto, un brouillon restauré conserve son choix. Les répliques ordonnées, leurs locuteurs et les voix restent séparés du brief. Le bridge natif confirme seulement un choix disponible après rendu ; vide, cible absente ou incompatibilité bloque la génération. Aucun fichier, droit ou lancement implicite.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:7d0018adb7380f91:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:3ca4e839efbb0bac:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:9f944cd37c813c70:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:e876ef7049b0c400:1"
     ],
@@ -2133,50 +2201,62 @@
   },
   {
     "id": "basic.media.0087",
-    "label": "Détail des autorisations",
+    "label": "Annuler l’autorisation des personnes",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
-    "sourceAnchor": "<summary aria-label={t(\"ai_generator_final_authorization_details\")} title={t(\"ai_generator_final_authorization_details\")}><span aria-hidden=\"true\">i</span></summary>",
+    "sourceAnchor": "data-media-authorization-cancel",
     "capabilityId": "studio.generate",
     "toolNames": [
       "generateMedia"
     ],
     "mode": "handoff",
-    "notes": "Déclaration personnelle de droits, identité, voix ou musique : le professionnel la confirme dans le contrôle natif ; l’assistant ne déduit jamais un consentement. Contraintes UI : authorizationVisible.",
+    "notes": "Générer ouvre la confirmation native des droits des personnes adultes, images, voix et fournisseur requis. Seule la confirmation visible explicite du professionnel autorise cette tentative et ses paramètres courants. Annuler, fermer ou Escape ne soumet rien. Le jeton privé devient invalide si compte, devis, références ou paramètres changent ; l’assistant ne peut accorder ces droits.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
     "testAnchor": "non-identical character inspiration works but faithful identity, provided voice and malformed reference roles cannot acquire implicit consent",
     "coverageStatus": "human_required",
-    "handoffReason": "Déclaration personnelle de droits, identité, voix ou musique : le professionnel la confirme dans le contrôle natif ; l’assistant ne déduit jamais un consentement.",
+    "handoffReason": "Déclaration personnelle obligatoire du professionnel dans la confirmation visible ; aucune API assistant ne peut donner un consentement.",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#summary:4d665e874a6a3eec:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:17e940c450ed1023:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts",
+        "testAnchor": "person authorization uses the visible confirmation and never submits on cancel"
+      }
     ]
   },
   {
     "id": "basic.media.0088",
-    "label": "Renseigner checkbox",
+    "label": "J’autorise et je génère",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
-    "sourceAnchor": "<input id={`${instanceId}-authorization`} type=\"checkbox\" required checked={authorizationChecked} disabled={locked}\n                aria-label={authorizationLabel}\n                onChange={(event) => setGenerationAuthorization(event.target.checked)} />",
+    "sourceAnchor": "data-media-authorization-confirm",
     "capabilityId": "studio.generate",
     "toolNames": [
       "generateMedia"
     ],
     "mode": "handoff",
-    "notes": "Déclaration personnelle de droits, identité, voix ou musique : le professionnel la confirme dans le contrôle natif ; l’assistant ne déduit jamais un consentement. Contraintes UI : authorizationVisible.",
+    "notes": "Générer ouvre la confirmation native des droits des personnes adultes, images, voix et fournisseur requis. Seule la confirmation visible explicite du professionnel autorise cette tentative et ses paramètres courants. Annuler, fermer ou Escape ne soumet rien. Le jeton privé devient invalide si compte, devis, références ou paramètres changent ; l’assistant ne peut accorder ces droits.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
     "testAnchor": "non-identical character inspiration works but faithful identity, provided voice and malformed reference roles cannot acquire implicit consent",
     "coverageStatus": "human_required",
-    "handoffReason": "Déclaration personnelle de droits, identité, voix ou musique : le professionnel la confirme dans le contrôle natif ; l’assistant ne déduit jamais un consentement.",
+    "handoffReason": "Déclaration personnelle obligatoire du professionnel dans la confirmation visible ; aucune API assistant ne peut donner un consentement.",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#input:d162a5095f5c1302:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:193c16555d2763ee:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts",
+        "testAnchor": "person authorization uses the visible confirmation and never submits on cancel"
+      }
     ]
   },
   {
@@ -5559,13 +5639,13 @@
     "sourceFiles": [
       "app/dashboard/_components/MediaSubjectVoiceButton.tsx"
     ],
-    "sourceAnchor": "<button\n      type=\"button\"\n      className={styles.voiceButton}\n      data-recording={recording ? \"true\" : undefined}\n      disabled={!paidActionsLocked && (disabled || state === \"requesting\" || state === \"transcribing\")}\n      aria-label={paidActionsLocked ? `${accessibleLabel} — ${subscriptionLabel}` : accessibleLabel}\n      aria-busy={state === \"requesting\" || state === \"transcribing\"}\n      aria-pressed={recording}\n      title={paidActionsLocked ? subscriptionLabel : contextLabel ? `${t(titleKey)} — ${contextLabel}` : t(titleKey)}\n      style={paidActionsLocked ? { filter: \"grayscale(1)\", opacity: 0.65 } : undefined}\n      onClick={() => {\n        if (paidActionsLocked) { openSubscription(); return; }\n        if (recording) stopRecording(); else void startRecording();\n      }}\n    >",
+    "sourceAnchor": "disabled={!recording && !paidActionsLocked && (disabled || state === \"requesting\" || state === \"transcribing\")}",
     "capabilityId": "studio.generate",
     "toolNames": [
       "generateMedia"
     ],
     "mode": "handoff",
-    "notes": "Microphone, voix personnelle, identité fidèle et droits d’utilisation restent un choix explicite du professionnel. Une voix ou un consentement ne peut pas être créé par le modèle. Contraintes UI : contrôle présent dans ce composant manuel. Revue du mode découverte : les opérations payantes de ce parcours nécessitent un abonnement ; les preuves existantes portent sur le parcours Basic autorisé et ne certifient pas une transaction fournisseur.",
+    "notes": "Microphone, voix personnelle, identité fidèle et droits d’utilisation restent un choix explicite du professionnel. Une voix ou un consentement ne peut pas être créé par le modèle. Contraintes UI : contrôle présent dans ce composant manuel. Revue du mode découverte : les opérations payantes de ce parcours nécessitent un abonnement ; les preuves existantes portent sur le parcours Basic autorisé et ne certifient pas une transaction fournisseur. Arrêter son propre enregistrement reste physiquement possible quand son état occupé verrouille le parent. Un changement de contexte libère la capture ; aucune permission navigateur ne peut être accordée par l’assistant.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
@@ -5573,7 +5653,17 @@
     "coverageStatus": "human_required",
     "handoffReason": "Microphone, voix personnelle, identité fidèle et droits d’utilisation restent un choix explicite du professionnel. Une voix ou un consentement ne peut pas être créé par le modèle.",
     "controlIds": [
-      "app/dashboard/_components/MediaSubjectVoiceButton.tsx#button:1db40edbb3e03c4e:1"
+      "app/dashboard/_components/MediaSubjectVoiceButton.tsx#button:0ec11ba9ed0d2b0e:1"
+    ],
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/microphone-callers-browser.test.mts",
+        "testAnchor": "all shared microphone call sites keep their stop control outside microphone-disabled ancestors"
+      },
+      {
+        "file": "tests/dashboard/microphone-callers-browser.test.mts",
+        "testAnchor": "the real Studio microphone remains physically clickable through the parent lock and production CSS until Stop releases capture"
+      }
     ]
   },
   {
@@ -14976,7 +15066,7 @@
   },
   {
     "id": "basic.studio.media-dialog-close",
-    "label": "Fermer Images / Voix IA / Musiques",
+    "label": "Fermer Images / Musiques",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx",
@@ -14993,16 +15083,16 @@
       "app/dashboard/_components/MediaFreeGenerator.tsx#dialog:66a3dc9f9a0799b3:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#button:707a09cd18884eb8:1"
     ],
-    "notes": "studio_media_images.close, studio_video_audio.close ou studio_video_music.close selon le dialogue réel. Le catalogue Musiques arrête la préécoute à la fermeture ; le pool de vocaux possède son propre contrôle studio_voice_pool.close. Images attend la fermeture de sa Médiathèque enfant. Croix, Escape et extérieur isolent le parent, gardent brouillons et verrous, ACK après état fermé. Aucun job annulé ou média généré.",
+    "notes": "studio_media_images.close et studio_video_music.close ferment leur dialogue réel après les verrous natifs ; Musiques arrête la préécoute, Images attend sa Médiathèque enfant. La voix et le script restent inline ; studio_video_audio.close rend le focus au brief sans cacher le panneau. Le dialogue de droits des personnes est humain : fermer ou Annuler ne génère rien et ne donne aucun consentement. Aucun job annulé ni média généré.",
     "testFiles": [
       "tests/ai-assistant/studio-native-form-controls.test.mts",
       "tests/dashboard/studio-video-brief-speech-browser.test.mts"
     ],
-    "testAnchor": "the actual compact video dialog callbacks preserve native locks and wait for committed visibility",
+    "testAnchor": "the actual image dialog and inline audio callbacks preserve native locks and confirm current focus targets",
     "additionalProofs": [
       {
         "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
-        "testAnchor": "the single video panel keeps the prompt visible while native Images/Audio dialogs isolate Escape and preserve drafts"
+        "testAnchor": "the single video panel keeps inline speech accessible while the native Images dialog isolates Escape and preserves drafts"
       },
       {
         "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
@@ -15045,7 +15135,7 @@
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
       "tests/dashboard/studio-video-brief-speech-browser.test.mts"
     ],
-    "testAnchor": "the actual compact video dialog callbacks preserve native locks and wait for committed visibility",
+    "testAnchor": "the actual image dialog and inline audio callbacks preserve native locks and confirm current focus targets",
     "additionalProofs": [
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
@@ -15074,8 +15164,8 @@
     ]
   },
   {
-    "id": "basic.studio.video-sound-open",
-    "label": "Vidéo — fenêtre unique Réglages",
+    "id": "basic.studio.speech-inline-focus",
+    "label": "Aller aux voix et au discours",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx",
@@ -15087,21 +15177,14 @@
     ],
     "mode": "form",
     "coverageStatus": "implemented",
-    "sourceAnchor": "data-video-audio-button",
-    "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:8b37a8b87383c9cd:1"
-    ],
-    "notes": "studio_video_audio.open ouvre la fenêtre unique Réglages dans tous les cas, y compris Sans paroles et personnages IA. Elle contient les lignes de voix par personnage, Ajouter/Retirer la voix off et le discours global Auto/Exact dans l’éditeur chronologique intégré. Sans paroles et sous-titres sont distincts en bas du panneau ; aucun menu global IA/Réelle ou Personnages/Voix off. Imports, enregistrements et médiathèque restent humains. Visibilité confirmée après rendu, compte et verrous natifs, aucun média créé à l’ouverture.",
+    "sourceAnchor": "useInrAssistantLocalInterface(\"studio_video_audio\"",
+    "controlIds": [],
+    "notes": "Compatibilité native studio_video_audio.open : fait défiler et place le focus sur la région Voix/Discours-script déjà visible. Le snapshot inline/visible/focused confirme le focus rendu, sous compte et verrous actuels. Un dialogue Images/Musique, la bibliothèque ou une opération bloquante refuse l’action. Aucun panneau caché, critère, fichier, consentement ou génération modifié.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
-    "additionalProofs": [
-      {
-        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "one AI character retains the standard Settings launcher in Auto and Exact and submits its male voice and style"
-      }
-    ]
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
+    "additionalProofs": []
   },
   {
     "id": "basic.studio.reference-open",
@@ -15119,9 +15202,10 @@
     "coverageStatus": "implemented",
     "sourceAnchor": "data-media-reference-open={index}",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:2cb031f3f4a6d3a5:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:2cb031f3f4a6d3a5:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:6efde8ab82a5f41a:1"
     ],
-    "notes": "studio_media_images.select(reference:N) ouvre les détails de la référence présente, ID capturé puis ACK sur le même ID après rendu. Indice hors plage, remplacement/suppression ou verrou refusés ; aucune copie, importation ou génération. Les changements de rôle existant restent leur équivalent serveur séparé.",
+    "notes": "studio_media_images.select(reference:N) ouvre les détails de la référence présente, ID capturé puis ACK sur le même ID après rendu. Indice hors plage, remplacement/suppression ou verrou refusés ; aucune copie, importation ou génération. Les changements de rôle existant restent leur équivalent serveur séparé. La miniature du personnage apparaît dans sa ligne de voix ; les autres références conservent leur emplacement sous les boutons Ajouter. La miniature ouvre les détails Images de la même photo, sans duplication de source.",
     "testFiles": [
       "tests/ai-assistant/studio-native-form-controls.test.mts",
       "tests/dashboard/studio-video-brief-speech-browser.test.mts"
@@ -15200,7 +15284,7 @@
     "coverageStatus": "implemented",
     "controlIds": [
       "app/dashboard/_components/StudioMusicLibrary.tsx#button:ab04f733f1387829:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioMusicLibrary:655fc4a04e3fa036:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioMusicLibrary:48fae5adad678436:1"
     ],
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
@@ -15330,7 +15414,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "studio_free_form.select(voiceMode) agit seulement sur le personnage capturé avec voiceReferenceId. Aucun choix global IA/Réelle pour tous les personnages. Le mode, l’ID cible et son état effectif sont confirmés après rendu ; un déplacement du curseur ne prouve pas la modification d’un autre personnage, et suppression/remplacement/compte changé sont refusés. Les autres voix et les vocaux dormants restent conservés ; aucun import, consentement ou lancement. La voix off ajoutée possède son propre contrôle dans sa ligne.",
+    "notes": "studio_free_form.select(voiceMode) agit seulement sur le personnage capturé avec voiceReferenceId. Aucun choix global IA/Réelle pour tous les personnages. Le mode, l’ID cible et son état effectif sont confirmés après rendu ; un déplacement du curseur ne prouve pas la modification d’un autre personnage, et suppression/remplacement/compte changé sont refusés. Les autres voix et les vocaux dormants restent conservés ; aucun import, consentement ou lancement. La voix off possède sa propre ligne permanente et indépendante.",
     "coverageStatus": "implemented",
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#select:f425158f480b6f16:1",
@@ -15361,7 +15445,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans Voix/Discours-script, dans la colonne gauche. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#select:d8161ce9c3d2a176:1",
@@ -15388,7 +15472,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre. Les imports et réglages se trouvent maintenant directement dans la ligne du personnage ou de la voix off. L’assistant guide le professionnel vers ce contrôle actuel, sans prétendre appliquer une commande de cet ancien hôte. Aucun import, consentement ou génération implicite.",
     "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#button:35ddf84be8076c29:1"
@@ -15396,9 +15480,9 @@
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": [],
-    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
+    "handoffReason": "Ces anciens contrôles ne sont pas montés en Studio Libre ; utiliser la ligne visible du personnage ou du narrateur dans la colonne gauche."
   },
   {
     "id": "basic.studio.voice-pool-open",
@@ -15414,7 +15498,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre. Les imports et réglages se trouvent maintenant directement dans la ligne du personnage ou de la voix off. L’assistant guide le professionnel vers ce contrôle actuel, sans prétendre appliquer une commande de cet ancien hôte. Aucun import, consentement ou génération implicite.",
     "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#button:5d23c658af64fd47:1",
@@ -15423,9 +15507,9 @@
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": [],
-    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
+    "handoffReason": "Ces anciens contrôles ne sont pas montés en Studio Libre ; utiliser la ligne visible du personnage ou du narrateur dans la colonne gauche."
   },
   {
     "id": "basic.studio.voice-pool-close",
@@ -15441,7 +15525,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre. Les imports et réglages se trouvent maintenant directement dans la ligne du personnage ou de la voix off. L’assistant guide le professionnel vers ce contrôle actuel, sans prétendre appliquer une commande de cet ancien hôte. Aucun import, consentement ou génération implicite.",
     "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#dialog:cd1c38038cd9f90f:1",
@@ -15450,9 +15534,9 @@
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": [],
-    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
+    "handoffReason": "Ces anciens contrôles ne sont pas montés en Studio Libre ; utiliser la ligne visible du personnage ou du narrateur dans la colonne gauche."
   },
   {
     "id": "basic.studio.voice-pool-target",
@@ -15468,7 +15552,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre. Les imports et réglages se trouvent maintenant directement dans la ligne du personnage ou de la voix off. L’assistant guide le professionnel vers ce contrôle actuel, sans prétendre appliquer une commande de cet ancien hôte. Aucun import, consentement ou génération implicite.",
     "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#select:4c5408f78b658ed3:1",
@@ -15479,9 +15563,9 @@
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": [],
-    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
+    "handoffReason": "Ces anciens contrôles ne sont pas montés en Studio Libre ; utiliser la ligne visible du personnage ou du narrateur dans la colonne gauche."
   },
   {
     "id": "basic.studio.voice-pool-gender",
@@ -15497,7 +15581,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre. Les imports et réglages se trouvent maintenant directement dans la ligne du personnage ou de la voix off. L’assistant guide le professionnel vers ce contrôle actuel, sans prétendre appliquer une commande de cet ancien hôte. Aucun import, consentement ou génération implicite.",
     "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#select:1b947bf375624772:1",
@@ -15508,9 +15592,9 @@
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": [],
-    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
+    "handoffReason": "Ces anciens contrôles ne sont pas montés en Studio Libre ; utiliser la ligne visible du personnage ou du narrateur dans la colonne gauche."
   },
   {
     "id": "basic.studio.voice-pool-active",
@@ -15530,7 +15614,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre. Les imports et réglages se trouvent maintenant directement dans la ligne du personnage ou de la voix off. L’assistant guide le professionnel vers ce contrôle actuel, sans prétendre appliquer une commande de cet ancien hôte. Aucun import, consentement ou génération implicite.",
     "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#button:a73595fbd99c7f16:1"
@@ -15538,9 +15622,9 @@
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": [],
-    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
+    "handoffReason": "Ces anciens contrôles ne sont pas montés en Studio Libre ; utiliser la ligne visible du personnage ou du narrateur dans la colonne gauche."
   },
   {
     "id": "basic.studio.character-name",
@@ -15559,7 +15643,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre : son panneau Réglages unique utilise les imports directs dans chaque ligne. L’assistant ouvre studio_video_audio puis guide le professionnel vers le contrôle actuel ; il ne prétend pas appliquer les commandes de cet ancien hôte. Aucun import, fichier, consentement ou lancement implicite.",
+    "notes": "Le composant historique de profils séparés ne représente plus le Studio Libre. Les imports et réglages se trouvent maintenant directement dans la ligne du personnage ou de la voix off. L’assistant guide le professionnel vers ce contrôle actuel, sans prétendre appliquer une commande de cet ancien hôte. Aucun import, consentement ou génération implicite.",
     "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/StudioVoicePool.tsx#input:9ee8ca57063587ea:1"
@@ -15567,9 +15651,9 @@
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": [],
-    "handoffReason": "Ces contrôles historiques ne sont plus montés dans le Studio Libre ; utiliser la ligne du personnage ou du narrateur dans Réglages."
+    "handoffReason": "Ces anciens contrôles ne sont pas montés en Studio Libre ; utiliser la ligne visible du personnage ou du narrateur dans la colonne gauche."
   },
   {
     "id": "basic.studio.voice-pool-consent",
@@ -15632,9 +15716,9 @@
     "sourceAnchor": "data-exact-dialogue-settings",
     "controlIds": [
       "app/dashboard/_components/StudioExactDialogueEditor.tsx#button:62b2c19aa10f03ea:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioExactDialogueEditor:b9f9d3e3b8477d8b:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#StudioExactDialogueEditor:6830102b7f13779f:1"
     ],
-    "notes": "Dans le Studio Libre, l’éditeur Exact est intégré dans la fenêtre Réglages et son ouverture est celle du parent. studio_exact_dialogue conserve les commandes bornées de texte, locuteur, ajout, suppression et ordre avec IDs stables ; sa fermeture autonome est refusée en mode intégré. Les autres hôtes conservent le dialogue historique. Aucun texte inventé, fichier, consentement ou lancement."
+    "notes": "En Studio Libre, Exact se modifie directement sous les voix dans la colonne gauche. Le bridge conserve texte/locuteur/ajout/suppression/ordre sur les IDs stables de réplique et photo. La distribution inclut les personnages présents et seulement la voix off activée ; une cible retirée garde ses mots mais devient non assignée. L’éditeur historique en dialogue reste disponible pour ses autres hôtes. Aucun texte inventé, fichier, consentement ou génération."
   },
   {
     "domain": "studio",
@@ -15714,7 +15798,7 @@
       },
       {
         "file": "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts",
-        "testAnchor": "Exact rows keep the speaker above full-width words on mobile and compact columns on desktop"
+        "testAnchor": "inline Studio voice rows require chosen genres and keep their photos, script and preview in one editor"
       }
     ],
     "id": "basic.studio.exact-dialogue-text",
@@ -15988,12 +16072,12 @@
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#input:bff8fdb02ffeb490:1"
     ],
-    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans Voix/Discours-script, dans la colonne gauche. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "handoffReason": "La saisie du nom reste locale à la photo de la ligne ; le bridge historique du profil vocal séparé ne cible pas ce nouveau champ.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": []
   },
   {
@@ -16015,91 +16099,40 @@
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:29e2a012c027af0e:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:327e054c86baa631:2"
     ],
-    "notes": "L’assistant ouvre la fenêtre unique Réglages avec studio_video_audio.open ; le professionnel utilise ce contrôle dans la ligne visée. Aucun bridge ne prétend appliquer le choix par personnage. Les liaisons de photo/vocal, les verrous, les contrôles de crédits et les consentements restent natifs ; aucune génération implicite.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans Voix/Discours-script, dans la colonne gauche. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "handoffReason": "Le professionnel choisit le vocal dans la ligne voulue ; l’assistant ne peut déduire une nouvelle affectation depuis le seul curseur de personnage.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": []
   },
   {
-    "id": "basic.studio.speech-settings-close",
-    "label": "Fermer la fenêtre Réglages",
+    "id": "basic.studio.speech-inline-return",
+    "label": "Revenir au brief",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
-    "sourceAnchor": "className={styles.speechSettingsFooter}",
+    "sourceAnchor": "inline: true, focused: speechInlineFocused",
     "capabilityId": "studio.form",
     "toolNames": [
       "controlLocalInterface"
     ],
     "mode": "form",
     "coverageStatus": "implemented",
-    "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:718a4e7344d6b535:1"
-    ],
-    "notes": "studio_video_audio.close ferme le parent Réglages quand le verrou natif le permet. Les voix et le script courant restent conservés ; aucun enregistrement, consentement ou lancement implicite.",
+    "controlIds": [],
+    "notes": "Compatibilité native studio_video_audio.close : fait défiler et place le focus dans le brief. Les voix et le script demeurent visibles et conservés ; ACK après perte effective du focus inline, sous les verrous natifs. Aucune fermeture de fenêtre, remise à zéro, sauvegarde ou génération.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
-    "testAnchor": "one unified settings popup keeps individual real and AI sources with ordered dialogue in the actual request"
-  },
-  {
-    "id": "basic.studio.optional-voiceover-add",
-    "domain": "studio",
-    "label": "Ajouter une voix off",
-    "sourceFiles": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx"
-    ],
-    "sourceAnchor": "data-add-voiceover",
-    "capabilityId": "studio.form",
-    "toolNames": [
-      "controlLocalInterface"
-    ],
-    "mode": "handoff",
-    "coverageStatus": "human_required",
-    "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:8d661e3b5d0b4eb1:1"
-    ],
-    "notes": "L’assistant ouvre Réglages ; le professionnel utilise la ligne de voix off indépendante. Les personnages gardent leurs propres voix et le script reste un dialogue global ordonné. Le bridge historique de mode global ne prouve pas cette action. Aucun import, consentement, écriture fournisseur ou génération implicite.",
-    "handoffReason": "La voix off facultative se règle dans sa propre ligne ; aucun bridge ne cible actuellement ces nouveaux contrôles.",
-    "testFiles": [
-      "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts"
-    ],
-    "testAnchor": "Exact rows keep the speaker above full-width words on mobile and compact columns on desktop",
-    "additionalProofs": []
-  },
-  {
-    "id": "basic.studio.optional-voiceover-remove",
-    "domain": "studio",
-    "label": "Retirer la voix off",
-    "sourceFiles": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx"
-    ],
-    "sourceAnchor": "data-remove-voiceover",
-    "capabilityId": "studio.form",
-    "toolNames": [
-      "controlLocalInterface"
-    ],
-    "mode": "handoff",
-    "coverageStatus": "human_required",
-    "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:e59e83c5c9aed0b9:1"
-    ],
-    "notes": "L’assistant ouvre Réglages ; le professionnel utilise la ligne de voix off indépendante. Les personnages gardent leurs propres voix et le script reste un dialogue global ordonné. Le bridge historique de mode global ne prouve pas cette action. Aucun import, consentement, écriture fournisseur ou génération implicite.",
-    "handoffReason": "La voix off facultative se règle dans sa propre ligne ; aucun bridge ne cible actuellement ces nouveaux contrôles.",
-    "testFiles": [
-      "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts"
-    ],
-    "testAnchor": "Exact rows keep the speaker above full-width words on mobile and compact columns on desktop",
+    "testAnchor": "inline voice settings keep individual real and AI sources with ordered dialogue in the actual request",
     "additionalProofs": []
   },
   {
     "id": "basic.studio.narrator-row-type",
     "domain": "studio",
-    "label": "Type IA/Réelle de la voix off",
+    "label": "Voix off permanente — Désactivée / IA / Réelle",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
     ],
@@ -16111,16 +16144,17 @@
     "mode": "handoff",
     "coverageStatus": "human_required",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#select:7ae205194fc42a50:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:f66ff19ac19dc2ff:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:be972532bf76b317:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:fe0ec7c00fbf85d1:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:9dec90f1f0128c60:1"
     ],
-    "notes": "L’assistant ouvre Réglages ; le professionnel utilise la ligne de voix off indépendante. Les personnages gardent leurs propres voix et le script reste un dialogue global ordonné. Le bridge historique de mode global ne prouve pas cette action. Aucun import, consentement, écriture fournisseur ou génération implicite.",
-    "handoffReason": "La voix off facultative se règle dans sa propre ligne ; aucun bridge ne cible actuellement ces nouveaux contrôles.",
+    "notes": "La ligne Voix off est toujours présente, avec Désactivée/IA/Réelle. Sans photo elle commence en IA ; avec photos elle reste désactivée avant activation explicite. Désactiver conserve les mots mais rend les anciennes répliques du narrateur non assignées jusqu’à réaffectation ; les voix des personnages restent indépendantes. Le professionnel utilise ce nouveau contrôle inline ; aucun ancien bridge global ne prétend l’appliquer. Consentement d’un vocal réel, devis et validations restent natifs.",
+    "handoffReason": "Le type de voix off possède sa ligne indépendante ; le bridge historique qui cible un personnage ne peut pas représenter ce choix.",
     "testFiles": [
       "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts"
     ],
-    "testAnchor": "Exact rows keep the speaker above full-width words on mobile and compact columns on desktop",
+    "testAnchor": "inline Studio voice rows require chosen genres and keep their photos, script and preview in one editor",
     "additionalProofs": []
   }
 ]

@@ -211,32 +211,77 @@ test("Studio character names require the literal name and one explicitly numbere
   }
 });
 
-test("the actual compact video dialog callbacks preserve native locks and wait for committed visibility", () => {
-  for (const dialog of ["images", "audio"] as const) {
+test("the actual image dialog and inline audio callbacks preserve native locks and confirm current focus targets", () => {
+  {
     let open: string | null = null;
     let pendingRole: string | null = null;
     const pending: Array<() => void> = [];
     const deps = { kind: "video", speechMode: "voiceover", get voiceConfigurationMode() { return this.speechMode; }, selectedVoiceMode: "ai", voiceReferences: [] as unknown[], characterVoiceSpeechConflict: false, voicePoolOpen: false, exactDialogueOpen: false, exactSpeechEditorVisible: false, locked: false, referencePickerVisible: true, editorAvailable: true, stopConfirmOpen: false, libraryOpen: false, setActionError: (value: string) => assert.equal(value, ""), get pendingReferenceRole() { return pendingRole; }, get mediaSettingsDialog() { return open; }, setMediaSettingsDialog: (value: string | null) => pending.push(() => { open = value; }), setPendingReferenceRole: (value: string | null) => pending.push(() => { pendingRole = value; }), setSelectedReferenceId: (value: string | null) => { assert.equal(value, null); } };
-    const handlers = actualHandlers("app/dashboard/_components/MediaFreeGenerator.tsx", deps, dialog === "images" ? "studio_media_images" : "studio_video_audio");
+    const handlers = actualHandlers("app/dashboard/_components/MediaFreeGenerator.tsx", deps, "studio_media_images");
     handlers.open.invoke(null); assert.equal(open, null); assert.equal(handlers.open.matches({ open: false }, null), false);
-    pending.splice(0).forEach(commit => commit()); assert.equal(open, dialog); assert.equal(handlers.open.matches({ open: true }, null), true);
-    if (dialog === "images") assert.equal(pendingRole, "inspiration", "generic opening offers a usable default without a second role selector");
-    if (dialog === "audio") {
-      deps.exactDialogueOpen = true; assert.throws(() => handlers.open.invoke(null), /studio_audio_unavailable/); deps.exactDialogueOpen = false;
-      deps.speechMode = "characters"; deps.voiceReferences = [{}];
-      handlers.open.invoke(null); pending.splice(0).forEach(commit => commit());
-      assert.equal(open, "audio", "one character retains access to the unified settings");
-      deps.voiceReferences = [{}, {}]; handlers.open.invoke(null); pending.splice(0).forEach(commit => commit());
-      assert.equal(open, "audio", "multiple explicit character voices retain useful settings");
-      deps.speechMode = "voiceover"; deps.voiceReferences = [];
-    }
+    pending.splice(0).forEach(commit => commit()); assert.equal(open, "images"); assert.equal(handlers.open.matches({ open: true }, null), true);
+    assert.equal(pendingRole, "inspiration", "generic opening offers a usable default without a second role selector");
     deps.locked = true; assert.throws(() => handlers.open.invoke(null)); assert.throws(() => handlers.close.invoke(null)); deps.locked = false;
-    if (dialog === "audio") { deps.speechMode = "silent"; handlers.open.invoke(null); deps.speechMode = "voiceover"; deps.voicePoolOpen = true; assert.throws(() => handlers.open.invoke(null)); deps.voicePoolOpen = false; deps.selectedVoiceMode = "provided"; handlers.open.invoke(null); pending.splice(0).forEach(commit => commit()); deps.selectedVoiceMode = "ai"; }
-    if (dialog === "images") { deps.libraryOpen = true; assert.throws(() => handlers.close.invoke(null)); deps.libraryOpen = false; }
+    deps.libraryOpen = true; assert.throws(() => handlers.close.invoke(null)); deps.libraryOpen = false;
     handlers.close.invoke(null); assert.equal(handlers.close.matches({ open: true }, null), false); pending.splice(0).forEach(commit => commit()); assert.equal(open, null); assert.equal(handlers.close.matches({ open: false }, null), true);
     deps.kind = "image";
-    if (dialog === "audio") assert.throws(() => handlers.open.invoke(null));
-    else { handlers.open.invoke(null); pending.splice(0).forEach(commit => commit()); assert.equal(open, "images", "images remain available in the compact image editor"); }
+    handlers.open.invoke(null); pending.splice(0).forEach(commit => commit()); assert.equal(open, "images", "images remain available in the compact image editor");
+  }
+  {
+    type Target = { isConnected: boolean; scrollIntoView: (options: unknown) => void; focus: (options: unknown) => void };
+    const pending: Array<() => void> = [], events: string[] = [];
+    const document = { activeElement: null as Target | null };
+    let focused = false, acceptFocus = true;
+    const target = (name: string, isSection: boolean): Target => ({ isConnected: true,
+      scrollIntoView(options) { assert.equal(JSON.stringify(options), JSON.stringify({ block: "nearest" })); events.push(`${name}:scroll`); },
+      focus(options) {
+        assert.equal(JSON.stringify(options), JSON.stringify({ preventScroll: true })); events.push(`${name}:focus`);
+        if (acceptFocus) { document.activeElement = this; pending.push(() => { focused = isSection; }); }
+      },
+    });
+    const section = target("audio", true), prompt = target("prompt", false);
+    const deps = { kind: "video", speechMode: "voiceover", selectedVoiceMode: "ai", voiceReferences: [] as unknown[], voiceProfiles: [],
+      voicePoolOpen: false, exactDialogueOpen: false, locked: false, editorAvailable: true, stopConfirmOpen: false, libraryOpen: false, generationAuthorizationOpen: false,
+      mediaSettingsDialog: null as string | null, speechInlineRef: { current: section as Target | null }, promptInputRef: { current: prompt as Target | null },
+      get speechInlineFocused() { return focused; }, document,
+      setMediaSettingsDialog: () => assert.fail("Inline audio cannot create or close a dialog."),
+    };
+    const file = "app/dashboard/_components/MediaFreeGenerator.tsx";
+    const handlers = actualHandlers(file, deps, "studio_video_audio"), snapshot = actualSnapshot(file, deps, "studio_video_audio");
+    assert.deepEqual(JSON.parse(JSON.stringify(snapshot())), { open: true, visible: true, inline: true, focused: false, profiles: [] });
+    const commit = () => pending.splice(0).forEach(change => change());
+    for (const [mode, voices] of [["voiceover", []], ["characters", [{}]], ["characters", [{}, {}]], ["silent", [{}, {}]]] as const) {
+      deps.speechMode = mode; deps.voiceReferences = [...voices];
+      for (const voiceMode of ["ai", "provided"]) {
+        deps.selectedVoiceMode = voiceMode;
+        handlers.open.invoke(null);
+        assert.equal(document.activeElement, section);
+        assert.equal(handlers.open.matches(snapshot(), null), false, "DOM focus alone cannot acknowledge an uncommitted React snapshot");
+        commit(); assert.equal(handlers.open.matches(snapshot(), null), true);
+        handlers.close.invoke(null); assert.equal(document.activeElement, prompt);
+        assert.equal(handlers.close.matches(snapshot(), null), false); commit(); assert.equal(handlers.close.matches(snapshot(), null), true);
+        assert.equal((snapshot() as { visible: boolean }).visible, true, "returning to the prompt keeps inline audio mounted");
+      }
+    }
+    assert.deepEqual(events.slice(0, 4), ["audio:scroll", "audio:focus", "prompt:scroll", "prompt:focus"]);
+    for (const field of ["locked", "libraryOpen"] as const) {
+      deps[field] = true; const before = events.length;
+      assert.throws(() => handlers.open.invoke(null)); assert.throws(() => handlers.close.invoke(null)); assert.equal(events.length, before); deps[field] = false;
+    }
+    for (const field of ["exactDialogueOpen", "voicePoolOpen", "stopConfirmOpen", "generationAuthorizationOpen"] as const) {
+      deps[field] = true; assert.throws(() => handlers.open.invoke(null), /studio_audio_unavailable/); deps[field] = false;
+    }
+    deps.mediaSettingsDialog = "images"; assert.throws(() => handlers.open.invoke(null)); assert.throws(() => handlers.close.invoke(null)); deps.mediaSettingsDialog = null;
+    deps.editorAvailable = false; assert.equal((snapshot() as { visible: boolean }).visible, false); assert.throws(() => handlers.open.invoke(null)); deps.editorAvailable = true;
+    deps.kind = "image"; assert.equal((snapshot() as { open: boolean }).open, false); assert.throws(() => handlers.open.invoke(null)); deps.kind = "video";
+    section.isConnected = false; assert.throws(() => handlers.open.invoke(null)); section.isConnected = true;
+    prompt.isConnected = false; assert.throws(() => handlers.close.invoke(null)); prompt.isConnected = true;
+    acceptFocus = false; assert.throws(() => handlers.open.invoke(null), /studio_audio_unavailable/); assert.equal(handlers.open.matches(snapshot(), null), false); acceptFocus = true;
+    const replacement = target("replacement", true); deps.speechInlineRef.current = replacement;
+    handlers.open.invoke(null); assert.equal(document.activeElement, replacement); commit(); assert.equal(handlers.open.matches(snapshot(), null), true);
+    assert.deepEqual(events.slice(-2), ["replacement:scroll", "replacement:focus"], "the command uses the current mounted ref, never a captured stale target");
+    deps.speechInlineRef.current = null; assert.throws(() => handlers.open.invoke(null));
+    deps.promptInputRef.current = null; assert.throws(() => handlers.close.invoke(null));
   }
 });
 
@@ -440,7 +485,19 @@ function actualFreeCallback(name: string, deps: Record<string, unknown>) {
   return vm.runInNewContext(`(function(deps){with(deps){return ${compiled};}})`)(deps);
 }
 
+function actualSnapshot(file: string, deps: Record<string, unknown>, interfaceId: string) {
+  const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let expression: ts.Expression | undefined;
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && node.expression.getText(ast) === "useInrAssistantLocalInterface" && node.arguments[0]?.getText(ast) === JSON.stringify(interfaceId)) expression = node.arguments[1];
+    ts.forEachChild(node, visit);
+  }; visit(ast); assert.ok(expression);
+  const compiled = ts.transpileModule(`(${expression.getText(ast)})`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText.trim().replace(/;$/, "");
+  return () => vm.runInNewContext(`(function(deps){with(deps){return ${compiled};}})`)(deps) as unknown;
+}
+
 function actualHandlers(file: string, deps: Record<string, unknown>, interfaceId?: string) {
+  deps.generationAuthorizationOpen ??= false;
   if (file.endsWith("MediaFreeGenerator.tsx")) {
     deps.voiceSelectionRevision ??= { current: 0 };
     deps.initializeMediaExactDialogueRows ??= initializeMediaExactDialogueRows;
@@ -451,16 +508,16 @@ function actualHandlers(file: string, deps: Record<string, unknown>, interfaceId
   const helpers = new Map<string, ts.Expression>();
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node) && node.expression.getText(ast) === "useInrAssistantLocalInterface" && (interfaceId ? node.arguments[0]?.getText(ast) === JSON.stringify(interfaceId) : node.arguments[0]?.getText(ast).includes("studio_"))) expression = node.arguments[2];
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ["isVoiceSelectionApplied", "committedFormSelectionMatches", "aiVoiceSettingsAvailable"].includes(node.name.text)) helpers.set(node.name.text, node.initializer);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ["isVoiceSelectionApplied", "committedFormSelectionMatches", "aiVoiceSettingsAvailable", "speechInlineVisible"].includes(node.name.text)) helpers.set(node.name.text, node.initializer);
     ts.forEachChild(node, visit);
   }; visit(ast); assert.ok(expression);
   if (helpers.size && !Object.hasOwn(deps, "voiceAction")) deps.voiceAction = { current: null };
-  for (const name of ["isVoiceSelectionApplied", "committedFormSelectionMatches", "aiVoiceSettingsAvailable"]) {
+  for (const name of ["isVoiceSelectionApplied", "committedFormSelectionMatches", "aiVoiceSettingsAvailable", "speechInlineVisible"]) {
     const helper = helpers.get(name);
     if (!helper) continue;
     const code = ts.transpileModule(`(${helper.getText(ast)})`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText.trim().replace(/;$/, "");
     const evaluate = () => vm.runInNewContext(`(function(deps){with(deps){return ${code};}})`)(deps);
-    if (name === "aiVoiceSettingsAvailable") Object.defineProperty(deps, name, { configurable: true, get: evaluate });
+    if (name === "aiVoiceSettingsAvailable" || name === "speechInlineVisible") Object.defineProperty(deps, name, { configurable: true, get: evaluate });
     else deps[name] = evaluate();
   }
   const compiled = ts.transpileModule(`(${expression.getText(ast)})`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText.trim().replace(/;$/, "");
@@ -594,7 +651,7 @@ test("the actual free Studio return-to-criteria callback reopens a recovered res
   const visit = (node: ts.Node) => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === "handleEdit") expression = node.initializer; ts.forEachChild(node, visit); }; visit(ast); assert.ok(expression);
   const compiled = ts.transpileModule(`(${expression.getText(ast)})`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText.trim().replace(/;$/, "");
   let recovered = "", tab = "criteria", focused = 0;
-  const deps = { operationLocked: false, result: { recovered: true, item: { id: "native-result" } }, instanceId: "mounted", setEditingRecoveredId: (value: string) => { recovered = value; }, setActiveSettingsTab: (value: string) => { tab = value; }, window: { requestAnimationFrame: (callback: () => void) => callback() }, document: { getElementById: (id: string) => { assert.equal(id, "mounted-prompt"); return { focus: () => focused++ }; } } };
+  const deps = { operationLocked: false, generationAuthorizationOpen: false, result: { recovered: true, item: { id: "native-result" } }, instanceId: "mounted", setEditingRecoveredId: (value: string) => { recovered = value; }, setActiveSettingsTab: (value: string) => { tab = value; }, window: { requestAnimationFrame: (callback: () => void) => callback() }, document: { getElementById: (id: string) => { assert.equal(id, "mounted-prompt"); return { focus: () => focused++ }; } } };
   const native = vm.runInNewContext(`(function(deps){with(deps){return ${compiled};}})`)(deps) as () => void;
   native(); assert.equal(recovered, "native-result"); assert.equal(tab, "prompt"); assert.equal(focused, 1);
   deps.operationLocked = true; tab = "criteria"; native(); assert.equal(tab, "criteria");

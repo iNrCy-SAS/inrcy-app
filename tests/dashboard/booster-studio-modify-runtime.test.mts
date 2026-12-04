@@ -57,6 +57,7 @@ const sources = {
   "@/app/dashboard/_components/MediaGeneratorModal": compile("app/dashboard/_components/MediaGeneratorModal.tsx"),
   "./MediaModifier": compile("app/dashboard/_components/MediaModifier.tsx"),
   "@/lib/aiMediaExactDialogue": compile("lib/aiMediaExactDialogue.ts"),
+  "@/lib/aiMediaCharacterVoiceover": compile("lib/aiMediaCharacterVoiceover.ts"),
   "@/lib/browserRequestTimeout": compile("lib/browserRequestTimeout.ts"),
   ...Object.fromEntries(["inrStudioNavigation", "inrStudioViewport", "inrStudioModalPolicy", "inrAssistantStudioHandoff", "inrAssistantStudioDraft", "aiMediaModelCatalog", "aiMediaGenerationContracts", "aiMediaSoundtrackDefinitions", "aiMediaVideoSpeechBudget", "aiMediaSpokenScript", "aiMediaVideoTimeline", "studioInspirationImagePolicy", "aiMediaNarrationVoices", "mediaRules", "aiMediaCharacterVoices", "inrAssistantStudioModifierSelection", "inrAssistantMediaUiClient", "mediaUploadPolicy", "userFacingErrors", "aiMediaGenerationPublicErrorI18n", "aiMediaGenerationPublicErrorCopy", "appLanguage", "publicationErrorFrench", "metaGraphErrorClassification"].map(name => ["@/lib/" + name, compile("lib/" + name + ".ts")])),
 };
@@ -102,7 +103,9 @@ function require(name){
  if(['next/link','./DashboardAssistantTrigger','./DashboardMobileSelect','./MediaFreeGenerator','./MediaVideoRetoucher','./MediaPoolImagePreview','@/app/dashboard/_components/MediaLibraryPickerModal','@/app/dashboard/_components/MediaSoundtrackSelector','./MediaSubjectVoiceButton','./MediaQuotaSummary'].includes(name))return {__esModule:true,default:()=>null};
  if(['@/lib/imageOverlay','@/lib/imageInteractions','@/lib/mediaLibraryUploadClient','@/lib/mediaRetoucherRenderClient','@/lib/boosterVideoTransformClient','@/app/dashboard/booster/publier/publishModal.shared'].includes(name))return {};
  if(loaded[name])return loaded[name].exports;if(!sources[name])throw Error('Unexpected modify fixture dependency '+name);
- const module=loaded[name]={exports:{}};new Function('require','module','exports',sources[name])(require,module,module.exports);return module.exports;
+ const module=loaded[name]={exports:{}};
+ try{new Function('require','module','exports',sources[name])(require,module,module.exports)}catch(error){delete loaded[name];throw error}
+ return module.exports;
 }
 const React=require('react'),nav=require('@/lib/inrStudioNavigation'),jsx=React.createElement;
 function bind(code,scope){return new Function(...Object.keys(scope),code)(...Object.values(scope));}

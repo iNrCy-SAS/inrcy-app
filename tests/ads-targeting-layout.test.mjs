@@ -77,10 +77,13 @@ assert.ok(googleGeographyComponent, "Contrôle géographique Google absent");
 const pinterestDistributionComponent = pinterestControlsParsed.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "PinterestAdsDistribution");
 const pinterestPlacementLabels = pinterestControlsParsed.statements.find((node) => ts.isVariableStatement(node) && node.declarationList.declarations.some((declaration) => declaration.name.getText(pinterestControlsParsed) === "placementLabels"));
 assert.ok(pinterestDistributionComponent && pinterestPlacementLabels, "Placements natifs Pinterest absents");
+const voiceSessionContext = parsed.statements.find(node => ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration => declaration.name.getText(parsed) === "AdsVoiceSessionContext"));
+assert.ok(voiceSessionContext, "Contexte du microphone Ads absent");
 
 const fixtureSource = `
-const { useCallback, useEffect, useId, useMemo, useRef, useState } = require("react");
+const { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } = require("react");
 const styles = new Proxy({}, { get: (_, key) => String(key) });
+${voiceSessionContext.getText(parsed)}
 function MediaSubjectVoiceButton({ contextLabel }) {
   return <span style={{display:"inline-flex",flex:"0 0 auto"}}><button type="button" aria-label={"Micro : " + contextLabel} style={{minWidth:34,height:32,padding:"0 8px"}}>🎙️</button></span>;
 }

@@ -35,12 +35,13 @@ test("native public voice FAQ distinguishes sample bounds from clips and keeps t
   assert.equal(hasTooShortAiMediaCharacterVoice("wan27", [sample]), false);
   assert.match(answer, /facultatif pour une génération ordinaire/);
   assert.match(answer, /nécessaire pour chaque personnage réglé sur Réelle/);
-  assert.match(answer, /Studio → Réglages : une seule fenêtre/);
-  assert.match(answer, /Ajouter\/Retirer la voix off/);
+  assert.match(answer, /Studio → colonne gauche : Voix et Discours\/script/);
+  assert.match(answer, /Nouvelle création : Auto/);
+  assert.match(answer, /Voix off toujours visible \(Désactivée\/IA\/Réelle\)/);
   assert.match(answer, /Sans paroles et sous-titres/);
-  assert.match(answer, /IA \(Femme\/Homme et style\) ou Réelle \(Importer\/Enregistrer\/Médiathèque\)/);
+  assert.match(answer, /IA \(choisir Femme\/Homme pour parler, puis style\) ou Réelle \(Importer\/Enregistrer\/Médiathèque\)/);
   assert.match(answer, /Mélange possible ; chaque voix reste liée au personnage/);
-  assert.doesNotMatch(answer, /Studio → Voix →|Mode de parole/);
+  assert.doesNotMatch(answer, /Studio → Réglages|Studio → Voix →|Mode de parole|Ajouter\/Retirer la voix off/);
   assert.doesNotMatch(answer, /fournisseur|USD|5 à 10 secondes[^\n]*Wan|j’ai (?:créé|lancé|modifié)/i);
 });
 
@@ -85,7 +86,7 @@ test("supplied voice advice follows only the currently available native catalogu
   assert.match(facts, /Vidéos retirées et indisponibles pour générer : .*Wan 3/);
   assert.doesNotMatch(facts, /Photo\/personnage[^\n]*(?:MiniMax|Wan 3|HeyGen)|referenceMediaIds|spokenScript|supplier|USD/);
   assert.match(facts, /5 à 10 secondes/);
-  assert.match(facts, /Studio → Réglages/);
+  assert.match(facts, /Studio → colonne gauche/);
   assert.match(facts, /Réelle \(Importer\/Enregistrer\/Médiathèque\)/);
   assert.match(facts, /fourni OPTIONNEL/);
   assert.match(facts, /obligatoire seulement si ce mode est choisi/);

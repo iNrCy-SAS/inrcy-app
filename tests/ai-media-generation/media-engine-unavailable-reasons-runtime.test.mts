@@ -195,10 +195,10 @@ test("automatic duration respects account limits, locked jobs and callers retain
 });
 
 function freeEditor(options: { kind?: "image" | "video"; engine?: models.AiMediaVideoEngine; imageEngine?: models.AiMediaImageEngine; references?: Reference[]; prompt?: string; busy?: boolean; remaining?: number; quoteReady?: boolean } = {}) {
-  const slots: unknown[] = []; let cursor = 0, arrayCursor = 0;
+  const slots: unknown[] = []; let cursor = 0, arrayCursor = 0, generationCalls = 0;
   const modules = new Map(commonModules);
   modules.set("../_hooks/usePaidMediaAction", { __esModule: true, default: () => ({ paidActionsLocked: false, subscriptionLabel: "Mon abonnement", openSubscription() { assert.fail("Subscribed fixture must not open subscription"); } }) });
-  modules.set("react", { useId: () => "reason-free", useRef: (value: unknown) => ({ current: value }), useEffect() {}, useLayoutEffect() {}, useCallback(callback: unknown, deps: unknown[]) {
+  modules.set("react", { useId: () => "reason-free", useRef: (value: unknown) => { const index = cursor++; if (!(index in slots)) slots[index] = { current: value }; return slots[index]; }, useEffect() {}, useLayoutEffect() {}, useCallback(callback: unknown, deps: unknown[]) {
     const index = cursor++;
     const slot = slots[index] as { callback: unknown; deps: unknown[] } | undefined;
     if (!slot || slot.deps.length !== deps.length || deps.some((value, at) => value !== slot.deps[at])) slots[index] = { callback, deps };
@@ -211,7 +211,7 @@ function freeEditor(options: { kind?: "image" | "video"; engine?: models.AiMedia
     if (!(index in slots)) slots[index] = referenceState ? options.references || [] : typeof initial === "function" ? (initial as () => unknown)() : initial;
     return [slots[index], (next: unknown) => { slots[index] = typeof next === "function" ? (next as (current: unknown) => unknown)(slots[index]) : next; }];
   } });
-  modules.set("@/app/dashboard/_hooks/useMediaGeneration", { __esModule: true, default: () => ({ quota: { accountId: "test-account", creditsReady: true, studioEnabled: true, credits: { remaining: options.remaining ?? 1000 }, videoMaxDurationSeconds: 30 }, quotaLoading: false, busy: options.busy ?? false, progress: 0, error: "", result: null, originChangedNotice: false, cancellable: false, cancellationPending: false, canRecover: false, loadQuota() {}, generate() { assert.fail("These UI tests must never submit generation."); } }), MediaGenerationAccountChangedError: Error, MediaGenerationCancelledError: Error });
+  modules.set("@/app/dashboard/_hooks/useMediaGeneration", { __esModule: true, default: () => ({ quota: { accountId: "test-account", creditsReady: true, studioEnabled: true, credits: { remaining: options.remaining ?? 1000 }, videoMaxDurationSeconds: 30 }, quotaLoading: false, busy: options.busy ?? false, progress: 0, error: "", result: null, originChangedNotice: false, cancellable: false, cancellationPending: false, canRecover: false, loadQuota() {}, generate() { generationCalls++; assert.fail("These UI tests must never submit generation."); } }), MediaGenerationAccountChangedError: Error, MediaGenerationCancelledError: Error });
   modules.set("@/lib/multicompte/constants", { ACTIVE_INRCY_ACCOUNT_EVENT: "account-change" });
   modules.set("@/lib/aiMediaGenerationContracts", contracts); modules.set("@/lib/aiMediaNarrationVoices", voices); modules.set("@/lib/mediaRules", mediaRules);
   modules.set("@/lib/mediaGenerationReferenceClient", {});
@@ -230,7 +230,7 @@ function freeEditor(options: { kind?: "image" | "video"; engine?: models.AiMedia
   modules.set("./MediaEngineCreditControls", { __esModule: true, default: "engine-controls", isMediaVideoReferenceCompatible: controls().component.isMediaVideoReferenceCompatible, MediaCreditQuoteSummary: "credit-summary", MediaGenerationActions: "actions" });
   const component = load<{ default: (props: FreeProps) => Element }>("app/dashboard/_components/MediaFreeGenerator.tsx", modules);
   const render = () => { cursor = 0; arrayCursor = 0; return component.default({ source: "studio", acceptMode: "library", mediaType: options.kind || "video", initialPrompt: options.prompt ?? "Une baleine traverse les nuages.", onAccepted() {} }); };
-  return { render, openImages() { const tree = render(); const launcher = find(tree, node => node.props["data-media-role-add"] === "inspiration"); (launcher.props.onClick as () => void)(); return render(); } };
+  return { render, generationCalls: () => generationCalls, openImages() { const tree = render(); const launcher = find(tree, node => node.props["data-media-role-add"] === "inspiration"); (launcher.props.onClick as () => void)(); return render(); } };
 }
 const reference = (id: number, role?: "product" | "character", usage?: "required" | "inspiration"): Reference => ({ id: `ref-${id}`, mimeType: "image/png", data: "A".repeat(64), fromVideo: false, role, usage });
 const imagesLauncher = (tree: unknown) => find(tree, node => node.props["data-media-role-add"] === "inspiration");
@@ -274,7 +274,7 @@ test("les lanceurs Images expliquent la photo obligatoire sous Wan et le détail
   assert.equal(imagesWarning(ready), "");
 });
 
-test("les erreurs de références restent dans Images et l’autorisation finale reste au footer", () => {
+test("les erreurs de références restent dans Images et Générer demande les autorisations sans RPC avant confirmation", () => {
   const incomplete = freeEditor({ references: [reference(1)] }).render();
   assert.equal(imagesWarning(incomplete), t("ai_generator_free_reference_criteria_required"));
   const exceeded = freeEditor({ references: [1, 2, 3, 4].map((id) => reference(id, "character", "required")) }).render();
@@ -286,16 +286,17 @@ test("les erreurs de références restent dans Images et l’autorisation finale
   const thumbnailButton = find(invalidThumbnail, node => node.props["data-media-reference-open"] !== undefined);
   assert.ok(thumbnailButton.props["aria-describedby"]);
   assert.ok(String(thumbnailButton.props.title).includes(t("ai_generator_free_reference_criteria_required")));
-  const runtime = freeEditor({ references: [reference(1, "character", "required"), reference(2, "character", "required")] });
+  const runtime = freeEditor({ engine: "kling", references: [reference(1, "character", "required"), reference(2, "character", "required")].map(item => ({ ...item, aiVoiceGender: "male" as const, aiVoiceVariant: "Orus" as const })) });
   let tree = runtime.render(); assert.equal(imagesWarning(tree), "", "L’autorisation manquante ne doit pas renvoyer vers Images");
-  const footer = find(tree, (node) => node.props["data-media-footer"] !== undefined);
-  const authorization = find(footer, (node) => node.props["data-media-final-authorization"] !== undefined);
-  const checkbox = find(authorization, (node) => node.type === "input" && node.props.type === "checkbox");
-  assert.equal(checkbox.props.checked, false);
-  assert.equal(find(tree, (node) => node.props["data-media-primary-action"] !== undefined).props.disabled, true);
-  (checkbox.props.onChange as (event: { target: { checked: boolean } }) => void)({ target: { checked: true } });
+  assert.equal(elements(tree).some(node => node.props["data-media-final-authorization"] !== undefined), false);
+  const primary = find(tree, node => node.props["data-media-primary-action"] !== undefined);
+  assert.equal(primary.props.disabled, false); (primary.props.onClick as () => void)();
   tree = runtime.render(); assert.equal(imagesWarning(tree), "");
-  assert.equal(find(tree, (node) => node.props["data-media-primary-action"] !== undefined).props.disabled, false);
+  const authorization = find(tree, node => node.props["data-media-generation-authorization"] !== undefined);
+  assert.ok(text(authorization).includes("chaque personne représentée est majeure")); assert.equal(runtime.generationCalls(), 0);
+  (find(authorization, node => node.props["data-media-authorization-cancel"] !== undefined).props.onClick as () => void)();
+  tree = runtime.render(); assert.equal(elements(tree).some(node => node.props["data-media-generation-authorization"] !== undefined), false);
+  assert.equal(runtime.generationCalls(), 0); assert.equal(find(tree, node => node.props["data-media-primary-action"] !== undefined).props.disabled, false);
 });
 
 test("les avertissements du panneau unique distinguent les références, la consigne, les crédits et une génération en cours", () => {

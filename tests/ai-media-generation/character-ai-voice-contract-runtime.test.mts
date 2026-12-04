@@ -99,6 +99,49 @@ test("legacy requests keep missing voice choices absent; generated characters wi
   assert.throws(() => normalizeAiMediaGenerationRequest({ ...clientPayload(noPhoto), characterVoiceVariant: "Kore" }), /voix IA/i);
 });
 
+test("new Free requests require explicit per-photo AI genders while absent legacy guards remain compatible", () => {
+  const missing = request({ requireExplicitCharacterVoiceGender: true, characterVoiceGender: "male", characterVoiceVariant: "Puck" });
+  assert.throws(() => normalized(missing), /Choisissez un genre.*chaque personnage/);
+  assert.throws(() => client.assertExplicitAiMediaCharacterVoiceGender(missing), /Choisissez un genre/);
+  const selected = { ...missing, inspirationImages: [image(1, { aiVoiceGender: "male", aiVoiceVariant: "Orus" })] };
+  const body = clientPayload(selected), output = normalized(selected);
+  assert.equal(body.requireExplicitCharacterVoiceGender, true); assert.equal(output.requireExplicitCharacterVoiceGender, true);
+  assert.equal(output.inspirationImages[0].aiVoiceGender, "male");
+  const legacy = { ...missing, requireExplicitCharacterVoiceGender: undefined };
+  assert.doesNotThrow(() => normalized(legacy));
+  assert.equal(Object.hasOwn(normalized(legacy), "requireExplicitCharacterVoiceGender"), false);
+  assert.notEqual(client.buildGenerationAttemptKey(selected, selected.idea), client.buildGenerationAttemptKey({ ...selected, requireExplicitCharacterVoiceGender: undefined }, selected.idea));
+  assert.notEqual(fingerprint(output), fingerprint(normalized({ ...selected, requireExplicitCharacterVoiceGender: undefined })));
+  for (const invalid of ["true", "false", 1, null]) {
+    assert.throws(() => normalizeAiMediaGenerationRequest({ ...body, requireExplicitCharacterVoiceGender: invalid }), /choix explicite/);
+  }
+  assert.equal(Object.hasOwn(normalizeAiMediaGenerationRequest({ ...body, requireExplicitCharacterVoiceGender: false }), "requireExplicitCharacterVoiceGender"), false);
+});
+
+test("the explicit AI gender guard follows Exact speaking slots, including reordered photos, and leaves offscreen-only photos inactive", () => {
+  const input = request({ requireExplicitCharacterVoiceGender: true, videoEngine: "kling", teamVideoProviderConsent: "kling",
+    inspirationImages: [image(2), image(1, { aiVoiceGender: "female", aiVoiceVariant: "Kore" })],
+    exactDialogue: [{ speaker: "character", characterIndex: 1, text: "Bienvenue." }, { speaker: "ai_voice", text: "Notre atelier." }] });
+  assert.doesNotThrow(() => normalized(input));
+  assert.throws(() => normalized({ ...input, exactDialogue: [{ speaker: "character", characterIndex: 2, text: "Bonjour." }] }), /Choisissez un genre/);
+  const offscreen = normalized({ ...input, exactDialogue: [{ speaker: "ai_voice", text: "Découvrez notre atelier." }] });
+  assert.equal(offscreen.teamVideoSpeechMode, "voiceover");
+  assert.equal(offscreen.inspirationImages[0].aiVoiceGender, undefined);
+});
+
+test("explicit AI gender selection exempts real voices, silent photos, and generated characters without a photo", () => {
+  const now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
+  const sample = { path: `_studio-voice-references/${day}/account-a__${now}__12345678-1234-4123-8123-123456789abc.wav`, name: "original.wav", mimeType: "audio/wav" as const, durationSeconds: 2, sizeBytes: 64044 };
+  const provided = normalized(request({ requireExplicitCharacterVoiceGender: true,
+    inspirationImages: [image(1, { voiceMode: "provided", voiceSample: sample })] }));
+  assert.deepEqual(provided.inspirationImages[0].voiceSample, sample); assert.equal(provided.inspirationImages[0].aiVoiceGender, undefined);
+  for (const patch of [{ teamVideoSpeechMode: "voiceover" as const, withNarration: false }, { spokenScript: "", withNarration: false }]) {
+    const silent = normalized(request({ requireExplicitCharacterVoiceGender: true, ...patch }));
+    assert.equal(silent.withNarration, false); assert.equal(silent.inspirationImages[0].aiVoiceGender, undefined);
+  }
+  assert.doesNotThrow(() => normalized(request({ requireExplicitCharacterVoiceGender: true, videoEngine: "kling", inspirationImages: [] })));
+});
+
 test("voice selection changes client and quota idempotence; inactive provided-voice preferences never override the original", () => {
   const male = request({ inspirationImages: [image(1, { aiVoiceGender: "male", aiVoiceVariant: "Charon" })] });
   const female = request({ inspirationImages: [image(1, { aiVoiceGender: "female", aiVoiceVariant: "Kore" })] });

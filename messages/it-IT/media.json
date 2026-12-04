@@ -1198,5 +1198,10 @@
   "ai_generator_speech_voiceover_add": "Aggiungi una voce fuori campo",
   "ai_generator_speech_voiceover_remove": "Rimuovi la voce fuori campo",
   "ai_generator_speech_voices": "Voci",
-  "ai_generator_speech_voice_sample": "Campione vocale di riferimento"
+  "ai_generator_speech_voice_sample": "Campione vocale di riferimento",
+  "ai_generator_character_voice_gender_choose": "Scegli",
+  "ai_generator_character_voice_gender_required": "Scegli Uomo o Donna per ogni personaggio che parla con una voce IA.",
+  "ai_generator_speech_voiceover_off": "Disattivata",
+  "ai_generator_final_authorization_title": "Autorizzazione delle persone",
+  "ai_generator_final_authorization_confirm": "Autorizzo e genero"
 }

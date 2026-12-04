@@ -428,6 +428,60 @@ test("dictation rerenders keep recording alive and unmount restores the draft th
   } finally { await browser.close(); }
 });
 
+for (const mode of ["liveOnly", "media"] as const) test(`dictation ${mode} can stop while its own busy state locks the form and releases capture before transcription`, async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await setup(page, "app/dashboard/_components/MediaSubjectVoiceButton.tsx", `
+      Object.defineProperty(window,'isSecureContext',{configurable:true,value:true});
+      window.recognitions=[];window.stops=0;window.trackStops=0;window.recorderStops=0;window.requests=[];window.busy=[];
+      window.SpeechRecognition=class{constructor(){window.recognitions.push(this)}start(){}stop(){window.stops++}abort(){window.stops++}};
+      const stream={getTracks:()=>[{stop:()=>window.trackStops++}]};
+      Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:${mode === "media" ? "{getUserMedia:async()=>stream}" : "undefined"}});
+      window.MediaRecorder=${mode === "media" ? `class{
+        static isTypeSupported(){return true}
+        constructor(){this.state='inactive';this.mimeType='audio/webm';window.recorder=this}
+        start(){this.state='recording'}
+        stop(){this.state='inactive';window.recorderStops++}
+      }` : "undefined"};
+      window.fetch=(url,options)=>new Promise(resolve=>window.requests.push({url,options,resolve}));
+      window.externalLock=false;
+      function Harness(){
+        const [busy,setBusy]=React.useState(false),[value,setValue]=React.useState('Texte initial');
+        return React.createElement(Subject,{value,disabled:busy||window.externalLock,onChange:next=>{window.text=next;setValue(next)},onBusyChange:next=>{window.busy.push(next);setBusy(next)}});
+      }
+      window.render=()=>root.render(React.createElement(Harness));window.render();
+    `);
+    const button = page.locator("#root button");
+    await button.click();
+    await page.waitForFunction("document.querySelector('#root button')?.getAttribute('data-recording') === 'true' && window.busy.at(-1) === true");
+    assert.equal(await button.isEnabled(), true, "the parent form lock must never disable its own Stop button");
+    await page.evaluate("window.recognitions[0].onresult({results:[[{transcript:'Bonjour'}]]})");
+    await page.waitForFunction("window.text?.includes('Bonjour')");
+    if (mode === "media") await page.evaluate("window.recorder.ondataavailable({data:new Blob(['a'.repeat(1000)],{type:'audio/webm'})})");
+    await button.click();
+    assert.equal(await page.evaluate("window.stops"), 1, "speech recognition stops at the user's click");
+    assert.equal(await page.evaluate("window.recognitions[0].onresult"), null, "late live results cannot keep appending words after Stop");
+    assert.equal(await button.isDisabled(), true, "transcription cannot start a second capture");
+    if (mode === "media") {
+      assert.equal(await page.evaluate("window.recorderStops"), 1);
+      assert.equal(await page.evaluate("window.trackStops"), 1, "microphone tracks stop before the recorder's asynchronous onstop event");
+      assert.equal(await page.evaluate("window.requests.length"), 0);
+      await page.evaluate("window.recorder.onstop()");
+    }
+    await page.waitForFunction("window.requests.length === 1");
+    assert.equal(await page.evaluate("window.requests[0].url"), "/api/booster/transcribe");
+    assert.equal(await page.evaluate(`window.requests[0].options.body.has('${mode === "media" ? "audio" : "text"}')`), true);
+    await page.evaluate("window.externalLock=true;window.requests[0].resolve(Response.json({text:'Bonjour corrigé.'}))");
+    await page.waitForFunction("window.busy.at(-1) === false && window.text?.includes('Bonjour corrigé.')");
+    assert.equal(await button.isDisabled(), true, "an unrelated lock still blocks a new recording");
+    assert.equal(await page.evaluate("window.text"), "Texte initial\nBonjour corrigé.");
+    await page.evaluate("window.externalLock=false;window.render()");
+    await page.waitForFunction("!document.querySelector('#root button').disabled");
+    assert.equal(await page.evaluate("window.requests.length"), 1);
+  } finally { await browser.close(); }
+});
+
 test("Agent responses and editorial polls use current view policy without refetching on every render", async () => {
   const browser = await chromium.launch({ headless: true });
   try {

@@ -1198,5 +1198,10 @@
   "ai_generator_speech_voiceover_add": "Voice-over toevoegen",
   "ai_generator_speech_voiceover_remove": "Voice-over verwijderen",
   "ai_generator_speech_voices": "Stemmen",
-  "ai_generator_speech_voice_sample": "Referentiestem"
+  "ai_generator_speech_voice_sample": "Referentiestem",
+  "ai_generator_character_voice_gender_choose": "Kiezen",
+  "ai_generator_character_voice_gender_required": "Kies Man of Vrouw voor elk personage dat met een AI-stem spreekt.",
+  "ai_generator_speech_voiceover_off": "Uitgeschakeld",
+  "ai_generator_final_authorization_title": "Toestemming van personen",
+  "ai_generator_final_authorization_confirm": "Ik geef toestemming en genereer"
 }

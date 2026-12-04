@@ -30,7 +30,7 @@ test("imports accept MP3/WAV within the byte limit and preview keeps an opaque e
   assert.equal(getCharacterVoicePreviewUrl(sample), `/api/media-generation/voice-reference?path=${encodeURIComponent(sample.path)}`);
 });
 
-function recorderFixture(getUserMedia?: () => Promise<MediaStream>) {
+function recorderFixture(getUserMedia?: () => Promise<MediaStream>, options: { deferStop?: boolean; stopError?: boolean } = {}) {
   let now = 1_000; let trackStops = 0; let recorderCount = 0;
   let deadline: (() => void) | undefined; let tick: (() => void) | undefined;
   const instances: FakeRecorder[] = [];
@@ -42,7 +42,12 @@ function recorderFixture(getUserMedia?: () => Promise<MediaStream>) {
     onstop?: () => void; onerror?: () => void;
     constructor() { instances.push(this); recorderCount++; }
     start() { this.state = "recording"; }
-    stop() { this.state = "inactive"; this.ondataavailable?.({ data: new Blob(["voice"] ) }); this.onstop?.(); }
+    stop() {
+      if (options.stopError) throw new DOMException("Recorder cannot stop", "InvalidStateError");
+      this.state = "inactive";
+      if (!options.deferStop) this.finishStop();
+    }
+    finishStop() { this.ondataavailable?.({ data: new Blob(["voice"] ) }); this.onstop?.(); }
   }
   const completed: CharacterVoiceRecording[] = []; const errors: Error[] = []; const elapsed: number[] = [];
   const begin = () => beginCharacterVoiceRecording({ onComplete: (value) => completed.push(value), onError: (value) => errors.push(value), onElapsed: (value) => elapsed.push(value) }, {
@@ -56,6 +61,7 @@ function recorderFixture(getUserMedia?: () => Promise<MediaStream>) {
   return { begin, completed, errors, elapsed, stream, trackStops: () => trackStops, recorderCount: () => recorderCount,
     advance: (milliseconds: number) => { now += milliseconds; tick?.(); },
     expire: () => { now += 10_000; deadline?.(); },
+    finishStop: () => instances.at(-1)?.finishStop(),
     fail: () => instances.at(-1)?.onerror?.(), hasTimers: () => Boolean(tick || deadline),
   };
 }
@@ -87,6 +93,31 @@ test("manual stop preserves the sample while cancel discards it", async () => {
   assert.equal(fixture.completed[0].durationSeconds, 2); assert.equal(fixture.trackStops(), 1);
   const cancelled = recorderFixture(); const second = cancelled.begin(); await second.ready; cancelled.advance(2_000); second.session.cancel();
   assert.equal(cancelled.completed.length, 0); assert.equal(cancelled.trackStops(), 1); assert.equal(cancelled.hasTimers(), false);
+});
+
+test("manual stop freezes the recorded duration and releases capture before delayed encoding completes", async () => {
+  const fixture = recorderFixture(undefined, { deferStop: true });
+  const task = fixture.begin(); await task.ready; fixture.advance(1_500); task.session.stop();
+  assert.equal(fixture.trackStops(), 1); assert.equal(fixture.hasTimers(), false); assert.equal(fixture.completed.length, 0);
+  fixture.advance(5_000); fixture.finishStop();
+  assert.equal(fixture.completed[0].durationSeconds, 1.5, "encoding time must not make a short vocal appear long enough");
+  assert.equal(fixture.trackStops(), 1);
+});
+
+test("stop and cancel release every capture resource even when the browser recorder refuses to stop", async () => {
+  for (const action of ["stop", "cancel"] as const) {
+    const fixture = recorderFixture(undefined, { stopError: true }); const task = fixture.begin(); await task.ready;
+    assert.doesNotThrow(() => task.session[action]());
+    assert.equal(fixture.trackStops(), 1); assert.equal(fixture.hasTimers(), false); assert.equal(fixture.completed.length, 0);
+    assert.equal(fixture.errors.length, action === "stop" ? 1 : 0);
+  }
+});
+
+test("stopping while permission is pending discards a late stream without starting capture", async () => {
+  let allow!: (stream: MediaStream) => void;
+  const fixture = recorderFixture(() => new Promise(resolve => { allow = resolve; }));
+  const task = fixture.begin(); task.session.stop(); allow(fixture.stream); await task.ready;
+  assert.equal(fixture.trackStops(), 1); assert.equal(fixture.recorderCount(), 0); assert.equal(fixture.completed.length, 0);
 });
 
 test("recorder failures release the microphone and do not create a usable vocal", async () => {

@@ -10,7 +10,7 @@ import { prepareInrAssistantAdsFormPatch, inrAssistantAdsPatchIsApplied } from "
 import { persistVerifiedAdsDraft, adsDraftContentKey, adsDraftBaselineKey } from "@/lib/inrAssistantAdsDraftPersistence";
 import { loadInrAssistantAdsLibraryMedia } from "@/lib/inrAssistantAdsLibraryMedia";
 
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentPropsWithoutRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentPropsWithoutRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -652,6 +652,9 @@ type GoogleAdCopyFieldProps = {
   maxLength: number;
 };
 
+// Drawer sections stay mounted when hidden; remount only their microphone when ownership changes.
+const AdsVoiceSessionContext = createContext("");
+
 type VoiceTextareaProps = {
   value: string;
   onChange: (value: string) => void;
@@ -704,6 +707,7 @@ function CampaignTextarea({ value, className, ...props }: ComponentPropsWithoutR
 /** Reuses iNrCy's established microphone/transcription control in the Ads studio. */
 function VoiceTextarea({ value, onChange, placeholder, purpose, contextLabel, rows = 3, maxLength }: VoiceTextareaProps) {
   const i18nT = useTranslations("booster");
+  const voiceSessionKey = useContext(AdsVoiceSessionContext);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const lengthHintId = useId();
   const tooLong = maxLength !== undefined && value.length > maxLength;
@@ -720,6 +724,7 @@ function VoiceTextarea({ value, onChange, placeholder, purpose, contextLabel, ro
         placeholder={placeholder}
       />
       <MediaSubjectVoiceButton
+        key={voiceSessionKey}
         purpose={purpose}
         value={value}
         mergeMode="paragraph"
@@ -735,6 +740,7 @@ function VoiceTextarea({ value, onChange, placeholder, purpose, contextLabel, ro
 /** A compact, keyboard-friendly editor for campaign choices such as territories. */
 function TagField({ className, label, helper, values, onChange, placeholder, note, wide = false, maxItems, maxItemLength, getTagStatus }: TagFieldProps) {
   const i18nT = useTranslations("booster");
+  const voiceSessionKey = useContext(AdsVoiceSessionContext);
   const [pendingValue, setPendingValue] = useState("");
   const [tagError, setTagError] = useState("");
 
@@ -810,6 +816,7 @@ function TagField({ className, label, helper, values, onChange, placeholder, not
           aria-label={i18nT("ajouter_value_84c3a399", { value0: label })}
         />
         <MediaSubjectVoiceButton
+          key={voiceSessionKey}
           placement="inline"
           purpose="tags"
           value=""
@@ -3956,6 +3963,7 @@ export default function AdsClient({ initialChannel, initialEditCampaignId, initi
       </div>
 
       <SettingsDrawer title={campaignCreationTitle} isOpen={creating} onClose={() => { if (!demoDialog && busy !== "demo") void confirmCampaignExit(); }} closeOnEscape={!demoDialog && busy !== "demo"} closeOnBackdrop={!demoDialog && busy !== "demo"} presentation="centered" headerStyle={campaignHeaderStyle(channelId)} headerContent={<div className={styles.wizardTitle}><span className={styles.wizardChannelLogo} aria-hidden="true"><Image src={channelMeta.logo} width={34} height={34} alt="" /></span><div>{campaignCreationTitle}<small>{adsUiText(i18nT, displayedStepNames[step])} {" "}{i18nT("etape_7f143e85")}{" "}{step + 1} / {displayedStepNames.length}</small></div></div>}>
+      <AdsVoiceSessionContext.Provider value={`${channelId}:${draft.adAccountId}:${creating}:${step}:${busy ?? "idle"}`}>
       <div data-channel={channelId} ref={studioWorkspaceRef} inert={busy === "demo" || undefined} className={`${styles.workspace} ${styles.studioWorkspace}`} data-compact={compactScreen || undefined} data-short={shortScreen || undefined} data-stage={step} data-creation-path={creationPath} data-analysis-setup={analysisSetupOpen || undefined} onTouchStart={(event) => { const touch = event.touches[0]; touchStart.current = { x: touch.clientX, y: touch.clientY }; }} onTouchEnd={(event) => { const start = touchStart.current; touchStart.current = null; if (!start || creationPath === "choice" || busy !== null) return; const touch = event.changedTouches[0]; const dx = touch.clientX - start.x; const dy = touch.clientY - start.y; if (Math.abs(dx) > 75 && Math.abs(dx) > Math.abs(dy) * 1.5 && !(event.target instanceof HTMLElement && event.target.closest("input, textarea, select, button"))) { const nextStep = step + (dx < 0 ? 1 : -1); if (dx < 0 && creationPath === "inrcy" && step === analysisStep && planProgress !== 100) return; navigateToStep(nextStep); } }}>
       <nav className={styles.stepper} aria-label={i18nT("etapes_de_creation_8c0acff9")}>{displayedStepNames.map((name, index) => {
         const warning = creationPath !== "choice" && (reachedStepKeys.includes("validation") || reachedStepKeys.includes(displayedStepKeys[index]))
@@ -4530,6 +4538,7 @@ export default function AdsClient({ initialChannel, initialEditCampaignId, initi
         </div> : <button type="button" className={styles.back} onClick={() => void confirmCampaignExit()}>{i18nT("revenir_au_cockpit_167c8cad")}</button>}
       </div>}
       </div>
+      </AdsVoiceSessionContext.Provider>
       </SettingsDrawer>
 
     {demoDialog && <AdsCampaignDemoDialog

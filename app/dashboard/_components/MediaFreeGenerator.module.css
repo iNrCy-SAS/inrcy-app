@@ -1378,7 +1378,7 @@
 .mediaSettingsDialogHeader button:focus-visible { outline: 2px solid #9adcf5; outline-offset: 2px; }
 .mediaSettingsDialogBody { flex: 1 1 auto; min-height: 0; padding: 16px 18px; overflow: auto; overscroll-behavior: contain; }
 .mediaSettingsDialog .audioSection { padding: 0; border: 0; }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] {
+.videoSpeechInline {
   width: min(980px, calc(100vw - 40px));
   height: fit-content;
   max-height: calc(100dvh - 40px);
@@ -1388,12 +1388,12 @@
   background: linear-gradient(145deg, #152b43, #151e35);
   box-shadow: 0 32px 100px #020713b3;
 }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogHeader {
+.videoSpeechInline .mediaSettingsDialogHeader {
   padding: 18px 24px;
   border-bottom-color: rgba(137, 175, 211, .14);
   background: linear-gradient(100deg, #74c8ed08, #a391ea08);
 }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] h2 {
+.videoSpeechInline h2 {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -1411,7 +1411,7 @@
   background: rgba(88, 183, 219, .09);
 }
 .audioDialogIcon svg { width: 19px; height: 19px; }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogHeader button {
+.videoSpeechInline .mediaSettingsDialogHeader button {
   flex-basis: 32px;
   width: 32px;
   height: 32px;
@@ -1420,12 +1420,12 @@
   background: rgba(129, 162, 201, .08);
   font-size: 23px;
 }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogHeader button:hover:not(:disabled) {
+.videoSpeechInline .mediaSettingsDialogHeader button:hover:not(:disabled) {
   border-color: rgba(155, 220, 237, .5);
   background: rgba(129, 162, 201, .16);
 }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogBody { padding: 22px 24px 18px; }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .audioSection {
+.videoSpeechInline .mediaSettingsDialogBody { padding: 22px 24px 18px; }
+.videoSpeechInline .audioSection {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1435,8 +1435,8 @@
   padding: 0;
   gap: 22px;
 }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .audioSection > .muted { margin: 0; }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .voiceOptions {
+.videoSpeechInline .audioSection > .muted { margin: 0; }
+.videoSpeechInline .voiceOptions {
   grid-area: auto;
   align-self: stretch;
   width: 100%;
@@ -1444,14 +1444,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .voiceOptions label {
+.videoSpeechInline .voiceOptions label {
   min-width: 0;
   gap: 9px;
   color: #bbcee3;
   font-size: 12px;
   font-weight: 500;
 }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .voiceOptions select {
+.videoSpeechInline .voiceOptions select {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -1466,12 +1466,12 @@
   cursor: pointer;
   color-scheme: dark;
 }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .voiceOptions select:hover:not(:disabled) { border-color: rgba(145, 202, 229, .65); }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .voiceOptions select:focus-visible {
+.videoSpeechInline .voiceOptions select:hover:not(:disabled) { border-color: rgba(145, 202, 229, .65); }
+.videoSpeechInline .voiceOptions select:focus-visible {
   outline: 2px solid #9adcf5;
   outline-offset: 3px;
 }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .voiceOptions select:disabled { cursor: default; }
+.videoSpeechInline .voiceOptions select:disabled { cursor: default; }
 .speechSettingsScriptHeading { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
 .speechSettingsSection { border-top: 1px solid #8da7c226; padding-top: 20px; display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; }
 .speechSettingsSection h3 { margin: 0; color: #edf4ff; font-size: 15px; font-weight: 700; line-height: 1.4; }
@@ -1503,18 +1503,18 @@
 .speechVoiceRemove:hover:not(:disabled) { color: #fff; border-color: #9adcf580; }
 .speechVoiceAdd:disabled, .speechVoiceRemove:disabled { opacity: .5; cursor: default; }
 .speechSettingsScriptHeading select { flex: 0 1 220px; max-width: 220px; }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .speechVoiceRow select,
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .speechSettingsScriptHeading select,
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .speechPersonCell input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 38px; border: 1px solid #819bb54a; border-radius: 8px; padding: 8px 10px; color: #e6f1ff; background: #0d1d34; font: inherit; font-size: 13px; color-scheme: dark; }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .speechPersonCell input { min-height: 30px; padding-block: 5px; font-size: 11px; background: transparent; border-color: #819bb52e; }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] :is(.speechVoiceRow, .speechSettingsScriptHeading) select:hover:not(:disabled) { border-color: #91cae78c; }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .speechVoiceRow select:focus-visible,
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .speechSettingsScriptHeading select:focus-visible { outline: 2px solid #9adcf5; outline-offset: 2px; }
+.videoSpeechInline .speechVoiceRow select,
+.videoSpeechInline .speechSettingsScriptHeading select,
+.videoSpeechInline .speechPersonCell input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 38px; border: 1px solid #819bb54a; border-radius: 8px; padding: 8px 10px; color: #e6f1ff; background: #0d1d34; font: inherit; font-size: 13px; color-scheme: dark; }
+.videoSpeechInline .speechPersonCell input { min-height: 30px; padding-block: 5px; font-size: 11px; background: transparent; border-color: #819bb52e; }
+.videoSpeechInline :is(.speechVoiceRow, .speechSettingsScriptHeading) select:hover:not(:disabled) { border-color: #91cae78c; }
+.videoSpeechInline .speechVoiceRow select:focus-visible,
+.videoSpeechInline .speechSettingsScriptHeading select:focus-visible { outline: 2px solid #9adcf5; outline-offset: 2px; }
 @media (max-width: 760px) {
-  .mediaSettingsDialog[data-media-settings-dialog="audio"] { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border-radius: 16px; }
-  .mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogHeader { padding: 14px 16px; }
-  .mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogBody { padding: 16px; }
-  .mediaSettingsDialog[data-media-settings-dialog="audio"] .audioSection { gap: 18px; }
+  .videoSpeechInline { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border-radius: 16px; }
+  .videoSpeechInline .mediaSettingsDialogHeader { padding: 14px 16px; }
+  .videoSpeechInline .mediaSettingsDialogBody { padding: 16px; }
+  .videoSpeechInline .audioSection { gap: 18px; }
   .speechVoiceRow { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
   .speechVoiceRow > [role="cell"] { padding: 12px; }
   .speechVoiceRow > [role="cell"]:last-child { grid-column: 1 / -1; padding-top: 0; }
@@ -1527,9 +1527,9 @@
   .speechPersonIdentity > div { width: 100%; }
 }
 @media (max-width: 380px) {
-  .mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogHeader { padding: 16px; }
-  .mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogBody { padding: 18px 16px; }
-  .mediaSettingsDialog[data-media-settings-dialog="audio"] .voiceOptions { grid-template-columns: minmax(0, 1fr); }
+  .videoSpeechInline .mediaSettingsDialogHeader { padding: 16px; }
+  .videoSpeechInline .mediaSettingsDialogBody { padding: 18px 16px; }
+  .videoSpeechInline .voiceOptions { grid-template-columns: minmax(0, 1fr); }
 }
 .mediaSettingsDialog[data-media-settings-dialog="music"],
 .mediaSettingsDialog[data-media-settings-dialog="voices"] {
@@ -1773,8 +1773,8 @@
   .mediaSettingsDialog[open] { display: block; }
   .mediaSettingsDialog .mediaSettingsDialogBody { overflow: visible; }
 }
-.mediaSettingsDialog[data-media-settings-dialog="audio"][open] { display: flex; overflow: hidden; }
-.mediaSettingsDialog[data-media-settings-dialog="audio"] .mediaSettingsDialogBody { overflow: auto; }
+.videoSpeechInline[open] { display: flex; overflow: hidden; }
+.videoSpeechInline .mediaSettingsDialogBody { overflow: auto; }
 
 /* One compact entry point; this replaces the former three-column speech menus. */
 .workspace[data-media-kind="video"] .spokenScriptHeading .videoSpeechSettingsLauncher {
@@ -1838,3 +1838,49 @@
   .workspace .videoBriefFrame { gap: 3px; }
   .workspace[data-view="editor"][data-media-kind="video"] .videoBriefFrame .promptContainer textarea { height: 124px; min-height: 124px; max-height: 124px; }
 }
+
+/* Voice controls belong to the creation column and share its existing scroll. */
+.workspace[data-media-kind="video"] .videoSpeechInline { position:static; inset:auto; display:flex; flex-direction:column; gap:12px; box-sizing:border-box; width:100%; height:auto; min-width:0; max-width:none; min-height:0; max-height:none; margin:4px 0 0; padding:16px 0 0; border:0; border-top:1px solid #819bb533; border-radius:0; aspect-ratio:auto; background:none; box-shadow:none; overflow:visible; container-type:inline-size; container-name:studio-speech; }
+.videoSpeechInline:focus-visible { outline:2px solid #9adcf5; outline-offset:3px; }
+.videoSpeechInline .spokenScriptHeading { display:flex; align-items:center; min-height:0; margin:0; padding:0; }
+.videoSpeechInline .spokenScriptHeading h3 { margin:0; color:#e4effb; font-size:15px; line-height:1.4; }
+.workspace .videoSpeechInline .audioSection { display:flex; flex-direction:column; align-items:stretch; box-sizing:border-box; width:100%; padding:0; border:0; gap:16px; }
+.videoSpeechInline .speechSettingsFooter { justify-content:flex-start; }
+.videoSpeechInline select:disabled { opacity:.55; cursor:default; }
+.videoSpeechInline select[aria-invalid="true"] { border-color:#c49d6366; }
+.speechPersonIdentity > .speechPersonPhoto { position:relative; display:block; flex:0 0 44px; width:44px; height:54px; }
+.speechPersonImage { display:block; width:44px; height:54px; padding:0; border:0; border-radius:8px; background:none; cursor:pointer; }
+.speechPersonImage img { display:block; }
+.speechPersonImage:focus-visible,.speechPersonRemove:focus-visible { outline:2px solid #9adcf5; outline-offset:3px; }
+.speechPersonRemove { position:absolute; top:-7px; right:-8px; display:grid; place-items:center; width:22px; height:22px; padding:0; border:1px solid #809ebd70; border-radius:50%; color:#eaf4ff; background:#162b43; font:inherit; font-size:15px; line-height:1; cursor:pointer; }
+.speechPersonImage:disabled,.speechPersonRemove:disabled { opacity:.5; cursor:default; }
+.videoSpeechInline .speechVoiceRow { grid-template-columns:minmax(210px,1.1fr) minmax(140px,.7fr) minmax(0,2fr); }
+.videoSpeechInline .speechVoiceRow > [role="cell"] { padding:12px; }
+@container studio-speech (max-width:680px) {
+  .videoSpeechInline .speechVoiceRow { grid-template-columns:minmax(0,1.3fr) minmax(110px,.9fr); }
+  .videoSpeechInline .speechVoiceRow > [role="cell"]:last-child { grid-column:1 / -1; padding-top:0; }
+}
+@container studio-speech (max-width:680px) {
+  .videoSpeechInline [data-exact-dialogue-row] { grid-template-columns:minmax(0,1fr) auto; align-items:start; }
+  .videoSpeechInline [data-exact-dialogue-row] > :first-child { grid-column:1; grid-row:1; }
+  .videoSpeechInline [data-exact-dialogue-row] > label { grid-column:1 / -1; grid-row:2; }
+  .workspace .videoSpeechInline [data-exact-dialogue-row] textarea { height:96px; min-height:96px; }
+  .videoSpeechInline [data-exact-dialogue-row] > :last-child { grid-column:2; grid-row:1; flex-direction:row; align-self:center; justify-content:flex-end; }
+}
+@media (min-width:1101px) {
+  .workspace[data-media-kind="video"] > .studioEditorBody { grid-template-columns:minmax(0,44%) minmax(0,1fr); }
+  .workspace[data-view="editor"][data-media-kind="video"] .promptPanel { height:auto; min-height:100%; }
+}
+.workspace .footer .footerFormatControl { display:flex; flex:0 1 190px; flex-direction:column; align-items:stretch; gap:5px; width:190px; min-width:140px; max-width:100%; padding:0; }
+.footerFormatControl > .mediaToolsTitle { font-size:11px; line-height:1.35; font-weight:650; }
+.footerFormatControl select { min-height:44px; padding:10px 12px; border-color:rgba(125,211,252,.3); border-radius:12px; font-size:12px; font-weight:650; }
+@media (max-width:1100px) {
+  .workspace .footer .footerFormatControl { flex:0 0 auto; width:100%; }
+}
+.mediaSettingsDialog[data-media-settings-dialog="authorization"] { width:min(520px,calc(100vw - 32px)); height:fit-content; max-height:calc(100dvh - 32px); aspect-ratio:auto; }
+.mediaSettingsDialog[data-media-settings-dialog="authorization"][open] { display:flex; flex-direction:column; overflow:hidden; }
+.mediaSettingsDialog[data-media-settings-dialog="authorization"] .mediaSettingsDialogBody { overflow:auto; }
+.generationAuthorization { display:flex; flex-direction:column; gap:22px; min-width:0; }
+.generationAuthorization > p { margin:0; color:#d5e4f5; font-size:14px; line-height:1.65; }
+.generationAuthorizationActions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; }
+.generationAuthorizationActions > button { min-height:42px; padding:10px 16px; }

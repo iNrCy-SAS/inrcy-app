@@ -199,6 +199,22 @@ test("the real generation hook transports the additional automatic narrator and 
   assert.equal(blocked.attempts.length, 0); blocked.dispose();
 });
 
+test("the real generation hook transports the explicit photo-gender requirement and blocks missing choices before HTTP", async () => {
+  const h = harness();
+  const request: MediaGenerationRequest = { ...input(), kind: "video", videoEngine: "kling", videoResolution: "720p", durationSeconds: 8,
+    teamVideoProviderConsent: "kling", teamVideoSpeechMode: "characters", withNarration: false, requireExplicitCharacterVoiceGender: true,
+    identityMode: "reference_team", identityConsent: true,
+    inspirationImages: [{ role: "character", usage: "required", characterIndex: 1, mimeType: "image/png", data: "A".repeat(88), name: "David" }] };
+  await assert.rejects(h.status().generate(request), /Choisissez un genre/);
+  assert.equal(h.attempts.length, 0);
+  const selected = { ...request, inspirationImages: request.inspirationImages!.map(image => ({ ...image, aiVoiceGender: "male" as const, aiVoiceVariant: "Orus" as const })) };
+  const task = h.status().generate(selected); h.render();
+  assert.equal(h.attempts[0].body.requireExplicitCharacterVoiceGender, true);
+  const normalized = contracts.normalizeAiMediaGenerationRequest(h.attempts[0].body);
+  assert.equal(normalized.requireExplicitCharacterVoiceGender, true); assert.equal(normalized.inspirationImages[0].aiVoiceGender, "male");
+  const stream = h.startStream(0); stream.send(successfulResult()); stream.close(); await task; await h.flush(); h.dispose();
+});
+
 test("le hook transporte l’option ADN sans altérer le brief ni les réglages Libre image et vidéo", async () => {
   for (const kind of ["image", "video"] as const) for (const useBusinessDna of [false, true]) {
     const h = harness();

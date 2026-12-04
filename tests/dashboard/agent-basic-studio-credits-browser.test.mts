@@ -17,7 +17,7 @@ const browserSources = Object.fromEntries([
   "app/dashboard/_hooks/useMediaCreditQuote.ts",
   "app/dashboard/_hooks/useMediaEnginePreference.ts",
   "app/dashboard/agent/_lib/agent.utils.ts",
-  "lib/aiMediaModelCatalog.ts", "lib/aiMediaCreditsPricing.ts", "lib/aiMediaVideoTimeline.ts", "lib/aiMediaCharacterVoices.ts",
+  "lib/aiMediaModelCatalog.ts", "lib/aiMediaCreditsPricing.ts", "lib/aiMediaVideoTimeline.ts", "lib/aiMediaCharacterVoices.ts", "lib/aiMediaCharacterVoiceover.ts",
   "lib/aiMediaExactDialogue.ts", "lib/aiMediaVideoSpeechBudget.ts", "lib/aiMediaSpokenScript.ts",
   "lib/aiMediaHeygenBilling.ts", "lib/aiMediaHeygenRoute.ts",
   "lib/inrAgentSettings.ts", "lib/siteWebChannel.ts", "lib/standardAgentPolicy.ts", "lib/metaChannelUiAccess.ts", "lib/inrAgentPublicationHistory.ts",

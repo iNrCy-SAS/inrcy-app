@@ -30,6 +30,7 @@ import {
   normalizeMediaGenerationAiInstruction,
   buildGenerationAttemptKey,
   assertAiMediaCharacterVoiceover,
+  assertExplicitAiMediaCharacterVoiceGender,
 } from "@/lib/mediaGenerationClientRequest";
 import type {
   MediaGenerationKind,
@@ -723,6 +724,7 @@ export default function useMediaGeneration() {
         };
       }
       assertAiMediaCharacterVoiceover(request);
+      assertExplicitAiMediaCharacterVoiceGender(request);
       if (request.kind === "video") {
         const retiredVideoEngine = getAiMediaVideoEngineRetirementIssue(request.videoEngine);
         if (retiredVideoEngine) throw new Error(retiredVideoEngine.message);
@@ -1185,6 +1187,7 @@ export default function useMediaGeneration() {
             narrationVoiceGender: providedNarrator ? request.narrationVoiceGender || "auto" : undefined,
             characterVoiceGender: request.kind === "video" && request.teamVideoSpeechMode === "characters" && !request.inspirationImages?.some(image => image.role === "character") ? request.characterVoiceGender : undefined,
             ...(request.withCharacterVoiceover === true ? { withCharacterVoiceover: true } : {}),
+            ...(request.requireExplicitCharacterVoiceGender === true ? { requireExplicitCharacterVoiceGender: true } : {}),
             characterVoiceVariant: request.kind === "video" && request.teamVideoSpeechMode === "characters" && !request.inspirationImages?.some(image => image.role === "character") ? request.characterVoiceVariant : undefined,
             format: request.format,
             typology: request.typology || "service",

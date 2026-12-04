@@ -60,17 +60,17 @@ Planning manuel même Basique : consulter, modifier, reprogrammer, annuler, publ
     id: "studio-create",
     title: "iNrStudio : générer une image ou une vidéo",
     keywords: ["studio", "inrstudio", "générer", "generation", "image", "vidéo", "prompt", "création", "paroles", "crédits", "voix", "vocal", "musiques", "narration", "sous-titres"],
-    content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Format/moteur/durée ; plans auto en Libre, choix conservés. Références/vocaux compatibles, ≤16 crédits/s. Wan 3 et MiniMax H3 retirés.
-Brief et références intégraux au moteur, sans image substituée ni analyse IA bloquante. Vidéo/image : 500/4 000 caractères ; paroles à part. ADN coché, sinon marque/logo sur demande. Ma communication : consignes/interdictions intégrales, interdictions prioritaires. Logo image en référence (+1 photo ; Recraft incompatible), fidélité à vérifier ; vidéo : logo local. Coordonnées sur demande ; Booster sans copie.
+    content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Format/durée en bas : moteurs disponibles, ≤16 crédits/s, plans automatiques en Studio Libre, choix explicite conservé. Wan 3 et MiniMax H3 retirés de tous les parcours de génération.
+Brief/références intégraux, sans image substituée ni analyse IA bloquante. Vidéo/image : 500/4 000 caractères ; paroles à part. Utiliser mon ADN coché ; sinon marque/logo sur demande. Ma communication : Consignes ET Interdictions intégrales, interdictions priment. Image : logo en référence (+1 photo ; Recraft incompatible), vérifier fidélité ; vidéo : logo local. Coordonnées sur demande.
 Inspiration facultative ; Personnage/Décor/Produit requis. Vérifier identités/doublons.
-Réglages : Voix affiche une ligne par personnage, IA (Femme/Homme et style) ou Réelle (Importer/Enregistrer/Médiathèque, Vocal de référence). Mélange possible ; chaque choix suit sa photo. Ajouter/Retirer la voix off gère le narrateur indépendant. Discours/script global Auto/Exact dessous ; Sans paroles et sous-titres en bas. Sans photo : voix off disponible.
-En Exact, modifier locuteur/texte, ajouter/retirer/ordonner les répliques du film dans cette fenêtre. Auto/Exact et Sans paroles conservent textes et vocaux. Vide/cible absente/moteur incompatible : bloqué sans substitution automatique. Sans paroles n’envoie aucun dialogue.
-Trois vocaux max ; droits/import/enregistrement humains. Personnages avec vocal : Wan 2.7/Kling Omni/HeyGen Avatar ; Kling exige 5 à 10 s et un locuteur/vocal. Voix off réelle sans photo : Chatterbox, 5 à 10 s, un narrateur actif. Le vocal donne le timbre ; paroles distinctes.
-Mémoriser conserve les voix et choix IA par personnage ; le brouillon en cours reste prioritaire.
-Exact/audio long : une resynthèse bornée, mêmes paroles/vocal ; jamais après réseau/soumission incertaine.
-Musique Auto/Sans/piste : préécoute, hors vocaux. Sous-titres et progression estimés, pas d’alignement mot à mot ni délai garanti.
-Coût/solde → Générer → Enregistrer/Utiliser ; régénérer peut débiter. HeyGen : cinématique native ou Avatar photo/Personnages, devis/audio exact.
-Vérifier mon média reprend la même tentative ; pause/fermeture garde son identifiant. Nouvelle génération après résolution ; annulation avec confirmation distincte, arrêt ≠ absence de débit.
+Colonne gauche : Voix et Discours/script. Nouvelle création : Auto. Voix par photo : IA (choisir Homme/Femme pour parler, style) ou Réelle (Importer/Enregistrer/Médiathèque), liée à sa photo. Voix off toujours visible : Désactivée/IA/Réelle. Discours global Auto/Exact ; Sans paroles/sous-titres en bas.
+Exact : locuteur/texte, ajouter/retirer/ordonner ; textes/vocaux conservés en Auto/Exact/Sans paroles. Cible absente/texte vide/moteur incompatible : bloqué sans substitution. Sans paroles omet les dialogues.
+Voix off IA : Femme/Homme, style. Voix réelle : 3 vocaux max ; droits/import/enregistrement humains. Personnages : Wan 2.7/Kling Omni/HeyGen Avatar ; un vocal/personne ; Kling 5 à 10 s, un locuteur. Voix off sans photo : Chatterbox hors moteur vidéo, 5 à 10 s, un narrateur actif.
+Mémoire : voix/IA ; brouillon prioritaire.
+Exact/audio long : une resynthèse supplémentaire bornée, mêmes paroles/vocal ; jamais après erreur réseau/soumission incertaine, ni substitution de voix.
+Sous-titres : durée mesurée, départ estimé, pas d’alignement mot à mot ; ≈% vidéo estimés, sans délai garanti. Musique Auto/Sans/piste : préécoute hors vocaux.
+Coût/solde. Personnes : Générer → autorisation humaine → J’autorise et je génère ; régénérer peut débiter.
+Vérifier mon média : même tentative, sans relance ; pause/fermeture garde son identifiant, critères restent modifiables ; nouvelle génération attend sa résolution. Annuler la génération : confirmation distincte ; arrêt ≠ absence de débit.
 Basique : 50 crédits/mois ; recharges permettent de générer sans changer d’offre. Booster fixe type/format.`,
     sourceFiles: ["lib/aiMediaNarration.ts", "lib/aiMediaCopywriter.ts", "lib/aiMediaGenerationPublicErrors.ts", "lib/aiVideoProviderGoogleVeo.ts",
       "lib/aiMediaCharacterAiVoice.ts",

@@ -582,10 +582,25 @@ export default function MediaSubjectVoiceButton({
     }
 
     stopSpeechCapture();
+    clearTimers();
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== "inactive") {
       setVoiceState("transcribing");
-      recorder.stop();
+      try {
+        recorder.stop();
+      } catch {
+        recorder.ondataavailable = null;
+        recorder.onerror = null;
+        recorder.onstop = null;
+        recorderRef.current = null;
+        chunksRef.current = [];
+        setError(t("voice_micro_recording_error"));
+        resetLiveDraft();
+        finish(sessionId);
+      } finally {
+        // Release capture immediately; encoding and transcription may finish later.
+        stopStream();
+      }
       return;
     }
     finish(sessionId);
@@ -762,15 +777,17 @@ export default function MediaSubjectVoiceButton({
       type="button"
       className={styles.voiceButton}
       data-recording={recording ? "true" : undefined}
-      disabled={!paidActionsLocked && (disabled || state === "requesting" || state === "transcribing")}
-      aria-label={paidActionsLocked ? `${accessibleLabel} — ${subscriptionLabel}` : accessibleLabel}
+      disabled={!recording && !paidActionsLocked && (disabled || state === "requesting" || state === "transcribing")}
+      aria-label={paidActionsLocked && !recording ? `${accessibleLabel} — ${subscriptionLabel}` : accessibleLabel}
       aria-busy={state === "requesting" || state === "transcribing"}
       aria-pressed={recording}
-      title={paidActionsLocked ? subscriptionLabel : contextLabel ? `${t(titleKey)} — ${contextLabel}` : t(titleKey)}
-      style={paidActionsLocked ? { filter: "grayscale(1)", opacity: 0.65 } : undefined}
+      title={paidActionsLocked && !recording ? subscriptionLabel : accessibleLabel}
+      style={paidActionsLocked && !recording ? { filter: "grayscale(1)", opacity: 0.65 } : undefined}
       onClick={() => {
+        // Stopping our own recording must remain possible when its busy callback locks the form.
+        if (recording) { stopRecording(); return; }
         if (paidActionsLocked) { openSubscription(); return; }
-        if (recording) stopRecording(); else void startRecording();
+        void startRecording();
       }}
     >
       {recording ? `■ ${formatDuration(seconds)}` : state === "idle" ? "🎙️" : "…"}

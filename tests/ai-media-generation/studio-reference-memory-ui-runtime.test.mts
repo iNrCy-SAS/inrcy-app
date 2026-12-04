@@ -158,7 +158,11 @@ test("a fresh Studio restores photos and voices once while all generation author
   const effect = evaluate<() => (() => void) | undefined>(loadEffect, harness.value); const cleanup = effect(); await flush();
   assert.deepEqual(harness.current.draft, restored); assert.equal(harness.state.saved, true); assert.equal(harness.state.loaded, true); assert.equal(harness.state.error, "");
   assert.deepEqual(harness.consents, { identity: false, team: false, narration: false });
-  assert.deepEqual(harness.choices, { speechMode: "characters", voiceMode: "provided", referenceId: id(1) });
+  assert.deepEqual(harness.choices, { speechMode: "characters", voiceMode: "ai", referenceId: id(1) },
+    "Restoring dedicated character vocals must preserve the independent AI narrator preference.");
+  assert.equal(harness.current.draft.references[0].voiceMode, "provided");
+  assert.deepEqual(harness.current.draft.voices, restored.voices, "Each supplied vocal retains its own photo assignment.");
+  assert.equal(harness.current.draft.activeNarrationVoiceId, null, "A character vocal never becomes the narrator implicitly.");
   const selectedVideoEngine = evaluate<string>(initializer("selectedVideoEngine"), { enginePreference: { videoEngine: "omni" } });
   assert.equal(selectedVideoEngine, "omni", "the effective provider remains the selected provider rather than a supplied-voice fallback");
   const unsupported = evaluate<boolean>(initializer("characterVoiceEngineUnsupported"), { selectedVideoEngine, characterVoiceSelection: { hasProvidedVoice: true }, isAiMediaCharacterVoiceEngine });

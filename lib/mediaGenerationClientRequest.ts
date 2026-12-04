@@ -136,7 +136,7 @@ export type MediaGenerationVideoEngineResult =
   | "veo_omni_fallback"
   | "local_fallback";
 
-export { assertAiMediaCharacterVoiceover } from "./aiMediaCharacterVoiceover.ts";
+export { assertAiMediaCharacterVoiceover, assertExplicitAiMediaCharacterVoiceGender } from "./aiMediaCharacterVoiceover.ts";
 
 export type MediaGenerationInspirationImage = {
   mimeType: "image/jpeg" | "image/png" | "image/webp";
@@ -159,6 +159,7 @@ export type MediaGenerationRequest = {
   spokenScript?: string;
   exactDialogue?: import("./aiMediaExactDialogue.ts").AiMediaExactDialogueTurn[];
   withCharacterVoiceover?: boolean;
+  requireExplicitCharacterVoiceGender?: true;
   withSubtitles?: boolean;
   useBusinessDna?: boolean;
   operation?: MediaGenerationOperation;
@@ -302,6 +303,7 @@ export function buildGenerationAttemptKey(
     spokenScript: request.creationMode === "free" && request.kind === "video" ? request.spokenScript : undefined,
     ...(request.exactDialogue !== undefined ? { exactDialogue: request.exactDialogue } : {}),
     ...(request.withCharacterVoiceover === true ? { withCharacterVoiceover: true } : {}),
+    ...(request.requireExplicitCharacterVoiceGender === true ? { requireExplicitCharacterVoiceGender: true } : {}),
     ...(request.creationMode === "free" && request.kind === "video" && request.withSubtitles &&
       (request.withNarration || request.teamVideoSpeechMode === "characters") ? { withSubtitles: true } : {}),
     ...(request.creationMode === "free" && request.useBusinessDna ? { useBusinessDna: true } : {}),

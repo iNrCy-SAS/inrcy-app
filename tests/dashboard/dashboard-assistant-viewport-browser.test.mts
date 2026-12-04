@@ -147,6 +147,7 @@ const studioSources = {
   studioMemoryFixture: compile("tests/helpers/studio-reference-memory-fixture.mts"),
   rawStudioReferenceMemoryClient: compile("lib/studioReferenceMemoryClient.ts"),
   ...browserLibSources("aiMediaExactDialogue"),
+  ...browserLibSources("aiMediaCharacterVoiceover"),
   ...browserLibSources("mediaExactDialogueEditor"),
   ...browserLibSources("studioReferences"),
   ...Object.fromEntries(["studioVideoRetouchPersistence", "aiMediaModelCatalog", "aiMediaGenerationContracts", "aiMediaVideoSpeechBudget", "aiMediaSpokenScript", "studioInspirationImagePolicy", "aiMediaVideoTimeline", "aiMediaVideoClientOptions", "aiMediaNarrationVoices", "mediaRules", "inrStudioModalPolicy", "aiMediaCharacterVoiceClient", "aiMediaCharacterVoices", "aiMediaSoundtrackDefinitions", "inrAssistantStudioFormSelection"].map(name => ["@/lib/" + name, compile("lib/" + name + ".ts")])),
@@ -185,7 +186,9 @@ function require(name){
  if(['@/lib/imageOverlay','@/lib/imageInteractions','@/lib/mediaLibraryUploadClient','@/lib/mediaRetoucherRenderClient','@/lib/boosterVideoTransformClient','@/app/dashboard/booster/publier/publishModal.shared','@/lib/mediaGenerationReferenceClient'].includes(name))return {};
  if(loaded[name])return loaded[name].exports;
  if(!sources[name])throw Error('Unexpected Studio fixture module '+name);
- const module=loaded[name]={exports:{}};new Function('require','module','exports',sources[name])(require,module,module.exports);return module.exports;
+ const module=loaded[name]={exports:{}};
+ try{new Function('require','module','exports',sources[name])(require,module,module.exports)}catch(error){delete loaded[name];throw error}
+ return module.exports;
 }
 window.fetch=async()=>{window.networkCalls++;throw Error('No provider or generation request allowed')};
 const React=require('react'),handoff=require('@/lib/inrAssistantStudioHandoff');
@@ -366,7 +369,9 @@ test("free assistant insertion fills the actual Studio prompt and video tab whil
     await page.route("**/*", route => route.fulfill({ contentType: "text/html", body: '<html><body><div id="root"></div></body></html>' }));
     await page.goto("https://fixture.invalid/dashboard/generer-media");
     await page.addScriptTag({ content: studioFixture });
-    await page.locator('textarea[id$="-prompt"]').waitFor();
+    await page.locator('textarea[id$="-prompt"]').waitFor().catch(error => {
+      throw new Error(`${String(error)}\nStudio fixture errors: ${errors.join("\n")}`, { cause: error });
+    });
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const begin = (kind: string, prompt: string) => page.evaluate(({ kind, prompt }) => (window as unknown as { beginTransfer: (kind: string, prompt: string) => void }).beginTransfer(kind, prompt), { kind, prompt });
     await begin("video", "Vidéo de mon atelier avec lumière naturelle et une caméra lente.");

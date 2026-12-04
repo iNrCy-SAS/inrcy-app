@@ -1198,5 +1198,10 @@
   "ai_generator_speech_voiceover_add": "添加旁白",
   "ai_generator_speech_voiceover_remove": "移除旁白",
   "ai_generator_speech_voices": "声音",
-  "ai_generator_speech_voice_sample": "参考语音"
+  "ai_generator_speech_voice_sample": "参考语音",
+  "ai_generator_character_voice_gender_choose": "请选择",
+  "ai_generator_character_voice_gender_required": "请为每个使用 AI 语音说话的角色选择男性或女性。",
+  "ai_generator_speech_voiceover_off": "已停用",
+  "ai_generator_final_authorization_title": "人物授权",
+  "ai_generator_final_authorization_confirm": "我授权并生成"
 }

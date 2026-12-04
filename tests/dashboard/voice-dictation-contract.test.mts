@@ -151,7 +151,7 @@ test("le composant partagé borne les champs et interdit deux sessions vocales c
   );
   assert.match(
     sharedVoiceButton,
-    /disabled=\{!paidActionsLocked && \(disabled \|\| state === "requesting" \|\| state === "transcribing"\)\}/,
+    /disabled=\{!recording && !paidActionsLocked && \(disabled \|\| state === "requesting" \|\| state === "transcribing"\)\}/,
   );
   assert.match(sharedVoiceButton, /transcriptionAbortRef\.current\?\.abort\(\)/);
   assert.match(sharedVoiceButton, /recorder\.onstop = null/);
@@ -165,7 +165,7 @@ test("le composant partagé borne les champs et interdit deux sessions vocales c
   );
   assert.match(
     sharedVoiceButton,
-    /if \(recorder && recorder\.state !== "inactive"\) \{\s*setVoiceState\("transcribing"\);\s*recorder\.stop\(\);/,
+    /if \(recorder && recorder\.state !== "inactive"\) \{\s*setVoiceState\("transcribing"\);\s*try \{\s*recorder\.stop\(\);/,
   );
 });
 

@@ -108,6 +108,15 @@ function getPointerDistance(points: PointerPoint[]) {
   return Math.hypot(dx, dy);
 }
 
+function releaseCameraTrack(track: MediaStreamTrack) {
+  if (track.readyState === "ended") return;
+  try { track.stop(); } catch { /* Best effort. */ }
+}
+
+function releaseCameraStream(stream: MediaStream) {
+  stream.getTracks().forEach(releaseCameraTrack);
+}
+
 export default function InrcyCameraCaptureModal({
   open,
   title: suppliedTitle,
@@ -132,6 +141,10 @@ export default function InrcyCameraCaptureModal({
   const cancelRecordingRef = React.useRef(false);
   const recordingOversizedRef = React.useRef(false);
   const mountedRef = React.useRef(false);
+  const openRef = React.useRef(open);
+  openRef.current = open;
+  const sessionRef = React.useRef(0);
+  const photoOwnerRef = React.useRef<symbol | null>(null);
   const pointersRef = React.useRef<Map<number, PointerPoint>>(new Map());
   const pinchStartRef = React.useRef<{ distance: number; zoom: number } | null>(
     null,
@@ -235,22 +248,28 @@ export default function InrcyCameraCaptureModal({
   const applyTorch = React.useCallback(async (enabled: boolean) => {
     const track = streamRef.current?.getVideoTracks()[0];
     if (!track) return;
+    const session = sessionRef.current;
+    const current = () => mountedRef.current && openRef.current && sessionRef.current === session && streamRef.current?.getVideoTracks()[0] === track;
     try {
       await track.applyConstraints({
         advanced: [{ torch: enabled }] as unknown as MediaTrackConstraintSet[],
       });
-      setTorchOn(enabled);
+      if (current()) setTorchOn(enabled);
     } catch (err) {
+      if (!current()) return;
       console.warn("inrcy_camera_torch_apply_failed", err);
       setTorchOn(false);
       setTorchSupported(false);
       setFlashUnavailable(true);
-      window.setTimeout(() => setFlashUnavailable(false), 1800);
+      window.setTimeout(() => { if (current()) setFlashUnavailable(false); }, 1800);
     }
   }, []);
 
   const stopStream = React.useCallback(() => {
+    sessionRef.current += 1;
+    photoOwnerRef.current = null;
     const activeRecorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
     if (activeRecorder && activeRecorder.state !== "inactive") {
       cancelRecordingRef.current = true;
       try {
@@ -264,7 +283,6 @@ export default function InrcyCameraCaptureModal({
       window.clearInterval(recordingTimerRef.current);
       recordingTimerRef.current = null;
     }
-    mediaRecorderRef.current = null;
     recordedChunksRef.current = [];
     recordedBytesRef.current = 0;
     recordingOversizedRef.current = false;
@@ -274,15 +292,7 @@ export default function InrcyCameraCaptureModal({
     const stream = streamRef.current;
     streamRef.current = null;
 
-    if (stream) {
-      stream.getTracks().forEach((track) => {
-        try {
-          track.stop();
-        } catch {
-          // Best effort.
-        }
-      });
-    }
+    if (stream) releaseCameraStream(stream);
 
     if (videoRef.current) {
       try {
@@ -310,6 +320,7 @@ export default function InrcyCameraCaptureModal({
 
       const track = streamRef.current?.getVideoTracks()[0];
       if (!track) return;
+      const session = sessionRef.current;
 
       try {
         await track.applyConstraints({
@@ -318,7 +329,7 @@ export default function InrcyCameraCaptureModal({
           ] as unknown as MediaTrackConstraintSet[],
         });
       } catch {
-        setHardwareZoomSupported(false);
+        if (mountedRef.current && openRef.current && sessionRef.current === session && streamRef.current?.getVideoTracks()[0] === track) setHardwareZoomSupported(false);
       }
     },
     [hardwareZoomSupported, zoomLimits.max, zoomLimits.min],
@@ -399,6 +410,8 @@ export default function InrcyCameraCaptureModal({
     setPhase("loading");
     setError("");
     stopStream();
+    const session = sessionRef.current;
+    const current = () => mountedRef.current && openRef.current && sessionRef.current === session;
 
     try {
       let stream: MediaStream;
@@ -413,27 +426,32 @@ export default function InrcyCameraCaptureModal({
           },
         });
       } catch {
+        if (!current()) return;
         stream = await navigator.mediaDevices.getUserMedia({
           audio: audioConstraint,
           video: true,
         });
       }
 
-      if (!mountedRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
+      if (!current()) {
+        releaseCameraStream(stream);
         return;
       }
 
       streamRef.current = stream;
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
+        if (!current() || streamRef.current !== stream) { releaseCameraStream(stream); return; }
         const videoInputs = devices.filter(
           (device) => device.kind === "videoinput",
         );
         setHasMultipleCameras(videoInputs.length !== 1);
       } catch {
+        if (!current() || streamRef.current !== stream) { releaseCameraStream(stream); return; }
         setHasMultipleCameras(true);
       }
+
+      if (!current() || streamRef.current !== stream) { releaseCameraStream(stream); return; }
 
       readCameraCapabilities(stream);
 
@@ -444,8 +462,12 @@ export default function InrcyCameraCaptureModal({
         video.playsInline = true;
         await video.play().catch(() => undefined);
       }
-      setPhase("ready");
+      if (current() && streamRef.current === stream) {
+        setPhase("ready");
+        return stream;
+      }
     } catch (err) {
+      if (!current()) return;
       console.warn("inrcy_camera_open_failed", err);
       stopStream();
       setPhase("error");
@@ -458,7 +480,7 @@ export default function InrcyCameraCaptureModal({
   }, [cameraMode, facingMode, open, readCameraCapabilities, stopStream]);
 
   React.useEffect(() => {
-    mountedRef.current = true;
+    mountedRef.current = open;
     if (open) void startCamera();
     return () => {
       mountedRef.current = false;
@@ -485,12 +507,17 @@ export default function InrcyCameraCaptureModal({
     (cancel = false) => {
       cancelRecordingRef.current = cancel;
       const recorder = mediaRecorderRef.current;
+      const stream = streamRef.current;
       if (recorder && recorder.state !== "inactive") {
         try {
           recorder.stop();
+          stream?.getAudioTracks().forEach(releaseCameraTrack);
           return true;
         } catch {
-          // Continue cleanup below.
+          stopStream();
+          setPhase("error");
+          setError({ key: "enregistrement_video_interrompu_merci_de_reessay_d964ee55" });
+          return false;
         }
       }
       clearRecordingTimer();
@@ -499,22 +526,26 @@ export default function InrcyCameraCaptureModal({
       setRecordingSeconds(0);
       return false;
     },
-    [clearRecordingTimer],
+    [clearRecordingTimer, stopStream],
   );
 
   const close = React.useCallback(() => {
     stopActiveRecording(true);
-    void applyTorch(false).finally(() => {
-      stopStream();
-      onClose();
-    });
-  }, [applyTorch, onClose, stopActiveRecording, stopStream]);
+    stopStream();
+    setPhase("idle");
+    onClose();
+  }, [onClose, stopActiveRecording, stopStream]);
 
   const capture = React.useCallback(async () => {
-    if (phase !== "ready") return;
+    if (phase !== "ready" || !mountedRef.current || !openRef.current || photoOwnerRef.current) return;
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
+    const session = sessionRef.current;
+    const owner = Symbol();
+    photoOwnerRef.current = owner;
+    const current = () => mountedRef.current && openRef.current && sessionRef.current === session && photoOwnerRef.current === owner;
+    try {
 
     const width = video.videoWidth || 1280;
     const height = video.videoHeight || 720;
@@ -565,6 +596,8 @@ export default function InrcyCameraCaptureModal({
       canvas.toBlob(resolve, "image/jpeg", 0.92);
     });
 
+    if (!current()) return;
+
     if (!blob) {
       setPhase("error");
       setError({ key: "capture_impossible_importez_une_image_a_746d40fd" });
@@ -573,8 +606,18 @@ export default function InrcyCameraCaptureModal({
 
     const file = new File([blob], buildPhotoFileName(), { type: "image/jpeg" });
     await applyTorch(false);
+    if (!current()) return;
     await onCapture(file);
-    close();
+    if (current()) close();
+    } catch (err) {
+      if (current()) {
+        console.warn("inrcy_camera_photo_capture_failed", err);
+        setPhase("error");
+        setError({ key: "capture_impossible_importez_une_image_a_746d40fd" });
+      }
+    } finally {
+      if (photoOwnerRef.current === owner) photoOwnerRef.current = null;
+    }
   }, [
     applyTorch,
     close,
@@ -585,17 +628,23 @@ export default function InrcyCameraCaptureModal({
     zoom,
   ]);
 
-  const startVideoRecording = React.useCallback(() => {
-    if (phase !== "ready" || cameraMode !== "video") return;
+  const startVideoRecording = React.useCallback(async () => {
+    if (phase !== "ready" || cameraMode !== "video" || !mountedRef.current || !openRef.current || mediaRecorderRef.current) return;
     if (typeof MediaRecorder === "undefined") {
       setError({ key: "l_enregistrement_video_n_est_pas_54fbe6f6" });
       setPhase("error");
       return;
     }
 
-    const stream = streamRef.current;
+    let stream = streamRef.current;
     if (!stream) return;
-    if (!stream.getAudioTracks().length) {
+    if (stream.getAudioTracks().length && stream.getAudioTracks().every(track => track.readyState === "ended")) {
+      // Stop ends microphone capture before saving. Only another explicit
+      // Record action may reacquire it after a failed or empty recording.
+      stream = await startCamera() ?? null;
+      if (!stream || !mountedRef.current || !openRef.current || streamRef.current !== stream || mediaRecorderRef.current) return;
+    }
+    if (!stream.getAudioTracks().some(track => track.readyState !== "ended")) {
       setError({ key: "micro_indisponible_autorisez_le_micro_pour_41f094c3" });
       return;
     }
@@ -611,13 +660,15 @@ export default function InrcyCameraCaptureModal({
       recordingOversizedRef.current = false;
       cancelRecordingRef.current = false;
       mediaRecorderRef.current = recorder;
+      const session = sessionRef.current;
+      const current = () => mountedRef.current && openRef.current && sessionRef.current === session && mediaRecorderRef.current === recorder;
       recordingStartedAtRef.current = Date.now();
       setRecordingSeconds(0);
       setRecordingState("recording");
       setError("");
 
       recorder.ondataavailable = (event) => {
-        if (!event.data?.size) return;
+        if (!current() || !event.data?.size) return;
         recordedChunksRef.current.push(event.data);
         recordedBytesRef.current += event.data.size;
         if (recordedBytesRef.current > maxVideoBytes) {
@@ -627,12 +678,14 @@ export default function InrcyCameraCaptureModal({
       };
 
       recorder.onerror = () => {
-        clearRecordingTimer();
-        setRecordingState("idle");
+        if (!current()) return;
+        stopStream();
+        setPhase("error");
         setError({ key: "enregistrement_video_interrompu_merci_de_reessay_d964ee55" });
       };
 
       recorder.onstop = () => {
+        if (!current()) return;
         const shouldCancel = cancelRecordingRef.current;
         const chunks = recordedChunksRef.current;
         const bytes = recordedBytesRef.current;
@@ -641,7 +694,6 @@ export default function InrcyCameraCaptureModal({
         const outputMimeType = recorder.mimeType || mimeType || "video/webm";
 
         clearRecordingTimer();
-        mediaRecorderRef.current = null;
         recordedChunksRef.current = [];
         recordedBytesRef.current = 0;
         recordingOversizedRef.current = false;
@@ -649,17 +701,20 @@ export default function InrcyCameraCaptureModal({
         setRecordingSeconds(0);
 
         if (shouldCancel) {
+          mediaRecorderRef.current = null;
           setRecordingState("idle");
           return;
         }
 
         if (oversized) {
+          mediaRecorderRef.current = null;
           setRecordingState("idle");
           setError({ key: "la_video_depasse_value_faites_une_a7f6d88f", values: { value0: formatMegabytes(maxVideoBytes) } });
           return;
         }
 
         if (!chunks.length) {
+          mediaRecorderRef.current = null;
           setRecordingState("idle");
           setError({ key: "aucune_video_enregistree_merci_de_reessayer_3b444b28" });
           return;
@@ -672,13 +727,17 @@ export default function InrcyCameraCaptureModal({
         });
 
         setRecordingState("saving");
-        void Promise.resolve(onCapture(file))
-          .then(() => applyTorch(false))
+        void Promise.resolve()
+          .then(() => { if (current()) return onCapture(file); })
+          .then(() => { if (current()) return applyTorch(false); })
           .then(() => {
+            if (!current()) return;
             stopStream();
             onClose();
           })
           .catch((err) => {
+            if (!current()) return;
+            mediaRecorderRef.current = null;
             console.warn("inrcy_camera_video_capture_failed", err);
             setRecordingState("idle");
             setError({ key: "impossible_d_ajouter_cette_video_merci_b5b67c0f" });
@@ -687,6 +746,7 @@ export default function InrcyCameraCaptureModal({
 
       recorder.start(1000);
       recordingTimerRef.current = window.setInterval(() => {
+        if (!current()) return;
         const elapsed = Math.floor(
           (Date.now() - recordingStartedAtRef.current) / 1000,
         );
@@ -697,9 +757,8 @@ export default function InrcyCameraCaptureModal({
       }, 250);
     } catch (err) {
       console.warn("inrcy_camera_video_recording_failed", err);
-      clearRecordingTimer();
-      mediaRecorderRef.current = null;
-      setRecordingState("idle");
+      stopStream();
+      setPhase("error");
       setError({ key: "impossible_de_lancer_l_enregistrement_video_b2c96916" });
     }
   }, [
@@ -713,13 +772,22 @@ export default function InrcyCameraCaptureModal({
     phase,
     stopActiveRecording,
     stopStream,
+    startCamera,
   ]);
 
   const pickFallbackMedia = React.useCallback(
     (files: FileList | null) => {
       const file = files?.[0];
-      if (!file) return;
-      void Promise.resolve(onCapture(file)).finally(close);
+      if (!file || !mountedRef.current || !openRef.current) return;
+      const session = sessionRef.current;
+      const current = () => mountedRef.current && openRef.current && sessionRef.current === session;
+      void Promise.resolve().then(() => { if (current()) return onCapture(file); })
+        .then(() => { if (current()) close(); })
+        .catch((err) => {
+          if (!current()) return;
+          console.warn("inrcy_camera_fallback_capture_failed", err);
+          setPhase("error"); setError({ key: "capture_impossible_importez_une_image_a_746d40fd" });
+        });
     },
     [close, onCapture],
   );
@@ -1022,7 +1090,7 @@ export default function InrcyCameraCaptureModal({
           if (canStopVideoRecording) {
             stopActiveRecording(false);
           } else if (canStartVideoRecording) {
-            startVideoRecording();
+            void startVideoRecording();
           }
           return;
         }

@@ -1198,5 +1198,10 @@
   "ai_generator_speech_voiceover_add": "Ajouter une voix off",
   "ai_generator_speech_voiceover_remove": "Retirer la voix off",
   "ai_generator_speech_voices": "Voix",
-  "ai_generator_speech_voice_sample": "Vocal de référence"
+  "ai_generator_speech_voice_sample": "Vocal de référence",
+  "ai_generator_character_voice_gender_choose": "Choisir",
+  "ai_generator_character_voice_gender_required": "Choisissez Homme ou Femme pour chaque personnage en voix IA qui parle.",
+  "ai_generator_speech_voiceover_off": "Désactivée",
+  "ai_generator_final_authorization_title": "Autorisation des personnes",
+  "ai_generator_final_authorization_confirm": "J’autorise et je génère"
 }

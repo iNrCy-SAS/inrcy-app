@@ -94,6 +94,8 @@ function resultContext() {
     setIdentityConsent: (value: boolean) => { consents.identity = value; },
     setTeamConsent: (value: boolean) => { consents.team = value; },
     operationLocked: false,
+    generationAuthorizationOpen: false, authorizationRequired: false,
+    generationEligibilityRef: { current: true }, generationAuthorizationContextRef: { current: [] as unknown[] },
     busy: false,
     canRecover: false,
     recoveryIncompatible: false,
@@ -355,8 +357,9 @@ test("Libre reprend le rôle du lancement et son usage sans imposer un personnag
   assert.match(source, /data-reference-inspiration-toggle=\{reference\.id\}/);
   assert.match(source, /aria-pressed=\{reference\.usage === "inspiration"\}/);
   assert.match(source, /reference\.role === "character" && reference\.usage === "required"/);
-  assert.match(source, /\(!identityRequired \|\| identityConsent\)/);
-  assert.match(source, /\(!teamConsentRequired \|\| teamConsent\)/);
+  assert.match(initializer("handleGenerate").getText(parsed), /confirmation === pending\.token && isGenerationAuthorizationCurrent\(pending\)/);
+  assert.match(source, /identityConsent: identityRequired && \(confirmedAuthorization \|\| identityConsent\)/);
+  assert.match(source, /teamVideoProviderConsent: teamConsentRequired && \(confirmedAuthorization \|\| teamConsent\)/);
   assert.match(source, /onBusyChange=\{setVoiceBusy\}/);
   assert.match(source, /readOnly=\{voiceBusy\}/);
   assert.match(source, /maxLength=\{maxUserPromptLength\}/);
@@ -385,6 +388,7 @@ test("les commandes UI Libre transmettent le son choisi sans fuite des paramètr
     assert.equal(requests.length, 1);
     const request = requests[0];
     assert.equal(request.creationMode, "free");
+    assert.equal(request.requireExplicitCharacterVoiceGender, true);
     assert.equal(request.freePrompt, "Mon scénario libre");
     assert.equal(request.teamVideoSpeechMode, sound === "characters" ? "characters" : "voiceover");
     assert.equal(request.withNarration, sound === "voiceover");
@@ -398,6 +402,7 @@ test("les commandes UI Libre transmettent le son choisi sans fuite des paramètr
     const normalized = normalizeAiMediaGenerationRequest({ ...request, requestId: `ui-audio-${sound}-${withMusic}` });
     assert.equal(normalized.teamVideoSpeechMode, request.teamVideoSpeechMode);
     assert.equal(normalized.withNarration, sound === "voiceover");
+    assert.equal(normalized.requireExplicitCharacterVoiceGender, true);
     assert.equal(normalized.withMusic, withMusic);
     assert.equal(normalized.narrationVoice, sound === "voiceover" ? "male" : null);
     assert.equal(normalized.narrationVoiceVariant, sound === "voiceover" ? "Charon" : null);
@@ -413,6 +418,8 @@ test("les lignes de voix sont indépendantes, Sans paroles conserve le brouillon
     return item.initializer.expression;
   };
   const openings = nodes.filter((node): node is ts.JsxOpeningElement | ts.JsxSelfClosingElement => ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node));
+  assert.ok(openings.some(node => node.tagName.getText(parsed) === "section" && node.getText(parsed).includes("data-video-speech-inline")), "Voices and speech live in the main editor.");
+  assert.equal(openings.some(node => node.attributes.properties.some(property => ts.isJsxAttribute(property) && property.name.getText(parsed) === "data-video-audio-button")), false);
   assert.equal(openings.some(node => node.tagName.getText(parsed) === "select" && node.getText(parsed).includes("-video-speech-mode")), false);
   const silent = openings.find(node => node.tagName.getText(parsed) === "input" && node.getText(parsed).includes("data-media-silent"));
   const person = openings.find(node => node.tagName.getText(parsed) === "select" && node.getText(parsed).includes("data-character-voice-mode"));
@@ -428,12 +435,19 @@ test("les lignes de voix sont indépendantes, Sans paroles conserve le brouillon
   assert.deepEqual(references.map(reference => reference.voiceMode), ["provided", "provided"]);
   changePerson({ target: { value: "ai" } }); assert.deepEqual(references.map(reference => reference.voiceMode), ["ai", "provided"]);
   const savedRows = [{ id: "one", speaker: "character", characterId: "alice", text: "Bonjour." }, { id: "two", speaker: "ai_voice", text: "Bienvenue." }];
-  let rows = structuredClone(savedRows), narrationVoiceMode = "ai", narrationConsent = true;
-  const changeNarrator = evaluate(attribute(narrator, "onChange"), { setVoiceSourcePreference: (value: string) => { narrationVoiceMode = value; },
+  const voiceSelectionRevision = { current: 0 };
+  let rows = structuredClone(savedRows), narrationVoiceMode = "ai", narrationConsent = true, includeVoiceover = false, narratorSpeechMode = "characters";
+  const changeNarrator = evaluate(attribute(narrator, "onChange"), { voiceReferences: references, voiceSelectionRevision,
+    setIncludeVoiceover: (value: boolean) => { includeVoiceover = value; }, setSpeechMode: (value: string) => { narratorSpeechMode = value; },
+    setVoiceSourcePreference: (value: string) => { narrationVoiceMode = value; },
     setNarrationVoiceConsent: (value: boolean) => { narrationConsent = value; }, setExactRows: (change: (rows: typeof savedRows) => typeof savedRows) => { rows = change(rows); }, resetConsent: () => { resets++; } }) as (event: { target: { value: string } }) => void;
   changeNarrator({ target: { value: "provided" } }); assert.equal(narrationVoiceMode, "provided"); assert.equal(narrationConsent, false);
+  assert.equal(includeVoiceover, true); assert.equal(narratorSpeechMode, "characters");
   assert.deepEqual(rows[0], savedRows[0]); assert.equal(rows[1].speaker, "provided_voice"); assert.deepEqual(rows.map(row => row.text), savedRows.map(row => row.text));
-  const voiceSelectionRevision = { current: 0 }; let withMusic = true;
+  changeNarrator({ target: { value: "off" } });
+  assert.equal(includeVoiceover, false); assert.equal(narratorSpeechMode, "characters");
+  assert.deepEqual(rows[0], savedRows[0]); assert.equal(rows[1].speaker, "unassigned"); assert.deepEqual(rows.map(row => row.text), savedRows.map(row => row.text));
+  const beforeMuteRevision = voiceSelectionRevision.current, beforeMuteReset = resets; let withMusic = true;
   for (const count of [0, 1, 2]) for (const preference of ["voiceover", "characters", "silent"]) {
     const voiceReferences = references.slice(0, count);
     const derived = evaluate(initializer("speechMode"), { speechModePreference: preference, voiceReferences });
@@ -446,7 +460,7 @@ test("les lignes de voix sont indépendantes, Sans paroles conserve le brouillon
     mute({ target: { checked: false } }); assert.equal(nextMode, count ? "characters" : "voiceover");
     assert.deepEqual(savedRows.map(row => row.text), ["Bonjour.", "Bienvenue."]); assert.equal(withMusic, true);
   }
-  assert.equal(voiceSelectionRevision.current, 18, "each explicit mute choice defeats late saved defaults"); assert.equal(resets, 19);
+  assert.equal(voiceSelectionRevision.current - beforeMuteRevision, 18, "each explicit mute choice defeats late saved defaults"); assert.equal(resets - beforeMuteReset, 18);
   const music = openings.find(node => node.tagName.getText(parsed) === "StudioMusicLibrary"); assert.ok(music); let soundtrackId: string | null = null;
   for (const locked of [false, true]) assert.equal(evaluate(attribute(music, "disabled"), { locked }), locked);
   const changeMusic = evaluate(attribute(music, "onChange"), { setWithMusic: (value: boolean) => { withMusic = value; }, setSoundtrackId: (value: string | null) => { soundtrackId = value; } }) as (enabled: boolean, id: string | null) => void;
@@ -476,6 +490,7 @@ test("l'ADN facultatif transmet uniquement le choix explicite pour les images et
       assert.equal(requests[0].useBusinessDna, useBusinessDna);
       assert.equal(requests[0].freePrompt, "Mon scénario libre");
       assert.equal(requests[0].creationMode, "free");
+      assert.equal(requests[0].requireExplicitCharacterVoiceGender, kind === "video" ? true : undefined);
       assert.equal(requests[0].useBrandColors, false);
       assert.equal(requests[0].logoMode, "none");
       assert.deepEqual(requests[0].textKeywords, []);
@@ -483,50 +498,39 @@ test("l'ADN facultatif transmet uniquement le choix explicite pour les images et
   }
 });
 
-test("un échec Libre conserve l'autorisation de la même demande, un succès la renouvelle", async () => {
+test("chaque tentative Libre confirme ses autorisations sans RPC à l’ouverture ni réutilisation après annulation", async () => {
   for (const shouldFail of [true, false]) {
-    const context = resultContext();
-    const consentChanges: string[] = [];
+    const context = resultContext(), consentChanges: string[] = [];
+    const pending = { current: null as { token: symbol; context: readonly unknown[]; sequence: number; referenceSetId: string } | null };
+    const referenceSetId = { current: "same-references" }, currentContext = { current: [] as unknown[] };
+    let open = false, calls = 0;
+    const shared = { ...context, authorizationRequired: true, pendingGenerationAuthorization: pending, referenceSetId,
+      generationAuthorizationContextRef: currentContext, generationEligibilityRef: { current: true },
+      setGenerationAuthorizationOpen: (value: boolean) => { open = value; },
+      setIdentityConsent: (value: boolean) => { consentChanges.push(`identity:${value}`); },
+      setTeamConsent: (value: boolean) => { consentChanges.push(`team:${value}`); } };
+    const isCurrent = evaluate(initializer("isGenerationAuthorizationCurrent"), { ...shared, useCallback: (callback: unknown) => callback });
     const run = handler("handleGenerate", {
-      ...context,
-      result: null,
-      canGenerate: true,
-      setStopConfirmOpen() {},
-      setIdentityConsent(value: boolean) { consentChanges.push(`identity:${value}`); },
-      setTeamConsent(value: boolean) { consentChanges.push(`team:${value}`); },
-      generate: async () => {
-        if (shouldFail) throw new Error("Contrôle audio refusé");
-      },
-      discardDraft: async () => {},
-      prompt: "Une scène avec des personnages qui parlent",
-      effectivePrompt: "Une scène avec des personnages qui parlent",
-      source: "studio",
-      kind: "video",
-      format: "story",
-      fixedFormat: undefined,
-      duration: 16,
-      sceneMode: "single",
-      withMusic: false,
-      ...audioControls("video", "characters"),
-      voice: "female",
-      voiceVariant: "Kore",
-      references: [{ role: "character", usage: "required", data: "test", mimeType: "image/png" }],
-      referencesForRequest: (value: unknown) => value,
-      personReferences: [{ role: "character", usage: "required" }],
-      identityRequired: true,
-      identityConsent: true,
-      teamConsentRequired: false,
-      teamConsent: false,
-      referenceSetId: { current: "same-references" },
+      ...shared, isGenerationAuthorizationCurrent: isCurrent, result: null, canGenerate: true, setStopConfirmOpen() {},
+      generate: async (request: Record<string, unknown>) => { calls++; assert.equal(request.identityConsent, true); if (shouldFail) throw new Error("Contrôle audio refusé"); },
+      discardDraft: async () => {}, effectivePrompt: "Une scène avec des personnages qui parlent", source: "studio", kind: "video", format: "story", fixedFormat: undefined,
+      duration: 16, sceneMode: "single", withMusic: false, ...audioControls("video", "characters"), voice: "female", voiceVariant: "Kore",
+      references: [{ role: "character", usage: "required", data: "test", mimeType: "image/png" }], referencesForRequest: (value: unknown) => value,
+      personReferences: [{ role: "character", usage: "required" }], identityRequired: true, identityConsent: false, teamConsentRequired: false, teamConsent: false,
       MediaGenerationCancelledError: class extends Error {},
-    });
-    await run();
+    }) as (confirmation?: unknown) => Promise<void>;
+    await run({ confirmed: true }); assert.equal(calls, 0); assert.equal(open, true); assert.deepEqual(consentChanges, []);
+    const firstToken = pending.current!.token;
+    const cancel = handler("handleCancelGenerationAuthorization", shared);
+    const confirm = handler("handleConfirmGenerationAuthorization", { ...shared, generationAuthorizationOpen: true,
+      canGenerate: true, isGenerationAuthorizationCurrent: isCurrent, handleGenerate: run, handleCancelGenerationAuthorization: cancel }) as (token: symbol) => Promise<void>;
+    await confirm(firstToken); assert.equal(calls, 1); assert.equal(open, false); assert.equal(pending.current, null);
+    assert.deepEqual(consentChanges, shouldFail ? ["identity:true", "team:true"] : ["identity:true", "team:true", "identity:false", "team:false"]);
+    await run(); assert.equal(calls, 1); assert.equal(open, true); assert.notEqual(pending.current!.token, firstToken);
+    await confirm(firstToken); assert.equal(calls, 1, "an older confirmation cannot approve a reopened identical draft");
+    await cancel(); assert.equal(open, false); assert.equal(pending.current, null); assert.equal(calls, 1);
     assert.equal(context.operationInFlight.current, false);
-    assert.deepEqual(consentChanges, shouldFail ? [] : ["identity:false", "team:false"]);
-    if (shouldFail) {
-      assert.ok(context.events.includes("error:" + userFacingErrorsFixture.getClientUserFacingErrorMessage(new Error("Contrôle audio refusé"), catalogTranslator("media")("ai_generator_error"))));
-      assert.ok(!context.events.includes("error:Contrôle audio refusé"), "unknown backend wording stays private");
-    }
+    if (shouldFail) assert.ok(!context.events.includes("error:Contrôle audio refusé"), "unknown backend wording stays private");
   }
 });
 

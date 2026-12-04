@@ -3,7 +3,7 @@ import {
   type AiMediaNarrationVoiceVariant,
 } from "./aiMediaNarrationVoices.ts";
 import { INR_MEDIA_IMAGE_MAX_BYTES } from "./mediaRules.ts";
-import { assertAiMediaCharacterVoiceover } from "./aiMediaCharacterVoiceover.ts";
+import { assertAiMediaCharacterVoiceover, assertExplicitAiMediaCharacterVoiceGender } from "./aiMediaCharacterVoiceover.ts";
 import { normalizeAiMediaExactDialogue, aiMediaExactDialogueScript, assertAiMediaExactDialogueBindings, type AiMediaExactDialogueTurn } from "./aiMediaExactDialogue.ts";
 export type { AiMediaExactDialogueTurn } from "./aiMediaExactDialogue.ts";
 import { findAiMediaSoundtrack } from "./aiMediaSoundtrackDefinitions.ts";
@@ -241,6 +241,8 @@ export type AiMediaGenerationRequest = {
   exactDialogue?: AiMediaExactDialogueTurn[];
   /** Automatic character dialogue with a separate native AI narrator. */
   withCharacterVoiceover?: boolean;
+  /** New Free Studio clients require an explicit gender for active AI photo voices. */
+  requireExplicitCharacterVoiceGender?: true;
   /** Optional native subtitles for free Studio video only. */
   withSubtitles?: boolean;
   /** Optional verified business facts; never restores hidden guided settings. */
@@ -757,6 +759,7 @@ export function normalizeAiMediaGenerationRequest(
       narrationVoiceConsent: body.narrationVoiceConsent, narrationVoiceGender: body.narrationVoiceGender,
       characterVoiceGender: body.characterVoiceGender, characterVoiceVariant: body.characterVoiceVariant,
       withCharacterVoiceover: body.withCharacterVoiceover,
+      requireExplicitCharacterVoiceGender: body.requireExplicitCharacterVoiceGender,
       videoEngine: body.videoEngine, imageEngine: body.imageEngine,
       videoResolution: body.videoResolution,
       expectedCredits: body.expectedCredits, creditTariffVersion: body.creditTariffVersion,
@@ -1075,6 +1078,10 @@ export function normalizeAiMediaGenerationRequest(
     try { assertAiMediaExactDialogueBindings(exactDialogue, inspirationImages, videoEngine); }
     catch (error) { throw new AiMediaRequestValidationError(error instanceof Error ? error.message : "Locuteurs exacts invalides."); }
   }
+  let requireExplicitCharacterVoiceGender = false;
+  try { requireExplicitCharacterVoiceGender = assertExplicitAiMediaCharacterVoiceGender({ ...body, kind, creationMode,
+    spokenScript, exactDialogue, inspirationImages }); }
+  catch (error) { throw new AiMediaRequestValidationError(error instanceof Error ? error.message : "Choix de voix IA invalide."); }
   const providedCharacterVoice = hasProvidedAiMediaCharacterVoice(inspirationImages);
   if (providedCharacterVoice && (kind !== "video" || operation === "modify" || !isAiMediaCharacterVoiceEngine(videoEngine))) {
     throw new AiMediaRequestValidationError("Choisissez Wan 2.7, Kling ou HeyGen Avatar pour une vidéo avec une voix fournie.");
@@ -1391,6 +1398,7 @@ export function normalizeAiMediaGenerationRequest(
     spokenScript,
     ...(exactDialogue ? { exactDialogue } : {}),
     ...(withCharacterVoiceover ? { withCharacterVoiceover: true } : {}),
+    ...(requireExplicitCharacterVoiceGender ? { requireExplicitCharacterVoiceGender: true as const } : {}),
     withSubtitles,
     useBusinessDna: creationMode === "free" ? useBusinessDna : undefined,
     operation,

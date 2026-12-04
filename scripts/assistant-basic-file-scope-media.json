@@ -1,7 +1,7 @@
 {
   "app/dashboard/_components/StudioExactDialogueEditor.tsx": {
     "disposition": "basic",
-    "reason": "Éditeur Exact réutilisable : intégré dans le parent Réglages en Studio Libre, dialogue historique pour les autres hôtes. Le bridge conserve texte/locuteur/ordre/add/remove sur les IDs de ligne et de photo ; la fermeture autonome est refusée en mode intégré. Verrous, compte et validations natifs préservés, aucune génération, fichier ou consentement.",
+    "reason": "Éditeur Exact inline du Studio Libre, dialogue historique pour les autres hôtes. La distribution contient les personnages présents et seulement le narrateur activé ; les cibles retirées conservent leurs mots et demandent une réaffectation explicite. Texte/locuteur/ordre/ajout/suppression gardent leurs IDs de réplique et photo, verrous et compte. Aucune génération, fichier ou consentement implicite.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -35,7 +35,7 @@
   },
   "app/dashboard/_components/InrcyCameraCaptureModal.tsx": {
     "disposition": "basic",
-    "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables.",
+    "reason": "Capture photo/vidéo manuelle accessible au Basique, permission navigateur et choix du professionnel obligatoires. Propriété par session pour acquisition, photo et recorder ; callbacks obsolètes ignorés, pistes libérées à la fermeture ou erreur, microphone coupé dès Stop avant sauvegarde. Aucun accès matériel assistant.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -87,7 +87,7 @@
   },
   "app/dashboard/_components/MediaFreeGenerator.tsx": {
     "disposition": "basic",
-    "reason": "Revue explicite de la fenêtre unique Réglages : lignes de voix IA/Réelle par personnage, critères et imports directs, voix off facultative ajoutée/retirée indépendamment, puis discours global Auto/Exact et répliques chronologiques intégrées. Sans paroles et sous-titres restent des choix distincts en bas du panneau. Les réglages suivent les IDs stables ; une commande native de type voix ne vise que son personnage capturé et confirme cet état. Les nouveaux critères sans bridge restent un parcours humain explicite. Sans paroles conserve le brouillon mais omet le dialogue. Imports, enregistrements, droits, crédits, devis et confirmations restent natifs ; aucune génération ou autorisation implicite.",
+    "reason": "Revue explicite du Studio Libre inline : voix par personnage avec miniature dans sa ligne, genre Homme/Femme à choisir explicitement pour chaque nouvelle photo IA parlante, style et vocaux réels directs. Voix off toujours visible, Désactivée/IA/Réelle indépendante ; script global Auto/Exact toujours présent, Auto au départ d’une nouvelle création, sélecteur verrouillé en Sans paroles. Les miniatures des autres références restent sous Ajouter. studio_video_audio ne fait que focus/retour brief sur la région inline. Choix liés aux IDs stables, mots conservés en cas de cible absente ; critères sans bridge explicitement humains. Droits, devis, crédits, verrous et confirmations restent natifs, aucune génération ni autorisation implicite. Format se règle dans le pied avant les contrôles moteur/durée, avec le même ID, les choix natifs et le verrou fixedFormat conservés. Autorisation des personnes après Générer dans une confirmation humaine visible liée à la tentative courante ; Annuler/fermer ne soumet rien, aucun consentement donné par l’assistant.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -199,7 +199,7 @@
   },
   "app/dashboard/_components/MediaSubjectVoiceButton.tsx": {
     "disposition": "basic",
-    "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs.",
+    "reason": "Outil manuel ou composant partagé monté par un parcours Basique ; les restrictions locales et validations natives restent applicables. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs. Revue des ressources : Stop reste accessible malgré le verrou occupé de sa propre capture ; permission en attente, changement de contexte, démontage et erreurs natifs libèrent le microphone sans transmission tardive.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],

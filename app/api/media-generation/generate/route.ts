@@ -169,6 +169,7 @@ function generationFingerprint(request: AiMediaGenerationRequest) {
     spokenScript: request.creationMode === "free" && request.kind === "video" ? request.spokenScript : undefined,
     ...(request.exactDialogue !== undefined ? { exactDialogue: request.exactDialogue } : {}),
     ...(request.withCharacterVoiceover === true ? { withCharacterVoiceover: true } : {}),
+    ...(request.requireExplicitCharacterVoiceGender === true ? { requireExplicitCharacterVoiceGender: true } : {}),
     ...(request.creationMode === "free" && request.kind === "video" && request.withSubtitles ? { withSubtitles: true } : {}),
     ...(request.creationMode === "free" && request.useBusinessDna ? { useBusinessDna: true } : {}),
     operation: request.operation || "generate",
