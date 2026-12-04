@@ -1,7 +1,7 @@
 {
   "app/dashboard/_components/StudioExactDialogueEditor.tsx": {
     "disposition": "basic",
-    "reason": "Éditeur Exact inline du Studio Libre, dialogue historique pour les autres hôtes. La distribution contient les personnages présents et seulement le narrateur activé ; les cibles retirées conservent leurs mots et demandent une réaffectation explicite. Texte/locuteur/ordre/ajout/suppression gardent leurs IDs de réplique et photo, verrous et compte. Aucune génération, fichier ou consentement implicite.",
+    "reason": "Éditeur Exact intégré à l’onglet Script de la fenêtre Voix/Script du Studio Libre, dialogue historique pour les autres hôtes. La distribution contient les personnages présents et seulement le narrateur activé ; les cibles retirées conservent leurs mots et demandent une réaffectation explicite. Texte/locuteur/ordre/ajout/suppression gardent leurs IDs de réplique et photo, verrous et compte. Aucune génération, fichier ou consentement implicite. Le compteur Avatar indicatif affiche mots/caractères réels sans ratio de lecture bloquant ; garde de 4 000 caractères et validations de locuteur conservées.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -73,7 +73,7 @@
   },
   "app/dashboard/_components/MediaEngineCreditControls.tsx": {
     "disposition": "basic",
-    "reason": "Révision explicite des contrôles natifs de moteur, qualité et durée : catalogue public au plus 16 crédits/seconde, résolution HeyGen adaptée au format avant devis, photos originales dans la capacité réelle et trois vocaux maximum. Les qualités courantes retirées sont normalisées hors opération, les incompatibilités de durée/références restent visibles et attendent un choix explicite ; aucun autre fournisseur ni débit. Avec des vocaux de personnages, Wan 2.7, Kling Omni 720p et HeyGen Avatar restent soumis aux capacités et consentements du compte. Les setters et callbacks de durée natifs sont conservés, sans génération ni autorisation implicite.",
+    "reason": "Révision explicite des contrôles natifs de moteur, qualité et durée : catalogue public au plus 16 crédits/seconde, résolution HeyGen adaptée au format avant devis, photos originales dans la capacité réelle et trois vocaux maximum. Les qualités courantes retirées sont normalisées hors opération, les incompatibilités de durée/références restent visibles et attendent un choix explicite ; aucun autre fournisseur ni débit. Avec des vocaux de personnages, Wan 2.7, Kling Omni 720p et HeyGen Avatar restent soumis aux capacités et consentements du compte. Les setters et callbacks de durée natifs sont conservés, sans génération ni autorisation implicite. Libellé Durée estimée seulement pour Avatar parlant natif ; catalogue, devis et autres contrôles inchangés.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -87,7 +87,7 @@
   },
   "app/dashboard/_components/MediaFreeGenerator.tsx": {
     "disposition": "basic",
-    "reason": "Revue explicite du Studio Libre inline : voix par personnage avec miniature dans sa ligne, genre Homme/Femme à choisir explicitement pour chaque nouvelle photo IA parlante, style et vocaux réels directs. Voix off toujours visible, Désactivée/IA/Réelle indépendante ; script global Auto/Exact toujours présent, Auto au départ d’une nouvelle création, sélecteur verrouillé en Sans paroles. Les miniatures des autres références restent sous Ajouter. studio_video_audio ne fait que focus/retour brief sur la région inline. Choix liés aux IDs stables, mots conservés en cas de cible absente ; critères sans bridge explicitement humains. Droits, devis, crédits, verrous et confirmations restent natifs, aucune génération ni autorisation implicite. Format se règle dans le pied avant les contrôles moteur/durée, avec le même ID, les choix natifs et le verrou fixedFormat conservés. Autorisation des personnes après Générer dans une confirmation humaine visible liée à la tentative courante ; Annuler/fermer ne soumet rien, aucun consentement donné par l’assistant.",
+    "reason": "Studio Libre : deux boutons Voix/Script ouvrent une seule fenêtre compacte à deux onglets, avec brouillon conservé. studio_video_audio open/select choisit seulement voices/script après demande explicite ; close attend sa fermeture native. Voix par personnage et photo stable, genre Homme/Femme explicite pour nouvelle photo IA parlante, style et vocaux réels humains. Voix off indépendante Désactivée/IA/Réelle ; Script Auto/Exact global, nouveau départ Auto, verrou Sans paroles. Mots préservés si cible absente ; critères par personnage sans bridge restent humains. Format au pied, ID et fixedFormat conservés. Confirmation humaine des droits après Générer liée à la tentative courante ; Annuler/fermer ne soumet rien. Quota, devis, crédits et verrous natifs inchangés. HeyGen Avatar parlant distingue estimation au devis et durée réelle pilotée par les paroles ; autres routes inchangées.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
@@ -95,7 +95,7 @@
   },
   "app/dashboard/_components/MediaGenerationCreationWorkspace.tsx": {
     "disposition": "basic",
-    "reason": "Révision explicite : barre déterminée conservée, pourcentage vidéo marqué approximatif et libellé d’attente neutre ; arrêt, confirmation et récupération gardent leurs actions natives. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs.",
+    "reason": "Révision explicite : barre déterminée conservée, pourcentage vidéo marqué approximatif et libellé d’attente neutre ; arrêt, confirmation et récupération gardent leurs actions natives. Revue du mode découverte : les actions payantes sont soumises au verrou d’abonnement et les commandes restantes conservent leurs contrôles natifs. Aperçu Avatar : durée réelle mesurée sur le fichier distincte de l’estimation de lancement enregistrée ; ni reprise ni historique ne l’infèrent des critères courants.",
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],

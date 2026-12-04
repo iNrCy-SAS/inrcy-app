@@ -25,7 +25,7 @@
   "ai_generator_video_images_button": "Images ({count})",
   "ai_generator_video_audio_button": "Audio",
   "ai_generator_video_images_dialog_title": "Images de référence",
-  "ai_generator_video_audio_dialog_title": "Réglages audio",
+  "ai_generator_video_audio_dialog_title": "Voix et script",
   "ai_generator_video_settings_close": "Fermer",
   "ai_generator_video_images_incomplete": "Complétez le rôle et l’utilisation des images.",
   "ai_generator_video_audio_incomplete": "Vérifiez la voix et les réglages audio.",
@@ -1192,7 +1192,7 @@
   "ai_generator_speech_settings_title": "Réglages",
   "ai_generator_speech_settings_mode": "Mode de parole",
   "ai_generator_speech_settings_voices": "Voix des personnages",
-  "ai_generator_speech_settings_script": "Discours / script",
+  "ai_generator_speech_settings_script": "Script",
   "ai_generator_speech_settings_type": "Type de voix",
   "ai_generator_speech_settings_parameters": "Paramètres",
   "ai_generator_speech_voiceover_add": "Ajouter une voix off",
@@ -1203,5 +1203,11 @@
   "ai_generator_character_voice_gender_required": "Choisissez Homme ou Femme pour chaque personnage en voix IA qui parle.",
   "ai_generator_speech_voiceover_off": "Désactivée",
   "ai_generator_final_authorization_title": "Autorisation des personnes",
-  "ai_generator_final_authorization_confirm": "J’autorise et je génère"
+  "ai_generator_final_authorization_confirm": "J’autorise et je génère",
+  "ai_generator_duration_estimated": "Durée estimée",
+  "ai_generator_avatar_duration_advisory": "HeyGen détermine la durée finale à partir des paroles. La durée choisie est un repère de devis, pas une limite.",
+  "ai_generator_video_speech_budget_estimate": "Repère de devis : {seconds} s · {model}",
+  "ai_generator_video_speech_actual_count": "{count} {unit} · {characters} caractères",
+  "ai_generator_duration_actual": "Durée réelle : {seconds, number} s",
+  "ai_generator_duration_estimated_at_launch": "Durée estimée au lancement : {seconds, number} s"
 }

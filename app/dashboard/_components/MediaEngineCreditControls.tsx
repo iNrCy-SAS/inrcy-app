@@ -19,6 +19,7 @@ type Props = {
   resolution: AiMediaVideoResolution;
   referenceCount: number;
   durationSeconds?: number;
+  durationLabel?: string;
   sceneMode?: AiMediaVideoSceneMode;
   automaticSceneMode?: boolean;
   videoMaxDurationSeconds?: number;
@@ -307,7 +308,7 @@ export default function MediaEngineCreditControls(props: Props) {
     </small> : null}
     </div>
     {props.kind === "video" ? <div className={styles.durationField}>
-      <label htmlFor={`${id}-duration`}>{t("ai_generator_free_duration_label")}</label>
+      <label htmlFor={`${id}-duration`}>{props.durationLabel ?? t("ai_generator_free_duration_label")}</label>
       <select id={`${id}-duration`} value={`${duration}:${displayedSceneMode}`} disabled={props.disabled} onChange={(event) => {
         const option = durationSceneOptions.find((candidate) => `${candidate.durationSeconds}:${candidate.sceneMode}` === event.target.value);
         if (option) { changeDurationScene?.(option.durationSeconds, option.sceneMode); setDurationNotice(""); }

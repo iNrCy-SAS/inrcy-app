@@ -223,6 +223,16 @@ export default function MediaGenerationCreationWorkspace({
       })
     : format;
   const resultSavedToLibrary = Boolean(generationResult && !generationResult.draft);
+  const actualDuration = generationResult?.item.duration_seconds;
+  const showAvatarDuration = previewKind === "video" && generationResult?.videoEngineResult === "heygen-avatar" &&
+    typeof actualDuration === "number" && Number.isFinite(actualDuration) && actualDuration > 0;
+  const estimatedDuration = generationResult?.estimatedDurationSeconds;
+  const actualDurationLabel = showAvatarDuration
+    ? t("ai_generator_duration_actual", { seconds: Math.round(actualDuration * 100) / 100 }) : "";
+  const estimatedDurationLabel = showAvatarDuration && typeof estimatedDuration === "number" && Number.isSafeInteger(estimatedDuration) && estimatedDuration > 0
+    ? t("ai_generator_duration_estimated_at_launch", { seconds: estimatedDuration }) : "";
+  const previewTitle = generationResult?.item.title || t("ai_generator_preview_alt");
+  const expandedPreviewTitle = [previewTitle, actualDurationLabel, estimatedDurationLabel].filter(Boolean).join(" · ");
   useInrAssistantLocalInterface("studio_workspace", { expandedResult, resultKey, cancelConfirmationOpen, criteriaEditorState }, {
     ...(!operationLocked && resultKey && generationResult?.item.signed_url ? { open: {
       invoke: () => { reviewRef.current?.querySelector("video")?.pause(); setExpandedResult(resultKey); },
@@ -403,6 +413,10 @@ export default function MediaGenerationCreationWorkspace({
                     : "ai_generator_image_ready_title"
                 )}
               </h3>
+              {showAvatarDuration ? <div className={editorStyles.resultDuration} data-media-result-duration>
+                <span data-media-actual-duration={actualDuration}>{actualDurationLabel}</span>
+                {estimatedDurationLabel ? <span data-media-estimated-duration={estimatedDuration}>{estimatedDurationLabel}</span> : null}
+              </div> : null}
               {previewKind === "video" && generationResult.item.finishing_unavailable === true ? (
                 <p className={styles.finishingNotice} role="status" data-media-finishing-warning>
                   {t("ai_generator_finishing_unavailable")}
@@ -455,7 +469,7 @@ export default function MediaGenerationCreationWorkspace({
             </div>
           </div>
           {expandedResult && expandedResult === resultKey && generationResult.item.signed_url ?
-            <MediaResultViewer accountId={accountId} title={generationResult.item.title || t("ai_generator_preview_alt")}
+            <MediaResultViewer accountId={accountId} title={expandedPreviewTitle}
               video={previewKind === "video"} onClose={closeExpandedResult}>
               <GeneratedMediaPreview key={`${generationResult.item.id}:${generationResult.item.signed_url}`}
                 item={generationResult.item} alt={generationResult.item.title || t("ai_generator_preview_alt")} />

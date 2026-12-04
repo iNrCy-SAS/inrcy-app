@@ -17,7 +17,7 @@ type Job = {
   status: "reserved" | "processing" | "completed" | "failed" | "expired";
   error_code: string | null;
   error_message: string | null;
-  metadata: { format?: unknown; error_details?: unknown; video_engine_result?: unknown; credit_amount?: unknown } | null;
+  metadata: { format?: unknown; error_details?: unknown; video_engine_result?: unknown; credit_amount?: unknown; requested_duration_seconds?: unknown } | null;
 };
 
 /** Recover an existing attempt without reserving credits or starting AI work. */
@@ -55,9 +55,15 @@ export async function GET(request: Request) {
         (["omni_veo_fallback", "veo_omni_fallback", "local_fallback"].includes(String(recordedEngine)) ? recordedEngine : null);
       const recordedCredits = job.metadata?.credit_amount;
       const creditsUsed = typeof recordedCredits === "number" && Number.isSafeInteger(recordedCredits) && recordedCredits >= 0 ? recordedCredits : null;
+      // Recovery overwrites duration_seconds with the delivered duration. Only
+      // this separate original value proves the estimate accepted at launch.
+      const recordedEstimate = job.metadata?.requested_duration_seconds;
+      const estimatedDurationSeconds = videoEngineResult === "heygen-avatar" && typeof recordedEstimate === "number" &&
+        Number.isSafeInteger(recordedEstimate) && recordedEstimate > 0 ? recordedEstimate : undefined;
       return NextResponse.json({
         ok: true, status: "completed", ...context, ...(format ? { format } : {}),
         soundtrack: null, videoEngineResult, creditsUsed, recovered: true,
+        ...(estimatedDurationSeconds !== undefined ? { estimatedDurationSeconds } : {}),
       }, { headers: NO_STORE_HEADERS });
     }
     if (job.status === "failed" || job.status === "expired") {

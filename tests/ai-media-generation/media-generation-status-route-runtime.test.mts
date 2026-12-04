@@ -72,6 +72,20 @@ test("read-only recovery distinguishes pending, absent and terminal jobs without
   const removed = route({ job: { id: "job-a", status: "completed" }, missingMedia: true }); assert.equal((await removed.get()).status, 410);
 });
 
+test("HeyGen recovery keeps the launch estimate separate from the shorter delivered duration and never invents legacy estimates", async () => {
+  const completed = (metadata: Record<string, unknown>) => route({ job: { id: "job-avatar", status: "completed", metadata } }).get();
+  const current = await (await completed({ video_engine_result: "heygen-avatar", requested_duration_seconds: 15, duration_seconds: 8.43755 })).json();
+  assert.equal(current.estimatedDurationSeconds, 15);
+  for (const metadata of [
+    { video_engine_result: "heygen-avatar", duration_seconds: 8.43755 },
+    ...[0, -1, "15", 8.43755].map(requested_duration_seconds => ({ video_engine_result: "heygen-avatar", duration_seconds: 8.43755, requested_duration_seconds })),
+    { video_engine_result: "kling", requested_duration_seconds: 15 },
+  ]) {
+    const legacy = await (await completed(metadata)).json();
+    assert.equal(legacy.estimatedDurationSeconds, undefined, "Only the recorded, valid Avatar launch estimate may be exposed");
+  }
+});
+
 test("recovery failures reveal a generic public message without database or provider diagnostics", async () => {
   const broken = route({ readFails: true }); const response = await broken.get(); assert.equal(response.status, 503);
   const payload = await response.json(); assert.equal(payload.code, "AI_MEDIA_STATUS_UNAVAILABLE"); assert.doesNotMatch(JSON.stringify(payload), /private-provider|diagnostics/); assert.equal(broken.mediaReads.length, 0);

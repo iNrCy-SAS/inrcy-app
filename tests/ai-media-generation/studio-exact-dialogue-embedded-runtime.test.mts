@@ -143,3 +143,21 @@ test("undefined narration configuration retains both legacy options", () => {
   const available = nodes(find(h.tree(), node => node.type === "select").props.children).filter(node => node.type === "option").map(node => node.props.value);
   assert.ok(available.includes("ai_voice")); assert.ok(available.includes("provided_voice"));
 });
+
+test("an indicative speech budget shows actual counts without turning reading estimates into invalid exact text", () => {
+  const budget = { units: 24, maxUnits: 18, characters: 149, maxCharacters: 180, unitLabel: 'mots', engineLabel: 'HeyGen Avatar', durationSeconds: 10, estimateOnly: true };
+  const h = harness({ speechBudget: budget });
+  const counter = find(h.tree(), node => node.props['data-exact-dialogue-budget'] !== undefined);
+  assert.equal(counter.props['data-estimate'], true); assert.equal(counter.props['data-invalid'], undefined);
+  assert.match(content(counter), /ai_generator_video_speech_actual_count.*"count":"24".*"characters":"149"/);
+  assert.doesNotMatch(content(counter), /"max"/);
+  h.props.speechBudget = { ...budget, estimateOnly: false }; h.render();
+  assert.equal(find(h.tree(), node => node.props['data-exact-dialogue-budget'] !== undefined).props['data-invalid'], true);
+});
+
+test("indicative timing never disables the exact editor's hard character warning", () => {
+  const h = harness({ rows: [{ id: 'long', speaker: 'character', characterId: 'person', text: 'x'.repeat(4001) }],
+    speechBudget: { units: 1, maxUnits: 18, characters: 4001, maxCharacters: 180, unitLabel: 'mots', engineLabel: 'HeyGen Avatar', durationSeconds: 10, estimateOnly: true } });
+  assert.equal(find(h.tree(), node => node.props['data-exact-dialogue-budget'] !== undefined).props['data-invalid'], true);
+  assert.ok(nodes(h.tree()).some(node => node.props.role === 'alert'));
+});

@@ -28,6 +28,10 @@
 .embedded [data-media-review-heading] > div { min-width:0; }
 .embedded [data-media-review-heading] h3 { font-size:20px;line-height:1.25; }
 .resultHeading:focus-visible { outline:2px solid #8bdaff;outline-offset:4px;border-radius:4px; }
+.resultDuration { display:flex;align-items:baseline;gap:2px 12px;margin-top:5px;min-width:0; }
+.resultDuration span { color:#d9eaff;font-size:11px;font-weight:600;line-height:1.35;white-space:nowrap; }
+.resultDuration span + span { color:#b6c8e0;font-weight:400; }
+@media(max-width:760px) { .resultDuration { flex-wrap:wrap; }.resultDuration span { white-space:normal; } }
 .expandButton { display:inline-grid;place-items:center;flex:none;min-width:44px;min-height:44px;padding:9px;border:1px solid #72b9e8;border-radius:12px;background:#163c60;color:#eefaff;cursor:pointer; }
 .expandButton svg { width:24px;height:24px; }
 .expandButton:focus-visible { outline:3px solid #8bdaff;outline-offset:2px; }

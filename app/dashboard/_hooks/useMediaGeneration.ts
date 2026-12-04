@@ -124,6 +124,8 @@ export type MediaGenerationResult = {
   quota: MediaGenerationQuota;
   soundtrack: MediaGenerationSoundtrack | null;
   videoEngineResult: MediaGenerationVideoEngineResult | null;
+  /** Selected at submission, never inferred from the current form or delivered duration. */
+  estimatedDurationSeconds?: number;
   /** A recovered result uses its recorded cost, never the current form quote. */
   recovered?: boolean;
   creditsUsed?: number | null;
@@ -686,6 +688,9 @@ export default function useMediaGeneration() {
 
   const executeGeneration = useCallback(
     async (request: MediaGenerationRequest, recoveryPointer?: AiMediaGenerationRecoveryPointer, cancelBeforeRecovery = false): Promise<MediaGenerationResult> => {
+      const submittedDurationSeconds = !recoveryPointer && request.kind === "video" &&
+        typeof request.durationSeconds === "number" && Number.isSafeInteger(request.durationSeconds) && request.durationSeconds > 0
+        ? request.durationSeconds : undefined;
       if (!mountedRef.current) throw new MediaGenerationAccountChangedError();
       if (generationAbortRef.current) throw new Error("Une génération est déjà en cours.");
       if (pendingRecoveryRef.current && !recoveryPointer) throw new Error("Récupérez le résultat de la tentative précédente avant de générer un autre média.");
@@ -972,12 +977,16 @@ export default function useMediaGeneration() {
           rawVideoEngineResult === "local_fallback"
             ? rawVideoEngineResult as MediaGenerationVideoEngineResult
             : null;
+        const recordedEstimate = data.estimatedDurationSeconds;
+        const estimatedDurationSeconds = typeof recordedEstimate === "number" && Number.isSafeInteger(recordedEstimate) && recordedEstimate > 0
+          ? recordedEstimate : submittedDurationSeconds;
         const nextResult: MediaGenerationResult = {
           item: data.item as MediaLibraryPickerItem,
           format: ["square", "portrait", "story", "landscape"].includes(String(data.format)) ? data.format as MediaGenerationFormat : request.format,
           quota: normalizedQuota,
           soundtrack,
           videoEngineResult,
+          ...(videoEngineResult === "heygen-avatar" && estimatedDurationSeconds !== undefined ? { estimatedDurationSeconds } : {}),
           recovered: !activeGeneration.backgroundRendering && (data.recovered === true || Boolean(recoveryPointer) || activeGeneration.recovering),
           creditsUsed: typeof data.creditsUsed === "number" && Number.isSafeInteger(data.creditsUsed) && data.creditsUsed >= 0 ? data.creditsUsed : null,
           draft: data.draft !== false,

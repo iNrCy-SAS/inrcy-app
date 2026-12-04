@@ -25,7 +25,7 @@
   "ai_generator_video_images_button": "รูปภาพ ({count})",
   "ai_generator_video_audio_button": "เสียง",
   "ai_generator_video_images_dialog_title": "รูปภาพอ้างอิง",
-  "ai_generator_video_audio_dialog_title": "การตั้งค่าเสียง",
+  "ai_generator_video_audio_dialog_title": "เสียงและสคริปต์",
   "ai_generator_video_settings_close": "ปิด",
   "ai_generator_video_images_incomplete": "ระบุบทบาทและการใช้งานของรูปภาพให้ครบ",
   "ai_generator_video_audio_incomplete": "ตรวจสอบเสียงพูดและการตั้งค่าเสียง",
@@ -1192,7 +1192,7 @@
   "ai_generator_speech_settings_title": "การตั้งค่า",
   "ai_generator_speech_settings_mode": "โหมดการพูด",
   "ai_generator_speech_settings_voices": "เสียงตัวละคร",
-  "ai_generator_speech_settings_script": "บทสนทนา / สคริปต์",
+  "ai_generator_speech_settings_script": "สคริปต์",
   "ai_generator_speech_settings_type": "ประเภทเสียง",
   "ai_generator_speech_settings_parameters": "การตั้งค่า",
   "ai_generator_speech_voiceover_add": "เพิ่มเสียงบรรยาย",
@@ -1203,5 +1203,11 @@
   "ai_generator_character_voice_gender_required": "เลือกผู้ชายหรือผู้หญิงให้ตัวละครทุกตัวที่พูดด้วยเสียง AI",
   "ai_generator_speech_voiceover_off": "ปิดใช้งาน",
   "ai_generator_final_authorization_title": "การอนุญาตจากบุคคล",
-  "ai_generator_final_authorization_confirm": "ฉันอนุญาตและสร้างสื่อ"
+  "ai_generator_final_authorization_confirm": "ฉันอนุญาตและสร้างสื่อ",
+  "ai_generator_duration_estimated": "ระยะเวลาโดยประมาณ",
+  "ai_generator_avatar_duration_advisory": "HeyGen กำหนดระยะเวลาสุดท้ายจากบทพูด ระยะเวลาที่เลือกเป็นแนวทางสำหรับการประเมินค่าใช้จ่าย ไม่ใช่ขีดจำกัด",
+  "ai_generator_video_speech_budget_estimate": "แนวทางประเมินค่าใช้จ่าย: {seconds} วินาที · {model}",
+  "ai_generator_video_speech_actual_count": "{count} {unit} · {characters} อักขระ",
+  "ai_generator_duration_actual": "ระยะเวลาจริง: {seconds, number} วินาที",
+  "ai_generator_duration_estimated_at_launch": "ระยะเวลาโดยประมาณเมื่อเริ่ม: {seconds, number} วินาที"
 }

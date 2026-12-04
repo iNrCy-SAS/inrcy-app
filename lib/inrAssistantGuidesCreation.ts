@@ -63,12 +63,12 @@ Planning manuel même Basique : consulter, modifier, reprogrammer, annuler, publ
     content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Format/durée en bas : moteurs disponibles, ≤16 crédits/s, plans automatiques en Studio Libre, choix explicite conservé. Wan 3 et MiniMax H3 retirés de tous les parcours de génération.
 Brief/références intégraux, sans image substituée ni analyse IA bloquante. Vidéo/image : 500/4 000 caractères ; paroles à part. Utiliser mon ADN coché ; sinon marque/logo sur demande. Ma communication : Consignes ET Interdictions intégrales, interdictions priment. Image : logo en référence (+1 photo ; Recraft incompatible), vérifier fidélité ; vidéo : logo local. Coordonnées sur demande.
 Inspiration facultative ; Personnage/Décor/Produit requis. Vérifier identités/doublons.
-Colonne gauche : Voix et Discours/script. Nouvelle création : Auto. Voix par photo : IA (choisir Homme/Femme pour parler, style) ou Réelle (Importer/Enregistrer/Médiathèque), liée à sa photo. Voix off toujours visible : Désactivée/IA/Réelle. Discours global Auto/Exact ; Sans paroles/sous-titres en bas.
+Voix/Script : 2 boutons, 1 fenêtre, 2 onglets. Nouveau : Auto. Par photo : IA (choisir Homme/Femme pour parler, style) ou Réelle (Importer/Enregistrer/Médiathèque). Voix off : Désactivée/IA/Réelle. Script Auto/Exact ; Sans paroles/sous-titres en bas.
 Exact : locuteur/texte, ajouter/retirer/ordonner ; textes/vocaux conservés en Auto/Exact/Sans paroles. Cible absente/texte vide/moteur incompatible : bloqué sans substitution. Sans paroles omet les dialogues.
 Voix off IA : Femme/Homme, style. Voix réelle : 3 vocaux max ; droits/import/enregistrement humains. Personnages : Wan 2.7/Kling Omni/HeyGen Avatar ; un vocal/personne ; Kling 5 à 10 s, un locuteur. Voix off sans photo : Chatterbox hors moteur vidéo, 5 à 10 s, un narrateur actif.
-Mémoire : voix/IA ; brouillon prioritaire.
+Mémoire voix/IA, brouillon prioritaire.
 Exact/audio long : une resynthèse supplémentaire bornée, mêmes paroles/vocal ; jamais après erreur réseau/soumission incertaine, ni substitution de voix.
-Sous-titres : durée mesurée, départ estimé, pas d’alignement mot à mot ; ≈% vidéo estimés, sans délai garanti. Musique Auto/Sans/piste : préécoute hors vocaux.
+HeyGen Avatar : durée indicative au devis ; paroles → durée réelle. Sous-titres : durée mesurée, départ estimé, pas d’alignement mot à mot ; ≈% vidéo estimés, sans délai garanti. Musique Auto/Sans/piste : préécoute hors vocaux.
 Coût/solde. Personnes : Générer → autorisation humaine → J’autorise et je génère ; régénérer peut débiter.
 Vérifier mon média : même tentative, sans relance ; pause/fermeture garde son identifiant, critères restent modifiables ; nouvelle génération attend sa résolution. Annuler la génération : confirmation distincte ; arrêt ≠ absence de débit.
 Basique : 50 crédits/mois ; recharges permettent de générer sans changer d’offre. Booster fixe type/format.`,

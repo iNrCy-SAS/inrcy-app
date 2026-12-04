@@ -25,7 +25,7 @@
   "ai_generator_video_images_button": "图片（{count}）",
   "ai_generator_video_audio_button": "音频",
   "ai_generator_video_images_dialog_title": "参考图片",
-  "ai_generator_video_audio_dialog_title": "音频设置",
+  "ai_generator_video_audio_dialog_title": "声音与脚本",
   "ai_generator_video_settings_close": "关闭",
   "ai_generator_video_images_incomplete": "请补全图片的角色和用途。",
   "ai_generator_video_audio_incomplete": "请检查人声和音频设置。",
@@ -1192,7 +1192,7 @@
   "ai_generator_speech_settings_title": "设置",
   "ai_generator_speech_settings_mode": "发言模式",
   "ai_generator_speech_settings_voices": "角色声音",
-  "ai_generator_speech_settings_script": "对话 / 脚本",
+  "ai_generator_speech_settings_script": "脚本",
   "ai_generator_speech_settings_type": "声音类型",
   "ai_generator_speech_settings_parameters": "参数",
   "ai_generator_speech_voiceover_add": "添加旁白",
@@ -1203,5 +1203,11 @@
   "ai_generator_character_voice_gender_required": "请为每个使用 AI 语音说话的角色选择男性或女性。",
   "ai_generator_speech_voiceover_off": "已停用",
   "ai_generator_final_authorization_title": "人物授权",
-  "ai_generator_final_authorization_confirm": "我授权并生成"
+  "ai_generator_final_authorization_confirm": "我授权并生成",
+  "ai_generator_duration_estimated": "预计时长",
+  "ai_generator_avatar_duration_advisory": "HeyGen 根据台词决定最终时长。所选时长仅供费用估算参考，并非时长限制。",
+  "ai_generator_video_speech_budget_estimate": "费用估算参考：{seconds} 秒 · {model}",
+  "ai_generator_video_speech_actual_count": "{count} {unit} · {characters} 个字符",
+  "ai_generator_duration_actual": "实际时长：{seconds, number} 秒",
+  "ai_generator_duration_estimated_at_launch": "开始时预计时长：{seconds, number} 秒"
 }

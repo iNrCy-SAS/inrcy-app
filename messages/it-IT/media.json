@@ -25,7 +25,7 @@
   "ai_generator_video_images_button": "Immagini ({count})",
   "ai_generator_video_audio_button": "Audio",
   "ai_generator_video_images_dialog_title": "Immagini di riferimento",
-  "ai_generator_video_audio_dialog_title": "Impostazioni audio",
+  "ai_generator_video_audio_dialog_title": "Voci e copione",
   "ai_generator_video_settings_close": "Chiudi",
   "ai_generator_video_images_incomplete": "Completa il ruolo e l’uso delle immagini.",
   "ai_generator_video_audio_incomplete": "Controlla la voce e le impostazioni audio.",
@@ -1192,7 +1192,7 @@
   "ai_generator_speech_settings_title": "Impostazioni",
   "ai_generator_speech_settings_mode": "Modalità parlato",
   "ai_generator_speech_settings_voices": "Voci dei personaggi",
-  "ai_generator_speech_settings_script": "Dialogo / copione",
+  "ai_generator_speech_settings_script": "Copione",
   "ai_generator_speech_settings_type": "Tipo di voce",
   "ai_generator_speech_settings_parameters": "Parametri",
   "ai_generator_speech_voiceover_add": "Aggiungi una voce fuori campo",
@@ -1203,5 +1203,11 @@
   "ai_generator_character_voice_gender_required": "Scegli Uomo o Donna per ogni personaggio che parla con una voce IA.",
   "ai_generator_speech_voiceover_off": "Disattivata",
   "ai_generator_final_authorization_title": "Autorizzazione delle persone",
-  "ai_generator_final_authorization_confirm": "Autorizzo e genero"
+  "ai_generator_final_authorization_confirm": "Autorizzo e genero",
+  "ai_generator_duration_estimated": "Durata stimata",
+  "ai_generator_avatar_duration_advisory": "HeyGen determina la durata finale dalle parole pronunciate. La durata scelta è un riferimento per il preventivo, non un limite.",
+  "ai_generator_video_speech_budget_estimate": "Riferimento per il preventivo: {seconds} s · {model}",
+  "ai_generator_video_speech_actual_count": "{count} {unit} · {characters} caratteri",
+  "ai_generator_duration_actual": "Durata effettiva: {seconds, number} s",
+  "ai_generator_duration_estimated_at_launch": "Durata stimata all’avvio: {seconds, number} s"
 }

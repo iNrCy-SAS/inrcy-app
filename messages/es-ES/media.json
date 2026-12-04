@@ -25,7 +25,7 @@
   "ai_generator_video_images_button": "Imágenes ({count})",
   "ai_generator_video_audio_button": "Audio",
   "ai_generator_video_images_dialog_title": "Imágenes de referencia",
-  "ai_generator_video_audio_dialog_title": "Ajustes de audio",
+  "ai_generator_video_audio_dialog_title": "Voces y guion",
   "ai_generator_video_settings_close": "Cerrar",
   "ai_generator_video_images_incomplete": "Completa el rol y el uso de las imágenes.",
   "ai_generator_video_audio_incomplete": "Revisa la voz y los ajustes de audio.",
@@ -1192,7 +1192,7 @@
   "ai_generator_speech_settings_title": "Ajustes",
   "ai_generator_speech_settings_mode": "Modo de habla",
   "ai_generator_speech_settings_voices": "Voces de los personajes",
-  "ai_generator_speech_settings_script": "Diálogo / guion",
+  "ai_generator_speech_settings_script": "Guion",
   "ai_generator_speech_settings_type": "Tipo de voz",
   "ai_generator_speech_settings_parameters": "Parámetros",
   "ai_generator_speech_voiceover_add": "Añadir una voz en off",
@@ -1203,5 +1203,11 @@
   "ai_generator_character_voice_gender_required": "Elige Hombre o Mujer para cada personaje que hable con una voz de IA.",
   "ai_generator_speech_voiceover_off": "Desactivada",
   "ai_generator_final_authorization_title": "Autorización de las personas",
-  "ai_generator_final_authorization_confirm": "Autorizo y genero"
+  "ai_generator_final_authorization_confirm": "Autorizo y genero",
+  "ai_generator_duration_estimated": "Duración estimada",
+  "ai_generator_avatar_duration_advisory": "HeyGen determina la duración final a partir de las palabras pronunciadas. La duración elegida es una referencia para el presupuesto, no un límite.",
+  "ai_generator_video_speech_budget_estimate": "Referencia de presupuesto: {seconds} s · {model}",
+  "ai_generator_video_speech_actual_count": "{count} {unit} · {characters} caracteres",
+  "ai_generator_duration_actual": "Duración real: {seconds, number} s",
+  "ai_generator_duration_estimated_at_launch": "Duración estimada al iniciar: {seconds, number} s"
 }

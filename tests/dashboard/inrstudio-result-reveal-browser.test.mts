@@ -25,6 +25,7 @@ const modules = {
   "react-dom": packageSource("react-dom", "react-dom.production.js"), "react-dom/client": packageSource("react-dom", "react-dom-client.production.js"), scheduler: packageSource("scheduler", "scheduler.production.js"),
   workspace: compile(read("app/dashboard/_components/MediaGenerationCreationWorkspace.tsx")),
   "./MediaResultViewer": compile(read("app/dashboard/_components/MediaResultViewer.tsx")),
+  "@/lib/aiMediaModelCatalog": compile(read("lib/aiMediaModelCatalog.ts")),
   "@/app/dashboard/_hooks/useMediaResultReveal": compile(read("app/dashboard/_hooks/useMediaResultReveal.ts")),
   localInterface: compile(read("app/dashboard/_hooks/useInrAssistantLocalInterface.ts")),
   localClose: compile(read("app/dashboard/_hooks/useInrAssistantLocalClose.ts")),
@@ -36,7 +37,8 @@ const modules = {
 const fixture = `
 const sources=${JSON.stringify(modules)},loaded={},messages=${JSON.stringify(catalogs)};
 ${intlFixture}
-window.activeAccount='account-a';window.revealCalls=[];
+window.activeAccount='account-a';window.revealCalls=[];window.networkCalls=0;
+window.fetch=async()=>{window.networkCalls++;throw Error('Result preview must not start a provider request')};
 const originalScroll=Element.prototype.scrollIntoView;
 Element.prototype.scrollIntoView=function(options){if(this.hasAttribute('data-media-review'))window.revealCalls.push(options);return originalScroll.call(this,options)};
 function require(name){
@@ -52,7 +54,6 @@ function require(name){
  if(name==='next-intl')return {useLocale:()=> 'fr-FR',useTranslations:translate};
  if(name==='next/image')return {__esModule:true,default:({fill,unoptimized,...props})=>React.createElement('img',props)};
  if(name==='@/lib/aiMediaGenerationContracts')return {resolveAiMediaPreviewFormat:({fallback})=>fallback};
- if(name==='@/lib/aiMediaModelCatalog')return {AI_MEDIA_VIDEO_MODELS:[]};
  if(name==='./MediaEngineCreditControls')return {MediaGenerationActions:({children})=>React.createElement('div',null,children)};
  if(name==='./DashboardMobileSelect')return {__esModule:true,default:()=>null};
  if(name.endsWith('.css'))return {__esModule:true,default:new Proxy({},{get:(_,key)=>(name.includes('ResultViewer')?'viewer-':name.includes('CreationWorkspace')?'editor-':'generator-')+String(key)})};
@@ -68,6 +69,7 @@ function Fixture(){
   start(kind='image'){setState(current=>({...current,kind:kind==='modify'?'image':kind,generationResult:null,generationInProgress:true,operationLocked:true,progress:25,origin:kind==='modify'?'modify':'studio'}))},
   progress(){setState(current=>({...current,progress:75}))},
   complete(kind='image',id='result-1',account='account-a',finishingUnavailable=false){setState(current=>({...current,generationInProgress:false,operationLocked:false,generationResult:{item:{id,media_type:kind==='video'?'video':'image',title:'Résultat',width:600,height:600,signed_url:kind==='video'?'':preview,...(finishingUnavailable?{finishing_unavailable:true}:{})},format:'square',quota:{accountId:account},draft:true,videoEngineResult:null}}))},
+  avatar(actual=8.43755,estimate=15,engine='heygen-avatar'){setState(current=>({...current,kind:'video',durationSeconds:30,generationInProgress:false,operationLocked:false,generationResult:{item:{id:'avatar-result',media_type:'video',title:'Résultat Avatar',width:1080,height:1920,duration_seconds:actual,signed_url:preview},format:'story',quota:{accountId:'account-a'},draft:true,videoEngineResult:engine,...(estimate!==null?{estimatedDurationSeconds:estimate}:{})}}))},
   save(){setState(current=>({...current,generationResult:{...current.generationResult,draft:false,item:{...current.generationResult.item,signed_url:preview+'#renewed'}}}))},
   switchAccount(account){window.activeAccount=account;setState(current=>({...current,accountId:account,generationInProgress:false,generationResult:null}))},
   reset(){setState(base);window.activeAccount='account-a';window.revealCalls=[]},
@@ -86,7 +88,7 @@ require('react-dom/client').createRoot(document.getElementById('root')).render(R
 const prefix = (text: string, name: string) => text.replace(/\.([a-zA-Z_][\w-]*)/g, `.${name}-$1`);
 const css = prefix(read("app/dashboard/_components/MediaGeneratorModal.module.css"), "modal") + prefix(read("app/dashboard/_components/MediaGenerator.module.css"), "generator") + prefix(read("app/dashboard/_components/MediaGenerationCreationWorkspace.module.css"), "editor") + prefix(read("app/dashboard/_components/MediaResultViewer.module.css"), "viewer");
 const html = `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;background:#08122d;color:white;font:14px Arial}${css}</style></head><body><div id="root"></div><dialog id="other"><input aria-label="Autre dialogue"></dialog></body></html>`;
-type FixtureWindow = Window & { studioFixture: { start(kind?: string): void; progress(): void; complete(kind?: string, id?: string, account?: string, finishingUnavailable?: boolean): void; save(): void; switchAccount(account: string): void; reset(): void }; revealCalls: ScrollIntoViewOptions[]; activeAccount: string };
+type FixtureWindow = Window & { studioFixture: { start(kind?: string): void; progress(): void; complete(kind?: string, id?: string, account?: string, finishingUnavailable?: boolean): void; avatar(actual?: number | null, estimate?: number | null, engine?: string): void; save(): void; switchAccount(account: string): void; reset(): void }; revealCalls: ScrollIntoViewOptions[]; activeAccount: string; networkCalls: number };
 
 const nativeSources = {
   "@/lib/elementStyleLock": compile(read("lib/elementStyleLock.ts")),
@@ -294,10 +296,10 @@ test("Studio criteria keep natural heights and optional DNA help works without P
           let frames = 0;
           const inspect = () => {
             const format = document.querySelector('select[id$="-media-format"]')?.getBoundingClientRect();
-            const formatRow = document.querySelector('.free-mediaFormatRow')?.getBoundingClientRect();
+            const formatRow = document.querySelector('[data-media-footer-format]')?.getBoundingClientRect();
             const references = document.querySelector('.free-referenceAddControl')?.getBoundingClientRect();
             const launchers = [...document.querySelectorAll('[data-media-role-add]')].map(element => element.getBoundingClientRect());
-            if (!format || format.height > 100 || !formatRow || !references || launchers.length !== 4 || launchers.some(launcher => launcher.height > 150) || references.top < formatRow.bottom) { reject(Error('Criteria stretched or overlapped during their first frames')); return; }
+            if (!format || format.height > 100 || !formatRow || !references || launchers.length !== 4 || launchers.some(launcher => launcher.height > 150) || references.bottom > formatRow.top) { reject(Error('Criteria stretched or overlapped the footer during their first frames')); return; }
             if (++frames === 8) resolve(); else requestAnimationFrame(inspect);
           };
           requestAnimationFrame(inspect);
@@ -311,9 +313,9 @@ test("Studio criteria keep natural heights and optional DNA help works without P
         }));
         assert.equal(launchers.length, 4);
         assert.ok(launchers.every(launcher => launcher.height > 35 && launcher.height < 150), "Role buttons cannot stretch over the settings pane");
-        const formatRow = await page.locator('.free-mediaFormatRow').boundingBox(); assert.ok(formatRow);
+        const formatRow = await page.locator('[data-media-footer-format]').boundingBox(); assert.ok(formatRow);
         const references = await page.locator('.free-referenceAddControl').boundingBox(); assert.ok(references);
-        assert.ok(references.y >= formatRow.y + formatRow.height, "Reference controls follow the Format/ADN row without overlap");
+        assert.ok(references.y + references.height <= formatRow.y, "The footer Format selector follows reference controls without overlap");
         await format.selectOption("landscape");
         assert.equal(await format.inputValue(), "landscape");
         assert.equal(await prompt.inputValue(), "Mon prompt professionnel doit rester intact.");
@@ -615,4 +617,40 @@ test("an available provider video explains omitted finishing without blocking re
       await notice.waitFor({state:"hidden"});assert.deepEqual(errors,[]);await page.close();
     }
   } finally {await browser.close();}
+});
+
+test("an Avatar preview and its expanded viewer distinguish the actual duration from the frozen launch estimate without new requests", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const viewport of [{ width: 320, height: 720 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
+      const page = await browser.newPage({ viewport }); const errors = await mount(page);
+      await page.evaluate(() => (window as unknown as FixtureWindow).studioFixture.avatar());
+      const duration = page.locator("[data-media-result-duration]");
+      await duration.waitFor({ timeout: 5000 }).catch(error => { throw new Error(`Duration preview render errors: ${errors.join("; ")}`, { cause: error }); });
+      assert.equal(await duration.locator("[data-media-actual-duration]").innerText(), "Durée réelle : 8,44 s");
+      assert.equal(await duration.locator("[data-media-estimated-duration]").innerText(), "Durée estimée au lancement : 15 s");
+      assert.doesNotMatch(await duration.innerText(), /30 s/, "The current form duration is not the original estimate");
+      const geometry = await duration.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        const preview = document.querySelector("[data-media-preview]")!.getBoundingClientRect();
+        return { width: bounds.width, height: bounds.height, bottom: bounds.bottom, previewTop: preview.top, overflow: document.documentElement.scrollWidth > innerWidth };
+      });
+      assert.ok(geometry.width > 100); assert.ok(geometry.bottom <= geometry.previewTop); assert.equal(geometry.overflow, false);
+      if (viewport.width > 760) assert.ok(geometry.height <= 18, "Both durations occupy a single compact line on larger screens");
+      await page.locator('[data-media-review-heading] button[aria-haspopup="dialog"]').click();
+      const viewer = page.getByRole("dialog", { name: /Résultat Avatar.*Durée réelle : 8,44 s.*Durée estimée au lancement : 15 s/ });
+      await viewer.waitFor(); await viewer.getByRole("button", { name: "Fermer", exact: true }).click();
+      await page.evaluate(() => (window as unknown as FixtureWindow).studioFixture.avatar(8.47, null));
+      await page.waitForFunction(() => document.querySelector("[data-media-actual-duration]")?.getAttribute("data-media-actual-duration") === "8.47");
+      assert.equal(await duration.locator("[data-media-actual-duration]").innerText(), "Durée réelle : 8,47 s");
+      assert.equal(await duration.locator("[data-media-estimated-duration]").count(), 0, "Legacy results never fabricate a launch estimate");
+      await page.evaluate(() => (window as unknown as FixtureWindow).studioFixture.avatar(null, 15));
+      await duration.waitFor({ state: "hidden" });
+      await page.evaluate(() => (window as unknown as FixtureWindow).studioFixture.avatar(8.47, 15, "kling"));
+      await page.waitForFunction(() => document.querySelector("[data-media-review-heading]")?.textContent?.includes("Kling"));
+      assert.equal(await duration.count(), 0, "Other engines keep their existing presentation");
+      assert.equal(await page.evaluate(() => (window as unknown as FixtureWindow).networkCalls), 0);
+      assert.deepEqual(errors, []); await page.close();
+    }
+  } finally { await browser.close(); }
 });

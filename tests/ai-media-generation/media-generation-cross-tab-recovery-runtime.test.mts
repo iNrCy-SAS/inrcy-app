@@ -315,6 +315,48 @@ const musicRequest = { source: "studio", kind: "video", format: "landscape", sub
   creationMode: "free", freePrompt: "Un jardin lumineux.", videoEngine: "omni", durationSeconds: 8, withMusic: true,
   soundtrackId: "jazz-velours", textKeywords: [], imageStyle: "photo", peopleMode: "auto", useBrandColors: false, logoMode: "none" } as const;
 
+test("an Avatar result freezes its launch estimate while retaining every supplied word and the actual shorter media", async () => {
+  const spokenScript = "Commencez par retirer les meubles et les objets inutiles. Vous retrouverez de l’espace sans dépenser un euro. Même votre aspirateur vous dira merci !";
+  assert.equal(spokenScript.length, 149);
+  const instance = tab(memory(), server());
+  try {
+    await instance.ready(); instance.deferGenerate();
+    const request = { ...musicRequest, videoEngine: "heygen-avatar" as const, videoResolution: "720p" as const, durationSeconds: 15,
+      teamVideoSpeechMode: "characters" as const, withMusic: false, spokenScript, textKeywords: [] };
+    const creating = instance.status().generate(request); await instance.flush();
+    assert.equal(instance.generationBodies.length, 1);
+    assert.equal(instance.generationBodies[0].durationSeconds, 15);
+    assert.equal(instance.generationBodies[0].spokenScript, spokenScript);
+    request.durationSeconds = 30;
+    instance.deferred[0].resolve(Response.json({ ok: true, draft: true, videoEngineResult: "heygen-avatar",
+      item: { id: "avatar-shorter", media_type: "video", duration_seconds: 8.47 } }));
+    const result = await creating; await instance.flush();
+    assert.equal(result.estimatedDurationSeconds, 15);
+    assert.equal(result.item.duration_seconds, 8.47);
+    assert.equal(instance.generationBodies[0].spokenScript, spokenScript, "Presenting the result must never rewrite the submitted script");
+    assert.equal(instance.calls.filter(call => call.method === "POST").length, 1, "Only the mocked native generation request is sent");
+  } finally { instance.dispose(); }
+});
+
+test("Avatar result recovery uses only the recorded estimate and keeps legacy or other-engine results compatible without a generation POST", async () => {
+  for (const [videoEngineResult, estimatedDurationSeconds, expected] of [
+    ["heygen-avatar", 15, 15], ["heygen-avatar", undefined, undefined], ["heygen-avatar", "15", undefined],
+    ["heygen-avatar", -1, undefined], ["kling", 15, undefined],
+  ] as const) {
+    const storage = memory(), backend = server();
+    recovery.writeAiMediaGenerationRecovery(storage, "account-a", { ...pointer, kind: "video" });
+    backend.response = () => Response.json({ ok: true, status: "completed", draft: true, videoEngineResult, estimatedDurationSeconds,
+      item: { id: pointer.mediaId, media_type: "video", duration_seconds: 8.47 } });
+    const instance = tab(storage, backend);
+    try {
+      await instance.ready(); const result = await instance.status().retryRecovery(); await instance.flush();
+      assert.equal(result?.estimatedDurationSeconds, expected);
+      assert.equal(result?.item.duration_seconds, 8.47);
+      assert.ok(instance.calls.every(call => call.method === "GET"));
+    } finally { instance.dispose(); }
+  }
+});
+
 test("the real generation hook transmits selected music in Free and Guided and omits stale choices for Auto or music off", async () => {
   for (const patch of [{}, { creationMode: "guided" as const }, { soundtrackId: null }, { withMusic: false }, { kind: "image" as const, imageEngine: "grok" as const }]) {
     const storage = memory(), backend = server(), instance = tab(storage, backend); await instance.ready(); instance.deferGenerate();

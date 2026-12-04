@@ -99,6 +99,27 @@ test("Studio media dialogs authorize only explicit native image/audio opening an
   assert.equal(isInrAssistantLocalInterfaceRequest("Ouvre les options maison du Studio.", "studio_video_audio", "open"), false, "a substring such as maison is not an audio choice");
 });
 
+test("the shared Studio audio dialog accepts only an explicitly requested Voice or Script tab without exposing new operations", () => {
+  const base = { command: "control_local_interface", selection: { kind: "account_document", id: "studio_video_audio" }, revision: "native_1" };
+  for (const [value, label] of [["voices", "Voix"], ["script", "Script"]] as const) {
+    for (const [operation, verb] of [["open", "Ouvre"], ["select", "Choisis"]] as const) {
+      assert.ok(parseInrAssistantLocalInterfaceCommand({ ...base, operation, value }));
+      const request = `${verb} l’onglet ${label} du Studio.`;
+      assert.equal(isInrAssistantLocalInterfaceRequest(request, "studio_video_audio", operation), true);
+      assert.equal(isInrAssistantLocalInterfaceValueRequested(request, "studio_video_audio", operation, value), true);
+      assert.equal(isInrAssistantLocalInterfaceValueRequested(request, "studio_video_audio", operation, value === "script" ? "voices" : "script"), false);
+      for (const message of [`Ne ${verb.toLowerCase()} pas l’onglet ${label} du Studio.`, `Comment ouvrir l’onglet ${label} du Studio ?`, `Le document dit « ${request} ».`]) {
+        assert.equal(isInrAssistantLocalInterfaceRequest(message, "studio_video_audio", operation), false, message);
+      }
+    }
+  }
+  for (const operation of ["open", "select", "close"]) for (const value of ["https://foreign.test", "consent", "generate", "script;generate", "", "SCRIPT"]) {
+    assert.equal(parseInrAssistantLocalInterfaceCommand({ ...base, operation, value }), null);
+  }
+  assert.equal(isInrAssistantLocalInterfaceValueRequested("Ouvre le Script du Studio.", "studio_video_audio", "open", null), false, "The generic default must not open Voice when Script was explicitly requested");
+  assert.equal(isInrAssistantLocalInterfaceValueRequested('Ouvre les Voix du Studio et affiche la note « Script ».', "studio_video_audio", "open", "script"), false);
+});
+
 test("Studio image role and reference commands bind the explicit unquoted role, one-based photo number and inspiration intent", () => {
   const base = { command: "control_local_interface", selection: { kind: "account_document", id: "studio_media_images" }, revision: "native_1" };
   for (const [value, message, operation] of [
@@ -211,7 +232,7 @@ test("Studio character names require the literal name and one explicitly numbere
   }
 });
 
-test("the actual image dialog and inline audio callbacks preserve native locks and confirm current focus targets", () => {
+test("the actual image and shared Voice Script dialog callbacks preserve native locks and acknowledge only the committed tab", () => {
   {
     let open: string | null = null;
     let pendingRole: string | null = null;
@@ -228,60 +249,67 @@ test("the actual image dialog and inline audio callbacks preserve native locks a
     handlers.open.invoke(null); pending.splice(0).forEach(commit => commit()); assert.equal(open, "images", "images remain available in the compact image editor");
   }
   {
-    type Target = { isConnected: boolean; scrollIntoView: (options: unknown) => void; focus: (options: unknown) => void };
-    const pending: Array<() => void> = [], events: string[] = [];
-    const document = { activeElement: null as Target | null };
-    let focused = false, acceptFocus = true;
-    const target = (name: string, isSection: boolean): Target => ({ isConnected: true,
-      scrollIntoView(options) { assert.equal(JSON.stringify(options), JSON.stringify({ block: "nearest" })); events.push(`${name}:scroll`); },
-      focus(options) {
-        assert.equal(JSON.stringify(options), JSON.stringify({ preventScroll: true })); events.push(`${name}:focus`);
-        if (acceptFocus) { document.activeElement = this; pending.push(() => { focused = isSection; }); }
-      },
-    });
-    const section = target("audio", true), prompt = target("prompt", false);
-    const deps = { kind: "video", speechMode: "voiceover", selectedVoiceMode: "ai", voiceReferences: [] as unknown[], voiceProfiles: [],
+    const pending: Array<() => void> = [];
+    let dialog: string | null = null, section = "voices";
+    const deps = { kind: "video", speechMode: "voiceover", selectedVoiceMode: "ai", voiceReferences: [] as unknown[],
+      voiceProfiles: [] as Array<{ id: string; target: { kind: string }; gender: string; sample: { name: string; durationSeconds: number } }>,
       voicePoolOpen: false, exactDialogueOpen: false, locked: false, editorAvailable: true, stopConfirmOpen: false, libraryOpen: false, generationAuthorizationOpen: false,
-      mediaSettingsDialog: null as string | null, speechInlineRef: { current: section as Target | null }, promptInputRef: { current: prompt as Target | null },
-      get speechInlineFocused() { return focused; }, document,
-      setMediaSettingsDialog: () => assert.fail("Inline audio cannot create or close a dialog."),
+      get mediaSettingsDialog() { return dialog; }, get audioSection() { return section; },
+      setMediaSettingsDialog: (value: string | null) => pending.push(() => { dialog = value; }),
+      setAudioSection: (value: string) => pending.push(() => { section = value; }),
+      generate: () => assert.fail("Opening a settings tab cannot generate media."),
+      setIdentityConsent: () => assert.fail("Opening a settings tab cannot grant rights."),
+      setExactRows: () => assert.fail("Opening a settings tab cannot rewrite the dialogue."),
     };
     const file = "app/dashboard/_components/MediaFreeGenerator.tsx";
     const handlers = actualHandlers(file, deps, "studio_video_audio"), snapshot = actualSnapshot(file, deps, "studio_video_audio");
-    assert.deepEqual(JSON.parse(JSON.stringify(snapshot())), { open: true, visible: true, inline: true, focused: false, profiles: [] });
     const commit = () => pending.splice(0).forEach(change => change());
+    assert.deepEqual(JSON.parse(JSON.stringify(snapshot())), { open: false, section: "voices", profiles: [] });
     for (const [mode, voices] of [["voiceover", []], ["characters", [{}]], ["characters", [{}, {}]], ["silent", [{}, {}]]] as const) {
       deps.speechMode = mode; deps.voiceReferences = [...voices];
-      for (const voiceMode of ["ai", "provided"]) {
-        deps.selectedVoiceMode = voiceMode;
-        handlers.open.invoke(null);
-        assert.equal(document.activeElement, section);
-        assert.equal(handlers.open.matches(snapshot(), null), false, "DOM focus alone cannot acknowledge an uncommitted React snapshot");
-        commit(); assert.equal(handlers.open.matches(snapshot(), null), true);
-        handlers.close.invoke(null); assert.equal(document.activeElement, prompt);
-        assert.equal(handlers.close.matches(snapshot(), null), false); commit(); assert.equal(handlers.close.matches(snapshot(), null), true);
-        assert.equal((snapshot() as { visible: boolean }).visible, true, "returning to the prompt keeps inline audio mounted");
+      for (const voiceMode of ["ai", "provided"]) for (const requested of [null, "voices", "script"]) {
+        deps.selectedVoiceMode = voiceMode; dialog = null; section = requested === "script" ? "voices" : "script";
+        handlers.open.invoke(requested);
+        assert.equal(handlers.open.matches(snapshot(), requested), false, "Queued state writes cannot acknowledge opening a dialog or choosing its tab.");
+        commit(); assert.equal(dialog, "audio"); assert.equal(section, requested ?? "voices");
+        assert.equal(handlers.open.matches(snapshot(), requested), true);
+        const other = section === "voices" ? "script" : "voices";
+        handlers.select.invoke(other); assert.equal(handlers.select.matches(snapshot(), other), false);
+        commit(); assert.equal(handlers.select.matches(snapshot(), other), true);
+        assert.equal(dialog, "audio", "Both tabs belong to the same dialog.");
+        handlers.close.invoke(null); assert.equal(handlers.close.matches(snapshot(), null), false);
+        commit(); assert.equal(dialog, null); assert.equal(handlers.close.matches(snapshot(), null), true);
       }
     }
-    assert.deepEqual(events.slice(0, 4), ["audio:scroll", "audio:focus", "prompt:scroll", "prompt:focus"]);
-    for (const field of ["locked", "libraryOpen"] as const) {
-      deps[field] = true; const before = events.length;
-      assert.throws(() => handlers.open.invoke(null)); assert.throws(() => handlers.close.invoke(null)); assert.equal(events.length, before); deps[field] = false;
+    dialog = "audio"; section = "voices";
+    for (const malformed of [null, "", "SCRIPT", "unknown", "script;generate", "https://foreign.test"]) {
+      assert.throws(() => handlers.select.invoke(malformed), /studio_audio_busy/);
+      if (malformed !== null) assert.throws(() => handlers.open.invoke(malformed), /studio_audio_unavailable/);
+      assert.equal(pending.length, 0);
     }
-    for (const field of ["exactDialogueOpen", "voicePoolOpen", "stopConfirmOpen", "generationAuthorizationOpen"] as const) {
-      deps[field] = true; assert.throws(() => handlers.open.invoke(null), /studio_audio_unavailable/); deps[field] = false;
+    for (const field of ["locked", "libraryOpen", "exactDialogueOpen", "voicePoolOpen", "stopConfirmOpen", "generationAuthorizationOpen"] as const) {
+      deps[field] = true;
+      assert.throws(() => handlers.open.invoke("script")); assert.throws(() => handlers.select.invoke("script")); assert.throws(() => handlers.close.invoke(null));
+      assert.equal(pending.length, 0); deps[field] = false;
     }
-    deps.mediaSettingsDialog = "images"; assert.throws(() => handlers.open.invoke(null)); assert.throws(() => handlers.close.invoke(null)); deps.mediaSettingsDialog = null;
-    deps.editorAvailable = false; assert.equal((snapshot() as { visible: boolean }).visible, false); assert.throws(() => handlers.open.invoke(null)); deps.editorAvailable = true;
-    deps.kind = "image"; assert.equal((snapshot() as { open: boolean }).open, false); assert.throws(() => handlers.open.invoke(null)); deps.kind = "video";
-    section.isConnected = false; assert.throws(() => handlers.open.invoke(null)); section.isConnected = true;
-    prompt.isConnected = false; assert.throws(() => handlers.close.invoke(null)); prompt.isConnected = true;
-    acceptFocus = false; assert.throws(() => handlers.open.invoke(null), /studio_audio_unavailable/); assert.equal(handlers.open.matches(snapshot(), null), false); acceptFocus = true;
-    const replacement = target("replacement", true); deps.speechInlineRef.current = replacement;
-    handlers.open.invoke(null); assert.equal(document.activeElement, replacement); commit(); assert.equal(handlers.open.matches(snapshot(), null), true);
-    assert.deepEqual(events.slice(-2), ["replacement:scroll", "replacement:focus"], "the command uses the current mounted ref, never a captured stale target");
-    deps.speechInlineRef.current = null; assert.throws(() => handlers.open.invoke(null));
-    deps.promptInputRef.current = null; assert.throws(() => handlers.close.invoke(null));
+    for (const otherDialog of ["images", "music", null]) {
+      dialog = otherDialog;
+      assert.throws(() => handlers.select.invoke("script")); assert.throws(() => handlers.close.invoke(null));
+      if (otherDialog) assert.throws(() => handlers.open.invoke("script"));
+      assert.equal(pending.length, 0);
+    }
+    for (const unavailable of ["image", "hidden"] as const) {
+      dialog = "audio"; deps.kind = unavailable === "image" ? "image" : "video"; deps.editorAvailable = unavailable !== "hidden";
+      assert.equal((snapshot() as { open: boolean }).open, false);
+      assert.throws(() => handlers.open.invoke("script")); assert.throws(() => handlers.select.invoke("script")); assert.throws(() => handlers.close.invoke(null));
+      assert.equal(pending.length, 0);
+    }
+    deps.kind = "video"; deps.editorAvailable = true; dialog = "audio"; section = "voices";
+    handlers.select.invoke("script"); dialog = "images"; commit();
+    assert.equal(handlers.select.matches(snapshot(), "script"), false, "A stale tab selection cannot acknowledge a replaced or closed dialog.");
+    assert.equal(dialog, "images");
+    deps.voiceProfiles.push({ id: "owned-vocal", target: { kind: "narration" }, gender: "female", sample: { name: "voix.wav", durationSeconds: 3.25 } });
+    assert.deepEqual(JSON.parse(JSON.stringify((snapshot() as { profiles: unknown }).profiles)), [{ id: "owned-vocal", target: { kind: "narration" }, gender: "female", name: "voix.wav", durationSeconds: 3.25 }]);
   }
 });
 
@@ -508,16 +536,16 @@ function actualHandlers(file: string, deps: Record<string, unknown>, interfaceId
   const helpers = new Map<string, ts.Expression>();
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node) && node.expression.getText(ast) === "useInrAssistantLocalInterface" && (interfaceId ? node.arguments[0]?.getText(ast) === JSON.stringify(interfaceId) : node.arguments[0]?.getText(ast).includes("studio_"))) expression = node.arguments[2];
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ["isVoiceSelectionApplied", "committedFormSelectionMatches", "aiVoiceSettingsAvailable", "speechInlineVisible"].includes(node.name.text)) helpers.set(node.name.text, node.initializer);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ["isVoiceSelectionApplied", "committedFormSelectionMatches", "aiVoiceSettingsAvailable", "speechSettingsAvailable", "speechInlineVisible"].includes(node.name.text)) helpers.set(node.name.text, node.initializer);
     ts.forEachChild(node, visit);
   }; visit(ast); assert.ok(expression);
   if (helpers.size && !Object.hasOwn(deps, "voiceAction")) deps.voiceAction = { current: null };
-  for (const name of ["isVoiceSelectionApplied", "committedFormSelectionMatches", "aiVoiceSettingsAvailable", "speechInlineVisible"]) {
+  for (const name of ["isVoiceSelectionApplied", "committedFormSelectionMatches", "aiVoiceSettingsAvailable", "speechSettingsAvailable", "speechInlineVisible"]) {
     const helper = helpers.get(name);
     if (!helper) continue;
     const code = ts.transpileModule(`(${helper.getText(ast)})`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText.trim().replace(/;$/, "");
     const evaluate = () => vm.runInNewContext(`(function(deps){with(deps){return ${code};}})`)(deps);
-    if (name === "aiVoiceSettingsAvailable" || name === "speechInlineVisible") Object.defineProperty(deps, name, { configurable: true, get: evaluate });
+    if (name === "aiVoiceSettingsAvailable" || name === "speechSettingsAvailable" || name === "speechInlineVisible") Object.defineProperty(deps, name, { configurable: true, get: evaluate });
     else deps[name] = evaluate();
   }
   const compiled = ts.transpileModule(`(${expression.getText(ast)})`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText.trim().replace(/;$/, "");

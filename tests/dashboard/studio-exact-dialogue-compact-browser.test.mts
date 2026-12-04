@@ -34,129 +34,61 @@ async function waitForCommittedDialogueRows(page: Page, expected: Array<{ text: 
   }, expected);
 }
 
-test('inline Studio voice rows require chosen genres and keep their photos, script and preview in one editor', { timeout: 360_000 }, async () => {
+test('two Studio launchers open one compact voice and script dialog without duplicating photos or changing words', { timeout: 240_000 }, async () => {
+  const script = 'Commencez par retirer les meubles et les objets inutiles. Vous retrouverez de l’espace sans dépenser un euro. Même votre aspirateur vous dira merci !';
   for (const browserType of [chromium, webkit]) {
     const browser = await browserType.launch({ headless: true });
-    try {
-      for (const viewport of [{ width: 1440, height: 900 }, { width: 2560, height: 1440 }, { width: 390, height: 844 }]) {
-        console.info('inline-studio-start', browserType.name(), viewport.width, viewport.height);
-        const page = await browser.newPage({ viewport }), errors = await mount(page);
-        await page.locator('select[id$="-engine"]').selectOption('kling:720p');
-        await page.evaluate(() => {
-          const f = window as unknown as { fixtureReferencePreparationEnabled: boolean; fixtureVoiceUploadsEnabled: boolean; fixtureUseRealWorkspace: boolean; refreshRecovery(): void };
-          f.fixtureReferencePreparationEnabled = f.fixtureVoiceUploadsEnabled = f.fixtureUseRealWorkspace = true; f.refreshRecovery();
-        });
-        const panel = page.locator('[data-video-speech-inline]'), mode = panel.locator('select[id$="-spoken-script-mode"]'), narrator = panel.locator('select[id$="-video-voice-mode"]');
-        assert.equal(await panel.count(), 1); assert.equal(await page.locator('[data-video-audio-button],[data-media-settings-dialog="audio"]').count(), 0);
-        assert.equal(await mode.inputValue(), 'automatic', 'a new session starts in Auto'); assert.equal(await narrator.inputValue(), 'ai');
-        assert.equal(await panel.locator('[data-voice-row]').count(), 1);
-        await narrator.selectOption('off'); assert.equal(await mode.isDisabled(), true); assert.equal(await mode.inputValue(), 'automatic');
-        await narrator.selectOption('ai');
-        const authorize = async () => {
-          for (const consent of await panel.locator('.free-consent input[type="checkbox"]').all()) await consent.check();
-          const checkbox = page.locator('[data-media-final-authorization] input[type="checkbox"]'); if (await checkbox.count()) await checkbox.check();
-        };
-        const addPhoto = async (name: string) => {
-          await page.locator('[data-media-role-add="character"]').click();
-          await page.locator('[data-media-settings-dialog="images"] input[type="file"]').setInputFiles({ name, mimeType: 'image/png', buffer: Buffer.from('synthetic-local-image') });
-          await page.locator('[data-media-settings-dialog="images"]').waitFor({ state: 'detached' });
-        };
-        await addPhoto('premiere.png'); await authorize();
-        const voices = panel.locator('[data-character-ai-voice]'), generate = page.locator('[data-media-primary-action]');
-        assert.equal(await voices.count(), 1); assert.equal(await panel.locator('[data-voice-row]').count(), 2);
-        assert.equal(await narrator.inputValue(), 'off', 'the narrator stays visible but inactive with photos');
-        assert.equal(await mode.inputValue(), 'automatic', 'adding a photo never turns Exact on');
-        assert.equal(await voices.first().locator('[data-character-ai-gender]').inputValue(), '');
-        assert.equal(await voices.first().locator('[data-character-ai-variant]').isDisabled(), true);
-        assert.equal(await generate.isDisabled(), true, 'the first AI photo requires an explicit gender');
-        assert.equal(await page.evaluate(() => (window as unknown as { studioQuotes: Array<{ enabled: boolean }> }).studioQuotes.at(-1)?.enabled), false, 'missing gender also blocks quoting');
-        await page.locator('.free-videoSettingsPane .editor-settingsPanels').evaluate(element => { element.scrollTop = element.scrollHeight; });
-        if (viewport.width <= 1100) await panel.evaluate(element => element.scrollIntoView({ block: 'start' }));
-        await page.screenshot({ path: path.join(output, `studio-inline-default-${browserType.name()}-${viewport.width}x${viewport.height}.png`), fullPage: true });
-        await panel.locator('[data-media-silent]').check(); await authorize();
-        assert.equal(await mode.isDisabled(), true); assert.equal(await generate.isEnabled(), true, 'Silent needs no gender');
-        await panel.locator('[data-media-silent]').uncheck();
-        await mode.selectOption('exact');
-        await panel.locator('[data-exact-dialogue-row] textarea').first().fill('Notre équipe prend soin de votre jardin.');
-        await voices.first().locator('select[data-character-voice-mode]').selectOption('provided');
-        await voices.first().locator('input[type="file"]').setInputFiles({ name: 'first.wav', mimeType: 'audio/wav', buffer: Buffer.from('local-synthetic-voice') });
-        await voices.first().locator('audio').waitFor(); await authorize();
-        assert.equal(await generate.isEnabled(), true, `a real sample needs no AI gender: ${JSON.stringify(await page.locator('[role="alert"]').allTextContents())}`);
-        await voices.first().locator('select[data-character-voice-mode]').selectOption('ai'); await authorize();
-        assert.equal(await generate.isDisabled(), true, 'switching back to AI requires the still-empty choice');
-        await voices.first().locator('[data-character-ai-gender]').selectOption('male'); await authorize(); assert.equal(await generate.isEnabled(), true);
-        if (browserType === chromium && viewport.width === 1440) {
-          await generate.click();
-          const authorization = page.getByRole('dialog', { name: 'Autorisation des personnes', exact: true });
-          await authorization.waitFor({ state: 'visible' });
-          assert.equal(await page.evaluate(() => (window as unknown as { studioRequests: unknown[] }).studioRequests.length), 0);
-          await authorization.getByRole('button', { name: 'Annuler', exact: true }).click();
-          await authorization.waitFor({ state: 'detached' });
-          assert.equal(await page.evaluate(() => (window as unknown as { studioRequests: unknown[] }).studioRequests.length), 0, 'cancelling authorization never submits a generation');
-        }
-        await mode.selectOption('automatic');
-        await addPhoto('seconde.png'); await authorize();
-        assert.equal(await voices.count(), 2); assert.equal(await panel.locator('[data-voice-row]').count(), 3);
-        assert.equal(await voices.nth(1).locator('[data-character-ai-gender]').inputValue(), ''); assert.equal(await generate.isDisabled(), true);
-        assert.equal(await voices.first().locator('[data-character-ai-gender]').inputValue(), 'male');
-        await mode.selectOption('exact'); await authorize(); assert.equal(await generate.isEnabled(), true, 'an inactive Exact character does not require a gender');
-        await mode.selectOption('automatic'); assert.equal(await generate.isDisabled(), true);
-        assert.equal(await page.locator('[data-media-reference-thumbnails] [data-media-reference-open]').count(), 0, 'photos are not duplicated outside their voice rows');
-        assert.equal(await voices.locator('[data-media-reference-open] img').count(), 2);
-        await voices.nth(1).locator('[data-character-ai-gender]').selectOption('female'); await authorize(); assert.equal(await generate.isEnabled(), true);
-        await mode.selectOption('exact');
-        const words = panel.locator('[data-exact-dialogue-row] textarea'), speaker = panel.locator('[data-exact-dialogue-row] select');
-        await words.first().fill('Les feuilles brillent dans notre jardin.'); await speaker.first().selectOption({ label: 'Personnage 1' });
-        await waitForCommittedDialogueRows(page, [{ text: 'Les feuilles brillent dans notre jardin.', characterIndex: 1 }]);
-        await panel.locator('[data-exact-dialogue-add]').click();
-        await waitForCommittedDialogueRows(page, [{ text: 'Les feuilles brillent dans notre jardin.', characterIndex: 1 }, { text: '', characterIndex: 1 }]);
-        await words.nth(1).fill('Nous prenons soin de votre maison.'); await speaker.nth(1).selectOption({ label: 'Personnage 2' });
-        await waitForCommittedDialogueRows(page, [{ text: 'Les feuilles brillent dans notre jardin.', characterIndex: 1 }, { text: 'Nous prenons soin de votre maison.', characterIndex: 2 }]);
-        await narrator.selectOption('ai'); await speaker.nth(1).selectOption('ai_voice'); await narrator.selectOption('provided');
-        await waitForCommittedDialogueRows(page, [{ text: 'Les feuilles brillent dans notre jardin.', characterIndex: 1 }, { text: 'Nous prenons soin de votre maison.', speaker: 'provided_voice' }]);
-        await narrator.selectOption('off');
-        await waitForCommittedDialogueRows(page, [{ text: 'Les feuilles brillent dans notre jardin.', characterIndex: 1 }, { text: 'Nous prenons soin de votre maison.', speaker: 'unassigned' }]);
-        await speaker.nth(1).selectOption({ label: 'Personnage 2' });
-        await voices.nth(1).locator('select[data-character-voice-mode]').selectOption('provided');
-        await voices.nth(1).locator('input[type="file"]').setInputFiles({ name: 'second.wav', mimeType: 'audio/wav', buffer: Buffer.from('local-synthetic-voice') }); await voices.nth(1).locator('audio').waitFor();
-        assert.equal(await voices.first().locator('select[data-character-voice-mode]').inputValue(), 'ai', 'one voice never changes the other');
-        await narrator.selectOption('ai');
-        await panel.locator('[data-media-silent]').check(); assert.equal(await mode.inputValue(), 'exact'); assert.equal(await panel.locator('[data-exact-dialogue-inline]').count(), 0);
-        await panel.locator('[data-media-silent]').uncheck(); assert.equal(await words.first().inputValue(), 'Les feuilles brillent dans notre jardin.');
-        await page.evaluate(() => { const f = window as unknown as { fixtureStudioInterfaces: Record<string, { handlers: Record<string, { invoke(value: null): void }> }> }; f.fixtureStudioInterfaces.studio_video_audio.handlers.open.invoke(null); });
-        assert.equal(await panel.evaluate(element => document.activeElement === element), true);
-        await page.evaluate(() => { const f = window as unknown as { fixtureStudioInterfaces: Record<string, { handlers: Record<string, { invoke(value: null): void }> }> }; f.fixtureStudioInterfaces.studio_video_audio.handlers.close.invoke(null); });
-        assert.equal(await page.locator('textarea[id$="-prompt"]').evaluate(element => document.activeElement === element), true);
-        assert.equal(await panel.isVisible(), true); assert.equal(await mode.inputValue(), 'exact');
-        await panel.scrollIntoViewIfNeeded();
-        const geometry = await panel.evaluate(element => {
-          const b = element.getBoundingClientRect(), audio = element.querySelector('[data-media-speech-settings]')!, a = audio.getBoundingClientRect();
-          return { width: b.width, overflow: element.scrollWidth > element.clientWidth + 1, sections: Array.from(audio.querySelectorAll(':scope > section')).map(s => s.getBoundingClientRect().width), audioWidth: a.width,
-            photos: Array.from(element.querySelectorAll('.free-speechPersonPhoto')).map(p => ({ width: p.getBoundingClientRect().width, xRight: p.querySelector('button:last-child')!.getBoundingClientRect().right - p.getBoundingClientRect().right })),
-            voiceY: Array.from(element.querySelectorAll('[data-character-ai-voice]')).map(r => Array.from(r.querySelectorAll('select[data-character-voice-mode],[data-character-ai-gender],[data-character-ai-variant]')).map(c => c.getBoundingClientRect().top)),
-            rows: Array.from(element.querySelectorAll('[data-exact-dialogue-row]')).map(r => { const s = r.querySelector('select')!.getBoundingClientRect(), t = r.querySelector('textarea')!.getBoundingClientRect(); return { width: r.getBoundingClientRect().width, selectBottom: s.bottom, textTop: t.top, textWidth: t.width, textHeight: t.height }; }) };
-        });
-        assert.equal(geometry.overflow, false);
-        for (const width of geometry.sections) assert.ok(Math.abs(width - geometry.audioWidth) <= 2);
-        for (const p of geometry.photos) { assert.equal(p.width, 44); assert.ok(p.xRight <= 9); }
-        if (geometry.width > 680) for (const y of geometry.voiceY) assert.ok(Math.max(...y) - Math.min(...y) <= 1, 'wide-column selectors share a baseline');
-        if (geometry.width <= 680) for (const r of geometry.rows) { assert.ok(r.textTop >= r.selectBottom); assert.ok(r.textWidth >= r.width - 30); assert.ok(r.textHeight >= 90); }
-        if (viewport.width >= 1440) { const preview = await page.locator('.editor-previewPane').boundingBox(); assert.ok(preview && preview.width >= viewport.width * .5); }
-        if (viewport.width <= 1100) {
-          const format = await page.locator('[data-media-footer-format]').boundingBox();
-          assert.ok(format && format.height <= 90, 'the footer format field keeps its content height instead of growing vertically');
-        }
-        await page.locator('.free-videoSettingsPane .editor-settingsPanels').evaluate(element => { element.scrollTop = element.scrollHeight; });
-        if (viewport.width <= 1100) await panel.locator('.free-speechSettingsSection').evaluate(element => element.scrollIntoView({ block: 'start' }));
-        await page.screenshot({ path: path.join(output, `studio-inline-editor-${browserType.name()}-${viewport.width}x${viewport.height}.png`), fullPage: true });
-        console.info('inline-studio-layout', browserType.name(), viewport.width);
-        await words.first().fill('x'.repeat(4100)); assert.equal((await words.first().inputValue()).length, 4100);
-        assert.equal(await panel.locator('[data-exact-dialogue-budget]').getAttribute('data-invalid'), 'true');
-        for (let i = 0; i < 3; i++) await panel.locator('[data-exact-dialogue-add]').click();
-        await panel.locator('[data-exact-dialogue-add]').scrollIntoViewIfNeeded(); assert.equal(await panel.locator('[data-exact-dialogue-add]').isVisible(), true);
-        assert.deepEqual(errors, []); console.info('inline-studio-verified', browserType.name(), viewport.width, viewport.height); await page.close();
+    try { for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const page = await browser.newPage({ viewport }), errors = await mount(page);
+      await page.evaluate(() => { const f = window as unknown as { fixtureReferencePreparationEnabled: boolean; fixtureVoiceUploadsEnabled: boolean; fixtureUseRealWorkspace: boolean; refreshRecovery(): void }; f.fixtureReferencePreparationEnabled = f.fixtureVoiceUploadsEnabled = f.fixtureUseRealWorkspace = true; f.refreshRecovery(); });
+      await page.locator('select[id$="-engine"]').selectOption('heygen-avatar:720p');
+      await page.getByRole('combobox', { name: 'Durée', exact: true }).selectOption({ label: '10 secondes' });
+      const voicesButton = page.locator('[data-video-audio-button]'), scriptButton = page.locator('[data-video-script-button]');
+      assert.equal(await voicesButton.count(), 1); assert.equal(await scriptButton.count(), 1); assert.equal(await page.locator('[data-video-speech-inline]').count(), 0);
+      for (const button of [voicesButton, scriptButton]) { const b = await button.boundingBox(); assert.ok(b && b.width >= 70 && b.width <= 180 && b.height >= 36 && b.height <= 44); }
+      const dialog = page.locator('[data-media-settings-dialog="audio"]');
+      const close = async () => { await dialog.locator('.free-mediaSettingsDialogHeader > button').click(); await dialog.waitFor({ state: 'detached' }); };
+      const tab = (section: string) => dialog.locator(`[data-media-speech-tab="${section}"]`);
+      await voicesButton.click(); await dialog.waitFor(); assert.equal(await tab('voices').getAttribute('aria-selected'), 'true'); assert.equal(await dialog.locator('[data-voice-row="narration"]').count(), 1); await close();
+      for (const name of ['premiere.png', 'seconde.png']) {
+        await page.locator('[data-media-role-add="character"]').click(); await page.locator('[data-media-settings-dialog="images"] input[type="file"]').setInputFiles({ name, mimeType: 'image/png', buffer: Buffer.from('local-image') });
+        await page.locator('[data-media-settings-dialog="images"]').waitFor({ state: 'detached' });
       }
-    } finally { await browser.close(); }
+      assert.equal(await page.locator('[data-media-reference-thumbnails] [data-media-reference-open]').count(), 2); assert.equal(await page.locator('[data-character-ai-voice]').count(), 0);
+      await page.locator('textarea[id$="-prompt"]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(output, `studio-two-launchers-${browserType.name()}-${viewport.width}.png`), fullPage: true });
+      await voicesButton.click(); await dialog.waitFor(); const voices = dialog.locator('[data-character-ai-voice]');
+      await voices.first().locator('[data-character-ai-gender]').selectOption('male'); await voices.nth(1).locator('[data-character-ai-gender]').selectOption('female');
+      const geometry = await dialog.evaluate(element => {
+        const r = element.getBoundingClientRect(), panel = element.querySelector('[role="tabpanel"]')!;
+        return { width: r.width, height: r.height, top: r.top, bottom: r.bottom, panelWidth: panel.getBoundingClientRect().width, overflow: element.scrollWidth > element.clientWidth + 1,
+          rows: Array.from(element.querySelectorAll('[data-voice-row]')).map(row => row.getBoundingClientRect().height),
+          fields: Array.from(element.querySelector('[data-character-ai-voice]')!.querySelectorAll('select')).map(field => ({ y: field.getBoundingClientRect().top, height: field.getBoundingClientRect().height })),
+          photos: Array.from(element.querySelectorAll('.free-speechPersonPhoto')).map(photo => ({ width: photo.getBoundingClientRect().width, height: photo.getBoundingClientRect().height })) };
+      });
+      assert.equal(geometry.overflow, false); assert.ok(geometry.top >= 0 && geometry.bottom <= viewport.height + 1); assert.ok(geometry.height <= viewport.height * .85 + 2);
+      for (const photo of geometry.photos) assert.deepEqual(photo, { width: 32, height: 36 });
+      for (const field of geometry.fields) assert.ok(field.height >= 36 && field.height <= 38);
+      if (geometry.panelWidth >= 500) { assert.ok(Math.max(...geometry.fields.map(f => f.y)) - Math.min(...geometry.fields.map(f => f.y)) <= 1); assert.ok(geometry.rows[0] < 100); assert.ok(geometry.rows.at(-1)! <= 55); }
+      await dialog.screenshot({ path: path.join(output, `studio-voice-tab-${browserType.name()}-${viewport.width}.png`) });
+      await voices.nth(1).locator('select[data-character-voice-mode]').selectOption('provided'); await voices.nth(1).locator('input[type="file"]').setInputFiles({ name: 'second.wav', mimeType: 'audio/wav', buffer: Buffer.from('local-vocal') }); await voices.nth(1).locator('audio').waitFor();
+      assert.equal(await voices.first().locator('select[data-character-voice-mode]').inputValue(), 'ai');
+      await tab('script').click(); assert.equal(await dialog.locator('[data-character-ai-voice]').count(), 0);
+      const mode = dialog.locator('select[id$="-spoken-script-mode"]'); assert.equal(await mode.inputValue(), 'automatic'); await mode.selectOption('exact');
+      const words = dialog.locator('[data-exact-dialogue-row] textarea'), speaker = dialog.locator('[data-exact-dialogue-row] select');
+      await words.first().fill(script); await speaker.first().selectOption({ label: 'Personnage 1' }); await waitForCommittedDialogueRows(page, [{ text: script, characterIndex: 1 }]);
+      assert.equal(await dialog.locator('[data-exact-dialogue-budget]').getAttribute('data-invalid'), null); assert.match(await dialog.locator('[data-exact-dialogue-budget]').innerText(), /24 mots · 149 caractères/);
+      await tab('voices').click(); assert.equal(await voices.nth(1).locator('select[data-character-voice-mode]').inputValue(), 'provided'); assert.equal(await voices.nth(1).locator('audio').count(), 1);
+      await tab('script').click(); assert.equal(await words.first().inputValue(), script);
+      await dialog.locator('[data-exact-dialogue-add]').click(); await words.nth(1).fill('Merci.'); await speaker.nth(1).selectOption({ label: 'Personnage 2' });
+      await waitForCommittedDialogueRows(page, [{ text: script, characterIndex: 1 }, { text: 'Merci.', characterIndex: 2 }]);
+      await dialog.locator('[data-media-silent]').check(); assert.equal(await mode.inputValue(), 'exact'); assert.equal(await mode.isDisabled(), true); await dialog.locator('[data-media-silent]').uncheck(); assert.equal(await words.first().inputValue(), script);
+      const row = await dialog.locator('[data-exact-dialogue-row]').first().evaluate(element => { const select = element.querySelector('select')!.getBoundingClientRect(), textarea = element.querySelector('textarea')!.getBoundingClientRect(); return { selectBottom: select.bottom, textTop: textarea.top, textHeight: textarea.height, width: element.getBoundingClientRect().width, textWidth: textarea.width }; });
+      assert.ok(row.textTop >= row.selectBottom); assert.ok(row.textHeight >= 72 && row.textHeight <= 80); assert.ok(row.textWidth >= row.width - 22);
+      await dialog.locator('.free-mediaSettingsDialogBody').evaluate(element => { element.scrollTop = 0; }); await dialog.screenshot({ path: path.join(output, `studio-script-tab-${browserType.name()}-${viewport.width}.png`) });
+      await close(); await scriptButton.click(); assert.equal(await tab('script').getAttribute('aria-selected'), 'true'); assert.equal(await mode.inputValue(), 'exact'); assert.equal(await words.first().inputValue(), script); await close();
+      assert.equal(await page.locator('[data-media-reference-thumbnails] [data-media-reference-open]').count(), 2); assert.equal(await page.evaluate(() => (window as unknown as { studioRequests: unknown[] }).studioRequests.length), 0);
+      assert.deepEqual(errors, []); console.info('voice-script-dialog', browserType.name(), viewport.width, JSON.stringify(geometry)); await page.close();
+    } } finally { await browser.close(); }
   }
 });
 
@@ -171,7 +103,9 @@ test('person authorization uses the visible confirmation and never submits on ca
     await page.locator('[data-media-role-add="character"]').click();
     await page.locator('[data-media-settings-dialog="images"] input[type="file"]').setInputFiles({ name: 'local-character.png', mimeType: 'image/png', buffer: Buffer.from('local-image') });
     await page.locator('[data-media-settings-dialog="images"]').waitFor({ state: 'detached' });
+    await page.locator('[data-video-audio-button]').click();
     await page.locator('[data-character-ai-gender]').first().selectOption('male');
+    await page.locator('[data-media-settings-dialog=audio] .free-mediaSettingsDialogHeader > button').click();
     const generate = page.locator('[data-media-primary-action]');
     await generate.click();
     const authorization = page.getByRole('dialog', { name: 'Autorisation des personnes', exact: true });

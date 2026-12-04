@@ -25,7 +25,7 @@
   "ai_generator_video_images_button": "Bilder ({count})",
   "ai_generator_video_audio_button": "Audio",
   "ai_generator_video_images_dialog_title": "Referenzbilder",
-  "ai_generator_video_audio_dialog_title": "Audioeinstellungen",
+  "ai_generator_video_audio_dialog_title": "Stimmen und Skript",
   "ai_generator_video_settings_close": "Schließen",
   "ai_generator_video_images_incomplete": "Ergänzen Sie Rolle und Verwendung der Bilder.",
   "ai_generator_video_audio_incomplete": "Prüfen Sie Stimme und Audioeinstellungen.",
@@ -1192,7 +1192,7 @@
   "ai_generator_speech_settings_title": "Einstellungen",
   "ai_generator_speech_settings_mode": "Sprechmodus",
   "ai_generator_speech_settings_voices": "Figurenstimmen",
-  "ai_generator_speech_settings_script": "Dialog / Skript",
+  "ai_generator_speech_settings_script": "Skript",
   "ai_generator_speech_settings_type": "Stimmtyp",
   "ai_generator_speech_settings_parameters": "Einstellungen",
   "ai_generator_speech_voiceover_add": "Voiceover hinzufügen",
@@ -1203,5 +1203,11 @@
   "ai_generator_character_voice_gender_required": "Wählen Sie für jede sprechende Figur mit KI-Stimme Mann oder Frau aus.",
   "ai_generator_speech_voiceover_off": "Deaktiviert",
   "ai_generator_final_authorization_title": "Einwilligung der Personen",
-  "ai_generator_final_authorization_confirm": "Ich stimme zu und generiere"
+  "ai_generator_final_authorization_confirm": "Ich stimme zu und generiere",
+  "ai_generator_duration_estimated": "Geschätzte Dauer",
+  "ai_generator_avatar_duration_advisory": "HeyGen bestimmt die endgültige Dauer anhand des gesprochenen Textes. Die gewählte Dauer dient als Richtwert für den Kostenvoranschlag, nicht als Grenze.",
+  "ai_generator_video_speech_budget_estimate": "Kostenrichtwert: {seconds} s · {model}",
+  "ai_generator_video_speech_actual_count": "{count} {unit} · {characters} Zeichen",
+  "ai_generator_duration_actual": "Tatsächliche Dauer: {seconds, number} s",
+  "ai_generator_duration_estimated_at_launch": "Geschätzte Dauer beim Start: {seconds, number} s"
 }

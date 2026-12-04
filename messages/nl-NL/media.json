@@ -25,7 +25,7 @@
   "ai_generator_video_images_button": "Afbeeldingen ({count})",
   "ai_generator_video_audio_button": "Audio",
   "ai_generator_video_images_dialog_title": "Referentieafbeeldingen",
-  "ai_generator_video_audio_dialog_title": "Audio-instellingen",
+  "ai_generator_video_audio_dialog_title": "Stemmen en script",
   "ai_generator_video_settings_close": "Sluiten",
   "ai_generator_video_images_incomplete": "Vul de rol en het gebruik van de afbeeldingen in.",
   "ai_generator_video_audio_incomplete": "Controleer de stem en audio-instellingen.",
@@ -1192,7 +1192,7 @@
   "ai_generator_speech_settings_title": "Instellingen",
   "ai_generator_speech_settings_mode": "Spraakmodus",
   "ai_generator_speech_settings_voices": "Stemmen van personages",
-  "ai_generator_speech_settings_script": "Dialoog / script",
+  "ai_generator_speech_settings_script": "Script",
   "ai_generator_speech_settings_type": "Stemtype",
   "ai_generator_speech_settings_parameters": "Instellingen",
   "ai_generator_speech_voiceover_add": "Voice-over toevoegen",
@@ -1203,5 +1203,11 @@
   "ai_generator_character_voice_gender_required": "Kies Man of Vrouw voor elk personage dat met een AI-stem spreekt.",
   "ai_generator_speech_voiceover_off": "Uitgeschakeld",
   "ai_generator_final_authorization_title": "Toestemming van personen",
-  "ai_generator_final_authorization_confirm": "Ik geef toestemming en genereer"
+  "ai_generator_final_authorization_confirm": "Ik geef toestemming en genereer",
+  "ai_generator_duration_estimated": "Geschatte duur",
+  "ai_generator_avatar_duration_advisory": "HeyGen bepaalt de uiteindelijke duur op basis van de gesproken tekst. De gekozen duur is een richtlijn voor de kostenraming, geen limiet.",
+  "ai_generator_video_speech_budget_estimate": "Richtlijn voor de kostenraming: {seconds} s · {model}",
+  "ai_generator_video_speech_actual_count": "{count} {unit} · {characters} tekens",
+  "ai_generator_duration_actual": "Werkelijke duur: {seconds, number} s",
+  "ai_generator_duration_estimated_at_launch": "Geschatte duur bij het starten: {seconds, number} s"
 }

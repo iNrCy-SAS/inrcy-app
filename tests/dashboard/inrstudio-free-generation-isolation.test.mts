@@ -418,8 +418,13 @@ test("les lignes de voix sont indépendantes, Sans paroles conserve le brouillon
     return item.initializer.expression;
   };
   const openings = nodes.filter((node): node is ts.JsxOpeningElement | ts.JsxSelfClosingElement => ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node));
-  assert.ok(openings.some(node => node.tagName.getText(parsed) === "section" && node.getText(parsed).includes("data-video-speech-inline")), "Voices and speech live in the main editor.");
-  assert.equal(openings.some(node => node.attributes.properties.some(property => ts.isJsxAttribute(property) && property.name.getText(parsed) === "data-video-audio-button")), false);
+  assert.equal(openings.some(node => node.getText(parsed).includes("data-video-speech-inline")), false, "Voice and Script editors leave the main panel compact.");
+  for (const name of ["data-video-audio-button", "data-video-script-button"]) {
+    assert.equal(openings.filter(node => node.tagName.getText(parsed) === "button" && node.attributes.properties.some(property => ts.isJsxAttribute(property) && property.name.getText(parsed) === name)).length, 1);
+  }
+  const tab = openings.find(node => node.tagName.getText(parsed) === "button" && node.attributes.properties.some(property => ts.isJsxAttribute(property) && property.name.getText(parsed) === "data-video-audio-tab"));
+  assert.ok(tab, "Both sections use the shared tab control");
+  for (const section of ["voices", "script"]) assert.equal(evaluate(attribute(tab, "data-video-audio-tab"), { section }), section);
   assert.equal(openings.some(node => node.tagName.getText(parsed) === "select" && node.getText(parsed).includes("-video-speech-mode")), false);
   const silent = openings.find(node => node.tagName.getText(parsed) === "input" && node.getText(parsed).includes("data-media-silent"));
   const person = openings.find(node => node.tagName.getText(parsed) === "select" && node.getText(parsed).includes("data-character-voice-mode"));

@@ -57,25 +57,28 @@ async function openStudio(page: Page, holdGeneration = false) {
   const studio = page.getByRole('dialog', { name: 'Générer un média', exact: true });
   await expect(studio).toBeVisible();
   await studio.getByRole('radio', { name: 'Vidéo', exact: true }).check();
-  await expect(studio.locator('[data-video-speech-inline]')).toBeVisible();
+  await expect(studio.locator('[data-video-audio-button]')).toBeVisible();
+  await expect(studio.locator('[data-video-script-button]')).toBeVisible();
   return { studio, releaseGeneration, submissionCount: () => submissions, submittedBody: () => submittedBody, memoryReadCount: () => memoryReads };
 }
 
 test.describe('iNrStudio creation controls without supplier billing', () => {
   test.skip(!hasCredentials, 'E2E_EMAIL et E2E_PASSWORD sont requis');
 
-  test('inline voice criteria and chronological Exact dialogue stay in the creation column', async ({ page }) => {
+  test('two launchers share one voice and script dialog while preserving chronological Exact words', async ({ page }) => {
     const runtime = attachRuntimeErrorTracking(page);
     const { studio, submissionCount } = await openStudio(page);
-    const settings = studio.locator('[data-video-speech-inline]');
+    await studio.locator('[data-video-audio-button]').click();
+    const settings = page.locator('[data-media-settings-dialog="audio"]');
     await expect(settings).toBeVisible();
     await expect(settings.getByRole('combobox', { name: 'Mode de parole', exact: true })).toHaveCount(0);
     await expect(settings.locator('[data-voice-row="narration"]')).toHaveCount(1);
     await expect(settings.locator('[data-add-voiceover]')).toHaveCount(0);
-    await expect(settings.locator('select[id$="-spoken-script-mode"]')).toHaveValue('automatic');
-    await settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true }).selectOption('exact');
     await expect(settings.locator('[data-character-ai-gender="narration"]')).toBeVisible();
     await expect(settings.locator('[data-character-ai-variant="narration"]')).toBeVisible();
+    await settings.locator('[data-media-speech-tab="script"]').click();
+    await expect(settings.locator('select[id$="-spoken-script-mode"]')).toHaveValue('automatic');
+    await settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true }).selectOption('exact');
     await expect(settings.locator('[data-exact-dialogue-inline]')).toBeVisible();
     await expect(settings.getByRole('dialog')).toHaveCount(0);
     await expect(settings.locator('[data-exact-dialogue-settings]')).toHaveCount(0);
@@ -84,10 +87,10 @@ test.describe('iNrStudio creation controls without supplier billing', () => {
     const viewport = page.viewportSize();
     if (viewport) expect(bounds!.width).toBeLessThanOrEqual(viewport.width);
     await expect(settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true })).toHaveValue('exact');
-    await expect(settings.locator('[data-character-ai-gender="narration"]')).toBeVisible();
-    await studio.getByRole('textbox', { name: 'Consignes visuelles', exact: true }).focus();
-    await expect(settings).toBeVisible();
-    await expect(studio.locator('[data-video-audio-button],[data-media-settings-dialog="audio"]')).toHaveCount(0);
+    await settings.locator('header > button').first().click();
+    await expect(settings).toBeHidden();
+    await studio.locator('[data-video-script-button]').click();
+    await expect(settings.locator('[data-media-speech-tab="script"]')).toHaveAttribute('aria-selected', 'true');
     await expect(settings.getByRole('combobox', { name: 'Paroles automatiques / Paroles exactes', exact: true })).toHaveValue('exact');
     expect(submissionCount()).toBe(0);
     await runtime.expectNoErrors();
@@ -126,11 +129,13 @@ test.describe('iNrStudio creation controls without supplier billing', () => {
     const images = page.locator('[data-media-settings-dialog="images"]');
     await images.locator('input[type="file"]').setInputFiles({ name: 'local-character.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
     await expect(images).toBeHidden();
-    const row = controls.studio.locator('[data-character-ai-voice]').first();
+    const row = page.locator('[data-media-settings-dialog="audio"] [data-character-ai-voice]').first();
+    await controls.studio.locator('[data-video-audio-button]').click();
     await expect(row.locator('[data-character-ai-gender]')).toHaveValue('');
-    const generate = controls.studio.getByRole('button', { name: 'Générer une vidéo', exact: true });
+    const generate = page.locator('[data-media-primary-action]');
     await expect(generate).toBeDisabled();
     await row.locator('[data-character-ai-gender]').selectOption('male');
+    await page.locator('[data-media-settings-dialog="audio"] header > button').first().click();
     await expect(generate).toBeEnabled();
     await generate.click();
     const authorization = page.getByRole('dialog', { name: 'Autorisation des personnes', exact: true });

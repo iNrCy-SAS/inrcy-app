@@ -25,7 +25,7 @@
   "ai_generator_video_images_button": "Imagens ({count})",
   "ai_generator_video_audio_button": "Áudio",
   "ai_generator_video_images_dialog_title": "Imagens de referência",
-  "ai_generator_video_audio_dialog_title": "Definições de áudio",
+  "ai_generator_video_audio_dialog_title": "Vozes e guião",
   "ai_generator_video_settings_close": "Fechar",
   "ai_generator_video_images_incomplete": "Complete a função e a utilização das imagens.",
   "ai_generator_video_audio_incomplete": "Verifique a voz e as definições de áudio.",
@@ -1192,7 +1192,7 @@
   "ai_generator_speech_settings_title": "Definições",
   "ai_generator_speech_settings_mode": "Modo de fala",
   "ai_generator_speech_settings_voices": "Vozes das personagens",
-  "ai_generator_speech_settings_script": "Diálogo / guião",
+  "ai_generator_speech_settings_script": "Guião",
   "ai_generator_speech_settings_type": "Tipo de voz",
   "ai_generator_speech_settings_parameters": "Parâmetros",
   "ai_generator_speech_voiceover_add": "Adicionar uma voz-off",
@@ -1203,5 +1203,11 @@
   "ai_generator_character_voice_gender_required": "Escolha Homem ou Mulher para cada personagem que fale com uma voz de IA.",
   "ai_generator_speech_voiceover_off": "Desativada",
   "ai_generator_final_authorization_title": "Autorização das pessoas",
-  "ai_generator_final_authorization_confirm": "Autorizo e gero"
+  "ai_generator_final_authorization_confirm": "Autorizo e gero",
+  "ai_generator_duration_estimated": "Duração estimada",
+  "ai_generator_avatar_duration_advisory": "A HeyGen determina a duração final a partir das palavras pronunciadas. A duração escolhida é uma referência para o orçamento, não um limite.",
+  "ai_generator_video_speech_budget_estimate": "Referência de orçamento: {seconds} s · {model}",
+  "ai_generator_video_speech_actual_count": "{count} {unit} · {characters} carateres",
+  "ai_generator_duration_actual": "Duração real: {seconds, number} s",
+  "ai_generator_duration_estimated_at_launch": "Duração estimada no início: {seconds, number} s"
 }

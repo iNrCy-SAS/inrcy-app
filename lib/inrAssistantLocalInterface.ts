@@ -18,7 +18,7 @@ const ALLOWED_OPERATIONS: Record<InrAssistantLocalInterface, readonly InrAssista
   channel_board: ['open', 'close'], channel_formats: ['open', 'close'], badge_actions: ['open', 'close'], website_actions: ['open', 'close'], channel_parameters: ['close'], channel_header: ['previous', 'next'],
   engine_info: ['open', 'close'], profession_picker: ['open', 'close', 'search', 'retry', 'clear'], dna_sources: ['retry'], business_location: ['retry'], dna_schedule: ['open', 'close', 'retry'],
   studio_guided_form: ['select', 'retry'], studio_free_form: ['select', 'retry'], studio_workspace: ['open', 'close', 'select'], studio_result_viewer: ['close', 'select'], studio_modal: ['close', 'select'],
-  studio_media_images: ['open', 'close', 'select'], studio_video_audio: ['open', 'close'], studio_video_music: ['open', 'close', 'select', 'play', 'stop', 'retry'],
+  studio_media_images: ['open', 'close', 'select'], studio_video_audio: ['open', 'close', 'select'], studio_video_music: ['open', 'close', 'select', 'play', 'stop', 'retry'],
   studio_voice_pool: ['open', 'close', 'select'],
   studio_reference_memory: ['select'],
   studio_exact_dialogue: ['open', 'close', 'select'],
@@ -100,6 +100,11 @@ export function parseInrAssistantLocalInterfaceCommand(value: unknown): InrAssis
       : row.operation === "close" ? row.value === null : typeof row.value === "string" && /^(?:reference:[0-4]|inspiration:[0-4]:(?:true|false))$/.test(row.value);
     return valid ? { command: row.command, selection: { kind: "account_document", id: selection.id }, revision: row.revision, operation: row.operation as InrAssistantLocalOperation, value: row.value as string | null } : null;
   }
+  if (selection.id === "studio_video_audio") {
+    const section = row.value === "voices" || row.value === "script";
+    const valid = row.operation === "close" ? row.value === null : row.operation === "open" ? row.value === null || section : row.operation === "select" && section;
+    return valid ? { command: row.command, selection: { kind: "account_document", id: selection.id }, revision: row.revision, operation: row.operation as InrAssistantLocalOperation, value: row.value as string | null } : null;
+  }
   if (selection.id === "studio_video_music") {
     const trackId = typeof row.value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(row.value) && row.value.length <= 100;
     const valid = row.operation === "select" ? trackId : row.operation === "play" ? row.value === null || trackId && row.value !== "auto" && row.value !== "off" : row.value === null;
@@ -138,7 +143,7 @@ const TARGETS: Record<InrAssistantLocalInterface, RegExp> = {
   studio_exact_dialogue: /studio.{0,80}(?:paroles?\s+exactes?|dialogue)|(?:paroles?\s+exactes?|dialogue).{0,80}studio/,
   studio_guided_form: /formulaire (?:du |de |d[u'] ?)?studio guide|studio guide/, studio_free_form: /formulaire (?:du |de |d[u'] ?)?studio libre|studio libre/,
   studio_media_images: /\b(?:images?|photos?|references?|inspirations?|miniatures?|personnages?|decors?|produits?)\b.{0,35}\bstudio\b|\bstudio\b.{0,35}\b(?:images?|photos?|references?|inspirations?|miniatures?|personnages?|decors?|produits?)\b/,
-  studio_video_audio: /(?:fenetre|reglages?|parametres?|options?|panneau|details?).{0,20}\b(?:audio|son|voix|vocaux)\b.{0,35}studio|studio.{0,35}(?:fenetre|reglages?|parametres?|options?|panneau|details?).{0,20}\b(?:audio|son|voix|vocaux)\b|\b(?:voix|vocaux)\b.{0,35}\bstudio\b|\bstudio\b.{0,35}\b(?:voix|vocaux)\b/,
+  studio_video_audio: /(?:fenetre|reglages?|parametres?|options?|panneau|details?|onglet).{0,20}\b(?:audio|son|voix|vocaux|script|paroles?|discours)\b.{0,35}studio|studio.{0,35}(?:fenetre|reglages?|parametres?|options?|panneau|details?|onglet).{0,20}\b(?:audio|son|voix|vocaux|script|paroles?|discours)\b|\b(?:voix|vocaux|script|paroles?|discours)\b.{0,35}\bstudio\b|\bstudio\b.{0,35}\b(?:voix|vocaux|script|paroles?|discours)\b/,
   studio_video_music: /\b(?:musique|musiques|bande.son|catalogue musical|bibliotheque musicale|chanson)\b.{0,50}\bstudio\b|\bstudio\b.{0,50}\b(?:musique|musiques|bande.son|catalogue musical|bibliotheque musicale|chanson)\b/,
   studio_voice_pool: /\b(?:vocal|vocaux|profil vocal|echantillon vocal|reglages? (?:de |des |de la )?voix)\b.{0,60}\bstudio\b|\bstudio\b.{0,60}\b(?:vocal|vocaux|profil vocal|echantillon vocal|reglages? (?:de |des |de la )?voix)\b/,
   studio_workspace: /(?:criteres|apercu|creation).{0,35}studio|studio.{0,35}(?:criteres|apercu|creation)/, studio_result_viewer: /zoom.{0,35}(?:studio|apercu|image)|(?:studio|apercu agrandi).{0,35}zoom|image agrandie/, studio_modal: /(?:mode|type|fenetre|selecteur).{0,35}studio|studio.{0,35}(?:mode|type|fenetre|selecteur)/,
@@ -289,6 +294,17 @@ export function isInrAssistantLocalInterfaceRequest(message: string, target?: In
 export function isInrAssistantLocalInterfaceValueRequested(message: string, target: InrAssistantLocalInterface, operation: InrAssistantLocalOperation, value: string | null): boolean {
   if (target === 'studio_reference_memory') return operation === 'select' && value !== null && requestedStudioReferenceMemoryAction(message) === value;
   const text = message.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  if (target === "studio_video_audio") {
+    const unquoted = inrAssistantMaskQuotedText(message).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const script = /\b(?:script|paroles?|discours)\b/.test(unquoted);
+    const voices = /\b(?:voix|vocaux)\b/.test(unquoted);
+    if (operation === "close") return value === null;
+    if (operation !== "open" && operation !== "select") return false;
+    if (value === null) return operation === "open" && !script;
+    if (value === "script") return script && !voices;
+    if (value === "voices") return !script && (voices || operation === "open" && /\b(?:audio|son)\b/.test(unquoted));
+    return false;
+  }
   if (target === 'studio_exact_dialogue') return ['open', 'close', 'select'].includes(operation) && isInrAssistantStudioExactDialogueValueRequested(message, operation as 'open' | 'close' | 'select', value);
   if (target === "studio_voice_pool") {
     const characterName = operation === 'select' ? parseInrAssistantStudioCharacterNameSelection(value) : null;

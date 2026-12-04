@@ -15,7 +15,7 @@ type Props = {
   onOpenChange?: (open: boolean) => void; legacyImported?: boolean;
   defaultSpeaker?: 'ai_voice' | 'provided_voice' | 'character'; defaultCharacterId?: string | null;
   narrationOnly?: 'ai' | 'provided'; requireCharacter?: boolean;
-  speechBudget?: { units: number; maxUnits: number; characters: number; maxCharacters: number; unitLabel: string; engineLabel: string; durationSeconds: number };
+  speechBudget?: { units: number; maxUnits: number; characters: number; maxCharacters: number; unitLabel: string; engineLabel: string; durationSeconds: number; estimateOnly?: boolean };
   validationMessage?: string;
   embedded?: boolean;
   narratorVoiceMode?: 'ai' | 'provided' | null;
@@ -148,9 +148,12 @@ export default function StudioExactDialogueEditor({ enabled, disabled, scopeKey,
           </li>;
         })}
       </ol>
-      <footer>{speechBudget ? <div className={styles.budget} data-exact-dialogue-budget aria-live="polite" data-invalid={speechBudget.units > speechBudget.maxUnits || speechBudget.characters > speechBudget.maxCharacters || undefined}>
-        <span>{t('ai_generator_video_speech_budget_short', { seconds: speechBudget.durationSeconds, model: speechBudget.engineLabel })}</span>
-        <strong>{t('ai_generator_video_speech_count', { count: speechBudget.units.toLocaleString(), max: speechBudget.maxUnits.toLocaleString(), unit: speechBudget.unitLabel })}{' · '}{t('ai_generator_video_speech_character_count', { count: speechBudget.characters.toLocaleString(), max: speechBudget.maxCharacters.toLocaleString() })}</strong>
+      <footer>{speechBudget ? <div className={styles.budget} data-exact-dialogue-budget aria-live="polite" data-estimate={speechBudget.estimateOnly || undefined}
+        data-invalid={count > MEDIA_EXACT_DIALOGUE_MAX_CHARS || !speechBudget.estimateOnly && (speechBudget.units > speechBudget.maxUnits || speechBudget.characters > speechBudget.maxCharacters) || undefined}>
+        <span>{t(speechBudget.estimateOnly ? 'ai_generator_video_speech_budget_estimate' : 'ai_generator_video_speech_budget_short', { seconds: speechBudget.durationSeconds, model: speechBudget.engineLabel })}</span>
+        <strong>{speechBudget.estimateOnly
+          ? t('ai_generator_video_speech_actual_count', { count: speechBudget.units.toLocaleString(), unit: speechBudget.unitLabel, characters: speechBudget.characters.toLocaleString() })
+          : <>{t('ai_generator_video_speech_count', { count: speechBudget.units.toLocaleString(), max: speechBudget.maxUnits.toLocaleString(), unit: speechBudget.unitLabel })}{' · '}{t('ai_generator_video_speech_character_count', { count: speechBudget.characters.toLocaleString(), max: speechBudget.maxCharacters.toLocaleString() })}</>}</strong>
       </div> : null}
         <button type="button" disabled={disabled || rows.length >= MEDIA_EXACT_DIALOGUE_MAX_ROWS} data-exact-dialogue-add onClick={() => onChange([...rows, createNextRow()])}>{t('ai_generator_exact_dialogue_add')}</button></footer>
       {count > MEDIA_EXACT_DIALOGUE_MAX_CHARS ? <p role="alert">{t('ai_generator_exact_dialogue_limit')}</p> : null}

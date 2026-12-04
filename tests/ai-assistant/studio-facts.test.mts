@@ -35,7 +35,8 @@ test("native public voice FAQ distinguishes sample bounds from clips and keeps t
   assert.equal(hasTooShortAiMediaCharacterVoice("wan27", [sample]), false);
   assert.match(answer, /facultatif pour une génération ordinaire/);
   assert.match(answer, /nécessaire pour chaque personnage réglé sur Réelle/);
-  assert.match(answer, /Studio → colonne gauche : Voix et Discours\/script/);
+  assert.match(answer, /Studio → boutons Voix et Script : une même fenêtre, deux onglets/);
+  assert.match(answer, /Chaque bouton ouvre son onglet ; changer d’onglet conserve le brouillon/);
   assert.match(answer, /Nouvelle création : Auto/);
   assert.match(answer, /Voix off toujours visible \(Désactivée\/IA\/Réelle\)/);
   assert.match(answer, /Sans paroles et sous-titres/);
@@ -86,7 +87,7 @@ test("supplied voice advice follows only the currently available native catalogu
   assert.match(facts, /Vidéos retirées et indisponibles pour générer : .*Wan 3/);
   assert.doesNotMatch(facts, /Photo\/personnage[^\n]*(?:MiniMax|Wan 3|HeyGen)|referenceMediaIds|spokenScript|supplier|USD/);
   assert.match(facts, /5 à 10 secondes/);
-  assert.match(facts, /Studio → colonne gauche/);
+  assert.match(facts, /Studio → boutons Voix et Script : une même fenêtre, deux onglets/);
   assert.match(facts, /Réelle \(Importer\/Enregistrer\/Médiathèque\)/);
   assert.match(facts, /fourni OPTIONNEL/);
   assert.match(facts, /obligatoire seulement si ce mode est choisi/);
@@ -174,6 +175,12 @@ test("assistant facts follow offered qualities and HeyGen duration/context inste
     assert.ok(getMediaVideoEngineQualityChoices().filter(choice => choice.engine === model.id).every(choice => choice.creditsPerSecond <= 16));
   }
   const voiceAnswer = verifiedInrAssistantStudioCatalogueAnswer(voiceCatalogueQuestion)!;
-  assert.match(voiceAnswer, /HeyGen Avatar[^\n]*vidéo de 5–30 s/);
+  assert.match(voiceAnswer, /HeyGen Avatar[^\n]*durée estimée de 5–30 s/);
+  assert.doesNotMatch(voiceAnswer, /HeyGen Avatar[^\n]*vidéo de 5–30 s/);
   assert.doesNotMatch(voiceAnswer, /Kling 4\.0 Omni[^)\n]*1080p/);
+  for (const output of [voiceAnswer, answer, facts]) {
+    assert.match(output, /HeyGen Avatar parlant : la durée choisie est un repère de devis/);
+    assert.match(output, /Les paroles déterminent la durée finale/);
+    assert.match(output, /durée réelle du fichier et l’estimation au lancement/);
+  }
 });
