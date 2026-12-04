@@ -360,7 +360,8 @@ test("direct Grok Lite forwards the absolute deadline and original two-clip requ
 test("native Auto IA reaches each compatible engine without a scene planner, narration copywriter, TTS or synthetic image", async () => {
   for (const { id: engine, resolutions, supportsTextToVideo } of EXECUTION_MODELS) {
     const env = harness();
-    const input = request(engine, { durationSeconds: 8, videoResolution: resolutions[0], ...(supportsTextToVideo ? {} : { inspirationImages: [{ mimeType: "image/png", data: "A".repeat(88), role: "product", usage: "required" }] }) });
+    const input = request(engine, { durationSeconds: 8, videoResolution: resolutions[0], withSubtitles: true,
+      ...(supportsTextToVideo ? {} : { inspirationImages: [{ mimeType: "image/png", data: "A".repeat(88), role: "product", usage: "required" }] }) });
     const before = structuredClone(input);
     await env.generate(input);
     assert.deepEqual(input, before, engine);
@@ -373,6 +374,8 @@ test("native Auto IA reaches each compatible engine without a scene planner, nar
     assert.equal(env.videoCalls[0].canonicalPrompt, input.freePrompt, engine);
     assert.equal(env.videoCalls[0].canonicalPromptSha256, createHash("sha256").update(input.freePrompt!).digest("hex"), engine);
     assert.equal((env.videoCalls[0].request as Row).withNarration, true, engine);
+    assert.equal((env.videoCalls[0].request as Row).withSubtitles, true, "unknown Auto words remain the native provider's caption responsibility");
+    assert.equal(env.composeCalls[0].subtitles, undefined, "local captions cannot invent an Auto transcript");
     assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue", engine);
     assert.equal(env.composeCalls[0].narration, null, engine);
     const metadata = env.saved[0].metadata as Row;
@@ -388,8 +391,53 @@ test("native exact narration keeps its words and selected speaker settings witho
     assert.equal(env.ttsCalls.length, 0, engine);
     assert.deepEqual(env.videoCalls[0].nativeNarrationLines, [script], engine);
     assert.equal((env.videoCalls[0].request as Row).narrationVoice, "female", engine);
-    assert.equal((env.videoCalls[0].request as Row).withSubtitles, true, engine);
+    assert.equal((env.videoCalls[0].request as Row).withSubtitles, false, engine);
     assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue", engine);
+    assert.deepEqual(env.composeCalls[0].subtitles, { script, source: "native" }, engine);
+    assert.equal(env.composeCalls[0].narration, null, engine);
+    assert.equal(input.withSubtitles, true, "the user's checked setting remains unchanged");
+  }
+});
+
+test("Kling Flash exact character captions are composed once locally only when enabled while preserving all native voices", async () => {
+  const exactDialogue = [
+    { speaker: "character", characterIndex: 1, text: "Bonjour, bienvenue." },
+    { speaker: "character", characterIndex: 2, text: "Ensemble, avançons." },
+  ];
+  const inspirationImages = [
+    { mimeType: "image/png", data: "A".repeat(88), role: "character", usage: "required", characterIndex: 1,
+      voiceMode: "ai", aiVoiceGender: "male", aiVoiceVariant: "Charon" },
+    { mimeType: "image/png", data: "B".repeat(88), role: "character", usage: "required", characterIndex: 2,
+      voiceMode: "ai", aiVoiceGender: "female", aiVoiceVariant: "Kore" },
+    ...["C", "D", "E"].map(value => ({ mimeType: "image/png", data: value.repeat(88), role: "environment", usage: "inspiration" })),
+  ];
+  for (const withSubtitles of [true, false]) {
+    const env = harness(undefined, false, { nativeVideoProvider: "kling-direct" }), checkpoints: Row[] = [];
+    const input = request("kling-flash", { durationSeconds: 4, teamVideoSpeechMode: "characters", withNarration: false,
+      identityConsent: true, teamVideoProviderConsent: "kling-flash", exactDialogue, inspirationImages, withSubtitles });
+    const original = structuredClone(input);
+    await env.generate(input, { onCompositionReady: async (value: Row) => { checkpoints.push(value); } });
+    assert.deepEqual(input, original);
+    assert.equal(env.videoCalls.length, 1);
+    const sent = env.videoCalls[0].request as contracts.AiMediaGenerationRequest;
+    assert.equal(sent.withSubtitles, false, "the provider cannot also burn the locally owned captions");
+    assert.deepEqual(sent.exactDialogue, input.exactDialogue);
+    assert.deepEqual(sent.inspirationImages, input.inspirationImages);
+    assert.equal((env.contractCalls[0].request as Row).withSubtitles, false);
+    const providerPrompt = directVideo.buildAiMediaDirectVideoScenePrompt({ request: sent,
+      plan: env.videoCalls[0].plan as ReturnType<typeof directVideo.buildAiMediaDirectVideoPlan> }, 0, 4);
+    assert.match(providerPrompt, /Subtitles: disabled, including speech captions requested in the brief/);
+    const expected = withSubtitles ? { script: exactDialogue.map(turn => turn.text).join("\n"), source: "native" } : undefined;
+    assert.deepEqual(env.composeCalls[0].subtitles, expected);
+    assert.deepEqual((checkpoints[0].input as Row).subtitles, expected, "the same captions survive a local finishing retry");
+    assert.equal(env.composeCalls[0].narration, null);
+    assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue");
+    assert.equal(env.composeCalls[0].durationSeconds, 4);
+    assert.deepEqual((env.composeCalls[0].clips as Row[])[0].buffer, Buffer.from("synthetic-native-video"));
+    assert.equal(env.ttsCalls.length, 0);
+    assert.equal(env.nativeQaCalls.length, 0);
+    assert.equal(env.localFallbackCalls.length, 0);
+    assert.equal(env.saved.length, 1);
   }
 });
 

@@ -995,6 +995,7 @@ export async function generateAndSaveAiMedia(args: {
       : undefined;
     let subtitleLines: string[] | undefined;
     let narrationSubtitleScript: string | undefined;
+    let nativeSubtitleScript: string | undefined;
     const speechLanguage = isFreeCreation
       ? nativeVoiceoverNarration?.language || resolveAiMediaFreeSpeechLanguage(providerRequest.freePrompt || "", creativePlan.scenes.map((scene) => scene.spokenLine || "").join(" "), profile.preferences.language)
       : profile.preferences.language;
@@ -1076,10 +1077,15 @@ export async function generateAndSaveAiMedia(args: {
       request: AiMediaGenerationRequest,
       overrides: Partial<VideoProviderOverrides> = {}
     ): Promise<AiVideoProviderResult> => {
-      const modelRequest = usesSeparateAiMediaFreeVoiceover(request)
+      const separateVoiceover = usesSeparateAiMediaFreeVoiceover(request);
+      const modelRequest = separateVoiceover
         // Exact narration captions are burned in locally with the measured
         // voice. Asking the silent video model too would risk duplicates.
         ? { ...request, withNarration: false, withSubtitles: false }
+        // A known native script is also captioned locally, without replacing
+        // its original voices. The provider must not burn a second caption.
+        : nativeSubtitleScript
+        ? { ...request, withSubtitles: false }
         : request;
       // Le mode ADN autorise volontairement une consigne vide dans l'UI.
       // Le contrat fournisseur doit néanmoins recevoir un sujet concret :
@@ -1511,6 +1517,13 @@ export async function generateAndSaveAiMedia(args: {
             .join("\n"),
         })
       : [];
+    const knownNativeSpeech = directExactSpeech || (characterDialogueRequested
+      ? expectedDialogueLines.join("\n")
+      : nativeVoiceoverNarration?.script);
+    if (isFreeCreation && providerRequest.withSubtitles &&
+      (characterDialogueRequested || nativeVoiceoverRequested) && knownNativeSpeech?.trim()) {
+      nativeSubtitleScript = knownNativeSpeech;
+    }
     // Reject speech that cannot fit before paying for a video, never trim literal dialogue.
     if (characterDialogueRequested && !isFreeCreation) {
       const speechDurations = getAiMediaVideoSegmentDurations(durationSeconds, providerRequest.videoEngine, providerRequest.videoResolution, providerRequest.sceneMode);
@@ -1738,7 +1751,11 @@ export async function generateAndSaveAiMedia(args: {
       clips, overlays, width: format.width, height: format.height, durationSeconds,
       preserveComposition: args.preserveOutputComposition,
       soundtrack, narration: narrationAudio,
-      ...(narrationSubtitleScript && narrationAudio ? { subtitles: { script: narrationSubtitleScript } } : {}),
+      ...(narrationSubtitleScript && narrationAudio
+        ? { subtitles: { script: narrationSubtitleScript } }
+        : nativeSubtitleScript && (nativeCharacterDialoguePreserved || nativeVoiceoverPreserved)
+        ? { subtitles: { script: nativeSubtitleScript, source: "native" as const } }
+        : {}),
       // "Sans parole" must also remove unexpected provider speech; lowering
       // the native track to ambience would still leave audible voices.
       nativeAudioMode: nativeCharacterDialoguePreserved || nativeVoiceoverPreserved
