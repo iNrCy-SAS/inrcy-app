@@ -43,38 +43,34 @@ const info = (engine: string, kind = "image") => renderToStaticMarkup(createElem
   kind, activeEngine: engine, format: "square", videoMaxDurationSeconds: 30, onClose() {},
 }));
 
-test("all image engines explain the saved-logo reference limit beside their real selector in nine languages", () => {
+test("all image engine footers stay compact without a logo paragraph or orphaned description in nine languages", () => {
   const original = locale;
   try {
     for (locale of locales) for (const model of models.AI_MEDIA_IMAGE_MODELS) {
       const html = render({ imageEngine: model.id });
-      const key = model.supportsReferences ? "ai_generator_image_logo_reference_limit" : "ai_generator_image_logo_unavailable";
-      const expected = new IntlMessageFormat(catalogs[locale][key], locale).format({ count: model.maxReferenceImages }) as string;
-      assert.ok(html.includes(expected), `${locale}/${model.id}`);
-      assert.match(html, /<select[^>]+aria-describedby="[^"]+-image-logo-reference"/);
-      assert.match(html, /<small[^>]+data-image-logo-reference-hint="true"/);
+      assert.doesNotMatch(html, /image-logo-reference|data-image-logo-reference-hint|imageLogoHint/, `${locale}/${model.id}`);
+      assert.ok(html.includes(model.label), `${locale}/${model.id}: the model choices remain present`);
       assert.doesNotMatch(html, /ai_generator_image_logo_(?:reference_limit|unavailable)/);
     }
   } finally { locale = original; }
 });
 
-test("Recraft remains an explicit available choice without known references while its logo limitation is clear", () => {
+test("Recraft remains available without user references and the separate logo does not change model eligibility", () => {
   const html = render({ imageEngine: "recraft", referenceCount: 0 });
   assert.match(html, /<option value="recraft" selected=""/);
   assert.doesNotMatch(html, /<option value="recraft"[^>]*disabled/);
-  assert.match(html, /Pour inclure le logo enregistré, choisissez un moteur qui accepte les images de référence/);
+  assert.doesNotMatch(html, /image-logo-reference|data-image-logo-reference-hint/);
   assert.match(render({ imageEngine: "grok", referenceCount: 4 }), /<option value="grok"[^>]*disabled/);
 });
 
-test("the actual image information panel describes model integration rather than a guaranteed local corner overlay", () => {
-  for (const engine of ["openai", "gemini", "flux", "grok"]) {
-    const html = info(engine);
-    assert.match(html, /Le moteur reçoit le logo enregistré comme référence/);
-    assert.match(html, /Vérifiez la fidélité du résultat/);
-    assert.doesNotMatch(html, /coin supérieur droit après la génération/);
-  }
-  assert.match(info("recraft"), /choisissez un moteur qui accepte les images de référence/);
-  assert.doesNotMatch(info("recraft"), /Le moteur reçoit le logo enregistré comme référence/);
+test("the actual image information panel explains five user media plus a separate logo for every engine", () => {
+  const original = locale;
+  try {
+    for (locale of locales) for (const model of models.AI_MEDIA_IMAGE_MODELS) {
+      const expected = new IntlMessageFormat(catalogs[locale].ai_generator_engine_info_logo_overlay, locale).format() as string;
+      assert.ok(info(model.id).includes(expected), `${locale}/${model.id}: logo information stays in the information dialog`);
+    }
+  } finally { locale = original; }
   assert.doesNotMatch(render({ kind: "video" }), /data-image-logo-reference-hint/);
   assert.doesNotMatch(info("omni", "video"), /Le moteur reçoit le logo enregistré comme référence/);
 });

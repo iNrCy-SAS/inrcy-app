@@ -211,6 +211,27 @@ test("a direct unadorned HeyGen render does not depend on unused overlay storage
   assert.equal(JSON.stringify((h.metadata!.gateway as Record<string,unknown>).warnings),"[]");
 });
 
+test("required exact text survives HeyGen recovery at its real duration and can never fall back to an unlabelled original", async () => {
+  for (const failure of ["none", "missing-overlay", "ffmpeg", "receipt-only"] as const) {
+    const h = harness({ providerState: "completed", providerDuration: 8.43755, ...(failure === "ffmpeg" ? { composeFails: "ffmpeg_unavailable" } : {}) });
+    await h.runtime.persistAiMediaCompositionCheckpoint({ accountId, jobId, authUserId,
+      input: { ...input, clips: [{ buffer: Buffer.alloc(0), durationSeconds: 8 }], nativeAudioMode: "dialogue", narration: null },
+      pendingProvider: pendingTask(), ...(failure === "receipt-only" ? { providerReceiptOnly: true } : {}),
+      metadata: { provider: "heygen-direct", video_engine: "heygen-avatar", video_finishing_requested: true, video_text_overlay_required: true } });
+    if (failure === "missing-overlay") for (const key of [...h.objects.keys()]) if (key.endsWith("/overlay-0.png")) h.objects.delete(key);
+    const result = await h.runtime.recoverNextAiMediaCompositionCheckpoint();
+    if (failure === "none") {
+      assert.equal(result.status, "completed"); assert.deepEqual(h.composed!.overlays[0], input.overlays[0]);
+      assert.equal(h.composed!.durationSeconds, 8.43755); assert.equal(h.composed!.nativeAudioMode, "dialogue");
+      assert.equal(h.composed!.durationFromAudio, true); assert.equal(h.composed!.narration, null);
+    } else {
+      assert.equal(result.status, "retry_pending"); assert.equal(h.media, undefined);
+      assert.ok(!h.events.includes("save") && !h.events.includes("complete"), failure + ": no success without the requested text");
+    }
+    assert.equal(h.events.filter(event => event === "provider-download").length, 1);
+  }
+});
+
 for (const missingAsset of ["overlay-0.png", "soundtrack.wav"]) test("a missing optional " + missingAsset + " keeps the paid native render and honest music metadata", async () => {
   const load = runtimeModules();
   const assets = load<typeof import("../../lib/aiMediaGenerationSoundtracks.ts")>("lib/aiMediaGenerationSoundtracks.ts");

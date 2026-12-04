@@ -249,7 +249,14 @@ test("iNrStudio conserve ses quatre réglages en onglets avec l'aperçu sur la m
   assert.match(generation, /connectScenes:/);
   assert.match(hook, /request\.inputMode === "essential"/);
 
-  assert.match(editorStyles, /\.editorBody\s*\{[^}]*grid-template-columns:minmax\(350px,35%\) minmax\(0,1fr\)/);
+  assert.match(editorStyles, /\.editorBody\s*\{[^}]*grid-template-columns:var\(--studio-editor-columns,/);
+  const layoutTokens = read("app/dashboard/_components/MediaGeneratorModal.module.css");
+  assert.match(layoutTokens, /--studio-editor-columns:\s*minmax\(0,\s*44fr\) minmax\(0,\s*56fr\)/);
+  for (const file of ["MediaModifier", "MediaRetoucher", "MediaVideoRetoucher"]) {
+    const layout = read(`app/dashboard/_components/${file}.module.css`);
+    assert.match(layout, /grid-template-columns:\s*var\(--studio-editor-columns,/);
+    assert.match(layout, /gap:\s*var\(--studio-editor-gap,/);
+  }
   const selectStyles = generatorStyles.match(/\.studioSelect[^{}]*\{([^}]+)\}/)?.[1];
   assert.ok(selectStyles, "Studio select style block is present");
   assert.match(selectStyles, /background-color:\s*#10244a/);

@@ -49,6 +49,18 @@ function args(input: Buffer, width: number, height: number, overrides: Partial<I
     copy: { headline: "Une offre artisanale", subline: "Un travail soigne et local", cta: "Contactez notre equipe" }, ...overrides };
 }
 
+function contactRuntime() {
+  const contactSource = readFileSync(new URL("../../lib/aiMediaImageContactComposer.ts", import.meta.url), "utf8");
+  const contactJavascript = ts.transpileModule(contactSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
+  const contact = { exports: {} as typeof import("../../lib/aiMediaImageContactComposer.ts") };
+  new Function("module", "exports", "require", contactJavascript)(contact, contact.exports, (id: string) => {
+    if (id === "./ctaPhoneNumbers.ts") return ctaPhoneNumbers;
+    if (dependencies.has(id)) return dependencies.get(id);
+    throw new Error(`unexpected_dependency:${id}`);
+  });
+  return contact.exports;
+}
+
 async function mean(input: Buffer, region: { left: number; top: number; width: number; height: number }) {
   const cropped = await sharp(input).extract(region).png().toBuffer();
   return (await sharp(cropped).stats()).channels.slice(0, 3).map(channel => channel.mean);
@@ -70,22 +82,36 @@ test("native image exact copy rasterizes all 600 characters and keeps the logo h
 });
 
 test("native contact copy stays inside the same half, including square images", async () => {
-  const contactSource = readFileSync(new URL("../../lib/aiMediaImageContactComposer.ts", import.meta.url), "utf8");
-  const contactJavascript = ts.transpileModule(contactSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
-  const contact = { exports: {} as typeof import("../../lib/aiMediaImageContactComposer.ts") };
-  new Function("module", "exports", "require", contactJavascript)(contact, contact.exports, (id: string) => {
-    if (id === "./ctaPhoneNumbers.ts") return ctaPhoneNumbers;
-    if (dependencies.has(id)) return dependencies.get(id);
-    throw new Error(`unexpected_dependency:${id}`);
-  });
+  const contact = contactRuntime();
   for (const { name, width, height } of formats) {
     const { input } = await fixture(width, height);
     const portrait = height > width * 1.12;
     const region = { left: portrait ? Math.round(width * 0.7) + 10 : Math.round(width * 0.51), top: Math.round(height * 0.1) + 10, width: 10, height: 30 };
     const before = await mean(input, region);
-    const output = await contact.exports.composeAiMediaContactImage({ input, width, height, headline: "Une offre artisanale", phone: "01 23 45 67 89", officialLogo: null, logoMode: "none", nativeLogoTextSafeZone: true });
+    const output = await contact.composeAiMediaContactImage({ input, width, height, headline: "Une offre artisanale", phone: "01 23 45 67 89", officialLogo: null, logoMode: "none", nativeLogoTextSafeZone: true });
     const after = await mean(output, region);
     after.forEach((channel, index) => assert.ok(Math.abs(channel - before[index]) < 4, `${name}: ${before} -> ${after}`));
+  }
+});
+
+test("local image and contact copy leave the explicitly requested left or bottom logo half clear", async () => {
+  const contact = contactRuntime();
+  for (const { name, width, height } of formats) {
+    const portrait = height > width * 1.12;
+    const input = await sharp({ create: { width, height, channels: 3, background: "#eeeeee" } }).png().toBuffer();
+    const logoPlacement = portrait ? { horizontal: "right" as const, vertical: "bottom" as const }
+      : { horizontal: "left" as const, vertical: "top" as const };
+    const region = portrait ? { left: 0, top: Math.ceil(height * 0.5), width, height: Math.floor(height * 0.5) }
+      : { left: 0, top: 0, width: Math.floor(width * 0.5), height };
+    for (const exactText of [undefined, "Une copie exacte avec telephone conservee dans son integralite."]) {
+      capturedText.length = 0;
+      const output = await runtime.exports.composeAiMediaBrandedImage(args(input, width, height, { logoPlacement, exactText }));
+      (await mean(output, region)).forEach(channel => assert.ok(channel > 232, `${name}/${exactText ? "exact" : "generated"}: ${channel}`));
+      if (exactText) assert.ok(capturedText.join(" ").includes(exactText), name);
+    }
+    const output = await contact.composeAiMediaContactImage({ input, width, height, headline: "Une offre artisanale", phone: "01 23 45 67 89",
+      officialLogo: null, logoMode: "none", nativeLogoTextSafeZone: true, logoPlacement });
+    (await mean(output, region)).forEach(channel => assert.ok(channel > 232, `${name}/contact: ${channel}`));
   }
 });
 

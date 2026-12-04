@@ -35,7 +35,7 @@ test("native public voice FAQ distinguishes sample bounds from clips and keeps t
   assert.equal(hasTooShortAiMediaCharacterVoice("wan27", [sample]), false);
   assert.match(answer, /facultatif pour une génération ordinaire/);
   assert.match(answer, /nécessaire pour chaque personnage réglé sur Réelle/);
-  assert.match(answer, /Studio → boutons Voix et Script : une même fenêtre, deux onglets/);
+  assert.match(answer, /Studio → boutons Voix, Script et Textes : une même fenêtre, trois onglets/);
   assert.match(answer, /Chaque bouton ouvre son onglet ; changer d’onglet conserve le brouillon/);
   assert.match(answer, /Nouvelle création : Auto/);
   assert.match(answer, /Voix off toujours visible \(Désactivée\/IA\/Réelle\)/);
@@ -87,7 +87,7 @@ test("supplied voice advice follows only the currently available native catalogu
   assert.match(facts, /Vidéos retirées et indisponibles pour générer : .*Wan 3/);
   assert.doesNotMatch(facts, /Photo\/personnage[^\n]*(?:MiniMax|Wan 3|HeyGen)|referenceMediaIds|spokenScript|supplier|USD/);
   assert.match(facts, /5 à 10 secondes/);
-  assert.match(facts, /Studio → boutons Voix et Script : une même fenêtre, deux onglets/);
+  assert.match(facts, /Studio → boutons Voix, Script et Textes : une même fenêtre, trois onglets/);
   assert.match(facts, /Réelle \(Importer\/Enregistrer\/Médiathèque\)/);
   assert.match(facts, /fourni OPTIONNEL/);
   assert.match(facts, /obligatoire seulement si ce mode est choisi/);

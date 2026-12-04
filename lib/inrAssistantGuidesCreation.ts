@@ -60,13 +60,13 @@ Planning manuel même Basique : consulter, modifier, reprogrammer, annuler, publ
     id: "studio-create",
     title: "iNrStudio : générer une image ou une vidéo",
     keywords: ["studio", "inrstudio", "générer", "generation", "image", "vidéo", "prompt", "création", "paroles", "crédits", "voix", "vocal", "musiques", "narration", "sous-titres"],
-    content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Format/durée en bas : moteurs disponibles, ≤16 crédits/s, plans automatiques en Studio Libre, choix explicite conservé. Wan 3 et MiniMax H3 retirés de tous les parcours de génération.
-Brief/références intégraux, sans image substituée ni analyse IA bloquante. Vidéo/image : 500/4 000 caractères ; paroles à part. Utiliser mon ADN coché ; sinon marque/logo sur demande. Ma communication : Consignes ET Interdictions intégrales, interdictions priment. Image : logo en référence (+1 photo ; Recraft incompatible), vérifier fidélité ; vidéo : logo local. Coordonnées sur demande.
+    content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Format/durée en bas : moteurs disponibles, ≤16 crédits/s, plans Auto en Libre, choix explicite conservé. Wan 3/MiniMax H3 retirés.
+Brief/références intégraux, sans image substituée ni analyse IA bloquante. Vidéo/image : 500/4 000 caractères ; paroles à part. Utiliser mon ADN coché ; sinon marque/logo sur demande. Ma communication : Consignes ET Interdictions intégrales, interdictions priment. Logo image/vidéo local, hors des cinq médias ; Recraft compatible sans photo. Coordonnées sur demande. Vidéo : boutons Voix/Script/Textes, une fenêtre à trois onglets. Textes : activer, saisir les mots exacts (600 caractères max), choisir haut/centre/bas ; incrustation distincte des paroles/sous-titres.
 Inspiration facultative ; Personnage/Décor/Produit requis. Vérifier identités/doublons.
-Voix/Script : 2 boutons, 1 fenêtre, 2 onglets. Nouveau : Auto. Par photo : IA (choisir Homme/Femme pour parler, style) ou Réelle (Importer/Enregistrer/Médiathèque). Voix off : Désactivée/IA/Réelle. Script Auto/Exact ; Sans paroles/sous-titres en bas.
+Nouvelle création : paroles Auto. Par photo : IA (Homme/Femme obligatoire, style) ou Réelle (Importer/Enregistrer/Médiathèque). Voix off : Désactivée/IA/Réelle. Script Auto/Exact, Sans paroles/sous-titres.
 Exact : locuteur/texte, ajouter/retirer/ordonner ; textes/vocaux conservés en Auto/Exact/Sans paroles. Cible absente/texte vide/moteur incompatible : bloqué sans substitution. Sans paroles omet les dialogues.
 Voix off IA : Femme/Homme, style. Voix réelle : 3 vocaux max ; droits/import/enregistrement humains. Personnages : Wan 2.7/Kling Omni/HeyGen Avatar ; un vocal/personne ; Kling 5 à 10 s, un locuteur. Voix off sans photo : Chatterbox hors moteur vidéo, 5 à 10 s, un narrateur actif.
-Mémoire voix/IA, brouillon prioritaire.
+Choix voix mémorisés ; brouillon prioritaire.
 Exact/audio long : une resynthèse supplémentaire bornée, mêmes paroles/vocal ; jamais après erreur réseau/soumission incertaine, ni substitution de voix.
 HeyGen Avatar : durée indicative au devis ; paroles → durée réelle. Sous-titres : durée mesurée, départ estimé, pas d’alignement mot à mot ; ≈% vidéo estimés, sans délai garanti. Musique Auto/Sans/piste : préécoute hors vocaux.
 Coût/solde. Personnes : Générer → autorisation humaine → J’autorise et je génère ; régénérer peut débiter.

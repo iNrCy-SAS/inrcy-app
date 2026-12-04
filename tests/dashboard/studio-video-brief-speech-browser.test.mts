@@ -183,7 +183,7 @@ async function videoGeometry(page: Page) {
 function assertSameVideoGeometry(before: Awaited<ReturnType<typeof videoGeometry>>, after: Awaited<ReturnType<typeof videoGeometry>>, context: string, viewportStable = false) {
   if (after.responsive) {
     assert.ok(after.promptHeight >= 60 && after.promptFits, `${context}: the mobile prompt grows to show all its content`);
-    assert.ok(after.speechFollowsPrompt, `${context}: the two audio launchers never overlap the prompt`);
+    assert.ok(after.speechFollowsPrompt, `${context}: the settings launchers never overlap the prompt`);
     return;
   }
   assert.ok(before.usableLines >= 2 && before.usableLines <= 10, `${context}: the visual prompt keeps several readable lines (${before.usableLines})`);
@@ -194,14 +194,21 @@ function assertSameVideoGeometry(before: Awaited<ReturnType<typeof videoGeometry
 }
 
 async function assertSpeechHeaderCompact(page: Page, context: string) {
-  const launchers = page.locator('[data-video-audio-button],[data-video-script-button]');
-  assert.equal(await launchers.count(), 2, context + ': one Voice and one Script launcher');
+  const launchers = page.locator('[data-video-audio-button],[data-video-script-button],[data-video-text-button]');
+  assert.equal(await launchers.count(), 3, context + ': one Voice, one Script and one Text launcher');
   assert.equal(await page.locator('[data-video-speech-inline]').count(), 0, context + ': the main panel contains no expanded voice or script editor');
-  const fits = await launchers.evaluateAll(fields => fields.every(field => {
+  const locale = await page.evaluate(() => (window as unknown as FixtureWindow).fixtureLocale);
+  const expectedLabels = [catalogs[locale].ai_generator_speech_voices, catalogs[locale].ai_generator_speech_settings_script, catalogs[locale].ai_generator_speech_texts];
+  await page.waitForFunction(expected => Array.from(document.querySelectorAll('[data-video-audio-button],[data-video-script-button],[data-video-text-button]'))
+    .every((field, index) => field.textContent?.trim() === expected[index]), expectedLabels);
+  const layout = await launchers.evaluateAll(fields => fields.map(field => {
     const element = field as HTMLElement, bounds = element.getBoundingClientRect();
-    return bounds.width >= 40 && bounds.height >= 32 && element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1;
+    return { label: element.textContent?.trim(), width: bounds.width, height: bounds.height,
+      scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, scrollHeight: element.scrollHeight, clientHeight: element.clientHeight };
   }));
-  assert.equal(fits, true, context + ': both complete launcher labels remain readable');
+  for (const field of layout) assert.ok(field.width >= 40 && field.height >= 32 && field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1,
+    context + ': every complete launcher label remains readable ' + JSON.stringify(field));
+  assert.deepEqual(layout.map(field => field.label), expectedLabels, context + ': all three localized labels are complete');
 }
 
 async function assertFramesNeverOverlap(page: Page, context: string) {
@@ -266,9 +273,9 @@ async function fillCommittedStudioText(page: Page, field: "prompt" | "spokenScri
   await closeSpeechSettings(page);
 }
 
-async function openSpeechSettings(page: Page, section: 'voices' | 'script' = 'script') {
+async function openSpeechSettings(page: Page, section: 'voices' | 'script' | 'texts' = 'script') {
   const settings = page.locator('[data-media-settings-dialog="audio"]');
-  if (!await settings.isVisible()) await page.locator(section === 'voices' ? '[data-video-audio-button]' : '[data-video-script-button]').click();
+  if (!await settings.isVisible()) await page.locator(section === 'voices' ? '[data-video-audio-button]' : section === 'texts' ? '[data-video-text-button]' : '[data-video-script-button]').click();
   await settings.waitFor({ state: 'visible' });
   const tab = settings.locator(`[data-video-audio-tab="${section}"]`);
   if (await tab.getAttribute('aria-selected') !== 'true') await tab.click();
@@ -279,7 +286,7 @@ async function openSpeechSettings(page: Page, section: 'voices' | 'script' = 'sc
 async function closeSpeechSettings(page: Page) {
   const settings = page.locator('[data-media-settings-dialog="audio"]');
   if (await settings.isVisible()) { await page.keyboard.press('Escape'); await settings.waitFor({state:'detached'}); }
-  assert.equal(await page.locator('[data-video-audio-button],[data-video-script-button]').count(), 2);
+  assert.equal(await page.locator('[data-video-audio-button],[data-video-script-button],[data-video-text-button]').count(), 3);
 }
 async function selectSpeechSetting(page: Page, suffix: string, value: string) {
   const settings = await openSpeechSettings(page, suffix === 'video-voice-mode' ? 'voices' : 'script');
@@ -813,7 +820,7 @@ test("visual limits and whitespace drafts survive Auto and Exact tab transitions
   } finally { await browser.close(); }
 });
 
-test("short and narrow windows keep both launchers and the shared Voice and Script tabs readable in every locale", async () => {
+test("short and narrow windows keep all three launchers and the shared Voice Script Text tabs readable in every locale", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage(), errors = await mount(page);
@@ -893,12 +900,14 @@ test("real recovery card keeps check and pause visible on desktop and mobile whi
         const cardBounds = await card.boundingBox(), fieldBounds = await field.boundingBox();
         assert.ok(cardBounds && fieldBounds && (cardBounds.y + cardBounds.height <= fieldBounds.y || fieldBounds.y + fieldBounds.height <= cardBounds.y || cardBounds.x + cardBounds.width <= fieldBounds.x || fieldBounds.x + fieldBounds.width <= cardBounds.x), "the recovery card never overlays either editable field");
       }
-      const labelsFit = await page.locator("[data-media-footer] button, [data-media-recovery-panel] button").evaluateAll(buttons => buttons.every(button => {
+      const actionLabels = await page.locator("[data-media-footer] button, [data-media-recovery-panel] button").evaluateAll(buttons => buttons.map(button => {
         const element = button as HTMLElement, bounds = element.getBoundingClientRect();
         const range = document.createRange(); range.selectNodeContents(element); const label = range.getBoundingClientRect();
-        return element.scrollWidth <= element.clientWidth + 1 && label.left >= bounds.left - 1 && label.right <= bounds.right + 1;
+        return { text: element.textContent?.trim(), width: bounds.width, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+          fits: element.scrollWidth <= element.clientWidth + 1 && label.left >= bounds.left - 1 && label.right <= bounds.right + 1 };
       }));
-      assert.equal(labelsFit, true, "footer and central action labels stay inside their own buttons");
+      for (const action of actionLabels) assert.equal(action.fits, true, `${viewport.width}px: footer and central action labels stay inside their own buttons ${JSON.stringify(action)}`);
+      assert.equal(await page.locator('[data-media-footer]').evaluate(element => element.scrollWidth > element.clientWidth + 1), false, `${viewport.width}px: recovery actions fit the footer without horizontal overflow`);
       const activity = await page.evaluate(() => ({ operations: (window as unknown as FixtureWindow).recoveryOperations, generated: (window as unknown as FixtureWindow).studioRequests.length, state: (window as unknown as FixtureWindow).fixtureRecovery }));
       assert.deepEqual(activity.operations, { reads: 1, pauses: 1, cancels: 0 });
       assert.equal(activity.generated, 0); assert.equal(activity.state.pending, true);

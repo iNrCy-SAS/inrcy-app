@@ -187,6 +187,37 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
     generate: (original: contracts.AiMediaGenerationRequest, execution: Row = {}) => moduleRecord.exports.generateAndSaveAiMedia({ request: original, accountId: "test-account", authUserId: "test-actor", jobId: "test-job", supabase: {}, ...execution }) };
 }
 
+test("Free exact video copy is a mandatory local overlay without changing the native audio or buying another render", async () => {
+  const exactText = "Pack été — 39,90 €\nJusqu’au 30 juin";
+  const input = request("grok-lite", { durationSeconds: 8, teamVideoSpeechMode: "voiceover", withNarration: true,
+    textMode: "exact", exactText, videoTextPosition: "top" });
+  const env = harness(undefined, false, { nativeVoiceover: true }), checkpoints: Row[] = [];
+  await env.generate(input, { onCompositionReady: async (value: Row) => { checkpoints.push(value); } });
+  assert.equal(env.videoCalls.length, 1); assert.equal(env.ttsCalls.length, 0); assert.equal(env.composeCalls.length, 1);
+  assert.equal(env.overlayCalls[0].exactText, exactText); assert.equal(env.overlayCalls[0].videoTextPosition, "top");
+  assert.equal(env.overlayCalls[0].companyName, ""); assert.equal(env.overlayCalls[0].withText, true);
+  assert.deepEqual(env.composeCalls[0].overlays, [Buffer.from("overlay")]); assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue");
+  assert.equal((checkpoints[0].metadata as Row).video_text_overlay_required, true);
+  const broken = harness(undefined, false, { overlayFailure: true });
+  await assert.rejects(broken.generate(input), /ai_media_video_exact_text_render_failed/);
+  assert.equal(broken.videoCalls.length, 0, "an unrenderable required text fails before paid video submission");
+  const badComposition = harness("composition", false, { nativeVoiceover: true });
+  await assert.rejects(badComposition.generate(input), /ai_media_video_exact_text_composition_failed/);
+  assert.equal(badComposition.videoCalls.length, 1); assert.equal(badComposition.saved.length, 0);
+});
+
+test("pending HeyGen Avatar keeps the exact local overlay and its required finishing marker", async () => {
+  const pending = new pendingVideo.AiVideoProviderPending({ provider: "heygen-direct", model: "heygen-avatar-iv", videoId: "accepted-text-video", temporaryVoiceIds: [], temporaryAvatarGroupIds: [], temporaryAssetIds: [], estimatedCostMicroUsd: 640000 });
+  const env = harness("video", false, { videoError: pending }), checkpoints: Row[] = [];
+  const input = request("heygen-avatar", { durationSeconds: 10, teamVideoSpeechMode: "characters", withNarration: false,
+    textMode: "exact", exactText: "MCD — 39,90 €", videoTextPosition: "bottom" });
+  await assert.rejects(env.generate(input, { onCompositionReady: async (value: Row) => { checkpoints.push(value); } }), error => error === pending);
+  assert.equal(checkpoints.length, 2); assert.equal(checkpoints[0].providerReceiptOnly, true);
+  assert.ok(checkpoints.every(value => (value.metadata as Row).video_text_overlay_required === true));
+  assert.deepEqual((checkpoints[1].input as Row).overlays, [Buffer.from("overlay")]);
+  assert.equal((checkpoints[1].input as Row).nativeAudioMode, "dialogue"); assert.equal(env.videoCalls.length, 1);
+});
+
 for (const engine of ["grok-lite","wan27","kling"] as const) for (const nativeMode of ["characters","voiceover"] as const) {
   test(engine+" delivers native "+nativeMode+" without buying a speech audit, replacing audio or resubmitting", async () => {
     const env=harness(undefined,false,{nativeVoiceover:nativeMode==="voiceover",nativeQaError:new Error("QA must never run")});

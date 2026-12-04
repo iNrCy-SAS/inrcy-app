@@ -550,7 +550,7 @@ export function classifyAiMediaGenerationError(error: unknown): AiMediaPublicErr
   if (match(/ai_media_visible_copy_unavailable/)) return result("AI_MEDIA_VISIBLE_COPY_UNAVAILABLE");
   if (match(/ai_image_(?:identity_)?generation_unavailable/)) return result("AI_MEDIA_IMAGE_PROVIDERS_UNAVAILABLE");
   if (match(/ai_image_provider_output_invalid|ai_image_exact_contact_composition_failed/)) return result("AI_MEDIA_IMAGE_OUTPUT_INVALID");
-  if (match(/ai_media_essential_video_composition_failed/)) return result("AI_MEDIA_VIDEO_COMPOSITION_FAILED");
+  if (match(/ai_media_essential_video_composition_failed|ai_media_video_exact_text_(?:invalid|does_not_fit|render_failed|composition_failed)/)) return result("AI_MEDIA_VIDEO_COMPOSITION_FAILED");
   if (match(/ai_video_\w+_video_missing|ai_video_gateway_output_count_invalid/)) return result("AI_MEDIA_VIDEO_FILE_MISSING");
   if (match(/ai_video_\w+_(?:download_failed|clip_not_mp4|clip_too_large)/)) return result("AI_MEDIA_VIDEO_DOWNLOAD_FAILED");
   if (match(/ai_video_\w+_(?:clip_empty|interaction_id_missing|operation_id_missing|clip_set_incomplete)|ai_original_video_(?:clip_contract_failed|output_contract_failed|render_failed)|ai_video_gateway_mp4_invalid/)) return result("AI_MEDIA_VIDEO_INCOMPLETE");

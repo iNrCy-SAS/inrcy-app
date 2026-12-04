@@ -72,6 +72,7 @@ export function buildAiMediaDirectVideoScenePrompt(args:DirectPromptInput,index:
     nativeNarrator ? "NARRATOR VOICE DIRECTION: "+buildAiMediaNativeNarratorVoiceDirection(request) : "",
     audible ? "Do not display spoken words as visual text unless subtitles are enabled or the brief explicitly requests that text." : "",
     "Subtitles: "+(request.withSubtitles ? "enabled, faithful to speech" : "disabled, including speech captions requested in the brief; preserve other explicitly requested visual lettering")+".",
+    request.withText && request.textMode === "exact" ? "The selected Studio text overlay is added separately in editing. Do not generate additional title cards, prices or promotional lettering." : "",
     request.useBusinessDna && args.businessDnaDirection ? "ACCOUNT CONTEXT: "+args.businessDnaDirection : "",
   ].filter(Boolean).join("\n\n");
 }

@@ -20,6 +20,24 @@ function freeInput(overrides: Record<string, unknown> = {}) {
   };
 }
 
+test("Free video accepts only complete exact local copy with a valid explicit position", () => {
+  const video = { kind: "video", videoEngine: "heygen-avatar", videoResolution: "720p", durationSeconds: 10, withNarration: false };
+  const exactText = "Offre d’été : 39,90 €\nDu 1 au 30 juin — contactez-nous !";
+  for (const position of ["top", "center", "bottom"] as const) {
+    const request = normalizeAiMediaGenerationRequest(freeInput({ ...video, textMode: "exact", withText: true, exactText, videoTextPosition: position }));
+    assert.equal(request.exactText, exactText); assert.equal(request.videoTextPosition, position);
+    assert.equal(request.withText, true); assert.equal(request.textMode, "exact");
+  }
+  assert.equal(normalizeAiMediaGenerationRequest(freeInput({ ...video, textMode: "exact", exactText })).videoTextPosition, "bottom");
+  const off = normalizeAiMediaGenerationRequest(freeInput({ ...video, textMode: "none", exactText, videoTextPosition: "top" }));
+  assert.equal(off.withText, false); assert.equal(off.exactText, ""); assert.equal(off.videoTextPosition, undefined);
+  assert.equal(normalizeAiMediaGenerationRequest(freeInput({ ...video, textMode: "exact", exactText: "x".repeat(600) })).exactText!.length, 600);
+  for (const patch of [{ textMode: "ai" }, { textMode: "exact", exactText: "" }, { textMode: "exact", exactText: "x".repeat(601) },
+    { textMode: "exact", exactText, videoTextPosition: "outside" }, { textMode: "exact", exactText: "Prix\u0000caché" }]) {
+    assert.throws(() => normalizeAiMediaGenerationRequest(freeInput({ ...video, ...patch })), AiMediaRequestValidationError);
+  }
+});
+
 const reference = (role: string, usage: string, extra = {}) => ({
   mimeType: "image/png",
   data: "A".repeat(64),

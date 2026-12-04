@@ -41,6 +41,9 @@ type RenderBaseArgs = {
    * rejeter ni la condenser dans trois lignes illisibles.
    */
   exactText?: string;
+  /** Explicit Free video copy is positioned independently from guided layouts. */
+  videoTextPosition?: "top" | "center" | "bottom";
+  videoTextWithSubtitles?: boolean;
   /** Numéro vérifié du profil, composé localement avec le texte exact. */
   contactPhone?: string;
   /** Image-only copy stays in its promised half, preserving a provider-integrated logo. */
@@ -1328,7 +1331,7 @@ export async function renderAiMediaVideoOverlay(
     ...args,
     copyOverlay: args.withText
       ? args.exactText?.trim()
-        ? await renderExactTextOverlay(args)
+        ? args.videoTextPosition ? await renderPositionedVideoTextOverlay(args) : await renderExactTextOverlay(args)
         : await renderSceneCopyOverlay(args)
       : transparent,
   });
@@ -1336,6 +1339,40 @@ export async function renderAiMediaVideoOverlay(
     .composite(overlays)
     .png({ compressionLevel: 9, adaptiveFiltering: true })
     .toBuffer();
+}
+
+/** Rasterize the complete user copy locally; no generative model draws these words. */
+async function renderPositionedVideoTextOverlay(args: RenderBaseArgs) {
+  const text = String(args.exactText || "").replace(/\r\n?/g, "\n").trim();
+  if (!text || text.length > 600) throw new Error("ai_media_video_exact_text_invalid");
+  const margin = Math.max(12, Math.round(Math.min(args.width, args.height) * 0.045));
+  const padding = Math.max(10, Math.round(Math.min(args.width, args.height) * 0.022));
+  const panelWidth = args.width - margin * 2;
+  const contentWidth = Math.max(1, panelWidth - padding * 2);
+  const subtitleReserve = args.videoTextWithSubtitles ? Math.ceil(args.height * 0.28) : 0;
+  const availableHeight = args.height - subtitleReserve;
+  const maximumHeight = Math.max(1, Math.min(Math.floor(args.height * 0.7), availableHeight - margin * 2) - padding * 2);
+  let fontSize = Math.max(16, Math.min(48, Math.round(Math.min(args.width, args.height) * 0.043)));
+  let rendered: { data: Buffer; info: { width: number; height: number } };
+  for (;;) {
+    rendered = await sharp({ text: { text: `<span foreground="#ffffff" weight="700">${escapeXml(text)}</span>`,
+      font: `Geist ${fontSize}`, fontfile: OVERLAY_FONT_FILE, rgba: true, dpi: 72,
+      width: contentWidth, align: "center", wrap: "word-char", spacing: Math.round(fontSize * 0.15),
+    } }).png().toBuffer({ resolveWithObject: true });
+    if (rendered.info.height <= maximumHeight) break;
+    if (fontSize <= 12) throw new Error("ai_media_video_exact_text_does_not_fit");
+    fontSize -= 1;
+  }
+  const panelHeight = rendered.info.height + padding * 2;
+  const top = args.videoTextPosition === "top" ? margin : args.videoTextPosition === "center"
+    ? Math.round((availableHeight - panelHeight) / 2) : availableHeight - margin - panelHeight;
+  const panel = await sharp({ create: { width: panelWidth, height: panelHeight, channels: 4,
+    background: { r: 9, g: 18, b: 34, alpha: 0.84 } } }).png().toBuffer();
+  return sharp({ create: { width: args.width, height: args.height, channels: 4,
+    background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([
+    { input: panel, left: margin, top },
+    { input: rendered.data, left: margin + Math.round((panelWidth - rendered.info.width) / 2), top: top + padding },
+  ]).png().toBuffer();
 }
 
 /**
@@ -1357,6 +1394,8 @@ export async function composeAiMediaBrandedImage(
   const copyArgs = { ...args, logo: null, requireLogo: false, logoMode: "none" as const };
   const portrait = args.height > args.width * 1.12;
   const restrictCopy = args.nativeLogoTextSafeZone && !args.exactText?.trim();
+  const moveCopy = args.nativeLogoTextSafeZone && (portrait
+    ? args.logoPlacement?.vertical === "bottom" : args.logoPlacement?.horizontal === "left");
   const copyCanvasArgs = restrictCopy ? { ...copyArgs,
     width: portrait ? args.width : Math.round(args.width * 0.5),
     height: portrait ? Math.round(args.height * 0.5) : args.height,
@@ -1368,10 +1407,15 @@ export async function composeAiMediaBrandedImage(
       : isStructuredCommercialImagePurpose(args.imagePurpose)
       ? await renderAiMediaStructuredCommercialOverlay(copyCanvasArgs)
       : await renderAiMediaVideoOverlay(copyCanvasArgs);
-  if (restrictCopy) {
+  if (restrictCopy || moveCopy) {
+    const copyWidth = portrait ? args.width : Math.round(args.width * 0.5);
+    const copyHeight = portrait ? Math.round(args.height * 0.5) : args.height;
+    const copyOverlay = restrictCopy ? overlay : await sharp(overlay)
+      .extract({ left: 0, top: portrait ? args.height - copyHeight : 0, width: copyWidth, height: copyHeight }).png().toBuffer();
     overlay = await sharp({ create: { width: args.width, height: args.height, channels: 4,
       background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-      .composite([{ input: overlay, left: 0, top: portrait ? args.height - copyCanvasArgs.height : 0 }])
+      .composite([{ input: copyOverlay, left: !portrait && moveCopy ? args.width - copyWidth : 0,
+        top: portrait && !moveCopy ? args.height - copyHeight : 0 }])
       .png().toBuffer();
   }
   const imageWithCopy = await sharp(args.input, {

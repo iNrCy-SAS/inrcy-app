@@ -87,6 +87,8 @@ type BrandRendererModule = {
     };
     withText: boolean;
     exactText?: string;
+    videoTextPosition?: "top" | "center" | "bottom";
+    videoTextWithSubtitles?: boolean;
     contactPhone?: string;
   }) => Promise<Buffer>;
   composeAiMediaBrandedImage: (args: {
@@ -828,6 +830,53 @@ test("les images reçoivent elles aussi leur texte exact après la génération"
     stats.channels.some((channel) => channel.stdev > 8),
     "le calque éditorial modifie réellement le fond généré"
   );
+});
+
+test("the encoded MP4 contains the real exact price overlay while preserving native audio and duration", async () => {
+  const renderer = transpileRuntimeModule<BrandRendererModule>("../../lib/aiMediaBrandRenderer.ts");
+  const composer = transpileRuntimeModule<ComposerModule>("../../lib/aiMediaGeneratedVideo.ts");
+  const directory = await mkdtemp(path.join(tmpdir(), "inrcy-exact-video-copy-")), ffmpegPath = await resolveVideoNormalizationFfmpegPath();
+  try {
+    const source = path.join(directory, "source.mp4"), result = path.join(directory, "result.mp4"), frame = path.join(directory, "frame.png");
+    await execFileAsync(ffmpegPath, ["-hide_banner", "-nostdin", "-y", "-f", "lavfi", "-i", "color=c=0x10243e:s=320x320:r=30:d=4",
+      "-f", "lavfi", "-i", "sine=frequency=770:sample_rate=48000:duration=4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", source], { windowsHide: true, timeout: 30_000 });
+    const overlay = await renderer.renderAiMediaVideoOverlay({ width: 320, height: 320, logo: null, colors: ["#000000", "#ffffff", "#777777"], companyName: "", visualStyle: "clean", logoMode: "none",
+      scene: { eyebrow: "", title: "", body: "", layout: "editorial" }, withText: true, exactText: "OFFRE — 39,90 €", videoTextPosition: "center" });
+    const output = await composer.composeOriginalAiVideo({ clips: [{ buffer: await readFile(source), durationSeconds: 4 }], overlays: [overlay], width: 320, height: 320, durationSeconds: 4, nativeAudioMode: "dialogue" });
+    await writeFile(result, output.buffer);
+    const probe = await probeVideoSource({ ffmpegPath, inputPath: result, timeoutMs: 30_000 });
+    assert.ok(Math.abs(probe.durationSeconds - 4) < 0.1); assert.equal(probe.hasAudio, true);
+    const audio = createAudioProbe(ffmpegPath, directory), pcm = await audio.decodeAudio(result, "price");
+    assert.ok(audio.toneAmplitude(pcm, 770, 3.5, 0.2) > 0.05, "the original audio remains audible at the end");
+    await execFileAsync(ffmpegPath, ["-hide_banner", "-nostdin", "-y", "-ss", "2", "-i", result, "-frames:v", "1", frame], { windowsHide: true, timeout: 30_000 });
+    const { data, info } = await sharp(await readFile(frame)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    let whitePixels = 0;
+    for (let at = 0; at < data.length; at += info.channels) if (data[at] > 200 && data[at + 1] > 200 && data[at + 2] > 200) whitePixels++;
+    assert.ok(whitePixels > 50, "white exact price lettering is burned into the navy source MP4");
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("Free video exact overlays rasterize complete prices at the selected top center and bottom positions", async () => {
+  const runtime = transpileRuntimeModule<BrandRendererModule>("../../lib/aiMediaBrandRenderer.ts");
+  const common = { width: 360, height: 640, logo: null, colors: ["#000000", "#ffffff", "#777777"] as [string, string, string],
+    companyName: "", visualStyle: "clean" as const, logoMode: "none" as const, withText: true,
+    scene: { eyebrow: "", title: "", body: "", layout: "editorial" as const }, exactText: "Offre d’été : 39,90 €\nJusqu’au 30 juin" };
+  const centers: number[] = [];
+  for (const videoTextPosition of ["top", "center", "bottom"] as const) {
+    const overlay = await runtime.renderAiMediaVideoOverlay({ ...common, videoTextPosition });
+    const { data, info } = await sharp(overlay).extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+    let first = info.height, last = -1;
+    for (let y = 0; y < info.height; y++) if (data.subarray(y * info.width, (y + 1) * info.width).some(alpha => alpha > 0)) { first = Math.min(first, y); last = y; }
+    assert.ok(last > first, "a real PNG text layer is present"); centers.push((first + last) / 2);
+    assert.equal(info.width, 360); assert.equal(info.height, 640);
+  }
+  assert.ok(centers[0] < 140); assert.ok(Math.abs(centers[1] - 320) < 2); assert.ok(centers[2] > 500);
+  const captionSafe = await runtime.renderAiMediaVideoOverlay({ ...common, videoTextPosition: "bottom", videoTextWithSubtitles: true });
+  const alpha = await sharp(captionSafe).extractChannel(3).raw().toBuffer();
+  assert.ok(alpha.subarray(Math.ceil(640 * 0.72) * 360).every(value => value === 0), "the chosen text leaves the lower subtitle band clear");
+  const long = await runtime.renderAiMediaVideoOverlay({ ...common, exactText: `${"mot ".repeat(149)}FIN!`, videoTextPosition: "bottom" });
+  assert.ok((await sharp(long).extractChannel(3).stats()).channels[0].max > 0);
+  await assert.rejects(runtime.renderAiMediaVideoOverlay({ ...common, exactText: "x".repeat(601), videoTextPosition: "bottom" }), /exact_text_invalid/);
 });
 
 test("le mode texte exact conserve et rasterise les 600 caractères sur image et vidéo", async () => {

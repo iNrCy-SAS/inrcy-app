@@ -62,7 +62,7 @@ function safeMetadata(input: Record<string, unknown>) {
   for (const key of ["provider_request_ids", "warnings"]) if (Array.isArray(input[key])) {
     output[key] = input[key].filter(value => typeof value === "string" && !value.includes("://") && /^[a-z0-9_.:/+>\-]{1,300}$/i.test(value)).slice(0, 50);
   }
-  for (const key of ["native_character_dialogue_preserved", "native_voiceover_preserved", "video_finishing_requested"]) if (typeof input[key] === "boolean") output[key] = input[key];
+  for (const key of ["native_character_dialogue_preserved", "native_voiceover_preserved", "video_finishing_requested", "video_text_overlay_required"]) if (typeof input[key] === "boolean") output[key] = input[key];
   if (typeof input.estimated_cost_micro_usd === "number" && Number.isSafeInteger(input.estimated_cost_micro_usd) && input.estimated_cost_micro_usd >= 0) output.estimated_cost_micro_usd = input.estimated_cost_micro_usd;
   const soundtrack = input.soundtrack as { id?: unknown } | undefined;
   const definition = findAiMediaSoundtrack(soundtrack?.id);
@@ -207,7 +207,7 @@ export async function persistAiMediaCompositionCheckpoint(args: {
       const metadata = safeMetadata(args.metadata);
       const finishingRequested = metadata.video_finishing_requested !== false;
       metadata.video_finishing_requested = false;
-      if (finishingRequested) metadata.warnings = [...new Set([...(Array.isArray(metadata.warnings) ? metadata.warnings : []),"video_finishing_unavailable_original_retained"])];
+      if (finishingRequested && metadata.video_text_overlay_required !== true) metadata.warnings = [...new Set([...(Array.isArray(metadata.warnings) ? metadata.warnings : []),"video_finishing_unavailable_original_retained"])];
       delete metadata.soundtrack_id;
       const fallback: PendingReceipt = { version:1, accountId:checkpoint.accountId, jobId:checkpoint.jobId, actorAuthUserId:uuid(args.authUserId), manifestPath:folder+"manifest.json",
         manifest: { version:2, accountId:checkpoint.accountId, jobId:checkpoint.jobId, width:args.input.width, height:args.input.height, durationSeconds:args.input.durationSeconds,
@@ -456,7 +456,8 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
     } : undefined;
     let finishingUnavailable = false;
     let media: NormalizedAiVideo;
-    if (originalProviderMedia && manifest.metadata.video_finishing_requested === false) {
+    const requiredTextOverlay = manifest.metadata.video_text_overlay_required === true;
+    if (originalProviderMedia && manifest.metadata.video_finishing_requested === false && !requiredTextOverlay) {
       media = originalProviderMedia;
     } else {
       try {
@@ -483,7 +484,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
           ...(manifest.subtitles ? { subtitles: { script: manifest.subtitles.script, ...(manifest.subtitles.source === "native" ? {source:"native" as const} : {}) } } : {}),
           preserveComposition: pendingProvider ? pendingProvider.model === "heygen-avatar-iv" : manifest.preserveComposition === true });
       } catch (error) {
-        if (!originalProviderMedia) throw error;
+        if (!originalProviderMedia || requiredTextOverlay) throw error;
         // Optional finishing cannot discard a successful paid provider render.
         media = originalProviderMedia;
         soundtrack = null;

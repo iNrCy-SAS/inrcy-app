@@ -15,6 +15,16 @@ const request = (overrides: Partial<MediaGenerationRequest> = {}): MediaGenerati
 });
 const key = (input: MediaGenerationRequest) => buildGenerationAttemptKey(input, input.idea);
 
+test("an exact video overlay and each selected position identify distinct generation attempts", () => {
+  const input = request({ creationMode: "free", textMode: "exact", withText: true, exactText: "Pack été — 39,90 €", videoTextPosition: "bottom" });
+  assert.notEqual(key(input), key({ ...input, videoTextPosition: "top" }));
+  assert.notEqual(key(input), key({ ...input, videoTextPosition: "center" }));
+  assert.notEqual(key(input), key({ ...input, exactText: "Pack été — 49,90 €" }));
+  assert.equal(key(input), key({ ...input, videoTextPosition: undefined }), "bottom is the stable default");
+  const off = { ...input, textMode: "none" as const, withText: false };
+  assert.equal(key(off), key({ ...off, videoTextPosition: "top" }), "inactive positioning is irrelevant");
+});
+
 test("attempt identity keeps consent and reference changes distinct without mutating the request", () => {
   const original = request({ identityMode: "reference_team", identityConsent: true,
     identityReferenceSetId: "selection-a", inspirationImages: [{ mimeType: "image/jpeg", data: "aGVsbG8=", name: "photo.jpg", role: "character", usage: "required" }] });

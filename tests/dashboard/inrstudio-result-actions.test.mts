@@ -11,8 +11,11 @@ function footerAction(name: "MediaFreeGenerator" | "MediaModifier", overrides: R
   const source = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let button: ts.JsxElement | undefined;
   let recoveryPending: ts.Expression | undefined;
+  const dependencies = new Map<string, ts.Expression>();
   function visit(node: ts.Node) {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "recoveryPending") recoveryPending = node.initializer;
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer &&
+      ["visibleGenerationIssues", "generationWarningId", "warningTriangle"].includes(node.name.text)) dependencies.set(node.name.text, node.initializer);
     if (ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === "button" &&
       node.openingElement.attributes.properties.some((attribute) => ts.isJsxAttribute(attribute) && attribute.name.getText(source) === "data-media-primary-action")) {
       assert.equal(button, undefined, "There must be a single primary action in each footer");
@@ -32,6 +35,7 @@ function footerAction(name: "MediaFreeGenerator" | "MediaModifier", overrides: R
     recoveryIncompatible: false, operationLocked: false, canGenerate: true, result: null, kind: "image",
     sourceImage: {}, instruction: "Update the background", quotaLoading: false,
     creditQuote: { ready: true, insufficient: false }, imageQuotaExhausted: false,
+    generationIssues: [],
     styles: { primaryButton: "primaryButton" }, t: (key: string) => key,
     setStopConfirmOpen: (open: boolean) => events.push(`stop:${open}`),
     handleRequestGenerationStop: () => events.push("stop:true"),
@@ -41,7 +45,11 @@ function footerAction(name: "MediaFreeGenerator" | "MediaModifier", overrides: R
   };
   // Evaluate the actual component's guard instead of mirroring it in a stub.
   context.recoveryPending = new Function(...Object.keys(context), `return (${recoveryPending.getText(source)});`)(...Object.values(context));
-  const output = ts.transpileModule(`const action = (${button.getText(source)});`, {
+  const derived = name === "MediaFreeGenerator" ? ["visibleGenerationIssues", "generationWarningId", "warningTriangle"].map(key => {
+    const expression = dependencies.get(key); assert.ok(expression, `The Free footer requires its real ${key} derivation`);
+    return `const ${key} = (${expression.getText(source)});`;
+  }).join("\n") : "";
+  const output = ts.transpileModule(`${derived}\nconst action = (${button.getText(source)});`, {
     fileName: "footer.tsx",
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
@@ -118,6 +126,19 @@ test("checking and paused recovery keep the same-result action separate from gen
 test("the French result action uses the agreed single word Réajuster", () => {
   const messages = JSON.parse(read("messages/fr-FR/media.json"));
   assert.equal(messages.ai_generator_free_edit_prompt, "Réajuster");
+});
+
+test("the actual Free footer links current warnings and suppresses them during recovery or an operation lock", () => {
+  const generationIssues = [{ target: "credits", message: "Solde insuffisant" }];
+  const blocked = footerAction("MediaFreeGenerator", { generationIssues, canGenerate: false });
+  assert.equal(blocked.action.props.disabled, true);
+  assert.equal(blocked.action.props["aria-describedby"], "footer-test-generation-warning-credits");
+  assert.equal(blocked.action.props.title, "Solde insuffisant");
+  for (const overrides of [{ canRecover: true }, { operationLocked: true }]) {
+    const action = footerAction("MediaFreeGenerator", { generationIssues, canGenerate: false, ...overrides }).action;
+    assert.equal(action.props["aria-describedby"], undefined);
+    assert.doesNotMatch(String(action.props.title), /Solde insuffisant/);
+  }
 });
 
 test("an incompatible stored result cannot activate the free-generation footer recovery button", () => {

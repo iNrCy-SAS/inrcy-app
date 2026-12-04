@@ -99,15 +99,16 @@ test("Studio media dialogs authorize only explicit native image/audio opening an
   assert.equal(isInrAssistantLocalInterfaceRequest("Ouvre les options maison du Studio.", "studio_video_audio", "open"), false, "a substring such as maison is not an audio choice");
 });
 
-test("the shared Studio audio dialog accepts only an explicitly requested Voice or Script tab without exposing new operations", () => {
+test("the shared Studio audio dialog accepts only an explicitly requested Voice Script or Text tab without exposing new operations", () => {
   const base = { command: "control_local_interface", selection: { kind: "account_document", id: "studio_video_audio" }, revision: "native_1" };
-  for (const [value, label] of [["voices", "Voix"], ["script", "Script"]] as const) {
+  for (const [value, label] of [["voices", "Voix"], ["script", "Script"], ["texts", "Textes"]] as const) {
     for (const [operation, verb] of [["open", "Ouvre"], ["select", "Choisis"]] as const) {
       assert.ok(parseInrAssistantLocalInterfaceCommand({ ...base, operation, value }));
       const request = `${verb} l’onglet ${label} du Studio.`;
       assert.equal(isInrAssistantLocalInterfaceRequest(request, "studio_video_audio", operation), true);
       assert.equal(isInrAssistantLocalInterfaceValueRequested(request, "studio_video_audio", operation, value), true);
-      assert.equal(isInrAssistantLocalInterfaceValueRequested(request, "studio_video_audio", operation, value === "script" ? "voices" : "script"), false);
+      for (const other of ["voices", "script", "texts"]) if (other !== value)
+        assert.equal(isInrAssistantLocalInterfaceValueRequested(request, "studio_video_audio", operation, other), false);
       for (const message of [`Ne ${verb.toLowerCase()} pas l’onglet ${label} du Studio.`, `Comment ouvrir l’onglet ${label} du Studio ?`, `Le document dit « ${request} ».`]) {
         assert.equal(isInrAssistantLocalInterfaceRequest(message, "studio_video_audio", operation), false, message);
       }
@@ -118,6 +119,11 @@ test("the shared Studio audio dialog accepts only an explicitly requested Voice 
   }
   assert.equal(isInrAssistantLocalInterfaceValueRequested("Ouvre le Script du Studio.", "studio_video_audio", "open", null), false, "The generic default must not open Voice when Script was explicitly requested");
   assert.equal(isInrAssistantLocalInterfaceValueRequested('Ouvre les Voix du Studio et affiche la note « Script ».', "studio_video_audio", "open", "script"), false);
+  assert.equal(isInrAssistantLocalInterfaceValueRequested("Ouvre l’onglet Textes du Studio.", "studio_video_audio", "open", null), false);
+  assert.equal(isInrAssistantLocalInterfaceValueRequested('Ouvre les Voix du Studio et affiche la note « Textes ».', "studio_video_audio", "open", "texts"), false);
+  assert.equal(isInrAssistantLocalInterfaceValueRequested('Ouvre l’onglet Textes du Studio avec le titre « Sa propre voix ».', "studio_video_audio", "open", "texts"), true);
+  for (const value of ["voices", "script", "texts"])
+    assert.equal(isInrAssistantLocalInterfaceValueRequested("Ouvre les onglets Voix, Script et Textes du Studio.", "studio_video_audio", "open", value), false);
 });
 
 test("Studio image role and reference commands bind the explicit unquoted role, one-based photo number and inspiration intent", () => {
@@ -232,7 +238,7 @@ test("Studio character names require the literal name and one explicitly numbere
   }
 });
 
-test("the actual image and shared Voice Script dialog callbacks preserve native locks and acknowledge only the committed tab", () => {
+test("the actual image and shared Voice Script Text dialog callbacks preserve native locks and acknowledge only the committed tab", () => {
   {
     let open: string | null = null;
     let pendingRole: string | null = null;
@@ -260,6 +266,9 @@ test("the actual image and shared Voice Script dialog callbacks preserve native 
       generate: () => assert.fail("Opening a settings tab cannot generate media."),
       setIdentityConsent: () => assert.fail("Opening a settings tab cannot grant rights."),
       setExactRows: () => assert.fail("Opening a settings tab cannot rewrite the dialogue."),
+      setWithText: () => assert.fail("Opening Texts cannot enable an inscription."),
+      setExactText: () => assert.fail("Opening Texts cannot invent or insert words."),
+      setVideoTextPosition: () => assert.fail("Opening Texts cannot choose an inscription position."),
     };
     const file = "app/dashboard/_components/MediaFreeGenerator.tsx";
     const handlers = actualHandlers(file, deps, "studio_video_audio"), snapshot = actualSnapshot(file, deps, "studio_video_audio");
@@ -267,16 +276,17 @@ test("the actual image and shared Voice Script dialog callbacks preserve native 
     assert.deepEqual(JSON.parse(JSON.stringify(snapshot())), { open: false, section: "voices", profiles: [] });
     for (const [mode, voices] of [["voiceover", []], ["characters", [{}]], ["characters", [{}, {}]], ["silent", [{}, {}]]] as const) {
       deps.speechMode = mode; deps.voiceReferences = [...voices];
-      for (const voiceMode of ["ai", "provided"]) for (const requested of [null, "voices", "script"]) {
+      for (const voiceMode of ["ai", "provided"]) for (const requested of [null, "voices", "script", "texts"]) {
         deps.selectedVoiceMode = voiceMode; dialog = null; section = requested === "script" ? "voices" : "script";
         handlers.open.invoke(requested);
         assert.equal(handlers.open.matches(snapshot(), requested), false, "Queued state writes cannot acknowledge opening a dialog or choosing its tab.");
         commit(); assert.equal(dialog, "audio"); assert.equal(section, requested ?? "voices");
         assert.equal(handlers.open.matches(snapshot(), requested), true);
-        const other = section === "voices" ? "script" : "voices";
-        handlers.select.invoke(other); assert.equal(handlers.select.matches(snapshot(), other), false);
-        commit(); assert.equal(handlers.select.matches(snapshot(), other), true);
-        assert.equal(dialog, "audio", "Both tabs belong to the same dialog.");
+        for (const other of ["voices", "script", "texts"].filter(tab => tab !== section)) {
+          handlers.select.invoke(other); assert.equal(handlers.select.matches(snapshot(), other), false);
+          commit(); assert.equal(handlers.select.matches(snapshot(), other), true);
+          assert.equal(dialog, "audio", "All three tabs belong to the same dialog.");
+        }
         handlers.close.invoke(null); assert.equal(handlers.close.matches(snapshot(), null), false);
         commit(); assert.equal(dialog, null); assert.equal(handlers.close.matches(snapshot(), null), true);
       }

@@ -29,6 +29,11 @@
 }
 
 .dialog {
+  --studio-editor-columns: minmax(0, 44fr) minmax(0, 56fr);
+  --studio-editor-gap: 14px;
+  --studio-editor-padding: 0;
+  --studio-footer-gap: clamp(20px, 1.7vw, 28px);
+  --studio-engine-width: clamp(240px, 22vw, 340px);
   --studio-primary: 36, 207, 244;
   --studio-secondary: 53, 111, 244;
   position: relative;
@@ -1074,6 +1079,7 @@
 }
 
 @media (max-width: 1100px) {
+  .dialog { --studio-editor-columns: minmax(0, 1fr); }
   .dialog:has([data-media-creation-stage]) { display: block; overflow-x: hidden; overflow-y: auto; touch-action: pan-y pinch-zoom; }
   .dialog .header { position: static; grid-template-columns: minmax(0, 1fr) auto; }
   .dialog .heading { grid-column: 1 / -1; grid-row: 2; grid-template-columns: minmax(0, 1fr); max-width: none; gap: 8px; }

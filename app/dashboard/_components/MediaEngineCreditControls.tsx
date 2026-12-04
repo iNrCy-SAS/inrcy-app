@@ -308,13 +308,10 @@ export default function MediaEngineCreditControls(props: Props) {
           {recommendedPair?.value === option.value ? ` · ${t("ai_generator_model_recommended_short")}` : ""}
         </option>)}
       </optgroup>)}
-    </select> : <select id={`${id}-engine`} value={props.imageEngine} disabled={props.disabled} aria-invalid={Boolean(props.engineWarning) || undefined} aria-describedby={`${id}-image-logo-reference${props.engineWarning ? ` ${id}-engine-warning` : ""}`} title={imageCompatibilityReason(props.imageEngine) || undefined} onChange={(event) => { const engine = normalizeAiMediaImageEngine(event.target.value); if (engine && imageSelectable(engine)) props.onImageEngineChange(engine); }}>
+    </select> : <select id={`${id}-engine`} value={props.imageEngine} disabled={props.disabled} aria-invalid={Boolean(props.engineWarning) || undefined} aria-describedby={props.engineWarning ? `${id}-engine-warning` : undefined} title={imageCompatibilityReason(props.imageEngine) || undefined} onChange={(event) => { const engine = normalizeAiMediaImageEngine(event.target.value); if (engine && imageSelectable(engine)) props.onImageEngineChange(engine); }}>
       {AI_MEDIA_IMAGE_MODELS.map((option) => <option key={option.id} value={option.id} disabled={!imageSelectable(option.id)}>{option.label} · {t("ai_generator_model_image_credits", { credits: new Intl.NumberFormat(locale).format(getAiMediaImageBaseCredits(option.id, props.format)) })}{!imageSelectable(option.id) ? ` · ${imageCompatibilityReason(option.id)}` : ""}{props.recommendation?.engine === option.id ? ` · ${t("ai_generator_model_recommended_short")}` : ""}</option>)}
     </select>}
     {props.engineWarning ? <span id={`${id}-engine-warning`} className={styles.visuallyHidden}>{props.engineWarning}</span> : null}
-    {props.kind === "image" ? <small id={`${id}-image-logo-reference`} className={styles.imageLogoHint} data-image-logo-reference-hint>
-      {t(getAiMediaImageModel(props.imageEngine).supportsReferences ? "ai_generator_image_logo_reference_limit" : "ai_generator_image_logo_unavailable", { count: getAiMediaImageModel(props.imageEngine).maxReferenceImages })}
-    </small> : null}
     </div>
     {props.kind === "video" ? <div className={styles.durationField}>
       <label htmlFor={`${id}-duration`} className={props.durationWarning ? styles.warningLabel : undefined}>{props.durationLabel ?? t("ai_generator_free_duration_label")}{props.durationWarning ? generationWarningIcon(props.durationWarning) : null}</label>

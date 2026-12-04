@@ -177,6 +177,7 @@ export type MediaGenerationRequest = {
   aiInstruction?: string;
   textMode?: MediaGenerationTextMode;
   exactText?: string;
+  videoTextPosition?: "top" | "center" | "bottom";
   withText?: boolean;
   textKeywords: string[];
   withMusic?: boolean;
@@ -327,6 +328,7 @@ export function buildGenerationAttemptKey(
     aiInstruction,
     textMode: request.textMode,
     exactText: request.exactText,
+    videoTextPosition: request.kind === "video" && textMode === "exact" ? request.videoTextPosition ?? "bottom" : undefined,
     withText: textMode !== "none",
     textKeywords: textMode === "ai" ? request.textKeywords : [],
     withMusic: request.kind === "video" && Boolean(request.withMusic),

@@ -30,6 +30,8 @@ const historical = [
   ["ai_media_visible_copy_unavailable", "AI_MEDIA_VISIBLE_COPY_UNAVAILABLE"],
   ["ai_image_identity_generation_unavailable", "AI_MEDIA_IMAGE_PROVIDERS_UNAVAILABLE"],
   ["ai_media_essential_video_composition_failed", "AI_MEDIA_VIDEO_COMPOSITION_FAILED"],
+  ["ai_media_video_exact_text_composition_failed", "AI_MEDIA_VIDEO_COMPOSITION_FAILED"],
+  ["ai_media_video_exact_text_render_failed", "AI_MEDIA_VIDEO_COMPOSITION_FAILED"],
   ["ai_video_omni_billable_failure:ai_video_omni_interaction_id_missing", "AI_MEDIA_VIDEO_INCOMPLETE"],
   ["Request timed out after 11319 ms.", "AI_MEDIA_GENERATION_TIMEOUT"],
   ["ResponseAborted", "AI_MEDIA_CONNECTION_INTERRUPTED"],

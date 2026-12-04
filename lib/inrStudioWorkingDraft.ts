@@ -20,6 +20,9 @@ export type StudioWorkingPanel = StudioReferenceDraft & {
   spokenScriptOpen: boolean;
   exactRows: MediaExactDialogueRow[];
   withSubtitles: boolean;
+  withVideoText?: boolean;
+  videoText?: string;
+  videoTextPosition?: "top" | "center" | "bottom";
   speechMode: "voiceover" | "characters" | "silent";
   includeVoiceover?: boolean;
   voice: MediaGenerationNarrationVoice;
@@ -60,9 +63,12 @@ export async function readStudioWorkingDraft(key: string): Promise<StudioWorking
         const panel = panels[kind];
         if (!panel || typeof panel !== "object") continue;
         const characterVoiceGender = panel.characterVoiceGender === "male" ? "male" : "female";
-        const { includeVoiceover, ...savedPanel } = panel;
+        const { includeVoiceover, withVideoText, videoText, videoTextPosition, ...savedPanel } = panel;
         panels[kind] = { ...savedPanel,
-          ...(typeof includeVoiceover === "boolean" ? { includeVoiceover } : {}), characterVoiceGender,
+          ...(typeof includeVoiceover === "boolean" ? { includeVoiceover } : {}),
+          ...(typeof withVideoText === "boolean" ? { withVideoText } : {}),
+          ...(typeof videoText === "string" && videoText.length <= 600 ? { videoText } : {}),
+          ...(["top", "center", "bottom"].includes(videoTextPosition) ? { videoTextPosition } : {}), characterVoiceGender,
           characterVoiceVariant: isAiMediaNarrationVoiceVariantForGender(panel.characterVoiceVariant, characterVoiceGender)
             ? panel.characterVoiceVariant : defaultAiMediaNarrationVoiceVariant(characterVoiceGender) };
       }

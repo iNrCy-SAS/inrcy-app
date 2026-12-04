@@ -11,6 +11,9 @@ import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import sharp from "sharp";
+import * as videoLayout from "../../lib/aiMediaVideoLayout.ts";
+import * as textIntegrity from "../../lib/aiMediaTextIntegrity.ts";
 import * as catalog from "../../lib/aiMediaModelCatalog.ts";
 import * as pricing from "../../lib/aiMediaCreditsPricing.ts";
 import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
@@ -26,6 +29,7 @@ import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 import * as spokenScript from "../../lib/aiMediaSpokenScript.ts";
 import * as pronunciation from "../../lib/aiMediaPronunciation.ts";
 import * as globalConstraints from "../../lib/aiMediaGlobalConstraints.ts";
+import * as localLogoComposition from "../../lib/aiMediaLocalLogoCompositionPrompt.ts";
 
 type RecordValue = Record<string, unknown>;
 function compile(file: string, modules: Map<string, unknown>, quiet = false) {
@@ -78,6 +82,7 @@ function serverHarness(providerFailure: boolean | Error = false, options: { prov
       officialLogoIncluded: Boolean(args.officialLogo), warnings: [], usage: null };
   };
   const overrides: Array<[string, unknown]> = [
+    ["./aiMediaLocalLogoCompositionPrompt.ts", localLogoComposition],
     ["./aiMediaPendingVideo.ts", pendingVideo],
     ["@/lib/aiMediaNativeDialogueQa", nativeQa],
     ["@/lib/aiVideoProviderTypes", videoProviderTypes],
@@ -134,55 +139,57 @@ async function withCredentials(run: () => Promise<void>) {
   try { await run(); } finally { if (original === undefined) delete process.env.AI_GATEWAY_API_KEY; else process.env.AI_GATEWAY_API_KEY = original; }
 }
 
-const nativeLogoEngines = ["openai", "gemini", "flux", "grok"] as const;
+const nativeLogoEngines = ["openai", "gemini", "flux", "grok", "recraft"] as const;
 function assertNativeLogo(h: ReturnType<typeof serverHarness>) {
-  assert.equal(h.providerCalls[0].officialLogo, h.logo, "The actual saved asset must reach the image provider");
+  assert.equal(h.providerCalls[0].officialLogo, null, "The saved asset is separate from all provider inputs");
   const metadata = h.saved[0].metadata as { gateway: RecordValue; provenance: RecordValue };
-  assert.equal(metadata.gateway.official_logo_included, true);
-  assert.equal(metadata.gateway.local_logo_composition_applied, false);
-  assert.equal(metadata.gateway.logo_application_method, "provider_reference");
-  assert.equal(metadata.provenance.logo_application_method, "provider_reference");
+  assert.equal(metadata.gateway.official_logo_included, false);
+  assert.equal(metadata.gateway.local_logo_composition_applied, true);
+  assert.equal(metadata.gateway.logo_application_method, "local_composition");
+  assert.equal(metadata.provenance.logo_application_method, "local_composition");
   assert.equal(metadata.provenance.official_logo_source, "account_profile");
-  assert.equal(metadata.provenance.official_logo_reference_sha256, createHash("sha256").update(h.logo!).digest("hex"));
-  assert.equal(metadata.provenance.official_logo_reference_version, "test");
-  assert.equal(metadata.provenance.exact_logo_applied, false, "A supplied reference is not proof of exact pixels in the result");
-  assert.equal(metadata.provenance.local_logo_composition_applied, false);
+  assert.equal(metadata.provenance.official_logo_sha256, createHash("sha256").update(h.logo!).digest("hex"));
+  assert.equal(metadata.provenance.official_logo_reference_sha256, undefined);
+  assert.equal(metadata.provenance.exact_logo_applied, true, "The official asset has been composed successfully");
+  assert.equal(metadata.provenance.local_logo_composition_applied, true);
   assert.equal(metadata.provenance.image_logo_layout, undefined);
-  assert.equal(metadata.provenance.official_logo_sha256, undefined);
-  assert.equal(metadata.provenance.logo_version_applied, null);
-  assert.equal(h.promptCalls[0].hasLogo, true);
-  assert.equal(h.promptCalls[0].logoComposedLocally, false);
-  assert.doesNotMatch(String(h.providerCalls[0].prompt), /ZONE RÉSERVÉE AU LOGO FINAL|Ne pas dessiner, imiter, réinterpréter ni inventer de logo/);
+  assert.equal(metadata.provenance.logo_version_applied, "test");
+  assert.equal(h.promptCalls[0].hasLogo, false);
+  assert.equal(h.promptCalls[0].logoComposedLocally, true);
+  assert.match(String(h.providerCalls[0].prompt), /Ne pas dessiner, imiter, réinterpréter ni inventer de logo/);
+  const logoCall = h.composerCalls.at(-1)!;
+  assert.equal(logoCall.logo, h.logo); assert.equal(logoCall.requireLogo, true); assert.equal(logoCall.withText, false);
+  assert.deepEqual((h.saved[0].media as RecordValue).buffer, Buffer.from("locally-branded-output"));
   assert.equal(h.counts.provider, 1); assert.equal(h.counts.fallback, 0); assert.equal(h.counts.saved, 1);
 }
 
 for (const engine of nativeLogoEngines) {
   for (const withText of [false, true]) {
-    test(`${engine}: guided images send the real logo to the selected provider while ${withText ? "preserving exact copy separately" : "keeping the generated result intact"}`, async () => {
+    test(`${engine}: the profile logo is a separate final layer ${withText ? "after exact copy" : "after image generation"}`, async () => {
       await withCredentials(async () => {
         const h = serverHarness();
         await h.generate(request(engine, { withText, textMode: withText ? "ai" : "none" }));
         assertNativeLogo(h);
         assert.deepEqual(h.providerCalls[0].identityReferences, []);
-        assert.equal(h.composerCalls.length, withText ? 1 : 0);
+        assert.equal(h.composerCalls.length, withText ? 2 : 1);
         if (withText) {
           assert.equal(h.composerCalls[0].logo, null);
           assert.equal(h.composerCalls[0].requireLogo, false);
           assert.equal(h.composerCalls[0].logoMode, "none");
           assert.equal(h.composerCalls[0].withText, true);
-        } else assert.deepEqual((h.saved[0].media as RecordValue).buffer, Buffer.from("provider-output"));
+        }
         const metadata = h.saved[0].metadata as { gateway: RecordValue };
         assert.equal(metadata.gateway.engine, engine);
-        assert.equal(metadata.gateway.reference_images_count, 1);
+        assert.equal(metadata.gateway.reference_images_count, 0);
       });
     });
   }
 }
 
-test("checked ADN supplies the existing profile logo on all four compatible engines without changing the free request", async () => {
+test("checked ADN composes the existing profile logo on every image engine without changing the free request", async () => {
   await withCredentials(async () => {
     for (const engine of nativeLogoEngines) {
-      const h = serverHarness(false, { composerFailure: new Error("ai_media_logo_no_safe_placement") });
+      const h = serverHarness();
       const input = request(engine, { creationMode: "free", useBusinessDna: true,
         freePrompt: "Une équipe de nettoyage au travail dans un bureau lumineux." });
       const original = structuredClone(input);
@@ -190,8 +197,8 @@ test("checked ADN supplies the existing profile logo on all four compatible engi
       assert.deepEqual(input, original);
       assert.equal(input.logoMode, "none", "The inactive guided control does not suppress an ADN logo");
       assertNativeLogo(h);
-      assert.equal(h.composerCalls.length, 0, "There is no post-generation logo placement or pixel rejection");
-      assert.deepEqual((h.saved[0].media as RecordValue).buffer, Buffer.from("provider-output"));
+      assert.equal(h.composerCalls.length, 1);
+      assert.match(String(h.providerCalls[0].prompt), /ZONE RÉSERVÉE AU LOGO FINAL/);
       const provenance = (h.saved[0].metadata as { provenance: RecordValue }).provenance;
       assert.equal(provenance.business_dna_requested, true);
       assert.equal(provenance.business_dna_used, true);
@@ -202,47 +209,48 @@ test("checked ADN supplies the existing profile logo on all four compatible engi
   });
 });
 
-test("explicit logo placement stays in the creative request instead of adding a reserved local rectangle", async () => {
+test("explicit logo placement reserves space and reaches the final compositor without sending the asset to the provider", async () => {
   await withCredentials(async () => {
     for (const engine of nativeLogoEngines) {
       const h = serverHarness();
       await h.generate(request(engine, { creationMode: "free", useBusinessDna: false, format: "square",
         freePrompt: "Une affiche avec le logo du profil en bas à gauche. N’invente pas un nouveau logo." }));
       assertNativeLogo(h);
-      assert.equal(h.composerCalls.length, 0);
+      assert.equal(h.composerCalls.length, 1);
+      assert.deepEqual(h.composerCalls[0].logoPlacement, { horizontal: "left", vertical: "bottom" });
+      assert.match(String(h.providerCalls[0].prompt), /ZONE RÉSERVÉE AU LOGO FINAL/);
       assert.equal(h.promptCalls[0].request && (h.promptCalls[0].request as contracts.AiMediaGenerationRequest).freePrompt?.includes("en bas à gauche"), true);
       assert.equal((h.saved[0].metadata as { provenance: RecordValue }).provenance.business_dna_used, undefined);
     }
   });
 });
 
-test("a logo reference uses one of the selected engine's slots and fails before billing when the total exceeds its capacity", async () => {
+test("five user references retain all provider slots and quoted credits while the profile logo is composed separately", async () => {
   await withCredentials(async () => {
-    for (const engine of nativeLogoEngines) {
+    for (const engine of ["openai", "gemini", "flux", "grok"] as const) {
       const maximum = catalog.getAiMediaImageModel(engine).maxReferenceImages;
-      for (const overLimit of [false, true]) {
         const h = serverHarness(); let billable = 0;
-        const photoCount = maximum - 1 + Number(overLimit);
+        const photoCount = Math.min(5, maximum);
         const input = request(engine, { creationMode: "free", useBusinessDna: true,
           freePrompt: "Une photographie présentant tous les produits fournis.",
           inspirationImages: Array.from({ length: photoCount }, ref) });
-        const run = h.generate(input, { onBillableWorkStarted: () => { billable++; } });
-        if (overLimit) {
-          await assert.rejects(run, /au maximum.*logo compris/);
-          assert.equal(billable, 0); assert.equal(h.counts.creative, 0); assert.equal(h.counts.provider, 0); assert.equal(h.counts.saved, 0);
-        } else {
-          await run; assertNativeLogo(h);
+          await h.generate(input, { onBillableWorkStarted: () => { billable++; } }); assertNativeLogo(h);
           assert.equal((h.providerCalls[0].identityReferences as Buffer[]).length, photoCount);
-          assert.equal((h.saved[0].metadata as { gateway: RecordValue }).gateway.reference_images_count, maximum);
+          const metadata = h.saved[0].metadata as { gateway: RecordValue; provenance: RecordValue };
+          assert.equal(metadata.gateway.reference_images_count, photoCount);
+          assert.equal(metadata.provenance.inspiration_image_count, photoCount);
+          const quote = pricing.quoteAiMediaCredits({ ...input, inspirationImagesCount: photoCount });
+          assert.equal(quote.totalCredits, catalog.getAiMediaImageModel(engine).baseCredits + photoCount * catalog.getAiMediaImageModel(engine).referenceInputCredits);
+          const model = catalog.getAiMediaImageModel(engine);
+          if (model.supplierBaseCostMicroUsd !== null && model.supplierReferenceCostMicroUsd !== null)
+            assert.equal(pricing.estimateAiMediaImageSupplierCostMicroUsd({ engine, referenceImagesCount: photoCount, format: input.format }), model.supplierBaseCostMicroUsd + photoCount * model.supplierReferenceCostMicroUsd);
           assert.equal(billable, 1);
-          assert.equal(h.composerCalls.length, 0);
-        }
-      }
+          assert.equal(h.composerCalls.length, 1);
     }
   });
 });
 
-test("Recraft refuses an effective account-logo reference before billing and never substitutes another engine or a local overlay", async () => {
+test("Recraft composes the account logo locally while continuing to reject actual user reference images before billing", async () => {
   await withCredentials(async () => {
     for (const controls of [
       { creationMode: "free", useBusinessDna: true, freePrompt: "Une affiche pour notre atelier." },
@@ -250,10 +258,14 @@ test("Recraft refuses an effective account-logo reference before billing and nev
       { creationMode: "guided", logoMode: "visible" },
     ]) {
       const h = serverHarness(); let billable = 0;
-      await assert.rejects(h.generate(request("recraft", controls), { onBillableWorkStarted: () => { billable++; } }), /Recraft.*fichier de votre logo/);
-      assert.equal(billable, 0); assert.equal(h.counts.creative, 0); assert.equal(h.counts.headline, 0);
-      assert.equal(h.counts.provider, 0); assert.equal(h.counts.fallback, 0); assert.equal(h.counts.saved, 0); assert.equal(h.composerCalls.length, 0);
+      await h.generate(request("recraft", controls), { onBillableWorkStarted: () => { billable++; } });
+      assertNativeLogo(h); assert.equal(billable, 1);
     }
+    const h = serverHarness(); let billable = 0;
+    assert.throws(() => request("recraft", { inspirationImages: [ref()] }), /ne prend pas en charge/);
+    const invalid = request("recraft"); invalid.inspirationImages = [ref()];
+    await assert.rejects(h.generate(invalid, { onBillableWorkStarted: () => { billable++; } }), /reference_count_unsupported/);
+    assert.equal(billable, 0); assert.equal(h.counts.provider, 0); assert.equal(h.counts.creative, 0); assert.equal(h.counts.saved, 0);
   });
 });
 
@@ -321,9 +333,9 @@ test("a missing optional account logo is not invented and an explicit missing as
   });
 });
 
-test("Modify sends its source canvas and the separate official asset to the same selected provider without a local logo pass", async () => {
+test("Modify sends only its source canvas to the selected provider and composes the official asset afterward", async () => {
   await withCredentials(async () => {
-    for (const engine of nativeLogoEngines) {
+    for (const engine of ["openai", "gemini", "flux", "grok"] as const) {
       const h = serverHarness();
       await h.generate(request(engine, { operation: "modify", aiInstruction: "Remplace le faux logo par le logo du profil en haut au centre, conserve le reste.",
         inspirationImages: [{ ...ref(), role: "inspiration", usage: "inspiration" }] }));
@@ -333,7 +345,10 @@ test("Modify sends its source canvas and the separate official asset to the same
       assert.equal(h.providerCalls[0].size, "848x1200");
       assert.equal((h.saved[0].media as RecordValue).width, 840);
       assert.equal((h.saved[0].media as RecordValue).height, 1200);
-      assert.equal(h.composerCalls.length, 0); assert.equal(h.counts.headline, 0);
+      assert.equal(h.composerCalls.length, 1); assert.equal(h.counts.headline, 0);
+      assert.equal(h.composerCalls[0].width, 840); assert.equal(h.composerCalls[0].height, 1200);
+      assert.equal(h.composerCalls[0].imageLogoReservation, undefined);
+      assert.match(String(h.providerCalls[0].prompt), /Retirer l'ancien logo ou le faux logo/);
     }
   });
 });
@@ -348,20 +363,20 @@ test("Modify preserves source marks or removes them without attaching an unrelat
   });
 });
 
-test("exact phone composition remains independent from the logo integrated by the image provider", async () => {
+test("exact phone composition precedes the separate official logo without changing the delivered canvas", async () => {
   await withCredentials(async () => {
     for (const engine of nativeLogoEngines) {
       const h = serverHarness(false, { phone: "06 31 26 08 12", normalizedCanvas: { width: 840, height: 1200 } });
       await h.generate(request(engine, { format: "portrait", withText: true, textMode: "ai", aiInstruction: "Ajoute mon téléphone et mon logo en bas à droite." }));
       assertNativeLogo(h);
-      assert.equal(h.contactCalls.length, 1); assert.equal(h.composerCalls.length, 0);
+      assert.equal(h.contactCalls.length, 1); assert.equal(h.composerCalls.length, 1);
       assert.equal(h.contactCalls[0].phone, "06 31 26 08 12");
       assert.equal(h.contactCalls[0].officialLogo, null); assert.equal(h.contactCalls[0].requireLogo, false); assert.equal(h.contactCalls[0].logoMode, "none");
       assert.equal(h.contactCalls[0].width, 840); assert.equal(h.contactCalls[0].height, 1200);
       const metadata = h.saved[0].metadata as { provenance: RecordValue; gateway: RecordValue };
       assert.equal(metadata.provenance.exact_contact_composition_applied, true);
       assert.equal(metadata.gateway.profile_phone_applied, true);
-      assert.deepEqual((h.saved[0].media as RecordValue).buffer, Buffer.from("locally-contacted-output"));
+      assert.deepEqual(h.composerCalls[0].input, Buffer.from("locally-contacted-output"));
     }
   });
 });
@@ -370,9 +385,44 @@ test("an independent exact-copy composition failure cannot trigger another image
   await withCredentials(async () => {
     const h = serverHarness(false, { composerFailure: true });
     await assert.rejects(h.generate(request("gemini", { withText: true, textMode: "ai", aiInstruction: "Ajoute une accroche et mon logo." })), /ai_image_exact_copy_composition_failed/);
-    assert.equal(h.providerCalls[0].officialLogo, h.logo);
+    assert.equal(h.providerCalls[0].officialLogo, null);
     assert.equal(h.composerCalls[0].logo, null);
     assert.equal(h.counts.provider, 1); assert.equal(h.counts.fallback, 0); assert.equal(h.counts.saved, 0);
+  });
+});
+
+test("a failed final logo composition never saves an unbranded success or retries a paid provider", async () => {
+  await withCredentials(async () => {
+    const h = serverHarness(false, { composerFailure: true });
+    await assert.rejects(h.generate(request("gemini", { creationMode: "free", useBusinessDna: true, freePrompt: "Une affiche pour notre atelier." })), /ai_image_logo_composition_failed/);
+    assert.equal(h.counts.provider, 1); assert.equal(h.counts.fallback, 0); assert.equal(h.counts.saved, 0);
+    assert.equal(h.composerCalls[0].requireLogo, true);
+  });
+});
+
+test("the actual image server composes official logo pixels after five untouched user references without changing output dimensions", async () => {
+  const renderer = compile("lib/aiMediaBrandRenderer.ts", new Map<string, unknown>([
+    ["server-only", {}], ["sharp", sharp], ["@/lib/aiMediaVideoLayout", videoLayout], ["@/lib/aiMediaTextIntegrity", textIntegrity],
+  ])) as unknown as typeof import("../../lib/aiMediaBrandRenderer.ts");
+  const logo = await sharp({ create: { width: 100, height: 60, channels: 3, background: "#dd0000" } }).png().toBuffer();
+  const providerImage = await sharp({ create: { width: 1080, height: 1080, channels: 3, background: "#eeeeee" } }).png().toBuffer();
+  await withCredentials(async () => {
+    const h = serverHarness(false, { logo, providerImage,
+      composer: args => renderer.composeAiMediaBrandedImage(args as Parameters<typeof renderer.composeAiMediaBrandedImage>[0]) });
+    await h.generate(request("gemini", { creationMode: "free", useBusinessDna: true, format: "square",
+      freePrompt: "Une affiche avec le logo du profil en bas à gauche.", inspirationImages: Array.from({ length: 5 }, ref) }));
+    assert.equal(h.providerCalls.length, 1); assert.equal(h.providerCalls[0].officialLogo, null);
+    assert.equal((h.providerCalls[0].identityReferences as Buffer[]).length, 5);
+    const output = (h.saved[0].media as { buffer: Buffer }).buffer;
+    const pixels = await sharp(output).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert.equal(pixels.info.width, 1080); assert.equal(pixels.info.height, 1080);
+    const at = (x: number, y: number) => [...pixels.data.subarray((y * 1080 + x) * 3, (y * 1080 + x) * 3 + 3)];
+    const finalLogo = at(75, 1000), untouchedBackground = at(1000, 75);
+    assert.ok(finalLogo[0] > 190 && finalLogo[1] < 30 && finalLogo[2] < 30, String(finalLogo));
+    assert.ok(untouchedBackground.every(channel => channel > 230), String(untouchedBackground));
+    const metadata = h.saved[0].metadata as { provenance: RecordValue };
+    assert.equal(metadata.provenance.exact_logo_applied, true);
+    assert.equal(metadata.provenance.inspiration_image_count, 5);
   });
 });
 

@@ -3,6 +3,7 @@ import "server-only";
 import sharp from "sharp";
 
 import type { AiMediaLogoMode } from "@/lib/aiMediaGenerationContracts";
+import type { AiMediaFreeLogoPlacement } from "./aiMediaFreeGenerationPrompt.ts";
 import { dialCtaPhone, parseCtaPhoneNumbers } from "./ctaPhoneNumbers.ts";
 
 type CompositeLayer = { input: Buffer; left: number; top: number };
@@ -58,6 +59,7 @@ export async function composeAiMediaContactImage(args: {
   brandColors?: readonly string[];
   /** Match the provider prompt's reserved half when the logo is already in the image. */
   nativeLogoTextSafeZone?: boolean;
+  logoPlacement?: AiMediaFreeLogoPlacement;
 }) {
   const width = Math.max(320, Math.min(2_048, Math.trunc(args.width)));
   const height = Math.max(320, Math.min(2_048, Math.trunc(args.height)));
@@ -165,7 +167,12 @@ export async function composeAiMediaContactImage(args: {
     </svg>`,
   );
 
-  const composites: CompositeLayer[] = [{ input: overlay, left: 0, top: 0 }];
+  const moveCopy = args.nativeLogoTextSafeZone && !logoVisible && (isTall
+    ? args.logoPlacement?.vertical === "bottom" : args.logoPlacement?.horizontal === "left");
+  const copyOverlay = moveCopy ? await sharp(overlay)
+    .extract({ left: 0, top: panelTop, width: panelWidth, height: panelHeight }).png().toBuffer() : overlay;
+  const composites: CompositeLayer[] = [{ input: copyOverlay,
+    left: moveCopy && !isTall ? width - panelWidth : 0, top: 0 }];
   if (logoVisible && args.officialLogo) {
     try {
       const renderedLogo = await sharp(args.officialLogo, {

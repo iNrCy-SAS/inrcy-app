@@ -1,10 +1,10 @@
 .actions { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:flex-end; gap:10px; width:auto; min-width:0; max-width:100%; }
-.controls { position:relative; display:flex; flex:1 1 450px; width:450px; flex-wrap:wrap; align-items:flex-end; gap:10px; min-width:330px; max-width:100%; border:0; padding:0; margin:0; color:#f5f9ff; }
+.controls { position:relative; display:flex; flex:0 1 auto; width:auto; flex-wrap:nowrap; align-items:flex-end; gap:12px; min-width:0; max-width:100%; border:0; padding:0; margin:0; color:#f5f9ff; }
 .actions>.quote { justify-self:end; }
 .actions>button { justify-self:end; }
-.engineField { display:grid; gap:5px; flex:1 1 100%; width:100%; max-width:100%; min-width:0; }
-.controls[data-kind=video] .engineField { flex:1 1 0; width:auto; }
-.durationField { display:grid; gap:5px; flex:0 0 125px; width:125px; min-width:0; }
+.engineField { display:grid; gap:5px; flex:0 1 var(--studio-engine-width,300px); width:var(--studio-engine-width,300px); max-width:var(--studio-engine-width,300px); min-width:0; }
+.controls[data-kind=video] .engineField { flex:0 1 var(--studio-engine-width,300px); width:var(--studio-engine-width,300px); }
+.durationField { display:grid; gap:5px; flex:0 0 130px; width:130px; min-width:0; }
 .engineLabel { display:flex; align-items:center; gap:5px; }
 .warningLabel { display:inline-flex; align-items:center; gap:5px; }
 .warningIcon { display:block; flex:none; width:12px; height:12px; color:#f6bf66; }
@@ -49,7 +49,6 @@
 .controls label { color:#c6d7ee; font-size:11px; font-weight:650; }
 .controls select { width:100%; min-width:0; min-height:44px; border:1px solid rgba(125,211,252,.3); border-radius:12px; background:#142442; color:#f5f9ff; padding:10px 12px; font:inherit; font-size:12px; font-weight:650; }
 .controls select:focus-visible,.quote summary:focus-visible,.quote button:focus-visible { outline:3px solid #a5b4fc; outline-offset:2px; }
-.imageLogoHint { display:block; margin:0; color:#adc3e2; font-size:11px; line-height:1.4; }
 .quote { position:relative; flex-shrink:0; margin:0; border:0; padding:0; color:#f5f9ff; }
 .quote summary { display:grid; gap:5px; list-style:none; cursor:pointer; border-radius:10px; }
 .quote summary::-webkit-details-marker { display:none; }
@@ -88,7 +87,7 @@
 @media(max-width:1100px) { .actions { align-self:flex-end; max-width:100%; } }
 @media(min-width:761px) {
   [data-media-footer]>.actions { flex:0 0 auto; flex-wrap:nowrap; max-width:none; }
-  [data-media-footer]>.actions>.controls { flex:0 1 450px; width:450px; min-width:330px; }
+  [data-media-footer]>.actions>.controls { flex:0 1 auto; width:auto; min-width:0; }
   [data-media-footer]>.actions[data-media-generation-actions]>button { flex:0 0 auto; width:auto; min-width:220px; min-height:46px; padding:10px 20px; white-space:nowrap; word-break:normal; overflow-wrap:normal; }
   [data-media-footer]>.actions>button strong { white-space:nowrap; }
 }
@@ -108,10 +107,11 @@
 }
 
 @media (max-width: 1100px) {
-  [data-media-footer] > .actions { display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; width: 100%; gap: 12px; }
-  [data-media-footer] > .actions > .controls { display: grid; grid-template-columns: minmax(0, 1fr); flex: none; width: 100%; min-width: 0; }
+  [data-media-footer] > .actions { display: flex; align-items: end; flex-wrap: wrap; width: 100%; gap: 12px; }
+  [data-media-footer] > .actions > .controls { flex:1 1 280px; width:auto; min-width:0; }
   .controls[data-kind=video] .engineField,
-  .controls .durationField { width: 100%; }
+  .controls .engineField { flex:1 1 0; width:auto; max-width:340px; }
+  .controls .durationField { flex:0 0 110px; width:110px; }
   .controls select { min-height: 44px; font-size: 13px; }
   .quote { align-self: flex-start; }
 }

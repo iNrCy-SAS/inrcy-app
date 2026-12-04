@@ -293,6 +293,21 @@ test("new Free requests reject each active unchosen AI photo before server quote
   }
 });
 
+test("Free video exact overlays reach generation and changing position cannot reuse another completed attempt", async () => {
+  const route = loadRoute();
+  const common = { kind: "video", videoEngine: "grok-lite", videoResolution: "720p", durationSeconds: 8, withNarration: false,
+    freePrompt: "Un jardin au soleil.", textMode: "exact", withText: true, exactText: "Offre d’été — 39,90 €" };
+  assert.equal((await route.post(body({ ...common, videoTextPosition: "top" }))).status, 200);
+  const generated = route.generationCalls[0].request;
+  assert.equal(generated.exactText, common.exactText); assert.equal(generated.videoTextPosition, "top");
+  assert.equal(generated.withText, true); assert.equal(route.reservationCalls.length, 1);
+  assert.equal((await route.post(body({ ...common, videoTextPosition: "bottom" }))).status, 409);
+  assert.equal(route.generationCalls.length, 1, "a position change requires its own idempotency key");
+  const plain = contracts.normalizeAiMediaGenerationRequest(body({ ...common, textMode: "none", withText: false }));
+  assert.equal(quoteRecord.exports.quoteAiMediaRequest("active-account-test", plain).totalCredits,
+    quoteRecord.exports.quoteAiMediaRequest("active-account-test", generated).totalCredits, "local text does not change the tariff");
+});
+
 test("Booster editorial image context reaches generation intact in JSON and streamed requests", async () => {
   for (const streamed of [false, true]) {
     const route = loadRoute();

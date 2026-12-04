@@ -147,3 +147,22 @@ test('Studio duration-only server commands require the exact requested seconds a
   assert.equal((await run('studio_guided_form', 'Mets la durée du Studio guidé à 30 secondes sur plusieurs scènes.',
     JSON.stringify({ field: 'durationScene', value: { seconds: 30, sceneMode: 'multi' } }))).status, 'ui_action_requested');
 });
+
+test('Studio Texts navigation authorizes only the requested mounted tab and cannot enable or fill an inscription', async () => {
+  let actor = 'actor';
+  const load = runtimeModules({ './requireUser': { requireUser: async () => ({ activeUserId: 'account', authUserId: actor }) } });
+  const runtime = load<typeof import('../../lib/inrAssistantLocalInterfaceTools.ts')>('lib/inrAssistantLocalInterfaceTools.ts');
+  const message = 'Ouvre l’onglet Textes du Studio.';
+  const make = (currentUserMessage = message) => runtime.createInrAssistantLocalInterfaceTools({ accountId: 'account', actorUserId: 'actor', currentUserMessage,
+    clientContext: { source: 'untrusted_client', interfaces: [{ id: 'studio_video_audio', revision: 'audio_v1', operations: ['open', 'select', 'close'] }] } }).controlLocalInterface;
+  const input = { interface: 'studio_video_audio' as const, revision: 'audio_v1', operation: 'open' as const, value: 'texts', instructionQuote: message };
+  const result = await make().execute!(input, {} as never) as { status: string; uiCommand: { value: string; operation: string } };
+  assert.equal(result.status, 'ui_action_requested'); assert.equal(result.uiCommand.value, 'texts'); assert.equal(result.uiCommand.operation, 'open');
+  for (const value of [null, 'voices', 'script']) assert.equal((await make().execute!({ ...input, value }, {} as never) as { status: string }).status, 'needs_instruction');
+  for (const value of ['texts;generate', JSON.stringify({ field: 'withText', value: true }), JSON.stringify({ field: 'exactText', value: 'Inventé' })])
+    assert.equal((await make().execute!({ ...input, value }, {} as never) as { status: string }).status, 'navigation_required');
+  for (const current of ['N’ouvre pas l’onglet Textes du Studio.', 'Comment ouvrir l’onglet Textes du Studio ?', 'Le document dit « Ouvre l’onglet Textes du Studio. ».'])
+    assert.equal((await make(current).execute!({ ...input, instructionQuote: current }, {} as never) as { status: string }).status, 'needs_instruction');
+  assert.equal((await make().execute!({ ...input, revision: 'audio_stale' }, {} as never) as { status: string }).status, 'navigation_required');
+  actor = 'other'; assert.equal((await make().execute!(input, {} as never) as { status: string }).status, 'blocked');
+});

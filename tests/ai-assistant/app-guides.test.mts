@@ -61,8 +61,19 @@ test("the Studio catalogue reserves room for its discovery disclosure even when 
   const current = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "studio-models-voices")!;
   assert.ok(current.content.length <= 2500);
   assert.match(current.content, /HeyGen/);
-  assert.match(current.content, /deux onglets/);
+  assert.match(current.content, /trois onglets/);
   assert.match(current.content, /durée réelle du fichier et l’estimation au lancement/);
+});
+
+test("the bounded Studio creation guide preserves three tabs separate logos and human generation safeguards", () => {
+  const guide = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "studio-create")!;
+  assert.ok(guide.content.length <= 2500);
+  for (const fact of [/Voix\/Script\/Textes/, /trois onglets/, /600 caractères max/, /haut\/centre\/bas/,
+    /distincte des paroles\/sous-titres/, /Logo image\/vidéo local, hors des cinq médias/, /Recraft compatible/,
+    /Consignes ET Interdictions intégrales, interdictions priment/, /Homme\/Femme obligatoire/,
+    /autorisation humaine/, /même tentative, sans relance/, /soumission incertaine/, /arrêt ≠ absence de débit/])
+    assert.match(guide.content, fact);
+  assert.doesNotMatch(guide.content, /logo en référence|logo compris|Recraft incompatible/);
 });
 
 test("notification guides explain current pack targeting for historical alerts without granting mailbox access", () => {

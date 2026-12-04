@@ -78,6 +78,7 @@ export type AiMediaNarrationVoiceMode = "ai" | "provided";
 export type AiMediaNarrationVoiceGender = "auto" | "female" | "male";
 export type AiMediaInputMode = "legacy" | "essential";
 export type AiMediaTextMode = "none" | "ai" | "exact";
+export type AiMediaVideoTextPosition = "top" | "center" | "bottom";
 /** Parcours créatif explicite de Générer ; Modifier n'en consomme aucun. */
 export type AiMediaGenerationMode =
   | "ai_free"
@@ -269,6 +270,7 @@ export type AiMediaGenerationRequest = {
   textMode?: AiMediaTextMode;
   /** Texte utilisateur à composer sans reformulation lorsque `textMode=exact`. */
   exactText?: string;
+  videoTextPosition?: AiMediaVideoTextPosition;
   withText: boolean;
   textKeywords: string[];
   withMusic: boolean;
@@ -738,6 +740,19 @@ export function normalizeAiMediaGenerationRequest(
     if (freePrompt.length < 3) {
       throw new AiMediaRequestValidationError("Décrivez le média souhaité avant de générer.");
     }
+    const videoTextMode = body.kind === "video" ? body.textMode ?? (body.withText === true ? "exact" : "none") : "none";
+    if (body.kind === "video" && !["none", "exact"].includes(String(videoTextMode))) {
+      throw new AiMediaRequestValidationError("Choisissez un texte vidéo exact ou désactivez le texte.");
+    }
+    if (body.kind === "video" && body.withText !== undefined && typeof body.withText !== "boolean") {
+      throw new AiMediaRequestValidationError("L’option de texte vidéo est invalide.");
+    }
+    if (videoTextMode === "exact" && (typeof body.exactText !== "string" || !body.exactText.trim() || body.exactText.length > 600 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(body.exactText))) {
+      throw new AiMediaRequestValidationError("Saisissez un texte vidéo exact entre 1 et 600 caractères.");
+    }
+    if (body.kind === "video" && body.videoTextPosition !== undefined && !["top", "center", "bottom"].includes(String(body.videoTextPosition))) {
+      throw new AiMediaRequestValidationError("Position du texte vidéo invalide.");
+    }
     // Whitelist free controls. Hidden guided state must not influence a free
     // creation, including text grids, commercial defaults and stale casting.
     body = {
@@ -765,7 +780,8 @@ export function normalizeAiMediaGenerationRequest(
       expectedCredits: body.expectedCredits, creditTariffVersion: body.creditTariffVersion,
       creditQuoteId: body.creditQuoteId, teamVideoMode: "cinematic",
       teamVideoSpeechMode: explicitEmptySpokenScript ? "voiceover" : body.teamVideoSpeechMode,
-      useBrandColors: false, logoMode: "none", textMode: "none",
+      useBrandColors: false, logoMode: "none", textMode: videoTextMode,
+      ...(videoTextMode === "exact" ? { exactText: body.exactText, videoTextPosition: body.videoTextPosition ?? "bottom" } : {}),
     };
   }
 
@@ -1415,6 +1431,7 @@ export function normalizeAiMediaGenerationRequest(
     aiInstruction,
     textMode,
     exactText: textMode === "exact" ? exactText : "",
+    ...(creationMode === "free" && kind === "video" && textMode === "exact" ? { videoTextPosition: body.videoTextPosition as AiMediaVideoTextPosition } : {}),
     withText,
     textKeywords: textMode === "ai" ? normalizedTextKeywords : [],
     withMusic,

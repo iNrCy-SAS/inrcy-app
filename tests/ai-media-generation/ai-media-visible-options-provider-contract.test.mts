@@ -1408,7 +1408,7 @@ test("la retouche distingue le canvas source du logo natif chez les deux fournis
   }
 });
 
-test("le logo compte dans la limite de références sans troncature ni appel payant", async () => {
+test("le fournisseur historique refuse six entrées sans troncature ni appel payant, même si une entrée est un logo", async () => {
   const { runtime, captures } = loadImageGatewayRuntime();
   const keys = [process.env.AI_GATEWAY_API_KEY, process.env.GEMINI_API_KEY];
   process.env.AI_GATEWAY_API_KEY = "test-key";

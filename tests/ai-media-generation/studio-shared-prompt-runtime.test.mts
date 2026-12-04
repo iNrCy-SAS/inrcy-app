@@ -37,6 +37,24 @@ const find = (tree: unknown, predicate: (node: Element) => boolean) => {
 const text = (tree: unknown): string => Array.isArray(tree) ? tree.map(text).join("") : typeof tree === "string" || typeof tree === "number" ? String(tree) : tree && typeof tree === "object" && "props" in tree ? text((tree as Element).props.children) : "";
 const dnaCheckbox = (tree: unknown) => find(find(tree, node => node.type === "label" && text(node).includes("ai_generator_use_business_dna_label")), node => node.type === "input");
 
+/** Execute the real hook's balance derivations without timers, HTTP or a copied pricing rule. */
+function confirmedQuoteInsufficient(quota: { unlimited?: boolean; credits: { remaining: number } }, quote: { totalCredits: number }) {
+  const parsed = ts.createSourceFile("useMediaCreditQuote.ts", read("app/dashboard/_hooks/useMediaCreditQuote.ts"), ts.ScriptTarget.Latest, true);
+  const expressions = new Map<string, ts.Expression>();
+  function visit(node: ts.Node) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ["remaining", "insufficient"].includes(node.name.text))
+      expressions.set(node.name.text, node.initializer);
+    ts.forEachChild(node, visit);
+  }
+  visit(parsed);
+  const body = ["remaining", "insufficient"].map(name => {
+    const expression = expressions.get(name); assert.ok(expression, `Missing real quote derivation: ${name}`);
+    return `const ${name} = ${expression.getText(parsed)};`;
+  }).join("\n");
+  const output = ts.transpileModule(`${body}\nreturn insufficient;`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  return new Function("quota", "matching", "state", "quote", "estimate", output)(quota, true, {}, quote, null) as boolean;
+}
+
 /** Separate hook slots for each real component/Activity; no provider or browser requests. */
 function runtime(file: string, dependencies: Map<string, unknown>) {
   const slots: Array<{ value?: unknown; deps?: unknown[]; cleanup?: () => void }> = [];
@@ -95,7 +113,7 @@ function fixture(extra: Props = {}) {
   const discards: Array<{ mediaId: string; scope: { accountId: string | null; kind: string; isCurrent: () => boolean } }> = [];
   let discardHandler: () => Promise<boolean> = async () => true;
   const hookState = {
-    quota: { accountId: "account-a", creditsReady: true, credits: { remaining: 697 }, videoMaxDurationSeconds: 30 } as { accountId: string; creditsReady: boolean; credits: { remaining: number }; videoMaxDurationSeconds: number } | null,
+    quota: { accountId: "account-a", creditsReady: true, credits: { remaining: 697 }, videoMaxDurationSeconds: 30 } as { accountId: string; creditsReady: boolean; unlimited?: boolean; credits: { remaining: number }; videoMaxDurationSeconds: number } | null,
     quotaLoading: false,
     canRecover: false, recoveryContext: null, result: null,
     busy: false, progress: 0, error: "", loadQuota() {}, reset() {},
@@ -195,24 +213,29 @@ test("generating an inherited Booster image sends editorial context with the unm
   f.dispose();
 });
 
-test("zero and insufficient Studio balances stay in credit controls without unsolicited bottom errors", () => {
+test("zero and insufficient Studio balances show an accessible generation warning without permitting a paid request", () => {
   for (const mediaType of ["image", "video"] as const) {
     for (const remaining of [0, 2]) {
       const f = fixture({ initialFreePrompt: "Une création pour mon entreprise", initialMediaType: mediaType });
       assert.ok(f.hookState.quota);
       f.hookState.quota.credits.remaining = remaining;
-      f.quote.insufficient = true;
-      f.quote.ready = false;
+      f.quote.insufficient = confirmedQuoteInsufficient(f.hookState.quota, f.quote.quote);
+      assert.equal(f.quote.insufficient, true);
+      f.quote.ready = true;
       const panel = f.createPanel();
       const props = f.panel(f.render()).props;
       let tree = panel.render(props);
-      assert.doesNotMatch(text(tree), /ai_generator_quota_reached|ai_generator_video_credit_insufficient/);
+      const warning = find(tree, node => node.props["data-generation-warning-target"] === "credits");
+      assert.match(text(warning), /ai_generator_video_credit_insufficient/);
+      assert.equal(find(tree, node => node.props["data-media-generation-warnings"] !== undefined).props.role, "alert");
       const balance = find(tree, (node) => node.type === "./MediaQuotaSummary");
       assert.equal((balance.props.counter as { remaining: number }).remaining, remaining);
       assert.equal(balance.props.creditsReady, true);
       assert.equal(find(tree, (node) => node.type === "new-quote").props.status, f.quote);
       const primary = find(tree, (node) => node.props["data-media-primary-action"] !== undefined);
-      assert.equal(primary.props.disabled, true, "hiding a balance banner must never authorize generation");
+      assert.equal(primary.props.disabled, true, "a confirmed quote alone cannot authorize an insufficient balance");
+      assert.ok(String(primary.props["aria-describedby"]).split(" ").includes(String(warning.props.id)));
+      assert.match(String(primary.props.title), /ai_generator_video_credit_insufficient/);
       click(primary);
       assert.equal(f.generations, 0);
 
@@ -222,13 +245,25 @@ test("zero and insufficient Studio balances stay in credit controls without unso
 
       f.hookState.quota.credits.remaining = 697;
       f.hookState.error = "";
-      f.quote.insufficient = false;
+      f.quote.insufficient = confirmedQuoteInsufficient(f.hookState.quota, f.quote.quote);
       f.quote.ready = true;
       tree = panel.render(props);
+      assert.ok(!elements(tree).some(node => node.props["data-generation-warning-target"] === "credits"));
       assert.equal(find(tree, (node) => node.props["data-media-primary-action"] !== undefined).props.disabled, false, "a funded confirmed quote keeps the existing generation action available");
       assert.equal(f.generations, 0);
       f.dispose();
     }
+  }
+  for (const mediaType of ["image", "video"] as const) {
+    const f = fixture({ initialFreePrompt: "Une création pour mon entreprise", initialMediaType: mediaType });
+    assert.ok(f.hookState.quota);
+    f.hookState.quota.credits.remaining = 0; f.hookState.quota.unlimited = true;
+    f.quote.insufficient = confirmedQuoteInsufficient(f.hookState.quota, f.quote.quote);
+    assert.equal(f.quote.insufficient, false, "the real hook exempts unlimited accounts from finite credit comparisons");
+    const tree = f.createPanel().render(f.panel(f.render()).props);
+    assert.ok(!elements(tree).some(node => node.props["data-generation-warning-target"] === "credits"));
+    assert.equal(find(tree, node => node.props["data-media-primary-action"] !== undefined).props.disabled, false);
+    assert.equal(f.generations, 0); f.dispose();
   }
 });
 

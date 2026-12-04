@@ -325,9 +325,10 @@ test("les avertissements du panneau unique distinguent les références, la cons
       const message = find(warned.tree, node => node.props.id === warningId);
       assert.equal(message.props.className, "visuallyHidden");
       assert.equal(text(message), field === "engine" ? warnings.engineWarning : warnings.durationWarning);
-      if (kind === "image") assert.ok(String(select.props["aria-describedby"]).includes("-image-logo-reference"), "image guidance remains associated with the same control");
+      assert.equal(String(select.props["aria-describedby"]).includes("-image-logo-reference"), false, "the removed footer logo hint cannot leave an orphaned accessible description");
     }
     assert.deepEqual(warned.changes, [], "rendering a warning never selects or generates anything");
+    assert.equal(elements(warned.tree).some(node => node.props["data-image-logo-reference-hint"] !== undefined), false, "the footer contains controls rather than a technical logo paragraph");
   }
   for (const options of [{ kind: "image" as const }, { quoteReady: false }, { remaining: 0 }]) {
     const tree = freeEditor(options).render(); assert.equal(imagesWarning(tree), ""); assert.equal(promptError(tree), "");

@@ -101,7 +101,7 @@ export function parseInrAssistantLocalInterfaceCommand(value: unknown): InrAssis
     return valid ? { command: row.command, selection: { kind: "account_document", id: selection.id }, revision: row.revision, operation: row.operation as InrAssistantLocalOperation, value: row.value as string | null } : null;
   }
   if (selection.id === "studio_video_audio") {
-    const section = row.value === "voices" || row.value === "script";
+    const section = row.value === "voices" || row.value === "script" || row.value === "texts";
     const valid = row.operation === "close" ? row.value === null : row.operation === "open" ? row.value === null || section : row.operation === "select" && section;
     return valid ? { command: row.command, selection: { kind: "account_document", id: selection.id }, revision: row.revision, operation: row.operation as InrAssistantLocalOperation, value: row.value as string | null } : null;
   }
@@ -143,7 +143,7 @@ const TARGETS: Record<InrAssistantLocalInterface, RegExp> = {
   studio_exact_dialogue: /studio.{0,80}(?:paroles?\s+exactes?|dialogue)|(?:paroles?\s+exactes?|dialogue).{0,80}studio/,
   studio_guided_form: /formulaire (?:du |de |d[u'] ?)?studio guide|studio guide/, studio_free_form: /formulaire (?:du |de |d[u'] ?)?studio libre|studio libre/,
   studio_media_images: /\b(?:images?|photos?|references?|inspirations?|miniatures?|personnages?|decors?|produits?)\b.{0,35}\bstudio\b|\bstudio\b.{0,35}\b(?:images?|photos?|references?|inspirations?|miniatures?|personnages?|decors?|produits?)\b/,
-  studio_video_audio: /(?:fenetre|reglages?|parametres?|options?|panneau|details?|onglet).{0,20}\b(?:audio|son|voix|vocaux|script|paroles?|discours)\b.{0,35}studio|studio.{0,35}(?:fenetre|reglages?|parametres?|options?|panneau|details?|onglet).{0,20}\b(?:audio|son|voix|vocaux|script|paroles?|discours)\b|\b(?:voix|vocaux|script|paroles?|discours)\b.{0,35}\bstudio\b|\bstudio\b.{0,35}\b(?:voix|vocaux|script|paroles?|discours)\b/,
+  studio_video_audio: /(?:fenetre|reglages?|parametres?|options?|panneau|details?|onglet).{0,20}\b(?:audio|son|voix|vocaux|script|textes?|paroles?|discours)\b.{0,35}studio|studio.{0,35}(?:fenetre|reglages?|parametres?|options?|panneau|details?|onglet).{0,20}\b(?:audio|son|voix|vocaux|script|textes?|paroles?|discours)\b|\b(?:voix|vocaux|script|textes?|paroles?|discours)\b.{0,35}\bstudio\b|\bstudio\b.{0,35}\b(?:voix|vocaux|script|textes?|paroles?|discours)\b/,
   studio_video_music: /\b(?:musique|musiques|bande.son|catalogue musical|bibliotheque musicale|chanson)\b.{0,50}\bstudio\b|\bstudio\b.{0,50}\b(?:musique|musiques|bande.son|catalogue musical|bibliotheque musicale|chanson)\b/,
   studio_voice_pool: /\b(?:vocal|vocaux|profil vocal|echantillon vocal|reglages? (?:de |des |de la )?voix)\b.{0,60}\bstudio\b|\bstudio\b.{0,60}\b(?:vocal|vocaux|profil vocal|echantillon vocal|reglages? (?:de |des |de la )?voix)\b/,
   studio_workspace: /(?:criteres|apercu|creation).{0,35}studio|studio.{0,35}(?:criteres|apercu|creation)/, studio_result_viewer: /zoom.{0,35}(?:studio|apercu|image)|(?:studio|apercu agrandi).{0,35}zoom|image agrandie/, studio_modal: /(?:mode|type|fenetre|selecteur).{0,35}studio|studio.{0,35}(?:mode|type|fenetre|selecteur)/,
@@ -298,11 +298,13 @@ export function isInrAssistantLocalInterfaceValueRequested(message: string, targ
     const unquoted = inrAssistantMaskQuotedText(message).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     const script = /\b(?:script|paroles?|discours)\b/.test(unquoted);
     const voices = /\b(?:voix|vocaux)\b/.test(unquoted);
+    const texts = /\btextes?\b/.test(unquoted);
     if (operation === "close") return value === null;
     if (operation !== "open" && operation !== "select") return false;
-    if (value === null) return operation === "open" && !script;
-    if (value === "script") return script && !voices;
-    if (value === "voices") return !script && (voices || operation === "open" && /\b(?:audio|son)\b/.test(unquoted));
+    if (value === null) return operation === "open" && !script && !texts;
+    if (value === "script") return script && !voices && !texts;
+    if (value === "texts") return texts && !voices && !script;
+    if (value === "voices") return !script && !texts && (voices || operation === "open" && /\b(?:audio|son)\b/.test(unquoted));
     return false;
   }
   if (target === 'studio_exact_dialogue') return ['open', 'close', 'select'].includes(operation) && isInrAssistantStudioExactDialogueValueRequested(message, operation as 'open' | 'close' | 'select', value);

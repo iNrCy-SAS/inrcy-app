@@ -1353,14 +1353,14 @@
       "quoteMediaGeneration"
     ],
     "mode": "form",
-    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : props.kind === \"image\". Le logo enregistré, s’il est utilisé, compte dans le plafond des références ; l’aide distingue les moteurs sans références. Un avertissement fourni ajoute seulement un triangle au libellé et une description accessible ; les choix, options, dimensions et callbacks natifs restent inchangés. Le texte visible est centralisé au pied du formulaire.",
+    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : props.kind === \"image\". Le logo officiel est composé séparément après la génération de l’image : il ne consomme aucun des cinq médias utilisateur et ne change pas l’éligibilité du moteur. Le pied reste compact, sans paragraphe de logo ajouté. Un avertissement fourni ajoute seulement un triangle au libellé et une description accessible ; les choix, options, dimensions et callbacks natifs restent inchangés. Le texte visible est centralisé au pied du formulaire.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
     "testAnchor": "a Studio cost question calls the native quote only and never accepts an existing draft",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/_components/MediaEngineCreditControls.tsx#select:234b92750f7cb3bf:1"
+      "app/dashboard/_components/MediaEngineCreditControls.tsx#select:a97bc155455431f1:1"
     ],
     "additionalProofs": [
       {
@@ -1369,7 +1369,7 @@
       },
       {
         "file": "tests/ai-media-generation/ai-media-native-image-logo-ui-runtime.test.mts",
-        "testAnchor": "all image engines explain the saved-logo reference limit beside their real selector in nine languages"
+        "testAnchor": "all image engine footers stay compact without a logo paragraph or orphaned description in nine languages"
       },
       {
         "file": "tests/ai-media-generation/media-engine-unavailable-reasons-runtime.test.mts",
@@ -1910,7 +1910,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement. Nouvelle photo IA parlante : Choisir reste vide jusqu’au choix explicite Homme/Femme, le style est désactivé et la génération bloquée. Les personnages sans réplique Exact et les vocaux réels ne reçoivent aucun genre inventé. Les mêmes personnages IA actifs déterminent le blocage, required/aria-invalid et le triangle de la ligne ; voix réelle, Sans paroles et photo muette en Exact sont exemptées. Aucun genre sauvegardé ne change. Le Style grisé ne reçoit pas une obligation artificielle.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script/Textes. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement. Nouvelle photo IA parlante : Choisir reste vide jusqu’au choix explicite Homme/Femme, le style est désactivé et la génération bloquée. Les personnages sans réplique Exact et les vocaux réels ne reçoivent aucun genre inventé. Les mêmes personnages IA actifs déterminent le blocage, required/aria-invalid et le triangle de la ligne ; voix réelle, Sans paroles et photo muette en Exact sont exemptées. Aucun genre sauvegardé ne change. Le Style grisé ne reçoit pas une obligation artificielle.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -1949,7 +1949,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script/Textes. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -1974,7 +1974,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script/Textes. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -2000,7 +2000,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script/Textes. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -15135,12 +15135,12 @@
       "app/dashboard/_components/MediaFreeGenerator.tsx#dialog:66a3dc9f9a0799b3:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#button:707a09cd18884eb8:1"
     ],
-    "notes": "studio_media_images.close, studio_video_audio.close et studio_video_music.close ferment leur dialogue réel après les verrous natifs ; Musiques arrête la préécoute, Images attend sa Médiathèque enfant. La fenêtre Voix/Script conserve son brouillon et les paroles en changeant d’onglet ou en fermant. Le dialogue de droits des personnes est humain : fermer ou Annuler ne génère rien et ne donne aucun consentement. Aucun job annulé ni média généré.",
+    "notes": "studio_media_images.close, studio_video_audio.close et studio_video_music.close ferment leur dialogue réel après les verrous natifs ; Musiques arrête la préécoute, Images attend sa Médiathèque enfant. La fenêtre Voix/Script/Textes conserve son brouillon et les paroles en changeant d’onglet ou en fermant. Le dialogue de droits des personnes est humain : fermer ou Annuler ne génère rien et ne donne aucun consentement. Aucun job annulé ni média généré.",
     "testFiles": [
       "tests/ai-assistant/studio-native-form-controls.test.mts",
       "tests/dashboard/studio-video-brief-speech-browser.test.mts"
     ],
-    "testAnchor": "the actual image and shared Voice Script dialog callbacks preserve native locks and acknowledge only the committed tab",
+    "testAnchor": "the actual image and shared Voice Script Text dialog callbacks preserve native locks and acknowledge only the committed tab",
     "additionalProofs": [
       {
         "file": "tests/dashboard/studio-video-brief-speech-browser.test.mts",
@@ -15187,7 +15187,7 @@
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
       "tests/dashboard/studio-video-brief-speech-browser.test.mts"
     ],
-    "testAnchor": "the actual image and shared Voice Script dialog callbacks preserve native locks and acknowledge only the committed tab",
+    "testAnchor": "the actual image and shared Voice Script Text dialog callbacks preserve native locks and acknowledge only the committed tab",
     "additionalProofs": [
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
@@ -15217,7 +15217,7 @@
   },
   {
     "id": "basic.studio.speech-dialog-open",
-    "label": "Ouvrir Voix ou Script",
+    "label": "Ouvrir Voix, Script ou Textes",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx",
@@ -15232,9 +15232,10 @@
     "sourceAnchor": "useInrAssistantLocalInterface(\"studio_video_audio\"",
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#button:3fee087d33d36187:1",
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:dc22fd96ec6d9b76:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:dc22fd96ec6d9b76:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:e9716a6360fc849e:1"
     ],
-    "notes": "Deux boutons Voix/Script ouvrent la même fenêtre à deux onglets. studio_video_audio.open choisit voices ou script uniquement selon une demande explicite ; open sans valeur ouvre Voix. Le snapshot open/section confirme la fenêtre et l’onglet rendus sous compte et verrous actuels. Changer d’onglet conserve les voix, textes et références. Aucun fichier, consentement ou génération implicite.",
+    "notes": "Trois boutons Voix/Script/Textes ouvrent la même fenêtre à trois onglets. studio_video_audio.open choisit voices, script ou texts uniquement selon une demande explicite ; open sans valeur ouvre Voix. Le snapshot open/section confirme la fenêtre et l’onglet rendus sous compte et verrous actuels. Changer d’onglet conserve les voix, textes et références. Aucun fichier, consentement ou génération implicite. Textes ouvre seulement cet onglet : le checkbox Afficher du texte, sa copie exacte et sa position ne sont pas modifiés par open/select. Ces trois réglages restent humains faute de setter natif Libre autorisé.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -15242,11 +15243,11 @@
     "additionalProofs": [
       {
         "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "the actual image and shared Voice Script dialog callbacks preserve native locks and acknowledge only the committed tab"
+        "testAnchor": "the actual image and shared Voice Script Text dialog callbacks preserve native locks and acknowledge only the committed tab"
       },
       {
         "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "the shared Studio audio dialog accepts only an explicitly requested Voice or Script tab without exposing new operations"
+        "testAnchor": "the shared Studio audio dialog accepts only an explicitly requested Voice Script or Text tab without exposing new operations"
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
@@ -15513,7 +15514,7 @@
       "controlLocalInterface"
     ],
     "mode": "handoff",
-    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script/Textes. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "coverageStatus": "human_required",
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#select:d8161ce9c3d2a176:1",
@@ -15794,7 +15795,7 @@
       "app/dashboard/_components/MediaFreeGenerator.tsx#StudioExactDialogueEditor:48db2d88d5917dd0:1",
       "app/dashboard/_components/StudioExactDialogueEditor.tsx#button:62b2c19aa10f03ea:1"
     ],
-    "notes": "En Studio Libre, Exact se modifie dans l’onglet Script de la fenêtre commune Voix/Script. Le bridge conserve texte/locuteur/ajout/suppression/ordre sur les IDs stables de réplique et photo. La distribution inclut les personnages présents et seulement la voix off activée ; une cible retirée garde ses mots mais devient non assignée. L’éditeur historique en dialogue reste disponible pour ses autres hôtes. Aucun texte inventé, fichier, consentement ou génération. HeyGen Avatar avec photo parlante : la durée choisie est estimée pour le devis ; les paroles fixent la durée finale. Le compteur donne les quantités réelles sans transformer le repère de lecture en erreur. Limite de 4 000 caractères, validation des locuteurs, droits et autres moteurs inchangés."
+    "notes": "En Studio Libre, Exact se modifie dans l’onglet Script de la fenêtre commune Voix/Script/Textes. Le bridge conserve texte/locuteur/ajout/suppression/ordre sur les IDs stables de réplique et photo. La distribution inclut les personnages présents et seulement la voix off activée ; une cible retirée garde ses mots mais devient non assignée. L’éditeur historique en dialogue reste disponible pour ses autres hôtes. Aucun texte inventé, fichier, consentement ou génération. HeyGen Avatar avec photo parlante : la durée choisie est estimée pour le devis ; les paroles fixent la durée finale. Le compteur donne les quantités réelles sans transformer le repère de lecture en erreur. Limite de 4 000 caractères, validation des locuteurs, droits et autres moteurs inchangés."
   },
   {
     "domain": "studio",
@@ -16148,7 +16149,7 @@
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#input:dc2e66d144b3fc51:1"
     ],
-    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script/Textes. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "handoffReason": "La saisie du nom reste locale à la photo de la ligne ; le bridge historique du profil vocal séparé ne cible pas ce nouveau champ.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
@@ -16175,7 +16176,7 @@
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:29e2a012c027af0e:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:327e054c86baa631:2"
     ],
-    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
+    "notes": "Le professionnel utilise directement le contrôle de la ligne visée dans l’onglet Voix de la fenêtre commune Voix/Script/Textes. Les choix restent liés aux IDs de photo ou de vocal ; verrous, devis, crédits et consentements restent natifs. Aucun bridge ne prétend appliquer ces nouveaux critères par personnage, aucun fichier ni média créé implicitement.",
     "handoffReason": "Le professionnel choisit le vocal dans la ligne voulue ; l’assistant ne peut déduire une nouvelle affectation depuis le seul curseur de personnage.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
@@ -16185,7 +16186,7 @@
   },
   {
     "id": "basic.studio.speech-dialog-close",
-    "label": "Fermer Voix et Script",
+    "label": "Fermer Voix, Script et Textes",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx"
@@ -16200,7 +16201,7 @@
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#button:4924d3a696a30750:1"
     ],
-    "notes": "studio_video_audio.close ferme la fenêtre commune Voix/Script et confirme sa fermeture après rendu ; brouillon, critères, textes et vocaux conservés. Une bibliothèque ou une opération bloquante garde les verrous natifs. Aucun job annulé, fichier, consentement ou génération.",
+    "notes": "studio_video_audio.close ferme la fenêtre commune Voix/Script/Textes et confirme sa fermeture après rendu ; brouillon, critères, textes et vocaux conservés. Une bibliothèque ou une opération bloquante garde les verrous natifs. Aucun job annulé, fichier, consentement ou génération.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -16208,7 +16209,7 @@
     "additionalProofs": [
       {
         "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "the actual image and shared Voice Script dialog callbacks preserve native locks and acknowledge only the committed tab"
+        "testAnchor": "the actual image and shared Voice Script Text dialog callbacks preserve native locks and acknowledge only the committed tab"
       }
     ]
   },
@@ -16242,7 +16243,7 @@
   },
   {
     "id": "basic.studio.speech-dialog-tabs",
-    "label": "Voix et Script — changer d’onglet",
+    "label": "Voix, Script et Textes — changer d’onglet",
     "domain": "studio",
     "sourceFiles": [
       "app/dashboard/_components/MediaFreeGenerator.tsx",
@@ -16256,21 +16257,123 @@
     "mode": "form",
     "coverageStatus": "implemented",
     "controlIds": [
-      "app/dashboard/_components/MediaFreeGenerator.tsx#button:804839891294e020:1"
+      "app/dashboard/_components/MediaFreeGenerator.tsx#button:855aa1155382d3e5:1"
     ],
-    "notes": "studio_video_audio.select accepte seulement voices/script explicitement demandé, dans la fenêtre commune déjà ouverte. Le snapshot open/section confirme le bon onglet après commit ; clavier, bouton et interface native partagent le même état. Autres fenêtres, bibliothèque, consentement humain ouvert et verrous refusent l’action. Brouillons et voix conservés ; aucune génération, autorisation ou modification de texte implicite.",
+    "notes": "studio_video_audio.select accepte seulement voices/script/texts explicitement demandé, dans la fenêtre commune déjà ouverte. Le snapshot open/section confirme le bon onglet après commit ; clavier, bouton et interface native partagent le même état. Autres fenêtres, bibliothèque, consentement humain ouvert et verrous refusent l’action. Brouillons et voix conservés ; aucune génération, autorisation ou modification de texte implicite. Le troisième onglet Textes reste distinct des Paroles exactes du Script ; l’interface ne peut ni inventer ni remplir le texte incrusté.",
     "testFiles": [
       "tests/ai-assistant/studio-native-form-controls.test.mts"
     ],
-    "testAnchor": "the actual image and shared Voice Script dialog callbacks preserve native locks and acknowledge only the committed tab",
+    "testAnchor": "the actual image and shared Voice Script Text dialog callbacks preserve native locks and acknowledge only the committed tab",
     "additionalProofs": [
       {
         "file": "tests/ai-assistant/studio-native-form-controls.test.mts",
-        "testAnchor": "the shared Studio audio dialog accepts only an explicitly requested Voice or Script tab without exposing new operations"
+        "testAnchor": "the shared Studio audio dialog accepts only an explicitly requested Voice Script or Text tab without exposing new operations"
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
         "testAnchor": "the two Voice and Script launchers open the matching tab of one dialog and preserve both drafts"
+      }
+    ]
+  },
+  {
+    "id": "basic.studio.video-text-enable",
+    "label": "Texte à l’écran — activer ou désactiver",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx"
+    ],
+    "sourceAnchor": "data-media-text-enabled",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "handoffReason": "Le bridge studio_video_audio ouvre et sélectionne l’onglet Textes uniquement ; studio_free_form n’autorise ni activation, ni saisie de texte incrusté, ni position. Ces choix restent humains, sans exécuteur prétendu.",
+    "controlIds": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx#input:c1017d597b454a6c:1"
+    ],
+    "notes": "Le professionnel active explicitement Afficher du texte dans Textes. Désactivé par défaut ; désactiver conserve la copie et la position du brouillon mais ne transmet aucun calque. Activé avec un champ vide, le même critère bloque génération et autorisation et affiche ses triangles. Aucun setter de l’assistant ne modifie cet état ni n’accorde des droits.",
+    "testFiles": [
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
+    ],
+    "testAnchor": "the Texts button opens its shared tab and blocks blank enabled text before submitting exact display text independently of speech",
+    "additionalProofs": [
+      {
+        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
+        "testAnchor": "video display text persists in the working draft and disabling it preserves the draft but sends no overlay"
+      }
+    ]
+  },
+  {
+    "id": "basic.studio.video-text-copy",
+    "label": "Texte à l’écran — copie exacte de 1 à 600 caractères",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx",
+      "lib/aiMediaBrandRenderer.ts",
+      "lib/aiMediaGenerationServer.ts",
+      "lib/aiMediaCompositionRecovery.ts"
+    ],
+    "sourceAnchor": "data-media-text-value",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "handoffReason": "Le bridge studio_video_audio ouvre et sélectionne l’onglet Textes uniquement ; studio_free_form n’autorise ni activation, ni saisie de texte incrusté, ni position. Ces choix restent humains, sans exécuteur prétendu.",
+    "controlIds": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx#textarea:7eac3f2ba7751419:1"
+    ],
+    "notes": "Le professionnel saisit la copie à incruster : titres, prix et mots exacts de 1 à 600 caractères, sans réécriture générative. Ce texte est distinct du brief et des paroles. Le serveur rasterise un calque PNG avant la soumission vidéo, puis FFmpeg l’incruste. Un échec du texte requis ne devient pas un succès sans texte, même en reprise HeyGen ; audio, durée réelle et tarifs restent natifs. Toute modification invalide l’autorisation humaine déjà ouverte.",
+    "testFiles": [
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
+    ],
+    "testAnchor": "the Texts button opens its shared tab and blocks blank enabled text before submitting exact display text independently of speech",
+    "additionalProofs": [
+      {
+        "file": "tests/ai-media-generation/ai-media-video-composition-runtime.test.mts",
+        "testAnchor": "the encoded MP4 contains the real exact price overlay while preserving native audio and duration"
+      },
+      {
+        "file": "tests/ai-media-generation/composition-recovery-runtime.test.mts",
+        "testAnchor": "required exact text survives HeyGen recovery at its real duration and can never fall back to an unlabelled original"
+      },
+      {
+        "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
+        "testAnchor": "changed context invalidates pending person authorization and stale confirmation cannot generate"
+      }
+    ]
+  },
+  {
+    "id": "basic.studio.video-text-position",
+    "label": "Texte à l’écran — position Haut, Centre ou Bas",
+    "domain": "studio",
+    "sourceFiles": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx"
+    ],
+    "sourceAnchor": "data-media-text-position",
+    "capabilityId": "studio.form",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "handoffReason": "Le bridge studio_video_audio ouvre et sélectionne l’onglet Textes uniquement ; studio_free_form n’autorise ni activation, ni saisie de texte incrusté, ni position. Ces choix restent humains, sans exécuteur prétendu.",
+    "controlIds": [
+      "app/dashboard/_components/MediaFreeGenerator.tsx#select:a27f8da437811bc4:1",
+      "app/dashboard/_components/MediaFreeGenerator.tsx#option:a0a057b1fd52bbbb:1"
+    ],
+    "notes": "Choix humain explicite Haut/Centre/Bas, Bas par défaut, conservé dans le brouillon. La position appartient à l’identité de tentative, ne change ni moteur ni durée ni tarif et invalide toute autorisation en attente. L’incrustation réserve la bande inférieure lorsque les sous-titres sont demandés ; ouvrir ou changer d’onglet n’applique aucun de ces choix.",
+    "testFiles": [
+      "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
+    ],
+    "testAnchor": "the Texts button opens its shared tab and blocks blank enabled text before submitting exact display text independently of speech",
+    "additionalProofs": [
+      {
+        "file": "tests/ai-media-generation/ai-media-video-composition-runtime.test.mts",
+        "testAnchor": "Free video exact overlays rasterize complete prices at the selected top center and bottom positions"
       }
     ]
   }

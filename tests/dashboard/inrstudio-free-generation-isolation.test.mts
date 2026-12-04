@@ -119,6 +119,7 @@ function resultContext() {
     soundtrackId: null, projectedReferences: [], submittedVoicePaths: { current: new Set<string>() },
     providedNarrationVoiceActive: false, narrationVoiceSample: undefined, narrationVoiceMode: "ai", narrationVoiceConsent: false, activeNarrationProfile: undefined,
     effectiveWithSubtitles: false, withCharacterVoiceover: false,
+    withVideoText: false, videoText: "", videoTextPosition: "bottom",
     videoModel: { provider: "google" },
     setCreationScreen: (value: boolean) => { events.push(`creation:${value}`); },
     setFinishing: (value: boolean) => { events.push(`finishing:${value}`); },
@@ -352,7 +353,13 @@ test("Libre reprend le rôle du lancement et son usage sans imposer un personnag
     assert.equal(resets, 1, "Every new reference invalidates earlier consent.");
   }
   assert.match(source, /const referenceCriteriaIncomplete = references\.some\(/);
-  assert.match(source, /!referenceCriteriaIncomplete/);
+  assert.match(source, /addGenerationIssue\("images", referenceCriteriaIncomplete,/);
+  assert.match(initializer("canGenerate").getText(parsed), /generationIssues\.length === 0/);
+  const eligibility = { operationLocked: false, exactDialogueOpen: false, reviewingRecovery: false,
+    quota: {}, quotaLoading: false, creditQuote: { ready: true }, generationIssues: [] as Array<{ target: string; message: string }> };
+  assert.equal(evaluate(initializer("canGenerate"), eligibility), true);
+  eligibility.generationIssues.push({ target: "images", message: "ai_generator_free_reference_criteria_required" });
+  assert.equal(evaluate(initializer("canGenerate"), eligibility), false, "centralized reference issues still block a confirmed generation quote");
   assert.match(source, /ai_generator_free_reference_role_placeholder/);
   assert.match(source, /data-reference-inspiration-toggle=\{reference\.id\}/);
   assert.match(source, /aria-pressed=\{reference\.usage === "inspiration"\}/);

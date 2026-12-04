@@ -704,6 +704,12 @@ export default function useMediaGeneration() {
           ? normalizeAiMediaSpokenScript(request.spokenScript)
           : undefined;
         const explicitlyEmptySpokenScript = typeof spokenScript === "string" && !spokenScript.trim();
+        if (request.kind === "video") {
+          const videoTextMode = request.textMode ?? (request.withText ? "exact" : "none");
+          if (videoTextMode !== "none" && videoTextMode !== "exact") throw new Error("Choisissez un texte vidéo exact ou désactivez le texte.");
+          if (videoTextMode === "exact" && (typeof request.exactText !== "string" || !request.exactText.trim() || request.exactText.length > 600 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(request.exactText))) throw new Error("Saisissez un texte vidéo exact entre 1 et 600 caractères.");
+          if (request.videoTextPosition !== undefined && !["top", "center", "bottom"].includes(request.videoTextPosition)) throw new Error("Position du texte vidéo invalide.");
+        }
         const withSubtitles = request.kind === "video"
           ? normalizeAiMediaWithSubtitles(request.withSubtitles, !explicitlyEmptySpokenScript && (request.withNarration === true || request.teamVideoSpeechMode === "characters"))
           : undefined;
@@ -719,7 +725,10 @@ export default function useMediaGeneration() {
           useBusinessDna: request.useBusinessDna === true,
           generationMode: request.inspirationImages?.length ? "inspiration" : "ai_free",
           peopleCriterion: "auto", settingCriterion: "auto", focusCriterion: "auto",
-          textMode: "none", exactText: "", withText: false, textKeywords: [],
+          textMode: request.kind === "video" ? request.textMode ?? (request.withText ? "exact" : "none") : "none",
+          exactText: request.kind === "video" ? request.exactText : "",
+          withText: request.kind === "video" && (request.textMode === "exact" || !request.textMode && request.withText === true), textKeywords: [],
+          videoTextPosition: request.kind === "video" && (request.textMode === "exact" || !request.textMode && request.withText === true) ? request.videoTextPosition ?? "bottom" : undefined,
           imagePurpose: "auto", imageStyle: "photo", visualDirection: "auto",
           typology: "service", visualStyle: "brand", shotType: "auto", creativity: "faithful",
           peopleMode: "auto", useBrandColors: false, logoMode: "none",
@@ -1173,6 +1182,7 @@ export default function useMediaGeneration() {
             aiInstruction: normalizeMediaGenerationAiInstruction(request),
             textMode: request.textMode,
             exactText: request.exactText,
+            videoTextPosition: request.kind === "video" && textMode === "exact" ? request.videoTextPosition ?? "bottom" : undefined,
             withText: textMode !== "none",
             textKeywords: textMode === "ai" ? request.textKeywords : [],
             withMusic:

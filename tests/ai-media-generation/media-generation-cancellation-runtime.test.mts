@@ -142,6 +142,24 @@ function harness(sessionStorage?: Pick<Storage, "getItem" | "setItem" | "removeI
 }
 const successfulResult = () => ({ type: "result", status: 200, payload: { ok: true, draft: true, item: { id: "draft-a", media_type: "image", signed_url: "https://example.invalid/media.jpg" }, quota: quota() } });
 
+test("the real Free hook preserves exact video overlay text and position through its whitelist and HTTP body", async () => {
+  const exactText = "Offre d’été — 39,90 €\nJusqu’au 30 juin";
+  for (const videoTextPosition of ["top", "center", "bottom"] as const) {
+    const h = harness();
+    const request: MediaGenerationRequest = { ...input(), kind: "video", videoEngine: "grok-lite", videoResolution: "720p", durationSeconds: 8,
+      teamVideoSpeechMode: "voiceover", withNarration: false, textMode: "exact", withText: true, exactText, videoTextPosition };
+    const task = h.status().generate(request); h.render();
+    const body = h.attempts[0].body;
+    assert.equal(body.exactText, exactText); assert.equal(body.videoTextPosition, videoTextPosition);
+    assert.equal(body.textMode, "exact"); assert.equal(body.withText, true);
+    assert.equal(contracts.normalizeAiMediaGenerationRequest(body).exactText, exactText);
+    const stream = h.startStream(0); stream.send(successfulResult()); stream.close(); await task; await h.flush(); h.dispose();
+  }
+  const blocked = harness();
+  for (const exactText of ["", "x".repeat(601)]) await assert.rejects(blocked.status().generate({ ...input(), kind: "video", textMode: "exact", exactText }), /1 et 600/);
+  assert.equal(blocked.attempts.length, 0); blocked.dispose();
+});
+
 test("the real hook transports optional exact speech and subtitles without merging them into the visual brief", async () => {
   for (const spokenScript of [undefined, "", " \n\t ", "Bonjour, Océane !\r\n58 € HT/mois."]) {
     for (const withSubtitles of [false, true]) {

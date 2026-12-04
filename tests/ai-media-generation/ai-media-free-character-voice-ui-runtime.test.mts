@@ -51,7 +51,7 @@ const find = (tree: unknown, predicate: (node: Element) => boolean) => { const n
 const text = (tree: unknown): string => Array.isArray(tree) ? tree.map(text).join("") : typeof tree === "string" || typeof tree === "number" ? String(tree) : tree && typeof tree === "object" && "props" in tree ? text((tree as Element).props.children) : "";
 
 /** Execute the real Free editor, reusable voice input and engine controls; only external IO is mocked. */
-function harness(kind: "video" | "image" = "video", initialEngine: models.AiMediaVideoEngine = "omni", sampleDurationSeconds = 2, options: { initialPrompt?: string; locale?: string; realEnginePreference?: boolean; generationError?: Error; chooseCharacterGender?: boolean } = {}) {
+function harness(kind: "video" | "image" = "video", initialEngine: models.AiMediaVideoEngine = "omni", sampleDurationSeconds = 2, options: { initialPrompt?: string; initialWorkingPanel?: Props; locale?: string; realEnginePreference?: boolean; generationError?: Error; chooseCharacterGender?: boolean } = {}) {
   const parentSlots: Slot[] = []; const childSlots = new Map<string, Slot[]>();
   let slots = parentSlots; let cursor = 0; let dirty = false; let tree!: Element;
   const effects: Array<() => void> = []; const listeners = new Map<string, Set<() => void>>();
@@ -180,7 +180,9 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
   const controls = load("app/dashboard/_components/MediaEngineCreditControls.tsx"); modules.set("./MediaEngineCreditControls", { __esModule: true, ...controls });
   if (options.realEnginePreference) modules.set("../_hooks/useMediaEnginePreference", { __esModule: true, ...load("app/dashboard/_hooks/useMediaEnginePreference.ts") });
   const free = load("app/dashboard/_components/MediaFreeGenerator.tsx");
-  const props = { source: "studio", acceptMode: "library", mediaType: kind, initialPrompt: options.initialPrompt ?? "Le personnage présente son métier avec sa voix.", onAccepted() {} };
+  let workingPanel: Props | null = null;
+  const props = { source: "studio", acceptMode: "library", mediaType: kind, initialPrompt: options.initialPrompt ?? "Le personnage présente son métier avec sa voix.", initialWorkingPanel: options.initialWorkingPanel,
+    onWorkingPanelChange(_kind: string, panel: Props | null) { workingPanel = panel; }, onAccepted() {} };
   const render = () => {
     let count = 0;
     do { assert.ok(++count < 20); slots = parentSlots; cursor = 0; dirty = false; tree = free.default(props); if (kind === "video") { renderPool(); renderExact(); } for (const effect of effects.splice(0)) effect(); } while (dirty);
@@ -332,7 +334,7 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     setMusicLocked(locked: boolean) { hook.busy = locked; render(); renderMusic(); },
     changeMusicAccount(id: string) { quota.accountId = id; for (const callback of [...listeners.get("account-change") || []]) callback(); render(); renderMusic(); },
     deferMusicPlay() { musicPlaybackDeferred = true; }, finishMusicPlay() { finishMusicPlayback?.(); musicPlaybackDeferred = false; },
-    mountedInterfaces: () => [...nativeEntries.keys()],
+    mountedInterfaces: () => [...nativeEntries.keys()], workingPanel: () => workingPanel,
     storedEnginePreference: () => JSON.parse(localStorage.getItem(preferenceKey) || "null") as Props,
     renderVoice, poolTree: () => poolTree, voiceTree: () => voiceTree, closePool, exactTree:()=>exactTree,openExact,closeExact,setExactSpeaker,
     setExactCharacter(index:number,characterIndex:number) {openExact();const snapshot=nativeEntries.get('studio_exact_dialogue')!.snapshot;const character=(snapshot.characters as Array<{id:string,characterIndex:number}>).find(item=>item.characterIndex===characterIndex);assert.ok(character);setExactSpeaker(index,`character:${character.id}`);},
@@ -978,6 +980,55 @@ test("video subtitles default off and the same explicit choice reaches quote and
   }
 });
 
+function openTextSettings(h: ReturnType<typeof harness>) {
+  const button = find(h.tree(), node => node.props["data-video-text-button"] !== undefined);
+  assert.equal(button.props.disabled, false); (button.props.onClick as () => void)(); h.render();
+}
+function changeVideoText(h: ReturnType<typeof harness>, attribute: string, value: unknown) {
+  const control = find(h.tree(), node => node.props[attribute] !== undefined);
+  (control.props.onChange as (event: unknown) => void)({ target: attribute === "data-media-text-enabled" ? { checked: value } : { value } }); h.render();
+}
+
+test("the Texts button opens its shared tab and blocks blank enabled text before submitting exact display text independently of speech", async () => {
+  const h = harness();
+  try {
+    openTextSettings(h);
+    assert.equal(find(h.tree(), node => node.props["data-media-speech-tab"] === "texts").props["aria-selected"], true);
+    assert.equal(find(h.tree(), node => node.props["data-media-text-enabled"] !== undefined).props.checked, false);
+    changeVideoText(h, "data-media-text-enabled", true);
+    assertGenerationWarning(h, "texts", true);
+    await h.invokeGenerateCallback(); assert.equal(h.requests.length, 0);
+    changeVideoText(h, "data-media-text-value", "Offre <&> 29 € — Réservez !");
+    changeVideoText(h, "data-media-text-position", "top");
+    assertGenerationWarning(h, "texts", false);
+    h.openScriptSettings(); h.openAudioSettings(); openTextSettings(h);
+    assert.equal(find(h.tree(), node => node.props["data-media-text-value"] !== undefined).props.value, "Offre <&> 29 € — Réservez !");
+    h.closeSettings(); await h.generate();
+    const body = realRequestBody(h.requests[0]);
+    assert.equal(body.textMode, "exact"); assert.equal(body.withText, true);
+    assert.equal(body.exactText, "Offre <&> 29 € — Réservez !"); assert.equal(body.videoTextPosition, "top");
+    assert.equal(Object.hasOwn(body, "exactDialogue"), false); assert.equal(body.withNarration, true);
+  } finally { h.dispose(); }
+});
+
+test("video display text persists in the working draft and disabling it preserves the draft but sends no overlay", async () => {
+  const h = harness(); let saved: Props;
+  try {
+    openTextSettings(h); changeVideoText(h, "data-media-text-enabled", true);
+    changeVideoText(h, "data-media-text-value", "Notre nouvelle offre"); changeVideoText(h, "data-media-text-position", "center");
+    saved = h.workingPanel()!; assert.equal(saved.videoText, "Notre nouvelle offre"); assert.equal(saved.withVideoText, true);
+  } finally { h.dispose(); }
+  const restored = harness("video", "omni", 2, { initialWorkingPanel: saved! });
+  try {
+    openTextSettings(restored);
+    assert.equal(find(restored.tree(), node => node.props["data-media-text-position"] !== undefined).props.value, "center");
+    changeVideoText(restored, "data-media-text-enabled", false);
+    assertGenerationWarning(restored, "texts", false); restored.closeSettings(); await restored.generate();
+    const body = realRequestBody(restored.requests[0]); assert.equal(body.textMode, "none"); assert.equal(body.withText, false);
+    assert.equal(restored.workingPanel()!.videoText, "Notre nouvelle offre");
+  } finally { restored.dispose(); }
+});
+
 function changeAiVoiceControl(h: ReturnType<typeof harness>, kind: "gender" | "variant" | "person", id: string, value: string) {
   h.openAudioSettings();
   const control = find(h.tree(), node => node.type === "select" && node.props[`data-character-ai-${kind}`] === id);
@@ -1339,13 +1390,25 @@ test("photo-only authorization is requested at Generate and keeps adult image ri
 });
 
 test("changed context invalidates pending person authorization and stale confirmation cannot generate",async()=>{
- for(const mutation of ['photo','voice','role','engine','prompt','account','missing-gender'] as const){const h=harness('video','wan27',7,{chooseCharacterGender:mutation!=='missing-gender'});try{
+ for(const mutation of ['photo','voice','role','engine','prompt','account','missing-gender','video-text','video-text-position','video-text-enabled'] as const){const h=harness('video','wan27',7,{chooseCharacterGender:mutation!=='missing-gender'});try{
   await h.addPhoto('portrait.png','character');if(mutation==='missing-gender')changeAiVoiceControl(h,'gender',h.voiceSnapshot().voiceReferences[0].id,'male');
+  let textMutation: ((event: unknown) => void) | undefined;
+  if(mutation.startsWith('video-text')){
+   openTextSettings(h);changeVideoText(h,'data-media-text-enabled',true);changeVideoText(h,'data-media-text-value','Offre — 39,90 €');
+   const attribute=mutation==='video-text-position'?'data-media-text-position':mutation==='video-text-enabled'?'data-media-text-enabled':'data-media-text-value';
+   textMutation=find(h.tree(),node=>node.props[attribute]!==undefined).props.onChange as (event:unknown)=>void;
+   h.closeSettings();
+  }
   await h.generate();assert.ok(h.authorizationDialog());const stale=h.authorizationConfirmation();
   if(mutation==='photo')await h.addPhoto('decor.png','environment');else if(mutation==='voice')await h.uploadVoice(0);else if(mutation==='role')h.criteria(0,'character','inspiration');else if(mutation==='engine')h.changePreferredVideoEngine('heygen-avatar');else if(mutation==='prompt')h.enterPrompt('Un autre scénario dans notre atelier.');else if(mutation==='missing-gender'){
    await h.addPhoto('new-speaker.png','character');
    assert.equal(h.authorizationDialog(),undefined,'a new unconfigured speaker dismisses the pending authorization');
    assert.equal(h.quoteInputs.at(-1)!.enabled,false);assertMissingCharacterGender(h,[h.voiceSnapshot().voiceReferences[1].id]);
+  }else if(textMutation){
+   // Invoke the captured real input callback without closing/reopening a modal:
+   // the text change itself must invalidate the outstanding authorization.
+   textMutation({target:mutation==='video-text-enabled'?{checked:false}:{value:mutation==='video-text-position'?'top':'Nouvelle offre — 49,90 €'}});h.render();
+   assert.equal(h.authorizationDialog(),undefined,mutation+': changing display text invalidates pending consent');
   }else h.changeAccount();
   await Promise.resolve(stale()).catch(()=>{});await h.flush();assert.equal(h.requests.length,0,mutation+': an old dialog cannot grant the new request');
  }finally{h.dispose();}}

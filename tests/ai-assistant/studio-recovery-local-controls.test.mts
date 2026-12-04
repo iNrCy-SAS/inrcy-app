@@ -139,13 +139,18 @@ test("both Studio guides retain recovery safeguards and the reviewed automatic-d
     assert.ok(guide.content.length <= 2500, guide.id);
     for (const phrase of ["même tentative", "sans relance", "critères restent modifiables", "nouvelle génération attend sa résolution",
       "Annuler la génération", "confirmation distincte", "absence de débit", "Consignes ET Interdictions", "interdictions priment",
-      "Basique : 50 crédits/mois", "recharges permettent de générer sans changer d’offre", "plans automatiques en Studio Libre",
-      "choix explicite conservé", "moteurs disponibles", "Wan 3 et MiniMax H3 retirés de tous les parcours de génération", "Voix off IA : Femme/Homme, style", "Voix réelle : 3 vocaux max",
+      "Basique : 50 crédits/mois", "recharges permettent de générer sans changer d’offre",
+      "choix explicite conservé", "moteurs disponibles", "Voix off IA : Femme/Homme, style", "Voix réelle : 3 vocaux max",
       "voix off sans photo", "Chatterbox hors moteur vidéo", "Personnages : Wan 2.7/Kling Omni", "un vocal/personne", "Kling 5 à 10 s, un locuteur", "un narrateur actif", "droits/import/enregistrement humains",
       "une resynthèse supplémentaire", "mêmes paroles/vocal", "jamais après erreur réseau/soumission incertaine", "ni substitution de voix",
       "durée mesurée", "départ estimé", "pas d’alignement mot à mot", "≈% vidéo estimés", "sans délai garanti"]) {
       assert.ok(guide.content.toLowerCase().includes(phrase.toLowerCase()), guide.id + ": " + phrase);
     }
+    assert.match(guide.content, /plans (?:automatiques en Studio |Auto en )Libre/, guide.id + ": automatic plans remain scoped to Free Studio");
+    assert.match(guide.content, /Wan 3(?: et |\/)MiniMax H3 retirés(?: de tous les parcours de génération)?\./, guide.id + ": both retired engines remain excluded");
+    for (const fact of [/Voix\/Script\/Textes/, /(?:trois|3) onglets/, /600 caractères/, /haut\/centre\/bas/,
+      /Logo image\/vidéo local, hors des cinq médias/, /Recraft (?:sans photo reste )?compatible/]) assert.match(guide.content, fact, guide.id);
+    assert.doesNotMatch(guide.content, /logo en référence|Recraft incompatible|2 boutons|2 onglets/);
     for (const file of ["app/dashboard/_hooks/useMediaGeneration.ts", "app/dashboard/_components/MediaEngineCreditControls.tsx",
       "lib/aiMediaNarrationSubtitles.ts", "lib/aiMediaNarrationPreparation.ts", "lib/aiMediaModelCatalog.ts"]) assert.ok(guide.sourceFiles.includes(file), guide.id + ": " + file);
     assert.ok(!guide.sourceFiles.includes("lib/aiMediaStudioFreeVideoPolicy.ts"));
@@ -174,6 +179,10 @@ test("Studio edit and preview guides describe the open workshop and scope automa
   assert.doesNotMatch(edit.content, /ouvrir l’atelier/);
   assert.ok(preview.content.includes("En Studio Libre, les plans sont automatiques"));
   assert.ok(preview.content.includes("les autres parcours gardent leurs choix natifs de scènes"));
+  assert.match(preview.content, /logo du Profil ajouté localement après génération, séparé des cinq médias utilisateur/);
+  assert.match(preview.content, /logo n’est pas envoyé au moteur/);
+  assert.match(preview.content, /Recraft reste utilisable sans photo de référence ni retouche/);
+  assert.doesNotMatch(preview.content, /aucun calque logo local|logo compte comme une référence supplémentaire/);
   assert.doesNotMatch(preview.content, /options natives de scènes.paroles/);
   assert.ok(preview.sourceFiles.includes("app/dashboard/_components/MediaEngineCreditControls.tsx"));
 });
