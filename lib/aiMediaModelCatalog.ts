@@ -98,11 +98,14 @@ export const AI_MEDIA_VIDEO_MODELS: readonly AiMediaVideoModel[] = Object.freeze
   },
   {
     id: "omni", label: "Gemini Omni", family: "Google", provider: "google", providerLabel: "Google",
-    transport: "google-direct", modelId: "gemini-omni-1.1-flash",
+    transport: "google-direct", modelId: "gemini-omni-1.2-flash",
     description: "Vidéo polyvalente et audio natif, moteur actuel du Studio.", costTier: "premium",
     creditsPerSecond: 10, creditsByResolution: { "720p": 10 },
     durationsSeconds: range(4, 10), maxDurationSeconds: 20, resolutions: ["720p"], defaultResolution: "720p",
     nativeAudio: true, frenchDialogue: "to-verify", supportsTextToVideo: true, supportsImageToVideo: true,
+    // Omni 1.2 video output is about $0.07/s at 720p (2026-12-05), plus
+    // input/text tokens. Keep the existing $0.10/s budget allowance and credits.
+    // https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash
     maxReferenceImages: 5, pricingUsdPerSecond: { "720p": 0.1 }, supplierReferenceCostMicroUsd: 0, referenceInputCredits: 0,
   },
   {

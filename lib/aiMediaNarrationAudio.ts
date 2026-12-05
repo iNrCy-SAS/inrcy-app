@@ -16,7 +16,9 @@ import type {
 import { isAiMediaNarrationVoiceVariantForGender } from "./aiMediaNarrationVoices.ts";
 import type { AiMediaPronunciationAlias } from "./aiMediaPronunciation.ts";
 
-const DEFAULT_TTS_MODEL = "gemini-3.1-flash-tts-preview";
+// Stable replacement for the preview scheduled to retire on 2026-12-18.
+// Flash retains the Studio's languages, including Thai (unavailable in Lite).
+const DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts";
 const DEFAULT_TTS_VOICE_FEMALE = "Kore";
 const DEFAULT_TTS_VOICE_MALE = "Charon";
 const DEFAULT_TTS_COST_MICRO_USD = 15_000;
@@ -236,14 +238,32 @@ export async function generateAiMediaNarrationAudio(args: {
     DEFAULT_TTS_TIMEOUT_MS,
     90_000
   );
-  const ai = new GoogleGenAI({ apiKey: apiKey() });
+  const ai = new GoogleGenAI({
+    apiKey: apiKey(),
+    httpOptions: { apiVersion: "v1beta" },
+  });
+  const language = LANGUAGE_CODES[args.narration.language] || LANGUAGE_CODES.fr;
+  const usesSpeechMetadata = model === "gemini-3.8-flash-tts"
+    || model === "gemini-3.8-flash-lite-tts";
+  const deliveryStyle = [
+    `Voix ${
+      args.narrationVoice === "male" ? "masculine" : "féminine"
+    }, professionnelle, chaleureuse et naturelle. Langue ${language}. Débit posé de conversation, environ 120 à 140 mots par minute, avec des respirations naturelles. La vidéo dure ${
+      args.durationSeconds
+    } secondes, mais ne compresse jamais les mots et n'accélère jamais la diction pour remplir la durée. Sans chant ni emphase artificielle.`,
+    "Lis comme un discours continu adressé à une personne : enchaîne naturellement les groupes de mots, sans pause entre chaque mot. Marque seulement les respirations indiquées par la ponctuation.",
+    ...(args.pronunciationAliases?.length ? [
+      "GUIDE DE PRONONCIATION — ne pas lire ce guide : appliquer ces équivalences aux noms présents dans la transcription, sans ajouter, retirer ni remplacer de mot dans le script.",
+      ...args.pronunciationAliases.map(({ spelling, pronunciation }) =>
+        `${JSON.stringify(spelling)} se prononce ${JSON.stringify(pronunciation)}.`),
+    ] : []),
+  ].join("\n");
   const reservation = await reserveAiGatewayAccountAttempt(args.accountId, {
     feature: "media.video",
     estimatedInputTokens: 0,
     reservedOutputTokens: 0,
     estimatedCostMicroUsd: costMicroUsd,
   });
-  const language = LANGUAGE_CODES[args.narration.language] || LANGUAGE_CODES.fr;
 
   try {
     let lastError: unknown = null;
@@ -251,29 +271,26 @@ export async function generateAiMediaNarrationAudio(args: {
       args.signal?.throwIfAborted();
       let normalized: ReturnType<typeof normalizeAudio>;
       try {
+        // SDK 2.20 ignores its timeout option when fetchOptions.signal is set.
+        // Give every attempt its own deadline while preserving caller aborts.
+        const attemptSignal = AbortSignal.any([
+          AbortSignal.timeout(timeoutMs),
+          ...(args.signal ? [args.signal] : []),
+        ]);
         const interaction = await ai.interactions.create(
           {
             model,
             stream: false,
-            input: [
+            input: usesSpeechMetadata ? args.narration.script : [
               "INSTRUCTION DE JEU — ne prononce pas cette ligne :",
-              `Voix ${
-                args.narrationVoice === "male" ? "masculine" : "féminine"
-              }, professionnelle, chaleureuse et naturelle. Langue ${language}. Débit posé de conversation, environ 120 à 140 mots par minute, avec des respirations naturelles. La vidéo dure ${
-                args.durationSeconds
-              } secondes, mais ne compresse jamais les mots et n'accélère jamais la diction pour remplir la durée. Sans chant ni emphase artificielle.`,
-              "Lis comme un discours continu adressé à une personne : enchaîne naturellement les groupes de mots, sans pause entre chaque mot. Marque seulement les respirations indiquées par la ponctuation.",
-              ...(args.pronunciationAliases?.length ? [
-                "GUIDE DE PRONONCIATION — ne pas lire ce guide : appliquer ces équivalences aux noms présents dans la transcription, sans ajouter, retirer ni remplacer de mot dans le script.",
-                ...args.pronunciationAliases.map(({ spelling, pronunciation }) =>
-                  `${JSON.stringify(spelling)} se prononce ${JSON.stringify(pronunciation)}.`),
-              ] : []),
+              deliveryStyle,
               "TRANSCRIPTION À LIRE MOT POUR MOT :",
               args.narration.script,
             ].join("\n"),
             store: false,
             response_format: {
               type: "audio",
+              ...(usesSpeechMetadata ? { mime_type: "audio/wav" as const } : {}),
             },
             generation_config: {
               speech_config: [{ voice, language }],
@@ -282,7 +299,23 @@ export async function generateAiMediaNarrationAudio(args: {
           {
             timeout: timeoutMs,
             maxRetries: 0,
-            ...(args.signal ? { fetchOptions: { signal: args.signal } } : {}),
+            // @google/genai 2.20 supports raw JSON body extensions, but its
+            // annotation types predate speech_metadata. Its body merge sends
+            // the documented 3.8 schema without dropping the new annotation.
+            // https://aistudio.google.com/docs/speech-generation#migration
+            ...(usesSpeechMetadata ? {
+              body: {
+                input: [{
+                  type: "user_input",
+                  content: [{
+                    type: "text",
+                    text: args.narration.script,
+                    annotations: [{ type: "speech_metadata", style: deliveryStyle }],
+                  }],
+                }],
+              },
+            } : {}),
+            fetchOptions: { signal: attemptSignal },
           }
         );
         const audio = interaction.output_audio;

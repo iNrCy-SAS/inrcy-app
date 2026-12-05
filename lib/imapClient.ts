@@ -1,5 +1,7 @@
 import "server-only";
 import { ImapFlow } from "imapflow";
+import { isIP } from "node:net";
+import { resolveMailNetworkTarget } from "@/lib/mailNetworkTarget";
 
 export type ImapConfig = {
   user: string;
@@ -7,9 +9,6 @@ export type ImapConfig = {
   host: string;
   port: number;
   secure: boolean;
-  tls?: {
-    rejectUnauthorized?: boolean;
-  };
   connectionTimeoutMs?: number;
   greetingTimeoutMs?: number;
   socketTimeoutMs?: number;
@@ -93,6 +92,7 @@ export async function withImap<T>(
   cfg: ImapConfig,
   fn: (_client: ImapFlow) => Promise<T>
 ): Promise<T> {
+  const target = await resolveMailNetworkTarget(cfg.host, cfg.port);
   const connectionTimeout = Math.max(
     5_000,
     Math.min(60_000, Number(cfg.connectionTimeoutMs || 15_000)),
@@ -110,12 +110,14 @@ export async function withImap<T>(
     Math.min(180_000, Number(cfg.operationTimeoutMs || 90_000)),
   );
   const client = new ImapFlow({
-    host: cfg.host,
-    port: cfg.port,
+    host: target.address,
+    port: target.port,
     secure: cfg.secure,
+    doSTARTTLS: cfg.secure ? undefined : true,
+    ...(isIP(target.hostname) ? {} : { servername: target.hostname }),
     auth: { user: cfg.user, pass: cfg.password },
     logger: false,
-    tls: cfg.tls,
+    tls: { rejectUnauthorized: true, minVersion: "TLSv1.2" },
     connectionTimeout,
     greetingTimeout,
     socketTimeout,

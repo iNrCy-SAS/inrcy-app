@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/requireUser";
-import nodemailer from "nodemailer";
+import { createUserMailSmtpTransport } from "@/lib/userMailSmtp";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore - nodemailer exposes this internal helper and it's stable in practice
 import MailComposer from "nodemailer/lib/mail-composer";
 import { loadImapAccount } from "@/lib/imapAccount";
 import { appendRawMessage, type ImapConfig } from "@/lib/imapClient";
 import { withApi } from "@/lib/observability/withApi";
-import { asRecord, asString, asHttpStatus, safeErrorMessage } from "@/lib/tsSafe";
+import { asRecord, asString, asHttpStatus } from "@/lib/tsSafe";
 import { downloadMailAttachmentRefs, parseMailAttachmentRefs } from "@/lib/mailAttachmentRefs";
 import { applyAutoSignatureToHtml, applyAutoSignatureToText, buildInrSendSignature, textToSimpleHtml, type SupabaseLike } from "@/lib/inrsendSignature";
 import { normalizeMailSubject } from "@/lib/mailEncoding";
@@ -151,20 +151,11 @@ const handler = async (req: Request) => {
 
     const secure = typeof smtp.secure === "boolean" ? smtp.secure : Number(smtp.port) === 465;
 
-    const transporter = nodemailer.createTransport({
+    const transporter = await createUserMailSmtpTransport({
       host: String(smtp.host),
       port: Number(smtp.port),
       secure,
       auth: { user: String(smtp.user), pass: String(smtp.password) },
-
-      // STARTTLS (usually port 587)
-      requireTLS: !!smtp.starttls,
-
-      // DEV only: avoid self-signed certificate issues on some providers
-      tls:
-        process.env.NODE_ENV === "development"
-          ? { rejectUnauthorized: false }
-          : undefined,
     });
 
     const fromName = String(imapCfg.user || smtp.user);
@@ -177,7 +168,7 @@ const handler = async (req: Request) => {
       text: finalText,
       html: finalHtml,
       attachments,
-    });
+    }).finally(() => transporter.close());
 
     // IMPORTANT: SMTP send does NOT automatically create a copy in IMAP "Sent" on many providers (OVH/SFR/...)
     // So we build a raw MIME and append it to the Sent mailbox through IMAP.
@@ -260,7 +251,7 @@ const handler = async (req: Request) => {
         reason: "mailbox_authentication_failed",
       }).catch(() => undefined);
     }
-    const normalized = normalizeMailDeliveryError(safeErrorMessage(e) || e || "Impossible d'envoyer le message pour le moment.", "imap");
+    const normalized = normalizeMailDeliveryError(e || "Impossible d'envoyer le message pour le moment.", "imap");
     return NextResponse.json(
       {
         error: normalized.message,

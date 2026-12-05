@@ -15,7 +15,9 @@ const LEGACY_GATEWAY_MODEL_MIGRATIONS: Readonly<Record<string, string>> = {
   "anthropic/claude-haiku-4.5": getAiEngineOption("anthropic").model,
   "google/gemini-2.5-flash-lite": getAiEngineOption("google").model,
   "xai/grok-4.1-fast-non-reasoning": getAiEngineOption("xai").model,
+  "spacexai/grok-4.1-fast-non-reasoning": getAiEngineOption("xai").model,
   "perplexity/sonar": getAiEngineOption("perplexity").model,
+  "perplexity/sonar-pro": getAiEngineOption("perplexity").model,
   "deepseek/deepseek-v3.2": getAiEngineOption("deepseek").model,
 };
 

@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { createSupabaseServer } from "@/lib/supabaseServer";
 import { decryptSecret, encryptSecret } from "@/lib/imapCrypto";
-import nodemailer from "nodemailer";
-import net from "net";
+import { createUserMailSmtpTransport } from "@/lib/userMailSmtp";
+import { validateMailHost, validateMailPort } from "@/lib/mailNetworkTarget";
+import { translateMailConnectionError } from "@/lib/mailConnectionErrors";
 import { withApi } from "@/lib/observability/withApi";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { withImap } from "@/lib/imapClient";
@@ -11,64 +12,6 @@ import { withImap } from "@/lib/imapClient";
 import { withCurrentConnectionVersion } from "@/lib/connectionVersions";
 import { resolveActiveInrcyAccountId } from "@/lib/multicompte/server";
 import { asRecord, asString } from "@/lib/tsSafe";
-function isPrivateIp(ip: string): boolean {
-  if (/^10\./.test(ip)) return true;
-  if (/^127\./.test(ip)) return true;
-  if (/^169\.254\./.test(ip)) return true;
-  if (/^192\.168\./.test(ip)) return true;
-  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)) return true;
-  if (ip === "0.0.0.0") return true;
-  if (ip === "::1") return true;
-  if (/^fc/i.test(ip) || /^fd/i.test(ip)) return true;
-  if (/^fe80:/i.test(ip)) return true;
-  return false;
-}
-
-function validateHost(input: string): string {
-  const host = String(input || "").trim();
-  if (!host) throw new Error("Le serveur de messagerie est manquant.");
-  if (host.includes("/") || host.includes("\\")) throw new Error("L'adresse du serveur de messagerie est invalide.");
-  if (!/^[a-z0-9.-]+$/i.test(host)) throw new Error("L'adresse du serveur de messagerie est invalide.");
-
-  const lower = host.toLowerCase();
-  if (lower === "localhost" || lower.endsWith(".local") || lower.endsWith(".internal")) {
-    throw new Error("Ce serveur de messagerie n'est pas autorisé.");
-  }
-
-  const ipVersion = net.isIP(host);
-  if (ipVersion && isPrivateIp(host)) {
-    throw new Error("Ce serveur de messagerie n'est pas autorisé.");
-  }
-
-  return host;
-}
-
-function validatePort(n: number, fallback: number): number {
-  const p = Number.isFinite(n) ? Math.trunc(n) : fallback;
-  if (p < 1 || p > 65535) throw new Error("Le numéro de port renseigné n'est pas valide.");
-  return p;
-}
-
-function isCertificateError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error || "");
-  return /self-signed certificate|certificate chain|unable to verify the first certificate|unable to get local issuer certificate|certificate has expired|certificate not yet valid/i.test(message);
-}
-
-function translateMailConnectionError(error: unknown, fallback = "Connexion impossible pour le moment."): string {
-  const message = error instanceof Error ? error.message : String(error || "");
-  const lower = message.toLowerCase();
-
-  if (isCertificateError(error)) {
-    return "Le serveur mail présente un certificat SSL non reconnu. La connexion sécurisée IMAP a été refusée.";
-  }
-  if (/authentication failed|invalid login|535 5\.7\.1|username and password not accepted|login failed/i.test(lower)) {
-    return "Identifiant ou mot de passe incorrect pour ce serveur mail.";
-  }
-  if (/econnrefused|enotfound|getaddrinfo|server is unreachable|connection timeout|timed out/i.test(lower)) {
-    return "Impossible de joindre le serveur mail. Vérifiez l'adresse du serveur et le port.";
-  }
-  return fallback;
-}
 
 const handler = async (req: Request) => {
   const supabase = await createSupabaseServer();
@@ -104,50 +47,41 @@ const handler = async (req: Request) => {
     const storedPassword = !submittedPassword && existingPasswordEnc ? decryptSecret(existingPasswordEnc) : "";
     const password = submittedPassword || storedPassword;
 
-    const imap_host = validateHost(body.imap_host);
-    const imap_port = validatePort(Number(body.imap_port ?? 993), 993);
+    const imap_host = validateMailHost(body.imap_host);
+    const imap_port = validateMailPort(body.imap_port ?? 993);
     const imap_secure = !!body.imap_secure;
 
-    const smtp_host = validateHost(body.smtp_host);
-    const smtp_port = validatePort(Number(body.smtp_port ?? 587), 587);
+    const smtp_host = validateMailHost(body.smtp_host);
+    const smtp_port = validateMailPort(body.smtp_port ?? 587);
     const smtp_secure = !!body.smtp_secure;
     const smtp_starttls = !!body.smtp_starttls;
 
     if (!login || !password) {
       return jsonUserFacingError("Merci de renseigner l'identifiant et le mot de passe.", { status: 400, code: "invalid_input" });
     }
-
-    try {
-      await withImap(
-        { user: login, password, host: imap_host, port: imap_port, secure: imap_secure },
-        async (client) => {
-          await client.mailboxOpen("INBOX");
-          return true;
-        }
-      );
-    } catch (imapError) {
-      if (isCertificateError(imapError)) {
-        await withImap(
-          { user: login, password, host: imap_host, port: imap_port, secure: imap_secure, tls: { rejectUnauthorized: false } },
-          async (client) => {
-            await client.mailboxOpen("INBOX");
-            return true;
-          }
-        );
-      } else {
-        throw imapError;
-      }
+    if (login.length > 320 || password.length > 2048) {
+      return jsonUserFacingError("Paramètres invalides", { status: 400, code: "invalid_input" });
     }
 
-    const transport = nodemailer.createTransport({
+    await withImap(
+      { user: login, password, host: imap_host, port: imap_port, secure: imap_secure },
+      async (client) => {
+        await client.mailboxOpen("INBOX");
+        return true;
+      }
+    );
+
+    const transport = await createUserMailSmtpTransport({
       host: smtp_host,
       port: smtp_port,
       secure: smtp_secure,
       auth: { user: login, pass: password },
-      requireTLS: smtp_starttls,
-      tls: process.env.NODE_ENV === "development" ? { rejectUnauthorized: false } : undefined,
     });
-    await transport.verify();
+    try {
+      await transport.verify();
+    } finally {
+      transport.close();
+    }
 
     const password_enc = submittedPassword || !existingPasswordEnc
       ? encryptSecret(password)
@@ -173,7 +107,7 @@ const handler = async (req: Request) => {
           ...cleanedSettings,
           display_name: "IMAP",
           imap: { host: imap_host, port: imap_port, secure: imap_secure },
-          smtp: { host: smtp_host, port: smtp_port, secure: smtp_secure, starttls: smtp_starttls },
+          smtp: { host: smtp_host, port: smtp_port, secure: smtp_secure, starttls: !smtp_secure || smtp_starttls },
         }),
         updated_at: new Date().toISOString(),
       };
@@ -200,7 +134,6 @@ const handler = async (req: Request) => {
       status: 400,
       fallback: "Connexion impossible pour le moment.",
       code: "imap_connect_failed",
-      extra: process.env.NODE_ENV === "development" ? { technical_error: e instanceof Error ? e.message : String(e || "") } : undefined,
     });
   }
 };

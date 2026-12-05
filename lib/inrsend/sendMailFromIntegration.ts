@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import { createUserMailSmtpTransport } from "@/lib/userMailSmtp";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 import MailComposer from "nodemailer/lib/mail-composer";
@@ -319,19 +319,17 @@ async function sendViaImap(
   }
 
   const secure = typeof smtp.secure === "boolean" ? Boolean(smtp.secure) : Number(smtp.port) === 465;
-  const transporter = nodemailer.createTransport({
-    host: String(smtp.host),
-    port: Number(smtp.port),
-    secure,
-    auth: { user: login, pass: password },
-    requireTLS: !!smtp.starttls,
-    tls: process.env.NODE_ENV === "development" ? { rejectUnauthorized: false } : undefined,
-  });
-
   const fromName = String(imap.user || login);
   const from = `"${fromName}" <${login}>`;
+  let transporter: Awaited<ReturnType<typeof createUserMailSmtpTransport>> | undefined;
   let smtpResult: any;
   try {
+    transporter = await createUserMailSmtpTransport({
+      host: String(smtp.host),
+      port: Number(smtp.port),
+      secure,
+      auth: { user: login, pass: password },
+    });
     smtpResult = await transporter.sendMail({
       from,
       to,
@@ -367,6 +365,8 @@ async function sendViaImap(
       "imap",
       Number.isFinite(responseCode) && responseCode > 0 ? responseCode : null,
     );
+  } finally {
+    transporter?.close();
   }
 
   const acceptedRecipients = Array.isArray(smtpResult?.accepted)

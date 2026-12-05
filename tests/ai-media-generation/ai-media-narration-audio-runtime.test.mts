@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import ts from "typescript";
+import { GoogleGenAI as InstalledGoogleGenAI } from "@google/genai";
 
 import * as narrationVoices from "../../lib/aiMediaNarrationVoices.ts";
 import type { AiMediaPronunciationAlias } from "../../lib/aiMediaPronunciation.ts";
@@ -17,10 +18,30 @@ type AudioRequest = {
 };
 
 type ProviderRequest = {
+  model: string;
   stream?: false;
-  input: string;
+  input: string | Array<{
+    type: "user_input";
+    content: Array<{ type: "text"; text: string; annotations: Array<{ type: "speech_metadata"; style: string }> }>;
+  }>;
+  response_format: { type: "audio"; mime_type?: string };
   generation_config: { speech_config: Array<{ voice: string; language: string }> };
 };
+type ProviderOptions = {
+  body?: Partial<ProviderRequest>;
+  timeout?: number;
+  fetchOptions?: { signal: AbortSignal };
+};
+
+function transcript(request: ProviderRequest) {
+  assert.ok(Array.isArray(request.input));
+  return request.input[0].content[0].text;
+}
+
+function deliveryStyle(request: ProviderRequest) {
+  assert.ok(Array.isArray(request.input));
+  return request.input[0].content[0].annotations[0].style;
+}
 
 type NarrationAudioModule = {
   generateAiMediaNarrationAudio: (args: AudioRequest) => Promise<{
@@ -47,9 +68,13 @@ function runtime(options: {
   providerErrors?: Error[];
   commitError?: Error;
   committedBeforeError?: boolean;
+  model?: string;
+  installedSdk?: boolean;
+  timeoutMs?: string;
 } = {}) {
   const events: string[] = [];
   const requests: ProviderRequest[] = [];
+  const requestOptions: ProviderOptions[] = [];
   const reservation = { id: "test-reservation", state: "reserved" };
   const providerErrors = [...(options.providerErrors || [])];
   class GoogleGenAI {
@@ -59,9 +84,10 @@ function runtime(options: {
     }
 
     interactions = {
-      create: async (request: ProviderRequest) => {
+      create: async (request: ProviderRequest, options?: ProviderOptions) => {
         events.push("generate");
-        requests.push(request);
+        requests.push({ ...request, ...options?.body });
+        requestOptions.push(options || {});
         const error = providerErrors.shift();
         if (error) throw error;
         return {
@@ -97,7 +123,7 @@ function runtime(options: {
   const moduleRecord = { exports: {} };
   const localRequire = (specifier: string) => {
     if (specifier === "server-only") return {};
-    if (specifier === "@google/genai") return { GoogleGenAI };
+    if (specifier === "@google/genai") return { GoogleGenAI: options.installedSdk ? InstalledGoogleGenAI : GoogleGenAI };
     if (specifier === "@/lib/aiGatewayAccountGuard") return guard;
     if (specifier === "./aiMediaNarrationVoices.ts") return narrationVoices;
     throw new Error(`Unexpected import: ${specifier}`);
@@ -109,13 +135,17 @@ function runtime(options: {
     moduleRecord,
     moduleRecord.exports,
     localRequire,
-    { env: options.missingCredentials ? {} : { GEMINI_API_KEY: "test-key" } },
+    { env: options.missingCredentials ? {} : {
+      GEMINI_API_KEY: "test-key", AI_MEDIA_TTS_MODEL: options.model,
+      AI_MEDIA_TTS_TIMEOUT_MS: options.timeoutMs,
+    } },
     (callback: () => void) => setTimeout(callback, 0),
   );
   return {
     api: moduleRecord.exports as NarrationAudioModule,
     events,
     requests,
+    requestOptions,
     reservation,
   };
 }
@@ -190,7 +220,7 @@ test("the explicit transient Gemini audio 400 retries unary without changing the
   assert.equal(harness.requests.length, 2);
   assert.equal(harness.requests[0].stream, false);
   assert.deepEqual(harness.requests[1], harness.requests[0]);
-  assert.ok(harness.requests[1].input.endsWith(request.narration.script));
+  assert.equal(transcript(harness.requests[1]), request.narration.script);
   assert.deepEqual(harness.events, ["construct", "reserve", "generate", "generate", "commit"]);
 });
 
@@ -219,8 +249,10 @@ for (const durationSeconds of [8, 16, 24] as const) {
       durationSeconds,
     });
     assert.equal(harness.requests.length, 1);
-    assert.ok(harness.requests[0].input.endsWith(request.narration.script));
-    assert.ok(harness.requests[0].input.includes(`La vidéo dure ${durationSeconds} secondes`));
+    assert.equal(harness.requests[0].model, "gemini-3.8-flash-tts");
+    assert.equal(transcript(harness.requests[0]), request.narration.script);
+    assert.ok(deliveryStyle(harness.requests[0]).includes(`La vidéo dure ${durationSeconds} secondes`));
+    assert.deepEqual(harness.requests[0].response_format, { type: "audio", mime_type: "audio/wav" });
     assert.deepEqual(harness.requests[0].generation_config.speech_config, [
       { voice: "Kore", language: "fr-FR" },
     ]);
@@ -231,19 +263,17 @@ for (const durationSeconds of [8, 16, 24] as const) {
   });
 }
 
-test("an explicit pronunciation guide precedes the word-for-word script without replacing any original text", async () => {
+test("the pronunciation guide stays in speech metadata and leaves the verbatim transcript intact", async () => {
   const harness = runtime();
   const script = "  Bonjour, je suis Océane.\n\nVoici iNrCy, à 58 € HT/mois.  ";
   const aliases = Object.freeze([Object.freeze({ spelling: "iNrCy", pronunciation: "inertie" })]);
   const narration = { script, language: "fr" };
   await harness.api.generateAiMediaNarrationAudio({ ...request, narration, pronunciationAliases: aliases });
   assert.equal(harness.requests.length, 1);
-  const sent = harness.requests[0].input;
-  const delimiter = "TRANSCRIPTION À LIRE MOT POUR MOT :\n";
-  const scriptOffset = sent.indexOf(delimiter) + delimiter.length;
-  assert.ok(sent.indexOf("GUIDE DE PRONONCIATION") < sent.indexOf(delimiter));
-  assert.ok(sent.slice(0, scriptOffset).includes('"iNrCy" se prononce "inertie".'));
-  assert.equal(sent.slice(scriptOffset), script);
+  const sent = harness.requests[0];
+  assert.ok(deliveryStyle(sent).includes("GUIDE DE PRONONCIATION"));
+  assert.ok(deliveryStyle(sent).includes('"iNrCy" se prononce "inertie".'));
+  assert.equal(transcript(sent), script);
   assert.equal(narration.script, script);
   assert.deepEqual(aliases, [{ spelling: "iNrCy", pronunciation: "inertie" }]);
   assert.equal(harness.reservation.state, "committed");
@@ -255,5 +285,148 @@ test("omitted or empty pronunciation aliases keep the existing TTS request uncha
   await ordinary.api.generateAiMediaNarrationAudio(request);
   await empty.api.generateAiMediaNarrationAudio({ ...request, pronunciationAliases: [] });
   assert.deepEqual(empty.requests[0], ordinary.requests[0]);
-  assert.doesNotMatch(empty.requests[0].input, /GUIDE DE PRONONCIATION/);
+  assert.doesNotMatch(deliveryStyle(empty.requests[0]), /GUIDE DE PRONONCIATION/);
+});
+
+test("an explicit legacy model keeps its compatible prompt and PCM format", async () => {
+  const harness = runtime({ model: "gemini-3.1-flash-tts-preview" });
+  await harness.api.generateAiMediaNarrationAudio(request);
+  const sent = harness.requests[0];
+  assert.equal(typeof sent.input, "string");
+  assert.ok((sent.input as string).endsWith(request.narration.script));
+  assert.ok((sent.input as string).includes("INSTRUCTION DE JEU"));
+  assert.deepEqual(sent.response_format, { type: "audio" });
+});
+
+for (const responseFormat of ["wav", "pcm"] as const) {
+  test(`installed SDK sends the v1beta speech metadata contract and normalizes ${responseFormat} without a provider call`, async () => {
+    const pcm = Buffer.from([0, 0, 1, 0]);
+    const wav = Buffer.alloc(44 + pcm.length);
+    wav.write("RIFF", 0); wav.writeUInt32LE(36 + pcm.length, 4); wav.write("WAVE", 8);
+    wav.write("fmt ", 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22); wav.writeUInt32LE(24_000, 24);
+    wav.writeUInt32LE(48_000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+    wav.write("data", 36); wav.writeUInt32LE(pcm.length, 40); pcm.copy(wav, 44);
+    const returnedAudio = responseFormat === "wav" ? wav : pcm;
+    const originalFetch = globalThis.fetch;
+    const httpRequests: Array<{ url: URL; body: ProviderRequest & { store: boolean } }> = [];
+    globalThis.fetch = async (input, init) => {
+      const httpRequest = new Request(input, init);
+      const url = new URL(httpRequest.url);
+      assert.equal(url.origin, "https://generativelanguage.googleapis.com");
+      assert.equal(url.pathname, "/v1beta/interactions");
+      httpRequests.push({ url, body: await httpRequest.json() });
+      return Response.json({
+        id: "interaction-test", status: "completed", model: "gemini-3.8-flash-tts",
+        created: "2026-12-05T00:00:00Z", updated: "2026-12-05T00:00:00Z",
+        steps: [{ type: "model_output", content: [{
+          type: "audio", data: returnedAudio.toString("base64"),
+          mime_type: responseFormat === "wav" ? "audio/wav" : "audio/l16",
+          sample_rate: 24_000, channels: 1,
+        }] }],
+      });
+    };
+    try {
+      const harness = runtime({ installedSdk: true });
+      const script = "  Bonjour, Océane !\nVoici iNrCy.  ";
+      const audio = await harness.api.generateAiMediaNarrationAudio({
+        ...request, narration: { script, language: "th" },
+        pronunciationAliases: [{ spelling: "iNrCy", pronunciation: "inertie" }],
+      });
+      assert.equal(httpRequests.length, 1);
+      const sent = httpRequests[0].body;
+      assert.equal(sent.model, "gemini-3.8-flash-tts");
+      assert.equal(sent.stream, false);
+      assert.equal(sent.store, false);
+      assert.equal(transcript(sent), script);
+      assert.match(deliveryStyle(sent), /"iNrCy" se prononce "inertie"/);
+      assert.deepEqual(sent.generation_config.speech_config, [{ voice: "Kore", language: "th-TH" }]);
+      assert.deepEqual(sent.response_format, { type: "audio", mime_type: "audio/wav" });
+      assert.equal(audio.mimeType, "audio/wav");
+      assert.equal(audio.extension, "wav");
+      assert.deepEqual(audio.buffer, wav);
+      assert.equal(harness.reservation.state, "committed");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+}
+
+test("TTS keeps its 45s default and 90s maximum while creating a fresh signal for every attempt", async () => {
+  for (const [configured, expected] of [[undefined, 45_000], ["120000", 90_000], ["-1", 45_000]] as const) {
+    const harness = runtime({ timeoutMs: configured });
+    await harness.api.generateAiMediaNarrationAudio(request);
+    assert.equal(harness.requestOptions[0].timeout, expected);
+    assert.ok(harness.requestOptions[0].fetchOptions?.signal instanceof AbortSignal);
+  }
+  const harness = runtime({ providerErrors: [
+    Object.assign(new Error("provider_unavailable"), { status: 503 }),
+    Object.assign(new Error("provider_unavailable"), { status: 503 }),
+  ] });
+  await harness.api.generateAiMediaNarrationAudio(request);
+  const signals = harness.requestOptions.map(options => options.fetchOptions?.signal);
+  assert.equal(new Set(signals).size, 3);
+  assert.equal(harness.events.filter(event => event === "commit").length, 1);
+  assert.equal(harness.reservation.state, "committed");
+});
+
+for (const withCallerSignal of [false, true]) {
+  test(`installed SDK enforces a TTS deadline on stalled fetch with caller signal ${withCallerSignal}`, async () => {
+    const originalFetch = globalThis.fetch;
+    const caller = new AbortController();
+    let requests = 0;
+    let wireSignal: AbortSignal | undefined;
+    globalThis.fetch = async (input, init) => {
+      const httpRequest = new Request(input, init);
+      assert.equal(new URL(httpRequest.url).origin, "https://generativelanguage.googleapis.com");
+      requests++;
+      wireSignal = httpRequest.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        if (httpRequest.signal.aborted) { reject(httpRequest.signal.reason); return; }
+        httpRequest.signal.addEventListener("abort", () => reject(httpRequest.signal.reason), { once: true });
+      });
+    };
+    // Native AbortSignal.timeout is unref'ed; this timer only keeps the offline
+    // test alive until its short deadline fires and is always cleared.
+    const keepAlive = setTimeout(() => undefined, 2_000);
+    try {
+      const harness = runtime({ installedSdk: true, timeoutMs: "20" });
+      await assert.rejects(harness.api.generateAiMediaNarrationAudio({
+        ...request, ...(withCallerSignal ? { signal: caller.signal } : {}),
+      }), /ai_media_narration_failed:.*timed out/i);
+      assert.equal(requests, 1, "a synthesis deadline must not create another potentially paid request");
+      assert.equal(wireSignal?.aborted, true);
+      assert.equal(wireSignal?.reason?.name, "TimeoutError");
+      assert.equal(caller.signal.aborted, false, "the per-attempt timer must not abort the caller");
+      assert.equal(harness.reservation.state, "rolled_back");
+      assert.deepEqual(harness.events, ["reserve", "rollback", "failure"]);
+    } finally { clearTimeout(keepAlive); globalThis.fetch = originalFetch; }
+  });
+}
+
+test("installed SDK preserves immediate caller cancellation independently from the TTS deadline", async () => {
+  const originalFetch = globalThis.fetch;
+  const caller = new AbortController();
+  const cancellation = new Error("synthetic user cancellation");
+  let requests = 0;
+  let wireSignal: AbortSignal | undefined;
+  globalThis.fetch = async (input, init) => {
+    const httpRequest = new Request(input, init);
+    assert.equal(new URL(httpRequest.url).origin, "https://generativelanguage.googleapis.com");
+    requests++;
+    wireSignal = httpRequest.signal;
+    return new Promise<Response>((_resolve, reject) => {
+      httpRequest.signal.addEventListener("abort", () => reject(httpRequest.signal.reason), { once: true });
+      queueMicrotask(() => caller.abort(cancellation));
+    });
+  };
+  try {
+    const harness = runtime({ installedSdk: true, timeoutMs: "2000" });
+    await assert.rejects(harness.api.generateAiMediaNarrationAudio({ ...request, signal: caller.signal }), error => error === cancellation);
+    assert.equal(requests, 1);
+    assert.equal(wireSignal?.aborted, true);
+    assert.equal(wireSignal?.reason, cancellation);
+    assert.equal(harness.reservation.state, "rolled_back");
+    assert.deepEqual(harness.events, ["reserve", "rollback"]);
+  } finally { globalThis.fetch = originalFetch; }
 });

@@ -40,7 +40,13 @@ import {
 } from "@/lib/aiVideoProviderTypes";
 
 const PROVIDER_ID = "google-gemini-omni";
-const DEFAULT_OMNI_MODEL = "gemini-omni-1.1-flash";
+// Google has routed 1.1 requests to 1.2 since 2026-12-03. Keep existing
+// interaction IDs untouched; new generations use the explicit current model.
+// https://aistudio.google.com/docs/deprecations#gemini-omni-flash-models
+const DEFAULT_OMNI_MODEL = "gemini-omni-1.2-flash";
+// Conservative reservation, including headroom for input/text tokens. Google's
+// 1.2 video-only 720p rate is approximately $0.07/s (verified 2026-12-05).
+// https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash
 const DEFAULT_COST_MICRO_USD_PER_SECOND = 100_000;
 const DEFAULT_TIMEOUT_MS = 420_000;
 const DEFAULT_GENERATION_ATTEMPTS = 3;
@@ -50,6 +56,8 @@ const DEFAULT_FILE_POLL_MS = 2_000;
 // are explicitly requested. Stateful continuation remains an internal opt-in.
 const DEFAULT_CONCURRENCY = 3;
 const MAX_CLIP_BYTES = 128 * 1024 * 1024;
+const GOOGLE_FILES_ORIGIN = "https://generativelanguage.googleapis.com";
+const MAX_DOWNLOAD_REDIRECTS = 3;
 
 function compact(value: unknown, max = 500) {
   return String(value ?? "")
@@ -236,29 +244,42 @@ async function downloadVideoUri(args: {
   key: string;
   signal: AbortSignal;
 }) {
-  if (!/^https:\/\//i.test(args.uri)) {
-    throw new Error("ai_video_omni_download_uri_invalid");
-  }
+  const initialUrl = googleDownloadUrlFromUri(args.uri);
   let lastError: unknown = null;
   for (let attempt = 0; attempt < DEFAULT_DOWNLOAD_ATTEMPTS; attempt += 1) {
     try {
-      const response = await fetch(args.uri, {
-        cache: "no-store",
-        headers: { "x-goog-api-key": args.key },
-        signal: args.signal,
-      });
-      if (!response.ok) {
-        throw new Error(`omni_download_http_${response.status}`);
+      let url = initialUrl;
+      for (let redirects = 0; ; redirects += 1) {
+        throwIfAborted(args.signal);
+        // Only the documented Files API origin receives the key. Native fetch
+        // must never follow a redirect with this custom credential header.
+        const response = await fetch(url, {
+          cache: "no-store",
+          redirect: "manual",
+          headers: { "x-goog-api-key": args.key },
+          signal: args.signal,
+        });
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          void response.body?.cancel().catch(() => undefined);
+          const location = response.headers.get("location");
+          if (!location || redirects >= MAX_DOWNLOAD_REDIRECTS) {
+            throw new Error("ai_video_omni_download_redirect_invalid");
+          }
+          try {
+            url = googleDownloadUrlFromUri(new URL(location, url).href);
+          } catch {
+            throw new Error("ai_video_omni_download_redirect_invalid");
+          }
+          continue;
+        }
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => undefined);
+          throw new Error(`omni_download_http_${response.status}`);
+        }
+        const buffer = await readOmniVideoBody(response, args.signal);
+        assertMp4Clip(buffer);
+        return buffer;
       }
-      const declaredLength = Number(
-        response.headers.get("content-length") || 0,
-      );
-      if (declaredLength > MAX_CLIP_BYTES) {
-        throw new Error("ai_video_omni_clip_too_large");
-      }
-      const buffer = Buffer.from(await response.arrayBuffer());
-      assertMp4Clip(buffer);
-      return buffer;
     } catch (error) {
       lastError = error;
       throwIfAborted(args.signal);
@@ -280,9 +301,74 @@ async function downloadVideoUri(args: {
 }
 
 function googleFileNameFromUri(uri: string) {
-  const match = decodeURIComponent(uri).match(/(?:^|\/)(files\/[a-z0-9-]+)/i);
-  if (!match?.[1]) throw new Error("ai_video_omni_file_uri_invalid");
-  return match[1];
+  const fileName = /^files\/[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+  if (fileName.test(uri)) return uri;
+  try {
+    const url = new URL(uri);
+    const match = url.pathname.match(
+      /^\/v1beta\/(files\/[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?)(?::download)?$/,
+    );
+    if (
+      url.origin === GOOGLE_FILES_ORIGIN &&
+      !url.username && !url.password && !url.hash && match
+    ) {
+      return match[1];
+    }
+  } catch {
+    // Invalid URLs use the same safe diagnostic as other rejected URIs.
+  }
+  throw new Error("ai_video_omni_file_uri_invalid");
+}
+
+function googleDownloadUrlFromUri(uri: string) {
+  // Match Google's documented URI delivery and the installed SDK's Files
+  // download route. No external CDN origin is part of that contract.
+  // https://aistudio.google.com/docs/omni
+  const name = googleFileNameFromUri(uri);
+  return new URL(`${GOOGLE_FILES_ORIGIN}/v1beta/${name}:download?alt=media`);
+}
+
+async function readOmniVideoBody(
+  response: Response,
+  signal: AbortSignal,
+  maximumBytes = MAX_CLIP_BYTES,
+) {
+  if (signal.aborted) {
+    void response.body?.cancel().catch(() => undefined);
+  }
+  throwIfAborted(signal);
+  if (Number(response.headers.get("content-length")) > maximumBytes) {
+    void response.body?.cancel().catch(() => undefined);
+    throw new Error("ai_video_omni_clip_too_large");
+  }
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  let finished = false;
+  const cancel = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    throwIfAborted(signal);
+    while (true) {
+      const part = await reader.read();
+      throwIfAborted(signal);
+      if (part.done) {
+        finished = true;
+        break;
+      }
+      bytes += part.value.byteLength;
+      if (bytes > maximumBytes) throw new Error("ai_video_omni_clip_too_large");
+      chunks.push(part.value);
+    }
+    return Buffer.concat(chunks, bytes);
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    if (!finished) cancel();
+    reader.releaseLock();
+  }
 }
 
 async function waitForVideoFile(args: {
@@ -343,6 +429,7 @@ async function readOutputVideo(args: {
   key: string;
   signal: AbortSignal;
 }) {
+  throwIfAborted(args.signal);
   let uriError: unknown = null;
   // At 720p an eight-second MP4 commonly exceeds the 4 MB inline response
   // limit. URI delivery plus File API polling is Google's supported path and
@@ -363,6 +450,7 @@ async function readOutputVideo(args: {
         mediaType: "video/mp4",
       };
     } catch (error) {
+      throwIfAborted(args.signal);
       uriError = error;
       if (!args.output.data) throw error;
     }

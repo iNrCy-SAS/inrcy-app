@@ -1,3 +1,5 @@
+import { mailConnectionSecurityMessage } from "./mailConnectionErrors.ts";
+
 export type MailDeliveryProvider = "gmail" | "microsoft" | "imap" | string | null | undefined;
 
 export type MailDeliveryErrorKind =
@@ -96,6 +98,21 @@ export function normalizeMailDeliveryError(
     retryAfterMs,
     ...patch,
   });
+
+  const connectionSecurityMessage = mailConnectionSecurityMessage(input);
+  if (connectionSecurityMessage) {
+    const connectionCode = input && typeof input === "object" && "code" in input
+      ? String(input.code) : "";
+    const dnsUnavailable = connectionCode === "MAIL_DNS_FAILED" || connectionCode === "MAIL_DNS_TIMEOUT";
+    return build({
+      kind: dnsUnavailable ? "provider_unavailable" : "configuration",
+      title: dnsUnavailable ? "Serveur de messagerie temporairement indisponible" : "Connexion sécurisée de la boîte à vérifier",
+      message: connectionSecurityMessage,
+      action: dnsUnavailable ? "Réessayez dans quelques minutes." : "Vérifiez les réglages Mails et le certificat auprès de votre fournisseur de messagerie.",
+      accountLevel: !dnsUnavailable,
+      retryable: dnsUnavailable,
+    });
+  }
 
   // WASCL is used for several outbound verdicts, including quota and transient
   // failures. A specific quota verdict can accompany the broader suspension

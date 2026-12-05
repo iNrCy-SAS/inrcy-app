@@ -31,6 +31,18 @@ test("Studio retains historical choices and adds direct Kling with distinct capa
   assert.equal(normalizeAiMediaVideoEngine("spacexai/unreviewed-model"), null);
 });
 
+test("Omni 1.2 migration preserves Studio limits, credit quotes and the conservative supplier allowance", () => {
+  const model = getAiMediaVideoModel("omni");
+  assert.equal(model.modelId, "gemini-omni-1.2-flash");
+  assert.deepEqual(model.resolutions, ["720p"]);
+  assert.equal(model.maxReferenceImages, 5);
+  assert.equal(model.maxDurationSeconds, 20);
+  assert.deepEqual(getAiMediaVideoNativeDurations("omni"), [4, 5, 6, 7, 8, 9, 10]);
+  const input = { kind: "video", videoEngine: "omni", durationSeconds: 8 };
+  assert.equal(quoteAiMediaCredits(input).totalCredits, 80);
+  assert.equal(estimateAiMediaVideoSupplierCostMicroUsd(input), 800_000);
+});
+
 test("Wan 2.7 R2V exposes the verified reference-only model and leaves speech quality to verification", () => {
   const model = getAiMediaVideoModel("wan27");
   assert.equal(model.modelId, "alibaba/wan-v2.7-r2v");
