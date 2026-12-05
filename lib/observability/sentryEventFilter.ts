@@ -51,8 +51,12 @@ function scrubBinaryPayloads(value: unknown): unknown {
     .replace(LONG_BASE64_RE, "[Filtered binary]");
 }
 
-const SENSITIVE_QUERY_KEYS = /^(code|state|token|access_token|refresh_token|id_token|input_token|client_secret|fb_exchange_token|key|secret|password|signature|sig)$/i;
-const SENSITIVE_TRACE_DATA_KEYS = /^(code|state|token|access_token|refresh_token|id_token|input_token|client_secret|fb_exchange_token|key|secret|password|signature|sig|body|payload|form|content|html)$|(?:^|\.)(authorization|cookie)$/i;
+const SENSITIVE_QUERY_KEYS = /^(code|state|token|token_hash|email|access_token|refresh_token|id_token|input_token|client_secret|fb_exchange_token|key|secret|password|signature|sig)$/i;
+const SENSITIVE_TRACE_DATA_KEYS = /^(code|state|token|token_hash|email|access_token|refresh_token|id_token|input_token|client_secret|fb_exchange_token|key|secret|password|signature|sig|body|payload|form|content|html)$|(?:^|\.)(authorization|cookie|token_hash|email)$/i;
+
+function decodedQueryKey(key: string): string {
+  try { return decodeURIComponent(key.replace(/\+/g, " ")); } catch { return key; }
+}
 
 function scrubUrl(value: unknown): unknown {
   if (typeof value !== "string" || !value) return value;
@@ -62,21 +66,34 @@ function scrubUrl(value: unknown): unknown {
     for (const key of Array.from(url.searchParams.keys())) {
       if (SENSITIVE_QUERY_KEYS.test(key)) url.searchParams.set(key, "[Filtered]");
     }
+    // Implicit Auth callbacks can carry the same credentials in the fragment.
+    url.hash = scrubDiagnosticText(url.hash);
     return scrubBinaryPayloads(url.toString());
   } catch {
-    return scrubBinaryPayloads(
-      value.replace(/([?&](?:code|state|token|access_token|refresh_token|id_token|input_token|client_secret|fb_exchange_token|key|secret|password|signature|sig)=)[^&]*/gi, "$1[Filtered]"),
-    );
+    return scrubDiagnosticText(value);
   }
 }
 
 /** Redact query credentials even when an URL is embedded in a diagnostic sentence. */
+function scrubDiagnosticText(value: string): string;
+function scrubDiagnosticText(value: unknown): unknown;
 function scrubDiagnosticText(value: unknown): unknown {
   if (typeof value !== "string") return value;
-  return (scrubBinaryPayloads(value) as string).replace(
-    /([?&](?:code|state|token|access_token|refresh_token|id_token|input_token|client_secret|fb_exchange_token|key|secret|password|signature|sig)=)[^&\s"'<>#]*/gi,
-    "$1[Filtered]",
-  );
+  const text = scrubBinaryPayloads(value) as string;
+  let scrubbed = "";
+  let cursor = 0;
+  // Match keys independently of their values so an embedded URL in a safe
+  // parameter cannot conceal its own sensitive query pairs. Preserve raw key
+  // encoding and non-sensitive context rather than normalizing the whole text.
+  for (const match of text.matchAll(/([?&#])([^=?&#\s"'<>]+)=/g)) {
+    if (match.index < cursor || !SENSITIVE_QUERY_KEYS.test(decodedQueryKey(match[2]))) continue;
+    const start = match.index + match[0].length;
+    const endOffset = text.slice(start).search(/[&#\s"'<>]/);
+    const end = endOffset < 0 ? text.length : start + endOffset;
+    scrubbed += `${text.slice(cursor, start)}[Filtered]`;
+    cursor = end;
+  }
+  return scrubbed + text.slice(cursor);
 }
 
 function scrubDiagnosticData(value: unknown, sensitiveKeys: RegExp, seen = new WeakSet<object>()): unknown {
@@ -85,7 +102,7 @@ function scrubDiagnosticData(value: unknown, sensitiveKeys: RegExp, seen = new W
   seen.add(value);
   const record = value as Record<string, unknown>;
   for (const key of Object.keys(record)) {
-    if (sensitiveKeys.test(key)) delete record[key];
+    if (sensitiveKeys.test(decodedQueryKey(key))) delete record[key];
     else if (/^(?:url\.query|http\.query|query_string)$/i.test(key)) record[key] = scrubQueryString(record[key], seen);
     else if (/^(?:url\.full|http\.url|url)$/i.test(key) && typeof record[key] === "string") record[key] = scrubUrl(record[key]);
     else record[key] = scrubDiagnosticData(record[key], sensitiveKeys, seen);
@@ -96,15 +113,13 @@ function scrubDiagnosticData(value: unknown, sensitiveKeys: RegExp, seen = new W
 function scrubQueryString(value: unknown, seen = new WeakSet<object>()): unknown {
   if (Array.isArray(value)) return value.map((entry) =>
     Array.isArray(entry) && typeof entry[0] === "string"
-      ? [entry[0], SENSITIVE_QUERY_KEYS.test(entry[0]) ? "[Filtered]" : scrubDiagnosticText(entry[1])]
+      ? [entry[0], SENSITIVE_QUERY_KEYS.test(decodedQueryKey(entry[0])) ? "[Filtered]" : scrubDiagnosticText(entry[1])]
       : scrubDiagnosticData(entry, SENSITIVE_QUERY_KEYS, seen));
   if (value && typeof value === "object") return scrubDiagnosticData(value, SENSITIVE_QUERY_KEYS, seen);
   if (typeof value !== "string") return value;
   return scrubBinaryPayloads(
     value.replace(/(^\??|&)([^=&]+)=([^&]*)/g, (pair, prefix: string, key: string) => {
-      let decodedKey = key;
-      try { decodedKey = decodeURIComponent(key.replace(/\+/g, " ")); } catch {}
-      return SENSITIVE_QUERY_KEYS.test(decodedKey) ? `${prefix}${key}=[Filtered]` : pair;
+      return SENSITIVE_QUERY_KEYS.test(decodedQueryKey(key)) ? `${prefix}${key}=[Filtered]` : scrubDiagnosticText(pair);
     }),
   );
 }
@@ -226,10 +241,7 @@ export function filterSentryEvent<T>(event: T, options: FilterOptions = {}): T |
   if (options.scrubHeaders) {
     recordNextRouterStateError(mutableEvent);
     if (mutableEvent.request?.headers) {
-      delete mutableEvent.request.headers.authorization;
-      delete mutableEvent.request.headers.Authorization;
-      delete mutableEvent.request.headers.cookie;
-      delete mutableEvent.request.headers.Cookie;
+      scrubDiagnosticData(mutableEvent.request.headers, /^(authorization|cookie|token_hash|email)$/i);
     }
   }
 
@@ -246,6 +258,11 @@ export function filterSentryEvent<T>(event: T, options: FilterOptions = {}): T |
   if (mutableEvent.contexts) {
     scrubDiagnosticData(mutableEvent.contexts, SENSITIVE_TRACE_DATA_KEYS);
   }
+  if (mutableEvent.tags) {
+    // Keep diagnostic error codes and environment tags; remove Auth identities
+    // and proofs even if attached as custom tags by a caller.
+    scrubDiagnosticData(mutableEvent.tags, /(?:^|\.)(token_hash|email)$/i);
+  }
   // The SDK copies this context into the envelope headers after beforeSendTransaction.
   if (mutableEvent.sdkProcessingMetadata?.dynamicSamplingContext) {
     scrubDiagnosticData(mutableEvent.sdkProcessingMetadata.dynamicSamplingContext, SENSITIVE_TRACE_DATA_KEYS);
@@ -257,7 +274,7 @@ export function filterSentryEvent<T>(event: T, options: FilterOptions = {}): T |
   for (const breadcrumb of mutableEvent.breadcrumbs || []) {
     breadcrumb.message = scrubDiagnosticText(breadcrumb.message) as string | undefined;
     if (breadcrumb.data) {
-      scrubDiagnosticData(breadcrumb.data, /(body|payload|form|content|html|token|secret|password)/i);
+      scrubDiagnosticData(breadcrumb.data, /(body|payload|form|content|html|token|secret|password)|(?:^|\.)email$/i);
     }
   }
 

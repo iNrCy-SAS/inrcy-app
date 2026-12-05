@@ -6,18 +6,23 @@ import crypto from "crypto";
  */
 export function safeInternalPath(input: unknown, fallback = "/dashboard"): string {
   if (typeof input !== "string") return fallback;
+  // Browsers normalize backslashes as URL separators and strip some control
+  // characters. Reject them before parsing (or trimming) a redirect target.
+  if (/[\\\u0000-\u001f\u007f]/.test(input)) return fallback;
   const v = input.trim();
-  if (!v) return fallback;
+  if (!v.startsWith("/") || v.startsWith("//")) return fallback;
 
-  // Disallow protocol-relative and absolute URLs
-  if (v.startsWith("//")) return fallback;
-  if (/^https?:\/\//i.test(v)) return fallback;
-  if (/^javascript:/i.test(v)) return fallback;
-
-  // Must be an absolute path on this origin
-  if (!v.startsWith("/")) return fallback;
-
-  return v;
+  try {
+    const origin = "https://internal.invalid";
+    const target = new URL(v, origin);
+    // Also reject paths that become protocol-relative after normalization,
+    // in case a caller later passes target.pathname to another redirect.
+    if (target.origin !== origin || target.pathname.startsWith("//")) return fallback;
+    // Preserve the caller's query, fragment and escaping exactly as supplied.
+    return v;
+  } catch {
+    return fallback;
+  }
 }
 
 export function b64urlJsonEncode(obj: unknown): string {
