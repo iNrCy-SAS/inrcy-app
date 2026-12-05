@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { evaluatePassword } from "@/lib/passwordPolicy";
 import { TEMPORARY_PASSWORD_METADATA_KEY } from "@/lib/temporaryPasswordPolicy";
 import { getClientIp, enforceRateLimit } from "@/lib/rateLimit";
+import { getPasswordWriteDiagnostic } from "@/lib/verifiedPasswordWrite";
 
 export const runtime = "nodejs";
 function json(body: Record<string, unknown>, status = 200) {
@@ -59,6 +60,16 @@ export async function POST(request: Request) {
           app_metadata: { [TEMPORARY_PASSWORD_METADATA_KEY]: null },
         } : {}),
       });
+      const diagnostic = getPasswordWriteDiagnostic(updated.error);
+      if (diagnostic.code === "weak_password") {
+        const compromised = diagnostic.reasons?.includes("pwned") === true;
+        return json({
+          code: compromised ? "password_compromised" : "password_rejected",
+          error: compromised
+            ? "Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre."
+            : "Ce mot de passe ne respecte pas les règles de sécurité. Choisissez-en un autre.",
+        }, 400);
+      }
       changed = !updated.error && updated.data.user?.id === user.id;
     } catch { /* A lost response does not prove the write failed. */ }
     if (!changed) {

@@ -22,9 +22,11 @@ const sources = {
   ...Object.fromEntries(Object.entries(BASIC_RESET_PRESENTATION_ROUTES).map(([path, language]) => [`alias-${language}`, compile(`app${path}/page.tsx`)])),
 };
 
-async function fixture(browser: Browser, path: string, component: string) {
+async function fixture(browser: Browser, path: string, component: string, rejectPasswordOnce = false) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   const errors: string[] = [], routes: string[] = [];
+  const requests: Array<{ url: string; body: Record<string, unknown> | null }> = [];
+  await page.exposeFunction("recordFixtureRequest", (request: typeof requests[number]) => requests.push(request));
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => { routes.push(route.request().url()); return route.fulfill({ contentType: "text/html", body: '<!doctype html><html><body><div id="root"></div></body></html>' }); });
   await page.goto(`https://app.example.invalid${path}`);
@@ -57,17 +59,22 @@ async function fixture(browser: Browser, path: string, component: string) {
       if(cache[name])return cache[name].exports;if(!Object.hasOwn(sources,name))throw Error('Unexpected navigation fixture import '+name);
       const module=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(require,module,module.exports,process);return module.exports;
     }
+    let passwordRejected=false;
     window.fetch=async(url,options={})=>{
       const request={url:String(url),method:options.method||'GET',body:options.body?JSON.parse(options.body):null};window.requests.push(request);
+      await window.recordFixtureRequest(request);
       if(request.url==='/api/auth/password-link-status')return Response.json({valid:true,expires_at:new Date(Date.now()+600000).toISOString()});
-      if(request.url==='/api/auth/finish-password'&&request.method==='POST')return Response.json({ok:true,user_id:'actor',email:'synthetic@example.invalid'});
+      if(request.url==='/api/auth/finish-password'&&request.method==='POST'){
+        if(${rejectPasswordOnce}&&!passwordRejected){passwordRejected=true;return Response.json({code:'password_compromised',error:'private provider detail',retryable:true,continuation_available:true},{status:400})};
+        return Response.json({ok:true,user_id:'actor',email:'synthetic@example.invalid'});
+      }
       throw Error('Unexpected synthetic request '+request.url);
     };
     const React=require('react'),Component=require(${JSON.stringify(component)}).default;
     require('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(React.StrictMode,null,React.createElement(Component)));
   ` });
   page.setDefaultTimeout(6000);
-  return { page, errors, routes };
+  return { page, errors, routes, requests };
 }
 
 test("real login keeps Basic signup, help and forgotten-password links explicit while normal login stays unchanged", async () => {
@@ -132,5 +139,28 @@ test("diagnostic and cookie privacy links stay in the explicit Basic presentatio
       assert.equal(await cookies.page.getByRole("link", { name: catalogs.shell.politique_de_confidentialite_42b0e51e, exact: true }).getAttribute("href"), basic ? "https://inrcy.com/basique/confidentialite/" : "/legal/confidentialite");
       assert.deepEqual(cookies.errors, []); await cookies.page.close();
     }
+  } finally { await browser.close(); }
+});
+
+test("a compromised recovery password can be corrected using the verified continuation without consuming the link again", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const token = "abcdefghijklmnopqrstuvwxyz012345";
+    const f = await fixture(browser, `/reset-basique-fr?token_hash=${token}&type=recovery&email=synthetic%40example.invalid`, "alias-fr", true);
+    const passwords = f.page.locator('input[autocomplete="new-password"]');
+    await passwords.nth(0).fill("Synthetic-NewPassword42!"); await passwords.nth(1).fill("Synthetic-NewPassword42!");
+    await f.page.getByRole("button", { name: catalogs.auth.password.resetPassword, exact: true }).click();
+    await f.page.getByTestId("auth-password-error").filter({ hasText: catalogs.auth.password.passwordCompromised }).waitFor();
+    assert.equal(await f.page.getByText("private provider detail", { exact: true }).count(), 0);
+    assert.equal(await passwords.nth(0).inputValue(), "Synthetic-NewPassword42!");
+    await passwords.nth(0).fill("Synthetic-Different42!"); await passwords.nth(1).fill("Synthetic-Different42!");
+    await f.page.getByRole("button", { name: catalogs.auth.password.resetPassword, exact: true }).click();
+    await f.page.waitForURL("https://app.example.invalid/login?lang=fr&entry=basique");
+    const completion = f.requests.filter(request => request.url === "/api/auth/finish-password");
+    assert.ok(completion[0].body); assert.ok(completion[1].body);
+    assert.equal(completion.length, 2); assert.equal(completion[0].body.token_hash, token);
+    assert.equal(completion[1].body.token_hash, undefined); assert.equal(completion[1].body.continuation, undefined);
+    assert.equal(completion[1].body.password, "Synthetic-Different42!");
+    assert.deepEqual(f.errors, []); assert.ok(f.routes.every(url => url.startsWith("https://app.example.invalid/")));
   } finally { await browser.close(); }
 });

@@ -149,6 +149,33 @@ test("failed handoff offers manual temporary password and Later still resumes on
   } finally { await browser.close(); }
 });
 
+test("a compromised or rejected password shows an actionable message, preserves the form and can be corrected", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [code, message] of [["password_compromised", messages.passwordCompromised], ["password_rejected", messages.passwordNotAccepted]]) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const f = await setup(page);
+      await answerWelcome(page, { required: true, currentPassword: "Old-Temporary42!" });
+      await page.getByLabel("Nouveau mot de passe", { exact: true }).fill("New-Password42!");
+      await page.getByLabel("Confirmez le mot de passe", { exact: true }).fill("New-Password42!");
+      await page.getByRole("button", { name: "Enregistrer et continuer" }).click();
+      const rejected = await pending(page, "/api/auth/change-password");
+      await page.evaluate(({ index, code }) => (window as unknown as BrowserFixture).reply(index, { code, error: "private provider detail" }, 400), { index: rejected, code });
+      await page.getByRole("alert").filter({ hasText: message }).waitFor();
+      assert.equal(await page.getByText("private provider detail", { exact: true }).count(), 0);
+      assert.equal(await page.getByLabel("Nouveau mot de passe", { exact: true }).inputValue(), "New-Password42!");
+      assert.equal(await page.locator("[data-normal-onboarding]").count(), 0);
+      await page.getByLabel("Nouveau mot de passe", { exact: true }).fill("Different-Password42!");
+      await page.getByLabel("Confirmez le mot de passe", { exact: true }).fill("Different-Password42!");
+      await page.getByRole("button", { name: "Enregistrer et continuer" }).click();
+      const corrected = await pending(page, "/api/auth/change-password");
+      await page.evaluate(index => (window as unknown as BrowserFixture).reply(index, { ok: true, requires_login: false }), corrected);
+      await page.locator("[data-normal-onboarding]").waitFor();
+      assert.deepEqual(f.errors, []); await page.close();
+    }
+  } finally { await browser.close(); }
+});
+
 test("a completed password write resumes assistant arrival even when a subsequent Auth user call would never answer", async () => {
   const browser = await chromium.launch({ headless: true });
   try {

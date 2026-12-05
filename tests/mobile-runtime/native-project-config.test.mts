@@ -6,6 +6,25 @@ import { resolve } from "node:path";
 const root = resolve(import.meta.dirname, "../..");
 const read = (relativePath: string) => readFileSync(resolve(root, relativePath), "utf8");
 
+test("the native frameworks resolve the same patched Capacitor version as the JS lock", () => {
+  const lock = JSON.parse(read("package-lock.json"));
+  const coreVersion = lock.packages["node_modules/@capacitor/core"].version as string;
+  const [major, minor, patch] = coreVersion.split(".").map(Number);
+  // GHSA-rvm3-566m-v7fv: 8.5.0 was vulnerable even with CapacitorHttp disabled.
+  // Keep this check about the patched branch, rather than one golden patch number.
+  assert.equal(major, 8);
+  assert.ok(minor > 5 || (minor === 5 && patch >= 1));
+  for (const platform of ["core", "android", "ios", "cli"]) {
+    const installed = JSON.parse(read(`node_modules/@capacitor/${platform}/package.json`));
+    assert.equal(installed.version, coreVersion, `${platform} must resolve the reviewed version`);
+    assert.equal(lock.packages[`node_modules/@capacitor/${platform}`].version, coreVersion);
+  }
+  const swiftManifest = read("ios/App/CapApp-SPM/Package.swift");
+  const swiftVersion = swiftManifest.match(/capacitor-swift-pm\.git",\s*exact:\s*"([^"]+)"/)?.[1];
+  assert.equal(swiftVersion, coreVersion, "npm alone must not leave the iOS native framework unpatched");
+  assert.match(read("android/capacitor.settings.gradle"), /node_modules\/@capacitor\/android\/capacitor/);
+});
+
 test("native project keeps a portable iOS Swift package manifest", () => {
   const packageManifest = read("ios/App/CapApp-SPM/Package.swift");
   assert.doesNotMatch(packageManifest, /path:\s*"[^"]*\\/);

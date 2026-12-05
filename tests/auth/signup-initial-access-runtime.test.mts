@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
+import { domainToASCII } from "node:url";
 import ts from "typescript";
 import * as directSignupPolicy from "../../lib/directSignupPolicy.ts";
 
@@ -57,6 +58,7 @@ function fixture(options: FixtureOptions = {}) {
   }
   const dependencies: Record<string, unknown> = {
     "node:crypto": { randomUUID },
+    "node:url": { domainToASCII },
     "next/server": {
       after: (callback: () => void | Promise<void>) => { background.push(callback); },
       NextResponse: class extends Response {

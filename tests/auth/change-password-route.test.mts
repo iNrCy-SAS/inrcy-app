@@ -4,14 +4,16 @@ import test from "node:test";
 import ts from "typescript";
 import { evaluatePassword } from "../../lib/passwordPolicy.ts";
 import { TEMPORARY_PASSWORD_METADATA_KEY } from "../../lib/temporaryPasswordPolicy.ts";
+import { getPasswordWriteDiagnostic } from "../../lib/verifiedPasswordWrite.ts";
 
-function fixture(options: { authenticated?: boolean; wrongCurrent?: boolean; otherUser?: boolean; mfa?: boolean; aal2?: boolean; writeFailed?: boolean; lostResponse?: boolean; restoreFailed?: boolean; permanent?: boolean } = {}) {
+function fixture(options: { authenticated?: boolean; wrongCurrent?: boolean; otherUser?: boolean; mfa?: boolean; aal2?: boolean; writeFailed?: boolean; writeError?: unknown; lostResponse?: boolean; restoreFailed?: boolean; permanent?: boolean } = {}) {
   const calls: Array<{ operation: string; args: unknown }> = [];
   const user = { id: "actor-account", email: "actor@example.com", app_metadata: options.permanent ? { unchanged: true } : { unchanged: true, [TEMPORARY_PASSWORD_METADATA_KEY]: { version: 1 } }, factors: options.mfa ? [{ status: "verified" }] : [] };
   const modules = new Map<string, unknown>([
     ["next/server", { NextResponse: { json: (body: unknown, init: ResponseInit) => Response.json(body, init) } }],
     ["@/lib/passwordPolicy", { evaluatePassword }],
     ["@/lib/temporaryPasswordPolicy", { TEMPORARY_PASSWORD_METADATA_KEY }],
+    ["@/lib/verifiedPasswordWrite", { getPasswordWriteDiagnostic }],
     ["@/lib/rateLimit", { getClientIp: () => "test", enforceRateLimit: async () => null }],
     ["@/lib/supabaseServer", { createSupabaseServer: async () => ({ auth: {
       getUser: async () => ({ data: { user: options.authenticated === false ? null : user }, error: null }),
@@ -30,7 +32,7 @@ function fixture(options: { authenticated?: boolean; wrongCurrent?: boolean; oth
     ["@/lib/supabaseAdmin", { supabaseAdmin: { auth: { admin: { updateUserById: async (id: string, patch: unknown) => {
       calls.push({ operation: "write", args: { id, patch } });
       if (options.lostResponse) throw new Error("response lost after write");
-      return { data: { user }, error: options.writeFailed ? { message: "private provider failure" } : null };
+      return { data: { user }, error: options.writeError || (options.writeFailed ? { message: "private provider failure" } : null) };
     } } } } }],
   ]);
   const output = ts.transpileModule(readFileSync("app/api/auth/change-password/route.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -81,4 +83,25 @@ test("lost write response is verified and a failed session restore reports passw
   const reconnect = fixture({ restoreFailed: true }); assert.deepEqual(await (await reconnect.request()).json(), { ok: true, requires_login: true });
   const failed = fixture({ writeFailed: true }); const response = await failed.request();
   assert.equal(response.status, 503); assert.doesNotMatch(await response.text(), /private provider|Password42|must-not/);
+});
+
+test("an explicit Auth password rejection asks for another password without trying it or replacing the session", async () => {
+  for (const [reasons, expectedCode] of [[["pwned"], "password_compromised"], [["characters"], "password_rejected"], [[], "password_rejected"]] as const) {
+    const f = fixture({ writeError: { code: "weak_password", reasons, message: "private provider details New-Password42!" } });
+    const response = await f.request(); const body = await response.json();
+    assert.equal(response.status, 400); assert.equal(body.code, expectedCode);
+    assert.match(body.error, /Choisissez-en un autre/);
+    assert.deepEqual(f.calls.map(call => call.operation), ["verify", "write"]);
+    assert.doesNotMatch(JSON.stringify(body), /private provider|New-Password42|must-not/);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  }
+});
+
+test("unstructured text or unrelated error reasons cannot be mistaken for an explicit password rejection", async () => {
+  for (const writeError of [{ message: "weak_password pwned private failure" }, { code: "request_timeout", reasons: ["pwned"] }]) {
+    const f = fixture({ writeFailed: true, writeError }); const response = await f.request();
+    assert.equal(response.status, 503);
+    assert.deepEqual(f.calls.map(call => call.operation), ["verify", "write", "verify"]);
+    assert.doesNotMatch(await response.text(), /pwned|private failure|Password42/);
+  }
 });

@@ -112,7 +112,13 @@ function TemporaryPasswordWelcomeScope({ email, children, navigationEntry }: Pic
       if (!activeRef.current) return;
       if (!response.ok || result?.ok !== true) {
         if (result?.code === "current_password_incorrect") { setPrefilledCurrent(false); setCurrentPassword(""); }
-        setError(t(result?.code === "current_password_incorrect" ? "currentIncorrect" : result?.code === "same_password" ? "welcomeDifferent" : "updateFailed"));
+        switch (result?.code) {
+          case "current_password_incorrect": setError(t("currentIncorrect")); break;
+          case "same_password": setError(t("welcomeDifferent")); break;
+          case "password_compromised": setError(t("passwordCompromised")); break;
+          case "password_rejected": setError(t("passwordNotAccepted")); break;
+          default: setError(t("updateFailed"));
+        }
         return;
       }
       // Clear the credential before either navigation or mounting normal onboarding.

@@ -153,13 +153,13 @@
     "assistant:basic:check": "node scripts/assistant-basic-coverage.mjs"
   },
   "dependencies": {
-    "@capacitor/android": "^8.5.0",
-    "@capacitor/app": "^8.1.1",
-    "@capacitor/browser": "^8.0.2",
-    "@capacitor/core": "^8.5.0",
-    "@capacitor/ios": "^8.5.0",
-    "@capacitor/keyboard": "^8.0.5",
-    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3",
+    "@capacitor/keyboard": "8.0.6",
+    "@capacitor/splash-screen": "8.0.2",
     "@google/genai": "^2.20.0",
     "@revenuecat/purchases-capacitor": "^13.4.0",
     "@sentry/nextjs": "10.78.0",
@@ -189,8 +189,8 @@
     "twitter-text": "^3.1.0"
   },
   "devDependencies": {
-    "@capacitor/assets": "^3.0.5",
-    "@capacitor/cli": "^8.5.0",
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "8.6.3",
     "@playwright/test": "^1.50.1",
     "@tailwindcss/postcss": "^4",
     "@types/heic-convert": "^2.1.1",

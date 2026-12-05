@@ -7,7 +7,7 @@
         "app/dashboard/_components/DashboardAccountTabs.tsx": "8e48e5b69c33d11ec56b5ee296e25f6b32c12534953d21a38d7f9bc1bff2d5c8",
         "app/dashboard/_components/DashboardSettingsTabs.tsx": "435a1ff6157440e9d224aeb48f45ec8ba3f213cd80f98abbdd3d4016089ee6ab",
         "app/dashboard/_hooks/useDashboardPanelRouting.ts": "d7916be8741164730cd309b86cfe8525a500b4d6428000eda85ca99bfdc7292e",
-        "app/dashboard/settings/_components/AccountContent.tsx": "dc800d25f15ca6fa39f29dc23492fd350e2c5ac619208c37a299865019c6207f",
+        "app/dashboard/settings/_components/AccountContent.tsx": "fde57f158d0a5f80e16867b550140b3212db76d303f439b61b56e1ca56f09299",
         "lib/subscriptionBillingPresentation.ts": "d62100ba4909259522322d7248c4f2662fd9b20d75adaf8a7713fc834c8483d7"
       }
     },
@@ -692,7 +692,7 @@
       "guideDigest": "e69a10832ee8a26f0bb411ed7401fb6d45931f6c4f3fb2d535eaa66f679070bb",
       "sources": {
         "app/activer-mon-compte/DirectSignupPlans.tsx": "46c64e1fd69b5220e966a826ac9574030cbc0ae33de7a7692f3ef6018fd3a7ee",
-        "app/api/auth/change-password/route.ts": "ca282b3b817f5702f78597534b41e784ad3de952119306f652c038680b120491",
+        "app/api/auth/change-password/route.ts": "90d14826bf2c70d659342468cedfa77ab0816a24f1c3353514343c6e426a5c24",
         "app/api/auth/signup-access/password/route.ts": "b89b579889ebb26ac74fd2ec3a5c41ed6e834aeee6e77298e22a54e0e8ae9217",
         "app/api/dashboard/setup-intro/route.ts": "7ae46e9dbd4b781a85784b095196384dc816295937f44f0bd70c9c56557412fd",
         "app/api/public/visio-booking/availability/route.ts": "0819cf14f34a75e50ef916d7bde4cd984abb7102bba3dd092843d2bc23da52df",
@@ -705,7 +705,7 @@
         "app/dashboard/_components/GeneratorSettingsModal.tsx": "46846950ab4570bd362c430d3a38c08f94094086b55b3a9f226ee78ffc872e65",
         "app/dashboard/_components/PaidSignupBooking.tsx": "11c6fe034510989ebb2b93aa982ed055590ac4c0b90053a11225c879e7d05940",
         "app/dashboard/_components/ResponsiveBottomNav.tsx": "1a7ea1f8cf8b12a9012b1bf0dd0be22391f60aaa5d8ef9f3e2732b146a0536fa",
-        "app/dashboard/_components/TemporaryPasswordWelcomeGate.tsx": "33589fad12aee2ce7e08d00607da6304fd0622ccc1a944e889853894a57a15a6",
+        "app/dashboard/_components/TemporaryPasswordWelcomeGate.tsx": "58555d89f361bc8f33ad9efe2652eb3c7fd84a0a4ff8813ef4b7582d7b0fc732",
         "app/dashboard/_components/dashboardMobileMenuModel.ts": "c4d9be815f9b6064e2498e4b23d907265e325d0ddfd14b167b8056c57a6deb88",
         "app/dashboard/_hooks/useAssistantFirstArrival.ts": "2d6fb75bb4831d00d0a4135d9195f5f629f79239d6ac0d245c7522e7aac71aec",
         "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts": "56b27fde1ca2e52f613100a771942f462b8a10af3b0b9bef74ec1b4b8bc89492",
@@ -714,7 +714,7 @@
         "lib/directSignupPolicy.ts": "623d868ab6b37e882448de61c8056b2fedea71f4d557bad51a44bf897a341383",
         "lib/stripeWebhookPayload.ts": "6f6cf8d863fc73a96ff46cd420fc92bd71ab550208ff2eac8a2ba75bbfb7d531",
         "lib/temporaryPasswordPolicy.ts": "2fa6aa15125f617246ac996404d9e519ffaaa469ae68ba949f35f34cf271ffdd",
-        "messages/fr-FR/auth.json": "a9b08704adc34e6adce0bfb9392594116e08324327f04f09323f244eb41a1ccd"
+        "messages/fr-FR/auth.json": "007183d97d226e536cd113b5808921553196eef11363e208c5079f142b28c3a5"
       }
     },
     "emailing": {

@@ -616,6 +616,9 @@ export async function POST(req: NextRequest) {
       const passwordRejected = passwordWrite.failureKind === "same_password";
       const sessionDiagnostic = getPasswordWriteDiagnostic(passwordWrite.sessionError);
       const adminDiagnostic = getPasswordWriteDiagnostic(passwordWrite.adminError);
+      const passwordCompromised = [sessionDiagnostic, adminDiagnostic].some(
+        (diagnostic) => diagnostic.code === "weak_password" && diagnostic.reasons?.includes("pwned"),
+      );
 
       log.warn("auth_password_save_failed", {
         route: "/api/auth/finish-password",
@@ -644,7 +647,9 @@ export async function POST(req: NextRequest) {
       }
 
       if (continuationPayload) {
-        const responseCode = passwordPolicyMismatch
+        const responseCode = passwordCompromised
+          ? "password_compromised"
+          : passwordPolicyMismatch
           ? "password_policy_mismatch"
           : passwordRejected
             ? "password_rejected"
@@ -652,7 +657,9 @@ export async function POST(req: NextRequest) {
         const response = json(
           {
             code: responseCode,
-            error: passwordPolicyMismatch
+            error: passwordCompromised
+              ? "Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre : votre lien reste utilisable."
+              : passwordPolicyMismatch
               ? "La politique du service d’authentification ne correspond pas aux critères affichés. Votre lien reste utilisable."
               : passwordRejected
                 ? "Ce mot de passe est déjà utilisé pour ce compte. Choisissez-en un autre."
@@ -660,7 +667,7 @@ export async function POST(req: NextRequest) {
             retryable: true,
             continuation_available: true,
           },
-          passwordRejected ? 422 : 503,
+          passwordCompromised ? 400 : passwordRejected ? 422 : 503,
         );
         return attachContinuationCookie(response, {
           mode,
@@ -674,12 +681,14 @@ export async function POST(req: NextRequest) {
 
       return clearContinuationCookie(json(
         {
-          code: passwordPolicyMismatch ? "password_policy_mismatch" : "password_save_failed",
-          error: passwordPolicyMismatch
+          code: passwordCompromised ? "password_compromised" : passwordPolicyMismatch ? "password_policy_mismatch" : "password_save_failed",
+          error: passwordCompromised
+            ? "Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre."
+            : passwordPolicyMismatch
             ? "La politique du service d’authentification ne correspond pas aux critères affichés."
             : "Impossible d’enregistrer ce mot de passe pour le moment.",
         },
-        503,
+        passwordCompromised ? 400 : 503,
       ));
     }
 

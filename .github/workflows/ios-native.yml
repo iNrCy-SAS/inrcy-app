@@ -1,0 +1,93 @@
+name: iOS native compile
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ios-native.yml"
+      - "ios/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.*"
+      - "mobile-web/**"
+      - "scripts/normalize-ios-spm-paths.mjs"
+      - "tests/mobile-runtime/**"
+  push:
+    paths:
+      - ".github/workflows/ios-native.yml"
+      - "ios/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.*"
+      - "mobile-web/**"
+      - "scripts/normalize-ios-spm-paths.mjs"
+      - "tests/mobile-runtime/**"
+
+permissions:
+  contents: read
+
+# This group cannot cancel the web CI workflow.
+concurrency:
+  group: ios-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator-build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: "true"
+      # Explicit installed Xcode 26, independent of the runner's default Xcode.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      CAPACITOR_RELEASE: "true"
+      CAPACITOR_SERVER_URL: https://app.inrcy.com
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Verify Apple toolchain
+        run: |
+          set -euo pipefail
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Sync the native iOS project
+        run: |
+          set -euo pipefail
+          node node_modules/@capacitor/cli/bin/capacitor sync ios
+          node scripts/normalize-ios-spm-paths.mjs
+          git diff --exit-code -- package.json package-lock.json ios/App/CapApp-SPM/Package.swift
+
+      - name: Verify mobile runtime contracts
+        run: npm run test:mobile
+
+      - name: List iOS schemes
+        run: xcodebuild -list -json -project ios/App/App.xcodeproj
+
+      # Compile only: no simulator boot, app launch, archive, signing or upload.
+      - name: Compile the unsigned iOS Simulator app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/ios-native-derived-data" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build

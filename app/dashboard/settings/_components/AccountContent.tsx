@@ -236,6 +236,10 @@ export default function AccountContent({
           setMsg(passwordT("currentIncorrect"));
           return;
         }
+        if (result.code === "password_compromised" || result.code === "password_rejected") {
+          setMsg(passwordT(result.code === "password_compromised" ? "passwordCompromised" : "passwordNotAccepted"));
+          return;
+        }
         throw new Error("password_update_failed");
       }
       if (result.requires_login) window.location.assign(`/login?email=${encodeURIComponent(email)}`);

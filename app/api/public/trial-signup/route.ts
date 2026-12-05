@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { domainToASCII } from "node:url";
 
 import { after, NextResponse } from "next/server";
 
@@ -99,14 +100,24 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: HeadersInit) {
 }
 
 function isValidSignupEmail(value: string) {
-  if (!value || value.length > 254 || /\s/.test(value)) return false;
+  if (!value || value.length > 254 || /[\s\p{C}]/u.test(value)) return false;
   const separator = value.lastIndexOf("@");
   if (separator <= 0 || separator !== value.indexOf("@")) return false;
   const local = value.slice(0, separator);
-  const domain = value.slice(separator + 1);
-  if (!local || local.length > 64 || !domain || domain.length > 253) return false;
-  if (!domain.includes(".") || domain.startsWith(".") || domain.endsWith(".")) return false;
-  return !domain.split(".").some((label) => !label || label.startsWith("-") || label.endsWith("-"));
+  const rawDomain = value.slice(separator + 1);
+  if (!local || local.length > 64 || !rawDomain) return false;
+  if (!/^[a-z0-9!#$%&'*+/=?^_`{|}~.-]+$/i.test(local)) return false;
+  if (local.split(".").some((part) => !part)) return false;
+  if (!/^[a-z0-9.-]+$/i.test(rawDomain)) return false;
+
+  // GoTrue accepts ASCII addresses. Validate encoded IDN labels without changing
+  // the submitted address or contacting DNS. Syntax cannot prove mailbox ownership.
+  const domain = domainToASCII(rawDomain);
+  if (!domain || `${local}@${domain}`.length > 254) return false;
+  const labels = domain.split(".");
+  if (labels.length < 2 || labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) return false;
+  const topLevelDomain = labels.at(-1)!;
+  return /^(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/i.test(topLevelDomain);
 }
 
 function toPlainObject(value: unknown): LooseRecord {
