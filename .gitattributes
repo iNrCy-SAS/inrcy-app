@@ -4,3 +4,5 @@ ops/wordpress-visio-booking/*.css text eol=lf
 ops/wordpress-visio-booking/*.js text eol=lf
 ops/wordpress-visio-booking/*.php text eol=lf
 ops/inrcy-visio-booking.manifest.json text eol=lf
+# Preserve the byte-exact SQL payload already applied and verified in Supabase.
+supabase/migrations/20261205205139_align_password_link_preflight_one_hour.sql -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

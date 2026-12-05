@@ -3,7 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import test from 'node:test';
 
-const original = await readFile(new URL('../../supabase/migrations/20261020115439_password_email_link_preflight.sql', import.meta.url), 'utf8');
+// Reproduce the captured live function definitions, whose bodies use CRLF.
+// A Git checkout may store this historical fixture as LF on Linux.
+const original = (await readFile(new URL('../../supabase/migrations/20261020115439_password_email_link_preflight.sql', import.meta.url), 'utf8'))
+  .replace(/\r?\n/g, '\r\n');
 const migration = await readFile(new URL('../../supabase/migrations/20261205205139_align_password_link_preflight_one_hour.sql', import.meta.url), 'utf8');
 // Reinstall only the captured private definition when exercising rollback.
 const rollback = original.match(/create or replace function inrcy_auth_private\.password_link_status\([\s\S]*?\$\$;/i)?.[0];
