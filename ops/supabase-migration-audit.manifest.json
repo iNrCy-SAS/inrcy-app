@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "reviewedAt": "2026-12-05",
+  "projectId": "jksufvtiyoexnouzlpdp",
+  "scope": "Historical migration reconciliation and the new one-hour password-link patch. Counts describe the audited state, not an instruction to replay or repair history.",
+  "historicalBaseline": {
+    "repositoryFiles": 82,
+    "liveHistoryRows": 72,
+    "sameVersionTokenEquivalent": 43,
+    "differentVersionTokenEquivalent": 2,
+    "sameVersionContentDifferences": 10,
+    "unmatchedRemoteScripts": 11,
+    "nullHistoricalBodies": 4,
+    "emptyHistoricalBodies": 2,
+    "reproducibleSchemaBaseline": false
+  },
+  "historicalAliases": [
+    {"repositoryFile": "20260914184500_ai_media_quota_rollover_subscription_anchor.sql", "liveVersion": "20260914163333"},
+    {"repositoryFile": "20261001090000_ai_memory_reference_documents_atomic.sql", "liveVersion": "20261001175756"}
+  ],
+  "findings": [
+    "A missing version does not prove that the corresponding feature or object is missing from the current database.",
+    "Historical differences include transaction wrappers, a translated COMMENT, older Visio/ads logic already superseded in the current catalogue, and five malformed stored historical bodies.",
+    "The serialized historical ledger is not an authoritative executable backup. Old quota, subscription, campaign, media and Auth updates must not be replayed to equalize counts.",
+    "No existing historical version, statement or privilege was rewritten during this audit. Historical aliases retain their filenames and dependency references.",
+    "Before rebuilding a database or using an automated full migration push, privately generate and review a current schema baseline on an isolated database, including policies, grants, triggers, extensions and required reference data. Do not mark missing versions as applied without individual object/state verification."
+  ],
+  "newPatch": {
+    "version": "20261205205139",
+    "name": "align_password_link_preflight_one_hour",
+    "file": "supabase/migrations/20261205205139_align_password_link_preflight_one_hour.sql",
+    "payloadSha256": "8c6b5306d4c1c113c23dc0c78f94852da0679e476dd6fb34671537e827aa60a2",
+    "appliedOnce": true,
+    "readBackPayloadMatches": true,
+    "repositoryTimestampMatchesLiveLedger": true,
+    "details": "ops/password-link-expiry.manifest.json"
+  },
+  "postgresMaintenance": {
+    "before": "17.6.1.063",
+    "after": "17.12.0.002",
+    "postUpgradeStatus": "ACTIVE_HEALTHY",
+    "tablesPoliciesIndexesAndFourCriticalFunctionsPreserved": true,
+    "historicalMigrationRowsPreservedBeforeNewPatch": true
+  }
+}
