@@ -105,7 +105,7 @@ test("refresh and reconnect read the authenticated user's current pending or pai
   for (let i = 0; i < 3; i++) {
     const response = await f.api.GET(); assert.equal(response.status, 200);
     assert.match(response.headers.get("cache-control") ?? "", /private.*no-store/);
-    assert.deepEqual(await response.json(), { directSignup: true, paid: false, status: "incomplete", plan: "Basic", billingCycle: null, nextUrl: policy.DIRECT_SIGNUP_ACTIVATION_PATH });
+    assert.deepEqual(await response.json(), { directSignup: true, paid: false, status: "incomplete", plan: "Basic", billingCycle: null, nextUrl: "/dashboard" });
   }
   assert.deepEqual(f.reads, [USER, USER, USER]);
   f.rows.set(USER, { user_id: USER, plan: "Basic", status: "active", billing_cycle: "monthly", stripe_subscription_id: "sub_verified" });

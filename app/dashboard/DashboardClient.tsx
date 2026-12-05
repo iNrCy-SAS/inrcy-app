@@ -4088,6 +4088,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
       />
 
       <SettingsDrawer
+        basicAccountAccess={panel === "compte" || panel === "abonnement"}
         title={isDashboardAccountPanel(panel) ? topbarT("myAccount") : isDashboardBoutiquePanel(panel) ? dashboardCopy.userMenu.shop : getDrawerTitle(panel, dashboardCopy)}
         isOpen={isDrawerPanel(panel) && !isChannelSettingsPanel(panel)}
         onClose={requestCloseSettingsDrawer}

@@ -10,6 +10,7 @@ import DashboardAssistantTrigger from "./_components/DashboardAssistantTrigger";
 import { acquireElementStyleLock } from "@/lib/elementStyleLock";
 
 type Props = {
+  basicAccountAccess?: boolean;
   title: string;
   isOpen: boolean;
   onClose: () => void;
@@ -84,6 +85,7 @@ function getFocusableElements(roots: HTMLElement[]) {
 }
 
 export default function SettingsDrawer({
+  basicAccountAccess = false,
   title,
   isOpen,
   onClose,
@@ -251,6 +253,7 @@ export default function SettingsDrawer({
         ref={dialogRef}
         data-dashboard-settings-drawer="true"
         data-dashboard-settings-modal="true"
+        data-basic-account-access={basicAccountAccess ? "true" : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

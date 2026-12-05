@@ -25,7 +25,7 @@ import { CHECKOUT_RETURN_HEADER, checkoutReturnQuery } from "./lib/checkoutRetur
 import { ACTIVE_INRCY_ACCOUNT_COOKIE } from "./lib/multicompte/constants";
 import { isUuidLike, normalizeAccountSummary, pickDefaultAccount } from "./lib/multicompte/normalize";
 import { hasFullProductReviewerAccess } from "./lib/reviewerAccess";
-import { DIRECT_SIGNUP_ACTIVATION_PATH, directSignupCanDiscover, getDirectSignupMetadata, isDirectSignupPaid } from "./lib/directSignupPolicy";
+import { DIRECT_SIGNUP_ACTIVATION_PATH, directSignupCanDiscover, getDirectSignupMetadata, isDirectSignupPaid, isBasicSignupAccountPanel } from "./lib/directSignupPolicy";
 import { basicResetPresentationLanguage, isBasicNavigation } from "./lib/basicNavigation";
 
 const ADMIN_USER_IDS = ["670b527d-5e08-42b4-ba95-e58e812339eb"] as const;
@@ -196,11 +196,8 @@ const DIRECT_DISCOVERY_READ_PATHS = new Set([
   "/api/profile/versions",
 ]);
 
-// Discovery writes are limited to account settings and dashboard activity.
+// Unpaid accounts cannot configure or use tools. Only passive dashboard activity is allowed.
 const DIRECT_DISCOVERY_WRITES = new Set([
-  "PUT /api/ai-memory",
-  "PUT /api/business-location",
-  "PATCH /api/media-generation/preferences",
   "POST /api/profile/last-active",
 ]);
 
@@ -910,6 +907,23 @@ export async function proxy(req: NextRequest) {
       ]);
 
       const canDiscover = directSignup && await getCurrentActiveAccountId() === authenticatedUserId && directSignupCanDiscover(directSignupAppMetadata, currentSubscriptionGate);
+      const basicAccountPanel = isBasicSignupAccountPanel(req.nextUrl.searchParams.get("panel"));
+      const basicQueryKeys = basicAccountPanel ? ["checkout", "lang", "panel", "panelSource"] : ["checkout", "lang"];
+      if (canDiscover && (pathname !== "/dashboard" || Array.from(req.nextUrl.searchParams.keys()).some(key => !basicQueryKeys.includes(key)))) {
+        const url = req.nextUrl.clone();
+        url.pathname = "/dashboard";
+        url.search = "";
+        const checkout = req.nextUrl.searchParams.get("checkout");
+        if (checkout === "success" || checkout === "cancel") url.searchParams.set("checkout", checkout);
+        const language = req.nextUrl.searchParams.get("lang");
+        if (language) url.searchParams.set("lang", language);
+        if (basicAccountPanel) {
+          url.searchParams.set("panel", req.nextUrl.searchParams.get("panel")!);
+          const source = req.nextUrl.searchParams.get("panelSource");
+          if (source === "settings" || source === "gps") url.searchParams.set("panelSource", source);
+        }
+        return applyResponseHeaders(NextResponse.redirect(url, 307));
+      }
       if (directSignup && !canDiscover && await getCurrentActiveAccountId() === authenticatedUserId && !isDirectSignupPaid(currentSubscriptionGate)) {
         const url = req.nextUrl.clone(); url.pathname = DIRECT_SIGNUP_ACTIVATION_PATH; url.search = "";
         return applyResponseHeaders(NextResponse.redirect(url, 307));
@@ -965,7 +979,7 @@ export async function proxy(req: NextRequest) {
       && directSignupCanDiscover(directSignupAppMetadata, currentSubscriptionGate));
     const canDiscoverSafeRequest = canDiscover && isDirectDiscoverySafeRequest(pathname, req.method);
     if (currentUserId && directSignup && await getCurrentActiveAccountId() === currentUserId && !isDirectSignupPaid(currentSubscriptionGate) && !canDiscoverSafeRequest) {
-      return applyResponseHeaders(NextResponse.json({ code: "DIRECT_SIGNUP_PAYMENT_REQUIRED", error: "Paiement requis.", redirectTo: canDiscover ? "/dashboard?panel=abonnement" : DIRECT_SIGNUP_ACTIVATION_PATH }, { status: 403 }));
+      return applyResponseHeaders(NextResponse.json({ code: "DIRECT_SIGNUP_PAYMENT_REQUIRED", error: "Paiement requis.", redirectTo: canDiscover ? "/dashboard" : DIRECT_SIGNUP_ACTIVATION_PATH }, { status: 403 }));
     }
     if (currentUserId && !isAllowedSubscription(currentSubscriptionGate) && !canDiscoverSafeRequest) {
       return applyResponseHeaders(blockedAccountApiResponse(currentSubscriptionGate));

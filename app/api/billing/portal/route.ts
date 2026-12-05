@@ -106,7 +106,7 @@ export async function POST(req: Request) {
     const params = new URLSearchParams();
     params.set("customer", customerId);
     const discovery = (activeUserId || user.id) === user.id && directSignupCanDiscover(user.app_metadata, row);
-    params.set("return_url", blocked && !discovery ? `${appUrl}/compte-bloque` : `${appUrl}/dashboard?panel=abonnement`);
+    params.set("return_url", discovery ? `${appUrl}/dashboard` : blocked ? `${appUrl}/compte-bloque` : `${appUrl}/dashboard?panel=abonnement`);
 
     const session = await stripePost("/billing_portal/sessions", params);
     if (!session?.url) {

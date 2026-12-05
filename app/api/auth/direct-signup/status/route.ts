@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServer } from "@/lib/supabaseServer";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { DIRECT_SIGNUP_ACTIVATION_PATH, getDirectSignupMetadata, isDirectSignupPaid } from "@/lib/directSignupPolicy";
+import { getDirectSignupMetadata, isDirectSignupPaid } from "@/lib/directSignupPolicy";
 import { loadOrRepairDirectSignupSubscription } from "@/lib/directSignupServer";
 
 export const dynamic = "force-dynamic";
@@ -26,5 +26,5 @@ export async function GET() {
   const plan = ["Basic", "Standard", "Premium"].includes(subscription?.plan ?? "") ? subscription!.plan : null;
   const billingCycle = ["monthly", "yearly"].includes(subscription?.billing_cycle ?? "") ? subscription!.billing_cycle : null;
   return NextResponse.json({ directSignup, paid, status: subscription?.status ?? "incomplete", plan, billingCycle,
-    nextUrl: directSignup && !paid ? DIRECT_SIGNUP_ACTIVATION_PATH : "/dashboard" }, { headers });
+    nextUrl: "/dashboard" }, { headers });
 }

@@ -86,14 +86,8 @@ test("old blocked and activation links lead direct discovery accounts to dashboa
       "@/app/dashboard/_components/TemporaryPasswordWelcomeGate": { default: "TemporaryPasswordWelcomeGate" },
       "./DirectSignupPlans": { default: "DirectSignupPlans" }, "@/lib/basicNavigation": { withBasicNavigation: (url: string) => url },
     });
-    if (checkout === "success") {
-      const result = await page.default({ searchParams: Promise.resolve({ checkout }) });
-      assert.equal(elements(result).find(node => node.type === "DirectSignupPlans")?.props.checkout, "success");
-      assert.deepEqual(redirects, []);
-    } else {
-      await assert.rejects(page.default({ searchParams: Promise.resolve({ checkout }) }), /redirect/);
-      assert.deepEqual(redirects, ["/dashboard"]);
-    }
+    await assert.rejects(page.default({ searchParams: Promise.resolve({ checkout }) }), /redirect/);
+    assert.deepEqual(redirects, [checkout ? `/dashboard?checkout=${checkout}` : "/dashboard"]);
   }
 });
 

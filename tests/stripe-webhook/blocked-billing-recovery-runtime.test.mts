@@ -149,7 +149,7 @@ function billingFixture(options: {
   const checkout = load<{ POST(req: Request): Promise<Response> }>("app/api/billing/checkout/route.ts", modules, { STRIPE_SECRET_KEY: "fixture_not_a_key" });
   const request = (path: string) => new Request(`https://app.example.invalid/api/billing/${path}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ plan: "Standard", billingCycle: "monthly", userId: "user_other", customerId: "cus_other", activeAccountId: "account_other" }),
+    body: JSON.stringify({ plan: options.direct ? "Basic" : "Standard", billingCycle: "monthly", userId: "user_other", customerId: "cus_other", activeAccountId: "account_other" }),
   });
   return { row, posts, writes, payerReads, stripeReads, get checkoutSessions() { return checkoutSessions; },
     portal: () => portal.POST(request("portal")), checkout: () => checkout.POST(request("checkout")) };
@@ -161,7 +161,7 @@ test("direct incomplete contract returns to discovery after recovering billing, 
     const response = await f[route]();
     assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
     assert.equal(f.posts[0].path, "/billing_portal/sessions");
-    assert.equal(f.posts[0].params.get("return_url"), "https://app.example.invalid/dashboard?panel=abonnement");
+    assert.equal(f.posts[0].params.get("return_url"), "https://app.example.invalid/dashboard");
     assert.equal(f.checkoutSessions, 0);
   }
 });

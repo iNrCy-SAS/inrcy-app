@@ -1,5 +1,9 @@
 export const DIRECT_SIGNUP_METADATA_KEY = "inrcy_direct_signup_v1";
 export const DIRECT_SIGNUP_ACTIVATION_PATH = "/activer-mon-compte";
+export const BASIC_SIGNUP_ACCOUNT_PANELS = ["compte", "abonnement"] as const;
+export function isBasicSignupAccountPanel(value: unknown): value is (typeof BASIC_SIGNUP_ACCOUNT_PANELS)[number] {
+  return BASIC_SIGNUP_ACCOUNT_PANELS.some(panel => panel === value);
+}
 
 export type DirectSignupMetadata = { version: 1; entry: "basique"; created_at: string };
 export type DirectSignupSubscription = {
@@ -28,8 +32,8 @@ export function directSignupNeedsActivation(appMetadata: unknown, subscription: 
   return Boolean(getDirectSignupMetadata(appMetadata)) && !isDirectSignupPaid(subscription);
 }
 
-/** A direct signup awaiting activation may browse, including after an expired Checkout. */
+/** An unpaid direct signup may see the inert dashboard shell, never use its tools. */
 export function directSignupCanDiscover(appMetadata: unknown, subscription: DirectSignupSubscription | null | undefined): boolean {
   return Boolean(getDirectSignupMetadata(appMetadata))
-    && ["incomplete", "incomplete_expired"].includes(subscription?.status?.trim().toLowerCase() || "");
+    && Boolean(subscription) && !isDirectSignupPaid(subscription);
 }
