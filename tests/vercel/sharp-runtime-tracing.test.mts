@@ -39,7 +39,7 @@ function evaluatedTracingIncludes(): Record<string, string[]> {
   const nativeRequire = createRequire(import.meta.url);
   const code = ts.transpileModule(nextConfig, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   const plugins: Record<string, unknown> = {
-    "@sentry/nextjs": { withSentryConfig: (config: unknown) => config },
+    "@sentry/nextjs/config": { withSentryConfig: (config: unknown) => config },
     "next-intl/plugin": () => (config: unknown) => config,
   };
   vm.runInNewContext(`(function(require,module,exports){${code}\n})`, { process: { env: {} } })((id: string) => {

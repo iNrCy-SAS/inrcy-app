@@ -47,7 +47,7 @@ async function nextHeaderRules(): Promise<HeaderRule[]> {
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   const loaded = { exports: {} as { default?: { headers(): Promise<HeaderRule[]> } } };
   new Function("require", "module", "exports", "process", code)((name: string) => {
-    if (name === "@sentry/nextjs") return { withSentryConfig: (config: unknown) => config };
+    if (name === "@sentry/nextjs/config") return { withSentryConfig: (config: unknown) => config };
     if (name === "next-intl/plugin") return { __esModule: true, default: () => (config: unknown) => config };
     if (name === "node:path") return require(name);
     assert.fail(`Unexpected Next configuration dependency: ${name}`);
