@@ -162,7 +162,7 @@
     "@capacitor/splash-screen": "^8.0.2",
     "@google/genai": "^2.20.0",
     "@revenuecat/purchases-capacitor": "^13.4.0",
-    "@sentry/nextjs": "^10.39.0",
+    "@sentry/nextjs": "10.78.0",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.90.1",
     "@upstash/ratelimit": "^2.0.5",
@@ -205,8 +205,8 @@
     "@electric-sql/pglite": "0.5.8",
     "@formatjs/icu-messageformat-parser": "3.5.16",
     "intl-messageformat": "11.2.13",
-    "@sentry/core": "10.66.0",
-    "@sentry/node": "10.66.0"
+    "@sentry/core": "10.78.0",
+    "@sentry/node": "10.78.0"
   },
   "allowScripts": {
     "@google/genai@2.20.0": false,
