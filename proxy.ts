@@ -908,7 +908,8 @@ export async function proxy(req: NextRequest) {
 
       const canDiscover = directSignup && await getCurrentActiveAccountId() === authenticatedUserId && directSignupCanDiscover(directSignupAppMetadata, currentSubscriptionGate);
       const basicAccountPanel = isBasicSignupAccountPanel(req.nextUrl.searchParams.get("panel"));
-      const basicQueryKeys = basicAccountPanel ? ["checkout", "lang", "panel", "panelSource"] : ["checkout", "lang"];
+      // Next's RSC cache key is transport metadata, not a product action.
+      const basicQueryKeys = basicAccountPanel ? ["checkout", "lang", "panel", "panelSource", "_rsc"] : ["checkout", "lang", "_rsc"];
       if (canDiscover && (pathname !== "/dashboard" || Array.from(req.nextUrl.searchParams.keys()).some(key => !basicQueryKeys.includes(key)))) {
         const url = req.nextUrl.clone();
         url.pathname = "/dashboard";

@@ -54,6 +54,9 @@ function dialogStackOrder(element: HTMLElement) {
 }
 
 function isTopmostDialog(dialog: HTMLElement) {
+  // Native modal dialogs occupy the browser's top layer, above every z-index.
+  const nativeModal = document.querySelector("dialog:modal");
+  if (nativeModal) return nativeModal === dialog;
   const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]'))
     .filter(isVisibleElement);
   const top = dialogs.sort((left, right) => {

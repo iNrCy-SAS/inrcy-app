@@ -148,7 +148,7 @@ test("an unpaid account can open account security and Basic billing, but no tool
     assert.equal(destination.searchParams.has("checkout_plan"), false);
     if (path.includes("checkout=success")) assert.equal(destination.searchParams.get("checkout"), "success");
   }
-  for (const path of ["/dashboard?panel=compte", "/dashboard?panel=compte&panelSource=settings", "/dashboard?panel=abonnement"]) {
+  for (const path of ["/dashboard?panel=compte", "/dashboard?panel=compte&panelSource=settings", "/dashboard?panel=abonnement", "/dashboard?panel=compte&_rsc=next-cache-key", "/dashboard?_rsc=next-cache-key"]) {
     const account = await request(path, "GET");
     assert.equal(account.headers.get("x-middleware-next"), "1", path);
   }

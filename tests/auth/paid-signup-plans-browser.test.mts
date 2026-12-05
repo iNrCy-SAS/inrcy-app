@@ -100,7 +100,12 @@ test("Mon compte keeps password and Basic subscription accessible through a port
     const inline = account.locator("[data-basic-subscription]");
     assert.match(await inline.innerText(), /29[^0-9]*€/); assert.doesNotMatch(await inline.innerText(), /Standard|Premium/);
     await account.getByRole("button", { name: "Assistant métier" }).click();
-    await f.page.locator("dialog[open]").waitFor();
+    const modal = f.page.locator("dialog[open]"); await modal.waitFor();
+    await f.page.keyboard.press("Tab");
+    assert.equal(await modal.evaluate(node => node.contains(document.activeElement)), true, "the real account drawer cannot steal focus from the Basic modal");
+    await f.page.keyboard.press("Escape");
+    assert.equal(await f.page.locator("dialog[open]").count(), 0);
+    assert.equal(await account.isVisible(), true, "Escape closes only the topmost Basic modal");
     assert.match(await f.page.locator("#fixture-executions").innerText(), /: 0$/);
     assert.equal((await billingRequests(f.page)).length, 0); assert.deepEqual(f.errors, []);
   } finally { await browser.close(); }
@@ -199,7 +204,7 @@ test("paid users recover normal account navigation, evolution and business tools
     const account = f.page.getByRole("dialog", { name: "Mon compte", exact: true }); await account.waitFor();
     assert.equal(await account.getByRole("tab").count(), 7);
     assert.match(await account.innerText(), /évolution disponible/);
-    await account.getByRole("button", { name: "Fermer Mon compte" }).click();
+    await account.getByRole("button", { name: "Fermer", exact: true }).click();
     await f.page.getByRole("button", { name: "Publier", exact: true }).click();
     assert.match(await f.page.locator("#fixture-executions").innerText(), /: 1$/);
     assert.equal(await f.page.getByTestId("basic-dashboard-activation").count(), 0);
