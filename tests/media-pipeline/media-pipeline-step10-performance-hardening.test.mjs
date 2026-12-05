@@ -69,11 +69,11 @@ test("les formats annoncés disposent d'un décodeur serveur", () => {
 
 test("les dépendances de production médias sont corrigées et verrouillées", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.dependencies.next, "^16.2.11");
-  assert.equal(pkg.dependencies.sharp, "0.35.3");
-  assert.equal(pkg.overrides.sharp, "0.35.3");
-  assert.equal(pkg.overrides["brace-expansion@5.0.7"], "5.0.9");
-  assert.equal(pkg.overrides["fast-uri"], "3.1.4");
+  assert.equal(pkg.dependencies.next, "16.4.6");
+  assert.equal(pkg.dependencies.sharp, "0.35.6");
+  assert.equal(pkg.overrides.sharp, "0.35.6");
+  assert.equal(pkg.overrides["brace-expansion@>=5.0.0 <5.0.12"], "5.0.12");
+  assert.equal(pkg.overrides["fast-uri"], "3.1.9");
 });
 
 test("les sources partent en parallèle sans préparation lourde et les MP4 directs évitent FFmpeg", () => {

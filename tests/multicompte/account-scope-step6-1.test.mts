@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { IntegrationTokenRefreshPersistenceError, persistIntegrationTokenRefresh } from "../../lib/integrationTokenRefreshPersistence.ts";
 
 function read(relativePath: string) {
   return readFileSync(new URL(`../../${relativePath}`, import.meta.url), "utf8");
@@ -61,7 +62,52 @@ test("les refresh tokens partagés ne modifient qu'une intégration du bon étab
   assert.match(mailSender, /from\("integrations"\)\.update[\s\S]*?\.eq\("id", accountId\)\.eq\("user_id", asString\(account\.user_id\) \|\| ""\)/);
   assert.match(googleStats, /\.eq\("id", row\.id\)[\s\S]*?\.eq\("user_id", effectiveUserId\)/);
   assert.match(googleStats, /\.eq\("id", row\.id\)[\s\S]*?\.eq\("user_id", userId\)/);
-  assert.match(linkedInOAuth, /\.eq\("id", row\.id\)[\s\S]*?\.eq\("user_id", params\.userId\)/);
+  assert.match(linkedInOAuth, /await persistIntegrationTokenRefresh\(\{\s*supabase: supabaseAdmin,\s*userId: params\.userId,\s*snapshot: row,\s*provider: "linkedin",\s*source: "linkedin",\s*product: "linkedin",\s*patch,/);
+});
+
+test("le helper réel de refresh conserve le scope établissement et refuse une connexion remplacée", async () => {
+  const active = { id: "active-integration", user_id: "active-account", status: "connected", access_token_enc: "old-access", refresh_token_enc: "old-refresh" };
+  const sibling = { ...active, id: "sibling-integration", user_id: "other-account" };
+  const rows = [structuredClone(active), structuredClone(sibling)];
+  let writes = 0;
+  const supabase = {
+    from(table: string) {
+      assert.equal(table, "integrations");
+      const filters: Array<[string, unknown]> = [];
+      let patch: Record<string, unknown> = {};
+      const query = {
+        update(value: Record<string, unknown>) { patch = value; return this; },
+        eq(key: string, value: unknown) { filters.push([key, value]); return this; },
+        is(key: string, value: null) { filters.push([key, value]); return this; },
+        select(columns: string) { assert.equal(columns, "id"); return this; },
+        async maybeSingle() {
+          const matches = rows.filter(row => filters.every(([key, value]) => (row as Record<string, unknown>)[key] === value));
+          assert.ok(matches.length <= 1);
+          if (!matches.length) return { data: null, error: null };
+          writes++;
+          Object.assign(matches[0], patch);
+          return { data: { id: matches[0].id }, error: null };
+        },
+      };
+      return query;
+    },
+  } as unknown as Parameters<typeof persistIntegrationTokenRefresh>[0]["supabase"];
+  const changedConnection = (error: unknown) => error instanceof IntegrationTokenRefreshPersistenceError && error.code === "connection_changed";
+  await assert.rejects(persistIntegrationTokenRefresh({
+    supabase, userId: active.user_id, snapshot: sibling, patch: { access_token_enc: "must-not-cross-account" },
+  }), changedConnection);
+  assert.equal(writes, 0);
+  await persistIntegrationTokenRefresh({
+    supabase, userId: active.user_id, snapshot: active, patch: { access_token_enc: "new-access", refresh_token_enc: "new-refresh" },
+  });
+  assert.equal(writes, 1);
+  await assert.rejects(persistIntegrationTokenRefresh({
+    supabase, userId: active.user_id, snapshot: active, patch: { access_token_enc: "stale-refresh-result" },
+  }), changedConnection);
+  assert.equal(writes, 1);
+  assert.equal(rows[0].access_token_enc, "new-access");
+  assert.equal(rows[0].refresh_token_enc, "new-refresh");
+  assert.deepEqual(rows[1], sibling);
 });
 
 test("les événements de publication modifiés restent bornés au user_id", () => {

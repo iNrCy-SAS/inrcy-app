@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import ts from "typescript";
 import { integrationWriteSchemaError } from "../helpers/integrations-schema-contract.mts";
+import * as refreshPersistence from "../../lib/integrationTokenRefreshPersistence.ts";
+import { tokenRefreshLockFixture } from "../helpers/tokenRefreshLockFixture.mts";
 
 const require = createRequire(import.meta.url);
 // The isolated loader intentionally models heterogeneous route dependencies.
@@ -163,6 +165,8 @@ for (const entry of routeCases.filter(entry => ["Google Business", "Facebook", "
 function revokeRuntime(file: string, stalled: boolean) {
   const controllers: AbortController[] = [], budgets: number[] = [], requests: RequestInit[] = [];
   const modules: Row = {
+    "@/lib/integrationTokenRefreshPersistence": refreshPersistence,
+    "@/lib/integrationTokenRefreshLock": tokenRefreshLockFixture,
     "@/lib/oauthCrypto": { tryDecryptToken: (value: string) => value || null },
     "@/lib/tsSafe": { asRecord, safeErrorMessage: () => "provider unavailable" },
     "@/lib/observability/logger": { log: { warn() {}, info() {} } },
