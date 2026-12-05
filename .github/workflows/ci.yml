@@ -12,6 +12,9 @@ concurrency:
 
 jobs:
   build:
+    # This isolated diagnostic branch only checks existing mail server TLS.
+    # It is never merged into main and does not run app or E2E writes.
+    if: github.ref != 'refs/heads/codex/mail-tls-linux-qa'
     # Keep the runner compatible with the pinned Playwright browser dependencies.
     runs-on: ubuntu-24.04
     # The contract suite also verifies iPad layouts with WebKit.
@@ -240,3 +243,35 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
+
+  mail-tls-readonly:
+    # Diagnostic branch only. No application deployment or mailbox credentials.
+    if: github.ref == 'refs/heads/codex/mail-tls-linux-qa' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout reviewed diagnostic
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies without scripts or credentials
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check public mail TLS without authentication or delivery
+        run: node .github/scripts/mail-tls-readonly.mjs
+
+      - name: Upload aggregate certificate result only
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: mail-tls-readonly-summary
+          path: mail-tls-summary.json
+          if-no-files-found: warn
+          retention-days: 1

@@ -1,0 +1,23 @@
+{
+  "purpose": "Generic public mail-provider TLS compatibility. No account identifiers or credentials.",
+  "endpoints": [
+    {
+      "protocol": "imap",
+      "host": "ssl0.ovh.net",
+      "port": 993,
+      "secure": true
+    },
+    {
+      "protocol": "smtp",
+      "host": "smtp.mail.ovh.net",
+      "port": 465,
+      "secure": true
+    },
+    {
+      "protocol": "smtp",
+      "host": "ssl0.ovh.net",
+      "port": 587,
+      "secure": false
+    }
+  ]
+}
