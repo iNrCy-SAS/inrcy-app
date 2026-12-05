@@ -11,7 +11,7 @@ function harness() {
   const load = runtimeModules({ "./requireUser": { requireUser: async () => ({ activeUserId: account, authUserId: actor }) }, "@/app/api/inrsend/history/route": { GET: async (request: Request) => { calls.push(request); afterRead(); return Response.json(payload, { status }); } } });
   const { createInrAssistantSendPublicationTools } = load<typeof import("../../lib/inrAssistantSendPublicationTools.ts")>("lib/inrAssistantSendPublicationTools.ts");
   const tools = createInrAssistantSendPublicationTools({ request: new Request("https://app.test/api/assistant/chat", { headers: { cookie: "session=fixture", authorization: "Bearer fixture", "x-cron-secret": "do-not-forward" } }), accountId: ACCOUNT, actorUserId: ACTOR, edition: "basic" });
-  const run = (input = { view: "sent", query: null as string | null, page: 1 }) => tools.readSendPublicationHistory.execute!(input as never, { toolCallId: "unit", messages: [] });
+  const run = (input = { view: "sent", query: null as string | null, page: 1 }) => tools.readSendPublicationHistory.execute!(input as never, { context: {}, toolCallId: "unit", messages: [] });
   return { calls, payload, run, setStatus: (value: number) => { status = value; }, setAccount: (value: string) => { account = value; }, setActor: (value: string) => { actor = value; }, after: (callback: () => void) => { afterRead = callback; } };
 }
 test("Basic Send history uses the native Publications search, pagination and safe projection without mailbox access", async () => {

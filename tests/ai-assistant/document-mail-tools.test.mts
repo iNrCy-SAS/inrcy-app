@@ -62,7 +62,7 @@ function harness(options: { message?: string; auth?: boolean; account?: string; 
     currentUserMessage: options.message ?? message, clientContext: parseInrAssistantClientContext({ screen }),
     canStartWork: () => !options.expired && !(options.expireAfterRead && reads > 0),
   });
-  return { run: async (input: Row = {}) => await tools.runScreenCommand.execute!({ command: "prepare_document_mail", instructionQuote: options.message ?? message, recipient, ...input }, { toolCallId: "mail", messages: [] }) as Row, reads: () => reads };
+  return { run: async (input: Row = {}) => await tools.runScreenCommand.execute!({ command: "prepare_document_mail", instructionQuote: options.message ?? message, recipient, ...input }, { context: {}, toolCallId: "mail", messages: [] }) as Row, reads: () => reads };
 }
 
 test("the actual runScreenCommand verifies a saved finalized version and requests compose only, never send/save/finalize", async () => {

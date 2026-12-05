@@ -54,7 +54,7 @@ test("independent advice survives while provider claims about native pricing are
 test("real MediaTools and native server pricing expose only the validated public quote and never generate or save",async()=>{
   const h=createNativeMediaQuoteFixture(request,0);
   const input={mediaType:"image" as const,prompt:"Une photo de mon atelier rouge",format:"square" as const,durationSeconds:null,settings:[{field:"imageEngine",valueJson:'"flux"'}],resultMode:null};
-  const result=await h.tool.execute(input,{toolCallId:"native-quote",messages:[]});
+  const result=await h.tool.execute(input,{ context: {},toolCallId:"native-quote",messages:[]});
   assert.equal(result.ok,true);assert.equal(result.status,"quoted");assert.equal(result.quote?.engine,"flux");assert.equal(result.quote?.format,"square");assert.equal(result.quote?.totalCredits,5);assert.equal(result.quote?.availableCredits,0);
   assert.deepEqual(h.calls.map(call=>call.stage),["access","quota","quote"]);assert.equal(h.calls[2].body?.freePrompt,input.prompt);
   const publicOutput=await h.tool.toModelOutput!({toolCallId:"native-quote",input,output:result});

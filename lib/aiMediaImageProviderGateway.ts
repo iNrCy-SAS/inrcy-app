@@ -1,7 +1,7 @@
 import "server-only";
 
 import sharp from "sharp";
-import { experimental_generateImage as generateImage } from "ai";
+import { generateImage } from "ai";
 import {
   commitAiGatewayAccountAttempt, recordAiGatewayAccountFailure,
   reserveAiGatewayAccountAttempt, rollbackAiGatewayAccountAttempt,

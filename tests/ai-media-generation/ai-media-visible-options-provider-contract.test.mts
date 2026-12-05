@@ -181,7 +181,7 @@ function loadImageGatewayRuntime(warnings: Array<{ type: string; feature: string
     [
       "ai",
       {
-        experimental_generateImage: async (args: { prompt: unknown }) => {
+        generateImage: async (args: { prompt: unknown }) => {
           if (typeof args.prompt === "string") {
             captures.nominal = args.prompt;
             captures.nominalImages = 0;

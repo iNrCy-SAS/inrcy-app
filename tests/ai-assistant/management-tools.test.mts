@@ -49,8 +49,8 @@ function harness(options: { message?: string; edition?: "standard" | "premium" |
   const source = new Request("https://app.inrcy.com/api/assistant/chat", { headers: { cookie: "PRIVATE SESSION", authorization: "Bearer PRIVATE AUTH", "x-account-id": "foreign", "x-extra-secret": "PRIVATE HEADER" } });
   const tools = runtime.createInrAssistantManagementTools({ accountId, actorUserId, request: source, edition: options.edition ?? "standard",
     currentUserMessage: options.message ?? "Active l’agent Statistiques chaque lundi à neuf heures.", actionRequestId });
-  const configure = async (input: unknown): Promise<Row> => await tools.configureAgentAutomation.execute!(input as AgentInput, { toolCallId: "test", messages: [] }) as Row;
-  const billing = async (input: unknown): Promise<Row> => await tools.prepareSubscriptionAction.execute!(input as never, { toolCallId: "test", messages: [] }) as Row;
+  const configure = async (input: unknown): Promise<Row> => await tools.configureAgentAutomation.execute!(input as AgentInput, { context: {}, toolCallId: "test", messages: [] }) as Row;
+  const billing = async (input: unknown): Promise<Row> => await tools.prepareSubscriptionAction.execute!(input as never, { context: {}, toolCallId: "test", messages: [] }) as Row;
   return { configure, billing, tools, state, posts, requests, source, get authCalls() { return authCalls; } };
 }
 

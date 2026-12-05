@@ -77,6 +77,6 @@ export function createCtaToolFixture(options: { current?: string; phone?: string
   const runtime = load<typeof Cta>(resolve(root, "lib/inrAssistantCtaTools.ts"));
   const preferences = load<typeof Preferences>(resolve(root, "lib/boosterCtaPreferences.ts"));
   const definition = runtime.createInrAssistantCtaTools({ request: new Request("https://app.inrcy.test/api/assistant/chat"), accountId, supabase: supabase as never, currentUserMessage: options.current ?? phoneInstruction, canStartWork: () => !options.stopped }).configureBusinessCta;
-  return { tables, calls, definition, preferences, execute: async (value: unknown) => await definition.execute!(value as never, { toolCallId: "test", messages: [] }) as unknown as Row };
+  return { tables, calls, definition, preferences, execute: async (value: unknown) => await definition.execute!(value as never, { context: {}, toolCallId: "test", messages: [] }) as unknown as Row };
 }
 

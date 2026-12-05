@@ -101,7 +101,7 @@ function loadImageGatewayBoundaryRuntime() {
     [
       "ai",
       {
-        experimental_generateImage: async (args: {
+        generateImage: async (args: {
           model: string;
           prompt: string | { text: string; images: readonly Buffer[] };
           size: string;

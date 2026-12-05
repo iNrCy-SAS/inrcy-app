@@ -23,6 +23,11 @@ import { asSchema, generateText, jsonSchema as sdkJsonSchema, tool as sdkTool } 
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { repairInrAssistantToolInput } from "../../lib/inrAssistantToolInputRepair.ts";
 
+function staticDescription(value: unknown): string {
+  assert.ok(typeof value === "string", "Native screen tools must expose a static description");
+  return value;
+}
+
 function harness(message: string, options: { edition?: editions.DashboardEdition; foreign?: boolean; available?: boolean; expired?: boolean; documentOwner?: string; preview?: boolean; screen?: InrAssistantClientScreen; accountId?: string; mediaRows?: Record<string, unknown>[]; realSdk?: boolean } = {}) {
   const activeId = options.accountId ?? "active";
   const deps: Record<string, unknown> = {
@@ -71,7 +76,7 @@ function harness(message: string, options: { edition?: editions.DashboardEdition
   return moduleRecord.exports.createInrAssistantUiTools({ accountId: activeId, edition: options.edition ?? "founder", currentUserMessage: message, canStartWork: () => !options.expired, ...(options.documentOwner || options.mediaRows ? { supabase: db } : {}),
     clientContext: { source: "untrusted_client", screen: options.screen ?? { pathname: "/dashboard/devis/new", tool: "Créer un devis", selection: { kind: "quote", id: options.preview ? "preview_local" : "quote-123" }, ...(options.preview ? { revision: "preview_local_2", pendingChanges: true } : {}), ...(options.available === false ? {} : { availableCommands: ["export_document_pdf"] }) } } });
 }
-const execution = { toolCallId: "test", messages: [] };
+const execution = { context: {}, toolCallId: "test", messages: [] };
 function toolResultRow(value: unknown): Record<string, unknown> {
   assert.ok(value && typeof value === "object" && !Array.isArray(value), "The executor must return a result object");
   assert.equal(Symbol.asyncIterator in value, false, "These native screen commands return one result, never a stream");
@@ -88,7 +93,7 @@ test("Stats exposes only its five native nullable settings and accepts the stric
   assert.deepEqual(Object.keys(schema.properties.patch.properties).sort(), ["channel", "evolutionView", "indexRangeMonths", "metric", "panel"]);
   assert.deepEqual([...schema.properties.patch.properties.indexRangeMonths.enum!], [...statsCommands.INR_ASSISTANT_STATS_INDEX_RANGES, null]);
   assert.deepEqual([...schema.properties.patch.required].sort(), Object.keys(schema.properties.patch.properties).sort()); assert.equal(schema.properties.patch.additionalProperties, false);
-  assert.deepEqual([...schema.properties.patch.properties.channel.enum!], ["all", ...statsCommands.INR_ASSISTANT_STATS_CHANNELS, null]); assert.match(tools.runScreenCommand.description!, /configure_stats_view.*panel=.*evolution/);
+  assert.deepEqual([...schema.properties.patch.properties.channel.enum!], ["all", ...statsCommands.INR_ASSISTANT_STATS_CHANNELS, null]); assert.match(staticDescription(tools.runScreenCommand.description), /configure_stats_view.*panel=.*evolution/);
   const patch = { ...Object.fromEntries(Object.keys(schema.properties.patch.properties).map(field => [field, null])), panel: "evolution" };
   const result = await tools.runScreenCommand.execute!({ command: "configure_stats_view", instructionQuote: request, documentId: null, documentKind: null, recipient: null, patch }, execution) as { ok: boolean; uiCommand: unknown };
   assert.equal(result.ok, true); assert.deepEqual(commands.parseInrAssistantUiCommand(result.uiCommand), { command: "configure_stats_view", selection: screen.selection, revision: screen.revision, patch: { panel: "evolution" } });
@@ -108,7 +113,7 @@ test("mounted library schemas reject malformed model inputs before any native ex
     const schema=definition.inputSchema as unknown as {properties:{command:{enum:string[]};patch:{properties:Record<string,unknown>}};validate:(input:unknown)=>{success:boolean}};
     assert.deepEqual([...schema.properties.command.enum],["configure_media_library"]);
     assert.deepEqual(Object.keys(schema.properties.patch.properties),["changes"]);
-    assert.match(definition.description!,/patch est un OBJET.*typeFilter/);
+    assert.match(staticDescription(definition.description),/patch est un OBJET.*typeFilter/);
     const input={command:"configure_media_library",instructionQuote:"affiche uniquement les images",documentId:null,documentKind:null,recipient:null,patch:{changes:[{field:"typeFilter",valueJson:'"image"'}]}};
     assert.equal(schema.validate(input).success,true);
     for(const patch of [
@@ -145,8 +150,8 @@ test("real SDK repairs only the serialized retouch envelope before native valida
   const raw = { command: "configure_image_retouch", instructionQuote: "Mets le fond en blanc et le zoom à110%", documentId: null, documentKind: null, recipient: null, patch: JSON.stringify(patch) };
   const definition = harness(request, { screen, edition: "basic", realSdk: true }).runScreenCommand;
   const schema = asSchema(definition.inputSchema);
-  assert.match(definition.description!, /110%=1\.1, pas110/);
-  assert.match(definition.description!, /backgroundMode.*white/);
+  assert.match(staticDescription(definition.description), /110%=1\.1, pas110/);
+  assert.match(staticDescription(definition.description), /backgroundMode.*white/);
   assert.equal((await schema.validate!(raw)).success, false);
   const fixed = JSON.parse(repairInrAssistantToolInput({ toolName: "runScreenCommand", input: JSON.stringify(raw) })!.input);
   assert.equal((await schema.validate!(fixed)).success, true);

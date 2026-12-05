@@ -19,7 +19,7 @@ import * as snapshotWindow from "../../lib/stats/snapshotWindow.ts";
 import { getInrAssistantNavigation } from "../../lib/inrAssistantUiCommands.ts";
 import * as editionPolicy from "../../lib/dashboardEdition.ts";
 import { assistantModelInputBudget } from "../../lib/inrAssistantAttachments.ts";
-import type { LanguageModelV3, LanguageModelV3CallOptions } from "@ai-sdk/provider";
+import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import type * as Gateway from "../../lib/inrAssistantGateway.ts";
 import type * as Conversation from "../../lib/inrAssistantConversation.ts";
 import type * as Guides from "../../lib/inrAssistantAppGuides.ts";
@@ -40,7 +40,7 @@ function harness(options: { crmThenRead?: boolean; publicationGuideFollowup?: bo
   const modules = new Map<string, Row>();
   const definitions = new Map<unknown, { name: string; description?: string }>();
   const schemas: Array<{ name: string; description?: string; schema: unknown }> = [];
-  const providerCalls: LanguageModelV3CallOptions[] = [], reservations: Row[] = [];
+  const providerCalls: LanguageModelV4CallOptions[] = [], reservations: Row[] = [];
   const generatedInputs: Array<{ system?: string; messages?: unknown }> = [];
   const publicationActions: Array<{ name: string; input: unknown }> = [];
   let actionExecutions = 0, navigationPreparations = 0;
@@ -95,11 +95,12 @@ function harness(options: { crmThenRead?: boolean; publicationGuideFollowup?: bo
   const ai = {
     ...sdk,
     generateText: ((options: Parameters<typeof sdk.generateText>[0]) => {
-      generatedInputs.push({ system: typeof options.system === "string" ? options.system : undefined, messages: options.messages });
+      generatedInputs.push({ system: typeof options.instructions === "string" ? options.instructions : undefined, messages: options.messages });
       return sdk.generateText(options);
     }) as typeof sdk.generateText,
     tool: ((definition: Parameters<typeof sdk.tool>[0]) => {
       const result = sdk.tool(definition);
+      assert.ok(typeof result.description === "string", "These fixtures must expose a static tool description");
       definitions.set(result.inputSchema, { name: "proposeHumanSupport", description: result.description });
       return result;
     }) as typeof sdk.tool,
@@ -109,7 +110,7 @@ function harness(options: { crmThenRead?: boolean; publicationGuideFollowup?: bo
       void Promise.resolve(schema.jsonSchema).then(value => schemas.push({ ...identity, schema: value }));
       return schema;
     },
-    createGateway: () => (modelId: string): LanguageModelV3 => ({ specificationVersion: "v3", provider: "schema-matrix", modelId, supportedUrls: {},
+    createGateway: () => (modelId: string): LanguageModelV4 => ({ specificationVersion: "v4", provider: "schema-matrix", modelId, supportedUrls: {},
       doGenerate: async params => {
         providerCalls.push(params);
         if(options.attachmentFollowup && providerCalls.length === 1) return {content:[1,2,3,4].map(documentIndex=>({type:"tool-call" as const,toolCallId:`file-${documentIndex}`,toolName:"readAttachedDocument",input:JSON.stringify({documentIndex,offset:0,query:null})})),finishReason:{unified:"tool-calls" as const,raw:"test"},usage:{inputTokens:{total:100,noCache:100,cacheRead:0,cacheWrite:0},outputTokens:{total:20,text:20,reasoning:0}},warnings:[]};
@@ -520,7 +521,7 @@ test("every professional page and legacy alias has a reviewed guide and public i
     const destination = getAssistantInternalDestination(route);
     assert.equal(destination?.href, route); assert.ok(destination?.label && !destination.label.includes("/dashboard"), route);
     assert.ok(h.guides.INR_ASSISTANT_APP_GUIDES.some(guide => guide.id === guideId), `${route}: ${guideId}`);
-    const guide = await readGuide.execute!({ topic: guideId }, { toolCallId: `registry-${guideId}`, messages: [] });
+    const guide = await readGuide.execute!({ topic: guideId }, { context: {}, toolCallId: `registry-${guideId}`, messages: [] });
     assert.ok(guide && typeof guide === "object" && "found" in guide, "The public guide executor returns one materialized result, never a stream");
     assert.equal(guide.found, true);
     assert.doesNotMatch(JSON.stringify(guide), /sourceFiles|app\/dashboard|\/api\/|process\.env|supabaseAdmin|Bearer\s+[A-Za-z0-9]/, "Only the reviewed public procedure is exposed, not source code, private settings or API routes");

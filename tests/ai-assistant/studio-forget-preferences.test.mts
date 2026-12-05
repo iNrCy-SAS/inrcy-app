@@ -19,7 +19,7 @@ function harness(message = instruction) {
   } });
   const { createInrAssistantStudioPreferenceTools } = load<typeof import("../../lib/inrAssistantStudioPreferenceTools.ts")>("lib/inrAssistantStudioPreferenceTools.ts");
   const tools = createInrAssistantStudioPreferenceTools({ request: new Request("https://app.test/api/assistant/chat", { headers: { cookie: "session=fixture", "x-cron-secret": "never-forward" } }), accountId: ACCOUNT, actorUserId: ACTOR, edition: "basic", currentUserMessage: message });
-  const run = (blockId = 3, instructionQuote = message) => tools.forgetStudioPreferenceBlock.execute!({ blockId, instructionQuote } as never, { toolCallId: "unit", messages: [] }) as Promise<Record<string, unknown>>;
+  const run = (blockId = 3, instructionQuote = message) => tools.forgetStudioPreferenceBlock.execute!({ blockId, instructionQuote } as never, { context: {}, toolCallId: "unit", messages: [] }) as Promise<Record<string, unknown>>;
   return { tools, run, calls, get preferences() { return preferences; }, account(value: string) { account = value; }, actor(value: string) { actor = value; }, lostRead() { afterPatch = () => { failRead = true; }; }, ignoreWrite() { ignore = true; }, switchAfter() { afterPatch = () => { account = "another"; }; } };
 }
 test("Basic Studio forget uses the native atomic block reset and preserves other blocks without generating media", async () => {
@@ -28,7 +28,7 @@ test("Basic Studio forget uses the native atomic block reset and preserves other
   assert.equal(h.preferences.blocks[3].saved, false); assert.deepEqual(h.preferences.blocks[5], before);
   assert.equal((await h.run()).ok, true); assert.equal(h.calls.length, 1, "same factory repeats its verified receipt without another mutation");
   const fresh = harness("Désactive la mémorisation du bloc 1 du Studio."); assert.equal((await fresh.run(1)).status, "already_applied"); assert.equal(fresh.calls.length, 0);
-  const read = await h.tools.readStudioSavedPreferences.execute!({}, { toolCallId: "unit", messages: [] }) as Record<string, unknown>; assert.equal(read.ok, true); assert.equal((read.blocks as Array<{ blockId: number; saved: boolean }>).find(block => block.blockId === 3)?.saved, false);
+  const read = await h.tools.readStudioSavedPreferences.execute!({}, { context: {}, toolCallId: "unit", messages: [] }) as Record<string, unknown>; assert.equal(read.ok, true); assert.equal((read.blocks as Array<{ blockId: number; saved: boolean }>).find(block => block.blockId === 3)?.saved, false);
   h.account("other"); assert.equal((await h.run()).ok, false, "a cached receipt cannot be reused after an account switch"); assert.equal(h.calls.length, 1);
 });
 test("Studio forget intent binds the saved numbered block to its current explicit request", async () => {

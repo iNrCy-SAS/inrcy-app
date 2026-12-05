@@ -118,7 +118,7 @@ function fixture(options: { current?: string; stats?: Row[]; statsError?: boolea
   }
   const runtime = load<typeof Insights>("../../lib/inrAssistantInsightsTools.ts", dependencies, options.hangRead || options.hangReply || options.hangSummary);
   const tools = runtime.createInrAssistantInsightsTools({ request: new Request(`${options.requestOrigin ?? "https://app.inrcy.test"}/api/assistant/chat`, { headers: { cookie: "session=synthetic", authorization: "Bearer synthetic", "x-cron-secret": "NEVER FORWARD" } }), accountId, actorUserId: options.actorScoped ? "verified-server-actor" : undefined, canStartWork: () => workAllowed, supabase: supabase as never, currentUserMessage: options.current ?? instruction });
-  const execute = async (name: keyof typeof tools, input: unknown) => await tools[name].execute!(input as never, { toolCallId: "test", messages: [] }) as unknown as Row;
+  const execute = async (name: keyof typeof tools, input: unknown) => await tools[name].execute!(input as never, { context: {}, toolCallId: "test", messages: [] }) as unknown as Row;
   return { tools, execute, queries, apiCalls, summaryCalls, providerWrites, setActor: () => { currentActor = "different-server-actor"; }, stopWork: () => { workAllowed = false; }, setReviewReply: (comment: string) => { reviews[0].reply = { comment }; }, raceNativeReply: () => { nativeReviewRace = true; }, setAccount: (value: string) => { currentAccount = value; } };
 }
 

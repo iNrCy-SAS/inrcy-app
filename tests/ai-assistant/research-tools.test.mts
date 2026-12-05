@@ -32,9 +32,9 @@ function harness(options: { edition?: "basic" | "standard"; message?: string; re
   });
   const dependencies: Record<string, unknown> = {
     "server-only": {},
-    "ai": { tool: (definition: Row) => definition, jsonSchema: (schema: Row, validate: Row) => ({ jsonSchema: schema, ...validate }), stepCountIs: (count: number) => ({ count }),
+    "ai": { tool: (definition: Row) => definition, jsonSchema: (schema: Row, validate: Row) => ({ jsonSchema: schema, ...validate }), isStepCount: (count: number) => ({ count }),
       createGateway: (config: Row) => { assert.equal(config.apiKey, "synthetic-existing-credential"); return gateway; },
-      generateText: async (input: GenerationInput) => { generations.push(input); events.push({ kind: "provider" }); if (options.providerFailure) throw new Error("raw PRIVATE_KEY must never be shown"); return { text: options.prose ?? "Unsupported generated answer", steps: [{ toolResults: options.results ?? [SOURCE], toolCalls: options.nativeCalls ?? [{ toolName: "perplexity_search", providerExecuted: true, input: { query: JSON.parse(input.prompt).query } }] }], providerMetadata: { gateway: { generationId: "gen_synthetic", ...options.gatewayMetadata } }, totalUsage: { inputTokens: 1000, outputTokens: 100 } }; },
+      generateText: async (input: GenerationInput) => { generations.push(input); events.push({ kind: "provider" }); if (options.providerFailure) throw new Error("raw PRIVATE_KEY must never be shown"); return { text: options.prose ?? "Unsupported generated answer", steps: [{ toolResults: options.results ?? [SOURCE], toolCalls: options.nativeCalls ?? [{ toolName: "perplexity_search", providerExecuted: true, input: { query: JSON.parse(input.prompt).query } }] }], finalStep: { providerMetadata: { gateway: { generationId: "gen_synthetic", ...options.gatewayMetadata } } }, usage: { inputTokens: 1000, outputTokens: 100 } }; },
     },
     "./aiGatewayConfig": { getAiGatewayCredential: () => options.credential ?? "synthetic-existing-credential" },
     "./aiGatewayAccountGuard": {

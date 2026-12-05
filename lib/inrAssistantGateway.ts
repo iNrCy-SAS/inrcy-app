@@ -218,7 +218,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
     const request = statsSequence[index];
     const nativeScreen = createInrAssistantUiTools({ accountId: args.accountId, edition: args.edition, currentUserMessage: statsWorkflowInstruction, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).runScreenCommand;
     if (!nativeScreen?.execute) return failure("Le changement de vue natif n’est pas disponible. Aucune commande n’a été transmise.");
-    const result: unknown = await nativeScreen.execute({ ...request, documentId: null, documentKind: null, recipient: null }, { toolCallId: `direct-stats-${step.id}`, messages: args.messages });
+    const result: unknown = await nativeScreen.execute({ ...request, documentId: null, documentKind: null, recipient: null }, { toolCallId: `direct-stats-${step.id}`, messages: args.messages, context: {} });
     const output = result && typeof result === "object" ? result as Record<string, unknown> : {};
     const command = output.ok === true ? parseInrAssistantUiCommand(output.uiCommand) : null;
     if (command?.command !== "configure_stats_view" || command.revision !== screen.revision || command.selection.id !== "stats"
@@ -236,7 +236,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
     if (args.signal?.aborted) { noteFailure("request_aborted", { callCount: 0 }); args.signal.throwIfAborted(); }
     const nativeScreen = createInrAssistantUiTools({ accountId: args.accountId, edition: args.edition, currentUserMessage: spokenRequest, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).runScreenCommand;
     if (nativeScreen?.execute) {
-      const result: unknown = await nativeScreen.execute({ ...pureStatsView, documentId: null, documentKind: null, recipient: null }, { toolCallId: "direct-stats-view", messages: args.messages });
+      const result: unknown = await nativeScreen.execute({ ...pureStatsView, documentId: null, documentKind: null, recipient: null }, { toolCallId: "direct-stats-view", messages: args.messages, context: {} });
       const output = result && typeof result === "object" ? result as Record<string, unknown> : {};
       const command = output.ok === true ? parseInrAssistantUiCommand(output.uiCommand) : null;
       if (command?.command === "configure_stats_view" && command.revision === args.clientContext?.screen?.revision
@@ -258,7 +258,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
     }
     const nativeNavigation = createInrAssistantUiTools({ accountId: args.accountId, edition: args.edition, currentUserMessage: spokenRequest, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).navigateApplication;
     if (nativeNavigation?.execute) {
-      const result: unknown = await nativeNavigation.execute({ ...pureNavigation, documentId: null }, { toolCallId: "direct-navigation", messages: args.messages });
+      const result: unknown = await nativeNavigation.execute({ ...pureNavigation, documentId: null }, { toolCallId: "direct-navigation", messages: args.messages, context: {} });
       const output = result && typeof result === "object" ? result as Record<string, unknown> : {};
       const target = output.ok === true ? parseInrAssistantNavigation(output.navigation) : null;
       if (target?.destination === pureNavigation.destination) return { message: `Ouverture de ${target.label} demandée.`, navigation: target, outcome: "processing" };
@@ -722,7 +722,10 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
   const allowedDefinition = (name: string, definition: unknown) => Boolean(definition) && (!attachmentAnalysisOnly || attachmentAnalysisTools.has(name)) && !((statusOnly || draftOnly || adviceOnly) && observedActionNames.has(name) && !(statusOnly && !draftOnly && !adviceOnly && name === "acceptMediaGeneration" && canSaveExistingGeneration)) &&
       !(["generateMedia", "modifyMedia", "cancelMediaGeneration", "acceptMediaGeneration", "discardMediaGeneration"].includes(name) && !requiredTools.includes(name) && !(name === "acceptMediaGeneration" && canSaveExistingGeneration)) &&
       !(requiredTools.includes("updateToolSettings") && !requiredTools.some(tool => ["generateMedia", "modifyMedia"].includes(tool)) && ["generateMedia", "modifyMedia"].includes(name));
-  const selectedTools = Object.fromEntries(Object.entries(assistantToolsForEdition({...allTools,...uiTools},args.edition)).filter(([name,definition])=>allowedDefinition(name,definition))) as typeof allTools & typeof uiTools;
+  const editionTools = assistantToolsForEdition({...allTools,...uiTools},args.edition);
+  const selectedTools = Object.fromEntries(Object.entries(editionTools).filter(
+    (entry): entry is [string, NonNullable<(typeof editionTools)[string]>] => allowedDefinition(...entry),
+  ));
   const boundReads = <T extends Record<string, unknown>>(available: T): T => Object.fromEntries(Object.entries(available).map(([name, definition]) => {
     if (observedActionNames.has(name) || !definition || typeof definition !== "object" || !("execute" in definition) || typeof definition.execute !== "function") return [name, definition];
     const execute = definition.execute;
@@ -946,13 +949,14 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
     const directNavigation = !statusOnly && !draftOnly ? getDirectInrAssistantNavigationRequest(spokenRequest) : null;
     const directNavigationTool = tools.navigateApplication as ReturnType<typeof createInrAssistantUiTools>["navigateApplication"] | undefined;
     if (directNavigation && directNavigationTool?.execute) {
-      await directNavigationTool.execute({ ...directNavigation, documentId: null }, { toolCallId: "direct-navigation", messages });
+      await directNavigationTool.execute({ ...directNavigation, documentId: null }, { toolCallId: "direct-navigation", messages, context: {} });
       if (navigation) system += `\nL’ouverture du module ${navigation.label} est déjà demandée au navigateur. Effectue aussi toutes les lectures et autres tâches demandées. N’annonce pas son ouverture avant le retour du navigateur.`;
     }
     for (let attemptIndex = 0; attemptIndex < attempts.length; attemptIndex++) {
       const attempt = attempts[attemptIndex];
       let toolInputRepairAttempt: typeof attempt | undefined;
       const attemptMessages = continuationMessages === messages ? messages : compactInrAssistantGuideContext(compactInrAssistantRejectedToolContext(pruneMessages({messages:continuationMessages,reasoning:"all",toolCalls:"none"}), rejectedToolCallIds), { maxGuideCharacters: 1200 });
+      const attemptResponseMessages: typeof attemptMessages = [];
       if (args.signal?.aborted) noteFailure("request_aborted", { model: attempt.model, callCount: llmCalls });
       args.signal?.throwIfAborted();
       const remaining = deadline - Date.now();
@@ -970,7 +974,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
           return wrapLanguageModel({
           model: gateway(attempt.model),
           middleware: {
-            specificationVersion: "v3",
+            specificationVersion: "v4",
             transformParams: async ({ params }) => ({
               ...params,
               // This signal belongs only to doGenerate, not executeTools. A video
@@ -1018,7 +1022,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
                 const outputCount = output.usage.outputTokens.total;
                 if (Number.isSafeInteger(input) && input! >= 0 && Number.isSafeInteger(outputCount) && outputCount! >= 0) {
                   const inputTokens = Math.max(0, Math.ceil(input!));
-                  // Provider V3 output total already includes reasoning tokens.
+                  // Provider V4 output total already includes reasoning tokens.
                   const outputTokens = Math.max(0, Math.ceil(outputCount!));
                   usage = { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens };
                   usageEstimated = false;
@@ -1035,8 +1039,8 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
                 throw error;
               } finally {
                 const cost = confirmedCost ?? (usageEstimated ? estimatedCost : guardCost(attempt.model, usage.inputTokens, usage.outputTokens));
-                // Account each LLM step before tools run. Never charge result.usage
-                // a second time: it only represents the last step of the SDK loop.
+                // Account each LLM step before tools run. Never charge the SDK's
+                // aggregate result.usage again after this per-call commitment.
                 await Promise.all([
                   finalizeInrAssistantBudget(assistantBudget, usageEstimated && confirmedCost === undefined ? undefined : cost),
                   commitAiGatewayAccountAttempt({ reservation, feature: "assistant.chat", model: attempt.model, usage, actualCostMicroUsd: cost }),
@@ -1059,12 +1063,15 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
         };
         const model = guardedModel(attempt);
         const result = await generateText({
-          model, system: continuingSystem, messages: attemptMessages, maxOutputTokens, tools,
+          model, instructions: continuingSystem, messages: attemptMessages, maxOutputTokens, tools,
           stopWhen: [({ steps }) => steps.length >= maxCalls, () => checkpointFailed || llmCalls >= maxCalls || Boolean(studioDraftState.value) && !draftAdviceRequested || nativeQuoteOnlyRequest && quoteObjectives.every(objective=>verifiedMediaQuotes.has(objective.id)) || Boolean(mediaState.result) && !followupAfterMedia],
-          onStepFinish: async ({ toolResults, toolCalls, response, finishReason, text }) => {
+          onStepEnd: async ({ toolResults, toolCalls, response, finishReason, text }) => {
             // A model fallback keeps every completed call/result pair. Only
             // repeated/oversized guide prose is compacted, never native receipts.
-            continuationMessages = [...attemptMessages, ...response.messages];
+            // SDK 7 returns only this step's response messages. Keep all
+            // completed steps even if a later call fails before returning.
+            attemptResponseMessages.push(...response.messages);
+            continuationMessages = [...attemptMessages, ...attemptResponseMessages];
             if(finishReason === "length") {hadOutputLimit=true;partialStepText=text.trim()||partialStepText;if(outputLimitAtCall !== llmCalls){outputLimitAtCall=llmCalls;noteFailure("output_limit",{model:attempt.model,finishReason,hasText:Boolean(partialStepText),callCount:llmCalls});}}
             for (const call of toolCalls) {attemptedTools.add(call.toolName);attemptedToolCounts.set(call.toolName,(attemptedToolCounts.get(call.toolName)??0)+1);}
             for (const call of toolCalls) if (call.invalid && InvalidToolInputError.isInstance(call.error)) rejectedToolCallIds.add(call.toolCallId);
@@ -1079,14 +1086,17 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
             if(sdkRepair && toolResults.some(result=>result.toolName === sdkRepair?.tool && result.output && typeof result.output === "object" && (result.output as {ok?:boolean}).ok === true)) sdkRepair=undefined;
             if(changed && requiredTools.length) {try {await checkpoint();} catch {/* stopWhen prevents further calls. */}}
           },
-          prepareStep: async ({ stepNumber, messages: stepMessages }) => {
+          prepareStep: async ({ stepNumber, initialMessages, responseMessages }) => {
+            // SDK 7 carries message overrides forward. Rebuild the original
+            // history each time so guide compaction stays local to this step.
+            const stepMessages = [...initialMessages, ...responseMessages];
             // A UI-only request can also contain reads that are not durable
             // business goals. Opening its module must not suppress those reads.
             const goalsDone = requiredTools.some(name=>!isInrAssistantUiTaskTool(name)) && requiredTools.every(name=>inrAssistantGoalCompleted(name,receipts,requiredCalls)) && objectives.every((_,index)=>inrAssistantObjectiveCompleted(objectives,index,receipts,appliedUi)) && (!statusOnly || [...readCounts.keys()].some(name=>requiredTools.some(goal=>INR_ASSISTANT_COMMANDS[goal]?.statusReader===name)));
             const awaitsBrowser = !statusOnly && uiSteps.some(step => step.actions?.length && !appliedUi.has(step.id)) && !uiSteps.some(step => !step.actions?.length && !appliedUi.has(step.id) && uiReady(step));
             const answerOnly = awaitsBrowser || goalsDone || Boolean(sdkRepair && (attemptedToolCounts.get(sdkRepair.tool)??0)>sdkRepair.attemptsAtStart) || Boolean(goalContinuation && (attemptedToolCounts.get(goalContinuation.tool)??0)>goalContinuation.attemptsAtStart) || Boolean(studioDraftState.value) && draftAdviceRequested || stepNumber >= maxCalls-1 || llmCalls >= maxCalls-1;
             const targetTool=sdkRepair?.tool??goalContinuation?.tool;
-            const activeTools = answerOnly ? [] : Object.keys(tools).filter(name => (!targetTool || name === targetTool) && !(name === "navigateApplication" && navigation) && readBudget.available(name) && inrAssistantPlanAllowsAction(objectives,name,receipts,appliedUi) && inrAssistantPlanAllowsRead(objectives,name,receipts,appliedUi) && !(isInrAssistantUiTaskTool(name) && uiSteps.length && !uiSteps.some(step => inrAssistantUiStepTool(step) === name && !step.actions?.length && !appliedUi.has(step.id) && uiReady(step))) && !(INR_ASSISTANT_COMMANDS[name] && requiredTools.includes(name) && inrAssistantGoalCompleted(name,receipts,requiredCalls)) && !(args.taskContext && inrAssistantGoalCompleted(name,args.taskContext.receipts,requiredCalls))) as Array<keyof typeof tools>;
+            const activeTools = answerOnly ? [] : Object.keys(tools).filter(name => (!targetTool || name === targetTool) && !(name === "navigateApplication" && navigation) && readBudget.available(name) && inrAssistantPlanAllowsAction(objectives,name,receipts,appliedUi) && inrAssistantPlanAllowsRead(objectives,name,receipts,appliedUi) && !(isInrAssistantUiTaskTool(name) && uiSteps.length && !uiSteps.some(step => inrAssistantUiStepTool(step) === name && !step.actions?.length && !appliedUi.has(step.id) && uiReady(step))) && !(INR_ASSISTANT_COMMANDS[name] && requiredTools.includes(name) && inrAssistantGoalCompleted(name,receipts,requiredCalls)) && !(args.taskContext && inrAssistantGoalCompleted(name,args.taskContext.receipts,requiredCalls))) as Array<Extract<keyof typeof tools, string>>;
             lastActiveToolNames=new Set(activeTools);
             if (stepNumber === 0 && continuationMessages === messages && !answerOnly && !args.taskContext && !navigation) return { activeTools };
             // Keep call/result pairs intact and discard only earlier chat text.
@@ -1136,7 +1146,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
               messages: continuationContext,
               activeTools,
               ...(answerOnly ? { toolChoice: "none" as const } : {}),
-              system: continuingSystem,
+              instructions: continuingSystem,
             };
           },
           // Normal calls retain their 100s deadline in the model middleware.

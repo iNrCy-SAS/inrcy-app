@@ -27,7 +27,7 @@ function harness() {
   const { createInrAssistantReferralTools } = load<typeof import("../../lib/inrAssistantReferralTools.ts")>("lib/inrAssistantReferralTools.ts");
   const native = load<typeof import("../../app/api/referrals/route.ts")>("app/api/referrals/route.ts");
   const create = (current = message) => createInrAssistantReferralTools({ request: new Request("https://app.test/api/assistant/chat", { headers: { cookie: "session", "x-cron-secret": "never-forward" } }), accountId: ACCOUNT, actorUserId: ACTOR, currentUserMessage: current, resolvePreview: reference => saved.get(reference) || null });
-  const execute = async (tools: ReturnType<typeof create>, name: keyof ReturnType<typeof create>, input: unknown) => await tools[name].execute!(input as never, { toolCallId: "test", messages: [] }) as Row;
+  const execute = async (tools: ReturnType<typeof create>, name: keyof ReturnType<typeof create>, input: unknown) => await tools[name].execute!(input as never, { context: {}, toolCallId: "test", messages: [] }) as Row;
   const preview = async (current = message) => { const result = await execute(create(current), "previewReferralSubmission", { details, instructionQuote: current }); if (result.reference) saved.set(String(result.reference), String(result.token)); return result; };
   const apply = (preview: Row, current = `Confirme ${preview.reference}`, tools = create(current)) => execute(tools, "applyReferralSubmission", { reference: preview.reference, instructionQuote: current });
   return { calls, receipts, create, execute, preview, apply, native, actor: () => { actor = OTHER; }, scope: () => { account = OTHER; }, uncertain: () => { smtpFailure = true; }, commitFailure: () => { commitFailure = true; }, unavailable: () => { unavailable = true; } };

@@ -109,7 +109,7 @@ function harness(options: { edition?: "standard" | "premium" | "founder"; messag
   const create = (message = options.message ?? "Modifie le brouillon de campagne.", actionRequestId = TURN) => runtime.createInrAssistantCommunicationTools({ request: source, accountId: ACCOUNT, actorUserId: ACTOR, supabase: db as never, edition: options.edition ?? "premium", currentUserMessage: message, actionRequestId, canStartWork: () => options.canStartWork !== false });
   const tools = create();
   const execute = async (name: keyof typeof tools, input: unknown, useTools = tools): Promise<Row> => {
-    const result: unknown = await (useTools[name].execute as (value: unknown, context: unknown) => Promise<unknown>)(input, { toolCallId: `test-${name}`, messages: [] });
+    const result: unknown = await (useTools[name].execute as (value: unknown, context: unknown) => Promise<unknown>)(input, { context: {}, toolCallId: `test-${name}`, messages: [] });
     assert.ok(result && typeof result === "object" && !Array.isArray(result) && !(Symbol.asyncIterator in result));
     return result as Row;
   };

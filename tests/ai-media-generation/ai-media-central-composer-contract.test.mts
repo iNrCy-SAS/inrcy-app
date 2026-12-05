@@ -25,7 +25,7 @@ test("les entrées Studio et iNrAgent utilisent le même pipeline média central
     assert.match(source, /generateAndSaveAiMedia/);
     assert.doesNotMatch(source, /from ["']@\/lib\/aiMediaGateway["']/);
     assert.doesNotMatch(source, /from ["']@\/lib\/aiVideoProvider/);
-    assert.doesNotMatch(source, /experimental_generateImage|new GoogleGenAI/);
+    assert.doesNotMatch(source, /\b(?:experimental_)?generateImage\b|new GoogleGenAI/);
   }
   assert.match(server, /buildAiMediaPrompt\(\{/);
   assert.match(server, /AI_MEDIA_PROMPT_VERSION/);
@@ -35,7 +35,7 @@ test("aucune route API ni écran Booster ne contourne le compositeur média", ()
   const forbiddenImport =
     /from ["']@\/lib\/(?:aiMediaGateway|aiVideoProvider(?:GoogleOmni|GoogleVeo)?)["']/u;
   const forbiddenSdkCall =
-    /experimental_generateImage|\.models\.generateVideos\s*\(|\.interactions\.create\s*\(/u;
+    /\b(?:experimental_)?generateImage\b|\.models\.generateVideos\s*\(|\.interactions\.create\s*\(/u;
   const files = [
     ...sourceFiles("app/api"),
     ...sourceFiles("app/dashboard/booster"),

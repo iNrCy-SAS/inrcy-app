@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { asSchema, generateText, InvalidToolInputError, jsonSchema, pruneMessages, stepCountIs, tool, wrapLanguageModel } from "ai";
-import type { LanguageModelV3, LanguageModelV3CallOptions } from "@ai-sdk/provider";
+import { asSchema, generateText, InvalidToolInputError, jsonSchema, pruneMessages, isStepCount, tool, wrapLanguageModel } from "ai";
+import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import * as policy from "../../lib/inrAssistantPolicy.ts";
 import * as editionPolicy from "../../lib/inrAssistantEditionPolicy.ts";
 import * as conversation from "../../lib/inrAssistantConversation.ts";
@@ -93,7 +93,7 @@ function harness(options: { sol?: boolean; fail?: number; guardError?: boolean; 
   reportedUsage?: { input: number | undefined; output: number | undefined };
   reportedGatewayCost?: string | number | null;
   productionNoRedis?: boolean; noCredential?: boolean; handoff?: boolean; media?: boolean; followup?: boolean; workflow?: boolean; failAfterPublication?: boolean;
-  verifiedNavigation?: string; lookup?: "diagnostics" | "workspace" | "memory"; providerError?: Error; outputLimit?: boolean;
+  verifiedNavigation?: string; lookup?: "diagnostics" | "workspace" | "memory"; providerError?: Error; providerErrorAt?: number; outputLimit?: boolean;
   emptyText?: boolean; ignoresToolChoice?: boolean; abortAfterPublication?: AbortController;
   mediaPreviewResult?: boolean;
   textReply?: string; unexpectedHandoff?: boolean; mediaMetadata?: boolean; crmIds?: string[]; crmStatus?: string;
@@ -124,7 +124,7 @@ function harness(options: { sol?: boolean; fail?: number; guardError?: boolean; 
   accountRead?: (name:string,input:unknown)=>unknown;
   nativeServices?: { auth: { activeUserId: string; authUserId: string }; draft?: (request: Request) => Promise<Response>; notificationFeed?: (request: Request) => Promise<Response>; notificationMark?: (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response> };
   cta?: { definition: ReturnType<typeof createCtaToolFixture>["definition"]; input: { target: "phone" | "website"; instructionQuote: string; channels: string[] | null } } } = {}) {
-  const generations: { model: string; params: LanguageModelV3CallOptions }[] = [];
+  const generations: { model: string; params: LanguageModelV4CallOptions }[] = [];
   const reservations: { feature: string; reservedOutputTokens: number; estimatedInputTokens: number; estimatedCostMicroUsd: number }[] = [];
   const commits: { model: string; usage: { inputTokens: number; outputTokens: number; totalTokens: number }; actualCostMicroUsd: number }[] = [];
   const finalized: { success: boolean }[] = [];
@@ -145,13 +145,13 @@ function harness(options: { sol?: boolean; fail?: number; guardError?: boolean; 
   let mediaExecutions = 0;
   const stubs: Record<string, unknown> = {
     "server-only": {}, "./dashboardEdition.ts": {},
-    ai: { asSchema, generateText, InvalidToolInputError, jsonSchema, pruneMessages, stepCountIs, tool, wrapLanguageModel,
-      createGateway: () => (id: string): LanguageModelV3 => ({
-        specificationVersion: "v3", provider: "test", modelId: id, supportedUrls: {},
+    ai: { asSchema, generateText, InvalidToolInputError, jsonSchema, pruneMessages, isStepCount, tool, wrapLanguageModel,
+      createGateway: () => (id: string): LanguageModelV4 => ({
+        specificationVersion: "v4", provider: "test", modelId: id, supportedUrls: {},
         doGenerate: async (params) => {
           generations.push({ model: id, params });
           if(options.parallelPlan && generations.length === 1) return {content:options.parallelPlan.map((call,index)=>({type:"tool-call" as const,toolCallId:`parallel-${index}`,toolName:call.tool,input:JSON.stringify(call.input??{})})),finishReason:{unified:"tool-calls" as const,raw:"test"},usage:{inputTokens:{total:100,noCache:100,cacheRead:0,cacheWrite:0},outputTokens:{total:40,text:10,reasoning:30}},warnings:[]};
-          if (options.providerError) throw options.providerError;
+          if (options.providerError && (!options.providerErrorAt || generations.length === options.providerErrorAt)) throw options.providerError;
           if (options.unexpectedHandoff && generations.length === 1) return {
             content: [{ type: "tool-call", toolCallId: "unexpected-support", toolName: "proposeHumanSupport", input: JSON.stringify({ message: "Contactez l’équipe pour valider cette création.", summary: "Un transfert non sollicité." }) },
               { type: "text", text: options.textReply ?? "Voici votre brouillon." }],
@@ -406,7 +406,7 @@ const complex = "Analyse mes résultats, compare les stratégies et prépare un 
 const studioPromptRequest = "Écris un prompt pour créer une image de flyer présentant les offres de mon entreprise.";
 const studioPrompt = "Crée un flyer professionnel pour mon entreprise, dans un style moderne bleu et violet, avec un titre lisible et une présentation claire de mes services.";
 const studioPromptReply = `Voici le prompt préparé :\n\n> ${studioPrompt}\n\nFormat recommandé : landscape.\n\nVous pouvez l’insérer dans Studio puis vérifier les critères avant de générer.`;
-const toolNames = (params: LanguageModelV3CallOptions) => (params.tools ?? []).filter(tool => tool.type === "function").map(tool => tool.name);
+const toolNames = (params: LanguageModelV4CallOptions) => (params.tools ?? []).filter(tool => tool.type === "function").map(tool => tool.name);
 
 const exactNativeQuoteRequest = "Donne-moi le devis exact en crédits pour une image carrée d’un vélo bleu sans texte, avec FLUX.2 Pro. Ne génère rien, ne réserve aucun crédit, n’enregistre rien et conserve le formulaire Studio ouvert.";
 const nativeQuoteInput = (engine="flux",prompt="Une image carrée d’un vélo bleu sans texte") => ({mediaType:"image",prompt,format:"square",durationSeconds:null,settings:[{field:"imageEngine",valueJson:JSON.stringify(engine)}],resultMode:null});
@@ -440,7 +440,7 @@ test("wrong native quote axes leave the read goal open for one corrected native 
 
 test("missing, mismatched or internally inconsistent native quote evidence cannot become a completed requested quote",async()=>{
   const native=createNativeMediaQuoteFixture(exactNativeQuoteRequest);
-  const result=await native.tool.execute(nativeQuoteInput() as Parameters<typeof native.tool.execute>[0],{toolCallId:"native-proof",messages:[]});
+  const result=await native.tool.execute(nativeQuoteInput() as Parameters<typeof native.tool.execute>[0],{ context: {},toolCallId:"native-proof",messages:[]});
   for(const changed of [{...result,quote:undefined},{...result,quote:{...result.quote,engine:"gemini",modelLabel:"Gemini Image"}},{...result,creditsUsed:999},{...result,mediaType:"video"}]) {
     const toolFixture=tool({inputSchema:jsonSchema({type:"object",properties:{}}),execute:async()=>changed});
     const h=harness({extraTools:{quoteMediaGeneration:toolFixture},plan:[{tool:"quoteMediaGeneration"}],textReply:"Votre devis de 5 crédits est confirmé et la demande est réalisée."});
@@ -1161,6 +1161,74 @@ test("oversized SDK argument rejection is compacted before fallback while saved 
   assert.match(repairedContext, /Arguments rejetés.*AVANT toute exécution/);
   assert.ok(repairedContext.includes(contactIds[0]), "the first verified native record remains available");
   assert.ok(h.generations.length <= 12);
+});
+
+test("SDK 7 delta callbacks preserve both saved tool pairs after compaction and a third-step repair fallback", async () => {
+  const instruction = "Crée deux contacts CRM Alice et Bob, puis consulte les dernières publications Facebook.";
+  const reads: unknown[] = [];
+  const h = harness({ crmIds: contactIds, reasoningProtocolBytes: 38_000, plan: [
+    ...contactPlan.map(call => ({ ...call, input: { ...call.input, instructionQuote: instruction } })),
+    { tool: "getRecentPublications", input: { limit: "8" } },
+    { tool: "getRecentPublications", input: { limit: 8 } },
+  ], accountRead: (_name, input) => { reads.push(input); return { ok: true, items: [] }; } });
+  const reply = await h.runtime.generateInrAssistantReply({ ...basic, edition: "premium", supabase: {} as never,
+    messages: [{ role: "user", content: instruction }] });
+  assert.equal(reply.outcome, "completed");
+  assert.equal(h.generations.length, 5);
+  assert.deepEqual(h.generations.map(call => call.model), [
+    policy.INR_ASSISTANT_MODELS.qwen, policy.INR_ASSISTANT_MODELS.qwen, policy.INR_ASSISTANT_MODELS.qwen,
+    policy.INR_ASSISTANT_MODELS.luna, policy.INR_ASSISTANT_MODELS.luna,
+  ]);
+  assert.equal(h.crmExecutions.length, 2, "Saved mutations must never be replayed after a schema repair");
+  assert.deepEqual(reads, [{ limit: 8 }], "Rejected arguments must never reach the native reader");
+  for (const index of [2, 3]) {
+    const prompt = h.generations[index].params.prompt;
+    const calls = prompt.flatMap(message => message.role === "assistant" ? message.content.filter(part => part.type === "tool-call") : []);
+    const results = prompt.flatMap(message => message.role === "tool" ? message.content.filter(part => part.type === "tool-result") : []);
+    assert.deepEqual(calls.filter(call => call.toolName === "manageCrmContact").map(call => call.toolCallId), ["plan-1", "plan-2"]);
+    assert.deepEqual(results.filter(result => result.toolName === "manageCrmContact").map(result => result.toolCallId), ["plan-1", "plan-2"]);
+    for (const id of contactIds) assert.ok(JSON.stringify(results).includes(id), "Both verified native record IDs survive");
+    assert.equal(prompt.some(message => message.role === "assistant" && message.content.some(part => part.type === "reasoning")), false);
+  }
+  const nativeResults = (index: number) => h.generations[index].params.prompt.flatMap(message => message.role === "tool" ? message.content : []).filter(part => part.type === "tool-result" && part.toolName === "manageCrmContact");
+  assert.deepEqual(nativeResults(3), nativeResults(2), "Fallback retains exact native results without duplication");
+  for (const call of h.generations) {
+    const instructions = call.params.prompt.filter(message => message.role === "system");
+    assert.equal(instructions.length, 1, "Instructions remain present exactly once after compaction and fallback");
+    assert.match(instructions[0].content, /Offre de l’établissement vérifiée par le serveur : "premium"/);
+    assert.ok(attachmentPolicy.assistantModelInputBudget(call.params) <= 32_000);
+  }
+  assert.equal(h.reservations.length, 5);
+  assert.equal(h.commits.length, 5);
+  assert.ok(h.commits.every(call => call.usage.inputTokens === 100 && call.usage.outputTokens === 20 && call.usage.totalTokens === 120),
+    "Each provider response is charged once; aggregated SDK usage must never be charged again");
+});
+
+test("SDK 7 outer fallback retains two completed read pairs when the third provider call fails", async () => {
+  const observedReads: string[] = [];
+  const h = harness({ reasoningProtocolBytes: 38_000, plan: [{ tool: "getBusinessDna" }, { tool: "getRecentPublications" }],
+    providerError: Object.assign(new Error("Synthetic third-call outage"), { statusCode: 503 }), providerErrorAt: 3,
+    accountRead: name => { observedReads.push(name); return { ok: true, source: "active_account_database", company: "Atelier fictif" }; },
+    textReply: "Votre ADN et vos publications permettent de préparer une stratégie Facebook, sans publication ni dépense." });
+  const reply = await h.runtime.generateInrAssistantReply({ ...basic, edition: "premium", supabase: {} as never,
+    messages: [{ role: "user", content: "Lis mon ADN, consulte les dernières publications Facebook puis explique une stratégie Facebook. Aucune création ni publication ni dépense." }] });
+  assert.match(reply.message, /stratégie Facebook/);
+  assert.equal(h.generations.length, 4);
+  assert.deepEqual(h.generations.map(call => call.model), [
+    policy.INR_ASSISTANT_MODELS.qwen, policy.INR_ASSISTANT_MODELS.qwen, policy.INR_ASSISTANT_MODELS.luna,
+    policy.INR_ASSISTANT_MODELS.luna,
+  ]);
+  const fallbackPrompt = h.generations[3].params.prompt;
+  const calls = fallbackPrompt.flatMap(message => message.role === "assistant" ? message.content.filter(part => part.type === "tool-call") : []);
+  const results = fallbackPrompt.flatMap(message => message.role === "tool" ? message.content.filter(part => part.type === "tool-result") : []);
+  assert.deepEqual(calls.map(call => call.toolCallId), ["plan-1", "plan-2"]);
+  assert.deepEqual(results.map(result => result.toolCallId), ["plan-1", "plan-2"]);
+  assert.deepEqual(results, h.generations[2].params.prompt.flatMap(message => message.role === "tool" ? message.content.filter(part => part.type === "tool-result") : []));
+  assert.deepEqual(observedReads, ["getBusinessDna", "getRecentPublications"]);
+  assert.equal(h.crmExecutions.length, 0); assert.equal(h.mediaExecutions, 0); assert.equal(h.publicationExecutions.length, 0);
+  assert.equal(h.reservations.length, 4); assert.equal(h.commits.length, 4);
+  for (const index of [0, 1, 3]) assert.equal(h.commits[index].usage.totalTokens, 120, "Successful calls are charged individually, never using cumulative usage");
+  assert.equal(h.commits[2].usage.outputTokens, h.reservations[2].reservedOutputTokens, "Ambiguous submitted failures keep the existing conservative accounting");
 });
 
 test("a native published-history reader obeys the later-read order while drafts cannot satisfy that objective", async () => {

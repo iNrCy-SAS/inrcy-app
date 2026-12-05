@@ -162,7 +162,7 @@ test("questions about Instagram caption lengths retrieve reviewed generated rang
   const bounded = runtime.getInrAssistantAppKnowledge(question, 1200);
   assert.match(bounded, /légende finale ne dépasse pas 2200 caractères/);
   const tool = runtime.createInrAssistantAppGuideTool();
-  const result = await tool.execute!({ topic: question }, { toolCallId: "caption-lengths", messages: [] });
+  const result = await tool.execute!({ topic: question }, { context: {}, toolCallId: "caption-lengths", messages: [] });
   assert.ok("guides" in result); assert.equal(result.guides[0]?.id, "publication-lengths");
   assert.match(result.guides[0].content, /Pinterest : titre au plus 100 ; description finale au plus 800/);
   assert.doesNotMatch(result.guides[0].content, /Instagram[^\n]*corps max 2200/);
@@ -190,7 +190,7 @@ test("CTA guidance follows the real mode normalizer and never invents a profile 
   assert.match(knowledge, /communiquer deux numéros/);
   assert.match(knowledge, /Extrait : lire readAppGuide avec la rubrique publication-cta avant de donner des détails absents/);
   const tool = runtime.createInrAssistantAppGuideTool();
-  const details = await tool.execute!({ topic: "publication-cta" }, { toolCallId: "cta-complete-guidance", messages: [] });
+  const details = await tool.execute!({ topic: "publication-cta" }, { context: {}, toolCallId: "cta-complete-guidance", messages: [] });
   assert.ok("guides" in details);
   const completeCtaGuide = details.guides.find(({ id }) => id === "publication-cta");
   assert.equal(completeCtaGuide?.content, guide.content, "the bounded excerpt points to the complete reviewed guide");
@@ -240,13 +240,13 @@ test("source guides keep restricted client invoices separate from subscription b
 
 test("the runtime knowledge tool exposes bounded procedures, never arbitrary source or file access", async () => {
   const guideTool = runtime.createInrAssistantAppGuideTool();
-  const result = await guideTool.execute!({ topic: "channel-facebook" }, { toolCallId: "test", messages: [] });
+  const result = await guideTool.execute!({ topic: "channel-facebook" }, { context: {}, toolCallId: "test", messages: [] });
   assert.ok("found" in result);
   assert.equal(result.found, true);
   assert.ok(result.guides.some(({ id }) => id === "channel-facebook"));
   assert.equal("sourceFiles" in result.guides[0], false);
   assert.ok(JSON.stringify(result).length < 6500);
-  const missing = await guideTool.execute!({ topic: "../../.env.local" }, { toolCallId: "test", messages: [] });
+  const missing = await guideTool.execute!({ topic: "../../.env.local" }, { context: {}, toolCallId: "test", messages: [] });
   assert.ok("found" in missing);
   assert.equal(missing.found, false);
   assert.match(missing.message ?? "", /ne pas inventer/);
@@ -323,7 +323,7 @@ test("Google reviews questions keep the current bubble path at every real contex
       assert.match(knowledge, /googleReviews=1/);
       assert.doesNotMatch(knowledge, /Menu >|Gérer.*dans Réputation|section Réputation/);
     }
-    const result = await runtime.createInrAssistantAppGuideTool().execute!({ topic: query }, { toolCallId: "reviews", messages: [] });
+    const result = await runtime.createInrAssistantAppGuideTool().execute!({ topic: query }, { context: {}, toolCallId: "reviews", messages: [] });
     assert.ok("guides" in result);
     assert.equal(result.guides[0]?.id, "reputation");
     assert.match(result.guides[0]?.content ?? "", /Google Business → Avis/);
@@ -360,7 +360,7 @@ test("media generation intent selects Studio without redirecting publication cre
     "Can Basic generate a picture?",
     "Comment générer une image pour ma publication ?",
   ]) {
-    const result = await runtime.createInrAssistantAppGuideTool().execute!({ topic: question }, { toolCallId: "media-guide", messages: [] });
+    const result = await runtime.createInrAssistantAppGuideTool().execute!({ topic: question }, { context: {}, toolCallId: "media-guide", messages: [] });
     assert.ok("guides" in result);
     assert.equal(result.guides[0]?.id, "studio-create", question);
     const knowledge = runtime.getInrAssistantAppKnowledge(question, 1200);
@@ -368,13 +368,13 @@ test("media generation intent selects Studio without redirecting publication cre
     assert.match(knowledge, /Basique, Standard et Premium ont accès/);
     assert.match(knowledge, /crédits/);
   }
-  const publication = await runtime.createInrAssistantAppGuideTool().execute!({ topic: "Comment générer une publication avec une image ?" }, { toolCallId: "publication-guide", messages: [] });
+  const publication = await runtime.createInrAssistantAppGuideTool().execute!({ topic: "Comment générer une publication avec une image ?" }, { context: {}, toolCallId: "publication-guide", messages: [] });
   assert.ok("guides" in publication);
   assert.notEqual(publication.guides[0]?.id, "studio-create");
 });
 
 test("an unknown guide query does not certify a weak incidental body match", async () => {
-  const result = await runtime.createInrAssistantAppGuideTool().execute!({ topic: "quantique zorbulator" }, { toolCallId: "unknown", messages: [] });
+  const result = await runtime.createInrAssistantAppGuideTool().execute!({ topic: "quantique zorbulator" }, { context: {}, toolCallId: "unknown", messages: [] });
   assert.ok("found" in result);
   assert.equal(result.found, false);
   assert.match(result.message ?? "", /ne pas inventer/);

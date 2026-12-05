@@ -11,7 +11,7 @@ function fixture(message: string, options: { foreign?: boolean; expired?: boolea
 test("Basic rich text formatting binds a current ADN field format and exact user passage without accepting HTML or an arbitrary range", async () => {
   assert.equal(Object.keys(INR_ASSISTANT_BUSINESS_RICH_TEXT_INTERFACES).length, 8);
   const message = "Mets en gras le passage «Notre équipe» dans la présentation ADN.", input = { field: "detailedDescription" as const, format: "bold" as const, selectionText: "Notre équipe", wholeField: false, revision: "rich_1", instructionQuote: message };
-  const result = await fixture(message).execute!(input, { toolCallId: "format", messages: [] }) as Row;
+  const result = await fixture(message).execute!(input, { context: {}, toolCallId: "format", messages: [] }) as Row;
   assert.equal(result.status, "ui_action_requested"); assert.match(String(result.message), /aucune persistance n’est présumée/); const command = result.uiCommand as Row;
   assert.equal(command.value, JSON.stringify({ format: "bold", selectionText: "Notre équipe", wholeField: false })); assert.equal(command.operation, "select");
   for (const option of [{ foreign: true }, { expired: true }, { missing: true }]) assert.equal((await fixture(message, option).execute!(input, {} as never) as Row).ok, false);

@@ -9,7 +9,7 @@ function fixture(message: string, options: { foreignActor?: boolean; foreignAcco
   const load = runtimeModules({ "./requireUser": { requireUser: async () => ({ activeUserId: options.foreignAccount ? "foreign" : accountId, authUserId: options.foreignActor ? "foreign" : actorUserId }) } });
   const runtime = load<typeof import("../../lib/inrAssistantGoogleBusinessDraftUiTools.ts")>("lib/inrAssistantGoogleBusinessDraftUiTools.ts");
   const tool = runtime.createInrAssistantGoogleBusinessDraftUiTools({ accountId, actorUserId, currentUserMessage: message, canStartWork: () => !options.expired, clientContext: { source: "untrusted_client", interfaces: options.missing ? [] : interfaces } }).prepareGoogleBusinessDraftReview;
-  return async (quote = message, rev = revision) => await tool.execute!({ revision: rev, instructionQuote: quote }, { toolCallId: "review", messages: [] }) as Row;
+  return async (quote = message, rev = revision) => await tool.execute!({ revision: rev, instructionQuote: quote }, { context: {}, toolCallId: "review", messages: [] }) as Row;
 }
 test("Basic Google current draft review authenticates its exact mounted revision and requests only a personal native confirmation", async () => {
   const message = "Prépare la revue des modifications de ma fiche Google.";

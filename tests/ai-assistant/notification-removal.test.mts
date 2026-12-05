@@ -21,10 +21,10 @@ function fixture(options: { race?: boolean; ignoreDelete?: boolean } = {}) {
   const runtime = load<typeof import("../../lib/inrAssistantAccountServiceTools.ts")>("lib/inrAssistantAccountServiceTools.ts"), tokens = new Map<string, string>();
   const create = (message: string) => runtime.createInrAssistantAccountServiceTools({ request: new Request("https://app.example/api/assistant/chat"), accountId: ACCOUNT, actorUserId: ACTOR, currentUserMessage: message, resolvePreview: reference => tokens.get(reference) || null, supabase: db as never });
   const preview = async (message = `Supprime la notification ${ID}.`) => {
-    const result = await create(message).previewNotificationRemoval.execute!({ notificationId: ID, instructionQuote: message }, { toolCallId: "preview", messages: [] }) as Row;
+    const result = await create(message).previewNotificationRemoval.execute!({ notificationId: ID, instructionQuote: message }, { context: {}, toolCallId: "preview", messages: [] }) as Row;
     if (typeof result.reference === "string" && typeof result.token === "string") tokens.set(result.reference, result.token); return result;
   };
-  const apply = (reference: string, message = `Confirme ${reference}`) => { const tools = create(message); return () => tools.applyNotificationRemoval.execute!({ reference, instructionQuote: message }, { toolCallId: "apply", messages: [] }) as Promise<Row>; };
+  const apply = (reference: string, message = `Confirme ${reference}`) => { const tools = create(message); return () => tools.applyNotificationRemoval.execute!({ reference, instructionQuote: message }, { context: {}, toolCallId: "apply", messages: [] }) as Promise<Row>; };
   return { notifications, tokens, preview, apply, create, load, stats: () => ({ reads, writes }), changeAccount: () => { account = OTHER; }, changeActor: () => { actor = OTHER; } };
 }
 const signed = async (run: () => Promise<void>) => { const before = process.env.INRCY_ASSISTANT_APPROVAL_SECRET; process.env.INRCY_ASSISTANT_APPROVAL_SECRET = "native-notification-test-signature-key-123456789"; try { await run(); } finally { if (before === undefined) delete process.env.INRCY_ASSISTANT_APPROVAL_SECRET; else process.env.INRCY_ASSISTANT_APPROVAL_SECRET = before; } };

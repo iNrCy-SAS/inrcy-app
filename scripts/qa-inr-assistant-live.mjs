@@ -137,7 +137,7 @@ function loadHarness() {
       const modelId = modelOverride || requestedModelId;
       assert.ok(Object.hasOwn(tokenPrices, modelId), 'Only configured economical models may be evaluated');
       const model = realGateway?.(modelId);
-      return { specificationVersion: 'v3', provider: 'guarded-real-evaluation', modelId, supportedUrls: {},
+      return { specificationVersion: 'v4', provider: 'guarded-real-evaluation', modelId, supportedUrls: {},
         doGenerate: async params => {
           if (!live) return { content: [{ type: 'text', text: 'Validation locale des schémas.' }], finishReason: { unified: 'stop', raw: 'fixture' }, usage: { inputTokens: { total: 0 }, outputTokens: { total: 0 } }, warnings: [] };
           const rate = tokenPrices[modelId];

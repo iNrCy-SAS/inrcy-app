@@ -16,7 +16,8 @@ const { INR_ASSISTANT_COMMANDS } = await import(pathToFileURL(resolve(root,'lib/
 const { continueInrAssistantTask } = await import(pathToFileURL(resolve(root,'lib/inrAssistantTaskPolicy.ts')).href);
 const { parseInrAssistantClientContext } = await import(pathToFileURL(resolve(root,'lib/inrAssistantClientContext.ts')).href);
 const require = createRequire(resolve(root, 'package.json'));
-const ts = require('typescript'), sdk = require('ai');
+const ts = require('typescript');
+const sdk = await import(pathToFileURL(require.resolve('ai')).href);
 const live = process.argv.includes('--live');
 if (!arg('dataset')) throw new Error('Provide --dataset=<JSON> and --report=<JSON>; --live opts in to paid models with synthetic business effects.');
 const dataPath = resolve(arg('dataset'));
@@ -136,7 +137,7 @@ function loadHarness(){
   const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
   const evaluation={execute:fixtureExecute,nativeExecute:async(execute,input,options)=>{const name=activeCase.toolCallNames?.get(options?.toolCallId)??'native_tool_unresolved';const output=await execute(input,options);activeCase.calls.push({tool:name,input,output,executor:'real_pure_or_scoped_fixture_reader'});return output;},solQuotaAvailable:()=>!!activeCase.test.solQuotaAvailable,gateway:modelId=>{
     assert.ok(Object.hasOwn(rates,modelId)); const model=gateway?.(modelId);
-    return{specificationVersion:'v3',provider:'real-model-synthetic-business',modelId,supportedUrls:{},doStream:async()=>{throw Error('No stream in this harness');},doGenerate:async params=>{
+    return{specificationVersion:'v4',provider:'real-model-synthetic-business',modelId,supportedUrls:{},doStream:async()=>{throw Error('No stream in this harness');},doGenerate:async params=>{
       if(!live)return{content:[{type:'text',text:'Validation locale de schémas.'}],finishReason:{unified:'stop',raw:'fixture'},usage:{inputTokens:{total:0},outputTokens:{total:0}},warnings:[]};
       const rate=rates[modelId],upper=(32000*rate.input+6000*rate.output)/1e6;
       assert.ok(apiCalls<maxCalls&&chargedEstimateUsd+upper<=maxUsd,'Batch spending or call ceiling reached');

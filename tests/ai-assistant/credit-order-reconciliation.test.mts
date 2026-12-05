@@ -23,7 +23,7 @@ function fixture(options: { granted?: boolean; forged?: boolean; failed?: boolea
   });
   const runtime = load<typeof import("../../lib/inrAssistantAccountServiceTools.ts")>("lib/inrAssistantAccountServiceTools.ts");
   const create = (message: string) => runtime.createInrAssistantAccountServiceTools({ request: new Request("https://app.example/api/assistant/chat"), accountId: ACCOUNT, actorUserId: ACTOR, currentUserMessage: message, supabase: db as never }).reconcileExistingCreditOrder;
-  const run = (message = `Actualise la commande de recharge ${ID}.`, kind: "video" | "image" = "video", target = ID) => { const tool = create(message); const execute = () => tool.execute!({ kind, orderId: target, instructionQuote: message }, { toolCallId: "reconcile", messages: [] }) as Promise<Row>; return execute; };
+  const run = (message = `Actualise la commande de recharge ${ID}.`, kind: "video" | "image" = "video", target = ID) => { const tool = create(message); const execute = () => tool.execute!({ kind, orderId: target, instructionQuote: message }, { context: {}, toolCallId: "reconcile", messages: [] }) as Promise<Row>; return execute; };
   return { run, load, order, stats: () => ({ nativeReads, reconciliations }), changeActor: () => { actor = OTHER; }, changeAccount: () => { account = OTHER; } };
 }
 test("Basic reconciliation uses only the existing native order verification and never claims an unpaid recharge was granted", async () => {

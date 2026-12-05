@@ -20,7 +20,7 @@ function fixture(options: { balance?: unknown; balanceMissing?: boolean; failed?
   const load = runtimeModules({ "./requireUser": { requireUser: async () => ({ activeUserId: account, authUserId: actor }) } }), runtime = load<typeof import("../../lib/inrAssistantAccountServiceTools.ts")>("lib/inrAssistantAccountServiceTools.ts");
   return { reads, actor: () => { actor = OTHER; }, account: () => { account = OTHER; }, run: async (view: "inertia" | "shop_orders", offset = 0) => {
     const tools = runtime.createInrAssistantAccountServiceTools({ request: new Request("https://app.fixture.invalid/api/assistant/chat"), accountId: ACCOUNT, actorUserId: ACTOR, currentUserMessage: "Lis mon solde Inertie et mes commandes de prestations Boutique", supabase: db as never });
-    return await tools.readAccountServices.execute!({ view, offset }, { toolCallId: "native-shop-read", messages: [] }) as Row;
+    return await tools.readAccountServices.execute!({ view, offset }, { context: {}, toolCallId: "native-shop-read", messages: [] }) as Row;
   } };
 }
 

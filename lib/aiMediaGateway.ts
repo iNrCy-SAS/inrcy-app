@@ -1,7 +1,7 @@
 import "server-only";
 
 import {
-  experimental_generateImage as generateImage,
+  generateImage,
   NoImageGeneratedError,
 } from "ai";
 import { GoogleGenAI } from "@google/genai";

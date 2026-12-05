@@ -111,7 +111,7 @@ function fixture(options: { current?: string; status?: string; provider?: string
   const runtime = load<typeof Advertising>(resolve(root, "lib/inrAssistantAdvertisingTools.ts"));
   const makeTools = (current = options.current || createInstruction, actionRequestId = "logical-turn-a") => runtime.createInrAssistantAdvertisingTools({ request: new Request("https://app.inrcy.test/api/assistant/chat", { headers: { cookie: "session=scoped" } }), accountId, edition: options.edition || "premium", currentUserMessage: current, actionRequestId });
   const tools = makeTools();
-  const execute = async (name: keyof typeof tools, input: unknown) => await tools[name].execute!(input as never, { toolCallId: "test", messages: [] }) as unknown as Row;
+  const execute = async (name: keyof typeof tools, input: unknown) => await tools[name].execute!(input as never, { context: {}, toolCallId: "test", messages: [] }) as unknown as Row;
   return { rows, calls, tools, execute, makeTools, switchAccount: () => { activeAccount = foreignId; }, native: load<{ POST: (request: Request) => Promise<Response> }>(resolve(root, "app/api/ads/campaigns/route.ts")) };
 }
 
@@ -122,13 +122,13 @@ test("the actual native draft handler is account-scoped and idempotent, includin
   assert.equal(h.calls.filter(call => call.kind === "db:insert").length, 1);
   (h.rows.get(id)!.draft as Row).offer = "Later manual edit";
   const fresh = h.makeTools();
-  const repeated = await fresh.prepareAdvertisingCampaign.execute!(prepare(), { toolCallId: "retry", messages: [] }) as unknown as Row;
+  const repeated = await fresh.prepareAdvertisingCampaign.execute!(prepare(), { context: {}, toolCallId: "retry", messages: [] }) as unknown as Row;
   assert.equal(repeated.campaignId, id); assert.equal(repeated.status, "already_processed");
   assert.equal((h.rows.get(id)!.draft as Row).offer, "Later manual edit");
   assert.equal(h.calls.filter(call => call.kind === "db:insert").length, 1);
   assert.equal(h.calls.some(call => call.kind === "native:lifecycle"), false);
   h.rows.get(id)!.status = "active";
-  const activeReplay = await h.makeTools().prepareAdvertisingCampaign.execute!(prepare(), { toolCallId: "active-retry", messages: [] }) as unknown as Row;
+  const activeReplay = await h.makeTools().prepareAdvertisingCampaign.execute!(prepare(), { context: {}, toolCallId: "active-retry", messages: [] }) as unknown as Row;
   assert.equal(activeReplay.storedStatus, "active"); assert.equal(activeReplay.published, undefined);
   assert.equal((activeReplay.nextAction as Row).href, "/dashboard/mails?folder=campagnes-ads");
   assert.equal(h.calls.filter(call => call.kind === "db:insert").length, 1);

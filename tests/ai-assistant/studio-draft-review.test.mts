@@ -11,7 +11,7 @@ type Row = Record<string, unknown>;
 function fixture(target: InrAssistantStudioDraftReviewTarget, message: string, options: { actor?: string; account?: string; expired?: boolean; revision?: string; operations?: string[] } = {}) {
   const factory = runtimeModules({ "./requireUser": { requireUser: async () => ({ activeUserId: options.account ?? "account", authUserId: options.actor ?? "actor" }) } })<typeof import("../../lib/inrAssistantStudioDraftReviewUiTools.ts")>("lib/inrAssistantStudioDraftReviewUiTools.ts");
   const tools = factory.createInrAssistantStudioDraftReviewUiTools({ accountId: "account", actorUserId: "actor", currentUserMessage: message, canStartWork: () => !options.expired, clientContext: { source: "untrusted_client", interfaces: [{ id: target, revision: options.revision ?? "revision", operations: options.operations ?? ["review"] } as never] } });
-  return async (quote = message) => await tools.prepareStudioDraftReview.execute!({ target, revision: "revision", instructionQuote: quote }, { toolCallId: "review", messages: [] }) as Row;
+  return async (quote = message) => await tools.prepareStudioDraftReview.execute!({ target, revision: "revision", instructionQuote: quote }, { context: {}, toolCallId: "review", messages: [] }) as Row;
 }
 
 test("Basic Studio draft review requests only the exact authenticated mounted native confirmation and never its final action", async () => {

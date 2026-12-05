@@ -32,7 +32,7 @@ function harness(message: string, options: { edition?: "basic" | "standard"; swi
   const loadedModule = { exports: {} };
   vm.runInNewContext(`(function(require,module,exports){${code}\n})`, { URL, Request, Response, Headers })((name: string) => { assert.ok(Object.hasOwn(deps, name), name); return deps[name]; }, loadedModule, loadedModule.exports);
   const tools = (loadedModule.exports as typeof Module).createInrAssistantAgentTools({ request: new Request("https://app.inrcy.com/api/assistant/chat", { headers: { cookie: "session", "x-account-id": "other" } }), accountId: "account", actorUserId: "actor", edition: options.edition ?? "standard", currentUserMessage: message });
-  const run = async (operation: string, selected: string[]) => tools.managePublicationIdeas.execute!({ operation, ideas: selected, instructionQuote: message } as never, { toolCallId: "test", messages: [] }) as Promise<Row>;
+  const run = async (operation: string, selected: string[]) => tools.managePublicationIdeas.execute!({ operation, ideas: selected, instructionQuote: message } as never, { context: {}, toolCallId: "test", messages: [] }) as Promise<Row>;
   return { run, writes, tools };
 }
 

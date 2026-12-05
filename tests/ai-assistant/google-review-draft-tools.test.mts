@@ -19,7 +19,7 @@ function harness(message = instruction) {
   });
   const { createInrAssistantGoogleReviewTools } = load<typeof import("../../lib/inrAssistantGoogleReviewTools.ts")>("lib/inrAssistantGoogleReviewTools.ts");
   const tools = createInrAssistantGoogleReviewTools({ request: new Request("https://app.test/api/assistant/chat", { headers: { cookie: "session=fixture", "x-cron-secret": "never-forward" } }), accountId: ACCOUNT, actorUserId: ACTOR, currentUserMessage: message, observedReviews });
-  const run = (reviewReference = "avis-1", instructionQuote = message) => tools.generateGoogleReviewReplyDraft.execute!({ reviewReference, instructionQuote }, { toolCallId: "draft", messages: [] }) as Promise<Row>;
+  const run = (reviewReference = "avis-1", instructionQuote = message) => tools.generateGoogleReviewReplyDraft.execute!({ reviewReference, instructionQuote }, { context: {}, toolCallId: "draft", messages: [] }) as Promise<Row>;
   return { run, review, generated, observedReviews, get reads() { return reads; }, account() { account = "other"; }, actor() { actor = "other"; }, disconnected() { connected = false; }, race() { afterGenerate = () => { review.comment = "Avis modifié"; }; }, switchAfter() { afterGenerate = () => { account = "other"; }; }, denied() { fail = true; }, malformed() { malformed = true; } };
 }
 

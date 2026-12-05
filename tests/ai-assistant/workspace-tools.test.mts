@@ -79,7 +79,7 @@ function harness(options: { edition?: "basic" | "standard" | "premium" | "founde
     fetch: () => assert.fail("No provider or arbitrary URL may be called") })((name: string) => { assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; }, mod, mod.exports);
   const runtime = mod.exports as typeof Workspace;
   const definition = runtime.createInrAssistantWorkspaceTools({ accountId: options.scope ?? a, edition: options.edition ?? "premium", supabase: supabase as never, request: new Request("https://app.inrcy.com/api/assistant/chat", { headers: { cookie: "SECRET SESSION" } }) }).readWorkspaceSection;
-  const execute = async (section: string): Promise<Row> => await definition.execute!({ section } as never, { toolCallId: "test", messages: [] }) as unknown as Row;
+  const execute = async (section: string): Promise<Row> => await definition.execute!({ section } as never, { context: {}, toolCallId: "test", messages: [] }) as unknown as Row;
   return { execute, definition, queries, visibilityReads };
 }
 
@@ -235,7 +235,7 @@ test("the model cannot choose an account, provider, URL, query or unregistered s
   const schema = asSchema(h.definition.inputSchema);
   for (const input of [null, [], { section: "crm", accountId: b }, { section: "mail", url: "/api/agent/actions/send-stats-report" }, { section: "stats", userId: b }, { section: "stats", model: "other" }, { section: "../../.env" }]) {
     assert.equal((await schema.validate?.(input))?.success, false);
-    await assert.rejects(() => h.definition.execute!(input as never, { toolCallId: "test", messages: [] }) as Promise<unknown>, /invalide/);
+    await assert.rejects(() => h.definition.execute!(input as never, { context: {}, toolCallId: "test", messages: [] }) as Promise<unknown>, /invalide/);
   }
   assert.equal(h.queries.length, 0);
 });

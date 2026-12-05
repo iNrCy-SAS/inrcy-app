@@ -87,7 +87,7 @@ function harness() {
   const loaded = { exports: {} as { createInrAssistantCampaignTools: typeof createInrAssistantCampaignTools } };
   vm.runInNewContext(`(function(require,module,exports){${compiled}\n})`, { Request, Response, Headers, URL, Date, console, fetch() { assert.fail("No external calls"); } })((id: string) => { assert.ok(Object.hasOwn(dependencies, id), id); return dependencies[id]; }, loaded, loaded.exports);
   const create = (message: string, turn = "test-turn", edition: "standard" | "premium" | "founder" = "premium") => loaded.exports.createInrAssistantCampaignTools({ request: new Request("https://app.inrcy.test/api/assistant/chat", { headers: { cookie: "session", "x-account-id": OTHER } }), accountId: ACCOUNT, actorUserId: ACTOR, currentUserMessage: message, actionRequestId: turn, edition, supabase: db as never });
-  const run = async (name: keyof ReturnType<typeof createInrAssistantCampaignTools>, input: Row, message: string, turn = "test-turn", edition: "standard" | "premium" | "founder" = "premium"): Promise<ActionOutput> => (create(message, turn, edition)[name].execute as (input: Row, ctx: unknown) => Promise<ActionOutput>)(input, { toolCallId: "test", messages: [] });
+  const run = async (name: keyof ReturnType<typeof createInrAssistantCampaignTools>, input: Row, message: string, turn = "test-turn", edition: "standard" | "premium" | "founder" = "premium"): Promise<ActionOutput> => (create(message, turn, edition)[name].execute as (input: Row, ctx: unknown) => Promise<ActionOutput>)(input, { context: {}, toolCallId: "test", messages: [] });
   const select = () => run("selectCampaignMailbox", { draftId: DRAFT, mailboxId: MAILBOX, instructionQuote: "Utilise pro@example.test pour la campagne." }, "Utilise pro@example.test pour la campagne.");
   const preview = () => run("previewCampaignAudience", { draftId: DRAFT, segment: "clients", instructionQuote: "Prépare un aperçu de la campagne pour mes clients." }, "Prépare un aperçu de la campagne pour mes clients.", "preview-turn");
   const send = (reference: string | undefined, message = `Envoie la campagne ${reference}.`, turn = "send-turn") => { assert.equal(typeof reference, "string"); return run("dispatchCampaignAudience", { draftId: DRAFT, reference, instructionQuote: message }, message, turn); };
@@ -149,7 +149,7 @@ test("a newly prepared campaign goes from null sender to verified selection, aud
 test("a pure quote refusal does not poison the native once guard before a corrected exact dispatch", async () => {
   const h = harness(); await h.select(); const preview = await h.preview();
   const message = `Envoie la campagne ${preview.reference}.`, definition = h.create(message).dispatchCampaignAudience;
-  const execute = (instructionQuote: string) => (definition.execute as (input: Row, context: unknown) => Promise<Row>)({ draftId: DRAFT, reference: preview.reference, instructionQuote }, { toolCallId: "test", messages: [] });
+  const execute = (instructionQuote: string) => (definition.execute as (input: Row, context: unknown) => Promise<Row>)({ draftId: DRAFT, reference: preview.reference, instructionQuote }, { context: {}, toolCallId: "test", messages: [] });
   const refusal = await execute(`Envoyer la campagne ${preview.reference}`);
   assert.equal(refusal.inputIssue, "exact_instruction_quote_required"); assert.equal(refusal.noEffect, true);
   assert.equal(h.calls.filter(call => call.path === "/api/crm/campaigns").length, 0);

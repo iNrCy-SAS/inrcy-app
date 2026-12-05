@@ -37,7 +37,7 @@ function harness(options: { quota?: Row; quotaUnavailable?: boolean; catalogueUn
   });
   const runtime = load<typeof import("../../lib/inrAssistantAccountServiceTools.ts")>("lib/inrAssistantAccountServiceTools.ts");
   const create = (message: string) => runtime.createInrAssistantAccountServiceTools({ request: new Request("https://app.test/api/assistant/chat"), accountId: ACCOUNT, actorUserId: ACTOR, supabase: db as never, currentUserMessage: message });
-  const execute = async (tools: ReturnType<typeof create>, name: keyof ReturnType<typeof create>, input: unknown) => await tools[name].execute!(input as never, { toolCallId: "test", messages: [] }) as Row;
+  const execute = async (tools: ReturnType<typeof create>, name: keyof ReturnType<typeof create>, input: unknown) => await tools[name].execute!(input as never, { context: {}, toolCallId: "test", messages: [] }) as Row;
   return { rows, reads, writes, create, execute, get subscriptionReads() { return subscriptionReads; }, scope: () => { active = OTHER; }, actor: () => { actor = OTHER; } };
 }
 test("account services use the native active-establishment contract and remove billing URLs/secrets", async () => {

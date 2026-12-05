@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { asSchema, generateText, jsonSchema, stepCountIs, tool, type ToolExecutionOptions } from "ai";
-import type { LanguageModelV3 } from "@ai-sdk/provider";
+import { asSchema, generateText, jsonSchema, isStepCount, tool, type ToolExecutionOptions } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
 import * as reader from "../../lib/inrAssistantAttachmentReader.ts";
 import type * as AttachmentTools from "../../lib/inrAssistantAttachmentTools.ts";
 
@@ -32,8 +32,8 @@ test("real SDK schema rejects an empty query with a repair hint before the execu
 test("SDK argument repair consumes no source read for empty query and only one for valid late evidence", async () => {
   const native = createTools(), execute = native.readAttachedDocument.execute!;
   let executions = 0, steps = 0;
-  const model: LanguageModelV3 = {
-    specificationVersion: "v3", provider: "offline-fixture", modelId: "reader-repair", supportedUrls: {},
+  const model: LanguageModelV4 = {
+    specificationVersion: "v4", provider: "offline-fixture", modelId: "reader-repair", supportedUrls: {},
     doStream: async () => { throw new Error("No streaming fixture"); },
     doGenerate: async () => {
       steps += 1;
@@ -43,8 +43,8 @@ test("SDK argument repair consumes no source read for empty query and only one f
       return { content, finishReason: { unified: steps <= 2 ? "tool-calls" as const : "stop" as const, raw: "fixture" }, usage: { inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 0, text: 0, reasoning: 0 } }, warnings: [] };
     },
   };
-  const result = await generateText({ model, maxRetries: 0, stopWhen: stepCountIs(3), prompt: "Lis le délai actuel dans l’avenant.", tools: {
-    readAttachedDocument: { ...native.readAttachedDocument, execute: async (input: reader.InrAssistantAttachmentReadInput, options: ToolExecutionOptions) => { executions += 1; return execute(input, options); } },
+  const result = await generateText({ model, maxRetries: 0, stopWhen: isStepCount(3), prompt: "Lis le délai actuel dans l’avenant.", tools: {
+    readAttachedDocument: { ...native.readAttachedDocument, execute: async (input: reader.InrAssistantAttachmentReadInput, options: ToolExecutionOptions<Record<string, unknown>>) => { executions += 1; return execute(input, options); } },
   } });
   assert.equal(executions, 1);
   assert.equal(steps, 3);

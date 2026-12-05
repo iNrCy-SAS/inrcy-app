@@ -34,7 +34,7 @@ function harness() {
     "@/app/api/e-reputation/google/reviews/route": { GET }, "@/app/api/e-reputation/google/reply/route": { POST: change, DELETE: change } });
   const { createInrAssistantGoogleReviewTools } = load<typeof import("../../lib/inrAssistantGoogleReviewTools.ts")>("lib/inrAssistantGoogleReviewTools.ts");
   const create = (message = "Liste les avis Google") => createInrAssistantGoogleReviewTools({ request: new Request("https://app.test/api/assistant/chat", { headers: { cookie: "session=fixture", "x-cron-secret": "not-forwarded" } }), accountId: ACCOUNT, actorUserId: ACTOR, currentUserMessage: message, observedReviews, resolvePreview: key => saved.get(key) || null });
-  const execute = async (tools: ReturnType<typeof create>, name: keyof ReturnType<typeof create>, input: unknown) => await tools[name].execute!(input as never, { toolCallId: "test", messages: [] }) as Row;
+  const execute = async (tools: ReturnType<typeof create>, name: keyof ReturnType<typeof create>, input: unknown) => await tools[name].execute!(input as never, { context: {}, toolCallId: "test", messages: [] }) as Row;
   const list = (input: Row = {}) => execute(create(), "listGoogleReviews", { ...listInput, ...input });
   const preview = async (operation = "reply", reviewReference = "avis-2") => { await list(); const instructionQuote = operation === "delete" ? "Supprime ma réponse à cet avis Google" : "Modifie ma réponse à cet avis Google";
     const result = await execute(create(instructionQuote), "previewGoogleReviewReplyAction", { reviewReference, operation, comment: operation === "delete" ? null : "Merci pour votre retour", instructionQuote });

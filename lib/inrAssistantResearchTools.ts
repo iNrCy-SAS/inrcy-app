@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createGateway, generateText, jsonSchema, stepCountIs, tool } from "ai";
+import { createGateway, generateText, jsonSchema, isStepCount, tool } from "ai";
 import type { DashboardEdition } from "./dashboardEdition.ts";
 import { getAiGatewayCredential } from "./aiGatewayConfig";
 import { reserveAiGatewayAccountAttempt, commitAiGatewayAccountAttempt, recordAiGatewayAccountFailure } from "./aiGatewayAccountGuard";
@@ -115,19 +115,19 @@ async function executePublicSearch(options: InrAssistantResearchOptions, input: 
   try {
     const result = await generateText({
       model: gateway(INR_ASSISTANT_MODELS.luna),
-      system: "Vous appelez une seule fois perplexity_search pour la requête publique fournie, exactement telle quelle. Copiez les limites de résultats et de jetons fournies. Privilégiez les sources officielles ou primaires. N’ajoutez aucun fait, donnée privée, autre requête, filtre de date, domaine, pays ou langue absent de l’objet fourni. Un seul objet query, jamais de liste de requêtes. Ne répondez pas depuis vos connaissances. Aucun autre outil ni aucune autre action.",
+      instructions: "Vous appelez une seule fois perplexity_search pour la requête publique fournie, exactement telle quelle. Copiez les limites de résultats et de jetons fournies. Privilégiez les sources officielles ou primaires. N’ajoutez aucun fait, donnée privée, autre requête, filtre de date, domaine, pays ou langue absent de l’objet fourni. Un seul objet query, jamais de liste de requêtes. Ne répondez pas depuis vos connaissances. Aucun autre outil ni aucune autre action.",
       prompt: JSON.stringify({ query: input.query, max_results: MAX_SOURCE_COUNT, max_tokens_per_page: 512, max_tokens: 3000, ...(input.recency ? { search_recency_filter: input.recency } : {}) }),
       tools: { perplexity_search: gateway.tools.perplexitySearch({ maxResults: MAX_SOURCE_COUNT, maxTokensPerPage: 512, maxTokens: 3000, ...(input.recency ? { searchRecencyFilter: input.recency } : {}) }) },
-      toolChoice: { type: "tool", toolName: "perplexity_search" }, stopWhen: stepCountIs(1), maxOutputTokens: RESEARCH_MAX_OUTPUT_TOKENS,
+      toolChoice: { type: "tool", toolName: "perplexity_search" }, stopWhen: isStepCount(1), maxOutputTokens: RESEARCH_MAX_OUTPUT_TOKENS,
       maxRetries: 0, abortSignal: signal, timeout: RESEARCH_TIMEOUT_MS,
       providerOptions: { gateway: { user: options.accountId, tags: ["assistant.research", `request:${options.requestId}`] }, openai: { parallelToolCalls: false, maxToolCalls: 1 } },
     });
     providerSucceeded = true;
-    const inputTokens = result.totalUsage.inputTokens, outputTokens = result.totalUsage.outputTokens;
+    const inputTokens = result.usage.inputTokens, outputTokens = result.usage.outputTokens;
     if (Number.isSafeInteger(inputTokens) && inputTokens! >= 0 && Number.isSafeInteger(outputTokens) && outputTokens! >= 0) {
       usage = { inputTokens: inputTokens!, outputTokens: outputTokens!, totalTokens: inputTokens! + outputTokens! }; usageEstimated = false;
     }
-    const metadata = row(result.providerMetadata?.gateway);
+    const metadata = row(result.finalStep.providerMetadata?.gateway);
     // Native-tool generations can be absent from the lookup API immediately
     // after completion. gatewayCost reports the whole amount debited, including
     // search and reporting fees; do not substitute inference-only token costs.

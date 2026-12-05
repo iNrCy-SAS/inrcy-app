@@ -6,6 +6,9 @@ import test from "node:test";
 import vm from "node:vm";
 import sharp from "sharp";
 import ts from "typescript";
+import { generateImage } from "ai";
+import { MockImageModelV4 } from "ai/test";
+import type { ImageModelV4CallOptions } from "@ai-sdk/provider";
 import * as catalog from "../../lib/aiMediaModelCatalog.ts";
 import * as pricing from "../../lib/aiMediaCreditsPricing.ts";
 import * as sensitiveText from "../../lib/aiMediaSensitiveText.ts";
@@ -22,7 +25,7 @@ type Runtime = {
 };
 
 type Mode = "success" | "rejected" | "bad-output" | "svg" | "warnings" | "budget" | "ignored-references" | "network" | "abort" | "timeout" | "pre-submit-abort" | `http-${number}`;
-function loadRuntime(buffer: Buffer, mode: Mode = "success") {
+function loadRuntime(buffer: Buffer, mode: Mode = "success", sdkTransport?: (input: Record<string, unknown>) => Promise<unknown>) {
   const counts = { submitted: 0, reserved: 0, committed: 0, rolledBack: 0 };
   const inputs: Record<string, unknown>[] = [];
   const costs: number[] = [];
@@ -31,8 +34,9 @@ function loadRuntime(buffer: Buffer, mode: Mode = "success") {
   const javascript = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   const stubs = new Map<string, unknown>([
     ["server-only", {}], ["sharp", sharp],
-    ["ai", { experimental_generateImage: async (input: Record<string, unknown>) => {
+    ["ai", { generateImage: async (input: Record<string, unknown>) => {
       counts.submitted += 1; inputs.push(input);
+      if (sdkTransport) return sdkTransport(input);
       if (mode === "rejected") throw Object.assign(new Error("provider_unsupported_input"), { statusCode: 400 });
       if (mode.startsWith("http-")) throw Object.assign(new Error("provider_http_error"), { statusCode: Number(mode.slice(5)) });
       if (mode === "network") throw new Error("fetch failed at https://storage.example.test/private?token=secret Bearer hidden-credential");
@@ -63,7 +67,7 @@ function loadGatewayRouter(runtime: Runtime) {
   const javascript = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   const forbiddenLegacy = () => { throw new Error("unexpected_legacy_image_fallback"); };
   const stubs = new Map<string, unknown>([
-    ["server-only", {}], ["ai", { experimental_generateImage: forbiddenLegacy, NoImageGeneratedError: { isInstance: () => false } }],
+    ["server-only", {}], ["ai", { generateImage: forbiddenLegacy, NoImageGeneratedError: { isInstance: () => false } }],
     ["@google/genai", { GoogleGenAI: forbiddenLegacy }], ["@/lib/aiGatewayAccountGuard", {}],
     ["@/lib/aiMediaBuffer", { bufferFromUint8ArrayView }], ["@/lib/aiMediaSensitiveText", sensitiveText],
     ["./aiMediaImageProviderGateway.ts", runtime],
@@ -95,7 +99,42 @@ async function withCredentials(run: () => Promise<void>) {
 }
 
 for (const engine of ["flux", "grok", "recraft"] as const) {
-  test(`${engine}: selected exact image model reaches SDK6 without retry or fallback`, async () => {
+  test(`${engine}: real SDK 7 maps supported inputs into the V4 model without changing reference bytes or billing`, async () => {
+    await withCredentials(async () => {
+      const output = await raster(), reference = await raster(48, 36);
+      const details = catalog.getAiMediaImageModel(engine), references = details.supportsReferences ? [reference] : [];
+      const providerCalls: ImageModelV4CallOptions[] = [];
+      const context = loadRuntime(output, "success", async input => {
+        assert.equal(input.model, details.modelId);
+        const model = new MockImageModelV4({ modelId: String(input.model), supportsFileInputs: true,
+          doGenerate: async options => {
+            providerCalls.push(options);
+            return { images: [output], warnings: [], response: { timestamp: new Date(0), modelId: String(input.model), headers: {} } };
+          } });
+        return generateImage({ ...input as Parameters<typeof generateImage>[0], model });
+      });
+      const result = await context.runtime.generateAiMediaImageWithGatewayModel(argsFor(engine, references, details.supportsModify ? "modify" : "generate"));
+      assert.equal(providerCalls.length, 1);
+      assert.equal(providerCalls[0].n, 1);
+      const files = providerCalls[0].files;
+      if (references.length) {
+        assert.equal(files?.length, 1);
+        assert.ok(files?.[0].type === "file");
+        assert.equal(files[0].mediaType, "image/png");
+        const prepared = (context.inputs[0].prompt as { images: Buffer[] }).images;
+        assert.deepEqual(Buffer.from(files[0].data), prepared[0], "SDK conversion preserves the app's prepared reference exactly");
+        const metadata = await sharp(Buffer.from(files[0].data)).metadata();
+        assert.equal(metadata.width, 48); assert.equal(metadata.height, 36);
+      } else assert.equal(files, undefined, "Models without references receive no file inputs");
+      const appPrompt = context.inputs[0].prompt;
+      assert.equal(providerCalls[0].prompt, typeof appPrompt === "string" ? appPrompt : (appPrompt as { text: string }).text);
+      assert.equal(providerCalls[0].abortSignal?.aborted, false);
+      assert.equal(result.referenceImagesCount, references.length);
+      assert.deepEqual(context.counts, { submitted: 1, reserved: 1, committed: 1, rolledBack: 0 });
+    });
+  });
+
+  test(`${engine}: selected exact image model reaches the SDK without retry or fallback`, async () => {
     await withCredentials(async () => {
       const context = loadRuntime(await raster());
       const result = await context.runtime.generateAiMediaImageWithGatewayModel(argsFor(engine));

@@ -13,7 +13,7 @@ function fixture(changedDuringRead = false) {
   const runtime = load<typeof import("../../lib/inrAssistantAccountServiceTools.ts")>("lib/inrAssistantAccountServiceTools.ts");
   return { reads: () => reads, run: async (message: string, invoiceId = "in_LATEST", quote = message) => {
     const tool = runtime.createInrAssistantAccountServiceTools({ request: new Request("https://app.fixture.invalid/api/assistant/chat"), accountId: ACCOUNT, actorUserId: ACTOR, currentUserMessage: message, supabase: { from() { assert.fail("Invoice viewing never mutates or queries account business data"); } } }).prepareAccountDocumentDownload;
-    return await tool.execute!({ kind: "subscription_invoice_hosted", invoiceId, instructionQuote: quote }, { toolCallId: "hosted", messages: [] }) as Row;
+    return await tool.execute!({ kind: "subscription_invoice_hosted", invoiceId, instructionQuote: quote }, { context: {}, toolCallId: "hosted", messages: [] }) as Row;
   } };
 }
 
