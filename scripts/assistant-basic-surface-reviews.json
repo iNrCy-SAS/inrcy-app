@@ -2183,7 +2183,7 @@
     "tests/dashboard/personalization-browser-fixture.mts": "88893268a79802034b2c847f6ffe54b2916179b5f1ac973666957b802cf3344b",
     "tests/dashboard/settings-drawer-tab-navigation-runtime.test.mts": "e02aa30e186c730bfed7b1474a3d5bcca2c39e090c27ed9e7cccd81838b0d847",
     "tests/dashboard/studio-exact-dialogue-compact-browser.test.mts": "c64dc6bf10673cf7eaba1184a732609f19547807f4deb0aeb836aeb0190c731a",
-    "tests/dashboard/studio-reference-memory-browser.test.mts": "e00943bc62279fd02c00a0687aef72f0a95a26f06e3dac07c67e7d1530718a2e",
+    "tests/dashboard/studio-reference-memory-browser.test.mts": "11b6b1eb6a4220627438d3ebcbf5f31960877ed97ac8015c1dfb353dcc72a23c",
     "tests/dashboard/studio-video-brief-speech-browser.test.mts": "fa2578a7bdf668452eb3482e27e40c6e8916a73c17bbd6d6a219da6711fbc989",
     "tests/helpers/assistant-native-local-hooks.mts": "913bc6871cfb650b68c03f96983b08dd42b104af1b96552af149b3a3fe822a30",
     "tests/helpers/browser-catalog-runtime.mts": "5a96c406012418525236d74d68fd158e8e0899169c5dc3f6ded4cd8dfff87c13",

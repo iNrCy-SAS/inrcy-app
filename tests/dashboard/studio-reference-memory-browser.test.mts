@@ -87,7 +87,9 @@ test("real Studio remembers photos and their dedicated voices across fresh sessi
         for (const [index, name] of [[1, "David"], [2, "Kathia"]] as const) {
           const thumbnail = thumbnails.locator(`[data-character-index="${index}"]`);
           assert.equal(await thumbnail.getByText(name, { exact: true }).isVisible(), true);
-          assert.match(await thumbnail.locator("button").getAttribute("aria-label") || "", new RegExp(`Personnage ${index}.*${name}`));
+          const preview = thumbnail.locator("[data-media-reference-open]");
+          assert.equal(await preview.count(), 1);
+          assert.match(await preview.getAttribute("aria-label") || "", new RegExp(`Personnage ${index}.*${name}`));
           assert.equal(await thumbnail.locator(".free-mediaCharacterCaption > span").first().textContent(), String(index));
         }
       };
