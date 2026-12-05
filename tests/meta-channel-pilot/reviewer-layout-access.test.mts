@@ -22,10 +22,10 @@ function nodes(value: unknown): RenderNode[] {
   return [node, ...nodes(node.props?.children)];
 }
 
-async function renderLayout(actorRole: Role, accountRole: Role, options: { actorId?: string; accountId?: string; accountLookupFails?: boolean; status?: string; approved?: Record<string,unknown>; approvedLookupFails?: boolean; directSignup?: boolean } = {}) {
+async function renderLayout(actorRole: Role, accountRole: Role, options: { actorId?: string; accountId?: string; accountLookupFails?: boolean; status?: string; approved?: Record<string,unknown>; approvedLookupFails?: boolean; directSignup?: boolean; contract?: boolean } = {}) {
   const actorId = options.actorId || FULL_PRODUCT_REVIEWER_ACCOUNT_ID;
   const accountId = options.accountId || actorId;
-  const subscription = { status: options.status || "active", plan: options.directSignup ? "Basic" : "Premium", app_edition: options.directSignup ? "basic" : "premium" };
+  const subscription = { status: options.status || "active", plan: options.directSignup ? "Basic" : "Premium", app_edition: options.directSignup ? "basic" : "premium", stripe_subscription_id: options.contract ? "sub_verified" : null };
   const database = {
     auth: { getUser: async () => ({ data: { user: { id: actorId, app_metadata: options.directSignup ? { [directSignupPolicy.DIRECT_SIGNUP_METADATA_KEY]: { version: 1, entry: "basique", created_at: "2026-11-19T12:00:00.000Z" } } : {} } }, error: null }) },
     from(table: string) {
@@ -83,16 +83,21 @@ async function renderLayout(actorRole: Role, accountRole: Role, options: { actor
   const accessNode = nodes(tree).find((node) => node.type === "DashboardViewerAccessProvider");
   assert.ok(editionNode);
   assert.ok(accessNode);
-  return { edition: editionNode.props, access: accessNode.props, subscription };
+  const basicGate = nodes(tree).find(node => node.type === "BasicSignupDashboardGate");
+  assert.ok(basicGate);
+  return { edition: editionNode.props, access: accessNode.props, subscription, basicGate: basicGate.props };
 }
 
 test("unpaid direct signup renders the Basic dashboard with paid actions locked", async () => {
-  const result = await renderLayout("user", "user", { actorId: "ordinary-user", status: "incomplete", directSignup: true });
-  assert.equal(result.edition.edition, "basic");
-  assert.equal(result.access.paidActionsLocked, true);
-  const expired = await renderLayout("user", "user", { actorId: "ordinary-user", status: "incomplete_expired", directSignup: true });
-  assert.equal(expired.access.paidActionsLocked, true);
-  await assert.rejects(renderLayout("user", "user", { actorId: "ordinary-user", status: "past_due", directSignup: true }), /redirect:\/activer-mon-compte/);
+  for (const status of ["incomplete", "incomplete_expired", "past_due", "canceled", "active"]) {
+    const result = await renderLayout("user", "user", { actorId: "ordinary-user", status, directSignup: true });
+    assert.equal(result.edition.edition, "basic");
+    assert.equal(result.access.paidActionsLocked, true);
+    assert.equal(result.basicGate.locked, true);
+  }
+  const paid = await renderLayout("user", "user", { actorId: "ordinary-user", status: "active", directSignup: true, contract: true });
+  assert.equal(paid.access.paidActionsLocked, false);
+  assert.equal(paid.basicGate.locked, false);
 });
 
 test("verified Meta reviewer gets every tool and Meta pilot while commercial plan stays Premium and Admin stays false", async () => {
