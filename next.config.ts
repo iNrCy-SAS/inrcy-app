@@ -70,6 +70,13 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["heic-convert"],
   outputFileTracingIncludes: {
     "/api/cron/*": sharpRuntimeFiles,
+    // The calendar cron attaches these files by CID from the function's disk.
+    // Public CDN assets are not otherwise retained in its server bundle.
+    "/api/cron/calendar-reminders": [
+      ...sharpRuntimeFiles,
+      "public/email/inrcalendar-logo-email.png",
+      "public/email/inrcy-logo-email.png",
+    ],
     "/api/cron/media-generation-recovery": aiMediaGenerationRuntimeFiles,
     "/api/agent/**/*": sharpRuntimeFiles,
     "/api/booster/**/*": sharpRuntimeFiles,
