@@ -52,7 +52,7 @@ async function request(path: string, method = "POST", options: Options = {}) {
     headers: { cookie: `inrcy_uid=${options.secondary ? SECONDARY : USER}`, accept: "text/html" } }));
 }
 
-test("discovery permits only reviewed reads and specific settings writes", async () => {
+test("the unpaid shell permits its display reads but no product settings writes", async () => {
   const dashboard = await request("/dashboard", "GET");
   assert.equal(dashboard.status, 200); assert.equal(dashboard.headers.get("x-middleware-next"), "1");
   const incompleteContract = await request("/dashboard", "GET", { status: "incomplete", contract: true });
@@ -68,7 +68,7 @@ test("discovery permits only reviewed reads and specific settings writes", async
     const write = await request(path, "POST"); assert.equal(write.status, 403, path);
   }
   for (const [path, method] of [["/api/ai-memory", "PUT"], ["/api/business-location", "PUT"], ["/api/media-generation/preferences", "PATCH"]] as const) {
-    const response = await request(path, method); assert.equal(response.status, 200, `${method} ${path}`);
+    const response = await request(path, method); assert.equal(response.status, 403, `${method} ${path}`);
   }
   for (const [path, method] of [["/api/ai-memory/analyze-channels", "POST"], ["/api/business-location", "POST"], ["/api/media-generation/generate", "POST"], ["/api/notifications/preferences", "PUT"]] as const) {
     const response = await request(path, method); assert.equal(response.status, 403, `${method} ${path}`);
@@ -79,12 +79,13 @@ test("direct discovery blocks unreviewed APIs by default, including assistant an
   for (const path of ["/api/assistant/chat", "/api/assistant/attachments", "/api/voice/transcribe", "/api/ai-memory/read", "/api/e-reputation/reviews", "/api/agent/actions/prepare-publish", "/api/agent/actions/regenerate-channel", "/api/media-generation/generate", "/api/boutique/order", "/api/bubble-access/ensure", "/api/loyalty/weekly-summary", "/api/stats/dashboard-bulk", "/api/integrations/pinterest/status", "/api/future-paid-operation"]) {
     for (const method of ["GET", "POST"]) {
       const response = await request(path, method); assert.equal(response.status, 403, `${method} ${path}`);
-      const body = await response.json(); assert.equal(body.code, "DIRECT_SIGNUP_PAYMENT_REQUIRED"); assert.equal(body.redirectTo, "/dashboard?panel=abonnement");
+      const body = await response.json(); assert.equal(body.code, "DIRECT_SIGNUP_PAYMENT_REQUIRED"); assert.equal(body.redirectTo, "/dashboard");
       assert.equal(response.headers.get("x-middleware-next"), null);
     }
   }
   const forged = await request("/dashboard?checkout=success&paid=true&status=active", "GET", { activeWithoutContract: true });
-  assert.equal(new URL(forged.headers.get("location")!).pathname, policy.DIRECT_SIGNUP_ACTIVATION_PATH);
+  assert.equal(new URL(forged.headers.get("location")!).pathname, "/dashboard");
+  assert.equal((await request("/api/booster/generate", "POST", { activeWithoutContract: true })).status, 403);
 });
 
 test("dashboard activity reaches its route for discovery, trials and paid accounts", async () => {
@@ -97,12 +98,13 @@ test("dashboard activity reaches its route for discovery, trials and paid accoun
   assert.equal((await request(`${path}/other`, "POST")).status, 403);
 });
 
-test("contract recovery and forged active statuses cannot acquire discovery access", async () => {
+test("non-active and unverified contracts get only the locked shell, never product actions", async () => {
   for (const options of [{ status: "past_due", contract: true }, { activeWithoutContract: true }, { status: "canceled" }]) {
     const response = await request("/dashboard", "GET", options);
-    assert.equal(new URL(response.headers.get("location")!).pathname, policy.DIRECT_SIGNUP_ACTIVATION_PATH, JSON.stringify(options));
+    assert.equal(response.headers.get("x-middleware-next"), "1", JSON.stringify(options));
     const api = await request("/api/media-generation/generate", "POST", options);
-    assert.equal((await api.json()).redirectTo, policy.DIRECT_SIGNUP_ACTIVATION_PATH);
+    assert.equal(api.status, 403);
+    assert.equal((await api.json()).redirectTo, "/dashboard");
   }
 });
 
@@ -115,7 +117,7 @@ test("native channel activation and OAuth connection require a subscription", as
   ] as const) {
     const blocked = await request(path, method);
     assert.equal(blocked.status, 403, `${method} ${path}`);
-    assert.equal((await blocked.json()).redirectTo, "/dashboard?panel=abonnement");
+    assert.equal((await blocked.json()).redirectTo, "/dashboard");
     for (const options of [{ legacyTrial: true }, { paid: true }]) {
       const allowed = await request(path, method, options);
       assert.equal(allowed.headers.get("x-middleware-next"), "1", `${method} ${path} ${JSON.stringify(options)}`);
@@ -134,4 +136,22 @@ test("legacy trials, verified paid Basic and approved secondary contracts keep t
     const response = await request("/api/assistant/chat", "POST", options);
     assert.equal(response.status, 200, JSON.stringify(options)); assert.equal(response.headers.get("x-middleware-next"), "1");
   }
+});
+
+test("an unpaid account can open account security and Basic billing, but no tool through a direct URL", async () => {
+  for (const path of ["/dashboard/booster/publier", "/dashboard/settings?section=abonnement", "/dashboard?panel=preferences", "/dashboard?action=publish", "/dashboard?checkout=success&billing=yearly&checkout_plan=Premium"]) {
+    const response = await request(path, "GET");
+    assert.equal(response.status, 307, path);
+    const destination = new URL(response.headers.get("location")!);
+    assert.equal(destination.pathname, "/dashboard");
+    assert.equal(destination.searchParams.has("panel"), false);
+    assert.equal(destination.searchParams.has("checkout_plan"), false);
+    if (path.includes("checkout=success")) assert.equal(destination.searchParams.get("checkout"), "success");
+  }
+  for (const path of ["/dashboard?panel=compte", "/dashboard?panel=compte&panelSource=settings", "/dashboard?panel=abonnement", "/dashboard?panel=compte&_rsc=next-cache-key", "/dashboard?_rsc=next-cache-key"]) {
+    const account = await request(path, "GET");
+    assert.equal(account.headers.get("x-middleware-next"), "1", path);
+  }
+  const paid = await request("/dashboard?panel=abonnement", "GET", { paid: true });
+  assert.equal(paid.headers.get("x-middleware-next"), "1");
 });

@@ -22,6 +22,8 @@ import { useDashboardSubscriptionEdition } from "./DashboardEditionProvider";
 import StandardSubscriptionContent from "../settings/_components/StandardSubscriptionContent";
 import type { DashboardEdition } from "@/lib/dashboardEdition";
 import GoogleOAuthConsentBanner from "./GoogleOAuthConsentBanner";
+import { useDashboardViewerAccess } from "./DashboardViewerAccessProvider";
+import DirectSignupPlans from "@/app/activer-mon-compte/DirectSignupPlans";
 import styles from "../dashboard.module.css";
 import accountStyles from "./DashboardAccountWorkspace.module.css";
 
@@ -72,6 +74,7 @@ export default function DashboardSettingsDrawerContent({
 
 }: DashboardSettingsDrawerContentProps) {
   const subscriptionEdition = useDashboardSubscriptionEdition();
+  const { paidActionsLocked } = useDashboardViewerAccess();
   const headerTabsHost = useContext(DrawerHeaderTabsContext);
   const contentRef = useRef<HTMLDivElement>(null);
   const isAccountPanel = isDashboardAccountPanel(panel);
@@ -95,7 +98,7 @@ export default function DashboardSettingsDrawerContent({
       )}
       {panel === "preferences" && <GeneralPreferencesContent mode="drawer" onUnsavedChange={onUnsavedChange} />}
       {panel === "abonnement" && (
-        subscriptionEdition === "founder"
+        paidActionsLocked ? <DirectSignupPlans email="" checkout={null} mode="panel" /> : subscriptionEdition === "founder"
           ? <AbonnementContent mode="drawer" />
           : <StandardSubscriptionContent onOpenContact={() => openPanel("contact")} />
       )}

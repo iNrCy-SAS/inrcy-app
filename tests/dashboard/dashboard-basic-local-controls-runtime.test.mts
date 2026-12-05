@@ -59,7 +59,7 @@ function harness(file: string, props: Row = {}, passive = false, initialFetch?: 
     matches() { return this.disabled; }
     click() { this.clicks++; }
   }
-  const browserDocument = { body: { style: inlineStyle() }, documentElement: { style: inlineStyle() }, activeElement: null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} };
+  const browserDocument = { body: { style: inlineStyle() }, documentElement: { style: inlineStyle() }, activeElement: null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} };
   const browserWindow = { innerWidth: 1280, innerHeight: 1000, location: { origin: "https://app.inrcy.com", href: "https://app.inrcy.com/dashboard?private=local" }, addEventListener() {}, removeEventListener() {}, setTimeout: () => 1, clearTimeout() {}, localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) } };
   const react = {
     ...React,

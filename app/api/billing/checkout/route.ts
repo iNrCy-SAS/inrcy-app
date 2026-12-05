@@ -13,7 +13,7 @@ import { getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 import { canStartSubscriptionCheckout } from "@/lib/subscriptionCheckoutPolicy";
 import { findLiveStripeSubscriptions, inspectComplimentaryCheckout } from "@/lib/stripeCheckoutPreflight";
 import { CheckoutGuardError, withStripeCheckoutGuard } from "@/lib/stripeCheckoutSessionGuard";
-import { DIRECT_SIGNUP_ACTIVATION_PATH, getDirectSignupMetadata, isDirectSignupPaid } from "@/lib/directSignupPolicy";
+import { getDirectSignupMetadata, isDirectSignupPaid } from "@/lib/directSignupPolicy";
 
 export const runtime = "nodejs";
 
@@ -151,6 +151,9 @@ export async function POST(req: Request) {
 
       const row = subscriptionData as SubscriptionRow | null;
       const profile = profileData as ProfileRow | null;
+      if (directSignup && !isDirectSignupPaid(row) && requestedPlan !== "Basic") {
+        return NextResponse.json({ error: "Activez votre compte avec l’abonnement Basique.", code: "BASIC_ACTIVATION_REQUIRED" }, { status: 400 });
+      }
       if (!row) {
         return NextResponse.json(
           { error: "Votre abonnement n’a pas encore été initialisé." },
@@ -251,7 +254,7 @@ export async function POST(req: Request) {
             // Collect an existing debt or manage the existing trial. Never create
             // a second subscription, extend access, or change its plan here.
             await guard.assertOwned();
-            const recoveryPath = directSignup && ["incomplete", "incomplete_expired"].includes(currentStatus) ? "/dashboard?panel=abonnement" : "/compte-bloque";
+            const recoveryPath = directSignup && ["incomplete", "incomplete_expired"].includes(currentStatus) ? "/dashboard" : "/compte-bloque";
             const params = new URLSearchParams({ customer: recovered.customerId, return_url: `${getAppUrl(req)}${recoveryPath}` });
             const portal = await stripePost("/billing_portal/sessions", params);
             if (!portal?.url) throw new Error("Le portail de facturation n’a pas pu être ouvert.");
@@ -345,7 +348,7 @@ export async function POST(req: Request) {
       // The subscription webhook persists Stripe's actual trial dates after completion.
 
       const appUrl = getAppUrl(req);
-      const returnPath = directSignup ? DIRECT_SIGNUP_ACTIVATION_PATH : "/dashboard?panel=abonnement";
+      const returnPath = directSignup ? "/dashboard" : "/dashboard?panel=abonnement";
       const returnSeparator = directSignup ? "?" : "&";
       const sessionParams = new URLSearchParams();
       sessionParams.set("mode", "subscription");
@@ -354,9 +357,10 @@ export async function POST(req: Request) {
       sessionParams.set("line_items[0][quantity]", "1");
       sessionParams.set(
         "success_url",
-        `${appUrl}${returnPath}${returnSeparator}checkout=success&billing=${billingCycle}&checkout_plan=${requestedPlan}`,
+        directSignup ? `${appUrl}/dashboard?checkout=success`
+          : `${appUrl}${returnPath}${returnSeparator}checkout=success&billing=${billingCycle}&checkout_plan=${requestedPlan}`,
       );
-      sessionParams.set("cancel_url", `${appUrl}/dashboard?panel=abonnement&checkout=cancel`);
+      sessionParams.set("cancel_url", directSignup ? `${appUrl}/dashboard?checkout=cancel` : `${appUrl}/dashboard?panel=abonnement&checkout=cancel`);
       sessionParams.set("client_reference_id", userId);
       sessionParams.set("metadata[user_id]", userId);
       sessionParams.set("metadata[plan]", requestedPlan);

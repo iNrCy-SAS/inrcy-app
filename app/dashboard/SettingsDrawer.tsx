@@ -10,6 +10,7 @@ import DashboardAssistantTrigger from "./_components/DashboardAssistantTrigger";
 import { acquireElementStyleLock } from "@/lib/elementStyleLock";
 
 type Props = {
+  basicAccountAccess?: boolean;
   title: string;
   isOpen: boolean;
   onClose: () => void;
@@ -53,6 +54,9 @@ function dialogStackOrder(element: HTMLElement) {
 }
 
 function isTopmostDialog(dialog: HTMLElement) {
+  // Native modal dialogs occupy the browser's top layer, above every z-index.
+  const nativeModal = document.querySelector("dialog:modal");
+  if (nativeModal) return nativeModal === dialog;
   const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]'))
     .filter(isVisibleElement);
   const top = dialogs.sort((left, right) => {
@@ -84,6 +88,7 @@ function getFocusableElements(roots: HTMLElement[]) {
 }
 
 export default function SettingsDrawer({
+  basicAccountAccess = false,
   title,
   isOpen,
   onClose,
@@ -251,6 +256,7 @@ export default function SettingsDrawer({
         ref={dialogRef}
         data-dashboard-settings-drawer="true"
         data-dashboard-settings-modal="true"
+        data-basic-account-access={basicAccountAccess ? "true" : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

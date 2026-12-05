@@ -161,16 +161,24 @@ function fixture(options: { legacyTrial?: boolean; userMetadataOnly?: boolean } 
 }
 
 for (const plan of ["Basic", "Standard", "Premium"] as const) for (const cycle of ["monthly", "yearly"] as const) {
-  test(`direct ${plan} ${cycle} creates the exact paid offer without any Stripe trial or premature access`, async () => {
-    const f = fixture(); const response = await f.checkout(plan, cycle); assert.equal(response.status, 200);
+  test(`direct ${plan} ${cycle} respects Basic-only activation without a trial or premature access`, async () => {
+    const f = fixture(); const response = await f.checkout(plan, cycle);
+    if (plan !== "Basic") {
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).code, "BASIC_ACTIVATION_REQUIRED");
+      assert.equal(f.creates().length, 0);
+      assert.equal(f.row.status, "incomplete");
+      return;
+    }
+    assert.equal(response.status, 200);
     assert.equal(f.creates().length, 1); const params = f.creates()[0].params!;
-    const expected = plan === "Basic" ? cycle === "yearly" ? "BASIC_309HT_YEARLY" : "BASIC_29HT_MONTHLY" : `${plan === "Standard" ? "STANDARD_58HT" : "PREMIUM_108HT"}_${cycle.toUpperCase()}`;
+    const expected = cycle === "yearly" ? "BASIC_309HT_YEARLY" : "BASIC_29HT_MONTHLY";
     assert.equal(params.get("line_items[0][price]"), priceEnv[`STRIPE_PRICE_${expected}_ID`]);
     assert.equal(params.get("subscription_data[trial_end]"), null); assert.equal(params.get("subscription_data[trial_period_days]"), null);
     assert.equal([...params.keys()].some(key => key.startsWith("custom_text[")), false, "direct Checkout sends no custom text block");
     assert.equal(params.get("subscription_data[metadata][plan]"), plan); assert.equal(params.get("client_reference_id"), USER);
-    assert.match(params.get("success_url")!, new RegExp(`/activer-mon-compte\\?checkout=success&billing=${cycle}&checkout_plan=${plan}$`));
-    assert.match(params.get("cancel_url")!, /\/dashboard\?panel=abonnement&checkout=cancel$/);
+    assert.equal(params.get("success_url"), "https://app.example.invalid/dashboard?checkout=success");
+    assert.match(params.get("cancel_url")!, /\/dashboard\?checkout=cancel$/);
     assert.equal(f.row.status, "incomplete"); assert.equal(f.row.plan, "Basic"); assert.equal(f.row.trial_end_at, null);
     assert.equal((await (await f.status()).json()).paid, false);
     const forbidden = ["status", "app_edition", "plan", "trial_start_at", "trial_end_at", "monthly_price_eur"];
@@ -201,9 +209,9 @@ test("refresh, abandonment and reconnect reuse one payable Checkout without acti
   f.auth.user = { id: USER, email: "synthetic@example.invalid", app_metadata: marker };
   const second = await (await f.checkout()).json(); assert.equal(first.url, second.url); assert.equal(f.creates().length, 1);
   assert.equal((await (await f.status()).json()).paid, false); assert.equal(f.row.trial_end_at, null);
-  assert.equal((await f.checkout("Premium", "monthly")).status, 200);
+  assert.equal((await f.checkout("Premium", "monthly")).status, 400);
   assert.equal([...f.sessions.values()].filter(session => session.status === "open").length, 1);
-  assert.equal([...f.sessions.values()].filter(session => session.status === "expired").length, 1);
+  assert.equal([...f.sessions.values()].filter(session => session.status === "expired").length, 0);
   assert.equal(f.row.status, "incomplete");
 });
 
@@ -228,7 +236,9 @@ test("a paid Stripe contract found during browser recovery is linked without gra
 });
 
 for (const plan of ["Basic", "Standard", "Premium"] as const) test(`only verified current Stripe activation grants ${plan}; checkout completion, forged signatures, replay and stale events cannot invent access`, async () => {
-  const f = fixture(); await f.checkout(plan); const { session } = f.completePayment(plan, "monthly");
+  const f = fixture();
+  if (plan !== "Basic") Object.assign(f.auth.user!, { app_metadata: {} });
+  await f.checkout(plan); const { session } = f.completePayment(plan, "monthly");
   assert.equal((await f.deliver("checkout.session.completed", session, "evt_invalid", false)).status, 400);
   assert.equal(f.row.status, "incomplete"); assert.equal(f.events.has("evt_invalid"), false);
   assert.equal((await f.deliver("checkout.session.completed", session)).status, 200);

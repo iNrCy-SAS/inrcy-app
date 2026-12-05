@@ -31,6 +31,7 @@ import DashboardViewerAccessProvider from "./_components/DashboardViewerAccessPr
 import DashboardGeneratorStateProvider from "./_components/DashboardGeneratorStateProvider";
 import DashboardAssistantProvider from "./_components/DashboardAssistantProvider";
 import TemporaryPasswordWelcomeGate from "./_components/TemporaryPasswordWelcomeGate";
+import BasicSignupDashboardGate from "./_components/BasicSignupDashboardGate";
 import { getTemporaryPasswordMetadata } from "@/lib/temporaryPasswordPolicy";
 import { DIRECT_SIGNUP_ACTIVATION_PATH, directSignupCanDiscover, directSignupNeedsActivation } from "@/lib/directSignupPolicy";
 import { ADMIN_USER_IDS, getMyRole, isAdminRole } from "@/lib/roles";
@@ -198,7 +199,8 @@ export default async function DashboardLayout({
 
         <DashboardCompletionBypassProvider enabled={bypassCompletionChecks}>
           <DashboardUnsavedNavigationProvider>
-            <TemporaryPasswordWelcomeGate actorUserId={user.id} temporaryPasswordWelcomeId={getTemporaryPasswordMetadata(user.app_metadata)?.welcome_id ?? null} email={user.email ?? ""}>
+            <BasicSignupDashboardGate key={`${accountScope.activeUserId}:${paidActionsLocked}`} locked={paidActionsLocked} email={user.email ?? ""}>
+            <TemporaryPasswordWelcomeGate actorUserId={user.id} temporaryPasswordWelcomeId={paidActionsLocked ? null : getTemporaryPasswordMetadata(user.app_metadata)?.welcome_id ?? null} email={user.email ?? ""}>
             <DashboardAssistantProvider>
             <DashboardScrollMemory />
             <DashboardPullToRefresh />
@@ -208,6 +210,7 @@ export default async function DashboardLayout({
             <ResponsiveBottomNav />
             </DashboardAssistantProvider>
             </TemporaryPasswordWelcomeGate>
+            </BasicSignupDashboardGate>
           </DashboardUnsavedNavigationProvider>
         </DashboardCompletionBypassProvider>
       </DashboardGeneratorStateProvider>

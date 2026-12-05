@@ -2,6 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import DashboardSettingsTabs from "./DashboardSettingsTabs";
+import { useDashboardViewerAccess } from "./DashboardViewerAccessProvider";
+import { BASIC_SIGNUP_ACCOUNT_PANELS } from "@/lib/directSignupPolicy";
 
 export const DASHBOARD_ACCOUNT_PANELS = [
   "compte",
@@ -47,6 +49,8 @@ function AccountTabIcon({ panel }: { panel: DashboardAccountPanel }) {
 
 export default function DashboardAccountTabs({ panel, onSelect }: DashboardAccountTabsProps) {
   const t = useTranslations("dashboard.accountTabs");
+  const { paidActionsLocked } = useDashboardViewerAccess();
+  const panels = paidActionsLocked ? BASIC_SIGNUP_ACCOUNT_PANELS : DASHBOARD_ACCOUNT_PANELS;
   const labels: Record<DashboardAccountPanel, string> = {
     compte: t("compte"),
     abonnement: t("abonnement"),
@@ -63,7 +67,7 @@ export default function DashboardAccountTabs({ panel, onSelect }: DashboardAccou
     <DashboardSettingsTabs
       panel={panel}
       onSelect={onSelect}
-      tabs={DASHBOARD_ACCOUNT_PANELS.map((tabPanel) => ({ panel: tabPanel, label: labels[tabPanel], icon: <AccountTabIcon panel={tabPanel} /> }))}
+      tabs={panels.map((tabPanel) => ({ panel: tabPanel, label: labels[tabPanel], icon: <AccountTabIcon panel={tabPanel} /> }))}
       panelId={DASHBOARD_ACCOUNT_PANEL_ID}
       getTabId={getDashboardAccountTabId}
       label={t("compte")}

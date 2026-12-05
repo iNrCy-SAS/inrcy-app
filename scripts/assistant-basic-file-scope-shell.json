@@ -31,7 +31,7 @@
     ],
     "gateAnchor": "\"use client\";\nimport { useInrAssistantLocalClose } from \"./_hooks/useInrAssistan",
     "exclusions": {
-      "app/dashboard/SettingsDrawer.tsx#aside:09274b973c1588d5:1": {
+      "app/dashboard/SettingsDrawer.tsx#aside:310fb6a09a4af512:1": {
         "reason": "Conteneur interne : stopPropagation prévient une fermeture sur un clic dans le formulaire ; aucune action autonome ou modification métier.",
         "gateAnchor": "onClick={(e) => e.stopPropagation()}"
       }
@@ -924,5 +924,19 @@
       "app/dashboard/layout.tsx"
     ],
     "gateAnchor": "<DashboardAssistantProvider>"
+  },
+  "app/dashboard/_components/BasicSignupDashboardGate.tsx": {
+    "disposition": "infrastructure",
+    "reason": "Activation personnelle avant paiement : les deux contrôles ouvrent uniquement le paiement Basic ou la sécurité du compte. Ils ne sont pas des actions métier confiées à iNrAssistant. Le serveur lit le marqueur app_metadata et refuse les outils tant que le contrat Stripe actif n’est pas confirmé ; aucun assistant ne peut souscrire à la place du titulaire. Le dashboard payant conserve ses contrôles et sa navigation existants.",
+    "gateFiles": [
+      "app/dashboard/layout.tsx",
+      "app/dashboard/_components/BasicSignupDashboardGate.tsx",
+      "app/activer-mon-compte/DirectSignupPlans.tsx",
+      "proxy.ts",
+      "lib/directSignupPolicy.ts",
+      "app/api/auth/direct-signup/status/route.ts",
+      "app/api/billing/checkout/route.ts"
+    ],
+    "gateAnchor": "<BasicSignupDashboardGate"
   }
 }

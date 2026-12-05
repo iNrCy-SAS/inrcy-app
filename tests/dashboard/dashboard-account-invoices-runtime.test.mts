@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import ts from "typescript";
 import { isDashboardDestinationAllowedForEdition, type DashboardEdition } from "../../lib/dashboardEdition.ts";
+import * as directSignupPolicy from "../../lib/directSignupPolicy.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 const require = createRequire(import.meta.url);
@@ -35,7 +36,7 @@ function find(tree: ReactNode, predicate: (node: Element) => boolean): Element {
 
 /** Real account tab order and keyboard/click callbacks, with content panes
  * replaced by passive markers so no account, invoice or payment request runs. */
-function harness(locale: string = "fr-FR", edition: DashboardEdition = "standard") {
+function harness(locale: string = "fr-FR", edition: DashboardEdition = "standard", paidActionsLocked = false) {
   const copy = JSON.parse(read(`messages/${locale}/dashboard.json`));
   const settingsCopy = JSON.parse(read(`messages/${locale}/settings.json`));
   const loaded = new Map<string, Record<string, unknown>>();
@@ -60,6 +61,9 @@ function harness(locale: string = "fr-FR", edition: DashboardEdition = "standard
     if (specifier.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, key) => String(key) }) };
     if (specifier === "../DrawerHeaderTabs") return { DrawerHeaderTabsContext: headerContext };
     if (specifier === "./DashboardEditionProvider") return { useDashboardSubscriptionEdition: () => edition };
+    if (specifier === "./DashboardViewerAccessProvider") return { useDashboardViewerAccess: () => ({ paidActionsLocked }) };
+    if (specifier === "@/lib/directSignupPolicy") return directSignupPolicy;
+    if (specifier === "@/app/activer-mon-compte/DirectSignupPlans") return { __esModule: true, default: stub(specifier) };
     if (specifier.startsWith("../settings/_components/") || specifier === "./ReferralPanel" || specifier === "./GoogleOAuthConsentBanner") return { __esModule: true, default: stub(specifier) };
     const name = specifier.replace(/^\.\//u, "");
     assert.ok(compiled.has(name), `Unexpected account dependency ${specifier}`);
@@ -102,6 +106,15 @@ function harness(locale: string = "fr-FR", edition: DashboardEdition = "standard
 }
 
 for (const locale of locales) {
+  test(`unpaid Basic account exposes only account security and the Basic offer in ${locale}`, () => {
+    const h = harness(locale, "basic", true);
+    const tabs = nodes(h.tabs("compte")).filter(node => node.props.role === "tab");
+    assert.deepEqual(tabs.map(content), [h.copy.accountTabs.compte, h.copy.accountTabs.abonnement]);
+    const subscription = h.drawer("abonnement");
+    assert.equal(nodes(subscription).filter(node => node.type === h.stub("@/app/activer-mon-compte/DirectSignupPlans")).length, 1);
+    assert.equal(nodes(subscription).filter(node => node.type === h.stub("../settings/_components/StandardSubscriptionContent")).length, 0);
+    assert.equal(nodes(subscription).filter(node => node.type === h.stub("../settings/_components/AbonnementContent")).length, 0);
+  });
   test(`the seven main account tabs keep their order and translated invoice entry in ${locale}`, () => {
     const h = harness(locale);
     assert.deepEqual(h.panels, panelOrder);

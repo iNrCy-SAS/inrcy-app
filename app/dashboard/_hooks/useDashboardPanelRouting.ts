@@ -12,7 +12,7 @@ export type DashboardPanelName =
 const PANEL_RETURN_QUERY_KEYS = ["linked", "ok", "error", "message", "warning", "toast", "activated", "skipped", "panelSource", "profileSection", "premium", "ig_login"];
 
 export function useDashboardPanelRouting() {
-  const { metaPilotEnabled } = useDashboardViewerAccess();
+  const { metaPilotEnabled, paidActionsLocked } = useDashboardViewerAccess();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { requestNavigation } = useDashboardUnsavedNavigation();
@@ -114,6 +114,7 @@ export function useDashboardPanelRouting() {
   // ⚠️ On ne touche PAS aux panels utilisés comme retours OAuth/Stripe (abonnement, mails, etc.).
   useEffect(() => {
     if (panel !== "compte") return;
+    if (paidActionsLocked) return;
     const panelSource = searchParams.get("panelSource");
     if (panelSource === "gps" || panelSource === "settings") return;
     try {
@@ -124,7 +125,7 @@ export function useDashboardPanelRouting() {
       return;
     }
     closePanel();
-  }, [panel, closePanel, searchParams]);
+  }, [panel, closePanel, searchParams, paidActionsLocked]);
 
   const goToModule = useCallback(
     (path: string) => {

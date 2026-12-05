@@ -1209,14 +1209,14 @@
   },
   {
     "id": "account-e6fd8cdc8277d43b",
-    "label": "DashboardAccountTabs — DashboardSettingsTabs (ligne 63)",
+    "label": "DashboardAccountTabs — Compte et Abonnement avant activation, navigation complète après paiement",
     "domain": "account",
     "sourceFiles": [
       "app/dashboard/_components/DashboardAccountTabs.tsx"
     ],
     "sourceAnchor": "onSelect={onSelect}",
     "controlIds": [
-      "app/dashboard/_components/DashboardAccountTabs.tsx#DashboardSettingsTabs:df2cb19437f78715:1"
+      "app/dashboard/_components/DashboardAccountTabs.tsx#DashboardSettingsTabs:989ee809fa8c6162:1"
     ],
     "capabilityId": "navigation.screen",
     "toolNames": [
@@ -1235,7 +1235,17 @@
     },
     "coverageStatus": "implemented",
     "status": "native_navigation_contract_only",
-    "notes": "Un contrôle AST par ligne. Les options issues d’une boucle conservent leurs validations natives ; une preuve de contrat du domaine ne certifie pas l’exécution de ce bouton au navigateur."
+    "notes": "Un contrôle AST par ligne. Les options issues d’une boucle conservent leurs validations natives ; une preuve de contrat du domaine ne certifie pas l’exécution de ce bouton au navigateur.",
+    "additionalProofs": [
+      {
+        "file": "tests/auth/paid-signup-plans-browser.test.mts",
+        "testAnchor": "Mon compte keeps password and Basic subscription accessible through a portal, while the assistant remains locked"
+      },
+      {
+        "file": "tests/auth/paid-signup-plans-browser.test.mts",
+        "testAnchor": "paid users recover normal account navigation, evolution and business tools without the Basic modal"
+      }
+    ]
   },
   {
     "id": "account-27c3b27f6293a430",
