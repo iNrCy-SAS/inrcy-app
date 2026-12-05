@@ -1137,7 +1137,7 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
     existsSync(path.join(ROOT, "lib/aiVideoProviderFalOvi.ts")),
     false
   );
-  assert.match(omni, /gemini-omni-1\.1-flash/);
+  assert.match(omni, /gemini-omni-1\.2-flash/);
   assert.match(omni, /ai\.interactions\.create/);
   assert.match(omni, /response_format:\s*\{[\s\S]*?type: "video"/);
   assert.match(omni, /resolution: args\.generationArgs\.request\.videoResolution \|\| "720p"/);
@@ -1332,7 +1332,8 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
   assert.match(server, /creativeBrief: request\.subjectSource === "custom" \? "" : buildAiMediaVideoDnaBrief\(profile\)/);
   assert.match(narration, /N'invente aucun prix, résultat, certification/);
   assert.match(narration, /WORD_TARGETS/);
-  assert.match(narrationAudio, /gemini-3\.1-flash-tts-preview/);
+  assert.match(narrationAudio, /gemini-3\.8-flash-tts/);
+  assert.match(narrationAudio, /type: "speech_metadata", style: deliveryStyle/);
   assert.match(narrationAudio, /TRANSCRIPTION À LIRE MOT POUR MOT/);
   assert.match(narrationAudio, /response_format:[\s\S]*?type: "audio"/);
   assert.match(narrationAudio, /pcm16ToWav/);
@@ -1427,7 +1428,9 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
   assert.match(server, /const overlaysTask = measure\("video_overlays"/);
   assert.match(server, /videoGateway = await videoGatewayTask/);
   assert.match(server, /AI_MEDIA_NARRATION_AFTER_VIDEO_GRACE_MS/);
-  assert.match(narrationAudio, /fetchOptions: \{ signal: args\.signal \}/);
+  assert.match(narrationAudio, /const attemptSignal = AbortSignal\.any/);
+  assert.match(narrationAudio, /AbortSignal\.timeout\(timeoutMs\)/);
+  assert.match(narrationAudio, /fetchOptions: \{ signal: attemptSignal \}/);
   assert.match(narrationAudio, /if \(args\.signal\?\.aborted\)/);
   assert.match(narrationAudio, /DEFAULT_TTS_VOICE_FEMALE = "Kore"/);
   assert.match(narrationAudio, /DEFAULT_TTS_VOICE_MALE = "Charon"/);

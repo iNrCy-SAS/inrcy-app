@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import ts from "typescript";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 
@@ -20,6 +21,47 @@ function walk(relDir: string): string[] {
   });
 }
 
+function allowedGoogleFilesOriginLiteral(file: string, text: string) {
+  if (file !== "lib/aiVideoProviderGoogleOmni.ts") return null;
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const references: ts.Identifier[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && node.text === "GOOGLE_FILES_ORIGIN") references.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  // This is a Files download boundary, never a provider-wide exception. A new
+  // use of the same constant (including text generation) must fail this scan.
+  if (references.length !== 3) return null;
+  const declaration = references.find(node => ts.isVariableDeclaration(node.parent));
+  const initializer = declaration && (declaration.parent as ts.VariableDeclaration).initializer;
+  if (!initializer || !ts.isStringLiteral(initializer) || initializer.text !== "https://generativelanguage.googleapis.com") return null;
+  const enclosingFunction = (node: ts.Node) => {
+    for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
+      if (ts.isFunctionDeclaration(ancestor)) return ancestor.name?.text;
+    }
+    return undefined;
+  };
+  const originGuard = references.find(node =>
+    ts.isBinaryExpression(node.parent) && node.parent.right === node &&
+    node.parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+    node.parent.left.getText(source) === "url.origin" &&
+    enclosingFunction(node) === "googleFileNameFromUri");
+  const downloadRoute = references.find(node =>
+    ts.isTemplateSpan(node.parent) && node.parent.expression === node &&
+    enclosingFunction(node) === "googleDownloadUrlFromUri" &&
+    node.parent.parent.getText(source) === "`${GOOGLE_FILES_ORIGIN}/v1beta/${name}:download?alt=media`");
+  return originGuard && downloadRoute ? { start: initializer.getStart(source), end: initializer.end } : null;
+}
+
+function directProviderEndpointHits(file: string, text: string) {
+  const providerPattern = /api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|api\.x\.ai|api\.perplexity\.ai|api\.deepseek\.com/g;
+  const allowedDownloadOrigin = allowedGoogleFilesOriginLiteral(file, text);
+  return [...text.matchAll(providerPattern)]
+    .filter(match => !allowedDownloadOrigin || match.index < allowedDownloadOrigin.start || match.index >= allowedDownloadOrigin.end)
+    .map(match => ({ file, match: match[0] }));
+}
+
 test("content and vision generation are Gateway-first with one centralized OpenAI emergency fallback", () => {
   const client = read("lib/aiGatewayClient.ts");
   const config = read("lib/aiGatewayConfig.ts");
@@ -31,15 +73,12 @@ test("content and vision generation are Gateway-first with one centralized OpenA
   assert.doesNotMatch(client, /OPENAI_MODEL|OPENAI_VISION_MODEL/);
 });
 
-test("only the centralized OpenAI emergency endpoint is allowed and raw transcription stays on Vercel Gateway", () => {
-  const providerPattern = /api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|api\.x\.ai|api\.perplexity\.ai|api\.deepseek\.com/g;
+test("only centralized OpenAI fallback and the bounded Omni Files download are allowed; transcription stays on Gateway", () => {
   const hits: Array<{ file: string; match: string }> = [];
 
   for (const file of [...walk("app"), ...walk("lib")]) {
     const text = read(file);
-    for (const match of text.matchAll(providerPattern)) {
-      hits.push({ file, match: match[0] });
-    }
+    hits.push(...directProviderEndpointHits(file, text));
   }
 
   assert.deepEqual(hits, [
@@ -50,6 +89,29 @@ test("only the centralized OpenAI emergency endpoint is allowed and raw transcri
   assert.match(config, /v4\/ai\/transcription-model/);
   assert.match(transcription, /ai-model-id/);
   assert.doesNotMatch(transcription, /OPENAI_API_KEY|api\.openai\.com/);
+});
+
+test("the Omni Files exception cannot hide direct text generation or spread to another module", () => {
+  const providerFile = "lib/aiVideoProviderGoogleOmni.ts";
+  const provider = read(providerFile);
+  assert.deepEqual(directProviderEndpointHits(providerFile, provider), []);
+  const directText = '\nfetch("https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent");';
+  const aliasedDirectText = '\nfetch(`${GOOGLE_FILES_ORIGIN}/v1beta/models/gemini:generateContent`);';
+  for (const source of [
+    provider + directText,
+    provider + aliasedDirectText,
+    provider.replace(":download?alt=media", ":generateContent"),
+  ]) {
+    assert.deepEqual(directProviderEndpointHits(providerFile, source), [
+      { file: providerFile, match: "generativelanguage.googleapis.com" },
+    ]);
+  }
+  assert.deepEqual(directProviderEndpointHits("lib/anotherGenerator.ts", provider), [
+    { file: "lib/anotherGenerator.ts", match: "generativelanguage.googleapis.com" },
+  ]);
+  assert.deepEqual(directProviderEndpointHits("lib/anotherGenerator.ts", 'fetch("https://api.anthropic.com/v1/messages");'), [
+    { file: "lib/anotherGenerator.ts", match: "api.anthropic.com" },
+  ]);
 });
 
 test("every aiGenerateJSON call is tagged and explicitly routed", () => {
