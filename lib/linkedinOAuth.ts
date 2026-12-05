@@ -2,6 +2,8 @@ import "server-only";
 
 import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
+import { INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS, withIntegrationTokenRefreshLock, type IntegrationTokenRefreshGuard } from "@/lib/integrationTokenRefreshLock";
 import { asRecord, asString } from "@/lib/tsSafe";
 
 export type LinkedInIntegrationRecord = {
@@ -46,6 +48,7 @@ async function postTokenForm(form: Record<string, string>) {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(form).toString(),
     cache: "no-store",
+    signal: AbortSignal.timeout(INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
@@ -81,6 +84,11 @@ export async function getLinkedInAccessToken(params: {
   userId: string;
   forceRefresh?: boolean;
 }): Promise<LinkedInAuthState> {
+  return resolveLinkedInAccessToken(params);
+}
+
+async function resolveLinkedInAccessToken(params: { userId: string; forceRefresh?: boolean }, guard?: IntegrationTokenRefreshGuard,
+  previous?: LinkedInIntegrationRecord): Promise<LinkedInAuthState> {
   const row = await loadLatestLinkedInRow(params.userId);
   if (!row) {
     return {
@@ -117,7 +125,9 @@ export async function getLinkedInAccessToken(params: {
     refreshToken && isExpired(meta.refresh_expires_at),
   );
 
-  if (accessToken && !expired && !params.forceRefresh) {
+  const connectionChanged = previous && (previous.id !== row.id || previous.access_token_enc !== row.access_token_enc
+    || previous.refresh_token_enc !== row.refresh_token_enc || previous.status !== row.status);
+  if (accessToken && !expired && (!params.forceRefresh || connectionChanged)) {
     return {
       row,
       accessToken,
@@ -177,6 +187,11 @@ export async function getLinkedInAccessToken(params: {
   }
 
   try {
+    if (!guard) {
+      return await withIntegrationTokenRefreshLock({ userId: params.userId, provider: "linkedin", source: "linkedin", product: "linkedin" },
+        (owned) => resolveLinkedInAccessToken(params, owned, row));
+    }
+    await guard.assertOwned();
     const tokenData = await postTokenForm({
       grant_type: "refresh_token",
       refresh_token: refreshToken,
@@ -211,32 +226,29 @@ export async function getLinkedInAccessToken(params: {
           : (meta.refresh_expires_at ?? null),
       refreshed_at: new Date().toISOString(),
     };
-
-    await supabaseAdmin
-      .from("integrations")
-      .update({
-        access_token_enc: encryptToken(nextAccessToken),
-        refresh_token_enc: nextRefreshToken
-          ? encryptToken(nextRefreshToken)
-          : row.refresh_token_enc || null,
-        expires_at: nextExpiresAt,
-        status: "connected",
-        meta: nextMeta,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", row.id)
-      .eq("user_id", params.userId);
-
-    const nextRow: LinkedInIntegrationRecord = {
-      ...row,
+    const patch = {
       access_token_enc: encryptToken(nextAccessToken),
-      refresh_token_enc: nextRefreshToken
-        ? encryptToken(nextRefreshToken)
-        : row.refresh_token_enc || null,
+      refresh_token_enc: nextRefreshToken ? encryptToken(nextRefreshToken) : row.refresh_token_enc || null,
       expires_at: nextExpiresAt,
       status: "connected",
       meta: nextMeta,
       updated_at: new Date().toISOString(),
+    };
+
+    await guard.assertOwned();
+    await persistIntegrationTokenRefresh({
+      supabase: supabaseAdmin,
+      userId: params.userId,
+      snapshot: row,
+      provider: "linkedin",
+      source: "linkedin",
+      product: "linkedin",
+      patch,
+    });
+
+    const nextRow: LinkedInIntegrationRecord = {
+      ...row,
+      ...patch,
     };
 
     return {

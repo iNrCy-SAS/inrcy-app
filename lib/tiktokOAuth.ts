@@ -34,12 +34,13 @@ export function buildTiktokProfileUrl(username: unknown, fallback: unknown = "")
   return raw ? `https://www.tiktok.com/@${raw}` : "";
 }
 
-export async function tiktokPostForm(url: string, form: Record<string, string>) {
+export async function tiktokPostForm(url: string, form: Record<string, string>, signal?: AbortSignal) {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(form).toString(),
     cache: "no-store",
+    ...(signal ? { signal } : {}),
   });
   const data: unknown = await res.json().catch(() => ({}));
   const rec = asRecord(data);
@@ -89,7 +90,7 @@ export async function fetchTiktokCreatorInfo(accessToken: string) {
   return queryTikTokCreatorInfo(accessToken);
 }
 
-export async function refreshTiktokAccessToken(refreshToken: string) {
+export async function refreshTiktokAccessToken(refreshToken: string, signal?: AbortSignal) {
   const clientKey = process.env.TIKTOK_CLIENT_KEY;
   const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
   if (!clientKey || !clientSecret) {
@@ -100,5 +101,5 @@ export async function refreshTiktokAccessToken(refreshToken: string) {
     client_secret: clientSecret,
     grant_type: "refresh_token",
     refresh_token: refreshToken,
-  });
+  }, signal);
 }

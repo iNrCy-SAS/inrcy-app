@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import * as policy from "../lib/adsTikTokPolicy.ts";
+import * as refreshPersistence from "../lib/integrationTokenRefreshPersistence.ts";
+import { tokenRefreshLockFixture } from "./helpers/tokenRefreshLockFixture.mts";
 
 type Server = typeof import("../lib/adsTikTokServer.ts");
 const advertiserId = "1234567890123456789";
@@ -38,6 +40,8 @@ function runtime(authorized: unknown, httpStatus = 200) {
     },
   };
   const modules: Record<string, unknown> = {
+    "@/lib/integrationTokenRefreshPersistence": refreshPersistence,
+    "@/lib/integrationTokenRefreshLock": tokenRefreshLockFixture,
     "server-only": {},
     "@/lib/supabaseAdmin": { supabaseAdmin: { from: (table: string) => { assert.equal(table, "integrations"); return query; } } },
     "@/lib/oauthCrypto": { encryptToken: (token: string) => { assert.equal(token, "fixture-access-token"); return "fixture-ciphertext"; } },

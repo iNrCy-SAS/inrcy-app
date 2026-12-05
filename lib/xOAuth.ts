@@ -1,6 +1,8 @@
 import "server-only";
 
 import crypto from "crypto";
+import { persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
+import { INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS, withIntegrationTokenRefreshLock, type IntegrationTokenRefreshGuard } from "@/lib/integrationTokenRefreshLock";
 import { decryptToken, encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
 import { log } from "@/lib/observability/logger";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -129,6 +131,7 @@ export async function requestXToken(form: Record<string, string>) {
     headers,
     body: new URLSearchParams({ client_id: clientId, ...form }).toString(),
     cache: "no-store",
+    signal: AbortSignal.timeout(INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS),
   });
   const payload = asRecord(await response.json().catch(() => ({})));
   if (!response.ok) {
@@ -247,6 +250,11 @@ export async function getXAccessToken(params: {
   userId: string;
   forceRefresh?: boolean;
 }): Promise<XAuthState> {
+  return resolveXAccessToken(params);
+}
+
+async function resolveXAccessToken(params: { userId: string; forceRefresh?: boolean }, guard?: IntegrationTokenRefreshGuard,
+  previous?: XIntegrationRecord): Promise<XAuthState> {
   const row = await loadLatestXIntegration(params.userId);
   if (!row) {
     return {
@@ -269,7 +277,9 @@ export async function getXAccessToken(params: {
   const userId = asString(row.resource_id) || asString(row.provider_account_id) || null;
   const username = asString(row.resource_label) || asString(meta.username) || null;
 
-  if (accessToken && !expired && !params.forceRefresh) {
+  const connectionChanged = previous && (previous.id !== row.id || previous.access_token_enc !== row.access_token_enc
+    || previous.refresh_token_enc !== row.refresh_token_enc || previous.status !== row.status);
+  if (accessToken && !expired && (!params.forceRefresh || connectionChanged)) {
     return {
       row,
       accessToken,
@@ -297,6 +307,11 @@ export async function getXAccessToken(params: {
   }
 
   try {
+    if (!guard) {
+      return await withIntegrationTokenRefreshLock({ userId: params.userId, provider: X_OAUTH_PROVIDER, source: X_OAUTH_PROVIDER, product: X_OAUTH_PROVIDER },
+        (owned) => resolveXAccessToken(params, owned, row));
+    }
+    await guard.assertOwned();
     const token = await requestXToken({
       grant_type: "refresh_token",
       refresh_token: refreshToken,
@@ -313,23 +328,29 @@ export async function getXAccessToken(params: {
       refreshed_at: new Date().toISOString(),
       token_type: asString(token.token_type) || asString(meta.token_type) || "bearer",
     };
+    const patch = {
+      access_token_enc: encryptToken(nextAccessToken),
+      refresh_token_enc: encryptToken(nextRefreshToken),
+      expires_at: nextExpiresAt,
+      scopes: asString(token.scope) || row.scopes || getXOAuthScope(),
+      status: "connected",
+      meta: nextMeta,
+      updated_at: new Date().toISOString(),
+    };
 
-    await supabaseAdmin
-      .from("integrations")
-      .update({
-        access_token_enc: encryptToken(nextAccessToken),
-        refresh_token_enc: encryptToken(nextRefreshToken),
-        expires_at: nextExpiresAt,
-        scopes: asString(token.scope) || row.scopes || getXOAuthScope(),
-        status: "connected",
-        meta: nextMeta,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", row.id)
-      .eq("user_id", params.userId);
+    await guard.assertOwned();
+    await persistIntegrationTokenRefresh({
+      supabase: supabaseAdmin,
+      userId: params.userId,
+      snapshot: row,
+      provider: X_OAUTH_PROVIDER,
+      source: X_OAUTH_PROVIDER,
+      product: X_OAUTH_PROVIDER,
+      patch,
+    });
 
     return {
-      row: { ...row, expires_at: nextExpiresAt, status: "connected", meta: nextMeta },
+      row: { ...row, ...patch },
       accessToken: nextAccessToken,
       expiresAt: nextExpiresAt,
       userId,

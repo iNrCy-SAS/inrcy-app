@@ -51,8 +51,8 @@ function scrubBinaryPayloads(value: unknown): unknown {
     .replace(LONG_BASE64_RE, "[Filtered binary]");
 }
 
-const SENSITIVE_QUERY_KEYS = /^(code|state|token|token_hash|email|access_token|refresh_token|id_token|input_token|client_secret|fb_exchange_token|key|secret|password|signature|sig)$/i;
-const SENSITIVE_TRACE_DATA_KEYS = /^(code|state|token|token_hash|email|access_token|refresh_token|id_token|input_token|client_secret|fb_exchange_token|key|secret|password|signature|sig|body|payload|form|content|html)$|(?:^|\.)(authorization|cookie|token_hash|email)$/i;
+const SENSITIVE_QUERY_KEYS = /^(code|state|token|token_hash|email|access_token|refresh_token|access_token_enc|refresh_token_enc|id_token|input_token|client_secret|fb_exchange_token|key|secret|password|signature|sig)$/i;
+const SENSITIVE_TRACE_DATA_KEYS = /^(code|state|token|token_hash|email|access_token|refresh_token|access_token_enc|refresh_token_enc|id_token|input_token|client_secret|fb_exchange_token|key|secret|password|signature|sig|body|payload|form|content|html)$|(?:^|\.)(authorization|cookie|token_hash|email|access_token_enc|refresh_token_enc)$/i;
 
 function decodedQueryKey(key: string): string {
   try { return decodeURIComponent(key.replace(/\+/g, " ")); } catch { return key; }
@@ -261,7 +261,7 @@ export function filterSentryEvent<T>(event: T, options: FilterOptions = {}): T |
   if (mutableEvent.tags) {
     // Keep diagnostic error codes and environment tags; remove Auth identities
     // and proofs even if attached as custom tags by a caller.
-    scrubDiagnosticData(mutableEvent.tags, /(?:^|\.)(token_hash|email)$/i);
+    scrubDiagnosticData(mutableEvent.tags, /(?:^|\.)(token_hash|email|access_token_enc|refresh_token_enc)$/i);
   }
   // The SDK copies this context into the envelope headers after beforeSendTransaction.
   if (mutableEvent.sdkProcessingMetadata?.dynamicSamplingContext) {

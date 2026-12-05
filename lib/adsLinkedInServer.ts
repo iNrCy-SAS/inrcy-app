@@ -2,6 +2,8 @@ import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { decryptToken, encryptToken } from "@/lib/oauthCrypto";
+import { IntegrationTokenRefreshPersistenceError, persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
+import { withIntegrationTokenRefreshLock, type IntegrationTokenRefreshGuard } from "@/lib/integrationTokenRefreshLock";
 import {
   LINKEDIN_ADS_API_VERSION,
   linkedInAdsCanRetainAccount,
@@ -266,10 +268,26 @@ export async function readLinkedInAdsIntegration(userId: string): Promise<Linked
   return data as LinkedInAdsIntegration | null;
 }
 
-async function markNeedsReconnect(userId: string, integrationId: string): Promise<void> {
-  await supabaseAdmin.from("integrations")
-    .update({ status: "needs_update", updated_at: new Date().toISOString() })
-    .eq("id", integrationId).eq("user_id", userId);
+async function persistLinkedInAdsSnapshot(userId: string, integration: LinkedInAdsIntegration, patch: Record<string, unknown>): Promise<void> {
+  try {
+    await persistIntegrationTokenRefresh({
+      supabase: supabaseAdmin, userId, snapshot: integration,
+      provider: LINKEDIN_ADS_PROVIDER, source: LINKEDIN_ADS_SOURCE, product: LINKEDIN_ADS_PRODUCT, patch,
+    });
+  } catch (error) {
+    const changed = error instanceof IntegrationTokenRefreshPersistenceError && error.code === "connection_changed";
+    throw new LinkedInAdsConnectionError(changed ? "La connexion LinkedIn Ads a changé. Réessayez." : "Renouvellement LinkedIn Ads non enregistré.",
+      changed ? "connection_changed" : "storage_unavailable", changed ? 409 : 503);
+  }
+}
+
+async function markNeedsReconnect(userId: string, integration: LinkedInAdsIntegration, guard?: IntegrationTokenRefreshGuard): Promise<void> {
+  if (!guard) {
+    return withIntegrationTokenRefreshLock({ userId, provider: LINKEDIN_ADS_PROVIDER, source: LINKEDIN_ADS_SOURCE, product: LINKEDIN_ADS_PRODUCT },
+      (owned) => markNeedsReconnect(userId, integration, owned));
+  }
+  await guard.assertOwned();
+  await persistLinkedInAdsSnapshot(userId, integration, { status: "needs_update", updated_at: new Date().toISOString() });
 }
 
 async function linkedInAdsJson(accessToken: string, path: string): Promise<Record<string, unknown>> {
@@ -382,6 +400,11 @@ export async function saveLinkedInAdsConnection(userId: string, token: LinkedInA
 }
 
 export async function linkedInAdsAuthorization(userId: string, row?: LinkedInAdsIntegration | null): Promise<{ token: string; scopes: string }> {
+  return resolveLinkedInAdsAuthorization(userId, row);
+}
+
+async function resolveLinkedInAdsAuthorization(userId: string, row: LinkedInAdsIntegration | null | undefined,
+  guard?: IntegrationTokenRefreshGuard): Promise<{ token: string; scopes: string }> {
   const integration = row === undefined ? await readLinkedInAdsIntegration(userId) : row;
   if (!integration || integration.status !== "connected") {
     throw new LinkedInAdsConnectionError("Connectez LinkedIn Ads.", "not_connected", 409);
@@ -395,31 +418,38 @@ export async function linkedInAdsAuthorization(userId: string, row?: LinkedInAds
     } catch { /* Expired/invalid credentials follow the explicit reconnect path. */ }
   }
   const refreshExpiry = asRecord(integration.meta).refresh_expires_at;
+  if (!guard) {
+    return withIntegrationTokenRefreshLock({ userId, provider: LINKEDIN_ADS_PROVIDER, source: LINKEDIN_ADS_SOURCE, product: LINKEDIN_ADS_PRODUCT },
+      (owned) => resolveLinkedInAdsAuthorization(userId, undefined, owned));
+  }
   if (!integration.refresh_token_enc || isExpiring(refreshExpiry, 0)) {
-    await markNeedsReconnect(userId, integration.id);
+    await markNeedsReconnect(userId, integration, guard);
     throw new LinkedInAdsConnectionError("Reconnectez LinkedIn Ads : l’autorisation a expiré.", "needs_reconnect", 409);
   }
   let refreshToken: string;
   try { refreshToken = decryptToken(integration.refresh_token_enc); }
   catch {
-    await markNeedsReconnect(userId, integration.id);
+    await markNeedsReconnect(userId, integration, guard);
     throw new LinkedInAdsConnectionError("Reconnectez LinkedIn Ads.", "needs_reconnect", 409);
   }
   let refreshed: LinkedInAdsToken;
+  await guard.assertOwned();
   try { refreshed = await refreshLinkedInAdsToken(refreshToken); }
   catch (error) {
     if (error instanceof LinkedInAdsConnectionError && error.code === "authorization_invalid") {
-      await markNeedsReconnect(userId, integration.id);
+      await markNeedsReconnect(userId, integration, guard);
     }
     throw error;
   }
+  await guard.assertOwned();
   const scopes = (await verifiedLinkedInAdsScopes(refreshed.access_token!)).scopes.join(" ");
   if (!linkedInAdsHasReadAccess(scopes)) {
-    await markNeedsReconnect(userId, integration.id);
+    await markNeedsReconnect(userId, integration, guard);
     throw new LinkedInAdsConnectionError("Les autorisations LinkedIn Ads ont changé.", "missing_scopes", 403);
   }
   const previousMeta = asRecord(integration.meta);
-  const { error } = await supabaseAdmin.from("integrations").update({
+  await guard.assertOwned();
+  await persistLinkedInAdsSnapshot(userId, integration, {
     access_token_enc: encryptToken(refreshed.access_token!),
     refresh_token_enc: encryptToken(refreshed.refresh_token || refreshToken),
     expires_at: expiryFromSeconds(refreshed.expires_in),
@@ -432,8 +462,7 @@ export async function linkedInAdsAuthorization(userId: string, row?: LinkedInAds
       selected_account_can_serve: false,
     },
     updated_at: new Date().toISOString(),
-  }).eq("id", integration.id).eq("user_id", userId);
-  if (error) throw new LinkedInAdsConnectionError("Renouvellement LinkedIn Ads non enregistré.", "storage_unavailable");
+  });
   return { token: refreshed.access_token!, scopes };
 }
 
@@ -456,7 +485,7 @@ export async function listLinkedInAdsAccounts(userId: string, row?: LinkedInAdsI
     return accounts;
   } catch (error) {
     if (error instanceof LinkedInAdsConnectionError && error.code === "needs_reconnect" && integration) {
-      await markNeedsReconnect(userId, integration.id);
+      await markNeedsReconnect(userId, integration);
     }
     throw error;
   }

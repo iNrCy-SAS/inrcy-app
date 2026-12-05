@@ -1,6 +1,8 @@
 import { asRecord, asString } from "@/lib/tsSafe";
 import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
+import { INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS, withIntegrationTokenRefreshLock, type IntegrationTokenRefreshGuard } from "@/lib/integrationTokenRefreshLock";
 
 export const PINTEREST_PROVIDER = "pinterest";
 export const PINTEREST_SOURCE = "pinterest";
@@ -112,6 +114,7 @@ async function pinterestPostForm(body: Record<string, string>): Promise<Pinteres
     },
     body: new URLSearchParams(body),
     cache: "no-store",
+    signal: AbortSignal.timeout(INTEGRATION_TOKEN_REFRESH_REQUEST_TIMEOUT_MS),
   });
 
   const json = (await res.json().catch(() => ({}))) as PinterestTokenResponse;
@@ -285,6 +288,10 @@ function isExpired(expiresAt: unknown, skewSeconds = 120) {
 }
 
 export async function getPinterestAccessToken(userId: string, _requestUrl?: string) {
+  return resolvePinterestAccessToken(userId);
+}
+
+async function resolvePinterestAccessToken(userId: string, guard?: IntegrationTokenRefreshGuard): Promise<string> {
   const row = await getPinterestIntegration(userId);
   const status = asString(row.status);
   if (status !== "connected" && status !== "account_connected") return "";
@@ -299,6 +306,11 @@ export async function getPinterestAccessToken(userId: string, _requestUrl?: stri
   if (!refreshToken) return "";
   if (isExpired(meta.refresh_expires_at)) return "";
 
+  if (!guard) {
+    return withIntegrationTokenRefreshLock({ userId, provider: PINTEREST_PROVIDER, source: PINTEREST_SOURCE, product: PINTEREST_PRODUCT },
+      (owned) => resolvePinterestAccessToken(userId, owned));
+  }
+  await guard.assertOwned();
   const refreshed = await refreshPinterestAccessToken(refreshToken);
   const nextAccessToken = asString(refreshed.access_token) || "";
   if (!nextAccessToken) return "";
@@ -325,20 +337,23 @@ export async function getPinterestAccessToken(userId: string, _requestUrl?: stri
     refreshedMeta.refresh_expires_at = dates.refreshExpiresAt;
   }
 
-  await supabaseAdmin
-    .from("integrations")
-    .update({
+  await guard.assertOwned();
+  await persistIntegrationTokenRefresh({
+    supabase: supabaseAdmin,
+    userId,
+    snapshot: row,
+    provider: PINTEREST_PROVIDER,
+    source: PINTEREST_SOURCE,
+    product: PINTEREST_PRODUCT,
+    patch: {
       access_token_enc: encryptToken(nextAccessToken),
       refresh_token_enc: nextRefreshToken ? encryptToken(nextRefreshToken) : row.refresh_token_enc || null,
       expires_at: dates.expiresAt || row.expires_at || null,
       scopes: asString(refreshed.scope) || asString(row.scopes) || getPinterestOAuthScope(),
       meta: refreshedMeta,
       updated_at: new Date().toISOString(),
-    })
-    .eq("user_id", userId)
-    .eq("provider", PINTEREST_PROVIDER)
-    .eq("source", PINTEREST_SOURCE)
-    .eq("product", PINTEREST_PRODUCT);
+    },
+  });
 
   accessToken = nextAccessToken;
   return accessToken;

@@ -2,6 +2,8 @@ import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { decryptToken, encryptToken } from "@/lib/oauthCrypto";
+import { IntegrationTokenRefreshPersistenceError, persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
+import { withIntegrationTokenRefreshLock, type IntegrationTokenRefreshGuard } from "@/lib/integrationTokenRefreshLock";
 import {
   TIKTOK_ADS_API_BASE,
   TIKTOK_ADS_PRODUCT,
@@ -215,20 +217,40 @@ export async function listTikTokAdsAccounts(userId: string): Promise<TikTokAdsAc
   try { return await listTikTokAdsAccountsWithToken(token); }
   catch (error) {
     if (error instanceof TikTokAdsConnectionError && error.code === "needs_reconnect") {
-      await markTikTokAdsNeedsReconnect(userId, integration.id);
+      await markTikTokAdsNeedsReconnect(userId, integration);
     }
     throw error;
   }
 }
 
-async function markTikTokAdsNeedsReconnect(userId: string, rowId: string) {
-  await supabaseAdmin.from("integrations")
-    .update({ status: "needs_update", updated_at: new Date().toISOString() })
-    .eq("id", rowId).eq("user_id", userId);
+async function persistTikTokAdsSnapshot(userId: string, integration: TikTokAdsIntegration, patch: Record<string, unknown>): Promise<void> {
+  try {
+    await persistIntegrationTokenRefresh({
+      supabase: supabaseAdmin, userId, snapshot: integration,
+      provider: "tiktok", source: TIKTOK_ADS_SOURCE, product: TIKTOK_ADS_PRODUCT, patch,
+    });
+  } catch (error) {
+    const changed = error instanceof IntegrationTokenRefreshPersistenceError && error.code === "connection_changed";
+    throw new TikTokAdsConnectionError(changed ? "La connexion TikTok Ads a changé. Réessayez." : "Renouvellement TikTok Ads non conservé.",
+      changed ? "connection_changed" : "storage_unavailable", changed ? 409 : 503);
+  }
+}
+
+async function markTikTokAdsNeedsReconnect(userId: string, integration: TikTokAdsIntegration, guard?: IntegrationTokenRefreshGuard): Promise<void> {
+  if (!guard) {
+    return withIntegrationTokenRefreshLock({ userId, provider: "tiktok", source: TIKTOK_ADS_SOURCE, product: TIKTOK_ADS_PRODUCT },
+      (owned) => markTikTokAdsNeedsReconnect(userId, integration, owned));
+  }
+  await guard.assertOwned();
+  await persistTikTokAdsSnapshot(userId, integration, { status: "needs_update", updated_at: new Date().toISOString() });
 }
 
 /** Refreshes only when required; the saved Ads account remains selected. */
 export async function tikTokAdsAccessToken(userId: string, row?: TikTokAdsIntegration | null): Promise<string> {
+  return resolveTikTokAdsAccessToken(userId, row);
+}
+
+async function resolveTikTokAdsAccessToken(userId: string, row: TikTokAdsIntegration | null | undefined, guard?: IntegrationTokenRefreshGuard): Promise<string> {
   const integration = row === undefined ? await readTikTokAdsIntegration(userId) : row;
   if (!integration?.access_token_enc || integration.status !== "connected") {
     throw new TikTokAdsConnectionError("Connectez d’abord TikTok Ads.", "not_connected", 409);
@@ -238,20 +260,26 @@ export async function tikTokAdsAccessToken(userId: string, row?: TikTokAdsIntegr
   if (meta.token_lifecycle === "long_lived" && !integration.expires_at && !integration.refresh_token_enc) {
     try { return decryptToken(integration.access_token_enc); }
     catch {
-      await markTikTokAdsNeedsReconnect(userId, integration.id);
+      if (!guard) return withIntegrationTokenRefreshLock({ userId, provider: "tiktok", source: TIKTOK_ADS_SOURCE, product: TIKTOK_ADS_PRODUCT },
+        (owned) => resolveTikTokAdsAccessToken(userId, undefined, owned));
+      await markTikTokAdsNeedsReconnect(userId, integration, guard);
       throw new TikTokAdsConnectionError("Réautorisez TikTok Ads.", "needs_reconnect", 409);
     }
   }
   if (tikTokAdsAccessTokenIsFresh(integration.expires_at)) {
     try { return decryptToken(integration.access_token_enc); }
     catch {
-      await markTikTokAdsNeedsReconnect(userId, integration.id);
+      if (!guard) return withIntegrationTokenRefreshLock({ userId, provider: "tiktok", source: TIKTOK_ADS_SOURCE, product: TIKTOK_ADS_PRODUCT },
+        (owned) => resolveTikTokAdsAccessToken(userId, undefined, owned));
+      await markTikTokAdsNeedsReconnect(userId, integration, guard);
       throw new TikTokAdsConnectionError("Réautorisez TikTok Ads.", "needs_reconnect", 409);
     }
   }
   const refreshExpiry = String(meta.refresh_expires_at || "");
+  if (!guard) return withIntegrationTokenRefreshLock({ userId, provider: "tiktok", source: TIKTOK_ADS_SOURCE, product: TIKTOK_ADS_PRODUCT },
+    (owned) => resolveTikTokAdsAccessToken(userId, undefined, owned));
   if (!tikTokAdsRefreshTokenIsUsable(integration.refresh_token_enc, refreshExpiry)) {
-    await markTikTokAdsNeedsReconnect(userId, integration.id);
+    await markTikTokAdsNeedsReconnect(userId, integration, guard);
     throw new TikTokAdsConnectionError("Réautorisez TikTok Ads pour conserver l’accès au compte.", "needs_reconnect", 409);
   }
   const appId = String(process.env.TIKTOK_ADS_APP_ID || "").trim();
@@ -260,10 +288,11 @@ export async function tikTokAdsAccessToken(userId: string, row?: TikTokAdsIntegr
   let refreshToken: string;
   try { refreshToken = decryptToken(integration.refresh_token_enc!); }
   catch {
-    await markTikTokAdsNeedsReconnect(userId, integration.id);
+    await markTikTokAdsNeedsReconnect(userId, integration, guard);
     throw new TikTokAdsConnectionError("Réautorisez TikTok Ads.", "needs_reconnect", 409);
   }
   let response: Response;
+  await guard.assertOwned();
   try {
     response = await fetch(`${TIKTOK_ADS_API_BASE}/oauth2/refresh_token/`, {
       method: "POST",
@@ -278,7 +307,7 @@ export async function tikTokAdsAccessToken(userId: string, row?: TikTokAdsIntegr
   const payload = await response.json().catch(() => ({})) as TikTokAdsTokenPayload;
   if (!response.ok || payload.code !== 0 || !payload.data?.access_token) {
     if (tikTokAdsRefreshNeedsReconnect(response.status, payload.message)) {
-      await markTikTokAdsNeedsReconnect(userId, integration.id);
+      await markTikTokAdsNeedsReconnect(userId, integration, guard);
       throw new TikTokAdsConnectionError("Réautorisez TikTok Ads.", "needs_reconnect", 409);
     }
     throw new TikTokAdsConnectionError("Renouvellement TikTok Ads momentanément indisponible.", "provider_unavailable");
@@ -287,14 +316,14 @@ export async function tikTokAdsAccessToken(userId: string, row?: TikTokAdsIntegr
   const refreshSeconds = Number(payload.data.refresh_token_expires_in);
   const oldMeta = integration.meta && typeof integration.meta === "object" && !Array.isArray(integration.meta)
     ? integration.meta as Record<string, unknown> : {};
-  const { error } = await supabaseAdmin.from("integrations").update({
+  await guard.assertOwned();
+  await persistTikTokAdsSnapshot(userId, integration, {
     access_token_enc: encryptToken(payload.data.access_token),
     refresh_token_enc: payload.data.refresh_token ? encryptToken(payload.data.refresh_token) : integration.refresh_token_enc,
     expires_at: Number.isFinite(seconds) && seconds > 0 ? new Date(Date.now() + seconds * 1000).toISOString() : integration.expires_at,
     meta: { ...oldMeta, refresh_expires_at: Number.isFinite(refreshSeconds) && refreshSeconds > 0
       ? new Date(Date.now() + refreshSeconds * 1000).toISOString() : oldMeta.refresh_expires_at || null },
     updated_at: new Date().toISOString(),
-  }).eq("id", integration.id).eq("user_id", userId);
-  if (error) throw new TikTokAdsConnectionError("Renouvellement TikTok Ads non conservé.", "storage_unavailable");
+  });
   return payload.data.access_token;
 }

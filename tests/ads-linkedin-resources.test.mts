@@ -4,6 +4,8 @@ import { test } from "node:test";
 import ts from "typescript";
 import * as policy from "../lib/adsLinkedInResourcesPolicy.ts";
 import * as accountPolicy from "../lib/adsLinkedInPolicy.ts";
+import * as refreshPersistence from "../lib/integrationTokenRefreshPersistence.ts";
+import { tokenRefreshLockFixture } from "./helpers/tokenRefreshLockFixture.mts";
 
 function compiled(path: string) {
   return ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
@@ -373,7 +375,11 @@ test("central resource reader remains GET-only on LinkedIn and rejects arbitrary
   ]);
   const loaded = { exports: {} as { readLinkedInAdsResourceJson: (token: string, path: string) => Promise<unknown> } };
   new Function("module", "exports", "require", "fetch", "process", "AbortSignal", compiled("../lib/adsLinkedInServer.ts"))(
-    loaded, loaded.exports, (specifier: string) => { assert.ok(modules.has(specifier)); return modules.get(specifier); },
+    loaded, loaded.exports, (specifier: string) => {
+      if (specifier === "@/lib/integrationTokenRefreshPersistence") return refreshPersistence;
+      if (specifier === "@/lib/integrationTokenRefreshLock") return tokenRefreshLockFixture;
+      assert.ok(modules.has(specifier)); return modules.get(specifier);
+    },
     async (url: string, init?: RequestInit) => { fetchCalls.push({ url, init }); return Response.json({ elements: [] }, { status: providerStatus }); },
     { env: {} }, AbortSignal,
   );

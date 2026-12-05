@@ -3,7 +3,8 @@ import { requireUser } from "@/lib/requireUser";
 import { withApi } from "@/lib/observability/withApi";
 import { fetchWithRetry } from "@/lib/observability/fetch";
 import { asRecord, asString, asHttpStatus, safeErrorMessage } from "@/lib/tsSafe";
-import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
+import { tryDecryptToken } from "@/lib/oauthCrypto";
+import { refreshMicrosoftMailToken } from "@/lib/microsoftMailTokenRefresh";
 import { downloadMailAttachmentRefs, parseMailAttachmentRefs } from "@/lib/mailAttachmentRefs";
 import { applyAutoSignatureToHtml, applyAutoSignatureToText, buildInrSendSignature, textToSimpleHtml, type SupabaseLike } from "@/lib/inrsendSignature";
 import { normalizeMailSubject } from "@/lib/mailEncoding";
@@ -25,7 +26,7 @@ function isExpired(expires_at?: string | null, skewSeconds = 60) {
   return t <= Date.now() + skewSeconds * 1000;
 }
 
-async function refreshAccessToken(refreshToken: string, scope?: string | null) {
+async function refreshAccessToken(refreshToken: string, scope?: string | null, signal?: AbortSignal) {
   const clientId = process.env.MICROSOFT_CLIENT_ID;
   const clientSecret = process.env.MICROSOFT_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
@@ -44,6 +45,7 @@ async function refreshAccessToken(refreshToken: string, scope?: string | null) {
 
   const res = await fetchWithRetry("https://login.microsoftonline.com/common/oauth2/v2.0/token", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       client_id: clientId,
@@ -52,7 +54,9 @@ async function refreshAccessToken(refreshToken: string, scope?: string | null) {
       refresh_token: refreshToken,
       scope: scope || fallbackScope,
     }),
-    retries: 2,
+    // A token POST may already have rotated credentials when its response is
+    // lost. A later request rereads the durable connection under its lock.
+    retries: 0,
     timeoutMs: 15_000,
   });
 
@@ -156,8 +160,6 @@ const handler = async (req: Request) => {
     const refreshToken: string | null = refreshTokenEnc ? tryDecryptToken(refreshTokenEnc) : null;
     let accessToken: string | null = accessTokenEnc ? tryDecryptToken(accessTokenEnc) : null;
 
-    const settingsRec = asRecord(accRec["settings"]);
-    const scopesRaw = asString(settingsRec["scopes_raw"]);
 
     if (!accessToken) {
       await markMailAccountReconnectRequired({ userId, accountId: accountRowId, reason: "mailbox_access_token_missing" });
@@ -166,19 +168,10 @@ const handler = async (req: Request) => {
 
     // refresh si expiré
     if (refreshToken && isExpired(expiresAt)) {
-      const r = await refreshAccessToken(refreshToken, scopesRaw ?? null);
-      if (r.ok && r.data?.access_token) {
-        accessToken = String(r.data.access_token);
-        const newExpiresAt = r.data?.expires_in
-          ? new Date(Date.now() + Number(r.data.expires_in) * 1000).toISOString()
-          : null;
-
-        await supabase
-          .from("integrations")
-          .update({ access_token_enc: encryptToken(accessToken), expires_at: newExpiresAt, status: "connected" })
-          .eq("id", accountRowId)
-          .eq("user_id", userId);
-      }
+      accessToken = await refreshMicrosoftMailToken({
+        supabase, userId, snapshot: { ...accRec, id: accountRowId },
+        refresh: (token, scope, signal) => refreshAccessToken(token, scope, signal),
+      });
     }
 
     const graphAttachments = attachmentRefs.length > 0

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 
-import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
 import { requireUser } from "@/lib/requireUser";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { fetchTiktokCreatorInfo, refreshTiktokAccessToken } from "@/lib/tiktokOAuth";
+import { fetchTiktokCreatorInfo } from "@/lib/tiktokOAuth";
 import { TikTokCreatorInfoError, tiktokCreatorInfoFailureResponse } from "@/lib/tiktokCreatorInfo";
 import { isTiktokIntegrationActive, readTiktokIntegration, readTiktokSettingsWithOAuth } from "@/lib/tiktokRouteStorage";
 import { asRecord, asString } from "@/lib/tsSafe";
+import { getOrganicTiktokAccessToken } from "@/lib/tiktokTokenRefresh";
 
 function asBoolean(value: unknown) {
   return value === true;
@@ -21,55 +21,10 @@ function asNumber(value: unknown): number | null {
   return null;
 }
 
-function isExpired(expiresAt: unknown, skewSeconds = 120) {
-  const raw = asString(expiresAt);
-  if (!raw) return false;
-  const timestamp = Date.parse(raw);
-  if (!Number.isFinite(timestamp)) return false;
-  return timestamp <= Date.now() + skewSeconds * 1000;
-}
+
 
 async function getTiktokAccessToken(userId: string, rowLike: unknown) {
-  const row = asRecord(rowLike);
-  let accessToken = tryDecryptToken(String(row.access_token_enc || "")) || "";
-  const refreshToken = tryDecryptToken(String(row.refresh_token_enc || "")) || "";
-
-  if (accessToken && !isExpired(row.expires_at, 120)) return accessToken;
-  if (!refreshToken) return accessToken;
-
-  const refreshed = await refreshTiktokAccessToken(refreshToken);
-  const nextAccessToken = (asString(refreshed.access_token) || "").trim();
-  const nextRefreshToken = (asString(refreshed.refresh_token) || "").trim() || refreshToken;
-  const expiresIn = Number(refreshed.expires_in || 0);
-  const refreshExpiresIn = Number(refreshed.refresh_expires_in || 0);
-  const expiresAt = Number.isFinite(expiresIn) && expiresIn > 0
-    ? new Date(Date.now() + expiresIn * 1000).toISOString()
-    : null;
-  const nextMeta = {
-    ...asRecord(row.meta),
-    refresh_expires_at: Number.isFinite(refreshExpiresIn) && refreshExpiresIn > 0
-      ? new Date(Date.now() + refreshExpiresIn * 1000).toISOString()
-      : asRecord(row.meta).refresh_expires_at || null,
-    tiktok_token_refreshed_at: new Date().toISOString(),
-  };
-
-  if (nextAccessToken) {
-    await supabaseAdmin
-      .from("integrations")
-      .update({
-        access_token_enc: encryptToken(nextAccessToken),
-        refresh_token_enc: nextRefreshToken ? encryptToken(nextRefreshToken) : row.refresh_token_enc || null,
-        expires_at: expiresAt || row.expires_at || null,
-        meta: nextMeta,
-      })
-      .eq("user_id", userId)
-      .eq("provider", "tiktok")
-      .eq("source", "tiktok")
-      .eq("product", "tiktok");
-    accessToken = nextAccessToken;
-  }
-
-  return accessToken;
+  return getOrganicTiktokAccessToken({ supabase: supabaseAdmin, userId, snapshot: asRecord(rowLike), skewSeconds: 120 });
 }
 
 function normalizePrivacyOptions(value: unknown) {

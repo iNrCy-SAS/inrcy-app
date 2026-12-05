@@ -10,6 +10,7 @@ type SdkOptions = NonNullable<Parameters<typeof Sentry.init>[0]>;
 const PROOF = "SYNTHETIC_AUTH_PROOF_012345";
 const EMAIL = "synthetic+auth@example.test";
 const authUrl = `https://app.example.test/auth/confirm?token_hash=${PROOF}&email=${encodeURIComponent(EMAIL)}&type=recovery&safe=keep`;
+const refreshWriteUrl = `https://database.example.test/rest/v1/integrations?access_token_enc=eq.enc.${PROOF}&refresh_token_enc=eq.enc.${PROOF}&user_id=eq.synthetic-account`;
 
 function evaluate<T>(relative: string, modules: RecordLike): T {
   const source = readFileSync(new URL(`../../${relative}`, import.meta.url), "utf8");
@@ -61,6 +62,21 @@ test("Auth URL redaction covers absolute, relative, duplicate, encoded and fragm
     assert.match(filtered.request.url, /safe=keep/);
     assert.match(filtered.request.url, /auth\/confirm/);
   }
+});
+
+test("Database refresh snapshots stay private in URLs, traces and structured metadata", () => {
+  const filtered = helpers.filterSentryEvent({
+    request: { url: refreshWriteUrl, query_string: { access_token_enc: PROOF, refresh_token_enc: PROOF, user_id: "eq.synthetic-account" } },
+    contexts: { refresh: { access_token_enc: PROOF, refresh_token_enc: PROOF, status: 503 } },
+    tags: { refresh_token_enc: PROOF, code: "storage_unavailable" },
+    spans: [{ description: `PATCH ${refreshWriteUrl}`, data: { "url.full": refreshWriteUrl, "http.request.method": "PATCH", "http.response.status_code": 503 } }],
+  });
+  assert.ok(filtered);
+  assertPrivate(filtered);
+  assert.equal(new URL(filtered.request.url).searchParams.get("user_id"), "eq.synthetic-account");
+  assert.equal(filtered.request.query_string.user_id, "eq.synthetic-account");
+  assert.equal(filtered.tags.code, "storage_unavailable");
+  assert.equal(filtered.spans[0].data["http.response.status_code"], 503);
 });
 
 test("Auth query strings cover string, object and tuple forms without losing useful values", () => {
@@ -159,11 +175,13 @@ test("The installed Sentry SDK exports Auth failures through memory without proo
   });
   try {
     Sentry.captureEvent({ message: `Synthetic auth failure ${authUrl}`, request: { url: authUrl, query_string: `token_hash=${PROOF}&email=${encodeURIComponent(EMAIL)}&safe=keep` }, tags: { flow: "recovery" } });
+    Sentry.captureEvent({ message: `Synthetic database refresh ${refreshWriteUrl}`, request: { url: refreshWriteUrl } });
     await Sentry.flush(3000);
     assert.ok(envelopes.length > 0);
     assertPrivate(envelopes);
     assert.match(JSON.stringify(envelopes), /Synthetic auth failure/);
     assert.match(JSON.stringify(envelopes), /recovery/);
+    assert.match(JSON.stringify(envelopes), /Synthetic database refresh/);
   } finally {
     await Sentry.close(3000);
   }

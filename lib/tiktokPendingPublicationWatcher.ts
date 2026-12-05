@@ -5,15 +5,14 @@ import {
   type BoosterAsyncChannelKey,
 } from "@/lib/boosterAsyncPublication";
 import { isBoosterPublicationChannel } from "@/lib/boosterPublicationPolicy";
-import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { refreshTiktokAccessToken } from "@/lib/tiktokOAuth";
+import { getOrganicTiktokAccessToken } from "@/lib/tiktokTokenRefresh";
 import { fetchTiktokPublishStatus, getTiktokUserFacingError } from "@/lib/tiktokPublish";
 import {
   hasMeaningfulTiktokResultChange,
   shouldUpdateTiktokDelivery,
 } from "@/lib/tiktokStatusPersistence";
-import { asRecord, asString } from "@/lib/tsSafe";
+import { asRecord } from "@/lib/tsSafe";
 
 type JsonRecord = Record<string, unknown>;
 type EventRow = {
@@ -63,10 +62,7 @@ function publicationChannels(
   );
 }
 
-function isExpired(expiresAt: unknown, skewSeconds = 120) {
-  const timestamp = Date.parse(String(expiresAt || ""));
-  return Number.isFinite(timestamp) && timestamp <= Date.now() + skewSeconds * 1000;
-}
+
 
 async function getTiktokAccessToken(userId: string) {
   const { data, error } = await supabaseAdmin
@@ -82,46 +78,7 @@ async function getTiktokAccessToken(userId: string) {
 
   if (error) throw error;
   const row = asRecord(Array.isArray(data) ? data[0] : null);
-  let accessToken = tryDecryptToken(String(row.access_token_enc || "")) || "";
-  const refreshToken = tryDecryptToken(String(row.refresh_token_enc || "")) || "";
-
-  if (accessToken && !isExpired(row.expires_at)) return accessToken;
-  if (!refreshToken) return accessToken;
-
-  const refreshed = await refreshTiktokAccessToken(refreshToken);
-  const nextAccessToken = (asString(refreshed.access_token) || "").trim();
-  if (!nextAccessToken) return accessToken;
-
-  const nextRefreshToken = (asString(refreshed.refresh_token) || "").trim() || refreshToken;
-  const expiresIn = Number(refreshed.expires_in || 0);
-  const refreshExpiresIn = Number(refreshed.refresh_expires_in || 0);
-  const expiresAt = Number.isFinite(expiresIn) && expiresIn > 0
-    ? new Date(Date.now() + expiresIn * 1000).toISOString()
-    : row.expires_at || null;
-  const nextMeta = {
-    ...asRecord(row.meta),
-    refresh_expires_at: Number.isFinite(refreshExpiresIn) && refreshExpiresIn > 0
-      ? new Date(Date.now() + refreshExpiresIn * 1000).toISOString()
-      : asRecord(row.meta).refresh_expires_at || null,
-    tiktok_token_refreshed_at: new Date().toISOString(),
-  };
-
-  const { error: updateError } = await supabaseAdmin
-    .from("integrations")
-    .update({
-      access_token_enc: encryptToken(nextAccessToken),
-      refresh_token_enc: encryptToken(nextRefreshToken),
-      expires_at: expiresAt,
-      meta: nextMeta,
-    })
-    .eq("user_id", userId)
-    .eq("provider", "tiktok")
-    .eq("source", "tiktok")
-    .eq("product", "tiktok");
-  if (updateError) throw updateError;
-
-  accessToken = nextAccessToken;
-  return accessToken;
+  return getOrganicTiktokAccessToken({ supabase: supabaseAdmin, userId, snapshot: row, skewSeconds: 120 });
 }
 
 function statusLabel(

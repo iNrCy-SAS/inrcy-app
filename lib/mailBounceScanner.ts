@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
+import { tryDecryptToken } from "@/lib/oauthCrypto";
+import { refreshMicrosoftMailToken } from "@/lib/microsoftMailTokenRefresh";
 import { decryptSecret } from "@/lib/imapCrypto";
 import { withImap, type ImapConfig } from "@/lib/imapClient";
 import { parseDeliveryFeedback } from "@/lib/mailBounceParser";
@@ -225,31 +226,28 @@ async function loadConnectedMailboxes(maxAccounts: number) {
 }
 
 async function refreshMicrosoftToken(account: IntegrationRow) {
-  let accessToken = tryDecryptToken(account.access_token_enc);
+  const accessToken = tryDecryptToken(account.access_token_enc);
   const refreshToken = tryDecryptToken(account.refresh_token_enc);
   if (!accessToken) return null;
   if (!refreshToken || !isExpired(account.expires_at)) return accessToken;
-
   const clientId = process.env.MICROSOFT_CLIENT_ID;
   const clientSecret = process.env.MICROSOFT_CLIENT_SECRET;
   if (!clientId || !clientSecret) return accessToken;
-  const response = await fetch("https://login.microsoftonline.com/common/oauth2/v2.0/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: "refresh_token",
-      refresh_token: refreshToken,
-      scope: String(account.settings?.scopes_raw || "openid profile email offline_access Mail.Read Mail.Send User.Read"),
-    }),
+  return refreshMicrosoftMailToken({
+    supabase: supabaseAdmin, userId: account.user_id, snapshot: account,
+    refresh: async (token, scope, signal) => {
+      const response = await fetch("https://login.microsoftonline.com/common/oauth2/v2.0/token", {
+        method: "POST", signal,
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret,
+          grant_type: "refresh_token", refresh_token: token,
+          scope: scope || "openid profile email offline_access Mail.Read Mail.Send User.Read",
+        }),
+      });
+      const data: unknown = await response.json().catch(() => ({}));
+      return { ok: response.ok, data };
+    },
   });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok || !body?.access_token) return accessToken;
-  accessToken = String(body.access_token);
-  const expiresAt = body.expires_in ? new Date(Date.now() + Number(body.expires_in) * 1000).toISOString() : null;
-  await supabaseAdmin.from("integrations").update({ access_token_enc: encryptToken(accessToken), expires_at: expiresAt }).eq("id", account.id).eq("user_id", account.user_id);
-  return accessToken;
 }
 
 async function applyFeedback(args: {

@@ -21,7 +21,7 @@ import type { OAuthPublicationChannel } from "@/lib/channelReconnectPolicy";
 import { readGmbVerification } from "@/lib/googleBusinessVerification";
 import { persistGmbVerification, readStoredGmbVerificationStatus, shouldCheckGmbBusinessEligibility } from "@/lib/googleBusinessVerificationStore";
 import { getLinkedInAccessToken } from "@/lib/linkedinOAuth";
-import { refreshTiktokAccessToken } from "@/lib/tiktokOAuth";
+import { getOrganicTiktokAccessToken } from "@/lib/tiktokTokenRefresh";
 import { fetchTiktokAnalyticsSnapshot } from "@/lib/tiktokAnalytics";
 import { fetchYoutubeMineChannel, refreshYoutubeShortsAccessToken } from "@/lib/youtubeShortsOAuth";
 import { fetchYoutubeShortsAnalyticsSnapshot, mergeYoutubeShortsLocalPublicationStats } from "@/lib/youtubeShortsAnalytics";
@@ -35,7 +35,6 @@ import { createLinkedInOverviewCache } from "@/lib/stats/buildOverview.linkedinC
 import { createOverviewLiveSourceTools } from "@/lib/stats/buildOverview.liveSources";
 import {
   asRecord,
-  clearTiktokReconnectMeta,
   clearTiktokStatsReconnectNeeded,
   collectLinkedInMetricErrors,
   cubeHasUsableData,
@@ -800,38 +799,7 @@ export async function buildStatsOverview(args: {
         const refreshToken = tryDecryptToken(String(tiktokRow["refresh_token_enc"] || "")) || "";
 
         if ((!accessToken || isExpired(tiktokRow["expires_at"])) && refreshToken) {
-          const refreshed = await refreshTiktokAccessToken(refreshToken);
-          const nextAccessToken = String(refreshed["access_token"] || "").trim();
-          const nextRefreshToken = String(refreshed["refresh_token"] || "").trim() || refreshToken;
-          const expiresIn = Number(refreshed["expires_in"] || 0);
-          const refreshExpiresIn = Number(refreshed["refresh_expires_in"] || 0);
-          const expiresAt = Number.isFinite(expiresIn) && expiresIn > 0
-            ? new Date(Date.now() + expiresIn * 1000).toISOString()
-            : null;
-          const nextMeta = clearTiktokReconnectMeta({
-            ...asRecord(tiktokRow["meta"]),
-            refresh_expires_at: Number.isFinite(refreshExpiresIn) && refreshExpiresIn > 0
-              ? new Date(Date.now() + refreshExpiresIn * 1000).toISOString()
-              : asRecord(tiktokRow["meta"])["refresh_expires_at"] || null,
-            tiktok_token_refreshed_at: new Date().toISOString(),
-          });
-
-          if (nextAccessToken) {
-            await supabase
-              .from("integrations")
-              .update({
-                access_token_enc: encryptToken(nextAccessToken),
-                refresh_token_enc: nextRefreshToken ? encryptToken(nextRefreshToken) : tiktokRow["refresh_token_enc"] || null,
-                expires_at: expiresAt || tiktokRow["expires_at"] || null,
-                meta: nextMeta,
-                updated_at: new Date().toISOString(),
-              })
-              .eq("user_id", userId)
-              .eq("provider", "tiktok")
-              .eq("source", "tiktok")
-              .eq("product", "tiktok");
-            accessToken = nextAccessToken;
-          }
+          accessToken = await getOrganicTiktokAccessToken({ supabase, userId, snapshot: tiktokRow });
         }
 
         if (!accessToken) {

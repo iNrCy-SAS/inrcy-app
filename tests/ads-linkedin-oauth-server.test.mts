@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import * as policy from "../lib/adsLinkedInPolicy.ts";
+import * as refreshPersistence from "../lib/integrationTokenRefreshPersistence.ts";
+import { tokenRefreshLockFixture } from "./helpers/tokenRefreshLockFixture.mts";
 
 type Server = typeof import("../lib/adsLinkedInServer.ts");
 type Diagnostic = import("../lib/adsLinkedInServer.ts").LinkedInAdsOAuthDiagnostic;
@@ -47,6 +49,8 @@ function runtime(options: { exchange?: Reply; introspection?: Reply | Reply[]; m
     then: async (resolve) => resolve({ error: null }),
   };
   const modules: Record<string, unknown> = {
+    "@/lib/integrationTokenRefreshPersistence": refreshPersistence,
+    "@/lib/integrationTokenRefreshLock": tokenRefreshLockFixture,
     "server-only": {},
     "@/lib/supabaseAdmin": { supabaseAdmin: { from: (table: string) => { assert.equal(table, "integrations"); return query; } } },
     "@/lib/oauthCrypto": {
@@ -429,7 +433,7 @@ test("refresh introspection never rechecks an inactive token or changes the save
   const run = runtime({ existing: row, introspection: { body: { active: false } } });
   await expectFailure(run, () => run.api.linkedInAdsAuthorization("fixture-owner", row), "authorization_invalid", 401,
     diagnostic("token_introspection", 200, "inactive"));
-  assert.deepEqual(run.calls, ["token_refresh", "token_introspection"]);
+  assert.deepEqual(run.calls, ["db_read", "token_refresh", "token_introspection"]);
   assert.deepEqual(run.delays, []);
   assert.deepEqual(run.timeouts, [15000, 15000]);
   assert.equal(run.writes.length, 0);
@@ -441,7 +445,7 @@ test("revoked refresh tokens stop immediately and cannot enter the fresh-grant r
   const run = runtime({ existing: row, introspection: { body: { ...validIntrospection, active: false, status: "revoked" } } });
   await expectFailure(run, () => run.api.linkedInAdsAuthorization("fixture-owner", row), "authorization_invalid", 401,
     { ...diagnostic("token_introspection", 200, "inactive"), tokenStatus: "revoked" });
-  assert.deepEqual(run.calls, ["token_refresh", "token_introspection"]);
+  assert.deepEqual(run.calls, ["db_read", "token_refresh", "token_introspection"]);
   assert.deepEqual(run.delays, []);
   assert.equal(run.writes.length, 0);
 });
@@ -453,7 +457,11 @@ test("rejected refresh grants retain their operation diagnostic and require reco
     diagnostic("token_refresh", 400, null, "invalid_grant"));
   assert.equal(run.writes.length, 1);
   assert.equal(run.writes[0].row.status, "needs_update");
-  assert.deepEqual(run.filters, [["id", row.id], ["user_id", "fixture-owner"]]);
+  assert.deepEqual(run.filters, [
+    ["user_id", "fixture-owner"], ["provider", "linkedin_ads"], ["source", "linkedin_ads"], ["product", "ads"],
+    ["user_id", "fixture-owner"], ["id", row.id], ["provider", "linkedin_ads"], ["source", "linkedin_ads"], ["product", "ads"],
+    ["access_token_enc", row.access_token_enc], ["refresh_token_enc", row.refresh_token_enc], ["status", row.status],
+  ]);
 });
 
 test("inconsistent native member identities still block saving after valid OAuth introspection", async () => {

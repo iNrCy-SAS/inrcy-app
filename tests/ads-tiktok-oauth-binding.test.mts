@@ -5,6 +5,8 @@ import nodeCrypto from "node:crypto";
 import ts from "typescript";
 import * as policy from "../lib/adsTikTokPolicy.ts";
 import * as security from "../lib/security.ts";
+import * as refreshPersistence from "../lib/integrationTokenRefreshPersistence.ts";
+import { tokenRefreshLockFixture } from "./helpers/tokenRefreshLockFixture.mts";
 import { validateTikTokAdsEnv } from "../scripts/verify-tiktok-ads-env-core.mjs";
 
 const appId = "12345678901234567", redirectUri = "https://app.example/api/ads/tiktok/callback";
@@ -24,6 +26,8 @@ function load<T>(file: string, modules: Record<string, unknown>, variables = env
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   new Function("module", "exports", "require", "process", "fetch", output)(loaded, loaded.exports, (name: string) => {
+    if (name === "@/lib/integrationTokenRefreshPersistence") return refreshPersistence;
+    if (name === "@/lib/integrationTokenRefreshLock") return tokenRefreshLockFixture;
     assert.ok(Object.hasOwn(modules, name), "Unexpected module " + name); return modules[name];
   }, { env: variables }, fetchImpl);
   return loaded.exports;

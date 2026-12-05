@@ -18,13 +18,14 @@ import {
   listAccessibleFacebookPagesFromTokens,
 } from "@/lib/metaBusinessAssets";
 import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
+import { getOrganicTiktokAccessToken } from "@/lib/tiktokTokenRefresh";
 import {
   fetchPinterestUserAccount,
   getPinterestAccessToken,
   pinterestApiGet,
 } from "@/lib/pinterestOAuth";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { fetchTiktokUserInfo, refreshTiktokAccessToken } from "@/lib/tiktokOAuth";
+import { fetchTiktokUserInfo } from "@/lib/tiktokOAuth";
 import { asRecord, asString } from "@/lib/tsSafe";
 import type { BusinessDnaBudgetSource } from "@/lib/businessDnaSourceBudget";
 import { sanitizeProfessionalIdentityText } from "@/lib/professionalBusinessIdentity";
@@ -844,26 +845,7 @@ async function collectX(
 }
 
 async function refreshAndPersistTiktokToken(row: IntegrationRow, userId: string) {
-  const refreshToken = tryDecryptToken(row.refresh_token_enc) || "";
-  if (!refreshToken) return "";
-  const refreshed = await refreshTiktokAccessToken(refreshToken);
-  const accessToken = asString(refreshed.access_token) || "";
-  if (!accessToken) return "";
-  const nextRefreshToken = asString(refreshed.refresh_token) || refreshToken;
-  const expiresIn = Number(refreshed.expires_in || 0);
-  const expiresAt = Number.isFinite(expiresIn) && expiresIn > 0
-    ? new Date(Date.now() + expiresIn * 1_000).toISOString()
-    : row.expires_at || null;
-  if (row.id) {
-    await supabaseAdmin.from("integrations").update({
-      access_token_enc: encryptToken(accessToken),
-      refresh_token_enc: encryptToken(nextRefreshToken),
-      expires_at: expiresAt,
-      status: "connected",
-      updated_at: new Date().toISOString(),
-    }).eq("id", row.id).eq("user_id", userId);
-  }
-  return accessToken;
+  return getOrganicTiktokAccessToken({ supabase: supabaseAdmin, userId, snapshot: row });
 }
 
 async function collectTiktok(

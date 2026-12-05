@@ -4,6 +4,7 @@ import nodemailer from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
+import { refreshMicrosoftMailToken } from "@/lib/microsoftMailTokenRefresh";
 import { appendRawMessage, type ImapConfig } from "@/lib/imapClient";
 import { decryptSecret } from "@/lib/imapCrypto";
 import { applyAutoSignatureToHtml, applyAutoSignatureToText, buildInrSendSignature, textToSimpleHtml } from "@/lib/inrsendSignature";
@@ -71,7 +72,7 @@ async function refreshGoogleAccessToken(refreshToken: string) {
   return { ok: res.ok, status: res.status, data };
 }
 
-async function refreshMicrosoftAccessToken(refreshToken: string, scope?: string | null) {
+async function refreshMicrosoftAccessToken(refreshToken: string, scope?: string | null, signal?: AbortSignal) {
   const clientId = process.env.MICROSOFT_CLIENT_ID;
   const clientSecret = process.env.MICROSOFT_CLIENT_SECRET;
   if (!clientId || !clientSecret) {
@@ -90,6 +91,7 @@ async function refreshMicrosoftAccessToken(refreshToken: string, scope?: string 
 
   const res = await fetch("https://login.microsoftonline.com/common/oauth2/v2.0/token", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       client_id: clientId,
@@ -228,8 +230,6 @@ async function sendViaMicrosoft(
   campaign?: { waitUntil: number; beforeSend: () => Promise<void> },
 ) {
   const accountId = asString(account.id) || "";
-  const settings = asRecord(account.settings);
-  const scopesRaw = asString(settings.scopes_raw);
   const refreshTokenPlain = tryDecryptToken(asString(account.refresh_token_enc));
   let accessToken = tryDecryptToken(asString(account.access_token_enc));
   if (!accessToken) {
@@ -242,12 +242,10 @@ async function sendViaMicrosoft(
   }
 
   if (refreshTokenPlain && isExpired(asString(account.expires_at))) {
-    const r = await refreshMicrosoftAccessToken(refreshTokenPlain, scopesRaw);
-    if (r.ok && r.data?.access_token) {
-      accessToken = String(r.data.access_token);
-      const expiresAt = r.data.expires_in != null ? new Date(Date.now() + Number(r.data.expires_in) * 1000).toISOString() : null;
-      await supabaseAdmin.from("integrations").update({ access_token_enc: encryptToken(accessToken), expires_at: expiresAt, status: "connected" }).eq("id", accountId).eq("user_id", asString(account.user_id) || "");
-    }
+    accessToken = await refreshMicrosoftMailToken({
+      supabase: supabaseAdmin, userId: asString(account.user_id) || "", snapshot: account,
+      refresh: (token, scope, signal) => refreshMicrosoftAccessToken(token, scope, signal),
+    });
   }
 
   const graphAttachments = attachments.map((attachment) => ({
