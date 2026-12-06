@@ -2,7 +2,8 @@ import "server-only";
 import { request as requestHttp, type IncomingMessage } from "node:http";
 import { request as requestHttps } from "node:https";
 import { isIP } from "node:net";
-import { Readable, pipeline } from "node:stream";
+import { pipeline } from "node:stream";
+import { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { createBrotliDecompress, createUnzip } from "node:zlib";
 import { resolveMailNetworkTarget } from "@/lib/mailNetworkTarget";
 
@@ -93,8 +94,24 @@ export async function fetchPublicMediaResponse(input: string, options?: { signal
     const encoding = String(incoming.headers["content-encoding"] || "").toLowerCase();
     const decoded = encoding === "br" ? createBrotliDecompress()
       : ["gzip", "deflate"].includes(encoding) ? createUnzip() : null;
+    const readable = decoded || incoming;
+    // Node 22's toWeb can enqueue buffered data after cancellation (#64529).
+    // The iterator bridge avoids that adapter; explicitly destroy on return
+    // even when a consumer cancels before the iterator's first next().
     const body = [204, 205, 304].includes(status) ? null
-      : Readable.toWeb(decoded || incoming) as ReadableStream<Uint8Array>;
+      : NodeReadableStream.from({
+          [Symbol.asyncIterator]() {
+            const iterator = readable[Symbol.asyncIterator]();
+            return {
+              next: () => iterator.next(),
+              return: async () => {
+                readable.destroy();
+                incoming.destroy();
+                return iterator.return ? iterator.return() : { done: true, value: undefined };
+              },
+            };
+          },
+        }) as ReadableStream<Uint8Array>;
     if (!body) incoming.destroy();
     else if (decoded) {
       // Match fetch's transparent decompression without buffering the video;

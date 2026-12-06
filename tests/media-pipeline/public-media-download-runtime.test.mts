@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { readFileSync } from "node:fs";
+import http, { IncomingMessage } from "node:http";
 import { isIP } from "node:net";
+import type { Socket } from "node:net";
 import { PassThrough, Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { gzipSync } from "node:zlib";
 import test from "node:test";
+import type { TestContext } from "node:test";
 import ts from "typescript";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
@@ -56,6 +59,34 @@ function fixture(options: {
   });
   const { fetchPublicMediaResponse } = load<typeof import("../../lib/publicMediaDownload.ts")>("lib/publicMediaDownload.ts");
   return { fetchPublicMediaResponse, dns, requests, responses };
+}
+
+async function realIncomingFixture(t: TestContext, encoding: "identity" | "gzip") {
+  const sockets = new Set<Socket>();
+  const server = http.createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "video/mp4", ...(encoding === "gzip" ? { "content-encoding": "gzip" } : {}) });
+    const bytes = Buffer.alloc(256 * 1024, 7);
+    response.write(encoding === "gzip" ? gzipSync(bytes) : bytes);
+    // Keep the real HTTP body open so cancellation must tear down its socket.
+  });
+  server.on("connection", socket => { sockets.add(socket); socket.once("close", () => sockets.delete(socket)); });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => {
+    for (const socket of sockets) socket.destroy();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  });
+  const address = server.address(); assert.ok(address && typeof address === "object");
+  let incoming!: IncomingMessage;
+  const load = runtimeModules({
+    "node:dns/promises": { lookup: async () => [{ address: "8.8.8.8", family: 4 }] },
+    "node:http": { request: (options: http.RequestOptions, callback: (response: IncomingMessage) => void) => {
+      assert.equal(options.hostname, "8.8.8.8", "Production still selects the validated public IP");
+      // Only this test transport is redirected to an isolated loopback fixture.
+      return http.request({ ...options, hostname: "127.0.0.1", port: address.port }, response => { incoming = response; callback(response); });
+    } },
+  });
+  const { fetchPublicMediaResponse } = load<typeof import("../../lib/publicMediaDownload.ts")>("lib/publicMediaDownload.ts");
+  return { fetchPublicMediaResponse, incoming: () => incoming };
 }
 
 test("a legitimate external HTTPS video streams through the pinned IP with its original Host, SNI and query", async () => {
@@ -183,4 +214,49 @@ test("the shared abort deadline interrupts DNS before any connection and remains
   bodyController.abort(new Error("synthetic body deadline"));
   await assert.rejects(body, /synthetic body deadline/);
   assert.equal(streaming.responses[0].destroyed, true);
+});
+
+test("real IncomingMessage cancellation before the first read closes raw and gzip upstream sockets", { timeout: 5_000 }, async t => {
+  for (const encoding of ["identity", "gzip"] as const) {
+    const h = await realIncomingFixture(t, encoding);
+    const response = await h.fetchPublicMediaResponse("http://media.example.com/video");
+    assert.ok(h.incoming() instanceof IncomingMessage);
+    const closed = once(h.incoming(), "close");
+    await response.body?.cancel(); await closed;
+    assert.equal(h.incoming().destroyed, true); assert.equal(h.incoming().socket.destroyed, true);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+});
+
+test("real IncomingMessage cancellation during a pending read closes raw and gzip upstream sockets", { timeout: 5_000 }, async t => {
+  for (const encoding of ["identity", "gzip"] as const) {
+    const h = await realIncomingFixture(t, encoding);
+    const response = await h.fetchPublicMediaResponse("http://media.example.com/video");
+    const reader = response.body!.getReader();
+    let bytes = 0;
+    while (bytes < 256 * 1024) {
+      const chunk = await reader.read(); assert.equal(chunk.done, false);
+      bytes += chunk.value!.byteLength;
+    }
+    assert.equal(bytes, 256 * 1024);
+    let resolved = false;
+    const next = reader.read().then(value => { resolved = true; return value; });
+    await new Promise(resolve => setImmediate(resolve)); assert.equal(resolved, false, "The next body chunk is genuinely pending");
+    const closed = once(h.incoming(), "close");
+    await reader.cancel(); assert.equal((await next).done, true); await closed;
+    assert.equal(h.incoming().destroyed, true); assert.equal(h.incoming().socket.destroyed, true);
+    reader.releaseLock(); await new Promise(resolve => setImmediate(resolve));
+  }
+});
+
+test("real IncomingMessage deadline errors remain observable even before the first body read", { timeout: 5_000 }, async t => {
+  for (const encoding of ["identity", "gzip"] as const) {
+    const controller = new AbortController();
+    const h = await realIncomingFixture(t, encoding);
+    const response = await h.fetchPublicMediaResponse("http://media.example.com/video", { signal: controller.signal });
+    controller.abort(new Error("synthetic idle deadline"));
+    await new Promise(resolve => setImmediate(resolve));
+    await assert.rejects(response.text(), /aborted|deadline/i);
+    assert.equal(h.incoming().destroyed, true); assert.equal(h.incoming().socket.destroyed, true);
+  }
 });
