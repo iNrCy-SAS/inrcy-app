@@ -13,6 +13,7 @@ import {
 import { bufferFromUint8ArrayView } from "../../lib/aiMediaBuffer.ts";
 import { cleanAiMediaProfilePhone } from "../../lib/aiMediaVisibleContact.ts";
 import { getAiMediaVideoSegmentDurations } from "../../lib/aiMediaVideoTimeline.ts";
+import { resolveVeoApiBackend, resolveVeoModelCandidates, resolveVeoVertexClientOptions } from "../../lib/aiVideoReliability.ts";
 import { getMetaImageMotionDuration, META_IMAGE_SOUNDTRACK_ASSET_SECONDS } from "../../lib/metaImageMotionTiming.ts";
 import {
   AI_MEDIA_SOUNDTRACKS,
@@ -1205,7 +1206,15 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
   assert.match(server, /redactAiMediaSensitiveText\(failure\.details, 500\)/);
   assert.match(veo, /DEFAULT_VEO_MODEL/);
   assert.match(veo, /AI_MEDIA_VEO_FALLBACK_MODELS/);
-  assert.match(veo, /process\.env\.GEMINI_API_KEY/);
+  const veoBackend = resolveVeoApiBackend(undefined);
+  assert.equal(veoBackend, "vertex");
+  assert.throws(() => resolveVeoApiBackend("gemini"), /ai_video_veo_legacy_backend_retired/);
+  assert.deepEqual(resolveVeoModelCandidates({ backend: veoBackend }), ["veo-3.1-fast-generate-001"]);
+  assert.deepEqual(resolveVeoVertexClientOptions({
+    AI_MEDIA_VEO_VERTEX_PROJECT: "fixture-project", GEMINI_API_KEY: "synthetic-developer-key",
+  }), { vertexai: true, project: "fixture-project", location: "us-central1", apiVersion: "v1beta1" });
+  assert.match(veo, /new GoogleGenAI\(await createVeoVertexClientOptions\(process\.env\)\)/);
+  assert.doesNotMatch(veo, /process\.env\.(?:GEMINI_API_KEY|GOOGLE_GENERATIVE_AI_API_KEY)|vertexai:\s*false/);
   assert.match(veo, /new GoogleGenAI/);
   assert.match(veo, /generateVideos/);
   assert.match(veo, /source:\s*\{[\s\S]*?prompt: args\.prompt/);
