@@ -75,8 +75,14 @@ test("Publier recrée images et vidéos côté serveur depuis le workspace", () 
     videoServer,
     /createSafeStorageSignedUrl\(\s*bucket,\s*storagePath/,
   );
-  assert.match(videoServer, /const response = await fetch\(resolved\.downloadUrl/);
+  assert.match(videoServer, /import\s*\{\s*fetchPublicMediaResponse\s*\}\s*from\s*["']@\/lib\/publicMediaDownload["']/);
+  assert.match(videoServer, /const response = await fetchPublicMediaResponse\(resolved\.downloadUrl\)/);
+  assert.doesNotMatch(videoServer, /fetch\(resolved\.downloadUrl/);
   assert.match(videoServer, /await pipeline\([\s\S]*createWriteStream\(inputPath/);
+  assert.match(videoServer, /declaredSize > INR_MEDIA_VIDEO_SOURCE_MAX_BYTES/);
+  assert.match(videoServer, /contentLength > INR_MEDIA_VIDEO_SOURCE_MAX_BYTES/);
+  assert.match(videoServer, /size > INR_MEDIA_VIDEO_SOURCE_MAX_BYTES/);
+  assert.match(videoServer, /finally\s*\{\s*if\s*\(tempDir\)\s*\{\s*await rm\(tempDir/);
   assert.doesNotMatch(
     videoServer,
     /\.download\(storagePath\)|await\s+[^;\n]+\.arrayBuffer\(\)/,
