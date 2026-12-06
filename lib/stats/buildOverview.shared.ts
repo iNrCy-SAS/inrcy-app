@@ -1,4 +1,5 @@
 import "server-only";
+import { hasMeasuredLinkedInMetric } from "@/lib/linkedinMetricEvidence";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -343,19 +344,19 @@ export function linkedInMetricValue(metricsRec: Record<string, unknown>, key: st
   return metricNum(totals[key]) + metricNum(metricsRec[key]);
 }
 
-export function collectLinkedInMetricErrors(value: unknown, out: string[] = []): string[] {
+export function collectLinkedInMetricErrors(value: unknown, out: string[] = [], errorMessages = false): string[] {
   if (!value) return out;
   if (Array.isArray(value)) {
     for (const entry of value) {
       if (entry && typeof entry === "object") collectLinkedInMetricErrors(entry, out);
-      else if (String(entry || "").trim()) out.push(String(entry));
+      else if (errorMessages && String(entry || "").trim()) out.push(String(entry));
     }
     return out;
   }
   if (typeof value !== "object") return out;
   const rec = value as Record<string, unknown>;
   if (String(rec["error"] || "").trim()) out.push(String(rec["error"]));
-  if (Array.isArray(rec["errors"])) collectLinkedInMetricErrors(rec["errors"], out);
+  if (Array.isArray(rec["errors"])) collectLinkedInMetricErrors(rec["errors"], out, true);
   for (const [key, entry] of Object.entries(rec)) {
     if (key === "error" || key === "errors") continue;
     collectLinkedInMetricErrors(entry, out);
@@ -378,14 +379,16 @@ export function hasDetailedLinkedInMetrics(metrics: unknown) {
   const metricsRec = asRecord(metrics);
   if (!Object.keys(metricsRec).length) return false;
   if (String(metricsRec["error"] || "").trim()) return false;
-  return LINKEDIN_DETAIL_SIGNAL_KEYS.some((key) => linkedInMetricValue(metricsRec, key) > 0);
+  return LINKEDIN_DETAIL_SIGNAL_KEYS.some((key) => linkedInMetricValue(metricsRec, key) > 0)
+    || hasMeasuredLinkedInMetric(metricsRec, LINKEDIN_DETAIL_SIGNAL_KEYS);
 }
 
 export function hasAudienceOnlyLinkedInMetrics(metrics: unknown) {
   const metricsRec = asRecord(metrics);
   if (!Object.keys(metricsRec).length) return false;
   if (String(metricsRec["error"] || "").trim()) return false;
-  return LINKEDIN_AUDIENCE_ONLY_KEYS.some((key) => linkedInMetricValue(metricsRec, key) > 0);
+  return LINKEDIN_AUDIENCE_ONLY_KEYS.some((key) => linkedInMetricValue(metricsRec, key) > 0)
+    || hasMeasuredLinkedInMetric(metricsRec, LINKEDIN_AUDIENCE_ONLY_KEYS);
 }
 
 export function hasUsableLinkedInMetrics(metrics: unknown) {

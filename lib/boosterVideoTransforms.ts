@@ -76,6 +76,7 @@ export type BoosterVideoTransformedVariant =
 
 export type BoosterVideoTransformSource = {
   bucket?: string | null;
+  mediaId?: string | null;
   storagePath?: string | null;
   publicUrl?: string | null;
   url?: string | null;

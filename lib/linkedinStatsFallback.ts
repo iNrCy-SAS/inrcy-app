@@ -1,4 +1,5 @@
 import "server-only";
+import { hasMeasuredLinkedInMetric } from "@/lib/linkedinMetricEvidence";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GeneratorChannelBlock } from "@/lib/generator/channelBlocks";
@@ -72,7 +73,7 @@ export function hasUsableLinkedInMetrics(metrics: unknown) {
   const m = asRecord(metrics);
   if (!Object.keys(m).length) return false;
   if (typeof m.error === "string" && m.error.trim()) return false;
-  if (sumLinkedInMetricSignals(m) > 0) return true;
+  if (sumLinkedInMetricSignals(m) > 0 || hasMeasuredLinkedInMetric(m, LINKEDIN_SIGNAL_KEYS)) return true;
 
   // Followers seuls + erreurs API = stats partielles, pas un vrai snapshot à 0.
   // Followers seuls sans erreur peuvent seulement servir de potentiel, pas de demandes captées.
@@ -172,11 +173,9 @@ export function isLinkedInOverviewTemporarilyUnavailable(overview: Overview | nu
   const metrics = node.metrics;
   if (metrics === null || metrics === undefined) return true;
 
-  // LinkedIn renvoie parfois une réponse techniquement OK, mais avec uniquement
-  // des compteurs à zéro ou des sous-appels vides. Dans ce cas les calculs
-  // retombent à 0 et peuvent écraser un bon snapshot quelques secondes après
-  // une reconnexion. On considère donc cette réponse comme temporairement
-  // indisponible quand aucun signal métier exploitable n'est présent.
+  // Les anciens payloads normalisés à zéro ne prouvent pas une mesure. Une
+  // réponse vide ou défaillante conserve le dernier résultat valide ; les vrais
+  // zéros accompagnés de la preuve du parseur sont désormais exploitables.
   return !hasUsableLinkedInMetrics(metrics);
 }
 

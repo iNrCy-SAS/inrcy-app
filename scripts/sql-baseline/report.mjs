@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isAbsolute, relative, resolve } from "node:path";
 import { readBaseline, newIsolatedDatabase, restoreCatalogue, validateCatalogueFunctions, captureLocalCatalogue, seedReferenceCatalogues } from "./replay.mjs";
 import { compareCatalogues } from "./compare.mjs";
 import { assessLocalFidelity, requireFullPlatform } from "./fidelity.mjs";
-import { verifyHistoryPins } from "./history.mjs";
+import { assertForwardMigrationDeclaration, FORWARD_MIGRATIONS_URL, verifyHistoryPins } from "./history.mjs";
 import { pg17Runtime } from "./pg17-runtime.mjs";
 
 export async function verifyLocalBaseline({ packageDirectory } = {}) {
@@ -51,7 +51,8 @@ async function main(args) {
     fullPlatformVerified: proof.fullPlatformVerified, applicationReadyForTraffic: proof.applicationReadyForTraffic,
     historyUnchanged: proof.history.unchanged, report: reportPath }));
   assert.equal(proof.capturedSqlCatalogueEquivalent, true, "Unexpected SQL catalogue drift");
-  assert.deepEqual(proof.history.pendingForwardFiles, [], "Forward migrations need separate review after the baseline cutover");
+  assertForwardMigrationDeclaration(JSON.parse(await readFile(FORWARD_MIGRATIONS_URL, "utf8")), proof.history.pendingForwardFiles);
+  assert.equal(proof.history.forwardMigrationsReplayed, false, "The historical report must not imply it replayed later migrations");
   if (args.includes("--require-full")) requireFullPlatform(proof);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

@@ -13,6 +13,7 @@ function fixture() {
   const order: string[] = [];
   let payload: Json = {};
   let responseOk = true;
+  let workspaceMedia: Json[] = [];
   let restoreImages = async (drafts: unknown[]) => { assert.ok(Array.isArray(drafts)); return { restoredFiles: [], restoredPreviews: [], restoredMeta: {}, restoredClientMediaKeysByImageKey: {}, restoredImageKeyRemap: {} }; };
   const values: Json = {
     saving: false, draftSaving: false, voiceInputBusy: false, hasDraftablePublicationContent: true,
@@ -68,11 +69,12 @@ function fixture() {
     "@/lib/boosterCreationMode": { inferBoosterCreationMode: (value: Json) => value.explicitMode || "ai" },
     "@/lib/threadsPublicationPreferences": { normalizeThreadsPublicationMode: (value: string) => value || "text" },
     "@/lib/metaPublicationTargets": { normalizeMetaPublicationSelection: (value: Json) => ({ primaryPlacement: value.placement || "classic", includeStory: !!value.includeStory }) },
-    "@/lib/mediaWorkspaceClient": { loadMediaPublicationWorkspace: async () => { order.push("load-workspace"); return { media: [] }; } },
+    "@/lib/mediaWorkspaceClient": { loadMediaPublicationWorkspace: async () => { order.push("load-workspace"); return { media: workspaceMedia }; } },
     "./usePublishVideoController": { normalizeRestoredVideoVariants: (value: unknown) => value || [] },
     "./publishImageRecovery": { remapRestoredChannelImageEditors: (value: unknown) => value },
   };
   const fetchMock = async (url: string, options: RequestInit = {}) => {
+    if (url.startsWith("https://storage.fixture/")) return { ok: true, blob: async () => new Blob(["video"], { type: "video/mp4" }) };
     requests.push({ url, body: options.body ? JSON.parse(String(options.body)) : null });
     order.push(options.method === "POST" ? "save" : "load");
     return { ok: responseOk, json: async () => responseOk ? { id: "draft-saved", payload } : { error: "Draft rejected" } };
@@ -80,7 +82,7 @@ function fixture() {
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exported: Json = {};
   new Function("exports", "require", "fetch", compiled)(exported, (name: string) => { assert.ok(modules[name], `Unexpected dependency ${name}`); return modules[name]; }, fetchMock);
-  return { api: exported as unknown as DraftSession, context, writes, requests, order, setPayload: (value: Json) => { payload = value; }, setFailure: () => { responseOk = false; }, setImageRestore: (fn: typeof restoreImages) => { restoreImages = fn; } };
+  return { api: exported as unknown as DraftSession, context, writes, requests, order, setPayload: (value: Json) => { payload = value; }, setWorkspaceMedia: (value: Json[]) => { workspaceMedia = value; }, setFailure: () => { responseOk = false; }, setImageRestore: (fn: typeof restoreImages) => { restoreImages = fn; } };
 }
 
 test("draft save reuses the workspace, links the returned ID and preserves Studio route control", async () => {
@@ -143,4 +145,48 @@ test("a cancelled draft restore discards editor mutations after the media await"
   assert.equal(f.writes.setLoadedPublicationDraftId, undefined);
   assert.equal(f.writes.setLastPublicationDraftSnapshot, undefined);
   assert.ok(!f.order.includes("dirty:false"));
+});
+
+const storedVideo = {
+  name: "source.mp4", type: "video/mp4", size: 5, lastModified: 12345,
+  duration: 12, sourceMetadata: { width: 1280, height: 720, duration: 12, size: 5, type: "video/mp4" },
+  bucket: "inrcy-pro-media", mediaId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  storagePath: "users/owner-a/normalized/video/v2/media-a/canonical.mp4",
+  publicUrl: "https://storage.fixture/canonical.mp4", url: "https://storage.fixture/canonical.mp4",
+};
+
+test("the real draft save and restore retain explicit video identity and source metadata", async () => {
+  const f = fixture();
+  f.context.mediaPipelineCutoverEnabled = false;
+  f.context.videoFile = new File(["video"], storedVideo.name, { type: storedVideo.type });
+  f.context.buildPublicationDraftVideoPayload = async () => storedVideo;
+  assert.equal(await f.api.savePublicationDraft(f.context as unknown as SavePublicationDraftContext, { updateRoute: false }), "draft-saved");
+  const saved = f.requests[0].body!.payload as Json;
+  const videoDraft = saved.videoDraft as Json;
+  assert.equal(videoDraft.bucket, storedVideo.bucket);
+  assert.equal(videoDraft.mediaId, storedVideo.mediaId);
+  assert.deepEqual(videoDraft.sourceMetadata, storedVideo.sourceMetadata);
+  f.setPayload(saved);
+  await f.api.loadPublicationDraft(f.context as unknown as LoadPublicationDraftContext, () => false);
+  assert.deepEqual(f.writes.setVideoStorageContext.at(-1), {
+    bucket: storedVideo.bucket, mediaId: storedVideo.mediaId, storagePath: storedVideo.storagePath,
+    publicUrl: storedVideo.publicUrl, url: storedVideo.url,
+  });
+  assert.deepEqual(f.writes.setVideoSourceMetadata.at(-1), storedVideo.sourceMetadata);
+  for (const url of f.writes.setVideoPreviewUrl ?? []) if (typeof url === "string" && url.startsWith("blob:")) URL.revokeObjectURL(url);
+});
+
+test("workspace-only video restoration retains its media ID and bucket instead of becoming legacy booster storage", async () => {
+  const f = fixture();
+  f.context.legacyMediaCutoverClientAvailable = true;
+  f.setPayload({ mediaWorkspaceId: "workspace-a", mediaType: "video", channels: ["facebook"] });
+  f.setWorkspaceMedia([{ mediaId: storedVideo.mediaId, bucket: storedVideo.bucket, storagePath: storedVideo.storagePath, publicUrl: storedVideo.publicUrl,
+    mediaType: "video", fileName: storedVideo.name, mimeType: storedVideo.type, sizeBytes: 5, width: 1280, height: 720, durationSeconds: 12, clientMediaKey: "source:12345" }]);
+  await f.api.loadPublicationDraft(f.context as unknown as LoadPublicationDraftContext, () => false);
+  assert.ok(f.order.includes("load-workspace"));
+  assert.deepEqual(f.writes.setVideoStorageContext.at(-1), {
+    bucket: storedVideo.bucket, mediaId: storedVideo.mediaId, storagePath: storedVideo.storagePath,
+    publicUrl: storedVideo.publicUrl, url: storedVideo.url,
+  });
+  for (const url of f.writes.setVideoPreviewUrl ?? []) if (typeof url === "string" && url.startsWith("blob:")) URL.revokeObjectURL(url);
 });

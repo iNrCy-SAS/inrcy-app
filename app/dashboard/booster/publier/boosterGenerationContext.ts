@@ -4,7 +4,7 @@ import type { AiPreferredEngine } from "@/lib/aiEnginePreference";
 import type { BoosterCreationMode } from "@/lib/boosterCreationMode";
 import type { VideoAiContextReference } from "@/lib/videoAiContextReference";
 import type usePersistentMediaWorkspace from "./usePersistentMediaWorkspace";
-import type { BoosterAiImagePayload, BoosterCtaDefaults, ChannelKey, ChannelPost, DisplayKey, StyleKey, ThemeKey, VideoPayload } from "./publishModal.shared";
+import type { BoosterAiImagePayload, BoosterCtaDefaults, BoosterVideoStorageContext, ChannelKey, ChannelPost, DisplayKey, StyleKey, ThemeKey } from "./publishModal.shared";
 import type { VideoFramesForAI } from "./publishModal.foundations";
 
 export type BoosterGenerationTranslations = ReturnType<typeof useTranslations<"booster">>;
@@ -30,7 +30,7 @@ export type BoosterGenerationContext = {
     videoFile: File | null;
     videoPreviewUrl: string;
     videoDurationSeconds: number | null;
-    videoStorageContext: Pick<VideoPayload, "storagePath" | "publicUrl" | "url"> | null;
+    videoStorageContext: BoosterVideoStorageContext | null;
     images: File[];
     useImagesForAI: boolean;
     documentFiles: File[];

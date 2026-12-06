@@ -1,7 +1,21 @@
+import { readLinkedInMetricNumber } from "@/lib/linkedinMetricEvidence";
+
 const LI_API = "https://api.linkedin.com/rest";
 const LI_VERSION = process.env.LINKEDIN_API_VERSION || "202604";
 
 type Dict = Record<string, unknown>;
+type MetricComponent = { totals: Record<string, number>; errors?: string[] };
+
+function addMeasured(target: Record<string, number>, key: string, value: unknown): boolean {
+  const number = readLinkedInMetricNumber(value);
+  if (number === null) return false;
+  target[key] = (target[key] ?? 0) + number;
+  return true;
+}
+
+function measurementEvidence(totals: Record<string, number>) {
+  return { version: 1, fields: Object.keys(totals).sort() };
+}
 
 function asRecord(value: unknown): Dict {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -102,19 +116,6 @@ function toMs(d: Date): number {
   return d.getTime();
 }
 
-function safeNum(v: unknown): number {
-  const n =
-    typeof v === "number" ? v : typeof v === "string" ? Number(v) : Number.NaN;
-  return Number.isFinite(n) ? n : 0;
-}
-
-function toNumberRecord(value: unknown): Record<string, number> {
-  const rec = value && typeof value === "object" ? (value as Dict) : {};
-  const out: Record<string, number> = {};
-  for (const [key, raw] of Object.entries(rec)) out[key] = safeNum(raw);
-  return out;
-}
-
 function toDateRangeParam(start: Date, end: Date): string {
   // Rest.li 2.0 requires its record delimiters to remain literal in the URL.
   // Encoding the whole record produces HTTP 400 "Invalid query parameters".
@@ -148,18 +149,6 @@ function buildLinkedInTimeBoundUrls(baseUrl: string, start: Date, end: Date) {
   return [restli2, restli2Alt, restli2Raw, dotted];
 }
 
-function sumFollowerFacetRows(rows: unknown, key: string): number {
-  if (!Array.isArray(rows)) return 0;
-  return rows.reduce((acc: number, row: unknown) => {
-    const counts =
-      (row && typeof row === "object" ? (row as Dict)[key] : null) || {};
-    const rec = counts && typeof counts === "object" ? (counts as Dict) : {};
-    return (
-      acc + safeNum(rec.organicFollowerCount) + safeNum(rec.paidFollowerCount)
-    );
-  }, 0);
-}
-
 function pickPageStatistics(el: Dict): Dict {
   const direct =
     el.totalPageStatistics && typeof el.totalPageStatistics === "object"
@@ -171,70 +160,58 @@ function pickPageStatistics(el: Dict): Dict {
     : {};
 }
 
-function extractOrgPageViewCount(el: Dict): number {
+function extractOrgPageViewCount(el: Dict): number | null {
   const pageStatistics = pickPageStatistics(el);
   const views =
     pageStatistics.views && typeof pageStatistics.views === "object"
       ? (pageStatistics.views as Dict)
       : {};
-  const allPageViews = safeNum(
+  const allPageViews = readLinkedInMetricNumber(
     ((views.allPageViews as Dict | undefined) || {}).pageViews,
   );
-  if (allPageViews > 0) return allPageViews;
+  if (allPageViews !== null) return allPageViews;
 
-  const overviewPageViews = safeNum(
+  const overviewPageViews = readLinkedInMetricNumber(
     ((views.overviewPageViews as Dict | undefined) || {}).pageViews,
   );
-  if (overviewPageViews > 0) return overviewPageViews;
+  if (overviewPageViews !== null) return overviewPageViews;
 
-  const allDesktop = safeNum(
+  const allDesktop = readLinkedInMetricNumber(
     ((views.allDesktopPageViews as Dict | undefined) || {}).pageViews,
   );
-  const allMobile = safeNum(
+  const allMobile = readLinkedInMetricNumber(
     ((views.allMobilePageViews as Dict | undefined) || {}).pageViews,
   );
-  if (allDesktop + allMobile > 0) return allDesktop + allMobile;
-
-  return (
-    safeNum(
-      ((views.desktopOverviewPageViews as Dict | undefined) || {}).pageViews,
-    ) +
-    safeNum(
-      ((views.mobileOverviewPageViews as Dict | undefined) || {}).pageViews,
-    )
-  );
+  if (allDesktop !== null && allMobile !== null) return allDesktop + allMobile;
+  const desktop = readLinkedInMetricNumber(asRecord(views.desktopOverviewPageViews).pageViews);
+  const mobile = readLinkedInMetricNumber(asRecord(views.mobileOverviewPageViews).pageViews);
+  return desktop !== null && mobile !== null ? desktop + mobile : null;
 }
 
-function sumCustomButtonClicks(items: unknown): number {
-  if (!Array.isArray(items)) return 0;
-  return items.reduce((sum, item) => {
-    const rec = item && typeof item === "object" ? (item as Dict) : {};
-    return (
-      sum +
-      safeNum(rec.clicks) +
-      safeNum(rec.clickCount) +
-      safeNum(rec.pageClicks)
-    );
-  }, 0);
+function sumCustomButtonClicks(items: unknown): number | null {
+  if (!Array.isArray(items)) return null;
+  const values = items.flatMap(item => {
+    const rec = asRecord(item);
+    const value = [rec.clicks, rec.clickCount, rec.pageClicks].map(readLinkedInMetricNumber).find(value => value !== null);
+    return value === undefined ? [] : [value];
+  });
+  return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
 }
 
-function extractOrgPageClickCount(el: Dict): number {
+function extractOrgPageClickCount(el: Dict): number | null {
   const pageStatistics = pickPageStatistics(el);
   const clicks =
     pageStatistics.clicks && typeof pageStatistics.clicks === "object"
       ? (pageStatistics.clicks as Dict)
       : {};
-  return (
-    safeNum(((clicks.careersPageClicks as Dict | undefined) || {}).pageClicks) +
-    safeNum(
-      ((clicks.overviewPageClicks as Dict | undefined) || {}).pageClicks,
-    ) +
-    safeNum(
-      ((clicks.customButtonClicks as Dict | undefined) || {}).pageClicks,
-    ) +
-    sumCustomButtonClicks(clicks.desktopCustomButtonClickCounts) +
-    sumCustomButtonClicks(clicks.mobileCustomButtonClickCounts)
-  );
+  const values = [
+    readLinkedInMetricNumber(asRecord(clicks.careersPageClicks).pageClicks),
+    readLinkedInMetricNumber(asRecord(clicks.overviewPageClicks).pageClicks),
+    readLinkedInMetricNumber(asRecord(clicks.customButtonClicks).pageClicks),
+    sumCustomButtonClicks(clicks.desktopCustomButtonClickCounts),
+    sumCustomButtonClicks(clicks.mobileCustomButtonClickCounts),
+  ].filter((value): value is number => value !== null);
+  return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
 }
 
 function parseMetricType(metricType: unknown): string {
@@ -251,124 +228,50 @@ function parseMetricType(metricType: unknown): string {
 function aggregatePostAnalyticsElements(
   elements: unknown,
 ): Record<string, number> {
-  const totals: Record<string, number> = {
-    impressionCount: 0,
-    uniqueImpressionsCount: 0,
-    likeCount: 0,
-    likes: 0,
-    commentCount: 0,
-    comments: 0,
-    shareCount: 0,
-    shares: 0,
-    postSendCount: 0,
-    postSaveCount: 0,
-    linkClickCount: 0,
-    premiumCtaClickCount: 0,
-    followerGainedFromContentCount: 0,
-    profileViewFromContentCount: 0,
-  };
+  const totals: Record<string, number> = {};
   if (!Array.isArray(elements)) return totals;
-
+  const fields: Record<string, string> = {
+    IMPRESSION: "impressionCount", MEMBERS_REACHED: "uniqueImpressionsCount",
+    REACTION: "likeCount", COMMENT: "commentCount", RESHARE: "shareCount",
+    POST_SEND: "postSendCount", POST_SAVE: "postSaveCount", LINK_CLICKS: "linkClickCount",
+    PREMIUM_CTA_CLICKS: "premiumCtaClickCount", FOLLOWER_GAINED_FROM_CONTENT: "followerGainedFromContentCount",
+    PROFILE_VIEW_FROM_CONTENT: "profileViewFromContentCount",
+  };
   for (const raw of elements) {
     const row = raw && typeof raw === "object" ? (raw as Dict) : {};
     const metric = parseMetricType(row.metricType).toUpperCase();
-    const count = safeNum(row.count);
-    switch (metric) {
-      case "IMPRESSION":
-        totals.impressionCount += count;
-        break;
-      case "MEMBERS_REACHED":
-        totals.uniqueImpressionsCount += count;
-        break;
-      case "REACTION":
-        totals.likeCount += count;
-        totals.likes += count;
-        break;
-      case "COMMENT":
-        totals.commentCount += count;
-        totals.comments += count;
-        break;
-      case "RESHARE":
-        totals.shareCount += count;
-        totals.shares += count;
-        break;
-      case "POST_SEND":
-        totals.postSendCount += count;
-        break;
-      case "POST_SAVE":
-        totals.postSaveCount += count;
-        break;
-      case "LINK_CLICKS":
-        totals.linkClickCount += count;
-        break;
-      case "PREMIUM_CTA_CLICKS":
-        totals.premiumCtaClickCount += count;
-        break;
-      case "FOLLOWER_GAINED_FROM_CONTENT":
-        totals.followerGainedFromContentCount += count;
-        totals.newFollowers = (totals.newFollowers || 0) + count;
-        break;
-      case "PROFILE_VIEW_FROM_CONTENT":
-        totals.profileViewFromContentCount += count;
-        totals.profileViews = (totals.profileViews || 0) + count;
-        break;
-      default:
-        break;
-    }
+    if (fields[metric]) addMeasured(totals, fields[metric], row.count);
   }
   return totals;
 }
 
 function normalizeTotals(
   input: Record<string, number>,
+  normalizedInputs = false,
 ): Record<string, number> {
-  const out = { ...input };
-  const impressionCount =
-    safeNum(out.impressionCount) || safeNum(out.impressions);
-  const uniqueImpressionsCount =
-    safeNum(out.uniqueImpressionsCount) || safeNum(out.uniqueImpressions);
-  const clickCount =
-    safeNum(out.clickCount) +
-    safeNum(out.linkClickCount) +
-    safeNum(out.premiumCtaClickCount) +
-    safeNum(out.pageClicks);
-  const likeCount = safeNum(out.likeCount) || safeNum(out.likes);
-  const commentCount = safeNum(out.commentCount) || safeNum(out.comments);
-  const shareCount = safeNum(out.shareCount) || safeNum(out.shares);
-  const followerCount =
-    safeNum(out.followerCount) || safeNum(out.memberFollowersCount);
-  const newFollowers =
-    safeNum(out.newFollowers) +
-    safeNum(out.followerGainedFromContentCount) +
-    safeNum(out.organicFollowerCount) +
-    safeNum(out.paidFollowerCount);
-  const profileViews =
-    safeNum(out.profileViews) + safeNum(out.profileViewFromContentCount);
-  const pageViews = safeNum(out.pageViews);
-
-  out.impressions = impressionCount;
-  out.impressionCount = impressionCount;
-  out.uniqueImpressionsCount = uniqueImpressionsCount;
-  out.clicks = clickCount;
-  out.clickCount = clickCount;
-  out.likes = likeCount;
-  out.likeCount = likeCount;
-  out.comments = commentCount;
-  out.commentCount = commentCount;
-  out.shares = shareCount;
-  out.shareCount = shareCount;
-  out.followers = followerCount;
-  out.followerCount = followerCount;
-  out.newFollowers = newFollowers;
-  out.profileViews = profileViews;
-  out.pageViews = pageViews;
-  out.engagements =
-    safeNum(out.engagements) +
-    likeCount +
-    commentCount +
-    shareCount +
-    safeNum(out.postSaveCount) +
-    safeNum(out.postSendCount);
+  const out = Object.fromEntries(Object.entries(input).filter(([, value]) => readLinkedInMetricNumber(value) !== null));
+  const alias = (keys: string[]) => {
+    const key = keys.find(key => Object.hasOwn(out, key));
+    if (key) for (const target of keys) out[target] = out[key];
+  };
+  alias(["impressionCount", "impressions"]);
+  alias(["uniqueImpressionsCount", "uniqueImpressions"]);
+  alias(["likeCount", "likes"]); alias(["commentCount", "comments"]); alias(["shareCount", "shares"]);
+  alias(["followerCount", "memberFollowersCount", "followers"]);
+  alias(["profileViews", "profileViewFromContentCount"]);
+  // Canonical values take precedence: normalizing an aggregate a second time
+  // must not add its component aliases again or invent missing measurements.
+  if (!normalizedInputs) {
+    const clicks = ["clickCount", "linkClickCount", "premiumCtaClickCount", "pageClicks"].filter(key => Object.hasOwn(out, key));
+    if (clicks.length) out.clickCount = clicks.reduce((sum, key) => sum + out[key], 0);
+  }
+  alias(["clickCount", "clicks"]);
+  if (!Object.hasOwn(out, "newFollowers") && Object.hasOwn(out, "followerGainedFromContentCount")) out.newFollowers = out.followerGainedFromContentCount;
+  if (!Object.hasOwn(out, "newFollowers") && ["organicFollowerCount", "paidFollowerCount"].every(key => Object.hasOwn(out, key))) out.newFollowers = out.organicFollowerCount + out.paidFollowerCount;
+  if (!Object.hasOwn(out, "engagements") && ["likeCount", "commentCount", "shareCount"].every(key => Object.hasOwn(out, key))) {
+    out.engagements = ["likeCount", "commentCount", "shareCount", "postSaveCount", "postSendCount"]
+      .filter(key => Object.hasOwn(out, key)).reduce((sum, key) => sum + out[key], 0);
+  }
   return out;
 }
 
@@ -377,7 +280,7 @@ function mergeTotals(
   source: Record<string, number>,
 ) {
   for (const [key, value] of Object.entries(source)) {
-    target[key] = (target[key] || 0) + safeNum(value);
+    addMeasured(target, key, value);
   }
 }
 
@@ -411,14 +314,14 @@ function hasLinkedInSignal(totals: Record<string, number>): boolean {
     "postsPublished",
     "postSaveCount",
     "postSendCount",
-  ].some((key) => safeNum(totals[key]) > 0);
+  ].some((key) => Object.hasOwn(totals, key) && readLinkedInMetricNumber(totals[key]) !== null);
 }
 
 async function liFetchMemberFollowers(
   accessToken: string,
   start: Date,
   end: Date,
-): Promise<Record<string, number>> {
+): Promise<MetricComponent> {
   const life = await fetchFirstOk(
     [
       `${LI_API}/memberFollowersCount?q=me`,
@@ -427,9 +330,10 @@ async function liFetchMemberFollowers(
     accessToken,
     { extraHeaders: { "X-RestLi-Method": "FINDER" } },
   );
-  const lifetimeFollowers = safeNum(life?.elements?.[0]?.memberFollowersCount);
-
-  let followerGain = 0;
+  const lifetimeFollowers = readLinkedInMetricNumber(life?.elements?.[0]?.memberFollowersCount);
+  if (lifetimeFollowers === null) throw new Error("Aucune métrique LinkedIn membre exploitable.");
+  const totals: Record<string, number> = { followerCount: lifetimeFollowers, memberFollowersCount: lifetimeFollowers };
+  const errors: string[] = [];
   try {
     const daily = await fetchFirstOk(
       [
@@ -439,26 +343,20 @@ async function liFetchMemberFollowers(
       accessToken,
       { extraHeaders: { "X-RestLi-Method": "FINDER" } },
     );
-    followerGain = Array.isArray(daily?.elements)
-      ? daily.elements.reduce(
-          (sum: number, row: Dict) => sum + safeNum(row.memberFollowersCount),
-          0,
-        )
-      : 0;
-  } catch {}
-
-  return normalizeTotals({
-    followerCount: lifetimeFollowers,
-    memberFollowersCount: lifetimeFollowers,
-    newFollowers: followerGain,
-  });
+    let count = 0;
+    if (Array.isArray(daily?.elements)) for (const row of daily.elements) {
+      if (addMeasured(totals, "newFollowers", asRecord(row).memberFollowersCount)) count++;
+    }
+    if (!count) errors.push("Aucune métrique LinkedIn de nouveaux abonnés exploitable.");
+  } catch (error) { errors.push(error instanceof Error ? error.message : String(error)); }
+  return { totals, errors };
 }
 
 async function liFetchMemberPostAnalytics(
   accessToken: string,
   start: Date,
   end: Date,
-): Promise<Record<string, number>> {
+): Promise<MetricComponent> {
   // Quota protection: LinkedIn compte chaque queryType comme un appel.
   // On garde les signaux business essentiels et on évite les métriques de confort
   // qui faisaient exploser les quotas journaliers de l'application.
@@ -490,8 +388,13 @@ async function liFetchMemberPostAnalytics(
       errors.push(result.reason instanceof Error ? result.reason.message : String(result.reason));
       return acc;
     }
+    const measured = aggregatePostAnalyticsElements(result.value?.elements);
+    if (!Object.keys(measured).length) {
+      errors.push("Aucune statistique de publication LinkedIn exploitable.");
+      return acc;
+    }
     fulfilled += 1;
-    mergeTotals(acc, aggregatePostAnalyticsElements(result.value?.elements));
+    mergeTotals(acc, measured);
     return acc;
   }, {});
 
@@ -499,7 +402,7 @@ async function liFetchMemberPostAnalytics(
     throw new Error(errors[0] || "Aucune statistique de publication LinkedIn exploitable.");
   }
 
-  return normalizeTotals(totals);
+  return { totals, errors };
 }
 
 export async function liResolveFirstAdminOrgUrn(
@@ -535,7 +438,7 @@ async function liFetchOrgShareStats(
   orgUrn: string,
   start: Date,
   end: Date,
-): Promise<Record<string, number>> {
+): Promise<MetricComponent> {
   const baseParams = new URLSearchParams({
     q: "organizationalEntity",
     organizationalEntity: orgUrn,
@@ -579,11 +482,12 @@ async function liFetchOrgShareStats(
       "shareCount",
       "engagement",
     ]) {
-      totals[key] = (totals[key] || 0) + safeNum(stats[key]);
+      addMeasured(totals, key, stats[key]);
     }
   }
 
-  return normalizeTotals(totals);
+  if (!Object.keys(totals).length) throw new Error("Aucune métrique LinkedIn de publication exploitable.");
+  return { totals };
 }
 
 async function liFetchOrgPageStats(
@@ -591,7 +495,7 @@ async function liFetchOrgPageStats(
   orgUrn: string,
   start: Date,
   end: Date,
-): Promise<Record<string, number>> {
+): Promise<MetricComponent> {
   const baseParams = new URLSearchParams({
     q: "organization",
     organization: orgUrn,
@@ -609,15 +513,15 @@ async function liFetchOrgPageStats(
   );
   const elements = Array.isArray(resp?.elements) ? resp.elements : [];
 
-  let pageViews = 0;
-  let pageClicks = 0;
+  const totals: Record<string, number> = {};
   for (const raw of elements) {
     const el = raw && typeof raw === "object" ? (raw as Dict) : {};
-    pageViews += extractOrgPageViewCount(el);
-    pageClicks += extractOrgPageClickCount(el);
+    addMeasured(totals, "pageViews", extractOrgPageViewCount(el));
+    addMeasured(totals, "pageClicks", extractOrgPageClickCount(el));
   }
 
-  return normalizeTotals({ pageViews, pageClicks, clickCount: pageClicks });
+  if (!Object.keys(totals).length) throw new Error("Aucune métrique LinkedIn de page exploitable.");
+  return { totals };
 }
 
 async function liFetchOrgFollowerStats(
@@ -625,7 +529,7 @@ async function liFetchOrgFollowerStats(
   orgUrn: string,
   start: Date,
   end: Date,
-): Promise<Record<string, number>> {
+): Promise<MetricComponent> {
   const baseParams = new URLSearchParams({
     q: "organizationalEntity",
     organizationalEntity: orgUrn,
@@ -643,19 +547,18 @@ async function liFetchOrgFollowerStats(
   );
   const elements = Array.isArray(resp?.elements) ? resp.elements : [];
 
-  let organicFollowers = 0;
-  let paidFollowers = 0;
+  const totals: Record<string, number> = {};
   for (const raw of elements) {
     const el = raw && typeof raw === "object" ? (raw as Dict) : {};
     const followerGains =
       el.followerGains && typeof el.followerGains === "object"
         ? (el.followerGains as Dict)
         : {};
-    const gainOrganic = safeNum(followerGains.organicFollowerGain);
-    const gainPaid = safeNum(followerGains.paidFollowerGain);
-    if (gainOrganic || gainPaid) {
-      organicFollowers += gainOrganic;
-      paidFollowers += gainPaid;
+    const gainOrganic = readLinkedInMetricNumber(followerGains.organicFollowerGain);
+    const gainPaid = readLinkedInMetricNumber(followerGains.paidFollowerGain);
+    if (gainOrganic !== null || gainPaid !== null) {
+      addMeasured(totals, "organicFollowerCount", gainOrganic);
+      addMeasured(totals, "paidFollowerCount", gainPaid);
       continue;
     }
 
@@ -663,25 +566,24 @@ async function liFetchOrgFollowerStats(
       el.followerCounts && typeof el.followerCounts === "object"
         ? (el.followerCounts as Dict)
         : {};
-    const directOrganic = safeNum(followerCounts.organicFollowerCount);
-    const directPaid = safeNum(followerCounts.paidFollowerCount);
-    if (directOrganic || directPaid) {
-      organicFollowers += directOrganic;
-      paidFollowers += directPaid;
+    const directOrganic = readLinkedInMetricNumber(followerCounts.organicFollowerCount);
+    const directPaid = readLinkedInMetricNumber(followerCounts.paidFollowerCount);
+    if (directOrganic !== null || directPaid !== null) {
+      addMeasured(totals, "organicFollowerCount", directOrganic);
+      addMeasured(totals, "paidFollowerCount", directPaid);
     } else {
-      organicFollowers += sumFollowerFacetRows(
-        el.followerCountsByGeoCountry,
-        "followerCounts",
-      );
+      const facets = Array.isArray(el.followerCountsByGeoCountry) ? el.followerCountsByGeoCountry : [];
+      for (const facet of facets) {
+        const counts = asRecord(asRecord(facet).followerCounts);
+        addMeasured(totals, "organicFollowerCount", counts.organicFollowerCount);
+        addMeasured(totals, "paidFollowerCount", counts.paidFollowerCount);
+      }
     }
   }
 
-  return normalizeTotals({
-    organicFollowerCount: organicFollowers,
-    paidFollowerCount: paidFollowers,
-    followerCount: organicFollowers + paidFollowers,
-    newFollowers: organicFollowers + paidFollowers,
-  });
+  if (!Object.keys(totals).length) throw new Error("Aucune métrique LinkedIn d’abonnés exploitable.");
+  if (["organicFollowerCount", "paidFollowerCount"].every(key => Object.hasOwn(totals, key))) totals.followerCount = totals.organicFollowerCount + totals.paidFollowerCount;
+  return { totals };
 }
 
 export async function liFetchOrgAnalytics(
@@ -709,8 +611,9 @@ export async function liFetchOrgAnalytics(
   settled.forEach((result, idx) => {
     const label = labels[idx];
     if (result.status === "fulfilled") {
-      mergeTotals(totals, result.value);
+      mergeTotals(totals, result.value.totals);
       raw[label] = result.value;
+      for (const error of result.value.errors ?? []) errors.push(`${label}:${error}`);
     } else {
       raw[label] = {
         error:
@@ -732,7 +635,7 @@ export async function liFetchOrgAnalytics(
   return {
     range: { since: start.toISOString(), until: end.toISOString() },
     totals: normalizedTotals,
-    raw: { ...raw, errors },
+    raw: { ...raw, errors, inrcyMeasurements: measurementEvidence(normalizedTotals) },
   };
 }
 
@@ -757,8 +660,9 @@ export async function liFetchMemberAnalytics(
   settled.forEach((result, idx) => {
     const label = labels[idx];
     if (result.status === "fulfilled") {
-      mergeTotals(totals, result.value);
+      mergeTotals(totals, result.value.totals);
       raw[label] = result.value;
+      for (const error of result.value.errors ?? []) errors.push(`${label}:${error}`);
     } else {
       raw[label] = {
         error:
@@ -782,7 +686,7 @@ export async function liFetchMemberAnalytics(
   return {
     range: { since: start.toISOString(), until: end.toISOString() },
     totals: normalizedTotals,
-    raw: { ...raw, errors },
+    raw: { ...raw, errors, inrcyMeasurements: measurementEvidence(normalizedTotals) },
   };
 }
 
@@ -809,10 +713,16 @@ export function liAggregateAnalytics(
         ? (part.metrics as Dict)
         : {};
       const totalsRec = asRecord(metricsRec.totals);
-      mergeTotals(
-        totals,
-        Object.keys(totalsRec).length ? toNumberRecord(totalsRec) : toNumberRecord(metricsRec),
-      );
+      const evidence = asRecord(asRecord(metricsRec.raw).inrcyMeasurements);
+      const source = Object.keys(totalsRec).length ? totalsRec : metricsRec;
+      // Old normalized caches do not prove their generated zero fields. Only
+      // freshly parsed, versioned measurements can carry zero through a merge.
+      const allowed = evidence.version === 1 && Array.isArray(evidence.fields) ? new Set(evidence.fields) : null;
+      const measured = Object.fromEntries(Object.entries(source).flatMap(([key, value]) => {
+        const number = readLinkedInMetricNumber(value);
+        return number !== null && (allowed ? allowed.has(key) : number > 0) ? [[key, number]] : [];
+      }));
+      mergeTotals(totals, measured);
       raw[label] = metricsRec.raw || metricsRec;
       activeLabels.push(label);
       if (part.mode) cacheModes[label] = part.mode;
@@ -826,7 +736,7 @@ export function liAggregateAnalytics(
     }
   }
 
-  const normalizedTotals = normalizeTotals(totals);
+  const normalizedTotals = normalizeTotals(totals, true);
   if (!hasLinkedInSignal(normalizedTotals)) {
     throw new Error(errors[0] || "Aucune métrique LinkedIn exploitable.");
   }
@@ -842,6 +752,7 @@ export function liAggregateAnalytics(
         : activeLabels[0] || "unknown",
       sources: activeLabels,
       cacheModes,
+      inrcyMeasurements: measurementEvidence(normalizedTotals),
     },
   };
 }

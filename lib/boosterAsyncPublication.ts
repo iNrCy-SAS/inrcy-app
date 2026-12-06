@@ -255,12 +255,14 @@ async function patchAsyncEvent(params: {
   eventId: string;
   eventType: string;
   patch: JsonRecord;
+  signal?: AbortSignal;
 }) {
+  params.signal?.throwIfAborted();
   const atomicPatch = {
     ...params.patch,
     updatedAt: new Date().toISOString(),
   };
-  const { data: atomicData, error: atomicError } = await supabaseAdmin.rpc(
+  const atomicQuery = supabaseAdmin.rpc(
     "inrcy_patch_app_event_payload",
     {
       p_event_id: params.eventId,
@@ -269,6 +271,10 @@ async function patchAsyncEvent(params: {
       p_patch: atomicPatch,
     },
   );
+  const { data: atomicData, error: atomicError } = await (
+    params.signal ? atomicQuery.abortSignal(params.signal) : atomicQuery
+  );
+  params.signal?.throwIfAborted();
   if (!atomicError) return atomicData ? asRecord(atomicData) : null;
 
   // Compatibilité de déploiement : le code peut précéder la migration de
@@ -278,13 +284,14 @@ async function patchAsyncEvent(params: {
     throw atomicError;
   }
 
-  const { data, error } = await supabaseAdmin
+  const readQuery = supabaseAdmin
     .from("app_events")
     .select("id,payload")
     .eq("id", params.eventId)
     .eq("user_id", params.userId)
-    .eq("type", params.eventType)
-    .maybeSingle();
+    .eq("type", params.eventType);
+  const { data, error } = await (params.signal ? readQuery.abortSignal(params.signal) : readQuery).maybeSingle();
+  params.signal?.throwIfAborted();
 
   if (error) throw error;
   if (!data) return null;
@@ -293,12 +300,16 @@ async function patchAsyncEvent(params: {
     ...asRecord(data.payload),
     ...atomicPatch,
   };
-  const { error: updateError } = await supabaseAdmin
+  const updateQuery = supabaseAdmin
     .from("app_events")
     .update({ payload: nextPayload })
     .eq("id", params.eventId)
     .eq("user_id", params.userId)
     .eq("type", params.eventType);
+  const { error: updateError } = await (
+    params.signal ? updateQuery.abortSignal(params.signal) : updateQuery
+  );
+  params.signal?.throwIfAborted();
   if (updateError) throw updateError;
   return nextPayload;
 }
@@ -307,6 +318,7 @@ export async function updateAsyncChannelEvent(params: {
   userId: string;
   eventId: string;
   patch: JsonRecord;
+  signal?: AbortSignal;
 }) {
   return patchAsyncEvent({
     ...params,

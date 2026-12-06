@@ -23,12 +23,17 @@ import {
   updateAsyncPublicationJobEvent,
 } from "@/lib/boosterAsyncPublication";
 import { getBoosterCronSweepPlan } from "@/lib/boosterCronScheduling";
-import { parseBoosterDispatchRetryAfterMs } from "@/lib/boosterCronDispatchPolicy";
+import {
+  getBoosterCronDispatchDeadlineAt,
+  getBoosterCronDispatchTimeoutMs,
+  getBoosterCronMetadataTimeoutMs,
+  parseBoosterDispatchRetryAfterMs,
+} from "@/lib/boosterCronDispatchPolicy";
 import { log } from "@/lib/observability/logger";
 import { runPublicationJobsInChannelOrder } from "@/lib/boosterPublicationSequence";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 480;
 
 type JsonRecord = Record<string, unknown>;
 type AsyncEventRow = {
@@ -423,7 +428,7 @@ async function exhaustPreparationJob(job: AsyncPreparationJob) {
   });
 }
 
-async function dispatchPreparationJob(job: AsyncPreparationJob, appOrigin: string) {
+async function dispatchPreparationJob(job: AsyncPreparationJob, appOrigin: string, dispatchDeadlineAt: number) {
   try {
     if (
       await isAsyncPublicationMarkedSubscriptionInactive({
@@ -462,6 +467,8 @@ async function dispatchPreparationJob(job: AsyncPreparationJob, appOrigin: strin
   const nextPreparationAttempt = waitingForWorkspaceMedia
     ? Math.max(2, job.attempt)
     : job.attempt + 1;
+  const dispatchTimeoutMs = getBoosterCronDispatchTimeoutMs(dispatchDeadlineAt);
+  if (!dispatchTimeoutMs) return;
   try {
     const response = await fetch(`${appOrigin}/api/booster/publish-now`, {
       method: "POST",
@@ -473,6 +480,7 @@ async function dispatchPreparationJob(job: AsyncPreparationJob, appOrigin: strin
         }),
       ),
       cache: "no-store",
+      signal: AbortSignal.timeout(dispatchTimeoutMs),
     });
     if (await isSubscriptionInactiveDispatchResponse(response)) {
       await terminateAsyncPublicationForInactiveSubscription({
@@ -495,7 +503,7 @@ async function dispatchPreparationJob(job: AsyncPreparationJob, appOrigin: strin
   }
 }
 
-async function dispatchChannelJob(job: AsyncDispatchJob, appOrigin: string) {
+async function dispatchChannelJob(job: AsyncDispatchJob, appOrigin: string, dispatchDeadlineAt: number) {
   try {
     if (
       await isAsyncPublicationMarkedSubscriptionInactive({
@@ -584,10 +592,18 @@ async function dispatchChannelJob(job: AsyncDispatchJob, appOrigin: string) {
         ? { pinterestContinuationAttempt: job.pinterestContinuationAttempt }
         : { attempt: job.attempt };
 
+  // The worker is idempotent and owns provider side effects. Do not start it
+  // (or consume an attempt) unless metadata, its complete runtime and cleanup
+  // all fit. The same signal bounds the RPC and its deployment fallback.
+  const metadataTimeoutMs = getBoosterCronMetadataTimeoutMs(dispatchDeadlineAt);
+  if (!metadataTimeoutMs) return;
+
   try {
+    const metadataSignal = AbortSignal.timeout(metadataTimeoutMs);
     await updateAsyncChannelEvent({
       userId: job.userId,
       eventId: job.id,
+      signal: metadataSignal,
       patch: {
         ...(job.threadsContinuation ? { threadsContinuationAttempt: job.threadsContinuationAttempt + 1 } : {}),
         ...(job.instagramVideoContinuation
@@ -610,6 +626,18 @@ async function dispatchChannelJob(job: AsyncDispatchJob, appOrigin: string) {
         lastDispatchAt: new Date().toISOString(),
       },
     });
+    metadataSignal.throwIfAborted();
+    const dispatchTimeoutMs = getBoosterCronDispatchTimeoutMs(dispatchDeadlineAt);
+    if (!dispatchTimeoutMs) {
+      // A late/ambiguous commit or clock jump must never start a worker without
+      // its full budget. Do not roll back counters that another worker may have
+      // advanced; leave durable bookkeeping for the next cron to inspect.
+      console.warn("[booster-async-cron] channel dispatch budget exhausted after metadata", {
+        publicationId: job.publicationId,
+        channel: job.channel,
+      });
+      return;
+    }
     const response = await fetch(`${appOrigin}/api/booster/publish-now`, {
       method: "POST",
       headers: buildInternalCronHeaders(job.userId),
@@ -636,6 +664,7 @@ async function dispatchChannelJob(job: AsyncDispatchJob, appOrigin: string) {
           : {}),
       }),
       cache: "no-store",
+      signal: AbortSignal.timeout(dispatchTimeoutMs),
     });
     if (await isSubscriptionInactiveDispatchResponse(response)) {
       await terminateAsyncPublicationForInactiveSubscription({
@@ -691,6 +720,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, error: "Non autorisé." }, { status: 401 });
   }
   const nowMs = Date.now();
+  const dispatchDeadlineAt = getBoosterCronDispatchDeadlineAt(nowMs);
   const sweepPlan = getBoosterCronSweepPlan(nowMs);
   const finalizationRecoveryCutoffIso = new Date(
     nowMs - 2 * 60 * 1000,
@@ -973,12 +1003,12 @@ export async function GET(request: Request) {
     after(async () => {
       await Promise.allSettled([
         ...preparationJobs.map((job) =>
-          dispatchPreparationJob(job, appOrigin),
+          dispatchPreparationJob(job, appOrigin, dispatchDeadlineAt),
         ),
         runPublicationJobsInChannelOrder(dispatchJobs,
           job => `${job.userId}:${job.publicationId}:${job.channel}`,
           job => job.dispatchRequest._asyncTargetPlacement,
-          job => dispatchChannelJob(job, appOrigin)),
+          job => dispatchChannelJob(job, appOrigin, dispatchDeadlineAt)),
         ...markedJobs.map((job) =>
           terminateAsyncPublicationForInactiveSubscription({
             userId: job.userId,

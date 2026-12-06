@@ -15,6 +15,7 @@ import {
   normalizeVideoFormat,
   uploadBoosterVideo,
   type BoosterVideoSourceMetadata,
+  type BoosterVideoStorageContext,
   type ChannelKey,
   type ChannelMediaMode,
   type VideoAdaptationMode,
@@ -106,10 +107,8 @@ export default function usePublishVideoController({
   const [videoDurationSeconds, setVideoDurationSeconds] = useState<number | null>(null);
   const [videoSourceMetadata, setVideoSourceMetadata] =
     useState<BoosterVideoSourceMetadata | null>(null);
-  const [videoStorageContext, setVideoStorageContext] = useState<Pick<
-    VideoPayload,
-    "storagePath" | "publicUrl" | "url"
-  > | null>(null);
+  const [videoStorageContext, setVideoStorageContext] =
+    useState<BoosterVideoStorageContext | null>(null);
   const [videoVariantPreparationByChannel, setVideoVariantPreparationByChannel] =
     useState<Partial<Record<ChannelKey, VideoVariantPreparationState>>>({});
   const [videoTransformedVariants, setVideoTransformedVariants] = useState<
@@ -209,6 +208,8 @@ export default function usePublishVideoController({
       lastModified: videoFile?.lastModified || Date.now(),
       duration: videoDurationSeconds,
       sourceMetadata: videoSourceMetadata,
+      bucket: videoStorageContext?.bucket,
+      mediaId: videoStorageContext?.mediaId,
       storagePath,
       publicUrl,
       url: publicUrl,
@@ -228,6 +229,8 @@ export default function usePublishVideoController({
       lastModified: videoFile?.lastModified || Date.now(),
       duration: videoDurationSeconds,
       sourceMetadata: videoSourceMetadata,
+      bucket: videoStorageContext?.bucket,
+      mediaId: videoStorageContext?.mediaId,
       storagePath,
       publicUrl,
       url: publicUrl,
@@ -269,6 +272,8 @@ export default function usePublishVideoController({
     const uploaded = await uploadPublicationVideoForPublish();
     if (uploaded?.publicUrl || uploaded?.url) {
       setVideoStorageContext({
+        bucket: uploaded.bucket,
+        mediaId: uploaded.mediaId,
         storagePath: uploaded.storagePath || "",
         publicUrl: uploaded.publicUrl || uploaded.url || "",
         url: uploaded.url || uploaded.publicUrl || "",
@@ -580,6 +585,8 @@ export default function usePublishVideoController({
     try {
       const response = await requestBoosterVideoTransforms({
         source: {
+          bucket: baseVideo.bucket,
+          mediaId: baseVideo.mediaId,
           storagePath: baseVideo.storagePath,
           publicUrl: baseVideo.publicUrl || baseVideo.url,
           url: baseVideo.url,

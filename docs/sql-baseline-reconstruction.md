@@ -18,6 +18,8 @@ Le rôle bootstrap local est renommé en `supabase_admin`, comme dans le catalog
 
 Les corps SQL sont encodés dans le JSON, puis recréés à l’identique. Cela préserve leurs retours CRLF internes sans dépendre des conversions de fin de ligne du checkout. Les anciens fichiers sont épinglés par empreinte de leur blob Git ; le payload appliqué `20261205205139_align_password_link_preflight_one_hour.sql` doit aussi conserver ses octets bruts, SHA-256 `8c6b5306d4c1c113c23dc0c78f94852da0679e476dd6fb34671537e827aa60a2`. Son attribut `-text` reste inchangé.
 
+Les évolutions postérieures à cette capture sont déclarées séparément dans `scripts/sql-baseline/forward-migrations.json`. Le contrôle vérifie la liste exacte des nouveaux fichiers, leurs SHA-256 et le seul ajout autorisé à `.gitattributes` pour conserver leur format LF. Les 83 migrations historiques, le préfixe historique des attributs et tous les fichiers de la capture restent inchangés. La première évolution déclarée rétablit le préflight des liens de mot de passe à 24 heures ; ses tests Auth sont distincts du rejeu historique, qui conserve volontairement la règle d’une heure capturée. Le rapport liste cette migration revue et indique `forwardMigrationsReplayed: false` : une capture historique équivalente ne prouve pas l’exécution des évolutions ultérieures.
+
 ## Données de référence et confidentialité
 
 Seize lignes de quatre catalogues partagés sont capturées par projections explicites : limites médias par édition, limites d’analyse ADN et packs de crédits image/vidéo. Leur provenance est le catalogue commercial actuel lu sans écriture ; seuls édition/SKU, limites, quantités, prix, devise et indicateurs publics sont retenus. Les timestamps sont recréés localement par leurs defaults.

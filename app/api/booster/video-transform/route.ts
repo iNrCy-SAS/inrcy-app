@@ -58,6 +58,7 @@ export async function POST(req: Request) {
 
     const result = await prepareBoosterVideoVariantsOnServer({
       accountId: activeUserId,
+      mediaId: source.mediaId || undefined,
       source,
       variants,
     });

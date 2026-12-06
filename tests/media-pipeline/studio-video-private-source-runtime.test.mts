@@ -10,7 +10,7 @@ import { normalizeVideoFrameRate } from "../../lib/mediaVideoSourceCompatibility
 const filename = "lib/boosterVideoVariantServer.ts", source = readFileSync(filename, "utf8");
 const ast = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 const names = new Set(["sanitizeStoragePath", "sanitizeBucketName", "getSourceExtension", "compactFfmpegError",
-  "loadBoosterVideoProbeRegistryRow", "resolveSourceDownloadUrl", "downloadSourceVideoToFile", "prepareBoosterVideoVariantsOnServer"]);
+  "loadBoosterVideoProbeRegistryRow", "authorizeCanonicalBoosterVideoTransformSource", "resolveSourceDownloadUrl", "downloadSourceVideoToFile", "prepareBoosterVideoVariantsOnServer"]);
 const declarations = ast.statements.filter(node => ts.isFunctionDeclaration(node) && names.has(node.name?.text || ""));
 assert.equal(declarations.length, names.size);
 const code = ts.transpileModule(declarations.map(node => node.getText(ast).replace(/^export\s+/, "")).join("\n"),
@@ -40,7 +40,7 @@ function harness(row: Record<string, unknown> | null = owned, dbError: Error | n
     },
     loadCachedVideoVariants: async () => { events.push("cache"); return new Map(); }, buildPersistentSignature: () => "square",
     ensureFfmpegAvailable: async () => "mock-ffmpeg", mkdir: async () => {}, rm: async () => {},
-    fetch: async (url: string) => { events.push(`fetch:${url}`); return new Response(null, { status: 503 }); },
+    fetchPublicMediaResponse: async (url: string) => { events.push(`fetch:${url}`); return new Response(null, { status: 503 }); },
   };
   const prepare = new Function(...Object.keys(ports), `${code}\nreturn prepareBoosterVideoVariantsOnServer;`)(...Object.values(ports)) as
     (args: { accountId: string; source: { bucket?: string; storagePath: string; publicUrl: string }; variants: unknown[] }) => Promise<{ ok: boolean; errors: { message: string }[] }>;

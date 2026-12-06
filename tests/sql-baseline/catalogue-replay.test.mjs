@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import { newIsolatedDatabase, readBaseline, restoreCatalogue, captureLocalCatalogue, seedReferenceCatalogues, validateCatalogueFunctions, BASELINE_URL } from "../../scripts/sql-baseline/replay.mjs";
 import { compareCatalogues } from "../../scripts/sql-baseline/compare.mjs";
-import { APPLIED_PAYLOAD_FILE, APPLIED_PAYLOAD_SHA256, assertPinnedBlob, verifyHistoryPins } from "../../scripts/sql-baseline/history.mjs";
+import { APPLIED_PAYLOAD_FILE, APPLIED_PAYLOAD_SHA256, FORWARD_MIGRATIONS_URL, assertPinnedBlob, verifyHistoryPins } from "../../scripts/sql-baseline/history.mjs";
 import { administrator, asRole, seedSyntheticTenants, SYNTHETIC as F } from "./helpers/local-fixture.mjs";
 import { pg17Runtime } from "../../scripts/sql-baseline/pg17-runtime.mjs";
 
@@ -19,7 +19,7 @@ before(async () => {
 });
 after(async () => { if (db) await db.close(); });
 
-test("the current application/Auth/Storage SQL objects reproduce exactly; extension gaps remain visible", () => {
+test("the captured application/Auth/Storage SQL objects reproduce exactly; extension gaps remain visible", () => {
   assert.deepEqual(comparison.differences.filter(item => item.section !== "extensions"), []);
   assert.equal(comparison.equivalent, false, "A local replay must not be presented as the full Supabase platform");
   assert.ok(comparison.differences.some(item => item.identity.includes("pg_net")));
@@ -142,7 +142,11 @@ test("all metadata returns to the captured state after the disposable negative c
 });
 test("historical migration Git blobs and the applied raw payload remain immutable across operating systems", async () => {
   const history = await verifyHistoryPins(fileURLToPath(new URL("../../", import.meta.url)));
-  assert.equal(history.pinnedHistoricalFiles, 83); assert.deepEqual(history.pendingForwardFiles, []);
+  const forward = JSON.parse(await readFile(FORWARD_MIGRATIONS_URL, "utf8"));
+  assert.equal(history.pinnedHistoricalFiles, 83);
+  assert.deepEqual(history.pendingForwardFiles, forward.files.map(pin => pin.name));
+  assert.deepEqual(history.reviewedForwardFiles, forward.files);
+  assert.equal(history.forwardMigrationsReplayed, false);
   assert.equal(history.appliedPayloadSha256, APPLIED_PAYLOAD_SHA256);
   const pins = JSON.parse(await readFile(new URL("history-pins.json", BASELINE_URL), "utf8"));
   const pin = pins.files.find(item => item.name === APPLIED_PAYLOAD_FILE);

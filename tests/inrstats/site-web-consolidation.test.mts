@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import * as preservation from "../../lib/stats/overviewPreservation.ts";
+import * as linkedinMetricEvidence from "../../lib/linkedinMetricEvidence.ts";
 import { createOperationScopedLoader } from "../../lib/stats/operationScopedLoader.ts";
 
 function loadModule<T>(file: string, dependencies: Record<string, unknown>): T {
@@ -20,6 +21,7 @@ function loadModule<T>(file: string, dependencies: Record<string, unknown>): T {
 const shared = loadModule<typeof import("../../lib/stats/buildOverview.shared.ts")>("lib/stats/buildOverview.shared.ts", {
   "server-only": {},
   "@/lib/stats/overviewPreservation": preservation,
+  "@/lib/linkedinMetricEvidence": linkedinMetricEvidence,
 });
 
 test("an old cache cannot restore the removed site channel or change aggregate history", () => {

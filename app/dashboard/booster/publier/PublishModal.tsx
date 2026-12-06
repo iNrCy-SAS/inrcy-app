@@ -3640,6 +3640,8 @@ export default function PublishModal({
           (storagePath || publicUrl)
         ) {
           setVideoStorageContext({
+            bucket: typeof returnedRecord.bucket_name === "string" ? returnedRecord.bucket_name : undefined,
+            mediaId: typeof returnedRecord.id === "string" ? returnedRecord.id : undefined,
             storagePath,
             publicUrl,
             url: publicUrl,
@@ -5108,6 +5110,8 @@ export default function PublishModal({
         lastModified: videoFile?.lastModified || Date.now(),
         duration: videoDurationSeconds,
         sourceMetadata: videoSourceMetadata,
+        bucket: videoStorageContext?.bucket,
+        mediaId: videoStorageContext?.mediaId,
         storagePath: durableStoragePath,
         publicUrl: durableSourceUrl,
         url: durableSourceUrl,

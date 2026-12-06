@@ -8,7 +8,7 @@ import type { useRouter } from "next/navigation";
 import type { MediaSoundtrackByChannel } from "@/lib/mediaSoundtrackSelection";
 import type { AiPreferredEngine } from "@/lib/aiEnginePreference";
 import type { VideoAiContextReference } from "@/lib/videoAiContextReference";
-import type { BoosterCtaDefaults, ChannelImageEditorState, ChannelKey, ChannelMediaMode, ChannelPost, VideoAdaptationMode, VideoFormat, ImageMeta, PublicationMediaType, StyleKey, ThemeKey, BoosterVideoSourceMetadata, VideoPayload } from "./publishModal.shared";
+import type { BoosterCtaDefaults, ChannelImageEditorState, ChannelKey, ChannelMediaMode, ChannelPost, VideoAdaptationMode, VideoFormat, ImageMeta, PublicationMediaType, StyleKey, ThemeKey, BoosterVideoSourceMetadata, BoosterVideoStorageContext, VideoPayload } from "./publishModal.shared";
 import type { TiktokPublicationSettings } from "./components/TiktokPublicationSettingsModal";
 import type usePublishImageController from "./usePublishImageController";
 import type { BoosterCreationMode } from "@/lib/boosterCreationMode";
@@ -81,7 +81,7 @@ export type LoadPublicationDraftContext = {
   setVideoPreviewUrl: Dispatch<SetStateAction<string>>;
   setVideoDurationSeconds: Dispatch<SetStateAction<number | null>>;
   setVideoSourceMetadata: Dispatch<SetStateAction<BoosterVideoSourceMetadata | null>>;
-  setVideoStorageContext: Dispatch<SetStateAction<Pick<VideoPayload, "publicUrl" | "url" | "storagePath"> | null>>;
+  setVideoStorageContext: Dispatch<SetStateAction<BoosterVideoStorageContext | null>>;
   setVideoTransformedVariants: Dispatch<SetStateAction<NonNullable<VideoPayload["transformedVariants"]>>>;
   setVideoVariantPreparationByChannel: Dispatch<SetStateAction<Partial<Record<ChannelKey, VideoVariantPreparationState>>>>;
   buildVideoPreparationStateFromVariants: ReturnType<typeof usePublishVideoController>["buildVideoPreparationStateFromVariants"];
@@ -145,7 +145,7 @@ export type SavePublicationDraftContext = {
   pinterestBoardName: string;
   tiktokPublicationSettings: TiktokPublicationSettings | null;
   showPublicationPreview: boolean;
-  setVideoStorageContext: Dispatch<SetStateAction<Pick<VideoPayload, "publicUrl" | "url" | "storagePath"> | null>>;
+  setVideoStorageContext: Dispatch<SetStateAction<BoosterVideoStorageContext | null>>;
   setVideoTransformedVariants: Dispatch<SetStateAction<NonNullable<VideoPayload["transformedVariants"]>>>;
   setVideoVariantPreparationByChannel: Dispatch<SetStateAction<Partial<Record<ChannelKey, VideoVariantPreparationState>>>>;
   buildVideoPreparationStateFromVariants: ReturnType<typeof usePublishVideoController>["buildVideoPreparationStateFromVariants"];

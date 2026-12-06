@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "baselineAppliedPayloadSha256": "8c6b5306d4c1c113c23dc0c78f94852da0679e476dd6fb34671537e827aa60a2",
+  "policy": "The captured catalogue and 83 historical migration blobs remain immutable. Only these separately reviewed forward payloads and this exact Git attributes append are permitted. They are not replayed by the historical catalogue report.",
+  "files": [
+    {
+      "name": "20261206183112_restore_password_link_preflight_twenty_four_hours.sql",
+      "sha256": "cef9f745aaac0310df894fc389e0dc8b5e58d30a5ae92b113f5f958a50e137e5"
+    }
+  ],
+  "gitAttributesAppend": [
+    "# Keep the new forward migration and its guarded function definition stable.",
+    "supabase/migrations/20261206183112_restore_password_link_preflight_twenty_four_hours.sql text eol=lf"
+  ]
+}

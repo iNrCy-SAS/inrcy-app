@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import * as evidence from "../../lib/linkedinMetricEvidence.ts";
 
 type Analytics = typeof import("../../lib/linkedinAnalytics.ts");
 const start = new Date("2026-10-02T00:00:00Z");
@@ -44,7 +45,10 @@ function runtime(options: { version?: string; legacy?: boolean; denied?: boolean
   const source = readFileSync(new URL("../../lib/linkedinAnalytics.ts", import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const exports = {} as Analytics;
-  new Function("exports", "fetch", "process", code)(exports, fetchImpl, { env: { LINKEDIN_API_VERSION: options.version } });
+  new Function("exports", "fetch", "process", "require", code)(exports, fetchImpl, { env: { LINKEDIN_API_VERSION: options.version } }, (id: string) => {
+    assert.equal(id, "@/lib/linkedinMetricEvidence");
+    return evidence;
+  });
   return { analytics: exports, calls };
 }
 
@@ -80,7 +84,12 @@ test("provider authentication failures remain errors", async () => {
   await assert.rejects(r.analytics.liFetchMemberAnalytics("fixture-token", "urn:li:person:fixture", start, end), /Could not authenticate/);
 });
 
-test("the existing no-signal guard remains intact for valid all-zero responses", async () => {
+test("valid explicitly measured zero responses remain zero with evidence and no fabricated metrics", async () => {
   const r = runtime({ zeros: true });
-  await assert.rejects(r.analytics.liFetchMemberAnalytics("fixture-token", "urn:li:person:fixture", start, end), /Aucune métrique LinkedIn membre exploitable/);
+  const result = await r.analytics.liFetchMemberAnalytics("fixture-token", "urn:li:person:fixture", start, end);
+  assert.equal(result.totals.impressionCount, 0);
+  assert.equal(result.totals.followers, 0);
+  assert.equal(result.totals.likes, 0);
+  assert.equal(result.totals.pageViews, undefined);
+  assert.equal(evidence.hasMeasuredLinkedInMetric(result, ["impressionCount"]), true);
 });

@@ -2212,7 +2212,7 @@ export function buildBoosterVideoGenerationContext(params: {
   mediaType: PublicationMediaType;
   videoFile: File | null;
   duration: number | null;
-  storage?: Pick<VideoPayload, "storagePath" | "publicUrl" | "url"> | null;
+  storage?: BoosterVideoStorageContext | null;
 }): BoosterVideoGenerationContext | null {
   const file = params.videoFile;
   if (params.mediaType !== "video" || !file) return null;
@@ -2284,6 +2284,12 @@ export type VideoPayload = {
   url?: string;
   transformedVariants?: BoosterVideoTransformedVariant[];
 };
+
+/** Durable source identity must survive UI state, drafts and transform requests. */
+export type BoosterVideoStorageContext = Pick<
+  VideoPayload,
+  "bucket" | "mediaId" | "storagePath" | "publicUrl" | "url"
+>;
 
 export async function uploadBoosterVideo(
   file: File,

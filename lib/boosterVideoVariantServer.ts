@@ -30,6 +30,7 @@ import {
 import { validateVideoPublicationForChannel } from "@/lib/videoPublicationPolicy";
 import {
   getVideoTargetBitrateKbps,
+  getVideoNormalizationSignature,
 } from "@/lib/mediaVideoNormalizationPolicy";
 import {
   probeVideoSource,
@@ -50,6 +51,8 @@ import {
   authorizeStoredVideoProbeSource,
   type StoredVideoProbeRegistryIdentity,
 } from "@/lib/boosterStoredVideoProbePolicy";
+import { assertCanonicalStoredVideoTransformSource } from "./boosterCanonicalVideoSourcePolicy.ts";
+import { fetchPublicMediaResponse } from "@/lib/publicMediaDownload";
 
 const execFileAsync = promisify(execFile);
 const BOOSTER_BUCKET = "booster";
@@ -206,8 +209,9 @@ async function downloadSourceVideoToFile(
     throw new Error("Vidéo source trop lourde pour la transformation serveur.");
   }
 
-  const response = await fetch(resolved.downloadUrl, { cache: "no-store" });
+  const response = await fetchPublicMediaResponse(resolved.downloadUrl);
   if (!response.ok || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
     throw new Error(
       `Impossible de télécharger la vidéo source (${response.status}).`,
     );
@@ -365,6 +369,44 @@ async function loadBoosterVideoProbeRegistryRow(params: {
     .maybeSingle();
   if (result.error) throw result.error;
   return (result.data as BoosterVideoProbeRegistryRow | null) || null;
+}
+
+async function authorizeCanonicalBoosterVideoTransformSource(params: {
+  accountId: string;
+  mediaId: string;
+  bucket: string;
+  storagePath: string;
+}) {
+  const parent = await supabaseAdmin
+    .from("pro_media_library")
+    .select("id,user_id,media_type,upload_status,is_active")
+    .eq("id", params.mediaId)
+    .eq("user_id", params.accountId)
+    .eq("media_type", "video")
+    .eq("upload_status", "uploaded")
+    .eq("is_active", true)
+    .maybeSingle();
+  if (parent.error) throw parent.error;
+  if (!parent.data) throw new Error("video_fallback_storage_reference_untrusted");
+  const variant = await supabaseAdmin
+    .from("media_variants")
+    .select("account_id,media_id,workspace_id,purpose,signature,status,bucket_name,storage_path,mime_type,variant_metadata")
+    .eq("account_id", params.accountId)
+    .eq("media_id", params.mediaId)
+    .is("workspace_id", null)
+    .eq("purpose", "canonical")
+    .eq("signature", getVideoNormalizationSignature("canonical"))
+    .eq("status", "ready")
+    .eq("bucket_name", params.bucket)
+    .eq("storage_path", params.storagePath)
+    .limit(1)
+    .maybeSingle();
+  if (variant.error) throw variant.error;
+  assertCanonicalStoredVideoTransformSource({
+    ...params,
+    parentRow: parent.data,
+    variantRow: variant.data,
+  });
 }
 
 function readPersistedBoosterVideoProbe(
@@ -1100,9 +1142,16 @@ export async function prepareBoosterVideoVariantsOnServer(params: {
     const registryRow = await loadBoosterVideoProbeRegistryRow({
       accountId: params.accountId, bucket: sourceBucket, storagePath: sourcePath,
     });
-    authorizeStoredVideoProbeSource({
-      accountId: params.accountId, bucket: sourceBucket, storagePath: sourcePath, registryRow,
-    });
+    if (!registryRow && params.mediaId && sourceBucket === "inrcy-pro-media") {
+      await authorizeCanonicalBoosterVideoTransformSource({
+        accountId: params.accountId, mediaId: params.mediaId,
+        bucket: sourceBucket, storagePath: sourcePath,
+      });
+    } else {
+      authorizeStoredVideoProbeSource({
+        accountId: params.accountId, bucket: sourceBucket, storagePath: sourcePath, registryRow,
+      });
+    }
   }
   const emptySource = {
     bucket: sourceBucket,

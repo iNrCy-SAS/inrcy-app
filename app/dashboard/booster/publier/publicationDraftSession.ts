@@ -5,7 +5,7 @@ import { normalizeMediaSoundtrackByChannel } from "@/lib/mediaSoundtrackSelectio
 import { getClientUserFacingErrorMessage as getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 import { normalizeAiPreferredEngine } from "@/lib/aiEnginePreference";
 import { normalizeVideoAiContextReference, videoAiContextReferenceAliases } from "@/lib/videoAiContextReference";
-import { CHANNEL_LABELS, buildVideoSettingsByChannel, normalizePost, normalizePublicationMediaType, normalizeVideoAdaptationMode, normalizeVideoFormat, type ChannelKey, type ChannelMediaMode, type VideoAdaptationMode, type VideoFormat, type BoosterVideoSourceMetadata, type VideoPayload } from "./publishModal.shared";
+import { CHANNEL_LABELS, buildVideoSettingsByChannel, normalizePost, normalizePublicationMediaType, normalizeVideoAdaptationMode, normalizeVideoFormat, type ChannelKey, type ChannelMediaMode, type VideoAdaptationMode, type VideoFormat, type BoosterVideoSourceMetadata, type BoosterVideoStorageContext, type VideoPayload } from "./publishModal.shared";
 import { isChannelKey, isStyleKey, isThemeKey, sanitizePostsForEditor } from "./publishModal.foundations";
 import { readVideoSourceMetadata } from "./publishModal.videoAiRuntime";
 import { type TiktokPublicationSettings } from "./components/TiktokPublicationSettingsModal";
@@ -46,7 +46,7 @@ async function restorePublicationDraftVideo(videoDraft: any): Promise<{
   previewUrl: string;
   duration: number | null;
   sourceMetadata: BoosterVideoSourceMetadata | null;
-  storage: Pick<VideoPayload, "storagePath" | "publicUrl" | "url"> | null;
+  storage: BoosterVideoStorageContext | null;
   transformedVariants: NonNullable<VideoPayload["transformedVariants"]>;
 }> {
   const source = String(
@@ -58,10 +58,7 @@ async function restorePublicationDraftVideo(videoDraft: any): Promise<{
       previewUrl: "",
       duration: null as number | null,
       sourceMetadata: null as BoosterVideoSourceMetadata | null,
-      storage: null as Pick<
-        VideoPayload,
-        "storagePath" | "publicUrl" | "url"
-      > | null,
+      storage: null as BoosterVideoStorageContext | null,
       transformedVariants: [],
     };
 
@@ -90,6 +87,8 @@ async function restorePublicationDraftVideo(videoDraft: any): Promise<{
       duration: sourceMetadata?.duration ?? duration,
       sourceMetadata,
       storage: {
+        bucket: typeof videoDraft?.bucket === "string" ? videoDraft.bucket : undefined,
+        mediaId: typeof videoDraft?.mediaId === "string" ? videoDraft.mediaId : undefined,
         storagePath: String(
           videoDraft?.storagePath || videoDraft?.path || "",
         ),
@@ -104,10 +103,7 @@ async function restorePublicationDraftVideo(videoDraft: any): Promise<{
       previewUrl: "",
       duration: null as number | null,
       sourceMetadata: null as BoosterVideoSourceMetadata | null,
-      storage: null as Pick<
-        VideoPayload,
-        "storagePath" | "publicUrl" | "url"
-      > | null,
+      storage: null as BoosterVideoStorageContext | null,
       transformedVariants: normalizeRestoredVideoVariants(
         (videoDraft as any)?.transformedVariants,
       ),
@@ -292,6 +288,8 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
               ? lastModified
               : Date.now(),
           duration: workspaceVideo.durationSeconds,
+          bucket: workspaceVideo.bucket,
+          mediaId: workspaceVideo.mediaId,
           storagePath: workspaceVideo.storagePath,
           publicUrl: workspaceVideo.publicUrl,
           url: workspaceVideo.publicUrl,
@@ -387,10 +385,7 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
           previewUrl: "",
           duration: null as number | null,
           sourceMetadata: null as BoosterVideoSourceMetadata | null,
-          storage: null as Pick<
-            VideoPayload,
-            "storagePath" | "publicUrl" | "url"
-          > | null,
+          storage: null as BoosterVideoStorageContext | null,
           transformedVariants: [] as NonNullable<
             VideoPayload["transformedVariants"]
           >,
@@ -843,6 +838,8 @@ export async function savePublicationDraft(context: SavePublicationDraftContext,
         (videoDraft as any).transformedVariants,
       );
       setVideoStorageContext({
+        bucket: videoDraft.bucket,
+        mediaId: videoDraft.mediaId,
         storagePath: videoDraft.storagePath || "",
         publicUrl: videoDraft.publicUrl || videoDraft.url || "",
         url: videoDraft.url || videoDraft.publicUrl || "",
