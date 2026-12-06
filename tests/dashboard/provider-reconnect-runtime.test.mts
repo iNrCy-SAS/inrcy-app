@@ -4,6 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import * as policy from "../../lib/channelReconnectPolicy.ts";
 import * as tsSafe from "../../lib/tsSafe.ts";
+import * as linkedinMetricEvidence from "../../lib/linkedinMetricEvidence.ts";
 import { projectCanonicalChannelConnection } from "../../lib/dashboardChannelSync.ts";
 
 const INVALIDATED_SESSION = "Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons.";
@@ -146,7 +147,7 @@ test("missing integration, database failure and existing warning do not mask the
 
 test("live Pinterest metrics propagate a refused credential through cached stats without deleting local publication counts", async () => {
   const shared = load<typeof import("../../lib/stats/buildOverview.shared.ts")>("lib/stats/buildOverview.shared.ts", {
-    "server-only": {}, "@/lib/stats/overviewPreservation": {},
+    "server-only": {}, "@/lib/stats/overviewPreservation": {}, "@/lib/linkedinMetricEvidence": linkedinMetricEvidence,
   });
   for (const error of [new Error("Pinterest access token is invalid"), new Error("HTTP 502 Bad Gateway"), new Error("HTTP 403 quota exceeded")]) {
     const h = harness();
