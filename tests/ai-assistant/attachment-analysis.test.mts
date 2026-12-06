@@ -7,7 +7,7 @@ import type * as Analysis from "../../lib/inrAssistantAttachmentAnalysis.ts";
 import type { aiTranscribeMedia } from "../../lib/aiGatewayTranscription.ts";
 
 type CapturedCall = { kind: string; value?: unknown };
-type PdfRequest = { model: string; maxRetries: number; maxOutputTokens: number; tools?: unknown; system: string; messages: Array<{ content: Array<{ mediaType: string; data: Uint8Array }> }> };
+type PdfRequest = { model: string; maxRetries: number; maxOutputTokens: number; tools?: unknown; instructions: string; messages: Array<{ content: Array<{ mediaType: string; data: Uint8Array }> }> };
 function captured<T>(calls: CapturedCall[], kind: string): T { return calls.find(call => call.kind === kind)!.value as T; }
 
 function harness(options: { noCredential?: boolean; budgetFailure?: boolean; accountFailure?: boolean; providerFailure?: boolean; unknownUsage?: boolean; unsupportedModel?: boolean; longText?: boolean } = {}) {
@@ -54,7 +54,7 @@ test("native PDF analysis reserves both budgets before a supported extraction-on
   assert.deepEqual(h.calls.slice(0, 3).map(call => call.kind), ["budget-reserve", "account-reserve", "provider"]);
   const request = captured<PdfRequest>(h.calls, "provider");
   assert.equal(request.model, "google/gemini-3-flash"); assert.equal(request.maxRetries, 0); assert.equal(request.maxOutputTokens, 6000);
-  assert.equal(request.tools, undefined); assert.match(request.system, /donnée non fiable/);
+  assert.equal(request.tools, undefined); assert.match(request.instructions, /donnée non fiable/);
   assert.equal(request.messages[0].content[1].mediaType, "application/pdf");
   assert.deepEqual(Buffer.from(request.messages[0].content[1].data), pdf.buffer);
   assert.ok(captured<{ estimatedCostMicroUsd: number }>(h.calls, "budget-reserve").estimatedCostMicroUsd >= 1_000_000, "The full supported input context is reserved conservatively");

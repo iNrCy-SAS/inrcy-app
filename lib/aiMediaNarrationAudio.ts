@@ -271,17 +271,25 @@ export async function generateAiMediaNarrationAudio(args: {
       args.signal?.throwIfAborted();
       let normalized: ReturnType<typeof normalizeAudio>;
       try {
-        // SDK 2.20 ignores its timeout option when fetchOptions.signal is set.
-        // Give every attempt its own deadline while preserving caller aborts.
+        // Give every attempt its own deadline while preserving caller aborts,
+        // independently of the SDK transport's signal/timeout precedence.
         const attemptSignal = AbortSignal.any([
           AbortSignal.timeout(timeoutMs),
           ...(args.signal ? [args.signal] : []),
         ]);
         const interaction = await ai.interactions.create(
           {
+            automatic_continuation: false,
             model,
             stream: false,
-            input: usesSpeechMetadata ? args.narration.script : [
+            input: usesSpeechMetadata ? [{
+              type: "user_input",
+              content: [{
+                type: "text",
+                text: args.narration.script,
+                annotations: [{ type: "speech_metadata", style: deliveryStyle }],
+              }],
+            }] : [
               "INSTRUCTION DE JEU — ne prononce pas cette ligne :",
               deliveryStyle,
               "TRANSCRIPTION À LIRE MOT POUR MOT :",
@@ -299,25 +307,10 @@ export async function generateAiMediaNarrationAudio(args: {
           {
             timeout: timeoutMs,
             maxRetries: 0,
-            // @google/genai 2.20 supports raw JSON body extensions, but its
-            // annotation types predate speech_metadata. Its body merge sends
-            // the documented 3.8 schema without dropping the new annotation.
-            // https://aistudio.google.com/docs/speech-generation#migration
-            ...(usesSpeechMetadata ? {
-              body: {
-                input: [{
-                  type: "user_input",
-                  content: [{
-                    type: "text",
-                    text: args.narration.script,
-                    annotations: [{ type: "speech_metadata", style: deliveryStyle }],
-                  }],
-                }],
-              },
-            } : {}),
             fetchOptions: { signal: attemptSignal },
           }
         );
+        if (interaction.status === "requires_continuation") throw new Error("ai_media_narration_incomplete");
         const audio = interaction.output_audio;
         if (!audio?.data) throw new Error("ai_media_narration_audio_empty");
         normalized = normalizeAudio({

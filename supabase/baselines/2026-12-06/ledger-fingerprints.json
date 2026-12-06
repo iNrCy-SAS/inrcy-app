@@ -1,0 +1,440 @@
+[
+  {
+    "version": "20260905015009",
+    "name": "ai_generation_capacity_raise_20260905",
+    "statement_count": 1,
+    "statement_text_md5": "200180f58a8a0bbee95d73ad6b866c94"
+  },
+  {
+    "version": "20260905015143",
+    "name": "restore_ai_media_quotas_20260905",
+    "statement_count": 1,
+    "statement_text_md5": "b47ca1080f3ebf24084934f5cd5b5709"
+  },
+  {
+    "version": "20260905021123",
+    "name": "fix_business_dna_quota_period_start_ambiguity",
+    "statement_count": 1,
+    "statement_text_md5": "426b078de9da058a13be77e44cbeffde"
+  },
+  {
+    "version": "20260905111418",
+    "name": "ai_media_generator_preferences_atomic_20260905",
+    "statement_count": 1,
+    "statement_text_md5": "fc1f9e595c3c5076d522ea0fa3123246"
+  },
+  {
+    "version": "20260905130315",
+    "name": "ai_media_generator_team_video_mode",
+    "statement_count": 1,
+    "statement_text_md5": "cfdc89f20a3d6e7e41f2d0267f7efae0"
+  },
+  {
+    "version": "20260909124227",
+    "name": "instagram_publication_preferences",
+    "statement_count": 1,
+    "statement_text_md5": "c6765f9ab5c15c32b8862e7f877894e9"
+  },
+  {
+    "version": "20260909124233",
+    "name": "facebook_publication_preferences",
+    "statement_count": 1,
+    "statement_text_md5": "3996d67a1d83111b7457512f4f307545"
+  },
+  {
+    "version": "20260909210317",
+    "name": "ai_media_connect_scenes_preference",
+    "statement_count": 1,
+    "statement_text_md5": "bc234d9dce5e47b3d9791ef271ebb03a"
+  },
+  {
+    "version": "20260911213822",
+    "name": "business_dna_automatic_analysis",
+    "statement_count": 1,
+    "statement_text_md5": "87755dc2b2a6695261f1678c5ef77cbc"
+  },
+  {
+    "version": "20260913215826",
+    "name": "visio_booking_internal_alert_outbox",
+    "statement_count": 1,
+    "statement_text_md5": "79bb36fcd7d82fcb05a39d662ff059b5"
+  },
+  {
+    "version": "20260913221120",
+    "name": "visio_booking_internal_alert_recovery",
+    "statement_count": 1,
+    "statement_text_md5": "ddbbf61b7c221216fbd0dbc0e399eb9b"
+  },
+  {
+    "version": "20260914162820",
+    "name": "ai_media_quota_rollover_70_images_20_videos",
+    "statement_count": 1,
+    "statement_text_md5": "dc00bdfbdc57c3221c83489911055374"
+  },
+  {
+    "version": "20260914163333",
+    "name": "ai_media_quota_rollover_subscription_anchor",
+    "statement_count": 1,
+    "statement_text_md5": "4039f5e4c1b481f39382cbd1c72e7f6f"
+  },
+  {
+    "version": "20260917215622",
+    "name": "inr_agent_editorial_validation_deadline",
+    "statement_count": 1,
+    "statement_text_md5": "b222528afb320a53b4e9cf1685620375"
+  },
+  {
+    "version": "20260917215631",
+    "name": "notification_recipient_guard",
+    "statement_count": 1,
+    "statement_text_md5": "ea85a7e7e714cdfa95e4bc45d391417b"
+  },
+  {
+    "version": "20260917221244",
+    "name": "stripe_webhook_reconciliation_status",
+    "statement_count": 1,
+    "statement_text_md5": "6fae1e8b5975cc045b9daf9b92d2c3d5"
+  },
+  {
+    "version": "20260920121231",
+    "name": "subscription_plan_commercial_values",
+    "statement_count": 1,
+    "statement_text_md5": "810273e4fbb6f3b18ae826222428a5c2"
+  },
+  {
+    "version": "20260921122302",
+    "name": "sync_subscription_last_active",
+    "statement_count": 1,
+    "statement_text_md5": "05ca4c724bf36d1ea05ae3b9d439cb31"
+  },
+  {
+    "version": "20260922164725",
+    "name": "ai_media_video_seconds_quota",
+    "statement_count": 1,
+    "statement_text_md5": "7e0b6e39754c84e8f68aed1af94fe473"
+  },
+  {
+    "version": "20260923160354",
+    "name": "business_profile_channel_ctas",
+    "statement_count": 1,
+    "statement_text_md5": "ed0ff62404ea8a5228823223054714f9"
+  },
+  {
+    "version": "20260924110918",
+    "name": "inr_ads_campaigns",
+    "statement_count": 1,
+    "statement_text_md5": "e130751b13ccd08a9d28b77008801a47"
+  },
+  {
+    "version": "20260924132208",
+    "name": "ads_multi_channel_preparation",
+    "statement_count": 1,
+    "statement_text_md5": "986a0921210e72d006ce7dc1d3521fba"
+  },
+  {
+    "version": "20260926205527",
+    "name": "ads_campaign_draft_atomic_actions",
+    "statement_count": 1,
+    "statement_text_md5": "8a08ead85abd6d52d9085c723c87c325"
+  },
+  {
+    "version": "20260926213059",
+    "name": "ads_campaign_draft_update_and_claim",
+    "statement_count": 1,
+    "statement_text_md5": "f537536fc194f8b868c90b132d1c6c5b"
+  },
+  {
+    "version": "20260927184251",
+    "name": "20260927165829_ads_campaign_draft_invoker_permissions",
+    "statement_count": 1,
+    "statement_text_md5": "424765972a4cff7ceb118a6a47d0e7aa"
+  },
+  {
+    "version": "20260928082926",
+    "name": "dashboard_setup_intro_once",
+    "statement_count": 1,
+    "statement_text_md5": "fcb2d2086cb71efee7bf288dd352e8cf"
+  },
+  {
+    "version": "20260929130000",
+    "name": "enable_pinterest_ads_publication",
+    "statement_count": 1,
+    "statement_text_md5": "188228c5b5a91016d8481618f84ae58d"
+  },
+  {
+    "version": "20260929213916",
+    "name": "ads_real_paused_status",
+    "statement_count": 1,
+    "statement_text_md5": "e80d6718b8553e97d4091bf398ae9d49"
+  },
+  {
+    "version": "20260930004822",
+    "name": "enable_linkedin_ads_publication",
+    "statement_count": 1,
+    "statement_text_md5": "8f2785cfe37ff1889f491de50cb02046"
+  },
+  {
+    "version": "20260930151303",
+    "name": "ai_media_image_limits_25_50",
+    "statement_count": 1,
+    "statement_text_md5": "1485a98f5c3f2899a2e1ba15e125d7c8"
+  },
+  {
+    "version": "20260930204856",
+    "name": "add_chatgpt_ads_paused_campaigns",
+    "statement_count": 1,
+    "statement_text_md5": "cafecf888034c64decaa0c3e8d5472cf"
+  },
+  {
+    "version": "20261001175756",
+    "name": "ai_memory_reference_documents_atomic",
+    "statement_count": 1,
+    "statement_text_md5": "62a312fb1f01ff4b47824af5fbd00b9c"
+  },
+  {
+    "version": "20261001223234",
+    "name": "enable_chatgpt_ads_live_campaigns",
+    "statement_count": 1,
+    "statement_text_md5": "a7c95b960ad1161ff8f42651ca5202df"
+  },
+  {
+    "version": "20261003140451",
+    "name": "inr_agent_publication_idea_lifecycle",
+    "statement_count": 1,
+    "statement_text_md5": "60f223fb06b90a82339cc1ba346be937"
+  },
+  {
+    "version": "20261003163341",
+    "name": "ai_media_premium_video_196_seconds",
+    "statement_count": 1,
+    "statement_text_md5": "9c8f37fbddef722a69366efbd8bca44b"
+  },
+  {
+    "version": "20261003165614",
+    "name": "ai_media_premium_images_70_rollover_150",
+    "statement_count": 1,
+    "statement_text_md5": "a22c40450924ff5bfa495dfaa08848f6"
+  },
+  {
+    "version": "20261003165929",
+    "name": "subscription_plan_founder_value",
+    "statement_count": 1,
+    "statement_text_md5": "c3474d86764b8fc39425273a4599631d"
+  },
+  {
+    "version": "20261003173649",
+    "name": "subscription_plan_authoritative",
+    "statement_count": 1,
+    "statement_text_md5": "dba293ba92f67be8650709dee29a94ff"
+  },
+  {
+    "version": "20261003180103",
+    "name": "subscription_plan_remove_legacy_values",
+    "statement_count": 1,
+    "statement_text_md5": "8b1c00372efee367abd04665741268d0"
+  },
+  {
+    "version": "20261003185400",
+    "name": "subscription_price_tax_behavior",
+    "statement_count": null,
+    "statement_text_md5": null
+  },
+  {
+    "version": "20261003201545",
+    "name": "inr_agent_publication_idea_queue",
+    "statement_count": 1,
+    "statement_text_md5": "321091d49654f42aa9247a22f8ae9c11"
+  },
+  {
+    "version": "20261008181421",
+    "name": "ads_prepared_native_paused_store",
+    "statement_count": null,
+    "statement_text_md5": null
+  },
+  {
+    "version": "20261011121940",
+    "name": "video_credit_recharges",
+    "statement_count": 1,
+    "statement_text_md5": "fe796994cba655d2894168b4aea34439"
+  },
+  {
+    "version": "20261011171132",
+    "name": "image_credit_recharges",
+    "statement_count": 1,
+    "statement_text_md5": "d55a56d906a60e6a52e1f8ee33355d8e"
+  },
+  {
+    "version": "20261011212426",
+    "name": "business_dna_manual_background_analysis",
+    "statement_count": 1,
+    "statement_text_md5": "b96f277f6525eee68686a2f08c17d177"
+  },
+  {
+    "version": "20261012093412",
+    "name": "consolidate_site_web",
+    "statement_count": 0,
+    "statement_text_md5": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  {
+    "version": "20261012093920",
+    "name": "retire_legacy_site_module",
+    "statement_count": 0,
+    "statement_text_md5": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  {
+    "version": "20261012115509",
+    "name": "meta_direct_channels_admin_pilot",
+    "statement_count": 1,
+    "statement_text_md5": "6e36fc27794c6c79791f90914d8f3b3f"
+  },
+  {
+    "version": "20261012143832",
+    "name": "fix_meta_direct_connection_scopes",
+    "statement_count": 1,
+    "statement_text_md5": "cc8a70004e97fc9b609e0451d4cbc8bf"
+  },
+  {
+    "version": "20261012160212",
+    "name": "threads_ghost_publication_preferences",
+    "statement_count": 1,
+    "statement_text_md5": "f595c837c1938476465355efb219c7e8"
+  },
+  {
+    "version": "20261013100955",
+    "name": "unified_media_credits",
+    "statement_count": 1,
+    "statement_text_md5": "412539bfed1df0aeb176542b0d7c37a9"
+  },
+  {
+    "version": "20261013113745",
+    "name": "media_credit_recharge_pricing",
+    "statement_count": 1,
+    "statement_text_md5": "ad9c5686f85a060334a3d24b0fb2e2e8"
+  },
+  {
+    "version": "20261013114612",
+    "name": "standard_media_credits_735",
+    "statement_count": 1,
+    "statement_text_md5": "c7556218ce809921e79cab743fafcdca"
+  },
+  {
+    "version": "20261015174302",
+    "name": "ai_media_reliability_finalization_and_temp_cleanup",
+    "statement_count": 1,
+    "statement_text_md5": "836954108c30233e7eaa74ed3bd6ef24"
+  },
+  {
+    "version": "20261015175225",
+    "name": "ai_media_composition_recovery",
+    "statement_count": 1,
+    "statement_text_md5": "3b7ebb7082dcacc3dd848ffe5ef227c7"
+  },
+  {
+    "version": "20261015184433",
+    "name": "ai_media_composition_private_bucket",
+    "statement_count": 1,
+    "statement_text_md5": "d95d9752b96b472092c0a1ed16098b70"
+  },
+  {
+    "version": "20261016150636",
+    "name": "inr_agent_automatic_media_credit_overdraft",
+    "statement_count": 1,
+    "statement_text_md5": "babdebc12ef4357ec68bf3f6069e4996"
+  },
+  {
+    "version": "20261024161645",
+    "name": "inrstats_visibility_snapshots",
+    "statement_count": 1,
+    "statement_text_md5": "0d58f3d24cd384add233a10b3253c138"
+  },
+  {
+    "version": "20261024174733",
+    "name": "inrstats_retroactive_visibility_rewards",
+    "statement_count": 1,
+    "statement_text_md5": "db35691118f66ec0ad8cd71d2f352d10"
+  },
+  {
+    "version": "20261027085115",
+    "name": "meta_direct_channels_public_rollout",
+    "statement_count": 1,
+    "statement_text_md5": "f622bb79cfe4c3516fe753b620f1a042"
+  },
+  {
+    "version": "20261111195022",
+    "name": "inrsend_event_payload_compare_and_swap",
+    "statement_count": 1,
+    "statement_text_md5": "2706c2ed7f065663168c8858848ddf97"
+  },
+  {
+    "version": "20261111202400",
+    "name": "founder_media_monthly_1390",
+    "statement_count": 1,
+    "statement_text_md5": "c50a9abd61c3eefd0ae43b48ca860d2e"
+  },
+  {
+    "version": "20261115175646",
+    "name": "auth_mail_deferred_quota_retry",
+    "statement_count": null,
+    "statement_text_md5": null
+  },
+  {
+    "version": "20261115180154",
+    "name": "notification_digest_deliveries",
+    "statement_count": null,
+    "statement_text_md5": null
+  },
+  {
+    "version": "20261116134533",
+    "name": "shared_monthly_media_credit_pools",
+    "statement_count": 1,
+    "statement_text_md5": "70ab34e675bd7c00ebe4386ccc93e7b8"
+  },
+  {
+    "version": "20261116135131",
+    "name": "account_subscription_entitlement_offers",
+    "statement_count": 1,
+    "statement_text_md5": "4a9b11637c43891114381c51aa442135"
+  },
+  {
+    "version": "20261116204339",
+    "name": "studio_reference_memory",
+    "statement_count": 1,
+    "statement_text_md5": "23c7a7855589de0bee9ef4fa1375690d"
+  },
+  {
+    "version": "20261119110412",
+    "name": "basic_monthly_media_credits_50",
+    "statement_count": 1,
+    "statement_text_md5": "900fd3250ea46599c5c3e7110615372a"
+  },
+  {
+    "version": "20261122005355",
+    "name": "outlook_mail_transfer_budget",
+    "statement_count": 1,
+    "statement_text_md5": "5e89ab9bba7252ae65c710eb80b7bbe3"
+  },
+  {
+    "version": "20261122011110",
+    "name": "inr_agent_publication_plan_options",
+    "statement_count": 1,
+    "statement_text_md5": "eb762b8da4f150c3814e016337a34fe4"
+  },
+  {
+    "version": "20261128135602",
+    "name": "inr_agent_inactive_automatic_preferences",
+    "statement_count": 1,
+    "statement_text_md5": "3af9163706ae03fca66fa9253953622f"
+  },
+  {
+    "version": "20261130232306",
+    "name": "atomic_agent_publication_schedule_revision",
+    "statement_count": 1,
+    "statement_text_md5": "1880cfebfe00b67c36da6cbd7cda0b59"
+  },
+  {
+    "version": "20261205205139",
+    "name": "align_password_link_preflight_one_hour",
+    "statement_count": 1,
+    "statement_text_md5": "3cbc9ba03caadb3a8ef7d961466e742a"
+  }
+]

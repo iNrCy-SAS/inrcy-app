@@ -1,0 +1,1852 @@
+[
+  {
+    "name": "agenda_events_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "agenda_events",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "agenda_events_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "agenda_events",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "agenda_events_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "agenda_events",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "agenda_events_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "agenda_events",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "ai_media_credit_ledger_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_credit_ledger",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "ai_media_credit_legacy_job_bridge_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_credit_legacy_job_bridge",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "ai_media_credit_legacy_sources_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_credit_legacy_sources",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "ai_media_credit_periods_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_credit_periods",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "ai_media_credit_reservations_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_credit_reservations",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "ai_media_credit_wallets_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_credit_wallets",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "ai_media_generation_jobs_account_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_generation_jobs",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "image_credit_disputes_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_image_credit_disputes",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "image_credit_ledger_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_image_credit_ledger",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "image_credit_orders_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_image_credit_orders",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "ai_media_monthly_usage_account_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_monthly_usage",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "ai_media_plan_limits_authenticated_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_plan_limits",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "true"
+  },
+  {
+    "name": "video_credit_disputes_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_video_credit_disputes",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "video_credit_ledger_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_video_credit_ledger",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "video_credit_orders_read",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "ai_media_video_credit_orders",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "Users can read own bubble access",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "app_bubble_access",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "app_events_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "app_events",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "app_events_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "app_events",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "app_events_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "app_events",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "app_events_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "app_events",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "app_settings_select_authenticated",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "app_settings",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "true"
+  },
+  {
+    "name": "boutique_orders_select_authorized",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "boutique_orders",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "(public.is_staff() OR public.inrcy_can_access_account(user_id))"
+  },
+  {
+    "name": "staff_update_all_orders",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "boutique_orders",
+    "permissive": true,
+    "check_expression": "public.is_staff()",
+    "using_expression": "public.is_staff()"
+  },
+  {
+    "name": "users_insert_own_orders",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "boutique_orders",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "business_ai_memories_insert_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "business_ai_memories",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(account_id)",
+    "using_expression": null
+  },
+  {
+    "name": "business_ai_memories_select_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "business_ai_memories",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "business_ai_memories_update_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "business_ai_memories",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(account_id)",
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "business_dna_analysis_usage_select_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "business_dna_analysis_monthly_usage",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "business_dna_analysis_schedules_select_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "business_dna_analysis_schedules",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "business_profiles_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "business_profiles",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "business_profiles_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "business_profiles",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "business_profiles_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "business_profiles",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "business_profiles_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "business_profiles",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "crm_contacts_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "crm_contacts",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "crm_contacts_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "crm_contacts",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "crm_contacts_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "crm_contacts",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "crm_contacts_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "crm_contacts",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "daily_metrics_summary_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "daily_metrics_summary",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "daily_metrics_summary_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "daily_metrics_summary",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "daily_metrics_summary_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "daily_metrics_summary",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "daily_metrics_summary_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "daily_metrics_summary",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "doc_saves_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "doc_saves",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "doc_saves_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "doc_saves",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "doc_saves_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "doc_saves",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "doc_saves_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "doc_saves",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "Users can read own inr agent actions",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inr_agent_actions",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "Users can read own inr agent automation settings",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inr_agent_automation_settings",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "Users can read own inr agent scheduled actions",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inr_agent_scheduled_actions",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "Users can read own inr agent settings",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inr_agent_settings",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "inr_assistant_turns_insert_private",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "inr_assistant_turns",
+    "permissive": true,
+    "check_expression": "((actor_user_id = ( SELECT auth.uid() AS uid)) AND public.inrcy_can_access_account(account_id) AND (status = 'pending'::text) AND (assistant_text IS NULL))",
+    "using_expression": null
+  },
+  {
+    "name": "inr_assistant_turns_select_private",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inr_assistant_turns",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((actor_user_id = ( SELECT auth.uid() AS uid)) AND public.inrcy_can_access_account(account_id) AND (created_at >= (((now() AT TIME ZONE 'UTC'::text) - '2 mons'::interval) AT TIME ZONE 'UTC'::text)))"
+  },
+  {
+    "name": "inr_assistant_turns_update_private",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "inr_assistant_turns",
+    "permissive": true,
+    "check_expression": "((actor_user_id = ( SELECT auth.uid() AS uid)) AND public.inrcy_can_access_account(account_id) AND (created_at >= (((now() AT TIME ZONE 'UTC'::text) - '2 mons'::interval) AT TIME ZONE 'UTC'::text)))",
+    "using_expression": "((actor_user_id = ( SELECT auth.uid() AS uid)) AND public.inrcy_can_access_account(account_id) AND (created_at >= (((now() AT TIME ZONE 'UTC'::text) - '2 mons'::interval) AT TIME ZONE 'UTC'::text)))"
+  },
+  {
+    "name": "inrbadge_events_owner_select",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inrbadge_events",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "inrcy_account_members_select_self",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inrcy_account_members",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "(auth_user_id = ( SELECT auth.uid() AS uid))"
+  },
+  {
+    "name": "inrcy_accounts_select_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inrcy_accounts",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(id)"
+  },
+  {
+    "name": "mobile_shortcuts_delete_own_membership",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "inrcy_mobile_shortcut_preferences",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((auth_user_id = ( SELECT auth.uid() AS uid)) AND public.inrcy_can_access_account(account_id))"
+  },
+  {
+    "name": "mobile_shortcuts_insert_own_membership",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "inrcy_mobile_shortcut_preferences",
+    "permissive": true,
+    "check_expression": "((auth_user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM public.inrcy_account_members m\n  WHERE ((m.auth_user_id = ( SELECT auth.uid() AS uid)) AND (m.account_id = inrcy_mobile_shortcut_preferences.account_id)))))",
+    "using_expression": null
+  },
+  {
+    "name": "mobile_shortcuts_select_own_membership",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inrcy_mobile_shortcut_preferences",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((auth_user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM public.inrcy_account_members m\n  WHERE ((m.auth_user_id = ( SELECT auth.uid() AS uid)) AND (m.account_id = inrcy_mobile_shortcut_preferences.account_id)))))"
+  },
+  {
+    "name": "mobile_shortcuts_update_own_membership",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "inrcy_mobile_shortcut_preferences",
+    "permissive": true,
+    "check_expression": "((auth_user_id = ( SELECT auth.uid() AS uid)) AND public.inrcy_can_access_account(account_id))",
+    "using_expression": "((auth_user_id = ( SELECT auth.uid() AS uid)) AND public.inrcy_can_access_account(account_id))"
+  },
+  {
+    "name": "inrcy_multi_account_config_select_self",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inrcy_multi_account_config",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "(auth_user_id = ( SELECT auth.uid() AS uid))"
+  },
+  {
+    "name": "inrsend_history_files_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "inrsend_history_files",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "inrsend_history_files_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "inrsend_history_files",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "inrsend_history_files_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "inrsend_history_files",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "inrsend_history_files_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "inrsend_history_files",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "instagram_action_logs_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "instagram_action_logs",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "integrations_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "integrations",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "integrations_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "integrations",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "integrations_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "integrations",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "integrations_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "integrations",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "invoice_number_allocations_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "invoice_number_allocations",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "invoice_number_sequences_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "invoice_number_sequences",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "loyalty_balance_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "loyalty_balance",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "loyalty_ledger_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "loyalty_ledger",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "mail_campaign_recipients_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "mail_campaign_recipients",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "mail_campaign_recipients_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "mail_campaign_recipients",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "mail_campaign_recipients_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "mail_campaign_recipients",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "mail_campaign_recipients_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "mail_campaign_recipients",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "mail_campaigns_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "mail_campaigns",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "mail_campaigns_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "mail_campaigns",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "mail_campaigns_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "mail_campaigns",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "mail_campaigns_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "mail_campaigns",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "mail_suppression_list_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "mail_suppression_list",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "mail_suppression_list_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "mail_suppression_list",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "mail_suppression_list_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "mail_suppression_list",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "mail_suppression_list_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "mail_suppression_list",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "mailbox_reputation_state_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "mailbox_reputation_state",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "(( SELECT auth.uid() AS uid) = user_id)"
+  },
+  {
+    "name": "media_processing_jobs_select_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "media_processing_jobs",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "media_variants_select_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "media_variants",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "notification_preferences_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "notification_preferences",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "notification_preferences_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "notification_preferences",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "notification_preferences_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "notification_preferences",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "notifications_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "notifications",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "notifications_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "notifications",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "pro_media_library_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "pro_media_library",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "pro_tools_configs_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "pro_tools_configs",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "pro_tools_configs_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "pro_tools_configs",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "pro_tools_configs_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "pro_tools_configs",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "pro_tools_configs_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "pro_tools_configs",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "profiles_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "profiles",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "profiles_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "profiles",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "profiles_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "profiles",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "profiles_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "profiles",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "publication_deliveries_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "publication_deliveries",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "publication_deliveries_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "publication_deliveries",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "publication_deliveries_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "publication_deliveries",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "publication_deliveries_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "publication_deliveries",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "publication_workspace_media_delete_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "publication_workspace_media",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_publication_workspace(workspace_id)"
+  },
+  {
+    "name": "publication_workspace_media_insert_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "publication_workspace_media",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_publication_workspace(workspace_id)",
+    "using_expression": null
+  },
+  {
+    "name": "publication_workspace_media_select_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "publication_workspace_media",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_publication_workspace(workspace_id)"
+  },
+  {
+    "name": "publication_workspace_media_update_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "publication_workspace_media",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_publication_workspace(workspace_id)",
+    "using_expression": "public.inrcy_can_access_publication_workspace(workspace_id)"
+  },
+  {
+    "name": "publication_workspaces_delete_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "publication_workspaces",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "publication_workspaces_insert_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "publication_workspaces",
+    "permissive": true,
+    "check_expression": "(public.inrcy_can_access_account(account_id) AND ((created_by_auth_user_id IS NULL) OR (created_by_auth_user_id = ( SELECT auth.uid() AS uid))))",
+    "using_expression": null
+  },
+  {
+    "name": "publication_workspaces_select_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "publication_workspaces",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "publication_workspaces_update_accessible",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "publication_workspaces",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(account_id)",
+    "using_expression": "public.inrcy_can_access_account(account_id)"
+  },
+  {
+    "name": "publications_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "publications",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "publications_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "publications",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "publications_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "publications",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "publications_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "publications",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "send_items_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "send_items",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "send_items_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "send_items",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "send_items_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "send_items",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "send_items_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "send_items",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "signup_welcome_auth_cleanup",
+    "roles": [
+      "supabase_auth_admin"
+    ],
+    "schema": "public",
+    "command": "*",
+    "relation": "signup_welcome_credentials",
+    "permissive": true,
+    "check_expression": "true",
+    "using_expression": "true"
+  },
+  {
+    "name": "site_articles_canon_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "site_articles",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "site_articles_canon_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "site_articles",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "site_articles_canon_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "site_articles",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "site_articles_canon_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "site_articles",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "stats_cache_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "d",
+    "relation": "stats_cache",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "stats_cache_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "stats_cache",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "stats_cache_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "stats_cache",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "stats_cache_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "stats_cache",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "subscriptions_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "subscriptions",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "(( SELECT auth.uid() AS uid) = user_id)"
+  },
+  {
+    "name": "user_daily_stats_refresh_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "a",
+    "relation": "user_daily_stats_refresh",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": null
+  },
+  {
+    "name": "user_daily_stats_refresh_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "r",
+    "relation": "user_daily_stats_refresh",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "user_daily_stats_refresh_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "public",
+    "command": "w",
+    "relation": "user_daily_stats_refresh",
+    "permissive": true,
+    "check_expression": "public.inrcy_can_access_account(user_id)",
+    "using_expression": "public.inrcy_can_access_account(user_id)"
+  },
+  {
+    "name": "ai_media_composition_bucket_internal_only",
+    "roles": [
+      "anon",
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "*",
+    "relation": "buckets",
+    "permissive": false,
+    "check_expression": "(id <> 'inrcy-ai-composition'::text)",
+    "using_expression": "(id <> 'inrcy-ai-composition'::text)"
+  },
+  {
+    "name": "ai_media_composition_objects_internal_only",
+    "roles": [
+      "anon",
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "*",
+    "relation": "objects",
+    "permissive": false,
+    "check_expression": "(bucket_id <> 'inrcy-ai-composition'::text)",
+    "using_expression": "(bucket_id <> 'inrcy-ai-composition'::text)"
+  },
+  {
+    "name": "inrbox_attachments_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "d",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((bucket_id = 'inrbox_attachments'::text) AND public.inrcy_can_access_account_text((storage.foldername(name))[1]))"
+  },
+  {
+    "name": "inrbox_attachments_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "a",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": "((bucket_id = 'inrbox_attachments'::text) AND public.inrcy_can_access_account_text((storage.foldername(name))[1]))",
+    "using_expression": null
+  },
+  {
+    "name": "inrbox_attachments_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "r",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((bucket_id = 'inrbox_attachments'::text) AND public.inrcy_can_access_account_text((storage.foldername(name))[1]))"
+  },
+  {
+    "name": "inrbox_attachments_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "w",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": "((bucket_id = 'inrbox_attachments'::text) AND public.inrcy_can_access_account_text((storage.foldername(name))[1]))",
+    "using_expression": "((bucket_id = 'inrbox_attachments'::text) AND public.inrcy_can_access_account_text((storage.foldername(name))[1]))"
+  },
+  {
+    "name": "inrcy_pro_media_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "r",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((bucket_id = 'inrcy-pro-media'::text) AND ((storage.foldername(name))[1] = 'users'::text) AND public.inrcy_can_access_account_text((storage.foldername(name))[2]))"
+  },
+  {
+    "name": "logos_delete_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "d",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((bucket_id = 'logos'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR public.inrcy_can_access_account_text((storage.foldername(name))[1])))"
+  },
+  {
+    "name": "logos_insert_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "a",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": "((bucket_id = 'logos'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR public.inrcy_can_access_account_text((storage.foldername(name))[1])))",
+    "using_expression": null
+  },
+  {
+    "name": "logos_select_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "r",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((bucket_id = 'logos'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR public.inrcy_can_access_account_text((storage.foldername(name))[1])))"
+  },
+  {
+    "name": "logos_select_own 1peuqw_0",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "r",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((bucket_id = 'logos'::text) AND ((auth.uid())::text = (storage.foldername(name))[1]))"
+  },
+  {
+    "name": "logos_update_own",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "w",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": "((bucket_id = 'logos'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR public.inrcy_can_access_account_text((storage.foldername(name))[1])))",
+    "using_expression": "((bucket_id = 'logos'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR public.inrcy_can_access_account_text((storage.foldername(name))[1])))"
+  },
+  {
+    "name": "logos_write_own 1peuqw_0",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "a",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": "((bucket_id = 'logos'::text) AND ((auth.uid())::text = (storage.foldername(name))[1]))",
+    "using_expression": null
+  },
+  {
+    "name": "logos_write_own 1peuqw_1",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "w",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((bucket_id = 'logos'::text) AND ((auth.uid())::text = (storage.foldername(name))[1]))"
+  },
+  {
+    "name": "logos_write_own 1peuqw_3",
+    "roles": [
+      "authenticated"
+    ],
+    "schema": "storage",
+    "command": "d",
+    "relation": "objects",
+    "permissive": true,
+    "check_expression": null,
+    "using_expression": "((bucket_id = 'logos'::text) AND ((auth.uid())::text = (storage.foldername(name))[1]))"
+  }
+]

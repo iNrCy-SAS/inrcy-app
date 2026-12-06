@@ -8,6 +8,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 import ts from "typescript";
+import { GoogleGenAI as InstalledGoogleGenAI } from "@google/genai";
 
 import * as dialogue from "../../lib/aiMediaDialogue.ts";
 import * as colorDirection from "../../lib/aiMediaColorDirection.ts";
@@ -142,6 +143,8 @@ function refreshProviderBoundary(
 }
 
 function createHarness(engine: Engine, options: {
+  installedSdk?: boolean;
+  backend?: string;
   vertex?: boolean;
   missingInlineBytes?: boolean;
   holdPoll?: Promise<void>;
@@ -233,7 +236,7 @@ function createHarness(engine: Engine, options: {
     ["./aiMediaCharacterAiVoice.ts", characterAiVoices],
     ["server-only", {}], ["./aiMediaCharacterVoices.ts", characterVoices], ["@/lib/aiMediaCharacterVoices", characterVoices],
     ["@google/genai", {
-      GoogleGenAI: class {
+      GoogleGenAI: options.installedSdk ? InstalledGoogleGenAI : class {
         constructor(clientOptions: RecordValue) { clients.push(clientOptions); }
         models = { generateVideos: submit };
         interactions = { create: submit };
@@ -308,7 +311,7 @@ function createHarness(engine: Engine, options: {
         // or opt into cumulative continuation from the developer's shell.
         process: { env: {
           GEMINI_API_KEY: "test-only",
-          ...(options.vertex ? {
+          ...(options.backend ? { AI_MEDIA_VEO_BACKEND: options.backend } : options.vertex ? {
             AI_MEDIA_VEO_BACKEND: "vertex",
             AI_MEDIA_VEO_VERTEX_PROJECT: "fixture-vertex-project",
           } : engine === "veo" ? { AI_MEDIA_VEO_VERTEX_PROJECT: "fixture-vertex-project" } : {}),
@@ -351,6 +354,66 @@ function createHarness(engine: Engine, options: {
     get maximumInFlight() { return maximumInFlight; },
     get fallbackCalls() { return fallbackCalls; },
   };
+}
+
+test("retired Developer Veo is refused before client, supplier submission or budget reservation", async () => {
+  const harness = createHarness("veo", { backend: "gemini" });
+  await assert.rejects(harness.provider.generate(generationArgs("veo", 8)), /legacy_backend_retired/);
+  assert.equal(harness.clients.length, 0);
+  assert.equal(harness.submissions.length, 0);
+  assert.equal(harness.reservedCosts.length, 0);
+  assert.equal(harness.charged.length, 0);
+});
+
+for (const incomplete of [false, true]) {
+  test(`installed SDK3 keeps Omni version/model and one billable submission, incomplete ${incomplete}`, async () => {
+    const previousFetch = globalThis.fetch;
+    const previousVersion = process.env.GOOGLE_GENAI_API_VERSION;
+    process.env.GOOGLE_GENAI_API_VERSION = "v1";
+    const requests: RecordValue[] = [];
+    const video = Buffer.alloc(32); video.write("ftyp", 4);
+    globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      assert.equal(url.origin, "https://generativelanguage.googleapis.com");
+      assert.equal(url.pathname, "/v1beta/interactions", "Explicit application version wins over new SDK/environment defaults");
+      const body = await request.json() as RecordValue;
+      requests.push(body);
+      assert.equal(requests.length, 1, "No hidden continuation or new generation is allowed");
+      assert.equal(body.model, "gemini-omni-1.2-flash");
+      assert.equal(body.background, false); assert.equal(body.store, true);
+      assert.equal("automatic_continuation" in body, false, "Client-only option is not a provider body field");
+      return Response.json({
+        id: "fixture-sdk3-omni", model: body.model,
+        created: "2026-12-06T00:00:00Z", updated: "2026-12-06T00:00:00Z",
+        status: incomplete ? "requires_continuation" : "completed",
+        ...(incomplete ? { continuation_token: "synthetic-continuation-token" } : {}),
+        steps: incomplete ? [] : [{ type: "model_output", content: [{
+          type: "video", data: video.toString("base64"), mime_type: "video/mp4",
+        }] }],
+      });
+    };
+    try {
+      const harness = createHarness("omni", { installedSdk: true });
+      const args = generationArgs("omni", 10);
+      args.request.sceneMode = "single"; args.request.connectScenes = false;
+      if (incomplete) {
+        await assert.rejects(harness.provider.generate(args), (error: unknown) => providerTypes.isAiVideoProviderBillableFailure(error));
+      } else {
+        const result = await harness.provider.generate(args);
+        assert.equal(result.clips.length, 1);
+        assert.deepEqual(result.clips[0].buffer, video);
+      }
+      assert.equal(requests.length, 1);
+      assert.equal(harness.reservedCosts.length, 1);
+      assert.equal(harness.charged.length, 1, "Confirmed or uncertain submission retains the existing conservative budget");
+      assert.equal(harness.fallbackCalls, 0);
+    } finally {
+      globalThis.fetch = previousFetch;
+      if (previousVersion === undefined) delete process.env.GOOGLE_GENAI_API_VERSION;
+      else process.env.GOOGLE_GENAI_API_VERSION = previousVersion;
+    }
+  });
 }
 
 for (const [engine, durations] of [["omni", [4, 5, 10]], ["veo", [4, 6, 8]]] as const) {

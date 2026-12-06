@@ -1,0 +1,107 @@
+{
+  "ai_media_plan_limits": [
+    {
+      "edition": "basic",
+      "studio_enabled": true,
+      "image_monthly_limit": 0,
+      "video_monthly_limit": 0,
+      "video_max_duration_seconds": 30
+    },
+    {
+      "edition": "founder",
+      "studio_enabled": true,
+      "image_monthly_limit": 50,
+      "video_monthly_limit": 104,
+      "video_max_duration_seconds": 30
+    },
+    {
+      "edition": "premium",
+      "studio_enabled": true,
+      "image_monthly_limit": 70,
+      "video_monthly_limit": 204,
+      "video_max_duration_seconds": 30
+    },
+    {
+      "edition": "standard",
+      "studio_enabled": true,
+      "image_monthly_limit": 25,
+      "video_monthly_limit": 56,
+      "video_max_duration_seconds": 30
+    }
+  ],
+  "business_dna_analysis_plan_limits": [
+    {
+      "edition": "admin",
+      "monthly_limit": 16
+    },
+    {
+      "edition": "basic",
+      "monthly_limit": 3
+    },
+    {
+      "edition": "founder",
+      "monthly_limit": 3
+    },
+    {
+      "edition": "premium",
+      "monthly_limit": 3
+    },
+    {
+      "edition": "standard",
+      "monthly_limit": 3
+    }
+  ],
+  "ai_media_image_credit_packs": [
+    {
+      "active": true,
+      "images": 100,
+      "currency": "eur",
+      "pack_key": "image_100",
+      "amount_ht_cents": 1900
+    },
+    {
+      "active": true,
+      "images": 20,
+      "currency": "eur",
+      "pack_key": "image_20",
+      "amount_ht_cents": 500
+    },
+    {
+      "active": true,
+      "images": 50,
+      "currency": "eur",
+      "pack_key": "image_50",
+      "amount_ht_cents": 1000
+    }
+  ],
+  "ai_media_video_credit_packs": [
+    {
+      "active": true,
+      "seconds": 100,
+      "currency": "eur",
+      "pack_key": "video_100",
+      "amount_ht_cents": 3500
+    },
+    {
+      "active": true,
+      "seconds": 200,
+      "currency": "eur",
+      "pack_key": "video_200",
+      "amount_ht_cents": 6500
+    },
+    {
+      "active": true,
+      "seconds": 50,
+      "currency": "eur",
+      "pack_key": "video_50",
+      "amount_ht_cents": 1900
+    },
+    {
+      "active": true,
+      "seconds": 500,
+      "currency": "eur",
+      "pack_key": "video_500",
+      "amount_ht_cents": 15500
+    }
+  ]
+}

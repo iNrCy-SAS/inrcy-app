@@ -37,6 +37,12 @@ function mockAuthFetch(context: TestContext, fetchImplementation: typeof fetch) 
 }
 
 test("la vraie chaîne WIF du SDK échange STS/IAM et retourne les octets vidéo sans clé ni réseau", async (context) => {
+  const previousApiVersion = process.env.GOOGLE_GENAI_API_VERSION;
+  process.env.GOOGLE_GENAI_API_VERSION = "v1";
+  context.after(() => {
+    if (previousApiVersion === undefined) delete process.env.GOOGLE_GENAI_API_VERSION;
+    else process.env.GOOGLE_GENAI_API_VERSION = previousApiVersion;
+  });
   const calls: string[] = [];
   let tokens = 0;
   mockAuthFetch(context, async (input, init) => {
@@ -61,6 +67,7 @@ test("la vraie chaîne WIF du SDK échange STS/IAM et retourne les octets vidéo
   context.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     const headers = new Headers(init?.headers);
+    assert.ok(url.startsWith("https://us-central1-aiplatform.googleapis.com/v1beta1/"), "The explicit application API version must override the SDK3 environment default");
     assert.equal(headers.get("authorization"), "Bearer fixture-iam");
     assert.equal(headers.get("x-goog-api-key"), null);
     if (url.endsWith(`/${resource}:predictLongRunning`)) {

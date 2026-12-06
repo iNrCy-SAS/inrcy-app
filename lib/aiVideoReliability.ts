@@ -126,7 +126,7 @@ export function resolveVeoVertexClientOptions(
   if (location !== "us-central1") {
     throw new Error("ai_video_veo_vertex_location_unsupported");
   }
-  const options: GoogleGenAIOptions = { vertexai: true, project, location };
+  const options: GoogleGenAIOptions = { vertexai: true, project, location, apiVersion: "v1beta1" };
   // Optional server-managed ADC/WIF configuration; never log or echo its contents.
   const rawCredentials = env.AI_MEDIA_VEO_VERTEX_CREDENTIALS_JSON?.trim();
   if (rawCredentials) {

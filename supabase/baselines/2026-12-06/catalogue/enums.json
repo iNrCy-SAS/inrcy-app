@@ -1,0 +1,392 @@
+[
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "aal_level",
+    "owner": "supabase_auth_admin",
+    "labels": [
+      "aal1",
+      "aal2",
+      "aal3"
+    ],
+    "schema": "auth"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "code_challenge_method",
+    "owner": "supabase_auth_admin",
+    "labels": [
+      "s256",
+      "plain"
+    ],
+    "schema": "auth"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "factor_status",
+    "owner": "supabase_auth_admin",
+    "labels": [
+      "unverified",
+      "verified"
+    ],
+    "schema": "auth"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "factor_type",
+    "owner": "supabase_auth_admin",
+    "labels": [
+      "totp",
+      "webauthn",
+      "phone",
+      "recovery_code"
+    ],
+    "schema": "auth"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "oauth_authorization_status",
+    "owner": "supabase_auth_admin",
+    "labels": [
+      "pending",
+      "approved",
+      "denied",
+      "expired"
+    ],
+    "schema": "auth"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "oauth_client_type",
+    "owner": "supabase_auth_admin",
+    "labels": [
+      "public",
+      "confidential"
+    ],
+    "schema": "auth"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "oauth_registration_type",
+    "owner": "supabase_auth_admin",
+    "labels": [
+      "dynamic",
+      "manual"
+    ],
+    "schema": "auth"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "oauth_response_type",
+    "owner": "supabase_auth_admin",
+    "labels": [
+      "code"
+    ],
+    "schema": "auth"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "one_time_token_type",
+    "owner": "supabase_auth_admin",
+    "labels": [
+      "confirmation_token",
+      "reauthentication_token",
+      "recovery_token",
+      "email_change_token_new",
+      "email_change_token_current",
+      "phone_change_token"
+    ],
+    "schema": "auth"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "boutique_order_method",
+    "owner": "postgres",
+    "labels": [
+      "EUR",
+      "UI"
+    ],
+    "schema": "public"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "boutique_order_status",
+    "owner": "postgres",
+    "labels": [
+      "pending",
+      "processed"
+    ],
+    "schema": "public"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "stripe_subscription_status",
+    "owner": "postgres",
+    "labels": [
+      "incomplete",
+      "incomplete_expired",
+      "trialing",
+      "active",
+      "past_due",
+      "canceled",
+      "unpaid",
+      "paused",
+      "trial_expired"
+    ],
+    "schema": "public"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "subscription_plan",
+    "owner": "postgres",
+    "labels": [
+      "Trial",
+      "Standard",
+      "Premium",
+      "Founder",
+      "Basic"
+    ],
+    "schema": "public"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "subscription_plan_old",
+    "owner": "postgres",
+    "labels": [
+      "Démarrage",
+      "Accélération",
+      "Pleine vitesse",
+      "Essai 30j"
+    ],
+    "schema": "public"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "subscription_status_old",
+    "owner": "postgres",
+    "labels": [
+      "actif",
+      "suspendu",
+      "résilié"
+    ],
+    "schema": "public"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "supabase_storage_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_storage_admin",
+        "grantor": "supabase_storage_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "buckettype",
+    "owner": "supabase_storage_admin",
+    "labels": [
+      "STANDARD",
+      "ANALYTICS",
+      "VECTOR"
+    ],
+    "schema": "storage"
+  }
+]

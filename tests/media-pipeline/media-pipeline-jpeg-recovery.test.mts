@@ -14,6 +14,7 @@ import {
   assertImageFullyDecodes,
   IMAGE_JPEG_RECOVERY_MAX_SOURCE_BYTES,
   isTruncatedJpegError,
+  recoverJpegMissingEndMarker,
   recoverTruncatedJpeg,
 } from "../../lib/mediaImageRecovery.ts";
 
@@ -119,6 +120,35 @@ test("les récupérations successives conservent les pixels quand seul le marque
     assert.deepEqual(actual.data, expected.data);
     assert.deepEqual(source, originalBytes);
   }
+});
+
+test("des récupérations JPEG parallèles gardent les pixels exacts et la provenance sans concurrence des décodeurs invalides", async () => {
+  const complete = await jpegFixture(6), source = complete.subarray(0, -2), original = Buffer.from(source);
+  const expected = await sharp(complete, { failOn: "warning" }).rotate().toColourspace("srgb").raw().toBuffer();
+  for (let wave = 0; wave < 8; wave += 1) {
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      const normalized = await normalizeImageBuffer({ buffer: source, mimeType: "image/jpeg" });
+      assert.equal(normalized.source.requiresCanonical, true);
+      assert.deepEqual(normalized.source.recovery, { kind: "truncated_jpeg", version: 1, requiresReview: true });
+      assert.equal(normalized.source.orientation, 6);
+      for (const variant of Object.values(normalized.variants)) {
+        assert.equal(variant.width, 64); assert.equal(variant.height, 96);
+        assert.equal(variant.metadata.source_requires_canonical, true);
+        assert.ok((await sharp(variant.buffer, { failOn: "warning" }).raw().toBuffer()).length > 0);
+      }
+      const recovered = await recoverJpegMissingEndMarker(source);
+      assert.ok(recovered);
+      assert.deepEqual(await sharp(recovered.buffer, { failOn: "warning" }).raw().toBuffer(), expected);
+      assert.deepEqual(source, original);
+    }));
+  }
+});
+
+test("la détection du marqueur ne transforme ni JPEG sain ni autre format et refuse les données corrompues", async () => {
+  assert.equal(await recoverJpegMissingEndMarker(await jpegFixture()), null);
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).png().toBuffer();
+  assert.equal(await recoverJpegMissingEndMarker(png), null);
+  await assert.rejects(recoverJpegMissingEndMarker(Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x01])), /image_recovery_failed/);
 });
 
 test("le worker peut récupérer un fichier en conservant ses octets et les variantes demandées", async () => {

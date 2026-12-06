@@ -1,0 +1,596 @@
+{
+  "capturedAt": "2026-12-06T00:37:05.313Z",
+  "sourceBase": "5c245c12c3e4a430ffc0ddbab2b5c019313c6b80",
+  "policy": "Applied history is immutable evidence; never replayed, rewritten or repaired. Git blobs provide cross-OS pins; the applied -text payload must also match raw working-copy bytes.",
+  "files": [
+    {
+      "name": "20260909210317_ai_media_connect_scenes_preference.sql",
+      "observedWorktreeBytes": 10710,
+      "observedWorktreeSha256": "284c712de20a0de54d9748fb9e7c3eeac6edc650db0352205fbacfbe05cd97cb",
+      "gitBlobBytes": 10362,
+      "gitBlobSha256": "7bb938614e3cc0e7fbe1567959f4d3735fb8822ad5213dec4fc3dcb777063040"
+    },
+    {
+      "name": "20260910170000_inrsend_workflow_draft_state.sql",
+      "observedWorktreeBytes": 874,
+      "observedWorktreeSha256": "ae5c8ccb7d206010c7194a7c3af26e96c5a82fe510aaae045bd4ee90a9b89afc",
+      "gitBlobBytes": 851,
+      "gitBlobSha256": "79261c1f6c241ab81c4e48e7bfbb62a350294f6259396e2885f45bfb8e33a121"
+    },
+    {
+      "name": "20260911213822_business_dna_automatic_analysis.sql",
+      "observedWorktreeBytes": 15722,
+      "observedWorktreeSha256": "ef1cf80e0d056dea39e7ee42032d6252473ca4b3f2e527a0d17f1110e18c998e",
+      "gitBlobBytes": 15275,
+      "gitBlobSha256": "fab35b6c3dda7dc28984522f929a2b370ae694ba38f64d32f16c2be21bac8426"
+    },
+    {
+      "name": "20260913215826_visio_booking_internal_alert_outbox.sql",
+      "observedWorktreeBytes": 5975,
+      "observedWorktreeSha256": "3cce44d2d2a4b8de3c332acea221294ee27730612029dce917cc82acc3910da3",
+      "gitBlobBytes": 5829,
+      "gitBlobSha256": "aae9fe1a704186f5cf4eda2fd4f7592fc37092e878bcf04bc3876fe32b57652e"
+    },
+    {
+      "name": "20260913221120_visio_booking_internal_alert_recovery.sql",
+      "observedWorktreeBytes": 3145,
+      "observedWorktreeSha256": "9c43ddf28961f924d8ce73b29bedb37991cc096b177a9979a494b9d882b6f3b4",
+      "gitBlobBytes": 3060,
+      "gitBlobSha256": "b25e7b569d789548d748200948dc28c179519638004fd880e6713522f3c2142f"
+    },
+    {
+      "name": "20260914183000_ai_media_quota_rollover.sql",
+      "observedWorktreeBytes": 26529,
+      "observedWorktreeSha256": "155a009b6badc7e25844a4341f2df819bafb92789500a9b71b0f691b9a9a1813",
+      "gitBlobBytes": 25724,
+      "gitBlobSha256": "06b46a647a97a2ddc44904f603343717b395b7faa708b27bff43439f15dca932"
+    },
+    {
+      "name": "20260914184500_ai_media_quota_rollover_subscription_anchor.sql",
+      "observedWorktreeBytes": 7865,
+      "observedWorktreeSha256": "5aabe7c1e406c94867b969ae52a710f299955b7139b4061d5e17e2725cbffe84",
+      "gitBlobBytes": 7607,
+      "gitBlobSha256": "92841253846f38b8d08fe543c3f0d6a3cabfebb3db34eb4703e772c6841b0411"
+    },
+    {
+      "name": "20260914221305_auth_email_delivery_tracking.sql",
+      "observedWorktreeBytes": 22736,
+      "observedWorktreeSha256": "45b4effd8724a9c6b42848ce2cd9bc0461a00a40a4c69b5ad84cbb799e07cdfb",
+      "gitBlobBytes": 22178,
+      "gitBlobSha256": "1d11e562dda55e214b880010cbcb04e7fe55da67ad5b182c010edb6e76bf01b6"
+    },
+    {
+      "name": "20260915150000_business_dna_reference_documents_bucket.sql",
+      "observedWorktreeBytes": 884,
+      "observedWorktreeSha256": "4834e447955eb2f1e325f95be05db0201ceaacc3658c8dad53ab511e3650adca",
+      "gitBlobBytes": 845,
+      "gitBlobSha256": "62c15fde7070e000bd1135abdc68ad03b2628bdfa58e111bc088c3e6648cb902"
+    },
+    {
+      "name": "20260917075100_visio_booking_funnel_events.sql",
+      "observedWorktreeBytes": 1353,
+      "observedWorktreeSha256": "b95992e154c96371aff0d2ca6daee74b2e1f862b8f77459c1a71dc602ced650b",
+      "gitBlobBytes": 1317,
+      "gitBlobSha256": "7e2bd06588761fbd7306a8950cd530df2c8c79cf2d20b1f1ae6c4a74820921a5"
+    },
+    {
+      "name": "20260917103000_visio_booking_confirmation_outbox.sql",
+      "observedWorktreeBytes": 5664,
+      "observedWorktreeSha256": "690a8bfb11db3ddabe98ea2e40d112e641ee5e3f1d46ce4a5f849c203563bf0a",
+      "gitBlobBytes": 5522,
+      "gitBlobSha256": "5b11aee575efc24f078ced7c353013b96ecaabcb3b70c35fd94d2bbe9e852a57"
+    },
+    {
+      "name": "20260919140000_meta_conversion_funnel_outbox.sql",
+      "observedWorktreeBytes": 9557,
+      "observedWorktreeSha256": "59dec76821db7ab143ebb2e12ee0248549ac7ece44abed752454dc8ab1cb4763",
+      "gitBlobBytes": 9291,
+      "gitBlobSha256": "a32e2667f10cd05f9a7222fac495fe269f4fe3edcc686afb4fecd406036f3e3c"
+    },
+    {
+      "name": "20260920121231_subscription_plan_commercial_values.sql",
+      "observedWorktreeBytes": 290,
+      "observedWorktreeSha256": "7458c78bb4fab761a15d5e0a6117af653838dbf8aa953b691ebb3a3a8f7919d1",
+      "gitBlobBytes": 286,
+      "gitBlobSha256": "a1d5a6911c399dfd02bb40fdb510b4a3074f68fa563b5ed0fd526c58b1eb8027"
+    },
+    {
+      "name": "20260921122302_sync_subscription_last_active.sql",
+      "observedWorktreeBytes": 2482,
+      "observedWorktreeSha256": "ca4c70106ef1cb62dc9edf9845204cd64a9e4dcd55173fbff7cdb40bc417d0cd",
+      "gitBlobBytes": 2409,
+      "gitBlobSha256": "acb00b842e5cfb88acc4714029bf0c502c066b7d743fc4a7b6cda41a3cf53624"
+    },
+    {
+      "name": "20260922164725_ai_media_video_seconds_quota.sql",
+      "observedWorktreeBytes": 57029,
+      "observedWorktreeSha256": "1dcc7dfe5384daf9a7e525b95f3db20ffadfa9260d77b245fd184462395eac1f",
+      "gitBlobBytes": 55253,
+      "gitBlobSha256": "6895bfd0d8c9f840a3bd44488065388cf96c715d9c1704952772be36191ec7ee"
+    },
+    {
+      "name": "20260923160354_business_profile_channel_ctas.sql",
+      "observedWorktreeBytes": 396,
+      "observedWorktreeSha256": "9acd4020b41f588bcb3d22da35e99bf0187e204aa339009a4b8b397ee0a53f15",
+      "gitBlobBytes": 389,
+      "gitBlobSha256": "c1107813bf968bc2bd01d47fa56049909d80c25a37a31ba83989e42b6a00e507"
+    },
+    {
+      "name": "20260924110918_inr_ads_campaigns.sql",
+      "observedWorktreeBytes": 1362,
+      "observedWorktreeSha256": "c081f9b01775325e5174268f40e4cf6ca7c5f6446cd1a831763e2980a4af75a3",
+      "gitBlobBytes": 1335,
+      "gitBlobSha256": "bfdac92219d4bc3ad458bafbb96d8df6921257717e503e1096ae424ee27e774a"
+    },
+    {
+      "name": "20260924132208_ads_multi_channel_preparation.sql",
+      "observedWorktreeBytes": 948,
+      "observedWorktreeSha256": "7b2767fdb5d4e6722ffe4e250f70bf28d215b72fd79910b77ad8dae27e670c32",
+      "gitBlobBytes": 929,
+      "gitBlobSha256": "0f17d37ca6efc4b9a57245458c35358bdea8354298f21611675cfe2079714210"
+    },
+    {
+      "name": "20260925103000_admin_ai_media_quota_overview.sql",
+      "observedWorktreeBytes": 5444,
+      "observedWorktreeSha256": "10b392c8339c11517659ae3290fa322519348a9c67eca5a5436b7768be8f6dd5",
+      "gitBlobBytes": 5303,
+      "gitBlobSha256": "d52ae59f8ef1bb889534d2932dc704a378d41854409a7c706e68ea394dfe65dd"
+    },
+    {
+      "name": "20260925120000_ads_demo_paused.sql",
+      "observedWorktreeBytes": 617,
+      "observedWorktreeSha256": "42a96e2a42d91a1ca70a75abdb99cb731e90dd0bba217fce8885d036fa006621",
+      "gitBlobBytes": 606,
+      "gitBlobSha256": "1c56f0a1318403b95d2d953ee88fd244731b2c0a4eafdb5e5d95c49f8595fd67"
+    },
+    {
+      "name": "20260926205527_ads_campaign_draft_atomic_actions.sql",
+      "observedWorktreeBytes": 2337,
+      "observedWorktreeSha256": "244a147c6e2a29286316ce34f14f1430b945f95963e53a982bfeab93b879d9cd",
+      "gitBlobBytes": 2258,
+      "gitBlobSha256": "d0f0d39fff8d82877dad099fba5c65bd22c868061d022dbbd8cf0058105e749c"
+    },
+    {
+      "name": "20260926213059_ads_campaign_draft_update_and_claim.sql",
+      "observedWorktreeBytes": 2197,
+      "observedWorktreeSha256": "c8fc419ebd3895da0bcde3c2bdafbf1c895846bc61ddb39ead8a96c61fe02181",
+      "gitBlobBytes": 2128,
+      "gitBlobSha256": "4bbe716883ef184a3165faa4a0ef050629be5cc20b29552b08853957b8d4a972"
+    },
+    {
+      "name": "20260927184251_20260927165829_ads_campaign_draft_invoker_permissions.sql",
+      "observedWorktreeBytes": 915,
+      "observedWorktreeSha256": "97def1b63882ab7e3a656346e414c361650cd9d5814951236a1edac64877d0e4",
+      "gitBlobBytes": 894,
+      "gitBlobSha256": "ed3bd20762a55b6a0ebe53a3e5cae2f7425c67d6cfc270b84ba3f106be84e028"
+    },
+    {
+      "name": "20260928082926_dashboard_setup_intro_once.sql",
+      "observedWorktreeBytes": 737,
+      "observedWorktreeSha256": "7269f294ceafe4ad4a487f365a5b2577eb80394fee93705c3bad13c8b53104c6",
+      "gitBlobBytes": 724,
+      "gitBlobSha256": "cc21e007a18a05ebbe78117267a907080e8c4b818f710a45850cb2312f88ebd5"
+    },
+    {
+      "name": "20260929130000_enable_pinterest_ads_publication.sql",
+      "observedWorktreeBytes": 721,
+      "observedWorktreeSha256": "fcf18947b32e143de3c14a5b296699031af38fdf230a824a437206ef702c3fd9",
+      "gitBlobBytes": 707,
+      "gitBlobSha256": "4f850e21972157a85a7ae7d96677eee1b76d75bcd392b46c9951ee9bdbd68a10"
+    },
+    {
+      "name": "20260929213916_ads_real_paused_status.sql",
+      "observedWorktreeBytes": 613,
+      "observedWorktreeSha256": "65b4e8a52c52d3005e21c79115376466f7126ac78b3eb174c5262a32010ebde3",
+      "gitBlobBytes": 602,
+      "gitBlobSha256": "2734577d5f96987dda8abe894f40729af65c8120e3caaf1b28a194b5a6e86c2f"
+    },
+    {
+      "name": "20260930004822_enable_linkedin_ads_publication.sql",
+      "observedWorktreeBytes": 860,
+      "observedWorktreeSha256": "f0f25497fbfdcd36c253320e3460eeeaba6a1241a52caaa847f7d97b09b88e83",
+      "gitBlobBytes": 844,
+      "gitBlobSha256": "b665191a6dd742bd5a3158ca99963acb2504d231ab5918584fab9ac8c3e060cb"
+    },
+    {
+      "name": "20260930151303_ai_media_image_limits_25_50.sql",
+      "observedWorktreeBytes": 1517,
+      "observedWorktreeSha256": "6c58df838f0f4dd9f4e3ffb6c4f945fdb0f8c29ce36e458634f62fd2315f0b53",
+      "gitBlobBytes": 1470,
+      "gitBlobSha256": "49b793e2e62aedc4f6ef636a14ee068db8c2eba250c5db02297ba686a8bf35fd"
+    },
+    {
+      "name": "20260930204856_add_chatgpt_ads_paused_campaigns.sql",
+      "observedWorktreeBytes": 1223,
+      "observedWorktreeSha256": "0f1d3655ddb412d901c07e8f285c7c3cd27c530120d3bc56295aa1c98a47f2e6",
+      "gitBlobBytes": 1201,
+      "gitBlobSha256": "d134e929a158016380cd8f37afa28d1e63dea214724177b66250e6371373e5ba"
+    },
+    {
+      "name": "20261001090000_ai_memory_reference_documents_atomic.sql",
+      "observedWorktreeBytes": 10716,
+      "observedWorktreeSha256": "471a562c7705c09a3ea3a850b6184ff77ea95410a7b58ed228d1d137e986c1e6",
+      "gitBlobBytes": 10365,
+      "gitBlobSha256": "a48cae231366612aece141af786768cfbd36c2c3ba8184db162fdacf8a487f60"
+    },
+    {
+      "name": "20261001223234_enable_chatgpt_ads_live_campaigns.sql",
+      "observedWorktreeBytes": 789,
+      "observedWorktreeSha256": "ee3d53d56b9a256996162418c6bb70cd4b2a05aa563a5e705599b5249430dcb9",
+      "gitBlobBytes": 775,
+      "gitBlobSha256": "8c77e82cbf72f12735fe1966be52f6f07764b75fac8cd27f20329087b9efbefa"
+    },
+    {
+      "name": "20261003140451_inr_agent_publication_idea_lifecycle.sql",
+      "observedWorktreeBytes": 10391,
+      "observedWorktreeSha256": "ab07c8622b056541078b377e995dee7bf93fc2dcab5454132e4595e323d2ae86",
+      "gitBlobBytes": 10152,
+      "gitBlobSha256": "470a749680379e59b6f592382285676b8f7e7595218281894d17514f62a5a5d1"
+    },
+    {
+      "name": "20261003163341_ai_media_premium_video_196_seconds.sql",
+      "observedWorktreeBytes": 1189,
+      "observedWorktreeSha256": "d3ab13785d67fb29babc6b3209f98a7735d21403a35a479d6078c0f9de795e1d",
+      "gitBlobBytes": 1151,
+      "gitBlobSha256": "8878adc2e9f6a0fa8ae42994cba960e35f7389a543b4bbf63a6c1ae1f62e1cee"
+    },
+    {
+      "name": "20261003165614_ai_media_premium_images_70_rollover_150.sql",
+      "observedWorktreeBytes": 3786,
+      "observedWorktreeSha256": "ebbf45025c59457e7cedb966a183e1135a677742594b81a97d4e2df0dfb9e46b",
+      "gitBlobBytes": 3699,
+      "gitBlobSha256": "944c8f8efb5743ce78f1440dae1a848908d4d9649aa950bad94e3e9b40137775"
+    },
+    {
+      "name": "20261003165929_subscription_plan_founder_value.sql",
+      "observedWorktreeBytes": 197,
+      "observedWorktreeSha256": "95101bdc8818d64b04d921250594ec0ef9d4d476a3c0eff93c5198958d5f51c5",
+      "gitBlobBytes": 194,
+      "gitBlobSha256": "aed6d1443bb895008610403c9d50f22e0fcb62492ad774bd8918236d2f57838d"
+    },
+    {
+      "name": "20261003173649_subscription_plan_authoritative.sql",
+      "observedWorktreeBytes": 5754,
+      "observedWorktreeSha256": "6e3c1bd5292ce4471a498a7446f5c4225a282b872110c0b84b3b02bec00cfeee",
+      "gitBlobBytes": 5603,
+      "gitBlobSha256": "f7cb86622f9d5ab62d5aab9526a29e8cdf2fa6fe3a391158d69b9188a54b43d6"
+    },
+    {
+      "name": "20261003180103_subscription_plan_remove_legacy_values.sql",
+      "observedWorktreeBytes": 3713,
+      "observedWorktreeSha256": "817c909f1e96a6e02222dd3d19830b19e96d9b859136a7da2c88845e43933fc3",
+      "gitBlobBytes": 3632,
+      "gitBlobSha256": "1c755742c8e96482483a254461be400fc9ffe7ddf1656fe938f0f7353595ec38"
+    },
+    {
+      "name": "20261003185400_subscription_price_tax_behavior.sql",
+      "observedWorktreeBytes": 1489,
+      "observedWorktreeSha256": "4c4f69b128ce5af7627fbae5af8185ffbbccce3e9a75cc040089bfb3ef670ec1",
+      "gitBlobBytes": 1455,
+      "gitBlobSha256": "2cdb7e8c1c0fa238e182246f07a5ef97f7108152ce39b2e7676ca2c2337f08ca"
+    },
+    {
+      "name": "20261003201545_inr_agent_publication_idea_queue.sql",
+      "observedWorktreeBytes": 5688,
+      "observedWorktreeSha256": "efec389d5b82cc883618463bc3faf299041ccc049148d5f272de43d1bf0b9136",
+      "gitBlobBytes": 5542,
+      "gitBlobSha256": "e07ad5da439c8755c400092e834c78483d435e96c3b2d4c1d54419cc651489a7"
+    },
+    {
+      "name": "20261004145542_boutique_order_tax_behavior.sql",
+      "observedWorktreeBytes": 927,
+      "observedWorktreeSha256": "5d3d03b62ac99bfa2052b76c13fb16e55dab26b70d1c97de8df015e9f5165376",
+      "gitBlobBytes": 901,
+      "gitBlobSha256": "79402c050be76f70c4ee7fb31bd60dfd720213aedfb9d80a066034c7c654d87c"
+    },
+    {
+      "name": "20261008181421_ads_prepared_native_paused_store.sql",
+      "observedWorktreeBytes": 2892,
+      "observedWorktreeSha256": "857d18e3928b8f9452ec9255460d5c949d415856e76b2aa1109c1f4e8a4b675e",
+      "gitBlobBytes": 2821,
+      "gitBlobSha256": "f20e5711cd1426a9a99375f4f28b8040d023890cec4a8e6bf5d30235dce3dc95"
+    },
+    {
+      "name": "20261011121940_video_credit_recharges.sql",
+      "observedWorktreeBytes": 38412,
+      "observedWorktreeSha256": "fba1604d43c83a41b910dda2e894767c1499eccf6d997a5348629445971388a5",
+      "gitBlobBytes": 37897,
+      "gitBlobSha256": "cf61b27e4d4ea0b0707f2cffad2d52dc94ce8af779f21f61b16d26c31fd1d1fa"
+    },
+    {
+      "name": "20261011171132_image_credit_recharges.sql",
+      "observedWorktreeBytes": 35547,
+      "observedWorktreeSha256": "9b3efc70df9922733191a446c23e618600bdd11e0a50adace2a62e667af64bd5",
+      "gitBlobBytes": 35064,
+      "gitBlobSha256": "e3f22e3b81b6d894ee98e0020d3dafb14f85539681a108d845a1b63ae75d8d03"
+    },
+    {
+      "name": "20261011212426_business_dna_manual_background_analysis.sql",
+      "observedWorktreeBytes": 8508,
+      "observedWorktreeSha256": "d48d46485f65f7e5f0dd9ad13e4d9c1b607c123a88c568f89a876ad04dc10a62",
+      "gitBlobBytes": 8340,
+      "gitBlobSha256": "08fcb602b58c8f10729b50c0796d446e43d8a24846c55abc7b110a353a82c1cc"
+    },
+    {
+      "name": "20261012093412_consolidate_site_web.sql",
+      "observedWorktreeBytes": 14159,
+      "observedWorktreeSha256": "7b0791557cb08e47fa83e9c4ff985428eb127edbc84a5583925e978648f33acb",
+      "gitBlobBytes": 13919,
+      "gitBlobSha256": "dbd81f67fa4017b512497f002299a5586e73f2cebcaa9805ce7403db020e0be9"
+    },
+    {
+      "name": "20261012093920_retire_legacy_site_module.sql",
+      "observedWorktreeBytes": 8276,
+      "observedWorktreeSha256": "ce0a275bd722385f56deac603dbb06ecd095d2ff14b865b2d8aa3d05dd0db53c",
+      "gitBlobBytes": 8104,
+      "gitBlobSha256": "d328d41ed6c36c4a86e5b400bf295e686e538f3f7447173d505be34abce1293a"
+    },
+    {
+      "name": "20261012115509_meta_direct_channels_admin_pilot.sql",
+      "observedWorktreeBytes": 7334,
+      "observedWorktreeSha256": "ec3fc5960145b11d680a045fa0523ece4091b8fd03e956c5c9618634a2a93c96",
+      "gitBlobBytes": 7222,
+      "gitBlobSha256": "b7d08841b0d9d0c6f7bd14ee383923b2d5245b115823bb692b5d249025690b81"
+    },
+    {
+      "name": "20261012143832_fix_meta_direct_connection_scopes.sql",
+      "observedWorktreeBytes": 3801,
+      "observedWorktreeSha256": "623c6d652a1a5f21914a24e898d5f7d5d22e84119e4582b27be4d980f3fcdc85",
+      "gitBlobBytes": 3745,
+      "gitBlobSha256": "6851b8927ff274c237b92ea098aa8f247bf61e4952fe7a4e8b4213db41f16270"
+    },
+    {
+      "name": "20261012160212_threads_ghost_publication_preferences.sql",
+      "observedWorktreeBytes": 2865,
+      "observedWorktreeSha256": "c6b5078ad25c6cc829879581c45e4a42acb6aa35d421b52492f0085014400851",
+      "gitBlobBytes": 2799,
+      "gitBlobSha256": "52a84d0c4e3ed3b38f12cd58bc690f74ad961175ae96519dc63718ad17bb8f17"
+    },
+    {
+      "name": "20261013100955_unified_media_credits.sql",
+      "observedWorktreeBytes": 40155,
+      "observedWorktreeSha256": "44bf0d4b6f484a862803c05c5edd3ec9e68fee04587a4f107d7cddedc9008985",
+      "gitBlobBytes": 39677,
+      "gitBlobSha256": "584ec77571cebbc63df13897e0e702de84abbef0ea2b99ed88c42ace93c994c6"
+    },
+    {
+      "name": "20261013113745_media_credit_recharge_pricing.sql",
+      "observedWorktreeBytes": 1224,
+      "observedWorktreeSha256": "3b93029e272fafe77649a9a70071047382dd5009abffeb444d8d0408f76a8756",
+      "gitBlobBytes": 1196,
+      "gitBlobSha256": "8dfbada6dd85a4bb86b9f67e187bf58db321bff439bd45dc16cf743963466681"
+    },
+    {
+      "name": "20261013114612_standard_media_credits_735.sql",
+      "observedWorktreeBytes": 739,
+      "observedWorktreeSha256": "caddab323df35405622163716cf203e233934e98e41be8ca2daca03633d9a1a5",
+      "gitBlobBytes": 720,
+      "gitBlobSha256": "b5cf93320561ee3232f9ce5d8b04bf4284fdcf8f0e0513f5940ece0cb3d1db81"
+    },
+    {
+      "name": "20261013195831_reviewer_role_meta_pilot_access.sql",
+      "observedWorktreeBytes": 1798,
+      "observedWorktreeSha256": "0142ae5435c8f58f942708efc0d8b7339409b69a10861c164b182846cfafdbee",
+      "gitBlobBytes": 1761,
+      "gitBlobSha256": "282eeb39cb306cbf9901d7a3d02fa2f65c4fb34252a1888677cc524740e2708a"
+    },
+    {
+      "name": "20261015174302_ai_media_reliability_finalization_and_temp_cleanup.sql",
+      "observedWorktreeBytes": 6278,
+      "observedWorktreeSha256": "49a9a3881b15fbae0cc7701122f456548fb84069368204bbf5d521e92af245d7",
+      "gitBlobBytes": 6205,
+      "gitBlobSha256": "607c36dbcd33cd02cae1c2a631d9feecde3852be0c5c71e64fe3621f9b86bb95"
+    },
+    {
+      "name": "20261015175225_ai_media_composition_recovery.sql",
+      "observedWorktreeBytes": 14223,
+      "observedWorktreeSha256": "774188c6dbacf87a5f00d722ac983dd3815d8b4f5d9c8c066a37bb5077915c07",
+      "gitBlobBytes": 14018,
+      "gitBlobSha256": "8a25f424ffd739a54d0d4de53ec424696e3a950c2dca23ed94f9a3b0aa4858a2"
+    },
+    {
+      "name": "20261015184433_ai_media_composition_private_bucket.sql",
+      "observedWorktreeBytes": 6281,
+      "observedWorktreeSha256": "9e9354e41e1dff3647595710b70e4cc9281cac0d7119fe71ac0df6bff2e42fe1",
+      "gitBlobBytes": 6197,
+      "gitBlobSha256": "424aeb0e0ca0c221844592c914143f79c494afd36297487337a506b61435ac1f"
+    },
+    {
+      "name": "20261016150636_inr_agent_automatic_media_credit_overdraft.sql",
+      "observedWorktreeBytes": 20997,
+      "observedWorktreeSha256": "bef94fc699f6cd2d3d154d4d8cba140e45d42e08dfa30f07ce616a0d0c61b829",
+      "gitBlobBytes": 20769,
+      "gitBlobSha256": "6f627301d823ba30fe80d4f4e991fa942081066c6bc04893b8c1196de9c827dc"
+    },
+    {
+      "name": "20261019113912_character_voice_audio_library.sql",
+      "observedWorktreeBytes": 670,
+      "observedWorktreeSha256": "eb5f9e5ebabafd26d91a5968fbc3335e80c72031ce062fd99487bd8112f758c5",
+      "gitBlobBytes": 651,
+      "gitBlobSha256": "514bc19f598982a6d1cec763b3465547f5fcff2d2c655886d019cfd7613ee9d5"
+    },
+    {
+      "name": "20261019202159_agent_publication_channel_selection.sql",
+      "observedWorktreeBytes": 21312,
+      "observedWorktreeSha256": "80d5e712503df9a7f55b5d3bcb3bb99041f5dd7d680196d2cfe7ede487de0b29",
+      "gitBlobBytes": 20864,
+      "gitBlobSha256": "0bb1b3300dde308ec6642af619504da5eeb047f6680f22aa4f6e02e412876274"
+    },
+    {
+      "name": "20261019211214_agent_empty_channel_review.sql",
+      "observedWorktreeBytes": 23829,
+      "observedWorktreeSha256": "83727183a8baae79fdc8a4c5ff766bcd7ea1d3102e59bd30690a874ac9061102",
+      "gitBlobBytes": 23349,
+      "gitBlobSha256": "d68c7cdae6df8b4fa986178ea5da7d9c19f55898e2898123394c85740ad04647"
+    },
+    {
+      "name": "20261020115439_password_email_link_preflight.sql",
+      "observedWorktreeBytes": 3114,
+      "observedWorktreeSha256": "b45e43e5912610321977a2c1ae628799a83c06ea85e78dd57e55b29224cd3153",
+      "gitBlobBytes": 3037,
+      "gitBlobSha256": "8a3e65c79aaca631a4f53ee681df4a98c4f9aaa2cc50844da42bcbd8231b4698"
+    },
+    {
+      "name": "20261024161645_inrstats_visibility_snapshots.sql",
+      "observedWorktreeBytes": 8375,
+      "observedWorktreeSha256": "234356075150fa79d345f21567a71d66eaf164b997955191144d5d1435f7a014",
+      "gitBlobBytes": 8242,
+      "gitBlobSha256": "fecb44bbc2bdaa331996fa865aeefec5578a49437e5e7eade21e4776e89c1fb6"
+    },
+    {
+      "name": "20261024174733_inrstats_retroactive_visibility_rewards.sql",
+      "observedWorktreeBytes": 7275,
+      "observedWorktreeSha256": "d99835f6bf435328c068ddc3d7d36a2acb318226c1e66afaf567e3379198aaad",
+      "gitBlobBytes": 7165,
+      "gitBlobSha256": "830217c798a7cc3f3c4c04e26758ab54821e18d8b6e04eb37d4399b29379f319"
+    },
+    {
+      "name": "20261025232515_inr_assistant_durable_memory.sql",
+      "observedWorktreeBytes": 4719,
+      "observedWorktreeSha256": "605a4b9b322475169af7908685995ef1f7aa7fb5b0860af7b61da77289328d6c",
+      "gitBlobBytes": 4631,
+      "gitBlobSha256": "5eda49a8c7773d696f0a8fb312509ff7622f0cf15b088f7d69e53ac304b3b1de"
+    },
+    {
+      "name": "20261025235832_inr_assistant_two_month_retention.sql",
+      "observedWorktreeBytes": 2938,
+      "observedWorktreeSha256": "dcdb678ced5ae3fc44f9ef487db07fbe0277107cd417713023ff58029209559f",
+      "gitBlobBytes": 2882,
+      "gitBlobSha256": "289e6b95a9ffe06abac2eed6d00bc96cbd763a05a60e7d1da778ac208bbdc839"
+    },
+    {
+      "name": "20261026091546_temporary_signup_passwords.sql",
+      "observedWorktreeBytes": 8075,
+      "observedWorktreeSha256": "26e0902b8769ecdc3d06868bdba3d71c0db69c39ea42b3af6394dd90f0675f3d",
+      "gitBlobBytes": 7932,
+      "gitBlobSha256": "8a78b0c0e96c9d04efe7f53c0853e78d4eb5f134d6fc5f75d0a5809cd9f58035"
+    },
+    {
+      "name": "20261026143000_basic_subscription_plan.sql",
+      "observedWorktreeBytes": 147,
+      "observedWorktreeSha256": "7a1d75f44832710aa105314b1e36bd167e32adcc9084725c1850fe4f14b8f674",
+      "gitBlobBytes": 145,
+      "gitBlobSha256": "e5224e940d0b65c1234efcaa4777958558d724cea37736ccc245806fe18fc9d5"
+    },
+    {
+      "name": "20261026143100_basic_subscription_entitlements.sql",
+      "observedWorktreeBytes": 5628,
+      "observedWorktreeSha256": "4c214036b879b3fb9dc9310c5a33ae7c96ab4e94dca51a8b4963861cfac35014",
+      "gitBlobBytes": 5537,
+      "gitBlobSha256": "18f84efcc886c5ec067fb9a487f4b2810d2d9abb5c4ca204533ad5682ab852ed"
+    },
+    {
+      "name": "20261027085115_meta_direct_channels_public_rollout.sql",
+      "observedWorktreeBytes": 1444,
+      "observedWorktreeSha256": "0246f67f57e4435dfdbadd26b1bbc5fc33385b30582c79cf3fd4530b8d2a7948",
+      "gitBlobBytes": 1414,
+      "gitBlobSha256": "f9b9a57e112c1f59bbb3a1134ac684133df217977e162f45aaf2966c8c31df14"
+    },
+    {
+      "name": "20261111195022_inrsend_event_payload_compare_and_swap.sql",
+      "observedWorktreeBytes": 1146,
+      "observedWorktreeSha256": "49a2f78a9f5e35fb315ddd48613f336eba69c44b800b27fe392c8a0119d845c0",
+      "gitBlobBytes": 1115,
+      "gitBlobSha256": "36eddf35db950395b4a460e3fb1a71fed8fffb455360a3b631aa1a41cc973bc7"
+    },
+    {
+      "name": "20261111202400_founder_media_monthly_1390.sql",
+      "observedWorktreeBytes": 1583,
+      "observedWorktreeSha256": "87e852012174ff1371c678e9a34aac7345d2bab41516f1991f07272e506277b1",
+      "gitBlobBytes": 1543,
+      "gitBlobSha256": "93c024439cfcb2abec0ed7ff9da081c484723332e08fa2883cf7b31bf2d387a2"
+    },
+    {
+      "name": "20261114000100_inr_agent_admin_publication_options.sql",
+      "observedWorktreeBytes": 18055,
+      "observedWorktreeSha256": "9a3b24940927be2357b2b90cef791397beb986c9dc47e4cf27ecfe1b654e521e",
+      "gitBlobBytes": 17765,
+      "gitBlobSha256": "36e7865df1ccfe7dfad5341ccd2d64ae2b941950e19e375a0bfbb04d99952822"
+    },
+    {
+      "name": "20261115175646_auth_mail_deferred_quota_retry.sql",
+      "observedWorktreeBytes": 5337,
+      "observedWorktreeSha256": "67a2c2c15cc86b7e3e43ea6182bbc7c0d861286a60100927d1dcfdd70cd5d4cb",
+      "gitBlobBytes": 5250,
+      "gitBlobSha256": "b1637e11517f8434b75ed607eb7386ce04b8467a598aade42d22005362ea9302"
+    },
+    {
+      "name": "20261115180154_notification_digest_deliveries.sql",
+      "observedWorktreeBytes": 6507,
+      "observedWorktreeSha256": "446b6019e9e64a3bd96e20c0a041039cc84974e1506550b6a008d9cb9291ae82",
+      "gitBlobBytes": 6404,
+      "gitBlobSha256": "73bda1651a4df63d118ca5748e5236ba8818839647e4fd5513b1ece159654c19"
+    },
+    {
+      "name": "20261116134533_shared_monthly_media_credit_pools.sql",
+      "observedWorktreeBytes": 18959,
+      "observedWorktreeSha256": "87c75a29ad98afd02e42bd9dce2ee05e31b1c29da792c7b9d13e9889fc774919",
+      "gitBlobBytes": 18679,
+      "gitBlobSha256": "8b81d62c6b9b100a099d840a4fc969be98356af62afb283aab3ca8bb66570206"
+    },
+    {
+      "name": "20261116135131_account_subscription_entitlement_offers.sql",
+      "observedWorktreeBytes": 4272,
+      "observedWorktreeSha256": "9390da25093d769cfce1fa4521cd8c4152418f833a6dfc069993d9f75dc28000",
+      "gitBlobBytes": 4199,
+      "gitBlobSha256": "a2db4708738807051351e729fa7175e6f8889d2c6eaa3b93888d508bd2a6a221"
+    },
+    {
+      "name": "20261116204339_studio_reference_memory.sql",
+      "observedWorktreeBytes": 9074,
+      "observedWorktreeSha256": "7471fbc3dba1253dbc9eb7513b031316423bac4351e2e549b0c84ff096a65d80",
+      "gitBlobBytes": 8930,
+      "gitBlobSha256": "5f0e31895213d8ccf5bce21abe925d478c385c15184ad45a7bf3f285a0fcb019"
+    },
+    {
+      "name": "20261119110412_basic_monthly_media_credits_50.sql",
+      "observedWorktreeBytes": 2670,
+      "observedWorktreeSha256": "5f1a8d90892700936e0a846cdde34106e554467c1c286832ffdabdb890ec5602",
+      "gitBlobBytes": 2622,
+      "gitBlobSha256": "53112a43f477a91d13501d53321a5ecd73807c62a69ca8a407b7a7d6e5523fde"
+    },
+    {
+      "name": "20261122005355_outlook_mail_transfer_budget.sql",
+      "observedWorktreeBytes": 9308,
+      "observedWorktreeSha256": "40b8eefb8075dae4dc7d4d90ad4ce6030a42cf0814365cf549fb5b64b00bbc37",
+      "gitBlobBytes": 9136,
+      "gitBlobSha256": "3330b82d848be39b4e000ff6ba5dd271f3b4813c277bc6bb2ed93f6be9783d4a"
+    },
+    {
+      "name": "20261122011110_inr_agent_publication_plan_options.sql",
+      "observedWorktreeBytes": 9719,
+      "observedWorktreeSha256": "ccedabc05d0ff9c932c8ca884817721fc5d41a6c5181b12f8454f55bf1145176",
+      "gitBlobBytes": 9550,
+      "gitBlobSha256": "c8d558da082b4aee3c2b2e736cde9f7dae201e24d7ff830eb69d7f23779e2e86"
+    },
+    {
+      "name": "20261128135602_inr_agent_inactive_automatic_preferences.sql",
+      "observedWorktreeBytes": 1643,
+      "observedWorktreeSha256": "d14da745be65d8d4bde3261220f5d62259c28b4b414125be2431155d1d816973",
+      "gitBlobBytes": 1608,
+      "gitBlobSha256": "3590e59baba1c83a0d0ea44e8bc1883a121881237b9d628a52e22c43b445db1a"
+    },
+    {
+      "name": "20261130232306_atomic_agent_publication_schedule_revision.sql",
+      "observedWorktreeBytes": 20953,
+      "observedWorktreeSha256": "03ab0e2e10c932dfbb2525db3f477decf20d219bda13b6ff7deda9d5bf46affe",
+      "gitBlobBytes": 20738,
+      "gitBlobSha256": "162f036ea6e70e853c2299b6cde7b71db548cda7508022d7c20c7afbd6e0d9a4"
+    },
+    {
+      "name": "20261205205139_align_password_link_preflight_one_hour.sql",
+      "observedWorktreeBytes": 3579,
+      "observedWorktreeSha256": "8c6b5306d4c1c113c23dc0c78f94852da0679e476dd6fb34671537e827aa60a2",
+      "gitBlobBytes": 3579,
+      "gitBlobSha256": "8c6b5306d4c1c113c23dc0c78f94852da0679e476dd6fb34671537e827aa60a2"
+    }
+  ],
+  "gitAttributesGitBlobSha256": "6740aea579f38cc96c8289dfe6d93af50c46838a121515df374adb9011efaa6f",
+  "immutablePayload": {
+    "name": "20261205205139_align_password_link_preflight_one_hour.sql",
+    "observedWorktreeBytes": 3579,
+    "observedWorktreeSha256": "8c6b5306d4c1c113c23dc0c78f94852da0679e476dd6fb34671537e827aa60a2",
+    "gitBlobBytes": 3579,
+    "gitBlobSha256": "8c6b5306d4c1c113c23dc0c78f94852da0679e476dd6fb34671537e827aa60a2"
+  }
+}

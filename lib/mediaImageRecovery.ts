@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { open, readFile, stat } from "node:fs/promises";
 import sharp, { type Metadata } from "sharp";
 
 // Recovery needs a complete decoded image in memory, unlike normal JPEG
@@ -57,6 +57,40 @@ export async function recoverTruncatedJpeg(
   if (bytes.length < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
     return null;
   }
+
+  return await recoverJpegPixels(bytes);
+}
+
+/** Probe only the magic/end bytes before forking native variant decoders.
+ * Decoding the same unterminated JPEG in parallel can consume a shared native
+ * error before another variant receives it, leaving only "Unknown error".
+ * The repaired copy still has to pass strict decoding, or the existing bounded
+ * truncated-JPEG recovery; its original bytes always remain untrusted. */
+export async function recoverJpegMissingEndMarker(
+  input: string | Buffer,
+): Promise<{ buffer: Buffer; metadata: Metadata } | null> {
+  const size = typeof input === "string" ? (await stat(input)).size : input.byteLength;
+  if (size < 3 || size > IMAGE_JPEG_RECOVERY_MAX_SOURCE_BYTES) return null;
+  let head: Buffer, tail: Buffer;
+  if (typeof input === "string") {
+    const handle = await open(input, "r");
+    try {
+      head = Buffer.alloc(3); tail = Buffer.alloc(2);
+      const start = await handle.read(head, 0, 3, 0);
+      const end = await handle.read(tail, 0, 2, size - 2);
+      if (start.bytesRead !== 3 || end.bytesRead !== 2) return null;
+    } finally { await handle.close(); }
+  } else {
+    head = input.subarray(0, 3); tail = input.subarray(-2);
+  }
+  if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff || tail.readUInt16BE(0) === 0xffd9) return null;
+  const bytes = typeof input === "string" ? await readFile(input) : input;
+  if (bytes.byteLength > IMAGE_JPEG_RECOVERY_MAX_SOURCE_BYTES) throw new Error("image_recovery_source_too_large");
+  if (bytes.length < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff || bytes.readUInt16BE(bytes.length - 2) === 0xffd9) return null;
+  return await recoverJpegPixels(bytes);
+}
+
+async function recoverJpegPixels(bytes: Buffer): Promise<{ buffer: Buffer; metadata: Metadata }> {
 
   try {
     const metadata = await sharp(bytes, {

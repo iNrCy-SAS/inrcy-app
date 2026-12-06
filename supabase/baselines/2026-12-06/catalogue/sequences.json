@@ -1,0 +1,488 @@
+[
+  {
+    "acl": [
+      {
+        "grantee": "postgres",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "dashboard_user",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "dashboard_user",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "dashboard_user",
+        "grantor": "supabase_auth_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "max": "9223372036854775807",
+    "min": "1",
+    "name": "refresh_tokens_id_seq",
+    "type": "bigint",
+    "cache": "1",
+    "cycle": false,
+    "owner": "supabase_auth_admin",
+    "start": "1",
+    "schema": "auth",
+    "increment": "1",
+    "table_name": "refresh_tokens",
+    "column_name": "id",
+    "table_schema": "auth",
+    "owned_dependency": "a"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "max": "9223372036854775807",
+    "min": "1",
+    "name": "ai_media_credit_ledger_id_seq",
+    "type": "bigint",
+    "cache": "1",
+    "cycle": false,
+    "owner": "postgres",
+    "start": "1",
+    "schema": "public",
+    "increment": "1",
+    "table_name": "ai_media_credit_ledger",
+    "column_name": "id",
+    "table_schema": "public",
+    "owned_dependency": "i"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "max": "9223372036854775807",
+    "min": "1",
+    "name": "ai_media_image_credit_ledger_id_seq",
+    "type": "bigint",
+    "cache": "1",
+    "cycle": false,
+    "owner": "postgres",
+    "start": "1",
+    "schema": "public",
+    "increment": "1",
+    "table_name": "ai_media_image_credit_ledger",
+    "column_name": "id",
+    "table_schema": "public",
+    "owned_dependency": "i"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "max": "9223372036854775807",
+    "min": "1",
+    "name": "ai_media_video_credit_ledger_id_seq",
+    "type": "bigint",
+    "cache": "1",
+    "cycle": false,
+    "owner": "postgres",
+    "start": "1",
+    "schema": "public",
+    "increment": "1",
+    "table_name": "ai_media_video_credit_ledger",
+    "column_name": "id",
+    "table_schema": "public",
+    "owned_dependency": "i"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "max": "9223372036854775807",
+    "min": "1",
+    "name": "inr_agent_publication_ideas_order_seq",
+    "type": "bigint",
+    "cache": "1",
+    "cycle": false,
+    "owner": "postgres",
+    "start": "1",
+    "schema": "public",
+    "increment": "1",
+    "table_name": "inr_agent_publication_ideas",
+    "column_name": "order_key",
+    "table_schema": "public",
+    "owned_dependency": "a"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "SELECT"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "UPDATE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "max": "9223372036854775807",
+    "min": "1",
+    "name": "signup_alerts_id_seq",
+    "type": "bigint",
+    "cache": "1",
+    "cycle": false,
+    "owner": "postgres",
+    "start": "1",
+    "schema": "public",
+    "increment": "1",
+    "table_name": "signup_alerts",
+    "column_name": "id",
+    "table_schema": "public",
+    "owned_dependency": "i"
+  }
+]

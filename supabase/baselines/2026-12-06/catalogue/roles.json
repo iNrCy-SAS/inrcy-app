@@ -1,0 +1,178 @@
+[
+  {
+    "name": "anon",
+    "login": false,
+    "inherit": true,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": false,
+    "replication": false,
+    "connection_limit": -1
+  },
+  {
+    "name": "authenticated",
+    "login": false,
+    "inherit": true,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": false,
+    "replication": false,
+    "connection_limit": -1
+  },
+  {
+    "name": "authenticator",
+    "login": true,
+    "inherit": false,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": false,
+    "replication": false,
+    "connection_limit": -1
+  },
+  {
+    "name": "dashboard_user",
+    "login": false,
+    "inherit": true,
+    "create_db": true,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": true,
+    "replication": true,
+    "connection_limit": -1
+  },
+  {
+    "name": "pgbouncer",
+    "login": true,
+    "inherit": true,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": false,
+    "replication": false,
+    "connection_limit": -1
+  },
+  {
+    "name": "postgres",
+    "login": true,
+    "inherit": true,
+    "create_db": true,
+    "superuser": false,
+    "bypass_rls": true,
+    "create_role": true,
+    "replication": true,
+    "connection_limit": -1
+  },
+  {
+    "name": "service_role",
+    "login": false,
+    "inherit": true,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": true,
+    "create_role": false,
+    "replication": false,
+    "connection_limit": -1
+  },
+  {
+    "name": "supabase_admin",
+    "login": true,
+    "inherit": true,
+    "create_db": true,
+    "superuser": true,
+    "bypass_rls": true,
+    "create_role": true,
+    "replication": true,
+    "connection_limit": -1
+  },
+  {
+    "name": "supabase_auth_admin",
+    "login": true,
+    "inherit": false,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": true,
+    "replication": false,
+    "connection_limit": -1
+  },
+  {
+    "name": "supabase_etl_admin",
+    "login": true,
+    "inherit": true,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": true,
+    "create_role": false,
+    "replication": true,
+    "connection_limit": -1
+  },
+  {
+    "name": "supabase_functions_admin",
+    "login": true,
+    "inherit": false,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": true,
+    "replication": false,
+    "connection_limit": -1
+  },
+  {
+    "name": "supabase_privileged_role",
+    "login": false,
+    "inherit": true,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": false,
+    "replication": false,
+    "connection_limit": -1
+  },
+  {
+    "name": "supabase_read_only_user",
+    "login": true,
+    "inherit": true,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": true,
+    "create_role": false,
+    "replication": false,
+    "connection_limit": -1
+  },
+  {
+    "name": "supabase_realtime_admin",
+    "login": false,
+    "inherit": false,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": false,
+    "replication": false,
+    "connection_limit": -1
+  },
+  {
+    "name": "supabase_replication_admin",
+    "login": true,
+    "inherit": true,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": false,
+    "replication": true,
+    "connection_limit": -1
+  },
+  {
+    "name": "supabase_storage_admin",
+    "login": true,
+    "inherit": false,
+    "create_db": false,
+    "superuser": false,
+    "bypass_rls": false,
+    "create_role": true,
+    "replication": false,
+    "connection_limit": -1
+  }
+]

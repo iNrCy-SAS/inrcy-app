@@ -1,0 +1,318 @@
+{
+  "formatVersion": 1,
+  "snapshotId": "jksufvtiyoexnouzlpdp-2026-12-06-current-sql",
+  "capturedAt": "2026-12-06T00:50:46.967Z",
+  "projectId": "jksufvtiyoexnouzlpdp",
+  "databaseSchemaSourceBase": "5c245c12c3e4a430ffc0ddbab2b5c019313c6b80",
+  "intendedUse": "Reconstruction and drift checks on disposable isolated databases; never a production migration, history repair or complete application backup.",
+  "applicationSchemas": [
+    "public",
+    "private",
+    "inrcy_auth_private",
+    "inrcy_signup_private"
+  ],
+  "managedSqlDependencies": [
+    "auth",
+    "storage"
+  ],
+  "namespacePrivilegeDependencies": [
+    "extensions"
+  ],
+  "excludedPlatformSchemas": [
+    "cron",
+    "net",
+    "pgmq",
+    "vault",
+    "realtime",
+    "graphql",
+    "graphql_public",
+    "pgbouncer"
+  ],
+  "catalogueSections": {
+    "columns": {
+      "objects": 1863,
+      "canonicalJsonSha256": "7abea1957bca06ee1e9ca30fae1edac5954a8a4639b4096173d26776befe3e71"
+    },
+    "constraints": {
+      "objects": 735,
+      "canonicalJsonSha256": "942a08ce8ddb2e517fa715d94ecbe145a102c85a537e6b55e4d7f62737c84918"
+    },
+    "default_privileges": {
+      "objects": 12,
+      "canonicalJsonSha256": "b45a60b3b50c7409ded9a43a465928aebfd4e89c7e1aae909db1d725bca6d932"
+    },
+    "enums": {
+      "objects": 16,
+      "canonicalJsonSha256": "552f273df3072501fb328450bfda6b91a1d904bc3d80b7654043907b9cefc364"
+    },
+    "extensions": {
+      "objects": 9,
+      "canonicalJsonSha256": "30cbfd262a52a14c7309819d0a064cd50656ce9d0644b6bfd2a9307651f63d6b"
+    },
+    "functions": {
+      "objects": 269,
+      "canonicalJsonSha256": "d8f8d3143f051f200ebc77f078a10de41c2747bfd53d092f217519e64248a266"
+    },
+    "indexes": {
+      "objects": 512,
+      "canonicalJsonSha256": "ed132d9fe3b971029f8e41f18905063d128e9a634f8720a216bedf8cdd657efa"
+    },
+    "memberships": {
+      "objects": 18,
+      "canonicalJsonSha256": "f42ca32a5115adc9a643d655e021d4120b48b4a75abbd6026bb54e5d61715ab0"
+    },
+    "policies": {
+      "objects": 154,
+      "canonicalJsonSha256": "2fa1ecb0887bb7b0c0ea5dc571def046f89592153bf2b4bae3677f7343661c82"
+    },
+    "relations": {
+      "objects": 146,
+      "canonicalJsonSha256": "872ff9d32d1d994e0ea92ca318b494cce4cb269a548ab47ee42722f80845f870"
+    },
+    "roles": {
+      "objects": 16,
+      "canonicalJsonSha256": "dcd6472294b13fef9f53da2a06696d6359de848165c85145068a10e8332187cc"
+    },
+    "schemas": {
+      "objects": 7,
+      "canonicalJsonSha256": "9bfdd60548b729febeb37c060c9f2f1026942aa75912f0d97d12ccadfa9183a3"
+    },
+    "sequences": {
+      "objects": 6,
+      "canonicalJsonSha256": "c5eba2556e6f354c4822dd1b7e0683426252e3587a43299bcb8d3f2d28f1d8ca"
+    },
+    "triggers": {
+      "objects": 111,
+      "canonicalJsonSha256": "c1d36bef1e66d5a9e78888b80d4e33fbbee5d614e1488d64e08f22e848328f4d"
+    },
+    "unsupported": {
+      "objects": 0,
+      "canonicalJsonSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "views": {
+      "objects": 1,
+      "canonicalJsonSha256": "558e64e8f45b42b4e597e2ad8b1df58c410b87484240fd1df370fe8184559069"
+    }
+  },
+  "sourcePrivacy": {
+    "catalogueOnly": true,
+    "customerRows": 0,
+    "authRows": 0,
+    "passwordsOrKeys": 0,
+    "cronCommands": 0,
+    "vaultRows": 0,
+    "sequenceCurrentValues": 0,
+    "commentsAndRoleDatabaseConnectionSettingsExcluded": true,
+    "screening": "Heuristic JWT/token/Bearer/userinfo scanning across the delivered corpus and independent review; this is not a generic proof that every possible secret format is detectable."
+  },
+  "roles": {
+    "productionBootstrapName": "supabase_admin",
+    "productionBootstrapOid": 10,
+    "applicationPostgresSuperuser": false,
+    "localHarnessRole": "inrcy_baseline_local_admin",
+    "rolePasswords": "Never captured; no external database listener is started."
+  },
+  "history": {
+    "localFiles": 83,
+    "remoteRows": 73,
+    "olderLocalFiles": 82,
+    "olderRemoteRows": 72,
+    "olderRemoteOnlyContentScripts": 11,
+    "olderSameVersionDifferences": 10,
+    "nullRemoteBodies": 4,
+    "emptyRemoteBodies": 2,
+    "immutablePayloadSha256": "8c6b5306d4c1c113c23dc0c78f94852da0679e476dd6fb34671537e827aa60a2",
+    "doNotReplayOrRepair": true,
+    "aliases": [
+      {
+        "live": "20260914163333",
+        "repository": "20260914184500_ai_media_quota_rollover_subscription_anchor.sql"
+      },
+      {
+        "live": "20261001175756",
+        "repository": "20261001090000_ai_memory_reference_documents_atomic.sql"
+      }
+    ]
+  },
+  "referenceCatalogues": {
+    "canonicalJsonSha256": "47d8fba661445e071b464df769e74a15eb53e5640dd0c049fd01abd0a91d9311",
+    "tables": {
+      "ai_media_plan_limits": {
+        "rows": 4,
+        "columns": [
+          "edition",
+          "image_monthly_limit",
+          "studio_enabled",
+          "video_max_duration_seconds",
+          "video_monthly_limit"
+        ]
+      },
+      "business_dna_analysis_plan_limits": {
+        "rows": 5,
+        "columns": [
+          "edition",
+          "monthly_limit"
+        ]
+      },
+      "ai_media_image_credit_packs": {
+        "rows": 3,
+        "columns": [
+          "active",
+          "amount_ht_cents",
+          "currency",
+          "images",
+          "pack_key"
+        ]
+      },
+      "ai_media_video_credit_packs": {
+        "rows": 4,
+        "columns": [
+          "active",
+          "amount_ht_cents",
+          "currency",
+          "pack_key",
+          "seconds"
+        ]
+      }
+    },
+    "rows": 16,
+    "provenance": "Fresh read-only explicit scalar projections from four shared edition/SKU catalogues; no timestamps, customer/tenant/Auth identifiers, payment events, provider credentials or account overrides.",
+    "requiredFor": "Native quota/credit-plan and shop-catalogue SQL semantics. This is not a seed of subscriptions, balances, purchases or customer activity."
+  },
+  "runtimeProfiles": {
+    "production": {
+      "postgres": "17.12",
+      "supabaseImage": "17.12.0.002",
+      "extensions": [
+        {
+          "name": "pg_cron",
+          "schema": "pg_catalog",
+          "version": "1.6.4"
+        },
+        {
+          "name": "pg_net",
+          "schema": "extensions",
+          "version": "0.20.4"
+        },
+        {
+          "name": "pg_stat_statements",
+          "schema": "extensions",
+          "version": "1.11"
+        },
+        {
+          "name": "pg_trgm",
+          "schema": "extensions",
+          "version": "1.6"
+        },
+        {
+          "name": "pgcrypto",
+          "schema": "extensions",
+          "version": "1.3"
+        },
+        {
+          "name": "pgmq",
+          "schema": "pgmq",
+          "version": "1.5.1"
+        },
+        {
+          "name": "plpgsql",
+          "schema": "pg_catalog",
+          "version": "1.0"
+        },
+        {
+          "name": "supabase_vault",
+          "schema": "vault",
+          "version": "0.3.2"
+        },
+        {
+          "name": "uuid-ossp",
+          "schema": "extensions",
+          "version": "1.1"
+        }
+      ]
+    },
+    "isolatedPg17": {
+      "package": "@electric-sql/pglite",
+      "version": "0.4.6",
+      "actualSqlVersion": "PostgreSQL17.5 WASM",
+      "provenance": {
+        "version": "0.4.6",
+        "dist.integrity": "sha512-qmlmfN8UyKCee35qkV0r/MBp+Znl8FjBz7OpoglNvww3GJpw0/DLP0o1ZymvLNmcD5DTLOQdzKPtF8Hd3mdl1w==",
+        "dist.tarball": "https://registry.npmjs.org/@electric-sql/pglite/-/pglite-0.4.6.tgz"
+      },
+      "appDependencyDowngraded": false,
+      "missingExtensions": [
+        "pg_cron",
+        "pg_net",
+        "pg_stat_statements",
+        "pgmq",
+        "supabase_vault"
+      ]
+    },
+    "appTestEngine": {
+      "package": "@electric-sql/pglite",
+      "version": "0.5.8",
+      "actualSqlVersion": "PostgreSQL18.3 WASM",
+      "productionMajorMatch": false
+    }
+  },
+  "knownDefinitionGap": {
+    "routine": "public.cleanup_old_stats_snapshots()",
+    "code": "42P01",
+    "missingRelation": "public.stats_snapshots",
+    "sourceMd5": "120d8065f9b0ae1656e0ce604b9280e9",
+    "preservedUnmodified": true,
+    "definitionsAccepted": 268,
+    "totalDefinitions": 269,
+    "scopeReview": {
+      "checkedAt": "2026-12-06T00:43:52.965Z",
+      "currentAppLibScriptsReferences": 0,
+      "otherCapturedCatalogueReferences": 0,
+      "matchingCronJobs": 0,
+      "activeMatchingCronJobs": 0,
+      "limits": "No active caller identified in these scanned surfaces. External callers and dynamic construction cannot be excluded."
+    },
+    "definitionAcceptanceIsNotRuntimeCoverage": true
+  },
+  "fullPlatformVerified": false,
+  "applicationReadyForTraffic": false,
+  "externalServicesStarted": [],
+  "authConfiguration": {
+    "capturedOrChanged": false,
+    "hibp": "OFF by explicit user choice; never enabled by reconstruction tooling",
+    "otp": "Auth service settings are outside this SQL snapshot; the applied one-hour SQL payload remains exact."
+  },
+  "requiredBeforeFullPlatformClaim": [
+    "Native isolated Supabase PostgreSQL17.12 and matching extension/platform schema versions",
+    "Independent disposable Auth/Storage/PostgREST/Realtime integration checks",
+    "Explicit isolated cron/network/vault/queue behavior without any production jobs/commands/secrets",
+    "Separate handling of the preserved legacy missing-table routine and unexecuted PLpgSQL branches",
+    "Separate reviewed non-customer integration/reference setup; never import production credentials or start serving traffic from this SQL-only profile"
+  ],
+  "primarySources": [
+    "https://supabase.com/changelog.md",
+    "https://supabase.com/changelog/supabase-cli-v3",
+    "https://supabase.com/changelog/postgres-15-19-17-11-breaking-changes",
+    "https://supabase.com/docs/reference/cli/supabase-db-dump",
+    "https://supabase.com/docs/guides/platform/permissions",
+    "https://supabase.com/docs/guides/deployment/database-migrations",
+    "https://raw.githubusercontent.com/electric-sql/pglite/main/packages/pglite/CHANGELOG.md",
+    "https://www.postgresql.org/docs/17/sql-grant.html"
+  ],
+  "behavioralCoverage": {
+    "representativeOnly": true,
+    "syntheticTenants": 2,
+    "exercised": [
+      "auth.uid/auth.role synthetic claims under real authenticator/effective roles",
+      "CRM/account tenant isolation and forbidden ownership reassignment",
+      "Anonymous/authenticated/service-role RPC ACL behavior",
+      "One-hour password-link SQL boundary",
+      "Native plan/credit allowance using shared reference data",
+      "Disposable RLS/ACL/function-body negative controls"
+    ],
+    "allPolicyDefinitionsCompared": 154,
+    "allPolicyAuthorizationPathsExecuted": false,
+    "authSignupOrDeliveryTested": false,
+    "allPlpgsqlBranchesExecuted": false
+  }
+}

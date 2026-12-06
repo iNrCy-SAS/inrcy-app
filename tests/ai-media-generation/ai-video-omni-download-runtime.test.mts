@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import { GoogleGenAI } from "@google/genai";
 import { classifyVeoFailure } from "../../lib/aiVideoReliability.ts";
 
 const ORIGIN = "https://generativelanguage.googleapis.com";
 const FILE = `${ORIGIN}/v1beta/files/generated-video:download?alt=media`;
 const mp4 = Buffer.alloc(32); mp4.write("ftyp", 4);
 type OutputArgs = {
-  ai: { files: { get: (args: unknown) => Promise<Record<string, unknown>> } };
+  ai: { files: { get: (args: { name: string; config: { abortSignal: AbortSignal; httpOptions?: { retryOptions: { attempts: number } } } }) => Promise<Record<string, unknown>> } };
   output: { uri?: string; data?: string }; key: string; signal: AbortSignal;
 };
 type Runtime = {
@@ -44,6 +45,41 @@ const download = (api: Runtime, uri = FILE, abortSignal = signal()) =>
 const activeFile = (downloadUri = FILE): OutputArgs["ai"] => ({
   files: { get: async () => ({ state: "ACTIVE", downloadUri }) },
 });
+
+for (const transientFirst of [false, true]) {
+  test(`installed SDK3 Files metadata stays versioned and retries only through the application loop: transient ${transientFirst}`, async () => {
+    const previousFetch = globalThis.fetch;
+    let metadataRequests = 0, downloads = 0;
+    globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      assert.equal(request.method, "GET");
+      assert.equal(new URL(request.url).origin, ORIGIN);
+      assert.equal(new URL(request.url).pathname, "/v1beta/files/generated-video");
+      metadataRequests++;
+      if (transientFirst && metadataRequests === 1) return Response.json({ error: { code: 503, message: "synthetic-unavailable" } }, { status: 503 });
+      return Response.json({ name: "files/generated-video", state: "ACTIVE", downloadUri: FILE });
+    };
+    try {
+      const client = new GoogleGenAI({ apiKey: "synthetic-google-key", apiVersion: "v1beta" });
+      const api = runtime(async (input, init) => {
+        assert.equal(String(input), FILE);
+        assert.equal(init?.redirect, "manual");
+        downloads++;
+        return new Response(mp4, { headers: { "content-type": "video/mp4" } });
+      });
+      const output = await api.readOutputVideo({
+        ai: { files: { get: async args => {
+          assert.equal(args.config.httpOptions?.retryOptions.attempts, 1, "No hidden SDK retry under the bounded application polling loop");
+          return { ...await client.files.get(args) };
+        } } },
+        output: { uri: FILE }, key: "synthetic-google-key", signal: signal(),
+      });
+      assert.deepEqual(output.buffer, mp4);
+      assert.equal(metadataRequests, transientFirst ? 2 : 1);
+      assert.equal(downloads, 1);
+    } finally { globalThis.fetch = previousFetch; }
+  });
+}
 
 test("new Omni generations identify 1.2 and keep the conservative budget reservation", () => {
   const api = runtime();

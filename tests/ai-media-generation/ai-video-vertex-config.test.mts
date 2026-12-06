@@ -19,7 +19,7 @@ test("l'outillage direct utilise Vertex et refuse Gemini retiré ou une configur
 });
 
 test("Vertex exige projet et région supportés et ne réutilise pas la clé Gemini", () => {
-  assert.deepEqual(resolveVeoVertexClientOptions({ AI_MEDIA_VEO_VERTEX_PROJECT: "fixture-project", GEMINI_API_KEY: "gemini-only" }), { vertexai: true, project: "fixture-project", location: "us-central1" });
+  assert.deepEqual(resolveVeoVertexClientOptions({ AI_MEDIA_VEO_VERTEX_PROJECT: "fixture-project", GEMINI_API_KEY: "gemini-only" }), { vertexai: true, project: "fixture-project", location: "us-central1", apiVersion: "v1beta1" });
   assert.throws(() => resolveVeoVertexClientOptions({}), /project_missing_or_invalid/);
   assert.throws(() => resolveVeoVertexClientOptions({ GOOGLE_CLOUD_PROJECT: "fixture-project", AI_MEDIA_VEO_VERTEX_LOCATION: "europe-west1" }), /location_unsupported/);
 });

@@ -161,7 +161,7 @@
     "@capacitor/ios": "8.6.3",
     "@capacitor/keyboard": "8.0.6",
     "@capacitor/splash-screen": "8.0.2",
-    "@google/genai": "^2.20.0",
+    "@google/genai": "3.7.0",
     "@revenuecat/purchases-capacitor": "^13.4.0",
     "@sentry/nextjs": "10.78.0",
     "@supabase/ssr": "^0.8.0",
@@ -211,7 +211,7 @@
     "typescript-eslint": "8.74.0"
   },
   "allowScripts": {
-    "@google/genai@2.20.0": false,
+    "@google/genai@3.7.0": false,
     "protobufjs@7.6.6": false,
     "core-js@2.6.12": false,
     "core-js@3.48.0": true,

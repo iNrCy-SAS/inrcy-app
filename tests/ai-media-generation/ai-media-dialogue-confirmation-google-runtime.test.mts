@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import ts from "typescript";
+import { GoogleGenAI as InstalledGoogleGenAI } from "@google/genai";
 import * as dialogue from "../../lib/aiMediaNativeDialogueQa.ts";
 import { extractAiMediaPronunciationAliases, type AiMediaPronunciationAlias } from "../../lib/aiMediaPronunciation.ts";
 
@@ -11,6 +12,7 @@ const cut = line.replace(" personnalisés.", "");
 
 /** Execute the production adapter with virtual files, FFmpeg and Google; no network. */
 function adapter(outcome: "complete" | "still-cut" | "deadline", firstComplete = false, overrides: {
+  installedSdk?: boolean;
   checkFinalFrameLayout?: boolean;
   finalFrameLayout?: string;
   finalFrameIssue?: string;
@@ -65,11 +67,12 @@ function adapter(outcome: "complete" | "still-cut" | "deadline", firstComplete =
       files.set(args.at(-1)!, image && !overrides.missingFinalFrame ? Buffer.concat([Buffer.from([255,216,255]), Buffer.alloc(797, position === "reference" ? 17 : 34)]) : Buffer.alloc(800));
       done(null, "", "");
     } }],
-    ["@google/genai", { GoogleGenAI: class {
+    ["@google/genai", { GoogleGenAI: overrides.installedSdk ? InstalledGoogleGenAI : class {
       constructor() {
         if (overrides.constructorThrows) throw new Error("PRIVATE_SDK_INITIALIZATION https://private.invalid/secret");
       }
       interactions = { create: async (body: Record<string, unknown>, options: { timeout: number; maxRetries: number }) => {
+        assert.equal(body.automatic_continuation, false);
         calls.push({ body, options });
         if (overrides.providerStatus) throw Object.assign(new Error("PRIVATE_PROVIDER_MESSAGE https://private.invalid/transcript"), { status: overrides.providerStatus, code: "PRIVATE_PROVIDER_CODE" });
         if (overrides.nestedProviderStatus) throw new Error("PRIVATE_WRAPPER https://private.invalid/transcript", { cause: { statusCode: overrides.nestedProviderStatus, code: "PRIVATE_PROVIDER_CODE", message: "PRIVATE_TRANSCRIPT" } });
@@ -129,6 +132,47 @@ function adapter(outcome: "complete" | "still-cut" | "deadline", firstComplete =
   return { calls, reservations, extractionArgs, costs, warnings, rollbacks: () => rollbacks, cleaned: () => cleaned, extractions: () => extractions,
     audit: (durationSeconds = 8) => record.exports.auditAiMediaNativeDialogueWithGoogle({ accountId: "test-account", language: "fr", advisoryOnly: overrides.advisoryOnly, pronunciationAliases: overrides.pronunciationAliases, clips: [{ sceneIndex: 0, buffer: Buffer.from("synthetic-video"), mediaType: "video/mp4", durationSeconds, expectedLine, automaticDialogueContext: overrides.automaticDialogueContext, expectedContinuation: overrides.expectedContinuation, checkFinalFrameLayout: overrides.checkFinalFrameLayout, sourceStartSeconds: overrides.sourceStartSeconds }] }),
   };
+}
+
+for (const incomplete of [false, true]) {
+  test(`installed SDK3 QA keeps the blind single-response request and usage, incomplete ${incomplete}`, async () => {
+    const previousFetch = globalThis.fetch;
+    const bodies: Record<string, unknown>[] = [];
+    globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      assert.equal(url.origin, "https://generativelanguage.googleapis.com");
+      assert.equal(url.pathname, "/v1beta/interactions");
+      const body = await request.json() as Record<string, unknown>;
+      bodies.push(body);
+      assert.equal(bodies.length, 1, "No hidden continuation or confirmation request after incomplete output");
+      assert.equal(body.store, false);
+      assert.equal("automatic_continuation" in body, false);
+      assert.ok(Array.isArray(body.input));
+      assert.ok(body.input.some(part => part.type === "audio"));
+      assert.ok(!JSON.stringify(body.input).includes(line), "Blind ASR never receives the expected transcript");
+      return Response.json({
+        id: "fixture-sdk3-qa", model: body.model,
+        created: "2026-12-06T00:00:00Z", updated: "2026-12-06T00:00:00Z",
+        status: incomplete ? "requires_continuation" : "completed",
+        ...(incomplete ? { continuation_token: "synthetic-continuation-token" } : {}),
+        steps: [{ type: "model_output", content: [{ type: "text", text: JSON.stringify({
+          transcript: line, final_frame_layout: "passed", final_frame_issue: "none",
+        }) }] }],
+        usage: { total_input_tokens: 10, total_output_tokens: 20, total_tokens: 30 },
+      });
+    };
+    try {
+      const h = adapter("complete", true, { installedSdk: true });
+      const result = await h.audit();
+      assert.equal(result.status, incomplete ? "unavailable" : "passed");
+      assert.equal(bodies.length, 1);
+      assert.equal(h.reservations.length, 1);
+      assert.equal(h.costs.length, incomplete ? 0 : 1);
+      assert.equal(h.extractions(), 1);
+      assert.equal(h.cleaned(), 1);
+    } finally { globalThis.fetch = previousFetch; }
+  });
 }
 
 test("advisory Google QA buys one blind listen only and preserves its rejected verdict for user review", async () => {

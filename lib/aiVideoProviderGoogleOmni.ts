@@ -389,7 +389,7 @@ async function waitForVideoFile(args: {
     try {
       const file = await args.ai.files.get({
         name,
-        config: { abortSignal: args.signal },
+        config: { abortSignal: args.signal, httpOptions: { retryOptions: { attempts: 1 } } },
       });
       transientFailures = 0;
       const state = compact(file.state, 40).toUpperCase();
@@ -576,6 +576,7 @@ async function generateClip(args: {
           ];
           const interaction = await args.ai.interactions.create(
             {
+              automatic_continuation: false,
               model: args.model,
               input,
               ...(args.previousInteractionId
@@ -601,6 +602,7 @@ async function generateClip(args: {
               retries: { strategy: "none" },
             },
           );
+          if (interaction.status === "requires_continuation") throw new Error("ai_video_omni_incomplete");
           creationUnresolved = false;
           if (!interaction.output_video) {
             if (isAiMediaContentPolicyRejection(interaction.errors)) {
@@ -724,7 +726,7 @@ export const googleOmniVideoProvider: AiVideoProvider = {
     assertAiMediaVideoProviderBoundary(args);
     assertAiVideoReferenceTeamGoogleEgress(args);
     const key = apiKey();
-    const ai = new GoogleGenAI({ apiKey: key });
+    const ai = new GoogleGenAI({ apiKey: key, apiVersion: "v1beta" });
     const model = modelId();
     const timeoutMs = positiveInt(
       process.env.AI_MEDIA_VIDEO_TIMEOUT_MS,

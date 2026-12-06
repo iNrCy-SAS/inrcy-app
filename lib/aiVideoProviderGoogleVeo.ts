@@ -217,16 +217,6 @@ function joinCompletePromptSections(
   return prompt;
 }
 
-function apiKey() {
-  const value = String(
-    process.env.GEMINI_API_KEY ||
-      process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-      "",
-  ).trim();
-  if (!value) throw new Error("ai_video_veo_credentials_missing");
-  return value;
-}
-
 function modelCandidates() {
   const backend = resolveVeoApiBackend(process.env.AI_MEDIA_VEO_BACKEND);
   return resolveVeoModelCandidates({
@@ -1007,7 +997,7 @@ async function submitOperation(args: {
               }
             : {}),
         },
-        // Backend-specific whitelist, verified against @google/genai 2.20.0.
+        // Vertex whitelist, verified against @google/genai 3.7.0.
         // Vertex returns bytes inline because no outputGcsUri is requested.
         config: {
           abortSignal: args.signal,
@@ -1368,9 +1358,9 @@ export const googleVeoVideoProvider: AiVideoProvider = {
     // recevoir ni les portraits bruts ni un mélange de références.
     assertAiVideoReferenceTeamGoogleEgress(args);
     const backend = resolveVeoApiBackend(process.env.AI_MEDIA_VEO_BACKEND);
-    const ai = new GoogleGenAI(backend === "vertex"
-      ? await createVeoVertexClientOptions(process.env)
-      : { vertexai: false, apiKey: apiKey() });
+    // The existing backend resolver rejects retired Developer API video before
+    // client construction or reservation. SDK 3 supports this Vertex path only.
+    const ai = new GoogleGenAI(await createVeoVertexClientOptions(process.env));
     const preserveIdentityReferences = preservesIdentityReferences(
       args.request,
     );

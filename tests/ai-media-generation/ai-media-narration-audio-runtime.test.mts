@@ -18,6 +18,7 @@ type AudioRequest = {
 };
 
 type ProviderRequest = {
+  automatic_continuation?: false;
   model: string;
   stream?: false;
   input: string | Array<{
@@ -85,6 +86,7 @@ function runtime(options: {
 
     interactions = {
       create: async (request: ProviderRequest, options?: ProviderOptions) => {
+        assert.equal(request.automatic_continuation, false, "SDK continuation cannot add hidden supplier calls");
         events.push("generate");
         requests.push({ ...request, ...options?.body });
         requestOptions.push(options || {});
@@ -349,6 +351,38 @@ for (const responseFormat of ["wav", "pcm"] as const) {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+}
+
+for (const partialAudio of [false, true]) {
+  test(`installed SDK stops a continuation response without another synthesis, partial audio ${partialAudio}`, async () => {
+    const previousFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      assert.equal(new URL(request.url).pathname, "/v1beta/interactions");
+      const body = await request.json();
+      assert.equal(body.model, "gemini-3.8-flash-tts");
+      assert.equal("automatic_continuation" in body, false, "The SDK strips this client-only flag");
+      calls++;
+      assert.equal(calls, 1, "No continuation hop or fresh billable synthesis may be dispatched");
+      return Response.json({
+        id: "fixture-continuation", status: "requires_continuation", model: body.model,
+        created: "2026-12-06T00:00:00Z", updated: "2026-12-06T00:00:00Z",
+        continuation_token: "synthetic-continuation-token",
+        steps: partialAudio ? [{ type: "model_output", content: [{
+          type: "audio", data: Buffer.from([0, 0, 1, 0]).toString("base64"),
+          mime_type: "audio/l16", sample_rate: 24_000, channels: 1,
+        }] }] : [],
+      });
+    };
+    try {
+      const harness = runtime({ installedSdk: true });
+      await assert.rejects(harness.api.generateAiMediaNarrationAudio(request), /narration_incomplete/);
+      assert.equal(calls, 1);
+      assert.equal(harness.events.filter(event => event === "reserve").length, 1);
+      assert.equal(harness.events.includes("commit"), false, "An incomplete track is never accepted as a completed result");
+    } finally { globalThis.fetch = previousFetch; }
   });
 }
 

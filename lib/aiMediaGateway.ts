@@ -572,9 +572,10 @@ export async function generateAiMediaImageWithGoogle(args: {
         creationMode: args.creationMode,
         input,
       });
-      const ai = new GoogleGenAI({ apiKey: key });
+      const ai = new GoogleGenAI({ apiKey: key, apiVersion: "v1beta" });
       const interaction = await ai.interactions.create(
         {
+          automatic_continuation: false,
           model,
           input: [
             {
@@ -600,9 +601,13 @@ export async function generateAiMediaImageWithGoogle(args: {
         {
           timeout: timeoutMs,
           maxRetries: 0,
-          ...(args.signal ? { fetchOptions: { signal: args.signal } } : {}),
+          fetchOptions: { signal: AbortSignal.any([
+            AbortSignal.timeout(timeoutMs),
+            ...(args.signal ? [args.signal] : []),
+          ]) },
         }
       );
+      if (interaction.status === "requires_continuation") throw new Error("ai_image_google_incomplete");
       const encoded = String(interaction.output_image?.data || "").trim();
       if (!encoded || encoded.length > MAX_IMAGE_BYTES * 2) {
         throw new Error("ai_image_google_empty");

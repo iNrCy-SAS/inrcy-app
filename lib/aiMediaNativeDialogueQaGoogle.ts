@@ -160,8 +160,9 @@ async function verifyAutomaticDialogueWithGoogle(args: {
     reservedOutputTokens: 128, estimatedCostMicroUsd: args.costMicroUsd,
   }, "automatic_dialogue", args.reportDiagnostic);
   try {
-    const ai = new GoogleGenAI({ apiKey: apiKey() });
+    const ai = new GoogleGenAI({ apiKey: apiKey(), apiVersion: "v1beta" });
     const interaction = await ai.interactions.create({
+      automatic_continuation: false,
       model: args.model,
       input: [
         { type: "text", text: [
@@ -181,8 +182,11 @@ async function verifyAutomaticDialogueWithGoogle(args: {
         type: "object", additionalProperties: false,
         properties: { status: { type: "string", enum: ["passed", "rejected", "unavailable"] } }, required: ["status"],
       } }, generation_config: { max_output_tokens: 128 },
-    }, { timeout: Math.min(3000, args.timeoutMs), maxRetries: 0, ...(args.signal ? { fetchOptions: { signal: args.signal } } : {}) });
+    }, { timeout: Math.min(3000, args.timeoutMs), maxRetries: 0, fetchOptions: { signal: AbortSignal.any([
+      AbortSignal.timeout(Math.min(3000, args.timeoutMs)), ...(args.signal ? [args.signal] : []),
+    ]) } });
     args.signal?.throwIfAborted();
+    if (interaction.status === "requires_continuation") throw new Error("ai_media_dialogue_qa_incomplete");
     const parsed = JSON.parse(String(interaction.output_text ?? "").trim()) as { status?: unknown };
     if (parsed.status !== "passed" && parsed.status !== "rejected" && parsed.status !== "unavailable") throw new Error("ai_media_dialogue_qa_automatic_response_invalid");
     await commitAiGatewayAccountAttempt({ reservation, feature: "media.video", model: args.model,
@@ -338,9 +342,10 @@ async function transcribeAudioWithGoogle(args: {
     estimatedCostMicroUsd: configuredCostMicroUsd,
   }, "transcribe", args.reportDiagnostic);
   try {
-    const ai = new GoogleGenAI({ apiKey: apiKey() });
+    const ai = new GoogleGenAI({ apiKey: apiKey(), apiVersion: "v1beta" });
     const interaction = await ai.interactions.create(
       {
+        automatic_continuation: false,
         model: args.model,
         input: [
           {
@@ -394,10 +399,13 @@ async function transcribeAudioWithGoogle(args: {
         timeout: args.timeoutMs,
         // A fresh confirmation below shares this deadline; no hidden SDK retry.
         maxRetries: 0,
-        ...(args.signal ? { fetchOptions: { signal: args.signal } } : {}),
+        fetchOptions: { signal: AbortSignal.any([
+          AbortSignal.timeout(args.timeoutMs), ...(args.signal ? [args.signal] : []),
+        ]) },
       },
     );
     args.signal?.throwIfAborted();
+    if (interaction.status === "requires_continuation") throw new Error("ai_media_dialogue_qa_incomplete");
     const transcript = parseTranscript(interaction.output_text, comparison);
     await commitAiGatewayAccountAttempt({
       reservation,
@@ -442,8 +450,9 @@ async function verifyNamePronunciationWithGoogle(args: {
     estimatedCostMicroUsd: args.costMicroUsd,
   }, "pronunciation", args.reportDiagnostic);
   try {
-    const ai = new GoogleGenAI({ apiKey: apiKey() });
+    const ai = new GoogleGenAI({ apiKey: apiKey(), apiVersion: "v1beta" });
     const interaction = await ai.interactions.create({
+      automatic_continuation: false,
       model: args.model,
       input: [
         { type: "audio", data: args.audio.toString("base64"), mime_type: "audio/mpeg" },
@@ -472,9 +481,12 @@ async function verifyNamePronunciationWithGoogle(args: {
       generation_config: { max_output_tokens: maxOutputTokens },
     }, {
       timeout: args.timeoutMs, maxRetries: 0,
-      ...(args.signal ? { fetchOptions: { signal: args.signal } } : {}),
+      fetchOptions: { signal: AbortSignal.any([
+        AbortSignal.timeout(args.timeoutMs), ...(args.signal ? [args.signal] : []),
+      ]) },
     });
     args.signal?.throwIfAborted();
+    if (interaction.status === "requires_continuation") throw new Error("ai_media_dialogue_qa_incomplete");
     const parsed = JSON.parse(String(interaction.output_text ?? "").trim()) as { status?: unknown };
     if (parsed.status !== "verified" && parsed.status !== "rejected" && parsed.status !== "unavailable") {
       throw new Error("ai_media_dialogue_qa_pronunciation_invalid_response");

@@ -1,0 +1,146 @@
+[
+  {
+    "role": "anon",
+    "member": "authenticator",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": false,
+    "inherit_option": false
+  },
+  {
+    "role": "anon",
+    "member": "postgres",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": true,
+    "inherit_option": true
+  },
+  {
+    "role": "authenticated",
+    "member": "authenticator",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": false,
+    "inherit_option": false
+  },
+  {
+    "role": "authenticated",
+    "member": "postgres",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": true,
+    "inherit_option": true
+  },
+  {
+    "role": "authenticator",
+    "member": "postgres",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": true,
+    "inherit_option": true
+  },
+  {
+    "role": "authenticator",
+    "member": "supabase_storage_admin",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": false,
+    "inherit_option": false
+  },
+  {
+    "role": "pg_create_subscription",
+    "member": "postgres",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": true,
+    "inherit_option": true
+  },
+  {
+    "role": "pg_monitor",
+    "member": "postgres",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": true,
+    "inherit_option": true
+  },
+  {
+    "role": "pg_monitor",
+    "member": "supabase_etl_admin",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": false,
+    "inherit_option": true
+  },
+  {
+    "role": "pg_monitor",
+    "member": "supabase_read_only_user",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": false,
+    "inherit_option": true
+  },
+  {
+    "role": "pg_read_all_data",
+    "member": "postgres",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": true,
+    "inherit_option": true
+  },
+  {
+    "role": "pg_read_all_data",
+    "member": "supabase_etl_admin",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": false,
+    "inherit_option": true
+  },
+  {
+    "role": "pg_read_all_data",
+    "member": "supabase_read_only_user",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": false,
+    "inherit_option": true
+  },
+  {
+    "role": "pg_signal_backend",
+    "member": "postgres",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": true,
+    "inherit_option": true
+  },
+  {
+    "role": "service_role",
+    "member": "authenticator",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": false,
+    "inherit_option": false
+  },
+  {
+    "role": "service_role",
+    "member": "postgres",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": true,
+    "inherit_option": true
+  },
+  {
+    "role": "supabase_privileged_role",
+    "member": "postgres",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": false,
+    "inherit_option": true
+  },
+  {
+    "role": "supabase_privileged_role",
+    "member": "supabase_etl_admin",
+    "grantor": "supabase_admin",
+    "set_option": true,
+    "admin_option": false,
+    "inherit_option": true
+  }
+]

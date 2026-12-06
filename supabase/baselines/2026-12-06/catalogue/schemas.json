@@ -1,0 +1,320 @@
+[
+  {
+    "acl": [
+      {
+        "grantee": "supabase_admin",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "supabase_admin",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "dashboard_user",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "dashboard_user",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "auth",
+    "owner": "supabase_admin"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "dashboard_user",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "dashboard_user",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "extensions",
+    "owner": "postgres"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "inrcy_auth_private",
+    "owner": "postgres"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "inrcy_signup_private",
+    "owner": "postgres"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "postgres",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "private",
+    "owner": "postgres"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "PUBLIC",
+        "grantor": "pg_database_owner",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "pg_database_owner",
+        "grantor": "pg_database_owner",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "pg_database_owner",
+        "grantor": "pg_database_owner",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "pg_database_owner",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "pg_database_owner",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "pg_database_owner",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "pg_database_owner",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_auth_admin",
+        "grantor": "pg_database_owner",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "public",
+    "owner": "pg_database_owner"
+  },
+  {
+    "acl": [
+      {
+        "grantee": "supabase_admin",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "supabase_admin",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "postgres",
+        "grantor": "supabase_admin",
+        "grantable": true,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "anon",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "authenticated",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "service_role",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "supabase_storage_admin",
+        "grantor": "supabase_admin",
+        "grantable": true,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "supabase_storage_admin",
+        "grantor": "supabase_admin",
+        "grantable": true,
+        "privilege": "USAGE"
+      },
+      {
+        "grantee": "dashboard_user",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "CREATE"
+      },
+      {
+        "grantee": "dashboard_user",
+        "grantor": "supabase_admin",
+        "grantable": false,
+        "privilege": "USAGE"
+      }
+    ],
+    "name": "storage",
+    "owner": "supabase_admin"
+  }
+]
