@@ -81,10 +81,16 @@ for (const mode of ["unresolved", "recovery-unavailable"] as const) test(`${mode
 });
 
  test("only a fixed finishing warning reaches the video result, without speech QA or private diagnostics",async()=>{
-  for(const warnings of [["video_finishing_unavailable_original_retained"],["branding_overlay_unavailable_video_continued"],["unrelated"],"malformed"]) {
+  for(const {warnings,finishing} of [
+   {warnings:["video_finishing_unavailable_original_retained"],finishing:true},
+   {warnings:["video_finishing_unavailable_silent_motion_retained"],finishing:true},
+   {warnings:["branding_overlay_unavailable_video_continued"],finishing:true},
+   {warnings:["unrelated"],finishing:false},
+   {warnings:"malformed",finishing:false},
+  ]) {
    const h=harness("lost-response");
    const item=await h.runtime.saveGeneratedAiMediaDraft({...args,media:{...args.media,kind:"video",extension:"mp4",mimeType:"video/mp4",durationSeconds:8},metadata:{gateway:{warnings,private_error:"sensitive vendor detail"}}});
-   assert.equal(item.finishing_unavailable,Array.isArray(warnings)&&warnings.some(warning=>["video_finishing_unavailable_original_retained","branding_overlay_unavailable_video_continued"].includes(warning))?true:undefined);
+   assert.equal(item.finishing_unavailable,finishing?true:undefined);
    assert.equal(item.speech_review_recommended,undefined);assert.doesNotMatch(JSON.stringify(item),/sensitive vendor|private_error/);
   }
  });

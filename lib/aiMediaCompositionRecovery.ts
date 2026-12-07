@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import sharp from "sharp";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { composeOriginalAiVideo } from "@/lib/aiMediaGeneratedVideo";
 import { getExistingGeneratedAiMedia, saveGeneratedAiMediaDraft } from "@/lib/aiGeneratedMediaRegistry";
@@ -440,7 +441,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
       if (result.width && result.height) providerDimensions = { width: result.width, height: result.height };
       providerVideo = await client.downloadVideo(result.videoUrl!);
     }
-    const clips = [];
+    const clips: AiMediaCompositionInput["clips"] = [];
     const durationScale = compositionDurationSeconds / manifest.durationSeconds;
     for (const [i, clip] of manifest.clips.entries()) clips.push({ buffer: providerVideo || await readAsset(clip, `clip-${i}.mp4`, MAX_CLIP_BYTES),
       durationSeconds: clip.durationSeconds * durationScale,
@@ -455,10 +456,25 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
       durationSeconds: compositionDurationSeconds,
     } : undefined;
     let finishingUnavailable = false;
+    let originalProviderMuted = false;
     let media: NormalizedAiVideo;
     const requiredTextOverlay = manifest.metadata.video_text_overlay_required === true;
-    if (originalProviderMedia && manifest.metadata.video_finishing_requested === false && !requiredTextOverlay) {
-      media = originalProviderMedia;
+    const mayRetainOriginalProvider = manifest.nativeAudioMode !== "mute" && !manifest.narration;
+    const composeMutedProviderVideo = async () => {
+      if (!originalProviderMedia || manifest.nativeAudioMode !== "mute" || manifest.narration || requiredTextOverlay) {
+        throw new Error("ai_media_composition_audio_policy_required");
+      }
+      // The paid render remains reusable, but an unrequested native voice must
+      // never escape through the optional-finishing fallback.
+      const emptyOverlay = await sharp({ create: { width: manifest.width, height: manifest.height, channels: 4,
+        background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+      return composeOriginalAiVideo({ clips, overlays: clips.map(() => emptyOverlay),
+        width: manifest.width, height: manifest.height, durationSeconds: compositionDurationSeconds,
+        nativeAudioMode: "mute", soundtrack: null, narration: null, durationFromAudio: true, preserveComposition: true });
+    };
+    if (originalProviderMedia && manifest.metadata.video_finishing_requested === false && !requiredTextOverlay && !manifest.narration) {
+      media = mayRetainOriginalProvider ? originalProviderMedia : await composeMutedProviderVideo();
+      originalProviderMuted = !mayRetainOriginalProvider;
     } else {
       try {
         const overlays = [];
@@ -484,12 +500,14 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
           ...(manifest.subtitles ? { subtitles: { script: manifest.subtitles.script, ...(manifest.subtitles.source === "native" ? {source:"native" as const} : {}) } } : {}),
           preserveComposition: pendingProvider ? pendingProvider.model === "heygen-avatar-iv" : manifest.preserveComposition === true });
       } catch (error) {
-        if (!originalProviderMedia || requiredTextOverlay) throw error;
-        // Optional finishing cannot discard a successful paid provider render.
-        media = originalProviderMedia;
+        if (!originalProviderMedia || requiredTextOverlay || manifest.narration) throw error;
+        // Optional finishing cannot discard a successful paid render or relax
+        // its audio policy. If muting also fails, keep the checkpoint for retry.
+        media = mayRetainOriginalProvider ? originalProviderMedia : await composeMutedProviderVideo();
+        originalProviderMuted = !mayRetainOriginalProvider;
         soundtrack = null;
         finishingUnavailable = true;
-        console.warn("[ai-media] original provider video retained", { jobId: checkpoint.jobId });
+        console.warn("[ai-media] provider video retained without optional finishing", { jobId: checkpoint.jobId, nativeAudioMode: manifest.nativeAudioMode });
       }
     }
     await rpc("assert_ai_media_composition_lease", parameters(checkpoint));
@@ -504,8 +522,13 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
     metadata.video_engine_result ||= provider.startsWith("inrcy-") ? "local_fallback"
       : metadata.video_engine === "veo" && provider.includes("google-gemini-omni") ? "veo_omni_fallback"
       : provider.includes("+") ? "omni_veo_fallback" : provider === "google-gemini-omni" ? "omni" : metadata.video_engine || "veo";
-    const warnings = [...(Array.isArray(metadata.warnings) ? metadata.warnings : []),
-      ...(finishingUnavailable ? ["video_finishing_unavailable_original_retained"] : [])];
+    const warnings = [...new Set([
+      ...(Array.isArray(metadata.warnings) ? metadata.warnings : []).map(warning =>
+        originalProviderMuted && warning === "video_finishing_unavailable_original_retained"
+          ? "video_finishing_unavailable_silent_motion_retained" : warning),
+      ...(finishingUnavailable ? [originalProviderMuted ? "video_finishing_unavailable_silent_motion_retained" : "video_finishing_unavailable_original_retained"] : []),
+    ])];
+    metadata.warnings = warnings;
     const item = await saveGeneratedAiMediaDraft({ ...checkpoint, authUserId: uuid(row.actor_auth_user_id), title: "Vidéo générée par iNrCy", media,
       metadata: {
         provenance: { source: "inrcy_original_ai_video_engine", recovered_composition: true,

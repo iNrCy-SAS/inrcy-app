@@ -88,6 +88,7 @@ function hasFinishingWarning(metadata: RegistryRow["media_metadata"]): boolean {
   if (!gateway || typeof gateway !== "object" || Array.isArray(gateway)) return false;
   const warnings = (gateway as Record<string,unknown>).warnings;
   return Array.isArray(warnings) && warnings.some(warning => warning === "video_finishing_unavailable_original_retained" ||
+    warning === "video_finishing_unavailable_silent_motion_retained" ||
     warning === "branding_overlay_unavailable_video_continued");
 }
 

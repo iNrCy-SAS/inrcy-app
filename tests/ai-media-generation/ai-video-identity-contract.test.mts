@@ -368,11 +368,12 @@ test("le montage audio préserve le dialogue natif sans jamais recoller un TTS s
   assert.match(server, /identity_team_character_dialogue_unavailable_silent_motion/);
   assert.match(
     server,
-    /nativeAudioMode: characterDialogueRequested[\s\S]*?\? "mute"/,
+    /video_composition_fallback[\s\S]*?nativeAudioMode: "mute"/,
   );
   assert.match(
     server,
-    /nativeAudioMode: nativeCharacterDialoguePreserved[\s\S]*?: narrationAudio[\s\S]*?\? "mute"[\s\S]*?: "ambience"/,
+    /nativeAudioMode: nativeCharacterDialoguePreserved \|\| nativeVoiceoverPreserved\s*\? "dialogue"\s*:\s*"mute"/,
+    "unrequested provider speech is muted in guided and free generation alike",
   );
   assert.match(server, /video_composition_silent_fallback/);
   assert.match(server, /nativeAudioMode: "mute"/);

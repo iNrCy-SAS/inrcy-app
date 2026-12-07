@@ -18,6 +18,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
   const removed: Array<{bucket:string;paths:string[]}> = [];
   let record: Record<string, unknown> | undefined;
   let composed: Recovery.AiMediaCompositionInput | undefined;
+  const composeCalls: Recovery.AiMediaCompositionInput[] = [];
   let composedSoundtrack: Buffer | undefined;
   let savedMetadata: Record<string, unknown> | undefined;
   let completedMetadata: Record<string, unknown> | undefined;
@@ -91,6 +92,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
     },
   };
   const stubs: Record<string, unknown> = {
+    sharp: () => ({ png() { return this; }, toBuffer: async () => Buffer.from("transparent-silent-recovery-overlay") }),
     "./aiMediaPendingVideo.ts": pending,
     "./aiVideoHeygenApi.ts": { createHeygenApiClient: () => ({
       getVideo: async (id: string) => { events.push(`provider-get:${id}`); if (options.providerStatusFails) throw new Error("private upstream transport"); return { id, status: options.providerState || "processing", durationSeconds: options.providerDuration ?? 8, videoUrl: "https://resource2.heygen.ai/paid.mp4" }; },
@@ -100,7 +102,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
     "./aiVideoProviderHeygen.ts": { cleanupHeygenTemporaryResources: async () => { events.push("provider-cleanup"); } },
     "server-only": {}, "@/lib/supabaseAdmin": { supabaseAdmin },
     "@/lib/aiMediaGeneratedVideo": { composeOriginalAiVideo: async (input: Recovery.AiMediaCompositionInput) => {
-      events.push("compose"); composed = input;
+      events.push("compose"); composed = input; composeCalls.push(input);
       if (options.composeFails) throw new Error(options.composeFails);
       if (input.soundtrack) composedSoundtrack = readFileSync(input.soundtrack.absolutePath);
       return { kind: "video", buffer: Buffer.from("recovered-mp4"), extension: "mp4", mimeType: "video/mp4", width: input.width, height: input.height, durationSeconds: input.durationSeconds };
@@ -124,7 +126,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
     if (!(id in stubs)) throw new Error(`Unexpected dependency (provider imports forbidden): ${id}`);
     return stubs[id];
   }, runtimeModule, runtimeModule.exports);
-  return { runtime: runtimeModule.exports as typeof Recovery, job, objects, events, warnings, removed, get record(){return record;}, get composed() { return composed; }, get composedSoundtrack(){return composedSoundtrack;}, get metadata() { return savedMetadata; }, get media() { return savedMedia; }, get completedMetadata() { return completedMetadata; } };
+  return { runtime: runtimeModule.exports as typeof Recovery, job, objects, events, warnings, removed, composeCalls, get record(){return record;}, get composed() { return composed; }, get composedSoundtrack(){return composedSoundtrack;}, get metadata() { return savedMetadata; }, get media() { return savedMedia; }, get completedMetadata() { return completedMetadata; } };
 }
 const input: Recovery.AiMediaCompositionInput = {
   clips: [{ buffer: Buffer.from("paid-video-bytes"), durationSeconds: 8 }], overlays: [Buffer.from("rendered-overlay")],
@@ -278,6 +280,77 @@ test("HeyGen's existing multi-cut montage reads the entire rendered dialogue onc
   assert.equal(h.composed!.clips[1].buffer, h.composed!.clips[0].buffer);
   assert.equal(h.events.filter(event => event === "provider-download").length, 1);
 });
+test("a silent pending render without optional finishing is locally muted before delivery", async () => {
+  const h = harness({ providerState: "completed" });
+  await h.runtime.persistAiMediaCompositionCheckpoint({ accountId, jobId, authUserId,
+    input: { ...input, clips: [{ buffer: Buffer.alloc(0), durationSeconds: 8 }], nativeAudioMode: "mute", narration: null },
+    pendingProvider: pendingTask(), metadata: { provider: "heygen-direct", video_engine: "heygen-avatar", video_finishing_requested: false } });
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "completed");
+  assert.equal(h.composeCalls.length, 1);
+  assert.equal(h.composed!.nativeAudioMode, "mute");
+  assert.equal(h.composed!.narration, null);
+  assert.equal(h.media!.buffer.toString(), "recovered-mp4", "the original supplier audio must never bypass the requested mute policy");
+  assert.equal(h.events.filter(event => event === "provider-download").length, 1);
+  assert.equal(h.events.filter(event => event === "complete").length, 1);
+});
+
+test("silent pending recovery preserves its selected music while excluding provider speech", async () => {
+  const load = runtimeModules();
+  const assets = load<typeof import("../../lib/aiMediaGenerationSoundtracks.ts")>("lib/aiMediaGenerationSoundtracks.ts");
+  const soundtrack = await assets.loadAiMediaSoundtrack("", { soundtrackId: "piano-serein", durationSeconds: 8 });
+  const h = harness({ providerState: "completed" });
+  await h.runtime.persistAiMediaCompositionCheckpoint({ accountId, jobId, authUserId,
+    input: { ...input, clips: [{ buffer: Buffer.alloc(0), durationSeconds: 8 }], nativeAudioMode: "mute", narration: null, soundtrack },
+    pendingProvider: pendingTask(), metadata: { provider: "heygen-direct", video_engine: "heygen-avatar", video_finishing_requested: true } });
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "completed");
+  assert.equal(h.composed!.nativeAudioMode, "mute");
+  assert.equal(h.composed!.narration, null);
+  assert.equal(h.composed!.soundtrack!.id, soundtrack.id);
+  assert.equal(createHash("sha256").update(h.composedSoundtrack!).digest("hex"), soundtrack.sha256);
+  assert.equal(h.events.filter(event => event === "provider-download").length, 1);
+  assert.equal(h.media!.buffer.toString(), "recovered-mp4");
+});
+
+test("missing optional visuals cannot restore provider voices during silent recovery", async () => {
+  const h = harness({ providerState: "completed" });
+  await h.runtime.persistAiMediaCompositionCheckpoint({ accountId, jobId, authUserId,
+    input: { ...input, clips: [{ buffer: Buffer.alloc(0), durationSeconds: 8 }], nativeAudioMode: "mute", narration: null },
+    pendingProvider: pendingTask(), metadata: { provider: "heygen-direct", video_engine: "heygen-avatar", video_finishing_requested: true } });
+  for (const key of [...h.objects.keys()]) if (key.endsWith("/overlay-0.png")) h.objects.delete(key);
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "completed");
+  assert.ok(h.composed, "missing optional visuals must not bypass the required local muting step");
+  assert.equal(h.composed!.nativeAudioMode, "mute");
+  assert.equal(h.composed!.narration, null);
+  assert.equal(h.media!.buffer.toString(), "recovered-mp4");
+  assert.equal(h.events.filter(event => event === "provider-download").length, 1);
+  assert.ok(!(h.metadata!.gateway as { warnings: string[] }).warnings.includes("video_finishing_unavailable_original_retained"));
+});
+
+test("failed local muting keeps a retryable checkpoint instead of delivering the original foreign speech", async () => {
+  const h = harness({ providerState: "completed", composeFails: "ffmpeg_unavailable" });
+  await h.runtime.persistAiMediaCompositionCheckpoint({ accountId, jobId, authUserId,
+    input: { ...input, clips: [{ buffer: Buffer.alloc(0), durationSeconds: 8 }], nativeAudioMode: "mute", narration: null },
+    pendingProvider: pendingTask(), metadata: { provider: "heygen-direct", video_engine: "heygen-avatar", video_finishing_requested: true } });
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "retry_pending");
+  assert.equal(h.media, undefined);
+  assert.ok(h.composeCalls.length >= 1);
+  assert.ok(h.composeCalls.every(call => call.nativeAudioMode === "mute"));
+  assert.ok(!h.events.includes("save") && !h.events.includes("complete"));
+  assert.equal(h.events.filter(event => event === "provider-download").length, 1);
+});
+
+test("a prepared separate narration cannot be replaced with original provider speech when composition fails", async () => {
+  const h = harness({ providerState: "completed", composeFails: "ffmpeg_unavailable" });
+  await h.runtime.persistAiMediaCompositionCheckpoint({ accountId, jobId, authUserId,
+    input: { ...input, clips: [{ buffer: Buffer.alloc(0), durationSeconds: 8 }] },
+    pendingProvider: pendingTask(), metadata: { provider: "heygen-direct", video_engine: "heygen-avatar", video_finishing_requested: true } });
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "retry_pending");
+  assert.equal(h.media, undefined);
+  assert.ok(h.composeCalls.length >= 1);
+  assert.ok(h.composeCalls.every(call => call.nativeAudioMode === "mute"));
+  assert.ok(!h.events.includes("save") && !h.events.includes("complete"));
+});
+
 test("an unclaimed completed/discarded checkpoint causes no composition or upload", async () => {
   const h = harness();
   assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "idle");

@@ -1767,11 +1767,7 @@ export async function generateAndSaveAiMedia(args: {
       // the native track to ambience would still leave audible voices.
       nativeAudioMode: nativeCharacterDialoguePreserved || nativeVoiceoverPreserved
         ? "dialogue"
-        : characterDialogueRequested
-        ? "mute"
-        : narrationAudio || isFreeCreation
-        ? "mute"
-        : "ambience",
+        : "mute",
     };
     const composeCheckpointedVideo = async (input: Parameters<typeof composeOriginalAiVideo>[0]) => {
       const { signal, ...durableInput } = input;
@@ -1848,7 +1844,7 @@ export async function generateAndSaveAiMedia(args: {
                 durationSeconds,
                 soundtrack,
                 narration: null,
-                nativeAudioMode: "ambience",
+                nativeAudioMode: "mute",
                 signal: args.signal,
               })
           );
@@ -1930,11 +1926,7 @@ export async function generateAndSaveAiMedia(args: {
                 durationSeconds,
                 soundtrack: null,
                 narration: narrationAudio,
-                nativeAudioMode: characterDialogueRequested
-                  ? "mute"
-                  : narrationAudio
-                  ? "mute"
-                  : "ambience",
+                nativeAudioMode: "mute",
                 signal: args.signal,
               })
             );

@@ -62,7 +62,7 @@ function request(engine: contracts.AiMediaVideoEngine, overrides: Row = {}) {
     withMusic: false, freePrompt: `Une céramiste façonne un vase. Voix off exacte : « ${script} »`, ...overrides });
 }
 
-function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed" | "video" | "composition", withOfficialIdentity = false, options: { overlayPreparation?: Promise<void>; overlayFailure?: boolean; qaAdvisories?: string[]; narrationLanguage?: string; videoError?: Error; fallbackVideoError?: Error; primaryVideoFailureOnly?: boolean; nativeQaStatus?: "passed" | "rejected" | "unavailable" | "inconclusive"; nativeQaStatuses?: Array<"passed" | "rejected" | "unavailable">; nativeQaAudit?: (args: Row) => Promise<nativeQa.AiMediaNativeDialogueQaResult>; nativeQaError?: Error; nativeVoiceover?: boolean; nativeVideoProvider?: string; finalFrameLayout?: "passed" | "rejected" | "unavailable"; profile?: Row; dnaContext?: Row; realProviderContract?: boolean; providerRequestId?: string | null; providerObservation?: Row } = {}) {
+function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed" | "video" | "composition", withOfficialIdentity = false, options: { overlayPreparation?: Promise<void>; overlayFailure?: boolean; compositionFailures?: Array<string | null>; qaAdvisories?: string[]; narrationLanguage?: string; videoError?: Error; fallbackVideoError?: Error; primaryVideoFailureOnly?: boolean; nativeQaStatus?: "passed" | "rejected" | "unavailable" | "inconclusive"; nativeQaStatuses?: Array<"passed" | "rejected" | "unavailable">; nativeQaAudit?: (args: Row) => Promise<nativeQa.AiMediaNativeDialogueQaResult>; nativeQaError?: Error; nativeVoiceover?: boolean; nativeVideoProvider?: string; finalFrameLayout?: "passed" | "rejected" | "unavailable"; profile?: Row; dnaContext?: Row; realProviderContract?: boolean; providerRequestId?: string | null; providerObservation?: Row } = {}) {
   const events: string[] = [], videoCalls: Row[] = [], ttsCalls: Row[] = [], narrationCalls: Row[] = [], soundtrackCalls: Row[] = [], composeCalls: Row[] = [], saved: Row[] = [], contractCalls: Row[] = [], seedCalls: Row[] = [], googleFallbackCalls: Row[] = [];
   const voicePreflightCalls: Row[] = [], localFallbackCalls: Row[] = [], nativeQaCalls: Row[] = [];
   const warnings: unknown[][] = [], overlayCalls: Row[] = [], transparentCalls: Row[] = [];
@@ -132,7 +132,10 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
     ["@/lib/aiMediaGeneratedVideo", { AiMediaNarrationTooLongError: class extends Error {}, prepareAiMediaNarrationAudioForVideo: async (args: { audio: Row }) => {
       events.push("audio-preflight"); if (failure === "audio-preflight") throw new Error("synthetic-audio-unusable");
       return { audio: args.audio, silenceCompacted: false };
-    }, composeOriginalAiVideo: async (args: Row) => { events.push("compose"); composeCalls.push(args); if (failure === "composition") throw new Error("ai_narration_too_long_for_natural_pace"); return normalized; } }],
+    }, composeOriginalAiVideo: async (args: Row) => { events.push("compose"); composeCalls.push(args);
+      const compositionFailure = options.compositionFailures?.[composeCalls.length - 1];
+      if (compositionFailure) throw new Error(compositionFailure);
+      if (failure === "composition") throw new Error("ai_narration_too_long_for_natural_pace"); return normalized; } }],
     ["@/lib/aiMediaVideoLayout", { AI_MEDIA_VIDEO_TEXT_LAYOUT: "test-full-frame" }],
     ["@/lib/aiMediaVideoLocalQa", { inspectAiMediaVideoBufferLocally: async () => ({ version: 1, status: options.qaAdvisories?.length ? "advisory" : "ok", blocking: false, advisories: options.qaAdvisories || [] }) }],
     ["@/lib/aiMediaVideoProviderContract", { buildAiMediaVideoProviderContract: (args: Parameters<typeof videoProviderContract.buildAiMediaVideoProviderContract>[0]) => {
@@ -607,6 +610,53 @@ test("silent direct video preserves optional music and always mutes unrequested 
   }
 });
 
+test("guided Agent montage without narration removes unrequested provider speech and preserves its optional music", async () => {
+  for (const withMusic of [true, false]) {
+    const env = harness(), checkpoints: Row[] = [];
+    const input = request("kling-flash", { source: "booster", creationMode: "guided", inputMode: "essential",
+      durationSeconds: 8, subjectSource: "custom", idea: "Préparer un accueil soigné des voyageurs.",
+      teamVideoMode: "montage", teamVideoSpeechMode: "voiceover", withNarration: false,
+      withText: false, textMode: "none", withMusic, logoMode: "none" });
+    await env.generate(input, { onCompositionReady: async (value: Row) => { checkpoints.push(value); } });
+    assert.equal(env.videoCalls.length, 1);
+    assert.equal(env.ttsCalls.length, 0);
+    assert.equal(env.nativeQaCalls.length, 0);
+    assert.equal(env.composeCalls[0].nativeAudioMode, "mute", "no narration must not retain an alleged ambience track containing foreign speech");
+    assert.equal(env.composeCalls[0].narration, null);
+    assert.equal(env.composeCalls[0].soundtrack, withMusic ? soundtrack : null);
+    assert.equal((checkpoints[0].input as Row).nativeAudioMode, "mute", "a resumed composition must use the same speech policy");
+    assert.equal((checkpoints[0].input as Row).soundtrack, withMusic ? soundtrack : null);
+    assert.equal(((env.saved[0].metadata as Row).provenance as Row).with_narration, false);
+  }
+});
+
+test("a guided silent montage keeps native speech muted through its minimal composition fallback", async () => {
+  const env = harness(undefined, false, { compositionFailures: ["synthetic_optional_composition_failure", null] });
+  const input = request("kling-flash", { source: "booster", creationMode: "guided", inputMode: "legacy",
+    durationSeconds: 8, subjectSource: "custom", idea: "Préparer un accueil soigné des voyageurs.",
+    teamVideoMode: "montage", teamVideoSpeechMode: "voiceover", withNarration: false,
+    withText: false, textMode: "none", withMusic: false, logoMode: "none" });
+  await env.generate(input);
+  assert.equal(env.videoCalls.length, 1, "reuse the paid render instead of buying another video");
+  assert.equal(env.composeCalls.length, 2);
+  assert.ok(env.composeCalls.every(call => call.nativeAudioMode === "mute"));
+  assert.ok(env.composeCalls.every(call => call.narration === null));
+  assert.equal(env.saved.length, 1);
+});
+
+test("guided requested character dialogue remains audible without a replacement TTS", async () => {
+  const env = harness();
+  await env.generate(request("kling-flash", { source: "booster", creationMode: "guided", inputMode: "essential",
+    durationSeconds: 8, subjectSource: "custom", idea: "Une céramiste présente son atelier.",
+    teamVideoMode: "cinematic", teamVideoSpeechMode: "characters", withNarration: false,
+    withText: false, textMode: "none", withMusic: true, logoMode: "none" }));
+  assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue");
+  assert.equal(env.composeCalls[0].soundtrack, soundtrack);
+  assert.equal(env.composeCalls[0].narration, null);
+  assert.equal(env.ttsCalls.length, 0);
+  assert.equal(env.videoCalls.length, 1);
+});
+
 test("original product and character references keep their roles, bytes and account consent in direct Free", async () => {
   for (const role of ["product", "character"] as const) {
     const env = harness();
@@ -634,6 +684,9 @@ test("guided Studio voiceover validates audio before rendering and never require
   assert.equal((env.videoCalls[0].request as contracts.AiMediaGenerationRequest).withNarration, true);
   assert.equal(env.seedCalls.length, 0);
   assert.equal(env.saved.length, 1);
+  assert.equal(env.composeCalls[0].nativeAudioMode, "mute");
+  assert.equal(env.composeCalls[0].narration, audio, "the prepared French TTS remains the sole spoken track");
+  assert.equal((((env.saved[0].metadata as Row).gateway as Row).narration as Row).language, "fr");
 });
 
 enabledComparisonTest("enabling legacy comparison cannot add a paid review to a native film",async()=>{
