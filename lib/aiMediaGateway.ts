@@ -566,76 +566,93 @@ export async function generateAiMediaImageWithGoogle(args: {
     referenceImagesCount: input.referenceImagesCount,
     signal: args.signal,
     operation: async (): Promise<AiMediaGatewayResult> => {
-      const referenceRoleRules = buildImageReferenceRoleRules({
-        identityMode: args.identityMode,
-        operation: args.operation,
-        creationMode: args.creationMode,
-        input,
-      });
-      const ai = new GoogleGenAI({ apiKey: key, apiVersion: "v1beta" });
-      const interaction = await ai.interactions.create(
-        {
-          automatic_continuation: false,
-          model,
-          input: [
-            {
-              type: "text",
-              text: referenceRoleRules
-                ? `${args.prompt}\n\n${referenceRoleRules}`
-                : args.prompt,
-            },
-            ...input.referenceImages.map((image, index) => ({
-              type: "image" as const,
-              mime_type: input.referenceMimeTypes[index],
-              data: image.toString("base64"),
-            })),
-          ],
-          store: false,
-          response_format: {
-            type: "image",
-            aspect_ratio: resolveGoogleImageAspectRatio(args.size),
-            image_size: "1K",
-            mime_type: "image/jpeg",
+      const requestController = new AbortController();
+      const relayCallerAbort = () => requestController.abort(args.signal?.reason);
+      args.signal?.addEventListener("abort", relayCallerAbort, { once: true });
+      if (args.signal?.aborted) relayCallerAbort();
+      const timeout = setTimeout(() => {
+        requestController.abort(new DOMException("Google image request timed out.", "TimeoutError"));
+      }, timeoutMs);
+      try {
+        const referenceRoleRules = buildImageReferenceRoleRules({
+          identityMode: args.identityMode,
+          operation: args.operation,
+          creationMode: args.creationMode,
+          input,
+        });
+        const ai = new GoogleGenAI({
+          apiKey: key,
+          apiVersion: "v1beta",
+          httpOptions: {
+            // SDK 3 clones Request signals through weak links. Give the final
+            // transport our owned signal so GC cannot lose deadline/caller aborts.
+            fetch: (input, init) => fetch(input, { ...init, signal: requestController.signal }),
           },
-        },
-        {
-          timeout: timeoutMs,
-          maxRetries: 0,
-          fetchOptions: { signal: AbortSignal.any([
-            AbortSignal.timeout(timeoutMs),
-            ...(args.signal ? [args.signal] : []),
-          ]) },
+        });
+        const interaction = await ai.interactions.create(
+          {
+            automatic_continuation: false,
+            model,
+            input: [
+              {
+                type: "text",
+                text: referenceRoleRules
+                  ? `${args.prompt}\n\n${referenceRoleRules}`
+                  : args.prompt,
+              },
+              ...input.referenceImages.map((image, index) => ({
+                type: "image" as const,
+                mime_type: input.referenceMimeTypes[index],
+                data: image.toString("base64"),
+              })),
+            ],
+            store: false,
+            response_format: {
+              type: "image",
+              aspect_ratio: resolveGoogleImageAspectRatio(args.size),
+              image_size: "1K",
+              mime_type: "image/jpeg",
+            },
+          },
+          {
+            timeout: timeoutMs,
+            maxRetries: 0,
+            fetchOptions: { signal: requestController.signal },
+          }
+        );
+        if (interaction.status === "requires_continuation") throw new Error("ai_image_google_incomplete");
+        const encoded = String(interaction.output_image?.data || "").trim();
+        if (!encoded || encoded.length > MAX_IMAGE_BYTES * 2) {
+          throw new Error("ai_image_google_empty");
         }
-      );
-      if (interaction.status === "requires_continuation") throw new Error("ai_image_google_incomplete");
-      const encoded = String(interaction.output_image?.data || "").trim();
-      if (!encoded || encoded.length > MAX_IMAGE_BYTES * 2) {
-        throw new Error("ai_image_google_empty");
+        const buffer = Buffer.from(encoded, "base64");
+        if (!buffer.byteLength) throw new Error("ai_image_google_empty");
+        if (buffer.byteLength > MAX_IMAGE_BYTES) {
+          throw new Error("ai_image_google_too_large");
+        }
+        return {
+          kind: "image",
+          provider: "google-gemini-direct",
+          engine: "gemini",
+          upstreamProvider: "google",
+          model,
+          buffer,
+          mediaType: interaction.output_image?.mime_type || "image/jpeg",
+          referenceImagesCount: input.referenceImagesCount,
+          identityReferenceImagesCount: input.strictIdentityReferences
+            ? input.characterReferenceCount
+            : 0,
+          genericReferenceImagesCount:
+            input.providedReferences.length -
+            (input.strictIdentityReferences ? input.characterReferenceCount : 0),
+          officialLogoIncluded: input.officialLogoIncluded,
+          warnings: [],
+          usage: cleanUsage(interaction.usage),
+        };
+      } finally {
+        clearTimeout(timeout);
+        args.signal?.removeEventListener("abort", relayCallerAbort);
       }
-      const buffer = Buffer.from(encoded, "base64");
-      if (!buffer.byteLength) throw new Error("ai_image_google_empty");
-      if (buffer.byteLength > MAX_IMAGE_BYTES) {
-        throw new Error("ai_image_google_too_large");
-      }
-      return {
-        kind: "image",
-        provider: "google-gemini-direct",
-        engine: "gemini",
-        upstreamProvider: "google",
-        model,
-        buffer,
-        mediaType: interaction.output_image?.mime_type || "image/jpeg",
-        referenceImagesCount: input.referenceImagesCount,
-        identityReferenceImagesCount: input.strictIdentityReferences
-          ? input.characterReferenceCount
-          : 0,
-        genericReferenceImagesCount:
-          input.providedReferences.length -
-          (input.strictIdentityReferences ? input.characterReferenceCount : 0),
-        officialLogoIncluded: input.officialLogoIncluded,
-        warnings: [],
-        usage: cleanUsage(interaction.usage),
-      };
     },
   });
 }

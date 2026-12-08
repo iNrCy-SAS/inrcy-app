@@ -3,6 +3,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { shouldUseRangeGetForStorageDeliveryUrl } from "../../lib/storageUrlSanitization.ts";
+import { prewarmTiktokPhoto } from "../../lib/tiktokPhotoPrewarm.ts";
+
 const ROOT = process.cwd();
 const read = (relativePath: string) =>
   readFileSync(path.join(ROOT, relativePath), "utf8").replace(/\r\n/g, "\n");
@@ -38,7 +41,7 @@ test("les reprises Booster transportent une référence compacte, jamais le méd
   assert.match(dispatch, /preparationRequest/);
 });
 
-test("les URL Storage privées utilisent un GET borné à la place de HEAD", () => {
+test("les URL Storage privées utilisent un GET borné à la place de HEAD", async () => {
   const sanitizer = read("lib/storageUrlSanitization.ts");
   const googleProbe = read("lib/googleBusinessMediaProbe.ts");
   const route = read("app/api/booster/publish-now/route.ts");
@@ -47,8 +50,35 @@ test("les URL Storage privées utilisent un GET borné à la place de HEAD", () 
   assert.match(sanitizer, /api\/storage\/content/);
   assert.match(googleProbe, /const rangeGetOnly = shouldUseRangeGetForStorageDeliveryUrl/);
   assert.match(googleProbe, /if \(!rangeGetOnly\)/);
-  assert.match(route, /method: rangeGet \? "GET" : "HEAD"/);
-  assert.match(route, /Range: "bytes=0-0"/);
+  assert.match(
+    route,
+    /prewarmTiktokPhoto\(imageUrl, \{\s*rangeGet: shouldUseRangeGetForStorageDeliveryUrl\(imageUrl\)/,
+  );
+
+  for (const url of [
+    "https://storage.example.test/storage/v1/object/sign/booster/photo.jpg?token=test",
+    "https://app.example.test/api/storage/content?path=photo.jpg",
+    "https://app.example.test/api/media-library/items/photo-id/content",
+  ]) {
+    const calls: RequestInit[] = [];
+    const fetcher = (async (_url, init) => {
+      calls.push(init ?? {});
+      assert.equal(init?.method, "GET", "private Storage must not receive HEAD");
+      return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]), {
+        status: 200,
+        headers: { "Content-Type": "image/jpeg" },
+      });
+    }) as typeof fetch;
+    assert.equal(shouldUseRangeGetForStorageDeliveryUrl(url), true);
+    const result = await prewarmTiktokPhoto(url, {
+      rangeGet: shouldUseRangeGetForStorageDeliveryUrl(url),
+      fetcher,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.bytesRead, 12);
+    assert.equal(calls.length, 1);
+    assert.equal(new Headers(calls[0].headers).get("Range"), "bytes=0-11");
+  }
 });
 
 test("l'ancien parcours de démarrage n'existe plus dans le runtime", () => {

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { GoogleGenAI } from "@google/genai";
 import * as catalog from "../../lib/aiMediaModelCatalog.ts";
@@ -92,24 +94,73 @@ for (const userAbort of [false, true]) {
   test(`installed SDK3 Google image independently honors deadline/caller abort: user ${userAbort}`, async () => {
     const previousFetch = globalThis.fetch;
     const controller = new AbortController();
-    const keepAlive = setTimeout(() => {}, 2000);
+    // Real fetch retains in-flight requests. This mock must do the same:
+    // composed AbortSignals use weak links and a self-referencing listener
+    // alone does not keep its Request alive during a GC-heavy contract run.
+    const requests: Request[] = [];
+    const transportSignals: AbortSignal[] = [];
+    const observedAborts: unknown[] = [];
+    let watchdogTimer: ReturnType<typeof setTimeout> | undefined;
     let calls = 0;
     globalThis.fetch = async (input, init) => {
-      const request = new Request(input, init);
+      const request = input instanceof Request && init === undefined ? input : new Request(input, init);
+      requests.push(request);
+      const signal = init?.signal || (input instanceof Request ? input.signal : request.signal);
+      transportSignals.push(signal);
       assert.equal(new URL(request.url).pathname, "/v1beta/interactions");
       calls++;
       if (userAbort) queueMicrotask(() => controller.abort(new Error("synthetic-caller-abort")));
       return new Promise<Response>((_resolve, reject) => {
-        if (request.signal.aborted) reject(request.signal.reason);
-        else request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true });
+        const onAbort = () => {
+          observedAborts.push(signal.reason);
+          reject(signal.reason);
+        };
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, { once: true });
       });
     };
     try {
       const h = runtime(userAbort ? 1000 : 20);
-      await assert.rejects(h.api.generateAiMediaImageWithGoogle({ ...args, signal: controller.signal }));
+      const watchdog = new Promise<never>((_resolve, reject) => {
+        watchdogTimer = setTimeout(() => reject(new Error("Google image abort fixture did not settle within 5 seconds")), 5000);
+      });
+      // The watchdog must race outside assert.rejects: its own failure must
+      // never count as a successful provider deadline/cancellation assertion.
+      await Promise.race([
+        assert.rejects(h.api.generateAiMediaImageWithGoogle({ ...args, signal: controller.signal })),
+        watchdog,
+      ]);
       assert.equal(calls, 1); assert.equal(controller.signal.aborted, userAbort);
+      assert.equal(requests.length, 1); assert.equal(requests[0].signal.aborted, true);
+      assert.equal(transportSignals.length, 1); assert.equal(transportSignals[0].aborted, true);
+      assert.equal(observedAborts.length, 1);
       assert.equal(h.events.includes("commit"), false);
       assert.equal(h.events.filter(event => event === "reserve").length, 1);
-    } finally { clearTimeout(keepAlive); globalThis.fetch = previousFetch; }
+      assert.equal(h.events.filter(event => event === "rollback").length, 1);
+    } finally {
+      clearTimeout(watchdogTimer);
+      controller.abort(new Error("synthetic-fixture-cleanup"));
+      requests.length = 0;
+      transportSignals.length = 0;
+      globalThis.fetch = previousFetch;
+    }
   });
 }
+
+test("installed SDK3 Google image cancels real native fetch through garbage collection", async () => {
+  const fixture = fileURLToPath(new URL("./fixtures/google-native-deadline.mjs", import.meta.url));
+  const stdout = await new Promise<string>((resolve, reject) => {
+    execFile(process.execPath, ["--expose-gc", fixture], {
+      timeout: 20_000, windowsHide: true, maxBuffer: 1024 * 1024,
+    }, (error, output, stderr) => {
+      if (error) reject(new Error(`Native Google deadline regression failed: ${error.message}\n${output}\n${stderr}`));
+      else resolve(output);
+    });
+  });
+  const proof = JSON.parse(stdout.trim().split("\n").at(-1) || "{}");
+  assert.equal(proof.passed, true); assert.equal(proof.externalCalls, 0);
+  assert.equal(proof.results.length, 3);
+  assert.deepEqual(proof.results.map((result: { mode: string }) => result.mode), [
+    "deadline-with-caller", "deadline-no-caller", "caller-abort",
+  ]);
+});
