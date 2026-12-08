@@ -124,6 +124,7 @@ import {
 import { normalizeTiktokSettings } from "@/lib/tiktokSettings";
 import { isTiktokIntegrationActive } from "@/lib/tiktokRouteStorage";
 import { buildTiktokMediaProxyUrl } from "@/lib/tiktokMediaUrl";
+import { prewarmTiktokPhoto } from "@/lib/tiktokPhotoPrewarm";
 import { getOrganicTiktokAccessToken } from "@/lib/tiktokTokenRefresh";
 import {
   tiktokDirectPostPhotos,
@@ -6080,37 +6081,11 @@ async function publishNowHandler(req: Request) {
 
           if (!isVideo) {
             const prewarmResults = await Promise.all(
-              tiktokImageUrls.map(async (imageUrl) => {
-                try {
-                  const rangeGet =
-                    shouldUseRangeGetForStorageDeliveryUrl(imageUrl);
-                  const response = await fetch(imageUrl, {
-                    method: rangeGet ? "GET" : "HEAD",
-                    headers: rangeGet ? { Range: "bytes=0-0" } : undefined,
-                    cache: "no-store",
-                  });
-                  const contentType = String(response.headers.get("content-type") || "").toLowerCase();
-                  const contentLength = Number(response.headers.get("content-length") || 0);
-                  const result = {
-                    ok: response.ok &&
-                      (contentType === "image/jpeg" || contentType === "image/webp") &&
-                      contentLength > 0,
-                    status: response.status,
-                    contentType,
-                    contentLength,
-                  };
-                  await response.body?.cancel().catch(() => undefined);
-                  return result;
-                } catch (error) {
-                  return {
-                    ok: false,
-                    status: 0,
-                    contentType: "",
-                    contentLength: 0,
-                    error: error instanceof Error ? error.message : String(error || ""),
-                  };
-                }
-              }),
+              tiktokImageUrls.map((imageUrl) =>
+                prewarmTiktokPhoto(imageUrl, {
+                  rangeGet: shouldUseRangeGetForStorageDeliveryUrl(imageUrl),
+                }),
+              ),
             );
             tiktokPublishedImageUrls = tiktokImageUrls.filter(
               (_imageUrl, index) => prewarmResults[index]?.ok,

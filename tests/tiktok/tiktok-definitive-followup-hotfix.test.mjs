@@ -43,15 +43,17 @@ test("TikTok photos are materialized once in stable storage", async () => {
 
 test("TikTok photo URLs are prewarmed before Direct Post init", async () => {
   const publish = await read("app/api/booster/publish-now/route.ts");
+  const helper = await read("lib/tiktokPhotoPrewarm.ts");
   const prewarmAt = publish.indexOf("const prewarmResults");
   const directPostAt = publish.indexOf("const tiktokResult = isVideo");
   assert.ok(prewarmAt >= 0);
   assert.ok(directPostAt > prewarmAt);
-  assert.match(
-    publish.slice(prewarmAt, directPostAt),
-    /method: rangeGet \? "GET" : "HEAD"/,
-  );
-  assert.match(publish.slice(prewarmAt, directPostAt), /Range: "bytes=0-0"/);
-  assert.match(publish.slice(prewarmAt, directPostAt), /image\/jpeg/);
-  assert.match(publish.slice(prewarmAt, directPostAt), /image\/webp/);
+  const prewarm = publish.slice(prewarmAt, directPostAt);
+  assert.match(publish, /import \{ prewarmTiktokPhoto \} from "@\/lib\/tiktokPhotoPrewarm"/);
+  assert.match(prewarm, /prewarmTiktokPhoto\(imageUrl,/);
+  assert.match(prewarm, /rangeGet: shouldUseRangeGetForStorageDeliveryUrl\(imageUrl\)/);
+  assert.match(prewarm, /prewarmResults\[index\]\?\.ok/);
+  assert.doesNotMatch(prewarm, /contentLength\s*>\s*0/);
+  assert.match(helper, /image\/jpeg/);
+  assert.match(helper, /image\/webp/);
 });
