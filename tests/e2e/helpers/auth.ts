@@ -4,6 +4,7 @@ import {
   type Request,
   type Response,
 } from '@playwright/test';
+import { isolateSentryTelemetry } from './sentryTelemetry';
 
 const DASHBOARD_URL = /\/dashboard(?:[/?#]|$)/;
 const MAX_LOGIN_ATTEMPTS = 3;
@@ -62,6 +63,10 @@ export async function login(
   if (!email || !password) {
     throw new Error('E2E_EMAIL et E2E_PASSWORD sont requis');
   }
+
+  // The downloaded production bundle embeds its Sentry DSN. Isolate that
+  // external telemetry before navigation without hiding application errors.
+  await isolateSentryTelemetry(page);
 
   // Authenticated Playwright projects start from the storage state produced by
   // auth.setup.ts. Verify that state through the real dashboard middleware and

@@ -31,9 +31,11 @@ export function readAssistantGuideReviewInventory(root) {
     const compiled = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
     }).outputText;
+    // The parent VM budget also includes synchronous imports and TypeScript
+    // transpilation of nested guide modules, which can exceed 2s on a busy CI runner.
     vm.runInNewContext(`(function(require,module,exports){${compiled}\n})(__require,__module,__module.exports)`, {
       __require: (value) => load(value, dirname(file)), __module: record, URL, URLSearchParams,
-    }, { timeout: 2_000, filename: local });
+    }, { timeout: 10_000, filename: local });
     return record.exports;
   }
   const guides = load("./lib/inrAssistantAppGuides.ts").INR_ASSISTANT_APP_GUIDES;
