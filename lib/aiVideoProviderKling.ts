@@ -9,7 +9,7 @@ import { createAiMediaVideoTemporaryImageStore } from "./aiMediaVideoTemporaryIm
 import { getAiMediaVideoResolution, getAiMediaVideoSupplierRate } from "./aiMediaModelCatalog.ts";
 import { hasTooShortAiMediaCharacterVoice } from "./aiMediaCharacterVoices.ts";
 import { getAiMediaVideoSegmentDurations } from "./aiMediaVideoTimeline.ts";
-import { assertAiMediaVideoProviderBoundary } from "./aiMediaVideoProviderContract.ts";
+import { assertAiMediaVideoProviderBoundary, usesAiMediaStudioNativeVideoVisuals } from "./aiMediaVideoProviderContract.ts";
 import { buildAiMediaFreeVideoScenePrompt, buildAiMediaVideoCharacterReferenceDirection } from "./aiMediaFreeGenerationPrompt.ts";
 import { buildGoogleVideoScenePrompt } from "./aiVideoProviderGoogleVeo.ts";
 import { AiVideoProviderBillableFailure, assertAiVideoReferenceTeamProviderEgress, type AiVideoProvider, type AiVideoProviderGenerationArgs, type AiVideoProviderClip } from "./aiVideoProviderTypes.ts";
@@ -67,12 +67,14 @@ export async function preflightKlingAiVideoAccess(args: Pick<AiVideoProviderGene
 
 /** The same image index identifies the photo, its voice and its prompt binding. */
 export function buildKlingAiVideoRequest(args: AiVideoProviderGenerationArgs, index: number,
-  imageUrls: readonly string[], voiceIds: readonly (string | null)[]): KlingVideoRequest {
+  imageUrls: readonly string[], voiceIds: readonly (string | null)[], officialLogoUrl?: string): KlingVideoRequest {
   assertAiMediaVideoProviderBoundary(args);
   const engine = klingVideoEngine(args.request.videoEngine);
   assertKlingFlashVoices(args);
   assertAiVideoReferenceTeamProviderEgress(args, "kling");
   const images = args.request.inspirationImages;
+  const nativeOfficialLogo = usesAiMediaStudioNativeVideoVisuals(args.request) && Boolean(args.officialLogo);
+  if (nativeOfficialLogo && !officialLogoUrl) throw new Error("ai_video_kling_official_logo_missing");
   const durations = getAiMediaVideoSegmentDurations(args.request.durationSeconds ?? 8, engine, args.request.videoResolution, args.request.sceneMode);
   if (engine === "kling-flash" && (durations.some(duration => !Number.isInteger(duration) || duration < 4 || duration > 20) ||
     (args.request.videoResolution && args.request.videoResolution !== "720p"))) throw new Error("ai_video_kling_flash_parameters_invalid");
@@ -89,6 +91,7 @@ export function buildKlingAiVideoRequest(args: AiVideoProviderGenerationArgs, in
   const prompt = [scenePrompt,
     images.length ? `INPUT IDS: ${images.map((image, i) => `#${i + 1}=@image_${i + 1} (${image.role || "inspiration"}/${image.usage || "inspiration"})`).join("; ")}.` : "",
     buildAiMediaVideoCharacterReferenceDirection(args.request),
+    nativeOfficialLogo ? "OFFICIAL LOGO: @official_logo is the supplied brand file, not a character. Integrate it once into the generated scene, retaining its letters, colors and proportions. Preserve every original image/voice association." : "",
     args.request.format === "portrait" ? "Final output is cropped to 4:5: keep every face, hand and important object within the central 80% of the frame width. No borders." : "",
   ].filter(Boolean).join("\n");
   // Below Kling's 11k ceiling even for entirely non-English text. Never truncate dialogue.
@@ -104,6 +107,14 @@ export function buildKlingAiVideoRequest(args: AiVideoProviderGenerationArgs, in
       contents.push({ type: "voice", voice_id: voiceId, id: `voice_${imageIndex + 1}` });
     } else if (voiceId !== null) throw new Error("ai_video_kling_reference_voice_mismatch");
   });
+  if (nativeOfficialLogo) {
+    const url = new URL(officialLogoUrl!);
+    if (url.protocol !== "https:" || url.username || url.password) throw new Error("ai_video_kling_input_url_invalid");
+    // The provider supports ten images (15 total inputs). The trusted brand
+    // file is separate from Studio's unchanged five user-reference quota.
+    // https://kling.ai/document-api/api/video/4-0
+    contents.push({ type: "refer_image", url: url.toString(), id: "official_logo" });
+  }
   return { contents, settings: { resolution, aspect_ratio: aspectRatio, duration: durations[index], audio: "native" },
     options: { external_task_id: `${klingVideoExternalId(args)}-${index + 1}` } };
 }
@@ -121,7 +132,9 @@ function createKlingAiVideoProvider(engine: KlingVideoEngine): AiVideoProvider {
     // Validate the entire plan, consent and association before any paid request.
     const placeholderImages = images.map((_, i) => `https://provider-input.invalid/image-${i + 1}.png`);
     const placeholderVoices = images.map((image, i) => image.voiceMode === "provided" ? `voice-${i + 1}` : null);
-    durations.forEach((_, i) => buildKlingAiVideoRequest(args, i, placeholderImages, placeholderVoices));
+    const nativeOfficialLogo = usesAiMediaStudioNativeVideoVisuals(args.request) && Boolean(args.officialLogo);
+    durations.forEach((_, i) => buildKlingAiVideoRequest(args, i, placeholderImages, placeholderVoices,
+      nativeOfficialLogo ? "https://provider-input.invalid/official-logo.png" : undefined));
     const apiKey = String(process.env.KLING_API_KEY || "").trim();
     if (!apiKey) throw new Error("ai_video_kling_credentials_missing");
     const budgetMs = Math.min(715_000, (args.deadlineAt ?? Date.now() + 600_000) - Date.now());
@@ -202,7 +215,14 @@ function createKlingAiVideoProvider(engine: KlingVideoEngine): AiVideoProvider {
       const existingTasks = await Promise.all(durations.map((_, i) => client.findVideo(`${klingVideoExternalId(args)}-${i + 1}`, signal)));
       const needsNewVideo = existingTasks.some(task => !task);
       stage = "image_upload";
-      const imageUrls = needsNewVideo ? await store.uploadImages(prepared.providerImages) : [];
+      const logoImage = needsNewVideo && nativeOfficialLogo ? {
+        data: (await sharp(args.officialLogo!).rotate().flatten({ background: "#ffffff" })
+          .resize(512, 512, { fit: "contain", background: "#ffffff" }).png().toBuffer()).toString("base64"),
+        mimeType: "image/png" as const,
+      } : undefined;
+      const uploadedImages = needsNewVideo ? await store.uploadImages([...prepared.providerImages, ...(logoImage ? [logoImage] : [])]) : [];
+      const imageUrls = uploadedImages.slice(0, images.length);
+      const officialLogoUrl = logoImage ? uploadedImages[images.length] : undefined;
       if (needsNewVideo) {
         stage = "voice_setup";
         // Independent profiles can be prepared together. Settle every creation
@@ -222,7 +242,7 @@ function createKlingAiVideoProvider(engine: KlingVideoEngine): AiVideoProvider {
         stage = "provider_submission";
         const generate = async () => {
           pendingVideo = true;
-          const task = existingTasks[index] ?? await client.submitVideo(buildKlingAiVideoRequest(args, index, imageUrls, voiceIds), signal);
+          const task = existingTasks[index] ?? await client.submitVideo(buildKlingAiVideoRequest(args, index, imageUrls, voiceIds, officialLogoUrl), signal);
           stage = "provider_polling";
           let completed;
           try { completed = await client.waitVideo(task, signal); }
@@ -237,7 +257,8 @@ function createKlingAiVideoProvider(engine: KlingVideoEngine): AiVideoProvider {
           return { buffer, mediaType: "video/mp4", durationSeconds: durations[index], requestId: completed.id, model,
             warnings: args.request.format === "portrait" ? ["video_provider_aspect_ratio_adapted:portrait:1:1"] : [] };
         };
-        const cost = Math.ceil(durations[index] * getAiMediaVideoSupplierRate(engine, getAiMediaVideoResolution(engine, args.request.videoResolution), args.request) * 1_000_000);
+        const cost = Math.ceil(durations[index] * getAiMediaVideoSupplierRate(engine, getAiMediaVideoResolution(engine, args.request.videoResolution), args.request) * 1_000_000)
+          + (nativeOfficialLogo ? 10_000 : 0);
         if (existingTasks[index]) { clips.push(await generate()); estimatedCostMicroUsd += cost; }
         else clips.push(await paid(cost, generate, true));
       }

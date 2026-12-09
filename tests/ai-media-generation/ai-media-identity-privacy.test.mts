@@ -103,13 +103,13 @@ test("les erreurs et warnings expurgent data URLs et longues séquences base64",
   assert.match(redacted, /media-reference-redacted/);
 });
 
-test("le serveur assainit une seule fois puis transmet les mêmes références aux images et vidéos", () => {
+test("le serveur assainit les références avant toute préparation ou génération image et vidéo", () => {
   const server = read("lib/aiMediaGenerationServer.ts");
   const normalization = server.indexOf(
     "prepareAiMediaIdentityReferences(args.request.inspirationImages)",
   );
   const imageProvider = server.indexOf("buildAiMediaImageProviderRequest({");
-  const videoProvider = server.indexOf("generateAiMediaVideoWithTechnicalFallback(providerArgs, generateOriginalAiVideoClips)");
+  const videoProvider = server.indexOf("generateAiMediaVideoWithTechnicalFallback(providerArgs, generateWithNativeVisuals)");
 
   assert.ok(normalization > 0);
   assert.ok(imageProvider > normalization);

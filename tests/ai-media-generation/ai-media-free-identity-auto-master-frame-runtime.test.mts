@@ -8,6 +8,7 @@ import { buildAiMediaDirectVideoPlan } from "../../lib/aiMediaDirectVideoPipelin
 import { buildAiMediaFreeVideoScenePrompt } from "../../lib/aiMediaFreeGenerationPrompt.ts";
 import { usesSeparateAiMediaFreeVoiceover } from "../../lib/aiMediaFreeVoiceoverPolicy.ts";
 import { buildAiMediaVideoProviderContract } from "../../lib/aiMediaVideoProviderContract.ts";
+import { buildAiMediaCharacterAiVoiceDirection } from "../../lib/aiMediaCharacterAiVoice.ts";
 import { getAiMediaVideoSegmentDurations } from "../../lib/aiMediaVideoTimeline.ts";
 import { isAiVideoProviderPending } from "../../lib/aiMediaPendingVideo.ts";
 import { generateAiMediaVideoWithTechnicalFallback } from "../../lib/aiMediaVideoFallback.ts";
@@ -45,7 +46,7 @@ for (const role of ["character", "environment", "product", "inspiration"] as con
     const forbid = () => assert.fail("Direct Free video cannot generate, encode or substitute a still image");
     const result = { provider: "offline-real-video", clips: [] };
     const promise = vm.runInNewContext(executable(["essentialScenePrecompositionPrompt", "generateVideoGateway"], "generateVideoGateway()"), {
-      isDirectVideo: true, providerRequest: input, isFreeCreation: true,
+      isDirectVideo: true, providerRequest: input, isFreeCreation: true, nativeStudioVisualComposition:true,nativeHeygenVisualComposition:false,officialLogo:null,
       preparedCharacterBuffers: role === "character" ? [Buffer.from("portrait")] : [],
       measure: async (_stage: string, action: () => unknown) => action(),
       generateProviderVideo: async (next: AiMediaGenerationRequest) => { calls.push(next); return result; },
@@ -73,7 +74,8 @@ test("the actual direct provider branch preserves both definite and uncertain er
   for (const error of [new Error("definite rejection"), Object.assign(new Error("fetch failed after submission"), { statusCode: 503 }), new Error("ai_video_gateway_timeout")]) {
     calls.length = 0;
     const promise = vm.runInNewContext(executable(["generateProviderVideo"], "generateProviderVideo(providerRequest)"), {
-      isDirectVideo: true, isFreeCreation: true, providerRequest: input, args: { accountId: "active-account", jobId: "active-job" },
+      isDirectVideo: true, isFreeCreation: true, nativeHeygenVisualComposition: false, nativeStudioVisualComposition:true,officialLogo:null,providerRequest: input, args: { accountId: "active-account", jobId: "active-job" },
+      buildAiMediaCharacterAiVoiceDirection,completeSceneCastDirection:"",
       profile: {}, creativePlan: buildAiMediaDirectVideoPlan(input), usesSeparateAiMediaFreeVoiceover, buildAiMediaVideoProviderContract,
       globalMediaConstraints: "OWN ACCOUNT RULE", effectiveColors: [], prompt: input.freePrompt, promptHash: "fixture-sha",
       speechLanguage: "fr", nativeNarrationLines: undefined, subtitleLines: undefined, nativeSubtitleScript: undefined,

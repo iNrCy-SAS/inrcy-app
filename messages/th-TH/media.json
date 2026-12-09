@@ -1187,8 +1187,8 @@
   "ai_generator_engine_info_video_use_heygen-avatar": "เหมาะสำหรับการนำเสนอต่อหน้ากล้องและบทสนทนาแบบสลับภาพ",
   "ai_generator_engine_info_video_limits_heygen-avatar": "แต่ละคนพูดในภาพของตนเอง โหมดอวตารไม่สร้างฉากกลุ่ม ความยาวจริงขึ้นอยู่กับคำพูด ระยะเวลาที่เลือกเป็นเพียงแนวทาง",
   "ai_generator_model_reference_duration_available": "เมื่อใช้หลายรูป ระยะเวลาที่ใช้ได้คือ {durations}",
-  "ai_generator_image_logo_reference_limit": "โลโก้ที่บันทึกไว้จะถูกเพิ่มแยกต่างหาก และไม่นับรวมในสื่อห้ารายการของคุณ",
-  "ai_generator_image_logo_unavailable": "โมเดลนี้ไม่รองรับการผสานโลโก้อ้างอิง โปรดเลือกโมเดลที่รองรับหรือปิดใช้โลโก้",
+  "ai_generator_image_logo_reference_limit": "เมื่อมีโลโก้ของคุณ โมเดลนี้รองรับภาพอ้างอิงอื่นได้สูงสุด {count} ภาพ",
+  "ai_generator_image_logo_unavailable": "โมเดลนี้ไม่รองรับการเพิ่มโลโก้ของคุณ กรุณาเลือกโมเดลอื่น",
   "ai_generator_speech_settings_title": "การตั้งค่า",
   "ai_generator_speech_settings_mode": "โหมดการพูด",
   "ai_generator_speech_settings_voices": "เสียงตัวละคร",
@@ -1219,5 +1219,8 @@
   "ai_generator_video_text_bottom": "ด้านล่าง",
   "ai_generator_video_text_required": "กรอกข้อความที่จะแสดง (ไม่เกิน 600 ตัวอักษร)",
   "ai_generator_video_text_hint": "ข้อความนี้แสดงบนหน้าจอแยกจากเสียงพูดและคำบรรยาย",
-  "ai_generator_image_text_hint": "AI จะผสานข้อความนี้ลงในภาพ โดยไม่มีการเพิ่มเนื้อหาทับหลังสร้างภาพ"
+  "ai_generator_image_text_hint": "AI จะผสานข้อความนี้ลงในภาพ โดยไม่มีการเพิ่มเนื้อหาทับหลังสร้างภาพ",
+  "ai_generator_heygen_scene_images_label": "ฉันยืนยันว่าทุกคนที่ปรากฏเป็นผู้ใหญ่และฉันมีสิทธิ์และได้รับอนุญาตให้ใช้ภาพของพวกเขา สำหรับการสร้างครั้งนี้ ฉันอนุญาตให้ส่งภาพถ่ายไปยัง {preparationProvider} เพื่อจัดเตรียมฉากเมื่อจำเป็น แล้วส่งฉากไปยัง {provider}",
+  "ai_generator_heygen_scene_voices_label": "ฉันยืนยันว่าทุกคนที่ปรากฏเป็นผู้ใหญ่และฉันมีสิทธิ์และได้รับอนุญาตให้ใช้ภาพและเสียงของพวกเขา สำหรับการสร้างครั้งนี้ ฉันอนุญาตให้ส่งภาพถ่ายไปยัง {preparationProvider} เพื่อจัดเตรียมฉาก แล้วส่งฉากและไฟล์บันทึกเสียงที่ให้ไว้ไปยัง {provider} ไฟล์บันทึกเสียงจะส่งไปยัง {provider} เท่านั้น",
+  "ai_generator_heygen_scene_hint": "สำหรับการสร้างครั้งนี้ ภาพถ่ายจะถูกส่งไปยัง {preparationProvider} เพื่อจัดเตรียมฉาก แล้วฉากจะถูกส่งไปยัง {provider} ไฟล์บันทึกเสียงที่ให้ไว้จะส่งไปยัง {provider} เท่านั้น"
 }

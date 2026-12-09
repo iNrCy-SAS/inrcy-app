@@ -3,6 +3,7 @@ import { buildAiMediaCharacterAiVoiceDirection } from "./aiMediaCharacterAiVoice
 import type { AiMediaCreativePlan } from "./aiMediaCreativePlan.ts";
 import type { AiMediaGenerationRequest } from "./aiMediaGenerationContracts.ts";
 import { getAiMediaVideoSegmentDurations } from "./aiMediaVideoTimeline.ts";
+import { buildAiMediaStudioVideoVisualDirection } from "./aiMediaVideoProviderContract.ts";
 
 export const AI_MEDIA_DIRECT_VIDEO_PROMPT_VERSION = "inrcy-video-direct-v2";
 type SpokenTurn = NonNullable<AiMediaCreativePlan["scenes"][number]["spokenTurns"]>[number];
@@ -43,7 +44,7 @@ export function getAiMediaDirectExactSpeech(request: AiMediaGenerationRequest): 
   return request.exactDialogue ? request.exactDialogue.map(turn=>turn.text).join("\n") : request.spokenScript;
 }
 
-type DirectPromptInput = {request:AiMediaGenerationRequest;plan:AiMediaCreativePlan;contentLanguage?:string;businessDnaDirection?:string;nativeNarrationLines?:readonly string[];providerContract?:{globalMediaConstraints?:string}};
+type DirectPromptInput = {request:AiMediaGenerationRequest;plan:AiMediaCreativePlan;contentLanguage?:string;businessDnaDirection?:string;nativeNarrationLines?:readonly string[];providerContract?:{globalMediaConstraints?:string};originalCharacterVoiceDirection?:string;originalSceneReferenceDirection?:string};
 export function buildAiMediaDirectVideoScenePrompt(args:DirectPromptInput,index:number,durationSeconds:number,continuation=false):string {
   const request=args.request,brief=request.freePrompt || "";
   const refs=request.inspirationImages.map((image,i)=>"#"+(i+1)+" "+(image.role || "inspiration")+
@@ -64,15 +65,16 @@ export function buildAiMediaDirectVideoScenePrompt(args:DirectPromptInput,index:
     args.providerContract?.globalMediaConstraints || "",
     "OUTPUT: "+durationSeconds+"s; "+request.format+"; clip "+(index+1)+"/"+args.plan.scenes.length+".",
     refs.length ? "ORIGINAL REFERENCES: "+refs.join("; ")+". Preserve their declared role and distinct identities." : "",
+    args.originalSceneReferenceDirection || "",
     continuation || index>0 ? "Continue the same requested film without restarting or repeating prior dialogue." : "",
     audio,
     request.withCharacterVoiceover ? "ADDITIONAL OFF-SCREEN AI NARRATOR: Include a separate unseen narrator as well as the visible characters. Alternate their complete turns naturally, with no overlap. Visible people keep their mouths closed during narration. The narrator never uses a character's supplied voice." : "",
-    buildAiMediaCharacterAiVoiceDirection(request),
+    args.originalCharacterVoiceDirection || buildAiMediaCharacterAiVoiceDirection(request),
     audible ? "SPEECH LANGUAGE: "+(args.contentLanguage || "fr")+". Preserve supplied exact words without translation." : "",
     nativeNarrator ? "NARRATOR VOICE DIRECTION: "+buildAiMediaNativeNarratorVoiceDirection(request) : "",
     audible ? "Do not display spoken words as visual text unless subtitles are enabled or the brief explicitly requests that text." : "",
     "Subtitles: "+(request.withSubtitles ? "enabled, faithful to speech" : "disabled, including speech captions requested in the brief; preserve other explicitly requested visual lettering")+".",
-    request.withText && request.textMode === "exact" ? "The selected Studio text overlay is added separately in editing. Do not generate additional title cards, prices or promotional lettering." : "",
+    buildAiMediaStudioVideoVisualDirection(request) || (request.withText && request.textMode === "exact" ? "The selected Studio text overlay is added separately in editing. Do not generate additional title cards, prices or promotional lettering." : ""),
     request.useBusinessDna && args.businessDnaDirection ? "ACCOUNT CONTEXT: "+args.businessDnaDirection : "",
   ].filter(Boolean).join("\n\n");
 }

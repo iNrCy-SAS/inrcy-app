@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { imageBrandContextRuntime } from "./image-brand-context-runtime.mts";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -122,6 +123,7 @@ test("server quote guard rejects retired engines in every context before pricing
 test("quote HTTP endpoint rejects retired engines before account quota reads and returns their distinct reasons", async () => {
   let downstreamReads = 0;
   const load = runtime({
+    "@/lib/aiMediaImageBrandContextServer": imageBrandContextRuntime(),
     "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
     "@/lib/multicompte/server": { getCurrentInrcyAccountScope: async () => ({ scope: { activeUserId: "account", authUserId: "actor" }, supabase: {} }) },
     "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async () => { downstreamReads++; return "premium"; } },

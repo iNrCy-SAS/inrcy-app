@@ -290,7 +290,7 @@ test("un film long verrouille son provider et son modèle après tout coût fact
   assert.match(veo, /new AiVideoProviderBillableFailure/);
   assert.match(omni, /new AiVideoProviderBillableFailure/);
 
-  assert.match(server, /generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateOriginalAiVideoClips\)/);
+  assert.match(server, /generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateWithNativeVisuals\)/);
 
   const error = new AiVideoProviderBillableFailure({
     provider: "google-gemini",
@@ -569,7 +569,7 @@ test("le prompt reference_team de 16 secondes conserve ses contraintes critiques
     );
     assert.match(actPrompt, /travail/);
     assert.match(actPrompt, /Animate from 0\.0s throughout/);
-    assert.match(actPrompt, /NO VISUAL TEXT: blank surfaces/);
+    assert.match(actPrompt, /NATIVE VISUALS: integrate requested text and supplied logos once/);
     assert.match(
       actPrompt,
       /PARAMS: film=16s;fmt=square;type=service;mode=ai_free/,

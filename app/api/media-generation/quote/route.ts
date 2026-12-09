@@ -8,6 +8,7 @@ import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
 import { isAdminUserForAi } from "@/lib/aiUsageQuota";
 import { getAiMediaVideoEntitlement } from "@/lib/aiMediaVideoEntitlementServer";
 import type { AiMediaCreditsQuoteInput } from "@/lib/aiMediaCreditsPricing";
+import { loadAiMediaImageBrandContext, withAiMediaImageLogoInput } from "@/lib/aiMediaImageBrandContextServer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,11 +24,13 @@ export async function POST(request: Request) {
     if (raw.length > 16_384) return NextResponse.json({ ok: false, error: "Demande de devis trop longue." }, { status: 413, headers });
     const body: unknown = JSON.parse(raw);
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new TypeError("Devis invalide.");
-    const input = body as AiMediaCreditsQuoteInput;
+    let input = body as AiMediaCreditsQuoteInput;
     const retiredVideoEngine = input.kind === "video" ? getAiMediaVideoEngineRetirementIssue(input.videoEngine) : null;
     if (retiredVideoEngine) return NextResponse.json({ ok: false, code: retiredVideoEngine.code, error: retiredVideoEngine.message }, { status: 400, headers });
     const { activeUserId, authUserId } = current.scope;
     const edition = await getDashboardEditionForAccountId(activeUserId);
+    if (input.kind === "image") input = withAiMediaImageLogoInput(input,
+      await loadAiMediaImageBrandContext({ supabase: current.supabase, accountId: activeUserId, edition }));
     const [quota, unlimited] = await Promise.all([
       getAiMediaQuotaSnapshot({ accountId: activeUserId, actorAuthUserId: authUserId, edition }),
       isAdminUserForAi(current.supabase, authUserId),

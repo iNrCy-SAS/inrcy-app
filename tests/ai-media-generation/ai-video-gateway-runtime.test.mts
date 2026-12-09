@@ -25,7 +25,7 @@ import * as sdkWarningPolicy from "../../lib/aiSdkSafeWarnings.ts";
 import { getAiMediaGenerationPublicError } from "../../lib/aiMediaGenerationPublicErrors.ts";
 
 type Runtime = {
-  buildGatewayAiVideoRequest: (args: providerTypes.AiVideoProviderGenerationArgs, index?: number, continuityFrame?: { data: string; mimeType: "image/jpeg" }) => Record<string, unknown>;
+  buildGatewayAiVideoRequest: (args: providerTypes.AiVideoProviderGenerationArgs, index?: number, continuityFrame?: { data: string; mimeType: "image/jpeg" }, signedImages?: readonly string[], signedVoices?: readonly (string | null)[], signedContinuity?: string) => Record<string, unknown>;
   createGatewayAiVideoProvider: (engine: catalog.AiMediaVideoEngine) => providerTypes.AiVideoProvider;
 };
 
@@ -539,6 +539,52 @@ test("Wan Libre conserve la séparation audio/texte et le plein cadre dans son t
   assert.ok(prompt.includes(`USER: ${args.request.freePrompt}`));
   assert.ok(prompt.length <= 1500);
   assert.deepEqual(context.counters, { requests: 0, reservations: 0, commits: 0, rollbacks: 0 });
+});
+
+test("Wan guided Studio renders requested visual copy natively while legacy keeps local finishing", () => {
+  const context = loadRuntime(), args = argsFor("wan-flash", 1, 8);
+  Object.assign(args.request, { source: "studio", creationMode: "guided", withText: true, textMode: "exact", exactText: "ATELIER 58 €", videoTextPosition: "center" });
+  const input = context.runtime.buildGatewayAiVideoRequest(args);
+  const prompt = (input.prompt as { text: string }).text;
+  assert.match(prompt, /NATIVE VISUALS/);
+  assert.ok(prompt.includes('VISIBLE TEXT: "ATELIER 58 €"'));
+  assert.doesNotMatch(prompt, /No visual text|overlays are added separately/);
+  assert.ok(prompt.includes(`USER: ${args.providerContract.instruction}`));
+  assert.equal(input.generateAudio, true);
+  assert.deepEqual((input.prompt as { image: Buffer }).image, Buffer.from(args.request.inspirationImages[0].data, "base64"));
+  assert.ok(prompt.length <= 1_500);
+  args.request.source = "booster";
+  assert.match((context.runtime.buildGatewayAiVideoRequest(args).prompt as { text: string }).text, /overlays are added separately/);
+});
+
+test("Wan 2.7 carries a branded first frame in addition to five originals and three exclusive voices", async () => {
+  const context = loadRuntime(), args = argsFor("wan27", 5, 8);
+  args.request.source = "studio";
+  args.nativeStudioFirstFrame = { data: Buffer.from("native-branded-scene").toString("base64"), mimeType: "image/jpeg" };
+  args.request.inspirationImages = args.request.inspirationImages.map((image, index) => index < 3 ? { ...image,
+    role: "character", characterIndex: (index + 1) as 1 | 2 | 3, voiceMode: "provided",
+    voiceSample: { path: "test.wav", name: "test.wav", mimeType: "audio/wav", durationSeconds: 5, sizeBytes: 160044 },
+  } : { ...image, role: index === 3 ? "environment" : "product", usage: "required" });
+  const images = args.request.inspirationImages.map((_, index) => `https://storage.example.com/original-${index}.png`);
+  const voices = images.map((_, index) => index < 3 ? `https://storage.example.com/voice-${index}.wav` : null);
+  const input = context.runtime.buildGatewayAiVideoRequest(args, 0, undefined, images, voices);
+  const media = (input.providerOptions as { alibaba: { media: { type: string; url: string; referenceVoice?: string }[] } }).alibaba.media;
+  assert.equal(media.length, 6);
+  assert.deepEqual(media.slice(0, 5).map(image => image.url), images);
+  assert.deepEqual(media.slice(0, 5).map(image => image.referenceVoice || null), voices);
+  assert.deepEqual(media[5], { type: "first_frame", url: "data:image/jpeg;base64," + args.nativeStudioFirstFrame.data });
+  assert.equal(input.generateAudio, true);
+  assert.deepEqual(context.counters, { requests: 0, reservations: 0, commits: 0, rollbacks: 0 });
+  await withMockCredentials(async () => {
+    await context.runtime.createGatewayAiVideoProvider("wan27").generate(args);
+    const sentMedia = (context.submissions[0].providerOptions as { alibaba: { media: typeof media } }).alibaba.media;
+    assert.equal(sentMedia.filter(image => image.type === "reference_image").length, 5);
+    assert.equal(sentMedia.filter(image => image.referenceVoice).length, 3);
+    assert.equal(sentMedia.filter(image => image.type === "first_frame").length, 1);
+    assert.equal(context.hostedImages[0].length, 5);
+    assert.equal(context.hostedImages[1][0].data, args.nativeStudioFirstFrame!.data);
+    assert.equal(context.storageCleanups(), 1);
+  });
 });
 
 function wanFreeArgs(speech: "voiceover" | "characters", instruction: string, subject = "") {

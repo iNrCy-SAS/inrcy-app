@@ -1,4 +1,5 @@
 "use client";
+import { resolveAiMediaImageLogoRequest } from "@/lib/aiMediaImageLogoPolicy";
 import usePaidMediaAction from "../_hooks/usePaidMediaAction";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
 
@@ -213,9 +214,12 @@ export default function MediaModifier({
   const operationLocked = cancellationPending || baseOperationLocked || voiceBusy;
   const enginePreference = useMediaEnginePreference(quota?.accountId);
   const sourceFormat = sourceImage ? closestFormat(sourceImage.width, sourceImage.height) : "square";
-  const imageEngineCompatible = isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "modify", inspirationImagesCount: sourceImage ? 1 : 0 });
+  const officialLogoIncluded = quota?.imageBranding?.hasProfileLogo === true && resolveAiMediaImageLogoRequest({
+    kind: "image", operation: "modify", aiInstruction: instruction, inspirationImagesCount: sourceImage ? 1 : 0,
+  }, quota.imageBranding.companyName);
+  const imageEngineCompatible = isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "modify", inspirationImagesCount: sourceImage ? 1 : 0, officialLogoIncluded });
   const creditQuote = useMediaCreditQuote({ kind: "image", format: sourceFormat, operation: "modify", creationMode: "guided",
-    inputMode: "essential", identityMode: "auto",
+    inputMode: "essential", identityMode: "auto", aiInstruction: instruction, officialLogoIncluded,
     imageEngine: enginePreference.imageEngine, inspirationImagesCount: sourceImage ? 1 : 0,
   }, quota, !paidActionsLocked && imageEngineCompatible);
   const imageCounter = quota?.credits || null;
@@ -545,7 +549,7 @@ export default function MediaModifier({
   }, true, operationLocked);
 
   const engineControls = (
-    <MediaEngineCreditControls kind="image" format={sourceFormat} operation="modify" videoEngine={enginePreference.videoEngine}
+    <MediaEngineCreditControls officialLogoIncluded={officialLogoIncluded} kind="image" format={sourceFormat} operation="modify" videoEngine={enginePreference.videoEngine}
             recommendation={recommendAiMediaModel({ kind: "image", format: sourceFormat, operation: "modify", brief: instruction, language: locale, inspirationImagesCount: sourceImage ? 1 : 0, inputMode: "essential", identityMode: "auto" })}
             imageEngine={enginePreference.imageEngine} resolution={enginePreference.videoResolution}
             referenceCount={sourceImage ? 1 : 0} disabled={operationLocked}

@@ -26,7 +26,7 @@ import { createAiMediaVideoTemporaryImageStore } from "./aiMediaVideoTemporaryIm
 import { redactAiMediaSensitiveText, safeAiVideoProviderErrorMetadata, safeAiVideoProviderFailureDiagnostics,
   safeAiVideoProviderObservation, safeAiVideoProviderResultObservation,
   type AiVideoProviderFailurePhase, type AiVideoProviderObservation } from "@/lib/aiMediaSensitiveText";
-import { assertAiMediaVideoProviderBoundary } from "./aiMediaVideoProviderContract.ts";
+import { assertAiMediaVideoProviderBoundary, buildAiMediaStudioVideoVisualDirection, usesAiMediaStudioNativeVideoVisuals } from "./aiMediaVideoProviderContract.ts";
 import { buildGoogleVideoScenePrompt, buildGoogleVideoTeamSpeechDirection } from "@/lib/aiVideoProviderGoogleVeo";
 import {
   AiVideoProviderBillableFailure,
@@ -74,7 +74,7 @@ export function buildWanFlashVideoPrompt(args: AiVideoProviderGenerationArgs, _v
     subject ? `SUBJECT: ${subject}` : "", `USER: ${contract.instruction}`, `PARAMS: ${contract.parameters}`,
     `REFERENCES: ${contract.references}`, action ? `ACTION: ${action}` : "", buildGoogleVideoTeamSpeechDirection(args, index),
     `Speech language: ${args.contentLanguage || "fr"}. No repeated lines.`,
-    "No visual text, numbers, UI, logos or technical annotations; overlays are added separately.",
+    buildAiMediaStudioVideoVisualDirection(args.request) || "No visual text, numbers, UI, logos or technical annotations; overlays are added separately.",
   ].filter(Boolean).join("\n");
   if (prompt.length > 1500) throw new Error(`ai_video_instruction_contract_too_long:${prompt.length}:1500`);
   return prompt;
@@ -101,6 +101,8 @@ export function buildGatewayAiVideoRequest(
   if (args.plan.scenes.length !== durations.length || index < 0 || index >= durations.length) throw new Error("ai_video_gateway_scene_count_invalid");
   const duration = durations[index];
   const nativeSubjectReferences = model.id === "wan27" || hasProvidedVoice;
+  const studioFirstFrame = model.id === "wan27" && usesAiMediaStudioNativeVideoVisuals(args.request) ? args.nativeStudioFirstFrame : undefined;
+  const firstFrame = continuityFrame || studioFirstFrame;
   const references = nativeSubjectReferences ? args.request.inspirationImages : continuityFrame ? [continuityFrame] : args.request.inspirationImages;
   if (!references.length && !model.supportsTextToVideo) throw new Error("ai_media_video_reference_required");
   if (references.length && (!model.supportsImageToVideo || references.length > model.maxReferenceImages)) throw new Error("ai_media_video_references_unsupported");
@@ -177,12 +179,13 @@ export function buildGatewayAiVideoRequest(
     if (model.id === "wan3") {
       if (args.request.inspirationImages.reduce((sum, image) => sum + (image.voiceMode === "provided" ? image.voiceSample?.durationSeconds || 0 : 0), 0) > 15) throw new AiMediaRequestValidationError("Wan 3.0 accepte au maximum 15 secondes de vocaux au total. Raccourcissez les vocaux ou choisissez Wan 2.7.");
     }
-    if (continuityFrame) {
+    if (firstFrame) {
       if (model.id !== "wan27") throw new Error("ai_video_reference_voice_first_frame_unsupported");
-      if (media.length >= model.maxReferenceImages) throw new Error("ai_media_video_references_unsupported");
-      if (!signedContinuityUrl) throw new Error("ai_video_continuity_url_missing");
-      // A distinct first frame preserves every original image/voice binding.
-      media.push({ type: "first_frame", url: signedContinuityUrl });
+      if (continuityFrame && !signedContinuityUrl) throw new Error("ai_video_continuity_url_missing");
+      // Wan 2.7 permits one first frame IN ADDITION TO its five original
+      // references. Never spend a character/voice slot on a brand scene.
+      // https://www.alibabacloud.com/help/en/model-studio/wan-video-to-video-api-reference
+      media.push({ type: "first_frame", url: signedContinuityUrl || `data:${firstFrame.mimeType};base64,${firstFrame.data}` });
     }
     providerOptions = model.id === "heygen" ? { heygen: {
       resolution, mode: "reference_to_video", promptEnhancement: "disabled",
@@ -246,7 +249,9 @@ export function createGatewayAiVideoProvider(engine: AiMediaVideoEngine): AiVide
       const fastStudioFree = args.request.source === "studio" && args.request.creationMode === "free";
       const connectScenes = !fastStudioFree && durations.length > 1 && args.request.sceneMode !== "multi";
       const nativeSubjectReferences = model.id === "wan27" || hasProvidedVoice;
-      const canAttachContinuityFrame = !nativeSubjectReferences || (model.id === "wan27" && args.request.inspirationImages.length < model.maxReferenceImages);
+      const canAttachContinuityFrame = !nativeSubjectReferences || model.id === "wan27" &&
+        (args.request.inspirationImages.length < model.maxReferenceImages ||
+          usesAiMediaStudioNativeVideoVisuals(args.request) && Boolean(args.nativeStudioFirstFrame));
       const voicePlaceholders = nativeSubjectReferences ? args.request.inspirationImages.map((image, imageIndex) =>
         image.voiceMode === "provided" ? `https://provider-input.invalid/voice-${imageIndex + 1}.wav` : null) : undefined;
       // Compile both scene contracts before spending, including a placeholder for the later frame.
@@ -313,14 +318,15 @@ export function createGatewayAiVideoProvider(engine: AiMediaVideoEngine): AiVide
             controller.signal.throwIfAborted();
             const continuityFrame = connectScenes && canAttachContinuityFrame && index > 0
               ? await extractAiMediaVideoContinuityFrame({ ...clips[index - 1], signal: controller.signal }) : undefined;
-            const continuityUrls = continuityFrame && temporaryImages ? await temporaryImages.uploadImages([continuityFrame]) : undefined;
+            const firstFrame = continuityFrame || (engine === "wan27" && usesAiMediaStudioNativeVideoVisuals(args.request) ? args.nativeStudioFirstFrame : undefined);
+            const continuityUrls = firstFrame && temporaryImages ? await temporaryImages.uploadImages([firstFrame]) : undefined;
             const imageUrls = nativeSubjectReferences ? originalImageUrls : continuityUrls || originalImageUrls;
-            const input = continuityFrame || imageUrls ? buildGatewayAiVideoRequest(args, index, continuityFrame, imageUrls, originalVoiceUrls, continuityUrls?.[0]) : preflight[index];
+            const input = firstFrame || imageUrls ? buildGatewayAiVideoRequest(args, index, continuityFrame, imageUrls, originalVoiceUrls, continuityUrls?.[0]) : preflight[index];
             controller.signal.throwIfAborted();
             const resolution = getAiMediaVideoResolution(engine, args.request.videoResolution);
             const rate = getAiMediaVideoSupplierRate(inputModel.id, resolution, { ...args.request, hasProvidedCharacterVoice: hasProvidedVoice });
             const referenceCount = nativeSubjectReferences
-              ? args.request.inspirationImages.length + (continuityFrame ? 1 : 0)
+              ? args.request.inspirationImages.length + (firstFrame ? 1 : 0)
               : continuityFrame ? 1 : args.request.inspirationImages.length;
             const clipCost = Math.ceil(input.duration * rate * 1_000_000) + referenceCount * inputModel.supplierReferenceCostMicroUsd;
             context.phase = "cost_reservation";

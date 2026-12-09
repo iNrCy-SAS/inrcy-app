@@ -15,6 +15,22 @@ function quota(accountId = "account-a", remaining = 500, creditsReady = true) {
 }
 const input = (videoEngine = "omni"): MediaCreditQuoteInput => ({ kind: "video", format: "story", operation: "generate", creationMode: "free", inputMode: "essential", identityMode: "auto", videoEngine: videoEngine as MediaCreditQuoteInput["videoEngine"], videoResolution: "720p", durationSeconds: 8, sceneMode: "single", inspirationImagesCount: 0, withNarration: false, teamVideoSpeechMode: "voiceover" });
 
+test("ordinary image typing keeps the confirmed quote while a native-logo decision invalidates it", async () => {
+  const base: MediaCreditQuoteInput = { kind: "image", operation: "generate", creationMode: "free", imageEngine: "flux", format: "square", inspirationImagesCount: 3,
+    officialLogoIncluded: false, freePrompt: "Une affiche sans logo." };
+  const h = harness(base); h.runTimers(); h.respond(0, "account-a"); await h.flush();
+  assert.equal(h.status().ready, true);
+  h.update({ ...base, freePrompt: "Une affiche bleue sans logo." });
+  assert.equal(h.status().ready, true); h.runTimers(); assert.equal(h.requests.length, 1);
+  h.update({ ...base, officialLogoIncluded: true, freePrompt: "Une affiche avec notre logo." });
+  assert.equal(h.status().ready, false); assert.deepEqual(h.status().authorization, {});
+  h.runTimers(); assert.equal(h.requests[1].input.officialLogoIncluded, true);
+  assert.equal(h.requests[1].input.freePrompt, "Une affiche avec notre logo.");
+  h.respond(1, "account-a"); await h.flush();
+  assert.equal(h.status().ready, true); assert.equal(h.status().quote?.totalCredits, 11);
+  h.dispose();
+});
+
 /** Execute the real hook with deterministic effects, deferred HTTP and account events. */
 function harness(initialInput = input(), initialQuota = quota()) {
   const slots: Array<{ value?: unknown; deps?: unknown[]; cleanup?: (() => void) | undefined }> = [];

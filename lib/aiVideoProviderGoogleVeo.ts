@@ -51,6 +51,7 @@ import {
   buildAiMediaVideoParameterContract,
   buildAiMediaVideoProviderContract,
   buildAiMediaVideoReferenceContract,
+  buildAiMediaStudioVideoVisualDirection,
 } from "@/lib/aiMediaVideoProviderContract";
 import {
   extractAiMediaVideoContinuityFrame,
@@ -602,7 +603,7 @@ export function buildGoogleVideoTeamSpeechDirection(
     requestedSpeech: [args.request.idea, args.request.aiInstruction].filter(Boolean).join("\n"),
   })[index];
   if (!firstLine) return "DIALOGUE: no speech in this shot; keep mouths closed. The requested line belongs to another shot; never repeat it. No narrator, lyrics or music.";
-  const withVoiceDirection = (direction: string) => [direction, buildAiMediaCharacterAiVoiceDirection(args.request)].filter(Boolean).join(" ");
+  const withVoiceDirection = (direction: string) => [direction, args.originalCharacterVoiceDirection || buildAiMediaCharacterAiVoiceDirection(args.request)].filter(Boolean).join(" ");
   if (args.request.videoEngine === "wan27" || (hasProvidedAiMediaCharacterVoice(args.request.inspirationImages) && isAiMediaCharacterVoiceEngine(args.request.videoEngine))) {
     return withVoiceDirection(`DIALOGUE: the speaker identified in this shot lip-syncs once 0.2–${speechEnd}s: “${firstLine}” Then mouth closed/silent for the rest of the shot. Use each supplied reference voice only for its associated character; use a stable distinct AI voice when no sample is supplied. No repeat/old line/narrator/music/voice-face swap.`);
   }
@@ -836,6 +837,7 @@ export function buildGoogleVideoScenePrompt(
         ? "PEOPLE: only if allowed by GLOBAL MEDIA RULES; mature adults 25+ only; no minors."
         : "PEOPLE: mature adults 25+ only; no minors.";
   const selectedParameters = providerContract.parameters;
+  const studioVisualDirection = buildAiMediaStudioVideoVisualDirection(args.request);
 
   // Contrat commun image→vidéo : l'ordre reflète la hiérarchie produit. Les
   // garde-fous de texte arrivent avant tout contexte facultatif afin que Veo
@@ -848,8 +850,9 @@ export function buildGoogleVideoScenePrompt(
     userDirection && punctualInstruction !== exactIdea ? `USER: ${userDirection}` : "",
     "Keep all SUBJECT/USER/PARAMS; no swaps; never show/recite USER.",
     `REFERENCE: ${referenceContract}`,
+    args.originalSceneReferenceDirection || "",
     `ACT: ${durationSeconds}s continuous; ${customSubject ? "" : actAction + "; "}move 0s-end; no still/freeze/slideshow/pan-zoom/reset/cut.`,
-    "NO VISUAL TEXT: no text/pseudo-text/numbers/UI/logos/watermarks/swatches/color charts/hex codes/technical annotations, refs too; blank surfaces. Never draw PARAMS.",
+    studioVisualDirection || "NO VISUAL TEXT: no text/pseudo-text/numbers/UI/logos/watermarks/swatches/color charts/hex codes/technical annotations, refs too; blank surfaces. Never draw PARAMS.",
     !nativeDialogueRequested
       ? `${args.request.teamVideoMode === "cinematic" ? "VOICE-OVER" : "AUDIO"}: ambience only; no native speech/vocals/lyrics/music; mouths silent, no lip-sync; natural gestures; mix later.`
       : speechDirection,
@@ -876,10 +879,11 @@ export function buildGoogleVideoScenePrompt(
     `REFERENCE: ${compactGeneratedDirections && options.continuationFrame
       ? `prior frame: keep cast/design/place/framing and continue action; refs: ${providerContract.references}`
       : referenceContract}`,
+    args.originalSceneReferenceDirection || "",
     `ACT: ${promptSnippet(sequenceDirection, 45)}; ${actAction}. ${compactGeneratedDirections
       ? "Motion from 0.0s; no still/freeze/slideshow/pan-zoom/reset/cut."
       : "Animate from 0.0s throughout; no still/freeze/slideshow/pan-zoom/reset/cut."}`,
-    "NO VISUAL TEXT: blank surfaces; no text/pseudo-text/numbers/UI/logos/watermarks/swatches/color charts/hex codes/technical annotations, even from refs. Never draw PARAMS.",
+    studioVisualDirection || "NO VISUAL TEXT: blank surfaces; no text/pseudo-text/numbers/UI/logos/watermarks/swatches/color charts/hex codes/technical annotations, even from refs. Never draw PARAMS.",
     compactGeneratedDirections && !nativeDialogueRequested
       ? `${args.request.teamVideoMode === "cinematic" ? "VOICE-OVER" : "AUDIO"}: ambience only; no native speech/vocals/lyrics/music; no speaking/articulation/lip-sync. Natural gestures/gaze/smiles; final audio is added separately.`
       : speechDirection,

@@ -9,6 +9,7 @@ import { presentAiMediaQuota } from "@/lib/aiMediaQuotaPresentation";
 import { getAiMediaVideoEntitlement } from "@/lib/aiMediaVideoEntitlementServer";
 import { isAdminUserForAi } from "@/lib/aiUsageQuota";
 import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
+import { loadAiMediaImageBrandContext } from "@/lib/aiMediaImageBrandContextServer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export async function GET() {
     const { authUserId, activeUserId } = current.scope;
     const unlimited = await isAdminUserForAi(current.supabase, authUserId);
     const edition = await getDashboardEditionForAccountId(activeUserId);
-    const [quota, videoEntitlement] = await Promise.all([
+    const [quota, videoEntitlement, imageBranding] = await Promise.all([
       getAiMediaQuotaSnapshot({
         accountId: activeUserId,
         actorAuthUserId: authUserId,
@@ -36,16 +37,17 @@ export async function GET() {
         includeSharedPoolContext: true,
       }),
       getAiMediaVideoEntitlement({ accountId: activeUserId, edition }),
+      loadAiMediaImageBrandContext({ supabase: current.supabase, accountId: activeUserId, edition }),
     ]);
 
     return NextResponse.json(
       {
         ok: true,
-        quota: presentAiMediaQuota(
+        quota: { ...presentAiMediaQuota(
           quota,
           unlimited,
           videoEntitlement.maxDurationSeconds,
-        ),
+        ), imageBranding },
       },
       { headers: NO_STORE_HEADERS },
     );

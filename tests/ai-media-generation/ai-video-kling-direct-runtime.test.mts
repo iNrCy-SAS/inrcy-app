@@ -302,6 +302,42 @@ test("Kling sends two distinct original faces and their own voice IDs through th
   assert.deepEqual(c.deleted, ["speaker-1", "speaker-2"]); assert.equal(c.counts.cleanups, 1);
 }));
 
+test("Studio Kling sends a trusted logo beyond five original images without shifting three voice bindings", async () => withKey(async () => {
+  const c = context(), args = argsFor();
+  args.request.source = "studio";
+  args.officialLogo = photo;
+  args.request.inspirationImages = Array.from({ length: 5 }, (_, index) => ({
+    ...args.request.inspirationImages[0], role: index < 3 ? "character" : index === 3 ? "environment" : "product",
+    characterIndex: index < 3 ? (index + 1) as 1 | 2 | 3 : undefined,
+    voiceMode: index < 3 ? "provided" : "ai", voiceSample: index < 3 ? args.request.inspirationImages[0].voiceSample : undefined,
+  }));
+  await c.provider.klingAiVideoProvider.generate(args);
+  const contents = c.videoBodies[0].contents;
+  assert.deepEqual(contents.filter(item => item.type === "refer_image").map(item => item.id),
+    ["image_1", "image_2", "image_3", "image_4", "image_5", "official_logo"]);
+  assert.deepEqual(contents.filter(item => item.type === "voice").map(item => item.id), ["voice_1", "voice_2", "voice_3"]);
+  assert.deepEqual(contents.filter(item => item.type === "refer_image").map(item => item.url),
+    Array.from({ length: 6 }, (_, index) => `https://private.example/image-${index + 1}.png`));
+  assert.match(contents.find(item => item.type === "prompt")!.text, /OFFICIAL LOGO: @official_logo/);
+  assert.equal(c.counts.uploads, 1);
+  assert.equal(c.counts.cleanups, 1);
+  assert.equal(c.profiles.length, 3);
+  assert.equal(c.counts.rolledBack, 0);
+  assert.equal(c.videoBodies[0].settings.audio, "native");
+  assert.equal(args.request.inspirationImages.length, 5, "Trusted branding never changes the professional's saved photos");
+}));
+
+test("Studio Kling Flash sends its logo without voice provisioning and legacy sources keep their inputs", async () => withKey(async () => {
+  for (const source of ["studio", "booster"] as const) {
+    const c = context(), args = flashArgs();
+    args.request.source = source; args.officialLogo = photo;
+    await c.provider.klingFlashAiVideoProvider.generate(args);
+    assert.equal(c.videoBodies[0].contents.some(item => item.type === "refer_image" && item.id === "official_logo"), source === "studio");
+    assert.equal(c.profiles.length, 0);
+    assert.equal(c.counts.cleanups, 1);
+  }
+}));
+
 test("ordered dialogue binds each audible turn to its original photo and exclusive supplied voice", async () => withKey(async () => {
   const c = context(); const args = argsFor();
   args.plan.scenes[0].spokenTurns = [

@@ -310,14 +310,31 @@ export function getAiMediaImageBaseCredits(engine: unknown, format: unknown = "s
   return getAiMediaImageModel(engine).baseCredits;
 }
 
-export function isAiMediaImageModelCompatible(input: { engine: unknown; operation?: string; inspirationImagesCount?: number }): boolean {
+export type AiMediaImageCompatibilityInput = {
+  engine: unknown; operation?: string; inspirationImagesCount?: number; officialLogoIncluded?: boolean;
+};
+
+export function getAiMediaImageReferenceLimit(engine: unknown, officialLogoIncluded = false) {
+  const model = getAiMediaImageModel(engine);
+  return Math.max(0, Math.min(model.maxReferenceImages, model.maxProviderReferenceImages - Number(officialLogoIncluded)));
+}
+
+export function getAiMediaImageCompatibilityIssue(input: AiMediaImageCompatibilityInput): "invalid" | "modification" | "references" | "logo" | "reference_limit" | null {
   const engine = normalizeAiMediaImageEngine(input.engine);
   const references = input.inspirationImagesCount ?? 0;
   if (!engine || !Number.isSafeInteger(references) || references < 0 ||
-    (input.operation !== undefined && input.operation !== "generate" && input.operation !== "modify")) return false;
+    (input.officialLogoIncluded !== undefined && typeof input.officialLogoIncluded !== "boolean") ||
+    (input.operation !== undefined && input.operation !== "generate" && input.operation !== "modify")) return "invalid";
   const model = getAiMediaImageModel(engine);
-  return references <= model.maxReferenceImages && (!references || model.supportsReferences)
-    && (input.operation !== "modify" || (model.supportsModify && references > 0));
+  if (input.operation === "modify" && (!model.supportsModify || references === 0)) return "modification";
+  if (input.officialLogoIncluded && !model.supportsReferences) return "logo";
+  if (references && !model.supportsReferences) return "references";
+  if (references > getAiMediaImageReferenceLimit(engine, input.officialLogoIncluded)) return "reference_limit";
+  return null;
+}
+
+export function isAiMediaImageModelCompatible(input: AiMediaImageCompatibilityInput): boolean {
+  return getAiMediaImageCompatibilityIssue(input) === null;
 }
 
 export function normalizeAiMediaVideoEngine(value: unknown): AiMediaVideoEngine | null {

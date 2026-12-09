@@ -1187,8 +1187,8 @@
   "ai_generator_engine_info_video_use_heygen-avatar": "Presentaciones a cámara y conversaciones en planos sucesivos.",
   "ai_generator_engine_info_video_limits_heygen-avatar": "Cada persona habla en su propio plano. El modo avatar no compone una escena de grupo. La duración final sigue las palabras; la duración elegida es orientativa.",
   "ai_generator_model_reference_duration_available": "Con varias fotos, las duraciones disponibles son: {durations}.",
-  "ai_generator_image_logo_reference_limit": "El logotipo guardado se añade por separado y no cuenta entre tus cinco archivos multimedia.",
-  "ai_generator_image_logo_unavailable": "Este motor no puede integrar tu logotipo de referencia. Elige un motor compatible o desactiva el logotipo.",
+  "ai_generator_image_logo_reference_limit": "Con tu logotipo, este motor admite hasta {count} imágenes de referencia adicionales.",
+  "ai_generator_image_logo_unavailable": "Este motor no puede incluir tu logotipo. Elige otro motor.",
   "ai_generator_speech_settings_title": "Ajustes",
   "ai_generator_speech_settings_mode": "Modo de habla",
   "ai_generator_speech_settings_voices": "Voces de los personajes",
@@ -1219,5 +1219,8 @@
   "ai_generator_video_text_bottom": "Abajo",
   "ai_generator_video_text_required": "Escribe el texto que se mostrará (máximo 600 caracteres).",
   "ai_generator_video_text_hint": "Este texto aparece en pantalla independientemente del diálogo y los subtítulos.",
-  "ai_generator_image_text_hint": "La IA integra estas palabras en la imagen, sin añadir nada después de generarla."
+  "ai_generator_image_text_hint": "La IA integra estas palabras en la imagen, sin añadir nada después de generarla.",
+  "ai_generator_heygen_scene_images_label": "Confirmo que todas las personas representadas son mayores de edad y que tengo los derechos y permisos para usar su imagen. Para esta generación, autorizo, si es necesario, el envío de las fotos a {preparationProvider} para preparar la escena y después de la escena a {provider}.",
+  "ai_generator_heygen_scene_voices_label": "Confirmo que todas las personas representadas son mayores de edad y que tengo los derechos y permisos para usar su imagen y voz. Para esta generación, autorizo el envío de las fotos a {preparationProvider} para preparar la escena y después de la escena y las grabaciones de voz proporcionadas a {provider}. Las grabaciones de voz se envían únicamente a {provider}.",
+  "ai_generator_heygen_scene_hint": "Para esta generación, las fotos se envían a {preparationProvider} para preparar la escena y después la escena se envía a {provider}. Las grabaciones de voz proporcionadas se envían únicamente a {provider}."
 }

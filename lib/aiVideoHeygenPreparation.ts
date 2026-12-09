@@ -38,10 +38,18 @@ function scene(value: unknown): boolean {
       : item.voice_id === undefined && typeof item.duration === "number" && item.duration > 0 && item.duration <= 30);
   if (item.type !== "avatar_video" || !only(item, ["type", "input"]) || !item.input || typeof item.input !== "object") return false;
   const input = item.input;
-  return only(input, ["type", "avatar_id", "background", "remove_background", "expressiveness", "script", "voice_id", "audio_asset_id"]) &&
-    input.type === "avatar" && identifier(input.avatar_id) && input.remove_background === true &&
-    (input.expressiveness === undefined || input.expressiveness === "low") && Boolean(input.background &&
-      only(input.background, ["type", "source"]) && input.background.type === "image" && asset(input.background.source)) &&
+  // Old cutout jobs remain resumable; complete scenes retain their own background.
+  const nativeScene = (input.remove_background === false || input.remove_background === undefined) && input.background === undefined;
+  const legacyCutout = input.remove_background === true && Boolean(input.background &&
+    only(input.background, ["type", "source"]) && input.background.type === "image" && asset(input.background.source));
+  // Already accepted jobs can omit the pin. New jobs explicitly retain Avatar IV,
+  // never arbitrary engine settings supplied through a private checkpoint.
+  const engine: unknown = input.engine;
+  const validEngine = engine === undefined || Boolean(engine && typeof engine === "object" && !Array.isArray(engine) &&
+    only(engine, ["type"]) && (engine as { type?: unknown }).type === "avatar_iv");
+  return only(input, ["type", "avatar_id", "engine", "background", "remove_background", "expressiveness", "script", "voice_id", "audio_asset_id"]) &&
+    input.type === "avatar" && identifier(input.avatar_id) && (nativeScene || legacyCutout) && validEngine &&
+    (input.expressiveness === undefined || input.expressiveness === "low") &&
     (input.script !== undefined ? text(input.script) && identifier(input.voice_id) && input.audio_asset_id === undefined
       : identifier(input.audio_asset_id) && input.voice_id === undefined);
 }

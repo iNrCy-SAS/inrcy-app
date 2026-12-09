@@ -15,7 +15,9 @@ export type HeygenCinematicVideoRequest = {
 } & ({ mode: "text_to_video"; reference_images?: never } |
   { mode: "reference_to_video"; reference_images: HeygenAsset[] });
 export type HeygenStudioScene =
-  | { type: "avatar_video"; input: { type: "avatar"; avatar_id: string; motion_prompt?: string; expressiveness?: "low"; background?: { type: "image"; source: HeygenAsset }; remove_background?: boolean } & ({ script: string; voice_id: string; audio_asset_id?: never } | { audio_asset_id: string; script?: never; voice_id?: never }) }
+  // Studio avatar inputs accept the same engine object as standalone avatars:
+  // https://developers.heygen.com/docs/studio-videos#choosing-an-engine
+  | { type: "avatar_video"; input: { type: "avatar"; avatar_id: string; engine?: { type: "avatar_iv" }; motion_prompt?: string; expressiveness?: "low"; background?: { type: "image"; source: HeygenAsset }; remove_background?: boolean } & ({ script: string; voice_id: string; audio_asset_id?: never } | { audio_asset_id: string; script?: never; voice_id?: never }) }
   | { type: "image"; source: HeygenAsset; script?: string; voice_id?: string; duration?: number };
 export type HeygenVideoState = { id: string; status: "pending" | "processing" | "completed" | "failed"; videoUrl?: string; durationSeconds?: number; width?: number; height?: number; failureCode?: string };
 

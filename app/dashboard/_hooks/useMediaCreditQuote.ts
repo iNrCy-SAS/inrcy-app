@@ -11,7 +11,7 @@ import type { MediaGenerationQuota, MediaGenerationRequest } from "./useMediaGen
 
 export type MediaCreditQuoteInput = Pick<MediaGenerationRequest,
   "kind" | "operation" | "creationMode" | "freePrompt" | "spokenScript" | "withSubtitles" | "videoEngine" | "imageEngine" | "format" | "durationSeconds" | "sceneMode" | "videoResolution" | "withNarration" | "teamVideoSpeechMode" | "narrationVoiceMode" | "narrationVoice" | "narrationVoiceVariant" | "withCharacterVoiceover" | "identityMode" | "inputMode"
-> & { inspirationImagesCount: number; hasProvidedCharacterVoice?: boolean; providedCharacterVoicesCount?: number;
+> & Partial<Pick<MediaGenerationRequest, "source" | "idea" | "aiInstruction" | "logoMode" | "useBusinessDna">> & { officialLogoIncluded?: boolean; inspirationImagesCount: number; hasProvidedCharacterVoice?: boolean; providedCharacterVoicesCount?: number;
   exactDialogue?: import("@/lib/aiMediaExactDialogue").AiMediaExactDialogueTurn[];
   inspirationImages?: readonly { role?: string; characterIndex?: number }[] };
 export type ConfirmedMediaCreditQuote = {
@@ -36,10 +36,22 @@ export default function useMediaCreditQuote(input: MediaCreditQuoteInput, quota:
     AI_MEDIA_VIDEO_MODELS.find(model => model.id === normalizeAiMediaVideoEngine(input.videoEngine ?? "omni"))?.transport === "heygen-direct" &&
     usesHeygenAvatarRoute(input) && input.spokenScript === undefined && !input.exactDialogue?.length;
   const quoteInput = { ...input };
-  if (!inlineSpeechAffectsPrice) delete quoteInput.freePrompt;
+  if (input.kind !== "image" && !inlineSpeechAffectsPrice) delete quoteInput.freePrompt;
   const requestBody = JSON.stringify(quoteInput);
+  const requestBodyRef = useRef(requestBody);
+  useEffect(() => {
+    requestBodyRef.current = requestBody;
+  }, [requestBody]);
+  const quoteIdentity = { ...quoteInput };
+  if (input.kind === "image") {
+    // Image wording changes neither price nor native-input capacity. Its shared
+    // logo decision is the compatibility parameter that invalidates a quote.
+    delete quoteIdentity.freePrompt;
+    delete quoteIdentity.idea;
+    delete quoteIdentity.aiInstruction;
+  }
   const accountId = quota?.accountId;
-  const key = JSON.stringify({ accountId: quota?.accountId, accountEpoch, eligible, availableCredits: quota?.credits.remaining, reservedCredits: quota?.credits.reserved, ...quoteInput });
+  const key = JSON.stringify({ accountId: quota?.accountId, accountEpoch, eligible, availableCredits: quota?.credits.remaining, reservedCredits: quota?.credits.reserved, ...quoteIdentity });
   const [state, setState] = useState<{ key: string; quote: ConfirmedMediaCreditQuote | null; error: string; loading: boolean; remaining?: number | null }>({ key: "", quote: null, error: "", loading: false });
   const [retryEpoch, setRetryEpoch] = useState(0);
   const previousQuota = useRef(quota);
@@ -63,7 +75,7 @@ export default function useMediaCreditQuote(input: MediaCreditQuoteInput, quota:
       void fetch("/api/media-generation/quote", {
         method: "POST", credentials: "same-origin", cache: "no-store",
         headers: { "content-type": "application/json" }, signal: controller.signal,
-        body: requestBody,
+        body: requestBodyRef.current,
       }).then(async (response) => {
         const data = await response.json().catch(() => null);
         if (!response.ok || !data?.quote || typeof data.quote.totalCredits !== "number" || !data.quote.quoteId) {
@@ -76,8 +88,9 @@ export default function useMediaCreditQuote(input: MediaCreditQuoteInput, quota:
       });
     }, 180);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  // Depend on the serialized payload so equivalent input objects do not refetch.
-  }, [key, requestBody, accountId, quota?.creditsReady, scopeInvalidated, retryEpoch, eligible]);
+  // The serialized pricing identity avoids refetching for equivalent inputs;
+  // the latest brief is still sent whenever a new quote is actually needed.
+  }, [key, accountId, quota?.creditsReady, scopeInvalidated, retryEpoch, eligible]);
   let estimate: ReturnType<typeof quoteAiMediaCredits> | null = null;
   try { if (eligible) estimate = quoteAiMediaCredits(quoteInput); } catch { /* The confirmed quote reports unsupported settings. */ }
   const matching = eligible && state.key === key && !scopeInvalidated && quota?.creditsReady === true;

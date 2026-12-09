@@ -3,7 +3,9 @@ import * as nativeQa from "../../lib/aiMediaNativeDialogueQa.ts";
 import * as videoProviderTypes from "../../lib/aiVideoProviderTypes.ts";
 import { loadNarrationPreparationRuntime } from "./narration-preparation-runtime.mjs";
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
+import * as characterAiVoices from "../../lib/aiMediaCharacterAiVoice.ts";
 import assert from "node:assert/strict";
+import * as imageLogoPolicy from "../../lib/aiMediaImageLogoPolicy.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -80,6 +82,8 @@ function serverHarness(providerFailure: boolean | Error = false, options: { prov
       officialLogoIncluded: Boolean(args.officialLogo), warnings: [], usage: null };
   };
   const overrides: Array<[string, unknown]> = [
+    ["./aiMediaImageLogoPolicy.ts", imageLogoPolicy],
+    ["./aiMediaCharacterAiVoice.ts", characterAiVoices],
     ["./aiMediaLocalLogoCompositionPrompt.ts", localLogoComposition],
     ["./aiMediaPendingVideo.ts", pendingVideo],
     ["@/lib/aiMediaNativeDialogueQa", nativeQa],

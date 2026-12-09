@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AI_MEDIA_IMAGE_MODELS, AI_MEDIA_AVAILABLE_VIDEO_MODELS, getAiMediaImageBaseCredits, getAiMediaImageModel, getAiMediaVideoDurations, getAiMediaVideoModel, getAiMediaVideoModelForCharacterVoice, getAiMediaVideoCreditRate, getAiMediaVideoCreditRateLimitIssue, isAiMediaImageModelCompatible, normalizeAiMediaImageEngine, type AiMediaImageEngine, type AiMediaVideoAudioChoice, type AiMediaVideoEngine, type AiMediaVideoResolution, type AiMediaVideoSceneMode } from "@/lib/aiMediaModelCatalog";
+import { AI_MEDIA_IMAGE_MODELS, AI_MEDIA_AVAILABLE_VIDEO_MODELS, getAiMediaImageBaseCredits, getAiMediaImageModel, getAiMediaVideoDurations, getAiMediaVideoModel, getAiMediaVideoModelForCharacterVoice, getAiMediaVideoCreditRate, getAiMediaVideoCreditRateLimitIssue, isAiMediaImageModelCompatible, getAiMediaImageReferenceLimit, normalizeAiMediaImageEngine, type AiMediaImageEngine, type AiMediaVideoAudioChoice, type AiMediaVideoEngine, type AiMediaVideoResolution, type AiMediaVideoSceneMode } from "@/lib/aiMediaModelCatalog";
 import { getAiMediaVideoDurationSceneOptions, type AiMediaVideoDurationSceneOption } from "@/lib/aiMediaVideoTimeline";
 import { getAutomaticMediaVideoDurationOptions, getMediaVideoEngineQualityChoices, getMediaVideoContextResolution, getAiMediaVideoReferenceCompatibilityIssue, isMediaVideoBriefCompatible, type AiMediaVideoReferenceChoice } from "@/lib/aiMediaVideoClientOptions";
 import type { AiMediaModelRecommendation } from "@/lib/aiMediaModelRecommendation";
@@ -19,6 +19,7 @@ type Props = {
   operation?: "generate" | "modify";
   resolution: AiMediaVideoResolution;
   referenceCount: number;
+  officialLogoIncluded?: boolean;
   durationSeconds?: number;
   durationLabel?: string;
   engineWarning?: string;
@@ -192,10 +193,12 @@ export default function MediaEngineCreditControls(props: Props) {
   const id = useId();
   const [infoOpen, setInfoOpen] = useState(false);
   const [durationNotice, setDurationNotice] = useState("");
-  const imageSelectable = (engine: AiMediaImageEngine) => isAiMediaImageModelCompatible({ engine, operation: props.operation ?? "generate", inspirationImagesCount: props.referenceCount });
+  const imageSelectable = (engine: AiMediaImageEngine) => isAiMediaImageModelCompatible({ engine, operation: props.operation ?? "generate", inspirationImagesCount: props.referenceCount, officialLogoIncluded: props.officialLogoIncluded });
   const imageCompatibilityReason = (engine: AiMediaImageEngine) => {
     const option = getAiMediaImageModel(engine);
     if (props.operation === "modify" && !option.supportsModify) return t("ai_generator_image_generation_only");
+    if (props.officialLogoIncluded && !option.supportsReferences) return t("ai_generator_image_logo_unavailable");
+    if (props.officialLogoIncluded && props.referenceCount > getAiMediaImageReferenceLimit(engine, true)) return t("ai_generator_image_logo_reference_limit", { count: getAiMediaImageReferenceLimit(engine, true) });
     if (props.referenceCount && !option.supportsReferences) return t("ai_generator_image_references_unavailable");
     if (props.referenceCount > option.maxReferenceImages) return t("ai_generator_model_reference_limit", { count: option.maxReferenceImages });
     return "";

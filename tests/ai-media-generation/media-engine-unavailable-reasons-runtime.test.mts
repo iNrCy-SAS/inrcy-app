@@ -12,6 +12,7 @@ import * as browserPopover from "../../lib/browserPopover.ts";
 import * as tooltip from "../../lib/inrcyTooltip.ts";
 import { IntlMessageFormat } from "intl-messageformat";
 import * as models from "../../lib/aiMediaModelCatalog.ts";
+import * as imageLogoPolicy from "../../lib/aiMediaImageLogoPolicy.ts";
 import * as timeline from "../../lib/aiMediaVideoTimeline.ts";
 import * as videoOptions from "../../lib/aiMediaVideoClientOptions.ts";
 import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
@@ -69,6 +70,7 @@ const commonModules = new Map<string, unknown>([
   ["react/jsx-runtime", { jsx, jsxs: jsx, Fragment: "fragment" }],
   ["next-intl", { useLocale: () => "fr-FR", useTranslations: () => t }],
   ["@/lib/aiMediaModelCatalog", models], ["@/lib/aiMediaVideoTimeline", timeline],
+  ["@/lib/aiMediaImageLogoPolicy", imageLogoPolicy],
   ["@/lib/aiMediaVideoClientOptions", videoOptions], ["./MediaEngineCreditControls.module.css", styles],
 ]);
 

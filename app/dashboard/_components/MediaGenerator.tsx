@@ -1,4 +1,6 @@
 "use client";
+import { getAiMediaFreeBrandPolicy, resolveAiMediaImageLogoRequest } from "@/lib/aiMediaImageLogoPolicy";
+
 import usePaidMediaAction from "../_hooks/usePaidMediaAction";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
 import { getClientAiMediaGenerationErrorMessage } from "@/lib/aiMediaGenerationPublicErrorI18n";
@@ -411,6 +413,8 @@ export default function MediaGenerator({
     ? "wan27" : enginePreference.videoEngine;
   const videoModel = getAiMediaVideoModelForCharacterVoice(selectedVideoEngine, characterVoiceSelection.hasProvidedVoice);
   const hasCharacterReferences = mediaSourceMode === "real" && inspirationImages.some(reference => reference.role === "character");
+  // Only this scene preparation sends photos to FLUX; recordings stay with HeyGen.
+  const heygenScenePreparation = kind === "video" && source === "studio" && selectedVideoEngine === "heygen-avatar" && teamVideoSpeechMode === "characters" && hasCharacterReferences;
   const videoResolution = getMediaVideoContextResolution(selectedVideoEngine, enginePreference.videoResolution,
     { format, teamVideoSpeechMode, hasCharacterReferences });
   const preferredVideoResolution = enginePreference.videoResolution;
@@ -630,6 +634,10 @@ export default function MediaGenerator({
       : "service";
   const generationAiInstruction = useMemo(() => (transformMode ? aiInstruction : creativeBrief).trim(), [transformMode, aiInstruction, creativeBrief]);
   const modelBrief = [resolvedIdea, generationAiInstruction].filter(Boolean).join("\n\n");
+  const brandScenePreparation = kind === "video" && source === "studio" && !heygenScenePreparation &&
+    selectedVideoEngine !== "kling" && selectedVideoEngine !== "kling-flash" && logoMode !== "none" &&
+    quota?.imageBranding?.hasProfileLogo === true &&
+    getAiMediaFreeBrandPolicy(modelBrief, quota.imageBranding.companyName, true).useLogo;
   const subjectReady =
     subjectSource === "profile" ||
     (subjectSource === "publication" && publicationAvailable) ||
@@ -706,12 +714,16 @@ export default function MediaGenerator({
   const effectiveWithNarration = kind === "video" && !animatedCharactersSpeak;
   const referenceCount = mediaSourceMode === "real" ? inspirationImages.length : 0;
   const providedCharacterVoicesCount = activeVoiceReferences.filter(reference => reference.voiceMode === "provided" && reference.voiceSample).length;
-  const referenceCompatible = kind === "video" ? isMediaVideoReferenceCompatible(selectedVideoEngine, referenceCount, characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount) : isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "generate", inspirationImagesCount: referenceCount });
+  const officialLogoIncluded = kind === "image" && quota?.imageBranding?.hasProfileLogo === true && resolveAiMediaImageLogoRequest({
+    kind, source, operation: "generate", creationMode: "guided", logoMode, idea: resolvedIdea, aiInstruction: generationAiInstruction, inspirationImagesCount: referenceCount,
+  }, quota.imageBranding.companyName);
+  const referenceCompatible = kind === "video" ? isMediaVideoReferenceCompatible(selectedVideoEngine, referenceCount, characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount) : isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "generate", inspirationImagesCount: referenceCount, officialLogoIncluded });
   const referenceDurationUnsupported = kind === "video" && getAiMediaVideoReferenceCompatibilityIssue(selectedVideoEngine,
     { inspirationImagesCount: referenceCount, durationSeconds: durationSeconds, videoResolution, sceneMode: videoSceneMode })?.code === "AI_MEDIA_VIDEO_REFERENCE_DURATION_UNSUPPORTED";
   const briefCompatible = kind !== "video" || isMediaVideoBriefCompatible(selectedVideoEngine, modelBrief);
   const creditQuote = useMediaCreditQuote({ kind, format, operation: "generate", creationMode: "guided",
     inputMode: "essential", identityMode: effectiveIdentityMode,
+    ...(kind === "image" ? { source, logoMode, idea: resolvedIdea, aiInstruction: generationAiInstruction, officialLogoIncluded } : {}),
     videoEngine: selectedVideoEngine, imageEngine: enginePreference.imageEngine,
     videoResolution, durationSeconds: kind === "video" ? durationSeconds : undefined,
     sceneMode: kind === "video" ? videoSceneMode : undefined,
@@ -1616,7 +1628,7 @@ export default function MediaGenerator({
               durationSeconds={durationSeconds} sceneMode={videoSceneMode} onDurationSceneChange={(seconds, mode) => { setDurationSeconds(seconds); setVideoSceneMode(mode); }} videoMaxDurationSeconds={videoMaxDurationSeconds}
               recommendation={modelRecommendation}
               brief={modelBrief}
-              referenceCount={referenceCount} disabled={operationLocked}
+              referenceCount={referenceCount} officialLogoIncluded={officialLogoIncluded} disabled={operationLocked}
               allowedVideoEngines={characterVoiceSelection.hasProvidedVoice ? AI_MEDIA_CHARACTER_VOICE_VIDEO_ENGINES : undefined}
               allowedVideoEnginesReason={characterVoiceSelection.hasProvidedVoice ? t("ai_generator_character_voice_engine_required") : undefined}
               unavailableVideoEngineReasons={wan3VoiceDurationExceeded ? { wan3: t("ai_generator_character_voice_wan3_duration_limit") } : undefined}
@@ -2725,11 +2737,15 @@ export default function MediaGenerator({
               </span>
               <small id="ai-media-footer-consent-hint">
                 {t(
-                  effectiveIdentityMode === "reference_team" && kind === "video"
+                  heygenScenePreparation || brandScenePreparation
+                    ? "ai_generator_heygen_scene_hint"
+                    : effectiveIdentityMode === "reference_team" && kind === "video"
                     ? "ai_generator_identity_consent_hint_team_video_cinematic"
                     : kind === "image"
                     ? "ai_generator_identity_consent_hint_image"
-                    : "ai_generator_identity_consent_hint_video"
+                    : "ai_generator_identity_consent_hint_video",
+                  { provider: videoModel.providerLabel,
+                    preparationProvider: heygenScenePreparation ? "FLUX.2 Pro" : "OpenAI" }
                 )}
               </small>
             </span>

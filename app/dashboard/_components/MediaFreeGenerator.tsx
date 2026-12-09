@@ -1,4 +1,6 @@
 "use client";
+import { getAiMediaFreeBrandPolicy, resolveAiMediaImageLogoRequest } from "@/lib/aiMediaImageLogoPolicy";
+
 import usePaidMediaAction from "../_hooks/usePaidMediaAction";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
 import { getClientAiMediaGenerationErrorMessage } from "@/lib/aiMediaGenerationPublicErrorI18n";
@@ -62,7 +64,7 @@ import MediaGenerationWarning from "./MediaGenerationWarning";
 import useMediaEnginePreference from "../_hooks/useMediaEnginePreference";
 import useMediaCreditQuote from "../_hooks/useMediaCreditQuote";
 import MediaEngineCreditControls, { isMediaVideoReferenceCompatible, MediaCreditQuoteSummary, MediaRecoveredCreditSummary, MediaGenerationActions } from "./MediaEngineCreditControls";
-import { getAiMediaImageModel, getAiMediaVideoModel, getAiMediaVideoModelForCharacterVoice, isAiMediaImageModelCompatible } from "@/lib/aiMediaModelCatalog";
+import { getAiMediaImageModel, getAiMediaVideoModel, getAiMediaVideoModelForCharacterVoice, isAiMediaImageModelCompatible, getAiMediaImageReferenceLimit } from "@/lib/aiMediaModelCatalog";
 import { canGenerateAiMediaVideoDuration } from "@/lib/aiMediaVideoTimeline";
 import { getMediaVideoDurationChoices, getMediaVideoContextResolution, getAiMediaVideoReferenceCompatibilityIssue, isMediaVideoBriefCompatible } from "@/lib/aiMediaVideoClientOptions";
 import { recommendAiMediaModel } from "@/lib/aiMediaModelRecommendation";
@@ -488,11 +490,8 @@ export default function MediaFreeGenerator({
   const teamConsentRequired = kind === "video" && personReferences.length > 1;
   const authorizationRequired = identityRequired || teamConsentRequired;
   const authorizationEngine = `${kind}:${kind === "video" ? selectedVideoEngine : enginePreference.imageEngine}`;
-  const authorizationLabel = t(characterVoiceSelection.hasProvidedVoice
-    ? "ai_generator_final_authorization_voices_label"
-    : "ai_generator_final_authorization_images_label", {
-      provider: kind === "video" ? videoModel.providerLabel : imageModel.providerLabel,
-    });
+  // Only this scene preparation sends photos to FLUX; recordings stay with HeyGen.
+  const heygenScenePreparation = kind === "video" && source === "studio" && selectedVideoEngine === "heygen-avatar" && requestSpeechMode === "characters" && hasCharacterReferences;
   const effectiveWithNarration =
     kind === "video" && speechMode !== "silent" && !explicitlyEmptySpokenScript && requestSpeechMode === "voiceover";
   const nativeAvatarDurationEstimate = kind === "video" && selectedVideoEngine === "heygen-avatar" && requestSpeechMode === "characters" && voiceReferences.length > 0;
@@ -507,6 +506,18 @@ export default function MediaFreeGenerator({
     (reference.usage === "required" || (kind === "video" && reference.voiceMode === "provided"))).length > 3;
   const maxUserPromptLength = Math.max(0, getAiMediaVisualBriefMaxChars(kind) - (requiredPromptSuffix ? requiredPromptSuffix.length + 1 : 0));
   const effectivePrompt = [prompt.trim(), requiredPromptSuffix.trim()].filter(Boolean).join(" ");
+  const brandScenePreparation = kind === "video" && source === "studio" && !heygenScenePreparation &&
+    selectedVideoEngine !== "kling" && selectedVideoEngine !== "kling-flash" &&
+    quota?.imageBranding?.hasProfileLogo === true &&
+    getAiMediaFreeBrandPolicy(effectivePrompt, quota.imageBranding.companyName, useBusinessDna).useLogo;
+  const authorizationLabel = t(heygenScenePreparation || brandScenePreparation
+    ? characterVoiceSelection.hasProvidedVoice ? "ai_generator_heygen_scene_voices_label" : "ai_generator_heygen_scene_images_label"
+    : characterVoiceSelection.hasProvidedVoice
+    ? "ai_generator_final_authorization_voices_label"
+    : "ai_generator_final_authorization_images_label", {
+      provider: kind === "video" ? videoModel.providerLabel : imageModel.providerLabel,
+      preparationProvider: heygenScenePreparation ? "FLUX.2 Pro" : "OpenAI",
+    });
   const misplacedSpeech = kind === "video" ? detectAiMediaVideoVisualBriefSpeech(effectivePrompt) : null;
   const misplacedSpeechBlocking = Boolean(misplacedSpeech) && !spokenScriptOpen;
   const speechState = getAiMediaVideoSpeechState({
@@ -527,7 +538,10 @@ export default function MediaFreeGenerator({
       : speechState.issue?.code === "AI_MEDIA_INVALID_SPEECH_MODE"
       ? t("ai_generator_spoken_script_silent_help") : t("ai_generator_video_speech_too_long");
   const durationUnavailable = kind === "video" && (!durations.includes(duration) || !canGenerateAiMediaVideoDuration(selectedVideoEngine, duration, videoResolution, sceneMode));
-  const referenceCompatible = kind === "video" ? !characterVoiceEngineUnsupported && isMediaVideoReferenceCompatible(selectedVideoEngine, references.length, characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount) : isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "generate", inspirationImagesCount: references.length });
+  const officialLogoIncluded = kind === "image" && quota?.imageBranding?.hasProfileLogo === true && resolveAiMediaImageLogoRequest({
+    kind, source, operation: "generate", creationMode: "free", useBusinessDna, freePrompt: effectivePrompt, inspirationImagesCount: references.length,
+  }, quota.imageBranding.companyName);
+  const referenceCompatible = kind === "video" ? !characterVoiceEngineUnsupported && isMediaVideoReferenceCompatible(selectedVideoEngine, references.length, characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount) : isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "generate", inspirationImagesCount: references.length, officialLogoIncluded });
   const referenceDurationUnsupported = kind === "video" && getAiMediaVideoReferenceCompatibilityIssue(selectedVideoEngine,
     { inspirationImagesCount: references.length, durationSeconds: duration, videoResolution, sceneMode: sceneMode })?.code === "AI_MEDIA_VIDEO_REFERENCE_DURATION_UNSUPPORTED";
   const briefCompatible = kind !== "video" || isMediaVideoBriefCompatible(selectedVideoEngine, effectivePrompt);
@@ -544,10 +558,13 @@ export default function MediaFreeGenerator({
       : !videoModel.supportsImageToVideo
         ? t("ai_generator_model_text_only")
         : t("ai_generator_model_reference_limit", { count: videoModel.maxReferenceImages })
+    : officialLogoIncluded && !imageModel.supportsReferences ? t("ai_generator_image_logo_unavailable")
+    : officialLogoIncluded && references.length > getAiMediaImageReferenceLimit(imageModel.id, true)
+      ? t("ai_generator_image_logo_reference_limit", { count: getAiMediaImageReferenceLimit(imageModel.id, true) })
     : references.length > imageModel.maxReferenceImages && imageModel.supportsReferences
       ? t("ai_generator_model_reference_limit", { count: imageModel.maxReferenceImages })
       : t("ai_generator_image_references_unavailable");
-  const referenceCompatibilityTarget = characterVoiceEngineUnsupported || references.length > 0 && (kind === "video" ? !videoModel.supportsImageToVideo : !imageModel.supportsReferences) ? "engine" : "images";
+  const referenceCompatibilityTarget = kind === "image" && officialLogoIncluded && !referenceCompatible || characterVoiceEngineUnsupported || references.length > 0 && (kind === "video" ? !videoModel.supportsImageToVideo : !imageModel.supportsReferences) ? "engine" : "images";
   const referencePhotoMissing = kind === "video" && references.length === 0 && !videoModel.supportsTextToVideo;
   const photoRequiredHint = referencePhotoMissing
     ? t("ai_generator_model_photo_required") : "";
@@ -570,6 +587,7 @@ export default function MediaFreeGenerator({
     : speechInvalid ? speechError : "";
   const creditQuote = useMediaCreditQuote({ kind, format: fixedFormat || format, operation: "generate", creationMode: "free",
     inputMode: "essential", identityMode,
+    ...(kind === "image" ? { source, useBusinessDna, freePrompt: effectivePrompt, officialLogoIncluded } : {}),
     videoEngine: selectedVideoEngine, imageEngine: enginePreference.imageEngine,
     videoResolution, durationSeconds: kind === "video" ? duration : undefined,
     sceneMode: kind === "video" ? sceneMode : undefined,
@@ -1829,7 +1847,7 @@ export default function MediaFreeGenerator({
             durationSeconds={duration} durationLabel={nativeAvatarDurationEstimate ? t("ai_generator_duration_estimated") : undefined} sceneMode={sceneMode} automaticSceneMode={source === "studio"} onDurationSceneChange={(seconds, mode) => { setDuration(seconds); setSceneMode(mode); }} videoMaxDurationSeconds={maxDuration}
             recommendation={modelRecommendation}
             brief={effectivePrompt}
-            referenceCount={references.length} disabled={locked}
+            referenceCount={references.length} officialLogoIncluded={officialLogoIncluded} disabled={locked}
             engineWarning={generationIssueFor("engine")?.message ?? ""} durationWarning={generationIssueFor("duration")?.message ?? ""}
             engineWarningId={generationWarningId("engine")} durationWarningId={generationWarningId("duration")}
             allowedVideoEngines={characterVoiceSelection.hasProvidedVoice ? AI_MEDIA_CHARACTER_VOICE_VIDEO_ENGINES : undefined}

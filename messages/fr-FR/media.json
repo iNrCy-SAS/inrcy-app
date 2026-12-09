@@ -1187,8 +1187,8 @@
   "ai_generator_engine_info_video_use_heygen-avatar": "Présentations face caméra et échanges en plans successifs.",
   "ai_generator_engine_info_video_limits_heygen-avatar": "Chaque personne parle dans son propre plan. Ce mode avatar ne compose pas une scène de groupe. La durée finale suit les paroles ; la durée choisie est indicative.",
   "ai_generator_model_reference_duration_available": "Avec plusieurs photos, durées disponibles : {durations}.",
-  "ai_generator_image_logo_reference_limit": "Le logo enregistré est ajouté séparément et ne compte pas parmi vos cinq médias.",
-  "ai_generator_image_logo_unavailable": "Ce moteur ne peut pas intégrer votre logo de référence. Choisissez un moteur compatible ou désactivez le logo.",
+  "ai_generator_image_logo_reference_limit": "Avec votre logo, ce moteur accepte jusqu’à {count} autres images de référence.",
+  "ai_generator_image_logo_unavailable": "Ce moteur ne peut pas intégrer votre logo de référence. Choisissez un autre moteur.",
   "ai_generator_speech_settings_title": "Réglages",
   "ai_generator_speech_settings_mode": "Mode de parole",
   "ai_generator_speech_settings_voices": "Voix des personnages",
@@ -1219,5 +1219,8 @@
   "ai_generator_video_text_bottom": "En bas",
   "ai_generator_video_text_required": "Saisissez le texte à afficher (600 caractères maximum).",
   "ai_generator_video_text_hint": "Ce texte apparaît à l’écran, indépendamment des paroles et des sous-titres.",
-  "ai_generator_image_text_hint": "L’IA intègre ces mots dans l’image, sans ajout après génération."
+  "ai_generator_image_text_hint": "L’IA intègre ces mots dans l’image, sans ajout après génération.",
+  "ai_generator_heygen_scene_images_label": "Je confirme que chaque personne représentée est majeure et que je dispose des droits et autorisations pour utiliser son image. Pour cette génération, j’autorise si nécessaire l’envoi des photos à {preparationProvider} pour préparer la scène, puis de la scène à {provider}.",
+  "ai_generator_heygen_scene_voices_label": "Je confirme que chaque personne représentée est majeure et que je dispose des droits et autorisations pour utiliser son image et sa voix. Pour cette génération, j’autorise l’envoi des photos à {preparationProvider} pour préparer la scène, puis de la scène et des vocaux fournis à {provider}. Les vocaux sont envoyés uniquement à {provider}.",
+  "ai_generator_heygen_scene_hint": "Pour cette génération, les photos sont envoyées à {preparationProvider} pour préparer la scène, puis la scène est envoyée à {provider}. Les vocaux fournis sont envoyés uniquement à {provider}."
 }

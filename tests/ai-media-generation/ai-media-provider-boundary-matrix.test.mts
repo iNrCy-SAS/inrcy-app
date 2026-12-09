@@ -12,6 +12,7 @@ import {
   buildAiMediaVideoProviderContract,
   buildAiMediaVideoProviderInstruction,
   buildAiMediaVideoReferenceContract,
+  buildAiMediaStudioVideoVisualDirection,
   hashAiMediaCanonicalPrompt,
 } from "../../lib/aiMediaVideoProviderContract.ts";
 
@@ -107,10 +108,10 @@ test("matrice vidéo : chaque choix Studio reste explicite dans le contrat commu
     { field: "shotType", values: ["auto", "close", "medium", "wide"], expected: (value, contract) => assert.ok(contract.includes(`/` + value + `/`)) },
     { field: "peopleMode", values: ["auto", "none", "solo", "team"], expected: (value, contract) => assert.ok(contract.includes(`/` + value + `/`)) },
     { field: "creativity", values: ["faithful", "bold"], expected: (value, contract) => assert.ok(contract.includes(`/` + value + `;`)) },
-    { field: "textMode", values: ["none", "ai", "exact"], expected: (value, contract) => assert.ok(contract.includes(`text=${value}/local`)) },
+    { field: "textMode", values: ["none", "ai", "exact"], expected: (value, contract) => assert.ok(contract.includes(`text=${value}/native`)) },
     { field: "identityMode", values: ["auto", "professional", "brand_avatar", "reference_team"], expected: (value, contract) => assert.ok(contract.includes(`id=${value}/`)) },
     { field: "teamVideoMode", values: ["cinematic", "montage"], expected: (value, contract) => assert.ok(contract.includes(`/` + value + `;`)) },
-    { field: "logoMode", values: ["discreet", "visible", "none"], expected: (value, contract) => assert.ok(contract.includes(`logo=${value}/local`)) },
+    { field: "logoMode", values: ["discreet", "visible", "none"], expected: (value, contract) => assert.ok(contract.includes(`logo=${value}/native`)) },
     { field: "durationSeconds", values: [8, 16, 24], expected: (value, contract) => assert.ok(contract.includes(`film=${value}s`)) },
     { field: "sceneMode", values: ["single", "multi"], expected: (value, contract) => assert.ok(contract.includes(`story=${value}/`)) },
   ];
@@ -183,10 +184,11 @@ test("un brief custom long sans aiInstruction reste entier au lieu d'être résu
   assert.match(instruction, new RegExp(tail));
 });
 
-test("texte exact et logo sont autoritaires mais composés localement, jamais réinventés par le moteur vidéo", () => {
+test("les anciens jobs et les surfaces hors Studio conservent leur texte et logo locaux", () => {
   const exactText = "OFFRE 58 € — TEXTE EXACT SECRET";
   const contract = buildAiMediaVideoProviderContract({
     request: requestFixture({
+      source: "booster",
       textMode: "exact",
       exactText,
       withText: true,
@@ -201,6 +203,25 @@ test("texte exact et logo sont autoritaires mais composés localement, jamais r�
     [contract.subject, contract.instruction, contract.parameters, contract.references].join(" "),
     new RegExp(exactText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
   );
+});
+
+test("Studio transmet le texte exact une seule fois comme contenu visuel natif sans le confondre avec l'audio", () => {
+  const request = requestFixture({ withText: true, textMode: "exact", exactText: "OFFRE 58 €\n03 21 00 00 00", videoTextPosition: "top" });
+  const direction = buildAiMediaStudioVideoVisualDirection(request);
+  assert.match(direction, /NATIVE VISUALS/);
+  assert.ok(direction.includes(JSON.stringify(request.exactText)));
+  assert.equal(direction.split("OFFRE 58 €").length, 2);
+  assert.match(direction, /exact spelling, once, top/);
+  assert.doesNotMatch(direction, /says|narrat|dialogue|subtitles|added separately/);
+  const initial = buildAiMediaVideoProviderContract({ request, durationSeconds: 8, brandColors: [] });
+  const changed = buildAiMediaVideoProviderContract({ request: { ...request, exactText: "OFFRE 59 €" }, durationSeconds: 8, brandColors: [] });
+  assert.notEqual(initial.sha256, changed.sha256, "Changing the authoritative visual copy invalidates the provider contract");
+  assert.match(initial.parameters, /text=exact\/native/);
+  assert.match(initial.parameters, /logo=visible\/native/);
+  assert.equal(buildAiMediaStudioVideoVisualDirection({ ...request, source: "booster" }), "");
+  assert.match(buildAiMediaStudioVideoVisualDirection({ ...request, textMode: "ai", textKeywords: [] }), /VISIBLE TEXT: create concise wording/);
+  const keywords = ["Atelier", "58 €"];
+  assert.ok(buildAiMediaStudioVideoVisualDirection({ ...request, textMode: "ai", textKeywords: keywords }).includes(JSON.stringify(keywords)));
 });
 
 test("la frontière fournisseur refuse toute altération du prompt ou du contrat avant facturation", () => {
@@ -269,11 +290,14 @@ test("architecture : Veo et Omni vérifient le même contrat, les deux moteurs i
   assert.match(server, /profileFallback,/);
   assert.match(server, /canonicalPrompt:\s*prompt/);
   assert.match(server, /canonicalPromptSha256:\s*promptHash/);
-  assert.match(server, /generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateOriginalAiVideoClips\)/);
+  assert.match(server, /generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateWithNativeVisuals\)/);
   assert.match(
     server,
-    /generateInrAgentVideoWithFallback\(providerArgs, generateOriginalAiVideoClips\)/,
+    /generateInrAgentVideoWithFallback\(providerArgs, generateWithNativeVisuals\)/,
   );
+  assert.match(server,/const generateWithNativeVisuals = async \(input: AiVideoProviderGenerationArgs\)/);
+  assert.match(server,/return generateOriginalAiVideoClips\(input\)/);
+  assert.match(server,/request: fallbackRequest,[\s\S]*?providerContract: buildAiMediaVideoProviderContract\(/);
   assert.match(server, /input: imageProviderRequest/);
   assert.match(server, /generateAiMediaImage\(input\)/);
   assert.match(server, /generateAiMediaImageWithGoogle\(input\)/);

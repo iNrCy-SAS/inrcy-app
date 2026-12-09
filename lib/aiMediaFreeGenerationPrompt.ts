@@ -1,3 +1,5 @@
+import { getAiMediaFreeBrandPolicy } from "./aiMediaImageLogoPolicy.ts";
+export { getAiMediaFreeBrandPolicy, usesAiMediaAutomaticImageLogo, isAiMediaProfileLogoApplicationRequested } from "./aiMediaImageLogoPolicy.ts";
 import { getAiMediaNativeNarrationTone as nativeNarrationTone } from "./aiMediaNarrationVoices.ts";
 import { buildAiMediaCharacterAiVoiceDirection } from "./aiMediaCharacterAiVoice.ts";
 import { buildAiMediaDirectVideoScenePrompt } from "./aiMediaDirectVideoPipeline.ts";
@@ -18,7 +20,7 @@ import { fitPromptPayloadToJsonBudget } from "./aiPromptBudget.ts";
 import { getAiMediaVideoSegmentDurations } from "./aiMediaVideoTimeline.ts";
 import { splitAiMediaSpokenScript } from "./aiMediaSpokenScript.ts";
 import { extractAiMediaPronunciationAliases } from "./aiMediaPronunciation.ts";
-import { buildAiMediaVideoProviderContract } from "./aiMediaVideoProviderContract.ts";
+import { buildAiMediaVideoProviderContract, buildAiMediaStudioVideoVisualDirection, usesAiMediaStudioNativeVideoVisuals } from "./aiMediaVideoProviderContract.ts";
 import { getAiFeaturePolicy } from "./aiGatewayPolicy.ts";
 import { appendPromptOnlyJsonContract } from "./aiGatewayResponse.ts";
 import {
@@ -323,72 +325,6 @@ export function getAiMediaFreeImageSize(format: AiMediaGenerationRequest["format
   return { square: "1024x1024", portrait: "1024x1280", story: "864x1536", landscape: "1536x864" }[format] as `${number}x${number}`;
 }
 
-/** The unchecked path retains its original policy. Checked ADN adds overridable brand defaults. */
-export function getAiMediaFreeBrandPolicy(prompt: string, companyName = "", useBusinessDna = false, context: { hasImageReference?: boolean } = {}) {
-  const normalized = prompt.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const company = companyName.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-  const companyNamed = company.length > 2 && new RegExp(`(?:^|[^a-z0-9])${company.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9])`).test(normalized);
-  const profileLogoNamed = /\blogo\b[^.!?\n,]{0,100}\b(?:profil|profile|adn)\b|\b(?:profil|profile)\b[^.!?\n,]{0,45}\blogo\b|\blogo\s+(?:officiel|enregistre|sauvegarde)\b|\b(?:official|saved|registered)\s+logo\b/.test(normalized)
-    || /\blogo\b\s*[,;:.!?]\s*(?:utilise[rz]?|reprends?|reprendre)\s+celui\s+(?:du|de mon|de notre)\s+(?:profil|compte|adn)\b/.test(normalized);
-  const useCompanyContext = useBusinessDna === true || companyNamed || profileLogoNamed || /\b(?:mon|notre|ma|mes|nos)\s+(?:entreprise|marque|activite|societe|commerce|logo|charte|couleurs|site)\b|\b(?:my|our)\s+(?:company|business|brand|logo|colors|website)\b|\badn\b/.test(normalized);
-  // Negations attach to the named object, not every later word in the clause:
-  // “sans texte, avec notre logo” and “ne pas oublier le logo” are requests.
-  const exclusion = (object: string) => {
-    const removal = "(?:retir(?:e|es|er|ez)|supprim(?:e|es|er|ez)|enlev(?:e|es|er|ez)|ot(?:e|es|er|ez)|omet(?:tre|s|tez)|remove|omit)";
-    const determiners = "(?:(?:le|la|les|de|du|des|mon|ma|notre|nos|mes|ce|cet|cette|ces|the|any|our|my)\\s+)*";
-    const element = `${determiners}(?:${object})\\b`;
-    // A request to keep an existing mark must not become an exclusion just
-    // because “pas le logo” occurs after a negated removal verb.
-    const kept = new RegExp(`\\b(?:(?:(?:ne\\s+|n['’])?${removal}\\s+(?:pas|jamais|plus))|(?:(?:ne\\s+)?(?:pas|jamais)|sans|without|never|do\\s+not|don't)\\s+${removal})\\s+${element}`, "g");
-    const scoped = normalized.replace(kept, " ");
-    const removeInstruction = `${removal}(?:[- ](?:moi|nous))?\\s+(?:(?:simplement|uniquement|completement|totalement|definitivement|bien)\\s+)*`;
-    return new RegExp(`\\b(?:sans|aucune?|no|without|(?:pas|jamais)\\s+(?:(?:ajouter|mettre|afficher|inclure|utiliser|integrer|add|include|show|use)\\s+)?|${removeInstruction})\\s*${element}|\\b(?:${object})\\b\\s*(?:officiel\\s*)?(?:est\\s+)?(?:interdit|exclu|absent|a\\s+(?:retirer|supprimer|enlever|oter))\\b`).test(scoped);
-  };
-  const logoExcluded = exclusion("logos?");
-  const colorsExcluded = exclusion("charte|couleurs?|palette|brand colors");
-  // “Ne crée pas un nouveau logo, utilise celui du profil” requests the
-  // existing file. A prohibition on inventing it is not a redesign request.
-  const redesignBrief = normalized.replace(/\b(?:(?:(?:ne\s+|n['’])?)(?:cree|creer|dessine|dessiner|invente|inventer|concois|concevoir)\s+(?:pas|jamais)|(?:ne\s+)?(?:pas|jamais)\s+(?:creer|dessiner|inventer|concevoir)|(?:do not|don't|never)\s+(?:create|draw|invent|design))\s+(?:(?:un|de|a|any)\s+)?(?:(?:nouveau|nouvel|new)\s+)?logo\b/g, "");
-  const newLogo = /\b(?:nouveau|nouvel|new)\s+logo\b|\b(?:creer|dessiner|concevoir|create|design)\s+(?:un|a|my|mon|notre)\s+logo\b/.test(redesignBrief);
-  const logoOwner = normalized.match(/\blogo(?:\s+(?:officiel|enregistre|sauvegarde|official|saved|registered))*\s+(?:d['’]|de |du |des |of )([^.!?\n,]+)/)?.[1] || "";
-  const ownLogoOwner = /^(?:mon|notre|ma|mes|nos|l['’]entreprise|la marque|l['’]agence|profil|profile|compte|adn)\b/.test(logoOwner) || Boolean(company && logoOwner.startsWith(company));
-  const profileOwner = normalized.match(/\b(?:profil|profile|compte|account)\s+(?:de\s+|du\s+|des\s+|d['’]|of\s+)([^.!?\n,]+)/)?.[1] || "";
-  const externalProfile = Boolean(profileOwner && !/^(?:mon|notre|my|our)\s+(?:entreprise|societe|marque|company|business)\b/.test(profileOwner) && !(company && profileOwner.startsWith(company)));
-  const otherLogo = externalProfile || /\b(?:autre logo|logo (?:fourni|(?:ci[- ]?)?joint|importe|de reference))\b|\blogo\b[^.!?\n,]{0,70}\b(?:mon|notre|un|autre|my|our|another)\s+(?:client|cliente|partenaire|customer|partner)\b/.test(normalized) || Boolean(logoOwner && !ownLogoOwner);
-  const otherPalette = useBusinessDna && /#[0-9a-f]{3,8}\b|\b(?:noir et blanc|black and white|monochrome)\b|\b(?:palette|charte|couleurs?|tons?)\b[^.!?\n]{0,35}\b(?:rouge|bleu|vert|jaune|orange|rose|violet|noir|blanc|red|blue|green|pink|purple|black|white)\b/.test(normalized);
-  const noBranding = useBusinessDna && /\b(?:sans|aucun|no|without)\s+(?:identite de marque|branding)\b/.test(normalized);
-  // Keeping a logo already in a supplied image is not an instruction to add
-  // the account asset a second time. An explicit application of the profile
-  // asset remains a separate request.
-  const preserveSourceLogo = context.hasImageReference === true &&
-    /\b(?:(?:conserv(?:e|er|ez)|gard(?:e|er|ez)|preserv(?:e|er|ez)|keep|preserve)\b[^.!?\n,]{0,60}|(?:ne\s+|n['’])?(?:retir(?:e|er|ez)|supprim(?:e|er|ez)|enlev(?:e|er|ez))\s+(?:pas|jamais)\s+(?:(?:le|les|mon|notre|nos|mes)\s+)*)logos?\b/.test(normalized) &&
-    !(profileLogoNamed && /\b(?:ajoute[r]?|mets?|mettre|integre[r]?|insere[r]?|applique[r]?|remplace[r]?|add|put|insert|apply|replace)\b[^.!?\n]{0,160}\blogo\b/.test(normalized));
-  const useLogo = useCompanyContext && (useBusinessDna || /\blogo\b/.test(normalized)) && !logoExcluded && !newLogo && !otherLogo && !noBranding && !preserveSourceLogo;
-  const useBrandColors = useCompanyContext && !colorsExcluded && !otherPalette && !noBranding && (useBusinessDna || /\b(?:charte|couleurs? (?:de |d['’])?(?:mon|notre|ma|la) (?:marque|entreprise|logo)|mes couleurs|nos couleurs)\b/.test(normalized));
-  return { useCompanyContext, useLogo, useBrandColors };
-}
-
-/** The saved profile logo is an image default only with checked ADN.
- * Explicit exclusions, a different client's logo or a logo-design brief still
- * take precedence. Film branding and source-image modifications stay opt-in. */
-export function usesAiMediaAutomaticImageLogo(request: AiMediaGenerationRequest, companyName = "") {
-  return request.kind === "image" && request.operation !== "modify" &&
-    request.source === "studio" && request.creationMode === "free" &&
-    request.useBusinessDna === true &&
-    getAiMediaFreeBrandPolicy(request.freePrompt || "", companyName, true, { hasImageReference: (request.inspirationImages?.length || 0) > 0 }).useLogo;
-}
-
-/** Modifier has no automatic branding: only an explicit application request
- * may load the account's logo. Keeping/removing an existing mark is an edit of
- * the source image, not permission to add the profile logo again. */
-export function isAiMediaProfileLogoApplicationRequested(prompt: string, companyName = "") {
-  if (!getAiMediaFreeBrandPolicy(prompt, companyName, false).useLogo) return false;
-  const normalized = prompt.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  return /\b(?:ajoute[r]?|mets?|mettre|integre[r]?|insere[r]?|utilise[r]?|reprend[rs]?|reprendre|applique[r]?|remplace[r]?|corrige[r]?|affiche[r]?|pose[r]?|colle[r]?|veux|voudrais|add|put|insert|use|apply|replace|include|want)\b[^.!?\n]{0,160}\blogo\b|\blogo\b[^.!?\n]{0,100}\b(?:a ajouter|a integrer|a utiliser|a remplacer)\b/.test(normalized)
-    && !/\b(?:conserve[r]?|garde[r]?|preserve|keep)\b[^.!?\n,]{0,35}\blogo\b/.test(normalized)
-    && !/\b(?:ne\s+)?(?:pas|jamais|not|never)\s+(?:ajouter|mettre|integrer|inserer|utiliser|reprendre|appliquer|remplacer|afficher|poser|coller|add|put|insert|use|apply|replace)\b/.test(normalized);
-}
-
 export type AiMediaFreeLogoPlacement = {
   horizontal?: "left" | "center" | "right";
   vertical?: "top" | "center" | "bottom";
@@ -546,7 +482,7 @@ function businessContext(args: AiMediaPromptBuilderArgs, payloadBudget?: number)
     policy.useLogo && args.hasLogo ? args.request.kind === "image"
       ? "Le dernier fichier de référence est le logo officiel : l’intégrer naturellement UNE SEULE FOIS dans l’image produite par le moteur. Respecter sa forme, ses proportions, ses couleurs et l’orthographe de ses lettres ; ne pas le réinventer ni le dupliquer. Respecter la position et la taille demandées dans le brief ; sinon choisir un emplacement lisible qui convient à la composition. Le moteur peut placer le logo par-dessus les images du décor, même chargé, et adapter la composition ou le contraste autour du logo ; aucune zone vide préalable n’est nécessaire. Préserver les visages et les détails essentiels des références obligatoires. Le logo fait partie du rendu du fournisseur, il ne sera pas ajouté ensuite."
       : "Le dernier fichier est le logo officiel : le placer uniquement selon la demande, avec ses proportions et lettres exactes." : "",
-    policy.useLogo && args.logoComposedLocally && args.request.kind === "video" ? "Le logo officiel sera placé exactement au montage, sans le redessiner dans l’image ou le décor. Ne pas en inventer ni le dupliquer." : "",
+    policy.useLogo && args.logoComposedLocally && args.request.kind === "video" && !usesAiMediaStudioNativeVideoVisuals(args.request) ? "Le logo officiel sera placé exactement au montage, sans le redessiner dans l’image ou le décor. Ne pas en inventer ni le dupliquer." : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -608,6 +544,7 @@ export function buildAiMediaFreeVideoPrompt(args: AiMediaPromptBuilderArgs) {
     "MODE LIBRE — réaliser un film original selon la demande, sans gabarit ni habillage commercial imposé.",
     `Format autoritaire ${spec.aspectRatio}, durée totale ${args.request.durationSeconds || 8} secondes.`,
     AI_MEDIA_FREE_VIDEO_RENDER_CONTRACT,
+    buildAiMediaStudioVideoVisualDirection(args.request),
     buildAiMediaFreeVideoCastContract(args.request),
     `Scènes : ${args.request.sceneMode !== "multi" ? "une action continue dans un même décor, sans coupe ni changement de lieu entre les segments" : "exactement deux plans distincts et cohérents"}. Les personnages, décors, style, mouvements, transitions et textes proviennent du brief.`,
     args.request.teamVideoSpeechMode === "characters"
@@ -650,6 +587,7 @@ export function buildAiMediaFreeSceneFramePrompt(args: AiMediaPromptBuilderArgs,
     ] : []),
     "Composer le premier instant du film selon le brief : sujets, décor, style et rôle des références. Réserver de l'espace pour l'action à venir. Utiliser le style demandé, sans ajouter d'esthétique ni d'habillage commercial à la demande.",
     "Ne dessiner que les textes et logos explicitement demandés à ce premier instant. Sans demande de texte visible, garder également le décor sans lettres ni mots inventés. Les paroles de voix off et des personnages sont du son, pas des lettres à dessiner.",
+    buildAiMediaStudioVideoVisualDirection(args.request),
     ...(initialShot ? [
       "CONTEXTE DU FILM COMPLET — CHRONOLOGIQUE, PAS SIMULTANÉ : conserver les faits, contraintes, exclusions, style et valeurs/textes exacts qui s’appliquent au plan courant. Les autres plans et actions futures sont du contexte, pas des éléments à ajouter à cette première image. Les références et les règles ADN applicables restent autoritaires.",
       visualContext,
@@ -662,7 +600,7 @@ export function buildAiMediaFreeSceneFramePrompt(args: AiMediaPromptBuilderArgs,
 
 /** Free Omni/Veo transport never invokes the guided visual/speech prompt rules. */
 type FreeVideoScenePromptArgs = Pick<AiVideoProviderGenerationArgs,
-  "request" | "plan" | "providerContract" | "contentLanguage" | "nativeNarrationLines" | "subtitleLines" | "businessDnaDirection" | "directVideo">;
+  "request" | "plan" | "providerContract" | "contentLanguage" | "nativeNarrationLines" | "subtitleLines" | "businessDnaDirection" | "directVideo" | "originalCharacterVoiceDirection" | "originalSceneReferenceDirection">;
 
 function renderAiMediaFreeVideoScenePrompt(
   args: FreeVideoScenePromptArgs,
@@ -742,15 +680,16 @@ function renderAiMediaFreeVideoScenePrompt(
     // the compact envelope; the full contract is still integrity-checked.
     ...(isGrok || compactEnvelope ? [] : [`PARAMETERS: ${args.providerContract.parameters}`]),
     `REFERENCES: ${references()}`,
+    args.originalSceneReferenceDirection || "",
     ...(args.request.useBusinessDna && args.businessDnaDirection ? [`BUSINESS IDENTITY: ${args.businessDnaDirection}`] : []),
     buildAiMediaFreeVideoPresentationContract(args.request, compactEnvelope),
-    compactEnvelope
+    buildAiMediaStudioVideoVisualDirection(args.request, { compact: compactEnvelope }) || (compactEnvelope
       ? "Continuity: same cast/objects/style; natural motion; no extra ads/logo/CTA/notes."
-      : "Exact requested text/numbers only; no ads/logo/CTA/technical notes by default. Natural motion; consistent cast/objects/style across shots.",
+      : "Exact requested text/numbers only; no ads/logo/CTA/technical notes by default. Natural motion; consistent cast/objects/style across shots."),
     ...(pronunciationAliases.length
       ? [`AUDIO PRONUNCIATION: ${JSON.stringify(pronunciationAliases)}. Apply only to how these names sound; do not read this guide aloud or change the script or displayed spelling.`]
       : []),
-    buildAiMediaCharacterAiVoiceDirection(args.request),
+    args.originalCharacterVoiceDirection || buildAiMediaCharacterAiVoiceDirection(args.request),
     nativeDialogue
       ? dialogueTurns.length
         ? `NATIVE DIALOGUE: ${args.contentLanguage || "the requested language"}; ${compactEnvelope ? "" : "ordered turns, no overlap. "}${dialogueTurns.map((turn, turnIndex) => {
@@ -821,10 +760,12 @@ function renderAiMediaFreeWanFlashPrompt(args: FreeVideoScenePromptArgs, index: 
     subject && subject !== user && !user.includes(subject) ? `SUBJECT: ${subject}` : "",
     `USER: ${user}`,
     `REFERENCES: ${args.providerContract.references}`,
+    args.originalSceneReferenceDirection || "",
     `ACTION: ${args.plan.scenes[index]?.visualBrief || "Follow the requested action."}`,
     args.request.useBusinessDna && args.businessDnaDirection ? `BUSINESS IDENTITY: ${args.businessDnaDirection}` : "",
     audio,
-    `No split/panels/collage unless asked. Subtitles ${args.request.withSubtitles ? "ON: faithful, same language as speech" : "OFF: no speech captions"}. Other requested visual text allowed. No unrequested ads/logo/CTA/notes.`,
+    buildAiMediaStudioVideoVisualDirection(args.request, { compact: true }),
+    `No split/panels/collage unless asked. Subtitles ${args.request.withSubtitles ? "ON: faithful, same language as speech" : "OFF: no speech captions"}.${usesAiMediaStudioNativeVideoVisuals(args.request) ? "" : " Other requested visual text allowed. No unrequested ads/logo/CTA/notes."}`,
   ].filter(Boolean).join("\n");
 }
 

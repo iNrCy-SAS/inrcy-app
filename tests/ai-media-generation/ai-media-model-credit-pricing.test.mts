@@ -213,6 +213,24 @@ test("raster image models price actual input counts and refuse unsupported edits
   assert.equal(isAiMediaImageModelCompatible({ engine: "recraft", operation: "modify", inspirationImagesCount: 1 }), false);
 });
 
+test("the native logo and user references share one compatibility contract without changing public prices", () => {
+  for (const model of AI_MEDIA_IMAGE_MODELS) for (const officialLogoIncluded of [false, true]) for (let count = 0; count <= 5; count++) {
+    const compatible = isAiMediaImageModelCompatible({ engine: model.id, operation: "generate", inspirationImagesCount: count, officialLogoIncluded });
+    const input = { kind: "image", imageEngine: model.id, inspirationImagesCount: count, officialLogoIncluded };
+    if (!compatible) assert.throws(() => quoteAiMediaCredits(input), /references_unsupported/);
+    else {
+      const quote = quoteAiMediaCredits(input);
+      assert.equal(quote.totalCredits, model.baseCredits + count * model.referenceInputCredits, "profile logo is not charged as a customer upload");
+      assert.equal(quote.engine, model.id, "selected engine never changes silently");
+      if (model.supplierBaseCostMicroUsd !== null) assert.doesNotThrow(() => estimateAiMediaImageSupplierCostMicroUsd({ engine: model.id, referenceImagesCount: count + Number(officialLogoIncluded) }));
+    }
+  }
+  const withThreePhotosAndLogo = AI_MEDIA_IMAGE_MODELS.filter(model => isAiMediaImageModelCompatible({ engine: model.id, inspirationImagesCount: 3, officialLogoIncluded: true })).map(model => model.id);
+  assert.deepEqual(withThreePhotosAndLogo, ["openai", "gemini", "flux"], "three photos plus logo retain working native choices");
+  assert.equal(isAiMediaImageModelCompatible({ engine: "grok", inspirationImagesCount: 3, officialLogoIncluded: false }), true);
+  assert.equal(isAiMediaImageModelCompatible({ engine: "recraft", inspirationImagesCount: 0, officialLogoIncluded: false }), true);
+});
+
 test("Flux quotes bind bounded format canvases while every format retains the conservative five-credit base", () => {
   const expected = { square: [1024, 1024], portrait: [1024, 1280], story: [864, 1536], landscape: [1536, 864] } as const;
   for (const [format, [width, height]] of Object.entries(expected)) {

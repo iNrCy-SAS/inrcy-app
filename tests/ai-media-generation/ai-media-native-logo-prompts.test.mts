@@ -84,10 +84,10 @@ test("free ADN images integrate the logo natively even if an older caller still 
   assert.doesNotMatch(prompt, forbiddenLocalLogo);
 });
 
-test("free video keeps its existing local branding direction", () => {
+test("Studio Free video requests native supplied-logo integration even when an older caller supplies the local flag", () => {
   const prompt = buildAiMediaFreeVideoPrompt({ request: request({ creationMode: "free", kind: "video", imageEngine: undefined,
     videoEngine: "omni", durationSeconds: 8, withNarration: false, useBusinessDna: true, freePrompt: "Une équipe travaille avec notre logo." }),
-    profile: profile(), hasLogo: false, logoComposedLocally: true });
-  assert.match(prompt, /logo officiel sera placé exactement au montage/);
-  assert.doesNotMatch(prompt, /Le logo fait partie du rendu du fournisseur/);
+    profile: profile(), hasLogo: true, logoComposedLocally: true });
+  assert.match(prompt,/NATIVE VISUALS: integrate requested text and supplied logos once/);
+  assert.doesNotMatch(prompt,/logo officiel sera placé exactement au montage/);
 });

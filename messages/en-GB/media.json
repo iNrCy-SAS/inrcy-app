@@ -1187,8 +1187,8 @@
   "ai_generator_engine_info_video_use_heygen-avatar": "Presentations to camera and conversations in successive shots.",
   "ai_generator_engine_info_video_limits_heygen-avatar": "Each person speaks in a separate shot. Avatar mode does not compose a group scene. Final length follows the speech; the selected duration is a guide.",
   "ai_generator_model_reference_duration_available": "With multiple photos, available durations: {durations}.",
-  "ai_generator_image_logo_reference_limit": "Your saved logo is added separately and does not count towards your five media items.",
-  "ai_generator_image_logo_unavailable": "This engine cannot incorporate your reference logo. Choose a compatible engine or turn the logo off.",
+  "ai_generator_image_logo_reference_limit": "With your logo, this engine accepts up to {count} other reference images.",
+  "ai_generator_image_logo_unavailable": "This engine cannot include your logo. Choose another engine.",
   "ai_generator_speech_settings_title": "Settings",
   "ai_generator_speech_settings_mode": "Speech mode",
   "ai_generator_speech_settings_voices": "Character voices",
@@ -1219,5 +1219,8 @@
   "ai_generator_video_text_bottom": "Bottom",
   "ai_generator_video_text_required": "Enter the text to display (600 characters maximum).",
   "ai_generator_video_text_hint": "This text appears on screen independently of speech and subtitles.",
-  "ai_generator_image_text_hint": "The AI incorporates these words into the image, with nothing added afterwards."
+  "ai_generator_image_text_hint": "The AI incorporates these words into the image, with nothing added afterwards.",
+  "ai_generator_heygen_scene_images_label": "I confirm that every person shown is an adult and that I have the rights and permission to use their image. For this generation, I authorise sending the photos to {preparationProvider} if needed to prepare the scene, then sending the scene to {provider}.",
+  "ai_generator_heygen_scene_voices_label": "I confirm that every person shown is an adult and that I have the rights and permission to use their image and voice. For this generation, I authorise sending the photos to {preparationProvider} to prepare the scene, then sending the scene and supplied voice recordings to {provider}. Voice recordings are sent only to {provider}.",
+  "ai_generator_heygen_scene_hint": "For this generation, photos are sent to {preparationProvider} to prepare the scene, then the scene is sent to {provider}. Supplied voice recordings are sent only to {provider}."
 }

@@ -149,7 +149,7 @@ test("l’équipe cinématique conserve le moteur et les consentements choisis s
       if (!separateVoiceover && !nativeSubtitleScript) assert.equal(modelRequest, request);
     }
   }
-  assert.match(server, /generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateOriginalAiVideoClips\)/);
+  assert.match(server, /generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateWithNativeVisuals\)/);
   assert.doesNotMatch(server, /request: \{ \.\.\.request, videoEngine: "omni" \}/);
   assert.match(fallback, /request: \{ \.\.\.args\.request, videoEngine: engine \}/);
   assert.match(server, /video_engine_\$\{failureArgs\.engine\}_failure_\$\{failure\.kind\}/);

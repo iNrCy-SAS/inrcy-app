@@ -10,6 +10,7 @@ import {
 } from "../../lib/aiMediaGenerationContracts.ts";
 import { bufferFromUint8ArrayView } from "../../lib/aiMediaBuffer.ts";
 import { cleanAiMediaProfilePhone } from "../../lib/aiMediaVisibleContact.ts";
+import { resolveAiMediaImageLogoRequest } from "../../lib/aiMediaImageLogoPolicy.ts";
 import { getAiMediaVideoSegmentDurations } from "../../lib/aiMediaVideoTimeline.ts";
 import { resolveVeoApiBackend, resolveVeoModelCandidates, resolveVeoVertexClientOptions } from "../../lib/aiVideoReliability.ts";
 import { getMetaImageMotionDuration, META_IMAGE_SOUNDTRACK_ASSET_SECONDS } from "../../lib/metaImageMotionTiming.ts";
@@ -1339,7 +1340,10 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
     server,
     /const officialLogo = profileLogoRequested \? brandKit\.logo : null/
   );
-  assert.match(server, /providerRequest\.operation === "modify" \? providerRequest\.kind === "image" && explicitProfileLogo/);
+  assert.match(server,/providerRequest\.kind === "image"\s*\? resolveAiMediaImageLogoRequest\(providerRequest, profile\.business\.companyName\)/);
+  assert.equal(resolveAiMediaImageLogoRequest({kind:"image",operation:"modify",aiInstruction:"Éclaircir seulement la photo."}),false);
+  assert.equal(resolveAiMediaImageLogoRequest({kind:"image",operation:"modify",aiInstruction:"Ajouter le logo officiel du profil."}),true);
+  assert.equal(resolveAiMediaImageLogoRequest({kind:"image",operation:"modify",aiInstruction:"Conserver le logo existant."}),false);
   assert.match(
     server,
     /generateAiMediaImage\(\{[\s\S]*?identityReferences: preparedIdentityReferences\.buffers,[\s\S]*?officialLogo,/
@@ -1365,7 +1369,7 @@ test("image Gateway, vidéo Omni/Veo et médiathèque respectent le contrat univ
   assert.match(server, /video_enhancements_unavailable_video_continued/);
   assert.match(server, /soundtrack:\s*null/);
   assert.match(server, /narration:\s*null/);
-  assert.match(server, /args\.agentVideoFallback && modelRequest\.videoEngine === "veo-lite"\s*\? await generateInrAgentVideoWithFallback\(providerArgs, generateOriginalAiVideoClips\)\s*: await generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateOriginalAiVideoClips\)/);
+  assert.match(server, /args\.agentVideoFallback && modelRequest\.videoEngine === "veo-lite"\s*\? await generateInrAgentVideoWithFallback\(providerArgs, generateWithNativeVisuals\)\s*: await generateAiMediaVideoWithTechnicalFallback\(providerArgs, generateWithNativeVisuals\)/);
   assert.match(
     server,
     /const durationSeconds = providerRequest\.durationSeconds \|\| 8/

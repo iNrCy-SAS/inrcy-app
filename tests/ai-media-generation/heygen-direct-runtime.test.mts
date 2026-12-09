@@ -16,6 +16,7 @@ import * as types from "../../lib/aiVideoProviderTypes.ts";
 import { getAiMediaGenerationPublicError, isAiMediaProviderBillingFailure } from "../../lib/aiMediaGenerationPublicErrors.ts";
 import type * as Api from "../../lib/aiVideoHeygenApi.ts";
 import type * as Provider from "../../lib/aiVideoProviderHeygen.ts";
+import type * as Preparation from "../../lib/aiVideoHeygenPreparation.ts";
 
 function load<T>(file: string, dependencies: Record<string,unknown>): T {
   const compiled = ts.transpileModule(readFileSync(new URL(`../../lib/${file}`, import.meta.url), "utf8"), {
@@ -118,6 +119,7 @@ function providerHarness(options: { submission?: "rejected" | "uncertain"; voice
   const events: string[] = [], submitted: Array<{ scenes: Api.HeygenStudioScene[] }> = [];
   const cinematicSubmitted: Api.HeygenCinematicVideoRequest[] = [];
   const audioUploads: Buffer[] = [], clonedVoices: string[] = [], signedImages: Array<unknown[]> = [];
+  const scenePreparations: number[] = [];
   const reservations: Array<{estimatedCostMicroUsd:number}> = [], commits: Array<{actualCostMicroUsd:number}> = [];
   const client = {
     uploadImage: async (buffer: Buffer) => ({ type: "asset_id", asset_id: options.invalidTemporaryIds ? "invalid/id" : buffer.toString() }),
@@ -134,10 +136,16 @@ function providerHarness(options: { submission?: "rejected" | "uncertain"; voice
   const dependencies = {
     "./aiMediaCharacterAiVoice.ts": characterAiVoices,
     "node:crypto": crypto, "@/lib/aiGatewayAccountGuard": {
-      reserveAiGatewayAccountAttempt: async (_account:string,input:{estimatedCostMicroUsd:number}) => { reservations.push(input); events.push("reserve"); return {}; },
+      reserveAiGatewayAccountAttempt: async (accountId:string,input:{estimatedCostMicroUsd:number}) => { reservations.push(input); events.push("reserve"); return {
+        id:"supplier-reservation",accountId,estimatedInputTokens:0,reservedOutputTokens:0,estimatedCostMicroUsd:input.estimatedCostMicroUsd,
+        windowIds:{day:"2026-12-09",month:"2026-12"},state:"reserved",
+      }; },
       commitAiGatewayAccountAttempt: async (input:{actualCostMicroUsd:number}) => { commits.push(input); events.push("commit"); }, rollbackAiGatewayAccountAttempt: async () => { events.push("rollback"); }, recordAiGatewayAccountFailure: async () => {},
     }, "./aiVideoHeygenApi.ts": { ...api, createHeygenApiClient: () => client }, "./aiMediaPendingVideo.ts": pending,
     "./aiVideoHeygenBackground.ts": { prepareHeygenBackground: async () => { events.push("background"); return Buffer.from("garden"); }, prepareHeygenAvatarImage: async (buffer:Buffer) => buffer, createHeygenSilenceWav: (duration:number) => Buffer.from("silence:"+duration) },
+    "./aiVideoHeygenScene.ts": { prepareHeygenCompleteScene: async (_args: types.AiVideoProviderGenerationArgs, buffers: Buffer[], reference: number) => {
+      scenePreparations.push(reference); return Buffer.concat([Buffer.from("scene-"), buffers[reference - 1]]);
+    } },
     "./aiMediaIdentityReferences.ts": { prepareAiMediaIdentityReferences: async (images:unknown[]) => ({ buffers: images.map((_,i)=>Buffer.from(i===1?"garden":i===0?"person2":i===2?"person1":"person3")) }) },
     "./aiMediaCharacterVoiceStorage.ts": { getAiMediaCharacterVoiceSignedUrls: async (input:{images:Array<{voiceMode?:string}>}) => { signedImages.push(input.images); return input.images.map((image,i)=>image.voiceMode==="provided"?"voice"+(i===0?2:i===2?1:3):null); } },
     "./aiMediaHeygenBilling.ts": billing,
@@ -145,8 +153,80 @@ function providerHarness(options: { submission?: "rejected" | "uncertain"; voice
   };
   const cinematic=load<typeof Cinematic>("aiVideoHeygenCinematic.ts", {...dependencies,"./aiMediaHeygenRoute.ts":routes,"./aiMediaVideoProviderContract.ts":boundary,"./aiMediaNarrationVoices.ts":nativeNarrationVoices});
   const provider=load<typeof Provider>("aiVideoProviderHeygen.ts", {...dependencies,"./aiMediaHeygenRoute.ts":options.forceAvatarRoute ? { ...routes, usesHeygenAvatarRoute: () => true } : routes,"./aiVideoHeygenCinematic.ts":cinematic});
-  return { provider, submitted, cinematicSubmitted, events, audioUploads, clonedVoices, signedImages, reservations, commits };
+  return { provider, client, guard:dependencies["@/lib/aiGatewayAccountGuard"], submitted, cinematicSubmitted, events, audioUploads, clonedVoices, signedImages, reservations, commits, scenePreparations };
 }
+
+test("new HeyGen visual preparation animates each complete scene with the same original character and recording", async () => {
+  const h=providerHarness(),input=args();input.nativeHeygenVisualComposition=true;
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),pending.isAiVideoProviderPending);
+  assert.deepEqual(h.scenePreparations,[3,1],"reordered original references remain the authoritative speaker bindings");
+  const scenes=h.submitted[0].scenes;
+  assert.deepEqual(scenes.map(scene=>scene.type==="avatar_video"?[scene.input.avatar_id,scene.input.voice_id,scene.input.script]:null),[
+    ["avatar-scene-person1","cloned-voice1","Bonjour, je suis David."],
+    ["avatar-scene-person2","cloned-voice2","Bonjour, je suis Kathia."],
+  ]);
+  for(const scene of scenes){assert.equal(scene.type,"avatar_video");if(scene.type!=="avatar_video")continue;
+    assert.deepEqual(scene.input.engine,{type:"avatar_iv"});assert.equal(scene.input.remove_background,false);assert.equal(scene.input.background,undefined);}
+  assert.equal(h.events.includes("background"),false);assert.equal(h.submitted.length,1);assert.equal(h.reservations.length,1);
+  assert.equal(h.clonedVoices.length,2);assert.equal(h.audioUploads.length,0);
+});
+
+test("pending voices retain full prepared scenes and their IV pin without submitting or regenerating them", async () => {
+  const h=providerHarness({voiceState:"PENDING"}),input=args();input.nativeHeygenVisualComposition=true;
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),error=>{
+    assert.ok(pending.isAiVideoProviderPending(error));assert.equal(error.task.stage,"voice_preparation");
+    assert.equal(error.preparation?.input.scenes.length,2);
+    for(const scene of error.preparation!.input.scenes){assert.equal(scene.type,"avatar_video");if(scene.type!=="avatar_video")continue;
+      assert.deepEqual(scene.input.engine,{type:"avatar_iv"});assert.equal(scene.input.remove_background,false);assert.equal(scene.input.background,undefined);}
+    assert.doesNotMatch(JSON.stringify(error.task),/Bonjour|script|https:/);return true;
+  });
+  assert.deepEqual(h.scenePreparations,[3,1]);assert.equal(h.submitted.length,0);assert.equal(h.clonedVoices.length,2);assert.equal(h.reservations.length,1);
+});
+
+test("the actual provider checkpoint survives nineteen minutes of voice preparation and resumes the same native scenes once",async()=>{
+  const options={voiceState:"PENDING" as "PENDING"|"ACTIVE"};const h=providerHarness(options),input=args();
+  input.accountId="11111111-1111-4111-8111-111111111111";input.jobId="22222222-2222-4222-8222-222222222222";
+  input.nativeHeygenVisualComposition=true;
+  let deferred:pending.AiVideoProviderPending|undefined;
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),error=>{
+    assert.ok(pending.isAiVideoProviderPending(error));deferred=error;return true;
+  });
+  assert.ok(deferred?.preparation);const task=deferred.task;
+  let stored=structuredClone(deferred.preparation);const original=structuredClone(stored.input),createdAt=stored.createdAt;
+  const runtime=load<typeof Preparation>("aiVideoHeygenPreparation.ts",{"./aiVideoHeygenApi.ts":api,"@/lib/aiGatewayAccountGuard":h.guard});
+  const accepted:string[]=[];
+  const resume=(elapsed:number)=>runtime.resumeHeygenVoicePreparation({task,preparation:structuredClone(stored),client:h.client,now:createdAt+elapsed,
+    save:async value=>{stored=structuredClone(value);},accepted:async id=>{accepted.push(id);},assertLease:async()=>{},});
+  for(const elapsed of [60_000,5*60_000,19*60_000])assert.deepEqual(await resume(elapsed),{status:"pending"});
+  assert.equal(h.submitted.length,0);assert.equal(h.commits.length,0);assert.equal(h.clonedVoices.length,2);assert.deepEqual(h.scenePreparations,[3,1]);
+  options.voiceState="ACTIVE";
+  assert.deepEqual(await resume(19*60_000+1),{status:"submitted",videoId:"video-1"});
+  assert.deepEqual(h.submitted,[original]);assert.deepEqual(accepted,["video-1"]);
+  assert.deepEqual(await resume(19*60_000+2),{status:"submitted",videoId:"video-1"});
+  assert.equal(h.submitted.length,1);assert.equal(h.clonedVoices.length,2);assert.equal(h.reservations.length,1);
+  assert.deepEqual(h.scenePreparations,[3,1]);assert.ok(!h.events.some(event=>event.startsWith("delete:")||event==="rollback"));
+});
+
+test("complete scenes preserve existing silent character turns and reuse the same prepared portraits", async () => {
+  const h=providerHarness(),input=args();input.nativeHeygenVisualComposition=true;delete input.request.exactDialogue;
+  input.plan.scenes.push({...input.plan.scenes[0],spokenLine:"",spokenTurns:[]});
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),pending.isAiVideoProviderPending);
+  const scenes=h.submitted[0].scenes;assert.equal(scenes.length,4);assert.deepEqual(h.scenePreparations,[3,1]);
+  assert.equal(h.audioUploads.length,1);assert.equal(h.audioUploads[0].toString(),"silence:4");assert.equal(h.clonedVoices.length,2);
+  assert.deepEqual(scenes.slice(2).map(scene=>scene.type==="avatar_video"?[scene.input.avatar_id,scene.input.audio_asset_id,scene.input.script]:null),[
+    ["avatar-scene-person2","silence",undefined],["avatar-scene-person1","silence",undefined],
+  ]);
+});
+
+test("an additional narrator reuses a complete prepared scene without changing any character voice or adding another generation", async () => {
+  const h=providerHarness(),input=args();input.nativeHeygenVisualComposition=true;
+  input.request.exactDialogue!.splice(1,0,{speaker:"ai_voice",text:"Le jardin vous attend."});
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),pending.isAiVideoProviderPending);
+  const scenes=h.submitted[0].scenes;assert.equal(scenes.length,3);assert.deepEqual(h.scenePreparations,[3,1]);
+  const narration=scenes[1];assert.equal(narration.type,"image");if(narration.type==="image"){
+    assert.equal(narration.source.asset_id,"scene-person1");assert.equal(narration.script,"Le jardin vous attend.");assert.equal(narration.voice_id,"ai-voice");}
+  assert.equal(h.audioUploads.length,0);assert.equal(h.clonedVoices.length,2);assert.equal(h.submitted.length,1);
+});
 
 test("an accepted but pending recording keeps its original clone and prepared scenes for durable recovery without submitting a video", async () => {
   const h = providerHarness({ voiceState: "PENDING" });

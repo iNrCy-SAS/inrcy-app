@@ -30,6 +30,12 @@ export type AiMediaCreditsQuoteInput = {
   operation?: string;
   creationMode?: string;
   imageEngine?: unknown;
+  officialLogoIncluded?: boolean;
+  logoMode?: string;
+  useBusinessDna?: boolean;
+  source?: string;
+  idea?: string;
+  aiInstruction?: string;
   format?: unknown;
   videoEngine?: unknown;
   durationSeconds?: number | null;
@@ -107,7 +113,7 @@ export function quoteAiMediaCredits(input: AiMediaCreditsQuoteInput): AiMediaCre
     const format = normalizeAiMediaImageFormat(input.format ?? "square");
     if (!format) throw new Error("ai_media_image_format_invalid");
     const model = getAiMediaImageModel(engine);
-    if (!isAiMediaImageModelCompatible({ engine, operation: input.operation, inspirationImagesCount: references })) {
+    if (!isAiMediaImageModelCompatible({ engine, operation: input.operation, inspirationImagesCount: references, officialLogoIncluded: input.officialLogoIncluded })) {
       throw new Error(input.operation === "modify" ? "ai_media_image_modification_unsupported" : "ai_media_image_references_unsupported");
     }
     const referenceCredits = references * model.referenceInputCredits;

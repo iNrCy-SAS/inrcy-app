@@ -1187,8 +1187,8 @@
   "ai_generator_engine_info_video_use_heygen-avatar": "适合面对镜头的演示以及分镜对话。",
   "ai_generator_engine_info_video_limits_heygen-avatar": "每个人在单独的镜头中说话。虚拟形象模式不会生成多人同框场景。最终时长以语音为准，所选时长仅供参考。",
   "ai_generator_model_reference_duration_available": "使用多张照片时，可选时长为：{durations}。",
-  "ai_generator_image_logo_reference_limit": "已保存的标志将单独添加，不计入您的五个媒体素材。",
-  "ai_generator_image_logo_unavailable": "此模型无法融入参考标志。请选择兼容的模型或关闭标志。",
+  "ai_generator_image_logo_reference_limit": "加入您的标志后，此模型最多支持另外 {count} 张参考图像。",
+  "ai_generator_image_logo_unavailable": "此模型无法加入您的标志。请选择其他模型。",
   "ai_generator_speech_settings_title": "设置",
   "ai_generator_speech_settings_mode": "发言模式",
   "ai_generator_speech_settings_voices": "角色声音",
@@ -1219,5 +1219,8 @@
   "ai_generator_video_text_bottom": "底部",
   "ai_generator_video_text_required": "请输入要显示的文字（最多600个字符）。",
   "ai_generator_video_text_hint": "此文字独立于对白和字幕显示在画面上。",
-  "ai_generator_image_text_hint": "AI 会将这些文字融入图片，生成后不会再叠加内容。"
+  "ai_generator_image_text_hint": "AI 会将这些文字融入图片，生成后不会再叠加内容。",
+  "ai_generator_heygen_scene_images_label": "我确认所有出镜人员均为成年人，且我拥有使用其肖像的权利和许可。对于本次生成，我授权在需要时将照片发送至 {preparationProvider} 以准备场景，然后将场景发送至 {provider}。",
+  "ai_generator_heygen_scene_voices_label": "我确认所有出镜人员均为成年人，且我拥有使用其肖像和声音的权利和许可。对于本次生成，我授权将照片发送至 {preparationProvider} 以准备场景，然后将场景和提供的语音录音发送至 {provider}。语音录音仅发送至 {provider}。",
+  "ai_generator_heygen_scene_hint": "对于本次生成，照片将发送至 {preparationProvider} 以准备场景，然后场景将发送至 {provider}。提供的语音录音仅发送至 {provider}。"
 }

@@ -71,6 +71,81 @@ function loadPromptRuntime() {
 
 const runtime = loadPromptRuntime();
 
+test("every selectable Studio video path receives visual Textes controls once without changing its audio choices", () => {
+  for (const engine of modelCatalog.AI_MEDIA_AVAILABLE_VIDEO_MODELS.map(model => model.id)) {
+    for (const mode of ["guided", "free", "direct"] as const) {
+      if (mode === "guided" && engine === "wan-flash") continue; // Its distinct compact wire builder is exercised in Gateway tests.
+      const args = longBrief("fr", "auto", "story", "voiceover");
+      const visibleText = "ATELIER 58 € — 03 21 00 00 00";
+      Object.assign(args.request, { source: "studio", videoEngine: engine, creationMode: mode === "guided" ? "guided" : "free",
+        idea: "Un artisan présente son atelier.", aiInstruction: "Garder le décor réel.", freePrompt: "Un artisan présente son atelier.",
+        withText: true, textMode: "exact", exactText: visibleText, videoTextPosition: "top" });
+      args.directVideo = mode === "direct";
+      args.plan.scenes = [{ ...args.plan.scenes[0], visualBrief: "Un artisan présente son atelier." }];
+      args.providerContract = providerContract.buildAiMediaVideoProviderContract({ request: args.request, durationSeconds: 8, brandColors: [] });
+      const before = structuredClone(args.request);
+      const prompt = mode === "guided" ? runtime.buildGoogleVideoScenePrompt(args, 0, 8, { maximumPromptChars: 10_000 })
+        : engine === "wan-flash" ? freePrompts.buildAiMediaFreeWanFlashPrompt(args, 0, 8)
+          : freePrompts.buildAiMediaFreeVideoScenePrompt(args, 0, 8);
+      assert.equal(prompt.split(visibleText).length, 2, engine + ":" + mode + " visual copy is transmitted once");
+      assert.match(prompt, /NATIVE VISUALS:/);
+      assert.doesNotMatch(prompt, /NO VISUAL TEXT|text overlay is added separately|logos or technical annotations; overlays are added separately/);
+      assert.deepEqual(args.request, before, "Visual routing does not rewrite voice, music, subtitle or draft selections");
+      assert.ok(prompt.length <= freePrompts.getAiMediaFreeVideoPromptMaxCharacters(engine), engine + ":" + mode + ":" + prompt.length);
+    }
+  }
+  const legacy = longBrief("fr", "auto", "landscape", "voiceover");
+  legacy.request.source = "booster";
+  assert.match(runtime.buildGoogleVideoScenePrompt(legacy, 0, 8), /NO VISUAL TEXT:/);
+});
+
+test("preparing one complete native scene preserves each original character's AI voice style", () => {
+  for (const mode of ["guided", "free", "direct"] as const) {
+    const args = longBrief("fr", "auto", "story", "characters");
+    args.request.idea = "Deux adultes dans leur atelier.";
+    args.request.aiInstruction = args.request.idea;
+    args.request.freePrompt = args.request.idea;
+    args.request.creationMode = mode === "guided" ? "guided" : "free";
+    args.request.videoEngine = "omni";
+    args.request.inspirationImages = [
+      { data: "AA==", mimeType: "image/jpeg", role: "character", characterIndex: 1, voiceMode: "ai", aiVoiceGender: "male", aiVoiceVariant: "Puck" },
+      { data: "AA==", mimeType: "image/jpeg", role: "character", characterIndex: 2, voiceMode: "ai", aiVoiceGender: "female", aiVoiceVariant: "Sulafat" },
+    ];
+    args.originalCharacterVoiceDirection = characterAiVoices.buildAiMediaCharacterAiVoiceDirection(args.request);
+    args.request.inspirationImages = [{ data: "AA==", mimeType: "image/jpeg", role: "character", usage: "required" }];
+    args.directVideo = mode === "direct";
+    args.providerContract = providerContract.buildAiMediaVideoProviderContract({ request: args.request, durationSeconds: 8, brandColors: [] });
+    const prompt = mode === "guided" ? runtime.buildGoogleVideoScenePrompt(args, 0, 8)
+      : freePrompts.buildAiMediaFreeVideoScenePrompt(args, 0, 8);
+    assert.match(prompt, /Character 1\/Image 1: male, upbeat, positive and energetic/);
+    assert.match(prompt, /Character 2\/Image 2: female, warm, gentle and welcoming/);
+    assert.equal(prompt.split("CHARACTER AI VOICES:").length, 2);
+  }
+});
+
+test("a composed Studio scene retains Alice and Bob's original name bindings even without speech", () => {
+  const mapping = 'COMPLETE SCENE CAST: left-to-right original reference order unless the brief specifies positions; [{"characterIndex":1,"name":"Alice","sourceReference":1},{"characterIndex":2,"name":"Bob","sourceReference":2}]. These names identify people inside the single complete scene, not extra image files. Never draw these labels.';
+  for (const mode of ["guided", "free", "direct"] as const) {
+    const args = longBrief("fr", "auto", "story", "voiceover");
+    Object.assign(args.request, { creationMode: mode === "guided" ? "guided" : "free", videoEngine: "omni",
+      idea: "Alice tend un vase à Bob.", aiInstruction: "Bob remercie Alice par un sourire.", freePrompt: "Alice tend un vase à Bob.",
+      withNarration: false, withMusic: true, withSubtitles: false });
+    args.request.inspirationImages = [{ data: "AA==", mimeType: "image/jpeg", role: "character", usage: "required" }];
+    args.originalSceneReferenceDirection = mapping;
+    args.originalCharacterVoiceDirection = undefined;
+    args.directVideo = mode === "direct";
+    args.providerContract = providerContract.buildAiMediaVideoProviderContract({ request: args.request, durationSeconds: 8, brandColors: [] });
+    const before = structuredClone(args.request);
+    const prompt = mode === "guided" ? runtime.buildGoogleVideoScenePrompt(args, 0, 8)
+      : freePrompts.buildAiMediaFreeVideoScenePrompt(args, 0, 8);
+    assert.ok(prompt.includes(mapping), mode + " keeps names mapped to their actual source identities");
+    assert.equal(prompt.split("COMPLETE SCENE CAST:").length, 2);
+    assert.doesNotMatch(prompt, /CHARACTER AI VOICES:/, "Visual name mapping does not introduce or change voices");
+    assert.deepEqual(args.request, before, "The user's brief and saved references are not rewritten");
+    assert.ok(prompt.length <= 3_200);
+  }
+});
+
 test("character AI gender and style reach guided and free native video prompts, including compact Wan", () => {
   for (const engine of ["omni", "veo", "grok", "grok-lite", "wan-flash", "wan27", "kling-flash", "kling"] as const) {
     for (const creationMode of ["guided", "free"] as const) {
@@ -218,16 +293,16 @@ for (const language of languages) {
           : { continuationFrame: true, firstFrameTag: true });
         combinations += 1;
         assert.ok(prompt.length <= 3_200, `${label}: ${prompt.length} caractères`);
-        for (const section of ["SUBJECT:", "USER:", "REFERENCE:", "ACT:", "NO VISUAL TEXT:", "PARAMS:", "ORIGINALITY:", "PEOPLE:", "CONTINUITY:"]) {
+        for (const section of ["SUBJECT:", "USER:", "REFERENCE:", "ACT:", "NATIVE VISUALS:", "PARAMS:", "ORIGINALITY:", "PEOPLE:", "CONTINUITY:"]) {
           assert.ok(prompt.includes(section), `${label}: ${section} conservée`);
         }
         assert.match(prompt, /look=colorful\/illustration\/close\/team\/faithful/);
         assert.match(prompt, /FRAME close\/full heads/);
         assert.doesNotMatch(prompt, /medium-wide/);
         assert.doesNotMatch(prompt, /#[0-9a-f]{6}/i, `${label}: aucun code technique transmis`);
-        assert.match(prompt, /swatches\/color charts\/hex codes\/technical annotations, even from refs/);
+        assert.match(prompt, /swatches, color charts, hex codes or technical annotations/);
         assert.match(prompt, /Never draw PARAMS/);
-        assert.match(prompt, /no text\/pseudo-text\/numbers\/UI/);
+        assert.match(prompt, /No unrequested text, numbers, UI/);
         const colorNames = colorDirection.describeAiMediaBrandColors(args.brandColors);
         for (const name of colorNames) assert.ok(prompt.includes(name), `${label}: couleur ${name} conservée`);
         if (speech === "characters") {
@@ -278,7 +353,7 @@ test("les trois noms de couleurs longs restent intégraux avec les paramètres l
     const prompt = runtime.buildGoogleVideoScenePrompt(args, 1, 8, { continuationFrame: true, firstFrameTag: true });
     assert.ok(prompt.length <= 3_200);
     for (const name of names) assert.ok(prompt.includes(name));
-    assert.match(prompt, /no text\/pseudo-text\/numbers\/UI/);
+    assert.match(prompt, /No unrequested text, numbers, UI/);
     assert.doesNotMatch(prompt, /#[0-9a-f]{3,8}\b/i);
   }
 });
@@ -370,7 +445,7 @@ test("la palette réelle guide les matières et la lumière sans fournir de code
       : {});
     assert.ok(prompt.includes(`pal=${expectedColors.join("/")}`));
     assert.doesNotMatch(prompt, /#[0-9a-f]{3,8}\b/i);
-    assert.match(prompt, /swatches\/color charts\/hex codes\/technical annotations, even from refs/);
+    assert.match(prompt, /swatches, color charts, hex codes or technical annotations/);
     assert.match(prompt, /Never draw PARAMS/);
     assert.match(prompt, /same design\/features|preserve its visible cast\/design/);
     assert.ok(prompt.length <= 3_200);
@@ -509,7 +584,7 @@ test("le sujet inclus dans la consigne longue n'est transmis qu'une fois sans pe
   assert.ok(prompt.length <= 3_200);
   assert.ok(prompt.includes(instruction), "la consigne utilisateur entière reste présente");
   assert.equal(prompt.split(subject).length - 1, 1, "le sujet n'est pas dupliqué");
-  assert.match(prompt, /NO VISUAL TEXT:.*Never draw PARAMS/u);
+  assert.match(prompt, /NATIVE VISUALS:.*Never draw PARAMS/u);
   assert.match(prompt, /PEOPLE: mature adults 25\+ only; no minors/u);
   assert.match(prompt, /CONTINUITY:/u);
   const sourceVariant = runtime.promptForInspirationMode(prompt, "source");
@@ -618,11 +693,11 @@ test("the 3463-character guided eight-second template fits 3200 without losing a
     runtime.buildGoogleVideoInstructionContract(args.request.aiInstruction),
     args.providerContract.parameters, args.providerContract.references,
   ]) assert.ok(prompt.includes(immutable), "full immutable field is retained");
-  for (const prohibition of ["no swaps", "never show/recite USER", "no still/freeze/slideshow/pan-zoom/reset/cut", "text/pseudo-text/numbers/UI/logos/watermarks/swatches/color charts/hex codes/technical annotations", "Never draw PARAMS", "no minors"]) assert.ok(prompt.includes(prohibition), prohibition);
+  for (const prohibition of ["no swaps", "never show/recite USER", "no still/freeze/slideshow/pan-zoom/reset/cut", "No unrequested text, numbers, UI, logos, watermarks", "Never draw PARAMS", "no minors"]) assert.ok(prompt.includes(prohibition), prohibition);
   assert.ok(prompt.includes("same face/hair/build each act"));
   assert.ok(prompt.includes("no merge/omit/duplicate/swap"));
   assert.ok(prompt.includes("no native speech/vocals/lyrics/music"));
-  const order = ["SUBJECT:", "USER:", "REFERENCE:", "ACT:", "NO VISUAL TEXT:", "ambience only", "PARAMS:"];
+  const order = ["SUBJECT:", "USER:", "REFERENCE:", "ACT:", "NATIVE VISUALS:", "ambience only", "PARAMS:"];
   for (let index = 1; index < order.length; index++) {
     assert.ok(prompt.indexOf(order[index - 1]) >= 0 && prompt.indexOf(order[index - 1]) < prompt.indexOf(order[index]), order[index]);
   }

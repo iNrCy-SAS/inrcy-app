@@ -46,11 +46,12 @@ export function createAiMediaServerQuote(accountId: string, input: AiMediaCredit
   return { ...quote, quoteId };
 }
 
-export function quoteAiMediaRequest(accountId: string, request: AiMediaGenerationRequest) {
+export function quoteAiMediaRequest(accountId: string, request: AiMediaGenerationRequest, imageInput?: { officialLogoIncluded: boolean }) {
   return createAiMediaServerQuote(accountId, {
     ...request,
     inspirationImagesCount: request.inspirationImages.length,
     hasProvidedCharacterVoice: hasProvidedAiMediaCharacterVoice(request.inspirationImages),
+    ...(request.kind === "image" && imageInput ? imageInput : {}),
   });
 }
 

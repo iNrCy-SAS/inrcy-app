@@ -1,3 +1,4 @@
+import { resolveAiMediaImageLogoRequest } from "../../lib/aiMediaImageLogoPolicy.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -387,8 +388,10 @@ test("Modifier garde les corrections textuelles explicites sans originalité ni 
   assert.match(server, /const profilePhoneDisplayRequested =\s*!isFreeCreation &&\s*providerRequest\.operation !== "modify" &&/);
   assert.doesNotMatch(server, /useDeterministicImageComposition|composeAiMediaBrandedImage\(|composeAiMediaContactImage\(/,
     "Modifier must not replace its literal edit with an application-rendered copy layer");
-  assert.match(server, /const profileLogoRequested = providerRequest\.operation === "modify" \? providerRequest\.kind === "image" && explicitProfileLogo/);
-  assert.match(server, /const explicitProfileLogo = providerRequest\.kind === "image" && isAiMediaProfileLogoApplicationRequested/);
+  assert.match(server, /resolveAiMediaImageLogoRequest\(providerRequest/);
+  assert.equal(resolveAiMediaImageLogoRequest(request), false, "ordinary source edits never add the profile logo");
+  assert.equal(resolveAiMediaImageLogoRequest({ ...request, aiInstruction: "Ajoute mon logo officiel." }), true);
+  assert.equal(resolveAiMediaImageLogoRequest({ ...request, aiInstruction: "Conserve le logo déjà présent dans l’image." }), false);
 });
 
 test("Modifier refuse la vidéo", () => {

@@ -44,6 +44,7 @@ export function verifiedInrAssistantStudioCatalogueAnswer(message: string): stri
   if (image) return [
     "Voici les moteurs d’image actuellement proposés dans iNr’Studio. Le parcours produit des images raster :",
     ...AI_MEDIA_IMAGE_MODELS.map(model => `**${model.label}** : ${model.description} Références : ${model.supportsReferences ? `jusqu’à ${model.maxReferenceImages} images` : "non prises en charge"}. Retouche : ${model.supportsModify ? "prise en charge" : "non prise en charge"}.`),
+    "Le logo officiel demandé est une référence fournisseur supplémentaire : le choix du moteur et le devis en tiennent compte sans retirer vos photos. Grok accepte deux photos avec ce logo ; Recraft reste disponible sans logo officiel ni photo de référence. Les autres moteurs compatibles restent sélectionnables.",
     "Textes : bouton Textes seul, activer et saisir la copie exacte (600 caractères maximum), puis choisir haut, centre ou bas. Le moteur IA intègre le texte une seule fois dans l’image, sans ajout local ; désactiver conserve la copie du brouillon sans l’ajouter au résultat.",
     "Ces caractéristiques décrivent le parcours disponible ; elles ne constituent pas un classement de qualité. Aucune génération n’a été lancée.",
   ].join("\n\n");

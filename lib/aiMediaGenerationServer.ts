@@ -6,7 +6,7 @@ import type { HeygenPreparedVideo } from "./aiVideoHeygenPreparation.ts";
 
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { getAiMediaImageModel } from "@/lib/aiMediaModelCatalog";
+import { getAiMediaImageModel, getAiMediaImageCompatibilityIssue } from "@/lib/aiMediaModelCatalog";
 
 import { buildNormalizedAiGenerationProfile } from "@/lib/aiGenerationProfile";
 import { buildAiMediaVideoDnaBrief } from "@/lib/aiMediaBusinessDna";
@@ -20,7 +20,7 @@ import { buildAiMediaCreativePlan } from "@/lib/aiMediaCreativePlan";
 import { chooseAiMediaCastingVariation } from "@/lib/aiMediaCastingVariation";
 import { writeAiMediaHeadline } from "@/lib/aiMediaCopywriter";
 import { buildAiMediaFreeBasePlan, prepareAiMediaFreeCreativePlan, writeAiMediaFreeNarration } from "@/lib/aiMediaFreeGenerationPlan";
-import { AI_MEDIA_FREE_PROMPT_VERSION, AI_MEDIA_IMAGE_BRANDING_POLICY_VERSION, buildAiMediaFreeSceneFramePrompt, buildAiMediaFreeVideoBusinessDnaDirection, getAiMediaFreeBrandPolicy, getAiMediaFreeLogoPlacement, getAiMediaFreeImageSize, isAiMediaProfileLogoApplicationRequested, usesAiMediaAutomaticImageLogo, resolveAiMediaFreeDialogueSequence, resolveAiMediaFreeSpeechLanguage, splitAiMediaFreeNarrationByScene } from "@/lib/aiMediaFreeGenerationPrompt";
+import { AI_MEDIA_FREE_PROMPT_VERSION, AI_MEDIA_IMAGE_BRANDING_POLICY_VERSION, buildAiMediaFreeSceneFramePrompt, buildAiMediaFreeVideoBusinessDnaDirection, getAiMediaFreeBrandPolicy, getAiMediaFreeLogoPlacement, getAiMediaFreeImageSize, resolveAiMediaFreeDialogueSequence, resolveAiMediaFreeSpeechLanguage, splitAiMediaFreeNarrationByScene } from "@/lib/aiMediaFreeGenerationPrompt";
 import { needsControlledAiMediaFreeFirstFrame, usesSeparateAiMediaFreeVoiceover } from "@/lib/aiMediaFreeVoiceoverPolicy";
 import { splitAiMediaSpokenScript } from "./aiMediaSpokenScript.ts";
 import { prepareAiMediaNarration } from "@/lib/aiMediaNarrationPreparation";
@@ -104,10 +104,12 @@ import {
   getAiMediaVideoMaxDuration,
   type AiMediaVideoDurationLimit,
 } from "@/lib/aiMediaGenerationQuotaPolicy";
+import { resolveAiMediaImageLogoRequest } from "./aiMediaImageLogoPolicy.ts";
 import { quoteAiMediaRequest } from "@/lib/aiMediaCreditQuoteServer";
 import { getAiMediaVideoSegmentDurations } from "@/lib/aiMediaVideoTimeline";
 import { preflightAiMediaVideoTemporaryImages } from "@/lib/aiMediaVideoTemporaryImages";
 import { hasProvidedAiMediaCharacterVoice, isAiMediaCharacterVoiceEngine } from "./aiMediaCharacterVoices.ts";
+import { buildAiMediaCharacterAiVoiceDirection } from "./aiMediaCharacterAiVoice.ts";
 
 type SupabaseLike = Parameters<
   typeof getBoosterGenerationContext
@@ -361,6 +363,10 @@ export async function generateAndSaveAiMedia(args: {
   };
 
   args.signal?.throwIfAborted();
+  const nativeStudioVisualComposition = args.request.kind === "video" && args.request.source === "studio";
+  const nativeHeygenVisualComposition = nativeStudioVisualComposition &&
+    args.request.videoEngine === "heygen-avatar" &&
+    (await import("./aiMediaHeygenRoute.ts")).usesHeygenAvatarRoute(args.request);
   let preparedNarrationVoice = args.request.narrationVoiceMode === "provided" ? args.preparedNarrationVoice ?? null : null;
   if (args.request.narrationVoiceMode === "provided") {
     if (preparedNarrationVoice && (preparedNarrationVoice.accountId !== args.accountId || preparedNarrationVoice.path !== args.request.narrationVoiceSample?.path)) {
@@ -519,10 +525,9 @@ export async function generateAndSaveAiMedia(args: {
     : null;
   const guidedBrandPolicy = !isFreeCreation ? getAiMediaFreeBrandPolicy(logoBrief, profile.business.companyName, true,
     { hasImageReference: providerRequest.kind === "image" && providerRequest.inspirationImages.length > 0 }) : null;
-  const explicitProfileLogo = providerRequest.kind === "image" && isAiMediaProfileLogoApplicationRequested(logoBrief, profile.business.companyName);
-  const profileLogoRequested = providerRequest.operation === "modify" ? providerRequest.kind === "image" && explicitProfileLogo
-    : isFreeCreation ? usesAiMediaAutomaticImageLogo(providerRequest, profile.business.companyName) || Boolean(freeBrandPolicy?.useLogo)
-    : explicitProfileLogo || (providerRequest.logoMode !== "none" && Boolean(guidedBrandPolicy?.useLogo));
+  const profileLogoRequested = providerRequest.kind === "image"
+    ? resolveAiMediaImageLogoRequest(providerRequest, profile.business.companyName)
+    : isFreeCreation ? Boolean(freeBrandPolicy?.useLogo) : providerRequest.logoMode !== "none" && Boolean(guidedBrandPolicy?.useLogo);
   const requireProfileLogo = profileLogoRequested && /\blogo\b/i.test(logoBrief);
   const brandKitTask = measure("brand_kit", () => loadAiMediaBrandKit({
     accountId: args.accountId, profile: generationContext.profile, requireFreshLogo: requireProfileLogo || (providerRequest.kind === "image" && profileLogoRequested),
@@ -559,15 +564,13 @@ export async function generateAndSaveAiMedia(args: {
     const imageModel = getAiMediaImageModel(providerRequest.imageEngine || "openai");
     const userReferenceCount = preparedIdentityReferences.buffers.length;
     const referenceCount = userReferenceCount + (officialLogo ? 1 : 0);
-    if (userReferenceCount > imageModel.maxReferenceImages) {
-      throw new AiMediaRequestValidationError(`${imageModel.label} accepte au maximum ${imageModel.maxReferenceImages} images de référence. Retirez une référence ou choisissez un autre moteur.`);
-    }
-    if (officialLogo && !imageModel.supportsReferences) {
-      throw new AiMediaRequestValidationError(`${imageModel.label} ne peut pas intégrer le fichier de votre logo. Choisissez un moteur acceptant les images de référence. Aucun logo ne sera ajouté par l’application.`);
-    }
-    if (referenceCount > imageModel.maxProviderReferenceImages) {
-      throw new AiMediaRequestValidationError(`${imageModel.label} accepte au maximum ${imageModel.maxProviderReferenceImages} fichiers en entrée, logo officiel compris. Retirez une référence ou choisissez un moteur disposant de plus de capacité. Vos références et votre logo n’ont pas été modifiés.`);
-    }
+    const imageIssue = getAiMediaImageCompatibilityIssue({ engine: imageModel.id, operation: providerRequest.operation,
+      inspirationImagesCount: userReferenceCount, officialLogoIncluded: Boolean(officialLogo) });
+    if (imageIssue === "logo") throw new AiMediaRequestValidationError(
+      imageModel.label + " ne peut pas intégrer le fichier de votre logo. Choisissez un moteur acceptant les images de référence. Aucun logo ne sera ajouté par l’application.");
+    if (imageIssue) throw new AiMediaRequestValidationError(
+      imageModel.label + " accepte au maximum " + imageModel.maxProviderReferenceImages +
+      " fichiers en entrée, logo officiel compris. Choisissez un moteur compatible ; vos références et votre logo sont conservés.");
     if (providerRequest.imageEngine === "flux" || providerRequest.imageEngine === "grok" || providerRequest.imageEngine === "recraft") {
       assertAiMediaGatewayImageInputs({ engine: providerRequest.imageEngine, operation: providerRequest.operation,
         referenceImagesCount: referenceCount, format: providerRequest.format });
@@ -597,9 +600,9 @@ export async function generateAndSaveAiMedia(args: {
   const freeLogoPlacement = getAiMediaFreeLogoPlacement(logoBrief);
   const effectiveLogoMode = officialLogo && providerRequest.kind === "image" ? "visible"
     : officialLogo && providerRequest.logoMode === "none" ? "discreet" : providerRequest.logoMode;
-  // Image providers render every visible element. Video keeps its existing
-  // deterministic overlays, separate from the native image path.
-  const localDnaLogo = useFreeDna && providerRequest.kind === "video" && Boolean(officialLogo);
+  // Studio providers compose requested visuals in their scene. Historical
+  // Agent/Booster jobs retain their existing deterministic finishing policy.
+  const localDnaLogo = !nativeStudioVisualComposition && useFreeDna && providerRequest.kind === "video" && Boolean(officialLogo);
   const promptBrandColors = freeBrandPolicy?.useBrandColors && (!useFreeDna || brandKit.hasOfficialPalette) ? brandKit.colors : [];
   const effectiveColors: [string, string, string] = isFreeCreation ? (promptBrandColors.length ? brandKit.colors : ["#000000", "#FFFFFF", "#808080"]) : providerRequest.useBrandColors
     ? brandKit.colors
@@ -874,10 +877,11 @@ export async function generateAndSaveAiMedia(args: {
 
     const renderTransparentOverlays = () => sharp({ create: { width: format.width, height: format.height, channels: 4,
       background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer().then(empty => creativePlan.scenes.map(() => empty));
-    const requiredVideoText = isFreeCreation && providerRequest.textMode === "exact" && providerRequest.withText;
+    const requiredVideoText = !nativeStudioVisualComposition && isFreeCreation && providerRequest.textMode === "exact" && providerRequest.withText;
     let requiredVideoTextOverlays: Buffer[] | null = null;
     let minimalOverlaysTask: Promise<Buffer[]> | null = null;
     const renderMinimalOverlays = () => {
+      if (nativeStudioVisualComposition) return renderTransparentOverlays();
       if (requiredVideoTextOverlays) return Promise.resolve(requiredVideoTextOverlays);
       if (isFreeCreation) {
         if (localDnaLogo) {
@@ -914,7 +918,40 @@ export async function generateAndSaveAiMedia(args: {
       | "identityTeamMemberCount"
       | "identityTeamGoogleEgressConsent"
       | "identityTeamProviderEgressConsent"
+      | "nativeStudioFirstFrame"
     >;
+    const originalSceneReferenceDirection = providerRequest.inspirationImages.flatMap((image, index) =>
+      image.role === "character" ? [`original reference ${index + 1}: character ${image.characterIndex || index + 1}${image.characterName ? `, name=${JSON.stringify(image.characterName)}` : ""}`] : []);
+    const completeSceneCastDirection = originalSceneReferenceDirection.length
+      ? `CAST IN THE COMPLETE SCENE: ${originalSceneReferenceDirection.join("; ")}. Keep each name associated with the same referenced identity. Unless the brief specifies another placement, keep these characters in reference order from left to right. These are identity directions, never visible labels.` : "";
+    let studioBrandFrameTask: Promise<NonNullable<AiVideoProviderGenerationArgs["nativeStudioFirstFrame"]>> | null = null;
+    const prepareStudioBrandFrame = () => studioBrandFrameTask ??= measure("video_native_brand_scene", async () => {
+      // The logo is an actual supplier input, never a local overlay or a name
+      // guessed from the brief. Every selected reference keeps its original role.
+      const framePrompt = buildAiMediaPrompt({
+        request: { ...providerRequest, kind: "image", videoEngine: null, durationSeconds: null,
+          imageTextPosition: providerRequest.videoTextPosition || "bottom",
+          textMode: providerRequest.withText ? providerRequest.textMode : "none",
+          withNarration: false, withMusic: false, withSubtitles: false },
+        profile, recentPublications: generationContext.recentPublications,
+        brandColors: effectiveColors, hasLogo: Boolean(officialLogo),
+        businessDnaContext, logoComposedLocally: false, deferVisibleElementsToComposer: false,
+        copy: { ...creativePlan, scenes: creativePlan.scenes.slice(0, 1) },
+      });
+      const scene = await generateAiMediaImage({
+        accountId: args.accountId, imageEngine: "openai",
+        prompt: `${framePrompt}\n\n${completeSceneCastDirection}\n\nPREMIÈRE IMAGE D’UN FILM : produire une scène complète et naturelle, plein cadre, prête à être animée. Intégrer toutes les personnes, le décor et les produits fournis selon leurs rôles, avec lumière, perspective et cadrage cohérents. Conserver chaque identité distincte une seule fois ; aucun collage, portrait découpé ni bord de photo flottant. Disposer les personnages dans l’ordre de leurs références de gauche à droite lorsque le brief ne précise pas une autre disposition, afin de préserver les associations de voix à l’animation. Le dernier fichier est le logo officiel : l’intégrer une seule fois, lisible, dans la composition. Ne pas inscrire les consignes, noms de références ou numéros de personnages sur l’image.`,
+        creationMode: providerRequest.creationMode, identityMode: providerRequest.identityMode,
+        identityReferences: preparedIdentityReferences.buffers, referenceRoles: preparedReferenceRoles,
+        officialLogo, size: resolveAiMediaNativeImageSize(providerRequest.format), signal: args.signal,
+      });
+      const frame = await normalizeGeneratedAiImage(scene.buffer, { width: format.width, height: format.height,
+        preserveComposition: true });
+      teamPrecompositionModel = scene.model;
+      teamPrecompositionMetadata = { ...cleanProviderMetadata(scene), stage: "native_studio_brand_scene", persisted: false,
+        reference_roles: preparedReferenceRoles, original_references_preserved: true };
+      return { data: frame.buffer.toString("base64"), mimeType: "image/jpeg" as const };
+    });
     const recordVideoEngineFailure = (failureArgs: {
       engine: NonNullable<AiMediaGenerationRequest["videoEngine"]>;
       stage: "primary" | "cross_engine";
@@ -982,8 +1019,17 @@ export async function generateAndSaveAiMedia(args: {
         accountId: args.accountId,
         jobId: args.jobId,
         request: modelRequest,
+        ...(nativeStudioVisualComposition ? { officialLogo } : {}),
+        ...(nativeStudioVisualComposition && officialLogo && !nativeHeygenVisualComposition &&
+            !["kling", "kling-flash", "wan27"].includes(providerRequest.videoEngine || "")
+          ? { originalSceneReferenceDirection: completeSceneCastDirection,
+            originalCharacterVoiceDirection: buildAiMediaCharacterAiVoiceDirection(providerRequest)
+            .replace(/Character (\d+)\/Image (\d+):/g,
+              "Character $1 within the complete scene (original reference $2):") } : {}),
+        ...(nativeHeygenVisualComposition ? { nativeHeygenVisualComposition: true } : {}),
         plan: creativePlan,
-        ...(isDirectVideo ? { directVideo: true, identityTeamGoogleEgressConsent: request.teamVideoVeoConsent === true } : {}),
+        ...(isDirectVideo ? { directVideo: overrides.identityTeamPrecomposed !== true,
+          identityTeamGoogleEgressConsent: request.teamVideoVeoConsent === true } : {}),
         canonicalPrompt: prompt,
         canonicalPromptSha256: promptHash,
         providerContract,
@@ -1006,10 +1052,30 @@ export async function generateAndSaveAiMedia(args: {
         signal: args.signal,
         ...(args.deadlineAt === undefined ? {} : { deadlineAt: args.deadlineAt - 45_000 }),
       };
+      const generateWithNativeVisuals = async (input: AiVideoProviderGenerationArgs) => {
+        if (!nativeStudioVisualComposition || !officialLogo || input.request.videoEngine === modelRequest.videoEngine) {
+          return generateOriginalAiVideoClips(input);
+        }
+        // A permitted technical fallback must keep the actual brand file too.
+        // This path is restricted by the existing fallback policy to requests
+        // without personal character/voice bindings. Reuse an existing scene
+        // preparation, or make it once after the primary was definitely refused.
+        const sceneFrame = await prepareStudioBrandFrame();
+        const fallbackRequest = { ...input.request, inspirationImages: [{ ...sceneFrame,
+          role: "inspiration" as const, usage: "required" as const }] };
+        return generateOriginalAiVideoClips({ ...input, request: fallbackRequest,
+          providerContract: buildAiMediaVideoProviderContract({
+            request: fallbackRequest, globalMediaConstraints, brandColors: effectiveColors, profileFallback,
+            durationSeconds: getAiMediaVideoSegmentDurations(fallbackRequest.durationSeconds || 8,
+              fallbackRequest.videoEngine, fallbackRequest.videoResolution, fallbackRequest.sceneMode)[0],
+            nativeNarrationLines, subtitleLines,
+          }),
+        });
+      };
       try {
         return args.agentVideoFallback && modelRequest.videoEngine === "veo-lite"
-          ? await generateInrAgentVideoWithFallback(providerArgs, generateOriginalAiVideoClips)
-          : await generateAiMediaVideoWithTechnicalFallback(providerArgs, generateOriginalAiVideoClips);
+          ? await generateInrAgentVideoWithFallback(providerArgs, generateWithNativeVisuals)
+          : await generateAiMediaVideoWithTechnicalFallback(providerArgs, generateWithNativeVisuals);
       } catch (primaryError) {
         if (isAiVideoProviderPending(primaryError)) throw primaryError;
         if (isDirectVideo) throw primaryError;
@@ -1032,6 +1098,22 @@ export async function generateAndSaveAiMedia(args: {
     // Le préflight TTS de Grok Libre et du parcours Guidé précède les appels
     // image/vidéo. Les autres moteurs Libre conservent leur voix native.
     const generateVideoGateway = () => measure("video_generation", async () => {
+      if (nativeStudioVisualComposition && officialLogo && !nativeHeygenVisualComposition &&
+          providerRequest.videoEngine !== "kling" && providerRequest.videoEngine !== "kling-flash") {
+        const sceneFrame = await prepareStudioBrandFrame();
+        if (providerRequest.videoEngine === "wan27") {
+          // R2V keeps every original image/voice pair; its separate first-frame
+          // input carries the branded scene without consuming a subject slot.
+          return await generateProviderVideo(providerRequest, { nativeStudioFirstFrame: sceneFrame,
+            ...(providerRequest.identityMode === "reference_team"
+              ? { identityTeamMemberCount: preparedCharacterBuffers.length as 2 | 3 } : {}) });
+        }
+        return await generateProviderVideo({ ...providerRequest, inspirationImages: [{ ...sceneFrame,
+          role: preparedCharacterBuffers.length ? "character" : "inspiration", usage: "required" }] },
+        providerRequest.identityMode === "reference_team" ? { identityTeamPrecomposed: true,
+          identityTeamMemberCount: preparedCharacterBuffers.length as 2 | 3,
+          identityTeamGoogleEgressConsent: providerRequest.teamVideoVeoConsent } : {});
+      }
       if (isDirectVideo) return await generateProviderVideo(providerRequest, providerRequest.identityMode === "reference_team"
         ? { identityTeamMemberCount: preparedCharacterBuffers.length as 2 | 3 }
         : {});
@@ -1457,6 +1539,7 @@ export async function generateAndSaveAiMedia(args: {
     });
     const overlaysTask = measure("video_overlays", async () => {
       try {
+        if (nativeStudioVisualComposition) return { value: await renderTransparentOverlays(), warnings: [] as string[], error: null };
         if (isFreeCreation) return { value: await renderMinimalOverlays(), warnings: [] as string[], error: null };
         const value = await Promise.all(
           creativePlan.scenes.map((scene, index) =>
@@ -1502,7 +1585,7 @@ export async function generateAndSaveAiMedia(args: {
     } catch (error) {
       if (isAiVideoProviderPending(error)) {
         const pendingNativeSpeech = characterDialogueRequested || nativeVoiceoverRequested;
-        const finishingRequested = Boolean(providerRequest.withText || (officialLogo && (localDnaLogo || effectiveLogoMode !== "none")) ||
+        const finishingRequested = Boolean((!nativeStudioVisualComposition && (providerRequest.withText || (officialLogo && (localDnaLogo || effectiveLogoMode !== "none")))) ||
           providerRequest.withMusic || providerRequest.withSubtitles || (providerRequest.withNarration && !pendingNativeSpeech));
         let sourceStartSeconds = 0;
         const clips = segmentDurations.map(seconds => {
@@ -1951,7 +2034,8 @@ export async function generateAndSaveAiMedia(args: {
           video_engine: providerRequest.videoEngine,
           image_engine: providerRequest.imageEngine || (providerRequest.kind === "image" ? "openai" : null),
           video_resolution: providerRequest.videoResolution,
-          credit_quote: quoteAiMediaRequest(args.accountId, args.request),
+          credit_quote: quoteAiMediaRequest(args.accountId, args.request,
+            args.request.kind === "image" ? { officialLogoIncluded: Boolean(officialLogo) } : undefined),
           team_video_mode: providerRequest.teamVideoMode,
           team_video_speech_mode: providerRequest.teamVideoSpeechMode,
           identity_mode: providerRequest.identityMode,
@@ -1966,7 +2050,11 @@ export async function generateAndSaveAiMedia(args: {
           duration_seconds: providerRequest.durationSeconds,
           connect_scenes: providerRequest.connectScenes,
           inspiration_image_count: providerRequest.inspirationImages.length,
-          exact_logo_applied: providerRequest.kind === "video" && Boolean(officialLogo),
+          exact_logo_applied: !nativeStudioVisualComposition && providerRequest.kind === "video" && Boolean(officialLogo),
+          ...(nativeStudioVisualComposition ? { native_studio_visual_composition: true,
+            native_logo_reference_supplied: Boolean(officialLogo), logo_application_method: officialLogo ? "native_provider" : "none" } : {}),
+          ...(nativeHeygenVisualComposition ? { native_heygen_visual_composition: true,
+            native_logo_reference_supplied: Boolean(officialLogo), logo_application_method: officialLogo ? "native_provider" : "none" } : {}),
           ...(providerRequest.kind === "image" ? { native_logo_reference_supplied: Boolean(officialLogo),
             logo_application_method: officialLogo ? "native_provider" : "none" } : {}),
           logo_version_applied: officialLogo ? brandKit.logoVersion : null,

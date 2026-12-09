@@ -12,6 +12,7 @@ import * as React from "react";
 import * as browserPopover from "../../lib/browserPopover.ts";
 import * as tooltip from "../../lib/inrcyTooltip.ts";
 import * as models from "../../lib/aiMediaModelCatalog.ts";
+import * as imageLogoPolicy from "../../lib/aiMediaImageLogoPolicy.ts";
 import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
 import * as timeline from "../../lib/aiMediaVideoTimeline.ts";
 import * as videoOptions from "../../lib/aiMediaVideoClientOptions.ts";
@@ -149,6 +150,7 @@ function fixture(extra: Props = {}) {
   const common = new Map<string, unknown>([
     ["./DashboardMobileSelect", { __esModule: true, default: "mobile-select" }],
     ["@/lib/aiMediaModelCatalog", models], ["@/lib/aiMediaGenerationContracts", contracts],
+    ["@/lib/aiMediaImageLogoPolicy", imageLogoPolicy],
     ["@/lib/aiMediaVideoTimeline", timeline], ["@/lib/aiMediaVideoClientOptions", videoOptions],
     ["@/app/dashboard/_hooks/useMediaGeneration", hookModule],
   ]);

@@ -1,6 +1,7 @@
 import type { AiMediaCreativePlan } from "@/lib/aiMediaCreativePlan";
 import type { AiMediaGenerationRequest } from "@/lib/aiMediaGenerationContracts";
 import type { AiMediaVideoProviderContract } from "@/lib/aiMediaVideoProviderContract";
+import type { AiMediaVideoContinuityFrame } from "./aiMediaVideoContinuity.ts";
 import { getAiMediaVideoModel } from "./aiMediaModelCatalog.ts";
 import { hasProvidedAiMediaCharacterVoice, isAiMediaCharacterVoiceEngine } from "./aiMediaCharacterVoices.ts";
 import { isAiMediaProviderBillingFailure } from "./aiMediaGenerationPublicErrors.ts";
@@ -118,8 +119,18 @@ export type AiVideoProviderGenerationArgs = {
   jobId?: string;
   request: AiMediaGenerationRequest;
   plan: AiMediaCreativePlan;
-  /** Trusted server marker: raw Studio video request, no visual planner or substitute frame. */
+  /** Trusted server marker: canonical Studio request with original reference and voice bindings retained. */
   directVideo?: boolean;
+  /** Trusted opt-in for new Studio photo avatars: the provider prepares a complete visual scene. Audio finishing is unchanged. */
+  nativeHeygenVisualComposition?: boolean;
+  /** Server-owned profile logo, separate from the user's visual and voice references. */
+  officialLogo?: Buffer | null;
+  /** Server-prepared native Studio visual, separate from original character/voice bindings. */
+  nativeStudioFirstFrame?: AiMediaVideoContinuityFrame;
+  /** Preserve original per-character AI voice choices when a complete scene replaces separate visual inputs. */
+  originalCharacterVoiceDirection?: string;
+  /** Source character names and positions retained when the visual input is one complete scene. */
+  originalSceneReferenceDirection?: string;
   /**
    * Prompt Studio complet compilé par le serveur. Il reste disponible pour
    * l'audit et son empreinte empêche tout remplacement silencieux au moment du

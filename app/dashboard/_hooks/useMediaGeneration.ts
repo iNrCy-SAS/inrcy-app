@@ -108,6 +108,7 @@ export type MediaGenerationQuota = {
   videoAllowedDurationsSeconds: MediaGenerationVideoDuration[];
   credits: MediaGenerationQuotaCounter;
   creditsReady: boolean;
+  imageBranding?: { companyName: string; hasProfileLogo: boolean };
   image: MediaGenerationQuotaCounter;
   video: MediaGenerationQuotaCounter;
 };
@@ -319,7 +320,7 @@ function normalizeCounter(
   return { unit, limit, used, reserved, remaining, ...paidFields };
 }
 
-function normalizeQuota(value: unknown): MediaGenerationQuota {
+function normalizeQuota(value: unknown, previous?: MediaGenerationQuota | null): MediaGenerationQuota {
   const source =
     value && typeof value === "object"
       ? (value as Record<string, unknown>)
@@ -353,6 +354,11 @@ function normalizeQuota(value: unknown): MediaGenerationQuota {
     videoAllowedDurationsSeconds,
     credits: normalizeCounter(source.credits, "credit"),
     creditsReady: source.creditsReady === true,
+    ...(source.imageBranding && typeof source.imageBranding === "object" &&
+      typeof (source.imageBranding as Record<string, unknown>).companyName === "string" &&
+      typeof (source.imageBranding as Record<string, unknown>).hasProfileLogo === "boolean"
+      ? { imageBranding: source.imageBranding as MediaGenerationQuota["imageBranding"] }
+      : previous?.accountId === source.accountId && previous?.imageBranding ? { imageBranding: previous.imageBranding } : {}),
     image: normalizeCounter(source.image ?? source.images, "item"),
     video: normalizeCounter(source.video ?? source.videos, "second"),
   };
@@ -934,7 +940,7 @@ export default function useMediaGeneration() {
               mountedRef.current &&
               requestEpoch === accountEpochRef.current
             ) {
-              const normalizedQuota = normalizeQuota(responseQuota);
+              const normalizedQuota = normalizeQuota(responseQuota, quotaRef.current);
               quotaRef.current = normalizedQuota;
               setQuota(normalizedQuota);
             }
@@ -971,7 +977,7 @@ export default function useMediaGeneration() {
           data.quota && typeof data.quota === "object"
         );
         const normalizedQuota = hasReturnedQuota
-          ? normalizeQuota(data.quota)
+          ? normalizeQuota(data.quota, quotaRef.current)
           : quotaRef.current || normalizeQuota(null);
         const soundtrackSource =
           data.soundtrack && typeof data.soundtrack === "object"

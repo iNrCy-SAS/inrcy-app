@@ -73,6 +73,20 @@ test("Recraft remains available without user references while Grok enforces its 
   assert.match(render({ imageEngine: "grok", referenceCount: 4 }), /<option value="grok"[^>]*disabled/);
 });
 
+test("the actual chooser keeps three uploaded photos and a native logo selectable on supported engines", () => {
+  const html = render({ imageEngine: "grok", referenceCount: 3, officialLogoIncluded: true });
+  for (const engine of ["openai", "gemini", "flux"]) {
+    assert.doesNotMatch(html, new RegExp(`<option value="${engine}"[^>]*disabled`));
+  }
+  for (const engine of ["grok", "recraft"]) {
+    assert.match(html, new RegExp(`<option value="${engine}"[^>]*disabled`));
+  }
+  assert.match(html, /Avec votre logo, ce moteur accepte jusqu’à 2 autres images de référence/);
+  assert.doesNotMatch(render({ imageEngine: "grok", referenceCount: 3, officialLogoIncluded: false }), /<option value="grok"[^>]*disabled/);
+  assert.match(render({ imageEngine: "recraft", referenceCount: 0, officialLogoIncluded: true }), /<option value="recraft"[^>]*disabled/);
+  assert.doesNotMatch(render({ imageEngine: "recraft", referenceCount: 0, officialLogoIncluded: false }), /<option value="recraft"[^>]*disabled/);
+});
+
 test("the actual image information panel distinguishes native logo support from unavailable reference inputs", () => {
   const original = locale;
   try {

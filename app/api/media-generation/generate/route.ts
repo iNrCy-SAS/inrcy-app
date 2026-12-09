@@ -54,6 +54,7 @@ import { getAiMediaVideoEntitlement } from "@/lib/aiMediaVideoEntitlementServer"
 import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { assertAiMediaCreditQuote, quoteAiMediaRequest } from "@/lib/aiMediaCreditQuoteServer";
+import { loadAiMediaImageBrandContext, withAiMediaImageLogoInput } from "@/lib/aiMediaImageBrandContextServer";
 import type { AiMediaGenerationServerResult } from "@/lib/aiMediaGenerationServer";
 import {
   AI_MEDIA_GENERATION_STREAM_TYPE, acceptsAiMediaGenerationStream, createAiMediaBillingGate,
@@ -432,7 +433,9 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
       : null;
     let quote: ReturnType<typeof quoteAiMediaRequest>;
     try {
-      quote = quoteAiMediaRequest(context.accountId, normalizedRequest);
+      const imageInput = normalizedRequest.kind === "image" ? withAiMediaImageLogoInput(normalizedRequest,
+        await loadAiMediaImageBrandContext({ supabase: current.supabase, accountId: context.accountId, edition })) : undefined;
+      quote = quoteAiMediaRequest(context.accountId, normalizedRequest, imageInput);
     } catch (error) {
       if (error instanceof TypeError && "code" in error && typeof error.code === "string" && /^AI_MEDIA_VIDEO_(?:CREDIT_RATE_LIMIT|RESOLUTION_UNSUPPORTED|REFERENCE_COUNT_INVALID|CHARACTER_VOICE_COUNT_INVALID|VOICE_ENGINE_UNSUPPORTED|PHOTO_REQUIRED|REFERENCES_UNSUPPORTED|REFERENCE_LIMIT|REFERENCE_DURATION_UNSUPPORTED)$/.test(error.code)) {
         return jsonError({ status: 400, code: error.code, message: error.message });

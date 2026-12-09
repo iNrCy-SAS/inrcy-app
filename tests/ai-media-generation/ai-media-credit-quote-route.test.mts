@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { imageBrandContextRuntime } from "./image-brand-context-runtime.mts";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import * as crypto from "node:crypto";
@@ -24,7 +25,7 @@ const quotes=load<{createAiMediaServerQuote(accountId:string,input:pricing.AiMed
   "server-only":{},"node:crypto":crypto,"./aiMediaCreditsPricing.ts":pricing,"./aiMediaCharacterVoices.ts":characterVoices,"./aiMediaModelCatalog.ts":models,"./aiMediaExactDialogue.ts":exactDialogue,"./aiMediaVideoClientOptions.ts":videoOptions,"./aiMediaHeygenRoute.ts":heygenRoute,
 });
 const presentation=load<{presentAiMediaQuotaCounter(counter:Row,unlimited:boolean):Row}>("lib/aiMediaQuotaPresentation.ts",{"@/lib/aiMediaGenerationQuotaPolicy":policy});
-function fixture(options:{authenticated?:boolean;creditsReady?:boolean;unlimited?:boolean;maxDuration?:number;accountId?:string}={}) {
+function fixture(options:{authenticated?:boolean;creditsReady?:boolean;unlimited?:boolean;maxDuration?:number;accountId?:string;hasLogo?:boolean}={}) {
   const accountId=options.accountId??"11111111-1111-4111-8111-111111111111";
   const actorId="22222222-2222-4222-8222-222222222222";
   const calls:Row[]=[];
@@ -32,6 +33,7 @@ function fixture(options:{authenticated?:boolean;creditsReady?:boolean;unlimited
   const api=load<{POST(request:Request):Promise<Response>}>("app/api/media-generation/quote/route.ts",{
     "next/server":{NextResponse:{json:(value:unknown,init?:ResponseInit)=>Response.json(value,init)}},
     "@/lib/aiMediaCreditQuoteServer":quotes,
+    "@/lib/aiMediaImageBrandContextServer":imageBrandContextRuntime({hasLogo:options.hasLogo}),
     "@/lib/aiMediaModelCatalog":models,
     "@/lib/aiMediaGenerationQuota":{AiMediaGenerationQuotaError:QuotaError,getAiMediaQuotaSnapshot:async(args:Row)=>{
       calls.push({type:"wallet",...args});return {creditsReady:options.creditsReady!==false,credits:{unit:"credit",limit:715,used:3,reserved:0,remaining:712}};
@@ -45,6 +47,27 @@ function fixture(options:{authenticated?:boolean;creditsReady?:boolean;unlimited
   return {accountId,actorId,calls,post:(body:unknown)=>api.POST(new Request("https://example.invalid/api/media-generation/quote",{method:"POST",body:JSON.stringify(body),headers:{"Content-Type":"application/json"}}))};
 }
 const fourSeconds={kind:"video",videoEngine:"grok-lite",durationSeconds:4,withNarration:false};
+
+test("image quotes resolve the actual account logo and preserve all three photos through a compatible selected engine", async () => {
+  const image = { kind: "image", source: "studio", operation: "generate", creationMode: "free", useBusinessDna: true, freePrompt: "Une affiche pour notre atelier.", inspirationImagesCount: 3 };
+  for (const imageEngine of ["openai", "gemini", "flux", "grok", "recraft"] as const) {
+    const response = await fixture({ hasLogo: true }).post({ ...image, imageEngine, officialLogoIncluded: false });
+    const payload = await response.json();
+    if (["grok", "recraft"].includes(imageEngine)) {
+      assert.equal(response.status, 400); assert.equal(payload.quote, undefined);
+    } else {
+      assert.equal(response.status, 200); assert.equal(payload.quote.engine, imageEngine);
+      const model = models.getAiMediaImageModel(imageEngine);
+      assert.equal(payload.quote.totalCredits, model.baseCredits + 3 * model.referenceInputCredits);
+    }
+  }
+  for (const controls of [{ useBusinessDna: false }, { freePrompt: "Une affiche sans logo." }]) {
+    const response = await fixture({ hasLogo: true }).post({ ...image, ...controls, imageEngine: "grok" });
+    assert.equal(response.status, 200, "an excluded/unrequested logo must not consume an input slot");
+  }
+  const unbranded = await fixture({ hasLogo: false }).post({ ...image, imageEngine: "recraft", inspirationImagesCount: 0 });
+  assert.equal(unbranded.status, 200, "Recraft keeps its genuine text-to-image path when no profile logo is transmitted");
+});
 
 test("quote rejects unauthenticated callers before wallet or edition access",async()=>{
   const f=fixture({authenticated:false});const response=await f.post(fourSeconds);

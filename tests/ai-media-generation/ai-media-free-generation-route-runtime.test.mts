@@ -3,6 +3,7 @@ import * as directQuoteOptions from "../../lib/aiMediaVideoClientOptions.ts";
 import * as directQuoteHeygenRoute from "../../lib/aiMediaHeygenRoute.ts";
 import * as pendingVideo from "../../lib/aiMediaPendingVideo.ts";
 import assert from "node:assert/strict";
+import { imageBrandContextRuntime } from "./image-brand-context-runtime.mts";
 import { readFileSync } from "node:fs";
 import * as crypto from "node:crypto";
 import * as creditPricing from "../../lib/aiMediaCreditsPricing.ts";
@@ -29,7 +30,7 @@ const quoteOutput = ts.transpileModule(readFileSync(new URL("../../lib/aiMediaCr
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const quoteRecord = { exports: {} as {
-  quoteAiMediaRequest: (account: string, request: contracts.AiMediaGenerationRequest) => { totalCredits: number; tariffVersion: string; quoteId: string };
+  quoteAiMediaRequest: (account: string, request: contracts.AiMediaGenerationRequest, imageInput?: { officialLogoIncluded: boolean }) => { totalCredits: number; tariffVersion: string; quoteId: string };
 } };
 new Function("module", "exports", "require", quoteOutput)(quoteRecord, quoteRecord.exports, (id: string) => {
   if (id === "server-only") return {};
@@ -49,7 +50,7 @@ type ReservationCall = {
   metadata?: Record<string, unknown>;
 };
 
-function loadRoute(options: { authenticated?: boolean; authentication?: Promise<void>; clock?: { now: number }; cancelledKey?: string; cancellationConflictKey?: string; providerFails?: boolean; providerError?: Error; preparationError?: Error; quotaReached?: boolean; maximumDuration?: number; creditsReady?: boolean; preparation?: Promise<void>; work?: Promise<void>; checkpoint?: "saved" | "lost_ack" | "unavailable"; compositionFails?: boolean; cleanupFails?: boolean; anchorUnavailable?: boolean; checkpointSucceedsAt?: number; abandonRefused?: boolean;
+function loadRoute(options: { hasLogo?: boolean; authenticated?: boolean; authentication?: Promise<void>; clock?: { now: number }; cancelledKey?: string; cancellationConflictKey?: string; providerFails?: boolean; providerError?: Error; preparationError?: Error; quotaReached?: boolean; maximumDuration?: number; creditsReady?: boolean; preparation?: Promise<void>; work?: Promise<void>; checkpoint?: "saved" | "lost_ack" | "unavailable"; compositionFails?: boolean; cleanupFails?: boolean; anchorUnavailable?: boolean; checkpointSucceedsAt?: number; abandonRefused?: boolean;
   narrator?: { configured?: boolean; language?: string; profileFails?: boolean; error?: Error; reference?: PreparedAiMediaNarrationVoice } } = {}) {
   const reservationCalls: ReservationCall[] = [];
   const quoteCalls: contracts.AiMediaGenerationRequest[] = [];
@@ -76,6 +77,7 @@ function loadRoute(options: { authenticated?: boolean; authentication?: Promise<
   class GuardUnavailableError extends Error {}
   class QuotaError extends Error {}
   const modules = new Map<string, unknown>([
+    ["@/lib/aiMediaImageBrandContextServer", imageBrandContextRuntime({ hasLogo: options.hasLogo })],
     ["@/lib/aiMediaPendingVideo", pendingVideo],
     ["node:timers/promises",{setTimeout:async(ms:number)=>{persistenceWaits.push(ms);}}],
     ["@/lib/aiMediaNativeDialogueQa", nativeDialogueQa],
@@ -108,8 +110,8 @@ function loadRoute(options: { authenticated?: boolean; authentication?: Promise<
     ["@/lib/aiMediaGenerationTransport", generationTransport],
     ["@/lib/aiGatewayAccountGuard", { AiGatewayAccountLimitError: AccountLimitError, AiGatewayGuardUnavailableError: GuardUnavailableError }],
     ["@/lib/aiMediaGenerationContracts", contracts],
-    ["@/lib/aiMediaCreditQuoteServer", { ...quoteRecord.exports, quoteAiMediaRequest: (accountId: string, request: contracts.AiMediaGenerationRequest) => {
-      quoteCalls.push(request); return quoteRecord.exports.quoteAiMediaRequest(accountId, request);
+    ["@/lib/aiMediaCreditQuoteServer", { ...quoteRecord.exports, quoteAiMediaRequest: (accountId: string, request: contracts.AiMediaGenerationRequest, imageInput?: { officialLogoIncluded: boolean }) => {
+      quoteCalls.push(request); return quoteRecord.exports.quoteAiMediaRequest(accountId, request, imageInput);
     } }],
     ["@/lib/aiMediaDirectVideoPipeline", directVideoPipeline],
     ["@/lib/aiMediaGenerationPrompt", { AI_MEDIA_PROMPT_VERSION: "test-version" }],
@@ -235,6 +237,20 @@ function narratorRequest() {
     narrationVoiceMode: "provided", narrationVoiceSample: { path, mimeType: "audio/wav", name: "ma-voix.wav", durationSeconds: 6, sizeBytes: 192_044 }, narrationVoiceConsent: true, narrationVoiceGender: "auto" };
   return { reference, request };
 }
+
+test("generation rechecks the native profile-logo input budget before reserving credits", async () => {
+  const image = body({ imageEngine: "recraft", useBusinessDna: true, freePrompt: "Une affiche pour notre atelier." });
+  const staleBrowser = loadRoute({ hasLogo: true });
+  const rejected = await staleBrowser.post(image);
+  assert.equal(rejected.status, 400);
+  assert.equal(staleBrowser.reservationCalls.length, 0);
+  assert.equal(staleBrowser.generationCalls.length, 0);
+  const compatible = loadRoute({ hasLogo: true });
+  const accepted = await compatible.post(body({ imageEngine: "flux", useBusinessDna: true, freePrompt: "Une affiche pour notre atelier." }));
+  assert.equal(accepted.status, 200);
+  assert.equal(compatible.reservationCalls.length, 1);
+  assert.equal(compatible.generationCalls[0].request.imageEngine, "flux");
+});
 
 test("structured Exact with a supplied off-screen voice preloads the same owned narrator before credits and keeps its exact words without a photo", async () => {
   const sample = narratorRequest();

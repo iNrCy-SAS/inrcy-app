@@ -160,14 +160,15 @@ test("AI headlines render natively once and contact details are sent only on an 
   assert.doesNotMatch(withoutContact, /01 23 45 67 89/);
 });
 
-test("image native text does not change exact video captions or video local branding", () => {
+test("Studio video exact display words stay native and distinct from image-specific text instructions", () => {
   const exactText = "UN CARTON VIDÉO DISTINCT";
   const input = request({ creationMode: "free", kind: "video", imageEngine: undefined,
     videoEngine: "omni", durationSeconds: 8, useBusinessDna: true,
     freePrompt: `Une équipe travaille, avec ${exactText} en carton.`, exactText,
     videoTextPosition: "bottom", withNarration: false });
-  const prompt = buildAiMediaFreeVideoPrompt({ request: input, profile: profile(), hasLogo: false, logoComposedLocally: true });
-  assert.match(prompt, /logo officiel sera placé exactement au montage/);
+  const prompt = buildAiMediaFreeVideoPrompt({ request: input, profile: profile(), hasLogo: true, logoComposedLocally: true });
+  assert.match(prompt,/NATIVE VISUALS: integrate requested text and supplied logos once/);
+  assert.doesNotMatch(prompt,/logo officiel sera placé exactement au montage/);
   assert.match(prompt, new RegExp(exactText));
   assert.doesNotMatch(prompt, /RENDU NATIF DES TEXTES IMAGE|FIN DU TEXTE À AFFICHER/);
 });

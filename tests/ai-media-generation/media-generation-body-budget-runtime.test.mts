@@ -1,6 +1,7 @@
 import * as directVideoPipeline from "../../lib/aiMediaDirectVideoPipeline.ts";
 import * as pendingVideo from "../../lib/aiMediaPendingVideo.ts";
 import assert from "node:assert/strict";
+import { imageBrandContextRuntime } from "./image-brand-context-runtime.mts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
@@ -16,6 +17,7 @@ function route() {
   const quota = { creditsReady: true, credits: { remaining: 100 } };
   class TestError extends Error {}
   const modules = new Map<string, unknown>([
+    ["@/lib/aiMediaImageBrandContextServer", imageBrandContextRuntime()],
     ["@/lib/aiMediaPendingVideo", pendingVideo],
     ["node:timers/promises",{setTimeout:async()=>{assert.fail("body validation never schedules provider persistence");}}],
     ["@/lib/aiMediaNativeDialogueQa", nativeDialogueQa],

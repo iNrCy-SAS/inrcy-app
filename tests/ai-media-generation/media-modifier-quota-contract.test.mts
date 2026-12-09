@@ -21,8 +21,9 @@ test("Modifier Image recharge et affiche le portefeuille médias partagé", () =
   assert.match(modifier, /const sourceFormat = sourceImage \? closestFormat\(sourceImage\.width, sourceImage\.height\) : "square"/);
   assert.match(modifier, /useMediaCreditQuote\(\{ kind: "image", format: sourceFormat, operation: "modify"/);
   assert.match(modifier, /format: sourceFormat,[\s\S]*?modificationSourceWidth: sourceImage\.width,[\s\S]*?modificationSourceHeight: sourceImage\.height/);
-  assert.match(modifier, /<MediaEngineCreditControls kind="image" format=\{sourceFormat\} operation="modify"/);
-  assert.match(modifier, /isAiMediaImageModelCompatible\(\{ engine: enginePreference\.imageEngine, operation: "modify", inspirationImagesCount: sourceImage \? 1 : 0 \}\)/);
+  assert.match(modifier, /<MediaEngineCreditControls officialLogoIncluded=\{officialLogoIncluded\} kind="image" format=\{sourceFormat\} operation="modify"/);
+  assert.match(modifier, /isAiMediaImageModelCompatible\(\{ engine: enginePreference\.imageEngine, operation: "modify", inspirationImagesCount: sourceImage \? 1 : 0, officialLogoIncluded \}\)/);
+  assert.match(modifier,/const officialLogoIncluded = quota\?\.imageBranding\?\.hasProfileLogo === true && resolveAiMediaImageLogoRequest/);
   assert.match(modifier, /\}, quota, !paidActionsLocked && imageEngineCompatible\)/);
   assert.match(modifier, /\.\.\.creditQuote\.authorization/);
   assert.match(modifier, /imageEngine: enginePreference\.imageEngine/);

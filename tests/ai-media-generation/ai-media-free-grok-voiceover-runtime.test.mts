@@ -1,9 +1,13 @@
 import * as directVideo from "../../lib/aiMediaDirectVideoPipeline.ts";
+import * as heygenRoute from "../../lib/aiMediaHeygenRoute.ts";
+import * as imageLogoPolicy from "../../lib/aiMediaImageLogoPolicy.ts";
+import * as imageProviderRequest from "../../lib/aiMediaImageProviderRequest.ts";
 import * as pendingVideo from "../../lib/aiMediaPendingVideo.ts";
 import * as nativeQa from "../../lib/aiMediaNativeDialogueQa.ts";
 import * as speechBudget from "../../lib/aiMediaVideoSpeechBudget.ts";
 import { AiVideoProviderBillableFailure } from "../../lib/aiVideoProviderTypes.ts";
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
+import * as characterAiVoices from "../../lib/aiMediaCharacterAiVoice.ts";
 import * as videoProviderContract from "../../lib/aiMediaVideoProviderContract.ts";
 import { loadNarrationPreparationRuntime } from "./narration-preparation-runtime.mjs";
 import assert from "node:assert/strict";
@@ -62,13 +66,13 @@ function request(engine: contracts.AiMediaVideoEngine, overrides: Row = {}) {
     withMusic: false, freePrompt: `Une céramiste façonne un vase. Voix off exacte : « ${script} »`, ...overrides });
 }
 
-function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed" | "video" | "composition", withOfficialIdentity = false, options: { overlayPreparation?: Promise<void>; overlayFailure?: boolean; compositionFailures?: Array<string | null>; qaAdvisories?: string[]; narrationLanguage?: string; videoError?: Error; fallbackVideoError?: Error; primaryVideoFailureOnly?: boolean; nativeQaStatus?: "passed" | "rejected" | "unavailable" | "inconclusive"; nativeQaStatuses?: Array<"passed" | "rejected" | "unavailable">; nativeQaAudit?: (args: Row) => Promise<nativeQa.AiMediaNativeDialogueQaResult>; nativeQaError?: Error; nativeVoiceover?: boolean; nativeVideoProvider?: string; finalFrameLayout?: "passed" | "rejected" | "unavailable"; profile?: Row; dnaContext?: Row; realProviderContract?: boolean; providerRequestId?: string | null; providerObservation?: Row } = {}) {
+function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed" | "video" | "composition", withOfficialIdentity = false, options: { overlayPreparation?: Promise<void>; overlayFailure?: boolean; compositionFailures?: Array<string | null>; qaAdvisories?: string[]; narrationLanguage?: string; videoError?: Error; fallbackVideoError?: Error; primaryVideoFailureOnly?: boolean; nativeQaStatus?: "passed" | "rejected" | "unavailable" | "inconclusive"; nativeQaStatuses?: Array<"passed" | "rejected" | "unavailable">; nativeQaAudit?: (args: Row) => Promise<nativeQa.AiMediaNativeDialogueQaResult>; nativeQaError?: Error; nativeVoiceover?: boolean; nativeVideoProvider?: string; finalFrameLayout?: "passed" | "rejected" | "unavailable"; profile?: Row; dnaContext?: Row; realProviderContract?: boolean; providerRequestId?: string | null; providerObservation?: Row; plan?:Row } = {}) {
   const events: string[] = [], videoCalls: Row[] = [], ttsCalls: Row[] = [], narrationCalls: Row[] = [], soundtrackCalls: Row[] = [], composeCalls: Row[] = [], saved: Row[] = [], contractCalls: Row[] = [], seedCalls: Row[] = [], googleFallbackCalls: Row[] = [];
   const voicePreflightCalls: Row[] = [], localFallbackCalls: Row[] = [], nativeQaCalls: Row[] = [];
-  const warnings: unknown[][] = [], overlayCalls: Row[] = [], transparentCalls: Row[] = [];
+  const warnings: unknown[][] = [], overlayCalls: Row[] = [], transparentCalls: Row[] = [], promptCalls: Row[] = [];
   const forbiddenLocalFallback = async (args: Row) => { localFallbackCalls.push(args); throw new Error("unexpected_local_fallback"); };
   const profile = options.profile || { business: { companyName: "Atelier", professionLabel: "Céramiste", sectorLabel: "Artisanat", phone: "" }, preferences: { language: "fr" }, memory: {} };
-  const plan = { companyName: "Atelier", headline: "", cta: "", subline: "Une céramiste façonne un vase.",
+  const plan = options.plan || { companyName: "Atelier", headline: "", cta: "", subline: "Une céramiste façonne un vase.",
     scenes: [{ eyebrow: "", title: "", body: "", visualBrief: "Une céramiste façonne un vase.", spokenLine: "Bonjour, je façonne un vase.", layout: "editorial" }] };
   const normalized = { kind: "video", buffer: Buffer.from("synthetic-composed-video"), mimeType: "video/mp4", extension: "mp4", width: 720, height: 1280, durationSeconds: 15 };
   const freeNarration = async (args: { request: contracts.AiMediaGenerationRequest }) => {
@@ -82,6 +86,10 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
   const entries: Array<[string, unknown]> = [
     ["./aiMediaPendingVideo.ts", pendingVideo],
     ["./aiMediaDirectVideoPipeline.ts", directVideo],
+    ["./aiMediaHeygenRoute.ts", heygenRoute],
+    ["./aiMediaImageLogoPolicy.ts", imageLogoPolicy],
+    ["./aiMediaCharacterAiVoice.ts", characterAiVoices],
+    ["@/lib/aiMediaImageProviderRequest", imageProviderRequest],
     ["./aiMediaDirectAvatarDialogue.ts", { prepareAiMediaDirectAvatarDialogue: async (args: { request: contracts.AiMediaGenerationRequest }) => directVideo.buildAiMediaDirectVideoPlan(args.request) }],
     ["@/lib/aiMediaNativeDialogueQa", nativeQa],
     ["./aiMediaVideoSpeechBudget.ts", speechBudget],
@@ -136,6 +144,7 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
       const compositionFailure = options.compositionFailures?.[composeCalls.length - 1];
       if (compositionFailure) throw new Error(compositionFailure);
       if (failure === "composition") throw new Error("ai_narration_too_long_for_natural_pace"); return normalized; } }],
+    ["@/lib/aiMediaNormalizer", {normalizeGeneratedAiImage:async(buffer:Buffer,canvas:Row)=>({kind:"image",buffer,mimeType:"image/jpeg",extension:"jpg",width:canvas.width,height:canvas.height,durationSeconds:null})}],
     ["@/lib/aiMediaVideoLayout", { AI_MEDIA_VIDEO_TEXT_LAYOUT: "test-full-frame" }],
     ["@/lib/aiMediaVideoLocalQa", { inspectAiMediaVideoBufferLocally: async () => ({ version: 1, status: options.qaAdvisories?.length ? "advisory" : "ok", blocking: false, advisories: options.qaAdvisories || [] }) }],
     ["@/lib/aiMediaVideoProviderContract", { buildAiMediaVideoProviderContract: (args: Parameters<typeof videoProviderContract.buildAiMediaVideoProviderContract>[0]) => {
@@ -161,7 +170,9 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
     } }],
     ["@/lib/aiMediaDialogue", { resolveAiMediaDialogueSequence: () => ["Bonjour, je façonne un vase."] }],
     ["@/lib/aiMediaGenerationPrompt", { AI_MEDIA_PROMPT_VERSION: "test-guided-version", buildAiMediaPrompt: (args: { request: contracts.AiMediaGenerationRequest }) => {
+      promptCalls.push(args);
       if (args.request.teamVideoSpeechMode === "characters") assert.equal(args.request.withNarration, false);
+      if(args.request.kind==="image")return `Native scene with exact copy: ${args.request.exactText || ""}. ${args.request.freePrompt || args.request.idea || ""}. ${args.request.aiInstruction || ""}`;
       return canonicalPrompt;
     }, getAiMediaRenderDirection: () => "photoreal scene", getAiMediaPromptOutputSpec: () => ({ kind: "video" }) }],
     ["@/lib/aiMediaSensitiveText", sensitive], ["@/lib/aiMediaVisibleContact", { isAiMediaProfilePhoneDisplayRequested: () => false, cleanAiMediaProfilePhone: () => "" }],
@@ -191,39 +202,241 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
     if (name.startsWith("node:")) return nativeRequire(name);
     throw new Error(`unexpected_test_dependency:${name}`);
   }, { info() {}, warn(...values: unknown[]) { warnings.push(values); }, error() {} });
-  return { warnings, overlayCalls, transparentCalls, nativeQaCalls, events, videoCalls, ttsCalls, narrationCalls, soundtrackCalls, composeCalls, saved, contractCalls, seedCalls, googleFallbackCalls, voicePreflightCalls, localFallbackCalls,
+  return { warnings, overlayCalls, transparentCalls, promptCalls, nativeQaCalls, events, videoCalls, ttsCalls, narrationCalls, soundtrackCalls, composeCalls, saved, contractCalls, seedCalls, googleFallbackCalls, voicePreflightCalls, localFallbackCalls,
     generate: (original: contracts.AiMediaGenerationRequest, execution: Row = {}) => moduleRecord.exports.generateAndSaveAiMedia({ request: original, accountId: "test-account", authUserId: "test-actor", jobId: "test-job", supabase: {}, ...execution }) };
 }
 
-test("Free exact video copy is a mandatory local overlay without changing the native audio or buying another render", async () => {
+test("Studio exact copy reaches its native provider without a local text layer, replacement audio or another render", async () => {
   const exactText = "Pack été — 39,90 €\nJusqu’au 30 juin";
   const input = request("grok-lite", { durationSeconds: 8, teamVideoSpeechMode: "voiceover", withNarration: true,
     textMode: "exact", exactText, videoTextPosition: "top" });
-  const env = harness(undefined, false, { nativeVoiceover: true }), checkpoints: Row[] = [];
+  const env = harness(undefined, false, { nativeVoiceover: true,overlayFailure:true }), checkpoints: Row[] = [];
   await env.generate(input, { onCompositionReady: async (value: Row) => { checkpoints.push(value); } });
   assert.equal(env.videoCalls.length, 1); assert.equal(env.ttsCalls.length, 0); assert.equal(env.composeCalls.length, 1);
-  assert.equal(env.overlayCalls[0].exactText, exactText); assert.equal(env.overlayCalls[0].videoTextPosition, "top");
-  assert.equal(env.overlayCalls[0].companyName, ""); assert.equal(env.overlayCalls[0].withText, true);
-  assert.deepEqual(env.composeCalls[0].overlays, [Buffer.from("overlay")]); assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue");
-  assert.equal((checkpoints[0].metadata as Row).video_text_overlay_required, true);
-  const broken = harness(undefined, false, { overlayFailure: true });
-  await assert.rejects(broken.generate(input), /ai_media_video_exact_text_render_failed/);
-  assert.equal(broken.videoCalls.length, 0, "an unrenderable required text fails before paid video submission");
-  const badComposition = harness("composition", false, { nativeVoiceover: true });
-  await assert.rejects(badComposition.generate(input), /ai_media_video_exact_text_composition_failed/);
-  assert.equal(badComposition.videoCalls.length, 1); assert.equal(badComposition.saved.length, 0);
+  assert.equal(env.overlayCalls.length,0);assert.equal((env.videoCalls[0].request as Row).exactText,exactText);
+  assert.equal((env.videoCalls[0].request as Row).videoTextPosition,"top");
+  assert.deepEqual(env.composeCalls[0].overlays,[Buffer.from("transparent-overlay")]);assert.equal(env.composeCalls[0].nativeAudioMode,"dialogue");
+  assert.notEqual((checkpoints[0].metadata as Row).video_text_overlay_required,true);assert.equal(env.saved.length,1);
 });
 
-test("pending HeyGen Avatar keeps the exact local overlay and its required finishing marker", async () => {
+test("Studio pending HeyGen keeps native exact words without requesting local text finishing", async () => {
   const pending = new pendingVideo.AiVideoProviderPending({ provider: "heygen-direct", model: "heygen-avatar-iv", videoId: "accepted-text-video", temporaryVoiceIds: [], temporaryAvatarGroupIds: [], temporaryAssetIds: [], estimatedCostMicroUsd: 640000 });
   const env = harness("video", false, { videoError: pending }), checkpoints: Row[] = [];
   const input = request("heygen-avatar", { durationSeconds: 10, teamVideoSpeechMode: "characters", withNarration: false,
     textMode: "exact", exactText: "MCD — 39,90 €", videoTextPosition: "bottom" });
   await assert.rejects(env.generate(input, { onCompositionReady: async (value: Row) => { checkpoints.push(value); } }), error => error === pending);
-  assert.equal(checkpoints.length, 2); assert.equal(checkpoints[0].providerReceiptOnly, true);
-  assert.ok(checkpoints.every(value => (value.metadata as Row).video_text_overlay_required === true));
-  assert.deepEqual((checkpoints[1].input as Row).overlays, [Buffer.from("overlay")]);
-  assert.equal((checkpoints[1].input as Row).nativeAudioMode, "dialogue"); assert.equal(env.videoCalls.length, 1);
+  assert.equal(checkpoints.length,1);assert.equal(checkpoints[0].providerReceiptOnly,true);
+  assert.deepEqual((checkpoints[0].input as Row).overlays,[Buffer.alloc(0)],"the accepted supplier receipt stores only an empty scene placeholder");
+  assert.notEqual((checkpoints[0].metadata as Row).video_text_overlay_required,true);
+  assert.equal((checkpoints[0].metadata as Row).video_finishing_requested,false);
+  assert.equal((env.videoCalls[0].request as Row).exactText,input.exactText);
+  assert.equal(env.overlayCalls.length,0);assert.equal((checkpoints[0].input as Row).nativeAudioMode,"dialogue");assert.equal(env.videoCalls.length,1);
+});
+
+test("new Studio speaking-photo HeyGen forwards all visuals natively while retaining the original music and captions finishing", async () => {
+  for (const creationMode of ["free", "guided"] as const) {
+    const voice = narratorReference();
+    const pending = new pendingVideo.AiVideoProviderPending({ provider: "heygen-direct", model: "heygen-avatar-iv", videoId: "accepted-photo-native-visuals",
+      temporaryVoiceIds: [], temporaryAvatarGroupIds: [], temporaryAssetIds: [], estimatedCostMicroUsd: 640000 });
+    const env = harness("video", true, { videoError: pending, overlayFailure: true }), checkpoints: Row[] = [];
+    const input = request("heygen-avatar", { creationMode, durationSeconds: 8, teamVideoMode: "cinematic", teamVideoSpeechMode: "characters",
+      identityConsent: true, teamVideoProviderConsent: "heygen-avatar", withNarration: false, withMusic: true, soundtrackId: "jazz-velours", withSubtitles: true,
+      spokenScript: "Bonjour, je façonne un vase.", textMode: "exact", exactText: "Atelier — savoir-faire français", withText: true,
+      useBusinessDna: true, logoMode: "visible", inspirationImages: [
+        { mimeType: "image/png", data: "A".repeat(88), role: "character", usage: "required", characterIndex: 1,
+          voiceMode: "provided", voiceSample: voice.sample },
+        { mimeType: "image/png", data: "B".repeat(88), role: "environment", usage: "required" },
+        { mimeType: "image/png", data: "C".repeat(88), role: "product", usage: "required" },
+      ] });
+    const before = structuredClone(input);
+    await assert.rejects(env.generate(input, { onCompositionReady: async (value: Row) => { checkpoints.push(value); } }), error => error === pending);
+    assert.deepEqual(input, before); assert.equal(env.videoCalls.length, 1);
+    const sent = env.videoCalls[0];
+    assert.equal(sent.nativeHeygenVisualComposition, true); assert.deepEqual(sent.officialLogo, Buffer.from("official-test-logo"));
+    assert.deepEqual((sent.request as Row).inspirationImages, input.inspirationImages);
+    assert.equal((sent.request as Row).exactText, input.exactText); assert.equal((sent.request as Row).withMusic, true);
+    assert.equal(env.overlayCalls.length, 0, "no duplicate local logo or lettering is rendered");
+    assert.equal(env.ttsCalls.length, 0, "character speech keeps its original native voice");
+    assert.equal(env.voicePreflightCalls.length, 1); assert.deepEqual(env.voicePreflightCalls[0].images, input.inspirationImages);
+    assert.equal(env.soundtrackCalls.length, 1); assert.equal(env.soundtrackCalls[0].soundtrackId, "jazz-velours");
+    assert.equal(checkpoints.length, 2, "the original audio/caption finishing remains durable");
+    assert.equal(checkpoints[0].providerReceiptOnly, true); assert.equal((checkpoints[0].metadata as Row).video_finishing_requested, true);
+    assert.deepEqual((checkpoints[0].input as Row).overlays,[Buffer.alloc(0)],"the provider ID is durable with an empty placeholder before optional audio/caption finishing");
+    const finishing = checkpoints[1].input as Row;
+    assert.equal(finishing.soundtrack, soundtrack); assert.equal(finishing.narration, null); assert.equal(finishing.nativeAudioMode, "dialogue");
+    assert.deepEqual(finishing.overlays, [Buffer.from("transparent-overlay")]);
+    assert.deepEqual(finishing.subtitles, creationMode === "free" ? { script: "Bonjour, je façonne un vase.", source: "native" } : undefined,
+      "caption availability keeps the original Free/guided contract");
+    assert.notEqual((checkpoints[1].metadata as Row).video_text_overlay_required, true);
+  }
+});
+
+test("new HeyGen photo visuals alone need no local finishing while non-Studio jobs retain their base policy", async () => {
+  const picture = { mimeType: "image/png", data: "A".repeat(88), role: "character", usage: "required", characterIndex: 1 };
+  const pending = new pendingVideo.AiVideoProviderPending({ provider: "heygen-direct", model: "heygen-avatar-iv", videoId: "accepted-photo-no-visual-finishing",
+    temporaryVoiceIds: [], temporaryAvatarGroupIds: [], temporaryAssetIds: [], estimatedCostMicroUsd: 640000 });
+  const env = harness("video", true, { videoError: pending }), checkpoints: Row[] = [];
+  const input = request("heygen-avatar", { durationSeconds: 8, teamVideoSpeechMode: "characters", withNarration: false, withMusic: false, withSubtitles: false,
+    identityConsent: true, teamVideoProviderConsent: "heygen-avatar", useBusinessDna: true, logoMode: "visible",
+    textMode: "exact", withText: true, exactText: "Notre atelier", inspirationImages: [picture] });
+  await assert.rejects(env.generate(input, { onCompositionReady: async (value: Row) => { checkpoints.push(value); } }), error => error === pending);
+  assert.equal(checkpoints.length, 1); assert.equal((checkpoints[0].metadata as Row).video_finishing_requested, false);
+  assert.equal(env.overlayCalls.length, 0); assert.equal(env.soundtrackCalls.length, 0); assert.equal(env.ttsCalls.length, 0);
+  for (const patch of [
+    { source: "booster", creationMode: "guided", videoEngine: "heygen-avatar", teamVideoSpeechMode: "characters" },
+    { source: "booster", creationMode: "guided", videoEngine: "kling", teamVideoSpeechMode: "characters" },
+    { source: "booster", creationMode: "guided", videoEngine: "heygen-avatar", teamVideoSpeechMode: "voiceover" },
+  ]) {
+    const old = harness(undefined, true);
+    await old.generate(request(patch.videoEngine as contracts.AiMediaVideoEngine, { ...patch, durationSeconds: 8, withNarration: false, withMusic: false,
+      withSubtitles: false, useBusinessDna: true, logoMode: "visible", textMode: "exact", withText: true, exactText: "Notre atelier",
+      identityConsent: true, teamVideoProviderConsent: patch.videoEngine, inspirationImages: [picture] }));
+    assert.equal(old.videoCalls[0].nativeHeygenVisualComposition, undefined); assert.equal(old.videoCalls[0].officialLogo, undefined);
+    assert.ok(old.overlayCalls.length > 0, "unrelated base routes retain their existing visual finishing");
+  }
+});
+
+for(const model of AI_MEDIA_AVAILABLE_VIDEO_MODELS)test(`${model.id}: Studio native logo and exact words retain music, selected speech and captions with one commercial start`,async()=>{
+  const env=harness(undefined,true,{nativeVoiceover:true,overlayFailure:true,realProviderContract:true}),checkpoints:Row[]=[];
+  const exactText="Offre été — 39,90 €",inspirationImages=[{mimeType:"image/png",data:"A".repeat(88),role:"product",usage:"required"}];
+  const input=request(model.id,{durationSeconds:8,videoResolution:model.resolutions[0],useBusinessDna:true,
+    withMusic:true,soundtrackId:"jazz-velours",withSubtitles:true,spokenScript:script,
+    withText:true,textMode:"exact",exactText,videoTextPosition:"top",inspirationImages});
+  const before=structuredClone(input);let billingStarts=0;
+  await env.generate(input,{onBillableWorkStarted:async()=>{billingStarts++;},onCompositionReady:async(value:Row)=>{checkpoints.push(value);}});
+  assert.deepEqual(input,before);assert.equal(billingStarts,1);assert.equal(env.videoCalls.length,1);assert.equal(env.saved.length,1);
+  assert.equal(env.overlayCalls.length,0);assert.equal(env.ttsCalls.length,0);assert.equal(env.nativeQaCalls.length,0);
+  assert.equal(env.localFallbackCalls.length,0);assert.equal(env.googleFallbackCalls.length,0);
+  const call=env.videoCalls[0],sent=call.request as contracts.AiMediaGenerationRequest;
+  assert.equal(sent.videoEngine,model.id);assert.equal(sent.exactText,exactText);assert.equal(sent.videoTextPosition,"top");
+  assert.equal(sent.narrationVoice,input.narrationVoice);assert.equal(sent.narrationVoiceVariant,input.narrationVoiceVariant);
+  assert.deepEqual(call.nativeNarrationLines,[script]);assert.deepEqual(call.officialLogo,Buffer.from("official-test-logo"));
+  const compose=env.composeCalls[0];assert.equal(compose.nativeAudioMode,"dialogue");assert.equal(compose.narration,null);
+  assert.equal(compose.soundtrack,soundtrack);assert.deepEqual(compose.subtitles,{script,source:"native"});
+  assert.deepEqual(compose.overlays,[Buffer.from("transparent-overlay")]);
+  assert.equal(env.soundtrackCalls[0].soundtrackId,"jazz-velours");assert.equal(checkpoints.length,1);
+  const checkpoint=checkpoints[0].input as Row;assert.equal(checkpoint.soundtrack,soundtrack);assert.deepEqual(checkpoint.subtitles,compose.subtitles);
+  assert.equal(checkpoint.nativeAudioMode,"dialogue");assert.deepEqual(checkpoint.overlays,compose.overlays);
+  assert.notEqual((checkpoints[0].metadata as Row).video_text_overlay_required,true);
+  const provenance=(env.saved[0].metadata as Row).provenance as Row;
+  assert.equal(provenance.native_studio_visual_composition,true);assert.equal(provenance.exact_logo_applied,false);
+  assert.equal(provenance.logo_application_method,"native_provider");
+  const needsFrame=model.id!=="kling"&&model.id!=="kling-flash";
+  assert.equal(env.seedCalls.length,Number(needsFrame));
+  if(needsFrame){
+    const seed=env.seedCalls[0];assert.equal(seed.imageEngine,"openai");assert.deepEqual(seed.officialLogo,Buffer.from("official-test-logo"));
+    assert.deepEqual(seed.identityReferences,[Buffer.from("sanitized-reference")]);
+    assert.deepEqual(seed.referenceRoles,input.inspirationImages.map(({role,usage,characterIndex})=>({role,usage,characterIndex})));
+    assert.match(String(seed.prompt),/Offre été — 39,90 €/);assert.equal((env.promptCalls[0].request as Row).withNarration,false);
+    if(model.id==="wan27"){
+      assert.deepEqual(sent.inspirationImages,input.inspirationImages);assert.deepEqual(call.nativeStudioFirstFrame,{data:Buffer.from("synthetic-seed-image").toString("base64"),mimeType:"image/jpeg"});
+    }else{
+      assert.equal(sent.inspirationImages.length,1);assert.equal(sent.inspirationImages[0].data,Buffer.from("synthetic-seed-image").toString("base64"));
+    }
+  }else assert.deepEqual(sent.inspirationImages,input.inspirationImages);
+});
+
+test("Studio scene preparation failure cannot buy a video or silently replace its chosen engine",async()=>{
+  const env=harness("seed",true),input=request("omni",{durationSeconds:8,useBusinessDna:true,withNarration:false});
+  await assert.rejects(env.generate(input),/synthetic-seed-unavailable/);
+  assert.equal(env.seedCalls.length,1);assert.equal(env.videoCalls.length,0);assert.equal(env.googleFallbackCalls.length,0);assert.equal(env.saved.length,0);
+});
+
+test("Studio branded Omni scene retains both original AI character genders and styles after the visual frame is prepared",async()=>{
+  const env=harness(undefined,true),input=request("omni",{durationSeconds:8,useBusinessDna:true,teamVideoSpeechMode:"characters",withNarration:false,
+    identityMode:"reference_team",identityConsent:true,teamVideoProviderConsent:"omni",teamVideoVeoConsent:true,
+    inspirationImages:[{mimeType:"image/png",data:"A".repeat(88),role:"character",usage:"required",characterIndex:1,voiceMode:"ai",aiVoiceGender:"male",aiVoiceVariant:"Charon"},
+      {mimeType:"image/png",data:"B".repeat(88),role:"character",usage:"required",characterIndex:2,voiceMode:"ai",aiVoiceGender:"female",aiVoiceVariant:"Kore"}]});
+  const before=structuredClone(input);await env.generate(input);assert.deepEqual(input,before);
+  assert.equal(env.seedCalls.length,1);assert.equal(env.videoCalls.length,1);assert.equal(env.ttsCalls.length,0);
+  assert.equal((env.videoCalls[0].request as contracts.AiMediaGenerationRequest).inspirationImages.length,1);
+  const direction=String(env.videoCalls[0].originalCharacterVoiceDirection);
+  assert.match(direction,/Character 1 within the complete scene \(original reference 1\): male, calm, clear and informative/);
+  assert.match(direction,/Character 2 within the complete scene \(original reference 2\): female, confident, composed and professional/);
+  assert.doesNotMatch(direction,/Character [12]\/Image [12]/,"the original per-photo labels cannot identify two separate files after scene composition");
+  assert.equal(env.composeCalls[0].nativeAudioMode,"dialogue");assert.equal(env.overlayCalls.length,0);
+});
+
+test("guided Studio scene preparation keeps Alice and Bob named in their original references, first-shot copy and explicit Texts choice",async()=>{
+  const plan={companyName:"Atelier",headline:"Notre savoir-faire",subline:"Une journée à l’atelier",cta:"",scenes:[
+    {eyebrow:"",title:"PREMIER PLAN",body:"Le geste précis.",visualBrief:"Bob et Alice près de l’établi.",spokenLine:"Bonjour.",layout:"editorial"},
+    {eyebrow:"",title:"SECOND PLAN À GARDER POUR LA SUITE",body:"Une autre scène.",visualBrief:"Le produit terminé.",spokenLine:"Merci.",layout:"editorial"},
+  ]};
+  for(const withText of [true,false]){
+    const env=harness(undefined,true,{plan,realProviderContract:true}),input=request("omni",{creationMode:"guided",inputMode:"essential",durationSeconds:16,sceneMode:"multi",
+      subjectSource:"custom",idea:"Bob et Alice présentent notre atelier.",aiInstruction:"Placer le logo officiel en bas à gauche.",
+      withNarration:false,teamVideoMode:"cinematic",teamVideoSpeechMode:"characters",withText,textMode:withText?"ai":"none",videoTextPosition:"top",logoMode:"visible",
+      identityMode:"reference_team",identityConsent:true,teamVideoProviderConsent:"omni",teamVideoVeoConsent:true,
+      inspirationImages:[{mimeType:"image/png",data:"A".repeat(88),role:"environment",usage:"required"},
+        {mimeType:"image/png",data:"B".repeat(88),role:"character",usage:"required",characterIndex:2,characterName:"Bob",voiceMode:"ai",aiVoiceGender:"male",aiVoiceVariant:"Charon"},
+        {mimeType:"image/png",data:"C".repeat(88),role:"product",usage:"required"},
+        {mimeType:"image/png",data:"D".repeat(88),role:"character",usage:"required",characterIndex:1,characterName:"Alice",voiceMode:"ai",aiVoiceGender:"female",aiVoiceVariant:"Kore"}]});
+    const before=structuredClone(input);await env.generate(input);assert.deepEqual(input,before);
+    assert.equal(env.seedCalls.length,1);assert.equal(env.videoCalls.length,1);assert.equal(env.overlayCalls.length,0);
+    const promptInput=env.promptCalls.filter(call=>(call.request as Row).kind==="image").at(-1)!;assert.ok(promptInput);
+    const frameRequest=promptInput.request as Row;
+    assert.equal(frameRequest.withText,withText);assert.equal(frameRequest.textMode,withText?"ai":"none");assert.equal(frameRequest.imageTextPosition,input.videoTextPosition||"bottom");
+    assert.equal(frameRequest.withNarration,false);assert.equal(frameRequest.withMusic,false);assert.equal(frameRequest.withSubtitles,false);
+    assert.deepEqual((promptInput.copy as Row).scenes,[plan.scenes[0]],"the first visual frame cannot combine copy from a later guided scene");
+    assert.deepEqual(env.seedCalls[0].officialLogo,Buffer.from("official-test-logo"));
+    assert.deepEqual(env.seedCalls[0].identityReferences,Array.from({length:4},()=>Buffer.from("sanitized-reference")));
+    assert.deepEqual(env.seedCalls[0].referenceRoles,input.inspirationImages.map(({role,usage,characterIndex})=>({role,usage,characterIndex})));
+    const cast=String(env.videoCalls[0].originalSceneReferenceDirection);
+    assert.match(cast,/original reference 2: character 2, name="Bob"/);assert.match(cast,/original reference 4: character 1, name="Alice"/);
+    assert.match(cast,/reference order from left to right/);assert.match(cast,/never visible labels/);
+    assert.ok(String(env.seedCalls[0].prompt).includes(cast));assert.match(String(env.seedCalls[0].prompt),/logo officiel en bas à gauche/);
+    assert.equal((env.videoCalls[0].request as contracts.AiMediaGenerationRequest).inspirationImages.length,1);
+  }
+});
+
+test("permitted raw-provider fallbacks keep the physical logo and a fresh scene contract with one commercial start, while uncertain or bound-voice jobs never retry",async()=>{
+  for(const engine of ["kling","wan27"] as const){
+    const primary=Object.assign(new Error("selected_video_unavailable"),{statusCode:503});
+    const makeRequest=()=>request(engine,{durationSeconds:8,useBusinessDna:true,withNarration:false,withMusic:true,soundtrackId:"jazz-velours",
+      withText:true,textMode:"exact",exactText:"Notre atelier — 39,90 €",inspirationImages:[{mimeType:"image/png",data:"A".repeat(88),role:"product",usage:"required"}]});
+    const env=harness("video",true,{videoError:primary,primaryVideoFailureOnly:true,realProviderContract:true}),input=makeRequest();
+    const before=structuredClone(input);let billingStarts=0;
+    await env.generate(input,{onBillableWorkStarted:async()=>{billingStarts++;}});assert.deepEqual(input,before);
+    assert.equal(billingStarts,1);assert.equal(env.videoCalls.length,2);assert.equal(env.seedCalls.length,1);assert.equal(env.saved.length,1);
+    assert.equal(env.overlayCalls.length,0);assert.equal(env.ttsCalls.length,0);assert.equal(env.localFallbackCalls.length,0);
+    assert.deepEqual(env.seedCalls[0].officialLogo,Buffer.from("official-test-logo"));
+    assert.deepEqual(env.seedCalls[0].identityReferences,[Buffer.from("sanitized-reference")]);
+    const first=env.videoCalls[0],fallback=env.videoCalls[1],fallbackRequest=fallback.request as contracts.AiMediaGenerationRequest;
+    assert.equal((first.request as Row).videoEngine,engine);assert.notEqual(fallbackRequest.videoEngine,engine);
+    assert.deepEqual(fallbackRequest.inspirationImages,[{data:Buffer.from("synthetic-seed-image").toString("base64"),mimeType:"image/jpeg",role:"inspiration",usage:"required"}]);
+    assert.equal(fallbackRequest.exactText,input.exactText);assert.equal(fallbackRequest.withMusic,true);assert.equal(fallbackRequest.soundtrackId,"jazz-velours");
+    assert.deepEqual(fallback.officialLogo,Buffer.from("official-test-logo"));assert.equal(env.contractCalls.length,2);
+    assert.deepEqual(env.contractCalls[1].request,fallbackRequest);assert.notEqual((first.providerContract as Row).sha256,(fallback.providerContract as Row).sha256);
+    assert.deepEqual(env.events.filter(event=>event==="seed"||event==="video"),engine==="kling"?["video","seed","video"]:["seed","video","video"]);
+    assert.equal(env.composeCalls[0].soundtrack,soundtrack);assert.equal(env.composeCalls[0].nativeAudioMode,"mute");
+    for(const error of [Object.assign(new Error("fetch failed after submission"),{statusCode:503}),
+      new AiVideoProviderBillableFailure({provider:"kling-direct",model:"test",stage:"provider_submission",details:"uncertain"})]){
+      const stopped=harness("video",true,{videoError:error,primaryVideoFailureOnly:true});
+      await assert.rejects(stopped.generate(makeRequest()),caught=>caught===error);
+      assert.equal(stopped.videoCalls.length,1);assert.equal(stopped.seedCalls.length,engine==="wan27"?1:0);assert.equal(stopped.saved.length,0);
+    }
+  }
+  const boundFailure=Object.assign(new Error("selected_video_unavailable"),{statusCode:503}),voice=narratorReference();
+  const bound=harness("video",true,{videoError:boundFailure,primaryVideoFailureOnly:true});
+  const input=request("kling",{durationSeconds:8,useBusinessDna:true,withNarration:false,teamVideoSpeechMode:"characters",spokenScript:"Bonjour.",
+    identityConsent:true,inspirationImages:[{mimeType:"image/png",data:"A".repeat(88),role:"character",usage:"required",characterIndex:1,voiceMode:"provided",voiceSample:voice.sample}]});
+  await assert.rejects(bound.generate(input),caught=>caught===boundFailure);assert.equal(bound.videoCalls.length,1);assert.equal(bound.seedCalls.length,0);assert.equal(bound.saved.length,0);
+});
+
+test("Studio native branding preserves a supplied narrator, its selected music and exact captions without another voice or video",async()=>{
+  const env=harness(undefined,true,{overlayFailure:true}),voice=narratorReference(),checkpoints:Row[]=[];
+  const input=request("grok-lite",{durationSeconds:8,useBusinessDna:true,withText:true,textMode:"exact",exactText:"Notre atelier",
+    withMusic:true,soundtrackId:"jazz-velours",withSubtitles:true,spokenScript:script,
+    narrationVoiceMode:"provided",narrationVoiceSample:voice.sample,narrationVoiceConsent:true});
+  const before=structuredClone(input);let billingStarts=0;
+  await env.generate(input,{preparedNarrationVoice:voice.prepared,onBillableWorkStarted:async()=>{billingStarts++;},onCompositionReady:async(value:Row)=>{checkpoints.push(value);}});
+  assert.deepEqual(input,before);assert.equal(billingStarts,1);assert.equal(env.seedCalls.length,1);assert.equal(env.videoCalls.length,1);
+  assert.equal(env.ttsCalls.length,1);assert.equal(env.ttsCalls[0].reference,voice.prepared);
+  assert.ok(env.events.indexOf("audio-preflight")<env.events.indexOf("seed"));assert.ok(env.events.indexOf("seed")<env.events.indexOf("video"));
+  assert.equal(env.overlayCalls.length,0);assert.equal(env.saved.length,1);assert.equal(env.composeCalls[0].nativeAudioMode,"mute");
+  assert.equal((env.composeCalls[0].narration as Row).voice,"provided");assert.equal(env.composeCalls[0].soundtrack,soundtrack);
+  assert.deepEqual(env.composeCalls[0].subtitles,{script});assert.deepEqual((checkpoints[0].input as Row).subtitles,{script});
+  assert.deepEqual(env.composeCalls[0].overlays,[Buffer.from("transparent-overlay")]);
 });
 
 for (const engine of ["grok-lite","wan27","kling"] as const) for (const nativeMode of ["characters","voiceover"] as const) {
@@ -470,7 +683,7 @@ test("provided offscreen narration is prepared before video; its exact local cap
     assert.equal((env.composeCalls[0].narration as Row).voice, "provided");
     assert.equal(env.composeCalls[0].nativeAudioMode, "mute");
     assert.ok(env.events.indexOf("audio-preflight") < env.events.indexOf("video"));
-    assert.equal(env.seedCalls.length, 0);
+    assert.equal(env.seedCalls.length,0);
   }
 });
 
@@ -515,17 +728,17 @@ test("the actual server persists only observed upstream IDs and sanitized privat
   }
 });
 
-test("checked ADN adds only the requested identity without an extra paid frame", async () => {
+test("non-Studio guided branding keeps its existing local logo without an extra paid frame", async () => {
   for (const { id: engine, resolutions } of AI_MEDIA_AVAILABLE_VIDEO_MODELS) {
     const env = harness(undefined, true);
-    const input = request(engine, { useBusinessDna: true, durationSeconds: 8, videoResolution: resolutions[0], withNarration: false });
+    const input = request(engine, { source:"booster",creationMode:"guided",logoMode:"discreet",withText:false,durationSeconds:8,videoResolution:resolutions[0],withNarration:false });
     const before = structuredClone(input);
     await env.generate(input);
     assert.deepEqual(input, before);
     assert.equal(env.videoCalls.length, 1, engine);
     assert.equal(env.seedCalls.length, 0, engine);
     assert.equal(env.ttsCalls.length, 0, engine);
-    assert.match(String(env.videoCalls[0].businessDnaDirection), /#123456|logo is added locally/);
+    assert.ok(env.overlayCalls.some(call=>Buffer.isBuffer(call.logo)&&call.logo.equals(Buffer.from("official-test-logo"))));
     assert.equal((env.saved[0].metadata as {provenance: Row}).provenance.exact_logo_applied, true);
   }
 });
@@ -578,7 +791,8 @@ test("short Veo Lite silent and Grok Lite exact briefs fit the unchanged provide
     assert.doesNotMatch(compiled, /01 23 45 67 89|contact@example\.test|https:\/\/example\.test/, "unrequested contacts and links consume no prompt budget");
     assert.deepEqual(input, original);
     assert.equal(env.videoCalls.length, 1);
-    assert.equal(env.seedCalls.length, 0);
+    assert.equal(env.seedCalls.length,Number(useBusinessDna),"only the requested profile logo requires its native first-frame preparation");
+    if(useBusinessDna){assert.deepEqual(env.seedCalls[0].officialLogo,Buffer.from("official-test-logo"));assert.equal(env.seedCalls[0].imageEngine,"openai");}
     assert.equal(env.ttsCalls.length, 0);
     assert.equal(env.events.includes("headline"), false);
     assert.equal(env.narrationCalls.length, Number(Boolean(speech)), "only the existing exact speech adapter is used");
@@ -705,22 +919,22 @@ test("accepted HeyGen character dialogue checkpoints native captions without gen
   assert.equal((checkpoints[0].metadata as Row).video_finishing_requested,true);assert.equal(env.ttsCalls.length,0);assert.equal(env.nativeQaCalls.length,0);assert.equal(env.videoCalls.length,1);
 });
 
-test("accepted HeyGen renders keep the actual local ADN logo even when the raw logo mode is none", async () => {
+test("non-Studio guided HeyGen retains its explicit local logo choice", async () => {
   const pending=new pendingVideo.AiVideoProviderPending({provider:"heygen-direct",model:"heygen-avatar-iv",videoId:"accepted-logo-video",temporaryVoiceIds:[],temporaryAvatarGroupIds:[],temporaryAssetIds:[],estimatedCostMicroUsd:640000});
-  for (const useBusinessDna of [true,false]) {
+  for (const useLogo of [true,false]) {
     const env=harness("video",true,{videoError:pending}),checkpoints:Row[]=[];
-    const input=request("heygen-avatar",{durationSeconds:8,teamVideoSpeechMode:"characters",withNarration:false,withSubtitles:false,logoMode:"none",useBusinessDna,freePrompt:"Une céramiste présente son atelier."});
+    const input=request("heygen-avatar",{source:"booster",creationMode:"guided",durationSeconds:8,teamVideoSpeechMode:"characters",withNarration:false,withSubtitles:false,withText:false,logoMode:useLogo?"discreet":"none"});
     await assert.rejects(env.generate(input,{onCompositionReady:async(value:Row)=>{checkpoints.push(value);}}),error=>error===pending);
-    assert.equal(input.logoMode,"none");assert.equal((checkpoints[0].metadata as Row).video_finishing_requested,useBusinessDna);
+    assert.equal(input.logoMode,useLogo?"discreet":"none");assert.equal((checkpoints[0].metadata as Row).video_finishing_requested,useLogo);
     assert.equal(env.videoCalls.length,1);assert.equal(env.ttsCalls.length,0);
   }
 });
 
-test("HeyGen acceptance becomes durable before a deferred failed overlay and still returns the same supplier ID",async()=>{
+test("non-Studio HeyGen acceptance is durable before a deferred failed overlay and retains the same supplier ID",async()=>{
   const overlay=Promise.withResolvers<void>();
   const pending=new pendingVideo.AiVideoProviderPending({provider:"heygen-direct",model:"heygen-avatar-iv",videoId:"accepted-before-overlay",temporaryVoiceIds:[],temporaryAvatarGroupIds:[],temporaryAssetIds:[],estimatedCostMicroUsd:640000});
   const env=harness("video",true,{videoError:pending,overlayPreparation:overlay.promise}),checkpoints:Row[]=[];
-  const input=request("heygen-avatar",{durationSeconds:8,teamVideoSpeechMode:"characters",withNarration:false,useBusinessDna:true,freePrompt:"Une céramiste présente son atelier."});
+  const input=request("heygen-avatar",{source:"booster",creationMode:"guided",inputMode:"essential",durationSeconds:8,teamVideoMode:"cinematic",teamVideoSpeechMode:"characters",withNarration:false,withText:false,logoMode:"discreet"});
   const rejection=assert.rejects(env.generate(input,{onCompositionReady:async(value:Row)=>{checkpoints.push(value);}}),error=>error===pending);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(checkpoints.length,1,"the accepted ID must already be durable while finishing is unresolved");
@@ -743,9 +957,9 @@ test("even a failing caller checkpoint callback cannot replace the accepted prov
   assert.equal(env.videoCalls.length,1);assert.equal(env.ttsCalls.length,0);
 });
 
-test("Wan native dialogue survives a failed optional ADN PNG with one provider and its original audio",async()=>{
+test("non-Studio Wan dialogue survives a failed optional ADN PNG with one provider and its original audio",async()=>{
  const env=harness(undefined,true,{overlayFailure:true});
- const input=request("wan27",{durationSeconds:8,useBusinessDna:true,teamVideoSpeechMode:"characters",withNarration:false,freePrompt:"Deux personnes présentent leur entreprise dans le jardin."});
+ const input=request("wan27",{source:"booster",creationMode:"guided",durationSeconds:8,logoMode:"discreet",withText:false,teamVideoMode:"cinematic",teamVideoSpeechMode:"characters",withNarration:false});
  await env.generate(input);
  assert.equal(env.videoCalls.length,1);assert.equal(env.seedCalls.length,0);assert.equal(env.nativeQaCalls.length,0);assert.equal(env.ttsCalls.length,0);
  assert.equal(env.overlayCalls.length,1);assert.equal(env.composeCalls.length,1);assert.equal(env.saved.length,1);
@@ -756,9 +970,9 @@ test("Wan native dialogue survives a failed optional ADN PNG with one provider a
  assert.doesNotMatch(JSON.stringify(env.saved[0].metadata),/synthetic private logo renderer failure/);
 });
 
-test("essential guided video branding also falls back to an empty PNG without dropping native speech",async()=>{
+test("non-Studio essential guided branding retains its empty-PNG fallback without dropping native speech",async()=>{
  const env=harness(undefined,true,{overlayFailure:true});
- const input=request("wan27",{creationMode:"guided",inputMode:"essential",subjectSource:"custom",idea:"Une équipe présente un jardin.",
+ const input=request("wan27",{source:"booster",creationMode:"guided",inputMode:"essential",subjectSource:"custom",idea:"Une équipe présente un jardin.",
   durationSeconds:8,teamVideoSpeechMode:"characters",withNarration:false,textMode:"ai",withText:true,logoMode:"discreet"});
  await env.generate(input);
  assert.equal(env.videoCalls.length,1);assert.equal(env.overlayCalls.length,1);assert.equal(env.composeCalls.length,1);assert.equal(env.saved.length,1);

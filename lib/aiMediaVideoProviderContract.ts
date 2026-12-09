@@ -45,6 +45,35 @@ function clean(value: unknown, max: number) {
   return normalized;
 }
 
+/** Explicit Studio video requests receive provider-rendered visuals. Other
+ * surfaces and source-less legacy callers retain local-finishing semantics. */
+export function usesAiMediaStudioNativeVideoVisuals(request: Pick<AiMediaGenerationRequest, "kind" | "source">): boolean {
+  return request.kind === "video" && request.source === "studio";
+}
+
+/** Keep visual copy separate from spoken dialogue and subtitles. This is sent
+ * once to the visual provider, never interpreted as an audio instruction. */
+export function buildAiMediaStudioVideoVisualDirection(request: AiMediaGenerationRequest, options: { compact?: boolean } = {}): string {
+  if (!usesAiMediaStudioNativeVideoVisuals(request)) return "";
+  const exactText = request.withText && request.textMode === "exact" ? clean(request.exactText, 600) : "";
+  const aiText = request.withText && request.textMode !== "exact";
+  const keywords = aiText ? request.textKeywords : [];
+  return [
+    options.compact ? "NATIVE VISUALS: requested text/logos once; no unrequested notes."
+      : "NATIVE VISUALS: integrate requested text and supplied logos once. No unrequested text, numbers, UI, logos, watermarks, swatches, color charts, hex codes or technical annotations. Never draw PARAMS.",
+    exactText ? `VISIBLE TEXT: ${JSON.stringify(exactText)}; exact spelling, once, ${request.videoTextPosition || "bottom"}.` : "",
+    aiText ? keywords?.length ? `VISIBLE TEXT: create concise brief-led wording including these keywords: ${JSON.stringify(keywords)}; once.`
+      : "VISIBLE TEXT: create concise wording matching the user brief; once." : "",
+  ].filter(Boolean).join(" ");
+}
+
+function nativeVisualTextFingerprint(request: AiMediaGenerationRequest): string {
+  if (!usesAiMediaStudioNativeVideoVisuals(request) || !request.withText) return "";
+  return `;visible_text_sha256=${createHash("sha256").update(JSON.stringify({
+    mode: request.textMode, exactText: request.exactText, keywords: request.textKeywords, position: request.videoTextPosition,
+  })).digest("hex")}`;
+}
+
 /**
  * Conserve la consigne ponctuelle distincte du sujet. Un sujet custom reste
  * intégral comme repli si l'UI n'a pas rempli `aiInstruction` : auparavant il
@@ -150,9 +179,8 @@ export function buildAiMediaVideoReferenceContract(args: {
 }
 
 /**
- * Contrat dense de toutes les options Studio. Le texte exact et le logo ne
- * sont volontairement jamais envoyés au moteur visuel : ils sont composés
- * localement, sans risque de faute ni de fuite dans le décor généré.
+ * Dense visible-option contract. New Studio requests render text/logo natively;
+ * older jobs and non-Studio sources retain their local-finishing semantics.
  */
 export function buildAiMediaVideoParameterContract(args: {
   request: AiMediaGenerationRequest;
@@ -166,6 +194,7 @@ export function buildAiMediaVideoParameterContract(args: {
   const sceneMode =
     request.sceneMode || "single";
   const textMode = request.textMode || (request.withText ? "ai" : "none");
+  const visualMethod = usesAiMediaStudioNativeVideoVisuals(request) ? "native" : "local";
   const audioMode =
     request.teamVideoSpeechMode === "characters"
       ? "characters"
@@ -187,10 +216,10 @@ export function buildAiMediaVideoParameterContract(args: {
       request.peopleMode
     }/${request.creativity}`,
     `story=${sceneMode}/${request.connectScenes ? "linked" : "unlinked"}`,
-    `text=${textMode}/local`,
+    `text=${textMode}/${visualMethod}${nativeVisualTextFingerprint(request)}`,
     `audio=${audioMode}/${request.withMusic ? "music" : "no-music"}`,
     `id=${request.identityMode}/${request.teamVideoMode}`,
-    `logo=${request.logoMode}/local`,
+    `logo=${request.logoMode}/${visualMethod}`,
     `pal=${palette}`,
   ].join(";");
 }
@@ -245,7 +274,7 @@ export function buildAiMediaVideoProviderContract(args: {
       version: AI_MEDIA_VIDEO_PROVIDER_CONTRACT_VERSION,
       subject: "",
       instruction: clean(args.request.freePrompt, 4_000),
-      parameters: `mode=free;format=${args.request.format};film=${args.request.durationSeconds || 8}s;scenes=${args.request.sceneMode || "single"};characters=${args.request.teamVideoSpeechMode === "characters" ? "native-dialogue" : "silent"};voiceover=${explicitMixedNarrator ? "native" : args.request.withNarration ? separateVoiceover ? "separate" : "native" : "none"}${nativeNarrationFingerprint}${speechFingerprint}${exactDialogueFingerprint};subtitles=${args.request.withSubtitles ? "on" : "off"}${subtitleFingerprint};music=${args.request.withMusic ? "separate" : "none"};style/composition/text=brief-led`,
+      parameters: `mode=free;format=${args.request.format};film=${args.request.durationSeconds || 8}s;scenes=${args.request.sceneMode || "single"};characters=${args.request.teamVideoSpeechMode === "characters" ? "native-dialogue" : "silent"};voiceover=${explicitMixedNarrator ? "native" : args.request.withNarration ? separateVoiceover ? "separate" : "native" : "none"}${nativeNarrationFingerprint}${speechFingerprint}${exactDialogueFingerprint};subtitles=${args.request.withSubtitles ? "on" : "off"}${subtitleFingerprint};music=${args.request.withMusic ? "separate" : "none"};style/composition/text=brief-led${nativeVisualTextFingerprint(args.request)}`,
       references: buildAiMediaVideoReferenceContract(args),
       ...(globalMediaConstraints ? { globalMediaConstraints } : {}),
     } satisfies Omit<AiMediaVideoProviderContract, "sha256">;
