@@ -17,6 +17,7 @@ import {
 import { runtimeModules } from "./runtime-module-loader.mts";
 
 const { requiresManualValidation, getExecutionPolicy, getInitialStatus } = runtimeModules()<Pick<typeof import("../../lib/inrAgentPublicationPreparationPolicy.ts"), "requiresManualValidation" | "getExecutionPolicy" | "getInitialStatus">>("lib/inrAgentPublicationPreparationPolicy.ts");
+const { fitConfiguredGeneratedThreadsPost } = runtimeModules()<typeof import("../../lib/threadsGeneratedCaption.ts")>("lib/threadsGeneratedCaption.ts");
 
 type RecordValue = Record<string, unknown>;
 type Media = { id: string; mediaType: "image" | "video"; kind: "image" | "video"; source: string; librarySource: string; storagePath: string };
@@ -169,6 +170,7 @@ function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?
         return { versions: { facebook: { title: "Notre cuisine", content: "Découvrez les détails de notre cuisine.", cta: "Contactez-nous", hashtags: [] }, threads: { title: "Cuisine", content: "Un conseil concret pour votre cuisine.", cta: "Contactez-nous", hashtags: [] } }, recoveredChannels: [] };
       },
       applySafePreferredCta: ({ post }: { post: unknown }) => post,
+      fitConfiguredGeneratedThreadsPost,
       hasUsefulContent: (post: { title?: string; content?: string; cta?: string } | undefined) =>
         Boolean(post?.title?.trim() || post?.content?.trim() || post?.cta?.trim()),
       boosterToAgentChannel: { facebook: "facebook", threads: "threads" }, inrAgentChannelToBoosterPublishChannel: (channel: string) => channel,

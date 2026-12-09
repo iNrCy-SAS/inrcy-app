@@ -9,13 +9,16 @@ const historicalAttributes = Buffer.from("# An immutable historical rule\nold.sq
 const historicalSha256 = digest(historicalAttributes);
 const extendedAttributes = Buffer.concat([historicalAttributes, Buffer.from(forward.gitAttributesAppend.join("\n") + "\n")]);
 
-test("the only declared forward payload is the separately reviewed 24-hour restoration", async () => {
+test("the declared forward payloads pin the reviewed 24-hour restoration and private HeyGen cleanup", async () => {
   assert.equal(forward.baselineAppliedPayloadSha256, APPLIED_PAYLOAD_SHA256);
-  assert.equal(forward.files.length, 1);
-  assert.match(names[0], /^\d{14}_restore_password_link_preflight_twenty_four_hours[.]sql$/);
-  assert.equal(forward.files[0].sha256, "cef9f745aaac0310df894fc389e0dc8b5e58d30a5ae92b113f5f958a50e137e5");
+  assert.deepEqual(forward.files, [
+    { name: "20261206183112_restore_password_link_preflight_twenty_four_hours.sql", sha256: "cef9f745aaac0310df894fc389e0dc8b5e58d30a5ae92b113f5f958a50e137e5" },
+    { name: "20261209111951_heygen_private_preparation_cleanup.sql", sha256: "6f3cdbb0f8d321709687cbb03145add9fb8867893c0d6cb643ad52679d119358" },
+  ]);
   assertForwardMigrationDeclaration(forward, names);
-  assert.equal(digest(await readFile(new URL("../../supabase/migrations/" + names[0], import.meta.url))), forward.files[0].sha256);
+  for (const pin of forward.files) {
+    assert.equal(digest(await readFile(new URL("../../supabase/migrations/" + pin.name, import.meta.url))), pin.sha256);
+  }
 });
 
 test("missing, additional and historical forward payloads cannot bypass the history gate", () => {
