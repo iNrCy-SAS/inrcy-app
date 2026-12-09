@@ -197,6 +197,26 @@ test("native HeyGen quotes validate real cinematic durations and resolution befo
   }
 });
 
+test("Studio HeyGen refuses unguaranteed required casts before it can issue a quote and retains all supported casts",async()=>{
+  const inspirationImages=[{role:"environment",usage:"required"},{role:"character",usage:"required",characterIndex:2,characterName:"Bob"},
+    {role:"product",usage:"required"},{role:"character",usage:"required",characterIndex:1,characterName:"Alice"}];
+  const alice={speaker:"character",characterIndex:1,text:"Bonjour, je suis Alice."},bob={speaker:"character",characterIndex:2,text:"Bienvenue, je suis Bob."};
+  const base={kind:"video",source:"studio",creationMode:"free",videoEngine:"heygen-avatar",videoResolution:"720p",format:"story",durationSeconds:16,
+    teamVideoSpeechMode:"characters",withNarration:false,inspirationImagesCount:4,inspirationImages};
+  for(const patch of [{},{exactDialogue:[alice]},{exactDialogue:[alice],teamVideoSpeechMode:"voiceover"},{creationMode:"guided"}]){
+    const f=fixture(),response=await f.post({...base,...patch}),output=await response.json();
+    assert.equal(response.status,400);assert.equal(output.code,"AI_MEDIA_VIDEO_REFERENCES_UNSUPPORTED");assert.equal(output.quote,undefined);
+    assert.ok(f.calls.every(call=>["wallet","edition"].includes(String(call.type))),"no entitlement or paid render is authorized by a rejected quote");
+  }
+  for(const patch of [{exactDialogue:[alice,bob]},
+    {exactDialogue:[alice],inspirationImages:inspirationImages.map(image=>image.characterIndex===2?{...image,usage:"inspiration"}:image)},
+    {inspirationImages:inspirationImages.filter(image=>image.characterIndex!==2),inspirationImagesCount:3},
+    {teamVideoSpeechMode:"voiceover"},{source:"booster"}]){
+    const response=await fixture().post({...base,...patch}),output=await response.json();
+    assert.equal(response.status,200,JSON.stringify(output));assert.equal(output.quote.engine,"heygen-avatar");
+  }
+});
+
 test("multi-reference Veo validates every native segment before offering a quote",async()=>{
  for(const [durationSeconds,permitted] of [[8,true],[14,false],[16,true]] as const){
   const response=await fixture().post({kind:"video",creationMode:"free",videoEngine:"veo",videoResolution:"720p",durationSeconds,sceneMode:"single",inspirationImagesCount:2,withNarration:false});

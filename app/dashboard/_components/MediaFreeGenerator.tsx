@@ -1,5 +1,6 @@
 "use client";
 import { getAiMediaFreeBrandPolicy, resolveAiMediaImageLogoRequest } from "@/lib/aiMediaImageLogoPolicy";
+import { getAiMediaHeygenRequiredCharacterIssue } from "@/lib/aiMediaHeygenRoute";
 
 import usePaidMediaAction from "../_hooks/usePaidMediaAction";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
@@ -541,7 +542,15 @@ export default function MediaFreeGenerator({
   const officialLogoIncluded = kind === "image" && quota?.imageBranding?.hasProfileLogo === true && resolveAiMediaImageLogoRequest({
     kind, source, operation: "generate", creationMode: "free", useBusinessDna, freePrompt: effectivePrompt, inspirationImagesCount: references.length,
   }, quota.imageBranding.companyName);
-  const referenceCompatible = kind === "video" ? !characterVoiceEngineUnsupported && isMediaVideoReferenceCompatible(selectedVideoEngine, references.length, characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount) : isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "generate", inspirationImagesCount: references.length, officialLogoIncluded });
+  const quoteVideoReferences = referencesForRequest(generationReferences, exactSpeechEditorVisible ? exactHasCharacters : speechMode === "characters", exactSpeechEditorVisible ? exactCharacters : undefined)
+    .map(reference => ({ role: reference.role, usage: reference.usage, characterIndex: reference.characterIndex, characterName: reference.characterName }));
+  const heygenRequiredCharacterIssue = getAiMediaHeygenRequiredCharacterIssue({
+    kind, source, operation: "generate", creationMode: "free", videoEngine: "heygen-avatar", teamVideoSpeechMode: requestSpeechMode,
+    inspirationImages: quoteVideoReferences, ...(exactSpeechActive && !serializedExact.issue ? { exactDialogue: serializedExact.turns } : {}),
+  });
+  const heygenRequiredCharacterReason = heygenRequiredCharacterIssue ? t(heygenRequiredCharacterIssue.reason === "automatic_required_characters"
+    ? "ai_generator_heygen_required_characters_automatic" : "ai_generator_heygen_required_characters_exact") : "";
+  const referenceCompatible = kind === "video" ? !characterVoiceEngineUnsupported && !(selectedVideoEngine === "heygen-avatar" && heygenRequiredCharacterIssue) && isMediaVideoReferenceCompatible(selectedVideoEngine, references.length, characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount) : isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "generate", inspirationImagesCount: references.length, officialLogoIncluded });
   const referenceDurationUnsupported = kind === "video" && getAiMediaVideoReferenceCompatibilityIssue(selectedVideoEngine,
     { inspirationImagesCount: references.length, durationSeconds: duration, videoResolution, sceneMode: sceneMode })?.code === "AI_MEDIA_VIDEO_REFERENCE_DURATION_UNSUPPORTED";
   const briefCompatible = kind !== "video" || isMediaVideoBriefCompatible(selectedVideoEngine, effectivePrompt);
@@ -553,6 +562,7 @@ export default function MediaFreeGenerator({
     : !briefCompatible ? t("ai_generator_engine_brief_too_long") : "";
   const referenceCompatibilityReason = kind === "video"
     ? characterVoiceEngineUnsupported ? t("ai_generator_character_voice_engine_required")
+      : selectedVideoEngine === "heygen-avatar" && heygenRequiredCharacterReason ? heygenRequiredCharacterReason
       : references.length === 0 && !videoModel.supportsTextToVideo
       ? t("ai_generator_model_photo_required")
       : !videoModel.supportsImageToVideo
@@ -564,7 +574,7 @@ export default function MediaFreeGenerator({
     : references.length > imageModel.maxReferenceImages && imageModel.supportsReferences
       ? t("ai_generator_model_reference_limit", { count: imageModel.maxReferenceImages })
       : t("ai_generator_image_references_unavailable");
-  const referenceCompatibilityTarget = kind === "image" && officialLogoIncluded && !referenceCompatible || characterVoiceEngineUnsupported || references.length > 0 && (kind === "video" ? !videoModel.supportsImageToVideo : !imageModel.supportsReferences) ? "engine" : "images";
+  const referenceCompatibilityTarget = kind === "image" && officialLogoIncluded && !referenceCompatible || characterVoiceEngineUnsupported || kind === "video" && selectedVideoEngine === "heygen-avatar" && heygenRequiredCharacterIssue || references.length > 0 && (kind === "video" ? !videoModel.supportsImageToVideo : !imageModel.supportsReferences) ? "engine" : "images";
   const referencePhotoMissing = kind === "video" && references.length === 0 && !videoModel.supportsTextToVideo;
   const photoRequiredHint = referencePhotoMissing
     ? t("ai_generator_model_photo_required") : "";
@@ -586,8 +596,8 @@ export default function MediaFreeGenerator({
     : characterVoiceDurationExceeded ? t("ai_generator_character_voice_wan3_duration_limit")
     : speechInvalid ? speechError : "";
   const creditQuote = useMediaCreditQuote({ kind, format: fixedFormat || format, operation: "generate", creationMode: "free",
-    inputMode: "essential", identityMode,
-    ...(kind === "image" ? { source, useBusinessDna, freePrompt: effectivePrompt, officialLogoIncluded } : {}),
+    inputMode: "essential", identityMode, source,
+    ...(kind === "image" ? { useBusinessDna, freePrompt: effectivePrompt, officialLogoIncluded } : {}),
     videoEngine: selectedVideoEngine, imageEngine: enginePreference.imageEngine,
     videoResolution, durationSeconds: kind === "video" ? duration : undefined,
     sceneMode: kind === "video" ? sceneMode : undefined,
@@ -597,9 +607,8 @@ export default function MediaFreeGenerator({
     hasProvidedCharacterVoice: characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount,
     teamVideoSpeechMode: requestSpeechMode,
     ...(kind === "video" ? { freePrompt: effectivePrompt, withSubtitles: effectiveWithSubtitles,
-      inspirationImages: referencesForRequest(generationReferences, exactSpeechEditorVisible ? exactHasCharacters : speechMode === "characters", exactSpeechEditorVisible ? exactCharacters : undefined)
-        .map(reference => ({ role: reference.role, characterIndex: reference.characterIndex, characterName: reference.characterName })) } : {}),
-    ...(exactSpeechActive && !serializedExact.issue ? { exactDialogue: serializedExact.turns, inspirationImages: exactCharacters.map(character => ({ role: "character" as const, characterIndex: character.characterIndex })) } : {}),
+      inspirationImages: quoteVideoReferences } : {}),
+    ...(exactSpeechActive && !serializedExact.issue ? { exactDialogue: serializedExact.turns } : {}),
   }, quota, !paidActionsLocked && !characterAiGenderMissing && !automaticRealVoiceoverMix && !automaticVoiceoverUnsupported && !exactInvalid && !characterNameInvalid && !durationUnavailable && !referenceDurationUnsupported && referenceCompatible && briefCompatible && !characterVoiceSelection.missingSample && !providedVoiceWithEmptyScript && !characterVoiceTooShort && !narrationVoiceMissing && !narrationVoiceTooShort && !narrationVoiceUnauthorized && (kind !== "video" || !speechInvalid && !misplacedSpeechBlocking && promptReady));
   const creditInsufficient = creditQuote.insufficient;
   type GenerationIssueTarget = "prompt" | "images" | "voices" | "script" | "texts" | "engine" | "duration" | "credits";
@@ -1852,7 +1861,7 @@ export default function MediaFreeGenerator({
             engineWarningId={generationWarningId("engine")} durationWarningId={generationWarningId("duration")}
             allowedVideoEngines={characterVoiceSelection.hasProvidedVoice ? AI_MEDIA_CHARACTER_VOICE_VIDEO_ENGINES : undefined}
             allowedVideoEnginesReason={characterVoiceSelection.hasProvidedVoice ? t("ai_generator_character_voice_engine_required") : undefined}
-            unavailableVideoEngineReasons={wan3VoiceDurationExceeded ? { wan3: t("ai_generator_character_voice_wan3_duration_limit") } : undefined}
+            unavailableVideoEngineReasons={{ ...(wan3VoiceDurationExceeded ? { wan3: t("ai_generator_character_voice_wan3_duration_limit") } : {}), ...(heygenRequiredCharacterReason ? { "heygen-avatar": heygenRequiredCharacterReason } : {}) }}
             hasProvidedCharacterVoice={characterVoiceSelection.hasProvidedVoice}
             providedCharacterVoicesCount={providedCharacterVoicesCount}
             hasCharacterReferences={hasCharacterReferences}

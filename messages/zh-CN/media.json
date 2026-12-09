@@ -1222,5 +1222,7 @@
   "ai_generator_image_text_hint": "AI 会将这些文字融入图片，生成后不会再叠加内容。",
   "ai_generator_heygen_scene_images_label": "我确认所有出镜人员均为成年人，且我拥有使用其肖像的权利和许可。对于本次生成，我授权在需要时将照片发送至 {preparationProvider} 以准备场景，然后将场景发送至 {provider}。",
   "ai_generator_heygen_scene_voices_label": "我确认所有出镜人员均为成年人，且我拥有使用其肖像和声音的权利和许可。对于本次生成，我授权将照片发送至 {preparationProvider} 以准备场景，然后将场景和提供的语音录音发送至 {provider}。语音录音仅发送至 {provider}。",
-  "ai_generator_heygen_scene_hint": "对于本次生成，照片将发送至 {preparationProvider} 以准备场景，然后场景将发送至 {provider}。提供的语音录音仅发送至 {provider}。"
+  "ai_generator_heygen_scene_hint": "对于本次生成，照片将发送至 {preparationProvider} 以准备场景，然后场景将发送至 {provider}。提供的语音录音仅发送至 {provider}。",
+  "ai_generator_heygen_required_characters_automatic": "HeyGen 无法保证自动模式会让所有必需角色出镜。请选择适合该场景的其他引擎，或切换到“自由”模式，在“精确对白”中亲自为每个角色填写台词。",
+  "ai_generator_heygen_required_characters_exact": "HeyGen 为每个有台词的角色创建单独镜头。有一个必需角色没有台词，因此无法保证其出镜。请在“精确对白”中亲自填写该角色的台词，或选择适合该场景的其他引擎。"
 }

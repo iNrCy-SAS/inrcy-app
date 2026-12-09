@@ -7,7 +7,7 @@ import { normalizeAiMediaExactDialogue } from "./aiMediaExactDialogue.ts";
 import { getAiMediaVideoEngineRetirementIssue, getAiMediaVideoCreditRateLimitIssue, isAiMediaVideoEngineAvailable, normalizeAiMediaVideoEngine } from "./aiMediaModelCatalog.ts";
 
 import { getAiMediaVideoReferenceCompatibilityIssue } from "./aiMediaVideoClientOptions.ts";
-import { usesHeygenAvatarRoute, getHeygenCinematicSettings } from "./aiMediaHeygenRoute.ts";
+import { usesHeygenAvatarRoute, getHeygenCinematicSettings, getAiMediaHeygenRequiredCharacterIssue } from "./aiMediaHeygenRoute.ts";
 
 export function createAiMediaServerQuote(accountId: string, input: AiMediaCreditsQuoteInput) {
   const retiredVideoEngine = input.kind === "video" ? getAiMediaVideoEngineRetirementIssue(input.videoEngine) : null;
@@ -15,6 +15,8 @@ export function createAiMediaServerQuote(accountId: string, input: AiMediaCredit
   if (input.kind === "video") {
     const engine = normalizeAiMediaVideoEngine(input.videoEngine ?? "omni");
     if (!engine) throw new TypeError("ai_media_video_engine_invalid");
+    const requiredCharacterIssue = getAiMediaHeygenRequiredCharacterIssue({ ...input, videoEngine: engine });
+    if (requiredCharacterIssue) throw Object.assign(new TypeError(requiredCharacterIssue.message), { code: requiredCharacterIssue.code });
     const issue = getAiMediaVideoCreditRateLimitIssue(engine, input.videoResolution, input)
       ?? (input.creationMode === "free" ? getAiMediaVideoReferenceCompatibilityIssue(engine, input) : null);
     if (issue) throw Object.assign(new TypeError(issue.message), { code: issue.code });

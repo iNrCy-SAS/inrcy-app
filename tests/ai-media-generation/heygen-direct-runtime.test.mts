@@ -171,6 +171,41 @@ test("new HeyGen visual preparation animates each complete scene with the same o
   assert.equal(h.clonedVoices.length,2);assert.equal(h.audioUploads.length,0);
 });
 
+test("native Studio rejects an omitted required silent person before supplier reservation image preparation voice uploads or rendering", async () => {
+  for (const exact of [true, false]) {
+    const h=providerHarness(),input=args();input.request.source="studio";input.nativeHeygenVisualComposition=true;
+    input.request.inspirationImages=input.request.inspirationImages.map(image=>({...image,usage:"required" as const}));
+    if(exact)input.request.exactDialogue!.splice(1);else delete input.request.exactDialogue;
+    input.plan.scenes[0].spokenTurns=[{reference:3,speaker:"David",text:"Bonjour, je suis David."}];
+    const before=structuredClone(input.request);
+    await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),error=>{
+      assert.ok(error instanceof TypeError);assert.equal((error as TypeError & {code:string}).code,"AI_MEDIA_VIDEO_REFERENCES_UNSUPPORTED");return true;
+    });
+    assert.deepEqual(h.reservations,[]);assert.deepEqual(h.events,[]);assert.deepEqual(h.scenePreparations,[]);
+    assert.deepEqual(h.signedImages,[]);assert.deepEqual(h.clonedVoices,[]);assert.deepEqual(h.audioUploads,[]);
+    assert.deepEqual(h.submitted,[]);assert.deepEqual(h.cinematicSubmitted,[]);assert.deepEqual(input.request,before);
+  }
+});
+
+test("native Studio retains reordered required speakers and permits an explicitly optional silent inspiration", async () => {
+  for(const optionalSilent of [false,true]){
+    const h=providerHarness(),input=args();input.request.source="studio";input.nativeHeygenVisualComposition=true;
+    input.request.inspirationImages=input.request.inspirationImages.map(image=>({...image,usage:optionalSilent&&image.characterIndex===2?"inspiration" as const:"required" as const}));
+    if(optionalSilent)input.request.exactDialogue!.splice(1);
+    const before=structuredClone(input.request);
+    await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),pending.isAiVideoProviderPending);
+    assert.deepEqual(h.scenePreparations,optionalSilent?[3]:[3,1]);assert.equal(h.submitted.length,1);
+    assert.equal(h.reservations.length,1);assert.deepEqual(input.request,before);
+  }
+});
+
+test("legacy Booster retains its previous omitted-character behavior without activating the Studio restriction",async()=>{
+  const h=providerHarness(),input=args();input.request.source="booster";input.nativeHeygenVisualComposition=false;
+  input.request.exactDialogue!.splice(1);
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),pending.isAiVideoProviderPending);
+  assert.equal(h.submitted.length,1);assert.equal(h.submitted[0].scenes.length,1);assert.equal(h.reservations.length,1);
+});
+
 test("pending voices retain full prepared scenes and their IV pin without submitting or regenerating them", async () => {
   const h=providerHarness({voiceState:"PENDING"}),input=args();input.nativeHeygenVisualComposition=true;
   await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),error=>{

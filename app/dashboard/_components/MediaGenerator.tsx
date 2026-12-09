@@ -1,5 +1,6 @@
 "use client";
 import { getAiMediaFreeBrandPolicy, resolveAiMediaImageLogoRequest } from "@/lib/aiMediaImageLogoPolicy";
+import { getAiMediaHeygenRequiredCharacterIssue } from "@/lib/aiMediaHeygenRoute";
 
 import usePaidMediaAction from "../_hooks/usePaidMediaAction";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
@@ -717,19 +718,27 @@ export default function MediaGenerator({
   const officialLogoIncluded = kind === "image" && quota?.imageBranding?.hasProfileLogo === true && resolveAiMediaImageLogoRequest({
     kind, source, operation: "generate", creationMode: "guided", logoMode, idea: resolvedIdea, aiInstruction: generationAiInstruction, inspirationImagesCount: referenceCount,
   }, quota.imageBranding.companyName);
-  const referenceCompatible = kind === "video" ? isMediaVideoReferenceCompatible(selectedVideoEngine, referenceCount, characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount) : isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "generate", inspirationImagesCount: referenceCount, officialLogoIncluded });
+  const quoteVideoReferences = (mediaSourceMode === "real" ? inspirationImages : [])
+    .map(reference => ({ role: reference.role, usage: reference.usage, characterIndex: reference.characterIndex, characterName: reference.characterName }));
+  const heygenRequiredCharacterIssue = getAiMediaHeygenRequiredCharacterIssue({
+    kind, source, operation: "generate", creationMode: "guided", videoEngine: "heygen-avatar", teamVideoSpeechMode,
+    inspirationImages: quoteVideoReferences,
+  });
+  const heygenRequiredCharacterReason = heygenRequiredCharacterIssue ? t(heygenRequiredCharacterIssue.reason === "automatic_required_characters"
+    ? "ai_generator_heygen_required_characters_automatic" : "ai_generator_heygen_required_characters_exact") : "";
+  const referenceCompatible = kind === "video" ? !(selectedVideoEngine === "heygen-avatar" && heygenRequiredCharacterIssue) && isMediaVideoReferenceCompatible(selectedVideoEngine, referenceCount, characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount) : isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "generate", inspirationImagesCount: referenceCount, officialLogoIncluded });
   const referenceDurationUnsupported = kind === "video" && getAiMediaVideoReferenceCompatibilityIssue(selectedVideoEngine,
     { inspirationImagesCount: referenceCount, durationSeconds: durationSeconds, videoResolution, sceneMode: videoSceneMode })?.code === "AI_MEDIA_VIDEO_REFERENCE_DURATION_UNSUPPORTED";
   const briefCompatible = kind !== "video" || isMediaVideoBriefCompatible(selectedVideoEngine, modelBrief);
   const creditQuote = useMediaCreditQuote({ kind, format, operation: "generate", creationMode: "guided",
-    inputMode: "essential", identityMode: effectiveIdentityMode,
-    ...(kind === "image" ? { source, logoMode, idea: resolvedIdea, aiInstruction: generationAiInstruction, officialLogoIncluded } : {}),
+    inputMode: "essential", identityMode: effectiveIdentityMode, source,
+    ...(kind === "image" ? { logoMode, idea: resolvedIdea, aiInstruction: generationAiInstruction, officialLogoIncluded } : {}),
     videoEngine: selectedVideoEngine, imageEngine: enginePreference.imageEngine,
     videoResolution, durationSeconds: kind === "video" ? durationSeconds : undefined,
     sceneMode: kind === "video" ? videoSceneMode : undefined,
     inspirationImagesCount: referenceCount, withNarration: effectiveWithNarration,
     hasProvidedCharacterVoice: characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount,
-    ...(kind === "video" ? { inspirationImages: (mediaSourceMode === "real" ? inspirationImages : []).map(reference => ({ role: reference.role, characterIndex: reference.characterIndex, characterName: reference.characterName })) } : {}),
+    ...(kind === "video" ? { inspirationImages: quoteVideoReferences } : {}),
     teamVideoSpeechMode,
   }, quota, !paidActionsLocked && !videoDurationUnavailable && !referenceDurationUnsupported && referenceCompatible && briefCompatible && !creativeBriefTooLong);
   const videoCreditInsufficient = creditQuote.insufficient;
@@ -1631,7 +1640,7 @@ export default function MediaGenerator({
               referenceCount={referenceCount} officialLogoIncluded={officialLogoIncluded} disabled={operationLocked}
               allowedVideoEngines={characterVoiceSelection.hasProvidedVoice ? AI_MEDIA_CHARACTER_VOICE_VIDEO_ENGINES : undefined}
               allowedVideoEnginesReason={characterVoiceSelection.hasProvidedVoice ? t("ai_generator_character_voice_engine_required") : undefined}
-              unavailableVideoEngineReasons={wan3VoiceDurationExceeded ? { wan3: t("ai_generator_character_voice_wan3_duration_limit") } : undefined}
+              unavailableVideoEngineReasons={{ ...(wan3VoiceDurationExceeded ? { wan3: t("ai_generator_character_voice_wan3_duration_limit") } : {}), ...(heygenRequiredCharacterReason ? { "heygen-avatar": heygenRequiredCharacterReason } : {}) }}
               hasProvidedCharacterVoice={characterVoiceSelection.hasProvidedVoice}
             providedCharacterVoicesCount={providedCharacterVoicesCount}
             hasCharacterReferences={hasCharacterReferences}

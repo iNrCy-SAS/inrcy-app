@@ -1,3 +1,4 @@
+import * as heygenRoute from "../../lib/aiMediaHeygenRoute.ts";
 import { userFacingErrorsFixture, aiMediaPublicErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
 import { studioReferenceMemoryFixture, studioReferenceLibraryUploadFixture } from "../helpers/studio-reference-memory-fixture.mts";
 import * as speechBudget from "../../lib/aiMediaVideoSpeechBudget.ts";
@@ -94,7 +95,7 @@ function runtime(file: string, dependencies: Map<string, unknown>) {
 const common = new Map<string, unknown>([
   ["./DashboardMobileSelect", { __esModule: true, default: "mobile-select" }],
   ["@/lib/aiMediaModelCatalog", models], ["@/lib/aiMediaGenerationContracts", contracts],
-  ["@/lib/aiMediaImageLogoPolicy", imageLogoPolicy],
+  ["@/lib/aiMediaImageLogoPolicy", imageLogoPolicy], ["@/lib/aiMediaHeygenRoute", heygenRoute],
   ["@/lib/aiMediaVideoTimeline", timeline], ["@/lib/aiMediaVideoClientOptions", videoOptions],
 ]);
 const result = { item: { id: "same-paid-veo", media_type: "video", width: 1080, height: 1920, duration_seconds: 8 }, format: "story", draft: true, recovered: true, videoEngineResult: "veo", creditsUsed: 103 };

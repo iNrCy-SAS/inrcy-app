@@ -1222,5 +1222,7 @@
   "ai_generator_image_text_hint": "The AI incorporates these words into the image, with nothing added afterwards.",
   "ai_generator_heygen_scene_images_label": "I confirm that every person shown is an adult and that I have the rights and permission to use their image. For this generation, I authorise sending the photos to {preparationProvider} if needed to prepare the scene, then sending the scene to {provider}.",
   "ai_generator_heygen_scene_voices_label": "I confirm that every person shown is an adult and that I have the rights and permission to use their image and voice. For this generation, I authorise sending the photos to {preparationProvider} to prepare the scene, then sending the scene and supplied voice recordings to {provider}. Voice recordings are sent only to {provider}.",
-  "ai_generator_heygen_scene_hint": "For this generation, photos are sent to {preparationProvider} to prepare the scene, then the scene is sent to {provider}. Supplied voice recordings are sent only to {provider}."
+  "ai_generator_heygen_scene_hint": "For this generation, photos are sent to {preparationProvider} to prepare the scene, then the scene is sent to {provider}. Supplied voice recordings are sent only to {provider}.",
+  "ai_generator_heygen_required_characters_automatic": "HeyGen cannot guarantee every required character appears in Auto mode. Choose another engine suited to the scene, or switch to Free mode and enter a line for each yourself in Exact dialogue.",
+  "ai_generator_heygen_required_characters_exact": "HeyGen creates a shot for each speaking character. A required character has no line, so their presence on screen cannot be guaranteed. Enter their line yourself in Exact dialogue, or choose another engine suited to the scene."
 }

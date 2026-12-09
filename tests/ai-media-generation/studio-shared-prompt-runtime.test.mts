@@ -1,3 +1,4 @@
+import * as heygenRoute from "../../lib/aiMediaHeygenRoute.ts";
 import { userFacingErrorsFixture, aiMediaPublicErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
 import { studioReferenceMemoryFixture, studioReferenceLibraryUploadFixture } from "../helpers/studio-reference-memory-fixture.mts";
 import * as speechBudget from "../../lib/aiMediaVideoSpeechBudget.ts";
@@ -150,7 +151,7 @@ function fixture(extra: Props = {}) {
   const common = new Map<string, unknown>([
     ["./DashboardMobileSelect", { __esModule: true, default: "mobile-select" }],
     ["@/lib/aiMediaModelCatalog", models], ["@/lib/aiMediaGenerationContracts", contracts],
-    ["@/lib/aiMediaImageLogoPolicy", imageLogoPolicy],
+    ["@/lib/aiMediaImageLogoPolicy", imageLogoPolicy], ["@/lib/aiMediaHeygenRoute", heygenRoute],
     ["@/lib/aiMediaVideoTimeline", timeline], ["@/lib/aiMediaVideoClientOptions", videoOptions],
     ["@/app/dashboard/_hooks/useMediaGeneration", hookModule],
   ]);

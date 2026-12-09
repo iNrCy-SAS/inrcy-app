@@ -303,12 +303,34 @@ test("new Free requests reject each active unchosen AI photo before server quote
     { inspirationImages: [photo(1, { aiVoiceGender: "male", aiVoiceVariant: "Charon" })] },
     { inspirationImages: [mixed[0]] },
     { inspirationImages: [photo(1)], teamVideoSpeechMode: "voiceover", withNarration: false },
-    { inspirationImages: mixed, exactDialogue: [{ speaker: "character", characterIndex: 1, text: "Bienvenue." }] },
+    { inspirationImages: mixed.map(image => image.characterIndex === 2 ? { ...image, usage: "inspiration" } : image), exactDialogue: [{ speaker: "character", characterIndex: 1, text: "Bienvenue." }] },
   ]) {
     const route = loadRoute(), response = await route.post(body({ ...common, ...patch }));
     assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
     assert.equal(route.quoteCalls.length, 1); assert.equal(route.reservationCalls.length, 1); assert.equal(route.generationCalls.length, 1);
   }
+});
+
+test("Studio rejects a required silent HeyGen character in Exact or Auto before credits private voices or providers",async()=>{
+  const inspirationImages=[{mimeType:"image/png",data:"A".repeat(64),role:"environment",usage:"required"},
+    {mimeType:"image/png",data:"B".repeat(64),role:"character",usage:"required",characterIndex:2,characterName:"Bob",voiceMode:"ai",aiVoiceGender:"male",aiVoiceVariant:"Charon"},
+    {mimeType:"image/png",data:"C".repeat(64),role:"product",usage:"required"},
+    {mimeType:"image/png",data:"D".repeat(64),role:"character",usage:"required",characterIndex:1,characterName:"Alice",voiceMode:"ai",aiVoiceGender:"female",aiVoiceVariant:"Kore"}];
+  const base={kind:"video",videoEngine:"heygen-avatar",videoResolution:"720p",durationSeconds:16,format:"story",freePrompt:"Alice parle ; Bob reste silencieux à côté d’elle.",
+    teamVideoSpeechMode:"characters",withNarration:false,identityMode:"reference_team",identityConsent:true,teamVideoProviderConsent:"heygen-avatar",
+    identityReferenceSetId:"11111111-1111-4111-8111-111111111111",inspirationImages};
+  for(const patch of [{},{exactDialogue:[{speaker:"character",characterIndex:1,text:"Bonjour, je suis Alice."}]}]){
+    const route=loadRoute(),request=body({...base,...patch}),before=structuredClone(request);
+    const response=await route.post(request),output=await response.json();
+    assert.equal(response.status,400);assert.equal(output.code,"AI_MEDIA_VIDEO_REFERENCES_UNSUPPORTED",JSON.stringify(output));
+    assert.equal(route.quoteCalls.length,1);assert.equal(route.reservationCalls.length,0);assert.equal(route.paidCalls(),0);
+    assert.equal(route.narratorPreflights.length,0);assert.equal(route.generationCalls.length,0);assert.deepEqual(request,before);
+  }
+  const valid=loadRoute();
+  const response=await valid.post(body({...base,exactDialogue:[{speaker:"character",characterIndex:1,text:"Bonjour, je suis Alice."},{speaker:"character",characterIndex:2,text:"Bienvenue, je suis Bob."}]}));
+  assert.equal(response.status,200,JSON.stringify(await response.clone().json()));assert.equal(valid.reservationCalls.length,1);assert.equal(valid.generationCalls.length,1);
+  assert.deepEqual(valid.generationCalls[0].request.inspirationImages.map(image=>[image.role,image.usage,image.characterIndex]),
+    inspirationImages.map(image=>[image.role,image.usage,image.characterIndex]));
 });
 
 test("Free video exact overlays reach generation and changing position cannot reuse another completed attempt", async () => {

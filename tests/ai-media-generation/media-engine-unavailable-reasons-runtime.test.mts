@@ -1,3 +1,4 @@
+import * as heygenRoute from "../../lib/aiMediaHeygenRoute.ts";
 import { userFacingErrorsFixture, aiMediaPublicErrorsFixture } from "../helpers/user-facing-errors-fixture.mts";
 import * as speechBudget from "../../lib/aiMediaVideoSpeechBudget.ts";
 import * as inspirationImagePolicy from "../../lib/studioInspirationImagePolicy.ts";
@@ -70,7 +71,7 @@ const commonModules = new Map<string, unknown>([
   ["react/jsx-runtime", { jsx, jsxs: jsx, Fragment: "fragment" }],
   ["next-intl", { useLocale: () => "fr-FR", useTranslations: () => t }],
   ["@/lib/aiMediaModelCatalog", models], ["@/lib/aiMediaVideoTimeline", timeline],
-  ["@/lib/aiMediaImageLogoPolicy", imageLogoPolicy],
+  ["@/lib/aiMediaImageLogoPolicy", imageLogoPolicy], ["@/lib/aiMediaHeygenRoute", heygenRoute],
   ["@/lib/aiMediaVideoClientOptions", videoOptions], ["./MediaEngineCreditControls.module.css", styles],
 ]);
 
@@ -91,6 +92,26 @@ const selectEngine = (tree: unknown, value: string) => {
 };
 const fieldWarning = (tree: unknown, target: string) => elements(tree).find(node => typeof node.type === "function" && node.type.name === "MediaGenerationWarning" && node.props.target === target);
 const fieldMessage = (tree: unknown, target: string) => String(fieldWarning(tree, target)?.props.message ?? "");
+
+test("a required silent HeyGen character disables the actual choice and removes its recommendation without changing engines", () => {
+  const issue = heygenRoute.getAiMediaHeygenRequiredCharacterIssue({ kind: "video", source: "studio", videoEngine: "heygen-avatar", teamVideoSpeechMode: "characters",
+    inspirationImages: [{ role: "character", usage: "required", characterIndex: 1 }, { role: "character", usage: "required", characterIndex: 2 }],
+    exactDialogue: [{ speaker: "character", characterIndex: 1 }] });
+  assert.ok(issue);
+  const reason = t("ai_generator_heygen_required_characters_exact");
+  const runtime = controls({ videoEngine: "heygen-avatar", resolution: "720p", referenceCount: 2, hasCharacterReferences: true,
+    videoAudioChoice: { creationMode: "free", teamVideoSpeechMode: "characters" },
+    unavailableVideoEngineReasons: { "heygen-avatar": reason }, recommendation: { engine: "heygen-avatar", reason: "economy" } });
+  const select = find(runtime.tree, node => node.type === "select" && String(node.props.id).endsWith("-engine"));
+  assert.equal(select.props.value, "heygen-avatar:720p"); assert.equal(select.props.title, undefined);
+  assert.equal(engineOption(runtime.tree, "heygen-avatar:720p").props.disabled, true);
+  assert.ok(text(engineOption(runtime.tree, "heygen-avatar:720p")).includes(reason));
+  assert.ok(!text(engineOption(runtime.tree, "heygen-avatar:720p")).includes(t("ai_generator_model_recommended_short")));
+  assert.equal(engineOption(runtime.tree, "omni:720p").props.disabled, false);
+  assert.equal(engineOption(runtime.tree, "grok:720p").props.disabled, false);
+  selectEngine(runtime.tree, "heygen-avatar:720p"); runtime.effects.forEach(effect => effect());
+  assert.deepEqual(runtime.changes, [], "the warning never picks another engine or submits a generation");
+});
 
 test("a current engine excluded by provided voices remains visible and disabled without becoming another priced choice", () => {
   for (const resolution of models.getAiMediaVideoModel("omni").resolutions) {

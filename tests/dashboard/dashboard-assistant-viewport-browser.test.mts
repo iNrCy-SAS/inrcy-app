@@ -52,6 +52,7 @@ function browserLibSources(entry: string, output: Record<string, string> = {}) {
 const sources = {
   "@/lib/elementStyleLock": compile("lib/elementStyleLock.ts"),
   "@/lib/aiMediaImageLogoPolicy": compile("lib/aiMediaImageLogoPolicy.ts"),
+  "@/lib/aiMediaHeygenRoute": compile("lib/aiMediaHeygenRoute.ts"),
   "@/lib/browserModalDialog": compile("lib/browserModalDialog.ts"),
   "@/lib/browserRequestTimeout": compile("lib/browserRequestTimeout.ts"),
   react: packageSource("react", "react.production.js"),

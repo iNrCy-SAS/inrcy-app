@@ -53,7 +53,7 @@ export type AiMediaCreditsQuoteInput = {
   spokenScript?: string;
   freePrompt?: string;
   exactDialogue?: import("./aiMediaExactDialogue.ts").AiMediaExactDialogueTurn[];
-  inspirationImages?: readonly { role?: string; characterIndex?: number; characterName?: string }[];
+  inspirationImages?: readonly { role?: string; usage?: string; characterIndex?: number; characterName?: string }[];
   identityMode?: string;
   inputMode?: string;
   sceneMode?: string;

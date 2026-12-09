@@ -13,7 +13,7 @@ export type MediaCreditQuoteInput = Pick<MediaGenerationRequest,
   "kind" | "operation" | "creationMode" | "freePrompt" | "spokenScript" | "withSubtitles" | "videoEngine" | "imageEngine" | "format" | "durationSeconds" | "sceneMode" | "videoResolution" | "withNarration" | "teamVideoSpeechMode" | "narrationVoiceMode" | "narrationVoice" | "narrationVoiceVariant" | "withCharacterVoiceover" | "identityMode" | "inputMode"
 > & Partial<Pick<MediaGenerationRequest, "source" | "idea" | "aiInstruction" | "logoMode" | "useBusinessDna">> & { officialLogoIncluded?: boolean; inspirationImagesCount: number; hasProvidedCharacterVoice?: boolean; providedCharacterVoicesCount?: number;
   exactDialogue?: import("@/lib/aiMediaExactDialogue").AiMediaExactDialogueTurn[];
-  inspirationImages?: readonly { role?: string; characterIndex?: number }[] };
+  inspirationImages?: readonly { role?: string; usage?: string; characterIndex?: number }[] };
 export type ConfirmedMediaCreditQuote = {
   totalCredits: number;
   tariffVersion: string;

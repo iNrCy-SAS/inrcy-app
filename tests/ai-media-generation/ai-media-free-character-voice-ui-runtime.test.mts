@@ -1,3 +1,4 @@
+import * as heygenRoute from "../../lib/aiMediaHeygenRoute.ts";
 import * as inspirationImagePolicy from "../../lib/studioInspirationImagePolicy.ts";
 import assert from "node:assert/strict";
 import * as studioForm from "../../lib/inrAssistantStudioFormSelection.ts";
@@ -131,7 +132,7 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     ["react-dom", { createPortal: (content: Element) => content }],
     ["next-intl", { useLocale: () => options.locale || "fr-FR", useTranslations: () => (key: string, values?: Record<string, string | number>) => {
       if (key.startsWith("ai_generator_video_") || key === "ai_generator_duration_estimated" || key === "ai_generator_avatar_duration_advisory" || key === "ai_generator_model_reference_duration_available" || key === "ai_generator_character_voice_engine_required" || key === "ai_generator_character_voice_kling_reference_limits") return (frenchMessages[key] || key).replace(/\{(\w+)\}/g, (_, name: string) => String(values?.[name] ?? `{${name}}`));
-      if (key === "ai_generator_final_authorization_images_label" || key === "ai_generator_final_authorization_voices_label" || key.startsWith("ai_generator_heygen_scene_")) return frenchMessages[key].replace(/\{(\w+)\}/g,(_,name:string)=>String(values?.[name]??`{${name}}`));
+      if (key === "ai_generator_final_authorization_images_label" || key === "ai_generator_final_authorization_voices_label" || key.startsWith("ai_generator_heygen_scene_") || key.startsWith("ai_generator_heygen_required_characters_")) return frenchMessages[key].replace(/\{(\w+)\}/g,(_,name:string)=>String(values?.[name]??`{${name}}`));
       if (key === "ai_generator_final_authorization_short" || key === "ai_generator_final_authorization_details") return frenchMessages[key];
       return values?.credits ? `${key} ${values.credits}` : key;
     } }],
@@ -140,7 +141,7 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     ["@/lib/aiMediaGenerationContracts", contracts], ["@/lib/aiMediaNarrationVoices", narration], ["@/lib/mediaRules", rules],
     ["@/lib/aiMediaVideoSpeechBudget", speechBudget],
     ["@/lib/aiMediaModelCatalog", models], ["@/lib/aiMediaVideoTimeline", timeline], ["@/lib/aiMediaVideoClientOptions", videoOptions],
-    ["@/lib/aiMediaImageLogoPolicy", imageLogoPolicy],
+    ["@/lib/aiMediaImageLogoPolicy", imageLogoPolicy], ["@/lib/aiMediaHeygenRoute", heygenRoute],
     ["@/lib/aiMediaCharacterVoices", voiceRules], ["@/lib/inrAssistantLocalInterface", localInterface], ["@/lib/mediaExactDialogueEditor",exactEditor], ["@/lib/inrAssistantStudioExactDialogue",exactSelection], ["@/lib/aiMediaCharacterVoiceClient", { ...voiceClient, deleteCharacterVoiceSample: async (value: voiceRules.AiMediaCharacterVoiceSample | undefined) => { if (value) deleted.push(value.path); } }],
     ["@/lib/mediaSoundtrackSelection", soundtracks],
     ["@/lib/aiMediaCharacterVoiceRecorderClient", { beginCharacterVoiceRecording() { assert.fail("These tests never activate a microphone"); }, CharacterVoiceRecorderUnavailableError: class extends Error {} }],
@@ -1101,7 +1102,7 @@ function changeAiVoiceControl(h: ReturnType<typeof harness>, kind: "gender" | "v
 }
 
 test("new video creation keeps Auto in shared settings and requires an explicit gender for every speaking AI photo", async () => {
-  const h=harness("video","heygen-avatar",7,{chooseCharacterGender:false});
+  const h=harness("video","wan27",7,{chooseCharacterGender:false});
   try {
     h.openScriptSettings();
     assert.equal(find(h.tree(),node=>node.type==="select"&&String(node.props.id).endsWith("-spoken-script-mode")).props.value,"automatic");
@@ -1440,6 +1441,7 @@ test("one explicit generation dialog authorizes required people and their distin
  for(const engine of voiceRules.AI_MEDIA_CHARACTER_VOICE_VIDEO_ENGINES.filter(models.isAiMediaVideoEngineAvailable)){
   const h=harness('video',engine,engine==='kling'?5:2);try{
    await h.addPhoto('moi.png','character');await h.addPhoto('mon-epouse.png','character');await h.uploadVoice(0);await h.uploadVoice(1);
+   if(engine==='heygen-avatar'){h.enterSpeech('Bonjour de notre atelier.');h.setExactCharacter(0,1);h.addExactRow();h.setExactText(1,'Bienvenue à tous.');h.setExactCharacter(1,2);h.closeExact();h.closeSettings();}
    assert.equal(elements(h.tree()).some(node=>node.props['data-media-final-authorization']!==undefined),false);
    assert.equal(find(h.tree(),node=>node.type==='preview').props.regenerationConsents,undefined);
    assert.equal(h.authorizationDialog(),undefined);await h.generate();assert.equal(h.requests.length,0);assert.ok(h.authorizationDialog());
@@ -1647,7 +1649,7 @@ test("two supplied voices follow stable photos when Exact starts from the explic
  const h=harness('video','kling',7,{initialPrompt:'Deux personnes entretiennent un jardin.'});try{
  await h.addPhoto('homme.png','character');await h.addPhoto('femme.png','character');h.chooseVoice(0,'provided');await h.uploadVoice(0);h.chooseVoice(1,'provided');await h.uploadVoice(1);h.closePool();h.selectEngine('kling','720p');h.setDuration(16);h.setSound('characters');
  const first='Les feuilles tombent et votre jardin a besoin d’entretien',second='Nous sommes là pour vous donner un coup de main !';h.enterSpeech(first);h.setExactCharacter(0,1);h.addExactRow();h.setExactText(1,second);h.setExactCharacter(1,2);
- const expected=[{speaker:'character',characterIndex:1,text:first},{speaker:'character',characterIndex:2,text:second}];assert.equal(h.quoteInputs.at(-1)!.enabled,true,'the same canonical photo slots pass the actual speech preflight');assert.equal(h.quoteInputs.at(-1)!.withNarration,false);assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,true);assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,expected);assert.deepEqual(h.quoteInputs.at(-1)!.inspirationImages,[{role:'character',characterIndex:1},{role:'character',characterIndex:2}]);assert.equal(h.voiceSnapshot().speechMode,'characters','Exact retains the selected global speech mode');h.consent();await h.generate();assert.equal(h.requests.length,1);
+ const expected=[{speaker:'character',characterIndex:1,text:first},{speaker:'character',characterIndex:2,text:second}];assert.equal(h.quoteInputs.at(-1)!.enabled,true,'the same canonical photo slots pass the actual speech preflight');assert.equal(h.quoteInputs.at(-1)!.withNarration,false);assert.equal(h.quoteInputs.at(-1)!.hasProvidedCharacterVoice,true);assert.deepEqual(h.quoteInputs.at(-1)!.exactDialogue,expected);assert.deepEqual(h.quoteInputs.at(-1)!.inspirationImages,[{role:'character',usage:'required',characterIndex:1,characterName:undefined},{role:'character',usage:'required',characterIndex:2,characterName:undefined}]);assert.equal(h.voiceSnapshot().speechMode,'characters','Exact retains the selected global speech mode');h.consent();await h.generate();assert.equal(h.requests.length,1);
  const actual=h.requests[0];assert.deepEqual(actual.exactDialogue,expected);assert.equal(Object.hasOwn(actual,'spokenScript'),false);assert.equal(actual.withNarration,false);assert.equal(actual.teamVideoSpeechMode,'characters');assert.equal(actual.videoEngine,'kling');assert.equal(actual.videoResolution,'720p');assert.equal(actual.durationSeconds,16);assert.deepEqual(actual.inspirationImages!.map(image=>[image.characterIndex,image.voiceSample!.path]),[[1,h.uploadedSamples[0].path],[2,h.uploadedSamples[1].path]]);
  const normalized=contracts.normalizeAiMediaGenerationRequest({...actual,requestId:'synthetic-structured-parent',inspirationImages:actual.inspirationImages!.map(image=>({...image,data:'A'.repeat(64)}))});assert.deepEqual(normalized.exactDialogue,expected);assert.equal(normalized.withNarration,false);
  }finally{h.dispose();}
@@ -1807,4 +1809,56 @@ test("Veo original-photo timing blocks the quote visibly until an explicit compa
     assert.equal(h.quoteInputs.at(-1)!.durationSeconds, 8); assert.equal(h.quoteInputs.at(-1)!.enabled, true);
     assert.equal(h.requests.length, 0);
   } finally { h.dispose(); }
+});
+
+
+test("HeyGen disables a second required silent character before quoting without removing photos, words or the selected engine", async () => {
+  const h = harness("video", "heygen-avatar", 8, { realEnginePreference: true });
+  try {
+    await h.addPhoto("Alice.png", "character"); h.setSound("characters");
+    h.enterSpeech("Bonjour, bienvenue chez nous."); h.setExactCharacter(0, 1); h.closeExact(); h.closeSettings();
+    assert.equal(h.quoteInputs.at(-1)!.enabled, true, "the existing single speaking portrait remains valid");
+    await h.addPhoto("Bob.png", "character");
+    const quote = h.quoteInputs.at(-1)!;
+    assert.equal(quote.source, "studio"); assert.equal(quote.enabled, false);
+    assert.equal(quote.videoEngine, "heygen-avatar");
+    assert.deepEqual(quote.exactDialogue, [{ speaker: "character", characterIndex: 1, text: "Bonjour, bienvenue chez nous." }]);
+    assert.deepEqual((quote.inspirationImages as Props[]).map(image => [image.role, image.usage, image.characterIndex]), [["character", "required", 1], ["character", "required", 2]]);
+    assert.equal(h.cards().length, 2); h.closeSettings();
+    assert.equal(find(h.tree(), node => node.props["data-media-primary-action"] !== undefined).props.disabled, true);
+    const controls = h.renderEngines();
+    for (const option of elements(controls).filter(node => node.type === "option" && String(node.props.value).startsWith("heygen-avatar:"))) {
+      assert.equal(option.props.disabled, true); assert.ok(text(option).includes("Un personnage obligatoire n’a aucune réplique"));
+    }
+    for (const engine of ["omni", "grok"]) assert.ok(elements(controls).some(node => node.type === "option" && String(node.props.value).startsWith(engine + ":") && !node.props.disabled), engine + " remains an explicit alternative");
+    h.consent(); await h.invokeGenerateCallback(); assert.equal(h.requests.length, 0);
+    assert.equal(h.storedEnginePreference().videoEngine, "heygen-avatar", "the guard never swaps the engine");
+    h.addExactRow(); h.setExactText(1, "Découvrez notre atelier."); h.setExactCharacter(1, 2); h.closeExact(); h.closeSettings();
+    assert.equal(h.quoteInputs.at(-1)!.enabled, true, "all required characters now have their own user-written line");
+    assert.equal(find(h.tree(), node => node.props["data-media-primary-action"] !== undefined).props.disabled, false);
+    assert.ok(elements(h.renderEngines()).some(node => node.type === "option" && String(node.props.value).startsWith("heygen-avatar:") && !node.props.disabled));
+    assert.equal(h.cards().length, 2); assert.equal(h.requests.length, 0);
+    h.removeSpeech(); h.closeSettings();
+    assert.equal(h.quoteInputs.at(-1)!.enabled, false, "automatic multi-character presence cannot be promised");
+    assert.ok(text(h.renderEngines()).includes("en mode Auto"));
+    assert.equal(h.cards().length, 2); assert.equal(h.requests.length, 0);
+  } finally { h.dispose(); }
+});
+
+test("HeyGen cinematic and legacy Booster choices keep their established route outside the Studio avatar guard", async () => {
+  for (const source of ["studio", "booster"] as const) {
+    const h = harness("video", "heygen-avatar", 8, { source, realEnginePreference: true });
+    try {
+      await h.addPhoto("scene.png", "environment"); await h.addPhoto("product.png", "product");
+      assert.equal(h.quoteInputs.at(-1)!.source, source); assert.equal(h.quoteInputs.at(-1)!.enabled, true);
+      assert.ok(elements(h.renderEngines()).some(node => node.type === "option" && String(node.props.value).startsWith("heygen-avatar:") && !node.props.disabled));
+      assert.equal(h.requests.length, 0);
+    } finally { h.dispose(); }
+  }
+  const legacy = harness("video", "heygen-avatar", 8, { source: "booster", realEnginePreference: true });
+  try {
+    await legacy.addPhoto("Alice.png", "character"); await legacy.addPhoto("Bob.png", "character"); legacy.setSound("characters"); legacy.closeSettings();
+    assert.equal(legacy.quoteInputs.at(-1)!.enabled, true);
+    assert.equal(legacy.cards().length, 2); assert.equal(legacy.requests.length, 0);
+  } finally { legacy.dispose(); }
 });

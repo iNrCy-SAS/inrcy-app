@@ -15,6 +15,21 @@ function quota(accountId = "account-a", remaining = 500, creditsReady = true) {
 }
 const input = (videoEngine = "omni"): MediaCreditQuoteInput => ({ kind: "video", format: "story", operation: "generate", creationMode: "free", inputMode: "essential", identityMode: "auto", videoEngine: videoEngine as MediaCreditQuoteInput["videoEngine"], videoResolution: "720p", durationSeconds: 8, sceneMode: "single", inspirationImagesCount: 0, withNarration: false, teamVideoSpeechMode: "voiceover" });
 
+test("quote transport retains the original required and optional reference metadata alongside exact dialogue", async () => {
+  const first: MediaCreditQuoteInput = { ...input("heygen-avatar"), source: "studio", teamVideoSpeechMode: "characters", inspirationImagesCount: 3,
+    inspirationImages: [{ role: "environment", usage: "required" }, { role: "character", usage: "required", characterIndex: 1 }, { role: "character", usage: "inspiration", characterIndex: 2 }],
+    exactDialogue: [{ speaker: "character", characterIndex: 1, text: "Bonjour, bienvenue chez nous." }] };
+  const h = harness(first); h.runTimers();
+  assert.deepEqual(h.requests[0].input.inspirationImages, first.inspirationImages);
+  assert.deepEqual(h.requests[0].input.exactDialogue, first.exactDialogue);
+  assert.equal(h.requests[0].input.source, "studio");
+  h.respond(0, "account-a"); await h.flush(); assert.equal(h.status().ready, true);
+  h.eligible(false);
+  h.update({ ...first, inspirationImages: first.inspirationImages!.map((reference, index) => index === 2 ? { ...reference, usage: "required" } : reference) });
+  assert.equal(h.status().ready, false); assert.deepEqual(h.status().authorization, {});
+  h.runTimers(); assert.equal(h.requests.length, 1, "a newly unsupported required character cannot use the previous authorisation"); h.dispose();
+});
+
 test("ordinary image typing keeps the confirmed quote while a native-logo decision invalidates it", async () => {
   const base: MediaCreditQuoteInput = { kind: "image", operation: "generate", creationMode: "free", imageEngine: "flux", format: "square", inspirationImagesCount: 3,
     officialLogoIncluded: false, freePrompt: "Une affiche sans logo." };

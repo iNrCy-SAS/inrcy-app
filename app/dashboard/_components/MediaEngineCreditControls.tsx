@@ -270,7 +270,8 @@ export default function MediaEngineCreditControls(props: Props) {
     else onVideoEngineChange(replacementEngine, replacementResolution);
   }, [kind, disabled, videoEngine, replacementEngine, replacementResolution, onResolutionChange, onVideoEngineChange]);
   const selectable = (engine: AiMediaVideoEngine) => choices.some(choice => choice.engine === engine && pairSelectable(choice.engine, choice.resolution));
-  const recommended = (props.kind === "video" ? AI_MEDIA_AVAILABLE_VIDEO_MODELS : AI_MEDIA_IMAGE_MODELS).find((option) => option.id === props.recommendation?.engine);
+  const recommended = (props.kind === "video" ? AI_MEDIA_AVAILABLE_VIDEO_MODELS : AI_MEDIA_IMAGE_MODELS).find((option) =>
+    option.id === props.recommendation?.engine && (props.kind !== "video" || selectable(option.id as AiMediaVideoEngine)));
   const recommendedPairs = choices.filter((choice) => choice.engine === props.recommendation?.engine && pairSelectable(choice.engine, choice.resolution));
   const recommendedPair = recommendedPairs.find((choice) => choice.resolution === getAiMediaVideoModel(choice.engine).defaultResolution) ??
     recommendedPairs.sort((first, second) => first.creditsPerSecond - second.creditsPerSecond)[0];

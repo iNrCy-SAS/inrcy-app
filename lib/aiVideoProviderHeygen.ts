@@ -7,7 +7,7 @@ import {
 import { createHeygenApiClient, HeygenApiError, type HeygenAsset, type HeygenStudioScene } from "./aiVideoHeygenApi.ts";
 import { AiVideoProviderPending, isAiMediaPendingVideo, AI_MEDIA_HEYGEN_MAX_ESTIMATED_COST_MICRO_USD, type AiMediaPendingVideo } from "./aiMediaPendingVideo.ts";
 import { estimateHeygenBillableDurationSeconds } from "./aiMediaHeygenBilling.ts";
-import { usesHeygenAvatarRoute } from "./aiMediaHeygenRoute.ts";
+import { usesHeygenAvatarRoute, getAiMediaHeygenRequiredCharacterIssue } from "./aiMediaHeygenRoute.ts";
 import { generateHeygenCinematicVideo } from "./aiVideoHeygenCinematic.ts";
 import { prepareAiMediaIdentityReferences } from "./aiMediaIdentityReferences.ts";
 import { prepareHeygenBackground, prepareHeygenAvatarImage, createHeygenSilenceWav } from "./aiVideoHeygenBackground.ts";
@@ -68,6 +68,11 @@ export const heygenAiVideoProvider: AiVideoProvider = {
     assertAiVideoReferenceTeamProviderEgress(args, "heygen");
     if (!usesHeygenAvatarRoute(args.request)) return generateHeygenCinematicVideo(args);
     const turns = buildHeygenDialogueTurns(args);
+    if (args.nativeHeygenVisualComposition === true) {
+      const issue = getAiMediaHeygenRequiredCharacterIssue(args.request,
+        turns.filter(turn => !turn.offscreen && turn.reference > 0).map(turn => turn.reference));
+      if (issue) throw Object.assign(new TypeError(issue.message), { code: issue.code });
+    }
     const language = (args.contentLanguage || "fr").split(/[-_]/)[0];
     const client = createHeygenApiClient({ apiKey: process.env.HEYGEN_API_KEY || "" });
     const key = `inrcy-${createHash("sha256").update(`${args.accountId}:${args.jobId || args.canonicalPromptSha256}`).digest("hex").slice(0,40)}`;
