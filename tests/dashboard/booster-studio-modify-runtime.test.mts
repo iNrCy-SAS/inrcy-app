@@ -59,6 +59,7 @@ const sources = {
   "@/lib/aiMediaExactDialogue": compile("lib/aiMediaExactDialogue.ts"),
   "@/lib/aiMediaCharacterVoiceover": compile("lib/aiMediaCharacterVoiceover.ts"),
   "@/lib/browserRequestTimeout": compile("lib/browserRequestTimeout.ts"),
+  "@/lib/aiMediaImageLogoPolicy": compile("lib/aiMediaImageLogoPolicy.ts"),
   ...Object.fromEntries(["inrStudioNavigation", "inrStudioViewport", "inrStudioModalPolicy", "inrAssistantStudioHandoff", "inrAssistantStudioDraft", "aiMediaModelCatalog", "aiMediaGenerationContracts", "aiMediaSoundtrackDefinitions", "aiMediaVideoSpeechBudget", "aiMediaSpokenScript", "aiMediaVideoTimeline", "studioInspirationImagePolicy", "aiMediaNarrationVoices", "mediaRules", "aiMediaCharacterVoices", "inrAssistantStudioModifierSelection", "inrAssistantMediaUiClient", "mediaUploadPolicy", "userFacingErrors", "aiMediaGenerationPublicErrorI18n", "aiMediaGenerationPublicErrorCopy", "appLanguage", "publicationErrorFrench", "metaGraphErrorClassification"].map(name => ["@/lib/" + name, compile("lib/" + name + ".ts")])),
 };
 const dictionaries = { booster: JSON.parse(read("messages/fr-FR/booster.json")), media: JSON.parse(read("messages/fr-FR/media.json")), shell: JSON.parse(read("messages/fr-FR/shell.json")) };

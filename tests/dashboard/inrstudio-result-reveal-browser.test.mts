@@ -26,6 +26,7 @@ const modules = {
   workspace: compile(read("app/dashboard/_components/MediaGenerationCreationWorkspace.tsx")),
   "./MediaResultViewer": compile(read("app/dashboard/_components/MediaResultViewer.tsx")),
   "@/lib/aiMediaModelCatalog": compile(read("lib/aiMediaModelCatalog.ts")),
+  "@/lib/aiMediaImageLogoPolicy": compile(read("lib/aiMediaImageLogoPolicy.ts")),
   "@/app/dashboard/_hooks/useMediaResultReveal": compile(read("app/dashboard/_hooks/useMediaResultReveal.ts")),
   localInterface: compile(read("app/dashboard/_hooks/useInrAssistantLocalInterface.ts")),
   localClose: compile(read("app/dashboard/_hooks/useInrAssistantLocalClose.ts")),
