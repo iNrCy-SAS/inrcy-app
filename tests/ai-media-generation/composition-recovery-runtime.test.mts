@@ -9,9 +9,10 @@ import type * as Recovery from "../../lib/aiMediaCompositionRecovery.ts";
 import * as soundtrackCatalog from "../../lib/aiMediaSoundtrackCatalog.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import * as pending from "../../lib/aiMediaPendingVideo.ts";
+import type * as Preparation from "../../lib/aiVideoHeygenPreparation.ts";
 
 const accountId = "11111111-1111-4111-8111-111111111111", jobId = "22222222-2222-4222-8222-222222222222", authUserId = "33333333-3333-4333-8333-333333333333";
-function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; leaseLost?: boolean; composeFails?: string; cleanupRows?: Array<{storage_bucket:string;storage_path:string}>; providerState?: "processing" | "completed" | "failed"; providerDuration?: number; providerStatusFails?: boolean; receiptWriteFails?: boolean; receiptWriteLostAck?: boolean; receiptCasConflict?: boolean; readyLostAck?: boolean; bucketFails?: boolean } = {}) {
+function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; leaseLost?: boolean; composeFails?: string; cleanupRows?: Array<{storage_bucket:string;storage_path:string}>; providerState?: "processing" | "completed" | "failed"; voiceState?: "ACTIVE" | "PENDING" | "FAILED"; supplierCommitFailsOnce?: boolean; preparationAcceptedWriteFails?: boolean; providerDuration?: number; providerStatusFails?: boolean; receiptWriteFails?: boolean; receiptWriteLostAck?: boolean; receiptCasConflict?: boolean; readyLostAck?: boolean; bucketFails?: boolean } = {}) {
   const objects = new Map<string, Buffer>();
   const events: string[] = [];
   const warnings: unknown[][] = [];
@@ -25,6 +26,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
   let savedMedia: { buffer: Buffer } | undefined;
   const job: Record<string,unknown> = {id:jobId,account_id:accountId,actor_auth_user_id:authUserId,status:"processing",metadata:{format:"story"}};
   let casConflictRemaining=options.receiptCasConflict===true, receiptAckRemaining=options.receiptWriteLostAck===true,readyAckRemaining=options.readyLostAck===true;
+  let supplierCommitFailure = options.supplierCommitFailsOnce === true;
   const runtimeModule = { exports: {} };
   const supabaseAdmin = {
     from: (table: string) => {
@@ -65,6 +67,10 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
         record!.manifest_path=args.p_manifest_path;record!.state="ready";
         if(readyAckRemaining){readyAckRemaining=false;return {data:null,error:new Error("lost ready acknowledgement")};}
       }
+      if (name === "abandon_ai_media_composition_checkpoint") {
+        if (!record || record.state !== "uploading" || record.account_id !== args.p_account_id || record.job_id !== args.p_job_id || record.lease_token !== args.p_lease_token) return {data:false,error:null};
+        record.state = "failed"; return {data:true,error:null};
+      }
       if (name === "claim_ai_media_composition_checkpoint_v2") { if (record) record.attempts = Number(record.attempts) + 1; return { data: record ? [{...record}] : [], error: null }; }
       if (name === "list_expired_ai_media_composition_objects_v2") return { data: options.cleanupRows || [], error: null };
       if (name === "assert_ai_media_composition_lease" && options.leaseLost) return { data: null, error: new Error("lease conflict") };
@@ -74,6 +80,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
       getBucket: async () => ({data:options.bucketFails?null:{public:false},error:options.bucketFails?new Error("bucket unavailable"):null}),
       from: (bucket: string) => ({
         upload: async (storagePath: string, buffer: Buffer, settings:{contentType:string}) => {
+          if (options.preparationAcceptedWriteFails && storagePath.endsWith("heygen-preparation.json") && JSON.parse(buffer.toString()).state === "submitted") return {error:new Error("lost private receipt")};
           if (options.uploadFails) return { error: { code: "InvalidMimeType", statusCode: "415", message: "SECRET URL https://private.invalid?token=secret" } };
           // Mirror the production media bucket that rejects WAV and JSON.
           const allowed = bucket === "inrcy-ai-composition"
@@ -94,12 +101,20 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
   const stubs: Record<string, unknown> = {
     sharp: () => ({ png() { return this; }, toBuffer: async () => Buffer.from("transparent-silent-recovery-overlay") }),
     "./aiMediaPendingVideo.ts": pending,
+    "./aiVideoHeygenPreparation.ts": runtimeModules({ "@/lib/aiGatewayAccountGuard": {
+      commitAiGatewayAccountAttempt: async () => { events.push("supplier-commit"); if (supplierCommitFailure) { supplierCommitFailure = false; throw new Error("temporary Redis outage"); } }, rollbackAiGatewayAccountAttempt: async () => { events.push("supplier-rollback"); },
+    } })<typeof Preparation>("lib/aiVideoHeygenPreparation.ts"),
     "./aiVideoHeygenApi.ts": { createHeygenApiClient: () => ({
+      getVoiceStatus: async (id: string) => { events.push(`voice-get:${id}`); return options.voiceState || "PENDING"; },
+      submitVideo: async () => { events.push("provider-submit");
+        const prepared = [...objects.entries()].find(([path]) => path.endsWith("heygen-preparation.json"));
+        assert.equal(JSON.parse(prepared![1].toString()).state, "submitting"); return "prepared-video"; },
       getVideo: async (id: string) => { events.push(`provider-get:${id}`); if (options.providerStatusFails) throw new Error("private upstream transport"); return { id, status: options.providerState || "processing", durationSeconds: options.providerDuration ?? 8, videoUrl: "https://resource2.heygen.ai/paid.mp4" }; },
       getCinematicVideo: async (id: string) => { events.push(`cinematic-get:${id}`); if (options.providerStatusFails) throw new Error("private upstream transport"); return { id, status: options.providerState || "processing", durationSeconds: options.providerDuration ?? 8, videoUrl: "https://resource2.heygen.ai/paid.mp4", width:768, height:1344 }; },
       downloadVideo: async () => { events.push("provider-download"); return Buffer.from("paid-heygen-mp4"); },
     }) },
     "./aiVideoProviderHeygen.ts": { cleanupHeygenTemporaryResources: async () => { events.push("provider-cleanup"); } },
+    "@/lib/aiGatewayAccountGuard": { rollbackAiGatewayAccountAttempt: async () => { events.push("supplier-rollback"); } },
     "server-only": {}, "@/lib/supabaseAdmin": { supabaseAdmin },
     "@/lib/aiMediaGeneratedVideo": { composeOriginalAiVideo: async (input: Recovery.AiMediaCompositionInput) => {
       events.push("compose"); composed = input; composeCalls.push(input);
@@ -142,6 +157,83 @@ async function saveHeygenCheckpoint(h: ReturnType<typeof harness>, durationSecon
     input: { ...input, durationSeconds, clips: [{ buffer: Buffer.alloc(0), durationSeconds }], nativeAudioMode: "dialogue", narration: null },
     pendingProvider: pendingTask(), metadata: { provider: "heygen-direct", video_engine: "heygen-avatar", prompt: "private brief" } });
 }
+function voicePreparationFixture(): Preparation.HeygenPreparedVideo {
+  const key = "inrcy-" + "a".repeat(40);
+  return { version: 1, accountId, jobId, createdAt: Date.now(), state: "waiting", idempotencyKey: key, reservation: null,
+    input: { title: key, resolution: "1080p", aspect_ratio: "9:16", scenes: [{ type: "avatar_video", input: { type: "avatar", avatar_id: "avatar-1",
+      background: { type: "image", source: { type: "asset_id", asset_id: "asset-1" } }, remove_background: true,
+      script: "Un texte strictement privé pour la voix d’origine.", voice_id: "voice-1" } }] } };
+}
+async function saveVoicePreparation(h: ReturnType<typeof harness>) {
+  await h.runtime.persistAiMediaCompositionCheckpoint({ accountId, jobId, authUserId,
+    input: { ...input, nativeAudioMode: "dialogue", narration: null },
+    pendingProvider: { ...pendingTask(), videoId: "voice-preparation", stage: "voice_preparation", preparedVoice: true },
+    providerPreparation: voicePreparationFixture(), providerReceiptOnly: true,
+    metadata: { provider: "heygen-direct", video_engine: "heygen-avatar", video_finishing_requested: false } });
+}
+test("voice preparation persists speech only in private storage and resumes the same accepted clone until the one render is saved", async () => {
+  const options = { voiceState: "PENDING" as "PENDING" | "ACTIVE", providerState: "processing" as "processing" | "completed" };
+  const h = harness(options); await saveVoicePreparation(h);
+  assert.ok([...h.objects.keys()].some(path => path.endsWith("heygen-preparation.json")));
+  assert.doesNotMatch(JSON.stringify(h.job.metadata), /strictement privé|script|reservation|https:/);
+  for (let poll = 0; poll < 3; poll++) assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "retry_pending");
+  assert.ok(!h.events.includes("provider-submit") && !h.events.includes("fail") && !h.events.includes("provider-cleanup"));
+  assert.equal(h.record!.attempts, 0);
+  options.voiceState = "ACTIVE";
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "retry_pending");
+  const receipt = (h.job.metadata as Record<string, unknown>).ai_media_pending_video_receipt as {manifest:{pendingProvider:pending.AiMediaPendingVideo}};
+  assert.equal(receipt.manifest.pendingProvider.videoId, "prepared-video"); assert.equal(receipt.manifest.pendingProvider.stage, undefined);
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "retry_pending");
+  options.providerState = "completed";
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "completed");
+  assert.equal(h.events.filter(item => item === "provider-submit").length, 1);
+  assert.equal(h.events.filter(item => item === "voice-get:voice-1").length, 4);
+  assert.ok(h.events.includes("supplier-commit") && h.events.includes("provider-cleanup"));
+  assert.ok(h.events.indexOf("provider-cleanup") > h.events.indexOf("complete"));
+});
+test("a private preparation upload failure cannot mark the checkpoint ready from an identifiers-only receipt", async () => {
+  const h = harness({ uploadFails: true }); await assert.rejects(saveVoicePreparation(h));
+  assert.equal(h.record!.state, "uploading"); assert.ok(!h.events.includes("ready_ai_media_composition_checkpoint"));
+  assert.ok(!h.events.includes("provider-submit") && !h.events.includes("complete"));
+});
+test("an unsaved unpaid preparation is atomically abandoned, cleaned and released while ready or foreign checkpoints cannot be compensated", async () => {
+  const task = { ...pendingTask(), videoId: "voice-preparation", stage: "voice_preparation" as const, preparedVoice: true as const };
+  const failed = harness({ uploadFails: true }); await assert.rejects(saveVoicePreparation(failed));
+  const checkpoint = { accountId, jobId, leaseToken: String(failed.record!.lease_token) };
+  assert.equal(await failed.runtime.abandonPendingHeygenVoicePreparation({ checkpoint, task, preparation: voicePreparationFixture() }), true);
+  assert.equal(failed.record!.state, "failed");
+  for (const event of ["provider-cleanup", "supplier-rollback", "fail"]) assert.equal(failed.events.filter(value => value === event).length, 1);
+  assert.ok(!failed.events.includes("provider-submit"));
+  const ready = harness(); await saveVoicePreparation(ready);
+  assert.equal(await ready.runtime.abandonPendingHeygenVoicePreparation({ checkpoint: {accountId,jobId,leaseToken:String(ready.record!.lease_token)}, task, preparation:voicePreparationFixture() }), false);
+  assert.ok(!ready.events.includes("provider-cleanup") && !ready.events.includes("supplier-rollback") && !ready.events.includes("fail"));
+  const foreign = harness({ uploadFails: true }); await assert.rejects(saveVoicePreparation(foreign));
+  assert.equal(await foreign.runtime.abandonPendingHeygenVoicePreparation({ checkpoint: {accountId,jobId,leaseToken:"44444444-4444-4444-8444-444444444444"}, task, preparation:voicePreparationFixture() }), false);
+  assert.ok(!foreign.events.includes("provider-cleanup") && !foreign.events.includes("fail"));
+});
+test("an explicitly failed prepared voice releases the client reservation and cleans its original tracked resources", async () => {
+  const h = harness({ voiceState: "FAILED" }); await saveVoicePreparation(h);
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "failed");
+  assert.equal(h.record!.state, "failed"); assert.ok(h.events.includes("supplier-rollback") && h.events.includes("fail") && h.events.includes("provider-cleanup"));
+  assert.ok(!h.events.includes("provider-submit") && !h.events.includes("supplier-commit"));
+});
+test("a metadata acknowledgement recovers the original render after a lost private accepted-state write, without another POST", async () => {
+  const h = harness({ voiceState: "ACTIVE", preparationAcceptedWriteFails: true }); await saveVoicePreparation(h);
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "retry_pending");
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "retry_pending");
+  assert.equal(h.events.filter(item => item === "provider-submit").length, 1);
+  assert.equal(h.events.filter(item => item === "provider-get:prepared-video").length, 2);
+});
+test("a transient supplier settlement failure after metadata acknowledgement is retried atomically without submitting again", async () => {
+  const h = harness({ voiceState: "ACTIVE", supplierCommitFailsOnce: true }); await saveVoicePreparation(h);
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "retry_pending");
+  assert.equal(h.events.filter(item => item === "provider-submit").length, 1);
+  assert.equal(h.events.filter(item => item === "provider-get:prepared-video").length, 0);
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "retry_pending");
+  assert.equal(h.events.filter(item => item === "supplier-commit").length, 2);
+  assert.equal(h.events.filter(item => item === "provider-submit").length, 1);
+  assert.equal(h.events.filter(item => item === "provider-get:prepared-video").length, 1);
+});
 test("pending HeyGen checkpoints persist the remote ID and montage privately without uploading an empty video", async () => {
   const h = harness(); await saveHeygenCheckpoint(h);
   assert.ok(![...h.objects.keys()].some(key => key.endsWith(".mp4")));

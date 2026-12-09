@@ -60,10 +60,6 @@ const generationRouteSource = readFileSync(
   path.join(ROOT, "app/api/media-generation/generate/route.ts"),
   "utf8",
 );
-const brandRendererSource = readFileSync(
-  path.join(LIB_ROOT, "aiMediaBrandRenderer.ts"),
-  "utf8",
-);
 const copywriterSource = readFileSync(
   path.join(LIB_ROOT, "aiMediaCopywriter.ts"),
   "utf8",
@@ -861,11 +857,11 @@ test("Flyer comparatif reste un contrat graphique structuré jusqu’au moteur",
   for (const expected of [
     /TYPE DE CRÉATION STRUCTURÉ — FLYER COMMERCIAL/,
     /simple photo stock plein cadre/,
-    /arrière-plan équilibré pour deux offres/,
-    /sans dessiner de cartes, de colonnes, de tarifs/,
+    /deux cartes ou deux colonnes d’offres équilibrées/,
+    /noms, prix, bénéfices et CTA/,
     /RENDU AFFICHE GRAPHIQUE AUTORITAIRE/,
-    /uniquement un arrière-plan commercial propre/,
-    /La grille complète du flyer sera ensuite composée avec les mots et chiffres exacts/,
+    /Composer chaque information lisible dans la zone graphique/,
+    /informations explicitement demandées dans le brief/,
     /16:9/,
     /DIRECTION VISUELLE STRUCTURÉE — BOLD/,
   ]) {
@@ -988,17 +984,17 @@ test("un brief commercial ne peut pas être généré silencieusement sans texte
   assertUiCopy("shell", "votre_brief_demande_du_texte_visible_077ac35b", "Votre brief demande du texte visible. Choisissez « Texte rédigé par l’IA » ou « Texte exact » avant de générer.");
 });
 
-test("la composition locale garde tout le deck et ne dessine jamais un accent seul", () => {
-  assert.match(generationServerSource, /composedImageBody/);
-  assert.match(generationServerSource, /imageScene\.eyebrow \|\| creativePlan\.companyName/);
-  assert.match(generationServerSource, /imageScene\.title \|\| creativePlan\.headline/);
-  assert.match(generationServerSource, /creativePlan\.cta/);
-  assert.doesNotMatch(
-    generationServerSource,
-    /eyebrow:\s*""[\s\S]{0,120}body:\s*""/,
-  );
-  assert.match(brandRendererSource, /const hasVisibleCopy/);
-  assert.match(brandRendererSource, /if \(!hasVisibleCopy\) return transparent/);
+test("le rendu natif garde le deck complet sans composer de surimpression image", () => {
+  const headline = "Des meubles pour votre intérieur";
+  const subline = "Standard : 58 € / mois — Premium : 108 € / mois";
+  const cta = "Demandez votre rendez-vous";
+  const request = normalizeAiMediaGenerationRequest(baseRequest({ imagePurpose: "flyer", textMode: "ai", withText: true }));
+  const prompt = buildAiMediaPrompt({ request, profile: profileFixture(),
+    copy: { headline, subline, cta, scenes: [{ eyebrow: "Notre atelier", title: headline, body: subline }] } });
+  for (const copy of [headline, subline, cta, "Notre atelier"]) assert.equal(prompt.split(copy).length - 1, 1, copy);
+  assert.match(prompt, /RENDU NATIF DES TEXTES IMAGE/);
+  assert.doesNotMatch(generationServerSource, /composeAiMediaBrandedImage\(|composeAiMediaContactImage\(|composedImageBody/);
+  assert.doesNotMatch(prompt, /COMPOSITION LOCALE DU TEXTE|composés localement/);
   assert.match(copywriterSource, /recoverCopywriterFailure/);
   assert.match(copywriterSource, /ai_media_visible_copy_unavailable/);
 });

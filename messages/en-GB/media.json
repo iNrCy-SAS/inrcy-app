@@ -975,7 +975,7 @@
   "ai_generator_duration_scene_single": "{seconds} s · 1 scene",
   "ai_generator_duration_scene_multi": "{seconds} s · 2 scenes",
   "ai_generator_duration_adjusted": "{model}: adjusted to {seconds} seconds, {scenes}.",
-  "ai_generator_engine_info_logo_overlay": "Your saved logo is added separately and does not count towards your five media items.",
+  "ai_generator_engine_info_logo_overlay": "The AI incorporates your saved logo into the image. It does not count towards your five media items.",
   "ai_generator_editor_settings_label": "Media settings",
   "ai_generator_editor_tab_criteria": "Criteria",
   "ai_generator_editor_tab_prompt": "Prompt",
@@ -1188,7 +1188,7 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "Each person speaks in a separate shot. Avatar mode does not compose a group scene. Final length follows the speech; the selected duration is a guide.",
   "ai_generator_model_reference_duration_available": "With multiple photos, available durations: {durations}.",
   "ai_generator_image_logo_reference_limit": "Your saved logo is added separately and does not count towards your five media items.",
-  "ai_generator_image_logo_unavailable": "Your saved logo is added separately and does not count towards your five media items.",
+  "ai_generator_image_logo_unavailable": "This engine cannot incorporate your reference logo. Choose a compatible engine or turn the logo off.",
   "ai_generator_speech_settings_title": "Settings",
   "ai_generator_speech_settings_mode": "Speech mode",
   "ai_generator_speech_settings_voices": "Character voices",
@@ -1219,5 +1219,5 @@
   "ai_generator_video_text_bottom": "Bottom",
   "ai_generator_video_text_required": "Enter the text to display (600 characters maximum).",
   "ai_generator_video_text_hint": "This text appears on screen independently of speech and subtitles.",
-  "ai_generator_image_text_hint": "This text is added to the image exactly as you enter it."
+  "ai_generator_image_text_hint": "The AI incorporates these words into the image, with nothing added afterwards."
 }

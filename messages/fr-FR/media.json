@@ -975,7 +975,7 @@
   "ai_generator_duration_scene_single": "{seconds} s · 1 scène",
   "ai_generator_duration_scene_multi": "{seconds} s · 2 scènes",
   "ai_generator_duration_adjusted": "{model} : durée adaptée à {seconds} secondes, {scenes}.",
-  "ai_generator_engine_info_logo_overlay": "Le logo enregistré est ajouté séparément et ne compte pas parmi vos cinq médias.",
+  "ai_generator_engine_info_logo_overlay": "L’IA intègre le logo enregistré dans l’image. Il ne compte pas parmi vos cinq médias.",
   "ai_generator_editor_settings_label": "Réglages du média",
   "ai_generator_editor_tab_criteria": "Critères",
   "ai_generator_editor_tab_prompt": "Prompt",
@@ -1188,7 +1188,7 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "Chaque personne parle dans son propre plan. Ce mode avatar ne compose pas une scène de groupe. La durée finale suit les paroles ; la durée choisie est indicative.",
   "ai_generator_model_reference_duration_available": "Avec plusieurs photos, durées disponibles : {durations}.",
   "ai_generator_image_logo_reference_limit": "Le logo enregistré est ajouté séparément et ne compte pas parmi vos cinq médias.",
-  "ai_generator_image_logo_unavailable": "Le logo enregistré est ajouté séparément et ne compte pas parmi vos cinq médias.",
+  "ai_generator_image_logo_unavailable": "Ce moteur ne peut pas intégrer votre logo de référence. Choisissez un moteur compatible ou désactivez le logo.",
   "ai_generator_speech_settings_title": "Réglages",
   "ai_generator_speech_settings_mode": "Mode de parole",
   "ai_generator_speech_settings_voices": "Voix des personnages",
@@ -1219,5 +1219,5 @@
   "ai_generator_video_text_bottom": "En bas",
   "ai_generator_video_text_required": "Saisissez le texte à afficher (600 caractères maximum).",
   "ai_generator_video_text_hint": "Ce texte apparaît à l’écran, indépendamment des paroles et des sous-titres.",
-  "ai_generator_image_text_hint": "Ce texte est ajouté à l’image avec les mots exacts que vous saisissez."
+  "ai_generator_image_text_hint": "L’IA intègre ces mots dans l’image, sans ajout après génération."
 }

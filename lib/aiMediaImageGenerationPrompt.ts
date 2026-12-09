@@ -1,8 +1,11 @@
 import { describeAiMediaBrandColors } from "@/lib/aiMediaColorDirection";
 import { AI_MEDIA_FORMAT_SPECS } from "@/lib/aiMediaGenerationContracts";
-import { getAiLanguageLabel } from "@/lib/aiWritingProfile";
 import { buildAiContentLocationInstruction } from "./aiContentLocation.ts";
 import { buildAiMediaGlobalConstraints } from "./aiMediaGlobalConstraints.ts";
+import {
+  buildAiMediaNativeImageTextContract,
+  deduplicateAiMediaNativeImageCopy,
+} from "./aiMediaNativeImageText.ts";
 import {
   AI_MEDIA_COMPILED_PROMPT_MAX_CHARS,
   AI_MEDIA_PROMPT_VERSION,
@@ -23,13 +26,6 @@ import {
   getAiMediaReferenceGroups,
   type AiMediaPromptBuilderArgs,
 } from "@/lib/aiMediaPromptShared";
-
-const AI_MEDIA_GENERIC_HEADLINE_BLACKLIST = [
-  ["Votre projet", "entre de bonnes mains"].join(" "),
-  ["Votre projet", "prend vie"].join(" "),
-  ["Une expertise", "à votre service"].join(" "),
-  ["Une réponse", "sur mesure"].join(" "),
-].join(" ; ");
 
 function buildImageGenerationModeContract(args: AiMediaPromptBuilderArgs) {
   const { request } = args;
@@ -87,21 +83,13 @@ function buildImagePurposeContract(args: AiMediaPromptBuilderArgs) {
       common,
       "INTERDICTION : ne jamais produire une simple photo stock plein cadre, un portrait générique ou une photographie avec une petite barre décorative.",
       "Imposer une vraie composition graphique professionnelle : grille éditoriale, hiérarchie titre/offre, zones de texte volontairement dessinées, contrastes lisibles, marges sûres, point focal commercial et zone d’appel à l’action.",
-      args.deferVisibleElementsToComposer
-        ? comparisonRequested
-          ? "COMPARAISON OBLIGATOIRE GÉRÉE PAR INR'CY : conserver un arrière-plan équilibré pour deux offres de même importance, sans dessiner de cartes, de colonnes, de tarifs ni de faux éléments d’interface."
-          : "MISE EN PAGE COMMERCIALE GÉRÉE PAR INR'CY : conserver un arrière-plan lisible sans dessiner de carte d’offre ni de faux élément d’interface."
-        : comparisonRequested
+      comparisonRequested
           ? "COMPARAISON OBLIGATOIRE : prévoir deux cartes ou deux colonnes d’offres équilibrées et immédiatement comparables, avec emplacements distincts pour les noms, prix, bénéfices et CTA. Les deux offres ont la même importance visuelle."
           : "Prévoir au moins une carte d’offre structurée avec emplacements distincts pour titre, bénéfices, prix éventuel et CTA.",
       request.imageStyle === "graphic"
         ? "RENDU AFFICHE GRAPHIQUE AUTORITAIRE : formes, aplats, cartes, séparateurs et typographie structurent le visuel ; la photographie éventuelle reste secondaire."
         : "Le rendu choisi complète cette architecture commerciale sans la remplacer.",
-      args.deferVisibleElementsToComposer
-        ? args.hasLogo
-          ? "Le fournisseur livre un arrière-plan commercial propre avec le logo officiel joint déjà intégré. Aucun autre texte, lettre, chiffre, carte tarifaire, tableau, bouton ou panneau vide : la grille du flyer et les mots et chiffres éditoriaux seront composés ensuite. Préserver les lettres présentes dans le logo."
-          : "Le fournisseur livre uniquement un arrière-plan commercial propre, sans texte, sans lettre, sans chiffre, sans carte tarifaire, sans tableau, sans bouton et sans panneau vide. La grille complète du flyer sera ensuite composée avec les mots et chiffres exacts."
-        : "Composer chaque information lisible dans la zone graphique qui lui est réservée.",
+      "Composer chaque information lisible dans la zone graphique qui lui est réservée.",
     ].join("\n");
   }
   const contracts: Record<typeof purpose, string> = {
@@ -256,13 +244,8 @@ function buildImageReferenceContract(args: AiMediaPromptBuilderArgs) {
 
 function buildNativeImageLogoContract(args: AiMediaPromptBuilderArgs, compact = false) {
   if (!args.hasLogo) return "";
-  const safeZone = args.deferVisibleElementsToComposer
-    ? args.request.format === "portrait" || args.request.format === "story"
-      ? " Logo dans la moitié haute, hors copie/contact ajoutés dans la moitié basse."
-      : " Logo dans la moitié droite, hors copie/contact ajoutés dans la moitié gauche."
-    : "";
-  if (compact) return `INTÉGRATION NATIVE DU LOGO : dernier fichier, UNE SEULE FOIS, forme/couleurs/proportions/lettres fidèles ; taille/position du brief. Pas d’ajout ultérieur.${safeZone}`;
-  return `INTÉGRATION NATIVE DU LOGO : le dernier fichier joint est le logo officiel. L’intégrer naturellement UNE SEULE FOIS dans le rendu du moteur, en respectant sa forme, ses couleurs, ses proportions et l’orthographe de ses lettres. Respecter la position et la taille demandées dans le brief ; sinon privilégier un emplacement lisible et cohérent qui ne masque pas le sujet. Ne pas le réinventer ni le dupliquer. Le logo ne sera pas ajouté après la génération ; ses lettres font exception aux interdictions de texte éditorial.${safeZone}`;
+  if (compact) return "INTÉGRATION NATIVE DU LOGO : dernier fichier, UNE SEULE FOIS, forme/couleurs/proportions/lettres fidèles, taille/position du brief. Sur décor chargé autorisé, contraste adapté, aucune zone vide préalable ; aucun ajout ultérieur.";
+  return "INTÉGRATION NATIVE DU LOGO : le dernier fichier joint est le logo officiel. L’intégrer naturellement UNE SEULE FOIS dans le rendu du moteur, en respectant sa forme, ses couleurs, ses proportions et l’orthographe de ses lettres. Respecter la position et la taille demandées dans le brief ; sinon choisir un emplacement lisible et cohérent. Le moteur peut le placer par-dessus les images du décor, même chargé, et adapter la composition ou le contraste autour du logo pour le rendre lisible ; aucune zone vide préalable n’est nécessaire. Préserver les visages et les détails essentiels des références obligatoires. Ne pas le réinventer ni le dupliquer. Le logo ne sera pas ajouté après la génération ; ses lettres font exception aux interdictions de texte éditorial.";
 }
 
 function buildCompactImagePurposeContract(args: AiMediaPromptBuilderArgs) {
@@ -276,14 +259,10 @@ function buildCompactImagePurposeContract(args: AiMediaPromptBuilderArgs) {
     );
   return [
     "TYPE DE CRÉATION STRUCTURÉ — FLYER COMMERCIAL.",
-    "Contrat autoritaire : vraie grille éditoriale, hiérarchie titre/offre, marges sûres, contraste lisible et CTA ; jamais une simple photo stock plein cadre ni un portrait générique.",
+    "Vraie grille éditoriale titre/offre/CTA, marges et contraste lisibles ; jamais une simple photo stock ni un portrait générique.",
     comparisonRequested
-      ? args.deferVisibleElementsToComposer
-        ? "COMPARAISON OBLIGATOIRE GÉRÉE PAR INR'CY : fond équilibré pour deux offres de même importance, sans carte, tarif, texte, chiffre ni faux bouton dessiné par le fournisseur."
-        : "COMPARAISON OBLIGATOIRE : deux offres immédiatement comparables, avec zones distinctes pour noms, prix, bénéfices et CTA."
-      : args.deferVisibleElementsToComposer
-        ? "MISE EN PAGE COMMERCIALE GÉRÉE PAR INR'CY : fond lisible sans carte d’offre, tarif, texte ni faux élément d’interface."
-        : "Prévoir une carte d’offre structurée avec zones distinctes pour titre, bénéfices, prix éventuel et CTA.",
+      ? "COMPARAISON OBLIGATOIRE : deux offres comparables et équilibrées, noms/prix/bénéfices/CTA distincts."
+      : "Carte d’offre structurée avec titre/bénéfices/prix éventuel/CTA distincts.",
     request.imageStyle === "graphic"
       ? "RENDU AFFICHE GRAPHIQUE AUTORITAIRE : formes, aplats, séparateurs et typographie structurent le visuel ; toute photographie reste secondaire."
       : "Le rendu choisi complète cette architecture commerciale sans la remplacer.",
@@ -312,10 +291,10 @@ function buildCompactImageReferenceContract(args: AiMediaPromptBuilderArgs) {
     inspirationReferences.filter((reference) => reference.role === role).length;
   return [
     request.inspirationImages.length
-      ? `INVENTAIRE AUTORITAIRE DES RÉFÉRENCES IMAGE — conserver chaque couple rôle/usage : ${inventory}.`
+      ? `RÉFÉRENCES — couples rôle/usage autoritaires : ${inventory}.`
       : args.hasLogo ? "Le logo officiel est le seul fichier de référence : inventer une scène originale guidée par le brief et y intégrer ce logo." : "Aucune référence image : inventer une scène originale guidée par le brief.",
     characterReferences.length
-      ? "RÉFÉRENCE OBLIGATOIRE — PERSONNAGES : détecter et préserver séparément toutes les personnes distinctes des fichiers requis (visage, traits, silhouette, proportions et signes distinctifs) ; toutes doivent rester reconnaissables et en action, sans omission, fusion, permutation, duplication, substitution ni fallback. La pose et le décor source ne sont pas imposés."
+      ? "RÉFÉRENCE OBLIGATOIRE — PERSONNAGES : chaque personne distincte des fichiers requis reconnaissable (visage/traits/silhouette/proportions/signes), en action ; aucune omission/fusion/permutation/duplication/substitution/fallback. Pose et décor libres."
       : "",
     environmentReferences.length
       ? "RÉFÉRENCE OBLIGATOIRE — DÉCOR : conserver le lieu reconnaissable ; aucun décor générique de remplacement ni fallback."
@@ -343,69 +322,6 @@ function buildCompactImageReferenceContract(args: AiMediaPromptBuilderArgs) {
     .join("\n");
 }
 
-function buildImageTextContract(args: AiMediaPromptBuilderArgs) {
-  const { request } = args;
-  const targetLanguage = getAiLanguageLabel(args.profile);
-  const textMode = request.textMode || (request.withText ? "ai" : "none");
-  const exactVisibleText =
-    textMode === "exact"
-      ? cleanAiMediaPromptStructuredText(request.exactText, 600)
-      : "";
-  const aiVisibleHeadline =
-    textMode === "ai" ? cleanAiMediaPromptText(args.copy?.headline, 120) : "";
-
-  if (args.deferVisibleElementsToComposer) {
-    const localTextMode =
-      textMode === "exact" && exactVisibleText
-        ? "MODE TEXTE EXACT : une copie exacte validée est conservée hors du prompt fournisseur puis composée localement, sans reformulation, traduction, correction, ajout ni omission. Ne jamais tenter de la deviner, de la reproduire ni de réserver des glyphes factices."
-        : textMode === "ai" && aiVisibleHeadline
-        ? `MODE TEXTE IA CONTEXTUALISÉ : une accroche originale validée est conservée hors du prompt fournisseur puis composée localement. Ne jamais tenter de la deviner, de la reproduire ni d’ajouter un slogan générique. Clichés interdits : ${AI_MEDIA_GENERIC_HEADLINE_BLACKLIST}.`
-        : args.hasLogo
-          ? "MODE SANS TEXTE ÉDITORIAL : seuls les mots et lettres du logo officiel joint sont autorisés ; aucun slogan, enseigne, sous-titre, légende, CTA ni interface."
-          : "MODE SANS TEXTE : aucun habillage lisible ne sera ajouté ; tout mot, lettre, chiffre, slogan, enseigne, sous-titre, légende, CTA ou interface est interdit.";
-    return [
-      "COMPOSITION LOCALE DU TEXTE : les éléments éditoriaux lisibles exacts seront ajoutés après la génération.",
-      localTextMode,
-      args.hasLogo
-        ? `Le fournisseur crée le fond dans la langue de contexte ${targetLanguage} et y intègre le logo officiel joint, en conservant ses lettres. Aucun autre mot, texte, lettre, chiffre, slogan, enseigne, sous-titre, légende, CTA, interface, écran lisible, téléphone ou coordonnée ; ne pas inventer de logo ni de monogramme.`
-        : `Le fournisseur crée uniquement le fond dans la langue de contexte ${targetLanguage} : aucun mot, texte, lettre, chiffre, slogan, enseigne, sous-titre, légende, CTA, interface, écran lisible, téléphone, coordonnées, logo, monogramme ni pseudo-logo.`,
-      args.hasLogo
-        ? request.format === "portrait" || request.format === "story"
-          ? "Réserver la moitié basse uniquement aux textes et contacts ajoutés ensuite ; garder le logo et le sujet essentiel dans la moitié haute."
-          : "Réserver la moitié gauche uniquement aux textes et contacts ajoutés ensuite ; garder le logo et le sujet essentiel dans la moitié droite."
-        : request.imagePurpose === "flyer"
-        ? "Réserver des zones graphiques calmes et distinctes pour le titre, les cartes d’offres, leurs prix/bénéfices et le CTA ; ne pas remplir ces panneaux avec une photo."
-        : request.format === "portrait" || request.format === "story"
-        ? "Réserver une zone visuellement calme dans la partie inférieure et garder le sujet principal dans la moitié supérieure."
-        : "Réserver une zone visuellement calme sur la moitié gauche et placer le sujet principal dans la moitié droite.",
-      "Ne jamais interpréter, deviner ni redessiner les éléments textuels demandés dans la consigne ponctuelle.",
-    ].join("\n");
-  }
-  if (textMode === "exact" && exactVisibleText) {
-    return [
-      "TEXTE EXACT — CONTRAINTE ABSOLUE : composer le texte fourni sans reformulation, correction, traduction, abréviation ni ajout.",
-      `Afficher exclusivement « ${exactVisibleText} » en respectant chaque mot, la casse et la ponctuation.`,
-      "Ne créer aucun autre titre, slogan, sous-titre, enseigne, légende, CTA, interface, lettre ou chiffre ; garantir une lecture parfaite et des marges sûres.",
-      args.hasLogo ? "Les lettres du logo officiel joint font exception à la restriction du texte éditorial : les préserver lors de son intégration." : "",
-    ].join("\n");
-  }
-  if (textMode === "ai" && aiVisibleHeadline) {
-    return [
-      `LANGUE DU TEXTE VISIBLE — RÈGLE ABSOLUE : le texte destiné au lecteur doit être exclusivement en ${targetLanguage}.`,
-      `TEXTE IA CONTEXTUALISÉ — accroche originale sélectionnée à partir des faits et du sujet actuels, à afficher exactement : « ${aiVisibleHeadline} » avec une hiérarchie typographique professionnelle.`,
-      `Cette accroche doit employer un vocabulaire concret, différer de l’historique récent et ne reprendre aucune structure récente. Clichés interdits : ${AI_MEDIA_GENERIC_HEADLINE_BLACKLIST}.`,
-      request.textKeywords.length
-        ? `Mots-clés ayant guidé l’accroche : ${request.textKeywords
-            .map((value) => cleanAiMediaPromptText(value, 48))
-            .join(", ")}.`
-        : "Aucun mot-clé supplémentaire n’a été imposé.",
-      "Ne jamais ajouter de slogan, sous-titre, paragraphe, enseigne, légende, CTA, interface ni autre texte ; éloigner chaque lettre des bords.",
-      args.hasLogo ? "Les lettres du logo officiel joint font exception à la restriction du texte éditorial : les préserver lors de son intégration." : "",
-    ].join("\n");
-  }
-  return `AUCUN TEXTE VISIBLE — contrainte absolue : Aucun texte visible ne doit être créé ; ne créer ni recopier aucun mot, lettre, chiffre, slogan, enseigne, sous-titre, légende, CTA, interface, écran lisible, téléphone ou coordonnée dans l’image, hors texte déjà présent dans un éventuel logo officiel. La langue configurée est ${targetLanguage}. Toute accroche, même plausible ou générique, est interdite.`;
-}
-
 function buildImagePaletteContract(args: AiMediaPromptBuilderArgs) {
   const palette = describeAiMediaBrandColors(args.brandColors || [], 4);
   if (args.request.useBrandColors && palette.length) {
@@ -416,39 +332,6 @@ function buildImagePaletteContract(args: AiMediaPromptBuilderArgs) {
   return args.hasLogo
     ? "Palette créative libre et cohérente avec le secteur. Ne pas étendre les couleurs du logo à toute l’image : elles doivent rester limitées au logo lui-même."
     : "Palette créative libre, harmonieuse, professionnelle et cohérente avec le secteur.";
-}
-
-function buildCompactImageTextContract(args: AiMediaPromptBuilderArgs) {
-  if (!args.deferVisibleElementsToComposer) {
-    return buildImageTextContract(args);
-  }
-  const { request } = args;
-  const targetLanguage = getAiLanguageLabel(args.profile);
-  const textMode = request.textMode || (request.withText ? "ai" : "none");
-  const localMode =
-    textMode === "exact"
-      ? "MODE TEXTE EXACT : copie validée conservée hors du prompt fournisseur ; elle sera composée localement sans altération."
-      : textMode === "ai"
-        ? "MODE TEXTE IA : accroche validée conservée hors du prompt fournisseur ; elle sera composée localement."
-        : "MODE SANS TEXTE : aucun habillage lisible ne sera ajouté.";
-  const safeZone =
-    args.hasLogo
-      ? request.format === "portrait" || request.format === "story"
-        ? "Copie/contact locaux : moitié basse ; logo et sujet essentiel : moitié haute."
-        : "Copie/contact locaux : moitié gauche ; logo et sujet essentiel : moitié droite."
-      : request.imagePurpose === "flyer"
-      ? "Réserver des zones graphiques calmes distinctes pour titre, offres, bénéfices/prix et CTA."
-      : request.format === "portrait" || request.format === "story"
-        ? "Réserver une zone calme en bas et garder le sujet essentiel dans la moitié supérieure."
-        : "Réserver une zone calme à gauche et garder le sujet essentiel à droite.";
-  return [
-    "COMPOSITION LOCALE DU TEXTE : les éléments éditoriaux lisibles seront ajoutés après génération.",
-    localMode,
-    args.hasLogo
-      ? `FOND FOURNISSEUR (${targetLanguage}) : intégrer le logo joint avec ses lettres. Aucun autre texte, chiffre, téléphone, coordonnée, slogan, CTA ou interface ; ne pas deviner la copie éditoriale.`
-      : `FOND FOURNISSEUR (${targetLanguage}) : aucun mot, lettre, chiffre, slogan, enseigne, sous-titre, légende, CTA, interface, écran lisible, téléphone, coordonnée, logo ni pseudo-logo. Ne jamais deviner le contenu demandé.`,
-    safeZone,
-  ].join("\n");
 }
 
 function compactImageOptionalContext(value: string, maxLength: number) {
@@ -496,7 +379,13 @@ function assembleBudgetedImagePrompt(args: {
 export function buildAiMediaImageGenerationPrompt(
   args: AiMediaPromptBuilderArgs
 ) {
-  const { request, profile } = args;
+  // The text block owns the copy; user intent elsewhere points to it once.
+  const request = {
+    ...args.request,
+    idea: deduplicateAiMediaNativeImageCopy(args.request.idea, args),
+    aiInstruction: deduplicateAiMediaNativeImageCopy(args.request.aiInstruction, args),
+  };
+  const { profile } = args;
   const format = AI_MEDIA_FORMAT_SPECS[request.format];
   const preferences = profile.preferences;
   const preferenceLine = [
@@ -511,7 +400,7 @@ export function buildAiMediaImageGenerationPrompt(
     `Version : ${AI_MEDIA_PROMPT_VERSION}.`,
     buildAiMediaGlobalConstraints(profile),
     "CONTRAT GÉNÉRER IMAGE — mission exclusive : composer une nouvelle image originale, jamais modifier une source ni préparer une animation.",
-    "ORDRE DE PRIORITÉ IMAGE — sécurité et droits ; interdictions globales ; consignes globales pertinentes ; sujet explicite ; consigne explicite ; références obligatoires ; texte exact ou habillage local ; format et zones sûres ; ADN pertinent ; préférences esthétiques. Une couche inférieure ne doit jamais diluer une exigence supérieure.",
+    "ORDRE DE PRIORITÉ IMAGE — sécurité et droits ; interdictions globales ; consignes globales pertinentes ; sujet explicite ; consigne explicite ; références obligatoires ; texte exact natif ; format et zones sûres ; ADN pertinent ; préférences esthétiques. Une couche inférieure ne doit jamais diluer une exigence supérieure.",
     "BRIEF UTILISATEUR PRIORITAIRE :",
     buildAiMediaPromptCreativeBrief(request),
     buildAiMediaPromptInstruction(request),
@@ -521,9 +410,7 @@ export function buildAiMediaImageGenerationPrompt(
     "CONTRAT DU TYPE DE CRÉATION IMAGE :",
     buildImagePurposeContract(args),
     buildImageVisualDirectionContract(args),
-    args.deferVisibleElementsToComposer
-      ? `Créer le fond premium d’un média professionnel au format ${format.aspectRatio} (${format.label}), sans bordure.`
-      : `Créer une image professionnelle entièrement composée au format ${format.aspectRatio} (${format.label}), sans bordure.`,
+    `Créer une image professionnelle entièrement composée au format ${format.aspectRatio} (${format.label}), sans bordure.`,
     request.inputMode !== "essential"
       ? `Typologie : ${request.typology}. Direction visuelle : ${request.visualStyle}.`
       : `MODE STUDIO GUIDÉ IMAGE : typologie ${request.typology}, type ${request.imagePurpose}, style ${request.visualStyle}, direction ${request.visualDirection}, rendu ${request.imageStyle}, cadrage ${request.shotType}, présence ${request.peopleMode}, créativité ${request.creativity}. Le brief reste prioritaire et l’ADN sert uniquement de contexte.`,
@@ -537,7 +424,7 @@ export function buildAiMediaImageGenerationPrompt(
     request.inputMode !== "essential"
       ? `Direction de communication : ${preferenceLine}.`
       : "",
-    buildImageTextContract(args),
+    buildAiMediaNativeImageTextContract(args),
     buildImagePaletteContract(args),
     "CONTRAT DES RÉFÉRENCES IMAGE :",
     buildImageReferenceContract(args),
@@ -552,11 +439,6 @@ export function buildAiMediaImageGenerationPrompt(
     "RÈGLES IMPÉRATIVES IMAGE :",
     "Les paramètres techniques et couleurs de marque sont des instructions de réalisation, jamais des éléments à afficher. Aucun nuancier, échantillon de couleur, code hexadécimal, légende technique ou planche de style ajouté au résultat. Ne pas recopier les annotations techniques autour du sujet des références.",
     buildAiMediaPromptSafetyRules(),
-    args.deferVisibleElementsToComposer
-      ? args.hasLogo
-        ? "COMPOSITION LOCALE DU TEXTE ÉDITORIAL — RÈGLE FINALE PRIORITAIRE : produire le fond avec le logo officiel joint déjà intégré, en préservant ses lettres. Ne pas dessiner les autres textes, chiffres, téléphones ni coordonnées demandés : ces valeurs exactes seront composées ensuite sans être transmises au moteur."
-        : "COMPOSITION EXACTE PRISE EN CHARGE LOCALEMENT APRÈS GÉNÉRATION — RÈGLE FINALE PRIORITAIRE : produire exclusivement le fond sans texte, chiffre, téléphone, coordonnées ni logo. La consigne ponctuelle peut demander leur présence, mais le fournisseur ne doit jamais les dessiner : les valeurs exactes seront ajoutées ensuite sans les transmettre au moteur."
-      : "",
     "CONTRÔLE FINAL IMAGE — vérifier silencieusement : sujet reconnaissable ; consigne exécutée ; références obligatoires fidèles ; inspirations non copiées ; format exact ; texte et identité conformes ; originalité des aspects laissés libres ; aucun slogan générique ; aucun élément parasite. Produire une seule image finale plein cadre, sans explication.",
   ]
     .filter(Boolean)
@@ -592,21 +474,18 @@ export function buildAiMediaImageGenerationPrompt(
       request
     )}`,
     `PARAMÈTRES STUDIO : type ${request.imagePurpose}, rendu ${request.imageStyle}, direction ${request.visualDirection}, style ${request.visualStyle}, cadrage ${request.shotType}, présence ${request.peopleMode}, créativité ${request.creativity}.`,
-    `DIRECTION ARTISTIQUE : ${getAiMediaImageVisualDirection(request)}.`,
-    buildCompactImageTextContract(args),
+    `DIRECTION ARTISTIQUE : ${getAiMediaImageVisualDirection(request).replace(/\s*;\s*Piste facultative[\s\S]*$/, "")}.`,
+    buildAiMediaNativeImageTextContract(args, true),
     buildImagePaletteContract(args),
-    "CONTRAT DES RÉFÉRENCES IMAGE — chaque rôle et usage est autoritaire :",
+    "CONTRAT DES RÉFÉRENCES IMAGE :",
     buildCompactImageReferenceContract(args),
-    `IDENTITÉ ${request.identityMode} : chaque personne distincte des références Personnage obligatoires conservée séparément ; aucune omission, fusion, duplication ni substitution.`,
+    request.identityMode === "brand_avatar"
+      ? "AVATAR DE MARQUE GUIDÉ : reprendre l’avatar autorisé, style et identité fidèles sans substitution."
+      : `IDENTITÉS VISUELLES GUIDÉES (${request.identityMode}) : toutes les personnes requises distinctes, fidèles et sans substitution.`,
     args.castingDirection || "",
     "ANTI-RÉPÉTITION — varier seulement les aspects libres ; sujet, contraintes, références et textes exacts inchangés. Aucun recyclage récent sauf demande.",
     "RÈGLES TECHNIQUES IMAGE — ne jamais afficher paramètres, couleurs ni annotations des références. Aucun nuancier, échantillon de couleur, code hexadécimal, légende technique ou planche de style ajouté au résultat.",
     buildAiMediaPromptSafetyRules(true),
-    args.deferVisibleElementsToComposer
-      ? args.hasLogo
-        ? "COMPOSITION EXACTE PRISE EN CHARGE LOCALEMENT APRÈS GÉNÉRATION — TEXTE ÉDITORIAL : fond avec logo officiel joint déjà intégré. Préserver ses lettres ; autres textes privés, composés localement."
-        : "COMPOSITION EXACTE PRISE EN CHARGE LOCALEMENT APRÈS GÉNÉRATION — RÈGLE FINALE PRIORITAIRE : produire exclusivement le fond sans texte, chiffre, téléphone, coordonnées ni logo. Les valeurs exactes restent hors du prompt fournisseur et seront posées localement."
-      : "",
     "CONTRÔLE FINAL — sujet, consigne, références, format, texte, identité, palette et logo conformes ; inspirations non copiées ; une image finale sans explication.",
   ]
     .filter(Boolean)

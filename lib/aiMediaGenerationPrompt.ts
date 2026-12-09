@@ -21,7 +21,7 @@ export { getAiMediaPromptOutputSpec } from "@/lib/aiMediaPromptOutputSpec";
  */
 export function buildAiMediaPrompt(args: AiMediaPromptBuilderArgs) {
   if (args.request.operation === "modify") {
-    return buildAiMediaModificationPrompt(args.request, buildAiMediaGlobalConstraints(args.profile));
+    return buildAiMediaModificationPrompt(args.request, buildAiMediaGlobalConstraints(args.profile), args.hasLogo);
   }
   if (args.request.creationMode === "free") {
     return args.request.kind === "video"

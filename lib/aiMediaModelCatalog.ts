@@ -20,6 +20,8 @@ export type AiMediaImageModel = Readonly<{
   supportsReferences: boolean;
   supportsModify: boolean;
   maxReferenceImages: number;
+  /** Transport budget includes the separate saved logo; never a customer upload/credit quota. */
+  maxProviderReferenceImages: number;
   supplierBaseCostMicroUsd: number | null;
   supplierReferenceCostMicroUsd: number;
 }>;
@@ -240,26 +242,31 @@ export function restoreAiMediaVideoPreference(engine: unknown, resolution: unkno
   };
 }
 
+// Keep the public upload limit independent from the separate trusted logo.
+// The six-file transport budget stays below the documented native limits:
+// GPT Image 16, Gemini 3.1 Flash Image 14, FLUX.2 Pro at least 8.
+// Grok's selected image model retains its audited three-file total limit;
+// Recraft has no reference-image input in this integration.
 export const AI_MEDIA_IMAGE_MODELS: readonly AiMediaImageModel[] = Object.freeze([
   { id: "openai", label: "OpenAI Image", provider: "openai", providerLabel: "OpenAI", transport: "existing", modelId: null,
     description: "Création et retouche, notamment pour les compositions avec texte précis.",
-    baseCredits: 7, referenceInputCredits: 2, supportsReferences: true, supportsModify: true, maxReferenceImages: 5,
+    baseCredits: 7, referenceInputCredits: 2, supportsReferences: true, supportsModify: true, maxReferenceImages: 5, maxProviderReferenceImages: 6,
     supplierBaseCostMicroUsd: null, supplierReferenceCostMicroUsd: 0 },
   { id: "gemini", label: "Gemini Image", provider: "google", providerLabel: "Google", transport: "existing", modelId: null,
     description: "Création et retouche polyvalentes avec images de référence.",
-    baseCredits: 7, referenceInputCredits: 2, supportsReferences: true, supportsModify: true, maxReferenceImages: 5,
+    baseCredits: 7, referenceInputCredits: 2, supportsReferences: true, supportsModify: true, maxReferenceImages: 5, maxProviderReferenceImages: 6,
     supplierBaseCostMicroUsd: null, supplierReferenceCostMicroUsd: 0 },
   { id: "flux", label: "FLUX.2 Pro", provider: "bfl", providerLabel: "Black Forest Labs", transport: "gateway-image", modelId: "bfl/flux-2-pro",
     description: "Photos de produits, couleurs de marque et retouche avec références, sortie bornée à 2 MP.",
-    baseCredits: 5, referenceInputCredits: 2, supportsReferences: true, supportsModify: true, maxReferenceImages: 5,
+    baseCredits: 5, referenceInputCredits: 2, supportsReferences: true, supportsModify: true, maxReferenceImages: 5, maxProviderReferenceImages: 6,
     supplierBaseCostMicroUsd: 45_000, supplierReferenceCostMicroUsd: 15_000 },
   { id: "grok", label: "Grok Imagine Image", provider: "spacexai", providerLabel: "Grok", transport: "gateway-image", modelId: "spacexai/grok-imagine-image",
     description: "Création et retouche économiques avec au maximum trois images de référence.",
-    baseCredits: 2, referenceInputCredits: 1, supportsReferences: true, supportsModify: true, maxReferenceImages: 3,
+    baseCredits: 2, referenceInputCredits: 1, supportsReferences: true, supportsModify: true, maxReferenceImages: 3, maxProviderReferenceImages: 3,
     supplierBaseCostMicroUsd: 20_000, supplierReferenceCostMicroUsd: 2_000 },
   { id: "recraft", label: "Recraft V4.1", provider: "recraft", providerLabel: "Recraft", transport: "gateway-image", modelId: "recraft/recraft-v4.1",
     description: "Illustrations et compositions graphiques raster, sans photo de référence ni retouche dans ce parcours.",
-    baseCredits: 4, referenceInputCredits: 0, supportsReferences: false, supportsModify: false, maxReferenceImages: 0,
+    baseCredits: 4, referenceInputCredits: 0, supportsReferences: false, supportsModify: false, maxReferenceImages: 0, maxProviderReferenceImages: 0,
     supplierBaseCostMicroUsd: 35_000, supplierReferenceCostMicroUsd: 0 },
 ].map((model) => Object.freeze(model)) as AiMediaImageModel[]);
 

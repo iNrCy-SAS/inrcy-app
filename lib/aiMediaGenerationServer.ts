@@ -2,6 +2,7 @@ import { AI_MEDIA_DIRECT_VIDEO_PROMPT_VERSION, buildAiMediaDirectVideoPlan, getA
 import { prepareAiMediaDirectAvatarDialogue } from "./aiMediaDirectAvatarDialogue.ts";
 import "server-only";
 import { isAiVideoProviderPending, type AiMediaPendingVideo } from "./aiMediaPendingVideo.ts";
+import type { HeygenPreparedVideo } from "./aiVideoHeygenPreparation.ts";
 
 import { createHash } from "node:crypto";
 import sharp from "sharp";
@@ -10,15 +11,11 @@ import { getAiMediaImageModel } from "@/lib/aiMediaModelCatalog";
 import { buildNormalizedAiGenerationProfile } from "@/lib/aiGenerationProfile";
 import { buildAiMediaVideoDnaBrief } from "@/lib/aiMediaBusinessDna";
 import { buildAiMediaGlobalConstraints } from "./aiMediaGlobalConstraints.ts";
-import { buildAiMediaLocalLogoCompositionPrompt, resolveAiMediaImageLogoReservation } from "./aiMediaLocalLogoCompositionPrompt.ts";
 import { loadAiMediaBrandKit } from "@/lib/aiMediaBrandKit";
 import { loadAiMediaFreeDnaContext } from "@/lib/aiMediaFreeDnaContextServer";
 import {
-  composeAiMediaBrandedImage,
   renderAiMediaVideoOverlay,
-  type AiMediaImageLogoLayout,
 } from "@/lib/aiMediaBrandRenderer";
-import { composeAiMediaContactImage } from "@/lib/aiMediaImageContactComposer";
 import { buildAiMediaCreativePlan } from "@/lib/aiMediaCreativePlan";
 import { chooseAiMediaCastingVariation } from "@/lib/aiMediaCastingVariation";
 import { writeAiMediaHeadline } from "@/lib/aiMediaCopywriter";
@@ -314,7 +311,7 @@ export async function generateAndSaveAiMedia(args: {
   preserveOutputComposition?: boolean;
   /** Trusted Agent orchestration only; never accepted from the Studio request. */
   agentVideoFallback?: boolean;
-  /** Trusted Agent only: retain a busy image by reserving a separate logo band. */
+  /** Legacy internal option retained for callers; native images never receive a local logo layer. */
   agentImageLogoFallback?: boolean;
   signal?: AbortSignal;
   /** Trusted route deadline; never read from the user generation request. */
@@ -326,6 +323,7 @@ export async function generateAndSaveAiMedia(args: {
     input: Omit<Parameters<typeof composeOriginalAiVideo>[0], "signal">;
     metadata: Record<string, unknown>;
     pendingProvider?: AiMediaPendingVideo;
+    providerPreparation?: HeygenPreparedVideo;
     providerReceiptOnly?: boolean;
   }) => Promise<void>;
 }): Promise<AiMediaGenerationServerResult> {
@@ -450,7 +448,8 @@ export async function generateAndSaveAiMedia(args: {
   if (providerRequest.kind === "image" &&
     (providerRequest.imageEngine === "flux" || providerRequest.imageEngine === "grok" || providerRequest.imageEngine === "recraft")) {
     // Refuser les incompatibilités avant toute préparation créative payante.
-    // The saved logo is composed locally and never consumes a provider slot.
+    // The separate trusted account logo is checked after loading below,
+    // before starting any paid creative preparation.
     assertAiMediaGatewayImageInputs({
       engine: providerRequest.imageEngine,
       operation: providerRequest.operation,
@@ -544,17 +543,6 @@ export async function generateAndSaveAiMedia(args: {
   const profilePhone = profilePhoneDisplayRequested
     ? cleanAiMediaProfilePhone(profile.business.phone)
     : "";
-  // Dès qu'un texte doit apparaître sur une image, le moteur crée uniquement
-  // le fond. iNrCy compose ensuite localement les lettres exactes :
-  // aucune accroche ne peut être redessinée, mal orthographiée ou tronquée par
-  // le fournisseur. Le téléphone et le logo conservent leur composition locale.
-  const useExactContactComposition = profilePhoneDisplayRequested;
-  const explicitImageTextControls = isFreeCreation && providerRequest.kind === "image" && providerRequest.imageTextPosition !== undefined;
-  const localImageText = explicitImageTextControls && providerRequest.textMode === "exact" && providerRequest.withText;
-  const useDeterministicImageComposition =
-    providerRequest.operation !== "modify" &&
-    providerRequest.kind === "image" &&
-    (explicitImageTextControls || !isFreeCreation && (providerRequest.withText || useExactContactComposition));
   const initialCreativePlan = isDirectVideo ? buildAiMediaDirectVideoPlan(providerRequest) : isFreeCreation ? buildAiMediaFreeBasePlan(providerRequest) : buildAiMediaCreativePlan({
     request: providerRequest,
     profile,
@@ -569,9 +557,16 @@ export async function generateAndSaveAiMedia(args: {
   const officialLogo = profileLogoRequested ? brandKit.logo : null;
   if (providerRequest.kind === "image") {
     const imageModel = getAiMediaImageModel(providerRequest.imageEngine || "openai");
-    const referenceCount = preparedIdentityReferences.buffers.length;
-    if (referenceCount > imageModel.maxReferenceImages) {
+    const userReferenceCount = preparedIdentityReferences.buffers.length;
+    const referenceCount = userReferenceCount + (officialLogo ? 1 : 0);
+    if (userReferenceCount > imageModel.maxReferenceImages) {
       throw new AiMediaRequestValidationError(`${imageModel.label} accepte au maximum ${imageModel.maxReferenceImages} images de référence. Retirez une référence ou choisissez un autre moteur.`);
+    }
+    if (officialLogo && !imageModel.supportsReferences) {
+      throw new AiMediaRequestValidationError(`${imageModel.label} ne peut pas intégrer le fichier de votre logo. Choisissez un moteur acceptant les images de référence. Aucun logo ne sera ajouté par l’application.`);
+    }
+    if (referenceCount > imageModel.maxProviderReferenceImages) {
+      throw new AiMediaRequestValidationError(`${imageModel.label} accepte au maximum ${imageModel.maxProviderReferenceImages} fichiers en entrée, logo officiel compris. Retirez une référence ou choisissez un moteur disposant de plus de capacité. Vos références et votre logo n’ont pas été modifiés.`);
     }
     if (providerRequest.imageEngine === "flux" || providerRequest.imageEngine === "grok" || providerRequest.imageEngine === "recraft") {
       assertAiMediaGatewayImageInputs({ engine: providerRequest.imageEngine, operation: providerRequest.operation,
@@ -602,13 +597,9 @@ export async function generateAndSaveAiMedia(args: {
   const freeLogoPlacement = getAiMediaFreeLogoPlacement(logoBrief);
   const effectiveLogoMode = officialLogo && providerRequest.kind === "image" ? "visible"
     : officialLogo && providerRequest.logoMode === "none" ? "discreet" : providerRequest.logoMode;
-  // The account logo is a separate final image layer, never a sixth AI input.
-  const localImageLogo = providerRequest.kind === "image" && Boolean(officialLogo);
+  // Image providers render every visible element. Video keeps its existing
+  // deterministic overlays, separate from the native image path.
   const localDnaLogo = useFreeDna && providerRequest.kind === "video" && Boolean(officialLogo);
-  const imageLogoReservation = localImageLogo && providerRequest.operation !== "modify"
-    ? resolveAiMediaImageLogoReservation({ width: AI_MEDIA_FORMAT_SPECS[providerRequest.format].width,
-        height: AI_MEDIA_FORMAT_SPECS[providerRequest.format].height, placement: freeLogoPlacement })
-    : undefined;
   const promptBrandColors = freeBrandPolicy?.useBrandColors && (!useFreeDna || brandKit.hasOfficialPalette) ? brandKit.colors : [];
   const effectiveColors: [string, string, string] = isFreeCreation ? (promptBrandColors.length ? brandKit.colors : ["#000000", "#FFFFFF", "#808080"]) : providerRequest.useBrandColors
     ? brandKit.colors
@@ -624,16 +615,15 @@ export async function generateAndSaveAiMedia(args: {
     profile,
     recentPublications: generationContext.recentPublications,
     brandColors: isFreeCreation ? promptBrandColors : providerRequest.useBrandColors ? brandKit.colors : [],
-    hasLogo: Boolean(officialLogo) && !localDnaLogo && !localImageLogo,
+    hasLogo: Boolean(officialLogo) && !localDnaLogo,
     businessDnaContext,
-    logoComposedLocally: localDnaLogo || localImageLogo,
-    deferVisibleElementsToComposer: useDeterministicImageComposition,
+    logoComposedLocally: localDnaLogo,
+    deferVisibleElementsToComposer: false,
     copy: creativePlan,
     castingDirection: castingVariation?.direction,
   });
   const prompt = isDirectVideo ? compiledPrompt
-    : `${compiledPrompt}${localImageLogo ? `\n\n${buildAiMediaLocalLogoCompositionPrompt({ operation: providerRequest.operation ?? "generate",
-        logoBrief, logoPlacement: freeLogoPlacement, imageLogoReservation })}` : ""}${profileLogoRequested && !officialLogo ? "\n\nAucun fichier de logo officiel n’est disponible : ne pas en inventer ni en dessiner un. Conserver les autres éléments demandés." : ""}${explicitImageTextControls ? "\n\nPRIORITÉ AUX RÉGLAGES TEXTES : aucun texte éditorial ajouté par le moteur, même si le brief demande d’autres mots. Les éventuelles lettres choisies dans Textes seront composées séparément. Ne pas les dupliquer, ni inventer de prix, coordonnées, titre ou slogan." : ""}`;
+    : `${compiledPrompt}${profileLogoRequested && !officialLogo ? "\n\nAucun fichier de logo officiel n’est disponible : ne pas en inventer ni en dessiner un. Conserver les autres éléments demandés." : ""}`;
   const promptHash = promptSha256(prompt);
   const format = AI_MEDIA_FORMAT_SPECS[providerRequest.format];
   const imageGenerationSize = isFreeCreation ? getAiMediaFreeImageSize(providerRequest.format) : format.generationSize;
@@ -666,7 +656,7 @@ export async function generateAndSaveAiMedia(args: {
         height: format.height,
         brandColors: effectiveColors,
         officialLogo:
-          includeLogo && !useExactContactComposition ? officialLogo : null,
+          includeLogo ? officialLogo : null,
       };
       if (referenceArgs.references.length) {
         try {
@@ -687,10 +677,10 @@ export async function generateAndSaveAiMedia(args: {
         height: format.height,
         brandColors: effectiveColors,
         officialLogo:
-          includeLogo && !useExactContactComposition ? officialLogo : null,
+          includeLogo ? officialLogo : null,
         companyName: creativePlan.companyName,
         headline:
-          providerRequest.withText && !useExactContactComposition
+          providerRequest.withText
             ? creativePlan.headline
             : "",
       });
@@ -769,9 +759,6 @@ export async function generateAndSaveAiMedia(args: {
   let videoEngineResult: AiMediaGenerationServerResult["videoEngineResult"] =
     null;
   let localFallbackUsed = false;
-  let exactContactCompositionApplied = false;
-  let deterministicImageCompositionApplied = false;
-  let imageLogoFallbackApplied = false;
   let teamPrecompositionGateway: AiMediaGatewayResult | null = null;
   let teamPrecompositionModel = "";
   let teamPrecompositionMetadata: Record<string, unknown> | null = null;
@@ -791,7 +778,7 @@ export async function generateAndSaveAiMedia(args: {
       identityMode: providerRequest.identityMode,
       identityReferences: preparedIdentityReferences.buffers,
       referenceRoles: preparedReferenceRoles,
-      officialLogo: null,
+      officialLogo,
       size: modificationCanvas
         ? resolveAiMediaImageEditSize(modificationCanvas)
         : args.preserveOutputComposition ? resolveAiMediaNativeImageSize(providerRequest.format) : imageGenerationSize,
@@ -820,130 +807,8 @@ export async function generateAndSaveAiMedia(args: {
       args.signal?.throwIfAborted();
       throw new Error("ai_image_provider_output_invalid", { cause: error });
     }
-    if (localImageText) {
-      try {
-        normalized = { ...normalized, buffer: await measure("image_exact_copy_composition", () => composeAiMediaBrandedImage({
-          input: normalized.buffer, width: normalized.width || format.width, height: normalized.height || format.height,
-          scene: creativePlan.scenes[0], logo: null, requireLogo: false, logoMode: "none", colors: effectiveColors,
-          companyName: "", visualStyle: providerRequest.visualStyle, withText: true, exactText: providerRequest.exactText,
-          imageTextPosition: providerRequest.imageTextPosition, imageLogoReservation,
-        })) };
-        deterministicImageCompositionApplied = true;
-      } catch (error) {
-        args.signal?.throwIfAborted();
-        throw new Error("ai_image_exact_copy_composition_failed", { cause: error });
-      }
-    } else if (
-      !explicitImageTextControls &&
-      useExactContactComposition &&
-      providerRequest.textMode !== "exact"
-    ) {
-      try {
-        const composedBuffer = await measure(
-          "image_exact_contact_composition",
-          () =>
-            composeAiMediaContactImage({
-              input: normalized.buffer,
-              width: normalized.width || format.width,
-              height: normalized.height || format.height,
-              headline: providerRequest.withText ? creativePlan.headline : "",
-              phone: profilePhone,
-              // Preserve exact phone lettering before adding the saved logo.
-              officialLogo: null,
-              requireLogo: false,
-              logoMode: "none",
-              nativeLogoTextSafeZone: Boolean(officialLogo),
-              logoPlacement: freeLogoPlacement,
-              brandColors: effectiveColors,
-            })
-        );
-        normalized = { ...normalized, buffer: composedBuffer };
-        exactContactCompositionApplied = true;
-      } catch (error) {
-        args.signal?.throwIfAborted();
-        throw new Error("ai_image_exact_contact_composition_failed", {
-          cause: error,
-        });
-      }
-    } else if (!isFreeCreation && providerRequest.withText) {
-      const imageScene = creativePlan.scenes[0];
-      if (!imageScene) throw new Error("ai_image_visible_copy_missing");
-      const composedImageBody = [
-        imageScene.body || creativePlan.subline,
-        creativePlan.cta,
-      ]
-        .map((value) => String(value || "").trim())
-        .filter(Boolean)
-        .join(" · ");
-      const composedImageScene = {
-        ...imageScene,
-        eyebrow: imageScene.eyebrow || creativePlan.companyName,
-        title: imageScene.title || creativePlan.headline,
-        body: composedImageBody,
-      };
-      if (!composedImageScene.title.trim()) {
-        throw new Error("ai_image_visible_copy_missing");
-      }
-      try {
-        const composedBuffer = await measure(
-          "image_exact_copy_composition",
-          () =>
-            composeAiMediaBrandedImage({
-              input: normalized.buffer,
-              width: format.width,
-              height: format.height,
-              scene: composedImageScene,
-              logo: null,
-              requireLogo: false,
-              nativeLogoTextSafeZone: Boolean(officialLogo),
-              logoPlacement: freeLogoPlacement,
-              colors: effectiveColors,
-              companyName: creativePlan.companyName,
-              visualStyle: providerRequest.visualStyle,
-              logoMode: "none",
-              imagePurpose: providerRequest.imagePurpose,
-              exactText:
-                providerRequest.textMode === "exact"
-                  ? providerRequest.exactText
-                  : "",
-              contactPhone:
-                providerRequest.textMode === "exact" ? profilePhone : "",
-              withText: true,
-              copy: {
-                headline: creativePlan.headline,
-                subline: creativePlan.subline,
-                cta: creativePlan.cta,
-              },
-            })
-        );
-        normalized = { ...normalized, buffer: composedBuffer };
-        deterministicImageCompositionApplied = true;
-        if (providerRequest.textMode === "exact" && profilePhone) {
-          exactContactCompositionApplied = true;
-        }
-      } catch (error) {
-        args.signal?.throwIfAborted();
-        throw new Error("ai_image_exact_copy_composition_failed", {
-          cause: error,
-        });
-      }
-    }
-    if (localImageLogo) {
-      args.signal?.throwIfAborted();
-      try {
-        normalized = { ...normalized, buffer: await measure("image_logo_composition", () => composeAiMediaBrandedImage({
-          input: normalized.buffer, width: normalized.width || format.width, height: normalized.height || format.height,
-          scene: creativePlan.scenes[0], logo: officialLogo, requireLogo: true,
-          logoMode: effectiveLogoMode, logoPlacement: freeLogoPlacement, imageLogoReservation,
-          ...(args.agentImageLogoFallback ? { logoFallback: "reserved-band" as const,
-            onLogoLayout: (layout: AiMediaImageLogoLayout) => { imageLogoFallbackApplied = layout.fallback === "reserved-band"; } } : {}),
-          colors: effectiveColors, companyName: "", visualStyle: providerRequest.visualStyle, withText: false,
-        })) };
-      } catch (error) {
-        args.signal?.throwIfAborted();
-        throw new Error("ai_image_logo_composition_failed", { cause: error });
-      }
-    }
+    // The provider already rendered every requested visible element.
+    // Only the raster validation/normalization above may touch its pixels.
     args.signal?.throwIfAborted();
     model = gateway.model;
     const contactWarnings =
@@ -956,15 +821,15 @@ export async function generateAndSaveAiMedia(args: {
       warnings: Array.from(
         new Set([...cleanGatewayMetadata.warnings, ...contactWarnings])
       ),
-      exact_contact_composition_applied: exactContactCompositionApplied,
-      deterministic_image_composition_applied:
-        deterministicImageCompositionApplied,
-      local_logo_composition_applied: localImageLogo,
-      ...(imageLogoFallbackApplied ? { image_logo_fallback: "reserved-band" } : {}),
-      ...(localImageText ? { image_text_position: providerRequest.imageTextPosition } : {}),
-      logo_application_method: localImageLogo ? "local_composition" : "none",
+      exact_contact_composition_applied: false,
+      deterministic_image_composition_applied: false,
+      local_logo_composition_applied: false,
+      ...(providerRequest.withText && providerRequest.imageTextPosition ? { image_text_position: providerRequest.imageTextPosition } : {}),
+      image_text_application_method: providerRequest.withText ? "native_provider" : "none",
+      native_logo_reference_supplied: Boolean(officialLogo),
+      logo_application_method: officialLogo ? "native_provider" : "none",
       profile_phone_requested: profilePhoneDisplayRequested,
-      profile_phone_applied: !explicitImageTextControls && exactContactCompositionApplied && Boolean(profilePhone),
+      profile_phone_applied: profilePhoneDisplayRequested && Boolean(profilePhone),
     };
   } else {
     args.signal?.throwIfAborted();
@@ -1648,7 +1513,7 @@ export async function generateAndSaveAiMedia(args: {
           nativeAudioMode:pendingNativeSpeech ? "dialogue" as const : "mute" as const,soundtrack:null,narration:null,preserveComposition:true};
         const pendingMetadata = {provider:error.task.provider,model:error.task.model,video_engine:"heygen-avatar",video_engine_result:"heygen-avatar",
           video_resolution:providerRequest.videoResolution,format:providerRequest.format,creation_mode:providerRequest.creationMode,
-          prompt_version:activePromptVersion,prompt_sha256:promptHash,provider_request_ids:[error.task.videoId],
+          prompt_version:activePromptVersion,prompt_sha256:promptHash,provider_request_ids:error.task.stage === "voice_preparation" ? [] : [error.task.videoId],
           estimated_cost_micro_usd:error.task.estimatedCostMicroUsd,warnings:[],video_finishing_requested:finishingRequested,
           ...(requiredVideoText ? { video_text_overlay_required: true } : {}),
           native_character_dialogue_preserved:characterDialogueRequested,native_voiceover_preserved:nativeVoiceoverRequested};
@@ -1660,7 +1525,7 @@ export async function generateAndSaveAiMedia(args: {
           throw error;
         }
         // First make the accepted provider ID durable. No optional PNG/audio preparation can erase it.
-        try { await args.onCompositionReady({pendingProvider:error.task,providerReceiptOnly:true,input:pendingInput,metadata:pendingMetadata}); }
+        try { await args.onCompositionReady({pendingProvider:error.task,providerPreparation:error.preparation,providerReceiptOnly:true,input:pendingInput,metadata:pendingMetadata}); }
         catch { console.warn("[ai-media] accepted render checkpoint pending",{jobId:args.jobId,providerVideoId:error.task.videoId}); }
         await error.recordAcceptance?.().catch(()=>console.warn("[ai-media] accepted render supplier accounting deferred",{jobId:args.jobId}));
         if (finishingRequested) {
@@ -1670,7 +1535,7 @@ export async function generateAndSaveAiMedia(args: {
             const pendingSubtitleScript=narrationResult.narration?.script || expectedDialogueLines.join(" ").trim() || nativeVoiceoverNarration?.script;
             const pendingSubtitles=providerRequest.withSubtitles && pendingSubtitleScript
               ? {script:pendingSubtitleScript,...(!narrationResult.audio && pendingNativeSpeech ? {source:"native" as const} : {})} : undefined;
-            try { await args.onCompositionReady({pendingProvider:error.task,input:{...pendingInput,overlays:overlaysResult.value!,
+            try { await args.onCompositionReady({pendingProvider:error.task,providerPreparation:error.preparation,input:{...pendingInput,overlays:overlaysResult.value!,
               soundtrack:soundtrackResult.value,narration:narrationResult.audio,...(pendingSubtitles?{subtitles:pendingSubtitles}:{})},
               metadata:{...pendingMetadata,warnings:[...new Set([...pendingMetadata.warnings,...soundtrackResult.warnings,...overlaysResult.warnings,...(narrationResult.warnings||[])])],
                 ...(soundtrackResult.value?{soundtrack:{id:soundtrackResult.value.id}}:{})}}); }
@@ -2101,18 +1966,17 @@ export async function generateAndSaveAiMedia(args: {
           duration_seconds: providerRequest.durationSeconds,
           connect_scenes: providerRequest.connectScenes,
           inspiration_image_count: providerRequest.inspirationImages.length,
-          exact_logo_applied: Boolean(officialLogo),
-          ...(providerRequest.kind === "image" ? { logo_application_method: localImageLogo ? "local_composition" : "none" } : {}),
+          exact_logo_applied: providerRequest.kind === "video" && Boolean(officialLogo),
+          ...(providerRequest.kind === "image" ? { native_logo_reference_supplied: Boolean(officialLogo),
+            logo_application_method: officialLogo ? "native_provider" : "none" } : {}),
           logo_version_applied: officialLogo ? brandKit.logoVersion : null,
           ...(providerRequest.kind === "image" && officialLogo ? { official_logo_source: "account_profile",
             official_logo_sha256: createHash("sha256").update(officialLogo).digest("hex") } : {}),
-          exact_contact_composition_applied: exactContactCompositionApplied,
-          deterministic_image_composition_applied:
-            deterministicImageCompositionApplied,
-          local_logo_composition_applied: localImageLogo,
-          ...(imageLogoFallbackApplied ? { image_logo_fallback: "reserved-band" } : {}),
+          exact_contact_composition_applied: false,
+          deterministic_image_composition_applied: false,
+          local_logo_composition_applied: false,
           profile_phone_display_requested: profilePhoneDisplayRequested,
-          profile_phone_display_applied: !explicitImageTextControls && exactContactCompositionApplied && Boolean(profilePhone),
+          profile_phone_display_applied: profilePhoneDisplayRequested && Boolean(profilePhone),
           brand_palette_applied: isFreeCreation ? promptBrandColors : providerRequest.useBrandColors ? brandKit.colors : [],
           professional_library_images_used: 0,
           original_ai_video:

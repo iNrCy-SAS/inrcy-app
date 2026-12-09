@@ -114,7 +114,7 @@ function args(): types.AiVideoProviderGenerationArgs {
   result.providerContract=boundary.buildAiMediaVideoProviderContract({request:result.request,durationSeconds:16,brandColors:[]});
   return result;
 }
-function providerHarness(options: { submission?: "rejected" | "uncertain"; invalidTemporaryIds?: boolean; catalog?: characterAiVoices.AiMediaPublicCharacterVoice[]; forceAvatarRoute?: boolean } = {}) {
+function providerHarness(options: { submission?: "rejected" | "uncertain"; voiceState?: "ACTIVE" | "PENDING" | "FAILED"; invalidTemporaryIds?: boolean; catalog?: characterAiVoices.AiMediaPublicCharacterVoice[]; forceAvatarRoute?: boolean } = {}) {
   const events: string[] = [], submitted: Array<{ scenes: Api.HeygenStudioScene[] }> = [];
   const cinematicSubmitted: Api.HeygenCinematicVideoRequest[] = [];
   const audioUploads: Buffer[] = [], clonedVoices: string[] = [], signedImages: Array<unknown[]> = [];
@@ -124,6 +124,7 @@ function providerHarness(options: { submission?: "rejected" | "uncertain"; inval
     uploadAudio: async (buffer: Buffer) => { audioUploads.push(Buffer.from(buffer)); return { type: "asset_id", asset_id: "silence" }; },
     waitForAvatar: async (id:string) => {events.push("ready:"+id);}, createPhotoAvatar: async (asset: Api.HeygenAsset) => ({ id: `avatar-${asset.asset_id}`, groupId: `group-${asset.asset_id}` }),
     createVoice: async (url: string, _name: string, _language: string, _key: string, _signal: unknown, track: (id: string) => void) => { const id = `cloned-${url}`; track(id); clonedVoices.push(id); return id; },
+    getVoiceStatus: async (id: string) => { events.push("voice-status:" + id); return options.voiceState || "ACTIVE"; },
     publicVoices: async (_language: string, _signal: unknown, gender?: "female" | "male") => { events.push("public-voices"); return (options.catalog || [{ id: "ai-voice", name: "Default", language: "fr", tags: [] }]).filter(voice => !gender || voice.gender === gender); },
     publicAvatar: async () => "public-avatar",
     submitVideo: async (input: { scenes: Api.HeygenStudioScene[] }) => { submitted.push(input); if (options.submission) throw new api.HeygenApiError(options.submission === "rejected" ? 402 : 503, "request_failed", options.submission === "uncertain"); return "video-1"; },
@@ -147,6 +148,28 @@ function providerHarness(options: { submission?: "rejected" | "uncertain"; inval
   return { provider, submitted, cinematicSubmitted, events, audioUploads, clonedVoices, signedImages, reservations, commits };
 }
 
+test("an accepted but pending recording keeps its original clone and prepared scenes for durable recovery without submitting a video", async () => {
+  const h = providerHarness({ voiceState: "PENDING" });
+  let deferred: pending.AiVideoProviderPending | undefined;
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(args()), error => {
+    assert.ok(pending.isAiVideoProviderPending(error)); deferred = error;
+    assert.equal(error.task.stage, "voice_preparation"); assert.equal(error.task.videoId, "voice-preparation");
+    assert.deepEqual(error.task.temporaryVoiceIds, ["cloned-voice1", "cloned-voice2"]);
+    assert.equal(error.preparation?.state, "waiting"); assert.equal(error.preparation?.input.scenes.length, 2);
+    assert.doesNotMatch(JSON.stringify(error.task), /script|Bonjour|https:/); return true;
+  });
+  await deferred!.recordAcceptance();
+  assert.equal(h.submitted.length, 0); assert.equal(h.commits.length, 0); assert.equal(h.clonedVoices.length, 2);
+  assert.ok(!h.events.some(event => event.startsWith("delete:") || event === "rollback"));
+});
+
+test("an explicit failed recording is terminal and cleans its resources before any video submission", async () => {
+  const h = providerHarness({ voiceState: "FAILED" });
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(args()), /voice_clone_failed/);
+  assert.equal(h.submitted.length, 0); assert.equal(h.commits.length, 0); assert.ok(h.events.includes("rollback"));
+  assert.ok(h.events.includes("delete:cloned-voice1"));
+});
+
 test("dialogue slots keep their own original photo and voice even when references are reordered around a decor", async () => {
   const h = providerHarness();
   await assert.rejects(h.provider.heygenAiVideoProvider.generate(args()), error => {
@@ -164,7 +187,7 @@ test("dialogue slots keep their own original photo and voice even when reference
   assert.ok(scenes.every(scene => scene.input.background?.source.asset_id === "garden"));
   assert.ok(scenes.every(scene => scene.input.motion_prompt === undefined));
   assert.ok(!h.events.includes("public-voices"));
-  assert.deepEqual(h.events, ["reserve","background","ready:avatar-person1","ready:avatar-person2"]);
+  assert.deepEqual(h.events, ["reserve","background","ready:avatar-person1","ready:avatar-person2","voice-status:cloned-voice1","voice-status:cloned-voice2"]);
   assert.equal(h.commits.length,0,"the accepted ID reaches the caller before accounting");
 });
 

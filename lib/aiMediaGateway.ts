@@ -152,7 +152,8 @@ function prepareImageProviderInput(args: {
   const model = getAiMediaImageModel(args.imageEngine || "openai");
   const totalReferences = providedReferences.length + (args.officialLogo?.byteLength ? 1 : 0);
   if (providedReferences.some((image) => !image.byteLength) ||
-    totalReferences > model.maxReferenceImages) {
+    providedReferences.length > model.maxReferenceImages ||
+    totalReferences > model.maxProviderReferenceImages) {
     throw new Error("ai_image_gateway_reference_count_unsupported");
   }
   if (totalReferences > 0 && !model.supportsReferences) {

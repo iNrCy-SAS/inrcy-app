@@ -25,6 +25,7 @@ function libraryHarness() {
   let patchResponse: (() => Promise<Response>) | undefined;
   let getResponse: (() => Promise<Response>) | undefined;
   let downloadResponse: (() => Promise<Response>) | undefined;
+  let deleteResponse: (() => Promise<Response>) | undefined;
   const downloads: string[] = [];
   const snapshots: unknown[] = [];
   let assistantScreen: { selectedMediaIds?: string[]; selectionOverflow?: boolean } | null = null;
@@ -88,6 +89,7 @@ function libraryHarness() {
     requests.push({ url, init });
     if (url === "/api/media-library/download") return downloadResponse ? downloadResponse() : Response.json({ ok: true, downloadUrl: "/api/media-library/download?ids=audio-a" });
     if (init.method === "PATCH") return patchResponse ? patchResponse() : Response.json({ ok: true, item: { id: audio.id } });
+    if (init.method === "DELETE") return deleteResponse ? deleteResponse() : Response.json({ ok: true, deleted: JSON.parse(String(init.body)).ids.length });
     if (url.includes("/items?")) return getResponse ? getResponse() : Response.json({ ok: true, items: [audio, photo], stats: { total: 2, images: 1, videos: 0, audios: 1, total_bytes: 128_088 } });
     assert.equal(url, "/api/media-library/upload");
     const body = JSON.parse(String(init.body));
@@ -125,8 +127,12 @@ function libraryHarness() {
     setPatchResponse(response: () => Promise<Response>) { patchResponse = response; },
     setGetResponse(response: () => Promise<Response>) { getResponse = response; },
     setDownloadResponse(response: () => Promise<Response>) { downloadResponse = response; },
+    setDeleteResponse(response: () => Promise<Response>) { deleteResponse = response; },
     selectFirst() { (elements("input").find((item) => item.props.type === "checkbox")!.props.onChange as () => void)(); render(); },
     async download() { const button = elements("button").find((item) => item.props.children === t("library_bulk_download")); assert.ok(button); await (button.props.onClick as () => Promise<void>)(); render(); },
+    async deleteSelection() { const button = elements("button").find(item => item.props.children === t("supprimer_la_selection_d1347096")); assert.ok(button); assert.notEqual(button.props.disabled, true); await (button.props.onClick as () => Promise<void>)(); render(); },
+    async deleteOne() { const button = elements("button").find(item => item.props["aria-label"] === t("supprimer_1acfc1c7")); assert.ok(button); (button.props.onClick as (event: unknown) => void)({ stopPropagation() {} }); for(let index=0;index<4;index++) await new Promise(resolve=>setImmediate(resolve)); render(); },
+    beginTitleEdit() { const field = elements("metadata").find(item => item.props.field === "title"); assert.ok(field); (field.props.onEditingChange as (editing: boolean) => void)(true); render(); },
     async saveField(field: string, value: string) { const control = elements("metadata").find((item) => item.props.field === field); assert.ok(control); await (control.props.onSave as (field: string, value: string) => Promise<void>)(field, value); render(); },
     changeFilter(value: string) { (elements("select")[0].props.onChange as (event: unknown) => void)({ target: { value } }); render(); },
     async refresh() { const button = elements("button").find((item) => item.props["aria-label"] === t("library_refresh_aria")); assert.ok(button); await (button.props.onClick as () => Promise<void>)(); for (let index = 0; index < 3; index++) await new Promise((resolve) => setImmediate(resolve)); render(); },
@@ -134,6 +140,23 @@ function libraryHarness() {
     async submit() { await (elements("form")[0].props.onSubmit as (event: unknown) => Promise<void>)({ preventDefault() {} }); render(); },
   };
 }
+
+test("the actual library sends single and bulk DELETE IDs and refreshes successfully even with a metadata editor open", async () => {
+  for (const bulk of [false, true]) {
+    const h = libraryHarness();
+    h.setGetResponse(async () => Response.json({ ok: true, items: [] }));
+    if (bulk) {
+      const select = h.elements("button").find(item => item.props["aria-label"] === t("tout_selectionner_06f2c1c0")); assert.ok(select);
+      (select.props.onClick as () => void)(); h.render(); h.beginTitleEdit(); await h.deleteSelection();
+    }
+    else await h.deleteOne();
+    const requests = h.requests.filter(request => request.init.method === "DELETE");
+    assert.equal(requests.length, 1);
+    assert.deepEqual(JSON.parse(String(requests[0].init.body)), { ids: bulk ? [audio.id, photo.id] : [audio.id], force: false });
+    assert.equal(h.elements("metadata").length, 0, "The deleted rows leave the refreshed library");
+    assert.ok(h.requests.some(request => request.url.startsWith("/api/media-library/items?")));
+  }
+});
 
 test("the library opts in to Audio, renders native playback and keeps audio away from visual optimization", async () => {
   const h = libraryHarness();

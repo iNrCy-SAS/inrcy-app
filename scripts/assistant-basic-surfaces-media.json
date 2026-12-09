@@ -1383,7 +1383,7 @@
       "quoteMediaGeneration"
     ],
     "mode": "form",
-    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : props.kind === \"image\". Le logo officiel est composé séparément après la génération de l’image : il ne consomme aucun des cinq médias utilisateur et ne change pas l’éligibilité du moteur. Le pied reste compact, sans paragraphe de logo ajouté. Le triangle du champ ouvre son explication au clic ou au clavier, dans un popover compatible ; aucun message global n’est dupliqué au pied. Les IDs fournis relient le champ et Générer à la même explication. Une chaîne parent, même vide, fait autorité ; à défaut le contrôle conserve ses causes locales. Choix, catalogue, devis, durées et callbacks restent natifs.",
+    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : props.kind === \"image\". Le logo officiel est transmis au moteur IA comme référence distincte des cinq médias utilisateur, sans surimpression après génération. Le moteur doit accepter cette référence supplémentaire ; une incompatibilité est signalée avant génération payante. Le pied reste compact, sans paragraphe de logo ajouté. Le triangle du champ ouvre son explication au clic ou au clavier, dans un popover compatible ; aucun message global n’est dupliqué au pied. Les IDs fournis relient le champ et Générer à la même explication. Une chaîne parent, même vide, fait autorité ; à défaut le contrôle conserve ses causes locales. Choix, catalogue, devis, durées et callbacks restent natifs.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
@@ -1404,6 +1404,14 @@
       {
         "file": "tests/ai-media-generation/media-engine-unavailable-reasons-runtime.test.mts",
         "testAnchor": "les avertissements du panneau unique distinguent les références, la consigne, les crédits et une génération en cours"
+      },
+      {
+        "file": "tests/ai-media-generation/ai-image-engines-server-runtime.test.mts",
+        "testAnchor": "Grok keeps all references and fails before billing if its native total cannot also fit the official logo"
+      },
+      {
+        "file": "tests/ai-media-generation/ai-image-engines-server-runtime.test.mts",
+        "testAnchor": "Recraft rejects an official logo before any paid work instead of dropping it, switching engine or compositing locally"
       }
     ]
   },
@@ -16336,7 +16344,7 @@
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#input:e9d54cfbc5c8f175:1"
     ],
-    "notes": "Le professionnel active explicitement Afficher du texte dans Textes. Désactivé par défaut ; désactiver conserve la copie et la position du brouillon mais ne transmet aucun calque. Activé avec un champ vide, le même critère bloque génération et autorisation et affiche ses triangles. Aucun setter de l’assistant ne modifie cet état ni n’accorde des droits. Même contrôle humain pour Image et Vidéo, dans leurs fenêtres respectives. Le marqueur de position Image explicite permet OFF sans réactiver le traitement historique ni ajouter les coordonnées du Profil. Les deux panneaux et leurs brouillons restent indépendants.",
+    "notes": "Le professionnel active explicitement Afficher du texte dans Textes. Désactivé par défaut ; désactiver conserve la copie et la position du brouillon mais ne transmet aucun texte à afficher. Activé avec un champ vide, le même critère bloque génération et autorisation et affiche ses triangles. Aucun setter de l’assistant ne modifie cet état ni n’accorde des droits. Même contrôle humain pour Image et Vidéo, dans leurs fenêtres respectives. Le marqueur de position Image explicite permet OFF sans ajouter les coordonnées du Profil ; le texte activé est intégré nativement par le moteur IA. Les deux panneaux et leurs brouillons restent indépendants.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -16356,7 +16364,7 @@
       },
       {
         "file": "tests/ai-media-generation/ai-image-engines-server-runtime.test.mts",
-        "testAnchor": "explicit image Texts ON or OFF never adds a profile phone outside the typed exact words while legacy contact composition is retained"
+        "testAnchor": "Textes ON/OFF and exact French text placement reach AI unchanged without local lettering or contact layers"
       }
     ]
   },
@@ -16368,7 +16376,8 @@
       "app/dashboard/_components/MediaFreeGenerator.tsx",
       "lib/aiMediaBrandRenderer.ts",
       "lib/aiMediaGenerationServer.ts",
-      "lib/aiMediaCompositionRecovery.ts"
+      "lib/aiMediaCompositionRecovery.ts",
+      "lib/aiMediaNativeImageText.ts"
     ],
     "sourceAnchor": "data-media-text-value",
     "capabilityId": "studio.form",
@@ -16381,7 +16390,7 @@
     "controlIds": [
       "app/dashboard/_components/MediaFreeGenerator.tsx#textarea:5d79b48362cb72ea:1"
     ],
-    "notes": "Le professionnel saisit la copie à incruster : titres, prix et mots exacts de 1 à 600 caractères, sans réécriture générative. Ce texte est distinct du brief et des paroles. Le serveur rasterise un calque PNG avant la soumission vidéo, puis FFmpeg l’incruste. Un échec du texte requis ne devient pas un succès sans texte, même en reprise HeyGen ; audio, durée réelle et tarifs restent natifs. Toute modification invalide l’autorisation humaine déjà ouverte. En Image Libre, la copie exacte est rasterisée puis composée localement après le moteur, avec le logo séparé et les cinq références utilisateur intactes. Aucun numéro du Profil ne complète ces mots ; OFF ne transmet pas la copie conservée au brouillon. Le parcours legacy sans marqueur Image reste inchangé.",
+    "notes": "Le professionnel saisit la copie à incruster : titres, prix et mots exacts de 1 à 600 caractères, sans réécriture générative. Ce texte est distinct du brief et des paroles. Le serveur rasterise un calque PNG avant la soumission vidéo, puis FFmpeg l’incruste. Un échec du texte requis ne devient pas un succès sans texte, même en reprise HeyGen ; audio, durée réelle et tarifs restent natifs. Toute modification invalide l’autorisation humaine déjà ouverte. En Image Libre, le moteur IA intègre la copie exacte une seule fois dans le visuel, à la position choisie ; le logo officiel est une référence séparée, les cinq médias utilisateur restent intacts et l’application ne superpose rien après génération. Aucun numéro du Profil ne complète ces mots ; OFF ne transmet pas la copie conservée au brouillon. Une ancienne requête avec copie exacte mais sans marqueur de position conserve aussi cette copie dans le prompt natif.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -16401,15 +16410,15 @@
       },
       {
         "file": "tests/ai-media-generation/ai-image-engines-server-runtime.test.mts",
-        "testAnchor": "the actual image server preserves five references and official logo pixels alongside positioned exact French text"
+        "testAnchor": "five uploaded references plus the separate logo preserve user quotas, exact roles and commercial credits"
       },
       {
-        "file": "tests/ai-media-generation/ai-media-native-logo-copy-safe-zone.test.mts",
-        "testAnchor": "Free image exact copy rasterizes French accents prices and coordinates once at each selected vertical position"
+        "file": "tests/ai-media-generation/ai-media-native-image-text-prompt-runtime.test.mts",
+        "testAnchor": "free Textes preserves exact newlines, punctuation and each selected native text position"
       },
       {
         "file": "tests/ai-media-generation/ai-image-engines-server-runtime.test.mts",
-        "testAnchor": "explicit image Texts ON or OFF never adds a profile phone outside the typed exact words while legacy contact composition is retained"
+        "testAnchor": "Textes ON/OFF and exact French text placement reach AI unchanged without local lettering or contact layers"
       },
       {
         "file": "tests/ai-media-generation/character-ai-voice-contract-runtime.test.mts",
@@ -16436,7 +16445,7 @@
       "app/dashboard/_components/MediaFreeGenerator.tsx#select:0e000daf7db70456:1",
       "app/dashboard/_components/MediaFreeGenerator.tsx#option:a0a057b1fd52bbbb:1"
     ],
-    "notes": "Choix humain explicite Haut/Centre/Bas, Bas par défaut, conservé dans le brouillon. La position appartient à l’identité de tentative, ne change ni moteur ni durée ni tarif et invalide toute autorisation en attente. En vidéo, l’incrustation réserve la bande inférieure lorsque les sous-titres sont demandés ; ouvrir ou changer d’onglet n’applique aucun de ces choix. En image, la position choisie atteint le compositeur local et reste propre au panneau Image ; elle est conservée quand le texte est désactivé sans déplacer les réglages Vidéo.",
+    "notes": "Choix humain explicite Haut/Centre/Bas, Bas par défaut, conservé dans le brouillon. La position appartient à l’identité de tentative, ne change ni moteur ni durée ni tarif et invalide toute autorisation en attente. En vidéo, l’incrustation réserve la bande inférieure lorsque les sous-titres sont demandés ; ouvrir ou changer d’onglet n’applique aucun de ces choix. En image, la position choisie est transmise au moteur IA pour intégrer le texte au visuel final et reste propre au panneau Image ; elle est conservée quand le texte est désactivé sans déplacer les réglages Vidéo.",
     "testFiles": [
       "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts"
     ],
@@ -16447,8 +16456,8 @@
         "testAnchor": "Free video exact overlays rasterize complete prices at the selected top center and bottom positions"
       },
       {
-        "file": "tests/ai-media-generation/ai-media-native-logo-copy-safe-zone.test.mts",
-        "testAnchor": "Free image exact copy rasterizes French accents prices and coordinates once at each selected vertical position"
+        "file": "tests/ai-media-generation/ai-media-native-image-text-prompt-runtime.test.mts",
+        "testAnchor": "free Textes preserves exact newlines, punctuation and each selected native text position"
       },
       {
         "file": "tests/ai-media-generation/character-ai-voice-contract-runtime.test.mts",

@@ -158,11 +158,17 @@ export function createHeygenApiClient(options: { apiKey: string; fetch?: typeof 
       }
       throw new HeygenApiError(0, "avatar_preparation_timeout");
     },
-    async createVoice(url: string, name: string, language: string, idempotencyKey: string, signal?: AbortSignal, onCreated?: (id: string) => void) {
+    async getVoiceStatus(voiceId: string, signal?: AbortSignal): Promise<"ACTIVE" | "PENDING" | "FAILED"> {
+      const voice = await request<{ status?: unknown }>(`/v3/models/audio/voices/${heygenIdentifier(voiceId)}`, { signal });
+      if (!["ACTIVE", "PENDING", "FAILED"].includes(String(voice.status))) throw new HeygenApiError(0, "voice_response_invalid");
+      return voice.status as "ACTIVE" | "PENDING" | "FAILED";
+    },
+    async createVoice(url: string, name: string, language: string, idempotencyKey: string, signal?: AbortSignal, onCreated?: (id: string) => void, waitForActivation = true) {
       const result = await request<{ voice_id?: unknown }>("/v3/models/audio/voices", { method: "POST", idempotencyKey, signal,
         json: { mode: "instant", name: name.slice(0,64), language, audio: [{ type: "url", url }], similarity: "max" } });
       const id = heygenIdentifier(result.voice_id);
       onCreated?.(id);
+      if (!waitForActivation) return id;
       for (let attempt = 0; attempt < 45; attempt++) {
         signal?.throwIfAborted();
         const voice = await request<{ status?: string; failure_reason?: unknown }>(`/v3/models/audio/voices/${id}`, { signal });

@@ -65,7 +65,7 @@ test("all image engine footers stay compact without a logo paragraph or orphaned
   } finally { locale = original; }
 });
 
-test("Recraft remains available without user references and the separate logo does not change model eligibility", () => {
+test("Recraft remains available without user references while Grok enforces its reference capacity", () => {
   const html = render({ imageEngine: "recraft", referenceCount: 0 });
   assert.match(html, /<option value="recraft" selected=""/);
   assert.doesNotMatch(html, /<option value="recraft"[^>]*disabled/);
@@ -73,14 +73,21 @@ test("Recraft remains available without user references and the separate logo do
   assert.match(render({ imageEngine: "grok", referenceCount: 4 }), /<option value="grok"[^>]*disabled/);
 });
 
-test("the actual image information panel explains five user media plus a separate logo for every engine", () => {
+test("the actual image information panel distinguishes native logo support from unavailable reference inputs", () => {
   const original = locale;
   try {
     for (locale of locales) for (const model of models.AI_MEDIA_IMAGE_MODELS) {
-      const expected = new IntlMessageFormat(catalogs[locale].ai_generator_engine_info_logo_overlay, locale).format() as string;
+      const key = model.supportsReferences ? "ai_generator_engine_info_logo_overlay" : "ai_generator_image_logo_unavailable";
+      const expected = new IntlMessageFormat(catalogs[locale][key], locale).format() as string;
       assert.ok(info(model.id).includes(expected), `${locale}/${model.id}: logo information stays in the information dialog`);
     }
   } finally { locale = original; }
   assert.doesNotMatch(render({ kind: "video" }), /data-image-logo-reference-hint/);
   assert.doesNotMatch(info("omni", "video"), /Le moteur reçoit le logo enregistré comme référence/);
+  locale = "fr-FR";
+  try {
+    assert.match(info("openai"), /L’IA intègre le logo enregistré/);
+    assert.match(info("recraft"), /Ce moteur ne peut pas intégrer votre logo de référence/);
+    assert.doesNotMatch(info("recraft"), /L’IA intègre le logo enregistré/);
+  } finally { locale = original; }
 });

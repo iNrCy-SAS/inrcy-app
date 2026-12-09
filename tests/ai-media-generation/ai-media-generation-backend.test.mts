@@ -3,8 +3,6 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import vm from "node:vm";
-import ts from "typescript";
 
 import {
   AiMediaRequestValidationError,
@@ -824,81 +822,34 @@ test("le prompt donne à GPT Image le sujet, l’ADN, l’identité autorisée e
   assert.match(source, /AI_MEDIA_FORMAT_SPECS/);
 });
 
-test("une demande de téléphone utilise le profil local sans exposer ses coordonnées au moteur", () => {
-  const prompt = readPromptArchitecture();
+test("le téléphone explicitement demandé est vérifié puis intégré une seule fois par le moteur image", () => {
   const server = read("lib/aiMediaGenerationServer.ts");
+  const nativeText = read("lib/aiMediaNativeImageText.ts");
   const detector = read("lib/aiMediaVisibleContact.ts");
-  const composer = read("lib/aiMediaImageContactComposer.ts");
-
   assert.match(server, /cleanAiMediaProfilePhone\(profile\.business\.phone\)/);
-  assert.match(
-    server,
-    /buildAiMediaImageProviderRequest\(\{[\s\S]*?officialLogo,/
-  );
+  assert.match(server, /buildAiMediaImageProviderRequest\(\{[\s\S]*?officialLogo,/);
   assert.match(server, /profile_phone_display_applied/);
   assert.match(detector, /isAiMediaProfilePhoneDisplayRequested/);
   assert.equal(cleanAiMediaProfilePhone("+243981837026 / +8618666071730"), "+243981837026 / +8618666071730");
   assert.equal(cleanAiMediaProfilePhone("+243981837026 / numéro inventé"), "");
-  assert.match(
-    prompt,
-    /produire exclusivement le fond sans texte, chiffre, téléphone/
-  );
-  assert.doesNotMatch(prompt, /profile\.business\.phone/);
-  assert.match(composer, /wrapWholeWords/);
-  assert.match(composer, /parseCtaPhoneNumbers\(args\.phone\)/);
+  assert.match(nativeText, /cleanAiMediaProfilePhone\(args\.profile\.business\.phone\)/);
+  assert.match(nativeText, /CONTACT EXPLICITEMENT DEMANDÉ.*UNE SEULE FOIS/);
+  assert.match(nativeText, /phoneAlreadyInText/);
+  assert.doesNotMatch(server, /composeAiMediaContactImage\(/);
 });
 
-test("les textes d’image guidée sont composés localement et jamais dessinés par le fournisseur", () => {
+test("les images sont terminées par le moteur, sans texte ni logo composés par l’application, et la vidéo garde ses overlays", () => {
   const server = read("lib/aiMediaGenerationServer.ts");
-  const prompt = readPromptArchitecture();
-  const renderer = read("lib/aiMediaBrandRenderer.ts");
-
-  const syntax = ts.createSourceFile("aiMediaGenerationServer.ts", server, ts.ScriptTarget.Latest, true);
-  const initializers: string[] = [];
-  const visit = (node: ts.Node) => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
-        node.name.text === "useDeterministicImageComposition" && node.initializer) {
-      initializers.push(node.initializer.getText(syntax));
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(syntax);
-  assert.equal(initializers.length, 1);
-  const cases = [
-    { label: "guided exact text", free: false, kind: "image", operation: "generate", text: true, contact: false, explicit: false, expected: true },
-    { label: "guided exact contact", free: false, kind: "image", operation: "generate", text: false, contact: true, explicit: false, expected: true },
-    { label: "guided image without copy", free: false, kind: "image", operation: "generate", text: false, contact: false, explicit: false, expected: false },
-    { label: "Free Texts ON uses the local composer", free: true, kind: "image", operation: "generate", text: true, contact: false, explicit: true, expected: true },
-    { label: "Free Texts OFF keeps provider copy suppressed", free: true, kind: "image", operation: "generate", text: false, contact: false, explicit: true, expected: true },
-    { label: "legacy Free image remains unchanged", free: true, kind: "image", operation: "generate", text: true, contact: false, explicit: false, expected: false },
-    { label: "Modifier keeps text corrections in its edit prompt", free: false, kind: "image", operation: "modify", text: true, contact: true, explicit: false, expected: false },
-    { label: "Free Modifier cannot invoke this composer", free: true, kind: "image", operation: "modify", text: true, contact: true, explicit: true, expected: false },
-    { label: "video never invokes the image composer", free: false, kind: "video", operation: "generate", text: true, contact: true, explicit: true, expected: false },
-  ];
-  for (const entry of cases) {
-    assert.equal(vm.runInNewContext(`(${initializers[0]})`, {
-      isFreeCreation: entry.free,
-      providerRequest: { operation: entry.operation, kind: entry.kind, withText: entry.text },
-      useExactContactComposition: entry.contact,
-      explicitImageTextControls: entry.explicit,
-    }), entry.expected, entry.label);
-  }
-  assert.match(
-    server,
-    /deferVisibleElementsToComposer: useDeterministicImageComposition/
-  );
-  assert.match(server, /composeAiMediaBrandedImage\(\{/);
-  assert.match(server, /deterministic_image_composition_applied/);
-  assert.match(
-    prompt,
-    /produire exclusivement le fond sans texte, chiffre, téléphone/
-  );
-  assert.match(renderer, /renderAiMediaVideoOverlay\(copyArgs\)/);
-  assert.match(renderer, /buildImageBrandOverlays\(\{ \.\.\.args, input: imageWithCopy \}\)/);
-  assert.match(
-    renderer,
-    /\.composite\(\[\{ input: overlay, left: 0, top: 0 \}\]\)/
-  );
+  const nativeText = read("lib/aiMediaNativeImageText.ts");
+  assert.match(server, /deferVisibleElementsToComposer: false/);
+  assert.doesNotMatch(server, /composeAiMediaBrandedImage\(|composeAiMediaContactImage\(/);
+  assert.doesNotMatch(server, /useDeterministicImageComposition|buildAiMediaLocalLogoCompositionPrompt/);
+  assert.match(server, /deterministic_image_composition_applied: false/);
+  assert.match(server, /local_logo_composition_applied: false/);
+  assert.match(server, /logo_application_method: officialLogo \? "native_provider" : "none"/);
+  assert.match(nativeText, /L’application n’ajoute aucun texte, logo, contact ni bandeau après la génération/);
+  assert.match(nativeText, /TEXTE À AFFICHER UNE SEULE FOIS/);
+  assert.match(server, /renderAiMediaVideoOverlay\(/);
 });
 
 test("les médias IA verrouillent les textes visibles et la narration dans la langue du profil", () => {

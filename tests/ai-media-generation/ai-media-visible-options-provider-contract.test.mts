@@ -44,10 +44,6 @@ const GENERATION_SERVER_SOURCE = readFileSync(
   path.join(LIB_ROOT, "aiMediaGenerationServer.ts"),
   "utf8",
 );
-const BRAND_RENDERER_SOURCE = readFileSync(
-  path.join(LIB_ROOT, "aiMediaBrandRenderer.ts"),
-  "utf8",
-);
 
 const REFERENCE_DATA = Buffer.alloc(96, 31).toString("base64");
 
@@ -824,62 +820,26 @@ test("Générer Image traduit chaque format, rendu, palette et mode logo en cont
   );
 });
 
-test("la composition locale garde les valeurs de texte hors du prompt fournisseur", () => {
-  const exactText = "OFFRE_CONFIDENTIELLE_24_SEPTEMBRE";
+test("les images intègrent directement les textes exacts et IA, sans composition locale", () => {
+  const exactText = "Journée portes ouvertes — 24 septembre";
   const exactPrompt = buildImagePrompt(
-    {
-      textMode: "exact",
-      exactText,
-      withText: true,
-      imagePurpose: "flyer",
-    },
-    undefined,
-    { deferVisibleElementsToComposer: true, hasLogo: false },
+    { textMode: "exact", exactText, withText: true, imagePurpose: "flyer" },
+    undefined, { deferVisibleElementsToComposer: true, hasLogo: false },
   );
-  assert.match(exactPrompt, /MODE TEXTE EXACT/);
-  assert.match(exactPrompt, /conservée hors du prompt fournisseur/);
-  assert.match(exactPrompt, /produire exclusivement le fond sans texte/);
-  assert.doesNotMatch(exactPrompt, new RegExp(exactText));
-
-  const generatedHeadline = "ACCROCHE_PRIVEE_VALIDEE_PAR_INRCY";
+  assert.match(exactPrompt, /TEXTE EXACT — CONTRAINTE ABSOLUE/);
+  assert.equal(exactPrompt.split(exactText).length - 1, 1);
+  assert.match(exactPrompt, /RENDU NATIF DES TEXTES IMAGE/);
+  assert.doesNotMatch(exactPrompt, /COMPOSITION LOCALE|conservée hors du prompt fournisseur|composés localement/);
+  const generatedHeadline = "Des créations qui vous ressemblent";
   const aiPrompt = buildImagePrompt(
-    { textMode: "ai", withText: true },
-    { headline: generatedHeadline },
+    { textMode: "ai", withText: true }, { headline: generatedHeadline },
     { deferVisibleElementsToComposer: true, hasLogo: false },
   );
-  assert.match(aiPrompt, /MODE TEXTE IA CONTEXTUALISÉ/);
-  assert.match(aiPrompt, /conservée hors du prompt fournisseur/);
-  assert.doesNotMatch(aiPrompt, new RegExp(generatedHeadline));
-  assert.match(
-    GENERATION_SERVER_SOURCE,
-    /useDeterministicImageComposition\s*=\s*[\s\S]*providerRequest\.withText/,
-  );
-  assert.match(GENERATION_SERVER_SOURCE, /composeAiMediaBrandedImage\(\{/);
-  assert.match(
-    GENERATION_SERVER_SOURCE,
-    /copy:\s*\{[\s\S]*?headline:\s*creativePlan\.headline[\s\S]*?subline:\s*creativePlan\.subline[\s\S]*?cta:\s*creativePlan\.cta/,
-  );
-  assert.match(
-    BRAND_RENDERER_SOURCE,
-    /renderAiMediaStructuredCommercialOverlay/,
-  );
-  assert.match(
-    BRAND_RENDERER_SOURCE,
-    /isStructuredCommercialImagePurpose\(args\.imagePurpose\)[\s\S]*?renderAiMediaStructuredCommercialOverlay\(copyCanvasArgs\)/,
-  );
-  for (const imagePurpose of [
-    "flyer",
-    "product_sheet",
-    "poster",
-    "banner",
-    "infographic",
-  ]) {
-    assert.match(
-      BRAND_RENDERER_SOURCE,
-      new RegExp(`"${imagePurpose}"`),
-      `${imagePurpose} doit utiliser une composition commerciale structurée`,
-    );
-  }
+  assert.match(aiPrompt, /TEXTE IA CONTEXTUALISÉ/);
+  assert.equal(aiPrompt.split(generatedHeadline).length - 1, 1);
+  assert.doesNotMatch(aiPrompt, /COMPOSITION LOCALE|conservée hors du prompt fournisseur|composés localement/);
+  assert.doesNotMatch(GENERATION_SERVER_SOURCE, /useDeterministicImageComposition|composeAiMediaBrandedImage\(|composeAiMediaContactImage\(/);
+  assert.match(GENERATION_SERVER_SOURCE, /deferVisibleElementsToComposer: false/);
 });
 
 test("la compaction ne supprime aucune option Image autoritaire du prompt fournisseur", () => {
@@ -962,7 +922,7 @@ test("la compaction ne supprime aucune option Image autoritaire du prompt fourni
     /RÉFÉRENCE OBLIGATOIRE — PERSONNAGES/,
     /RÉFÉRENCE OBLIGATOIRE — PRODUIT/,
     /INSPIRATION UNIQUEMENT — rôle Décor/,
-    /COMPOSITION EXACTE PRISE EN CHARGE LOCALEMENT APRÈS GÉNÉRATION/,
+    /RENDU NATIF DES TEXTES IMAGE/,
   ];
   const missing = authoritativeContracts.filter((contract) => !contract.test(prompt));
   assert.deepEqual(
@@ -970,7 +930,7 @@ test("la compaction ne supprime aucune option Image autoritaire du prompt fourni
     [],
     `Contrats Image perdus par la compaction : ${missing.map(String).join(", ")}`,
   );
-  assert.doesNotMatch(prompt, /Journée portes ouvertes — 24 septembre/);
+  assert.equal(prompt.split("Journée portes ouvertes — 24 septembre").length - 1, 1);
 });
 
 test("les prompts canoniques gardent les budgets Image historiques et Vidéo 500 caractères avec cinq références sans perte", () => {
@@ -1110,8 +1070,8 @@ test("les prompts canoniques gardent les budgets Image historiques et Vidéo 500
       assert.match(prompt, /DURÉE EXACTE : 20 secondes/);
       assert.match(prompt, /AUDIO ET PAROLE/);
     } else {
-      assert.match(prompt, /COMPOSITION EXACTE PRISE EN CHARGE LOCALEMENT APRÈS GÉNÉRATION/);
-      assert.doesNotMatch(prompt, /TEXTE EXACT VALIDÉ/);
+      assert.match(prompt, /RENDU NATIF DES TEXTES IMAGE/);
+      assert.equal(prompt.split(request.exactText!).length - 1, 1, "image: texte exact normalisé complet, transmis une seule fois");
       assert.match(prompt, /TYPE DE CRÉATION STRUCTURÉ — FLYER COMMERCIAL/);
     }
   }
@@ -1408,14 +1368,14 @@ test("la retouche distingue le canvas source du logo natif chez les deux fournis
   }
 });
 
-test("le fournisseur historique refuse six entrées sans troncature ni appel payant, même si une entrée est un logo", async () => {
+test("les fournisseurs conservent cinq références plus le logo et refusent une sixième référence utilisateur sans appel payant", async () => {
   const { runtime, captures } = loadImageGatewayRuntime();
   const keys = [process.env.AI_GATEWAY_API_KEY, process.env.GEMINI_API_KEY];
   process.env.AI_GATEWAY_API_KEY = "test-key";
   process.env.GEMINI_API_KEY = "test-key";
   const request = {
     accountId: "native-logo-capacity", prompt: "Créer le visuel.", identityMode: "auto" as const,
-    identityReferences: Array.from({ length: 5 }, () => Buffer.alloc(64, 1)),
+    identityReferences: Array.from({ length: 6 }, () => Buffer.alloc(64, 1)),
     officialLogo: Buffer.alloc(48, 2),
   };
   try {
@@ -1426,8 +1386,8 @@ test("le fournisseur historique refuse six entrées sans troncature ni appel pay
     request.identityReferences.pop();
     await runtime.generateAiMediaImage(request);
     await runtime.generateAiMediaImageWithGoogle(request);
-    assert.equal(captures.nominalImages, 5);
-    assert.equal(captures.googleImages, 5);
+    assert.equal(captures.nominalImages, 6);
+    assert.equal(captures.googleImages, 6);
   } finally {
     if (keys[0] === undefined) delete process.env.AI_GATEWAY_API_KEY;
     else process.env.AI_GATEWAY_API_KEY = keys[0];

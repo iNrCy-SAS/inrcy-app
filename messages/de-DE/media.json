@@ -975,7 +975,7 @@
   "ai_generator_duration_scene_single": "{seconds} s · 1 Szene",
   "ai_generator_duration_scene_multi": "{seconds} s · 2 Szenen",
   "ai_generator_duration_adjusted": "{model}: auf {seconds} Sekunden angepasst, {scenes}.",
-  "ai_generator_engine_info_logo_overlay": "Ihr gespeichertes Logo wird separat hinzugefügt und zählt nicht zu Ihren fünf Medien.",
+  "ai_generator_engine_info_logo_overlay": "Die KI integriert Ihr gespeichertes Logo in das Bild. Es zählt nicht zu Ihren fünf Medien.",
   "ai_generator_editor_settings_label": "Medieneinstellungen",
   "ai_generator_editor_tab_criteria": "Kriterien",
   "ai_generator_editor_tab_prompt": "Prompt",
@@ -1188,7 +1188,7 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "Jede Person spricht in einer eigenen Einstellung. Der Avatar-Modus erstellt keine Gruppenszene. Die endgültige Länge folgt der Sprache; die gewählte Dauer ist ein Richtwert.",
   "ai_generator_model_reference_duration_available": "Bei mehreren Fotos sind diese Dauern verfügbar: {durations}.",
   "ai_generator_image_logo_reference_limit": "Ihr gespeichertes Logo wird separat hinzugefügt und zählt nicht zu Ihren fünf Medien.",
-  "ai_generator_image_logo_unavailable": "Ihr gespeichertes Logo wird separat hinzugefügt und zählt nicht zu Ihren fünf Medien.",
+  "ai_generator_image_logo_unavailable": "Dieses Modell kann Ihr Referenzlogo nicht integrieren. Wählen Sie ein kompatibles Modell oder deaktivieren Sie das Logo.",
   "ai_generator_speech_settings_title": "Einstellungen",
   "ai_generator_speech_settings_mode": "Sprechmodus",
   "ai_generator_speech_settings_voices": "Figurenstimmen",
@@ -1219,5 +1219,5 @@
   "ai_generator_video_text_bottom": "Unten",
   "ai_generator_video_text_required": "Geben Sie den anzuzeigenden Text ein (maximal 600 Zeichen).",
   "ai_generator_video_text_hint": "Dieser Text erscheint unabhängig von Sprache und Untertiteln im Bild.",
-  "ai_generator_image_text_hint": "Dieser Text wird genau so in das Bild eingefügt, wie du ihn eingibst."
+  "ai_generator_image_text_hint": "Die KI integriert diese Wörter in das Bild. Danach wird nichts hinzugefügt."
 }

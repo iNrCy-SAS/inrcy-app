@@ -61,15 +61,22 @@ function args(overrides: Record<string, unknown> = {}): AiMediaPromptBuilderArgs
   return { request: request(overrides), profile, brandColors: ["#abcdef"], hasLogo: true };
 }
 
-test("explicit image Texts controls override prompt lettering without exposing the local exact words to the image model",()=>{
+test("explicit image Texts controls select the single exact copy rendered directly by the image model",()=>{
   const freePrompt="Une affiche : inscris ANCIEN_TITRE_DU_BRIEF.";
   for(const enabled of [false,true]){
     const input=args({freePrompt,publicationSubject:freePrompt,imageTextPosition:"bottom",textMode:enabled?"exact":"none",withText:enabled,exactText:"Été — 39,90 € CONFIDENTIEL_LOCAL"});
     const prompt=freePrompts.buildAiMediaFreeImagePrompt({...input,hasLogo:false});
     assert.ok(prompt.includes(freePrompt),"the complete visual brief is retained");
-    assert.match(prompt,/réglages structurés Textes décident seuls/i);
-    assert.match(prompt,/fournisseur crée le fond visuel sans ajouter de texte éditorial/);
-    assert.doesNotMatch(prompt,/CONFIDENTIEL_LOCAL|Le fournisseur produit le résultat ENTIER|écrire une accroche originale/);
+    assert.match(prompt,/CONTRAT TEXTES PRIORITAIRE/);
+    assert.match(prompt,/Le fournisseur produit le résultat ENTIER/);
+    if(enabled) {
+      assert.equal(prompt.split("Été — 39,90 € CONFIDENTIEL_LOCAL").length-1,1);
+      assert.match(prompt,/TEXTE À AFFICHER UNE SEULE FOIS/);
+    } else {
+      assert.match(prompt,/AUCUN TEXTE VISIBLE/);
+      assert.doesNotMatch(prompt,/CONFIDENTIEL_LOCAL/);
+    }
+    assert.doesNotMatch(prompt,/COMPOSITION LOCALE|mots ajoutés après génération|fournisseur crée le fond visuel sans ajouter de texte éditorial|écrire une accroche originale/);
   }
 });
 
@@ -95,7 +102,7 @@ test("exact lettering stays available while standalone subjects are not automati
   assert.ok(prompt.includes(brief));
   assert.ok(prompt.includes(topic));
   assert.match(prompt, /demande explicite du professionnel d'afficher un texte exact reste prioritaire/);
-  assert.match(prompt, /uniquement les textes explicitement demandés à l'affichage/);
+  assert.match(prompt, /uniquement les textes explicitement demandés à l[’']affichage/);
   const standalone = freePrompts.buildAiMediaFreeImagePrompt(args({ freePrompt: "Une journée dans notre atelier" }));
   assert.match(standalone, /une phrase décrivant le sujet, même entre guillemets/);
   assert.match(standalone, /Ne jamais recopier le brief ou son sujet sur l'image par défaut/);

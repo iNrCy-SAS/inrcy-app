@@ -37,6 +37,7 @@ import { generateAndSaveAiMedia } from "@/lib/aiMediaGenerationServer";
 import {
   persistAiMediaCompositionCheckpoint, releaseAiMediaCompositionCheckpoint,
   finishAiMediaCompositionCheckpoint, hasAiMediaCompositionCheckpoint, startPendingAiMediaVideoAnchor,
+  abandonPendingHeygenVoicePreparation,
 } from "@/lib/aiMediaCompositionRecovery";
 import { safeAiMediaErrorDetails, safeAiMediaErrorMessage } from "@/lib/aiMediaSensitiveText";
 import { getAiMediaNativeDialogueQaFailureMetadata } from "@/lib/aiMediaNativeDialogueQa";
@@ -334,6 +335,8 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
   let compositionCheckpoint: Awaited<ReturnType<typeof persistAiMediaCompositionCheckpoint>> | null = null;
   let compositionCheckpointAttempted = false;
   let pendingComposition: Parameters<typeof persistAiMediaCompositionCheckpoint>[0] | null = null;
+  // This state is assigned by onCompositionReady, outside TypeScript's local control flow.
+  const readPendingComposition = (): Parameters<typeof persistAiMediaCompositionCheckpoint>[0] | null => pendingComposition;
   let pendingCheckpointRecorded = false;
   let accountEdition: DashboardEdition | null = null;
   let videoMaxDurationSeconds: AiMediaVideoDurationLimit = 30;
@@ -660,10 +663,10 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
       signal: executionSignal,
       deadlineAt: options.deadlineAt,
       onBillableWorkStarted: options.onBillingStarted,
-      onCompositionReady: async ({ input, metadata, pendingProvider, providerReceiptOnly }) => {
+      onCompositionReady: async ({ input, metadata, pendingProvider, providerReceiptOnly, providerPreparation }) => {
         compositionCheckpointAttempted = true;
         const persistence = { accountId:context.accountId,jobId:context.jobId!,authUserId:context.authUserId,
-          input,metadata,pendingProvider,providerReceiptOnly,...(compositionCheckpoint ? {checkpoint:compositionCheckpoint} : {}) };
+          input,metadata,pendingProvider,providerReceiptOnly,providerPreparation,...(compositionCheckpoint ? {checkpoint:compositionCheckpoint} : {}) };
         if (pendingProvider) pendingComposition = persistence;
         try {
           compositionCheckpoint = await persistAiMediaCompositionCheckpoint(persistence);
@@ -847,8 +850,35 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
     if (isAiVideoProviderPending(error) && context.accountId && context.jobId) {
       const scopedJob = {accountId:context.accountId,jobId:context.jobId};
       const providerVideoId = error.task.videoId;
+      if (error.task.stage === "voice_preparation" && !pendingCheckpointRecorded) {
+        // An accepted voice is still unpaid preparation. Do not promise background
+        // recovery without its private script/scene payload actually being durable.
+        for (let attempt = 0; attempt < 3 && Date.now() < options.deadlineAt - 10_000; attempt++) {
+          if (await hasAiMediaCompositionCheckpoint({ ...scopedJob, readyOnly: true }).catch(() => false)) { pendingCheckpointRecorded = true; break; }
+          const preparationToPersist = readPendingComposition();
+          if (preparationToPersist) {
+            try {
+              compositionCheckpoint = await persistAiMediaCompositionCheckpoint({ ...preparationToPersist, ...(compositionCheckpoint ? { checkpoint: compositionCheckpoint } : {}) });
+              pendingCheckpointRecorded = true; break;
+            } catch { /* Retry this preparation only; no provider work is submitted. */ }
+          }
+          if (attempt < 2) await delay(1_000 * (attempt + 1));
+        }
+        if (!pendingCheckpointRecorded) {
+          const abandoned = compositionCheckpoint && error.preparation
+            ? await abandonPendingHeygenVoicePreparation({ checkpoint: compositionCheckpoint, task: error.task, preparation: error.preparation }).catch(() => false)
+            : false;
+          if (abandoned) return jsonError({ status: 503, code: "AI_MEDIA_VOICE_PREPARATION_SAVE_FAILED",
+            message: "La préparation de la voix n’a pas pu être enregistrée. Aucun rendu vidéo n’a été lancé et vos crédits ont été libérés. Réessayez dans quelques instants.", retryAfterSeconds: 10 });
+          // If the atomic abandonment was refused, a lost ready acknowledgement
+          // may already belong to another worker. Never delete its voice or refund it.
+          pendingCheckpointRecorded = await hasAiMediaCompositionCheckpoint({ ...scopedJob, readyOnly: true }).catch(() => false);
+          if (!pendingCheckpointRecorded) return jsonError({ status: 503, code: "AI_MEDIA_FINALIZATION_PENDING",
+            message: "La vérification de votre préparation est momentanément indisponible. Réessayez le suivi dans quelques instants.", retryAfterSeconds: 10 });
+        }
+      }
       after(async () => {
-        // Reconcile the same accepted ID and lease. This task never submits provider work.
+        // Reconcile the same accepted render or its one fenced voice-preparation submission.
         const {continuePendingAiMediaVideo} = await import("@/lib/aiMediaPendingVideoWorker");
         for (let attempt = 0; attempt < 3 && Date.now() < options.deadlineAt - 10_000; attempt++) {
           let ready = pendingCheckpointRecorded || await hasAiMediaCompositionCheckpoint({...scopedJob,readyOnly:true}).catch(()=>false);

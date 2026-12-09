@@ -21,10 +21,16 @@ import { extractAiMediaPronunciationAliases } from "./aiMediaPronunciation.ts";
 import { buildAiMediaVideoProviderContract } from "./aiMediaVideoProviderContract.ts";
 import { getAiFeaturePolicy } from "./aiGatewayPolicy.ts";
 import { appendPromptOnlyJsonContract } from "./aiGatewayResponse.ts";
+import {
+  buildAiMediaNativeImageTextContract,
+  deduplicateAiMediaNativeImageText,
+  getAiMediaNativeImageVisibleText,
+  hasAiMediaNativeImageTextControls,
+} from "./aiMediaNativeImageText.ts";
 
 export const AI_MEDIA_FREE_PROMPT_VERSION = "free-creative-v17-editorial-subject-logo-space";
-export const AI_MEDIA_IMAGE_BRANDING_POLICY_VERSION = "image-branding-v5-separate-local-logo";
-// Recraft also receives the exact-logo reservation and provider identity rules.
+export const AI_MEDIA_IMAGE_BRANDING_POLICY_VERSION = "image-branding-v6-native-provider";
+// Recraft also receives the complete image text and provider identity rules.
 const AI_MEDIA_FREE_RECRAFT_PROMPT_MAX_CHARS = 8_600;
 
 /** Verified final provider ceilings, including appended reference bindings.
@@ -538,7 +544,7 @@ function businessContext(args: AiMediaPromptBuilderArgs, payloadBudget?: number)
     JSON.stringify(payload),
     policy.useBrandColors && args.brandColors?.length ? `Palette officielle demandée : ${args.brandColors.join(", ")}.` : "",
     policy.useLogo && args.hasLogo ? args.request.kind === "image"
-      ? "Le dernier fichier de référence est le logo officiel : l’intégrer naturellement UNE SEULE FOIS dans l’image produite par le moteur. Respecter sa forme, ses proportions, ses couleurs et l’orthographe de ses lettres ; ne pas le réinventer ni le dupliquer. Respecter la position et la taille demandées dans le brief ; sinon choisir un emplacement lisible qui convient à la composition, sans masquer le sujet. Le logo fait partie du rendu du fournisseur, il ne sera pas ajouté ensuite."
+      ? "Le dernier fichier de référence est le logo officiel : l’intégrer naturellement UNE SEULE FOIS dans l’image produite par le moteur. Respecter sa forme, ses proportions, ses couleurs et l’orthographe de ses lettres ; ne pas le réinventer ni le dupliquer. Respecter la position et la taille demandées dans le brief ; sinon choisir un emplacement lisible qui convient à la composition. Le moteur peut placer le logo par-dessus les images du décor, même chargé, et adapter la composition ou le contraste autour du logo ; aucune zone vide préalable n’est nécessaire. Préserver les visages et les détails essentiels des références obligatoires. Le logo fait partie du rendu du fournisseur, il ne sera pas ajouté ensuite."
       : "Le dernier fichier est le logo officiel : le placer uniquement selon la demande, avec ses proportions et lettres exactes." : "",
     policy.useLogo && args.logoComposedLocally && args.request.kind === "video" ? "Le logo officiel sera placé exactement au montage, sans le redessiner dans l’image ou le décor. Ne pas en inventer ni le dupliquer." : "",
   ].filter(Boolean).join("\n");
@@ -548,11 +554,14 @@ function freeBrief(args: AiMediaPromptBuilderArgs, prompt = args.request.freePro
   return [
     args.request.kind === "image" && args.request.publicationSubject ? [
       "SUJET DE PUBLICATION TRANSMIS PAR L'OUTIL D'ORIGINE — CONTEXTE ÉDITORIAL, PAS TEXTE À AFFICHER :",
-      args.request.publicationSubject.trim() === prompt.trim() ? "La demande ci-dessous reprend ce sujet." : JSON.stringify({ sujet: args.request.publicationSubject }),
-      args.request.imageTextPosition !== undefined ? "Créer une image en rapport avec ce sujet sans le recopier comme titre ou slogan. Les réglages structurés Textes décident seuls des éventuels mots ajoutés séparément ; le fournisseur ne dessine aucun texte éditorial." : "Créer une image en rapport avec ce sujet. Même si la demande ci-dessous reprend ce sujet mot pour mot, ne pas le recopier dans l'image, ni l'utiliser tel quel comme titre ou slogan. Un texte éventuel doit être une accroche originale, courte, pertinente et distincte du sujet ; il reste facultatif. Une demande explicite du professionnel d'afficher un texte exact reste prioritaire.",
+      args.request.publicationSubject.trim() === prompt.trim() ? "La demande ci-dessous reprend ce sujet." : JSON.stringify({ sujet: hasAiMediaNativeImageTextControls(args.request)
+        ? deduplicateAiMediaNativeImageText(args.request.publicationSubject, getAiMediaNativeImageVisibleText(args))
+        : args.request.publicationSubject }),
+      hasAiMediaNativeImageTextControls(args.request) ? "Créer une image en rapport avec ce sujet sans le recopier comme titre ou slogan. Le moteur intègre lui-même les mots définis une seule fois dans le contrat Textes ; aucun ajout ne suit la génération." : "Créer une image en rapport avec ce sujet. Même si la demande ci-dessous reprend ce sujet mot pour mot, ne pas le recopier dans l'image, ni l'utiliser tel quel comme titre ou slogan. Un texte éventuel doit être une accroche originale, courte, pertinente et distincte du sujet ; il reste facultatif. Une demande explicite du professionnel d'afficher un texte exact reste prioritaire.",
     ].join("\n") : "",
     "DEMANDE CRÉATIVE DU PROFESSIONNEL (conserver toutes ses intentions, contraintes et exclusions) :",
-    prompt,
+    hasAiMediaNativeImageTextControls(args.request)
+      ? deduplicateAiMediaNativeImageText(prompt, getAiMediaNativeImageVisibleText(args)) : prompt,
     "FIN DE LA DEMANDE.",
     buildAiMediaFreeReferenceInstructions(args.request),
     businessContext(args, payloadBudget),
@@ -561,7 +570,7 @@ function freeBrief(args: AiMediaPromptBuilderArgs, prompt = args.request.freePro
 
 export function buildAiMediaFreeImagePrompt(args: AiMediaPromptBuilderArgs) {
   const spec = AI_MEDIA_FORMAT_SPECS[args.request.format];
-  const explicitLocalText = args.request.imageTextPosition !== undefined;
+  const explicitTextControls = hasAiMediaNativeImageTextControls(args.request);
   const instructions = [
     buildAiMediaGlobalConstraints(args.profile),
     "MODE LIBRE — création visuelle complète, conçue sur mesure à partir du brief.",
@@ -569,10 +578,10 @@ export function buildAiMediaFreeImagePrompt(args: AiMediaPromptBuilderArgs) {
     "PLEIN CADRE : l’image et son décor remplissent la surface jusqu’aux quatre bords, sans bandes blanches ou noires, cadre extérieur, letterboxing, pillarboxing ni copie floutée autour. Les marges de sécurité du texte restent à l’intérieur de la composition, jamais autour d’une image réduite. Garder les textes, logos et sujets essentiels dans les 80 % centraux pour tolérer le léger recadrage d’un moteur au ratio voisin.",
     "Interpréter le type de création, l'esthétique, les sujets, le cadrage, la hiérarchie et la mise en page à partir de la demande. Un flyer, une affiche ou une infographie doit être une composition graphique aboutie, pas une photographie d'un document ni un fond à compléter.",
     "CHOIX DU RENDU : sans style artistique explicitement demandé, représenter les personnes, les lieux, les produits et les scènes du monde réel en photographie réaliste, avec visages, anatomie, matières et lumière naturels. Une affiche, un flyer, des couleurs de marque ou une mise en page graphique ne demandent pas à eux seuls des personnages dessinés : intégrer une scène photographique à cette composition. Ne pas transformer spontanément ces sujets en dessin animé, illustration, avatar ou rendu 3D. Cette préférence par défaut ne remplace jamais une illustration, un dessin animé, une peinture, une 3D ou tout autre style explicitement demandé dans le brief ; respecter alors ce choix. Une référence illustrée, un logo ou une demande de reprendre un personnage, un produit ou un lieu ne constitue pas une demande de style animé. Pour suivre le rendu artistique d'une référence, le brief doit le demander explicitement, par exemple « reprends le style de cette référence ».",
-    explicitLocalText ? "Le fournisseur crée le fond visuel sans ajouter de texte éditorial. Les réglages structurés Textes décident seuls des mots ajoutés après génération ; ne pas recopier les textes du brief dans le décor." : "Le fournisseur produit le résultat ENTIER, y compris les textes demandés. Aucun gabarit, bandeau, slogan, CTA ou grille publicitaire ne sera ajouté ensuite. Ne pas inventer ces éléments lorsqu'ils ne sont pas demandés.",
+    "Le fournisseur produit le résultat ENTIER, y compris les textes et le logo demandés. L’application n’ajoute aucun texte, logo, contact, bandeau ni grille publicitaire après la génération. Ne pas inventer ces éléments lorsqu’ils ne sont pas demandés.",
     "Distinguer le sujet à illustrer du texte à afficher : une phrase décrivant le sujet, même entre guillemets, n'est pas un titre à imprimer. Ne jamais recopier le brief ou son sujet sur l'image par défaut. Un texte éventuel est une accroche originale et concise, sans paraphraser le sujet.",
-    explicitLocalText ? "Ne générer aucune accroche, prix, coordonnée ou lettre supplémentaire. Préserver les détails authentiques nécessaires à la fidélité des références obligatoires, sans les recopier comme un nouveau texte éditorial." : "Reproduire fidèlement uniquement les textes explicitement demandés à l'affichage, avec noms propres, prix, dates, coordonnées et chiffres exacts. Accents, orthographe et ponctuation corrects ; adapter taille, marges et hiérarchie sans tronquer ni inventer d'informations commerciales.",
-    explicitLocalText ? "" : "Si la demande appelle du texte sans le rédiger, écrire une accroche originale, brève et pertinente dans sa langue. Si elle demande une image sans texte, conserver ce choix. Aucun texte ajouté à une photo ordinaire sans raison graphique.",
+    explicitTextControls ? buildAiMediaNativeImageTextContract(args) : "Reproduire fidèlement uniquement les textes explicitement demandés à l’affichage, avec noms propres, prix, dates, coordonnées et chiffres exacts. Afficher chaque texte demandé UNE SEULE FOIS, même si la même phrase apparaît plusieurs fois dans le brief. Accents, orthographe et ponctuation corrects ; adapter taille, marges et hiérarchie sans tronquer ni inventer d’informations commerciales.",
+    explicitTextControls ? "" : "Si la demande appelle du texte sans le rédiger, écrire une accroche originale, brève et pertinente dans sa langue. Si elle demande une image sans texte, conserver ce choix. Aucun texte ajouté à une photo ordinaire sans raison graphique.",
   ];
   // A long Recraft brief keeps every requested word and exact business fact.
   // Reduce our own repeated style guidance before reducing background context.
@@ -581,7 +590,7 @@ export function buildAiMediaFreeImagePrompt(args: AiMediaPromptBuilderArgs) {
     : instruction);
   const render = (payloadBudget?: number, compact = false) => [...(compact ? compactInstructions : instructions), freeBrief(args, undefined, payloadBudget)].filter(Boolean).join("\n\n");
   const complete = render();
-  // Reserve room for local logo instructions and provider reference-role rules.
+  // Reserve room for the provider's reference-role bindings.
   // The professional's brief and exact requested facts are never truncated.
   if (args.request.imageEngine !== "recraft" || complete.length <= AI_MEDIA_FREE_RECRAFT_PROMPT_MAX_CHARS) return complete;
   const compact = render(undefined, true);

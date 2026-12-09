@@ -49,7 +49,7 @@ type ReservationCall = {
   metadata?: Record<string, unknown>;
 };
 
-function loadRoute(options: { authenticated?: boolean; authentication?: Promise<void>; clock?: { now: number }; cancelledKey?: string; cancellationConflictKey?: string; providerFails?: boolean; providerError?: Error; preparationError?: Error; quotaReached?: boolean; maximumDuration?: number; creditsReady?: boolean; preparation?: Promise<void>; work?: Promise<void>; checkpoint?: "saved" | "lost_ack" | "unavailable"; compositionFails?: boolean; cleanupFails?: boolean; anchorUnavailable?: boolean; checkpointSucceedsAt?: number;
+function loadRoute(options: { authenticated?: boolean; authentication?: Promise<void>; clock?: { now: number }; cancelledKey?: string; cancellationConflictKey?: string; providerFails?: boolean; providerError?: Error; preparationError?: Error; quotaReached?: boolean; maximumDuration?: number; creditsReady?: boolean; preparation?: Promise<void>; work?: Promise<void>; checkpoint?: "saved" | "lost_ack" | "unavailable"; compositionFails?: boolean; cleanupFails?: boolean; anchorUnavailable?: boolean; checkpointSucceedsAt?: number; abandonRefused?: boolean;
   narrator?: { configured?: boolean; language?: string; profileFails?: boolean; error?: Error; reference?: PreparedAiMediaNarrationVoice } } = {}) {
   const reservationCalls: ReservationCall[] = [];
   const quoteCalls: contracts.AiMediaGenerationRequest[] = [];
@@ -65,6 +65,7 @@ function loadRoute(options: { authenticated?: boolean; authentication?: Promise<
   const providerRecoveries: unknown[] = [];
   const providerWorkerCheckpoints: unknown[] = [];
   const pendingAnchors: unknown[] = [], persistedCheckpoints: Record<string,unknown>[] = [], persistenceWaits:number[]=[];
+  const abandonedPreparations: unknown[] = [];
   const completedRequests = new Map<string, { fingerprint: string; jobId: string }>();
   const pendingRequests = new Map<string, { fingerprint: string; jobId: string }>();
   const item = {
@@ -99,6 +100,7 @@ function loadRoute(options: { authenticated?: boolean; authentication?: Promise<
         return { accountId: args.accountId, jobId: args.jobId, leaseToken: "lease-a" };
       },
       hasAiMediaCompositionCheckpoint: async () => options.checkpoint === "lost_ack",
+      abandonPendingHeygenVoicePreparation: async (args: unknown) => { abandonedPreparations.push(args); if (options.abandonRefused) return false; failureCalls.push({code:"AI_MEDIA_VOICE_PREPARATION_SAVE_FAILED"}); return true; },
       releaseAiMediaCompositionCheckpoint: async (args: unknown) => { releasedCheckpoints.push(args); },
       finishAiMediaCompositionCheckpoint: async () => { if (options.cleanupFails) throw new Error("cleanup unavailable"); },
     }],
@@ -161,7 +163,7 @@ function loadRoute(options: { authenticated?: boolean; authentication?: Promise<
         await args.onBillableWorkStarted?.();
         paidCalls += 1;narratorEvents.push("paid");
         if (options.checkpoint || pendingVideo.isAiVideoProviderPending(options.providerError)) await args.onCompositionReady?.({ input: {}, metadata: {},
-          ...(pendingVideo.isAiVideoProviderPending(options.providerError)?{pendingProvider:options.providerError.task}:{}) });
+          ...(pendingVideo.isAiVideoProviderPending(options.providerError)?{pendingProvider:options.providerError.task,providerPreparation:options.providerError.preparation}:{}) });
         if (options.compositionFails) throw new Error("ffmpeg timeout");
         await options.work;
         if (options.providerError) throw options.providerError;
@@ -204,7 +206,7 @@ function loadRoute(options: { authenticated?: boolean; authentication?: Promise<
     return modules.get(specifier);
   }, { info() {}, warn() {}, error() {} }, routeDate);
   return {
-    reservationCalls, quoteCalls, generationCalls, completionCalls, failureCalls, lifetimes, releasedCheckpoints, narratorPreflights, narratorEvents, providerRecoveries, providerWorkerCheckpoints, pendingAnchors,persistedCheckpoints,persistenceWaits,
+    reservationCalls, quoteCalls, generationCalls, completionCalls, failureCalls, lifetimes, releasedCheckpoints, narratorPreflights, narratorEvents, providerRecoveries, providerWorkerCheckpoints, pendingAnchors,persistedCheckpoints,persistenceWaits,abandonedPreparations,
     paidCalls: () => paidCalls, authenticationCalls: () => authenticationCalls,
     post: (body: unknown, init: RequestInit = {}) => record.exports.POST(new Request("https://example.invalid/api/media-generation/generate", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...init,
@@ -1062,6 +1064,31 @@ test("an accepted HeyGen job returns background status without refunding, finish
 
 function acceptedHeygenError(){return new pendingVideo.AiVideoProviderPending({provider:"heygen-direct",model:"heygen-avatar-iv",videoId:"accepted-private-id",temporaryVoiceIds:["temporary-private-voice"],temporaryAvatarGroupIds:[],temporaryAssetIds:[],estimatedCostMicroUsd:640000});}
 function acceptedHeygenBody(){return body({kind:"video",videoEngine:"heygen-avatar",videoResolution:"720p",durationSeconds:8,freePrompt:"Une présentation face caméra.",teamVideoSpeechMode:"voiceover",withNarration:false});}
+function pendingVoiceError() {
+  const task = { ...acceptedHeygenError().task, videoId: "voice-preparation", stage: "voice_preparation" as const, preparedVoice: true as const };
+  return new pendingVideo.AiVideoProviderPending(task, undefined, { version: 1, accountId: "active-account-test", jobId: "job-1", createdAt: Date.now(), state: "waiting",
+    idempotencyKey: "inrcy-" + "a".repeat(40), reservation: null, input: { title: "private original title", resolution: "720p", aspect_ratio: "9:16", scenes: [] } });
+}
+test("an unsaved unpaid voice preparation is compensated after persistence retries and reports a clear retriable error", async () => {
+  const route = loadRoute({ checkpoint: "unavailable", providerError: pendingVoiceError() });
+  const response = await route.post(acceptedHeygenBody()); assert.equal(response.status, 503);
+  const payload = await response.json(); assert.equal(payload.code, "AI_MEDIA_VOICE_PREPARATION_SAVE_FAILED");
+  assert.doesNotMatch(JSON.stringify(payload), /temporary-private-voice|private original title/);
+  assert.equal(route.abandonedPreparations.length, 1); assert.equal(route.failureCalls.length, 1);
+  await Promise.all(route.lifetimes); assert.equal(route.providerRecoveries.length, 0);
+  assert.equal(route.persistedCheckpoints.length, 4); assert.deepEqual(route.persistenceWaits, [1000, 2000]);
+  assert.ok(route.persistedCheckpoints.every(args => args.providerPreparation !== undefined));
+});
+test("a transient private voice checkpoint outage resumes its original preparation without compensation", async () => {
+  const route = loadRoute({ checkpoint: "unavailable", checkpointSucceedsAt: 2, providerError: pendingVoiceError() });
+  const response = await route.post(acceptedHeygenBody()); assert.equal(response.status, 202); await Promise.all(route.lifetimes);
+  assert.equal(route.abandonedPreparations.length, 0); assert.equal(route.failureCalls.length, 0); assert.equal(route.providerRecoveries.length, 1);
+});
+test("a refused atomic abandonment never claims credits were released or deletes another worker's preparation", async () => {
+  const route = loadRoute({ checkpoint: "unavailable", providerError: pendingVoiceError(), abandonRefused: true });
+  const response = await route.post(acceptedHeygenBody()); assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "AI_MEDIA_FINALIZATION_PENDING"); assert.equal(route.failureCalls.length, 0); assert.equal(route.providerRecoveries.length, 0);
+});
 test("an unavailable private HeyGen anchor prevents every paid supplier call",async()=>{
   const route=loadRoute({anchorUnavailable:true});
   const response=await route.post(acceptedHeygenBody());assert.ok(response.status>=400);

@@ -97,7 +97,7 @@ export function assertAiMediaGatewayImageInputs(args: {
   if (!model.modelId) throw new Error("ai_image_gateway_model_missing");
   if (!["flux", "grok", "recraft"].includes(args.engine)) throw new Error("ai_image_gateway_engine_invalid");
   if (args.operation === "modify" && !model.supportsModify) throw new Error("ai_image_gateway_modify_unsupported");
-  if (!Number.isInteger(args.referenceImagesCount) || args.referenceImagesCount < 0 || args.referenceImagesCount > model.maxReferenceImages) throw new Error("ai_image_gateway_reference_count_unsupported");
+  if (!Number.isInteger(args.referenceImagesCount) || args.referenceImagesCount < 0 || args.referenceImagesCount > model.maxProviderReferenceImages) throw new Error("ai_image_gateway_reference_count_unsupported");
   if (args.referenceImagesCount > 0 && !model.supportsReferences) throw new Error("ai_image_gateway_references_unsupported");
   if (args.operation === "modify" && args.referenceImagesCount === 0) throw new Error("ai_image_gateway_modify_source_required");
   if (args.prompt !== undefined && (!args.prompt.trim() || (args.engine === "recraft" && args.prompt.length > 10_000))) throw new Error("ai_image_gateway_prompt_invalid");

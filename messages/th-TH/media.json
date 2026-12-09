@@ -975,7 +975,7 @@
   "ai_generator_duration_scene_single": "{seconds} วินาที · 1 ฉาก",
   "ai_generator_duration_scene_multi": "{seconds} วินาที · 2 ฉาก",
   "ai_generator_duration_adjusted": "{model}: ปรับความยาวเป็น {seconds} วินาที {scenes}",
-  "ai_generator_engine_info_logo_overlay": "โลโก้ที่บันทึกไว้จะถูกเพิ่มแยกต่างหาก และไม่นับรวมในสื่อห้ารายการของคุณ",
+  "ai_generator_engine_info_logo_overlay": "AI จะผสานโลโก้ที่บันทึกไว้ลงในภาพ โดยไม่นับรวมในสื่อห้ารายการของคุณ",
   "ai_generator_editor_settings_label": "การตั้งค่าสื่อ",
   "ai_generator_editor_tab_criteria": "เกณฑ์",
   "ai_generator_editor_tab_prompt": "พรอมต์",
@@ -1188,7 +1188,7 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "แต่ละคนพูดในภาพของตนเอง โหมดอวตารไม่สร้างฉากกลุ่ม ความยาวจริงขึ้นอยู่กับคำพูด ระยะเวลาที่เลือกเป็นเพียงแนวทาง",
   "ai_generator_model_reference_duration_available": "เมื่อใช้หลายรูป ระยะเวลาที่ใช้ได้คือ {durations}",
   "ai_generator_image_logo_reference_limit": "โลโก้ที่บันทึกไว้จะถูกเพิ่มแยกต่างหาก และไม่นับรวมในสื่อห้ารายการของคุณ",
-  "ai_generator_image_logo_unavailable": "โลโก้ที่บันทึกไว้จะถูกเพิ่มแยกต่างหาก และไม่นับรวมในสื่อห้ารายการของคุณ",
+  "ai_generator_image_logo_unavailable": "โมเดลนี้ไม่รองรับการผสานโลโก้อ้างอิง โปรดเลือกโมเดลที่รองรับหรือปิดใช้โลโก้",
   "ai_generator_speech_settings_title": "การตั้งค่า",
   "ai_generator_speech_settings_mode": "โหมดการพูด",
   "ai_generator_speech_settings_voices": "เสียงตัวละคร",
@@ -1219,5 +1219,5 @@
   "ai_generator_video_text_bottom": "ด้านล่าง",
   "ai_generator_video_text_required": "กรอกข้อความที่จะแสดง (ไม่เกิน 600 ตัวอักษร)",
   "ai_generator_video_text_hint": "ข้อความนี้แสดงบนหน้าจอแยกจากเสียงพูดและคำบรรยาย",
-  "ai_generator_image_text_hint": "ข้อความนี้จะถูกเพิ่มลงในภาพตามที่คุณพิมพ์ทุกคำ"
+  "ai_generator_image_text_hint": "AI จะผสานข้อความนี้ลงในภาพ โดยไม่มีการเพิ่มเนื้อหาทับหลังสร้างภาพ"
 }

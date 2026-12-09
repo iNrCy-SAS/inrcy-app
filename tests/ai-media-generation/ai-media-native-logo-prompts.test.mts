@@ -31,26 +31,26 @@ test("guided image prompts ask for native integration of the supplied logo in ea
   }
 });
 
-test("local editorial text remains private while the attached logo is already part of the provider output", () => {
-  const exactText = "OFFRE_CONFIDENTIELLE_24_SEPTEMBRE";
+test("the provider renders the requested exact copy once together with the native logo", () => {
+  const exactText = "Notre offre de septembre";
   const prompt = buildAiMediaImageGenerationPrompt({
     request: request({ withText: true, textMode: "exact", exactText, imagePurpose: "flyer" }),
     profile: profile(), hasLogo: true, deferVisibleElementsToComposer: true,
   });
-  assert.match(prompt, /COMPOSITION LOCALE DU TEXTE/);
-  assert.match(prompt, /conservée hors du prompt fournisseur/);
-  assert.match(prompt, /logo officiel joint déjà intégré/);
-  assert.match(prompt, /Préserver les lettres présentes dans le logo/);
-  assert.doesNotMatch(prompt, new RegExp(exactText));
+  assert.match(prompt, /RENDU NATIF DES TEXTES IMAGE/);
+  assert.match(prompt, /TEXTE À AFFICHER UNE SEULE FOIS/);
+  assert.match(prompt, /INTÉGRATION NATIVE DU LOGO/);
+  assert.equal(prompt.split(exactText).length - 1, 1);
+  assert.doesNotMatch(prompt, /COMPOSITION LOCALE|conservée hors du prompt fournisseur|composés localement/);
   assert.doesNotMatch(prompt, forbiddenLocalLogo);
 });
 
-test("native logo intent and private exact copy survive maximum-context prompt compaction", () => {
+test("native logo intent and complete exact copy survive maximum-context prompt compaction", () => {
   const rich = profile();
   const background = "Un atelier équipé de matières et outils variés. ".repeat(100);
   rich.business.description = background;
   rich.preferences.customInstructions = background.slice(0, 1200);
-  const exactText = "PRIX_EDITEUR_CONFIDENTIEL_1234";
+  const exactText = "Offre de lancement : 1 234 €";
   const prompt = buildAiMediaImageGenerationPrompt({
     request: request({ idea: background.slice(0, 2000), aiInstruction: background.slice(0, 2400),
       withText: true, textMode: "exact", exactText, imagePurpose: "flyer", format: "story" }),
@@ -60,17 +60,17 @@ test("native logo intent and private exact copy survive maximum-context prompt c
   assert.ok(prompt.length <= 11_800);
   assert.match(prompt, /LOGO OFFICIEL FOURNI SÉPARÉMENT/);
   assert.match(prompt, /INTÉGRATION NATIVE DU LOGO/);
-  assert.match(prompt, /logo officiel joint déjà intégré/);
-  assert.doesNotMatch(prompt, new RegExp(exactText));
+  assert.equal(prompt.split(exactText).length - 1, 1);
+  assert.doesNotMatch(prompt, /COMPOSITION LOCALE|composés localement/);
   assert.doesNotMatch(prompt, forbiddenLocalLogo);
 });
 
 test("an image without an attached logo does not acquire a native logo instruction", () => {
   const prompt = buildAiMediaImageGenerationPrompt({ request: request({ logoMode: "none", withText: true, textMode: "ai" }),
-    profile: profile(), hasLogo: false, deferVisibleElementsToComposer: true, copy: { headline: "ACCROCHE_PRIVEE" } });
+    profile: profile(), hasLogo: false, deferVisibleElementsToComposer: true, copy: { headline: "Des créations qui vous ressemblent" } });
   assert.match(prompt, /Aucun logo n’est fourni/);
-  assert.match(prompt, /produire exclusivement le fond sans texte/);
-  assert.doesNotMatch(prompt, /INTÉGRATION NATIVE DU LOGO|ACCROCHE_PRIVEE/);
+  assert.match(prompt, /Des créations qui vous ressemblent/);
+  assert.doesNotMatch(prompt, /INTÉGRATION NATIVE DU LOGO|COMPOSITION LOCALE|produire exclusivement le fond sans texte/);
 });
 
 test("free ADN images integrate the logo natively even if an older caller still supplies the local flag", () => {

@@ -30,6 +30,9 @@ export type AiMediaPromptBuilderArgs = {
   deferVisibleElementsToComposer?: boolean;
   copy?: {
     headline?: string;
+    subline?: string;
+    cta?: string;
+    scenes?: readonly { eyebrow?: string; title?: string; body?: string }[];
   };
 };
 

@@ -44,8 +44,16 @@ function tableMissingError(error: { code?: string; message?: string } | null | u
   return error?.code === "42P01" || error?.code === "PGRST205" || message.includes("pro_media_library");
 }
 
-function isOwnedStoragePath(userId: string, storagePath: string) {
-  return storagePath.startsWith(`users/${userId}/`);
+function isOwnedStoragePath(userId: string, storagePath: string, bucket: string, source: string) {
+  // Storage locations come from the account-scoped database row, never from
+  // the DELETE body. Site assets use an older, separate account namespace.
+  if (!storagePath || /\\|%(?:2e|2f|5c)/i.test(storagePath) ||
+    storagePath.split("/").some(segment => !segment || segment === "." || segment === "..")) return false;
+  const uploadPrefix = `users/${userId}/`;
+  if (storagePath.startsWith(uploadPrefix) && storagePath.length > uploadPrefix.length) return true;
+  const siteAssetPrefix = `${userId}/site-assets/`;
+  return bucket === "booster" && source === "site_asset" &&
+    storagePath.startsWith(siteAssetPrefix) && storagePath.length > siteAssetPrefix.length;
 }
 
 type MediaDeleteUsage = {
@@ -488,7 +496,9 @@ export async function DELETE(request: NextRequest) {
 
   for (const row of foundRows as any[]) {
     const storagePath = String(row.storage_path || "");
-    if (!isOwnedStoragePath(activeUserId, storagePath)) return jsonError("Chemin Storage invalide.", 403);
+    if (!isOwnedStoragePath(activeUserId, storagePath, String(row.bucket_name || BUCKET), String(row.source || ""))) {
+      return jsonError("Ce fichier ne peut pas être supprimé depuis cet établissement.", 403);
+    }
   }
 
   if (!forceDelete) {

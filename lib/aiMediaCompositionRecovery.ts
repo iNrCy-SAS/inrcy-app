@@ -12,6 +12,7 @@ import { completeAiMediaGeneration, expireAiMediaGenerationReservations, failAiM
 import { AI_MEDIA_MAX_PROVIDER_VIDEO_DURATION_SECONDS, isAiMediaPendingVideo, type AiMediaPendingVideo } from "./aiMediaPendingVideo.ts";
 import { findAiMediaSoundtrack, getAiMediaSoundtrackAssetRelativePath } from "@/lib/aiMediaSoundtrackCatalog";
 import type { NormalizedAiVideo } from "@/lib/aiMediaNormalizer";
+import type { HeygenPreparedVideo } from "./aiVideoHeygenPreparation.ts";
 
 export type AiMediaCompositionInput = Omit<Parameters<typeof composeOriginalAiVideo>[0], "signal">;
 export type AiMediaCompositionCheckpoint = { accountId: string; jobId: string; leaseToken: string };
@@ -112,6 +113,29 @@ export async function startPendingAiMediaVideoAnchor(args: { accountId: string; 
   await rpc("start_ai_media_composition_checkpoint_v2", { ...parameters(checkpoint), p_actor_auth_user_id: uuid(args.authUserId) });
   return checkpoint;
 }
+/** Compensate only an unanchored, unpaid preparation; a ready/claimed render is immutable. */
+export async function abandonPendingHeygenVoicePreparation(args: {
+  checkpoint: AiMediaCompositionCheckpoint; task: AiMediaPendingVideo; preparation: HeygenPreparedVideo;
+}): Promise<boolean> {
+  if (args.task.stage !== "voice_preparation" || !isAiMediaPendingVideo(args.task)) throw new Error("ai_media_composition_provider_invalid");
+  const preparationModule = await import("./aiVideoHeygenPreparation.ts");
+  const assertPreparation: typeof preparationModule.assertHeygenPreparedVideo = preparationModule.assertHeygenPreparedVideo;
+  assertPreparation(args.preparation, args.checkpoint, args.task);
+  if (args.preparation.state !== "waiting") throw new Error("ai_media_composition_provider_invalid");
+  // This existing RPC atomically requires our exact token AND state=uploading.
+  // A lost ready acknowledgement or another worker can never be compensated.
+  if ((await rpc("abandon_ai_media_composition_checkpoint", parameters(args.checkpoint))) !== true) return false;
+  const { cleanupHeygenTemporaryResources } = await import("./aiVideoProviderHeygen.ts");
+  const { rollbackAiGatewayAccountAttempt } = await import("@/lib/aiGatewayAccountGuard");
+  const settlement = await Promise.allSettled([
+    cleanupHeygenTemporaryResources(args.task), rollbackAiGatewayAccountAttempt(args.preparation.reservation),
+  ]);
+  if (settlement.some(value => value.status === "rejected")) console.warn("[ai-media] abandoned voice preparation cleanup deferred", { jobId: args.checkpoint.jobId });
+  await failAiMediaGeneration({ accountId: args.checkpoint.accountId, jobId: args.checkpoint.jobId,
+    errorCode: "AI_MEDIA_VOICE_PREPARATION_SAVE_FAILED",
+    errorMessage: "La préparation de la voix n’a pas pu être enregistrée. Aucun rendu vidéo n’a été lancé. Réessayez dans quelques instants." });
+  return true;
+}
 function receiptJobQuery(scope: { accountId: string; jobId: string; actorAuthUserId: string }) {
   return supabaseAdmin.from("ai_media_generation_jobs").select("metadata").eq("account_id", uuid(scope.accountId))
     .eq("id", uuid(scope.jobId)).eq("actor_auth_user_id", uuid(scope.actorAuthUserId)).in("status", ["reserved", "processing"]);
@@ -132,7 +156,7 @@ function validatePendingReceipt(value: unknown, scope: { accountId: string; jobI
       Object.keys(manifest).some(key => !["version","accountId","jobId","pendingProvider","width","height","durationSeconds","nativeAudioMode","preserveComposition","clips","overlays","narration","soundtrack","metadata"].includes(key))) throw new Error("ai_media_composition_receipt_invalid");
   const cleanMetadata = safeMetadata(manifest.metadata);
   if (Object.keys(manifest.metadata).length !== Object.keys(cleanMetadata).length || Object.entries(cleanMetadata).some(([key,value]) => JSON.stringify(value) !== JSON.stringify(manifest.metadata[key]))) throw new Error("ai_media_composition_receipt_invalid");
-  if (Object.keys(manifest.pendingProvider).some(key => !["provider","model","videoId","temporaryVoiceIds","temporaryAvatarGroupIds","temporaryAssetIds","estimatedCostMicroUsd"].includes(key))) throw new Error("ai_media_composition_receipt_invalid");
+  if (Object.keys(manifest.pendingProvider).some(key => !["provider","model","videoId","temporaryVoiceIds","temporaryAvatarGroupIds","temporaryAssetIds","estimatedCostMicroUsd","stage","preparedVoice"].includes(key))) throw new Error("ai_media_composition_receipt_invalid");
   validateLayout(manifest);
   for (const [index,asset] of manifest.clips.entries()) if (asset.file !== "clip-"+index+".mp4" || asset.bytes !== 0 || asset.sha256 !== "0".repeat(64) || Object.keys(asset).some(key=>!["file","bytes","sha256","durationSeconds","sourceStartSeconds"].includes(key))) throw new Error("ai_media_composition_receipt_invalid");
   for (const [index,asset] of manifest.overlays.entries()) if (asset.file !== "overlay-"+index+".png" || asset.bytes !== 0 || asset.sha256 !== "0".repeat(64) || Object.keys(asset).some(key=>!["file","bytes","sha256"].includes(key))) throw new Error("ai_media_composition_receipt_invalid");
@@ -166,6 +190,30 @@ async function persistPendingReceipt(receipt: PendingReceipt): Promise<PendingRe
   }
   throw new Error("ai_media_composition_receipt_unavailable");
 }
+/** Redundant identifiers-only acknowledgement; spoken text never enters job metadata. */
+async function recordPreparedVideoAcceptance(scope: { accountId: string; jobId: string; actorAuthUserId: string }, manifestPath: string, videoId: string) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const selected = await receiptJobQuery(scope).maybeSingle();
+    if (selected.error || !selected.data) continue;
+    const previous = selected.data.metadata;
+    const receipt = JSON.parse(JSON.stringify(validatePendingReceipt(previous?.[PENDING_RECEIPT], scope, manifestPath))) as PendingReceipt;
+    const task = receipt.manifest.pendingProvider!;
+    if (!task.stage) {
+      if (task.videoId !== videoId) throw new Error("ai_media_composition_receipt_conflict");
+      return;
+    }
+    const { stage: _stage, ...acceptedTask } = task;
+    void _stage;
+    receipt.manifest.pendingProvider = { ...acceptedTask, videoId };
+    receipt.manifest.metadata.provider_request_ids = [videoId];
+    validatePendingReceipt(receipt, scope, manifestPath);
+    const updated = await supabaseAdmin.from("ai_media_generation_jobs").update({ metadata: { ...previous, [PENDING_RECEIPT]: receipt } })
+      .eq("account_id", scope.accountId).eq("id", scope.jobId).eq("actor_auth_user_id", scope.actorAuthUserId).in("status", ["reserved", "processing"])
+      .eq("metadata", JSON.stringify(previous)).select("metadata").maybeSingle();
+    if (!updated.error && updated.data) return;
+  }
+  throw new Error("ai_media_composition_receipt_unavailable");
+}
 async function readyCheckpoint(checkpoint: AiMediaCompositionCheckpoint, manifestPath: string) {
   try { await rpc("ready_ai_media_composition_checkpoint",{...parameters(checkpoint),p_manifest_path:manifestPath}); }
   catch (error) {
@@ -181,6 +229,8 @@ export async function persistAiMediaCompositionCheckpoint(args: {
   pendingProvider?: AiMediaPendingVideo;
   /** Persist only the accepted supplier receipt before optional finishing becomes available. */
   providerReceiptOnly?: boolean;
+  /** Speech-bearing data goes only to private storage, never the receipt metadata. */
+  providerPreparation?: HeygenPreparedVideo;
 }): Promise<AiMediaCompositionCheckpoint> {
   if (args.pendingProvider && !isAiMediaPendingVideo(args.pendingProvider)) throw new Error("ai_media_composition_provider_invalid");
   const checkpoint = checkpointFor(args);
@@ -191,6 +241,7 @@ export async function persistAiMediaCompositionCheckpoint(args: {
   let receipt: PendingReceipt | undefined;
   let stage = "bucket";
   let checkpointStarted = false;
+  let preparationPersisted = false;
   const upload = async (file: string, buffer: Buffer, contentType: string, maximum = MAX_AUX_BYTES): Promise<Asset> => {
     if (!buffer.length || buffer.length > maximum) throw new Error("ai_media_composition_asset_size_invalid");
     const result = await supabaseAdmin.storage.from(BUCKET).upload(folder + file, buffer, { contentType, upsert: false, cacheControl: "0" });
@@ -213,7 +264,7 @@ export async function persistAiMediaCompositionCheckpoint(args: {
       const fallback: PendingReceipt = { version:1, accountId:checkpoint.accountId, jobId:checkpoint.jobId, actorAuthUserId:uuid(args.authUserId), manifestPath:folder+"manifest.json",
         manifest: { version:2, accountId:checkpoint.accountId, jobId:checkpoint.jobId, width:args.input.width, height:args.input.height, durationSeconds:args.input.durationSeconds,
           nativeAudioMode:layout.nativeAudioMode,preserveComposition:task.model === "heygen-avatar-iv",
-          pendingProvider:{provider:task.provider,model:task.model,videoId:task.videoId,temporaryVoiceIds:[...task.temporaryVoiceIds],temporaryAvatarGroupIds:[...task.temporaryAvatarGroupIds],temporaryAssetIds:[...task.temporaryAssetIds],estimatedCostMicroUsd:task.estimatedCostMicroUsd},
+          pendingProvider:{provider:task.provider,model:task.model,videoId:task.videoId,temporaryVoiceIds:[...task.temporaryVoiceIds],temporaryAvatarGroupIds:[...task.temporaryAvatarGroupIds],temporaryAssetIds:[...task.temporaryAssetIds],estimatedCostMicroUsd:task.estimatedCostMicroUsd,...(task.stage ? {stage:task.stage} : {}),...(task.preparedVoice ? {preparedVoice:true} : {})},
           clips:args.input.clips.map((clip,index)=>({file:"clip-"+index+".mp4",bytes:0,sha256:"0".repeat(64),durationSeconds:clip.durationSeconds,...(clip.sourceStartSeconds===undefined?{}:{sourceStartSeconds:clip.sourceStartSeconds})})),
           overlays:args.input.clips.map((_,index)=>({file:"overlay-"+index+".png",bytes:0,sha256:"0".repeat(64)})),narration:null,soundtrack:null,metadata } };
       validatePendingReceipt(fallback,{accountId:checkpoint.accountId,jobId:checkpoint.jobId,actorAuthUserId:uuid(args.authUserId)});
@@ -223,6 +274,24 @@ export async function persistAiMediaCompositionCheckpoint(args: {
       } catch (error) {
         if (error instanceof Error && /receipt_(?:conflict|scope_invalid|invalid)$/.test(error.message)) throw error;
         console.warn("[ai-media] accepted provider receipt deferred",{jobId:checkpoint.jobId,providerVideoId:task.videoId});
+      }
+      if (task.stage === "voice_preparation") {
+        stage = "preparation";
+        const preparationModule = await import("./aiVideoHeygenPreparation.ts");
+        const assertHeygenPreparedVideo: typeof preparationModule.assertHeygenPreparedVideo = preparationModule.assertHeygenPreparedVideo;
+        const { HEYGEN_PREPARATION_FILE, HEYGEN_PREPARATION_MAX_BYTES } = preparationModule;
+        const providerPreparation = args.providerPreparation;
+        assertHeygenPreparedVideo(providerPreparation, checkpoint, task);
+        await assertPrivateCompositionBucket();
+        const preparationPath = folder + HEYGEN_PREPARATION_FILE;
+        const existing = await supabaseAdmin.storage.from(BUCKET).download(preparationPath);
+        if (existing.data && !existing.error) {
+          if (existing.data.size > HEYGEN_PREPARATION_MAX_BYTES) throw new Error("ai_media_heygen_preparation_invalid");
+          const prepared = JSON.parse(await existing.data.text());
+          assertHeygenPreparedVideo(prepared, checkpoint, task);
+          if (prepared.idempotencyKey !== providerPreparation.idempotencyKey || JSON.stringify(prepared.input) !== JSON.stringify(providerPreparation.input)) throw new Error("ai_media_composition_receipt_conflict");
+        } else await upload(HEYGEN_PREPARATION_FILE, Buffer.from(JSON.stringify(providerPreparation)), "application/json", HEYGEN_PREPARATION_MAX_BYTES);
+        preparationPersisted = true;
       }
       if (args.providerReceiptOnly) {
         // Either independent private store is sufficient to recover the accepted native render.
@@ -291,7 +360,7 @@ export async function persistAiMediaCompositionCheckpoint(args: {
     // A healthy main composition may continue after this advisory failure.
     // Never release its credits or its ready lease while it is still running.
     if (args.pendingProvider) {
-      if (receipt) { await readyCheckpoint(checkpoint,receipt.manifestPath); return checkpoint; }
+      if (receipt && (args.pendingProvider.stage !== "voice_preparation" || preparationPersisted)) { await readyCheckpoint(checkpoint,receipt.manifestPath); return checkpoint; }
       throw error;
     }
     if (checkpointStarted) await rpc("abandon_ai_media_composition_checkpoint", parameters(checkpoint)).catch(() => undefined);
@@ -357,7 +426,7 @@ async function deferProviderCheckpoint(checkpoint: AiMediaCompositionCheckpoint,
   if (deferred.error || !deferred.data) throw new Error("ai_media_composition_defer_unavailable");
 }
 
-/** Recovery only reads existing provider jobs; it never submits another generation. */
+/** Recover existing renders, or finish one accepted voice preparation under its original lease. */
 export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountId: string; jobId: string }): Promise<AiMediaCompositionRecoveryOutcome> {
   const rows = scope ? await claimScopedCheckpoint(scope) : await rpc("claim_ai_media_composition_checkpoint_v2");
   const row = Array.isArray(rows) ? rows[0] : null;
@@ -412,6 +481,56 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
       stage = "provider_status";
       const { createHeygenApiClient } = await import("./aiVideoHeygenApi.ts");
       const client = createHeygenApiClient({ apiKey: process.env.HEYGEN_API_KEY || "" });
+      if (pendingProvider.stage === "voice_preparation" || pendingProvider.preparedVoice) {
+        const scope = { accountId: checkpoint.accountId, jobId: checkpoint.jobId, actorAuthUserId: uuid(row.actor_auth_user_id) };
+        // The metadata receipt may already contain an accepted render even if the private
+        // submission-state write lost its acknowledgement. Prefer that existing ID.
+        const accepted = await readPendingReceipt(scope, manifestPath).catch(() => undefined);
+        if (accepted && !accepted.manifest.pendingProvider!.stage) pendingProvider = accepted.manifest.pendingProvider!;
+        {
+          const preparationModule = await import("./aiVideoHeygenPreparation.ts");
+          const assertHeygenPreparedVideo: typeof preparationModule.assertHeygenPreparedVideo = preparationModule.assertHeygenPreparedVideo;
+          const { resumeHeygenVoicePreparation, HEYGEN_PREPARATION_FILE, HEYGEN_PREPARATION_MAX_BYTES } = preparationModule;
+          let preparation = JSON.parse((await download(folder + HEYGEN_PREPARATION_FILE, HEYGEN_PREPARATION_MAX_BYTES)).toString("utf8"));
+          assertHeygenPreparedVideo(preparation, checkpoint, pendingProvider);
+          if (!pendingProvider.stage) {
+            // Repeat atomic supplier settlement if its first acknowledgement failed.
+            // An accepted ID always wins over an older private submitting fence.
+            preparation = { ...preparation, state: "submitted", videoId: pendingProvider.videoId };
+            delete preparation.failureCode;
+          }
+          const resumed = await resumeHeygenVoicePreparation({ task: pendingProvider, preparation, client,
+            assertLease: async () => { await rpc("assert_ai_media_composition_lease", parameters(checkpoint)); },
+            save: async value => {
+              assertHeygenPreparedVideo(value, checkpoint, pendingProvider!);
+              const saved = await supabaseAdmin.storage.from(storageBucket).upload(folder + HEYGEN_PREPARATION_FILE,
+                Buffer.from(JSON.stringify(value)), { contentType: "application/json", upsert: true, cacheControl: "0" });
+              if (saved.error) throw new Error("ai_media_composition_upload_failed");
+            },
+            accepted: videoId => recordPreparedVideoAcceptance(scope, manifestPath, videoId),
+          });
+          if (resumed.status === "pending") {
+            await deferProviderCheckpoint(checkpoint, row.attempts);
+            return { status: "retry_pending", accountId: checkpoint.accountId, jobId: checkpoint.jobId };
+          }
+          if (resumed.status === "failed") {
+            await failAiMediaGeneration({ accountId: checkpoint.accountId, jobId: checkpoint.jobId,
+              errorCode: resumed.code.startsWith("voice_") ? "AI_MEDIA_CHARACTER_VOICE_UNAVAILABLE" : "AI_MEDIA_GENERATION_FAILED",
+              errorMessage: resumed.code.startsWith("voice_") ? "HeyGen n’a pas pu préparer la voix enregistrée pour cette vidéo." : "HeyGen n’a pas pu terminer cette vidéo.",
+              metadata: { provider_failure_code: resumed.code } });
+            await supabaseAdmin.from("ai_media_composition_checkpoints").update({ state: "failed", lease_until: new Date().toISOString() })
+              .eq("account_id", checkpoint.accountId).eq("job_id", checkpoint.jobId).eq("lease_token", checkpoint.leaseToken);
+            const { cleanupHeygenTemporaryResources } = await import("./aiVideoProviderHeygen.ts");
+            // An ambiguous paid submission may still be rendering upstream.
+            if (resumed.code !== "submission_uncertain") await cleanupHeygenTemporaryResources(pendingProvider);
+            return { status: "failed", accountId: checkpoint.accountId, jobId: checkpoint.jobId };
+          }
+          const { stage: _stage, ...renderTask } = pendingProvider;
+          void _stage;
+          pendingProvider = { ...renderTask, videoId: resumed.videoId };
+        }
+        manifest.metadata.provider_request_ids = [pendingProvider.videoId];
+      }
       const result = pendingProvider.model === "heygen-video-1"
         ? await client.getCinematicVideo(pendingProvider.videoId)
         : await client.getVideo(pendingProvider.videoId);
@@ -570,7 +689,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
 export async function purgeExpiredAiMediaCompositionObjects(limit = 100): Promise<number> {
   const rows = await rpc("list_expired_ai_media_composition_objects_v2", { p_batch_size: Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.floor(limit))) : 100 });
   const id = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-  const allowed = new RegExp(`^${id}/_composition-recovery/${id}/${id}/(manifest[.]json|clip-[01][.]mp4|overlay-[01][.]png|narration[.](wav|mp3|ogg|aac)|soundtrack[.]wav)$`);
+  const allowed = new RegExp(`^${id}/_composition-recovery/${id}/${id}/(manifest[.]json|heygen-preparation[.]json|clip-[01][.]mp4|overlay-[01][.]png|narration[.](wav|mp3|ogg|aac)|soundtrack[.]wav)$`);
   const candidates = (Array.isArray(rows) ? rows : []).filter(row =>
     [BUCKET, LEGACY_BUCKET].includes(row.storage_bucket) && allowed.test(String(row.storage_path))).slice(0, 100);
   let removed = 0;

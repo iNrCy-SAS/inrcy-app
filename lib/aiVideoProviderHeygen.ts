@@ -15,6 +15,7 @@ import { getAiMediaCharacterVoiceSignedUrls } from "./aiMediaCharacterVoiceStora
 import { getAiMediaCharacterAiVoiceChoice, getAiMediaOffscreenAiVoiceChoice, selectAiMediaPublicCharacterVoice, type AiMediaCharacterAiVoiceChoice, type AiMediaPublicCharacterVoice } from "./aiMediaCharacterAiVoice.ts";
 import { getAiMediaVideoResolution, getAiMediaVideoSupplierRate } from "./aiMediaModelCatalog.ts";
 import { AiVideoProviderBillableFailure, assertAiVideoReferenceTeamProviderEgress, type AiVideoProvider, type AiVideoProviderGenerationArgs } from "./aiVideoProviderTypes.ts";
+import type { HeygenPreparedVideo } from "./aiVideoHeygenPreparation.ts";
 
 type Turn = { reference: number; text: string; offscreen: boolean; motion: string; providedOffscreen?: boolean };
 
@@ -84,6 +85,7 @@ export const heygenAiVideoProvider: AiVideoProvider = {
     });
     const temporaryVoiceIds: string[] = [], temporaryAvatarGroupIds: string[] = [], temporaryAssetIds: string[] = [];
     let videoSubmitted = false;
+    let preparationDeferred = false;
     let postAttempted = false;
     let uncertainSubmission = false;
     let committed = false;
@@ -122,7 +124,7 @@ export const heygenAiVideoProvider: AiVideoProvider = {
           const voiceUrl = voices[reference - 1];
           if (voiceUrl) {
             const voiceId = await client.createVoice(voiceUrl, `${key}-voice-${reference}`, language, `${key}-voice-${reference}`, args.signal,
-              id => temporaryVoiceIds.push(id));
+              id => temporaryVoiceIds.push(id), false);
             voiceIds.set(reference, voiceId);
           } else {
             const image = args.request.inspirationImages[reference - 1];
@@ -137,7 +139,7 @@ export const heygenAiVideoProvider: AiVideoProvider = {
           images: [{ role: "character", voiceMode: "provided", voiceSample: args.request.narrationVoiceSample }] });
         if (!voiceUrl) throw new Error("ai_media_heygen_voice_missing");
         providedNarratorVoice = await client.createVoice(voiceUrl, `${key}-narrator`, language, `${key}-narrator`, args.signal,
-          id => temporaryVoiceIds.push(id));
+          id => temporaryVoiceIds.push(id), false);
       }
       const publicAvatar = turns.some(turn => !turn.reference && !turn.offscreen && turn.text.trim()) ? await client.publicAvatar(args.signal) : null;
       if (publicAvatar) voiceIds.set(0, await publicVoice(getAiMediaCharacterAiVoiceChoice({ role: "character",
@@ -178,9 +180,29 @@ export const heygenAiVideoProvider: AiVideoProvider = {
         temporaryVoiceIds, temporaryAvatarGroupIds, temporaryAssetIds, estimatedCostMicroUsd };
       // Validate every persisted identifier and bound before the paid render POST.
       if (!isAiMediaPendingVideo(pendingTask)) throw new Error("ai_media_pending_video_invalid");
+      const input = { title: key, resolution, scenes,
+        aspect_ratio: ({ square: "1:1", portrait: "4:5", story: "9:16", landscape: "16:9" } as const)[args.request.format] };
+      if (temporaryVoiceIds.length) {
+        let statuses: Array<"ACTIVE" | "PENDING" | "FAILED">;
+        try { statuses = await Promise.all(temporaryVoiceIds.map(id => client.getVoiceStatus(id, args.signal))); }
+        catch (error) {
+          args.signal?.throwIfAborted();
+          // A transient read cannot erase an accepted clone. Resume these same IDs privately.
+          if (!(error instanceof HeygenApiError)) throw error;
+          statuses = ["PENDING"];
+        }
+        if (statuses.includes("FAILED")) throw new HeygenApiError(422, "voice_clone_failed");
+        if (statuses.some(status => status !== "ACTIVE")) {
+          if (!args.jobId) throw new Error("ai_media_heygen_preparation_scope_missing");
+          const preparation: HeygenPreparedVideo = { version: 1, accountId: args.accountId, jobId: args.jobId,
+            createdAt: Date.now(), state: "waiting", idempotencyKey: key, input, reservation };
+          preparationDeferred = true;
+          // No billable video has been submitted. Keep the reservation and private clone alive.
+          throw new AiVideoProviderPending({ ...pendingTask, videoId: "voice-preparation", stage: "voice_preparation", preparedVoice: true }, undefined, preparation);
+        }
+      }
       postAttempted = true;
-      const videoId = await client.submitVideo({ title: key, resolution, scenes,
-        aspect_ratio: ({ square: "1:1", portrait: "4:5", story: "9:16", landscape: "16:9" } as const)[args.request.format] }, key, args.signal);
+      const videoId = await client.submitVideo(input, key, args.signal);
       videoSubmitted = true;
 
       // The caller persists the montage inputs and returns immediately. Only GET
@@ -200,7 +222,7 @@ export const heygenAiVideoProvider: AiVideoProvider = {
       const safeError = error instanceof HeygenApiError ? error : new Error("ai_video_heygen_preparation_failed");
       throw safeError;
     } finally {
-      if (!videoSubmitted && !uncertainSubmission) await cleanupHeygenTemporaryResources({ provider: "heygen-direct", model: "heygen-avatar-iv", videoId: "not-submitted",
+      if (!videoSubmitted && !uncertainSubmission && !preparationDeferred) await cleanupHeygenTemporaryResources({ provider: "heygen-direct", model: "heygen-avatar-iv", videoId: "not-submitted",
         temporaryVoiceIds, temporaryAvatarGroupIds, temporaryAssetIds, estimatedCostMicroUsd }).catch(() => undefined);
     }
   },

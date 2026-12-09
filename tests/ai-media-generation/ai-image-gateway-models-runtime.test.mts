@@ -98,6 +98,30 @@ async function withCredentials(run: () => Promise<void>) {
   try { await run(); } finally { if (original === undefined) delete process.env.AI_GATEWAY_API_KEY; else process.env.AI_GATEWAY_API_KEY = original; }
 }
 
+test("the actual FLUX router transmits five user roles plus the last official logo and reserves all six supplier inputs", async () => {
+  await withCredentials(async () => {
+    const output = await raster(), reference = await raster(48, 36), logo = await raster(24, 24);
+    const context = loadRuntime(output), router = loadGatewayRouter(context.runtime);
+    const input = { accountId: "synthetic-test", imageEngine: "flux", prompt: "Tous les produits avec le logo officiel.",
+      identityMode: "auto", identityReferences: Array.from({ length: 5 }, () => reference),
+      referenceRoles: Array.from({ length: 5 }, () => ({ role: "product", usage: "required" })),
+      officialLogo: logo, format: "landscape", operation: "generate" };
+    const result = await router.generateAiMediaImage(input);
+    assert.equal(result.referenceImagesCount, 6);
+    assert.equal((result as unknown as Record<string, unknown>).officialLogoIncluded, true);
+    assert.equal((result as unknown as Record<string, unknown>).genericReferenceImagesCount, 5);
+    const submitted = context.inputs[0].prompt as { text: string; images: Buffer[] };
+    assert.equal(submitted.images.length, 6);
+    const last = await sharp(submitted.images[5]).metadata();
+    assert.equal(last.width, 24); assert.equal(last.height, 24);
+    assert.match(submitted.text, /[Ii]mage 6.*logo officiel/);
+    assert.equal(context.costs[0], 135_000);
+    assert.deepEqual(context.counts, { submitted: 1, reserved: 1, committed: 1, rolledBack: 0 });
+    await assert.rejects(router.generateAiMediaImage({ ...input, officialLogo: null, identityReferences: Array.from({ length: 6 }, () => reference) }), /reference_count_unsupported/);
+    assert.equal(context.counts.submitted, 1, "A sixth user upload never consumes the reserved logo slot");
+  });
+});
+
 for (const engine of ["flux", "grok", "recraft"] as const) {
   test(`${engine}: real SDK 7 maps supported inputs into the V4 model without changing reference bytes or billing`, async () => {
     await withCredentials(async () => {

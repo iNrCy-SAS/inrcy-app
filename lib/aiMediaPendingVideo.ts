@@ -1,3 +1,5 @@
+import type { HeygenPreparedVideo } from "./aiVideoHeygenPreparation.ts";
+
 export const AI_MEDIA_MAX_PROVIDER_VIDEO_DURATION_SECONDS = 3_600;
 
 /** Bounded to the maximum two-plan speech envelope at HeyGen pricing. */
@@ -12,6 +14,10 @@ export type AiMediaPendingVideo = {
   temporaryAvatarGroupIds: string[];
   temporaryAssetIds: string[];
   estimatedCostMicroUsd: number;
+  /** Accepted private voice preparation, before any billable video POST. */
+  stage?: "voice_preparation";
+  /** Private preparation also holds the idempotent supplier-accounting reservation. */
+  preparedVoice?: true;
 };
 
 const ID = /^[a-zA-Z0-9_-]{1,180}$/;
@@ -19,6 +25,8 @@ export function isAiMediaPendingVideo(value: unknown): value is AiMediaPendingVi
   if (!value || typeof value !== "object") return false;
   const task = value as AiMediaPendingVideo;
   return task.provider === "heygen-direct" && ["heygen-avatar-iv", "heygen-video-1"].includes(task.model) &&
+    (task.stage === undefined || (task.stage === "voice_preparation" && task.model === "heygen-avatar-iv" && task.videoId === "voice-preparation" && task.temporaryVoiceIds?.length > 0)) &&
+    (task.preparedVoice === undefined || task.preparedVoice === true && task.model === "heygen-avatar-iv") &&
     typeof task.videoId === "string" && ID.test(task.videoId) &&
     Array.isArray(task.temporaryVoiceIds) && task.temporaryVoiceIds.length <= 4 &&
     task.temporaryVoiceIds.every(id => typeof id === "string" && ID.test(id)) &&
@@ -31,12 +39,15 @@ export class AiVideoProviderPending extends Error {
   readonly task: AiMediaPendingVideo;
   private readonly accepted?: () => Promise<void>;
   private acceptance?: Promise<void>;
-  constructor(task: AiMediaPendingVideo, accepted?: () => Promise<void>) {
+  /** Transient input for private checkpoint storage; never job metadata. */
+  readonly preparation?: HeygenPreparedVideo;
+  constructor(task: AiMediaPendingVideo, accepted?: () => Promise<void>, preparation?: HeygenPreparedVideo) {
     super("ai_media_provider_pending");
     this.name = "AiVideoProviderPending";
     if (!isAiMediaPendingVideo(task)) throw new Error("ai_media_pending_video_invalid");
     this.task = task;
     this.accepted = accepted;
+    this.preparation = preparation;
   }
   /** Run only after the caller has anchored this accepted ID in its checkpoint. */
   recordAcceptance(): Promise<void> { return this.acceptance ??= this.accepted?.() ?? Promise.resolve(); }

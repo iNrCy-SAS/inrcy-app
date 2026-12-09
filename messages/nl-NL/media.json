@@ -975,7 +975,7 @@
   "ai_generator_duration_scene_single": "{seconds} s · 1 scène",
   "ai_generator_duration_scene_multi": "{seconds} s · 2 scènes",
   "ai_generator_duration_adjusted": "{model}: aangepast naar {seconds} seconden, {scenes}.",
-  "ai_generator_engine_info_logo_overlay": "Je opgeslagen logo wordt apart toegevoegd en telt niet mee voor je vijf mediabestanden.",
+  "ai_generator_engine_info_logo_overlay": "De AI verwerkt je opgeslagen logo in de afbeelding. Het telt niet mee voor je vijf mediabestanden.",
   "ai_generator_editor_settings_label": "Media-instellingen",
   "ai_generator_editor_tab_criteria": "Criteria",
   "ai_generator_editor_tab_prompt": "Prompt",
@@ -1188,7 +1188,7 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "Iedere persoon spreekt in een eigen beeld. De avatarmodus maakt geen groepsscène. De uiteindelijke duur volgt de spraak; de gekozen duur is een richtlijn.",
   "ai_generator_model_reference_duration_available": "Bij meerdere foto's zijn deze lengtes beschikbaar: {durations}.",
   "ai_generator_image_logo_reference_limit": "Je opgeslagen logo wordt apart toegevoegd en telt niet mee voor je vijf mediabestanden.",
-  "ai_generator_image_logo_unavailable": "Je opgeslagen logo wordt apart toegevoegd en telt niet mee voor je vijf mediabestanden.",
+  "ai_generator_image_logo_unavailable": "Dit model kan je referentielogo niet verwerken. Kies een geschikt model of schakel het logo uit.",
   "ai_generator_speech_settings_title": "Instellingen",
   "ai_generator_speech_settings_mode": "Spraakmodus",
   "ai_generator_speech_settings_voices": "Stemmen van personages",
@@ -1219,5 +1219,5 @@
   "ai_generator_video_text_bottom": "Onder",
   "ai_generator_video_text_required": "Voer de tekst in die je wilt tonen (maximaal 600 tekens).",
   "ai_generator_video_text_hint": "Deze tekst verschijnt los van de gesproken tekst en ondertiteling in beeld.",
-  "ai_generator_image_text_hint": "Deze tekst wordt precies zoals je hem invoert aan de afbeelding toegevoegd."
+  "ai_generator_image_text_hint": "De AI verwerkt deze woorden in de afbeelding. Daarna wordt er niets toegevoegd."
 }

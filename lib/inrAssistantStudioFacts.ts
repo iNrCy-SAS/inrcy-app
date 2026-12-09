@@ -44,7 +44,7 @@ export function verifiedInrAssistantStudioCatalogueAnswer(message: string): stri
   if (image) return [
     "Voici les moteurs d’image actuellement proposés dans iNr’Studio. Le parcours produit des images raster :",
     ...AI_MEDIA_IMAGE_MODELS.map(model => `**${model.label}** : ${model.description} Références : ${model.supportsReferences ? `jusqu’à ${model.maxReferenceImages} images` : "non prises en charge"}. Retouche : ${model.supportsModify ? "prise en charge" : "non prise en charge"}.`),
-    "Textes : bouton Textes seul, activer et saisir la copie exacte (600 caractères maximum), puis choisir haut, centre ou bas. Le texte est composé localement sur l’image ; désactiver conserve la copie du brouillon sans l’ajouter au résultat.",
+    "Textes : bouton Textes seul, activer et saisir la copie exacte (600 caractères maximum), puis choisir haut, centre ou bas. Le moteur IA intègre le texte une seule fois dans l’image, sans ajout local ; désactiver conserve la copie du brouillon sans l’ajouter au résultat.",
     "Ces caractéristiques décrivent le parcours disponible ; elles ne constituent pas un classement de qualité. Aucune génération n’a été lancée.",
   ].join("\n\n");
   const provided = AI_MEDIA_AVAILABLE_VIDEO_MODELS.filter(model => isAiMediaCharacterVoiceEngine(model.id) && publicVideoResolutions(model, true).length > 0);
@@ -86,7 +86,7 @@ export function inrAssistantStudioFacts(query: string, maxChars = 1_600): string
   const videoLine = `Vidéos proposées : ${videos.join(", ")}. Modèles distincts : ne pas attribuer à Flash les limites Omni. Durées selon qualité/plans ; aucun classement ou plafond de locuteurs déduit.`;
   const lines = [
     "Studio : catalogue natif ; devis/crédits avant génération.",
-    ...(imageOnly ? ["Image : proposer seulement les moteurs d’image, aucun moteur vidéo. Textes seul : activer, copie exacte de 600 caractères maximum, haut/centre/bas ; composition locale. Désactiver conserve le brouillon sans texte au résultat."] : voiceQuestion ? [voiceConstraint, voiceEngines, retiredLine, voicePath, avatarTiming, videoLine] : [retiredLine, videoLine, voiceConstraint, voiceEngines, voicePath, avatarTiming]),
+    ...(imageOnly ? ["Image : proposer seulement les moteurs d’image, aucun moteur vidéo. Textes seul : activer, copie exacte de 600 caractères maximum, haut/centre/bas ; intégré une seule fois par le moteur IA, sans ajout local. Désactiver conserve le brouillon sans texte au résultat."] : voiceQuestion ? [voiceConstraint, voiceEngines, retiredLine, voicePath, avatarTiming, videoLine] : [retiredLine, videoLine, voiceConstraint, voiceEngines, voicePath, avatarTiming]),
     `Images : ${AI_MEDIA_IMAGE_MODELS.map(model => model.label).join(", ")}.`,
     "Nommer les contrôles visibles et proposer l’aide ou le prompt éditable ; ne demander aucun ID ni champ technique au professionnel. Pour une demande de prompt seule, proposer l’insertion, sans lancer une génération.",
   ];

@@ -975,7 +975,7 @@
   "ai_generator_duration_scene_single": "{seconds} s · 1 escena",
   "ai_generator_duration_scene_multi": "{seconds} s · 2 escenas",
   "ai_generator_duration_adjusted": "{model}: duración ajustada a {seconds} segundos, {scenes}.",
-  "ai_generator_engine_info_logo_overlay": "El logotipo guardado se añade por separado y no cuenta entre tus cinco archivos multimedia.",
+  "ai_generator_engine_info_logo_overlay": "La IA integra el logotipo guardado en la imagen. No cuenta entre tus cinco archivos multimedia.",
   "ai_generator_editor_settings_label": "Ajustes del contenido",
   "ai_generator_editor_tab_criteria": "Criterios",
   "ai_generator_editor_tab_prompt": "Prompt",
@@ -1188,7 +1188,7 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "Cada persona habla en su propio plano. El modo avatar no compone una escena de grupo. La duración final sigue las palabras; la duración elegida es orientativa.",
   "ai_generator_model_reference_duration_available": "Con varias fotos, las duraciones disponibles son: {durations}.",
   "ai_generator_image_logo_reference_limit": "El logotipo guardado se añade por separado y no cuenta entre tus cinco archivos multimedia.",
-  "ai_generator_image_logo_unavailable": "El logotipo guardado se añade por separado y no cuenta entre tus cinco archivos multimedia.",
+  "ai_generator_image_logo_unavailable": "Este motor no puede integrar tu logotipo de referencia. Elige un motor compatible o desactiva el logotipo.",
   "ai_generator_speech_settings_title": "Ajustes",
   "ai_generator_speech_settings_mode": "Modo de habla",
   "ai_generator_speech_settings_voices": "Voces de los personajes",
@@ -1219,5 +1219,5 @@
   "ai_generator_video_text_bottom": "Abajo",
   "ai_generator_video_text_required": "Escribe el texto que se mostrará (máximo 600 caracteres).",
   "ai_generator_video_text_hint": "Este texto aparece en pantalla independientemente del diálogo y los subtítulos.",
-  "ai_generator_image_text_hint": "Este texto se añade a la imagen con las palabras exactas que escribas."
+  "ai_generator_image_text_hint": "La IA integra estas palabras en la imagen, sin añadir nada después de generarla."
 }

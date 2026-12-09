@@ -20,7 +20,8 @@ test("native image FAQ names every current image engine and only the actual rast
   assert.match(answer, /bouton Textes seul/);
   assert.match(answer, /copie exacte \(600 caractères maximum\)/);
   assert.match(answer, /haut, centre ou bas/);
-  assert.match(answer, /composé localement sur l’image/);
+  assert.match(answer, /Le moteur IA intègre le texte une seule fois dans l’image, sans ajout local/);
+  assert.doesNotMatch(answer, /composé localement|ajouté après génération/);
   assert.match(answer, /désactiver conserve la copie du brouillon sans l’ajouter au résultat/);
   assert.match(answer, /Recraft V4\.1[^\n]*sans photo de référence ni retouche/);
   assert.doesNotMatch(answer, /SVG|vectoriel|meilleur|Kling|Wan/);
@@ -148,7 +149,8 @@ test("image options keep image engines separate and video duration facts respect
   assert.match(image, /aucun moteur vidéo/);
   assert.match(image, /Images :/);
   assert.match(image, /Textes seul : activer, copie exacte de 600 caractères maximum, haut\/centre\/bas/);
-  assert.match(image, /composition locale/);
+  assert.match(image, /intégré une seule fois par le moteur IA, sans ajout local/);
+  assert.doesNotMatch(image, /composition locale/);
   assert.match(image, /Désactiver conserve le brouillon sans texte au résultat/);
   assert.doesNotMatch(image, /Vidéos proposées|Wan|Kling/);
   const video = inrAssistantStudioFacts("moteurs vidéo", 5000);

@@ -166,7 +166,12 @@ export function quoteAiMediaCredits(input: AiMediaCreditsQuoteInput): AiMediaCre
 export function estimateAiMediaImageSupplierCostMicroUsd(input: { engine: unknown; referenceImagesCount?: number; format?: unknown; operation?: string }): number {
   const model = getAiMediaImageModel(input.engine);
   const references = input.referenceImagesCount ?? 0;
-  if (!isAiMediaImageModelCompatible({ engine: model.id, operation: input.operation, inspirationImagesCount: references })) {
+  // Supplier reservation counts actual transmitted images, including the saved
+  // logo. Customer quotes above continue to count only user-uploaded references.
+  if (!Number.isSafeInteger(references) || references < 0 || references > model.maxProviderReferenceImages ||
+    (references > 0 && !model.supportsReferences) ||
+    (input.operation !== undefined && input.operation !== "generate" && input.operation !== "modify") ||
+    (input.operation === "modify" && (!model.supportsModify || references === 0))) {
     throw new Error("ai_media_image_references_unsupported");
   }
   if (!normalizeAiMediaImageFormat(input.format ?? "square")) throw new Error("ai_media_image_format_invalid");

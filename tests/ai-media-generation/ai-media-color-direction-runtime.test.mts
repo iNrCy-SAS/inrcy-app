@@ -186,9 +186,10 @@ for (const kind of ["image", "video"] as const) {
         for (const description of INCIDENT_DESCRIPTIONS) assert.ok(!prompt.includes(description));
       }
       if (kind === "image") {
-        assert.ok(prompt.includes(`à afficher exactement : « ${HEADLINE} »`));
-        assert.match(prompt, /La dernière image de référence est le logo officiel/);
-        assert.match(prompt, /Respecter fidèlement sa forme, ses proportions, ses couleurs et son orthographe/);
+        assert.equal(prompt.split(HEADLINE).length - 1, 1);
+        assert.match(prompt, /TEXTE À AFFICHER UNE SEULE FOIS/);
+        assert.match(prompt, /La dernière image de référence est le logo officiel|LOGO OFFICIEL FOURNI SÉPARÉMENT[^\n]*dernier fichier/);
+        assert.match(prompt, /Respecter fidèlement sa forme, ses proportions, ses couleurs et son orthographe|forme\/couleurs\/proportions\/lettres fidèles/);
       } else {
         assert.match(
           prompt,
@@ -220,7 +221,7 @@ test("le prompt compilé ne retient que quatre accents et ignore une palette ent
   }
 });
 
-test("la copie différée reste sans texte éditorial et le logo image joint est intégré nativement", () => {
+test("les images reçoivent leur texte et logo natifs tandis que la vidéo conserve son habillage différé", () => {
   for (const kind of ["image", "video"] as const) {
     const withoutText = buildAiMediaPrompt({
       request: requestFixture({ kind, withText: false, logoMode: "none" }),
@@ -239,12 +240,13 @@ test("la copie différée reste sans texte éditorial et le logo image joint est
     assert.match(
       deferred,
       kind === "image"
-        ? /produire le fond avec le logo officiel joint déjà intégré/
+        ? /RENDU NATIF DES TEXTES IMAGE/
         : /produire des plans sans texte, chiffre, téléphone, coordonnées ni logo/,
     );
     if (kind === "image") {
       assert.match(deferred, /INTÉGRATION NATIVE DU LOGO/);
-      assert.doesNotMatch(deferred, /coordonnées ni logo/);
+      assert.equal(deferred.split(HEADLINE).length - 1, 1);
+      assert.doesNotMatch(deferred, /COMPOSITION LOCALE|conservée hors du prompt fournisseur/);
     }
     assert.doesNotMatch(deferred, /Accroche originale sélectionnée/);
     assert.ok(deferred.includes(ANTI_SWATCH_RULE));
@@ -307,8 +309,10 @@ test("un ADN et un brief longs ne peuvent supprimer la garde anti-nuancier du pr
     if (kind === "video") {
       assert.match(prompt, /HABILLAGE LOCAL : plans sans texte, chiffre, téléphone, coordonnée, logo, enseigne ni interface lisible ; seul l’habillage validé est ajouté au montage/);
     } else {
-      assert.match(prompt, /COMPOSITION EXACTE PRISE EN CHARGE LOCALEMENT APRÈS GÉNÉRATION — TEXTE ÉDITORIAL/);
-      assert.match(prompt, /logo officiel joint déjà intégré/);
+      assert.match(prompt, /RENDU NATIF DES TEXTES IMAGE/);
+      assert.match(prompt, /INTÉGRATION NATIVE DU LOGO/);
+      assert.equal(prompt.split(HEADLINE).length - 1, 1);
+      assert.doesNotMatch(prompt, /COMPOSITION LOCALE|conservée hors du prompt fournisseur/);
     }
     assert.doesNotMatch(prompt, HEX_CODE);
   }

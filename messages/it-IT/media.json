@@ -975,7 +975,7 @@
   "ai_generator_duration_scene_single": "{seconds} s · 1 scena",
   "ai_generator_duration_scene_multi": "{seconds} s · 2 scene",
   "ai_generator_duration_adjusted": "{model}: durata adattata a {seconds} secondi, {scenes}.",
-  "ai_generator_engine_info_logo_overlay": "Il logo salvato viene aggiunto separatamente e non conta tra i tuoi cinque contenuti multimediali.",
+  "ai_generator_engine_info_logo_overlay": "L’IA integra il logo salvato nell’immagine. Non conta tra i tuoi cinque contenuti multimediali.",
   "ai_generator_editor_settings_label": "Impostazioni del contenuto",
   "ai_generator_editor_tab_criteria": "Criteri",
   "ai_generator_editor_tab_prompt": "Prompt",
@@ -1188,7 +1188,7 @@
   "ai_generator_engine_info_video_limits_heygen-avatar": "Ogni persona parla nella propria inquadratura. La modalità avatar non compone una scena di gruppo. La durata finale segue il parlato; la durata scelta è indicativa.",
   "ai_generator_model_reference_duration_available": "Con più foto, le durate disponibili sono: {durations}.",
   "ai_generator_image_logo_reference_limit": "Il logo salvato viene aggiunto separatamente e non conta tra i tuoi cinque contenuti multimediali.",
-  "ai_generator_image_logo_unavailable": "Il logo salvato viene aggiunto separatamente e non conta tra i tuoi cinque contenuti multimediali.",
+  "ai_generator_image_logo_unavailable": "Questo motore non può integrare il logo di riferimento. Scegli un motore compatibile o disattiva il logo.",
   "ai_generator_speech_settings_title": "Impostazioni",
   "ai_generator_speech_settings_mode": "Modalità parlato",
   "ai_generator_speech_settings_voices": "Voci dei personaggi",
@@ -1219,5 +1219,5 @@
   "ai_generator_video_text_bottom": "In basso",
   "ai_generator_video_text_required": "Inserisci il testo da mostrare (massimo 600 caratteri).",
   "ai_generator_video_text_hint": "Questo testo appare sullo schermo indipendentemente dal parlato e dai sottotitoli.",
-  "ai_generator_image_text_hint": "Il testo viene aggiunto all’immagine esattamente come lo scrivi."
+  "ai_generator_image_text_hint": "L’IA integra queste parole nell’immagine, senza aggiunte dopo la generazione."
 }
