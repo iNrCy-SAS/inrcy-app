@@ -201,7 +201,8 @@ test("real Studio remembers photos and their dedicated voices across fresh sessi
 });
 
 test("real stored engine hydration keeps the DOM selection, effective provider and quote eligibility consistent with remembered voices", async () => {
-  const suppliedVoiceReason = (JSON.parse(readFileSync(new URL("../../messages/fr-FR/media.json", import.meta.url), "utf8")) as Record<string, string>).ai_generator_character_voice_engine_required;
+  const messages = JSON.parse(readFileSync(new URL("../../messages/fr-FR/media.json", import.meta.url), "utf8")) as Record<string, string>;
+  const suppliedVoiceReason = messages.ai_generator_character_voice_engine_required;
   const { mount: mountRealPreference } = await loadFixture(true);
   const browser = await chromium.launch({ headless: true });
   try {
@@ -267,7 +268,10 @@ test("real stored engine hydration keeps the DOM selection, effective provider a
         await page.keyboard.press("Escape"); assert.equal(await warning.isVisible(), false);
       }
       for (const value of restored.selectable) assert.match(value, /^(?:wan27|kling|heygen-avatar):/);
-      assert.ok(restored.selectable.includes("heygen-avatar:1080p"), "HeyGen remains available with the remembered characters and their supplied voices");
+      const heygenOption = page.locator('[data-media-engine-controls] select[id$="-engine"] option[value="heygen-avatar:1080p"]');
+      assert.equal(restored.selectable.includes("heygen-avatar:1080p"), false, "Auto cannot guarantee both required remembered characters");
+      assert.equal(await heygenOption.isDisabled(), true);
+      assert.ok((await heygenOption.textContent())?.includes(messages.ai_generator_heygen_required_characters_automatic));
       assert.ok(restored.label?.includes(preference ? "Wan 2.7" : "Gemini Omni"));
       if (!preference) {
         await page.locator('[data-media-engine-controls] select[id$="-engine"]').selectOption("kling:720p");
@@ -284,6 +288,32 @@ test("real stored engine hydration keeps the DOM selection, effective provider a
         assert.ok(!emptyBrief.notices.some(notice => notice.includes(suppliedVoiceReason))); assert.equal(emptyBrief.generationCalls, 0);
         assert.equal(emptyBrief.warning, "", "a prompt problem does not create an engine warning");
       }
+      const settings = await openSpeechSettings(page, "script");
+      await settings.locator('select[id$="-spoken-script-mode"]').selectOption("exact");
+      const exactEditor = settings.locator("[data-exact-dialogue-inline]");
+      await exactEditor.waitFor({ state: "visible" });
+      await exactEditor.locator("textarea").first().fill("Bonjour David.");
+      assert.equal(await heygenOption.isDisabled(), true, "one Exact line still leaves the other required character uncovered");
+      assert.ok((await heygenOption.textContent())?.includes(messages.ai_generator_heygen_required_characters_exact));
+      await exactEditor.locator("[data-exact-dialogue-add]").click();
+      await exactEditor.locator("[data-exact-dialogue-row] select").nth(1).selectOption(`character:${id(2)}`);
+      await exactEditor.locator("textarea").nth(1).fill("Bonjour Kathia.");
+      await openSpeechSettings(page, "voices");
+      for (const referenceId of [id(1), id(2)]) {
+        assert.equal(await settings.locator(`[data-character-voice-mode="${referenceId}"]`).inputValue(), "provided", "Exact keeps each remembered character's supplied voice");
+      }
+      await closeSpeechSettings(page);
+      if (preference) await page.getByRole("textbox", { name: "Consignes visuelles", exact: true }).fill("Notre duo présente son activité.");
+      await page.waitForFunction(() => document.querySelector<HTMLOptionElement>('[data-media-engine-controls] option[value="heygen-avatar:1080p"]')?.disabled === false);
+      await page.locator('[data-media-engine-controls] select[id$="-engine"]').selectOption("heygen-avatar:1080p");
+      await page.waitForFunction(() => {
+        const quote = (window as unknown as { studioQuotes: Array<{ videoEngine: string; enabled: boolean }> }).studioQuotes.at(-1);
+        return quote?.videoEngine === "heygen-avatar" && quote.enabled;
+      });
+      const exact = await readState();
+      assert.equal(exact.effective, "heygen-avatar"); assert.equal(exact.dom, "heygen-avatar:1080p");
+      assert.equal(exact.disabled, false); assert.equal(exact.warning, "");
+      assert.equal(exact.generationCalls, 0, "making both remembered characters eligible never starts a paid generation");
       assert.deepEqual(errors, []); await page.close();
     }
   } finally { await browser.close(); }
