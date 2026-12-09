@@ -56,10 +56,15 @@ test('notification host is between helper and refresh in the generator row',()=>
  const list=nodes(fixture('app/dashboard/_components/DashboardGeneratorHub.tsx').render()).map(v=>v.node),host=list.find(n=>n.props['data-dashboard-notifications-host']==='true'),buttons=list.filter(n=>n.type==='button');
  assert.ok(host);assert.equal(buttons.length,2);assert.ok(list.indexOf(buttons[0])<list.indexOf(host));assert.ok(list.indexOf(host)<list.indexOf(buttons[1]));
 });
-for(const edition of['standard','premium','founder'])test(`${edition}: CRM stays fourth in Premium and pilot Sites is separate from its disabled fieldset`,()=>{
- const view=fixture('app/dashboard/_components/DashboardModulesCard.tsx',{edition,props:{onOpenSites(){}}}),list=nodes(view.render()),premium=list.find(v=>v.node.type==='fieldset'&&v.node.props['data-dashboard-premium-tools']==='true');
- const cards=nodes(premium.node).filter(v=>v.node.type==='article');assert.equal(cards.length,4);assert.equal(cards[3].node.key,'/dashboard/crm');
- const sites=list.find(v=>v.node.props['data-testid']==='dashboard-sites-open');assert.ok(sites);assert.equal(sites.parents.some(n=>n.type==='fieldset'&&n.props.disabled),false);
+for(const edition of['standard','premium','founder'])test(`${edition}: the pilot replaces only the fourth CRM tile with Sites and keeps four Premium tiles`,()=>{
+ let opened=0;
+ const view=fixture('app/dashboard/_components/DashboardModulesCard.tsx',{edition,props:{onOpenSites(){opened++;}}}),list=nodes(view.render()),premium=list.find(v=>v.node.type==='fieldset'&&v.node.props['data-dashboard-premium-tools']==='true');
+ const cards=nodes(premium.node).filter(v=>v.node.type==='article');assert.equal(cards.length,4);assert.deepEqual(cards.map(v=>v.node.key),['/dashboard/ads','/dashboard?action=campaigns','/dashboard/agenda','/dashboard/sites']);
+ assert.equal(list.some(v=>v.node.type==='article'&&v.node.key==='/dashboard/crm'),false);
+ assert.equal(list.some(v=>v.node.props['data-dashboard-admin-sites']==='true'),false);
+ const sites=list.find(v=>v.node.props['data-testid']==='dashboard-sites-open');assert.ok(sites);assert.equal(sites.parents.some(n=>n.type==='fieldset'&&n.props.disabled),false);sites.node.props.onClick();assert.equal(opened,1);
+ if(edition==='standard')for(const card of cards.slice(0,3)){const cta=nodes(card.node).find(v=>v.node.type==='button'&&v.node.props.className==='toolButton');assert.equal(cta.node.props.disabled,true);}
+ const ordinary=nodes(fixture('app/dashboard/_components/DashboardModulesCard.tsx',{edition}).render()).find(v=>v.node.type==='fieldset'&&v.node.props['data-dashboard-premium-tools']==='true'),ordinaryCards=nodes(ordinary.node).filter(v=>v.node.type==='article');assert.equal(ordinaryCards.length,4);assert.equal(ordinaryCards[3].node.key,'/dashboard/crm');assert.equal(ordinary.node.props.disabled,edition==='standard');
 });
 test('without the server-approved callback no Sites card is rendered',()=>{
  for(const edition of['basic','standard','premium','founder'])assert.equal(nodes(fixture('app/dashboard/_components/DashboardModulesCard.tsx',{edition}).render()).some(v=>v.node.props['data-testid']==='dashboard-sites-open'),false);

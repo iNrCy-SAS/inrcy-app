@@ -329,7 +329,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
     ...signatureTools.filter((tool) => tool.tone === "statsCard"),
     ...signatureTools.filter((tool) => !basicMode && (tool.tone === "sendCard" || tool.tone === "studioCard")),
   ];
-  const premiumTools = ["adsCard", "campaignCard", "calendarCard", "crmCard"].map(tone => signatureTools.find(tool => tool.tone === tone)!);
+  const premiumTools = ["adsCard", "campaignCard", "calendarCard", "crmCard"].map(tone => tone === "crmCard" && siteTool ? siteTool : signatureTools.find(tool => tool.tone === tone)!);
   const basicMediaTools = ["studioCard", "sendCard"].map(tone => signatureTools.find(tool => tool.tone === tone)!);
   const renderSignatureTool = (tool: (typeof signatureTools)[number]) => (
     <article className={`${signatureStyles.signatureCard} ${signatureStyles[tool.tone]}`} key={tool.path}>
@@ -468,8 +468,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
                 {standardMode ? <button type="button" className={signatureStyles.premiumGateLock} aria-label={helpT("viewOffers")} title={helpT("viewOffers")} onClick={() => startPanelOpening("abonnement")} data-testid="dashboard-premium-unlock"><DashboardPremiumLockIcon variant="luxury" /></button> : null}
               </h3>
             </header>
-            {siteTool ? <div className={`${signatureStyles.signatureGrid} ${signatureStyles.adminSitesRow}`} data-dashboard-admin-sites="true">{renderSignatureTool(siteTool)}</div> : null}
-            <fieldset disabled={standardMode} aria-labelledby="dashboard-premium-title" className={`${signatureStyles.signatureGrid} ${signatureStyles.premiumGrid}`} data-dashboard-premium-tools="true">
+            <fieldset disabled={standardMode && !siteTool} aria-labelledby="dashboard-premium-title" className={`${signatureStyles.signatureGrid} ${signatureStyles.premiumGrid}`} data-dashboard-premium-tools="true">
               {premiumTools.map(renderSignatureTool)}
             </fieldset>
           </section>

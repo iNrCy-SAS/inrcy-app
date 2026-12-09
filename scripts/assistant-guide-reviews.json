@@ -723,7 +723,7 @@
         "app/api/agent/scheduled-actions/[id]/route.ts": "f1715fd8bf45701aa0d19341f2880909007540cd3dd8ee286dd8b2afa7a9335a",
         "app/api/crm/campaigns/[id]/retry/route.ts": "ba2e80ea3843ba1b1fe434e3d8d526d443f8540d6d6a16ade787b8ddd15f4e53",
         "app/dashboard/_components/CampaignScheduleModal.tsx": "538f2512840900aad6d1e163737f8f49edf758dd923c3964258501d01833e08b",
-        "app/dashboard/_components/DashboardModulesCard.tsx": "f41a4329d27f16067a42bd2d5e64cb4e361af89061670199ba410f2335045e32",
+        "app/dashboard/_components/DashboardModulesCard.tsx": "1ec03027e6559ebeee9eed59e0e3eb5a7a9acc85c57ac6cfbc40e4a3c6b4ce6b",
         "app/dashboard/fideliser/components/enqueter/EnqueterModal.tsx": "3c41c5b2e70d523c3311fde3e3f53c0d63d47ac1182670bd8d624cd256fee18d",
         "app/dashboard/fideliser/components/informer/InformerModal.tsx": "4d7de30b13457e35da353ded8ea5fe92e40f7cfee5e7dbd049e389c43551c166",
         "app/dashboard/fideliser/components/suivre/SuivreModal.tsx": "017e61707265a8e31daa6d37ff781b3745857cbccc1766d79fff9ed939ae5c75",
@@ -774,7 +774,7 @@
       "guideDigest": "f7331c6ebf115236d1a28c5d902d5cb23b08da8e12c90bcec8496e210dc57af9",
       "sources": {
         "app/api/factures/finalize/route.ts": "c7821dcf6e8b98a426273f3b26157fbe51e6bcd70d8f0a7b73e00aac11ab3a99",
-        "app/dashboard/_components/DashboardModulesCard.tsx": "f41a4329d27f16067a42bd2d5e64cb4e361af89061670199ba410f2335045e32",
+        "app/dashboard/_components/DashboardModulesCard.tsx": "1ec03027e6559ebeee9eed59e0e3eb5a7a9acc85c57ac6cfbc40e4a3c6b4ce6b",
         "app/dashboard/_documents/docSaveStore.ts": "f835fcf5db7585d268e51d6278d19ebb345c3dde2613c9260c6030393e1942f3",
         "app/dashboard/factures/ListPage.tsx": "7f336845c3215a64881b42cc162d239ae0ab3290e10fc56e9c977c1c2fd4dde2",
         "app/dashboard/factures/new/page.tsx": "775d252c9d56ac69279d5cbcb1eafc008a2a6a7335a6ec9596746f1cdf75b839",
@@ -837,7 +837,7 @@
     "quotes": {
       "guideDigest": "682b36390857e8491f4846cdf3d0bb7b3b287483fac91a8e4a0e70eddaceb74f",
       "sources": {
-        "app/dashboard/_components/DashboardModulesCard.tsx": "f41a4329d27f16067a42bd2d5e64cb4e361af89061670199ba410f2335045e32",
+        "app/dashboard/_components/DashboardModulesCard.tsx": "1ec03027e6559ebeee9eed59e0e3eb5a7a9acc85c57ac6cfbc40e4a3c6b4ce6b",
         "app/dashboard/_documents/docSaveStore.ts": "f835fcf5db7585d268e51d6278d19ebb345c3dde2613c9260c6030393e1942f3",
         "app/dashboard/crm/crm.client-actions.ts": "9ffd97ee33810d9c3026824a9e45bd2668482381025544f512494fe0fde3527c",
         "app/dashboard/devis/ListPage.tsx": "c6bdf7996403d13e497858d5e4028f58ba7c6fa339df0aa7961e2d09602c8f54",

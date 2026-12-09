@@ -213,7 +213,7 @@
     "app/dashboard/_components/DashboardIntlProvider.tsx": "8e9669a1b9077efcf982d7832ccd8187350dbe965de1bf56dffcffb1aa1d0989",
     "app/dashboard/_components/DashboardMobileSelect.module.css": "fa30d7dcae5c1aa1a606997481de992fb2db3e4b7160604d087679a348514d64",
     "app/dashboard/_components/DashboardMobileSelect.tsx": "d8d380d2f8e4ab715b7a40e6c293032dcedcccfcb8996b96e33f58326f252e3c",
-    "app/dashboard/_components/DashboardModulesCard.tsx": "f41a4329d27f16067a42bd2d5e64cb4e361af89061670199ba410f2335045e32",
+    "app/dashboard/_components/DashboardModulesCard.tsx": "1ec03027e6559ebeee9eed59e0e3eb5a7a9acc85c57ac6cfbc40e4a3c6b4ce6b",
     "app/dashboard/_components/DashboardNavigationIcon.module.css": "1c2b4f906f1e114cdb5fd9f9bd80003d78a2f748a532c40a79190302aa9034ac",
     "app/dashboard/_components/DashboardNavigationIcon.tsx": "cc72ee51ddb68c3cbafbf3c9f4c85529327ec806f6c1eeebab2a13290c88684b",
     "app/dashboard/_components/DashboardPersistentImageCache.tsx": "4a34a4273045a60ceda9ae71c8329f70a806bb78eef1071b27ea955ecc8e81f3",
@@ -1332,7 +1332,7 @@
     "lib/inrAssistantClientContext.ts": "c10dddeaae52d8ae631a188868abd7e78aee20fa81ee515db65c7b578e91a5b1",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "782e996f5d651acb11bd1baca7e091363ecfed92debe5234fb70ec6cd36f5ba0",
+    "lib/inrAssistantCodeIndex.generated.ts": "b1f47c2526c1c3719f271dc2a9597dd000a94421983af638d8ba580b7211b5c2",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "adf43e53336059c901c489d72ec6ae431ca32acd388183fe7c9812aec1649c3b",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -2279,7 +2279,7 @@
     "tests/dashboard/channels-mobile-dock-runtime.test.mts": "0856675a280ca3d9aa1f304aaa03e08f5aabbc97fd52e90f2c7e051eb18c5dfb",
     "tests/dashboard/contacts-edition-access.test.mts": "3de96c104e91009484ee35af377c83406f57175fd0e00b4c069c5231c65943e3",
     "tests/dashboard/contacts-manual-controls-runtime.test.mjs": "9bcde866fade1635d8cb44b9c0794182d5be7be6632deb9663d471ca2f83cc44",
-    "tests/dashboard/crm-google-shortcuts.test.mjs": "5d43526c5512e986c15c0687945bc4c53b956c3302d52dedb625a1102b3aa556",
+    "tests/dashboard/crm-google-shortcuts.test.mjs": "da7e6f510097efdada48748daac4516b95e3fff697d85a0a80f6fa7b4fcbc63d",
     "tests/dashboard/cta-phone-numbers-browser.test.mts": "c25957d125277dae2cc4e2acd6474ba23fcc0664f291f4a24cc86a6a16433d9d",
     "tests/dashboard/dashboard-assistant-chat-runtime.test.mts": "61ca967aa6e70afd2ecdcf710932de711315602af0f02135f8e7482fc24dbab9",
     "tests/dashboard/dashboard-assistant-media-preview-runtime.test.mts": "3672e3a6e804c79c081faba3cb32ed3955d35e730304412c7b7fdb5bd776bb19",
@@ -2998,7 +2998,7 @@
           "gateAnchor": "!standardMode"
         }
       },
-      "sourceDigest": "f41a4329d27f16067a42bd2d5e64cb4e361af89061670199ba410f2335045e32",
+      "sourceDigest": "1ec03027e6559ebeee9eed59e0e3eb5a7a9acc85c57ac6cfbc40e4a3c6b4ce6b",
       "controlIds": [
         "app/dashboard/_components/DashboardModulesCard.tsx#DashboardAgentLogoButton:3a49c174caa1d7d0:1",
         "app/dashboard/_components/DashboardModulesCard.tsx#button:7275b105d1462c56:1",
