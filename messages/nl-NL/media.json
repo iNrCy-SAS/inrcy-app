@@ -1218,6 +1218,9 @@
   "ai_generator_video_text_center": "Midden",
   "ai_generator_video_text_bottom": "Onder",
   "ai_generator_video_text_required": "Voer de tekst in die je wilt tonen (maximaal 600 tekens).",
-  "ai_generator_video_text_hint": "Deze tekst verschijnt los van de gesproken tekst en ondertiteling in beeld.",
-  "ai_generator_image_text_hint": "De AI verwerkt deze woorden in de afbeelding. Daarna wordt er niets toegevoegd."
+  "ai_generator_video_text_hint": "AI verwerkt deze woorden één keer in de video, zonder toevoegingen achteraf. Deze tekst staat los van spraak en ondertitels.",
+  "ai_generator_image_text_hint": "De AI verwerkt deze woorden in de afbeelding. Daarna wordt er niets toegevoegd.",
+  "ai_generator_native_preparation_images_label": "Ik bevestig dat alle afgebeelde personen meerderjarig zijn en dat ik de rechten en toestemming heb om hun afbeelding te gebruiken. Voor deze generatie geef ik zo nodig toestemming om de foto’s naar FLUX.2 Pro te sturen voor de voorbereiding van de scène en daarna de scène naar {provider}.",
+  "ai_generator_native_preparation_voices_label": "Ik bevestig dat alle afgebeelde personen meerderjarig zijn en dat ik de rechten en toestemming heb om hun afbeelding en stem te gebruiken. Voor deze generatie geef ik toestemming om de foto’s naar FLUX.2 Pro te sturen voor de voorbereiding van de scène en daarna de scène en de aangeleverde stemopnamen naar {provider}. Stemopnamen worden uitsluitend naar {provider} gestuurd.",
+  "ai_generator_native_preparation_hint": "Als een scène moet worden voorbereid, bijvoorbeeld om het officiële logo te integreren, gaan de foto’s naar FLUX.2 Pro en daarna de scène naar {provider}. Aangeleverde stemopnamen gaan uitsluitend naar {provider}."
 }

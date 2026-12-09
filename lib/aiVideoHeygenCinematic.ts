@@ -13,6 +13,8 @@ import { prepareAiMediaIdentityReferences } from "./aiMediaIdentityReferences.ts
 import { prepareHeygenAvatarImage as prepareHeygenReferenceImage } from "./aiVideoHeygenBackground.ts";
 import { assertAiMediaVideoProviderBoundary } from "./aiMediaVideoProviderContract.ts";
 import { AiVideoProviderBillableFailure, assertAiVideoReferenceTeamProviderEgress, type AiVideoProviderGenerationArgs } from "./aiVideoProviderTypes.ts";
+import { buildAiMediaNativeStudioVideoScenePrompt } from "./aiMediaDirectVideoPipeline.ts";
+import { buildAiMediaVideoCharacterFramingDirection } from "./aiMediaVideoCharacterFraming.ts";
 
 // Conservative supplier reservation above the currently published cinematic rates.
 const SUPPLIER_RESERVE_MICRO_USD_PER_SECOND = 160_000;
@@ -20,6 +22,16 @@ const SUPPLIER_RESERVE_MICRO_USD_PER_SECOND = 160_000;
 /** The submitted visual brief stays verbatim; technical/audio choices are separate. */
 export function buildHeygenCinematicPrompt(args: AiVideoProviderGenerationArgs): string {
   const request = args.request;
+  if (args.nativeStudioComposition) {
+    const settings = getHeygenCinematicSettings(request);
+    const prompt = [buildAiMediaNativeStudioVideoScenePrompt(args, 0, settings.duration),
+      request.inspirationImages.map((image, index) => `<Picture ${index + 1}> is reference #${index + 1}, ${image.role || "inspiration"}/${image.usage || "inspiration"}.`).join("\n"),
+      buildAiMediaVideoCharacterFramingDirection(args.nativeScenePrepared ? { ...request, inspirationImages: [] } : request,
+        { nativeAspectRatio: settings.resolution === "1080p" ? request.format === "landscape" ? "16:9" : "9:16" : settings.aspectRatio }),
+    ].filter(Boolean).join("\n\n");
+    if (Array.from(prompt).length > 16_000) throw new RangeError("ai_media_heygen_cinematic_prompt_too_long");
+    return prompt;
+  }
   const brief = request.freePrompt?.trim() ? request.freePrompt
     : args.creativeBrief || args.providerContract.subject;
   if (!brief?.trim()) throw new Error("ai_media_heygen_cinematic_prompt_missing");

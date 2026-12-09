@@ -55,25 +55,25 @@ async function serverMusic(request: AiMediaGenerationRequest, accountId = "accou
   const assets = load<typeof import("../../lib/aiMediaGenerationSoundtracks.ts")>("lib/aiMediaGenerationSoundtracks.ts");
   const calls: Array<{ prompt: string; options: Parameters<typeof assets.loadAiMediaSoundtrack>[1] }> = [];
   let historyReads = 0;
-  const execute = new Function("args", "providerRequest", "measure", "getRecentAiMediaSoundtrackIds", "loadAiMediaSoundtrack", "durationSeconds", "creativePlan",
+  const execute = new Function("args", "providerRequest", "measure", "getRecentAiMediaSoundtrackIds", "loadAiMediaSoundtrack", "durationSeconds", "creativePlan", "nativeStudioVideo",
     `return (async()=>{${emitted};return await soundtrackTask;})()`);
   const result = await execute({ request, accountId, jobId }, request, (_label: string, work: () => unknown) => work(),
     async (scope: { accountId: string }) => { assert.equal(scope.accountId, accountId); historyReads++; return ["jazz-velours"]; },
     async (prompt: string, options: Parameters<typeof assets.loadAiMediaSoundtrack>[1]) => { calls.push({ prompt, options }); return assets.loadAiMediaSoundtrack(prompt, options); },
-    request.durationSeconds, { companyName: "", headline: "" }) as { value: Awaited<ReturnType<typeof assets.loadAiMediaSoundtrack>> | null; warnings: string[] };
+    request.durationSeconds, { companyName: "", headline: "" }, request.source === "studio") as { value: Awaited<ReturnType<typeof assets.loadAiMediaSoundtrack>> | null; warnings: string[] };
   return { result, calls, historyReads };
 }
 
-test("the actual server soundtrack task loads the selected bundled bytes instead of Auto or recent-track exclusions", async () => {
-  const selected = await serverMusic(normalize({ soundtrackId: "jazz-velours" }));
+test("the legacy Agent soundtrack task retains selected bundled bytes instead of Auto or recent-track exclusions", async () => {
+  const selected = await serverMusic({ ...normalize({ soundtrackId: "jazz-velours" }), source: "booster", creationMode: "guided" });
   assert.equal(selected.result.value?.id, "jazz-velours"); assert.equal(selected.result.value?.fileName, "v2/jazz-velours-8s.wav");
   assert.match(selected.result.value!.sha256, /^[a-f0-9]{64}$/); assert.ok(selected.result.value!.sizeBytes > 44);
   assert.equal(selected.calls[0].options?.soundtrackId, "jazz-velours"); assert.equal(selected.historyReads, 0);
   assert.deepEqual(selected.result.warnings, []);
 });
 
-test("Auto keeps the exact historical selection algorithm and scopes its history and repeatability to account/job", async () => {
-  const request = normalize();
+test("legacy Agent Auto keeps the historical selection algorithm scoped to account/job", async () => {
+  const request = { ...normalize(), source: "booster" as const, creationMode: "guided" as const };
   const first = await serverMusic(request), repeated = await serverMusic(request), other = await serverMusic(request, "account-b", "job-b");
   assert.equal(first.historyReads, 1); assert.equal(first.calls[0].options?.soundtrackId, undefined);
   assert.equal(first.calls[0].options?.selectionKey, "account-a:job-a"); assert.equal(other.calls[0].options?.selectionKey, "account-b:job-b");
@@ -85,6 +85,13 @@ test("Auto keeps the exact historical selection algorithm and scopes its history
 test("music off performs no soundtrack/history load regardless of a stale draft choice", async () => {
   const off = await serverMusic(normalize({ withMusic: false, soundtrackId: "jazz-velours" }));
   assert.equal(off.result.value, null); assert.deepEqual(off.calls, []); assert.equal(off.historyReads, 0);
+});
+
+test("both new Studio modes request music natively without reading history or loading bundled bytes", async () => {
+  for (const creation of ["free", "guided"] as const) {
+    const native = await serverMusic(normalize({}, creation));
+    assert.equal(native.result.value, null); assert.deepEqual(native.calls, []); assert.equal(native.historyReads, 0);
+  }
 });
 
 function fingerprintFunction() {

@@ -13,6 +13,7 @@ import * as timeline from "../../lib/aiMediaVideoTimeline.ts";
 import * as boundary from "../../lib/aiMediaVideoProviderContract.ts";
 import * as providerTypes from "../../lib/aiVideoProviderTypes.ts";
 import * as freePrompt from "../../lib/aiMediaFreeGenerationPrompt.ts";
+import * as directPrompt from "../../lib/aiMediaDirectVideoPipeline.ts";
 import * as globalConstraints from "../../lib/aiMediaGlobalConstraints.ts";
 import * as sensitiveText from "../../lib/aiMediaSensitiveText.ts";
 import { bufferFromUint8ArrayView } from "../../lib/aiMediaBuffer.ts";
@@ -71,6 +72,7 @@ function loadRuntime(failVoices = false) {
       rollbackAiGatewayAccountAttempt: async () => {}, recordAiGatewayAccountFailure: async () => {},
     }],
     ["./aiMediaBuffer.ts", { bufferFromUint8ArrayView }], ["./aiMediaFreeGenerationPrompt.ts", freePrompt],
+    ["./aiMediaDirectVideoPipeline.ts", directPrompt],
     ["@/lib/aiMediaGenerationContracts", { AiMediaRequestValidationError }], ["./aiMediaModelCatalog.ts", catalog],
     ["./aiMediaVideoTimeline.ts", timeline], ["./aiMediaVideoProviderContract.ts", boundary], ["@/lib/aiMediaSensitiveText", sensitiveText],
     ["@/lib/aiVideoProviderTypes", providerTypes],

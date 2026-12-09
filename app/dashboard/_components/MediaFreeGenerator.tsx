@@ -64,7 +64,7 @@ import useMediaCreditQuote from "../_hooks/useMediaCreditQuote";
 import MediaEngineCreditControls, { isMediaVideoReferenceCompatible, MediaCreditQuoteSummary, MediaRecoveredCreditSummary, MediaGenerationActions } from "./MediaEngineCreditControls";
 import { getAiMediaImageModel, getAiMediaVideoModel, getAiMediaVideoModelForCharacterVoice, isAiMediaImageModelCompatible } from "@/lib/aiMediaModelCatalog";
 import { canGenerateAiMediaVideoDuration } from "@/lib/aiMediaVideoTimeline";
-import { getMediaVideoDurationChoices, getMediaVideoContextResolution, getAiMediaVideoReferenceCompatibilityIssue, isMediaVideoBriefCompatible } from "@/lib/aiMediaVideoClientOptions";
+import { getMediaVideoDurationChoices, getMediaVideoContextResolution, getMediaVideoPreparationConsent, getAiMediaVideoReferenceCompatibilityIssue, isMediaVideoBriefCompatible } from "@/lib/aiMediaVideoClientOptions";
 import { recommendAiMediaModel } from "@/lib/aiMediaModelRecommendation";
 import type { StudioWorkingPanel } from "@/lib/inrStudioWorkingDraft";
 import styles from "./MediaFreeGenerator.module.css";
@@ -488,9 +488,12 @@ export default function MediaFreeGenerator({
   const teamConsentRequired = kind === "video" && personReferences.length > 1;
   const authorizationRequired = identityRequired || teamConsentRequired;
   const authorizationEngine = `${kind}:${kind === "video" ? selectedVideoEngine : enginePreference.imageEngine}`;
-  const authorizationLabel = t(characterVoiceSelection.hasProvidedVoice
-    ? "ai_generator_final_authorization_voices_label"
-    : "ai_generator_final_authorization_images_label", {
+  const preparationConsent = kind === "video" ? getMediaVideoPreparationConsent({ source, creationMode: "free", videoEngine: selectedVideoEngine,
+    teamVideoSpeechMode: requestSpeechMode, hasCharacterReferences, inspirationImagesCount: generationReferences.length,
+    hasProvidedCharacterVoice: characterVoiceSelection.hasProvidedVoice, logoRequested: useBusinessDna }) : null;
+  const authorizationLabel = t(preparationConsent
+    ? characterVoiceSelection.hasProvidedVoice ? "ai_generator_native_preparation_voices_label" : "ai_generator_native_preparation_images_label"
+    : characterVoiceSelection.hasProvidedVoice ? "ai_generator_final_authorization_voices_label" : "ai_generator_final_authorization_images_label", {
       provider: kind === "video" ? videoModel.providerLabel : imageModel.providerLabel,
     });
   const effectiveWithNarration =
@@ -568,7 +571,7 @@ export default function MediaFreeGenerator({
     : characterVoiceTooShort ? t("ai_generator_character_voice_kling_reference_limits")
     : characterVoiceDurationExceeded ? t("ai_generator_character_voice_wan3_duration_limit")
     : speechInvalid ? speechError : "";
-  const creditQuote = useMediaCreditQuote({ kind, format: fixedFormat || format, operation: "generate", creationMode: "free",
+  const creditQuote = useMediaCreditQuote({ kind, source, withMusic:kind === "video" && withMusic, format: fixedFormat || format, operation: "generate", creationMode: "free",
     inputMode: "essential", identityMode,
     videoEngine: selectedVideoEngine, imageEngine: enginePreference.imageEngine,
     videoResolution, durationSeconds: kind === "video" ? duration : undefined,
@@ -1838,7 +1841,7 @@ export default function MediaFreeGenerator({
             hasProvidedCharacterVoice={characterVoiceSelection.hasProvidedVoice}
             providedCharacterVoicesCount={providedCharacterVoicesCount}
             hasCharacterReferences={hasCharacterReferences}
-            videoAudioChoice={{ creationMode: "free", teamVideoSpeechMode: requestSpeechMode, withNarration: effectiveWithNarration, narrationVoiceMode: providedNarrationVoiceActive ? "provided" : narrationVoiceMode }}
+            videoAudioChoice={{ source, withMusic, creationMode: "free", teamVideoSpeechMode: requestSpeechMode, withNarration: effectiveWithNarration, narrationVoiceMode: providedNarrationVoiceActive ? "provided" : narrationVoiceMode }}
             onVideoEngineChange={(videoEngine, resolution) => { resetConsent(); enginePreference.update({ videoEngine, videoResolution: resolution ?? getAiMediaVideoModel(videoEngine).defaultResolution }); }}
             onImageEngineChange={(imageEngine) => { resetConsent(); enginePreference.update({ imageEngine }); }}
             onResolutionChange={(resolution) => { resetConsent(); enginePreference.update({ videoEngine: selectedVideoEngine, videoResolution: resolution }); }} />
@@ -2115,6 +2118,7 @@ export default function MediaFreeGenerator({
         <div className={styles.footerQuota} data-media-footer-zone="quota">
         {paidActionsLocked ? <p role="status">{subscriptionMessage}</p> : <MediaQuotaSummary kind={kind} counter={counter} unlimited={quota?.unlimited} creditsReady={quota?.creditsReady}
           resetDate={resetDate} locked={locked} onRefresh={() => { void loadQuota({ force: true }); }} />}
+        {preparationConsent && !authorizationRequired ? <small data-media-native-preparation>{t("ai_generator_native_preparation_hint", { provider: videoModel.providerLabel })}</small> : null}
         </div>
         <MediaGenerationActions>
           <label className={`${styles.videoFormatControl} ${styles.footerFormatControl}`} data-media-footer-format data-media-footer-zone="format" htmlFor={`${instanceId}-media-format`}>

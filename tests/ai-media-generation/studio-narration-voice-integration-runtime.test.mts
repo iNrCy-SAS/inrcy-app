@@ -23,7 +23,7 @@ function wav(seconds = 6) {
   buffer.writeUInt32LE(32_000, 28); buffer.writeUInt16LE(2, 32); buffer.writeUInt16LE(16, 34); buffer.write("data", 36); buffer.writeUInt32LE(buffer.length - 44, 40);
   return buffer;
 }
-const sample = (overrides: Record<string, unknown> = {}) => ({ path: path(), name: "ma-voix.wav", mimeType: "audio/wav", durationSeconds: 6, sizeBytes: wav().length, ...overrides });
+const sample = (overrides: Record<string, unknown> = {}) => ({ path: path(), name: "ma-voix.wav", mimeType: "audio/wav" as const, durationSeconds: 6, sizeBytes: wav().length, ...overrides });
 const input = { requestId: "narrator-without-photo-0001", source: "studio", creationMode: "free", kind: "video", format: "landscape", videoEngine: "omni", durationSeconds: 8,
   freePrompt: "Une promenade dans un jardin lumineux.", spokenScript: "Bonjour, voici un jardin agréable au quotidien.", withNarration: true, teamVideoSpeechMode: "voiceover",
   narrationVoiceMode: "provided", narrationVoiceSample: sample(), narrationVoiceConsent: true, narrationVoiceGender: "auto" };
@@ -109,6 +109,25 @@ test("unconfigured cloning and an unsupported language stop before reading or ch
   const f = referenceFixture();
   assert.equal(f.api.resolveAiMediaNarrationVoiceLanguage({ profile: { ai_language: "fr" }, business: { ai_language: "de" }, request: normalize({ spokenScript: undefined }) }), "de");
   assert.equal(f.api.resolveAiMediaNarrationVoiceLanguage({ profile: { ai_language: "fr" }, business: { ai_language: "th" }, request: normalize({ freePrompt: "Une scène calme, narration en anglais.", spokenScript: "Welcome to our garden." }) }), "en");
+});
+
+test("native narration validates the same owned WAV without separate TTS credentials or language constraints", async () => {
+  const good=referenceFixture({configured:false});
+  const prepared=await good.api.preflightAiMediaNativeNarrationVoice({accountId,sample:sample(),consent:true,language:"th"});
+  assert.equal(prepared.accountId,accountId);assert.deepEqual(prepared.buffer,good.buffer);assert.equal(prepared.durationSeconds,6);assert.equal(good.downloads,1);
+  for(const invalidPath of [path("another-account"),path(accountId,now-25*3600_000)]){
+    const invalid=referenceFixture({configured:false});
+    await assert.rejects(invalid.api.preflightAiMediaNativeNarrationVoice({accountId,sample:sample({path:invalidPath}) as contracts.AiMediaGenerationRequest["narrationVoiceSample"],consent:true}),contracts.AiMediaRequestValidationError);
+    assert.equal(invalid.bucketReads,0);assert.equal(invalid.downloads,0);
+  }
+  for(const options of [{actualSeconds:2},{corrupt:true},{publicBucket:true}]){
+    const invalid=referenceFixture({configured:false,...options});
+    await assert.rejects(invalid.api.preflightAiMediaNativeNarrationVoice({accountId,sample:sample(),consent:true}),contracts.AiMediaRequestValidationError);
+  }
+  const invalid=referenceFixture({configured:false});
+  await assert.rejects(invalid.api.preflightAiMediaNativeNarrationVoice({accountId,sample:sample(),consent:false}),contracts.AiMediaRequestValidationError);
+  await assert.rejects(invalid.api.preflightAiMediaNativeNarrationVoice({accountId,sample:sample({mimeType:"audio/mpeg"}) as contracts.AiMediaGenerationRequest["narrationVoiceSample"],consent:true}),contracts.AiMediaRequestValidationError);
+  assert.equal(invalid.downloads,0);
 });
 
 function preparationFixture(options: { exact?: boolean; cloneFails?: boolean; cloneError?: Error; cloneErrorOnCall?: number; preflightError?: Error; abortOnFirstCheck?: boolean; onFirstCheck?: () => void; tooLongOnce?: boolean; tooLongAlways?: boolean; prepared?: boolean; script?: string; durationSeconds?: number; voiceMode?: "provided" | "ai"; free?: boolean; source?: "studio" | "booster" } = {}) {

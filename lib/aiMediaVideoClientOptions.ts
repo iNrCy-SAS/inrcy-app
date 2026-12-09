@@ -8,6 +8,24 @@ export type AiMediaVideoQualityContext = {
   hasCharacterReferences?: boolean;
 };
 
+/** Disclose the extra image recipient only for paths that may prepare a full scene. */
+export function getMediaVideoPreparationConsent(input: {
+  source?: string;
+  creationMode?: string;
+  videoEngine?: unknown;
+  teamVideoSpeechMode?: unknown;
+  hasCharacterReferences?: boolean;
+  inspirationImagesCount?: number;
+  hasProvidedCharacterVoice?: boolean;
+  logoRequested?: boolean;
+}): "avatar" | "scene" | "logo" | null {
+  const model = getAiMediaVideoModelForCharacterVoice(input.videoEngine, input.hasProvidedCharacterVoice === true);
+  if (model.id === "heygen-avatar" && input.teamVideoSpeechMode === "characters" && input.hasCharacterReferences) return "avatar";
+  if (input.source === "studio" && input.creationMode !== "free" && (input.inspirationImagesCount || 0) > 0 &&
+      !["wan27", "kling", "kling-flash"].includes(model.id) && !input.hasProvidedCharacterVoice) return "scene";
+  return input.source === "studio" && input.logoRequested === true && model.maxReferenceImages === 1 ? "logo" : null;
+}
+
 /** Avatar IV supports all canvases; native cinematic 1080p supports wide/tall only. */
 export function isMediaVideoQualityCompatible(engine: unknown, resolution: AiMediaVideoResolution, context: AiMediaVideoQualityContext = {}): boolean {
   const model = getAiMediaVideoModel(engine);

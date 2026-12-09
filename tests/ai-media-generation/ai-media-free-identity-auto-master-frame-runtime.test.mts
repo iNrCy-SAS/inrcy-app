@@ -73,7 +73,7 @@ test("the actual direct provider branch preserves both definite and uncertain er
   for (const error of [new Error("definite rejection"), Object.assign(new Error("fetch failed after submission"), { statusCode: 503 }), new Error("ai_video_gateway_timeout")]) {
     calls.length = 0;
     const promise = vm.runInNewContext(executable(["generateProviderVideo"], "generateProviderVideo(providerRequest)"), {
-      isDirectVideo: true, isFreeCreation: true, providerRequest: input, args: { accountId: "active-account", jobId: "active-job" },
+      isDirectVideo: true, isFreeCreation: true, nativeStudioVideo: false, officialLogo: null, providerRequest: input, args: { accountId: "active-account", jobId: "active-job" },
       profile: {}, creativePlan: buildAiMediaDirectVideoPlan(input), usesSeparateAiMediaFreeVoiceover, buildAiMediaVideoProviderContract,
       globalMediaConstraints: "OWN ACCOUNT RULE", effectiveColors: [], prompt: input.freePrompt, promptHash: "fixture-sha",
       speechLanguage: "fr", nativeNarrationLines: undefined, subtitleLines: undefined, nativeSubtitleScript: undefined,

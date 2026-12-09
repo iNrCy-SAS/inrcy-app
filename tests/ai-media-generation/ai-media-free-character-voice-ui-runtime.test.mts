@@ -129,7 +129,7 @@ function harness(kind: "video" | "image" = "video", initialEngine: models.AiMedi
     ["react-dom", { createPortal: (content: Element) => content }],
     ["next-intl", { useLocale: () => options.locale || "fr-FR", useTranslations: () => (key: string, values?: Record<string, string | number>) => {
       if (key.startsWith("ai_generator_video_") || key === "ai_generator_duration_estimated" || key === "ai_generator_avatar_duration_advisory" || key === "ai_generator_model_reference_duration_available" || key === "ai_generator_character_voice_engine_required" || key === "ai_generator_character_voice_kling_reference_limits") return (frenchMessages[key] || key).replace(/\{(\w+)\}/g, (_, name: string) => String(values?.[name] ?? `{${name}}`));
-      if (key === "ai_generator_final_authorization_images_label" || key === "ai_generator_final_authorization_voices_label") return frenchMessages[key].replace("{provider}", String(values?.provider || ""));
+      if (key === "ai_generator_final_authorization_images_label" || key === "ai_generator_final_authorization_voices_label" || key.startsWith("ai_generator_native_preparation_")) return frenchMessages[key].replace(/\{provider\}/g, String(values?.provider || ""));
       if (key === "ai_generator_final_authorization_short" || key === "ai_generator_final_authorization_details") return frenchMessages[key];
       return values?.credits ? `${key} ${values.credits}` : key;
     } }],
@@ -1440,7 +1440,8 @@ test("one explicit generation dialog authorizes required people and their distin
    assert.equal(elements(h.tree()).some(node=>node.props['data-media-final-authorization']!==undefined),false);
    assert.equal(find(h.tree(),node=>node.type==='preview').props.regenerationConsents,undefined);
    assert.equal(h.authorizationDialog(),undefined);await h.generate();assert.equal(h.requests.length,0);assert.ok(h.authorizationDialog());
-   const expected='Je confirme que chaque personne représentée est majeure et que je dispose des droits et autorisations pour utiliser son image et sa voix. J’autorise l’envoi des photos et des vocaux fournis à '+models.getAiMediaVideoModelForCharacterVoice(engine,true).providerLabel+' pour cette génération.';
+   const key=engine==='heygen-avatar'?'ai_generator_native_preparation_voices_label':'ai_generator_final_authorization_voices_label';
+   const expected=frenchMessages[key].replace(/\{provider\}/g,models.getAiMediaVideoModelForCharacterVoice(engine,true).providerLabel);
    assert.ok(text(h.authorizationDialog()).includes(expected));assert.equal(elements(h.authorizationDialog()).some(node=>node.type==='input'&&node.props.type==='checkbox'),false);
    await h.cancelAuthorization();assert.equal(h.requests.length,0);assert.equal(h.authorizationDialog(),undefined);
    h.consent();await h.generate();assert.equal(h.requests.length,1);
@@ -1448,6 +1449,33 @@ test("one explicit generation dialog authorizes required people and their distin
    for(const[index,name]of['moi.png','mon-epouse.png'].entries()){const ref=request.inspirationImages![index];assert.equal(ref.name,name);assert.equal(ref.characterIndex,index+1);assert.equal(ref.voiceMode,'provided');assert.equal(ref.voiceSample?.path,h.uploadedSamples[index].path);}
   }finally{h.dispose();}
  }
+});
+
+test("HeyGen native scene recipients are disclosed before generating while voice recordings are authorized only for HeyGen",async()=>{
+ for(const providedVoice of [false,true]){
+  const h=harness('video','heygen-avatar',5);try{
+   await h.addPhoto('portrait.png','character');h.setSound('characters');if(providedVoice)await h.uploadVoice(0);
+   await h.generate();assert.equal(h.requests.length,0);const copy=text(h.authorizationDialog());
+   assert.match(copy,/photos à FLUX\.2 Pro/);assert.match(copy,/scène.*HeyGen/);
+   if(providedVoice)assert.match(copy,/vocaux sont envoyés uniquement à HeyGen/);
+   else assert.doesNotMatch(copy,/vocaux/);
+   await h.cancelAuthorization();assert.equal(h.requests.length,0);
+   h.consent();await h.generate();assert.equal(h.requests.length,1);
+   assert.equal(h.requests[0].videoEngine,'heygen-avatar');assert.equal(h.requests[0].identityConsent,true);
+   assert.equal(h.requests[0].teamVideoProviderConsent,undefined,'single-person consent retains the existing server protocol');
+  }finally{h.dispose();}
+ }
+});
+
+test("native first-frame preparation remains disclosed without a person authorization dialog",async()=>{
+ const h=harness('video','wan-flash',5);try{
+  await h.addPhoto('jardin.png','environment');
+  const disclosure=find(h.tree(),node=>node.props['data-media-native-preparation']!==undefined);
+  assert.match(text(disclosure),/photos sont envoyées à FLUX\.2 Pro/);assert.match(text(disclosure),/Alibaba/);
+  assert.equal(h.authorizationDialog(),undefined);assert.equal(h.requests.length,0);
+  (businessDnaCheckbox(h).props.onChange as (event:unknown)=>void)({target:{checked:false}});h.render();
+  assert.equal(elements(h.tree()).some(node=>node.props['data-media-native-preparation']!==undefined),false,'Free references without logo preparation go directly to the video engine');
+ }finally{h.dispose();}
 });
 
 test("photo-only authorization is requested at Generate and keeps adult image rights and provider permission",async()=>{

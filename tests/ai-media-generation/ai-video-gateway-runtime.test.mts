@@ -1,4 +1,4 @@
-import { buildAiMediaDirectVideoPlan } from "../../lib/aiMediaDirectVideoPipeline.ts";
+import { buildAiMediaDirectVideoPlan, buildAiMediaNativeStudioVideoScenePrompt } from "../../lib/aiMediaDirectVideoPipeline.ts";
 import * as directQuoteOptions from "../../lib/aiMediaVideoClientOptions.ts";
 import * as directQuoteHeygenRoute from "../../lib/aiMediaHeygenRoute.ts";
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
@@ -140,6 +140,7 @@ function loadRuntime(mode: "success" | "rejected" | "http-rejected" | "balance-i
         images.map((image, index) => image.voiceMode === "provided" ? `https://storage.example.com/signed/voice-${index + 1}.wav` : null),
     }],
     ["./aiMediaFreeGenerationPrompt.ts", freePrompt],
+    ["./aiMediaDirectVideoPipeline.ts", { buildAiMediaNativeStudioVideoScenePrompt }],
     ["@/lib/aiMediaGenerationContracts", { AiMediaRequestValidationError }],
     ["./aiMediaModelCatalog.ts", catalog],
     ["./aiMediaCreditsPricing.ts", pricing],

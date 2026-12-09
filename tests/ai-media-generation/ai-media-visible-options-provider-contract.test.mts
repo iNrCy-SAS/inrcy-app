@@ -11,6 +11,7 @@ import ts from "typescript";
 import * as colorDirection from "../../lib/aiMediaColorDirection.ts";
 import * as providerContract from "../../lib/aiMediaVideoProviderContract.ts";
 import * as freePrompts from "../../lib/aiMediaFreeGenerationPrompt.ts";
+import * as directVideoPrompts from "../../lib/aiMediaDirectVideoPipeline.ts";
 import * as promptShared from "../../lib/aiMediaPromptShared.ts";
 import * as dialogue from "../../lib/aiMediaDialogue.ts";
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
@@ -303,6 +304,7 @@ function loadVideoProviderPromptRuntime() {
     ["@/lib/aiMediaColorDirection", colorDirection],
     ["@/lib/aiMediaVideoProviderContract", providerContract],
     ["@/lib/aiMediaFreeGenerationPrompt", freePrompts],
+    ["./aiMediaDirectVideoPipeline.ts", directVideoPrompts],
     ["@/lib/aiMediaPromptShared", promptShared],
     ["./aiMediaVideoContinuity.ts", {}],
     ["./aiMediaGenerationPublicErrors.ts", publicErrors],
@@ -1065,10 +1067,12 @@ test("les prompts canoniques gardent les budgets Image historiques et Vidéo 500
     }
     assert.match(prompt, /ORIGINALITY:/);
     if (kind === "video") {
-      assert.match(prompt, /HABILLAGE LOCAL : plans sans texte, chiffre, téléphone, coordonnée, logo, enseigne ni interface lisible ; seul l’habillage validé est ajouté au montage/);
-      assert.ok(prompt.includes(exactText), "video: texte exact tronqué");
+      assert.match(prompt, /NATIVE FINISHED VIDEO/);
+      assert.doesNotMatch(prompt, /HABILLAGE LOCAL|sera ajouté localement|pris[e]? en charge localement/i);
+      assert.equal(prompt.split(request.exactText!).length-1,1,"video: texte exact transmis complet une seule fois");
       assert.match(prompt, /DURÉE EXACTE : 20 secondes/);
-      assert.match(prompt, /AUDIO ET PAROLE/);
+      assert.match(prompt, /VOIX OFF NATIVE/);
+      assert.match(prompt, /MUSIC: generate instrumental music natively/);
     } else {
       assert.match(prompt, /RENDU NATIF DES TEXTES IMAGE/);
       assert.equal(prompt.split(request.exactText!).length - 1, 1, "image: texte exact normalisé complet, transmis une seule fois");

@@ -290,6 +290,6 @@ export function buildAiMediaVideoPaletteContract(
     )}. Ne pas en faire un sujet ni une planche de présentation ; maintenir ces accents pendant toute la vidéo.`;
   }
   return args.hasLogo
-    ? "Palette créative libre et cohérente avec le secteur. Ne pas étendre les couleurs du logo à toute la vidéo : elles doivent rester limitées au logo lui-même, appliqué localement."
+    ? `Palette créative libre et cohérente avec le secteur. Ne pas étendre les couleurs du logo à toute la vidéo : elles doivent rester limitées au logo lui-même, ${args.nativeStudioComposition || args.request.source === "studio" ? "intégré nativement" : "appliqué localement"}.`
     : "Palette créative libre, harmonieuse, professionnelle et stable pendant toute la vidéo.";
 }

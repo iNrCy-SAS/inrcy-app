@@ -54,7 +54,7 @@ function loadRoute(options: { authenticated?: boolean; authentication?: Promise<
   const reservationCalls: ReservationCall[] = [];
   const quoteCalls: contracts.AiMediaGenerationRequest[] = [];
   const generationCalls: Array<{ request: contracts.AiMediaGenerationRequest; accountId: string; jobId: string; signal?: AbortSignal; deadlineAt?: number; preparedNarrationVoice?: PreparedAiMediaNarrationVoice | null }> = [];
-  const narratorPreflights: Array<{ accountId: string; sample: contracts.AiMediaGenerationRequest["narrationVoiceSample"]; consent: boolean; language: string }> = [];
+  const narratorPreflights: Array<{ accountId: string; sample: contracts.AiMediaGenerationRequest["narrationVoiceSample"]; consent: boolean; language?: string; native?: boolean }> = [];
   const narratorEvents: string[] = [];
   const lifetimes: Promise<unknown>[] = [];
   let authenticationCalls = 0;
@@ -83,6 +83,12 @@ function loadRoute(options: { authenticated?: boolean; authentication?: Promise<
     ["@/lib/aiMediaNarrationVoiceClone", { isAiMediaVoiceCloneConfigured: () => options.narrator?.configured !== false, supportsAiMediaClonedNarrationLanguage: clonePolicy.supportsAiMediaClonedNarrationLanguage }],
     ["@/lib/aiMediaNarrationVoicePreflight", {
       resolveAiMediaNarrationVoiceLanguage: narrationLanguage.resolveAiMediaNarrationVoiceLanguage,
+      preflightAiMediaNativeNarrationVoice: async (args: { accountId: string; sample: contracts.AiMediaGenerationRequest["narrationVoiceSample"]; consent: boolean }) => {
+        narratorPreflights.push({...args,native:true}); narratorEvents.push("private-voice");
+        assert.equal(args.accountId,"active-account-test");assert.equal(args.consent,true);
+        if(options.narrator?.error)throw options.narrator.error;
+        return options.narrator?.reference;
+      },
       preflightAiMediaNarrationVoice: async (args: { accountId: string; sample: contracts.AiMediaGenerationRequest["narrationVoiceSample"]; consent: boolean; language: string }) => {
         narratorPreflights.push(args); narratorEvents.push("private-voice");
         assert.equal(args.accountId, "active-account-test"); assert.equal(args.consent, true);
@@ -339,11 +345,11 @@ test("JSON and streamed generation keep the original 760s POST deadline after au
   }
 });
 
-test("the real generation route preloads the owned narrator before credits and forwards those exact bytes without a photo", async () => {
-  const { reference, request } = narratorRequest(), route = loadRoute({ narrator: { reference } });
+test("the Studio route checks the owned native narrator before credits without requiring separate TTS credentials or language reads", async () => {
+  const { reference, request } = narratorRequest(), route = loadRoute({ narrator: { reference,configured:false,language:"th",profileFails:true } });
   const response = await route.post(body(request)); assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
   assert.equal(route.narratorPreflights.length, 1); assert.equal(route.narratorPreflights[0].accountId, "active-account-test");
-  assert.equal(route.narratorPreflights[0].language, "fr"); assert.deepEqual(route.narratorEvents.slice(0, 2), ["private-voice", "reserve"]);
+  assert.equal(route.narratorPreflights[0].language, undefined);assert.equal(route.narratorPreflights[0].native,true); assert.deepEqual(route.narratorEvents.slice(0, 2), ["private-voice", "reserve"]);
   assert.equal(route.generationCalls[0].preparedNarrationVoice, reference);
   assert.equal(route.generationCalls[0].request.spokenScript, request.spokenScript); assert.equal(route.generationCalls[0].request.narrationVoiceSample?.path, reference.path);
   assert.deepEqual(route.generationCalls[0].request.inspirationImages, []); assert.equal(route.generationCalls[0].request.videoEngine, "omni");
@@ -359,10 +365,10 @@ test("four supplied character voices are refused by the real route before credit
   assert.equal(route.reservationCalls.length, 0); assert.equal(route.narratorPreflights.length, 0); assert.equal(route.generationCalls.length, 0); assert.equal(route.paidCalls(), 0);
 });
 
-test("the real route refuses missing clone readiness unsupported speech or unverifiable language without reserving credits", async () => {
+test("the legacy non-Studio route still refuses missing clone readiness unsupported speech or unverifiable language without reserving credits", async () => {
   for (const narrator of [{ configured: false }, { language: "th" }, { profileFails: true }]) {
     const { reference, request } = narratorRequest(), route = loadRoute({ narrator: { reference, ...narrator } });
-    const response = await route.post(body({ ...request, spokenScript: undefined, freePrompt: "Un jardin lumineux." }));
+    const response = await route.post(body({ ...request, source:"booster", creationMode:"guided", idea:"Un jardin lumineux.", spokenScript: undefined }));
     assert.equal(response.status, narrator.configured === false ? 503 : 400);
     assert.equal(route.narratorPreflights.length, 0); assert.equal(route.reservationCalls.length, 0); assert.equal(route.paidCalls(), 0);
   }

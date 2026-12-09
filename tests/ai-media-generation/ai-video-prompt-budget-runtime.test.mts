@@ -15,6 +15,7 @@ import * as dialogue from "../../lib/aiMediaDialogue.ts";
 import * as colorDirection from "../../lib/aiMediaColorDirection.ts";
 import * as providerContract from "../../lib/aiMediaVideoProviderContract.ts";
 import * as freePrompts from "../../lib/aiMediaFreeGenerationPrompt.ts";
+import * as directVideoPrompts from "../../lib/aiMediaDirectVideoPipeline.ts";
 import * as promptShared from "../../lib/aiMediaPromptShared.ts";
 import * as reliability from "../../lib/aiVideoReliability.ts";
 import * as providerTypes from "../../lib/aiVideoProviderTypes.ts";
@@ -42,6 +43,7 @@ function loadPromptRuntime() {
     ["@/lib/aiMediaColorDirection", colorDirection],
     ["@/lib/aiMediaVideoProviderContract", providerContract],
     ["@/lib/aiMediaFreeGenerationPrompt", freePrompts],
+    ["./aiMediaDirectVideoPipeline.ts", directVideoPrompts],
     ["@/lib/aiMediaPromptShared", promptShared],
     ["./aiMediaVideoContinuity.ts", {}],
     ["./aiMediaGenerationPublicErrors.ts", publicErrors],

@@ -44,6 +44,7 @@ import {
 import { resolveAiMediaDialogueSequence } from "@/lib/aiMediaDialogue";
 import { buildAiMediaOriginalityContract } from "@/lib/aiMediaPromptShared";
 import { buildAiMediaFreeVideoScenePrompt } from "@/lib/aiMediaFreeGenerationPrompt";
+import { buildAiMediaNativeStudioVideoScenePrompt } from "./aiMediaDirectVideoPipeline.ts";
 import { hasProvidedAiMediaCharacterVoice, isAiMediaCharacterVoiceEngine } from "./aiMediaCharacterVoices.ts";
 import {
   assertAiMediaVideoProviderBoundary,
@@ -739,6 +740,11 @@ export function buildGoogleVideoScenePrompt(
       identityTeamMemberCount: args.identityTeamMemberCount,
     });
   assertAiMediaVideoProviderContract(providerContract);
+  if (args.nativeStudioComposition && args.request.creationMode !== "free") {
+    const prompt = buildAiMediaNativeStudioVideoScenePrompt(args, index, durationSeconds, Boolean(options.continuation || options.continuationFrame));
+    if (prompt.length > maximumPromptChars) throw new Error(`ai_video_instruction_contract_too_long:${prompt.length}:${maximumPromptChars}`);
+    return prompt;
+  }
   if (args.request.creationMode === "free") {
     return buildAiMediaFreeVideoScenePrompt({ ...args, providerContract }, index, durationSeconds, options);
   }

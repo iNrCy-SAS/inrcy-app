@@ -69,11 +69,11 @@ test("the bounded Studio creation guide preserves three tabs separate logos and 
   const guide = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "studio-create")!;
   assert.ok(guide.content.length <= 2500);
   for (const fact of [/Image : bouton Textes/, /Vidéo : Voix\/Script\/Textes/, /trois onglets/, /600 caractères max/, /haut\/centre\/bas/,
-    /distincte des paroles\/sous-titres/, /Logo image : moteur IA, hors des cinq médias ; vidéo : local/, /Recraft : sans photo, retouche ni logo de référence/,
+    /paroles et sous-titres distincts/, /intégration native image et vidéo, sans ajout local/, /Recraft : sans photo, retouche ni logo de référence/,
     /Consignes ET Interdictions intégrales, interdictions priment/, /Homme\/Femme obligatoire/,
     /autorisation humaine/, /même tentative, sans relance/, /soumission incertaine/, /arrêt ≠ absence de débit/])
     assert.match(guide.content, fact);
-  assert.doesNotMatch(guide.content, /logo image\/vidéo local|logo compris|Recraft incompatible/);
+  assert.doesNotMatch(guide.content, /vidéo : local|incrustation locale|Chatterbox hors moteur vidéo|logo compris|Recraft incompatible/);
 });
 
 test("Agent recovery guidance preserves paid media and limits the one-time historical repair without granting publication rights", () => {

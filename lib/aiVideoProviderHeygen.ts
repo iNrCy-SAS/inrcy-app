@@ -10,12 +10,13 @@ import { estimateHeygenBillableDurationSeconds } from "./aiMediaHeygenBilling.ts
 import { usesHeygenAvatarRoute } from "./aiMediaHeygenRoute.ts";
 import { generateHeygenCinematicVideo } from "./aiVideoHeygenCinematic.ts";
 import { prepareAiMediaIdentityReferences } from "./aiMediaIdentityReferences.ts";
-import { prepareHeygenBackground, prepareHeygenAvatarImage, createHeygenSilenceWav } from "./aiVideoHeygenBackground.ts";
+import { prepareHeygenNativeScene, createHeygenSilenceWav } from "./aiVideoHeygenBackground.ts";
 import { getAiMediaCharacterVoiceSignedUrls } from "./aiMediaCharacterVoiceStorage.ts";
 import { getAiMediaCharacterAiVoiceChoice, getAiMediaOffscreenAiVoiceChoice, selectAiMediaPublicCharacterVoice, type AiMediaCharacterAiVoiceChoice, type AiMediaPublicCharacterVoice } from "./aiMediaCharacterAiVoice.ts";
 import { getAiMediaVideoResolution, getAiMediaVideoSupplierRate } from "./aiMediaModelCatalog.ts";
 import { AiVideoProviderBillableFailure, assertAiVideoReferenceTeamProviderEgress, type AiVideoProvider, type AiVideoProviderGenerationArgs } from "./aiVideoProviderTypes.ts";
 import type { HeygenPreparedVideo } from "./aiVideoHeygenPreparation.ts";
+import { AiMediaRequestValidationError } from "./aiMediaGenerationContracts.ts";
 
 type Turn = { reference: number; text: string; offscreen: boolean; motion: string; providedOffscreen?: boolean };
 
@@ -67,6 +68,13 @@ export const heygenAiVideoProvider: AiVideoProvider = {
     assertAiVideoReferenceTeamProviderEgress(args, "heygen");
     if (!usesHeygenAvatarRoute(args.request)) return generateHeygenCinematicVideo(args);
     const turns = buildHeygenDialogueTurns(args);
+    // A selected silent person must not disappear merely because exact dialogue
+    // mentions another speaker. Native single-avatar shots cannot safely invent
+    // extra speaking turns, a duration or a multi-face voice association.
+    if (!turns.some(turn => turn.offscreen) && args.request.inspirationImages.some((image, index) =>
+      image.role === "character" && !turns.some(turn => turn.reference === index + 1))) {
+      throw new AiMediaRequestValidationError("HeyGen Avatar crée des plans individuels parlants. Ajoutez une réplique pour chaque personnage ou choisissez un moteur de scène de groupe pour conserver les personnages silencieux. Aucun média n’a été généré.");
+    }
     const language = (args.contentLanguage || "fr").split(/[-_]/)[0];
     const client = createHeygenApiClient({ apiKey: process.env.HEYGEN_API_KEY || "" });
     const key = `inrcy-${createHash("sha256").update(`${args.accountId}:${args.jobId || args.canonicalPromptSha256}`).digest("hex").slice(0,40)}`;
@@ -97,8 +105,21 @@ export const heygenAiVideoProvider: AiVideoProvider = {
     };
     try {
       const prepared = await prepareAiMediaIdentityReferences(args.request.inspirationImages, { format: "png", signal: args.signal });
-      const backgroundAsset = await client.uploadImage(await prepareHeygenBackground(args, prepared.buffers), args.signal);
-      temporaryAssetIds.push(backgroundAsset.asset_id);
+      // The image engine composes people, decor, products and lettering together.
+      // HeyGen animates that complete shot without detaching a foreground portrait.
+      const sceneAssets = new Map<number, HeygenAsset>();
+      const sceneAsset = async (reference?: number) => {
+        const index = reference ?? -1;
+        let asset = sceneAssets.get(index);
+        if (!asset) {
+          asset = await client.uploadImage(await prepareHeygenNativeScene(args, prepared.buffers, reference), args.signal);
+          temporaryAssetIds.push(asset.asset_id);
+          sceneAssets.set(index, asset);
+        }
+        return asset;
+      };
+      const backgroundAsset = turns.some(turn => turn.offscreen || !turn.reference && !turn.text.trim())
+        ? await sceneAsset() : undefined;
       const speakingReferences = new Set(turns.filter(turn => !turn.offscreen && turn.text.trim()).map(turn => turn.reference));
       const voices = await getAiMediaCharacterVoiceSignedUrls({ accountId: args.accountId,
         images: args.request.inspirationImages.map((image, index) => speakingReferences.has(index + 1) ? image
@@ -116,8 +137,7 @@ export const heygenAiVideoProvider: AiVideoProvider = {
       const references = [...new Set(turns.map(turn => turn.reference).filter(reference => reference > 0))];
       for (const reference of references) {
         args.signal?.throwIfAborted();
-        const asset = await client.uploadImage(await prepareHeygenAvatarImage(prepared.buffers[reference - 1],args.request.format), args.signal);
-        temporaryAssetIds.push(asset.asset_id);
+        const asset = await sceneAsset(reference);
         const avatar = await client.createPhotoAvatar(asset, `${key}-person-${reference}`, `${key}-avatar-${reference}`, args.signal);
         temporaryAvatarGroupIds.push(avatar.groupId); avatars.set(reference, avatar.id);
         if (turns.some(turn => turn.reference === reference && !turn.offscreen && turn.text.trim())) {
@@ -141,28 +161,36 @@ export const heygenAiVideoProvider: AiVideoProvider = {
         providedNarratorVoice = await client.createVoice(voiceUrl, `${key}-narrator`, language, `${key}-narrator`, args.signal,
           id => temporaryVoiceIds.push(id), false);
       }
-      const publicAvatar = turns.some(turn => !turn.reference && !turn.offscreen && turn.text.trim()) ? await client.publicAvatar(args.signal) : null;
-      if (publicAvatar) voiceIds.set(0, await publicVoice(getAiMediaCharacterAiVoiceChoice({ role: "character",
-        aiVoiceGender: args.request.characterVoiceGender, aiVoiceVariant: args.request.characterVoiceVariant })));
+      if (turns.some(turn => !turn.reference && !turn.offscreen && turn.text.trim())) {
+        const asset = await sceneAsset();
+        const avatar = await client.createPhotoAvatar(asset, `${key}-presenter`, `${key}-avatar-0`, args.signal);
+        temporaryAvatarGroupIds.push(avatar.groupId); avatars.set(0, avatar.id);
+        voiceIds.set(0, await publicVoice(getAiMediaCharacterAiVoiceChoice({ role: "character",
+          aiVoiceGender: args.request.characterVoiceGender, aiVoiceVariant: args.request.characterVoiceVariant })));
+      }
       const silentDuration = duration / turns.length;
       let silentAsset: HeygenAsset | undefined;
       if (turns.some(turn => turn.reference > 0 && !turn.text.trim())) {
         // A single PCM asset is shared by all silent portraits in this job.
-        // Studio then animates the original photo against the chosen decor.
+        // Studio animates the complete native shot without a separate backdrop.
         silentAsset = await client.uploadAudio(createHeygenSilenceWav(silentDuration), args.signal);
         temporaryAssetIds.push(silentAsset.asset_id);
       }
       const scenes: HeygenStudioScene[] = turns.map(turn => {
         if (turn.offscreen && turn.text.trim()) {
           if (turn.providedOffscreen && !providedNarratorVoice) throw new Error("ai_media_heygen_voice_missing");
+          if (!backgroundAsset) throw new Error("ai_media_heygen_scene_missing");
           return { type: "image", source: backgroundAsset, script: turn.text,
             voice_id: turn.providedOffscreen ? providedNarratorVoice! : aiOffscreenVoice! };
         }
-        const avatarId = avatars.get(turn.reference) || publicAvatar;
-        if (!turn.text.trim() && !avatarId) return { type: "image", source: backgroundAsset, duration: silentDuration };
+        const avatarId = avatars.get(turn.reference);
+        if (!turn.text.trim() && !avatarId) {
+          if (!backgroundAsset) throw new Error("ai_media_heygen_scene_missing");
+          return { type: "image", source: backgroundAsset, duration: silentDuration };
+        }
         if (!avatarId) throw new Error("ai_media_heygen_speaker_missing");
         const visualInput = { type: "avatar" as const, avatar_id: avatarId,
-          background: { type: "image" as const, source: backgroundAsset }, remove_background: true,
+          remove_background: false,
           ...(turn.reference > 0 ? { expressiveness: "low" as const } : {}) };
         if (!turn.text.trim()) {
           if (!silentAsset) throw new Error("ai_media_heygen_silence_missing");
@@ -181,6 +209,7 @@ export const heygenAiVideoProvider: AiVideoProvider = {
       // Validate every persisted identifier and bound before the paid render POST.
       if (!isAiMediaPendingVideo(pendingTask)) throw new Error("ai_media_pending_video_invalid");
       const input = { title: key, resolution, scenes,
+        ...(args.request.withSubtitles ? { caption: { file_format: "srt" as const, style: "default" as const } } : {}),
         aspect_ratio: ({ square: "1:1", portrait: "4:5", story: "9:16", landscape: "16:9" } as const)[args.request.format] };
       if (temporaryVoiceIds.length) {
         let statuses: Array<"ACTIVE" | "PENDING" | "FAILED">;

@@ -264,7 +264,8 @@ test("architecture : Veo et Omni vérifient le même contrat, les deux moteurs i
   const veo = readFileSync(path.join(ROOT, "lib/aiVideoProviderGoogleVeo.ts"), "utf8");
   const omni = readFileSync(path.join(ROOT, "lib/aiVideoProviderGoogleOmni.ts"), "utf8");
 
-  assert.match(server, /const providerContract = buildAiMediaVideoProviderContract\(\{/);
+  assert.match(server, /const contractFor = \(request: AiMediaGenerationRequest, precomposed = overrides\.identityTeamPrecomposed\) => buildAiMediaVideoProviderContract\(\{/);
+  assert.match(server, /providerContract: contractFor\(modelRequest\)/);
   assert.match(server, /request\.subjectSource === "profile"[\s\S]*?creativePlan\.companyName/);
   assert.match(server, /profileFallback,/);
   assert.match(server, /canonicalPrompt:\s*prompt/);

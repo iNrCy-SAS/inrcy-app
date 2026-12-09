@@ -1,9 +1,11 @@
 import * as directVideo from "../../lib/aiMediaDirectVideoPipeline.ts";
+import * as heygenRoute from "../../lib/aiMediaHeygenRoute.ts";
 import * as pendingVideo from "../../lib/aiMediaPendingVideo.ts";
 import * as nativeQa from "../../lib/aiMediaNativeDialogueQa.ts";
 import * as speechBudget from "../../lib/aiMediaVideoSpeechBudget.ts";
 import { AiVideoProviderBillableFailure } from "../../lib/aiVideoProviderTypes.ts";
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
+import * as characterAiVoice from "../../lib/aiMediaCharacterAiVoice.ts";
 import * as videoProviderContract from "../../lib/aiMediaVideoProviderContract.ts";
 import { loadNarrationPreparationRuntime } from "./narration-preparation-runtime.mjs";
 import assert from "node:assert/strict";
@@ -15,7 +17,7 @@ import test from "node:test";
 import ts from "typescript";
 
 import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
-import { AI_MEDIA_AVAILABLE_VIDEO_MODELS, getAiMediaVideoModel, getAiMediaImageModel } from "../../lib/aiMediaModelCatalog.ts";
+import { AI_MEDIA_AVAILABLE_VIDEO_MODELS, getAiMediaVideoModel, getAiMediaVideoModelForCharacterVoice, getAiMediaImageModel } from "../../lib/aiMediaModelCatalog.ts";
 import { needsControlledAiMediaFreeFirstFrame, usesSeparateAiMediaFreeVoiceover } from "../../lib/aiMediaFreeVoiceoverPolicy.ts";
 import * as sensitive from "../../lib/aiMediaSensitiveText.ts";
 import * as agentVideoFallback from "../../lib/inrAgentVideoFallback.ts";
@@ -82,6 +84,9 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
   const entries: Array<[string, unknown]> = [
     ["./aiMediaPendingVideo.ts", pendingVideo],
     ["./aiMediaDirectVideoPipeline.ts", directVideo],
+    ["./aiMediaHeygenRoute.ts", heygenRoute],
+    ["./aiMediaNativeVideoScene.ts", { prepareAiMediaNativeVideoScene: async (args: Row) => { seedCalls.push(args);return Buffer.from("native-full-scene"); } }],
+    ["./aiMediaCharacterAiVoice.ts", characterAiVoice],
     ["./aiMediaDirectAvatarDialogue.ts", { prepareAiMediaDirectAvatarDialogue: async (args: { request: contracts.AiMediaGenerationRequest }) => directVideo.buildAiMediaDirectVideoPlan(args.request) }],
     ["@/lib/aiMediaNativeDialogueQa", nativeQa],
     ["./aiMediaVideoSpeechBudget.ts", speechBudget],
@@ -116,7 +121,7 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
     } }],
     ["@/lib/boosterGenerationContext", { getBoosterGenerationContext: async () => ({ profile: {}, business: {}, recentPublications: [], cacheSource: "test" }) }],
     ["@/lib/aiMediaGenerationContracts", contracts], ["./aiMediaImageProviderGateway.ts", {}],
-    ["@/lib/aiMediaModelCatalog", { getAiMediaImageModel }],
+    ["@/lib/aiMediaModelCatalog", { getAiMediaImageModel, getAiMediaVideoModel, getAiMediaVideoModelForCharacterVoice }],
     ["@/lib/aiMediaGateway", { generateAiMediaImage: async (args: Row) => {
       events.push("seed"); seedCalls.push(args); if (failure === "seed") throw new Error("synthetic-seed-unavailable");
       return { buffer: Buffer.from("synthetic-seed-image"), model: "test-image", provider: "test", warnings: [], referenceImagesCount: 0 };
@@ -195,35 +200,40 @@ function harness(failure?: "tts" | "audio-preflight" | "voice-preflight" | "seed
     generate: (original: contracts.AiMediaGenerationRequest, execution: Row = {}) => moduleRecord.exports.generateAndSaveAiMedia({ request: original, accountId: "test-account", authUserId: "test-actor", jobId: "test-job", supabase: {}, ...execution }) };
 }
 
-test("Free exact video copy is a mandatory local overlay without changing the native audio or buying another render", async () => {
+test("Free exact video copy reaches the native engine without a local overlay or a second render", async () => {
   const exactText = "Pack été — 39,90 €\nJusqu’au 30 juin";
   const input = request("grok-lite", { durationSeconds: 8, teamVideoSpeechMode: "voiceover", withNarration: true,
     textMode: "exact", exactText, videoTextPosition: "top" });
   const env = harness(undefined, false, { nativeVoiceover: true }), checkpoints: Row[] = [];
   await env.generate(input, { onCompositionReady: async (value: Row) => { checkpoints.push(value); } });
   assert.equal(env.videoCalls.length, 1); assert.equal(env.ttsCalls.length, 0); assert.equal(env.composeCalls.length, 1);
-  assert.equal(env.overlayCalls[0].exactText, exactText); assert.equal(env.overlayCalls[0].videoTextPosition, "top");
-  assert.equal(env.overlayCalls[0].companyName, ""); assert.equal(env.overlayCalls[0].withText, true);
-  assert.deepEqual(env.composeCalls[0].overlays, [Buffer.from("overlay")]); assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue");
-  assert.equal((checkpoints[0].metadata as Row).video_text_overlay_required, true);
+  assert.equal(env.overlayCalls.length, 0);
+  assert.equal((env.videoCalls[0].request as Row).exactText, exactText);
+  assert.equal((env.videoCalls[0].request as Row).videoTextPosition, "top");
+  assert.equal(env.videoCalls[0].nativeStudioComposition, true);
+  assert.deepEqual(env.composeCalls[0].overlays, [Buffer.from("transparent-overlay")]); assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue");
+  assert.notEqual((checkpoints[0].metadata as Row).video_text_overlay_required, true);
   const broken = harness(undefined, false, { overlayFailure: true });
-  await assert.rejects(broken.generate(input), /ai_media_video_exact_text_render_failed/);
-  assert.equal(broken.videoCalls.length, 0, "an unrenderable required text fails before paid video submission");
+  await broken.generate(input);
+  assert.equal(broken.videoCalls.length, 1, "an unused local renderer cannot prevent native generation");
+  assert.equal(broken.overlayCalls.length, 0);
   const badComposition = harness("composition", false, { nativeVoiceover: true });
-  await assert.rejects(badComposition.generate(input), /ai_media_video_exact_text_composition_failed/);
+  await assert.rejects(badComposition.generate(input), /ai_narration_too_long_for_natural_pace/);
   assert.equal(badComposition.videoCalls.length, 1); assert.equal(badComposition.saved.length, 0);
 });
 
-test("pending HeyGen Avatar keeps the exact local overlay and its required finishing marker", async () => {
+test("pending HeyGen Avatar retains native exact text and a single unmodified provider receipt", async () => {
   const pending = new pendingVideo.AiVideoProviderPending({ provider: "heygen-direct", model: "heygen-avatar-iv", videoId: "accepted-text-video", temporaryVoiceIds: [], temporaryAvatarGroupIds: [], temporaryAssetIds: [], estimatedCostMicroUsd: 640000 });
   const env = harness("video", false, { videoError: pending }), checkpoints: Row[] = [];
   const input = request("heygen-avatar", { durationSeconds: 10, teamVideoSpeechMode: "characters", withNarration: false,
     textMode: "exact", exactText: "MCD — 39,90 €", videoTextPosition: "bottom" });
   await assert.rejects(env.generate(input, { onCompositionReady: async (value: Row) => { checkpoints.push(value); } }), error => error === pending);
-  assert.equal(checkpoints.length, 2); assert.equal(checkpoints[0].providerReceiptOnly, true);
-  assert.ok(checkpoints.every(value => (value.metadata as Row).video_text_overlay_required === true));
-  assert.deepEqual((checkpoints[1].input as Row).overlays, [Buffer.from("overlay")]);
-  assert.equal((checkpoints[1].input as Row).nativeAudioMode, "dialogue"); assert.equal(env.videoCalls.length, 1);
+  assert.equal(checkpoints.length, 1); assert.equal(checkpoints[0].providerReceiptOnly, true);
+  assert.notEqual((checkpoints[0].metadata as Row).video_text_overlay_required, true);
+  assert.equal((checkpoints[0].metadata as Row).video_finishing_requested, false);
+  assert.equal((checkpoints[0].input as Row).nativeAudioMode, "dialogue"); assert.equal(env.videoCalls.length, 1);
+  assert.equal((env.videoCalls[0].request as Row).exactText, input.exactText);
+  assert.equal(env.overlayCalls.length, 0);
 });
 
 for (const engine of ["grok-lite","wan27","kling"] as const) for (const nativeMode of ["characters","voiceover"] as const) {
@@ -399,15 +409,15 @@ test("native exact narration keeps its words and selected speaker settings witho
     assert.equal(env.ttsCalls.length, 0, engine);
     assert.deepEqual(env.videoCalls[0].nativeNarrationLines, [script], engine);
     assert.equal((env.videoCalls[0].request as Row).narrationVoice, "female", engine);
-    assert.equal((env.videoCalls[0].request as Row).withSubtitles, false, engine);
+    assert.equal((env.videoCalls[0].request as Row).withSubtitles, true, engine);
     assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue", engine);
-    assert.deepEqual(env.composeCalls[0].subtitles, { script, source: "native" }, engine);
+    assert.equal(env.composeCalls[0].subtitles, undefined, engine);
     assert.equal(env.composeCalls[0].narration, null, engine);
     assert.equal(input.withSubtitles, true, "the user's checked setting remains unchanged");
   }
 });
 
-test("Kling Flash exact character captions are composed once locally only when enabled while preserving all native voices", async () => {
+test("Kling Flash exact character captions are requested natively only when enabled while preserving all native voices", async () => {
   const exactDialogue = [
     { speaker: "character", characterIndex: 1, text: "Bonjour, bienvenue." },
     { speaker: "character", characterIndex: 2, text: "Ensemble, avançons." },
@@ -428,16 +438,15 @@ test("Kling Flash exact character captions are composed once locally only when e
     assert.deepEqual(input, original);
     assert.equal(env.videoCalls.length, 1);
     const sent = env.videoCalls[0].request as contracts.AiMediaGenerationRequest;
-    assert.equal(sent.withSubtitles, false, "the provider cannot also burn the locally owned captions");
+    assert.equal(sent.withSubtitles, withSubtitles, "the provider owns the captions");
     assert.deepEqual(sent.exactDialogue, input.exactDialogue);
     assert.deepEqual(sent.inspirationImages, input.inspirationImages);
-    assert.equal((env.contractCalls[0].request as Row).withSubtitles, false);
+    assert.equal((env.contractCalls[0].request as Row).withSubtitles, withSubtitles);
     const providerPrompt = directVideo.buildAiMediaDirectVideoScenePrompt({ request: sent,
-      plan: env.videoCalls[0].plan as ReturnType<typeof directVideo.buildAiMediaDirectVideoPlan> }, 0, 4);
-    assert.match(providerPrompt, /Subtitles: disabled, including speech captions requested in the brief/);
-    const expected = withSubtitles ? { script: exactDialogue.map(turn => turn.text).join("\n"), source: "native" } : undefined;
-    assert.deepEqual(env.composeCalls[0].subtitles, expected);
-    assert.deepEqual((checkpoints[0].input as Row).subtitles, expected, "the same captions survive a local finishing retry");
+      plan: env.videoCalls[0].plan as ReturnType<typeof directVideo.buildAiMediaDirectVideoPlan>, nativeStudioComposition: true }, 0, 4);
+    assert.match(providerPrompt, withSubtitles ? /caption|subtitle/i : /Subtitles: disabled/);
+    assert.equal(env.composeCalls[0].subtitles, undefined);
+    assert.equal((checkpoints[0].input as Row).subtitles, undefined, "recovery cannot add duplicate captions");
     assert.equal(env.composeCalls[0].narration, null);
     assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue");
     assert.equal(env.composeCalls[0].durationSeconds, 4);
@@ -456,17 +465,17 @@ function narratorReference() {
   return { sample, prepared: { accountId: "test-account", path: sample.path, buffer: Buffer.from("owned-reference"), durationSeconds: 6 } };
 }
 
-test("provided offscreen narration is prepared before video; its exact local captions never duplicate native captions", async () => {
+test("legacy Agent provided narration is prepared before video without duplicating native captions", async () => {
   for (const withSubtitles of [false, true]) {
     const env = harness(), voice = narratorReference();
-    const input = request("grok-lite", { durationSeconds: 10, withSubtitles, spokenScript: script,
+    const input = request("grok-lite", { source: "booster", creationMode: "guided", durationSeconds: 10, withSubtitles, spokenScript: script,
       narrationVoiceMode: "provided", narrationVoiceSample: voice.sample, narrationVoiceConsent: true });
     const before = structuredClone(input);
     await env.generate(input, { preparedNarrationVoice: voice.prepared });
     assert.deepEqual(input, before);
-    assert.equal((env.videoCalls[0].request as Row).withSubtitles, false);
-    assert.equal((env.videoCalls[0].request as Row).withNarration, false);
-    assert.deepEqual(env.composeCalls[0].subtitles, withSubtitles ? { script } : undefined);
+    assert.notEqual((env.videoCalls[0].request as Row).withSubtitles, true);
+    assert.equal((env.videoCalls[0].request as Row).withNarration, true, "legacy guided keeps its request while the compositor mutes provider speech");
+    assert.equal(env.composeCalls[0].subtitles, undefined, "guided legacy subtitles are unchanged by Studio native finishing");
     assert.equal((env.composeCalls[0].narration as Row).voice, "provided");
     assert.equal(env.composeCalls[0].nativeAudioMode, "mute");
     assert.ok(env.events.indexOf("audio-preflight") < env.events.indexOf("video"));
@@ -474,9 +483,9 @@ test("provided offscreen narration is prepared before video; its exact local cap
   }
 });
 
-for (const failure of ["tts", "audio-preflight"] as const) test("required provided narration " + failure + " failure stops before buying video", async () => {
+for (const failure of ["tts", "audio-preflight"] as const) test("legacy Agent required provided narration " + failure + " failure stops before buying video", async () => {
   const env = harness(failure), voice = narratorReference();
-  const input = request("grok-lite", { durationSeconds: 8, narrationVoiceMode: "provided", narrationVoiceSample: voice.sample, narrationVoiceConsent: true });
+  const input = request("grok-lite", { source: "booster", creationMode: "guided", durationSeconds: 8, narrationVoiceMode: "provided", narrationVoiceSample: voice.sample, narrationVoiceConsent: true });
   await assert.rejects(env.generate(input, { preparedNarrationVoice: voice.prepared }), /ai_media_narration_unavailable/);
   assert.equal(env.videoCalls.length, 0);
   assert.equal(env.seedCalls.length, 0);
@@ -515,7 +524,7 @@ test("the actual server persists only observed upstream IDs and sanitized privat
   }
 });
 
-test("checked ADN adds only the requested identity without an extra paid frame", async () => {
+test("checked ADN supplies the official identity natively, precomposing only single-image engines", async () => {
   for (const { id: engine, resolutions } of AI_MEDIA_AVAILABLE_VIDEO_MODELS) {
     const env = harness(undefined, true);
     const input = request(engine, { useBusinessDna: true, durationSeconds: 8, videoResolution: resolutions[0], withNarration: false });
@@ -523,10 +532,15 @@ test("checked ADN adds only the requested identity without an extra paid frame",
     await env.generate(input);
     assert.deepEqual(input, before);
     assert.equal(env.videoCalls.length, 1, engine);
-    assert.equal(env.seedCalls.length, 0, engine);
+    const single = getAiMediaVideoModel(engine).maxReferenceImages === 1;
+    assert.equal(env.seedCalls.length, Number(single), engine);
     assert.equal(env.ttsCalls.length, 0, engine);
-    assert.match(String(env.videoCalls[0].businessDnaDirection), /#123456|logo is added locally/);
-    assert.equal((env.saved[0].metadata as {provenance: Row}).provenance.exact_logo_applied, true);
+    if (single) assert.equal(env.videoCalls[0].nativeScenePrepared, true);
+    else assert.deepEqual(env.videoCalls[0].officialLogo, Buffer.from("official-test-logo"));
+    const provenance = (env.saved[0].metadata as {provenance: Row}).provenance;
+    assert.equal(provenance.exact_logo_applied, false);
+    assert.equal(provenance.native_logo_reference_supplied, true);
+    assert.equal(env.overlayCalls.length, 0);
   }
 });
 
@@ -566,7 +580,8 @@ test("short Veo Lite silent and Grok Lite exact briefs fit the unchanged provide
     const compiled = directVideo.buildAiMediaDirectVideoScenePrompt({ request: call.request as contracts.AiMediaGenerationRequest,
       plan: call.plan as ReturnType<typeof directVideo.buildAiMediaDirectVideoPlan>,
       providerContract: call.providerContract as videoProviderContract.AiMediaVideoProviderContract,
-      businessDnaDirection: call.businessDnaDirection as string | undefined, nativeNarrationLines: call.nativeNarrationLines as string[] | undefined }, 0, 4);
+      businessDnaDirection: call.businessDnaDirection as string | undefined, nativeNarrationLines: call.nativeNarrationLines as string[] | undefined,
+      nativeStudioComposition: true, nativeScenePrepared: Boolean(call.nativeScenePrepared), officialLogo: call.officialLogo as Buffer | null }, 0, 4);
     assert.ok(compiled.length <= getAiMediaFreeVideoPromptMaxCharacters(engine), `${engine}/${useBusinessDna}: ${compiled.length}`);
     t.diagnostic(`${engine}/ADN ${useBusinessDna ? "ON" : "OFF"}: ${compiled.length}/3200 characters`);
     assert.ok(compiled.includes(prompt));
@@ -578,10 +593,10 @@ test("short Veo Lite silent and Grok Lite exact briefs fit the unchanged provide
     assert.doesNotMatch(compiled, /01 23 45 67 89|contact@example\.test|https:\/\/example\.test/, "unrequested contacts and links consume no prompt budget");
     assert.deepEqual(input, original);
     assert.equal(env.videoCalls.length, 1);
-    assert.equal(env.seedCalls.length, 0);
+    assert.equal(env.seedCalls.length, Number(useBusinessDna && getAiMediaVideoModel(engine).maxReferenceImages === 1));
     assert.equal(env.ttsCalls.length, 0);
     assert.equal(env.events.includes("headline"), false);
-    assert.equal(env.narrationCalls.length, Number(Boolean(speech)), "only the existing exact speech adapter is used");
+    assert.equal(env.narrationCalls.length, 0, "native exact speech does not purchase a copywriter or TTS");
   }
 });
 
@@ -595,7 +610,7 @@ test("native speech errors cannot be replaced with a static clip, another engine
   assert.equal(env.saved.length, 0);
 });
 
-test("silent direct video preserves optional music and always mutes unrequested native speech", async () => {
+test("silent direct Studio requests music inside the engine and never loads a local soundtrack", async () => {
   for (const { id: engine, resolutions } of EXECUTION_MODELS) for (const withMusic of [false, true]) {
     const env = harness();
     const input = request(engine, { durationSeconds: 8, videoResolution: resolutions[0], withNarration: false, withMusic });
@@ -604,8 +619,11 @@ test("silent direct video preserves optional music and always mutes unrequested 
     assert.equal(env.narrationCalls.length, 0, engine);
     assert.equal(env.seedCalls.length, 0, engine);
     assert.equal(env.composeCalls[0].narration, null, engine);
-    assert.equal(env.composeCalls[0].nativeAudioMode, "mute", engine);
-    assert.equal(env.composeCalls[0].soundtrack, withMusic ? soundtrack : null, engine);
+    assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue", engine);
+    assert.equal((env.videoCalls[0].request as Row).withMusic, withMusic);
+    assert.equal((env.videoCalls[0].request as Row).withNarration, false);
+    assert.equal(env.composeCalls[0].soundtrack, null, engine);
+    assert.equal(env.soundtrackCalls.length, 0, engine);
     assert.equal(env.saved.length, 1, engine);
   }
 });
@@ -674,18 +692,18 @@ test("original product and character references keep their roles, bytes and acco
   }
 });
 
-test("guided Studio voiceover validates audio before rendering and never requires a visible headline for a film without titles", async () => {
+test("guided Studio voiceover remains native without a separate voice or visible headline", async () => {
   const env = harness();
   await env.generate(request("grok", { creationMode: "guided", inputMode: "essential", subjectSource: "custom",
     idea: "Une céramiste façonne un vase.", textMode: "none", withText: false, logoMode: "none" }));
-  assert.equal(env.ttsCalls.length, 1);
+  assert.equal(env.ttsCalls.length, 0);
   assert.equal(env.events.includes("headline"), false);
-  assert.ok(env.events.indexOf("audio-preflight") >= 0 && env.events.indexOf("audio-preflight") < env.events.indexOf("video"));
+  assert.equal(env.events.includes("audio-preflight"), false);
   assert.equal((env.videoCalls[0].request as contracts.AiMediaGenerationRequest).withNarration, true);
   assert.equal(env.seedCalls.length, 0);
   assert.equal(env.saved.length, 1);
-  assert.equal(env.composeCalls[0].nativeAudioMode, "mute");
-  assert.equal(env.composeCalls[0].narration, audio, "the prepared French TTS remains the sole spoken track");
+  assert.equal(env.composeCalls[0].nativeAudioMode, "dialogue");
+  assert.equal(env.composeCalls[0].narration, null, "the native engine remains the sole spoken track");
   assert.equal((((env.saved[0].metadata as Row).gateway as Row).narration as Row).language, "fr");
 });
 
@@ -700,39 +718,35 @@ test("accepted HeyGen character dialogue checkpoints native captions without gen
   const env=harness("video",false,{videoError:pending}),checkpoints:Row[]=[];
   const input=request("heygen-avatar",{durationSeconds:8,teamVideoSpeechMode:"characters",withNarration:false,withSubtitles:true,spokenScript:"Bonjour, je façonne un vase.",freePrompt:"Une céramiste présente son atelier."});
   await assert.rejects(env.generate(input,{onCompositionReady:async(value:Row)=>{checkpoints.push(value);}}),error=>error===pending);
-  assert.equal(checkpoints.length,2);assert.equal(checkpoints[0].providerReceiptOnly,true);assert.deepEqual((checkpoints.at(-1)!.input as Row).subtitles,{script:"Bonjour, je façonne un vase.",source:"native"});
+  assert.equal(checkpoints.length,1);assert.equal(checkpoints[0].providerReceiptOnly,true);assert.equal((checkpoints[0].input as Row).subtitles,undefined);
+  assert.equal((env.videoCalls[0].request as Row).withSubtitles,true);
   assert.equal((checkpoints[0].input as Row).narration,null);assert.equal((checkpoints[0].input as Row).nativeAudioMode,"dialogue");
-  assert.equal((checkpoints[0].metadata as Row).video_finishing_requested,true);assert.equal(env.ttsCalls.length,0);assert.equal(env.nativeQaCalls.length,0);assert.equal(env.videoCalls.length,1);
+  assert.equal((checkpoints[0].metadata as Row).video_finishing_requested,false);assert.equal(env.ttsCalls.length,0);assert.equal(env.nativeQaCalls.length,0);assert.equal(env.videoCalls.length,1);
 });
 
-test("accepted HeyGen renders keep the actual local ADN logo even when the raw logo mode is none", async () => {
+test("accepted HeyGen renders integrate ADN logo natively even when the raw logo mode is none", async () => {
   const pending=new pendingVideo.AiVideoProviderPending({provider:"heygen-direct",model:"heygen-avatar-iv",videoId:"accepted-logo-video",temporaryVoiceIds:[],temporaryAvatarGroupIds:[],temporaryAssetIds:[],estimatedCostMicroUsd:640000});
   for (const useBusinessDna of [true,false]) {
     const env=harness("video",true,{videoError:pending}),checkpoints:Row[]=[];
     const input=request("heygen-avatar",{durationSeconds:8,teamVideoSpeechMode:"characters",withNarration:false,withSubtitles:false,logoMode:"none",useBusinessDna,freePrompt:"Une céramiste présente son atelier."});
     await assert.rejects(env.generate(input,{onCompositionReady:async(value:Row)=>{checkpoints.push(value);}}),error=>error===pending);
-    assert.equal(input.logoMode,"none");assert.equal((checkpoints[0].metadata as Row).video_finishing_requested,useBusinessDna);
+    assert.equal(input.logoMode,"none");assert.equal((checkpoints[0].metadata as Row).video_finishing_requested,false);
+    assert.equal(env.seedCalls.length,0);assert.equal(env.overlayCalls.length,0);
+    assert.deepEqual(env.videoCalls[0].officialLogo,useBusinessDna ? Buffer.from("official-test-logo") : null);
     assert.equal(env.videoCalls.length,1);assert.equal(env.ttsCalls.length,0);
   }
 });
 
-test("HeyGen acceptance becomes durable before a deferred failed overlay and still returns the same supplier ID",async()=>{
-  const overlay=Promise.withResolvers<void>();
+test("HeyGen acceptance becomes durable without starting any optional local overlay",async()=>{
   const pending=new pendingVideo.AiVideoProviderPending({provider:"heygen-direct",model:"heygen-avatar-iv",videoId:"accepted-before-overlay",temporaryVoiceIds:[],temporaryAvatarGroupIds:[],temporaryAssetIds:[],estimatedCostMicroUsd:640000});
-  const env=harness("video",true,{videoError:pending,overlayPreparation:overlay.promise}),checkpoints:Row[]=[];
+  const env=harness("video",true,{videoError:pending,overlayFailure:true}),checkpoints:Row[]=[];
   const input=request("heygen-avatar",{durationSeconds:8,teamVideoSpeechMode:"characters",withNarration:false,useBusinessDna:true,freePrompt:"Une céramiste présente son atelier."});
-  const rejection=assert.rejects(env.generate(input,{onCompositionReady:async(value:Row)=>{checkpoints.push(value);}}),error=>error===pending);
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(checkpoints.length,1,"the accepted ID must already be durable while finishing is unresolved");
+  await assert.rejects(env.generate(input,{onCompositionReady:async(value:Row)=>{checkpoints.push(value);}}),error=>error===pending);
+  assert.equal(checkpoints.length,1,"the accepted ID becomes durable without a separate finishing checkpoint");
   assert.equal(checkpoints[0].providerReceiptOnly,true);assert.equal((checkpoints[0].pendingProvider as Row).videoId,"accepted-before-overlay");
   assert.equal((checkpoints[0].input as Row).nativeAudioMode,"dialogue");
-  overlay.reject(new Error("synthetic overlay preparation unavailable"));
-  await rejection;
-  assert.equal(checkpoints.length,2);assert.equal(env.videoCalls.length,1);assert.equal(env.ttsCalls.length,0);assert.equal(env.nativeQaCalls.length,0);
-  assert.equal((checkpoints[1].pendingProvider as Row).videoId,"accepted-before-overlay");
-  assert.deepEqual((checkpoints[1].metadata as Row).warnings,["branding_overlay_unavailable_video_continued"]);
-  assert.equal((checkpoints[1].input as Row).nativeAudioMode,"dialogue");
-  assert.equal(env.overlayCalls.length,1,"a failing ADN logo is not retried by minimal overlays");
+  assert.equal(env.videoCalls.length,1);assert.equal(env.ttsCalls.length,0);assert.equal(env.nativeQaCalls.length,0);
+  assert.equal(env.overlayCalls.length,0,"the obsolete local renderer is never started");
 });
 
 test("even a failing caller checkpoint callback cannot replace the accepted provider task with a generic error",async()=>{
@@ -743,28 +757,30 @@ test("even a failing caller checkpoint callback cannot replace the accepted prov
   assert.equal(env.videoCalls.length,1);assert.equal(env.ttsCalls.length,0);
 });
 
-test("Wan native dialogue survives a failed optional ADN PNG with one provider and its original audio",async()=>{
+test("Wan native dialogue and ADN logo do not depend on any local logo PNG",async()=>{
  const env=harness(undefined,true,{overlayFailure:true});
  const input=request("wan27",{durationSeconds:8,useBusinessDna:true,teamVideoSpeechMode:"characters",withNarration:false,freePrompt:"Deux personnes présentent leur entreprise dans le jardin."});
  await env.generate(input);
  assert.equal(env.videoCalls.length,1);assert.equal(env.seedCalls.length,0);assert.equal(env.nativeQaCalls.length,0);assert.equal(env.ttsCalls.length,0);
- assert.equal(env.overlayCalls.length,1);assert.equal(env.composeCalls.length,1);assert.equal(env.saved.length,1);
+ assert.equal(env.overlayCalls.length,0);assert.equal(env.composeCalls.length,1);assert.equal(env.saved.length,1);
+ assert.deepEqual(env.videoCalls[0].officialLogo,Buffer.from("official-test-logo"));
  assert.equal(env.composeCalls[0].nativeAudioMode,"dialogue");
  assert.deepEqual(env.composeCalls[0].overlays,[Buffer.from("transparent-overlay")]);
  assert.equal(((env.transparentCalls[0].create as Row).background as Row).alpha,0);
- assert.ok(JSON.stringify(env.saved[0].metadata).includes("branding_overlay_unavailable_video_continued"));
+ assert.ok(!JSON.stringify(env.saved[0].metadata).includes("branding_overlay_unavailable_video_continued"));
  assert.doesNotMatch(JSON.stringify(env.saved[0].metadata),/synthetic private logo renderer failure/);
 });
 
-test("essential guided video branding also falls back to an empty PNG without dropping native speech",async()=>{
+test("essential guided Studio sends branding and text to its engine without local finishing",async()=>{
  const env=harness(undefined,true,{overlayFailure:true});
  const input=request("wan27",{creationMode:"guided",inputMode:"essential",subjectSource:"custom",idea:"Une équipe présente un jardin.",
   durationSeconds:8,teamVideoSpeechMode:"characters",withNarration:false,textMode:"ai",withText:true,logoMode:"discreet"});
  await env.generate(input);
- assert.equal(env.videoCalls.length,1);assert.equal(env.overlayCalls.length,1);assert.equal(env.composeCalls.length,1);assert.equal(env.saved.length,1);
+ assert.equal(env.videoCalls.length,1);assert.equal(env.overlayCalls.length,0);assert.equal(env.composeCalls.length,1);assert.equal(env.saved.length,1);
+ assert.equal(env.videoCalls[0].nativeStudioComposition,true);assert.deepEqual(env.videoCalls[0].officialLogo,Buffer.from("official-test-logo"));
  assert.equal(env.composeCalls[0].nativeAudioMode,"dialogue");assert.equal(env.ttsCalls.length,0);assert.equal(env.nativeQaCalls.length,0);
  assert.deepEqual(env.composeCalls[0].overlays,[Buffer.from("transparent-overlay")]);
- assert.ok(JSON.stringify(env.saved[0].metadata).includes("branding_overlay_unavailable_video_continued"));
+ assert.ok(!JSON.stringify(env.saved[0].metadata).includes("branding_overlay_unavailable_video_continued"));
 });
 
 test("supplier accounting is recorded only after the accepted ID checkpoint and cannot delay its durable acknowledgment", async () => {

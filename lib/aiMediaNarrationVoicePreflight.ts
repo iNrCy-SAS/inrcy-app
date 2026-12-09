@@ -21,13 +21,21 @@ export function resolveAiMediaNarrationVoiceLanguage(args: { profile: unknown; b
   return resolveAiMediaFreeSpeechLanguage(args.request.freePrompt || args.request.aiInstruction || "", args.request.spokenScript || "", profile.preferences.language);
 }
 
-export async function preflightAiMediaNarrationVoice(args: {
+type NarrationVoicePreflightArgs = {
   accountId: string; sample: AiMediaCharacterVoiceSample | null | undefined; consent: boolean | undefined; signal?: AbortSignal; language?: string;
-}): Promise<PreparedAiMediaNarrationVoice> {
+};
+
+export async function preflightAiMediaNarrationVoice(args: NarrationVoicePreflightArgs): Promise<PreparedAiMediaNarrationVoice> {
   args.signal?.throwIfAborted();
   const { isAiMediaVoiceCloneConfigured, supportsAiMediaClonedNarrationLanguage } = await import("./aiMediaNarrationVoiceClone.ts");
   if (!isAiMediaVoiceCloneConfigured()) throw new AiMediaRequestValidationError("La synthèse avec votre voix est momentanément indisponible. Votre vocal est conservé.");
   if (args.language && !supportsAiMediaClonedNarrationLanguage(args.language)) throw new AiMediaRequestValidationError("La synthèse avec votre voix n’est pas disponible dans cette langue. Choisissez une autre langue de narration.");
+  return preflightAiMediaNativeNarrationVoice(args);
+}
+
+/** Native engines own synthesis; the same private-file and permission checks still run first. */
+export async function preflightAiMediaNativeNarrationVoice(args: NarrationVoicePreflightArgs): Promise<PreparedAiMediaNarrationVoice> {
+  args.signal?.throwIfAborted();
   if (args.consent !== true) throw new AiMediaRequestValidationError("Confirmez que vous disposez des droits sur cette voix et autorisez sa synthèse avant de générer.");
   const sample = normalizeAiMediaCharacterVoiceSample(args.sample);
   if (!sample) throw new AiMediaRequestValidationError("Ajoutez un vocal valide avant de générer avec votre voix.");

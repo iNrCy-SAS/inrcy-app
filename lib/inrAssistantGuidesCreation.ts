@@ -62,16 +62,16 @@ Planning manuel même Basique : consulter, modifier, reprogrammer, annuler, publ
     title: "iNrStudio : générer une image ou une vidéo",
     keywords: ["studio", "inrstudio", "générer", "generation", "image", "vidéo", "prompt", "création", "paroles", "crédits", "voix", "vocal", "musiques", "narration", "sous-titres"],
     content: `Découverte : IA et publication verrouillées. ${productNavigationSummary("studio", false)} Format/durée en bas : moteurs disponibles, ≤16 crédits/s, plans Auto en Libre, choix explicite conservé. Wan 3/MiniMax H3 retirés.
-Brief/références intégraux, sans image substituée ni analyse IA bloquante. Vidéo/image : 500/4 000 caractères ; paroles à part. Utiliser mon ADN coché ; sinon marque/logo sur demande. Ma communication : Consignes ET Interdictions intégrales, interdictions priment. Logo image : moteur IA, hors des cinq médias ; vidéo : local. Recraft : sans photo, retouche ni logo de référence. Coordonnées via Textes. Image : bouton Textes. Vidéo : Voix/Script/Textes, une fenêtre à trois onglets. Textes : copie exacte (600 caractères max), haut/centre/bas ; image : IA, une seule fois ; vidéo : incrustation distincte des paroles/sous-titres.
+Brief/références intégraux. Vidéo/image : 500/4 000 caractères ; paroles à part. Utiliser mon ADN coché ; sinon marque/logo sur demande. Ma communication : Consignes ET Interdictions intégrales, interdictions priment.
+Personnages/décors/produits/logo/Textes : intégration native image et vidéo, sans ajout local. Logo hors des cinq médias selon capacité ; moteur à une référence : scène IA complète puis animation. HeyGen : scène complète sans portrait superposé. Recraft : sans photo, retouche ni logo de référence. Coordonnées via Textes.
+Image : bouton Textes. Vidéo : Voix/Script/Textes, trois onglets. Copie exacte (600 caractères max), haut/centre/bas, une seule fois ; paroles et sous-titres distincts.
 Inspiration facultative ; Personnage/Décor/Produit requis. Vérifier identités/doublons.
-Nouvelle création : paroles Auto. Par photo : IA (Homme/Femme obligatoire, style) ou Réelle (Importer/Enregistrer/Médiathèque). Voix off : Désactivée/IA/Réelle. Script Auto/Exact, Sans paroles/sous-titres.
-Exact : locuteur/texte, ajouter/retirer/ordonner ; textes/vocaux conservés en Auto/Exact/Sans paroles. Cible absente/texte vide/moteur incompatible : bloqué sans substitution. Sans paroles omet les dialogues.
-Voix off IA : Femme/Homme, style. Voix réelle : 3 vocaux max ; droits/import/enregistrement humains. Personnages : Wan 2.7/Kling Omni/HeyGen Avatar ; un vocal/personne ; Kling 5 à 10 s, un locuteur. Voix off sans photo : Chatterbox hors moteur vidéo, 5 à 10 s, un narrateur actif.
-Voix : brouillon prioritaire.
-Exact/audio long : une resynthèse supplémentaire bornée, mêmes paroles/vocal ; jamais après erreur réseau/soumission incertaine, ni substitution de voix.
-HeyGen : devis indicatif ; paroles → durée réelle. Sous-titres : durée mesurée, départ estimé, pas d’alignement mot à mot ; ≈% vidéo estimés, sans délai garanti. Musique Auto/Sans/piste : préécoute hors vocaux.
-Coût/solde. Personnes : Générer → autorisation humaine → J’autorise et je génère ; régénérer peut débiter.
-Vérifier mon média : même tentative, sans relance, même identifiant, critères restent modifiables ; nouvelle génération attend sa résolution. Annuler la génération : confirmation distincte ; arrêt ≠ absence de débit.
+Nouvelle création : paroles Auto. Par photo : IA (Homme/Femme obligatoire, style) ou Réelle (Importer/Enregistrer/Médiathèque). Voix off : Désactivée/IA/Réelle. Script Auto/Exact ; Sans paroles/sous-titres.
+Exact : locuteur/texte/ordre ; Auto/Exact/Sans paroles conservent textes/vocaux. Cible absente/texte vide/moteur incompatible : bloqué sans substitution.
+Voix off IA : Femme/Homme, style. Voix réelle : 3 vocaux max ; droits/import/enregistrement humains. Personnages : Wan 2.7/Kling Omni/HeyGen Avatar ; un vocal/personne ; Kling 5 à 10 s, un locuteur.
+Voix : brouillon prioritaire. Voix off sans photo, piste exacte et musique : selon capacité native, sinon refus avant génération ; aucun mix local. Sous-titres natifs. HeyGen : devis indicatif ; paroles → durée réelle. Progression ≈% vidéo estimés, sans délai garanti.
+Coût/solde. Personnes : autorisation humaine ; régénérer peut débiter. Jamais de relance après erreur réseau/soumission incertaine ni substitution de voix.
+Vérifier mon média : même tentative, sans relance, même identifiant ; critères restent modifiables ; nouvelle génération attend sa résolution. Annuler la génération : confirmation distincte ; arrêt ≠ absence de débit.
 Basique : 50 crédits/mois ; recharges permettent de générer sans changer d’offre. Booster fixe type/format.`,
     sourceFiles: ["lib/aiMediaNarration.ts", "lib/aiMediaCopywriter.ts", "lib/aiMediaGenerationPublicErrors.ts", "lib/aiVideoProviderGoogleVeo.ts",
       "lib/aiMediaCharacterAiVoice.ts",
@@ -104,6 +104,9 @@ Basique : 50 crédits/mois ; recharges permettent de générer sans changer d’
       "lib/aiMediaHeygenRoute.ts",
       "lib/aiVideoHeygenCinematic.ts",
       "lib/aiVideoHeygenBackground.ts",
+      "lib/aiMediaNativeVideoScene.ts",
+      "lib/aiMediaVideoCharacterFraming.ts",
+      "lib/aiMediaVideoNativePresentation.ts",
       "lib/aiMediaPendingVideo.ts",
       "lib/aiMediaPendingVideoWorker.ts",
       "lib/aiSdkSafeWarnings.ts",

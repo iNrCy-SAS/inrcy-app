@@ -1218,6 +1218,9 @@
   "ai_generator_video_text_center": "居中",
   "ai_generator_video_text_bottom": "底部",
   "ai_generator_video_text_required": "请输入要显示的文字（最多600个字符）。",
-  "ai_generator_video_text_hint": "此文字独立于对白和字幕显示在画面上。",
-  "ai_generator_image_text_hint": "AI 会将这些文字融入图片，生成后不会再叠加内容。"
+  "ai_generator_video_text_hint": "AI 会将这些文字直接融入视频一次，生成后不会再叠加。此文字与语音及字幕相互独立。",
+  "ai_generator_image_text_hint": "AI 会将这些文字融入图片，生成后不会再叠加内容。",
+  "ai_generator_native_preparation_images_label": "我确认所有出镜人员均为成年人，且我拥有使用其肖像的权利和许可。对于本次生成，我授权在需要时将照片发送至 FLUX.2 Pro 以准备场景，然后将场景发送至 {provider}。",
+  "ai_generator_native_preparation_voices_label": "我确认所有出镜人员均为成年人，且我拥有使用其肖像和声音的权利和许可。对于本次生成，我授权将照片发送至 FLUX.2 Pro 以准备场景，然后将场景和提供的语音录音发送至 {provider}。语音录音仅发送至 {provider}。",
+  "ai_generator_native_preparation_hint": "如果需要准备场景，例如融入官方标志，照片将发送至 FLUX.2 Pro，然后将场景发送至 {provider}。提供的语音录音仅发送至 {provider}。"
 }

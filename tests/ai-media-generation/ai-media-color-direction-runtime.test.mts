@@ -174,7 +174,7 @@ for (const kind of ["image", "video"] as const) {
         /AVATAR DE MARQUE GUIDÉ|IDENTITÉS? VISUELLES? GUIDÉES?/,
         "la normalisation conserve un contrat d’identité strict",
       );
-      assert.match(prompt, /LANGUE DU TEXTE VISIBLE — RÈGLE ABSOLUE/);
+      assert.match(prompt, /LANGUE DU TEXTE VISIBLE — RÈGLE ABSOLUE|VISIBLE TEXT LANGUAGE: fr/);
       assert.ok(prompt.includes(ANTI_SWATCH_RULE));
       assert.doesNotMatch(prompt, HEX_CODE);
       if (useBrandColors) {
@@ -195,7 +195,8 @@ for (const kind of ["image", "video"] as const) {
           prompt,
           /ENTRÉES DE RÉFÉRENCE VIDÉO[\s\S]*?Référence 1 — rôle=character, usage=required/,
         );
-        assert.match(prompt, /ne produire aucun logo ni pseudo-logo/i);
+        assert.match(prompt, /OFFICIAL LOGO:.*Integrate it natively once/);
+        assert.doesNotMatch(prompt, /logo officiel sera ajouté|appliqué localement/);
         assert.match(
           prompt,
           /véritable dessin animé 2D/,
@@ -221,15 +222,15 @@ test("le prompt compilé ne retient que quatre accents et ignore une palette ent
   }
 });
 
-test("les images reçoivent leur texte et logo natifs tandis que la vidéo conserve son habillage différé", () => {
+test("les images et vidéos Studio reçoivent leur texte et logo natifs même si un ancien appel demande un habillage différé", () => {
   for (const kind of ["image", "video"] as const) {
     const withoutText = buildAiMediaPrompt({
       request: requestFixture({ kind, withText: false, logoMode: "none" }),
       profile: profileFixture(), brandColors: INCIDENT_COLORS, hasLogo: false,
     });
-    assert.match(withoutText, /Aucun texte visible ne doit être créé/);
+    assert.match(withoutText, kind === "image" ? /Aucun texte visible ne doit être créé/ : /No unsolicited titles/);
     assert.doesNotMatch(withoutText, /Accroche originale sélectionnée/);
-    assert.match(withoutText, /aucun logo, monogramme, emblème ou pseudo-logo|ne produire aucun logo ni pseudo-logo/i);
+    assert.match(withoutText, /aucun logo, monogramme, emblème ou pseudo-logo|ne produire aucun logo ni pseudo-logo|No added brand logo/i);
     assert.ok(withoutText.includes(ANTI_SWATCH_RULE));
 
     const deferred = buildAiMediaPrompt({
@@ -241,7 +242,7 @@ test("les images reçoivent leur texte et logo natifs tandis que la vidéo conse
       deferred,
       kind === "image"
         ? /RENDU NATIF DES TEXTES IMAGE/
-        : /produire des plans sans texte, chiffre, téléphone, coordonnées ni logo/,
+        : /NATIVE FINISHED VIDEO/,
     );
     if (kind === "image") {
       assert.match(deferred, /INTÉGRATION NATIVE DU LOGO/);
@@ -307,7 +308,10 @@ test("un ADN et un brief longs ne peuvent supprimer la garde anti-nuancier du pr
     assert.ok(prompt.includes(ANTI_SWATCH_RULE), `${kind}: la garde finale doit rester complète`);
     assert.match(prompt, /Ne pas recopier les annotations techniques autour du sujet des références|ne jamais afficher paramètres, couleurs ni annotations des références|ni paramètres, couleurs ou annotations visibles/);
     if (kind === "video") {
-      assert.match(prompt, /HABILLAGE LOCAL : plans sans texte, chiffre, téléphone, coordonnée, logo, enseigne ni interface lisible ; seul l’habillage validé est ajouté au montage/);
+      assert.match(prompt,/NATIVE FINISHED VIDEO/);
+      assert.match(prompt,/OFFICIAL LOGO:.*Integrate it natively once|LOGO: last reference, official; integrate natively once/);
+      assert.equal(prompt.split(HEADLINE).length-1,1);
+      assert.doesNotMatch(prompt,/HABILLAGE LOCAL|sera ajouté localement|appliqué localement/);
     } else {
       assert.match(prompt, /RENDU NATIF DES TEXTES IMAGE/);
       assert.match(prompt, /INTÉGRATION NATIVE DU LOGO/);

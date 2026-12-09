@@ -137,7 +137,7 @@ test("l’équipe cinématique conserve le moteur et les consentements choisis s
       });
       const modelRequest = vm.runInNewContext(
         `const separateVoiceover = ${initializers.get("separateVoiceover")}; (${initializers.get("modelRequest")})`,
-        { request, nativeSubtitleScript, usesSeparateAiMediaFreeVoiceover },
+        { request, nativeSubtitleScript, usesSeparateAiMediaFreeVoiceover, nativeStudioVideo: false },
       ) as typeof request;
       const separateVoiceover = narrationVoiceMode === "provided";
       assert.deepEqual({ ...modelRequest }, {
@@ -372,8 +372,8 @@ test("le montage audio préserve le dialogue natif sans jamais recoller un TTS s
   );
   assert.match(
     server,
-    /nativeAudioMode: nativeCharacterDialoguePreserved \|\| nativeVoiceoverPreserved\s*\? "dialogue"\s*:\s*"mute"/,
-    "unrequested provider speech is muted in guided and free generation alike",
+    /nativeAudioMode: nativeStudioVideo \|\| nativeCharacterDialoguePreserved \|\| nativeVoiceoverPreserved\s*\? "dialogue"\s*:\s*"mute"/,
+    "new native Studio audio is preserved while legacy unwanted speech keeps its existing policy",
   );
   assert.match(server, /video_composition_silent_fallback/);
   assert.match(server, /nativeAudioMode: "mute"/);

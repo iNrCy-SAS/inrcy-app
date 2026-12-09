@@ -203,7 +203,7 @@ export function createHeygenApiClient(options: { apiKey: string; fetch?: typeof 
       if (!avatar) throw new HeygenApiError(0, "avatar_unavailable");
       return heygenIdentifier(avatar.id);
     },
-    async submitVideo(input: { title: string; aspect_ratio: string; resolution: string; scenes: HeygenStudioScene[] }, idempotencyKey: string, signal?: AbortSignal) {
+    async submitVideo(input: { title: string; aspect_ratio: string; resolution: string; scenes: HeygenStudioScene[]; caption?: { file_format: "srt"; style: "default" } }, idempotencyKey: string, signal?: AbortSignal) {
       const result = await request<{ video_id?: unknown }>("/v3/videos", { method: "POST", idempotencyKey, signal, json: { type: "studio", ...input } });
       try { return heygenIdentifier(result.video_id); }
       catch { throw new HeygenApiError(200, "submission_unconfirmed", true); }

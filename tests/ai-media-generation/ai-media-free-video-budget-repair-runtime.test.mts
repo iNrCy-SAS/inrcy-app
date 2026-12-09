@@ -5,6 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import * as safeWarnings from '../../lib/aiSdkSafeWarnings.ts';
 import * as prompts from '../../lib/aiMediaFreeGenerationPrompt.ts';
+import * as directVideoPrompts from '../../lib/aiMediaDirectVideoPipeline.ts';
 import * as contracts from '../../lib/aiMediaGenerationContracts.ts';
 import * as catalog from '../../lib/aiMediaModelCatalog.ts';
 import * as timeline from '../../lib/aiMediaVideoTimeline.ts';
@@ -72,6 +73,7 @@ function gateway() {
     '@/lib/aiGatewayAccountGuard': { reserveAiGatewayAccountAttempt: () => { reservations++; return noOperation(); },
       commitAiGatewayAccountAttempt: noOperation, rollbackAiGatewayAccountAttempt: noOperation, recordAiGatewayAccountFailure: noOperation },
     './aiMediaBuffer.ts': { bufferFromUint8ArrayView }, './aiMediaFreeGenerationPrompt.ts': prompts,
+    './aiMediaDirectVideoPipeline.ts': directVideoPrompts,
     '@/lib/aiMediaGenerationContracts': contracts, './aiMediaModelCatalog.ts': catalog, './aiMediaVideoTimeline.ts': timeline,
     './aiMediaCharacterVoices.ts': characterVoices, './aiMediaVideoProviderContract.ts': boundary,
     '@/lib/aiMediaSensitiveText': sensitive, '@/lib/aiVideoProviderTypes': types,

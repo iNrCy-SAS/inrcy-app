@@ -1,4 +1,4 @@
-import { buildAiMediaDirectVideoPlan } from "../../lib/aiMediaDirectVideoPipeline.ts";
+import { buildAiMediaDirectVideoPlan, buildAiMediaNativeStudioVideoScenePrompt } from "../../lib/aiMediaDirectVideoPipeline.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -51,6 +51,7 @@ function harness(configuredProvider = "auto", rejectSdk = false) {
     }],
     ["./aiMediaBuffer.ts", { bufferFromUint8ArrayView }],
     ["./aiMediaFreeGenerationPrompt.ts", prompts],
+    ["./aiMediaDirectVideoPipeline.ts", { buildAiMediaNativeStudioVideoScenePrompt }],
     ["@/lib/aiMediaGenerationContracts", contracts],
     ["./aiMediaModelCatalog.ts", catalog], ["./aiMediaCreditsPricing.ts", pricing],
     ["./aiMediaCharacterVoices.ts", voices], ["./aiMediaVideoTimeline.ts", timeline],

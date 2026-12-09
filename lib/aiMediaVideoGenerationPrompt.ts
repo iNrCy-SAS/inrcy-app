@@ -2,6 +2,10 @@ import { AI_MEDIA_FORMAT_SPECS } from "@/lib/aiMediaGenerationContracts";
 import { getAiLanguageLabel } from "@/lib/aiWritingProfile";
 import { buildAiContentLocationInstruction } from "./aiContentLocation.ts";
 import { buildAiMediaGlobalConstraints } from "./aiMediaGlobalConstraints.ts";
+import { buildAiMediaVideoCharacterFramingDirection } from "./aiMediaVideoCharacterFraming.ts";
+import { buildAiMediaNativeVideoPresentation, deduplicateAiMediaNativeVideoText } from "./aiMediaVideoNativePresentation.ts";
+import { buildAiMediaNativeNarratorVoiceDirection } from "./aiMediaNarrationVoices.ts";
+import { buildAiMediaCharacterAiVoiceDirection } from "./aiMediaCharacterAiVoice.ts";
 import {
   AI_MEDIA_COMPILED_PROMPT_MAX_CHARS,
   AI_MEDIA_PROMPT_VERSION,
@@ -202,6 +206,38 @@ export function buildAiMediaVideoGenerationPrompt(
   args: AiMediaPromptBuilderArgs
 ) {
   const { request, profile } = args;
+  if (args.nativeStudioComposition || request.source === "studio") {
+    const dedup=(value:string)=>deduplicateAiMediaNativeVideoText(value,request,args.copy?.headline);
+    const requiredSections=(compact:boolean)=>[
+      `Version : ${AI_MEDIA_PROMPT_VERSION}/studio-native-video.`,
+      buildAiMediaGlobalConstraints(profile),
+      "GÉNÉRER VIDÉO STUDIO — réaliser la scène complète directement dans le moteur choisi : personnages, décor, textes, logo et audio demandés. Aucun élément visuel ou sonore ajouté après génération.",
+      "ORDRE DE PRIORITÉ VIDÉO — sécurité et droits ; interdictions globales ; consignes globales pertinentes ; sujet et consigne explicites ; références et continuité ; durée et scènes ; format ; texte et audio ; ADN pertinent ; préférences esthétiques.",
+      dedup(buildAiMediaPromptCreativeBrief(request)), dedup(buildAiMediaPromptInstruction(request)),
+      buildAiMediaOriginalityContract(request,true),compact ? buildCompactVideoModeContract(args) : buildAiMediaVideoModeContract(args),
+      `OBJECTIF DE SORTIE : vidéo plein cadre au ratio ${AI_MEDIA_FORMAT_SPECS[request.format].aspectRatio} (${AI_MEDIA_FORMAT_SPECS[request.format].label}), sans bordures ni collage imposé.`,
+      buildAiMediaVideoTimelineContract(args),buildAiMediaVideoStyleContract(args),
+      `SIGNATURE NARRATIVE PROPRE À CETTE REQUÊTE : ${getAiMediaVideoOriginalityDirection(request)}. Cette variation ne peut jamais altérer les faits, identités, références obligatoires ni la consigne du professionnel.`,
+      buildAiMediaVideoCharacterFramingDirection(request,{compact}),
+      buildAiMediaNativeVideoPresentation({request,headline:args.copy?.headline,contentLanguage:profile.preferences.language || "fr",hasOfficialLogo:args.hasLogo},compact),
+      request.teamVideoSpeechMode === "characters" ? "PAROLE NATIVE : les personnages parlent naturellement avec leur voix associée, un locuteur à la fois, sans permutation des identités ou des voix."
+        : request.withNarration ? "VOIX OFF NATIVE : narrateur invisible, sans synchroniser la bouche des personnes visibles sur cette voix." : "Aucune parole, aucun dialogue ni narrateur.",
+      request.withNarration && request.teamVideoSpeechMode !== "characters" ? "NARRATOR VOICE DIRECTION: "+buildAiMediaNativeNarratorVoiceDirection(request) : "",
+      buildAiMediaCharacterAiVoiceDirection(request),
+      `Langue de parole : ${getAiLanguageLabel(profile)}. Paroles exactes conservées sans traduction.`,
+      typeof request.spokenScript === "string" && request.spokenScript ? "PAROLES EXACTES, AUDIO UNIQUEMENT :\n"+request.spokenScript : "",
+      request.exactDialogue?.length ? "DIALOGUE EXACT ORDONNÉ, AUDIO UNIQUEMENT :\n"+JSON.stringify(request.exactDialogue) : "",
+      `Sous-titres : ${request.withSubtitles ? "rendus nativement, fidèles et synchronisés avec la parole, dans sa langue" : "désactivés, même si le brief demande une transcription"}.`,
+      buildAiMediaVideoPaletteContract(args),!compact && request.generationMode === "inspiration" ? getAiMediaVideoIdentityDirection(request) : buildCompactVideoIdentityContract(args),
+      "Les annotations techniques ne doivent jamais être affichées. Conserver les consignes, faits et références requis ; anatomie, perspective, lumière et mouvement cohérents.",
+      "Aucun nuancier, échantillon de couleur, code hexadécimal, légende technique ou planche de style ajouté au résultat. Ne pas recopier les annotations techniques autour du sujet des références.",
+      "ANTI-RÉPÉTITION VIDÉO — comparer à l’historique récent et varier les aspects libres : ouverture, rythme, point de vue, lumière et mise en scène. Aucun recyclage non demandé ni succession de plans générique. Sujet, scénario explicite, personnes, objets, lieux, actions, textes exacts et références restent inchangés ; aucune nouveauté ne peut rompre la continuité.",
+      buildAiMediaPromptSafetyRules(true),
+    ].filter(Boolean);
+    const full=requiredSections(false);
+    return assembleBudgetedVideoPrompt({requiredSections:full.join("\n\n").length > AI_MEDIA_COMPILED_PROMPT_MAX_CHARS-600 ? requiredSections(true) : full,
+      dna:buildAiMediaPromptBusinessDna(profile,request),history:buildAiMediaPromptHistory(args.recentPublications || [])});
+  }
   const format = AI_MEDIA_FORMAT_SPECS[request.format];
   const preferences = profile.preferences;
   const preferenceLine = [

@@ -12,6 +12,7 @@ import ts from "typescript";
 import * as colorDirection from "../../lib/aiMediaColorDirection.ts";
 import * as providerContract from "../../lib/aiMediaVideoProviderContract.ts";
 import * as freePrompts from "../../lib/aiMediaFreeGenerationPrompt.ts";
+import * as directVideoPrompts from "../../lib/aiMediaDirectVideoPipeline.ts";
 import * as promptShared from "../../lib/aiMediaPromptShared.ts";
 import * as mediaModelCatalog from "../../lib/aiMediaModelCatalog.ts";
 import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
@@ -72,6 +73,7 @@ function loadVeoPromptRuntime() {
     ["@/lib/aiMediaColorDirection", colorDirection],
     ["@/lib/aiMediaVideoProviderContract", providerContract],
     ["@/lib/aiMediaFreeGenerationPrompt", freePrompts],
+    ["./aiMediaDirectVideoPipeline.ts", directVideoPrompts],
     ["@/lib/aiMediaPromptShared", promptShared],
     [
       "@/lib/aiVideoReliability",

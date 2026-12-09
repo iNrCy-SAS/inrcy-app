@@ -359,11 +359,13 @@ export function getAiMediaVideoResolution(engine: unknown, resolution?: unknown)
 }
 
 export type AiMediaVideoAudioChoice = {
+  source?: unknown;
   creationMode?: unknown;
   narrationVoiceMode?: unknown;
   teamVideoSpeechMode?: unknown;
   voiceMode?: unknown;
   withNarration?: unknown;
+  withMusic?: unknown;
   spokenScript?: unknown;
   hasProvidedCharacterVoice?: boolean;
 };
@@ -373,6 +375,14 @@ export type AiMediaVideoAudioChoice = {
 export function getAiMediaVideoNativeAudio(engine: unknown, input: AiMediaVideoAudioChoice): boolean {
   const model = getAiMediaVideoModel(engine);
   if (!model.nativeAudio || !["veo", "veo-lite"].includes(model.id)) return model.nativeAudio;
+  // Current Studio delivers narration and music inside the selected engine.
+  // An empty speech script disables speech, never independently selected music.
+  // Other surfaces and stored incomplete quotes keep their former policy.
+  if (input.source === "studio") {
+    if (input.withMusic === true || input.withNarration === true) return true;
+    if (typeof input.spokenScript === "string" && !input.spokenScript.trim()) return false;
+    return input.teamVideoSpeechMode === "characters" || input.voiceMode === "characters";
+  }
   if (input.teamVideoSpeechMode === undefined && input.voiceMode === undefined && input.withNarration === undefined && input.spokenScript === undefined) return true;
   if (typeof input.spokenScript === "string" && !input.spokenScript.trim()) return false;
   if (input.creationMode === "free" && input.withNarration === true && input.narrationVoiceMode !== "provided") return true;

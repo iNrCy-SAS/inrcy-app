@@ -1,6 +1,6 @@
 import { getAiMediaNativeNarrationTone as nativeNarrationTone } from "./aiMediaNarrationVoices.ts";
 import { buildAiMediaCharacterAiVoiceDirection } from "./aiMediaCharacterAiVoice.ts";
-import { buildAiMediaDirectVideoScenePrompt } from "./aiMediaDirectVideoPipeline.ts";
+import { buildAiMediaDirectVideoScenePrompt, buildAiMediaNativeStudioVideoScenePrompt } from "./aiMediaDirectVideoPipeline.ts";
 import { getAiMediaFreeSpeechBudget, getAiMediaFreeRequestedLanguage, getAiMediaFreeRequestedDialogue, splitAiMediaFreeQuotedSpeech, getAiMediaVideoSpeechState, splitAiMediaExactDialogueScenes } from "./aiMediaVideoSpeechBudget.ts";
 import { AI_MEDIA_EXACT_DIALOGUE_MAX_TURNS, AI_MEDIA_OFFSCREEN_NARRATOR, assertAiMediaExactDialogueBindings } from "./aiMediaExactDialogue.ts";
 import { normalizeAiMediaCharacterName } from "./aiMediaCharacterVoices.ts";
@@ -662,7 +662,7 @@ export function buildAiMediaFreeSceneFramePrompt(args: AiMediaPromptBuilderArgs,
 
 /** Free Omni/Veo transport never invokes the guided visual/speech prompt rules. */
 type FreeVideoScenePromptArgs = Pick<AiVideoProviderGenerationArgs,
-  "request" | "plan" | "providerContract" | "contentLanguage" | "nativeNarrationLines" | "subtitleLines" | "businessDnaDirection" | "directVideo">;
+  "request" | "plan" | "providerContract" | "contentLanguage" | "nativeNarrationLines" | "subtitleLines" | "businessDnaDirection" | "directVideo" | "nativeStudioComposition" | "nativeScenePrepared" | "nativeCharacterVoiceDirection" | "officialLogo">;
 
 function renderAiMediaFreeVideoScenePrompt(
   args: FreeVideoScenePromptArgs,
@@ -799,6 +799,7 @@ export function buildAiMediaFreeVideoScenePrompt(
   durationSeconds: number,
   options: { continuation?: boolean; continuationFrame?: boolean; firstFrameTag?: boolean; compactEnvelope?: boolean } = {},
 ) {
+  if (args.nativeStudioComposition) return buildAiMediaNativeStudioVideoScenePrompt(args,index,durationSeconds,Boolean(options.continuation || options.continuationFrame));
   if (args.directVideo) return buildAiMediaDirectVideoScenePrompt(args,index,durationSeconds,Boolean(options.continuation || options.continuationFrame));
   const { prompt, reservedCharacters, maximum } = renderAiMediaFreeVideoScenePrompt(args, index, durationSeconds, options);
   // The measured suffix is appended unchanged by the Gateway afterwards.
@@ -831,7 +832,8 @@ function renderAiMediaFreeWanFlashPrompt(args: FreeVideoScenePromptArgs, index: 
 /** The same complete Flash wire format is measured by the planner and sent by
  * the Gateway. Only generated ACTION copy is eligible for bounded rewriting. */
 export function buildAiMediaFreeWanFlashPrompt(args: FreeVideoScenePromptArgs, index: number, duration: number, continuation = false) {
-  const prompt = args.directVideo ? buildAiMediaDirectVideoScenePrompt(args,index,duration,continuation) : renderAiMediaFreeWanFlashPrompt(args, index, duration, continuation);
+  const prompt = args.nativeStudioComposition ? buildAiMediaNativeStudioVideoScenePrompt(args,index,duration,continuation)
+    : args.directVideo ? buildAiMediaDirectVideoScenePrompt(args,index,duration,continuation) : renderAiMediaFreeWanFlashPrompt(args, index, duration, continuation);
   if (prompt.length > 1_500) throw new Error(`ai_video_instruction_contract_too_long:${prompt.length}:1500`);
   return prompt;
 }

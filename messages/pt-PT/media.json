@@ -1218,6 +1218,9 @@
   "ai_generator_video_text_center": "Ao centro",
   "ai_generator_video_text_bottom": "Em baixo",
   "ai_generator_video_text_required": "Introduza o texto a apresentar (máximo de 600 caracteres).",
-  "ai_generator_video_text_hint": "Este texto aparece no ecrã independentemente da fala e das legendas.",
-  "ai_generator_image_text_hint": "A IA integra estas palavras na imagem, sem acrescentar nada após a geração."
+  "ai_generator_video_text_hint": "A IA integra estas palavras uma única vez no vídeo, sem acrescentos após a geração. Este texto é independente da fala e das legendas.",
+  "ai_generator_image_text_hint": "A IA integra estas palavras na imagem, sem acrescentar nada após a geração.",
+  "ai_generator_native_preparation_images_label": "Confirmo que todas as pessoas representadas são maiores de idade e que tenho os direitos e autorizações para usar a sua imagem. Para esta geração, autorizo, se necessário, o envio das fotografias para o FLUX.2 Pro para preparar a cena e depois da cena para {provider}.",
+  "ai_generator_native_preparation_voices_label": "Confirmo que todas as pessoas representadas são maiores de idade e que tenho os direitos e autorizações para usar a sua imagem e voz. Para esta geração, autorizo o envio das fotografias para o FLUX.2 Pro para preparar a cena e depois da cena e das gravações de voz fornecidas para {provider}. As gravações de voz são enviadas apenas para {provider}.",
+  "ai_generator_native_preparation_hint": "Se for necessário preparar uma cena, por exemplo para integrar o logótipo oficial, as fotografias são enviadas para o FLUX.2 Pro e depois a cena para {provider}. As gravações de voz fornecidas são enviadas apenas para {provider}."
 }

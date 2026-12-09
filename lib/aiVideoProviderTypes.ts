@@ -140,6 +140,14 @@ export type AiVideoProviderGenerationArgs = {
   subtitleLines?: readonly string[];
   /** Short, server-resolved ADN direction for the visual provider, never a raw profile. */
   businessDnaDirection?: string;
+  /** Trusted account asset sent to native scene generation, never a post-render overlay. */
+  officialLogo?: Buffer | null;
+  /** New Studio jobs integrate every selected element in the provider render. */
+  nativeStudioComposition?: boolean;
+  /** All visual inputs are already integrated by the native first-frame image engine. */
+  nativeScenePrepared?: boolean;
+  /** Original character slots and AI voice choices remain bound after native frame preparation. */
+  nativeCharacterVoiceDirection?: string;
   /**
    * Marqueur interne exclusivement positionné par le serveur après avoir
    * transformé 2–3 portraits distincts en une seule composition de groupe.

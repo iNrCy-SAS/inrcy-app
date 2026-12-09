@@ -9,6 +9,8 @@ import * as pending from "../../lib/aiMediaPendingVideo.ts";
 import * as routes from "../../lib/aiMediaHeygenRoute.ts";
 import * as boundary from "../../lib/aiMediaVideoProviderContract.ts";
 import * as types from "../../lib/aiVideoProviderTypes.ts";
+import * as nativeVideo from "../../lib/aiMediaDirectVideoPipeline.ts";
+import * as framing from "../../lib/aiMediaVideoCharacterFraming.ts";
 import type * as Api from "../../lib/aiVideoHeygenApi.ts";
 import type * as Cinematic from "../../lib/aiVideoHeygenCinematic.ts";
 
@@ -65,12 +67,12 @@ function harness(options: { rejection?: "definite" | "uncertain"; invalidAsset?:
     "node:crypto": crypto, "./aiVideoHeygenApi.ts": { ...api, createHeygenApiClient: () => client },
     "./aiMediaPendingVideo.ts": pending, "./aiMediaHeygenRoute.ts": routes,
     "./aiMediaVideoProviderContract.ts": boundary, "./aiVideoProviderTypes.ts": types,
+    "./aiMediaDirectVideoPipeline.ts": nativeVideo, "./aiMediaVideoCharacterFraming.ts": framing,
     "./aiMediaIdentityReferences.ts": { prepareAiMediaIdentityReferences: async (images: Array<{data:string}>) => {
       events.push("prepare-references"); return { buffers: images.map(image => Buffer.from(image.data)) };
     } },
     "./aiVideoHeygenBackground.ts": {
       prepareHeygenAvatarImage: async (buffer: Buffer) => buffer,
-      prepareHeygenBackground: () => assert.fail("A cinematic request must never generate an empty-location still"),
     },
     "@/lib/aiGatewayAccountGuard": {
       reserveAiGatewayAccountAttempt: async (_account: string, input: {estimatedCostMicroUsd:number}) => {
@@ -92,6 +94,27 @@ async function accepted(h: ReturnType<typeof harness>, input = args()) {
   });
   return receipt!;
 }
+
+test("native Studio cinematic submissions integrate references, lettering, music and exact native captions without a later overlay", async () => {
+  const h = harness();
+  const input = args({ format: "portrait", withMusic: true, withSubtitles: true,
+    withText: true, textMode: "exact", exactText: "Votre projet à Arras", spokenScript: "Bonjour, découvrons votre projet.",
+    inspirationImages: [{ mimeType: "image/png", data: "person", role: "character", usage: "required", characterIndex: 1 },
+      { mimeType: "image/png", data: "official-logo", role: "inspiration", usage: "required" }] });
+  input.nativeStudioComposition = true; input.officialLogo = Buffer.from("official-logo");
+  await accepted(h, input);
+  assert.equal(h.submissions.length, 1);
+  const submitted = h.submissions[0];
+  assert.equal(submitted.mode, "reference_to_video");
+  assert.equal(submitted.aspect_ratio, "3:4");
+  assert.equal(submitted.prompt.match(/Votre projet à Arras/g)?.length, 1);
+  assert.match(submitted.prompt, /MUSIC: generate/);
+  assert.match(submitted.prompt, /Subtitles: enabled, faithful/);
+  assert.match(submitted.prompt, /last.*reference|final image reference/);
+  assert.match(submitted.prompt, /FINAL 4:5 CROP from native 3:4/);
+  assert.doesNotMatch(submitted.prompt, /added separately|Do not burn captions/);
+  assert.deepEqual(h.uploads, [Buffer.from("person"), Buffer.from("official-logo")]);
+});
 
 test("HeyGen keeps Avatar IV only for a speaking character photograph", () => {
   assert.equal(routes.usesHeygenAvatarRoute({ teamVideoSpeechMode: "characters", inspirationImages: [{role:"character"}] }), true);

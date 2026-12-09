@@ -13,6 +13,14 @@ function fixture(): Preparation.HeygenPreparedVideo { return { version: 1, accou
   reservation: null, input: { title: key, resolution: "1080p", aspect_ratio: "9:16", scenes: [{ type: "avatar_video", input: { type: "avatar", avatar_id: "original-avatar",
     background: { type: "image", source: { type: "asset_id", asset_id: "original-background" } }, remove_background: true,
     script: "Bonjour, voici le texte privé inchangé.", voice_id: "original-voice" } }] } }; }
+function nativeFixture(removeBackground?: false): Preparation.HeygenPreparedVideo {
+  const preparation = fixture(), scene = preparation.input.scenes[0];
+  if (scene.type !== "avatar_video") throw new Error("Avatar fixture required");
+  delete scene.input.background;
+  if (removeBackground === undefined) delete scene.input.remove_background;
+  else scene.input.remove_background = removeBackground;
+  return preparation;
+}
 function harness(options: { state?: "ACTIVE" | "PENDING" | "FAILED"; submit?: "uncertain" | "rejected"; saveFailsAt?: "submitting" | "submitted"; receiptFails?: boolean; leaseLost?: boolean; leaseLostAfterFence?: boolean } = {}) {
   const events: string[] = [], posts: unknown[] = [];
   let stored = fixture();
@@ -57,6 +65,57 @@ test("activation submits exactly the original voice, avatar, scene and decor onc
   assert.ok(h.events.indexOf("save:submitted") > h.events.indexOf("post-video"));
   assert.deepEqual(await h.run(), { status: "submitted", videoId: "accepted-video" });
   assert.equal(h.posts.length, 1); assert.equal(h.events.filter(item => item === "get-voice").length, 1);
+});
+
+for (const removeBackground of [false, undefined] as const) {
+  test(`a complete native scene with background removal ${removeBackground === false ? "disabled" : "omitted"} survives pending recovery and submits unchanged once`, async () => {
+    const options = { state: "PENDING" as "PENDING" | "ACTIVE" };
+    const h = harness(options); h.stored = nativeFixture(removeBackground);
+    const original = structuredClone(h.stored.input);
+    assert.deepEqual(await h.run(), { status: "pending" });
+    assert.equal(h.posts.length, 0); assert.deepEqual(h.stored.input, original);
+    options.state = "ACTIVE";
+    assert.deepEqual(await h.run(), { status: "submitted", videoId: "accepted-video" });
+    assert.deepEqual(h.posts, [original]);
+    assert.deepEqual(h.stored.input, original, "recovery cannot reintroduce a separate decor or cutout");
+    assert.deepEqual(await h.run(), { status: "submitted", videoId: "accepted-video" });
+    assert.equal(h.posts.length, 1); assert.equal(h.events.filter(item => item === "get-voice").length, 2);
+  });
+}
+
+test("legacy cutout preparations remain valid while mixed native backgrounds and unrecognized provider inputs are rejected", () => {
+  const h = harness();
+  assert.doesNotThrow(() => h.runtime.assertHeygenPreparedVideo(fixture(), { accountId, jobId }, task));
+  const native = nativeFixture(false), scene = native.input.scenes[0];
+  if (scene.type !== "avatar_video") throw new Error("Avatar fixture required");
+  const background = { type: "image", source: { type: "asset_id", asset_id: "original-background" } };
+  for (const input of [
+    { ...scene.input, background },
+    { ...scene.input, remove_background: undefined, background },
+    { ...scene.input, remove_background: true },
+    { ...scene.input, remove_background: null },
+    { ...scene.input, scale: 1 },
+    { ...scene.input, position: { x: 0, y: 1 } },
+    { ...scene.input, remove_background: true, background: { ...background, source: { type: "url", url: "https://untrusted.invalid/decor.png" } } },
+  ]) {
+    const preparation = { ...native, input: { ...native.input, scenes: [{ type: "avatar_video", input }] } };
+    assert.throws(() => h.runtime.assertHeygenPreparedVideo(preparation, { accountId, jobId }, task), /preparation_invalid/);
+  }
+});
+
+test("native subtitle settings survive voice preparation unchanged and cannot accept arbitrary caption instructions", async () => {
+  const h = harness({ state: "ACTIVE" }); h.stored = nativeFixture(false);
+  h.stored.input.caption = { file_format: "srt", style: "default" };
+  const original = structuredClone(h.stored.input);
+  assert.deepEqual(await h.run(), { status: "submitted", videoId: "accepted-video" });
+  assert.deepEqual(h.posts, [original]);
+  assert.deepEqual(await h.run(), { status: "submitted", videoId: "accepted-video" });
+  assert.equal(h.posts.length, 1);
+  for (const caption of [null, true, {}, { file_format: "srt" }, { file_format: "vtt", style: "default" },
+    { file_format: "srt", style: "custom" }, { file_format: "srt", style: "default", prompt: "untrusted" }]) {
+    const preparation = nativeFixture(false);
+    assert.throws(() => h.runtime.assertHeygenPreparedVideo({ ...preparation, input: { ...preparation.input, caption } }, { accountId, jobId }, task), /preparation_invalid/);
+  }
 });
 
 test("explicit failed clones and the bounded preparation timeout release the reservation before any render", async () => {

@@ -94,6 +94,7 @@ function harness(activeProfile = profile(), failVideo = false, allowGeneratedFra
   const forbidFallback = async (args: Row) => { rawFallbackCalls.push(args); throw new Error("raw_fallback_must_not_run"); };
   const modules = new Map<string, Row>([
     ["./aiMediaDirectVideoPipeline.ts", directVideo],
+    ["./aiMediaNativeVideoScene.ts", { prepareAiMediaNativeVideoScene: async () => { throw new Error("unexpected_native_scene_preparation"); } }],
     ["./aiMediaDirectAvatarDialogue.ts", { prepareAiMediaDirectAvatarDialogue: async (args: {request: contracts.AiMediaGenerationRequest}) => directVideo.buildAiMediaDirectVideoPlan(args.request) }],
     ["@/lib/aiMediaNativeDialogueQa", nativeQa],
     ["@/lib/aiMediaSensitiveText", sensitive],
@@ -268,18 +269,18 @@ test("a provider failure cannot publish raw reference motion under global accoun
   assert.equal(env.saved.length, 0);
 });
 
-test("explicit raw portrait montage reports an error instead of bypassing configured rules", async () => {
+test("legacy Agent raw portrait montage reports an error instead of bypassing configured rules", async () => {
   const env = harness();
-  await assert.rejects(env.generate({ ...request("video"), creationMode: "guided", inputMode: "legacy", identityMode: "professional", teamVideoMode: "montage",
+  await assert.rejects(env.generate({ ...request("video"), source: "booster", creationMode: "guided", inputMode: "legacy", identityMode: "professional", teamVideoMode: "montage",
     inspirationImages: [{ mimeType: "image/png", data: "A".repeat(88), role: "character", usage: "required" }] } as never), /ne peut pas appliquer vos consignes et interdictions/);
   assert.equal(env.rawFallbackCalls.length, 0);
   assert.equal(env.videoCalls.length, 0);
   assert.equal(env.saved.length, 0);
 });
 
-test("local motion remains available for a frame already generated with the complete rules", async () => {
+test("legacy Agent local motion remains available for a frame already generated with the complete rules", async () => {
   const env = harness(profile(), false, true);
-  await env.generate({ ...request("video"), creationMode: "guided", inputMode: "legacy", identityMode: "reference_team", teamVideoMode: "montage",
+  await env.generate({ ...request("video"), source: "booster", creationMode: "guided", inputMode: "legacy", identityMode: "reference_team", teamVideoMode: "montage",
     inspirationImages: [1, 2].map((index) => ({ mimeType: "image/png", data: "A".repeat(88), role: "character", usage: "required", characterIndex: index })) } as never);
   assert.equal(env.generatedFrameMotionCalls.length, 1);
   assert.equal(env.rawFallbackCalls.length, 0);

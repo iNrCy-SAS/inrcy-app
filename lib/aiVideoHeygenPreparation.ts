@@ -17,7 +17,7 @@ export type HeygenPreparedVideo = {
   createdAt: number;
   state: "waiting" | "submitting" | "submitted" | "failed";
   idempotencyKey: string;
-  input: { title: string; aspect_ratio: string; resolution: string; scenes: HeygenStudioScene[] };
+  input: { title: string; aspect_ratio: string; resolution: string; scenes: HeygenStudioScene[]; caption?: { file_format: "srt"; style: "default" } };
   reservation: AiGatewayAccountAttemptReservation | null;
   videoId?: string;
   failureCode?: "voice_clone_failed" | "voice_preparation_timeout" | "submission_rejected" | "submission_uncertain";
@@ -38,10 +38,13 @@ function scene(value: unknown): boolean {
       : item.voice_id === undefined && typeof item.duration === "number" && item.duration > 0 && item.duration <= 30);
   if (item.type !== "avatar_video" || !only(item, ["type", "input"]) || !item.input || typeof item.input !== "object") return false;
   const input = item.input;
+  // Keep old cutout preparations resumable; new complete scenes retain their own background.
+  const nativeScene = (input.remove_background === false || input.remove_background === undefined) && input.background === undefined;
+  const legacyCutout = input.remove_background === true && Boolean(input.background &&
+    only(input.background, ["type", "source"]) && input.background.type === "image" && asset(input.background.source));
   return only(input, ["type", "avatar_id", "background", "remove_background", "expressiveness", "script", "voice_id", "audio_asset_id"]) &&
-    input.type === "avatar" && identifier(input.avatar_id) && input.remove_background === true &&
-    (input.expressiveness === undefined || input.expressiveness === "low") && Boolean(input.background &&
-      only(input.background, ["type", "source"]) && input.background.type === "image" && asset(input.background.source)) &&
+    input.type === "avatar" && identifier(input.avatar_id) && (nativeScene || legacyCutout) &&
+    (input.expressiveness === undefined || input.expressiveness === "low") &&
     (input.script !== undefined ? text(input.script) && identifier(input.voice_id) && input.audio_asset_id === undefined
       : identifier(input.audio_asset_id) && input.voice_id === undefined);
 }
@@ -55,7 +58,9 @@ export function assertHeygenPreparedVideo(value: unknown, scope: { accountId: st
     item.version !== 1 || item.accountId !== scope.accountId || item.jobId !== scope.jobId ||
     !UUID.test(item.accountId) || !UUID.test(item.jobId) || !Number.isSafeInteger(item.createdAt) || item.createdAt <= 0 ||
     !["waiting", "submitting", "submitted", "failed"].includes(item.state) || !/^inrcy-[a-f0-9]{40}$/.test(item.idempotencyKey) ||
-    !input || !only(input, ["title", "aspect_ratio", "resolution", "scenes"]) || input.title !== item.idempotencyKey ||
+    !input || !only(input, ["title", "aspect_ratio", "resolution", "scenes", "caption"]) || input.title !== item.idempotencyKey ||
+    (input.caption !== undefined && (!input.caption || typeof input.caption !== "object" || Array.isArray(input.caption) ||
+      !only(input.caption, ["file_format", "style"]) || input.caption.file_format !== "srt" || input.caption.style !== "default")) ||
     !["1:1", "4:5", "9:16", "16:9"].includes(input.aspect_ratio) || !["720p", "1080p"].includes(input.resolution) ||
     !Array.isArray(input.scenes) || input.scenes.length < 1 || input.scenes.length > 50 || !input.scenes.every(scene) ||
     (item.state === "submitted" ? !identifier(item.videoId) : item.videoId !== undefined) ||

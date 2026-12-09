@@ -9,6 +9,7 @@ import {
   rollbackAiGatewayAccountAttempt,
 } from "@/lib/aiGatewayAccountGuard";
 import { bufferFromUint8ArrayView } from "./aiMediaBuffer.ts";
+import { buildAiMediaNativeStudioVideoScenePrompt } from "./aiMediaDirectVideoPipeline.ts";
 import { buildAiMediaFreeVideoScenePrompt, buildAiMediaFreeWanFlashPrompt, buildAiMediaVideoCharacterReferenceDirection, buildAiMediaVideoFinalFrameDirection, getAiMediaFreeVideoPromptMaxCharacters } from "./aiMediaFreeGenerationPrompt.ts";
 import { AiMediaRequestValidationError } from "@/lib/aiMediaGenerationContracts";
 import {
@@ -64,6 +65,11 @@ function isUncertainGatewaySubmission(error: unknown, signal: AbortSignal): bool
 
 /** Dense Wan transport retains the complete user contract and exact spoken line. */
 export function buildWanFlashVideoPrompt(args: AiVideoProviderGenerationArgs, _validatedPrompt: string, index = 0, duration = args.request.durationSeconds ?? 8): string {
+  if (args.nativeStudioComposition) {
+    const prompt = buildAiMediaNativeStudioVideoScenePrompt(args,index,duration);
+    if (prompt.length > 1500) throw new Error(`ai_video_instruction_contract_too_long:${prompt.length}:1500`);
+    return prompt;
+  }
   if (args.request.creationMode === "free") return buildAiMediaFreeWanFlashPrompt(args, index, duration);
   const { providerContract: contract } = args;
   const subject = contract.subject && contract.subject !== contract.instruction && !contract.instruction.includes(contract.subject) ? contract.subject : "";

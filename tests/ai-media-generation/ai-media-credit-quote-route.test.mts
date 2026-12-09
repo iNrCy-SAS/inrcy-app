@@ -46,6 +46,23 @@ function fixture(options:{authenticated?:boolean;creditsReady?:boolean;unlimited
 }
 const fourSeconds={kind:"video",videoEngine:"grok-lite",durationSeconds:4,withNarration:false};
 
+test("the actual quote endpoint prices Studio music-only and guided narration as native Veo audio before any paid work",async()=>{
+  for(const videoEngine of ["veo","veo-lite"] as const)for(const creationMode of ["free","guided"] as const){
+    const base={kind:"video",source:"studio",videoEngine,creationMode,format:"story",videoResolution:"720p",durationSeconds:8,
+      inspirationImagesCount:0,teamVideoSpeechMode:"voiceover",withNarration:false,withMusic:false,spokenScript:""};
+    const silent=await(await fixture().post(base)).json();
+    const musicFixture=fixture(),musicResponse=await musicFixture.post({...base,withMusic:true});
+    assert.equal(musicResponse.status,200);const music=await musicResponse.json();
+    const model=models.getAiMediaVideoModel(videoEngine);
+    assert.equal(music.quote.breakdown.find((item:Row)=>item.key==="video").credits,8*model.creditsByResolution["720p"]!);
+    assert.ok(music.quote.totalCredits>silent.quote.totalCredits);assert.notEqual(music.quote.quoteId,silent.quote.quoteId);
+    const narration=await(await fixture().post({...base,withNarration:true,spokenScript:undefined})).json();
+    assert.equal(narration.quote.breakdown.find((item:Row)=>item.key==="video").credits,8*model.creditsByResolution["720p"]!);
+    assert.ok(!narration.quote.breakdown.some((item:Row)=>item.key==="narration"));
+    assert.ok(musicFixture.calls.every(call=>["wallet","edition","entitlement"].includes(String(call.type))));
+  }
+});
+
 test("quote rejects unauthenticated callers before wallet or edition access",async()=>{
   const f=fixture({authenticated:false});const response=await f.post(fourSeconds);
   assert.equal(response.status,401);assert.equal(f.calls.length,0);

@@ -3,6 +3,7 @@ import * as nativeQa from "../../lib/aiMediaNativeDialogueQa.ts";
 import * as videoProviderTypes from "../../lib/aiVideoProviderTypes.ts";
 import { loadNarrationPreparationRuntime } from "./narration-preparation-runtime.mjs";
 import * as characterVoices from "../../lib/aiMediaCharacterVoices.ts";
+import * as characterAiVoice from "../../lib/aiMediaCharacterAiVoice.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -28,6 +29,10 @@ import * as spokenScript from "../../lib/aiMediaSpokenScript.ts";
 import * as pronunciation from "../../lib/aiMediaPronunciation.ts";
 import * as globalConstraints from "../../lib/aiMediaGlobalConstraints.ts";
 import * as localLogoComposition from "../../lib/aiMediaLocalLogoCompositionPrompt.ts";
+import * as directVideo from "../../lib/aiMediaDirectVideoPipeline.ts";
+import * as heygenRoute from "../../lib/aiMediaHeygenRoute.ts";
+import * as videoTimeline from "../../lib/aiMediaVideoTimeline.ts";
+import * as videoContract from "../../lib/aiMediaVideoProviderContract.ts";
 
 type RecordValue = Record<string, unknown>;
 function compile(file: string, modules: Map<string, unknown>, quiet = false) {
@@ -51,18 +56,20 @@ function realCapabilityGate() {
   ])).assertAiMediaGatewayImageInputs;
 }
 
-function serverHarness(providerFailure: boolean | Error = false, options: { providerFailures?: Array<Error | null>; logo?: Buffer | null; logoLayout?: RecordValue; composerFailure?: boolean | Error; composer?: (args: RecordValue) => Promise<Buffer>; providerImage?: Buffer; phone?: string; normalizedCanvas?: { width: number; height: number } } = {}) {
+function serverHarness(providerFailure: boolean | Error = false, options: { video?: boolean; pending?: boolean; providerFailures?: Array<Error | null>; logo?: Buffer | null; logoLayout?: RecordValue; composerFailure?: boolean | Error; composer?: (args: RecordValue) => Promise<Buffer>; providerImage?: Buffer; phone?: string; normalizedCanvas?: { width: number; height: number } } = {}) {
   const counts = { creative: 0, headline: 0, provider: 0, fallback: 0, branded: 0, saved: 0 };
   const providerCalls: RecordValue[] = [];
   const composerCalls: RecordValue[] = [];
   const contactCalls: RecordValue[] = [];
   const saved: RecordValue[] = [];
   const promptCalls: RecordValue[] = [];
+  const videoCompositions: RecordValue[] = [], nativeScenes: RecordValue[] = [], nativeVoicePreflights: RecordValue[] = [];
+  let forbiddenFinishingCalls = 0;
   const plan = { companyName: "Atelier Test", headline: "Une création soignée", subline: "Objet original", cta: "",
     scenes: [{ eyebrow: "Atelier Test", title: "Une création soignée", body: "Objet original", visualBrief: "Objet sur une table", layout: "editorial" }] };
   const profile = { business: { companyName: "Atelier Test", phone: options.phone || "" }, preferences: {} };
   const logo = options.logo === undefined ? Buffer.from("synthetic-official-logo") : options.logo;
-  const unused = ["./aiMediaDirectVideoPipeline.ts", "./aiMediaDirectAvatarDialogue.ts", "@/lib/aiMediaBusinessDna", "@/lib/aiMediaImageContactComposer", "@/lib/aiMediaGeneratedVideo", "@/lib/aiMediaVideoLayout",
+  const unused = ["./aiMediaDirectVideoPipeline.ts", "./aiMediaDirectAvatarDialogue.ts", "./aiMediaHeygenRoute.ts", "./aiMediaNativeVideoScene.ts", "@/lib/aiMediaBusinessDna", "@/lib/aiMediaImageContactComposer", "@/lib/aiMediaGeneratedVideo", "@/lib/aiMediaVideoLayout",
     "@/lib/aiMediaVideoProviderContract", "@/lib/aiMediaVideoLocalQa", "@/lib/aiMediaReferenceTeam", "@/lib/aiMediaNarration", "@/lib/aiMediaNarrationAudio",
     "@/lib/aiMediaNativeDialogueQaGoogle", "@/lib/aiMediaDialogue", "@/lib/aiMediaGenerationSoundtracks", "@/lib/aiVideoProvider",
     "@/lib/aiVideoReliability", "@/lib/aiVideoProviderTypes", "@/lib/aiMediaGenerationQuotaPolicy", "@/lib/aiMediaVideoTimeline", "@/lib/aiMediaVideoTemporaryImages"];
@@ -122,8 +129,42 @@ function serverHarness(providerFailure: boolean | Error = false, options: { prov
   ];
   for (const [id, moduleValue] of overrides) modules.set(id, moduleValue);
   modules.set("@/lib/aiMediaNarrationPreparation", loadNarrationPreparationRuntime(modules));
+  if (options.video) {
+    const forbiddenFinish = () => { forbiddenFinishingCalls++; throw new Error("local_video_finishing_forbidden"); };
+    const video = { kind: "video", buffer: Buffer.from("native-provider-video"), mimeType: "video/mp4", extension: "mp4", width: 720, height: 1280, durationSeconds: 8 };
+    modules.set("sharp", sharp);
+    modules.set("./aiMediaHeygenRoute.ts", heygenRoute);
+    modules.set("./aiMediaDirectVideoPipeline.ts", directVideo);
+    modules.set("./aiMediaDirectAvatarDialogue.ts", { prepareAiMediaDirectAvatarDialogue: async () => plan });
+    modules.set("./aiMediaNativeVideoScene.ts", { prepareAiMediaNativeVideoScene: async (args: RecordValue, buffers: Buffer[]) => { nativeScenes.push({ args, buffers }); return Buffer.from("native-complete-scene"); } });
+    modules.set("./aiMediaCharacterAiVoice.ts", characterAiVoice);
+    modules.set("./aiMediaNarrationVoicePreflight.ts", {
+      preflightAiMediaNarrationVoice: forbiddenFinish,
+      preflightAiMediaNativeNarrationVoice: async (args: RecordValue) => { nativeVoicePreflights.push(args); return { accountId: args.accountId, path: (args.sample as RecordValue).path, buffer: Buffer.from("owned-native-voice"), durationSeconds: 6 }; },
+    });
+    modules.set("@/lib/aiMediaVideoTimeline", videoTimeline);
+    modules.set("@/lib/aiMediaVideoTemporaryImages", { preflightAiMediaVideoTemporaryImages: async () => {} });
+    modules.set("@/lib/aiMediaGenerationQuotaPolicy", { getAiMediaVideoMaxDuration: () => 30 });
+    modules.set("@/lib/aiMediaVideoProviderContract", videoContract);
+    modules.set("@/lib/aiMediaBusinessDna", { buildAiMediaVideoDnaBrief: () => "Account business direction" });
+    modules.set("@/lib/aiMediaDialogue", { resolveAiMediaDialogueSequence: () => ["Bonjour."] });
+    modules.set("@/lib/aiMediaGenerationPrompt", { AI_MEDIA_PROMPT_VERSION: "test-version", buildAiMediaPrompt: () => "Compiled requested video prompt",
+      getAiMediaPromptOutputSpec: () => ({ kind: "video" }), getAiMediaRenderDirection: () => "Natural studio composition" });
+    modules.set("@/lib/aiMediaFreeGenerationPrompt", { ...freePrompt, buildAiMediaFreeVideoBusinessDnaDirection: () => "Account visual direction" });
+    modules.set("@/lib/aiMediaBrandRenderer", { renderAiMediaVideoOverlay: forbiddenFinish });
+    modules.set("@/lib/aiMediaGenerationSoundtracks", { loadAiMediaSoundtrack: forbiddenFinish });
+    modules.set("@/lib/aiMediaNarrationPreparation", { prepareAiMediaNarration: forbiddenFinish });
+    modules.set("@/lib/aiVideoProvider", { preflightKlingAiVideoAccess: async () => {}, generateOriginalAiVideoClips: async (args: RecordValue) => {
+      counts.provider++;providerCalls.push(args);
+      if (options.pending) throw new pendingVideo.AiVideoProviderPending({ provider: "heygen-direct", model: "heygen-avatar-iv", videoId: "accepted-native-video", temporaryVoiceIds: [], temporaryAvatarGroupIds: [], temporaryAssetIds: [], estimatedCostMicroUsd: 400000 });
+      if (providerFailure) throw providerFailure instanceof Error ? providerFailure : new Error("selected_provider_failed");
+      return { provider: "native-video-provider", model: "native-video-model", warnings: [], estimatedCostMicroUsd: 400000,
+        clips: [{ buffer: video.buffer, mediaType: "video/mp4", durationSeconds: 8, requestId: "single-native-id", warnings: [] }] };
+    } });
+    modules.set("@/lib/aiMediaGeneratedVideo", { composeOriginalAiVideo: async (args: RecordValue) => { videoCompositions.push(args);return video; } });
+  }
   const runtime = compile("lib/aiMediaGenerationServer.ts", modules, true) as unknown as { generateAndSaveAiMedia: (args: RecordValue) => Promise<unknown> };
-  return { counts, providerCalls, composerCalls, contactCalls, promptCalls, saved, logo, generate: (request: contracts.AiMediaGenerationRequest, execution: RecordValue = {}) => runtime.generateAndSaveAiMedia({ accountId: "test-account", authUserId: "test-actor", jobId: "test-job", supabase: {}, request, ...execution }) };
+  return { counts, providerCalls, composerCalls, contactCalls, promptCalls, saved, logo, videoCompositions, nativeScenes, nativeVoicePreflights, forbiddenFinishingCalls: () => forbiddenFinishingCalls, generate: (request: contracts.AiMediaGenerationRequest, execution: RecordValue = {}) => runtime.generateAndSaveAiMedia({ accountId: "test-account", authUserId: "test-actor", jobId: "test-job", supabase: {}, request, ...execution }) };
 }
 
 function request(engine: catalog.AiMediaImageEngine, options: RecordValue = {}) {
@@ -138,6 +179,154 @@ async function withCredentials(run: () => Promise<void>) {
 }
 
 const nativeLogoEngines = ["openai", "gemini", "flux", "grok"] as const;
+
+function nativeVideoRequest(engine: contracts.AiMediaVideoEngine, options: RecordValue = {}) {
+  return contracts.normalizeAiMediaGenerationRequest({ requestId: "native-video-server-test", source: "studio", kind: "video", operation: "generate",
+    creationMode: "free", inputMode: "essential", subjectSource: "custom", freePrompt: "Un produit artisanal dans son atelier. Intégrer le logo officiel.",
+    idea: "Un produit artisanal dans son atelier.", format: "story", videoEngine: engine, videoResolution: catalog.getAiMediaVideoModel(engine).defaultResolution,
+    durationSeconds: 8, teamVideoMode: "cinematic", teamVideoSpeechMode: "voiceover", withNarration: true, withMusic: true, identityConsent: true,
+    withSubtitles: true, withText: true, textMode: "exact", exactText: "Un savoir-faire français", useBusinessDna: true, logoMode: "visible",
+    inspirationImages: [{ mimeType: "image/png", data: "A".repeat(88), role: "product", usage: "required" }], ...options });
+}
+
+test("new Studio videos send native text, subtitle, music and logo choices to every selected engine without local finishing", async () => {
+  for (const model of catalog.AI_MEDIA_AVAILABLE_VIDEO_MODELS) {
+    const h = serverHarness(false, { video: true });
+    const input = nativeVideoRequest(model.id), before = structuredClone(input);
+    await h.generate(input);
+    assert.deepEqual(input, before, model.id);
+    assert.equal(h.providerCalls.length, 1, model.id); assert.equal(h.forbiddenFinishingCalls(), 0, model.id);
+    const forwarded = h.providerCalls[0]; const sent = forwarded.request as contracts.AiMediaGenerationRequest;
+    assert.equal(forwarded.nativeStudioComposition, true); assert.equal(sent.withText, true); assert.equal(sent.withSubtitles, true);
+    assert.equal(sent.withMusic, true); assert.equal(sent.withNarration, true); assert.equal(sent.exactText, input.exactText);
+    assert.equal(sent.videoEngine, model.id);
+    if (model.maxReferenceImages === 1) {
+      assert.equal(h.nativeScenes.length, 1); assert.equal(forwarded.nativeScenePrepared, true); assert.equal(forwarded.officialLogo, null);
+      assert.equal((h.nativeScenes[0].args as RecordValue).officialLogo, h.logo);
+      assert.deepEqual((h.nativeScenes[0].args as RecordValue).request, input);
+      assert.equal(sent.inspirationImages.length, 1); assert.equal(Buffer.from(sent.inspirationImages[0].data, "base64").toString(), "native-complete-scene");
+    } else {
+      assert.equal(forwarded.officialLogo, h.logo); assert.deepEqual(sent.inspirationImages.slice(0, -1), input.inspirationImages);
+      assert.equal(sent.inspirationImages.at(-1)?.role, "inspiration"); assert.equal(sent.inspirationImages.at(-1)?.usage, "required");
+      assert.equal(sent.inspirationImages.at(-1)?.data, h.logo?.toString("base64"));
+    }
+    const composition = h.videoCompositions[0]; assert.ok(composition);
+    assert.equal(composition.soundtrack, null); assert.equal(composition.narration, null); assert.equal(composition.subtitles, undefined);
+    assert.equal(composition.nativeAudioMode, "dialogue"); assert.equal(composition.preserveComposition, undefined);
+    assert.equal((h.saved[0].metadata as { provenance: RecordValue }).provenance.inspiration_image_count, input.inspirationImages.length);
+    assert.equal((h.saved[0].metadata as { provenance: RecordValue }).provenance.exact_logo_applied, false);
+  }
+});
+
+test("native capacity failures occur before paid preparation and preserve every user media and commercial input", async () => {
+  const h = serverHarness(false, { video: true });
+  const input = nativeVideoRequest("kling", { inspirationImages: Array.from({ length: 5 }, () => ref()) });
+  let billable = 0;
+  await assert.rejects(h.generate(input, { onBillableWorkStarted: async () => { billable++; } }), /logo officiel compris/);
+  assert.equal(billable, 0); assert.equal(h.counts.headline, 0); assert.equal(h.counts.creative, 0); assert.equal(h.counts.provider, 0);
+});
+
+test("HeyGen character videos keep user references and voices separate from the logo and never schedule optional local finishing", async () => {
+  const h = serverHarness(false, { video: true, pending: true });
+  const input = nativeVideoRequest("heygen-avatar", { teamVideoSpeechMode: "characters", withNarration: false, withMusic: false,
+    inspirationImages: [{ ...ref(), role: "character", characterIndex: 1 }] });
+  const checkpoints: RecordValue[] = [];
+  await assert.rejects(h.generate(input, { onCompositionReady: async (value: RecordValue) => { checkpoints.push(value); } }), /ai_media_provider_pending/);
+  assert.equal(h.providerCalls[0].officialLogo, h.logo);
+  assert.deepEqual((h.providerCalls[0].request as contracts.AiMediaGenerationRequest).inspirationImages, input.inspirationImages);
+  assert.equal(checkpoints.length, 1); assert.equal((checkpoints[0].metadata as RecordValue).video_finishing_requested, false);
+  const composition = checkpoints[0].input as RecordValue;
+  assert.equal(composition.subtitles, undefined); assert.equal(composition.narration, null); assert.equal(composition.soundtrack, null);
+  assert.equal(composition.nativeAudioMode, "dialogue"); assert.equal(h.forbiddenFinishingCalls(), 0);
+});
+
+test("a guided Studio montage creates one complete AI scene and asks the selected real video engine to animate it", async () => {
+  const h = serverHarness(false, { video: true });
+  const input = nativeVideoRequest("omni", { creationMode: "guided", teamVideoMode: "montage", identityMode: "auto", withText: false });
+  await h.generate(input);
+  assert.equal(h.nativeScenes.length, 1); assert.equal(h.providerCalls.length, 1); assert.equal(h.forbiddenFinishingCalls(), 0);
+  assert.equal(h.providerCalls[0].nativeScenePrepared, true);
+  assert.equal((h.providerCalls[0].request as contracts.AiMediaGenerationRequest).videoEngine, "omni");
+});
+
+test("native team precomposition preserves verified Google consent and signs the actual full-scene provenance", async () => {
+  for (const [engine, creationMode] of [["veo", "guided"], ["omni", "guided"]] as const) {
+    const h = serverHarness(false, { video: true });
+    const input = nativeVideoRequest(engine, { creationMode, withMusic: false, identityMode: "reference_team",
+      teamVideoMode: "cinematic", teamVideoSpeechMode: "characters", withNarration: false,
+      identityConsent: true, teamVideoProviderConsent: engine, teamVideoVeoConsent: true,
+      inspirationImages: [1, 2].map(characterIndex => ({ ...ref(), role: "character", characterIndex, voiceMode: "ai",
+        aiVoiceGender: characterIndex === 1 ? "male" : "female", aiVoiceVariant: characterIndex === 1 ? "Charon" : "Kore" })) });
+    await h.generate(input);
+    const provider = h.providerCalls[0];
+    assert.equal(h.nativeScenes.length, 1); assert.equal(provider.identityTeamPrecomposed, true);
+    assert.equal(provider.identityTeamMemberCount, 2); assert.equal(provider.directVideo, false);
+    assert.equal(provider.identityTeamGoogleEgressConsent, true);
+    assert.match(String(provider.nativeCharacterVoiceDirection), /Character 1.*male.*Character 2.*female/);
+    assert.equal((provider.request as contracts.AiMediaGenerationRequest).inspirationImages.length, 1);
+    assert.match((provider.providerContract as videoContract.AiMediaVideoProviderContract).references, /single sanitized master composition/);
+    videoContract.assertAiMediaVideoProviderContract(provider.providerContract as videoContract.AiMediaVideoProviderContract);
+    assert.doesNotThrow(() => videoProviderTypes.assertAiVideoReferenceTeamGoogleEgress(provider as Parameters<typeof videoProviderTypes.assertAiVideoReferenceTeamGoogleEgress>[0]));
+  }
+});
+
+test("HeyGen photo avatars reject native music before a paid request instead of silently adding a soundtrack", async () => {
+  const h = serverHarness(false, { video: true });
+  const input = nativeVideoRequest("heygen-avatar", { teamVideoSpeechMode: "characters", withNarration: false,
+    inspirationImages: [{ ...ref(), role: "character", characterIndex: 1 }] });
+  let billable = 0;
+  await assert.rejects(h.generate(input, { onBillableWorkStarted: async () => { billable++; } }), /ne peut pas intégrer de musique/);
+  assert.equal(billable, 0); assert.equal(h.counts.provider, 0); assert.equal(h.forbiddenFinishingCalls(), 0);
+});
+
+test("HeyGen exact dialogue cannot silently omit another selected character before any paid work", async () => {
+  for (const count of [2, 3]) {
+    const h = serverHarness(false, { video: true }); let billable = 0;
+    const input = nativeVideoRequest("heygen-avatar", { teamVideoSpeechMode: "characters", withNarration: false, withMusic: false,
+      identityMode: "reference_team", identityConsent: true, teamVideoProviderConsent: "heygen-avatar",
+      inspirationImages: Array.from({ length: count }, (_, index) => ({ ...ref(), role: "character", characterIndex: index + 1 })),
+      exactDialogue: [{ speaker: "character", characterIndex: 1, text: "Bonjour." }] });
+    await assert.rejects(h.generate(input, { onBillableWorkStarted: async () => { billable++; } }), /Ajoutez une réplique pour chaque personnage/);
+    assert.equal(billable, 0); assert.equal(h.counts.provider, 0); assert.equal(h.counts.headline, 0); assert.equal(h.counts.creative, 0);
+    assert.equal(h.nativeScenes.length, 0); assert.equal(h.saved.length, 0);
+  }
+});
+
+test("HeyGen preserves selected characters when each has an exact turn or an offscreen scene can include all references", async () => {
+  for (const secondTurn of [{ speaker: "character", characterIndex: 2, text: "Bienvenue." }, { speaker: "ai_voice", text: "Bienvenue." }]) {
+    const h = serverHarness(false, { video: true });
+    const input = nativeVideoRequest("heygen-avatar", { teamVideoSpeechMode: "characters", withNarration: false, withMusic: false,
+      identityMode: "reference_team", identityConsent: true, teamVideoProviderConsent: "heygen-avatar",
+      inspirationImages: [1, 2].map(characterIndex => ({ ...ref(), role: "character", characterIndex })),
+      exactDialogue: [{ speaker: "character", characterIndex: 1, text: "Bonjour." }, secondTurn] });
+    const before = structuredClone(input);
+    await h.generate(input);
+    assert.equal(h.counts.provider, 1); assert.deepEqual(input, before);
+    assert.deepEqual((h.providerCalls[0].request as contracts.AiMediaGenerationRequest).inspirationImages, input.inspirationImages);
+    assert.deepEqual((h.providerCalls[0].request as contracts.AiMediaGenerationRequest).exactDialogue, input.exactDialogue);
+    assert.equal(h.forbiddenFinishingCalls(), 0);
+  }
+});
+
+test("Studio refuses an exact catalogue recording before billing rather than loading or replacing it", async () => {
+  const h = serverHarness(false, { video: true }); let billable = 0;
+  await assert.rejects(h.generate(nativeVideoRequest("grok-lite", { soundtrackId: "jazz-velours" }), {
+    onBillableWorkStarted: async () => { billable++; },
+  }), /piste musicale exacte/);
+  assert.equal(billable, 0); assert.equal(h.counts.provider, 0); assert.equal(h.forbiddenFinishingCalls(), 0);
+});
+
+test("Studio validates its owned narration reference natively before refusing an unsupported engine without a paid request", async () => {
+  const h = serverHarness(false, { video: true }); let billable = 0;
+  const time = Date.now(), sample = { path: `_studio-voice-references/${new Date(time).toISOString().slice(0, 10)}/test-account__${time}__11111111-1111-4111-8111-111111111111.wav`,
+    name: "narrator.wav", mimeType: "audio/wav", durationSeconds: 6, sizeBytes: 192044 };
+  const input = nativeVideoRequest("grok-lite", { withMusic: false, narrationVoiceMode: "provided", narrationVoiceSample: sample,
+    narrationVoiceConsent: true, spokenScript: "Bonjour, bienvenue dans notre atelier." });
+  await assert.rejects(h.generate(input, { onBillableWorkStarted: async () => { billable++; } }), /ne peut pas intégrer ce vocal/);
+  assert.equal(h.nativeVoicePreflights.length, 1); assert.equal(h.nativeVoicePreflights[0].accountId, "test-account");
+  assert.deepEqual(h.nativeVoicePreflights[0].sample, sample); assert.equal(h.nativeVoicePreflights[0].consent, true);
+  assert.equal(billable, 0); assert.equal(h.counts.provider, 0); assert.equal(h.forbiddenFinishingCalls(), 0);
+});
 function assertNativeLogo(h: ReturnType<typeof serverHarness>, expectedReferences = 0) {
   assert.equal(h.providerCalls[0].officialLogo, h.logo, "The trusted saved asset is a separate native provider input");
   const metadata = h.saved[0].metadata as { gateway: RecordValue; provenance: RecordValue };

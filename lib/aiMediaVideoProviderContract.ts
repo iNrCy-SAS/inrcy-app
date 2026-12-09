@@ -158,6 +158,7 @@ export function buildAiMediaVideoParameterContract(args: {
   request: AiMediaGenerationRequest;
   durationSeconds: number;
   brandColors: readonly string[];
+  nativeStudioComposition?: boolean;
 }) {
   const { request } = args;
   const palette = request.useBrandColors
@@ -187,10 +188,11 @@ export function buildAiMediaVideoParameterContract(args: {
       request.peopleMode
     }/${request.creativity}`,
     `story=${sceneMode}/${request.connectScenes ? "linked" : "unlinked"}`,
-    `text=${textMode}/local`,
+    `text=${textMode}/${args.nativeStudioComposition ? "native" : "local"}`,
     `audio=${audioMode}/${request.withMusic ? "music" : "no-music"}`,
     `id=${request.identityMode}/${request.teamVideoMode}`,
-    `logo=${request.logoMode}/local`,
+    `logo=${request.logoMode}/${args.nativeStudioComposition ? "native" : "local"}`,
+    ...(args.nativeStudioComposition ? [`finishing=native;text_sha256=${createHash("sha256").update(request.textMode === "exact" ? request.exactText || "" : "").digest("hex")}`] : []),
     `pal=${palette}`,
   ].join(";");
 }
@@ -226,10 +228,11 @@ export function buildAiMediaVideoProviderContract(args: {
   identityTeamMemberCount?: 2 | 3;
   profileFallback?: string;
   globalMediaConstraints?: string;
+  nativeStudioComposition?: boolean;
 }): AiMediaVideoProviderContract {
   const globalMediaConstraints = clean(args.globalMediaConstraints, 3_000);
   if (args.request.creationMode === "free") {
-    const separateVoiceover = usesSeparateAiMediaFreeVoiceover(args.request);
+    const separateVoiceover = !args.nativeStudioComposition && usesSeparateAiMediaFreeVoiceover(args.request);
     const nativeNarrationFingerprint = !separateVoiceover && args.nativeNarrationLines?.length
       ? `;narration_sha256=${createHash("sha256").update(args.nativeNarrationLines.join("\n")).digest("hex")}`
       : "";
@@ -245,7 +248,7 @@ export function buildAiMediaVideoProviderContract(args: {
       version: AI_MEDIA_VIDEO_PROVIDER_CONTRACT_VERSION,
       subject: "",
       instruction: clean(args.request.freePrompt, 4_000),
-      parameters: `mode=free;format=${args.request.format};film=${args.request.durationSeconds || 8}s;scenes=${args.request.sceneMode || "single"};characters=${args.request.teamVideoSpeechMode === "characters" ? "native-dialogue" : "silent"};voiceover=${explicitMixedNarrator ? "native" : args.request.withNarration ? separateVoiceover ? "separate" : "native" : "none"}${nativeNarrationFingerprint}${speechFingerprint}${exactDialogueFingerprint};subtitles=${args.request.withSubtitles ? "on" : "off"}${subtitleFingerprint};music=${args.request.withMusic ? "separate" : "none"};style/composition/text=brief-led`,
+      parameters: `mode=free;format=${args.request.format};film=${args.request.durationSeconds || 8}s;scenes=${args.request.sceneMode || "single"};characters=${args.request.teamVideoSpeechMode === "characters" ? "native-dialogue" : "silent"};voiceover=${explicitMixedNarrator ? "native" : args.request.withNarration ? separateVoiceover ? "separate" : "native" : "none"}${nativeNarrationFingerprint}${speechFingerprint}${exactDialogueFingerprint};subtitles=${args.request.withSubtitles ? "on" : "off"}${subtitleFingerprint};music=${args.request.withMusic ? args.nativeStudioComposition ? "native" : "separate" : "none"};style/composition/text=brief-led${args.nativeStudioComposition ? `;finishing=native;text=${args.request.textMode || "none"}/native;logo=${args.request.logoMode}/native;text_sha256=${createHash("sha256").update(args.request.textMode === "exact" ? args.request.exactText || "" : "").digest("hex")}` : ""}`,
       references: buildAiMediaVideoReferenceContract(args),
       ...(globalMediaConstraints ? { globalMediaConstraints } : {}),
     } satisfies Omit<AiMediaVideoProviderContract, "sha256">;

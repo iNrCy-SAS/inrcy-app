@@ -141,16 +141,16 @@ test("both Studio guides retain recovery safeguards and the reviewed automatic-d
       "Annuler la génération", "confirmation distincte", "absence de débit", "Consignes ET Interdictions", "interdictions priment",
       "Basique : 50 crédits/mois", "recharges permettent de générer sans changer d’offre",
       "choix explicite conservé", "moteurs disponibles", "Voix off IA : Femme/Homme, style", "Voix réelle : 3 vocaux max",
-      "voix off sans photo", "Chatterbox hors moteur vidéo", "Personnages : Wan 2.7/Kling Omni", "un vocal/personne", "Kling 5 à 10 s, un locuteur", "un narrateur actif", "droits/import/enregistrement humains",
-      "une resynthèse supplémentaire", "mêmes paroles/vocal", "jamais après erreur réseau/soumission incertaine", "ni substitution de voix",
-      "durée mesurée", "départ estimé", "pas d’alignement mot à mot", "≈% vidéo estimés", "sans délai garanti"]) {
+      "voix off sans photo", "intégration native image et vidéo, sans ajout local", "Personnages : Wan 2.7/Kling Omni", "un vocal/personne", "Kling 5 à 10 s, un locuteur", "droits/import/enregistrement humains",
+      "refus avant génération", "aucun mix local", "soumission incertaine", "ni substitution de voix",
+      "Sous-titres natifs", "scène complète sans portrait superposé", "≈% vidéo estimés", "sans délai garanti"]) {
       assert.ok(guide.content.toLowerCase().includes(phrase.toLowerCase()), guide.id + ": " + phrase);
     }
     assert.match(guide.content, /plans (?:automatiques en Studio |Auto en )Libre/, guide.id + ": automatic plans remain scoped to Free Studio");
     assert.match(guide.content, /Wan 3(?: et |\/)MiniMax H3 retirés(?: de tous les parcours de génération)?\./, guide.id + ": both retired engines remain excluded");
     for (const fact of [/Image : (?:bouton )?Textes/, /[Vv]idéo : Voix\/Script\/Textes/, /(?:trois|3) onglets/, /600 caractères/, /haut\/centre\/bas/,
-      /Logo image : moteur IA, hors des cinq médias ; vidéo : local/, /Coordonnées via Textes/, /Recraft : sans photo, retouche ni logo de référence/]) assert.match(guide.content, fact, guide.id);
-    assert.doesNotMatch(guide.content, /logo image\/vidéo local|Recraft incompatible|2 boutons|2 onglets/);
+      /Logo hors des cinq médias selon capacité/, /Coordonnées via Textes/, /Recraft : sans photo, retouche ni logo de référence/]) assert.match(guide.content, fact, guide.id);
+    assert.doesNotMatch(guide.content, /vidéo : local|incrustation locale|Chatterbox hors moteur vidéo|Recraft incompatible|2 boutons|2 onglets/);
     for (const file of ["app/dashboard/_hooks/useMediaGeneration.ts", "app/dashboard/_components/MediaEngineCreditControls.tsx",
       "lib/aiMediaNarrationSubtitles.ts", "lib/aiMediaNarrationPreparation.ts", "lib/aiMediaModelCatalog.ts"]) assert.ok(guide.sourceFiles.includes(file), guide.id + ": " + file);
     assert.ok(!guide.sourceFiles.includes("lib/aiMediaStudioFreeVideoPolicy.ts"));
@@ -179,8 +179,9 @@ test("Studio edit and preview guides describe the open workshop and scope automa
   assert.doesNotMatch(edit.content, /ouvrir l’atelier/);
   assert.ok(preview.content.includes("En Studio Libre, les plans sont automatiques"));
   assert.ok(preview.content.includes("les autres parcours gardent leurs choix natifs de scènes"));
-  assert.match(preview.content, /logo officiel du Profil est transmis au moteur IA comme référence distincte des cinq médias utilisateur/);
-  assert.match(preview.content, /ne superpose ni logo ni texte après génération/);
+  assert.match(preview.content, /logo du Profil transmis au moteur IA, distinct des cinq médias utilisateur/);
+  assert.match(preview.content, /aucune superposition après génération/);
+  assert.match(preview.content, /nouvelles vidéos Studio aussi.*intégrés nativement, sans ajout après génération/);
   assert.match(preview.content, /Recraft reste utilisable sans photo de référence, retouche ni logo officiel/);
   assert.doesNotMatch(preview.content, /logo du Profil ajouté localement|logo n’est pas envoyé au moteur|logo compte comme une référence supplémentaire/);
   assert.doesNotMatch(preview.content, /options natives de scènes.paroles/);

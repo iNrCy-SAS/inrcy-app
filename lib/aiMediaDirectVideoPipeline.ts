@@ -3,8 +3,10 @@ import { buildAiMediaCharacterAiVoiceDirection } from "./aiMediaCharacterAiVoice
 import type { AiMediaCreativePlan } from "./aiMediaCreativePlan.ts";
 import type { AiMediaGenerationRequest } from "./aiMediaGenerationContracts.ts";
 import { getAiMediaVideoSegmentDurations } from "./aiMediaVideoTimeline.ts";
+import { buildAiMediaVideoCharacterFramingDirection } from "./aiMediaVideoCharacterFraming.ts";
+import { buildAiMediaNativeVideoPresentation, deduplicateAiMediaNativeVideoText } from "./aiMediaVideoNativePresentation.ts";
 
-export const AI_MEDIA_DIRECT_VIDEO_PROMPT_VERSION = "inrcy-video-direct-v2";
+export const AI_MEDIA_DIRECT_VIDEO_PROMPT_VERSION = "inrcy-video-direct-v3-native-composition";
 type SpokenTurn = NonNullable<AiMediaCreativePlan["scenes"][number]["spokenTurns"]>[number];
 
 /** The plan is transport bookkeeping only. The user's scene is never rewritten. */
@@ -43,16 +45,18 @@ export function getAiMediaDirectExactSpeech(request: AiMediaGenerationRequest): 
   return request.exactDialogue ? request.exactDialogue.map(turn=>turn.text).join("\n") : request.spokenScript;
 }
 
-type DirectPromptInput = {request:AiMediaGenerationRequest;plan:AiMediaCreativePlan;contentLanguage?:string;businessDnaDirection?:string;nativeNarrationLines?:readonly string[];providerContract?:{globalMediaConstraints?:string}};
+type DirectPromptInput = {request:AiMediaGenerationRequest;plan:AiMediaCreativePlan;contentLanguage?:string;businessDnaDirection?:string;nativeNarrationLines?:readonly string[];providerContract?:{globalMediaConstraints?:string;subject?:string;instruction?:string;parameters?:string;references?:string};nativeStudioComposition?:boolean;officialLogo?:Buffer|null;nativeScenePrepared?:boolean;nativeCharacterVoiceDirection?:string;compactNativePrompt?:boolean};
 export function buildAiMediaDirectVideoScenePrompt(args:DirectPromptInput,index:number,durationSeconds:number,continuation=false):string {
-  const request=args.request,brief=request.freePrompt || "";
+  const request=args.request, native=args.nativeStudioComposition === true;
+  const brief=native ? deduplicateAiMediaNativeVideoText(request.freePrompt || "",request,args.plan.headline) : request.freePrompt || "";
   const refs=request.inspirationImages.map((image,i)=>"#"+(i+1)+" "+(image.role || "inspiration")+
+    (native ? "/"+(image.usage || "inspiration") : "")+
     (image.characterIndex ? " character="+image.characterIndex : "")+
     (image.characterName ? " name="+JSON.stringify(image.characterName) : "")+
     (image.voiceMode==="provided" ? " own supplied voice" : ""));
   const structured=request.exactDialogue ? distributeDirectVideoTurns(request.exactDialogue,getAiMediaVideoSegmentDurations(request.durationSeconds || 8,request.videoEngine,request.videoResolution,request.sceneMode))[index] : undefined;
   const exact=structured ? structured.map(turn=>(turn.speaker==="character" ? "Character "+turn.characterIndex : "Off-screen narrator")+":\n"+turn.text).join("\n")
-    : request.teamVideoSpeechMode==="characters" ? args.plan.scenes[index]?.spokenLine || "" : args.nativeNarrationLines?.[index] || "";
+    : request.teamVideoSpeechMode==="characters" ? args.plan.scenes[index]?.spokenLine || "" : args.nativeNarrationLines?.[index] || (native && index === 0 ? request.spokenScript || "" : "");
   const audible=request.teamVideoSpeechMode==="characters" || request.withNarration;
   const nativeNarrator=request.narrationVoiceMode!=="provided" && (request.withNarration || request.withCharacterVoiceover || structured?.some(turn=>turn.speaker==="ai_voice"));
   const audio=request.teamVideoSpeechMode==="characters"
@@ -60,19 +64,41 @@ export function buildAiMediaDirectVideoScenePrompt(args:DirectPromptInput,index:
     : request.withNarration
       ? exact ? "EXACT OFF-SCREEN NARRATION (keep every word):\n"+exact : "Create natural off-screen narration about the user brief in "+(args.contentLanguage || "fr")+". Visible people act naturally without lip-syncing the narrator."
       : "No speech. Preserve the requested visual action and cast.";
-  return [brief,
+  const render=(compact:boolean)=>[brief,
     args.providerContract?.globalMediaConstraints || "",
     "OUTPUT: "+durationSeconds+"s; "+request.format+"; clip "+(index+1)+"/"+args.plan.scenes.length+".",
+    buildAiMediaVideoCharacterFramingDirection(args.nativeScenePrepared ? {...request,inspirationImages:[]} : request,{compact}),
     refs.length ? "ORIGINAL REFERENCES: "+refs.join("; ")+". Preserve their declared role and distinct identities." : "",
+    native && refs.length ? "Required references retain their recognizable identity/product/place. Inspiration-only references guide style, never copy an identity, brand or exact place." : "",
     continuation || index>0 ? "Continue the same requested film without restarting or repeating prior dialogue." : "",
     audio,
     request.withCharacterVoiceover ? "ADDITIONAL OFF-SCREEN AI NARRATOR: Include a separate unseen narrator as well as the visible characters. Alternate their complete turns naturally, with no overlap. Visible people keep their mouths closed during narration. The narrator never uses a character's supplied voice." : "",
-    buildAiMediaCharacterAiVoiceDirection(request),
+    args.nativeScenePrepared && args.nativeCharacterVoiceDirection
+      ? "PREPARED SCENE VOICES (original character slots, not additional image files): "+args.nativeCharacterVoiceDirection.replace(/\/Image \d+/g,"")
+      : buildAiMediaCharacterAiVoiceDirection(request),
     audible ? "SPEECH LANGUAGE: "+(args.contentLanguage || "fr")+". Preserve supplied exact words without translation." : "",
     nativeNarrator ? "NARRATOR VOICE DIRECTION: "+buildAiMediaNativeNarratorVoiceDirection(request) : "",
     audible ? "Do not display spoken words as visual text unless subtitles are enabled or the brief explicitly requests that text." : "",
     "Subtitles: "+(request.withSubtitles ? "enabled, faithful to speech" : "disabled, including speech captions requested in the brief; preserve other explicitly requested visual lettering")+".",
-    request.withText && request.textMode === "exact" ? "The selected Studio text overlay is added separately in editing. Do not generate additional title cards, prices or promotional lettering." : "",
+    native ? buildAiMediaNativeVideoPresentation({ request, contentLanguage:args.contentLanguage, headline:args.plan.headline, hasOfficialLogo:Boolean(args.officialLogo?.byteLength),nativeScenePrepared:args.nativeScenePrepared },compact)
+      : request.withText && request.textMode === "exact" ? "The selected Studio text overlay is added separately in editing. Do not generate additional title cards, prices or promotional lettering." : "",
     request.useBusinessDna && args.businessDnaDirection ? "ACCOUNT CONTEXT: "+args.businessDnaDirection : "",
   ].filter(Boolean).join("\n\n");
+  const full=render(args.compactNativePrompt === true);
+  const maximum=request.videoEngine === "wan-flash" ? 1500 : request.videoEngine === "wan27" ? 5000 : request.videoEngine === "wan3" ? 20000 : ["kling","kling-flash","heygen-avatar"].includes(request.videoEngine || "") ? 10000 : 3200;
+  return native && full.length > maximum ? render(true) : full;
+}
+
+/** Guided Studio retains its prepared subject and current shot while the same
+ * native presentation contract replaces only the former local finishing. */
+export function buildAiMediaNativeStudioVideoScenePrompt(args:DirectPromptInput,index:number,durationSeconds:number,continuation=false) {
+  if (args.request.creationMode === "free") return buildAiMediaDirectVideoScenePrompt(args,index,durationSeconds,continuation);
+  const request=args.request, dedup=(value:string)=>deduplicateAiMediaNativeVideoText(value,request,args.plan.headline);
+  const subject=request.idea || args.providerContract?.subject || args.plan.headline || args.plan.subline || "";
+  const scene=args.plan.scenes[index];
+  const envelope=buildAiMediaDirectVideoScenePrompt({...args,request:{...request,freePrompt:""}},index,durationSeconds,continuation);
+  return [subject ? "SUBJECT:\n"+dedup(subject) : "",request.aiInstruction ? "USER DIRECTIONS:\n"+dedup(request.aiInstruction) : "",
+    scene?.visualBrief ? "CURRENT SHOT:\n"+dedup(scene.visualBrief) : "",
+    `GUIDED STYLE (direction only, never visible labels): ${request.visualStyle}/${request.imageStyle}; framing=${request.shotType}; people=${request.peopleMode}; creativity=${request.creativity}; direction=${request.visualDirection}; type=${request.typology}; criteria=${request.peopleCriterion}/${request.settingCriterion}/${request.focusCriterion}; story=${request.sceneMode}/${request.connectScenes ? "linked" : "unlinked"}.`,
+    args.providerContract?.references ? "REFERENCE POLICY: "+args.providerContract.references : "",envelope].filter(Boolean).join("\n\n");
 }

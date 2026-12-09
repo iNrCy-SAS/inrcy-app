@@ -88,6 +88,21 @@ test("media generation requires a confirmed quote and uses the fresh server bala
   h.update(input("grok-lite"), quota("account-a", 300, false)); assert.equal(h.status().quote, null); assert.deepEqual(h.status().authorization, {}); h.dispose();
 });
 
+test("changing native Studio music re-quotes its audio price, invalidates the old authorization and forwards source/music without speech",async()=>{
+  const silent={...input("veo-lite"),source:"studio" as const,withMusic:false,spokenScript:""};
+  const h=harness(silent);
+  h.runTimers();h.respond(0,"account-a");await h.flush();
+  const before=h.status().quote!.totalCredits;
+  h.update({...silent,withMusic:true});
+  assert.equal(h.status().ready,false);assert.deepEqual(h.status().authorization,{});
+  h.runTimers();
+  assert.equal(h.requests[1].input.source,"studio");assert.equal(h.requests[1].input.withMusic,true);assert.equal(h.requests[1].input.spokenScript,"");
+  h.respond(1,"account-a");await h.flush();
+  assert.equal(h.status().ready,true);assert.ok(h.status().quote!.totalCredits>before);
+  assert.equal(h.status().quote!.totalCredits,pricing.quoteAiMediaCredits({...silent,withMusic:true}).totalCredits);
+  h.dispose();
+});
+
 test("a parameter change disables generation immediately and a late old quote never wins", async () => {
   const h = harness(); h.runTimers(); h.respond(0, "account-a"); await h.flush(); assert.equal(h.status().ready, true);
   h.update(input("grok-lite")); assert.equal(h.status().ready, false); assert.deepEqual(h.status().authorization, {}); h.runTimers();

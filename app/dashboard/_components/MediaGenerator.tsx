@@ -68,7 +68,7 @@ import useMediaCreditQuote from "../_hooks/useMediaCreditQuote";
 import MediaEngineCreditControls, { isMediaVideoReferenceCompatible, MediaCreditQuoteSummary, MediaGenerationActions } from "./MediaEngineCreditControls";
 import { getAiMediaVideoModel, getAiMediaVideoModelForCharacterVoice, isAiMediaImageModelCompatible } from "@/lib/aiMediaModelCatalog";
 import { canGenerateAiMediaVideoDuration } from "@/lib/aiMediaVideoTimeline";
-import { getMediaVideoDurationChoices, getMediaVideoContextResolution, getAiMediaVideoReferenceCompatibilityIssue, isMediaVideoBriefCompatible } from "@/lib/aiMediaVideoClientOptions";
+import { getMediaVideoDurationChoices, getMediaVideoContextResolution, getMediaVideoPreparationConsent, getAiMediaVideoReferenceCompatibilityIssue, isMediaVideoBriefCompatible } from "@/lib/aiMediaVideoClientOptions";
 import { recommendAiMediaModel } from "@/lib/aiMediaModelRecommendation";
 
 import styles from "./MediaGenerator.module.css";
@@ -411,6 +411,9 @@ export default function MediaGenerator({
     ? "wan27" : enginePreference.videoEngine;
   const videoModel = getAiMediaVideoModelForCharacterVoice(selectedVideoEngine, characterVoiceSelection.hasProvidedVoice);
   const hasCharacterReferences = mediaSourceMode === "real" && inspirationImages.some(reference => reference.role === "character");
+  const preparationConsent = kind === "video" ? getMediaVideoPreparationConsent({ source, creationMode: "guided", videoEngine: selectedVideoEngine,
+    teamVideoSpeechMode, hasCharacterReferences, inspirationImagesCount: mediaSourceMode === "real" ? inspirationImages.length : 0,
+    hasProvidedCharacterVoice: characterVoiceSelection.hasProvidedVoice, logoRequested: logoMode !== "none" }) : null;
   const videoResolution = getMediaVideoContextResolution(selectedVideoEngine, enginePreference.videoResolution,
     { format, teamVideoSpeechMode, hasCharacterReferences });
   const preferredVideoResolution = enginePreference.videoResolution;
@@ -710,7 +713,7 @@ export default function MediaGenerator({
   const referenceDurationUnsupported = kind === "video" && getAiMediaVideoReferenceCompatibilityIssue(selectedVideoEngine,
     { inspirationImagesCount: referenceCount, durationSeconds: durationSeconds, videoResolution, sceneMode: videoSceneMode })?.code === "AI_MEDIA_VIDEO_REFERENCE_DURATION_UNSUPPORTED";
   const briefCompatible = kind !== "video" || isMediaVideoBriefCompatible(selectedVideoEngine, modelBrief);
-  const creditQuote = useMediaCreditQuote({ kind, format, operation: "generate", creationMode: "guided",
+  const creditQuote = useMediaCreditQuote({ kind, source, withMusic:kind === "video" && withMusic, format, operation: "generate", creationMode: "guided",
     inputMode: "essential", identityMode: effectiveIdentityMode,
     videoEngine: selectedVideoEngine, imageEngine: enginePreference.imageEngine,
     videoResolution, durationSeconds: kind === "video" ? durationSeconds : undefined,
@@ -1566,7 +1569,9 @@ export default function MediaGenerator({
             {t("ai_generator_team_video_consent_title")}
           </h3>
           <p id="ai-media-team-video-consent-description">
-            {t(characterVoiceSelection.hasProvidedVoice
+            {t(preparationConsent
+              ? characterVoiceSelection.hasProvidedVoice ? "ai_generator_native_preparation_voices_label" : "ai_generator_native_preparation_images_label"
+              : characterVoiceSelection.hasProvidedVoice
               ? "ai_generator_character_voice_provider_consent_label"
               : "ai_generator_team_video_provider_description", { provider: videoModel.providerLabel })}
           </p>
@@ -1579,7 +1584,9 @@ export default function MediaGenerator({
             onChange={(event) => setTeamVideoVeoConsent(event.target.checked)}
           />
           <span>
-            {t(characterVoiceSelection.hasProvidedVoice
+            {t(preparationConsent
+              ? characterVoiceSelection.hasProvidedVoice ? "ai_generator_native_preparation_voices_label" : "ai_generator_native_preparation_images_label"
+              : characterVoiceSelection.hasProvidedVoice
               ? "ai_generator_character_voice_provider_consent_label"
               : "ai_generator_team_video_provider_consent", { provider: videoModel.providerLabel })}
           </span>
@@ -1623,7 +1630,7 @@ export default function MediaGenerator({
               hasProvidedCharacterVoice={characterVoiceSelection.hasProvidedVoice}
             providedCharacterVoicesCount={providedCharacterVoicesCount}
             hasCharacterReferences={hasCharacterReferences}
-            videoAudioChoice={{ creationMode: "guided", teamVideoSpeechMode, withNarration: effectiveWithNarration }}
+            videoAudioChoice={{ source, withMusic, creationMode: "guided", teamVideoSpeechMode, withNarration: effectiveWithNarration }}
               onVideoEngineChange={(videoEngine, resolution) => { setTeamVideoVeoConsent(false); setTeamVideoConsentOpen(false); enginePreference.update({ videoEngine, videoResolution: resolution ?? getAiMediaVideoModel(videoEngine).defaultResolution }); }}
               onImageEngineChange={(imageEngine) => enginePreference.update({ imageEngine })}
               onResolutionChange={(resolution) => enginePreference.update({ videoResolution: resolution })} />
@@ -2724,7 +2731,7 @@ export default function MediaGenerator({
                 )}
               </span>
               <small id="ai-media-footer-consent-hint">
-                {t(
+                {preparationConsent ? t("ai_generator_native_preparation_hint", { provider: videoModel.providerLabel }) : t(
                   effectiveIdentityMode === "reference_team" && kind === "video"
                     ? "ai_generator_identity_consent_hint_team_video_cinematic"
                     : kind === "image"
@@ -2735,6 +2742,7 @@ export default function MediaGenerator({
             </span>
           </label>
         ) : null}
+        {preparationConsent && !identityConsentRequired ? <small data-media-native-preparation>{t("ai_generator_native_preparation_hint", { provider: videoModel.providerLabel })}</small> : null}
         <MediaGenerationActions>
           {engineControls}
           {!paidActionsLocked ? <MediaCreditQuoteSummary status={creditQuote} quota={quota} /> : null}

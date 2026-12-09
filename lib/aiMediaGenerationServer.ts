@@ -6,7 +6,9 @@ import type { HeygenPreparedVideo } from "./aiVideoHeygenPreparation.ts";
 
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { getAiMediaImageModel } from "@/lib/aiMediaModelCatalog";
+import { getAiMediaImageModel, getAiMediaVideoModelForCharacterVoice } from "@/lib/aiMediaModelCatalog";
+import { usesHeygenAvatarRoute } from "./aiMediaHeygenRoute.ts";
+import { prepareAiMediaNativeVideoScene } from "./aiMediaNativeVideoScene.ts";
 
 import { buildNormalizedAiGenerationProfile } from "@/lib/aiGenerationProfile";
 import { buildAiMediaVideoDnaBrief } from "@/lib/aiMediaBusinessDna";
@@ -361,14 +363,17 @@ export async function generateAndSaveAiMedia(args: {
   };
 
   args.signal?.throwIfAborted();
+  const nativeStudioVideo = args.request.kind === "video" && args.request.source === "studio";
+  let nativeSceneImagePrepared = false;
   let preparedNarrationVoice = args.request.narrationVoiceMode === "provided" ? args.preparedNarrationVoice ?? null : null;
   if (args.request.narrationVoiceMode === "provided") {
     if (preparedNarrationVoice && (preparedNarrationVoice.accountId !== args.accountId || preparedNarrationVoice.path !== args.request.narrationVoiceSample?.path)) {
       throw new AiMediaRequestValidationError("Le vocal choisi ne correspond plus au compte actuel. Choisissez-le de nouveau.");
     }
     if (!preparedNarrationVoice) {
-      const { preflightAiMediaNarrationVoice } = await import("./aiMediaNarrationVoicePreflight.ts");
-      preparedNarrationVoice = await preflightAiMediaNarrationVoice({ accountId: args.accountId, sample: args.request.narrationVoiceSample, consent: args.request.narrationVoiceConsent, signal: args.signal });
+      const { preflightAiMediaNarrationVoice, preflightAiMediaNativeNarrationVoice } = await import("./aiMediaNarrationVoicePreflight.ts");
+      const preflight = nativeStudioVideo ? preflightAiMediaNativeNarrationVoice : preflightAiMediaNarrationVoice;
+      preparedNarrationVoice = await preflight({ accountId: args.accountId, sample: args.request.narrationVoiceSample, consent: args.request.narrationVoiceConsent, signal: args.signal });
     }
   }
   if (args.request.kind === "video") {
@@ -413,8 +418,36 @@ export async function generateAndSaveAiMedia(args: {
     };
   }
 
+  // New Studio videos are completed by their selected native engines. Never
+  // sell an exact audio asset which that route cannot actually receive.
+  if (nativeStudioVideo) {
+    const avatarRoute = args.request.videoEngine === "heygen-avatar" && usesHeygenAvatarRoute(args.request);
+    if (args.request.withMusic && args.request.soundtrackId) {
+      throw new AiMediaRequestValidationError("Ce moteur ne peut pas recevoir cette piste musicale exacte. Choisissez Musique Auto pour une musique créée par le moteur, ou désactivez la musique. Aucune piste ne sera ajoutée après la génération.");
+    }
+    if (avatarRoute && args.request.withMusic) {
+      throw new AiMediaRequestValidationError("HeyGen Avatar ne peut pas intégrer de musique dans ce parcours. Désactivez la musique ou choisissez un moteur vidéo prenant en charge la musique native.");
+    }
+    if (avatarRoute && args.request.exactDialogue?.length &&
+      !args.request.exactDialogue.some(turn => turn.speaker === "ai_voice")) {
+      const speakingCharacters = new Set(args.request.exactDialogue
+        .filter(turn => turn.speaker === "character").map(turn => turn.characterIndex));
+      if (args.request.inspirationImages.some(image => image.role === "character" && !speakingCharacters.has(image.characterIndex))) {
+        throw new AiMediaRequestValidationError("HeyGen Avatar crée des plans individuels parlants. Ajoutez une réplique pour chaque personnage ou choisissez un moteur de scène de groupe pour conserver les personnages silencieux. Aucun média n’a été généré.");
+      }
+    }
+    if (args.request.narrationVoiceMode === "provided" && !avatarRoute) {
+      throw new AiMediaRequestValidationError("Ce moteur ne peut pas intégrer ce vocal de narration fourni dans sa génération. Choisissez une voix IA native ou un parcours HeyGen Avatar compatible. Aucun vocal ne sera ajouté après la génération.");
+    }
+    if (args.request.identityMode === "reference_team" &&
+      args.request.teamVideoProviderConsent !== args.request.videoEngine &&
+      !(args.request.teamVideoVeoConsent && (args.request.videoEngine === "veo" || args.request.videoEngine === "omni"))) {
+      throw new AiMediaRequestValidationError("Confirmez l’envoi de ces références au moteur vidéo choisi avant de générer. Aucun média n’a été envoyé et aucun crédit n’a été consommé.");
+    }
+  }
+
   const recentSoundtrackIdsTask =
-    args.request.kind === "video" && args.request.withMusic && !args.request.soundtrackId
+    !nativeStudioVideo && args.request.kind === "video" && args.request.withMusic && !args.request.soundtrackId
       ? measure("soundtrack_history", () =>
           getRecentAiMediaSoundtrackIds({
             supabase: args.supabase,
@@ -555,6 +588,16 @@ export async function generateAndSaveAiMedia(args: {
     throw new AiMediaRequestValidationError("Le logo enregistré dans votre Profil est absent ou illisible. Ajoutez-le à nouveau dans votre Profil, puis relancez la création. Aucun logo de remplacement ne sera inventé.");
   }
   const officialLogo = profileLogoRequested ? brandKit.logo : null;
+  if (nativeStudioVideo) {
+    const model = getAiMediaVideoModelForCharacterVoice(providerRequest.videoEngine, hasProvidedAiMediaCharacterVoice(providerRequest.inspirationImages));
+    const avatarRoute = providerRequest.videoEngine === "heygen-avatar" && usesHeygenAvatarRoute(providerRequest);
+    const providerReferences = providerRequest.inspirationImages.length + Number(Boolean(officialLogo) && !avatarRoute);
+    // Single-frame engines receive one AI-created complete scene instead of
+    // treating the logo file as their literal first frame.
+    if (providerReferences > model.maxReferenceImages && !(officialLogo && model.maxReferenceImages === 1)) {
+      throw new AiMediaRequestValidationError(`${model.label} accepte au maximum ${model.maxReferenceImages} fichiers visuels, logo officiel compris. Retirez une référence ou choisissez un moteur disposant de plus de capacité. Aucun média n’a été retiré et aucun élément ne sera ajouté après la génération.`);
+    }
+  }
   if (providerRequest.kind === "image") {
     const imageModel = getAiMediaImageModel(providerRequest.imageEngine || "openai");
     const userReferenceCount = preparedIdentityReferences.buffers.length;
@@ -597,9 +640,9 @@ export async function generateAndSaveAiMedia(args: {
   const freeLogoPlacement = getAiMediaFreeLogoPlacement(logoBrief);
   const effectiveLogoMode = officialLogo && providerRequest.kind === "image" ? "visible"
     : officialLogo && providerRequest.logoMode === "none" ? "discreet" : providerRequest.logoMode;
-  // Image providers render every visible element. Video keeps its existing
-  // deterministic overlays, separate from the native image path.
-  const localDnaLogo = useFreeDna && providerRequest.kind === "video" && Boolean(officialLogo);
+  // Image and new Studio video providers render every visible element.
+  // Historical non-Studio generation retains its existing finishing policy.
+  const localDnaLogo = !nativeStudioVideo && useFreeDna && providerRequest.kind === "video" && Boolean(officialLogo);
   const promptBrandColors = freeBrandPolicy?.useBrandColors && (!useFreeDna || brandKit.hasOfficialPalette) ? brandKit.colors : [];
   const effectiveColors: [string, string, string] = isFreeCreation ? (promptBrandColors.length ? brandKit.colors : ["#000000", "#FFFFFF", "#808080"]) : providerRequest.useBrandColors
     ? brandKit.colors
@@ -836,14 +879,14 @@ export async function generateAndSaveAiMedia(args: {
     const pipelineWarnings: string[] = [];
     const durationSeconds = providerRequest.durationSeconds || 8;
     const segmentDurations = getAiMediaVideoSegmentDurations(durationSeconds, providerRequest.videoEngine, providerRequest.videoResolution, providerRequest.sceneMode);
-    const nativeVoiceoverRequested = isFreeCreation &&
+    const nativeVoiceoverRequested = (isFreeCreation || nativeStudioVideo) &&
       providerRequest.withNarration &&
       providerRequest.teamVideoSpeechMode !== "characters" &&
-      !usesSeparateAiMediaFreeVoiceover(providerRequest);
-    // La voix off Libre est préparée séparément pour tous les moteurs, avant
-    // tout appel vidéo facturé. Seuls les personnages demandent une voix native.
+      (nativeStudioVideo || !usesSeparateAiMediaFreeVoiceover(providerRequest));
+    // New Studio speech is generated natively. Historical other surfaces keep
+    // their previous narration preparation and audio finishing behavior.
     const directExactSpeech = isDirectVideo ? getAiMediaDirectExactSpeech(providerRequest) : undefined;
-    const nativeVoiceoverNarration = nativeVoiceoverRequested && (!isDirectVideo || typeof directExactSpeech === "string")
+    const nativeVoiceoverNarration = !nativeStudioVideo && nativeVoiceoverRequested && (!isDirectVideo || typeof directExactSpeech === "string")
       ? await measure("native_voiceover_copy", () => writeAiMediaFreeNarration({
           accountId: args.accountId,
           request: isDirectVideo ? {...providerRequest,spokenScript:directExactSpeech} : providerRequest,
@@ -853,11 +896,13 @@ export async function generateAndSaveAiMedia(args: {
           maximumSpeechUnits: segmentDurations.reduce((sum, duration) => sum + Math.floor((duration - 1) * 2), 0),
         }))
       : null;
-    if (nativeVoiceoverRequested && !isDirectVideo && !nativeVoiceoverNarration) {
+    if (nativeVoiceoverRequested && !isDirectVideo && !nativeStudioVideo && !nativeVoiceoverNarration) {
       throw new Error("ai_media_native_voiceover_copy_unavailable");
     }
     const nativeNarrationLines = nativeVoiceoverNarration
       ? splitAiMediaFreeNarrationByScene(nativeVoiceoverNarration.script, creativePlan.scenes.length, segmentDurations)
+      : nativeStudioVideo && nativeVoiceoverRequested && directExactSpeech
+      ? splitAiMediaSpokenScript(directExactSpeech, segmentDurations)
       : undefined;
     let subtitleLines: string[] | undefined;
     let narrationSubtitleScript: string | undefined;
@@ -874,10 +919,11 @@ export async function generateAndSaveAiMedia(args: {
 
     const renderTransparentOverlays = () => sharp({ create: { width: format.width, height: format.height, channels: 4,
       background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer().then(empty => creativePlan.scenes.map(() => empty));
-    const requiredVideoText = isFreeCreation && providerRequest.textMode === "exact" && providerRequest.withText;
+    const requiredVideoText = !nativeStudioVideo && isFreeCreation && providerRequest.textMode === "exact" && providerRequest.withText;
     let requiredVideoTextOverlays: Buffer[] | null = null;
     let minimalOverlaysTask: Promise<Buffer[]> | null = null;
     const renderMinimalOverlays = () => {
+      if (nativeStudioVideo) return renderTransparentOverlays();
       if (requiredVideoTextOverlays) return Promise.resolve(requiredVideoTextOverlays);
       if (isFreeCreation) {
         if (localDnaLogo) {
@@ -943,8 +989,8 @@ export async function generateAndSaveAiMedia(args: {
       request: AiMediaGenerationRequest,
       overrides: Partial<VideoProviderOverrides> = {}
     ): Promise<AiVideoProviderResult> => {
-      const separateVoiceover = usesSeparateAiMediaFreeVoiceover(request);
-      const modelRequest = separateVoiceover
+      const separateVoiceover = !nativeStudioVideo && usesSeparateAiMediaFreeVoiceover(request);
+      let modelRequest = nativeStudioVideo ? request : separateVoiceover
         // Exact narration captions are burned in locally with the measured
         // voice. Asking the silent video model too would risk duplicates.
         ? { ...request, withNarration: false, withSubtitles: false }
@@ -967,18 +1013,31 @@ export async function generateAndSaveAiMedia(args: {
               .filter(Boolean)
               .join(" ")
           : "";
-      const providerContract = buildAiMediaVideoProviderContract({
-        request: modelRequest,
+      const nativeAvatarRoute = modelRequest.videoEngine === "heygen-avatar" && usesHeygenAvatarRoute(modelRequest);
+      const needsGuidedScene = nativeStudioVideo && !isDirectVideo && modelRequest.inspirationImages.length > 0 &&
+        !nativeAvatarRoute && !["wan27", "kling", "kling-flash"].includes(String(modelRequest.videoEngine)) &&
+        !hasProvidedAiMediaCharacterVoice(modelRequest.inspirationImages);
+      const nativeSingleFrame = nativeStudioVideo && (needsGuidedScene ||
+        Boolean(officialLogo) && getAiMediaVideoModelForCharacterVoice(modelRequest.videoEngine, hasProvidedAiMediaCharacterVoice(modelRequest.inspirationImages)).maxReferenceImages === 1);
+      if (nativeStudioVideo && officialLogo && !nativeAvatarRoute && !nativeSingleFrame) {
+        // Keep all user image and voice indices stable. The server-owned logo
+        // is not a sixth user upload and never changes the customer's quote.
+        modelRequest = { ...modelRequest, inspirationImages: [...modelRequest.inspirationImages,
+          { mimeType: "image/png", data: officialLogo.toString("base64"), role: "inspiration", usage: "required" }] };
+      }
+      const contractFor = (request: AiMediaGenerationRequest, precomposed = overrides.identityTeamPrecomposed) => buildAiMediaVideoProviderContract({
+        request,
+        ...(nativeStudioVideo ? { nativeStudioComposition: true } : {}),
         globalMediaConstraints,
         durationSeconds: getAiMediaVideoSegmentDurations(request.durationSeconds || 8, request.videoEngine, request.videoResolution, request.sceneMode)[0],
         brandColors: effectiveColors,
         profileFallback,
         nativeNarrationLines,
         subtitleLines,
-        identityTeamPrecomposed: overrides.identityTeamPrecomposed,
+        identityTeamPrecomposed: precomposed,
         identityTeamMemberCount: overrides.identityTeamMemberCount,
       });
-      const providerArgs: AiVideoProviderGenerationArgs = {
+      let providerArgs: AiVideoProviderGenerationArgs = {
         accountId: args.accountId,
         jobId: args.jobId,
         request: modelRequest,
@@ -986,7 +1045,8 @@ export async function generateAndSaveAiMedia(args: {
         ...(isDirectVideo ? { directVideo: true, identityTeamGoogleEgressConsent: request.teamVideoVeoConsent === true } : {}),
         canonicalPrompt: prompt,
         canonicalPromptSha256: promptHash,
-        providerContract,
+        providerContract: contractFor(modelRequest),
+        ...(nativeStudioVideo ? { nativeStudioComposition: true, officialLogo } : {}),
         creativeBrief: request.subjectSource === "custom" ? "" : buildAiMediaVideoDnaBrief(profile),
         brandColors: effectiveColors,
         profession: request.subjectSource === "custom" ? "" :
@@ -1006,13 +1066,30 @@ export async function generateAndSaveAiMedia(args: {
         signal: args.signal,
         ...(args.deadlineAt === undefined ? {} : { deadlineAt: args.deadlineAt - 45_000 }),
       };
+      if (nativeSingleFrame) {
+        const { buildAiMediaCharacterAiVoiceDirection } = await import("./aiMediaCharacterAiVoice.ts");
+        const nativeCharacterVoiceDirection = buildAiMediaCharacterAiVoiceDirection(request);
+        const scene = await prepareAiMediaNativeVideoScene(providerArgs,
+          request.inspirationImages.map(image => Buffer.from(image.data, "base64")));
+        const sceneRequest: AiMediaGenerationRequest = { ...request, inspirationImages: [{
+          mimeType: "image/png", data: scene.toString("base64"), role: "inspiration", usage: "required",
+        }] };
+        providerArgs = { ...providerArgs, request: sceneRequest, officialLogo: null, nativeScenePrepared: true,
+          ...(nativeCharacterVoiceDirection ? { nativeCharacterVoiceDirection } : {}),
+          ...(sceneRequest.identityMode === "reference_team" ? { identityTeamPrecomposed: true,
+            identityTeamMemberCount: preparedCharacterBuffers.length as 2 | 3,
+            directVideo: false,
+            identityTeamGoogleEgressConsent: request.teamVideoVeoConsent === true } : {}),
+          providerContract: contractFor(sceneRequest, sceneRequest.identityMode === "reference_team") };
+        nativeSceneImagePrepared = true;
+      }
       try {
         return args.agentVideoFallback && modelRequest.videoEngine === "veo-lite"
           ? await generateInrAgentVideoWithFallback(providerArgs, generateOriginalAiVideoClips)
           : await generateAiMediaVideoWithTechnicalFallback(providerArgs, generateOriginalAiVideoClips);
       } catch (primaryError) {
         if (isAiVideoProviderPending(primaryError)) throw primaryError;
-        if (isDirectVideo) throw primaryError;
+        if (isDirectVideo || nativeStudioVideo) throw primaryError;
         args.signal?.throwIfAborted();
         recordVideoEngineFailure({
           engine: request.videoEngine || "omni",
@@ -1029,10 +1106,10 @@ export async function generateAndSaveAiMedia(args: {
       }
     };
 
-    // Le préflight TTS de Grok Libre et du parcours Guidé précède les appels
-    // image/vidéo. Les autres moteurs Libre conservent leur voix native.
+    // New Studio goes directly to native scene/video generation; the remaining
+    // branches retain legacy non-Studio reference and narration behavior.
     const generateVideoGateway = () => measure("video_generation", async () => {
-      if (isDirectVideo) return await generateProviderVideo(providerRequest, providerRequest.identityMode === "reference_team"
+      if (isDirectVideo || nativeStudioVideo) return await generateProviderVideo(providerRequest, providerRequest.identityMode === "reference_team"
         ? { identityTeamMemberCount: preparedCharacterBuffers.length as 2 | 3 }
         : {});
       // R2V composes the scene itself. Original images must remain separate:
@@ -1334,7 +1411,7 @@ export async function generateAndSaveAiMedia(args: {
       measure,
     });
     const narrationTask =
-      providerRequest.teamVideoSpeechMode === "characters" || nativeVoiceoverRequested || !providerRequest.withNarration
+      nativeStudioVideo || providerRequest.teamVideoSpeechMode === "characters" || nativeVoiceoverRequested || !providerRequest.withNarration
         ? Promise.resolve(emptyNarrationResult())
         : measure("narration_pipeline", () =>
             generateNarrationResult(providerRequest)
@@ -1363,7 +1440,7 @@ export async function generateAndSaveAiMedia(args: {
       }
     }
     const characterDialogueRequested =
-      providerRequest.teamVideoMode === "cinematic" &&
+      (nativeStudioVideo || providerRequest.teamVideoMode === "cinematic") &&
       providerRequest.teamVideoSpeechMode === "characters";
     // Une citation destinée à un personnage doit être validée avant tout appel
     // vidéo facturé. Une consigne de voix off peut naturellement contenir une
@@ -1419,7 +1496,7 @@ export async function generateAndSaveAiMedia(args: {
     }
     const videoGatewayTask = generateVideoGateway();
     const soundtrackTask = measure("soundtrack", async () => {
-      if (!providerRequest.withMusic) {
+      if (nativeStudioVideo || !providerRequest.withMusic) {
         return { value: null, warnings: [] as string[] };
       }
       try {
@@ -1457,6 +1534,7 @@ export async function generateAndSaveAiMedia(args: {
     });
     const overlaysTask = measure("video_overlays", async () => {
       try {
+        if (nativeStudioVideo) return { value: await renderTransparentOverlays(), warnings: [] as string[], error: null };
         if (isFreeCreation) return { value: await renderMinimalOverlays(), warnings: [] as string[], error: null };
         const value = await Promise.all(
           creativePlan.scenes.map((scene, index) =>
@@ -1502,7 +1580,7 @@ export async function generateAndSaveAiMedia(args: {
     } catch (error) {
       if (isAiVideoProviderPending(error)) {
         const pendingNativeSpeech = characterDialogueRequested || nativeVoiceoverRequested;
-        const finishingRequested = Boolean(providerRequest.withText || (officialLogo && (localDnaLogo || effectiveLogoMode !== "none")) ||
+        const finishingRequested = !nativeStudioVideo && Boolean(providerRequest.withText || (officialLogo && (localDnaLogo || effectiveLogoMode !== "none")) ||
           providerRequest.withMusic || providerRequest.withSubtitles || (providerRequest.withNarration && !pendingNativeSpeech));
         let sourceStartSeconds = 0;
         const clips = segmentDurations.map(seconds => {
@@ -1510,7 +1588,7 @@ export async function generateAndSaveAiMedia(args: {
           sourceStartSeconds += seconds; return clip;
         });
         const pendingInput = {clips,overlays:clips.map(()=>Buffer.alloc(0)),width:format.width,height:format.height,durationSeconds,
-          nativeAudioMode:pendingNativeSpeech ? "dialogue" as const : "mute" as const,soundtrack:null,narration:null,preserveComposition:true};
+          nativeAudioMode:nativeStudioVideo || pendingNativeSpeech ? "dialogue" as const : "mute" as const,soundtrack:null,narration:null,preserveComposition:true};
         const pendingMetadata = {provider:error.task.provider,model:error.task.model,video_engine:"heygen-avatar",video_engine_result:"heygen-avatar",
           video_resolution:providerRequest.videoResolution,format:providerRequest.format,creation_mode:providerRequest.creationMode,
           prompt_version:activePromptVersion,prompt_sha256:promptHash,provider_request_ids:error.task.stage === "voice_preparation" ? [] : [error.task.videoId],
@@ -1623,14 +1701,14 @@ export async function generateAndSaveAiMedia(args: {
       clips, overlays, width: format.width, height: format.height, durationSeconds,
       preserveComposition: args.preserveOutputComposition,
       soundtrack, narration: narrationAudio,
-      ...(narrationSubtitleScript && narrationAudio
+      ...(!nativeStudioVideo && narrationSubtitleScript && narrationAudio
         ? { subtitles: { script: narrationSubtitleScript } }
-        : nativeSubtitleScript && (nativeCharacterDialoguePreserved || nativeVoiceoverPreserved)
+        : !nativeStudioVideo && nativeSubtitleScript && (nativeCharacterDialoguePreserved || nativeVoiceoverPreserved)
         ? { subtitles: { script: nativeSubtitleScript, source: "native" as const } }
         : {}),
-      // "Sans parole" must also remove unexpected provider speech; lowering
-      // the native track to ambience would still leave audible voices.
-      nativeAudioMode: nativeCharacterDialoguePreserved || nativeVoiceoverPreserved
+      // Studio asks the native engine for its complete audio choices. Legacy
+      // silent requests still mute provider speech before their optional mix.
+      nativeAudioMode: nativeStudioVideo || nativeCharacterDialoguePreserved || nativeVoiceoverPreserved
         ? "dialogue"
         : "mute",
     };
@@ -1667,6 +1745,7 @@ export async function generateAndSaveAiMedia(args: {
       );
     } catch (compositionError) {
       args.signal?.throwIfAborted();
+      if (nativeStudioVideo) throw compositionError;
       if (isAiMediaContentPolicyRejection(compositionError)) throw compositionError;
       if (requiredVideoText) throw new Error("ai_media_video_exact_text_composition_failed", { cause: compositionError });
       if (providerRequest.inputMode === "essential" || providerRequest.withNarration || characterDialogueRequested || providerRequest.withMusic) {
@@ -1850,6 +1929,11 @@ export async function generateAndSaveAiMedia(args: {
       : providerRequest.videoEngine || "veo");
     providerMetadata = {
       provider: videoGateway.provider,
+      ...(nativeStudioVideo ? { native_studio_composition: true,
+        native_logo_reference_supplied: Boolean(officialLogo),
+        logo_application_method: officialLogo ? nativeSceneImagePrepared ? "native_scene_image" : "native_provider" : "none",
+        text_application_method: providerRequest.withText ? "native_provider" : "none",
+        local_logo_composition_applied: false, local_text_composition_applied: false } : {}),
       model: videoGateway.model,
       selected_video_engine: providerRequest.videoEngine,
       resolved_video_engine: technicalFallbackEngine || providerRequest.videoEngine,
@@ -1966,7 +2050,9 @@ export async function generateAndSaveAiMedia(args: {
           duration_seconds: providerRequest.durationSeconds,
           connect_scenes: providerRequest.connectScenes,
           inspiration_image_count: providerRequest.inspirationImages.length,
-          exact_logo_applied: providerRequest.kind === "video" && Boolean(officialLogo),
+          exact_logo_applied: !nativeStudioVideo && providerRequest.kind === "video" && Boolean(officialLogo),
+          ...(nativeStudioVideo ? { native_logo_reference_supplied: Boolean(officialLogo),
+            logo_application_method: officialLogo ? nativeSceneImagePrepared ? "native_scene_image" : "native_provider" : "none", native_studio_composition: true } : {}),
           ...(providerRequest.kind === "image" ? { native_logo_reference_supplied: Boolean(officialLogo),
             logo_application_method: officialLogo ? "native_provider" : "none" } : {}),
           logo_version_applied: officialLogo ? brandKit.logoVersion : null,

@@ -29,6 +29,7 @@ export type AiMediaCreditsQuoteInput = {
   kind: string;
   operation?: string;
   creationMode?: string;
+  source?: string;
   imageEngine?: unknown;
   format?: unknown;
   videoEngine?: unknown;
@@ -37,6 +38,7 @@ export type AiMediaCreditsQuoteInput = {
   inspirationImagesCount?: number;
   hasProvidedCharacterVoice?: boolean;
   withNarration?: boolean;
+  withMusic?: boolean;
   voiceMode?: string;
   teamVideoSpeechMode?: string;
   narrationVoiceMode?: string;
@@ -145,7 +147,7 @@ export function quoteAiMediaCredits(input: AiMediaCreditsQuoteInput): AiMediaCre
   const preparationCredits = composeFirstFrame ? 7 + inputReferences * 2 : input.creationMode === "free" ? 7 : 0;
   const preparationLabel = composeFirstFrame ? "Préparation de la première image" : "Préparation et finition";
   const nativeDialogue = input.teamVideoSpeechMode === "characters" || input.voiceMode === "characters";
-  const narrationCredits = input.withNarration && input.creationMode !== "free" && !nativeDialogue ? 2 : 0;
+  const narrationCredits = input.source !== "studio" && input.withNarration && input.creationMode !== "free" && !nativeDialogue ? 2 : 0;
   return {
     tariffVersion: AI_MEDIA_CREDIT_TARIFF_VERSION,
     totalCredits: videoCredits + referenceCredits + narrationCredits + preparationCredits,

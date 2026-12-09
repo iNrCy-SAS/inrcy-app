@@ -28,6 +28,8 @@ export type AiMediaPromptBuilderArgs = {
   logoComposedLocally?: boolean;
   /** Le texte, le téléphone et le logo exacts seront posés localement. */
   deferVisibleElementsToComposer?: boolean;
+  /** Current Studio video is delivered complete by its selected supplier. */
+  nativeStudioComposition?: boolean;
   copy?: {
     headline?: string;
     subline?: string;

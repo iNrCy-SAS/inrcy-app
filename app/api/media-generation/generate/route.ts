@@ -376,20 +376,28 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
     context.requestId = normalizedRequest.requestId;
     let preparedNarrationVoice: PreparedAiMediaNarrationVoice | null = null;
     if (normalizedRequest.narrationVoiceMode === "provided") {
-      const { isAiMediaVoiceCloneConfigured, supportsAiMediaClonedNarrationLanguage } = await import("@/lib/aiMediaNarrationVoiceClone");
-      if (!isAiMediaVoiceCloneConfigured()) return jsonError({ status: 503, code: "AI_MEDIA_VOICE_CLONE_UNAVAILABLE", message: "La synthèse avec votre voix est momentanément indisponible. Votre vocal est conservé." });
-      const { preflightAiMediaNarrationVoice, resolveAiMediaNarrationVoiceLanguage } = await import("@/lib/aiMediaNarrationVoicePreflight");
-      const [voiceProfile, voiceBusiness] = await Promise.all([
-        current.supabase.from("profiles").select("*").eq("user_id", context.accountId).maybeSingle(),
-        current.supabase.from("business_profiles").select("*").eq("user_id", context.accountId).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
-      ]);
-      if (voiceProfile.error || voiceBusiness.error) throw new AiMediaRequestValidationError("La langue de narration n’a pas pu être vérifiée. Réessayez dans quelques instants ; aucun crédit n’a été réservé.");
-      const language = resolveAiMediaNarrationVoiceLanguage({ profile: voiceProfile.data, business: voiceBusiness.data, request: normalizedRequest });
-      if (!supportsAiMediaClonedNarrationLanguage(language)) throw new AiMediaRequestValidationError("La synthèse avec votre voix n’est pas disponible dans cette langue. Choisissez une autre langue de narration.");
-      preparedNarrationVoice = await preflightAiMediaNarrationVoice({
-        accountId: context.accountId, sample: normalizedRequest.narrationVoiceSample,
-        consent: normalizedRequest.narrationVoiceConsent, signal: executionSignal, language,
-      });
+      if (normalizedRequest.kind === "video" && normalizedRequest.source === "studio") {
+        const { preflightAiMediaNativeNarrationVoice } = await import("@/lib/aiMediaNarrationVoicePreflight");
+        preparedNarrationVoice = await preflightAiMediaNativeNarrationVoice({
+          accountId: context.accountId, sample: normalizedRequest.narrationVoiceSample,
+          consent: normalizedRequest.narrationVoiceConsent, signal: executionSignal,
+        });
+      } else {
+        const { isAiMediaVoiceCloneConfigured, supportsAiMediaClonedNarrationLanguage } = await import("@/lib/aiMediaNarrationVoiceClone");
+        if (!isAiMediaVoiceCloneConfigured()) return jsonError({ status: 503, code: "AI_MEDIA_VOICE_CLONE_UNAVAILABLE", message: "La synthèse avec votre voix est momentanément indisponible. Votre vocal est conservé." });
+        const { preflightAiMediaNarrationVoice, resolveAiMediaNarrationVoiceLanguage } = await import("@/lib/aiMediaNarrationVoicePreflight");
+        const [voiceProfile, voiceBusiness] = await Promise.all([
+          current.supabase.from("profiles").select("*").eq("user_id", context.accountId).maybeSingle(),
+          current.supabase.from("business_profiles").select("*").eq("user_id", context.accountId).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+        ]);
+        if (voiceProfile.error || voiceBusiness.error) throw new AiMediaRequestValidationError("La langue de narration n’a pas pu être vérifiée. Réessayez dans quelques instants ; aucun crédit n’a été réservé.");
+        const language = resolveAiMediaNarrationVoiceLanguage({ profile: voiceProfile.data, business: voiceBusiness.data, request: normalizedRequest });
+        if (!supportsAiMediaClonedNarrationLanguage(language)) throw new AiMediaRequestValidationError("La synthèse avec votre voix n’est pas disponible dans cette langue. Choisissez une autre langue de narration.");
+        preparedNarrationVoice = await preflightAiMediaNarrationVoice({
+          accountId: context.accountId, sample: normalizedRequest.narrationVoiceSample,
+          consent: normalizedRequest.narrationVoiceConsent, signal: executionSignal, language,
+        });
+      }
     }
 
     try { assertAiMediaFreeExactNarrationFits(normalizedRequest); }

@@ -589,8 +589,8 @@ test("Générer Vidéo compose trois contrats de mode réellement distincts", ()
     /MULTISCÈNE : structurer 2 séquences/,
     /film d’animation 3D premium/,
     /Fabriqué à Arras/,
-    /MUSIQUE :/,
-    /NARRATION :/,
+    /MUSIC: generate/,
+    /VOIX OFF NATIVE/,
   ]) {
     assert.match(criteriaPrompt, expected);
   }
@@ -787,7 +787,7 @@ test("Générer Image et Générer Vidéo gardent des contrats moteur distincts"
     copy: { headline: "Du bois brut au meuble unique" },
   });
   assert.match(videoPrompt, /9:16/);
-  assert.match(videoPrompt, /plans vidéo originaux/);
+  assert.match(videoPrompt, /réaliser la scène complète directement dans le moteur choisi/);
   assert.match(videoPrompt, /RÉFÉRENCE OBLIGATOIRE — DÉCOR/);
   assert.match(videoPrompt, /INSPIRATION UNIQUEMENT/);
   assert.match(videoPrompt, /Du bois brut au meuble unique/);
@@ -934,7 +934,7 @@ test("Vidéo conserve la matrice critères, réalisation, durée, audio, texte e
       logoMode: "visible",
     }),
   );
-  const prompt = buildAiMediaPrompt({ request, profile: profileFixture() });
+  const prompt = buildAiMediaPrompt({ request, profile: profileFixture(), hasLogo: true });
   for (const expected of [
     /IA AVEC CRITÈRES/,
     /exactement 2 personnes/,
@@ -946,9 +946,9 @@ test("Vidéo conserve la matrice critères, réalisation, durée, audio, texte e
     /DURÉE EXACTE : 20 secondes/,
     /MULTISCÈNE : structurer 2 séquences/,
     /Collection Atelier Horizon/,
-    /Voix choisie : homme, style de voix Orus/,
-    /MUSIQUE :/,
-    /LOGO STRUCTURÉ — visible/,
+    /male off-screen narrator; assertive, direct and professional/,
+    /MUSIC: generate/,
+    /OFFICIAL LOGO:.*integrate it natively once/i,
   ]) {
     assert.match(prompt, expected);
   }
@@ -1096,7 +1096,7 @@ test("requestId et historique imposent une vraie variation sans affaiblir le bri
     });
     assert.ok(videoPrompt.includes(videoBrief));
     assert.match(videoPrompt, /ANTI-RÉPÉTITION VIDÉO/);
-    assert.match(videoPrompt, /aucune succession de plans ni structure récente/);
+    assert.match(videoPrompt, /Aucun recyclage non demandé ni succession de plans générique/);
     const videoSignature = videoPrompt.match(
       /SIGNATURE NARRATIVE PROPRE À CETTE REQUÊTE : ([^\n]+)/,
     )?.[1];
@@ -1170,6 +1170,17 @@ test("les modes texte none, ai et exact restent distincts jusque dans le prompt"
       copy: { headline: "Cette accroche IA ne doit pas gagner" },
     });
 
+    if (kind === "video") {
+      assert.match(nonePrompt, /No unsolicited titles/);
+      assert.match(nonePrompt, /Subtitles|Sous-titres/);
+      assert.match(aiPrompt, /VISIBLE TEXT/);
+      assert.equal(aiPrompt.split("Du bois local au meuble unique").length - 1, 1);
+      assert.match(exactPrompt, /exact case\/accents\/punctuation/);
+      assert.ok(exactPrompt.includes("Le bois prend forme"));
+      assert.doesNotMatch(exactPrompt, /Cette accroche IA ne doit pas gagner|added separately|superposer localement/);
+      assert.ok(aiPrompt.includes("Ancienne composition frontale dans l’atelier"));
+      continue;
+    }
     assert.match(nonePrompt, /aucun texte visible ne doit être créé/i);
     for (const forbiddenElement of [
       /slogan/i,

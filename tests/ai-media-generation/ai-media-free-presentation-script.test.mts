@@ -7,6 +7,7 @@ import ts from "typescript";
 import * as safeWarnings from "../../lib/aiSdkSafeWarnings.ts";
 import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
 import * as prompts from "../../lib/aiMediaFreeGenerationPrompt.ts";
+import * as directVideo from "../../lib/aiMediaDirectVideoPipeline.ts";
 import * as globalConstraints from "../../lib/aiMediaGlobalConstraints.ts";
 import * as catalog from "../../lib/aiMediaModelCatalog.ts";
 import * as timeline from "../../lib/aiMediaVideoTimeline.ts";
@@ -120,6 +121,7 @@ for (const engine of ["wan27", "heygen"] as const) {
       ["ai", { createDownload: () => async () => { throw new Error("real_download_forbidden"); } }],
       ["@/lib/aiGatewayAccountGuard", {}], ["./aiMediaBuffer.ts", { bufferFromUint8ArrayView }],
       ["./aiMediaFreeGenerationPrompt.ts", prompts], ["@/lib/aiMediaGenerationContracts", contracts],
+      ["./aiMediaDirectVideoPipeline.ts", directVideo],
       ["./aiMediaModelCatalog.ts", catalog], ["./aiMediaVideoTimeline.ts", timeline], ["./aiMediaVideoContinuity.ts", {}],
       ["./aiMediaVideoTemporaryImages.ts", {}], ["@/lib/aiMediaSensitiveText", sensitive],
       ["./aiMediaVideoProviderContract.ts", boundary], ["./aiMediaCharacterVoices.ts", voices],
