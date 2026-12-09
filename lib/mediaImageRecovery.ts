@@ -61,6 +61,39 @@ export async function recoverTruncatedJpeg(
   return await recoverJpegPixels(bytes);
 }
 
+/** Walk marker boundaries, never EXIF thumbnail bytes, to find the outer
+ * JPEG end marker. This only chooses the normal path; its normal Sharp pixel
+ * decoding remains authoritative. Entropy byte stuffing/restarts and multiple
+ * progressive scans are handled without allocating a decoded image. */
+function hasJpegOuterEndMarker(bytes: Buffer) {
+  let offset = 2;
+  let entropy = false;
+  let sawScan = false;
+  while (offset < bytes.length) {
+    if (entropy) {
+      while (offset < bytes.length && bytes[offset] !== 0xff) offset++;
+      if (offset >= bytes.length) return false;
+    }
+    if (bytes[offset] !== 0xff) return false;
+    while (offset < bytes.length && bytes[offset] === 0xff) offset++;
+    if (offset >= bytes.length) return false;
+    const marker = bytes[offset++];
+    if (entropy && (marker === 0x00 || marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (marker === 0xd9) return sawScan;
+    if (marker === 0xd8 || marker === 0x00) return false;
+    if (marker === 0x01) continue;
+    if (offset + 2 > bytes.length) return false;
+    const segmentLength = bytes.readUInt16BE(offset);
+    if (segmentLength < 2 || offset + segmentLength > bytes.length) return false;
+    const wasEntropy: boolean = entropy;
+    offset += segmentLength;
+    // DNL may occur inside entropy; other segments precede the next scan.
+    entropy = marker === 0xda || wasEntropy && marker === 0xdc;
+    if (marker === 0xda) sawScan = true;
+  }
+  return false;
+}
+
 /** Probe only the magic/end bytes before forking native variant decoders.
  * Decoding the same unterminated JPEG in parallel can consume a shared native
  * error before another variant receives it, leaving only "Unknown error".
@@ -86,7 +119,7 @@ export async function recoverJpegMissingEndMarker(
   if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff || tail.readUInt16BE(0) === 0xffd9) return null;
   const bytes = typeof input === "string" ? await readFile(input) : input;
   if (bytes.byteLength > IMAGE_JPEG_RECOVERY_MAX_SOURCE_BYTES) throw new Error("image_recovery_source_too_large");
-  if (bytes.length < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff || bytes.readUInt16BE(bytes.length - 2) === 0xffd9) return null;
+  if (bytes.length < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff || bytes.readUInt16BE(bytes.length - 2) === 0xffd9 || hasJpegOuterEndMarker(bytes)) return null;
   return await recoverJpegPixels(bytes);
 }
 

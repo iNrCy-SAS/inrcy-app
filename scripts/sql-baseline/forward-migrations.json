@@ -6,10 +6,15 @@
     {
       "name": "20261206183112_restore_password_link_preflight_twenty_four_hours.sql",
       "sha256": "cef9f745aaac0310df894fc389e0dc8b5e58d30a5ae92b113f5f958a50e137e5"
+    },
+    {
+      "name": "20261209111951_heygen_private_preparation_cleanup.sql",
+      "sha256": "6f3cdbb0f8d321709687cbb03145add9fb8867893c0d6cb643ad52679d119358"
     }
   ],
   "gitAttributesAppend": [
     "# Keep the new forward migration and its guarded function definition stable.",
-    "supabase/migrations/20261206183112_restore_password_link_preflight_twenty_four_hours.sql text eol=lf"
+    "supabase/migrations/20261206183112_restore_password_link_preflight_twenty_four_hours.sql text eol=lf",
+    "supabase/migrations/20261209111951_heygen_private_preparation_cleanup.sql text eol=lf"
   ]
 }

@@ -612,10 +612,13 @@ async function uploadOneChunk(params: {
 
       const expectedStatus = params.finalChunk ? 201 : 206;
       if (response.status !== expectedStatus) {
-        const responseText = (await response.text().catch(() => "")).slice(0, 1_000);
+        const responseText = (await response.text().catch(() => "")).slice(0, 1_000).trim();
+        const responseMessage = !responseText || /^(?:null|undefined)$/i.test(responseText)
+          ? `TikTok upload vidéo HTTP ${response.status}.`
+          : responseText;
         throw new TikTokRangeUploadError(
           "tiktok_chunk_upload_failed",
-          responseText || `TikTok upload vidéo HTTP ${response.status}.`,
+          responseMessage,
           {
             retryable: isRetryableHttpStatus(response.status),
             status: response.status,

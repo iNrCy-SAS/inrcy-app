@@ -23,6 +23,7 @@ import { loadInrAgentStudioMediaPreferences } from "@/lib/inrAgentMediaPreferenc
 import { blocksInrAgentReferenceFallback } from "@/lib/inrAgentMediaReferences";
 import { normalizeAiMediaGeneratorPreferences } from "@/lib/aiMediaGenerationPreferences";
 import { applySafePreferredCta } from "@/lib/boosterCtaPreferences";
+import { fitConfiguredGeneratedThreadsPost } from "@/lib/threadsGeneratedCaption";
 import { loadBoosterCtaDefaults } from "@/lib/boosterCtaDefaultsServer";
 import { releaseInrAgentPublicationIdea } from "@/lib/inrAgentPublicationIdeaLifecycle";
 import { loadInstantMediaMixState } from "@/lib/inrAgentInstantMediaState";
@@ -760,7 +761,7 @@ export async function POST(request: Request) {
       for (const channel of channels) {
         const post = versions[channel];
         if (!post) continue;
-        versions[channel] = applySafePreferredCta({
+        versions[channel] = channel === "threads" ? fitConfiguredGeneratedThreadsPost(post, ctaDefaults) : applySafePreferredCta({
           channel,
           post,
           defaults: ctaDefaults,

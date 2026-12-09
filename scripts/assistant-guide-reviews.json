@@ -1134,7 +1134,7 @@
     "agent-media-engines": {
       "guideDigest": "7b82fab38ab3480dec78e234b1a96307864ba53b403bb23782cfb309546cbe21",
       "sources": {
-        "app/api/agent/actions/prepare-publish/route.ts": "0beaec36920aeeecc8de899fa0649ef97e1e7d6f0e43c93260ae998a844539ce",
+        "app/api/agent/actions/prepare-publish/route.ts": "08e111785308524c6d280de0238edb189a16f4e1f2fa7bb84392e14e9b37edd3",
         "app/dashboard/agent/AgentClient.tsx": "b8660d32b4d0ed548127a227b9e390afbc4714022574b1d91d5a403d13916b8e",
         "app/dashboard/agent/_lib/agent.utils.ts": "806b2e2ddfe1e1802aad22dc20b705af9e167589f1bc6ecceb33ee15a9a2d87b",
         "lib/aiMediaFreeGenerationPrompt.ts": "65596d9f6c21d3d850c69fb425a32c63a48c6dc96c5fec462fc7b1d827a22a23",

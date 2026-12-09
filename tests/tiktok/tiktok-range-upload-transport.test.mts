@@ -530,3 +530,40 @@ test("publish-now ne matérialise plus la vidéo TikTok et cron réinjecte le ch
   assert.match(cron, /tiktokUploadCheckpoint/);
   assert.match(cron, /_tiktokUploadCheckpoint/);
 });
+
+for (const body of ["null", " null \n", "NULL", "undefined", "", " \n\t"]) {
+  test(`un diagnostic d'upload TikTok vide ou non actionnable conserve HTTP404 (${JSON.stringify(body)})`, async () => {
+    let uploadCalls = 0;
+    const fetchImpl = (async (input, init) => {
+      if (String(input).includes("storage.example.test")) return sourceResponse({ firstByte: 0, lastByte: 2, totalBytes: 3 });
+      uploadCalls += 1;
+      await consumeRequestBody(init);
+      return new Response(body, { status: 404 });
+    }) as typeof fetch;
+    await assert.rejects(uploadTikTokVideoFromRangeSource({ source: makeSource(),
+      uploadUrl: "https://open-upload.tiktokapis.com/video/?upload_id=fixture", contentType: "video/mp4",
+      totalBytes: 3, chunkSize: 3, totalChunkCount: 1, fetchImpl }), (error: unknown) => {
+      assert.ok(error instanceof TikTokRangeUploadError);
+      assert.equal(error.message, "TikTok upload vidéo HTTP 404.");
+      assert.equal(error.code, "tiktok_chunk_upload_failed"); assert.equal(error.status, 404); assert.equal(error.retryable, false);
+      return true;
+    });
+    assert.equal(uploadCalls, 1, "A diagnostic fix must not retry or create another upload session");
+  });
+}
+
+test("un diagnostic d'upload TikTok explicite reste inchangé avec son statut et sa politique de reprise", async () => {
+  let uploadCalls = 0;
+  const providerMessage = "Le transfert a été refusé par TikTok.";
+  const fetchImpl = (async (input, init) => {
+    if (String(input).includes("storage.example.test")) return sourceResponse({ firstByte: 0, lastByte: 2, totalBytes: 3 });
+    uploadCalls += 1; await consumeRequestBody(init); return new Response(providerMessage, { status: 403 });
+  }) as typeof fetch;
+  await assert.rejects(uploadTikTokVideoFromRangeSource({ source: makeSource(),
+    uploadUrl: "https://open-upload.tiktokapis.com/video/?upload_id=fixture", contentType: "video/mp4",
+    totalBytes: 3, chunkSize: 3, totalChunkCount: 1, fetchImpl }), (error: unknown) => {
+    assert.ok(error instanceof TikTokRangeUploadError); assert.equal(error.message, providerMessage);
+    assert.equal(error.status, 403); assert.equal(error.retryable, false); return true;
+  });
+  assert.equal(uploadCalls, 1);
+});

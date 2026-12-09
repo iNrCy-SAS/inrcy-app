@@ -30,6 +30,7 @@ import { applySafePreferredCta, getPreferredWebsiteUrlForChannel, type BoosterCt
 import { buildBoosterMessage, buildBoosterHashtagLine, getBoosterInstagramCaptionState, type BoosterCtaContext } from "@/lib/boosterCta";
 import { INSTAGRAM_CAPTION_MAX_LENGTH, InstagramCaptionValidationError } from "./instagramCaptionLimits.ts";
 import { fitGeneratedInstagramPost } from "./instagramGeneratedCaption.ts";
+import { fitConfiguredGeneratedThreadsPost } from "./threadsGeneratedCaption.ts";
 import { sanitizeGmbGeneratedPost } from "@/lib/googleBusinessCompliance";
 import { getAiEngineTemperature, getAiLanguageLabel } from "@/lib/aiWritingProfile";
 import { prepareMediaForSelectedWriter } from "@/lib/aiMediaUnderstanding";
@@ -2067,6 +2068,9 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
     safeVersions.x = fitGeneratedXContent(applySafePreferredCta({
       channel: "x", post: safeVersions.x, defaults: args.ctaDefaults, preserveExplicit: false,
     }));
+  }
+  if (safeVersions.threads) {
+    safeVersions.threads = fitConfiguredGeneratedThreadsPost(safeVersions.threads, args.ctaDefaults);
   }
   if (safeVersions.instagram) {
     const configured = args.ctaDefaults ? applySafePreferredCta({
