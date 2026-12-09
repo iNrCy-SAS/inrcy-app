@@ -20,9 +20,6 @@ const call=(name,args=[],role='service_role')=>db.transaction(async tx=>{
  await tx.exec('SET LOCAL ROLE '+role);
  return (await tx.query('SELECT site_admin_pilot.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') AS result',args)).rows[0].result;
 });
-let demandId,originalEnsure;
-const prepare=(authority=A,demand=demandId,account=ADMIN,actor=ADMIN)=>call('site_admin_pool_prepare',[account,actor,demand,authority]);
-const claim=(slot,worker=randomUUID(),authority=A)=>call('site_admin_pool_claim',[ADMIN,ADMIN,demandId,authority,slot,worker]);
 async function seedAuthority(id){
  const name=id===A?'a':'b';
  await db.query(`INSERT INTO site_admin_pilot.site_sql_hosting_resources(hosting_key,home_root,technical_domain,state,max_slots,quota_bytes,headroom_bytes,slot_budget_bytes,observed_bytes,observed_slots,observed_at,observation_proof_hash)
@@ -42,7 +39,6 @@ before(async()=>{
  GRANT USAGE ON SCHEMA public,auth TO service_role,anon,authenticated;
  GRANT SELECT,UPDATE ON public.inrcy_accounts,public.inrcy_account_members,public.profiles,public.subscriptions,public.inrcy_account_subscriptions TO service_role;`);
  await db.exec(readFileSync(path.join(BASE,'supabase/migrations/20261209185947_site_admin_pilot_schema.sql'),'utf8'));
- originalEnsure=await value("SELECT pg_get_functiondef('site_admin_pilot.site_sql_pool_ensure(uuid,uuid)'::regprocedure)");
  await db.exec(readFileSync(path.join(ROOT,'supabase/migrations/20261209224544_site_admin_single_pool_run.sql'),'utf8'));
  await db.exec(readFileSync(path.join(ROOT,'supabase/migrations/20261209230358_site_admin_two_host_queue.sql'),'utf8'));
  const memoryName=readdirSync(path.join(ROOT,'supabase/migrations')).find(name=>name.endsWith('_site_admin_global_memory_margin.sql'));
@@ -55,7 +51,7 @@ beforeEach(async()=>{
  await db.exec(`TRUNCATE site_admin_pilot.site_admin_pool_runs,site_admin_pilot.site_sql_pool_demands,site_admin_pilot.site_sql_pool_claims,site_admin_pilot.site_sql_pool_refills,site_admin_pilot.site_sql_pool_slots,site_admin_pilot.site_sql_authorities,site_admin_pilot.site_sql_hosting_resources,site_admin_pilot.site_wordpress_pool,public.profiles,public.inrcy_account_members,public.inrcy_accounts,auth.users CASCADE;`);
  await db.query('INSERT INTO auth.users VALUES($1),($2)',[ADMIN,OTHER]);await db.query('INSERT INTO public.inrcy_accounts VALUES($1),($2)',[ADMIN,OTHER]);
  await db.query("INSERT INTO public.profiles VALUES($1,'admin'),($2,'admin')",[ADMIN,OTHER]);await db.query("INSERT INTO public.inrcy_account_members VALUES($1,$1,'owner',true),($2,$2,'owner',true)",[ADMIN,OTHER]);
- await seedAuthority(A);await seedAuthority(B);demandId=await seedDemand();
+ await seedAuthority(A);await seedAuthority(B);await seedDemand();
 });
 after(()=>db.close());
 
