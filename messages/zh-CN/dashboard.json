@@ -2067,6 +2067,7 @@
     "healthIssue_refill_blocked": "补充储备受阻",
     "healthIssue_monitor_stale": "近期没有监控运行",
     "launchQueued": "你的项目已保存。准备工作将自动继续。你可以返回预览。",
+    "launchWaitingCapacity": "您的网站准备工作正在等待。项目已保存，并将自动继续。",
     "creationPrestigeRequired": "Prestige 包含网站创建服务",
     "creationPrestigePrice": "Prestige · 每月 128 欧元（不含增值税）",
     "creationPrestigeDescription": "使用 Prestige 创建并托管新网站。您现有的 WordPress 连接仍可在当前方案中使用。",

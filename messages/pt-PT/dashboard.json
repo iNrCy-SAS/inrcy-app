@@ -2067,6 +2067,7 @@
     "healthIssue_refill_blocked": "Reposição bloqueada",
     "healthIssue_monitor_stale": "Sem monitorização recente",
     "launchQueued": "O seu projeto está guardado. A preparação continua automaticamente. Pode voltar à pré-visualização.",
+    "launchWaitingCapacity": "A preparação do seu site está em espera. O seu projeto está guardado e será retomado automaticamente.",
     "creationPrestigeRequired": "A criação de sites está incluída no Prestige",
     "creationPrestigePrice": "Prestige · 128 € sem IVA / mês",
     "creationPrestigeDescription": "Crie e aloje o seu novo site com o Prestige. A ligação WordPress existente continua disponível na sua oferta atual.",

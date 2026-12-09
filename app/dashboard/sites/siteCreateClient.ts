@@ -3,7 +3,7 @@ import type { SiteCreationProjectAnswers } from "@/lib/sites/step4Contracts";
 import type { WordPressPoolAssignment } from "@/lib/sites/poolContracts";
 import type { SitePublication, SitePublicationReceipt, SitePublicationLiveBinding } from "@/lib/sites/publishingContracts";
 import { parseGeneratedSite, parseSiteGenerationResult } from "@/lib/sites/generatedProject";
-import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
+import { requestSiteJson, requestAdminPoolPreparation, SiteConnectionRequestError } from "./siteConnectionClient";
 import { SITE_CREATION_PAGE_IDS } from "@/lib/sites/step4Contracts";
 import type { SitePreflightDraft } from "@/lib/sites/preflightDraftContracts";
 import { requestRecoverableSiteGeneration, type SiteGenerationRequestJournal } from "./siteGenerationRecoveryClient";
@@ -145,7 +145,7 @@ export async function launchWordPress({ accountId, project, intent: saved, signa
   if(intent.publication?.status==="applied"&&intent.publication.hash!==await projectHash(currentProject))intent=createSiteLaunchIntent(accountId);
   const preparationProject = intent.preparation?.project ?? currentProject, preparationHash = await projectHash(preparationProject);
   if (intent.preparation && intent.preparation.hash !== preparationHash) throw new SiteLaunchClientError("SITE_POOL_CONFLICT", intent);
-  let resumed = false,serverCheckpoint = false;
+  let resumed = false,serverCheckpoint = false,capacityWaits = 0;
   const persist = async () => { signal.throwIfAborted(); let accepted: boolean | void; try { accepted = await persistIntent(copy(intent!)); } catch { throw new SiteConnectionRequestError("SITE_CREATE_STORAGE_UNAVAILABLE"); } if (accepted === false) throw new SiteConnectionRequestError("SITE_CREATE_STORAGE_UNAVAILABLE"); signal.throwIfAborted(); };
   const request = async <T>(endpoint: string, method = "GET", body?: unknown): Promise<T> => {
     signal.throwIfAborted(); const response = await requestSiteJson<T & { accountId?: string }>(endpoint, accountId, signal, method, body); signal.throwIfAborted();
@@ -230,7 +230,14 @@ export async function launchWordPress({ accountId, project, intent: saved, signa
         if (pool.assignment?.status === "assigned") break;
         if (!demand || demand.status !== "waiting") throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
         intent.preparation.requestId = demand.id; await rememberPreparation(); onStage?.("queued");
-        await waitForPreparation(signal); signal.throwIfAborted();
+        // The persisted demand is the sole authority for the admin runner.
+        // No account, slot, authority or publication identifier comes from this body.
+        const preparationStatus = await requestAdminPoolPreparation(accountId, signal);
+        capacityWaits = preparationStatus === "waiting_capacity" ? Math.min(3,capacityWaits+1) : 0;
+        // Keep the same durable intent while the private cron can finish it.
+        // Back off to 20/40/60s; cancellation never submits another generation.
+        for (let wait=0;wait<Math.max(1,capacityWaits);wait++) await waitForPreparation(signal);
+        signal.throwIfAborted();
         pool = await preparationRequest<PoolState>(); acceptDemand(pool);
         if (pool.assignment?.status === "assigned") break;
       }

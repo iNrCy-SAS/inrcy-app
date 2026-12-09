@@ -2067,6 +2067,7 @@
     "healthIssue_refill_blocked": "Aanvulling geblokkeerd",
     "healthIssue_monitor_stale": "Geen recente controle",
     "launchQueued": "Je project is opgeslagen. De voorbereiding gaat automatisch verder. Je kunt terug naar het voorbeeld.",
+    "launchWaitingCapacity": "De voorbereiding van uw site wacht. Uw project is opgeslagen en wordt automatisch hervat.",
     "creationPrestigeRequired": "Websites maken is inbegrepen bij Prestige",
     "creationPrestigePrice": "Prestige · € 128 exclusief btw / maand",
     "creationPrestigeDescription": "Maak en host uw nieuwe website met Prestige. Uw bestaande WordPress-verbinding blijft beschikbaar binnen uw huidige aanbod.",

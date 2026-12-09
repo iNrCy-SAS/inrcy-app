@@ -7,7 +7,7 @@ import type { CreationAnswers, CreationField } from "./siteCreationDraft";
 import { SITE_CREATION_PAGE_IDS, type SiteCreationProjectState } from "@/lib/sites/step4Contracts";
 import type { SiteGeneratedProject } from "@/lib/sites/generationContracts";
 import type { SiteDomainLaunch } from "@/lib/sites/domainLaunchContracts";
-import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
+import { requestSiteJson, siteConnectionErrorKey, SiteConnectionRequestError } from "./siteConnectionClient";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import { generatedSiteStorageKey, parseSiteGenerationResult } from "./siteGeneratedProject";
 import { createSiteLaunchIntent, generatePreview, refinePreview, launchWordPress } from "./siteCreateClient";
@@ -115,7 +115,7 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     catch (issue) {
       if (valid()) {
         const code = issue instanceof SiteConnectionRequestError ? issue.code : null;
-        setError(code === "SITE_CREATION_BRIEF_REQUIRED" ? "quickNeedsDna" : code === "SITE_CREATE_STORAGE_UNAVAILABLE" ? "quickDraftStorageError" : code === "SITE_GENERATION_RECOVERY_PENDING" ? "generationRecoveryPending" : code === "SITE_GENERATION_ATTEMPT_FAILED" ? "generationRecoveryFailed" : code === "SITE_PUBLISH_RECONCILIATION_REQUIRED" ? "draftRecoveryPublicationPending" : code?.startsWith("SITE_DOMAIN_") ? "domainLaunchError" : "generationError");
+        setError(code === "SITE_SQL_CAPACITY_UNAVAILABLE" ? siteConnectionErrorKey(code) : code === "SITE_CREATION_BRIEF_REQUIRED" ? "quickNeedsDna" : code === "SITE_CREATE_STORAGE_UNAVAILABLE" ? "quickDraftStorageError" : code === "SITE_GENERATION_RECOVERY_PENDING" ? "generationRecoveryPending" : code === "SITE_GENERATION_ATTEMPT_FAILED" ? "generationRecoveryFailed" : code === "SITE_PUBLISH_RECONCILIATION_REQUIRED" ? "draftRecoveryPublicationPending" : code?.startsWith("SITE_DOMAIN_") ? "domainLaunchError" : "generationError");
         if (code === "SITE_CREATION_BRIEF_REQUIRED") setPhase("form");
       }
     } finally { if (revision === sequence.current && alive.current && scopeRef.current === scopedKey) { setBusy(false); setQueued(false); locked.current = false; } }

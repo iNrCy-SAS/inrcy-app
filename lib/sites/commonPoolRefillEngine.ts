@@ -115,9 +115,11 @@ export async function provisionCommonPoolJob(initial: CommonPoolJob, dependencie
   }
 }
 
-/** Two bounded workers maximum; the fleet uses one per authority and the database fences all instances. */
-export async function refillCommonPool(input: { authorityId: string; workerId: string; requestId: string; signal: AbortSignal; capacityRefreshed?: boolean; planned?: boolean; maxWorkers?: 1 | 2 }, dependencies: { store: CommonPoolWorkerStore; driver: CommonPoolWorkerDriver; now?: () => number }) {
+/** Configured bounded workers; PostgreSQL admits and fences every instance. */
+export async function refillCommonPool(input: { authorityId: string; workerId: string; requestId: string; signal: AbortSignal; capacityRefreshed?: boolean; planned?: boolean; maxWorkers?: number }, dependencies: { store: CommonPoolWorkerStore; driver: CommonPoolWorkerDriver; now?: () => number }) {
   if (![input.authorityId,input.workerId,input.requestId].every(uuid)) throw Error("SITE_SQL_INVALID_REQUEST");
+  const maximum = input.maxWorkers ?? 2;
+  if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 16) throw Error("SITE_SQL_INVALID_REQUEST");
   if (!dependencies.driver.configured()) return {status:"configuration_required" as const,workers:[]};
   input.signal.throwIfAborted();
   if (!input.capacityRefreshed) await dependencies.driver.refreshCapacity(input.authorityId,input.signal);
@@ -127,14 +129,20 @@ export async function refillCommonPool(input: { authorityId: string; workerId: s
   secondKey[6]=(secondKey[6]&15)|64;secondKey[8]=(secondKey[8]&63)|128;
   const secondHex=secondKey.toString("hex"),secondWorkerId=[secondHex.slice(0,8),secondHex.slice(8,12),secondHex.slice(12,16),secondHex.slice(16,20),secondHex.slice(20)].join("-");
   const work = async (workerId: string): Promise<CommonPoolWorkerResult> => { input.signal.throwIfAborted(); const claimed = await dependencies.store.claim(input.authorityId,workerId); if (!claimed) return {status:"idle"}; if (claimed.authorityId !== input.authorityId) throw Error("SITE_SQL_CONFLICT"); if(claimed.phase==="ready"||claimed.phase==="blocked")return{status:claimed.phase,slotId:claimed.slotId}; return provisionCommonPoolJob(claimed,{...dependencies,signal:input.signal}); };
-  const outcomes = await Promise.allSettled(input.maxWorkers === 1 ? [work(input.workerId)] : [work(input.workerId),work(secondWorkerId)]);
+  const workerIds = [input.workerId, secondWorkerId];
+  for (let index = 2; index < maximum; index++) {
+    const bytes = createHash("sha256").update(`inrcy-common-pool-claim-v2|${input.authorityId}|${input.workerId}|${index}`).digest().subarray(0,16);
+    bytes[6]=(bytes[6]&15)|64; bytes[8]=(bytes[8]&63)|128;
+    const hex=bytes.toString("hex"); workerIds.push([hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-"));
+  }
+  const outcomes = await Promise.allSettled(workerIds.slice(0,maximum).map(work));
   return {status:"processed" as const,workers:outcomes.map(outcome => outcome.status === "fulfilled" ? outcome.value : {status:"lease_lost" as const})};
 }
 
 export type CommonPoolAuthorityResult = { authorityId: string; status: "completed" | "unavailable" | "deferred"; workers: CommonPoolWorkerResult[] };
 
 /** Probe every authority before planning; one failed dependency cannot hide a healthy alternative. */
-export async function refillCommonPoolFleet(input: { authorityIds: string[]; requestId: string; signal: AbortSignal }, dependencies: {
+export async function refillCommonPoolFleet(input: { authorityIds: string[]; requestId: string; signal: AbortSignal; workerLimits?: Record<string,number> }, dependencies: {
   store: CommonPoolWorkerStore; driver: CommonPoolWorkerDriver; newWorkerId: () => string; now?: () => number;
   recordUnavailable?: (authorityId: string) => Promise<void>;
 }) {
@@ -170,7 +178,7 @@ export async function refillCommonPoolFleet(input: { authorityIds: string[]; req
   await bounded(async authority => {
     if (authority.status !== "completed") return;
     try {
-      const result = await refillCommonPool({authorityId:authority.authorityId,workerId:dependencies.newWorkerId(),requestId:input.requestId,signal:input.signal,capacityRefreshed:true,planned:true,maxWorkers:1},dependencies);
+      const result = await refillCommonPool({authorityId:authority.authorityId,workerId:dependencies.newWorkerId(),requestId:input.requestId,signal:input.signal,capacityRefreshed:true,planned:true,maxWorkers:input.workerLimits?.[authority.authorityId] ?? 1},dependencies);
       authority.workers = result.workers;
     } catch (issue) { if (input.signal.aborted) throw issue; await unavailable(authority); }
   });

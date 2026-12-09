@@ -2067,6 +2067,7 @@
     "healthIssue_refill_blocked": "Nachschub blockiert",
     "healthIssue_monitor_stale": "Kein aktueller Überwachungslauf",
     "launchQueued": "Ihr Projekt ist gespeichert. Die Vorbereitung läuft automatisch weiter. Sie können zur Vorschau zurückkehren.",
+    "launchWaitingCapacity": "Die Vorbereitung Ihrer Website wartet. Ihr Projekt ist gespeichert und wird automatisch fortgesetzt.",
     "creationPrestigeRequired": "Website-Erstellung ist in Prestige enthalten",
     "creationPrestigePrice": "Prestige · 128 € zzgl. MwSt. / Monat",
     "creationPrestigeDescription": "Erstellen und hosten Sie Ihre neue Website mit Prestige. Ihre bestehende WordPress-Verbindung bleibt in Ihrem aktuellen Angebot verfügbar.",

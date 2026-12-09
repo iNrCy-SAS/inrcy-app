@@ -2067,6 +2067,7 @@
     "healthIssue_refill_blocked": "การเติมเว็บไซต์สำรองติดขัด",
     "healthIssue_monitor_stale": "ไม่มีการตรวจติดตามล่าสุด",
     "launchQueued": "บันทึกโปรเจกต์ของคุณแล้ว การเตรียมจะดำเนินต่อโดยอัตโนมัติ คุณสามารถกลับไปดูตัวอย่างได้",
+    "launchWaitingCapacity": "การเตรียมเว็บไซต์ของคุณกำลังรอดำเนินการ โปรเจกต์บันทึกไว้แล้วและจะดำเนินการต่อโดยอัตโนมัติ",
     "creationPrestigeRequired": "แพ็กเกจ Prestige รวมการสร้างเว็บไซต์",
     "creationPrestigePrice": "Prestige · 128 ยูโร ไม่รวมภาษีมูลค่าเพิ่ม / เดือน",
     "creationPrestigeDescription": "สร้างและโฮสต์เว็บไซต์ใหม่ด้วย Prestige การเชื่อมต่อ WordPress เดิมยังใช้งานได้ในแพ็กเกจปัจจุบัน",

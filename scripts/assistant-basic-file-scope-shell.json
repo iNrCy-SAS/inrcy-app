@@ -1140,7 +1140,10 @@
     "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
-      "lib/sites/adminPilotAccess.ts"
+      "lib/sites/adminPilotAccess.ts",
+      "app/api/sites/pool/run/route.ts",
+      "lib/sites/adminPoolRuntime.ts",
+      "lib/sites/commonPoolRefillRuntime.ts"
     ],
     "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
   },
@@ -1149,7 +1152,10 @@
     "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
-      "lib/sites/adminPilotAccess.ts"
+      "lib/sites/adminPilotAccess.ts",
+      "app/api/sites/pool/run/route.ts",
+      "lib/sites/adminPoolRuntime.ts",
+      "lib/sites/commonPoolRefillRuntime.ts"
     ],
     "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
   },

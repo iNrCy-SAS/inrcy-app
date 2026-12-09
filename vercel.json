@@ -104,6 +104,10 @@
     {
       "path": "/api/cron/inrstats-visibility",
       "schedule": "7,22,37,52 * * * *"
+    },
+    {
+      "path": "/api/cron/sites-admin-queue",
+      "schedule": "*/1 * * * *"
     }
   ],
   "functions": {

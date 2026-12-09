@@ -11,6 +11,7 @@ import { finalizeWordPressPoolAssignmentForRecovery, reconcileWordPressPoolReser
   quarantineRejectedWordPressPoolCandidateForRecovery, WordPressPoolCandidateRejectedError,
   WordPressPoolPrecommitInspectionUnavailableError, deferUnavailableWordPressPoolCandidateForRecovery } from "./poolAssignments";
 import { publishSiteProjectForRecovery } from "./publishing";
+import { isSiteAdminPilotIdentityAllowed } from "./adminPilotAccess";
 
 export type PoolPublicationJob = { demandId: string; accountId: string; actorId: string; assignmentId: string;
   project: SiteGeneratedProject; projectHash: string; idempotencyKey: string; publicationKey: string;
@@ -57,7 +58,7 @@ export async function recoverPoolPublications(deps: PoolPublicationRecoveryDepen
   if (!uuid(workerId)) throw failure("SITE_SQL_INVALID_REQUEST");
   signal.throwIfAborted();
   const raw = await deps.claim(workerId);
-  if (!Array.isArray(raw) || raw.length > 2) throw failure("SITE_SQL_INVALID_RESPONSE");
+  if (!Array.isArray(raw) || raw.length > 16) throw failure("SITE_SQL_INVALID_RESPONSE");
   const jobs = raw.map(parsePoolPublicationJob);
   if (new Set(jobs.map(job => job.demandId)).size !== jobs.length) throw failure("SITE_SQL_INVALID_RESPONSE");
   const result: Result = { claimed: jobs.length, completed: 0, retry: 0, attention: 0, leaseLost: 0 }, now = deps.now ?? Date.now;
@@ -100,10 +101,24 @@ async function rpc(name: string, args: Record<string, unknown>) {
   return response.data;
 }
 const fence = (job: PoolPublicationJob) => ({ p_demand_id: job.demandId, p_epoch: job.epoch, p_fence: job.fence });
-export async function runConfiguredPoolPublicationRecovery(signal: AbortSignal) {
+export async function runConfiguredPoolPublicationRecovery(signal: AbortSignal, scope?: { accountId: string; actorId: string }) {
+  // An unscoped invocation remains closed. The cron supplies only the validated
+  // server-configured pilot pair; it never accepts an account from its request.
+  if (!scope || !uuid(scope.accountId) || !uuid(scope.actorId)
+    || !await isSiteAdminPilotIdentityAllowed(scope.accountId, scope.actorId)) throw failure("SITE_ACCESS_DENIED");
+  const current = await requireSiteCreationRecoveryAccess(scope.accountId, scope.actorId);
+  if (!current.canManageInfrastructure) throw failure("SITE_ACCESS_DENIED");
+  const policy = await supabaseAdmin.from("site_sql_pool_policy").select("publication_max_parallel,global_max_parallel").eq("id",1)
+    .abortSignal(AbortSignal.timeout(15_000)).maybeSingle();
+  if (policy.error || !policy.data || ![policy.data.publication_max_parallel,policy.data.global_max_parallel].every(value=>Number.isSafeInteger(value)&&value>=1&&value<=32)) throw failure("SITE_SQL_INVALID_RESPONSE");
+  const limit = Math.min(16,policy.data.publication_max_parallel,policy.data.global_max_parallel);
   return recoverPoolPublications({
-    // Global claim stays closed until an account-bound admin queue is implemented.
-    claim: async () => { throw failure("SITE_ACCESS_DENIED"); },
+    async claim(workerId) {
+      if (!await isSiteAdminPilotIdentityAllowed(scope.accountId, scope.actorId)) throw failure("SITE_ACCESS_DENIED");
+      const value = await rpc("site_admin_pool_publication_claim", { p_account_id: scope.accountId, p_actor_id: scope.actorId, p_worker_id: workerId, p_limit: limit });
+      if (!Array.isArray(value) || value.some(job => !object(job) || job.accountId !== scope.accountId || job.actorId !== scope.actorId)) throw failure("SITE_SQL_INVALID_RESPONSE");
+      return value;
+    },
     renew: job => rpc("site_sql_pool_publication_renew", fence(job)),
     async settle(job, outcome, code) {
       const value = await rpc("site_sql_pool_publication_settle", { ...fence(job), p_outcome: outcome, p_code: code });

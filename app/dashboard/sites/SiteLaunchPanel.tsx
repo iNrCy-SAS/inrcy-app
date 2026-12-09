@@ -6,7 +6,7 @@ import type { SiteGeneratedProject } from "@/lib/sites/generationContracts";
 import type { WordPressPoolAssignment } from "@/lib/sites/poolContracts";
 import type { SitePublication, SitePublicationReceipt } from "@/lib/sites/publishingContracts";
 import { confirmInrcy } from "@/lib/inrcyDialog";
-import { requestSiteJson, siteRequestErrorCode, SiteConnectionRequestError } from "./siteConnectionClient";
+import { requestSiteJson, requestAdminPoolPreparation, siteConnectionErrorKey, siteRequestErrorCode, SiteConnectionRequestError } from "./siteConnectionClient";
 import css from "./SiteLaunchPanel.module.css";
 
 type Props = { accountId: string; project: SiteGeneratedProject; domain: string | null; enabled: boolean;
@@ -20,6 +20,7 @@ export default function SiteLaunchPanel({ accountId, project, domain, enabled, o
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [projectHash, setProjectHash] = useState("");
   const alive = useRef(true), operation = useRef(false), controller = useRef<AbortController | null>(null), prepareKey = useRef<string | null>(null);
   const sequence = useRef(0);
+  const capacityWaits = useRef(0);
   const publicationKey = useRef<{ key: string; hash: string; version: number } | null>(null);
   const assigned = pool?.assignment?.status === "assigned", waiting = pool?.request?.status === "waiting";
   const current = publication?.publication, applied = Boolean(current?.status === "applied" && projectHash && current.projectHash === projectHash);
@@ -53,12 +54,12 @@ export default function SiteLaunchPanel({ accountId, project, domain, enabled, o
     catch (issue) {
       if (!alive.current || request.signal.aborted) return;
       const code = siteRequestErrorCode(issue);
-      setError(code === "SITE_POOL_UNAVAILABLE" ? "launchNoSpace" : code === "SITE_POOL_CONFLICT" ? "launchExisting"
+      setError(code === "SITE_SQL_CAPACITY_UNAVAILABLE" ? siteConnectionErrorKey(code) : code === "SITE_POOL_UNAVAILABLE" ? "launchNoSpace" : code === "SITE_POOL_CONFLICT" ? "launchExisting"
         : code === "SITE_PUBLISH_RECONCILIATION_REQUIRED" ? "launchUncertain" : "launchError");
     } finally { if (revision === sequence.current) { operation.current = false; if (alive.current && !request.signal.aborted) setBusy(false); } }
   }, []);
   useEffect(() => {
-    sequence.current+=1;controller.current?.abort();operation.current=false;prepareKey.current=null;publicationKey.current=null;setPool(null);setPublication(null);
+    sequence.current+=1;controller.current?.abort();operation.current=false;prepareKey.current=null;publicationKey.current=null;capacityWaits.current=0;setPool(null);setPublication(null);
     void run(refresh);
     return()=>{sequence.current+=1;controller.current?.abort();operation.current=false;};
   }, [refresh, run]);
@@ -66,15 +67,19 @@ export default function SiteLaunchPanel({ accountId, project, domain, enabled, o
     if(!projectHash)return;
     if(pool?.request&&pool.request.projectHash!==projectHash)throw new SiteConnectionRequestError("SITE_POOL_CONFLICT");
     prepareKey.current ??= pool?.request?.idempotencyKey ?? crypto.randomUUID();
-    await requestSiteJson("/api/sites/pool", accountId, signal, "POST", { action: "prepare", idempotencyKey: prepareKey.current,projectHash,project });
+    const prepared = await requestSiteJson<PoolState>("/api/sites/pool", accountId, signal, "POST", { action: "prepare", idempotencyKey: prepareKey.current,projectHash,project });
+    if (prepared.request?.status === "waiting") {
+      const status = await requestAdminPoolPreparation(accountId, signal);
+      capacityWaits.current = status === "waiting_capacity" ? Math.min(3,capacityWaits.current+1) : 0;
+    }
     await refresh(signal);
   },[accountId,project,projectHash,pool?.request,refresh]);
   const prepare = () => void run(prepareSpace);
   useEffect(() => {
     if(!enabled||busy||!waiting||!projectHash||pool?.request?.projectHash!==projectHash)return;
-    const timer=setTimeout(()=>void run(prepareSpace),20000);
+    const timer=setTimeout(()=>void run(prepareSpace),20000*Math.max(1,capacityWaits.current));
     return()=>clearTimeout(timer);
-  },[enabled,busy,waiting,projectHash,pool?.request?.projectHash,prepareSpace,run]);
+  },[enabled,busy,waiting,projectHash,pool?.request?.projectHash,prepareSpace,run,error]);
   useEffect(()=>{
     if(!enabled||busy||!publicationWaiting)return;
     const timer=setTimeout(()=>void run(refresh),20000);

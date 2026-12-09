@@ -2067,6 +2067,7 @@
     "healthIssue_refill_blocked": "Réapprovisionnement bloqué",
     "healthIssue_monitor_stale": "Surveillance sans exécution récente",
     "launchQueued": "Votre projet est sauvegardé. Sa préparation continue automatiquement. Vous pouvez revenir à l’aperçu.",
+    "launchWaitingCapacity": "La préparation de votre site est en attente. Votre projet est enregistré et reprendra automatiquement.",
     "creationPrestigeRequired": "La création de site est incluse dans Prestige",
     "creationPrestigePrice": "Prestige · 128 € HT / mois",
     "creationPrestigeDescription": "Créez et hébergez votre nouveau site avec Prestige. Votre connexion WordPress existante reste disponible dans votre offre actuelle.",

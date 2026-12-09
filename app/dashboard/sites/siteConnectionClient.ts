@@ -6,6 +6,7 @@ export class SiteConnectionRequestError extends Error {
 /** Only our finite error codes reach the interface; remote error text is never shown. */
 export function siteConnectionErrorKey(code: string | null): string {
   if (!code) return "connectionErrorGeneric";
+  if (code === "SITE_SQL_CAPACITY_UNAVAILABLE") return "launchWaitingCapacity";
   const keys: Partial<Record<SiteErrorCode, string>> = {
     SITE_AUTH_REQUIRED: "connectionErrorAccess", SITE_ACCESS_DENIED: "connectionErrorAccess", SITE_PREMIUM_REQUIRED: "connectionErrorAccess", SITE_PRESTIGE_REQUIRED: "creationPrestigeRequired", SITE_ORIGIN_REJECTED: "connectionErrorAccess",
     SITE_ACCOUNT_CHANGED: "connectionErrorConflict", SITE_CONFLICT: "connectionErrorConflict", SITE_NOT_CONNECTED: "connectionErrorConflict",
@@ -22,6 +23,22 @@ export function siteConnectionErrorKey(code: string | null): string {
     SITE_AI_UNAVAILABLE: "workspaceErrorAi", SITE_AI_INVALID_RESPONSE: "workspaceErrorAi", SITE_AI_QUOTA_EXCEEDED: "workspaceErrorQuota", SITE_NOTHING_TO_APPLY: "workspaceErrorEmpty",
   };
   return keys[code as SiteErrorCode] || "connectionErrorGeneric";
+}
+
+/** One interactive pass; capacity waiting preserves the caller's saved intent. */
+export async function requestAdminPoolPreparation(accountId: string, signal: AbortSignal): Promise<string> {
+  let result: { status: string; workers: unknown[] };
+  try { result = await requestSiteJson("/api/sites/pool/run", accountId, signal, "POST", {}); }
+  catch (error) {
+    // A fresh capacity refusal can race the probe. It is the same queued wait,
+    // including the legacy HTTP503 response, and must not stop automatic resume.
+    if (!signal.aborted && error instanceof SiteConnectionRequestError && error.code === "SITE_SQL_CAPACITY_UNAVAILABLE") return "waiting_capacity";
+    throw error;
+  }
+  if (!["ready", "pending", "idle", "busy", "waiting_capacity", "configuration_required"].includes(result.status)
+    || !Array.isArray(result.workers) || result.workers.length > 32) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
+  if (result.status === "configuration_required") throw new SiteConnectionRequestError("SITE_POOL_NOT_READY");
+  return result.status;
 }
 
 export function siteRequestErrorCode(error: unknown): string {

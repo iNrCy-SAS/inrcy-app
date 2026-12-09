@@ -2067,6 +2067,7 @@
     "healthIssue_refill_blocked": "Replenishment blocked",
     "healthIssue_monitor_stale": "No recent monitoring run",
     "launchQueued": "Your project is saved. Preparation continues automatically. You can return to the preview.",
+    "launchWaitingCapacity": "Your site preparation is waiting. Your project is saved and will resume automatically.",
     "creationPrestigeRequired": "Site creation is included in Prestige",
     "creationPrestigePrice": "Prestige · €128 excluding VAT / month",
     "creationPrestigeDescription": "Create and host your new website with Prestige. Your existing WordPress connection remains available with your current offer.",
