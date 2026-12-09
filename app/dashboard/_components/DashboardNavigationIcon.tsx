@@ -3,12 +3,14 @@
 import { useId } from "react";
 import styles from "./DashboardNavigationIcon.module.css";
 
-export type DashboardNavigationIconKind = "bell" | "gps" | "contact" | "shop" | "cash" | "admin" | "account" | "logout" | "help" | "refresh" | "building";
+export type DashboardNavigationIconKind = "bell" | "gps" | "contact" | "contacts" | "reviews" | "shop" | "cash" | "admin" | "account" | "logout" | "help" | "refresh" | "building";
 
 const PALETTES: Record<DashboardNavigationIconKind, readonly [string, string, string, string]> = {
   bell: ["#ffda54", "#f2b323", "#cf8610", "#885015"],
   gps: ["#53d7ef", "#2bb7d4", "#1883a9", "#165773"],
   contact: ["#ff9b9b", "#f56a8c", "#d94377", "#932e5c"],
+  contacts: ["#a3f4df", "#53cbbd", "#299caa", "#1c617e"],
+  reviews: ["#fff4c9", "#f6d77e", "#d8a13f", "#996625"],
   shop: ["#ed83df", "#cb50c5", "#9938b5", "#602b85"],
   cash: ["#6ce6bc", "#2dbe9c", "#12947f", "#0c625d"],
   admin: ["#b5c8eb", "#829ec8", "#5c77a7", "#394e7a"],
@@ -75,6 +77,36 @@ export default function DashboardNavigationIcon({ kind, className }: { kind: Das
         <path d="m6 33 10-11 3 2 3-2 10 11H6Z" fill={body} />
         <path d="m6 15 13 9 13-9M7 32l8-9m8 0 8 9" stroke="#ffb4bb" strokeWidth=".9" strokeLinejoin="round" opacity=".75" />
         <path d="M8 33h22" stroke="#b83769" strokeWidth="1" strokeLinecap="round" />
+      </> : null}
+
+      {kind === "contacts" ? <>
+        <path d="m28 6 6 4v23l-5 2-1-29Z" fill={edge} stroke="#216e84" strokeWidth=".8" strokeLinejoin="round" />
+        <rect x="8" y="5" width="22" height="29" rx="4" fill={body} stroke="#91e7d8" strokeWidth="1" />
+        <path d="M11 6v27" stroke="#d5fff2" strokeWidth=".8" opacity=".55" />
+        <path d="M6 11h5m-5 7h5m-5 7h5" stroke="#cbf7ec" strokeWidth="2.3" strokeLinecap="round" />
+        <circle cx="20.5" cy="15" r="4" fill="#e2fff4" stroke="#91dcd2" strokeWidth=".6" />
+        <path d="M14 28v-2a6.5 6.5 0 0 1 13 0v2H14Z" fill="#d3fff2" />
+        <path d="M31 12h3m-3 6h3m-3 6h3" stroke="#9be6df" strokeWidth="1.5" strokeLinecap="round" />
+      </> : null}
+
+      {kind === "reviews" ? <>
+        <defs>
+          <radialGradient id={`${id}-reviews-glow`}><stop stopColor="#ffd96b" stopOpacity=".45" /><stop offset="1" stopColor="#ffc347" stopOpacity="0" /></radialGradient>
+        </defs>
+        <circle cx="25" cy="23" r="16" fill={`url(#${id}-reviews-glow)`} />
+        <path d="m25 9 4 8.4 9.3 1.3-6.7 6.5 1.6 9.2L25 30l-8.2 4.4 1.6-9.2-6.7-6.5 9.3-1.3L25 9Z" transform="translate(.7 1)" fill={edge} stroke="#99601e" strokeWidth="1" strokeLinejoin="round" />
+        <path d="m25 9 4 8.4 9.3 1.3-6.7 6.5 1.6 9.2L25 30l-8.2 4.4 1.6-9.2-6.7-6.5 9.3-1.3L25 9Z" fill={body} stroke="#ffe2a0" strokeWidth=".9" strokeLinejoin="round" />
+        <path d="M25 9v14l-13.3-4.3 9.3-1.3L25 9Z" fill="#fff1b6" opacity=".8" />
+        <path d="m25 23 8.2 11.4L25 30l-8.2 4.4L25 23Z" fill="#b9781f" opacity=".28" />
+        <path d="m23 14 2-4 2.5 5.3" stroke="#fff8d8" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" opacity=".9" />
+        <g transform="translate(-5 -6)">
+          <path d="M23 13a6.5 6.5 0 0 0-9.3-1" stroke="#ea4335" strokeWidth="2.7" strokeLinecap="round" />
+          <path d="M13.7 12a6.5 6.5 0 0 0-1.6 7" stroke="#fbbc05" strokeWidth="2.7" strokeLinecap="round" />
+          <path d="M12.1 19a6.5 6.5 0 0 0 9.5 2.7" stroke="#34a853" strokeWidth="2.7" strokeLinecap="round" />
+          <path d="M21.6 21.7a6.5 6.5 0 0 0 2.7-5.3h-6" stroke="#4285f4" strokeWidth="2.7" strokeLinejoin="round" />
+        </g>
+        <path d="m33 2 1.1 3.9L38 7l-3.9 1.1L33 12l-1.1-3.9L28 7l3.9-1.1L33 2Z" fill="#fff2bd" stroke="#ffe08b" strokeWidth=".4" strokeLinejoin="round" />
+        <path d="m5 23 .8 2.7L8.5 26.5l-2.7.8L5 30l-.8-2.7-2.7-.8 2.7-.8L5 23Z" fill="#ffe3a2" opacity=".85" />
       </> : null}
 
       {kind === "shop" ? <>

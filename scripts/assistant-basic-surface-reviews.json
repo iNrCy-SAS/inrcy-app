@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "567b02dff1f25f5dda2a2fa78a2f8aa0aae24a608c120c6f3152cd1488a119b6",
+  "fragmentsDigest": "cdbfe252e32712b339fa66c559ad98390cc9a099b3aca435b4b935662b9399e7",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -143,7 +143,7 @@
     "app/api/stats/channel-refresh/route.ts": "c86ae6550741d29267b9bd953dff8e4897c0d0aa24a87ae325ba89f82e288171",
     "app/api/stats/daily-refresh/route.ts": "2814e9f415d89d37268a8cbb26cc416b5ae238ea99e4f4ed633d68ad32308dde",
     "app/api/stats/overview/route.ts": "442ac3859e6f5f1946a1038b81089b9489d47f79374120470091b47e91102ca9",
-    "app/dashboard/DashboardClient.tsx": "27e8f591b5680c58320ca0b144fcd17fe3c40b1413ee13ce3ae0a87d8feca1ec",
+    "app/dashboard/DashboardClient.tsx": "4a9399975de61a34259d585d95c41ac7d8643f2e34162bc24e957f412a48d607",
     "app/dashboard/DrawerHeaderTabs.module.css": "b7a28d8033fa9beaa7b54fe9430906c06639afce0f9669fa27929f0b2799d7c2",
     "app/dashboard/DrawerHeaderTabs.tsx": "eda605bfaf116415363e91a3b33f4af0b9c7a0162b3d349bc8371e11b9945b84",
     "app/dashboard/SettingsDrawer.tsx": "437bae1f4fbc1eff13d2e6016537c3d5269d97bbc11cc9a8a673b7c313cd49cf",
@@ -202,19 +202,20 @@
     "app/dashboard/_components/DashboardEditionProvider.tsx": "062133318abcb89631484a55d0432c89221fd3a39bbb85848dc902b49801887f",
     "app/dashboard/_components/DashboardExperience.module.css": "316288df5d6fe3511243b0abc7e13dc949cda18f3e2d0c2fb1a7d361c29aea62",
     "app/dashboard/_components/DashboardFluxBubble.tsx": "e9770e161aca8b707dd40ddf1365c8a90fdabdad5a0e551102aa0237f16c05b6",
-    "app/dashboard/_components/DashboardGeneratorHub.tsx": "2c72f96e9baae569b9e883edd5ef65c7d91439576b65cba03e266d48e32dae4b",
+    "app/dashboard/_components/DashboardGeneratorHub.tsx": "a1bb9a0c25292cab972e127d90d0480b7c9476ab3b852da9c5d1fd3080d24bc5",
     "app/dashboard/_components/DashboardGeneratorOrb.module.css": "a6a45d9e6675d2fe3d4953660033463d1f6fb6b4fbb7132db56a3cfe79f5bf9b",
     "app/dashboard/_components/DashboardGeneratorOrb.tsx": "d3973938418dae4cd1775f257b181b48d42d7b21d494b58cd1ae63d48644b40d",
     "app/dashboard/_components/DashboardGeneratorStateProvider.tsx": "6c993f6bc3a4ef2595557906adbc9107028622032358c34efdc92f452c5e04dc",
+    "app/dashboard/_components/DashboardGoogleReviewsOverlay.tsx": "54efa85a47299fff99b47042b82838088cf2c1d547dd82b83af68be8f943fe77",
     "app/dashboard/_components/DashboardHelpModals.tsx": "d6d9d3c3e9d1ae000b35b5a7da687b50f9006013f6c6953411e844a448eecc40",
     "app/dashboard/_components/DashboardHero.tsx": "3486b13d5e7c3b631dd6675d98e39b787fc22b277f6446280d7988fae946d1fc",
     "app/dashboard/_components/DashboardHeroPremium.module.css": "94447fb5ab67d17a6ae44b99b8b15e05ceeba85014747e560c0ac4ec6fd76cb6",
     "app/dashboard/_components/DashboardIntlProvider.tsx": "8e9669a1b9077efcf982d7832ccd8187350dbe965de1bf56dffcffb1aa1d0989",
     "app/dashboard/_components/DashboardMobileSelect.module.css": "fa30d7dcae5c1aa1a606997481de992fb2db3e4b7160604d087679a348514d64",
     "app/dashboard/_components/DashboardMobileSelect.tsx": "d8d380d2f8e4ab715b7a40e6c293032dcedcccfcb8996b96e33f58326f252e3c",
-    "app/dashboard/_components/DashboardModulesCard.tsx": "e5f45a97acf3159f421fa935cdf673d49f425e4e842beac5dcf1bc43be7cda7e",
+    "app/dashboard/_components/DashboardModulesCard.tsx": "f41a4329d27f16067a42bd2d5e64cb4e361af89061670199ba410f2335045e32",
     "app/dashboard/_components/DashboardNavigationIcon.module.css": "1c2b4f906f1e114cdb5fd9f9bd80003d78a2f748a532c40a79190302aa9034ac",
-    "app/dashboard/_components/DashboardNavigationIcon.tsx": "1972ac7b8b2924d1659b718c32bf2dbbc854e8cf9e24e8ffd6445ce598f9fed8",
+    "app/dashboard/_components/DashboardNavigationIcon.tsx": "cc72ee51ddb68c3cbafbf3c9f4c85529327ec806f6c1eeebab2a13290c88684b",
     "app/dashboard/_components/DashboardPersistentImageCache.tsx": "4a34a4273045a60ceda9ae71c8329f70a806bb78eef1071b27ea955ecc8e81f3",
     "app/dashboard/_components/DashboardPremiumCrown.tsx": "fdda74d2dd56c2a13ec2cccaef38d4e9dc0eb8b25cd6f184a81053245c8851ed",
     "app/dashboard/_components/DashboardPremiumLockIcon.tsx": "46033a4d3f4362f47b6c066d965ae3b2563f84efa14db5f84f0de2376b2af82a",
@@ -222,18 +223,20 @@
     "app/dashboard/_components/DashboardScrollMemory.tsx": "b011787ae8613d894b439948f190bc9324712d622b2080e3265531894f5cf663",
     "app/dashboard/_components/DashboardSettingsDrawerContent.tsx": "c1b043c59cc4782b715ab34c9504ede3259001cb91ee4f9fe2b048a446646710",
     "app/dashboard/_components/DashboardSettingsTabs.tsx": "435a1ff6157440e9d224aeb48f45ec8ba3f213cd80f98abbdd3d4016089ee6ab",
-    "app/dashboard/_components/DashboardSignatureTools.module.css": "1e5f55fd1b68f1f81d83af7e0295536577505652fc38ce278976d9de72d0ac78",
+    "app/dashboard/_components/DashboardSignatureTools.module.css": "15bef7f0731a856fd6ddeed5a0e2a343a25d54a14bb1031586f61e88c2b829e4",
     "app/dashboard/_components/DashboardStandardModulesCard.tsx": "efd8fa026b58d8fd7dc0f3f3d9e9cb79d682f7867f6dd8efc9dbcbe053a30e67",
     "app/dashboard/_components/DashboardToolArtwork.tsx": "a9b32850b90b795dca62d82d6895a0945e390b1895d6592bba7cc58d4c1c2011",
     "app/dashboard/_components/DashboardToolHeading.module.css": "15382765e7e70dd039574a658d4e3cd38abc76426d94df3a189dea5f593fad9f",
     "app/dashboard/_components/DashboardToolHeading.tsx": "c610ab83c7f0c2fbc932806860840d204ba2902eee3a75aa9d77fe0fd186bb4f",
     "app/dashboard/_components/DashboardToolWarmup.tsx": "9bf80b11af3ce7166fc8cc4b7e16493a37c70c1b053710c4b66959c9bf728cb9",
-    "app/dashboard/_components/DashboardTopbar.tsx": "7f51f87106641ac8a53fb776019ff811718beb3c5a8f2e6c4385c0c9eb9ccd02",
+    "app/dashboard/_components/DashboardTopbar.tsx": "0042656b1298b1e227c7d34e6d13246b6609798eb103fc55ee86b3b3d261f39d",
     "app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx": "ecb3124d4670ce517e9ab69006451ddeccde8448e1db127dca7395831325ac5d",
     "app/dashboard/_components/DashboardUsageGuide.module.css": "acd210b7470972c743d5651f6e6e49d6dbf0d1b049b25c9ac32e08ca0c337a9f",
     "app/dashboard/_components/DashboardUsageGuide.tsx": "67ebcda61ac0c1312b8f0922db2ebf3e40edce80d2caca8601f843d27aca469d",
     "app/dashboard/_components/DashboardViewerAccessProvider.tsx": "7b1c6ed43231416344f903a4ff754cef082b9f4ae4c211284e486dd8f5e4d255",
     "app/dashboard/_components/DashboardWorkspaceHeader.tsx": "c572d51cc1e60995a0c4147c356a4d4a4ce1223347da26c7981797f0fb165f00",
+    "app/dashboard/_components/DetailSequenceNavigation.module.css": "a1c0e952b07b65e4060102f571f414e970b706789a0f7e0e9126998c4bf19401",
+    "app/dashboard/_components/DetailSequenceNavigation.tsx": "a4b8682d4b3efcc45d59e65ec014a79344dc9d2072810277723f7006a6c04a96",
     "app/dashboard/_components/EditableChannelUrlField.module.css": "8b659e50b79a4a98ec7d69a645bd251f5bf7d20ab90cce93087bf61bd8bbe97b",
     "app/dashboard/_components/EditableChannelUrlField.tsx": "07a264aed86ed0df953659fc691ea2b67f52885e6f82ef2e551e57c3a783bbb6",
     "app/dashboard/_components/EmojiPickerButton.tsx": "ae35cf8b2c63d87f5d68188fd0f90020377a46f8e3f8ed0450fbfd8e62624d37",
@@ -308,7 +311,7 @@
     "app/dashboard/_components/ResponsiveActionButton.module.css": "13e062dd0758296d75b631ea86f714a43b991435469b8a3587ceb9a4f11b939a",
     "app/dashboard/_components/ResponsiveActionButton.tsx": "a6bb689a8a64b49750d94e708930b733a34eccc51a28d41dd29e51dadbb54c85",
     "app/dashboard/_components/ResponsiveBottomNav.module.css": "d48bb4361c242898f6279d500f74842a891f99c54b45e12d1799abafd7275b96",
-    "app/dashboard/_components/ResponsiveBottomNav.tsx": "1a7ea1f8cf8b12a9012b1bf0dd0be22391f60aaa5d8ef9f3e2732b146a0536fa",
+    "app/dashboard/_components/ResponsiveBottomNav.tsx": "64833d0dcbb2e1f96058937451ead845a35419fe9c811349e0f9fc1a0b8349eb",
     "app/dashboard/_components/RichMailEditor.tsx": "91d230ebfb42eaa01bfcd427fea37a2a9eafce8b6999fe001ede08e43512de2d",
     "app/dashboard/_components/SaveIcon.tsx": "f11ff2d7299ef6181ea74fd4f92a68e9b916f868f0219521650daf5c39b07a68",
     "app/dashboard/_components/SchedulePlanningPreview.tsx": "490774584bc8692c743d81b21b4c57dfdb3aee75273b496cb833645e21a502f1",
@@ -354,7 +357,7 @@
     "app/dashboard/_components/dashboardAssistantErrorCopy.ts": "99a77e26655ff9db80f6079bc043fc40de9464e4ee9304381ac3a2eb680b14b4",
     "app/dashboard/_components/dashboardAssistantSessionState.ts": "599ec8985a874e039477f7d496d1ba036842859559a2bdf7551b25727eaadce9",
     "app/dashboard/_components/dashboardAssistantTaskCopy.ts": "c26e0a93a2395aadef0129ccaa96654b54395c5f45a49e3cd9320d242e1dda77",
-    "app/dashboard/_components/dashboardMobileMenuModel.ts": "c4d9be815f9b6064e2498e4b23d907265e325d0ddfd14b167b8056c57a6deb88",
+    "app/dashboard/_components/dashboardMobileMenuModel.ts": "28d35ba4e21901b23724f856a379b1ed4f35e328ebbb01b1f57b9ed452e322a3",
     "app/dashboard/_components/dashboardUsageGuideModel.ts": "523358330501d4c617ac8b0efefd50a8c298f6e8ffc5c94562fd8bc5ed1c450c",
     "app/dashboard/_components/native-channel-state.ts": "d9f9f5aa0f085eb905fbd13aba90e0cf4826e645f72d3f64f71524a02f8ace15",
     "app/dashboard/_documents/docSaveStore.ts": "f835fcf5db7585d268e51d6278d19ebb345c3dde2613c9260c6030393e1942f3",
@@ -575,6 +578,18 @@
     "app/dashboard/booster/publier/videoChannelAssignment.ts": "8fd5df5f838cd15d88a9dbe1bddadb873a145d0b39ef3fc930060c9dfbb97e3c",
     "app/dashboard/boutique/recharges/page.tsx": "48fab148eb0c18b57537025ec8759405fffd524feb017f60d24d04112260ea00",
     "app/dashboard/channel-settings.ts": "91fe7803fc0522f16c6e242c7826f456681441854d65599f144bc95ee7937f28",
+    "app/dashboard/crm/CRMClient.tsx": "ab234696f7c8a7bc3dd2e2a3745f6d928393639924fe5d6002dcd7a5298feef1",
+    "app/dashboard/crm/_components/CRMContactModal.tsx": "51b74b1052bc9bc800ae139a66c453e6fd8bfecd246189e4ddf17073f509eccc",
+    "app/dashboard/crm/_components/CRMContactsView.tsx": "00665c386ae2c20d17654685e0ec6ce4e76f1a24d0f970e9b0f26c12504fb228",
+    "app/dashboard/crm/_components/CRMHeader.tsx": "9dba07019df91fdee0bd8878826815969418e88bf52e72b3e941b72f49af063d",
+    "app/dashboard/crm/_components/CRMPagination.tsx": "eea73503ba9e33ea978a8d7719106eda976461e7879fb05f841b0f55aacfdf9a",
+    "app/dashboard/crm/_components/CRMToolbar.tsx": "4c67153e4324694d556f8f10685942a67b3abe5d77262fc070c46f37dffd1434",
+    "app/dashboard/crm/crm.client-actions.ts": "9ffd97ee33810d9c3026824a9e45bd2668482381025544f512494fe0fde3527c",
+    "app/dashboard/crm/crm.client-hooks.ts": "22ecdfbfc8bef994e8b7e7f4da3f0787be3d1ca1420ba43259fbd012a97b3e6a",
+    "app/dashboard/crm/crm.import-export.ts": "049c7dcca904443da1870e85e053f6e33a968fdb2948a8ceb3dabe99b0e889aa",
+    "app/dashboard/crm/crm.module.css": "dae88de6dfc8addeb0840f78e071a066427badd53a2cfe5c8d827ae57c991293",
+    "app/dashboard/crm/crm.shared.ts": "91ad8884257cd7d94b1b621893b9b52d9bc9b9e69008006731cd14ccfceb3171",
+    "app/dashboard/crm/crm.types.ts": "b9299a15210c7b45415cfe9c7df0a778ea047e9a2df4ac61cb39f1703837c0d8",
     "app/dashboard/dashboard.bootstrap-cache.ts": "ca482cf4b3db1af5452f4188ff552c46684e8665e5b474dcbd836c5fd71e6239",
     "app/dashboard/dashboard.channel-realtime.ts": "6d783e368f7e72dbd878117fa53047802dd492735a5d439676dcd1efaecb59b7",
     "app/dashboard/dashboard.channel-setup.ts": "c0493ec29f205200e193227a0c6ac979ec603fa44262c03eedba0c9197f2d9e8",
@@ -1144,7 +1159,7 @@
     "lib/dashboardChannelSync.ts": "eddfad527a7ab12b1fde419234fd8f2a7a706ead790f22bb7ada44455a9b62ee",
     "lib/dashboardChannels.ts": "59d302c55b520f2294177c19edf189ef6a262249ff6b2d7356d904803335a82c",
     "lib/dashboardCompletion.ts": "0316872cd5887902e37b71a8c6906515293bf9ab32a1834ee300e53da55cff87",
-    "lib/dashboardEdition.ts": "e6d4ac302594a9fce73217d5a527b4496546b616bf910fe15fb830bb2982e3b1",
+    "lib/dashboardEdition.ts": "b809af85c4e71f8cfc4c67bbd519040d71df7c45b89c873edadd59d1c0e037bb",
     "lib/dashboardEditionServer.ts": "75ebec3e5c6fb42aa7adecbd90eb775660a546ec9080f435e5374986c5001920",
     "lib/dashboardRefreshOrchestrator.ts": "35cca16adb042069a1f5bf711cf51b929295480fac346bf7e4cc2195c0d5506f",
     "lib/decision/businessReadingBank.ts": "9a6db543addd0223925fd2ddf35ed04502ab26f8aadd5bf25313f7682754d087",
@@ -1317,7 +1332,7 @@
     "lib/inrAssistantClientContext.ts": "c10dddeaae52d8ae631a188868abd7e78aee20fa81ee515db65c7b578e91a5b1",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "3a61fcf4ca72fa705353b5a2541f6ea527dd2bd974cfd43a678b78ebe3530e8d",
+    "lib/inrAssistantCodeIndex.generated.ts": "782e996f5d651acb11bd1baca7e091363ecfed92debe5234fb70ec6cd36f5ba0",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "adf43e53336059c901c489d72ec6ae431ca32acd388183fe7c9812aec1649c3b",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -1348,11 +1363,11 @@
     "lib/inrAssistantGoogleBusinessDraftUiTools.ts": "cf6e0c4c8e0700629517bf1ab91e06387520f5d76325ad8ef05370b45a7bfa55",
     "lib/inrAssistantGoogleReviewDraftIntent.ts": "bb7a17f0441ef4b812427babe3a80b5cdc268b784867cf4a05d533ada27fd538",
     "lib/inrAssistantGoogleReviewTools.ts": "320906763262c5363b5a4072db20c6ef6f88442f5cdbe3578496f7e15c6d01bc",
-    "lib/inrAssistantGuidesAccount.ts": "d1f147b71eec0bb38d661b5f8da53f218bc3521174cd4200d46da94623fc25c8",
+    "lib/inrAssistantGuidesAccount.ts": "ef5996e2028b07a4f51ad8bbb27a14ae3312e68d0c270804949d7c66bcb02ebe",
     "lib/inrAssistantGuidesBasic.ts": "a1c6e98dcd5e1a612f74e32890cf54c9eebb38dbcd85994d7281b2652c0f7f70",
     "lib/inrAssistantGuidesContentLimits.ts": "dcdba643d6a24d46c2f73a93c18759086f570182a051fec07a797013ab533d53",
     "lib/inrAssistantGuidesCreation.ts": "4c620a84b47663d856d04497a353b5a8cfd7a96e047535ba0f269a06ab72cb07",
-    "lib/inrAssistantGuidesManagement.ts": "ad4e29f95194a5b7e9d03b00232b21c0b26b6ac7c9a816eef1fbd8d83f3b1bdb",
+    "lib/inrAssistantGuidesManagement.ts": "65cd264d11e202914c8a292bb9003e207c6a33f1522a19690a94c446fbb19a25",
     "lib/inrAssistantGuidesRecovery.ts": "c358fbf35f7b6dd6747752708f5135e130c685f1f08c5d8dff5950e4cf2fdc87",
     "lib/inrAssistantHistoryUiSelection.ts": "8c50a751e1ebbdea554c89c8d573b501b5d89d70f8dfabe603495ea43a0d2c69",
     "lib/inrAssistantInsightsTools.ts": "15e2ccfb69c04ca1392c02656ac22690e4192b912e56a58b42731d5d202f952e",
@@ -1657,7 +1672,7 @@
     "lib/pinterestTextRules.ts": "7bba0e1ebc5199e7655564afd93d3e4595969e53dc38bfa6a9740091bd7d0e98",
     "lib/pinterestUiSessionCache.ts": "a94c506bd1f22d3782eac30460f2809da9c3576e35f3f3fd94aefa8cd9de357a",
     "lib/pinterestVideoProtocol.ts": "f8c256155ea2e0366497af5365d3bbc298134eec9dec8784db787408b1b828e3",
-    "lib/productNavigation.ts": "9537cd6ca864baead2e54689290c4cf2c29e765c0ab8c2b91f667f9c9f665eed",
+    "lib/productNavigation.ts": "107358f0279c560e876c3ff3294e253c311f3a5bc54efdf041447728dfe1058a",
     "lib/professionalBusinessIdentity.ts": "6ee089cd09aa4f3f4345ddc8bab749ffec650cef26ea74d0351e59ee8ba8647a",
     "lib/profileLogo.ts": "5e00c3f8b8e82552738016c568587c770bcdb49ca5a6172fe5a2235b16ebbe10",
     "lib/profileVersioning.ts": "78ad0fa4341407b3e9dc08c230d1135fed1cec7ca25d1c676fdd1f066d95fd0d",
@@ -2262,6 +2277,9 @@
     "tests/dashboard/channel-actions-hover-browser.test.mts": "94de8666974201834ec13aca15f9d08fc271879d54b2522de32af5e617813075",
     "tests/dashboard/channel-bubble-workspace-runtime.test.mts": "123cc35e7dad890d370d91f513e3e5bbb9f022a976ea3357bf5f4cce6f7d6089",
     "tests/dashboard/channels-mobile-dock-runtime.test.mts": "0856675a280ca3d9aa1f304aaa03e08f5aabbc97fd52e90f2c7e051eb18c5dfb",
+    "tests/dashboard/contacts-edition-access.test.mts": "3de96c104e91009484ee35af377c83406f57175fd0e00b4c069c5231c65943e3",
+    "tests/dashboard/contacts-manual-controls-runtime.test.mjs": "9bcde866fade1635d8cb44b9c0794182d5be7be6632deb9663d471ca2f83cc44",
+    "tests/dashboard/crm-google-shortcuts.test.mjs": "5d43526c5512e986c15c0687945bc4c53b956c3302d52dedb625a1102b3aa556",
     "tests/dashboard/cta-phone-numbers-browser.test.mts": "c25957d125277dae2cc4e2acd6474ba23fcc0664f291f4a24cc86a6a16433d9d",
     "tests/dashboard/dashboard-assistant-chat-runtime.test.mts": "61ca967aa6e70afd2ecdcf710932de711315602af0f02135f8e7482fc24dbab9",
     "tests/dashboard/dashboard-assistant-media-preview-runtime.test.mts": "3672e3a6e804c79c081faba3cb32ed3955d35e730304412c7b7fdb5bd776bb19",
@@ -2366,7 +2384,7 @@
         "app/dashboard/DashboardClient.tsx"
       ],
       "gateAnchor": "\"use client\";\nimport { useInrAssistantLocalInterface } from \"./_hooks/useInrAssi",
-      "sourceDigest": "27e8f591b5680c58320ca0b144fcd17fe3c40b1413ee13ce3ae0a87d8feca1ec",
+      "sourceDigest": "4a9399975de61a34259d585d95c41ac7d8643f2e34162bc24e957f412a48d607",
       "controlIds": [
         "app/dashboard/DashboardClient.tsx#HelpButton:0ff768e85f5abf4b:1",
         "app/dashboard/DashboardClient.tsx#DashboardAccountTabs:c32d34439d636788:1",
@@ -2911,7 +2929,7 @@
         "app/dashboard/_components/DashboardGeneratorHub.tsx"
       ],
       "gateAnchor": "\"use client\";\n\nimport { useTranslations } from \"next-intl\";\nimport { useDashboar",
-      "sourceDigest": "2c72f96e9baae569b9e883edd5ef65c7d91439576b65cba03e266d48e32dae4b",
+      "sourceDigest": "a1bb9a0c25292cab972e127d90d0480b7c9476ab3b852da9c5d1fd3080d24bc5",
       "controlIds": [
         "app/dashboard/_components/DashboardGeneratorHub.tsx#button:c83cfc2ab76c1e50:1",
         "app/dashboard/_components/DashboardGeneratorHub.tsx#button:f4daa48e00fb82ca:1"
@@ -2980,7 +2998,7 @@
           "gateAnchor": "!standardMode"
         }
       },
-      "sourceDigest": "e5f45a97acf3159f421fa935cdf673d49f425e4e842beac5dcf1bc43be7cda7e",
+      "sourceDigest": "f41a4329d27f16067a42bd2d5e64cb4e361af89061670199ba410f2335045e32",
       "controlIds": [
         "app/dashboard/_components/DashboardModulesCard.tsx#DashboardAgentLogoButton:3a49c174caa1d7d0:1",
         "app/dashboard/_components/DashboardModulesCard.tsx#button:7275b105d1462c56:1",
@@ -3027,7 +3045,7 @@
     },
     "app/dashboard/_components/DashboardTopbar.tsx": {
       "disposition": "basic",
-      "reason": "Revue explicite de l’icône iNr’Assistant v3 approuvée : un seul point d’interrogation au-dessus du robot, fond transparent et ratio contenu dans les dimensions existantes. Seule la référence de l’image change ; labels accessibles, handlers, session partagée, menus, droits et confirmations de navigation sont conservés. Cadrage visuel compensé pour garder la présence du robot antérieur malgré le point d’interrogation ajouté au-dessus, sans changer la place des commandes ni leurs actions.",
+      "reason": "Revue explicite de l’icône iNr’Assistant v3 approuvée : un seul point d’interrogation au-dessus du robot, fond transparent et ratio contenu dans les dimensions existantes. Seule la référence de l’image change ; labels accessibles, handlers, session partagée, menus, droits et confirmations de navigation sont conservés. Cadrage visuel compensé pour garder la présence du robot antérieur malgré le point d’interrogation ajouté au-dessus, sans changer la place des commandes ni leurs actions. Revue des raccourcis Contacts et Avis Google ouverts à toutes les offres : clic natif uniquement, Encaisser toujours Founder et administration toujours rôle confirmé. La cloche est déplacée sans modification de ses droits.",
       "gateFiles": [
         "app/dashboard/_components/DashboardTopbar.tsx",
         "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"
@@ -3055,13 +3073,15 @@
           "gateAnchor": "isAdmin &&"
         }
       },
-      "sourceDigest": "7f51f87106641ac8a53fb776019ff811718beb3c5a8f2e6c4385c0c9eb9ccd02",
+      "sourceDigest": "0042656b1298b1e227c7d34e6d13246b6609798eb103fc55ee86b3b3d261f39d",
       "controlIds": [
         "app/dashboard/_components/DashboardTopbar.tsx#button:93dd567f035e515e:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:4a4ca1b29113af81:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:0655a0592c26c681:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:9a24e094f5b3e9f7:1",
+        "app/dashboard/_components/DashboardTopbar.tsx#button:dc3b03779753bc83:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:0a3414b334406ab4:1",
+        "app/dashboard/_components/DashboardTopbar.tsx#button:0840f8524c1eb84f:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:f28dd9cee2514336:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:4a4ebab69e22b72a:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:0a3d063955665f29:1",
@@ -4005,7 +4025,7 @@
           "gateAnchor": "<button type=\"button\" className={[styles.item, styles.assistPreview].join(\" \")}\n            aria-label={assistantLabel} title={assistantLabel} aria-haspopup=\"dialog\" aria-expanded={assistantOpen}\n            aria-busy={a"
         }
       },
-      "sourceDigest": "1a7ea1f8cf8b12a9012b1bf0dd0be22391f60aaa5d8ef9f3e2732b146a0536fa",
+      "sourceDigest": "64833d0dcbb2e1f96058937451ead845a35419fe9c811349e0f9fc1a0b8349eb",
       "controlIds": [
         "app/dashboard/_components/ResponsiveBottomNav.tsx#button:9f5e3066e6e5f9d8:1",
         "app/dashboard/_components/ResponsiveBottomNav.tsx#button:b77b6c10909728c0:1",
@@ -7497,14 +7517,26 @@
       ]
     },
     "app/dashboard/crm/CRMClient.tsx": {
-      "disposition": "out_of_pack",
-      "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+      "disposition": "basic",
+      "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
       "gateFiles": [
         "lib/dashboardEdition.ts",
-        "proxy.ts"
+        "app/dashboard/crm/CRMClient.tsx",
+        "app/api/crm/contacts/route.ts"
       ],
-      "gateAnchor": "\"/dashboard/crm\",",
-      "sourceDigest": "d219245b4ddfd830932ddb6fed341f26594297f67e358aa7571d3cecc85f38bb",
+      "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+      "exclusions": {
+        "app/dashboard/crm/CRMClient.tsx#section:91846358548bc1ae:1": {
+          "reason": "Conteneur technique qui empêche la propagation du clic ; aucune commande métier ni opération autonome.",
+          "gateFiles": [
+            "app/dashboard/crm/CRMClient.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "e.stopPropagation()"
+        }
+      },
+      "sourceDigest": "ab234696f7c8a7bc3dd2e2a3745f6d928393639924fe5d6002dcd7a5298feef1",
       "controlIds": [
         "app/dashboard/crm/CRMClient.tsx#div:238c5e0dfe7ea092:1",
         "app/dashboard/crm/CRMClient.tsx#section:91846358548bc1ae:1",
@@ -7512,13 +7544,25 @@
       ]
     },
     "app/dashboard/crm/_components/CRMContactModal.tsx": {
-      "disposition": "out_of_pack",
-      "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+      "disposition": "basic",
+      "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
       "gateFiles": [
         "lib/dashboardEdition.ts",
-        "proxy.ts"
+        "app/dashboard/crm/CRMClient.tsx",
+        "app/api/crm/contacts/route.ts"
       ],
-      "gateAnchor": "\"/dashboard/crm\",",
+      "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+      "exclusions": {
+        "app/dashboard/crm/_components/CRMContactModal.tsx#div:f3212ee4e1644bb6:1": {
+          "reason": "Conteneur technique qui empêche la propagation du clic ; aucune commande métier ni opération autonome.",
+          "gateFiles": [
+            "app/dashboard/crm/_components/CRMContactModal.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "e.stopPropagation()"
+        }
+      },
       "sourceDigest": "51b74b1052bc9bc800ae139a66c453e6fd8bfecd246189e4ddf17073f509eccc",
       "controlIds": [
         "app/dashboard/crm/_components/CRMContactModal.tsx#div:f3212ee4e1644bb6:1",
@@ -7574,14 +7618,53 @@
       ]
     },
     "app/dashboard/crm/_components/CRMContactsView.tsx": {
-      "disposition": "out_of_pack",
-      "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+      "disposition": "basic",
+      "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
       "gateFiles": [
         "lib/dashboardEdition.ts",
-        "proxy.ts"
+        "app/dashboard/crm/CRMClient.tsx",
+        "app/api/crm/contacts/route.ts"
       ],
-      "gateAnchor": "\"/dashboard/crm\",",
-      "sourceDigest": "a567ff2267cf09ea3feff11587800d8d7d3fd0fc30444922633b755110a03aa1",
+      "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+      "exclusions": {
+        "app/dashboard/crm/_components/CRMContactsView.tsx#button:40473cf836d99a19:1": {
+          "reason": "Communication Mail/RDV masquée au Basique et Standard : communicationEnabled vient de hasPremiumDashboardAccess dans CRMClient. Les API mail/agenda gardent leurs droits.",
+          "gateFiles": [
+            "app/dashboard/crm/_components/CRMContactsView.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "communicationEnabled ?"
+        },
+        "app/dashboard/crm/_components/CRMContactsView.tsx#button:e4ed6b1886b15f64:1": {
+          "reason": "Communication Mail/RDV masquée au Basique et Standard : communicationEnabled vient de hasPremiumDashboardAccess dans CRMClient. Les API mail/agenda gardent leurs droits.",
+          "gateFiles": [
+            "app/dashboard/crm/_components/CRMContactsView.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "communicationEnabled ?"
+        },
+        "app/dashboard/crm/_components/CRMContactsView.tsx#button:2ced9cfe041a70a7:1": {
+          "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+          "gateFiles": [
+            "app/dashboard/crm/_components/CRMContactsView.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "documentsEnabled ?"
+        },
+        "app/dashboard/crm/_components/CRMContactsView.tsx#button:da8257bb339355bc:1": {
+          "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+          "gateFiles": [
+            "app/dashboard/crm/_components/CRMContactsView.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "documentsEnabled ?"
+        }
+      },
+      "sourceDigest": "00665c386ae2c20d17654685e0ec6ce4e76f1a24d0f970e9b0f26c12504fb228",
       "controlIds": [
         "app/dashboard/crm/_components/CRMContactsView.tsx#label:b23f52d08499712c:1",
         "app/dashboard/crm/_components/CRMContactsView.tsx#input:793ea75a285e4a8e:1",
@@ -7600,14 +7683,16 @@
       ]
     },
     "app/dashboard/crm/_components/CRMHeader.tsx": {
-      "disposition": "out_of_pack",
-      "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+      "disposition": "basic",
+      "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
       "gateFiles": [
         "lib/dashboardEdition.ts",
-        "proxy.ts"
+        "app/dashboard/crm/CRMClient.tsx",
+        "app/api/crm/contacts/route.ts"
       ],
-      "gateAnchor": "\"/dashboard/crm\",",
-      "sourceDigest": "bfd9696bc5e5a69ae870a3318078acd92f2503f9691ebe4041eda6dff4acfba8",
+      "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+      "exclusions": {},
+      "sourceDigest": "9dba07019df91fdee0bd8878826815969418e88bf52e72b3e941b72f49af063d",
       "controlIds": [
         "app/dashboard/crm/_components/CRMHeader.tsx#HelpButton:30e92f7b0e6da2f1:1",
         "app/dashboard/crm/_components/CRMHeader.tsx#button:5e78cb43cca9b8a9:1",
@@ -7629,13 +7714,15 @@
       ]
     },
     "app/dashboard/crm/_components/CRMPagination.tsx": {
-      "disposition": "out_of_pack",
-      "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+      "disposition": "basic",
+      "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
       "gateFiles": [
         "lib/dashboardEdition.ts",
-        "proxy.ts"
+        "app/dashboard/crm/CRMClient.tsx",
+        "app/api/crm/contacts/route.ts"
       ],
-      "gateAnchor": "\"/dashboard/crm\",",
+      "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+      "exclusions": {},
       "sourceDigest": "eea73503ba9e33ea978a8d7719106eda976461e7879fb05f841b0f55aacfdf9a",
       "controlIds": [
         "app/dashboard/crm/_components/CRMPagination.tsx#button:8d9a6b308849a1ec:1",
@@ -7643,14 +7730,62 @@
       ]
     },
     "app/dashboard/crm/_components/CRMToolbar.tsx": {
-      "disposition": "out_of_pack",
-      "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+      "disposition": "basic",
+      "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
       "gateFiles": [
         "lib/dashboardEdition.ts",
-        "proxy.ts"
+        "app/dashboard/crm/CRMClient.tsx",
+        "app/api/crm/contacts/route.ts"
       ],
-      "gateAnchor": "\"/dashboard/crm\",",
-      "sourceDigest": "35f04ab4c389517b3a2e618212f7eb6f2dd9acb38b9f303fe05fff8e1036470a",
+      "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+      "exclusions": {
+        "app/dashboard/crm/_components/CRMToolbar.tsx#button:f066cfa1297ebba5:1": {
+          "reason": "Le menu des actions de communication/documents n’est pas monté lorsque les deux droits sont faux, notamment Basique et Standard.",
+          "gateFiles": [
+            "app/dashboard/crm/_components/CRMToolbar.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "communicationEnabled || documentsEnabled ?"
+        },
+        "app/dashboard/crm/_components/CRMToolbar.tsx#button:f1495852bae93cef:1": {
+          "reason": "Communication Mail/RDV masquée au Basique et Standard : communicationEnabled vient de hasPremiumDashboardAccess dans CRMClient. Les API mail/agenda gardent leurs droits.",
+          "gateFiles": [
+            "app/dashboard/crm/_components/CRMToolbar.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "communicationEnabled ?"
+        },
+        "app/dashboard/crm/_components/CRMToolbar.tsx#button:9c257f7fbfe0e525:1": {
+          "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+          "gateFiles": [
+            "app/dashboard/crm/_components/CRMToolbar.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "documentsEnabled ?"
+        },
+        "app/dashboard/crm/_components/CRMToolbar.tsx#button:26c2a0a4dad9e3c1:1": {
+          "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+          "gateFiles": [
+            "app/dashboard/crm/_components/CRMToolbar.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "documentsEnabled ?"
+        },
+        "app/dashboard/crm/_components/CRMToolbar.tsx#button:1764b6f94810b6da:1": {
+          "reason": "Communication Mail/RDV masquée au Basique et Standard : communicationEnabled vient de hasPremiumDashboardAccess dans CRMClient. Les API mail/agenda gardent leurs droits.",
+          "gateFiles": [
+            "app/dashboard/crm/_components/CRMToolbar.tsx",
+            "app/dashboard/crm/CRMClient.tsx",
+            "lib/dashboardEdition.ts"
+          ],
+          "gateAnchor": "communicationEnabled ?"
+        }
+      },
+      "sourceDigest": "4c67153e4324694d556f8f10685942a67b3abe5d77262fc070c46f37dffd1434",
       "controlIds": [
         "app/dashboard/crm/_components/CRMToolbar.tsx#button:54e0a859b44f014a:1",
         "app/dashboard/crm/_components/CRMToolbar.tsx#button:d568b0b3fbb67028:1",

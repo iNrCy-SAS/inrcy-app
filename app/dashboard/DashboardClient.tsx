@@ -23,6 +23,7 @@ import DrawerHeaderTabs from "./DrawerHeaderTabs";
 import DashboardChannelWorkspace from "./_components/DashboardChannelWorkspace";
 import GeneratorSettingsModal from "./_components/GeneratorSettingsModal";
 import DashboardTopbar from "./_components/DashboardTopbar";
+import DashboardGoogleReviewsOverlay from "./_components/DashboardGoogleReviewsOverlay";
 import { useDashboardEdition } from "./_components/DashboardEditionProvider";
 import { useDashboardUnsavedNavigation } from "./_components/DashboardUnsavedNavigationProvider";
 import DashboardChannelsSection from "./_components/DashboardChannelsSection";
@@ -690,6 +691,7 @@ export default function DashboardClient({
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [desktopLeftHost, setDesktopLeftHost] = useState<HTMLDivElement | null>(null);
   const [desktopRightHost, setDesktopRightHost] = useState<HTMLDivElement | null>(null);
+  const [desktopNotificationsHost, setDesktopNotificationsHost] = useState<HTMLDivElement | null>(null);
   const {
     userMenuOpen,
     setUserMenuOpen,
@@ -3960,11 +3962,21 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
     tiktokPanelProps,
   } = buildDashboardPanelProps(locals);
 
+  const directGoogleReviews = searchParams.get("googleReviews") === "1" && searchParams.get("panel") !== "gmb";
+  const closeDirectGoogleReviews = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("googleReviews");
+    params.delete("googleReviewsFrom");
+    const query = params.toString();
+    router.replace(query ? `/dashboard?${query}` : "/dashboard", { scroll: false });
+  };
+
   return (
     <main id={DASHBOARD_TOP_ANCHOR_ID} className={`${styles.page} ${experienceStyles.dashboard}`}>
       <DashboardTopbar
         desktopLeftHost={desktopLeftHost}
         desktopRightHost={desktopRightHost}
+        desktopNotificationsHost={desktopNotificationsHost}
         desktopNotificationMenuRef={desktopNotificationMenuRef}
         mobileNotificationMenuRef={mobileNotificationMenuRef}
         userMenuRef={userMenuRef}
@@ -4001,6 +4013,8 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
         />
       ) : null}
 
+      {directGoogleReviews && activeAccountId ? <DashboardGoogleReviewsOverlay key={activeAccountId + ":" + gmbPanelProps.gmbLocationName} gmb={gmbPanelProps} onClose={closeDirectGoogleReviews} /> : null}
+
       <DashboardChannelsSection
         cockpit={(
           <DashboardHero
@@ -4026,6 +4040,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
           <DashboardGeneratorHub
             onDesktopLeftHost={setDesktopLeftHost}
             onDesktopRightHost={setDesktopRightHost}
+            onDesktopNotificationsHost={setDesktopNotificationsHost}
             onOpenGeneratorHelp={openUsageGuide}
             onRefreshGenerator={handleSharedGeneratorRefresh}
             kpisLoading={kpisLoading}

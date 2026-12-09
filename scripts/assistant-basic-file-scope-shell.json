@@ -283,7 +283,7 @@
   },
   "app/dashboard/_components/DashboardTopbar.tsx": {
     "disposition": "basic",
-    "reason": "Revue explicite de l’icône iNr’Assistant v3 approuvée : un seul point d’interrogation au-dessus du robot, fond transparent et ratio contenu dans les dimensions existantes. Seule la référence de l’image change ; labels accessibles, handlers, session partagée, menus, droits et confirmations de navigation sont conservés. Cadrage visuel compensé pour garder la présence du robot antérieur malgré le point d’interrogation ajouté au-dessus, sans changer la place des commandes ni leurs actions.",
+    "reason": "Revue explicite de l’icône iNr’Assistant v3 approuvée : un seul point d’interrogation au-dessus du robot, fond transparent et ratio contenu dans les dimensions existantes. Seule la référence de l’image change ; labels accessibles, handlers, session partagée, menus, droits et confirmations de navigation sont conservés. Cadrage visuel compensé pour garder la présence du robot antérieur malgré le point d’interrogation ajouté au-dessus, sans changer la place des commandes ni leurs actions. Revue des raccourcis Contacts et Avis Google ouverts à toutes les offres : clic natif uniquement, Encaisser toujours Founder et administration toujours rôle confirmé. La cloche est déplacée sans modification de ses droits.",
     "gateFiles": [
       "app/dashboard/_components/DashboardTopbar.tsx",
       "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"
@@ -748,58 +748,173 @@
     "gateAnchor": "\"/dashboard/agenda\","
   },
   "app/dashboard/crm/CRMClient.tsx": {
-    "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+    "disposition": "basic",
+    "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
-      "proxy.ts"
+      "app/dashboard/crm/CRMClient.tsx",
+      "app/api/crm/contacts/route.ts"
     ],
-    "gateAnchor": "\"/dashboard/crm\","
+    "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+    "exclusions": {
+      "app/dashboard/crm/CRMClient.tsx#section:91846358548bc1ae:1": {
+        "reason": "Conteneur technique qui empêche la propagation du clic ; aucune commande métier ni opération autonome.",
+        "gateFiles": [
+          "app/dashboard/crm/CRMClient.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "e.stopPropagation()"
+      }
+    }
   },
   "app/dashboard/crm/_components/CRMContactModal.tsx": {
-    "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+    "disposition": "basic",
+    "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
-      "proxy.ts"
+      "app/dashboard/crm/CRMClient.tsx",
+      "app/api/crm/contacts/route.ts"
     ],
-    "gateAnchor": "\"/dashboard/crm\","
+    "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+    "exclusions": {
+      "app/dashboard/crm/_components/CRMContactModal.tsx#div:f3212ee4e1644bb6:1": {
+        "reason": "Conteneur technique qui empêche la propagation du clic ; aucune commande métier ni opération autonome.",
+        "gateFiles": [
+          "app/dashboard/crm/_components/CRMContactModal.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "e.stopPropagation()"
+      }
+    }
   },
   "app/dashboard/crm/_components/CRMContactsView.tsx": {
-    "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+    "disposition": "basic",
+    "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
-      "proxy.ts"
+      "app/dashboard/crm/CRMClient.tsx",
+      "app/api/crm/contacts/route.ts"
     ],
-    "gateAnchor": "\"/dashboard/crm\","
+    "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+    "exclusions": {
+      "app/dashboard/crm/_components/CRMContactsView.tsx#button:40473cf836d99a19:1": {
+        "reason": "Communication Mail/RDV masquée au Basique et Standard : communicationEnabled vient de hasPremiumDashboardAccess dans CRMClient. Les API mail/agenda gardent leurs droits.",
+        "gateFiles": [
+          "app/dashboard/crm/_components/CRMContactsView.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "communicationEnabled ?"
+      },
+      "app/dashboard/crm/_components/CRMContactsView.tsx#button:e4ed6b1886b15f64:1": {
+        "reason": "Communication Mail/RDV masquée au Basique et Standard : communicationEnabled vient de hasPremiumDashboardAccess dans CRMClient. Les API mail/agenda gardent leurs droits.",
+        "gateFiles": [
+          "app/dashboard/crm/_components/CRMContactsView.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "communicationEnabled ?"
+      },
+      "app/dashboard/crm/_components/CRMContactsView.tsx#button:2ced9cfe041a70a7:1": {
+        "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+        "gateFiles": [
+          "app/dashboard/crm/_components/CRMContactsView.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "documentsEnabled ?"
+      },
+      "app/dashboard/crm/_components/CRMContactsView.tsx#button:da8257bb339355bc:1": {
+        "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+        "gateFiles": [
+          "app/dashboard/crm/_components/CRMContactsView.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "documentsEnabled ?"
+      }
+    }
   },
   "app/dashboard/crm/_components/CRMHeader.tsx": {
-    "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+    "disposition": "basic",
+    "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
-      "proxy.ts"
+      "app/dashboard/crm/CRMClient.tsx",
+      "app/api/crm/contacts/route.ts"
     ],
-    "gateAnchor": "\"/dashboard/crm\","
+    "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+    "exclusions": {}
   },
   "app/dashboard/crm/_components/CRMPagination.tsx": {
-    "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+    "disposition": "basic",
+    "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
-      "proxy.ts"
+      "app/dashboard/crm/CRMClient.tsx",
+      "app/api/crm/contacts/route.ts"
     ],
-    "gateAnchor": "\"/dashboard/crm\","
+    "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+    "exclusions": {}
   },
   "app/dashboard/crm/_components/CRMToolbar.tsx": {
-    "disposition": "out_of_pack",
-    "reason": "Composant appelé par /dashboard/crm : accès refusé à Basic par les gates centralisées des routes (fonction Premium). Aucun droit n’est inféré du nom du bouton.",
+    "disposition": "basic",
+    "reason": "Carnet Contacts manuel explicitement ouvert à toutes les offres par le propriétaire. Chaque contrôle restant requiert une action humaine dans la fiche/liste ; aucun nouveau tool privé autonome n’est disponible. Les communications Mail/RDV et documents sont exclus par leurs booléens natifs, avec compte actif et authentification serveur inchangés.",
     "gateFiles": [
       "lib/dashboardEdition.ts",
-      "proxy.ts"
+      "app/dashboard/crm/CRMClient.tsx",
+      "app/api/crm/contacts/route.ts"
     ],
-    "gateAnchor": "\"/dashboard/crm\","
+    "gateAnchor": "if (pathname === \"/dashboard/crm\") return true;",
+    "exclusions": {
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:f066cfa1297ebba5:1": {
+        "reason": "Le menu des actions de communication/documents n’est pas monté lorsque les deux droits sont faux, notamment Basique et Standard.",
+        "gateFiles": [
+          "app/dashboard/crm/_components/CRMToolbar.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "communicationEnabled || documentsEnabled ?"
+      },
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:f1495852bae93cef:1": {
+        "reason": "Communication Mail/RDV masquée au Basique et Standard : communicationEnabled vient de hasPremiumDashboardAccess dans CRMClient. Les API mail/agenda gardent leurs droits.",
+        "gateFiles": [
+          "app/dashboard/crm/_components/CRMToolbar.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "communicationEnabled ?"
+      },
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:9c257f7fbfe0e525:1": {
+        "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+        "gateFiles": [
+          "app/dashboard/crm/_components/CRMToolbar.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "documentsEnabled ?"
+      },
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:26c2a0a4dad9e3c1:1": {
+        "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+        "gateFiles": [
+          "app/dashboard/crm/_components/CRMToolbar.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "documentsEnabled ?"
+      },
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:1764b6f94810b6da:1": {
+        "reason": "Communication Mail/RDV masquée au Basique et Standard : communicationEnabled vient de hasPremiumDashboardAccess dans CRMClient. Les API mail/agenda gardent leurs droits.",
+        "gateFiles": [
+          "app/dashboard/crm/_components/CRMToolbar.tsx",
+          "app/dashboard/crm/CRMClient.tsx",
+          "lib/dashboardEdition.ts"
+        ],
+        "gateAnchor": "communicationEnabled ?"
+      }
+    }
   },
   "app/dashboard/devis/ListPage.tsx": {
     "disposition": "out_of_pack",

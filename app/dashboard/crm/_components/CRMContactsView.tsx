@@ -14,6 +14,7 @@ import {
 import type { Category, ContactType, CrmContact } from "../crm.types";
 
 type Props = {
+  communicationEnabled?: boolean;
   documentsEnabled: boolean;
   isResponsive: boolean;
   visibleContacts: CrmContact[];
@@ -41,6 +42,7 @@ type Props = {
 };
 
 export default function CRMContactsView({
+  communicationEnabled = true,
   documentsEnabled,
   isResponsive,
   visibleContacts,
@@ -146,10 +148,14 @@ export default function CRMContactsView({
                     </div>
 
                     <div className={styles.mobileDetailActions}>
-                      <button type="button" className={styles.smallBtn} disabled={!c.email} onClick={(e) => { e.stopPropagation(); sendMailToContact(c); }}>
-                        {i18nT("mail_92379cbb")}{" "}</button>
-                      <button type="button" className={styles.smallBtn} onClick={(e) => { e.stopPropagation(); goPlanifierIntervention(c); }}>
-                        {i18nT("agenda_891e9d6d")}{" "}</button>
+                      {communicationEnabled ? (
+                        <>
+                          <button type="button" className={styles.smallBtn} disabled={!c.email} onClick={(e) => { e.stopPropagation(); sendMailToContact(c); }}>
+                            {i18nT("mail_92379cbb")}{" "}</button>
+                          <button type="button" className={styles.smallBtn} onClick={(e) => { e.stopPropagation(); goPlanifierIntervention(c); }}>
+                            {i18nT("agenda_891e9d6d")}{" "}</button>
+                        </>
+                      ) : null}
                       {documentsEnabled ? (
                         <>
                           <button type="button" className={styles.smallBtn} onClick={(e) => { e.stopPropagation(); goNewDevis(c); }}>

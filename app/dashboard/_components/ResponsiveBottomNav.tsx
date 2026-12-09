@@ -150,12 +150,13 @@ function MobileToolIcon({ tool }: { tool: DashboardMobileTool }) {
   if (tool.iconSrc) return <img src={tool.iconSrc} alt="" className={styles.shortcutIconImage} loading="eager" decoding="async" />;
   if (tool.id === "studio") return <StudioIcon className={styles.shortcutIconImage} />;
   if (tool.id === "cash") return <DashboardNavigationIcon kind="cash" className={styles.shortcutIconImage} />;
+  if (tool.id === "reputation") return <DashboardNavigationIcon kind="reviews" className={styles.shortcutIconImage} />;
   return <svg className={styles.shortcutIconImage} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {tool.id === "publish" ? <><path d="M14 4c3-2 6-2 7-1 1 1 1 4-1 7l-6 6-6-6 6-6ZM8 10l-4 1-2 5 7-1m5 1-1 6 5-2 1-5M6 18l-3 3" /><circle cx="16" cy="8" r="2" /></> : null}
     {tool.id === "media" ? <><rect x="4" y="5" width="16" height="15" rx="3" /><path d="m5 17 5-5 4 4 3-3 3 3M8 2h9" /><circle cx="15" cy="9" r="1.5" /></> : null}
     {tool.id === "ads" ? <><circle cx="11" cy="13" r="8" /><circle cx="11" cy="13" r="4" /><path d="m11 13 9-9m-1-2v4h4" /></> : null}
     {tool.id === "campaigns" ? <><rect x="3" y="6" width="18" height="14" rx="3" /><path d="m4 8 8 6 8-6m-16 11 6-6m10 6-6-6" /></> : null}
-    {tool.id === "reputation" ? <><path d="M8 3h8v6c0 4-2 6-4 6s-4-2-4-6V3ZM8 5H4v3c0 3 3 4 5 4m7-7h4v3c0 3-3 4-5 4M12 15v5m-5 1h10" /></> : null}
+
   </svg>;
 }
 

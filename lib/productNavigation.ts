@@ -53,7 +53,7 @@ export const PRODUCT_NAVIGATION = [
     conditions: "L’historique des publications manuelles reste distinct de la messagerie et des campagnes Premium. Les dossiers et actions visibles dépendent des droits du compte." },
   { id: "crm", label: "iNr’CRM", href: "/dashboard/crm",
     steps: ["Accueil", "Outils Premium", "iNr’CRM"], keywords: ["crm", "contacts", "clients", "prospects"],
-    sourceFiles: ["app/dashboard/crm/CRMClient.tsx", "lib/dashboardEdition.ts"], conditions: "Accès Premium requis ; Basique et Standard, essai Standard compris, ne débloquent pas le CRM." },
+    sourceFiles: ["app/dashboard/crm/CRMClient.tsx", "lib/dashboardEdition.ts"], conditions: "Le carnet Contacts manuel est accessible à toutes les offres depuis le raccourci Contacts au centre du dashboard. La carte iNr’CRM est conservée dans le bloc Premium. Les communications Mail/RDV restent Premium/Founder et les documents Founder ; aucun nouvel outil autonome de l’assistant n’est débloqué." },
   { id: "calendar", label: "iNr’Calendar", href: "/dashboard/agenda",
     steps: ["Accueil", "Outils Premium", "iNr’Calendar"], keywords: ["calendar", "agenda", "calendrier", "rendez-vous", "appointment"],
     sourceFiles: ["app/dashboard/agenda/AgendaClient.tsx", "lib/dashboardEdition.ts"], conditions: "Accès Premium requis. Ouvrir l’agenda ou un brouillon ne confirme aucun rendez-vous." },

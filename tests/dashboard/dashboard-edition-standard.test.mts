@@ -588,6 +588,7 @@ test("les écrans Premium sont refusés tandis que les outils Standard et iNrAge
     "/dashboard/stats",
     "/dashboard/mails",
     "/dashboard/e-reputation",
+    "/dashboard/crm",
     "/dashboard/generer-media",
   ]) {
     assert.equal(isStandardDashboardRouteAllowed(path), true, path);
@@ -595,7 +596,6 @@ test("les écrans Premium sont refusés tandis que les outils Standard et iNrAge
 
   for (const path of [
     "/dashboard/ads",
-    "/dashboard/crm",
     "/dashboard/agenda",
     "/dashboard/propulser",
     "/dashboard/fideliser",
@@ -731,7 +731,7 @@ test("les fonctions Standard récentes restent accessibles de bout en bout", () 
     "/api/ads/generate",
     "/api/ads/oauth/meta/start",
     "/api/agent/actions/prepare-campaign",
-    "/api/crm/contacts",
+    "/api/crm/campaigns",
     "/api/propulser/campaigns",
     "/api/fideliser/campaigns",
   ]) {
@@ -827,7 +827,7 @@ test("iNrSend Standard n'expose que l'historique Publications", () => {
   assert.equal(isStandardApiRouteAllowed("/api/inrsend/campaigns/123/report"), false);
   assert.equal(isStandardApiRouteAllowed("/api/inrsend/publications/123/facebook"), true);
   assert.equal(isStandardApiRouteAllowed("/api/billing/checkout"), true);
-  assert.equal(isStandardApiRouteAllowed("/api/crm/contacts"), false);
+  assert.equal(isStandardApiRouteAllowed("/api/crm/contacts"), true);
   assert.match(inrSendFileDownloadSource, /isStandardDashboardEdition\(dashboardEdition\) && !isPublicationFile/);
   assert.match(inrSendFileDownloadSource, /file_role/);
 });

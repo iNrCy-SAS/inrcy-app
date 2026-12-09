@@ -37,17 +37,19 @@ test("Google reviews route and assistant next actions use the actual Google Busi
 });
 
 test("manual Studio, media and Google review destinations preserve Basique access without Premium leakage", () => {
-  for (const id of ["studio", "media", "reviews"] as const) {
+  for (const id of ["studio", "media", "reviews", "crm"] as const) {
     const entry = PRODUCT_NAVIGATION.find(entry => entry.id === id)!;
     assert.equal(isDashboardDestinationAllowedForEdition(entry.href, "basic"), true, id);
   }
-  for (const id of ["crm", "calendar", "campaigns", "ads", "invoices", "quotes", "invoices-list", "quotes-list"] as const) {
+  for (const id of ["calendar", "campaigns", "ads", "invoices", "quotes", "invoices-list", "quotes-list"] as const) {
     const entry = PRODUCT_NAVIGATION.find(entry => entry.id === id)!;
     // The campaigns chooser is a dashboard shell; its actual campaign editor
     // carries the native Premium gate, as in getHelpGoalTools.
     const gatedHref = id === "campaigns" ? "/dashboard/propulser" : entry.href;
     assert.equal(isDashboardDestinationAllowedForEdition(gatedHref, "basic"), false, id);
   }
+  assert.match(productNavigationSummary("crm"), /Contacts manuel.*toutes les offres/);
+  assert.match(productNavigationSummary("crm"), /Mail\/RDV.*Premium\/Founder.*documents Founder/);
   assert.match(productNavigationSummary("studio"), /Basique, Standard et Premium/);
   assert.match(productNavigationSummary("studio"), /crédits/);
   assert.equal(PRODUCT_GOOGLE_REVIEWS_HREF, PRODUCT_NAVIGATION.find(entry => entry.id === "reviews")!.href);

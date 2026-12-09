@@ -5,6 +5,7 @@ import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, sanitizeDepartmentFilter } from "
 import type { Category, ContactType, CrmContact } from "../crm.types";
 
 type Props = {
+  communicationEnabled?: boolean;
   documentsEnabled: boolean;
   isResponsive: boolean;
   saving: boolean;
@@ -46,6 +47,7 @@ type Props = {
 };
 
 export default function CRMToolbar({
+  communicationEnabled = true,
   documentsEnabled,
   isResponsive,
   saving,
@@ -131,7 +133,7 @@ export default function CRMToolbar({
               {i18nT("deselectionner_bdc31a72")}{" "}</button>
           )}
 
-          <div className={styles.actionsWrap} ref={actionsRef}>
+          {communicationEnabled || documentsEnabled ? <div className={styles.actionsWrap} ref={actionsRef}>
             <button
               className={`${styles.actionsBtn} ${isResponsive ? styles.mobileActionsBtn : ""}`.trim()}
               type="button"
@@ -149,18 +151,22 @@ export default function CRMToolbar({
 
             {actionsOpen ? (
               <div className={styles.actionsMenu} role="menu">
-                <button
-                  className={styles.actionsItem}
-                  type="button"
-                  onClick={() => {
-                    setActionsOpen(false);
-                    sendMailToAction();
-                  }}
-                  disabled={actionEmails.length === 0 || saving}
-                >
-                  {i18nT("envoyer_un_mail_11b84670")}{" "}</button>
+                {communicationEnabled ? (
+                  <>
+                    <button
+                      className={styles.actionsItem}
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        sendMailToAction();
+                      }}
+                      disabled={actionEmails.length === 0 || saving}
+                    >
+                      {i18nT("envoyer_un_mail_11b84670")}{" "}</button>
 
-                <div className={styles.actionsSep} />
+                    <div className={styles.actionsSep} />
+                  </>
+                ) : null}
 
                 {documentsEnabled ? (
                   <>
@@ -192,20 +198,22 @@ export default function CRMToolbar({
                   </>
                 ) : null}
 
-                <button
-                  className={styles.actionsItem}
-                  type="button"
-                  onClick={() => {
-                    if (!primaryContact) return;
-                    setActionsOpen(false);
-                    goPlanifierIntervention(primaryContact);
-                  }}
-                  disabled={!primaryContact || saving}
-                >
-                  {i18nT("planifier_un_rendez_vous_9f9bb5ac")}{" "}</button>
+                {communicationEnabled ? (
+                  <button
+                    className={styles.actionsItem}
+                    type="button"
+                    onClick={() => {
+                      if (!primaryContact) return;
+                      setActionsOpen(false);
+                      goPlanifierIntervention(primaryContact);
+                    }}
+                    disabled={!primaryContact || saving}
+                  >
+                    {i18nT("planifier_un_rendez_vous_9f9bb5ac")}{" "}</button>
+                ) : null}
               </div>
             ) : null}
-          </div>
+          </div> : null}
 
           {isResponsive ? (
             <button

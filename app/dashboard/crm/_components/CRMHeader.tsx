@@ -71,7 +71,12 @@ export default function CRMHeader({
       <div className={styles.titleBlock}>
         <div className={styles.titleWrap}>
           <DashboardToolHeading subtitle={i18nT("la_centrale_de_tous_vos_contacts_ac5c0306")}>
-          <img src="/inrcrm-logo.png" alt={i18nT("inr_crm_010c9ef1")} width={154} height={64} loading="eager" decoding="sync" fetchPriority="high" style={{ width: 154, height: 64, display: "block" }} />
+          <div className={styles.contactsBrand}>
+            <span className={styles.contactsSymbol} aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none"><rect x="6" y="4" width="22" height="25" rx="5" /><path d="M3 10h6M3 16h6M3 22h6" /><circle cx="18" cy="12" r="3" /><path d="M12 23v-1a6 6 0 0 1 12 0v1" /></svg>
+            </span>
+            <h1 className={styles.contactsTitle}>{i18nT("contacts_b0dd615c")}</h1>
+          </div>
           </DashboardToolHeading>
         </div>
       </div>

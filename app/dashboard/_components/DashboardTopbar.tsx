@@ -58,6 +58,7 @@ function preloadInrAgentImages() {
 type DashboardTopbarProps = {
   desktopLeftHost?: HTMLElement | null;
   desktopRightHost?: HTMLElement | null;
+  desktopNotificationsHost?: HTMLElement | null;
   desktopNotificationMenuRef: RefObject<HTMLDivElement | null>;
   mobileNotificationMenuRef: RefObject<HTMLDivElement | null>;
   userMenuRef: RefObject<HTMLDivElement | null>;
@@ -89,6 +90,7 @@ type DashboardTopbarProps = {
 export default function DashboardTopbar({
   desktopLeftHost = null,
   desktopRightHost = null,
+  desktopNotificationsHost = null,
   desktopNotificationMenuRef,
   mobileNotificationMenuRef,
   notificationMenuOpen,
@@ -112,6 +114,8 @@ export default function DashboardTopbar({
 }: DashboardTopbarProps) {
   const i18nT = useTranslations("shell");
   const topbarT = useTranslations("dashboard.topbar");
+  const contactsT = useTranslations("crm");
+  const menuT = useTranslations("dashboard.mobileMenu");
   const helpT = useTranslations("dashboard.helpCenter");
   const { toggleAssistant, assistantOpen, assistantLabel, assistantBadgeState, assistantPending } = useDashboardAssistant();
   const dashboardEdition = useDashboardEdition();
@@ -145,6 +149,32 @@ export default function DashboardTopbar({
     router.prefetch(INR_AGENT_ROUTE);
     preloadInrAgentImages();
   };
+
+  const desktopNotifications = (
+      <div
+        className={`${styles.notificationWrap} ${dockStyles.centralGroup} ${dockStyles.menuAnchor}`}
+        data-dashboard-desktop-dock="notifications" {...backgroundHeaderProps}
+        ref={desktopNotificationMenuRef}
+      >
+        <NotificationMenu
+          notificationMenuOpen={notificationMenuOpen}
+          setNotificationMenuOpen={setNotificationMenuOpen}
+          unreadNotificationsCount={unreadNotificationsCount}
+          refreshNotifications={refreshNotifications}
+          notificationsLoading={notificationsLoading}
+          notifications={notifications}
+          notificationsError={notificationsError}
+          openPanel={() => openPanel("notifications")}
+          markAllNotificationsRead={markAllNotificationsRead}
+          markNotificationRead={markNotificationRead}
+          deleteNotification={deleteNotification}
+          onNavigate={onNavigateCta}
+          buttonClassName={`${styles.notificationBellBtn} ${styles.notificationBellBtnWithLabel} ${dockStyles.iconButton}`}
+          panelClassName={dockStyles.notificationPanel}
+          icon={<DashboardNavigationIcon kind="bell" className={dockStyles.navigationIcon} />}
+        />
+      </div>
+  );
 
   // Portals move the existing desktop controls while preserving their state,
   // refs and callbacks. Before the hosts mount, they stay in the header.
@@ -207,37 +237,23 @@ export default function DashboardTopbar({
         <span className={styles.gpsTopbarIcon} aria-hidden="true"><DashboardNavigationIcon kind="help" className={dockStyles.navigationIcon} /></span>
         {helpT("title")}
       </button> : null}
+      {!desktopNotificationsHost ? desktopNotifications : null}
     </div>
   );
   const desktopRightActions = (
     <div className={dockStyles.centralGroup} data-dashboard-desktop-dock="right" {...backgroundHeaderProps}>
-      <div
-        className={`${styles.notificationWrap} ${dockStyles.menuAnchor}`}
-        ref={desktopNotificationMenuRef}
-      >
-        <NotificationMenu
-          notificationMenuOpen={notificationMenuOpen}
-          setNotificationMenuOpen={setNotificationMenuOpen}
-          unreadNotificationsCount={unreadNotificationsCount}
-          refreshNotifications={refreshNotifications}
-          notificationsLoading={notificationsLoading}
-          notifications={notifications}
-          notificationsError={notificationsError}
-          openPanel={() => openPanel("notifications")}
-          markAllNotificationsRead={markAllNotificationsRead}
-          markNotificationRead={markNotificationRead}
-          deleteNotification={deleteNotification}
-          onNavigate={onNavigateCta}
-          buttonClassName={`${styles.notificationBellBtn} ${styles.notificationBellBtnWithLabel} ${dockStyles.iconButton}`}
-          panelClassName={dockStyles.notificationPanel}
-          icon={<DashboardNavigationIcon kind="bell" className={dockStyles.navigationIcon} />}
-        />
-      </div>
+
 
       <button type="button" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}
         aria-label={t.userMenu.shop} title={t.userMenu.shop} data-dashboard-panel="boutique"
         onClick={() => { setUserMenuOpen(false); openPanel("boutique"); }}>
         <span aria-hidden="true"><DashboardNavigationIcon kind="shop" className={dockStyles.navigationIcon} /></span>
+      </button>
+      <button type="button" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}
+        aria-label={contactsT("contacts_b0dd615c")} title={contactsT("contacts_b0dd615c")}
+        data-dashboard-prefetch="/dashboard/crm" data-testid="dashboard-contacts-open"
+        onClick={() => { setUserMenuOpen(false); setNotificationMenuOpen(false); onNavigateCta("/dashboard/crm"); }}>
+        <span aria-hidden="true"><DashboardNavigationIcon kind="contacts" className={dockStyles.navigationIcon} /></span>
       </button>
       <button
         type="button"
@@ -248,6 +264,13 @@ export default function DashboardTopbar({
       >
         <span className={styles.contactTopbarIcon} aria-hidden="true"><DashboardNavigationIcon kind="contact" className={dockStyles.navigationIcon} /></span>
         {t.topbar.contact}
+      </button>
+
+      <button type="button" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}
+        aria-label={menuT("reputation")} title={menuT("reputation")} aria-haspopup="dialog"
+        data-dashboard-action="google-reviews" data-testid="dashboard-google-reviews-open"
+        onClick={() => { setUserMenuOpen(false); setNotificationMenuOpen(false); onNavigateCta("/dashboard?googleReviews=1&googleReviewsFrom=dashboard"); }}>
+        <span aria-hidden="true"><DashboardNavigationIcon kind="reviews" className={dockStyles.navigationIcon} /></span>
       </button>
 
       {accountingEnabled ? (
@@ -303,6 +326,7 @@ export default function DashboardTopbar({
           )}
         </div>
         {desktopLeftHost ? createPortal(desktopLeftActions, desktopLeftHost) : desktopLeftActions}
+        {desktopNotificationsHost ? createPortal(desktopNotifications, desktopNotificationsHost) : null}
         {desktopRightHost ? createPortal(desktopRightActions, desktopRightHost) : desktopRightActions}
         <div className={dockStyles.headerRightSlot}>
           <button type="button" className={`${styles.ghostBtn} ${dockStyles.headerButton}`}

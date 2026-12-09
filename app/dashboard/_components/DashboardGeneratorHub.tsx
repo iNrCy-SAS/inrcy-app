@@ -12,6 +12,7 @@ import { useInrAssistantLocalInterface } from "../_hooks/useInrAssistantLocalInt
 type Props = {
   onDesktopLeftHost: (host: HTMLDivElement | null) => void;
   onDesktopRightHost: (host: HTMLDivElement | null) => void;
+  onDesktopNotificationsHost?: (host: HTMLDivElement | null) => void;
   onOpenGeneratorHelp: () => void;
   onRefreshGenerator: () => Promise<boolean>;
   kpisLoading: boolean;
@@ -21,6 +22,7 @@ type Props = {
 export default function DashboardGeneratorHub({
   onDesktopLeftHost,
   onDesktopRightHost,
+  onDesktopNotificationsHost,
   onOpenGeneratorHelp,
   onRefreshGenerator,
   kpisLoading,
@@ -51,6 +53,7 @@ export default function DashboardGeneratorHub({
           <div className={`${styles.desktopToolsHost} ${styles.desktopToolsLeft}`} ref={onDesktopLeftHost} />
           <button type="button" className={styles.generatorAction} onClick={onOpenGeneratorHelp}
             aria-label={helpT("aria")} title={helpT("title")} aria-haspopup="dialog"><DashboardNavigationIcon kind="help" /></button>
+          <div className={styles.desktopToolsHost} data-dashboard-notifications-host="true" ref={onDesktopNotificationsHost} />
           <button type="button" className={`${styles.generatorAction} ${styles.refreshAction}`} onClick={() => void refresh()}
             disabled={kpisLoading} aria-busy={kpisLoading || undefined}
             aria-label={t.hero.refreshAria} title={t.hero.refreshTitle}>

@@ -294,12 +294,11 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
     { path: studioPath, title: "iNr’Studio", description: `${standardT("studioLine1")} ${standardT("studioLine2")}`, tone: "studioCard", glyph: "sparkles", action: copy.open, testId: standardMode ? "standard-studio-open" : "premium-studio-open" },
     { path: "/dashboard/stats", title: statsLabel, description: t.modules.statsSub, logo: "/inrstats-logo-seul.png", tone: "statsCard", glyph: "stats", action: copy.viewStats },
     { path: "/dashboard/agenda", title: calendarLabel, description: t.modules.agendaSub, logo: "/mobile-shortcuts/inrcalendar-bubble.png", tone: "calendarCard", glyph: "planning", action: copy.open, panel: "agenda", settingsLabel: t.modules.agendaSettingsAria, premiumOnly: true },
-    onOpenSites
-      ? { path: "/dashboard/sites", title: dashboardT("siteWorkspace.cardTitle"), description: dashboardT("siteWorkspace.cardDescription"), tone: "crmCard", glyph: "website", action: dashboardT("siteWorkspace.cardAction"), onOpen: onOpenSites, testId: "dashboard-sites-open" }
-      : { path: "/dashboard/crm", title: crmLabel, description: t.modules.crmSub, logo: "/mobile-shortcuts/inrcrm-bubble.png", tone: "crmCard", glyph: "people", action: copy.access, premiumOnly: true },
+    { path: "/dashboard/crm", title: crmLabel, description: t.modules.crmSub, logo: "/mobile-shortcuts/inrcrm-bubble.png", tone: "crmCard", glyph: "people", action: copy.access, premiumOnly: true },
     { path: "/dashboard/ads", title: "iNr’ADS", description: copy.adsDescription, tone: "adsCard", glyph: "ads", action: copy.createCampaign, premiumOnly: true, unavailable: !adsPilotEnabled, testId: adsPilotEnabled ? (standardMode ? "standard-campaign-ads" : "premium-campaign-ads") : "campaign-ads-coming-soon" },
     { path: "/dashboard?action=campaigns", title: copy.mailCampaigns, description: signatureT("mailCampaignDescription"), tone: "campaignCard", glyph: "mail", action: t.modules.campaignsCta, premiumOnly: true, onOpen: openCampaignModal, loading: isVisible("modal:campaigns"), testId: standardMode ? "standard-campaign-mails" : "premium-campaign-open" },
   ];
+  const siteTool: (typeof signatureTools)[number] | null = onOpenSites ? { path: "/dashboard/sites", title: dashboardT("siteWorkspace.cardTitle"), description: dashboardT("siteWorkspace.cardDescription"), tone: "crmCard", glyph: "website", action: dashboardT("siteWorkspace.cardAction"), onOpen: onOpenSites, testId: "dashboard-sites-open" } : null;
   const agentControls = (workspace: InrAgentWorkspace, className: string) => {
     const definition = INR_AGENT_WORKSPACES[workspace];
     const locked = basicMode || (workspace === "campaigns" && standardMode);
@@ -331,7 +330,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
     ...signatureTools.filter((tool) => !basicMode && (tool.tone === "sendCard" || tool.tone === "studioCard")),
   ];
   const premiumTools = ["adsCard", "campaignCard", "calendarCard", "crmCard"].map(tone => signatureTools.find(tool => tool.tone === tone)!);
-  const basicMediaTools = ["studioCard", "sendCard", ...(onOpenSites ? ["crmCard"] : [])].map(tone => signatureTools.find(tool => tool.tone === tone)!);
+  const basicMediaTools = ["studioCard", "sendCard"].map(tone => signatureTools.find(tool => tool.tone === tone)!);
   const renderSignatureTool = (tool: (typeof signatureTools)[number]) => (
     <article className={`${signatureStyles.signatureCard} ${signatureStyles[tool.tone]}`} key={tool.path}>
       {tool.tone === "statsCard" || tool.tone === "studioCard" || tool.tone === "sendCard" ? <ToolCardDecor tone={tool.tone} /> : null}
@@ -455,6 +454,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
             <header className={signatureStyles.panelHeader}>
               <h3 id="dashboard-basic-media-title"><span className={signatureStyles.headingIcon} aria-hidden="true"><ToolGlyph kind="image" /></span>{signatureT("basicMediaTitle")}</h3>
             </header>
+            {siteTool ? <div className={`${signatureStyles.signatureGrid} ${signatureStyles.adminSitesRow}`} data-dashboard-admin-sites="true">{renderSignatureTool(siteTool)}</div> : null}
             <div className={`${signatureStyles.signatureGrid} ${signatureStyles.basicMediaGrid}`} data-dashboard-basic-media-tools="true">
               {basicMediaTools.map(renderSignatureTool)}
             </div>
@@ -468,6 +468,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
                 {standardMode ? <button type="button" className={signatureStyles.premiumGateLock} aria-label={helpT("viewOffers")} title={helpT("viewOffers")} onClick={() => startPanelOpening("abonnement")} data-testid="dashboard-premium-unlock"><DashboardPremiumLockIcon variant="luxury" /></button> : null}
               </h3>
             </header>
+            {siteTool ? <div className={`${signatureStyles.signatureGrid} ${signatureStyles.adminSitesRow}`} data-dashboard-admin-sites="true">{renderSignatureTool(siteTool)}</div> : null}
             <fieldset disabled={standardMode} aria-labelledby="dashboard-premium-title" className={`${signatureStyles.signatureGrid} ${signatureStyles.premiumGrid}`} data-dashboard-premium-tools="true">
               {premiumTools.map(renderSignatureTool)}
             </fieldset>

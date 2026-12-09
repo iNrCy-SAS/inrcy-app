@@ -21,6 +21,7 @@ const MANAGE_TOOLS: readonly DashboardMobileTool[] = [
   { id: "send", href: "/dashboard/mails", tone: "blue", iconSrc: "/mobile-shortcuts/optimized/inrsend-shortcut.png" },
   { id: "calendar", href: "/dashboard/agenda", tone: "amber", iconSrc: "/mobile-shortcuts/optimized/inrcalendar-shortcut.png" },
   { id: "crm", href: "/dashboard/crm", tone: "cyan", iconSrc: "/mobile-shortcuts/optimized/inrcrm-shortcut.png" },
+  { id: "reputation", href: "/dashboard?googleReviews=1&googleReviewsFrom=dashboard", tone: "amber" },
   { id: "cash", href: "/dashboard?action=cash", tone: "mint" },
 ];
 

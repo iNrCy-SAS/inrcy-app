@@ -191,6 +191,8 @@ export function isStandardDashboardRouteAllowed(
   pathname: string,
   searchParams?: URLSearchParams,
 ): boolean {
+  if (pathname === "/dashboard/crm") return true;
+
   if (STANDARD_BLOCKED_DASHBOARD_PREFIXES.some((candidate) => pathMatches(pathname, candidate))) {
     return false;
   }
@@ -263,6 +265,7 @@ export function isStandardApiRouteAllowed(
   pathname: string,
   searchParams?: URLSearchParams,
 ): boolean {
+  if (pathname === "/api/crm/contacts") return true;
   if (pathname === "/api/billing/checkout") return true;
 
   if (pathMatches(pathname, "/api/agent")) {

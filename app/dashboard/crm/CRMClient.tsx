@@ -32,7 +32,7 @@ import {
   useCrmFloatingUiEffects,
   useCrmTableViewportEffects,
 } from "./crm.client-hooks";
-import { hasAccountingDashboardAccess } from "@/lib/dashboardEdition";
+import { hasAccountingDashboardAccess, hasPremiumDashboardAccess } from "@/lib/dashboardEdition";
 import { useDashboardEdition } from "../_components/DashboardEditionProvider";
 
 type CrmDefaultSnapshot = {
@@ -52,6 +52,7 @@ function readInitialCrmSnapshot(): CrmDefaultSnapshot | null {
 export default function CRMClient() {
   const i18nT = useTranslations("crm");
   const dashboardEdition = useDashboardEdition();
+  const communicationEnabled = hasPremiumDashboardAccess(dashboardEdition);
   const documentsEnabled = hasAccountingDashboardAccess(dashboardEdition);
   const [helpOpen, setHelpOpen] = useState(false);
   const router = useRouter();
@@ -910,6 +911,7 @@ export default function CRMClient() {
         {success ? <div className={styles.success}>{success}</div> : null}
 
         <CRMToolbar
+          communicationEnabled={communicationEnabled}
           documentsEnabled={documentsEnabled}
           isResponsive={isResponsive}
           saving={saving}
@@ -954,6 +956,7 @@ export default function CRMClient() {
 
         <div className={styles.tableWrap} ref={tableWrapRef}>
           <CRMContactsView
+            communicationEnabled={communicationEnabled}
             documentsEnabled={documentsEnabled}
             isResponsive={isResponsive}
             visibleContacts={visibleContacts}

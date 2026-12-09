@@ -2324,5 +2324,423 @@
       "provider": "not_certified"
     },
     "coverageStatus": "implemented"
+  },
+  {
+    "id": "shell-contacts-manual-crmclient",
+    "label": "Contacts : choix explicite de fichier, sélection et ouverture du carnet",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/crm/CRMClient.tsx"
+    ],
+    "sourceAnchor": "<div\n      className={styles.shell}\n      onClick={(e) => {\n        const t = e.target as HTMLElement;\n        if (t.closest(`.${styles.card}`)) return;\n        startNew();\n      }",
+    "capabilityId": "navigation.screen",
+    "toolNames": [
+      "navigateApplication"
+    ],
+    "mode": "handoff",
+    "testFiles": [
+      "tests/dashboard/contacts-edition-access.test.mts"
+    ],
+    "testAnchor": "Contacts page and exact manual API are available with real commercial edition resolution",
+    "controlIds": [
+      "app/dashboard/crm/CRMClient.tsx#div:238c5e0dfe7ea092:1",
+      "app/dashboard/crm/CRMClient.tsx#input:cab9b2e194a9ca0e:1"
+    ],
+    "status": "native_only",
+    "coverageStatus": "human_required",
+    "handoffReason": "La navigation ou manipulation est effectuée explicitement par le professionnel dans l’interface native. Aucun outil privé autonome Contacts n’est ajouté au Basique ; aucune importation, sauvegarde, suppression, communication ou publication n’est déduite d’un guidage.",
+    "notes": "Carnet manuel disponible dans Basique/Standard/Premium/Founder. Le modèle peut guider vers l’interface ; la saisie, le choix du fichier, les validations et les éventuels effets restent effectués par le professionnel. Le test d’accès ne certifie pas une mutation distante ; les contrôles du modal inchangé ne revendiquent aucune nouvelle automatisation.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "named_regression_reference",
+      "browser": "owner synthetic rendered UI and callback checks; Root browser verification separate",
+      "provider": "not_certified"
+    },
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/contacts-manual-controls-runtime.test.mjs",
+        "testAnchor": "manual Contacts import/export/add callbacks remain explicit"
+      }
+    ]
+  },
+  {
+    "id": "shell-contacts-manual-crmcontactmodal",
+    "label": "Contacts : saisie et validation manuelles de la fiche",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/crm/_components/CRMContactModal.tsx"
+    ],
+    "sourceAnchor": "<button type=\"button\" className={styles.modalClose} onClick={() => void confirmExit()} aria-label={i18nT(\"fermer_5ab4ec64\")}>\n              ✕\n            </button>\n          </div>",
+    "capabilityId": "navigation.screen",
+    "toolNames": [
+      "navigateApplication"
+    ],
+    "mode": "handoff",
+    "testFiles": [
+      "tests/dashboard/contacts-edition-access.test.mts"
+    ],
+    "testAnchor": "Contacts page and exact manual API are available with real commercial edition resolution",
+    "controlIds": [
+      "app/dashboard/crm/_components/CRMContactModal.tsx#button:5d89174d66488a5b:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:5de2c9c19ca8ded0:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:794ce1b44a92094a:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:0117819de6ca9797:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#select:c07920ec302e789b:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:3a3dbd1f3a5a358d:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:76781a6eac5dfb8c:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:0ba5e5928f79a65f:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:8d0f6fdf45185ad7:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#select:985e6612ab967ab9:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:3a3dbd1f3a5a358d:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:4ea883f5fa0faab1:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:20938356a48d2b9b:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:ce6520a5f91ad0a4:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:1b77504bf9b0f3c3:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:c63482b0a08d601a:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:2b7db6fc8465f3d7:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:1b11c988e2296fbc:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#button:60bfc6535b1c3a54:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:b3c3c8b8fd55e763:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:15eda9bb23dd3363:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:9d5e9c3801992db8:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:8bf7dfd46bf028b7:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#textarea:356fa9a17eb2a36f:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:5de2c9c19ca8ded0:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:794ce1b44a92094a:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:0117819de6ca9797:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#select:c07920ec302e789b:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:3a3dbd1f3a5a358d:3",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:76781a6eac5dfb8c:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:0ba5e5928f79a65f:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:8d0f6fdf45185ad7:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#select:985e6612ab967ab9:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:3a3dbd1f3a5a358d:4",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:4ea883f5fa0faab1:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:20938356a48d2b9b:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:ce6520a5f91ad0a4:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:1b77504bf9b0f3c3:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#option:c63482b0a08d601a:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:2b7db6fc8465f3d7:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:1b11c988e2296fbc:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#button:60bfc6535b1c3a54:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:b3c3c8b8fd55e763:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:15eda9bb23dd3363:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:9d5e9c3801992db8:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#input:8bf7dfd46bf028b7:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#textarea:356fa9a17eb2a36f:2",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#button:f271e3083724d9cb:1",
+      "app/dashboard/crm/_components/CRMContactModal.tsx#button:ca728f6ba0080b14:1"
+    ],
+    "status": "native_only",
+    "coverageStatus": "human_required",
+    "handoffReason": "La navigation ou manipulation est effectuée explicitement par le professionnel dans l’interface native. Aucun outil privé autonome Contacts n’est ajouté au Basique ; aucune importation, sauvegarde, suppression, communication ou publication n’est déduite d’un guidage.",
+    "notes": "Carnet manuel disponible dans Basique/Standard/Premium/Founder. Le modèle peut guider vers l’interface ; la saisie, le choix du fichier, les validations et les éventuels effets restent effectués par le professionnel. Le test d’accès ne certifie pas une mutation distante ; les contrôles du modal inchangé ne revendiquent aucune nouvelle automatisation.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "named_regression_reference",
+      "browser": "owner synthetic rendered UI and callback checks; Root browser verification separate",
+      "provider": "not_certified"
+    },
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/contacts-manual-controls-runtime.test.mjs",
+        "testAnchor": "manual Contacts import/export/add callbacks remain explicit"
+      }
+    ]
+  },
+  {
+    "id": "shell-contacts-manual-crmcontactsview",
+    "label": "Contacts : sélection, modification, importance et suppression manuelles",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/crm/_components/CRMContactsView.tsx"
+    ],
+    "sourceAnchor": "<label className={styles.mobileCheckboxWrap} onClick={(e) => e.stopPropagation()}>\n                    <input\n                      type=\"checkbox\"\n                      className=",
+    "capabilityId": "navigation.screen",
+    "toolNames": [
+      "navigateApplication"
+    ],
+    "mode": "handoff",
+    "testFiles": [
+      "tests/dashboard/contacts-edition-access.test.mts"
+    ],
+    "testAnchor": "Contacts page and exact manual API are available with real commercial edition resolution",
+    "controlIds": [
+      "app/dashboard/crm/_components/CRMContactsView.tsx#label:b23f52d08499712c:1",
+      "app/dashboard/crm/_components/CRMContactsView.tsx#input:793ea75a285e4a8e:1",
+      "app/dashboard/crm/_components/CRMContactsView.tsx#button:d5f0d7852fab3ca3:1",
+      "app/dashboard/crm/_components/CRMContactsView.tsx#button:a173dc6c6fe04f0c:1",
+      "app/dashboard/crm/_components/CRMContactsView.tsx#button:3d39e5bd743c0484:1",
+      "app/dashboard/crm/_components/CRMContactsView.tsx#button:96e3db3b1941f0cf:1",
+      "app/dashboard/crm/_components/CRMContactsView.tsx#button:919885bb44565dec:1",
+      "app/dashboard/crm/_components/CRMContactsView.tsx#input:0546197c9f26f23b:1",
+      "app/dashboard/crm/_components/CRMContactsView.tsx#tr:b85c2c30e2aa1abf:1",
+      "app/dashboard/crm/_components/CRMContactsView.tsx#input:72a072afb025aecc:1"
+    ],
+    "status": "native_only",
+    "coverageStatus": "human_required",
+    "handoffReason": "La navigation ou manipulation est effectuée explicitement par le professionnel dans l’interface native. Aucun outil privé autonome Contacts n’est ajouté au Basique ; aucune importation, sauvegarde, suppression, communication ou publication n’est déduite d’un guidage.",
+    "notes": "Carnet manuel disponible dans Basique/Standard/Premium/Founder. Le modèle peut guider vers l’interface ; la saisie, le choix du fichier, les validations et les éventuels effets restent effectués par le professionnel. Le test d’accès ne certifie pas une mutation distante ; les contrôles du modal inchangé ne revendiquent aucune nouvelle automatisation.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "named_regression_reference",
+      "browser": "owner synthetic rendered UI and callback checks; Root browser verification separate",
+      "provider": "not_certified"
+    },
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/contacts-manual-controls-runtime.test.mjs",
+        "testAnchor": "manual Contacts import/export/add callbacks remain explicit"
+      },
+      {
+        "file": "tests/dashboard/contacts-manual-controls-runtime.test.mjs",
+        "testAnchor": "optional communication prop preserves existing callers, and document entitlement cannot enable communication"
+      }
+    ]
+  },
+  {
+    "id": "shell-contacts-manual-crmheader",
+    "label": "Contacts : ajout, import, export, recherche et menus manuels",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/crm/_components/CRMHeader.tsx"
+    ],
+    "sourceAnchor": "<HelpButton onClick={() => setHelpOpen(true)} title={i18nT(\"aide_inr_crm_1c08cd6b\")} /> : null}\n\n        {isResponsive ? (\n          <>\n            <div className={styles.headerSea",
+    "capabilityId": "navigation.screen",
+    "toolNames": [
+      "navigateApplication"
+    ],
+    "mode": "handoff",
+    "testFiles": [
+      "tests/dashboard/contacts-edition-access.test.mts"
+    ],
+    "testAnchor": "Contacts page and exact manual API are available with real commercial edition resolution",
+    "controlIds": [
+      "app/dashboard/crm/_components/CRMHeader.tsx#HelpButton:30e92f7b0e6da2f1:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:5e78cb43cca9b8a9:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#input:f196ecdb87159633:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:55a9052466e5c215:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:6552f98a17b7bb3a:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:facb286653865764:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:fafe46e84cd9753a:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:12bc7ff84aa2a0ec:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:f937be930ad78804:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:76a7ae73c79ff6d2:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:cfe29f9e8247ce4b:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:4733fa57d600db5c:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:ed75dddf84aa7bd8:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:c39db85e2e98df6e:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:3fa06dd342e6b891:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:71799786271aeda1:1",
+      "app/dashboard/crm/_components/CRMHeader.tsx#button:76a7ae73c79ff6d2:2"
+    ],
+    "status": "native_only",
+    "coverageStatus": "human_required",
+    "handoffReason": "La navigation ou manipulation est effectuée explicitement par le professionnel dans l’interface native. Aucun outil privé autonome Contacts n’est ajouté au Basique ; aucune importation, sauvegarde, suppression, communication ou publication n’est déduite d’un guidage.",
+    "notes": "Carnet manuel disponible dans Basique/Standard/Premium/Founder. Le modèle peut guider vers l’interface ; la saisie, le choix du fichier, les validations et les éventuels effets restent effectués par le professionnel. Le test d’accès ne certifie pas une mutation distante ; les contrôles du modal inchangé ne revendiquent aucune nouvelle automatisation.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "named_regression_reference",
+      "browser": "owner synthetic rendered UI and callback checks; Root browser verification separate",
+      "provider": "not_certified"
+    },
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/contacts-manual-controls-runtime.test.mjs",
+        "testAnchor": "manual Contacts import/export/add callbacks remain explicit"
+      }
+    ]
+  },
+  {
+    "id": "shell-contacts-manual-crmpagination",
+    "label": "Contacts : page précédente/suivante et taille de liste",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/crm/_components/CRMPagination.tsx"
+    ],
+    "sourceAnchor": "<button type=\"button\" className={styles.ghostBtn} onClick={() => setPage((prev) => Math.max(1, prev - 1))} disabled={page <= 1 || loading}>\n            {i18nT(\"precedent_3ec988c1\")",
+    "capabilityId": "navigation.screen",
+    "toolNames": [
+      "navigateApplication"
+    ],
+    "mode": "handoff",
+    "testFiles": [
+      "tests/dashboard/contacts-edition-access.test.mts"
+    ],
+    "testAnchor": "Contacts page and exact manual API are available with real commercial edition resolution",
+    "controlIds": [
+      "app/dashboard/crm/_components/CRMPagination.tsx#button:8d9a6b308849a1ec:1",
+      "app/dashboard/crm/_components/CRMPagination.tsx#button:22b4c66852f314ef:1"
+    ],
+    "status": "native_only",
+    "coverageStatus": "human_required",
+    "handoffReason": "La navigation ou manipulation est effectuée explicitement par le professionnel dans l’interface native. Aucun outil privé autonome Contacts n’est ajouté au Basique ; aucune importation, sauvegarde, suppression, communication ou publication n’est déduite d’un guidage.",
+    "notes": "Carnet manuel disponible dans Basique/Standard/Premium/Founder. Le modèle peut guider vers l’interface ; la saisie, le choix du fichier, les validations et les éventuels effets restent effectués par le professionnel. Le test d’accès ne certifie pas une mutation distante ; les contrôles du modal inchangé ne revendiquent aucune nouvelle automatisation.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "named_regression_reference",
+      "browser": "owner synthetic rendered UI and callback checks; Root browser verification separate",
+      "provider": "not_certified"
+    },
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/contacts-manual-controls-runtime.test.mjs",
+        "testAnchor": "manual Contacts import/export/add callbacks remain explicit"
+      }
+    ]
+  },
+  {
+    "id": "shell-contacts-manual-crmtoolbar",
+    "label": "Contacts : filtres, sélection et suppression manuels",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/crm/_components/CRMToolbar.tsx"
+    ],
+    "sourceAnchor": "<button aria-label={i18nT(\"tout_selectionner_06f2c1c0\")} className={`${styles.ghostBtn} ${styles.iconOnlyBtn}`.trim()} type=\"button\" onClick={selectAllVisible} disabled={visibleCon",
+    "capabilityId": "navigation.screen",
+    "toolNames": [
+      "navigateApplication"
+    ],
+    "mode": "handoff",
+    "testFiles": [
+      "tests/dashboard/contacts-edition-access.test.mts"
+    ],
+    "testAnchor": "Contacts page and exact manual API are available with real commercial edition resolution",
+    "controlIds": [
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:54e0a859b44f014a:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:d568b0b3fbb67028:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:ddc48b3d8d233a60:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:1716ca6daa995b2b:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:f9035fe0e3ab7388:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:0be70ae07c58b73e:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#select:3b4f6fab32763130:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:8e4cf7ba06fd9291:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:76781a6eac5dfb8c:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:0ba5e5928f79a65f:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:8d0f6fdf45185ad7:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#select:4cf824679357bfe2:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:8e4cf7ba06fd9291:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:4ea883f5fa0faab1:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:20938356a48d2b9b:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:ce6520a5f91ad0a4:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:1b77504bf9b0f3c3:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:c63482b0a08d601a:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#input:5e6dc0c983aae0cf:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:8b2a138514691119:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:35f8279b041ec1b4:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#input:8f6bf6a504290af0:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#select:1badc83f0e013383:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:f0f3e7ef6d5e6d2c:1",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:35f8279b041ec1b4:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#select:3b4f6fab32763130:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:8e4cf7ba06fd9291:3",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:76781a6eac5dfb8c:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:0ba5e5928f79a65f:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:8d0f6fdf45185ad7:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#select:4cf824679357bfe2:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:8e4cf7ba06fd9291:4",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:4ea883f5fa0faab1:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:20938356a48d2b9b:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:ce6520a5f91ad0a4:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:1b77504bf9b0f3c3:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#option:c63482b0a08d601a:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#input:5e6dc0c983aae0cf:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:8b2a138514691119:2",
+      "app/dashboard/crm/_components/CRMToolbar.tsx#button:35f8279b041ec1b4:3"
+    ],
+    "status": "native_only",
+    "coverageStatus": "human_required",
+    "handoffReason": "La navigation ou manipulation est effectuée explicitement par le professionnel dans l’interface native. Aucun outil privé autonome Contacts n’est ajouté au Basique ; aucune importation, sauvegarde, suppression, communication ou publication n’est déduite d’un guidage.",
+    "notes": "Carnet manuel disponible dans Basique/Standard/Premium/Founder. Le modèle peut guider vers l’interface ; la saisie, le choix du fichier, les validations et les éventuels effets restent effectués par le professionnel. Le test d’accès ne certifie pas une mutation distante ; les contrôles du modal inchangé ne revendiquent aucune nouvelle automatisation.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "named_regression_reference",
+      "browser": "owner synthetic rendered UI and callback checks; Root browser verification separate",
+      "provider": "not_certified"
+    },
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/contacts-manual-controls-runtime.test.mjs",
+        "testAnchor": "manual Contacts import/export/add callbacks remain explicit"
+      },
+      {
+        "file": "tests/dashboard/contacts-manual-controls-runtime.test.mjs",
+        "testAnchor": "optional communication prop preserves existing callers, and document entitlement cannot enable communication"
+      }
+    ]
+  },
+  {
+    "id": "shell-dashboard-contacts-manual",
+    "label": "Ouvrir le carnet Contacts manuellement",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/_components/DashboardTopbar.tsx"
+    ],
+    "sourceAnchor": "<button type=\"button\" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}\n        aria-label={contactsT(\"contacts_b0dd615c\")} title={contactsT(\"contacts_b0dd615c\")}\n        d",
+    "capabilityId": "navigation.screen",
+    "toolNames": [
+      "navigateApplication"
+    ],
+    "mode": "handoff",
+    "testFiles": [
+      "tests/dashboard/contacts-edition-access.test.mts"
+    ],
+    "testAnchor": "Contacts page and exact manual API are available with real commercial edition resolution",
+    "controlIds": [
+      "app/dashboard/_components/DashboardTopbar.tsx#button:dc3b03779753bc83:1"
+    ],
+    "status": "native_only",
+    "coverageStatus": "human_required",
+    "handoffReason": "La navigation ou manipulation est effectuée explicitement par le professionnel dans l’interface native. Aucun outil privé autonome Contacts n’est ajouté au Basique ; aucune importation, sauvegarde, suppression, communication ou publication n’est déduite d’un guidage.",
+    "notes": "Le raccourci est présent dans toutes les offres. L’ouverture reste un clic natif ; la navigation préserve le compte actif et les gardes de saisies. Cette entrée ne crée aucun droit d’envoi, génération IA, réponse Google ou outil privé autonome.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "named_regression_reference",
+      "browser": "owner synthetic rendered UI and callback checks; Root browser verification separate",
+      "provider": "not_certified"
+    },
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/crm-google-shortcuts.test.mjs",
+        "testAnchor": "the Contacts page heading uses its translated name while the dashboard CRM card retains its brand"
+      }
+    ]
+  },
+  {
+    "id": "shell-dashboard-google-reviews-manual",
+    "label": "Ouvrir les vrais Avis Google depuis le raccourci central",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/_components/DashboardTopbar.tsx"
+    ],
+    "sourceAnchor": "<button type=\"button\" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}\n        aria-label={menuT(\"reputation\")} title={menuT(\"reputation\")} aria-haspopup=\"dialog\"\n        ",
+    "capabilityId": "navigation.screen",
+    "toolNames": [
+      "navigateApplication"
+    ],
+    "mode": "handoff",
+    "testFiles": [
+      "tests/dashboard/crm-google-shortcuts.test.mjs"
+    ],
+    "testAnchor": "direct review overlay uses real empty/loading inputs and local Suspense without channel settings",
+    "controlIds": [
+      "app/dashboard/_components/DashboardTopbar.tsx#button:0840f8524c1eb84f:1"
+    ],
+    "status": "native_only",
+    "coverageStatus": "human_required",
+    "handoffReason": "La navigation ou manipulation est effectuée explicitement par le professionnel dans l’interface native. Aucun outil privé autonome Contacts n’est ajouté au Basique ; aucune importation, sauvegarde, suppression, communication ou publication n’est déduite d’un guidage.",
+    "notes": "Le raccourci est présent dans toutes les offres. L’ouverture reste un clic natif ; la navigation préserve le compte actif et les gardes de saisies. Cette entrée ne crée aucun droit d’envoi, génération IA, réponse Google ou outil privé autonome.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "named_regression_reference",
+      "browser": "owner synthetic rendered UI and callback checks; Root browser verification separate",
+      "provider": "not_certified"
+    },
+    "additionalProofs": [
+      {
+        "file": "tests/dashboard/crm-google-shortcuts.test.mjs",
+        "testAnchor": "cancelled dirty exit keeps the review mounted; accepted exit closes once"
+      }
+    ]
   }
 ]
