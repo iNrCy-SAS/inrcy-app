@@ -1,0 +1,104 @@
+import "server-only";
+import { isSiteAdminPilotConfigured, isSiteAdminPilotIdentityAllowed } from "./adminPilotAccess";
+import { SITE_PROJECT_HTTP_MAX_BYTES } from "./siteProjectLimits";
+import { NextResponse } from "next/server";
+import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { ADMIN_USER_IDS } from "@/lib/roles";
+import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
+import { hasPremiumDashboardAccess } from "@/lib/dashboardEdition";
+import { getActiveSubscriptionAccountIds } from "@/lib/accountSubscriptionAccess";
+import { hasFullProductReviewerAccess } from "@/lib/reviewerAccess";
+import { enforceRateLimit } from "@/lib/rateLimit";
+import type { SiteErrorCode } from "./contracts";
+import { WordPressPoolError } from "./poolContracts";
+import { SitePublishError } from "./publishingContracts";
+import { WordPressConnectorError } from "./wordpress";
+
+export class SiteApiError extends Error {
+  constructor(readonly code: SiteErrorCode, readonly status = 400) { super(code); }
+}
+export function siteJson(value: unknown, status = 200) {
+  return NextResponse.json(value, { status, headers: { "Cache-Control": "no-store, private", Vary: "Cookie" } });
+}
+export function siteError(error: unknown) {
+  if (error instanceof WordPressPoolError || error instanceof SitePublishError) return siteJson({ ok: false, code: error.code, error: "La préparation du site demande une vérification." }, error.status);
+  if (error instanceof WordPressConnectorError) {
+    const mapping: Record<string, SiteErrorCode> = {
+      WP_INVALID_SITE_URL: "SITE_INVALID_URL", WP_INVALID_CREDENTIALS: "SITE_INVALID_CREDENTIALS",
+      WP_AUTH_FAILED: "SITE_AUTH_FAILED", WP_APP_PASSWORD_UNVERIFIED: "SITE_APP_PASSWORD_REQUIRED",
+      WP_PERMISSION_DENIED: "SITE_PERMISSION_DENIED", WP_REST_UNAVAILABLE: "SITE_REST_UNAVAILABLE",
+      WP_NETWORK_UNAVAILABLE: "SITE_NETWORK_UNAVAILABLE", WP_DNS_UNAVAILABLE: "SITE_NETWORK_UNAVAILABLE",
+      WP_TIMEOUT: "SITE_TIMEOUT", WP_ABORTED: "SITE_TIMEOUT", WP_UNSAFE_URL: "SITE_UNSAFE_URL",
+      WP_TLS_FAILED: "SITE_TLS_FAILED", WP_REDIRECT_REQUIRED: "SITE_REDIRECT_REQUIRED",
+      WP_RESPONSE_TOO_LARGE: "SITE_INVALID_RESPONSE", WP_INVALID_RESPONSE: "SITE_INVALID_RESPONSE",
+      WP_INVALID_PAGINATION: "SITE_INVALID_REQUEST",
+    };
+    return siteJson({ ok: false, code: mapping[error.code] || "SITE_UNAVAILABLE", error: "La connexion WordPress n’a pas pu être vérifiée." }, 422);
+  }
+  const known = error instanceof SiteApiError ? error
+    : error instanceof Error && error.message === "SITE_ENCRYPTION_UNAVAILABLE" ? new SiteApiError("SITE_ENCRYPTION_UNAVAILABLE", 503)
+    : new SiteApiError("SITE_UNAVAILABLE", 503);
+  return siteJson({ ok: false, code: known.code, error: "Cette opération Site Web n’a pas pu être effectuée." }, known.status);
+}
+export type SiteAccess = { accountId: string; actorId: string; canManageInfrastructure: boolean };
+export async function requireSiteAccess(request: Request, adminOnly = false): Promise<SiteAccess> {
+  if (!isSiteAdminPilotConfigured()) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  const current = await getCurrentInrcyAccountScope();
+  if (!current) throw new SiteApiError("SITE_AUTH_REQUIRED", 401);
+  const accountId = current.scope.activeAccount.id, actorId = current.user.id;
+  if (request.headers.get("X-Inrcy-Account-Id") !== accountId) throw new SiteApiError("SITE_ACCOUNT_CHANGED", 409);
+  if (!await isSiteAdminPilotIdentityAllowed(accountId, actorId)) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  // Membership comes from getCurrentInrcyAccountScope; the client header never grants access.
+  const ids = [...new Set([actorId, accountId])];
+  const profiles = await supabaseAdmin.from("profiles").select("user_id,role").in("user_id", ids);
+  if (profiles.error) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  const roles = new Map((profiles.data || []).map(row => [String(row.user_id), row.role]));
+  const isAdmin = (id: string) => ADMIN_USER_IDS.some(allowed => allowed === id) || roles.get(id) === "admin";
+  const canManageInfrastructure = isAdmin(actorId) && isAdmin(accountId);
+  if (adminOnly && !canManageInfrastructure) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  if (!canManageInfrastructure) {
+    const edition = await getDashboardEditionForAccountId(accountId, { strict: true });
+    if (!hasPremiumDashboardAccess(edition)) throw new SiteApiError("SITE_PREMIUM_REQUIRED", 403);
+    const active = await getActiveSubscriptionAccountIds([accountId]);
+    if (!active.has(accountId) && !hasFullProductReviewerAccess(roles.get(accountId), accountId)) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  }
+  return { accountId, actorId, canManageInfrastructure };
+}
+export async function requireSiteMutation(request: Request, access: SiteAccess): Promise<Response | null> {
+  let origin: URL;
+  try { origin = new URL(request.headers.get("origin") || ""); } catch { throw new SiteApiError("SITE_ORIGIN_REJECTED", 403); }
+  if (origin.origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site") throw new SiteApiError("SITE_ORIGIN_REJECTED", 403);
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new SiteApiError("SITE_INVALID_REQUEST", 415);
+  return enforceRateLimit({ name: "site_connection_mutation", identifier: `${access.actorId}:${access.accountId}`, limit: 8, window: "1 m", fallbackLimit: 4 });
+}
+export async function readSiteBody(request: Request, maxBytes = 16_384): Promise<Record<string, unknown>> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > SITE_PROJECT_HTTP_MAX_BYTES) throw new SiteApiError("SITE_INVALID_REQUEST");
+  const length = Number(request.headers.get("content-length"));
+  if (Number.isFinite(length) && length > maxBytes) throw new SiteApiError("SITE_BODY_TOO_LARGE", 413);
+  const reader = request.body?.getReader();
+  if (!reader) throw new SiteApiError("SITE_INVALID_REQUEST");
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) { void reader.cancel().catch(() => undefined); throw new SiteApiError("SITE_BODY_TOO_LARGE", 413); }
+      chunks.push(value);
+    }
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new SiteApiError("SITE_INVALID_REQUEST");
+    return body;
+  } catch (error) { if (error instanceof SiteApiError) throw error; throw new SiteApiError("SITE_INVALID_REQUEST"); }
+  finally { reader.releaseLock(); }
+}
+export function siteVersion(value: unknown): number {
+  if (!Number.isSafeInteger(value) || Number(value) < 1) throw new SiteApiError("SITE_INVALID_REQUEST");
+  return Number(value);
+}
+export function siteId(value: unknown): string {
+  if (typeof value !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(value)) throw new SiteApiError("SITE_INVALID_REQUEST");
+  return value;
+}

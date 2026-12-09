@@ -9,7 +9,7 @@ import { shouldBypassUpstashInCurrentEnv } from "@/lib/upstashMode";
 import { ADMIN_USER_IDS } from "@/lib/roles";
 import type { MailAttachmentRef } from "@/lib/mailAttachmentRefs";
 
-type AiQuotaAction = "booster" | "template" | "mail" | "ads" | "review_reply" | "agent_stats" | "agent_publish" | "transcription";
+type AiQuotaAction = "booster" | "template" | "mail" | "ads" | "review_reply" | "agent_stats" | "agent_publish" | "transcription" | "site";
 
 export type InrAgentQuotaHorizonDays = 7 | 15 | 30;
 
@@ -59,7 +59,7 @@ const DEFAULT_AI_QUOTA_LIMITS = {
   month: 500,
 } as const;
 
-const AI_QUOTA_PERIODS = {
+export const AI_QUOTA_PERIODS = {
   week: 7 * 24 * 60 * 60,
   month: 30 * 24 * 60 * 60,
 } as const;
@@ -115,7 +115,7 @@ export function getInrAgentQuotaPolicy(horizonValue: unknown) {
   } as const;
 }
 
-function getRedis() {
+export function getRedis() {
   const url = requireEnv("KV_REST_API_URL");
   const token = requireEnv("KV_REST_API_TOKEN");
   const g = globalThis as any;
@@ -300,10 +300,10 @@ redis.call('DEL', KEYS[6])
 return 1
 `;
 
-function quotaKeys(userId: string, id: string) {
+export function quotaKeys(userId: string, id: string) {
   const used = QUOTA_PERIODS.map((period) => quotaKey("used", period, userId));
   const reserved = QUOTA_PERIODS.map((period) => quotaKey("reserved", period, userId));
-  return { used, reserved, marker: reservationKey(userId, id) };
+  return { used, reserved, marker: reservationKey(userId, id), epochs: [...used, ...reserved].map(counter => counter + ":cycle") };
 }
 
 function inrAgentQuotaKeys(

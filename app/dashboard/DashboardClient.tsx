@@ -185,6 +185,7 @@ function normalizeXDashboardConnection(value: unknown): XDashboardConnection {
 }
 
 type DashboardClientProps = {
+  siteAdminPilotIdentity?: { actorId: string; accountId: string } | null;
   isAdmin?: boolean;
   initialOfficialChannelStates?: unknown;
   initialOfficialChannelStatesUserId?: string | null;
@@ -193,6 +194,7 @@ type DashboardClientProps = {
 
 export default function DashboardClient({
   isAdmin = false,
+  siteAdminPilotIdentity = null,
   initialOfficialChannelStates = null,
   initialOfficialChannelStatesUserId = null,
 }: DashboardClientProps) {
@@ -351,7 +353,15 @@ export default function DashboardClient({
   const { requestNavigation } = useDashboardUnsavedNavigation();
   const dashboardCopy = useDashboardI18n();
   const topbarT = useTranslations("dashboard.topbar");
-  const { panel, openPanel, closePanel, goToModule } = useDashboardPanelRouting();
+  const { panel, openPanel: openCurrentPanel, closePanel, goToModule } = useDashboardPanelRouting();
+  const openPanel = useCallback((name: DashboardPanelName) => {
+    if (name === "site_web" && siteAdminPilotIdentity
+      && siteAdminPilotIdentity.actorId === actorUserId
+      && siteAdminPilotIdentity.accountId === activeAccountId) {
+      return requestNavigation(() => router.push("/dashboard/sites"));
+    }
+    return openCurrentPanel(name);
+  }, [activeAccountId, actorUserId, openCurrentPanel, requestNavigation, router, siteAdminPilotIdentity]);
   useInrAssistantLocalInterface('inertia_help', { open: helpInertieOpen, panel }, {
     open: { invoke: () => { if (panel !== 'inertie' && !helpInertieOpen) throw new Error('Inertia help unavailable'); setHelpInertieOpen(true); }, matches: value => Boolean(value && typeof value === 'object' && 'open' in value && value.open === true) },
     close: { invoke: () => setHelpInertieOpen(false), matches: value => Boolean(value && typeof value === 'object' && 'open' in value && value.open === false) },
@@ -4031,6 +4041,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
         renderSelected={item => <DashboardChannelWorkspace key={completionAccountId + ":" + item.key} item={item} siteWebPanelProps={siteWebPanelProps} gmbPanelProps={gmbPanelProps} facebookPanelProps={facebookPanelProps} instagramPanelProps={instagramPanelProps} linkedinPanelProps={linkedinPanelProps} tiktokPanelProps={tiktokPanelProps} threadsChannel={threadsChannel} inrBadgeSettingsProps={inrBadgeSettingsProps} inrSearchConnected={inrSearchConnected} inrSearchUrl={inrSearchUrl} inrSearchDirectoryEnabled={inrSearchDirectoryEnabled} nativeChannelStates={nativeChannelStates} />}
         goToModule={goToModule}
         openPanel={openPanel}
+        onOpenSites={siteAdminPilotIdentity && siteAdminPilotIdentity.actorId === actorUserId && siteAdminPilotIdentity.accountId === activeAccountId ? () => { void openPanel("site_web"); } : undefined}
         onOpenChannelsHelp={() => setHelpCanauxOpen(true)}
         onOpenStats={openStatsModule}
         onOpenBoosterPublish={openBoosterPublish}

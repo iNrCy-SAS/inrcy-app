@@ -44,6 +44,7 @@ type DashboardModulesCardProps = {
   goToModule: (path: string) => void;
   openPanel: (panel: DashboardPanelName) => void;
   onOpenStats?: () => void;
+  onOpenSites?: () => void;
   onOpenGeneratorSettings?: () => void;
   onOpenBoosterPublish?: () => void;
   onOpenBoosterStats?: () => void;
@@ -65,7 +66,7 @@ function SettingsIcon() {
   );
 }
 
-type ToolGlyphKind = "mail" | "stats" | "ads" | "megaphone" | "sparkles" | "image" | "planning" | "people" | "trophy";
+type ToolGlyphKind = "mail" | "stats" | "ads" | "megaphone" | "sparkles" | "image" | "planning" | "people" | "trophy" | "website";
 
 function ToolGlyph({ kind }: { kind: ToolGlyphKind }) {
   if (kind === "sparkles") return <StudioIcon />;
@@ -78,6 +79,7 @@ function ToolGlyph({ kind }: { kind: ToolGlyphKind }) {
       {kind === "image" ? <><rect x="6" y="8" width="36" height="32" rx="5" fill="currentColor" fillOpacity=".12" /><circle cx="16" cy="18" r="3" /><path d="m8 36 11-12 7 7 7-9 8 14" fill="currentColor" fillOpacity=".3" /></> : null}
       {kind === "planning" ? <><rect x="6" y="9" width="36" height="33" rx="5" /><path d="M15 5v9M33 5v9M6 20h36M15 28h5m7 0h5m-17 7h5m7 0h5" /></> : null}
       {kind === "people" ? <><circle cx="19" cy="16" r="7" fill="currentColor" fillOpacity=".35" /><path d="M5 40v-5a14 14 0 0 1 28 0v5H5Z" fill="currentColor" fillOpacity=".35" /><path d="M32 10a7 7 0 0 1 0 14m7 16h5v-5a13 13 0 0 0-8-12" /></> : null}
+      {kind === "website" ? <><rect x="5" y="7" width="38" height="33" rx="5" /><path d="M5 16h38M11 11.5h.1m4 0h.1m4 0h.1" /><rect x="10" y="21" width="13" height="13" rx="2" fill="currentColor" fillOpacity=".18" /><path d="M28 22h9m-9 6h9m-9 6h6" /></> : null}
       {kind === "trophy" ? <><path d="M15 7h18v11c0 9-5 12-9 12s-9-3-9-12V7Z" fill="currentColor" fillOpacity=".3" /><path d="M15 11H7v6c0 7 6 8 10 8M33 11h8v6c0 7-6 8-10 8M24 30v9m-8 3h16m-3-3H19" /></> : null}
     </svg>
   );
@@ -133,10 +135,11 @@ function ToolCardDecor({ tone }: { tone: string }) {
   );
 }
 
-export default function DashboardModulesCard({ cockpit, generator, overview, goToModule, openPanel, onOpenStats, onOpenGeneratorSettings, onOpenBoosterPublish, onOpenBoosterStats, adsPilotEnabled = false, inrAgentEnabled = true, standardMode: standardModeOverride = false }: DashboardModulesCardProps) {
+export default function DashboardModulesCard({ cockpit, generator, overview, goToModule, openPanel, onOpenStats, onOpenSites, onOpenGeneratorSettings, onOpenBoosterPublish, onOpenBoosterStats, adsPilotEnabled = false, inrAgentEnabled = true, standardMode: standardModeOverride = false }: DashboardModulesCardProps) {
   const i18nT = useTranslations("shell");
   const standardT = useTranslations("dashboard.standard");
   const signatureT = useTranslations("dashboard.signatureTools");
+  const dashboardT = useTranslations("dashboard");
   const helpT = useTranslations("dashboard.helpCenter");
   const heroT = useTranslations("dashboard.hero");
   const boosterT = useTranslations("booster");
@@ -291,7 +294,9 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
     { path: studioPath, title: "iNr’Studio", description: `${standardT("studioLine1")} ${standardT("studioLine2")}`, tone: "studioCard", glyph: "sparkles", action: copy.open, testId: standardMode ? "standard-studio-open" : "premium-studio-open" },
     { path: "/dashboard/stats", title: statsLabel, description: t.modules.statsSub, logo: "/inrstats-logo-seul.png", tone: "statsCard", glyph: "stats", action: copy.viewStats },
     { path: "/dashboard/agenda", title: calendarLabel, description: t.modules.agendaSub, logo: "/mobile-shortcuts/inrcalendar-bubble.png", tone: "calendarCard", glyph: "planning", action: copy.open, panel: "agenda", settingsLabel: t.modules.agendaSettingsAria, premiumOnly: true },
-    { path: "/dashboard/crm", title: crmLabel, description: t.modules.crmSub, logo: "/mobile-shortcuts/inrcrm-bubble.png", tone: "crmCard", glyph: "people", action: copy.access, premiumOnly: true },
+    onOpenSites
+      ? { path: "/dashboard/sites", title: dashboardT("siteWorkspace.cardTitle"), description: dashboardT("siteWorkspace.cardDescription"), tone: "crmCard", glyph: "website", action: dashboardT("siteWorkspace.cardAction"), onOpen: onOpenSites, testId: "dashboard-sites-open" }
+      : { path: "/dashboard/crm", title: crmLabel, description: t.modules.crmSub, logo: "/mobile-shortcuts/inrcrm-bubble.png", tone: "crmCard", glyph: "people", action: copy.access, premiumOnly: true },
     { path: "/dashboard/ads", title: "iNr’ADS", description: copy.adsDescription, tone: "adsCard", glyph: "ads", action: copy.createCampaign, premiumOnly: true, unavailable: !adsPilotEnabled, testId: adsPilotEnabled ? (standardMode ? "standard-campaign-ads" : "premium-campaign-ads") : "campaign-ads-coming-soon" },
     { path: "/dashboard?action=campaigns", title: copy.mailCampaigns, description: signatureT("mailCampaignDescription"), tone: "campaignCard", glyph: "mail", action: t.modules.campaignsCta, premiumOnly: true, onOpen: openCampaignModal, loading: isVisible("modal:campaigns"), testId: standardMode ? "standard-campaign-mails" : "premium-campaign-open" },
   ];
@@ -326,7 +331,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
     ...signatureTools.filter((tool) => !basicMode && (tool.tone === "sendCard" || tool.tone === "studioCard")),
   ];
   const premiumTools = ["adsCard", "campaignCard", "calendarCard", "crmCard"].map(tone => signatureTools.find(tool => tool.tone === tone)!);
-  const basicMediaTools = ["studioCard", "sendCard"].map(tone => signatureTools.find(tool => tool.tone === tone)!);
+  const basicMediaTools = ["studioCard", "sendCard", ...(onOpenSites ? ["crmCard"] : [])].map(tone => signatureTools.find(tool => tool.tone === tone)!);
   const renderSignatureTool = (tool: (typeof signatureTools)[number]) => (
     <article className={`${signatureStyles.signatureCard} ${signatureStyles[tool.tone]}`} key={tool.path}>
       {tool.tone === "statsCard" || tool.tone === "studioCard" || tool.tone === "sendCard" ? <ToolCardDecor tone={tool.tone} /> : null}
@@ -375,7 +380,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
       ) : null}
       <div className={signatureStyles.cardActions}>
         <div className={signatureStyles.manualToolActions}>
-        {tool.tone !== "statsCard" ? <DashboardToolArtwork kind={tool.tone === "sendCard" ? "send" : tool.tone === "calendarCard" ? "calendar" : tool.tone === "crmCard" ? "contacts" : tool.tone === "studioCard" ? "studio" : tool.tone === "reputationCard" ? "reputation" : tool.tone === "adsCard" ? "ads" : "mail"} className={signatureStyles.pilotArtwork} /> : <span className={signatureStyles.signatureArt} aria-hidden="true"><ToolGlyph kind={tool.glyph} /></span>}
+        {tool.tone !== "statsCard" && tool.path !== "/dashboard/sites" ? <DashboardToolArtwork kind={tool.tone === "sendCard" ? "send" : tool.tone === "calendarCard" ? "calendar" : tool.tone === "crmCard" ? "contacts" : tool.tone === "studioCard" ? "studio" : tool.tone === "reputationCard" ? "reputation" : tool.tone === "adsCard" ? "ads" : "mail"} className={signatureStyles.pilotArtwork} /> : <span className={signatureStyles.signatureArt} aria-hidden="true"><ToolGlyph kind={tool.glyph} /></span>}
         <button
           type="button"
           className={signatureStyles.toolButton}

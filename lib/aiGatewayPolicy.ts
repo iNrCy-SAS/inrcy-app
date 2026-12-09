@@ -8,6 +8,9 @@ export type AiGenerationFeature =
   | "booster.media-understanding"
   | "agent.publish"
   | "agent.media-understanding"
+  | "sites.generate"
+  | "sites.domains.suggest"
+  | "sites.improve"
   | "templates.generate"
   | "agent.campaign"
   | "mails.generate"
@@ -129,6 +132,39 @@ export const AI_FEATURE_POLICIES: Readonly<Record<AiGenerationFeature, AiFeature
     defaultOperationMaxCalls: 2,
     defaultOperationMaxReservedOutputTokens: 24_000,
     defaultOperationMaxDurationMs: 110_000,
+  },
+  "sites.generate": {
+    maxOutputTokens: 18000,
+    maxRetries: 0,
+    maxTimeoutMs: 110000,
+    maxInputChars: 96000,
+    maxImages: 0,
+    maxImageDataChars: 0,
+    defaultOperationMaxCalls: 3,
+    defaultOperationMaxReservedOutputTokens: 54000,
+    defaultOperationMaxDurationMs: 240000,
+  },
+  "sites.domains.suggest": {
+    maxOutputTokens: 1200,
+    maxRetries: 0,
+    maxTimeoutMs: 35000,
+    maxInputChars: 12000,
+    maxImages: 0,
+    maxImageDataChars: 0,
+    defaultOperationMaxCalls: 1,
+    defaultOperationMaxReservedOutputTokens: 1200,
+    defaultOperationMaxDurationMs: 40000,
+  },
+  "sites.improve": {
+    maxOutputTokens: 4500,
+    maxRetries: 0,
+    maxTimeoutMs: 35000,
+    maxInputChars: 32000,
+    maxImages: 0,
+    maxImageDataChars: 0,
+    defaultOperationMaxCalls: 2,
+    defaultOperationMaxReservedOutputTokens: 9000,
+    defaultOperationMaxDurationMs: 75000,
   },
   "templates.generate": {
     maxOutputTokens: 3000,

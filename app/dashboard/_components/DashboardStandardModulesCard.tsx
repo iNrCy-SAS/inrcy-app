@@ -10,6 +10,7 @@ type Props = {
   goToModule: (path: string) => void;
   onOpenPremium: () => void;
   onOpenStats?: () => void;
+  onOpenSites?: () => void;
   onOpenGeneratorSettings?: () => void;
   onOpenBoosterPublish?: () => void;
   onOpenBoosterStats?: () => void;

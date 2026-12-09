@@ -1,0 +1,47 @@
+export class SiteConnectionRequestError extends Error {
+  readonly code: string;
+  constructor(code: string) { super(code); this.name = "SiteConnectionRequestError"; this.code = code; }
+}
+
+/** Only our finite error codes reach the interface; remote error text is never shown. */
+export function siteConnectionErrorKey(code: string | null): string {
+  if (!code) return "connectionErrorGeneric";
+  const keys: Partial<Record<SiteErrorCode, string>> = {
+    SITE_AUTH_REQUIRED: "connectionErrorAccess", SITE_ACCESS_DENIED: "connectionErrorAccess", SITE_PREMIUM_REQUIRED: "connectionErrorAccess", SITE_PRESTIGE_REQUIRED: "creationPrestigeRequired", SITE_ORIGIN_REJECTED: "connectionErrorAccess",
+    SITE_ACCOUNT_CHANGED: "connectionErrorConflict", SITE_CONFLICT: "connectionErrorConflict", SITE_NOT_CONNECTED: "connectionErrorConflict",
+    SITE_STORAGE_UNAVAILABLE: "connectionErrorStorage", SITE_ENCRYPTION_UNAVAILABLE: "connectionErrorStorage",
+    SITE_INVALID_URL: "connectionErrorInvalidUrl", SITE_UNSAFE_URL: "connectionErrorInvalidUrl", SITE_REDIRECT_REQUIRED: "connectionErrorRedirect",
+    SITE_INVALID_CREDENTIALS: "connectionErrorAuth", SITE_AUTH_FAILED: "connectionErrorAuth", SITE_APP_PASSWORD_REQUIRED: "connectionErrorAppPassword",
+    SITE_PERMISSION_DENIED: "connectionErrorPermissions", SITE_TIMEOUT: "connectionErrorTimeout", SITE_TLS_FAILED: "connectionErrorTls",
+    SITE_REST_UNAVAILABLE: "connectionErrorUnavailable", SITE_NETWORK_UNAVAILABLE: "connectionErrorUnavailable", SITE_INVALID_RESPONSE: "connectionErrorUnavailable", SITE_UNAVAILABLE: "connectionErrorUnavailable",
+    SITE_CONNECTION_CHANGED: "workspaceErrorChanged", SITE_CONTENT_CHANGED: "workspaceErrorChanged",
+    SITE_CONTENT_UNAVAILABLE: "workspaceErrorContent", SITE_CONTENT_UNSUPPORTED: "workspaceErrorContent", SITE_CONTENT_TOO_LARGE: "workspaceErrorContent",
+    SITE_EDITOR_UNSUPPORTED: "workspaceErrorEditor", SITE_INVALID_PATCH: "workspaceErrorEditor",
+    SITE_CHANGE_NOT_FOUND: "workspaceErrorProposal", SITE_CHANGE_STATE_CONFLICT: "workspaceErrorProposal",
+    SITE_PUBLISHED_CONFIRMATION_REQUIRED: "workspaceErrorPublished", SITE_RECONCILIATION_REQUIRED: "workspaceErrorReconcile",
+    SITE_AI_UNAVAILABLE: "workspaceErrorAi", SITE_AI_INVALID_RESPONSE: "workspaceErrorAi", SITE_AI_QUOTA_EXCEEDED: "workspaceErrorQuota", SITE_NOTHING_TO_APPLY: "workspaceErrorEmpty",
+  };
+  return keys[code as SiteErrorCode] || "connectionErrorGeneric";
+}
+
+export function siteRequestErrorCode(error: unknown): string {
+  return error instanceof SiteConnectionRequestError ? error.code : "SITE_REQUEST_FAILED";
+}
+
+export async function requestSiteJson<T>(endpoint: string, accountId: string, signal: AbortSignal, method = "GET", body?: unknown): Promise<T> {
+  const response = await fetch(endpoint, {
+    method,
+    cache: "no-store",
+    headers: { "X-Inrcy-Account-Id": accountId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    signal,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
+  if (!response.ok || !payload || payload.ok !== true) {
+    const code = typeof payload?.code === "string" && /^SITE_[A-Z0-9_]{1,100}$/.test(payload.code) ? payload.code : "SITE_REQUEST_FAILED";
+    throw new SiteConnectionRequestError(code);
+  }
+  if (typeof payload.accountId === "string" && payload.accountId !== accountId) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");
+  return payload as T;
+}
+import type { SiteErrorCode } from "@/lib/sites/contracts";

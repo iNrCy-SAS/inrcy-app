@@ -21,6 +21,7 @@ type Props = {
   openPanel: (panel: DashboardPanelName) => void;
   onOpenChannelsHelp: () => void;
   onOpenStats?: () => void;
+  onOpenSites?: () => void;
   onOpenGeneratorSettings?: () => void;
   onOpenBoosterPublish?: () => void;
   onOpenBoosterStats?: () => void;
@@ -33,7 +34,7 @@ type Props = {
   renderSelected?: Parameters<typeof import("./DashboardChannelsModal").default>[0]["renderSelected"];
 };
 
-export default function DashboardChannelsSection({ cockpit, generator, overview, fluxBubbleItems, goToModule, openPanel, onOpenChannelsHelp, onOpenStats, onOpenGeneratorSettings, onOpenBoosterPublish, onOpenBoosterStats, standardMode = false, inrAgentEnabled = true, channelsOpen, onCloseChannels, initialSelectedKey, renderSelected }: Props) {
+export default function DashboardChannelsSection({ cockpit, generator, overview, fluxBubbleItems, goToModule, openPanel, onOpenChannelsHelp, onOpenStats, onOpenSites, onOpenGeneratorSettings, onOpenBoosterPublish, onOpenBoosterStats, standardMode = false, inrAgentEnabled = true, channelsOpen, onCloseChannels, initialSelectedKey, renderSelected }: Props) {
   const connected = fluxBubbleItems.filter(isChannelConnectionEstablished).length;
   const total = fluxBubbleItems.length;
 
@@ -41,9 +42,9 @@ export default function DashboardChannelsSection({ cockpit, generator, overview,
     <section className={styles.experience}>
       <div id={DASHBOARD_TOOLS_ANCHOR_ID} className={styles.toolsAnchor}>
         {standardMode ? (
-          <DashboardStandardModulesCard cockpit={cockpit} generator={generator} overview={overview} goToModule={goToModule} onOpenPremium={() => openPanel("abonnement")} onOpenStats={onOpenStats} onOpenGeneratorSettings={onOpenGeneratorSettings} onOpenBoosterPublish={onOpenBoosterPublish} onOpenBoosterStats={onOpenBoosterStats} adsPilotEnabled inrAgentEnabled={inrAgentEnabled} />
+          <DashboardStandardModulesCard cockpit={cockpit} generator={generator} overview={overview} goToModule={goToModule} onOpenPremium={() => openPanel("abonnement")} onOpenStats={onOpenStats} onOpenSites={onOpenSites} onOpenGeneratorSettings={onOpenGeneratorSettings} onOpenBoosterPublish={onOpenBoosterPublish} onOpenBoosterStats={onOpenBoosterStats} adsPilotEnabled inrAgentEnabled={inrAgentEnabled} />
         ) : (
-          <DashboardModulesCard cockpit={cockpit} generator={generator} overview={overview} goToModule={goToModule} openPanel={openPanel} onOpenStats={onOpenStats} onOpenGeneratorSettings={onOpenGeneratorSettings} onOpenBoosterPublish={onOpenBoosterPublish} onOpenBoosterStats={onOpenBoosterStats} adsPilotEnabled inrAgentEnabled={inrAgentEnabled} />
+          <DashboardModulesCard cockpit={cockpit} generator={generator} overview={overview} goToModule={goToModule} openPanel={openPanel} onOpenStats={onOpenStats} onOpenSites={onOpenSites} onOpenGeneratorSettings={onOpenGeneratorSettings} onOpenBoosterPublish={onOpenBoosterPublish} onOpenBoosterStats={onOpenBoosterStats} adsPilotEnabled inrAgentEnabled={inrAgentEnabled} />
         )}
       </div>
       {channelsOpen ? <DashboardChannelsModal items={fluxBubbleItems} summary={{ connected, total }} onClose={onCloseChannels} initialSelectedKey={initialSelectedKey} renderSelected={renderSelected} onOpenHelp={onOpenChannelsHelp} /> : null}

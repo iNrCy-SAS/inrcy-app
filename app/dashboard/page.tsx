@@ -7,7 +7,10 @@ import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
 import { getChannelConnectionStates, type ChannelStates } from "@/lib/channelConnectionState";
 import { isMetaChannelPilotEnabledForActorAndAccount } from "@/lib/metaChannelRolloutServer";
 
+import { isSiteAdminPilotIdentityAllowed } from "@/lib/sites/adminPilotAccess";
+
 type InitialOfficialChannelSnapshot = {
+  siteAdminPilotIdentity: { actorId: string; accountId: string } | null;
   activeUserId: string;
   states: ChannelStates;
 };
@@ -16,9 +19,14 @@ async function loadInitialOfficialChannelStates(): Promise<InitialOfficialChanne
   try {
     const current = await getCurrentInrcyAccountScope();
     if (!current) return null;
-    const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(current.supabase, current.scope.activeUserId);
+    const [metaPilotEnabled, siteAdminPilotAllowed] = await Promise.all([
+      isMetaChannelPilotEnabledForActorAndAccount(current.supabase, current.scope.activeUserId),
+      isSiteAdminPilotIdentityAllowed(current.scope.activeAccount.id, current.user.id),
+    ]);
     return {
       activeUserId: current.scope.activeUserId,
+      siteAdminPilotIdentity: siteAdminPilotAllowed
+        ? { actorId: current.user.id, accountId: current.scope.activeAccount.id } : null,
       states: await getChannelConnectionStates(current.supabase, current.scope.activeUserId, undefined, { metaPilotEnabled }),
     };
   } catch {
@@ -44,6 +52,7 @@ export default async function Page() {
       <ClientHydrationGate label={t("dashboardBoot")}>
         <DashboardClient
           isAdmin={isAdmin}
+          siteAdminPilotIdentity={initialOfficialChannelSnapshot?.siteAdminPilotIdentity ?? null}
           initialOfficialChannelStates={initialOfficialChannelSnapshot?.states ?? null}
           initialOfficialChannelStatesUserId={initialOfficialChannelSnapshot?.activeUserId ?? null}
         />

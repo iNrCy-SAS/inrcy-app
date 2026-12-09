@@ -938,5 +938,131 @@
       "app/api/billing/checkout/route.ts"
     ],
     "gateAnchor": "<BasicSignupDashboardGate"
+  },
+  "app/dashboard/sites/DomainSelection.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteCreateMedia.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteCreationWorkspace.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteDomainLaunchStatus.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteFullPreview.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteGeneratedPreview.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteGenerationExperience.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteImagesPanel.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteImportWorkspace.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteLaunchPanel.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteQuickCreate.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SitesClient.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressConnectionPanel.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressManagement.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
   }
 }
