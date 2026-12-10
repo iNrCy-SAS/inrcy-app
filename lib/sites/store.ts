@@ -1,4 +1,5 @@
 import "server-only";
+import { withSiteSignal } from "./siteOperationSignal";
 import { siteAdminDatabase as supabaseAdmin } from "./siteAdminDatabase";
 import { SiteApiError } from "./access";
 import type { SiteWordPressConnection } from "./contracts";
@@ -24,10 +25,11 @@ export function wordPressConnectionDto(row: WordPressStoredConnection): SiteWord
     lastErrorCode: null,
   };
 }
-export async function readWordPressStoredConnection(accountId: string, includeSecret = false): Promise<WordPressStoredConnection | null> {
-  const result = await supabaseAdmin.from("site_wordpress_connections")
+export async function readWordPressStoredConnection(accountId: string, includeSecret = false, signal?: AbortSignal): Promise<WordPressStoredConnection | null> {
+  const result = await withSiteSignal(supabaseAdmin.from("site_wordpress_connections")
     .select(includeSecret ? "id,account_id,snapshot,version,credential_enc" : "id,account_id,snapshot,version")
-    .eq("account_id", accountId).maybeSingle();
+    .eq("account_id", accountId), signal).maybeSingle();
+  signal?.throwIfAborted();
   databaseError(result.error);
   return result.data as unknown as WordPressStoredConnection | null;
 }

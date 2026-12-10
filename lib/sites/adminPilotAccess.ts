@@ -26,23 +26,25 @@ export function isSiteAdminPilotConfigured(): boolean {
 /** Fresh authoritative checks, also usable by a deferred job with persisted IDs.
  * No user metadata, client flag, administrator role alone or hard-admin fallback
  * grants this pilot. A missing/error/ambiguous record is a denial. */
-export async function isSiteAdminPilotIdentityAllowed(accountId: string, actorId: string): Promise<boolean> {
+export async function isSiteAdminPilotIdentityAllowed(accountId: string, actorId: string, signal?: AbortSignal): Promise<boolean> {
+  signal?.throwIfAborted();
   const configured = readSiteAdminPilotConfig();
   if (!configured || actorId !== configured.actorId || accountId !== configured.accountId) return false;
   try {
     const [profile, membership] = await Promise.all([
       supabaseAdmin.from("profiles").select("user_id,role").eq("user_id", actorId)
-        .abortSignal(AbortSignal.timeout(10_000)).maybeSingle(),
+        .abortSignal(signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000)).maybeSingle(),
       supabaseAdmin.from("inrcy_account_members").select("account_id,auth_user_id,role,is_default")
         .eq("account_id", accountId).eq("auth_user_id", actorId).limit(2)
-        .abortSignal(AbortSignal.timeout(10_000)),
+        .abortSignal(signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000)),
     ]);
+    signal?.throwIfAborted();
     if (profile.error || membership.error || profile.data?.user_id !== actorId || profile.data.role !== "admin"
       || !Array.isArray(membership.data) || membership.data.length !== 1) return false;
     const owner = membership.data[0];
     return owner.account_id === accountId && owner.auth_user_id === actorId
       && owner.role === "owner" && owner.is_default === true;
-  } catch { return false; }
+  } catch { signal?.throwIfAborted(); return false; }
 }
 
 /** Server page gate. Account selection/membership comes from the authenticated

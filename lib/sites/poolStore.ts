@@ -1,4 +1,5 @@
 import "server-only";
+import { withSiteSignal } from "./siteOperationSignal";
 import { randomUUID } from "node:crypto";
 import { siteAdminDatabase as supabaseAdmin } from "./siteAdminDatabase";
 import { SiteApiError, siteId, siteVersion, type SiteAccess } from "@/lib/sites/access";
@@ -62,13 +63,15 @@ export async function readWordPressPoolReservation(access: SiteAccess, id: strin
   if (!result.data) throw new WordPressPoolError("SITE_POOL_CONFLICT");
   return result.data as unknown as WordPressPoolReservation;
 }
-export async function readCurrentWordPressPoolReservation(access: SiteAccess): Promise<WordPressPoolReservation | null> {
-  const result = await supabaseAdmin.from("site_wordpress_pool_assignments").select(OP_COLUMNS).eq("account_id", access.accountId).in("status", ["reserved", "assigned"]).maybeSingle();
+export async function readCurrentWordPressPoolReservation(access: SiteAccess, signal?: AbortSignal): Promise<WordPressPoolReservation | null> {
+  const result = await withSiteSignal(supabaseAdmin.from("site_wordpress_pool_assignments").select(OP_COLUMNS).eq("account_id", access.accountId).in("status", ["reserved", "assigned"]), signal).maybeSingle();
+  signal?.throwIfAborted();
   poolDatabaseError(result.error);
   return result.data as unknown as WordPressPoolReservation | null;
 }
-export async function readWordPressPoolUnit(reservation: WordPressPoolReservation, includeSecret = false): Promise<WordPressPoolUnit> {
-  const result = await supabaseAdmin.from("site_wordpress_pool").select(UNIT_COLUMNS + (includeSecret ? ",credential_enc" : "")).eq("id", reservation.pool_id).maybeSingle();
+export async function readWordPressPoolUnit(reservation: WordPressPoolReservation, includeSecret = false, signal?: AbortSignal): Promise<WordPressPoolUnit> {
+  const result = await withSiteSignal(supabaseAdmin.from("site_wordpress_pool").select(UNIT_COLUMNS + (includeSecret ? ",credential_enc" : "")).eq("id", reservation.pool_id), signal).maybeSingle();
+  signal?.throwIfAborted();
   poolDatabaseError(result.error);
   if (!result.data) throw new WordPressPoolError("SITE_POOL_NOT_READY");
   return result.data as unknown as WordPressPoolUnit;

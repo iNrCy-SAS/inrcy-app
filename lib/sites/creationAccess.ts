@@ -7,21 +7,29 @@ import { requireSiteAccess, SiteApiError, type SiteAccess } from "./access";
 import { evaluateSiteCreationAccess, SITE_CREATION_OFFER, type SiteCreationAccessDecision, type SiteCreationSubscription } from "./creationAccessPolicy";
 
 const uuid = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(v);
-const timeout = () => AbortSignal.timeout(15_000);
+const timeout = (signal?: AbortSignal) => signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000);
+type RecoveryAccessOptions = { signal?: AbortSignal; infrastructureOnly?: boolean };
 
 /** Re-read membership, authoritative roles and the owner's actual contract for every sensitive action. */
-async function readCreationDecision(accountId: string, actorId: string): Promise<{ access: SiteAccess; decision: SiteCreationAccessDecision }> {
-  if (!uuid(accountId) || !uuid(actorId) || !await isSiteAdminPilotIdentityAllowed(accountId, actorId)) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+async function readCreationDecision(accountId: string, actorId: string, options: RecoveryAccessOptions = {}): Promise<{ access: SiteAccess; decision: SiteCreationAccessDecision }> {
+  const { signal } = options;
+  signal?.throwIfAborted();
+  if (!uuid(accountId) || !uuid(actorId) || !await isSiteAdminPilotIdentityAllowed(accountId, actorId, signal)) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  signal?.throwIfAborted();
   const [members, profiles] = await Promise.all([
-    supabaseAdmin.from("inrcy_account_members").select("account_id,auth_user_id,role").eq("account_id", accountId).limit(501).abortSignal(timeout()),
-    supabaseAdmin.from("profiles").select("user_id,role").in("user_id", [...new Set([accountId, actorId])]).abortSignal(timeout()),
+    supabaseAdmin.from("inrcy_account_members").select("account_id,auth_user_id,role").eq("account_id", accountId).limit(501).abortSignal(timeout(signal)),
+    supabaseAdmin.from("profiles").select("user_id,role").in("user_id", [...new Set([accountId, actorId])]).abortSignal(timeout(signal)),
   ]);
+  signal?.throwIfAborted();
   if (members.error || profiles.error || !Array.isArray(members.data) || members.data.length > 500) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
   const actorIsMember = members.data.some(row => row.account_id === accountId && row.auth_user_id === actorId && ["owner", "admin", "member"].includes(String(row.role)));
   if (!actorIsMember) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
   const admin = (id: string) => ADMIN_USER_IDS.some(allowed => allowed === id) || (profiles.data ?? []).some(row => row.user_id === id && row.role === "admin");
   const actorIsAdmin = admin(actorId), accountIsAdmin = admin(accountId);
   const access: SiteAccess = { accountId, actorId, canManageInfrastructure: actorIsAdmin && accountIsAdmin };
+  // The domain/cron recovery path requires this exact current privilege. Do not
+  // enter an unrelated subscription lookup after concurrent role revocation.
+  if (options.infrastructureOnly && !access.canManageInfrastructure) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
   if (access.canManageInfrastructure) return { access, decision: evaluateSiteCreationAccess({ actorIsMember, actorIsAdmin, accountIsAdmin, subscription: null, paidOption: null }) };
   const owners = [...new Set(members.data.filter(row => row.account_id === accountId && row.role === "owner" && uuid(row.auth_user_id)).map(row => String(row.auth_user_id)))];
   if (owners.length !== 1) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
@@ -50,8 +58,9 @@ export async function requireSiteCreationAccess(request: Request): Promise<SiteA
   if (!fresh.decision.allowed) throw new SiteApiError("SITE_PRESTIGE_REQUIRED", 403);
   return fresh.access;
 }
-export async function requireSiteCreationRecoveryAccess(accountId: string, actorId: string): Promise<SiteAccess> {
-  const fresh = await readCreationDecision(accountId, actorId);
+export async function requireSiteCreationRecoveryAccess(accountId: string, actorId: string, options: RecoveryAccessOptions = {}): Promise<SiteAccess> {
+  const fresh = await readCreationDecision(accountId, actorId, options);
+  options.signal?.throwIfAborted();
   if (!fresh.decision.allowed) throw new SiteApiError("SITE_PRESTIGE_REQUIRED", 403);
   return fresh.access;
 }
