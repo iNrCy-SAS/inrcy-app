@@ -15,7 +15,7 @@ test("the declared forward payloads pin the reviewed restoration, private cleanu
     { name: "20261206183112_restore_password_link_preflight_twenty_four_hours.sql", sha256: "cef9f745aaac0310df894fc389e0dc8b5e58d30a5ae92b113f5f958a50e137e5" },
     { name: "20261209111951_heygen_private_preparation_cleanup.sql", sha256: "6f3cdbb0f8d321709687cbb03145add9fb8867893c0d6cb643ad52679d119358" },
     { name: "20261209132403_ai_media_credit_rollover_cap_override.sql", sha256: "2564790374db61951bc16b8db5fcac4f8748191ef8c9170ffd3fbb997db0632e" },
-    { name: "20261209185947_site_admin_pilot_schema.sql", sha256: "40b699a39304b627abb9df31d340a472c5f2d6a5570f1efa94961bda92f080ee" },
+    { name: "20261209185947_site_admin_pilot_schema.sql", sha256: "66595e48f3c185dabe8bf25b80f4232516ad6b733c42710dd8b8487937d2594a" },
     { name: "20261209224544_site_admin_single_pool_run.sql", sha256: "e7f9bb19294f9c7500636ea1714f01cf93c8f9e134bc7509ac80978f1c2b6264" },
     { name: "20261209230358_site_admin_two_host_queue.sql", sha256: "c92242d29a176fee38575ecb2bc01d534d71bfa7f54905019798e8a581834a6e" },
     { name: "20261209232616_site_admin_global_memory_margin.sql", sha256: "a6e3680fb0ab06df9f4bfe27a156cc7723678d0f0cee5ea6a344a419a8b0517e" },
