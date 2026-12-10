@@ -1,14 +1,23 @@
 import "server-only";
 import { commitAiGatewayAccountAttempt, rollbackAiGatewayAccountAttempt, type AiGatewayAccountAttemptReservation } from "@/lib/aiGatewayAccountGuard";
-import { HeygenApiError, assertHeygenCinematicAvatarRequest, type createHeygenApiClient, type HeygenStudioScene, type HeygenCinematicAvatarRequest } from "./aiVideoHeygenApi.ts";
+import { HeygenApiError, assertHeygenCinematicAvatarRequest, type createHeygenApiClient, type HeygenStudioScene, type HeygenCinematicAvatarRequest, type HeygenVoiceDiagnosticOperation } from "./aiVideoHeygenApi.ts";
 import type { AiMediaPendingVideo } from "./aiMediaPendingVideo.ts";
 import { HEYGEN_PHOTO_AVATAR_CREATION_COST_MICRO_USD } from "./aiMediaHeygenBilling.ts";
 
 export const HEYGEN_PREPARATION_FILE = "heygen-preparation.json";
 export const HEYGEN_PREPARATION_MAX_BYTES = 131_072;
 const MAX_WAIT_MS = 20 * 60_000;
+const PRIVATE_VOICE_AVATAR_PROPAGATION_WAIT_MS = 120_000;
 const ID = /^[a-zA-Z0-9_-]{1,180}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Fixed provider diagnostics only; no URLs, voice IDs, request text or raw errors. */
+export type HeygenPreparationFailureDiagnostic = {
+  phase: "voice_status" | "voice_binding";
+  statusCode: number;
+  upstreamCode: string;
+  operation?: HeygenVoiceDiagnosticOperation;
+};
 
 /** Contains spoken text: store only in the existing private composition bucket. */
 type HeygenPreparationBase = {
@@ -20,6 +29,7 @@ type HeygenPreparationBase = {
   reservation: AiGatewayAccountAttemptReservation | null;
   videoId?: string;
   failureCode?: "voice_clone_failed" | "voice_binding_failed" | "voice_preparation_timeout" | "submission_rejected" | "submission_uncertain";
+  failureDiagnostic?: HeygenPreparationFailureDiagnostic;
 };
 export type HeygenPreparedStudioVideo = HeygenPreparationBase & {
   version: 1;
@@ -35,6 +45,21 @@ export type HeygenPreparedVideo = HeygenPreparedStudioVideo | HeygenPreparedCine
 
 const only = (value: object, keys: string[]) => Object.keys(value).every(key => keys.includes(key));
 const identifier = (value: unknown) => typeof value === "string" && ID.test(value);
+function validFailureDiagnostic(value: unknown): value is HeygenPreparationFailureDiagnostic {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !only(value, ["phase", "statusCode", "upstreamCode", "operation"])) return false;
+  const item = value as HeygenPreparationFailureDiagnostic;
+  return ["voice_status", "voice_binding"].includes(item.phase) && Number.isInteger(item.statusCode) && item.statusCode >= 0 && item.statusCode <= 599 &&
+    typeof item.upstreamCode === "string" && /^[a-z][a-z0-9_]{0,79}$/i.test(item.upstreamCode) &&
+    (item.operation === undefined || (item.phase === "voice_status" ? item.operation === "get_voice" : item.operation === "patch_avatar" || item.operation === "get_avatar"));
+}
+function failureDiagnostic(error: HeygenApiError, phase: HeygenPreparationFailureDiagnostic["phase"]): HeygenPreparationFailureDiagnostic {
+  return {
+    phase,
+    statusCode: Number.isInteger(error.statusCode) && error.statusCode >= 0 && error.statusCode <= 599 ? error.statusCode : 0,
+    upstreamCode: /^[a-z][a-z0-9_]{0,79}$/i.test(error.upstreamCode) ? error.upstreamCode : "request_failed",
+    ...(error.operation === "get_voice" && phase === "voice_status" || (error.operation === "patch_avatar" || error.operation === "get_avatar") && phase === "voice_binding" ? { operation: error.operation } : {}),
+  };
+}
 function asset(value: unknown): boolean {
   return Boolean(value && typeof value === "object" && only(value, ["type", "asset_id"]) &&
     (value as { type?: unknown }).type === "asset_id" && identifier((value as { asset_id?: unknown }).asset_id));
@@ -69,13 +94,14 @@ export function assertHeygenPreparedVideo(value: unknown, scope: { accountId: st
   const item = value as HeygenPreparedVideo;
   const input = item.input;
   const reservation = item.reservation;
-  if (!only(item, ["version", "accountId", "jobId", "createdAt", "state", "idempotencyKey", "input", "reservation", "videoId", "failureCode", ...(item.version === 2 ? ["kind", "voiceBindings"] : [])]) ||
+  if (!only(item, ["version", "accountId", "jobId", "createdAt", "state", "idempotencyKey", "input", "reservation", "videoId", "failureCode", "failureDiagnostic", ...(item.version === 2 ? ["kind", "voiceBindings"] : [])]) ||
     ![1, 2].includes(item.version) || item.accountId !== scope.accountId || item.jobId !== scope.jobId ||
     !UUID.test(item.accountId) || !UUID.test(item.jobId) || !Number.isSafeInteger(item.createdAt) || item.createdAt <= 0 ||
     !["waiting", "submitting", "submitted", "failed"].includes(item.state) || !/^inrcy-[a-f0-9]{40}$/.test(item.idempotencyKey) ||
     !input || input.title !== item.idempotencyKey ||
     (item.state === "submitted" ? !identifier(item.videoId) : item.videoId !== undefined) ||
-    (item.state === "failed" ? !["voice_clone_failed", "voice_binding_failed", "voice_preparation_timeout", "submission_rejected", "submission_uncertain"].includes(String(item.failureCode)) : item.failureCode !== undefined)) {
+    (item.state === "failed" ? !["voice_clone_failed", "voice_binding_failed", "voice_preparation_timeout", "submission_rejected", "submission_uncertain"].includes(String(item.failureCode)) : item.failureCode !== undefined) ||
+    (item.failureDiagnostic !== undefined && (item.state !== "failed" || !validFailureDiagnostic(item.failureDiagnostic)))) {
     throw new Error("ai_media_heygen_preparation_invalid");
   }
   // Every private clone must still be attached to its original scene, never swapped for a public voice.
@@ -107,7 +133,7 @@ export function assertHeygenPreparedVideo(value: unknown, scope: { accountId: st
 }
 
 type Client = ReturnType<typeof createHeygenApiClient>;
-export type HeygenPreparationResult = { status: "pending" } | { status: "submitted"; videoId: string } | { status: "failed"; code: NonNullable<HeygenPreparedVideo["failureCode"]> };
+export type HeygenPreparationResult = { status: "pending" } | { status: "submitted"; videoId: string } | { status: "failed"; code: NonNullable<HeygenPreparedVideo["failureCode"]>; diagnostic?: HeygenPreparationFailureDiagnostic };
 
 /** Settle the same reservation atomically, retaining paid looks even without a render. */
 export async function settleHeygenPreparationAccount(task: AiMediaPendingVideo, preparation: HeygenPreparedVideo, billable: boolean): Promise<void> {
@@ -134,12 +160,12 @@ export async function resumeHeygenVoicePreparation(args: {
   const { task, preparation, client } = args;
   assertHeygenPreparedVideo(preparation, preparation, task);
   const account = (billable: boolean) => settleHeygenPreparationAccount(task, preparation, billable);
-  const fail = async (code: NonNullable<HeygenPreparedVideo["failureCode"]>): Promise<HeygenPreparationResult> => {
-    await args.save({ ...preparation, state: "failed", failureCode: code });
+  const fail = async (code: NonNullable<HeygenPreparedVideo["failureCode"]>, diagnostic?: HeygenPreparationFailureDiagnostic): Promise<HeygenPreparationResult> => {
+    await args.save({ ...preparation, state: "failed", failureCode: code, ...(diagnostic ? { failureDiagnostic: diagnostic } : {}) });
     await account(code === "submission_uncertain");
-    return { status: "failed", code };
+    return { status: "failed", code, ...(diagnostic ? { diagnostic } : {}) };
   };
-  if (preparation.state === "failed") { await account(preparation.failureCode === "submission_uncertain"); return { status: "failed", code: preparation.failureCode! }; }
+  if (preparation.state === "failed") { await account(preparation.failureCode === "submission_uncertain"); return { status: "failed", code: preparation.failureCode!, ...(preparation.failureDiagnostic ? { diagnostic: preparation.failureDiagnostic } : {}) }; }
   if (preparation.state === "submitted") { await account(true); return { status: "submitted", videoId: preparation.videoId! }; }
   const elapsed = (args.now ?? Date.now()) - preparation.createdAt;
   if (elapsed < -60_000) throw new Error("ai_media_heygen_preparation_invalid");
@@ -151,7 +177,7 @@ export async function resumeHeygenVoicePreparation(args: {
   try { states = await Promise.all(voiceIds.map(id => client.getVoiceStatus(id))); }
   catch (error) {
     if (preparation.version === 2 && error instanceof HeygenApiError && [0, 409, 429, 500, 502, 503, 504].includes(error.statusCode)) return { status: "pending" };
-    if (preparation.version === 2 && error instanceof HeygenApiError) return fail("voice_binding_failed");
+    if (preparation.version === 2 && error instanceof HeygenApiError) return fail("voice_binding_failed", failureDiagnostic(error, "voice_status"));
     throw error;
   }
   if (states.includes("FAILED")) return fail("voice_clone_failed");
@@ -163,7 +189,14 @@ export async function resumeHeygenVoicePreparation(args: {
       try { await client.bindAvatarVoice(binding.groupId, binding.voiceId, preparation.idempotencyKey + "-voice-" + index); }
       catch (error) {
         if (error instanceof HeygenApiError && [0, 409, 429, 500, 502, 503, 504].includes(error.statusCode)) return { status: "pending" };
-        if (error instanceof HeygenApiError) return fail("voice_binding_failed");
+        // An instant clone can already be ACTIVE while the avatar catalogue has
+        // not published it yet. Retry only this tracked private clone and exact
+        // rejection, with the same binding key, within the short preparation window.
+        const bindingElapsed = (args.now ?? Date.now()) - preparation.createdAt;
+        if (error instanceof HeygenApiError && error.statusCode === 400 && error.upstreamCode === "invalid_parameter" &&
+          error.operation === "patch_avatar" && error.reason === "avatar_voice_not_found" &&
+          task.temporaryVoiceIds.includes(binding.voiceId) && bindingElapsed >= 0 && bindingElapsed <= PRIVATE_VOICE_AVATAR_PROPAGATION_WAIT_MS) return { status: "pending" };
+        if (error instanceof HeygenApiError) return fail("voice_binding_failed", failureDiagnostic(error, "voice_binding"));
         throw error;
       }
     }

@@ -10,10 +10,11 @@ import * as soundtrackCatalog from "../../lib/aiMediaSoundtrackCatalog.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import * as pending from "../../lib/aiMediaPendingVideo.ts";
 import type * as Preparation from "../../lib/aiVideoHeygenPreparation.ts";
+import type * as HeygenApi from "../../lib/aiVideoHeygenApi.ts";
 import { HEYGEN_PHOTO_AVATAR_CREATION_COST_MICRO_USD } from "../../lib/aiMediaHeygenBilling.ts";
 
 const accountId = "11111111-1111-4111-8111-111111111111", jobId = "22222222-2222-4222-8222-222222222222", authUserId = "33333333-3333-4333-8333-333333333333";
-function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; leaseLost?: boolean; composeFails?: string; cleanupRows?: Array<{storage_bucket:string;storage_path:string}>; providerState?: "processing" | "completed" | "failed"; voiceState?: "ACTIVE" | "PENDING" | "FAILED"; supplierCommitFailsOnce?: boolean; preparationAcceptedWriteFails?: boolean; providerDuration?: number; providerStatusFails?: boolean; receiptWriteFails?: boolean; receiptWriteLostAck?: boolean; receiptCasConflict?: boolean; readyLostAck?: boolean; bucketFails?: boolean } = {}) {
+function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; leaseLost?: boolean; composeFails?: string; cleanupRows?: Array<{storage_bucket:string;storage_path:string}>; providerState?: "processing" | "completed" | "failed"; voiceState?: "ACTIVE" | "PENDING" | "FAILED"; supplierCommitFailsOnce?: boolean; preparationAcceptedWriteFails?: boolean; providerDuration?: number; providerStatusFails?: boolean; receiptWriteFails?: boolean; receiptWriteLostAck?: boolean; receiptCasConflict?: boolean; readyLostAck?: boolean; bucketFails?: boolean; heygenFetch?: typeof fetch } = {}) {
   const objects = new Map<string, Buffer>();
   const events: string[] = [];
   const supplierCosts: Array<{reservationId:string;cost:number}> = [];
@@ -25,6 +26,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
   let composedSoundtrack: Buffer | undefined;
   let savedMetadata: Record<string, unknown> | undefined;
   let completedMetadata: Record<string, unknown> | undefined;
+  const failures: Array<{ errorCode?: string; errorMessage?: string; metadata?: Record<string, unknown> }> = [];
   let savedMedia: { buffer: Buffer } | undefined;
   const job: Record<string,unknown> = {id:jobId,account_id:accountId,actor_auth_user_id:authUserId,status:"processing",metadata:{format:"story"}};
   let casConflictRemaining=options.receiptCasConflict===true, receiptAckRemaining=options.receiptWriteLostAck===true,readyAckRemaining=options.readyLostAck===true;
@@ -100,16 +102,18 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
       }),
     },
   };
-  const stubs: Record<string, unknown> = {
-    sharp: () => ({ png() { return this; }, toBuffer: async () => Buffer.from("transparent-silent-recovery-overlay") }),
-    "./aiMediaPendingVideo.ts": pending,
-    "./aiVideoHeygenPreparation.ts": runtimeModules({ "@/lib/aiGatewayAccountGuard": {
+  const loadProvider = runtimeModules({ "@/lib/aiGatewayAccountGuard": {
       commitAiGatewayAccountAttempt: async (args:{reservation:{id:string}|null;actualCostMicroUsd:number}) => {
         events.push("supplier-commit"); if (supplierCommitFailure) { supplierCommitFailure = false; throw new Error("temporary Redis outage"); }
         if(args.reservation)supplierCosts.push({reservationId:args.reservation.id,cost:args.actualCostMicroUsd});
       }, rollbackAiGatewayAccountAttempt: async () => { events.push("supplier-rollback"); },
-    } })<typeof Preparation>("lib/aiVideoHeygenPreparation.ts"),
-    "./aiVideoHeygenApi.ts": { createHeygenApiClient: () => ({
+    } });
+  const realApi = loadProvider<typeof HeygenApi>("lib/aiVideoHeygenApi.ts");
+  const stubs: Record<string, unknown> = {
+    sharp: () => ({ png() { return this; }, toBuffer: async () => Buffer.from("transparent-silent-recovery-overlay") }),
+    "./aiMediaPendingVideo.ts": pending,
+    "./aiVideoHeygenPreparation.ts": loadProvider<typeof Preparation>("lib/aiVideoHeygenPreparation.ts"),
+    "./aiVideoHeygenApi.ts": options.heygenFetch ? { createHeygenApiClient: (args: { apiKey: string }) => realApi.createHeygenApiClient({ ...args, fetch: options.heygenFetch }) } : { createHeygenApiClient: () => ({
       getVoiceStatus: async (id: string) => { events.push(`voice-get:${id}`); return options.voiceState || "PENDING"; },
       submitVideo: async () => { events.push("provider-submit");
         const prepared = [...objects.entries()].find(([path]) => path.endsWith("heygen-preparation.json"));
@@ -133,7 +137,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
     },
     "@/lib/aiMediaGenerationQuota": {
       completeAiMediaGeneration: async (args: { metadata?: Record<string, unknown> }) => { events.push("complete"); completedMetadata = args.metadata; }, expireAiMediaGenerationReservations: async () => { events.push("expire"); },
-      failAiMediaGeneration: async () => { events.push("fail"); },
+      failAiMediaGeneration: async (args: { errorCode?: string; errorMessage?: string; metadata?: Record<string, unknown> }) => { events.push("fail"); failures.push(args); },
     },
     "@/lib/aiMediaSoundtrackCatalog": soundtrackCatalog,
     "@/lib/aiMediaVideoLocalQa": { inspectAiMediaVideoBufferLocally: async () => ({ status: "ok", advisories: [] }) },
@@ -146,7 +150,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
     if (!(id in stubs)) throw new Error(`Unexpected dependency (provider imports forbidden): ${id}`);
     return stubs[id];
   }, runtimeModule, runtimeModule.exports);
-  return { runtime: runtimeModule.exports as typeof Recovery, job, objects, events, supplierCosts, warnings, removed, composeCalls, get record(){return record;}, get composed() { return composed; }, get composedSoundtrack(){return composedSoundtrack;}, get metadata() { return savedMetadata; }, get media() { return savedMedia; }, get completedMetadata() { return completedMetadata; } };
+  return { runtime: runtimeModule.exports as typeof Recovery, job, objects, events, supplierCosts, warnings, removed, composeCalls, failures, get record(){return record;}, get composed() { return composed; }, get composedSoundtrack(){return composedSoundtrack;}, get metadata() { return savedMetadata; }, get media() { return savedMedia; }, get completedMetadata() { return completedMetadata; } };
 }
 const input: Recovery.AiMediaCompositionInput = {
   clips: [{ buffer: Buffer.from("paid-video-bytes"), durationSeconds: 8 }], overlays: [Buffer.from("rendered-overlay")],
@@ -176,6 +180,139 @@ async function saveVoicePreparation(h: ReturnType<typeof harness>) {
     providerPreparation: voicePreparationFixture(), providerReceiptOnly: true,
     metadata: { provider: "heygen-direct", video_engine: "heygen-avatar", video_finishing_requested: false } });
 }
+async function saveCinematicVoicePreparation(h: ReturnType<typeof harness>, options: { temporaryVoiceIds?: string[]; createdAt?: number } = {}) {
+  const key="inrcy-"+"b".repeat(40);
+  const task:pending.AiMediaPendingVideo={provider:"heygen-direct",model:"heygen-cinematic-avatar",videoId:"voice-preparation",stage:"voice_preparation",preparedVoice:true,
+    temporaryVoiceIds:options.temporaryVoiceIds ?? ["clone-private"],temporaryAvatarGroupIds:["group-private"],temporaryAssetIds:["photo-private"],estimatedCostMicroUsd:4_000_000};
+  const preparation:Preparation.HeygenPreparedCinematicAvatarVideo={version:2,kind:"cinematic_avatar",accountId,jobId,createdAt:options.createdAt ?? Date.now(),state:"waiting",idempotencyKey:key,
+    reservation:{id:"same-cinematic-reservation",accountId,state:"reserved",estimatedInputTokens:0,reservedOutputTokens:0,estimatedCostMicroUsd:task.estimatedCostMicroUsd,windowIds:{day:"2026-12-10",month:"2026-12"}},
+    input:{type:"cinematic_avatar",model:"heygen_video_1",title:key,prompt:"Private character says the selected words in the original shop.",avatar_id:["look-private"],aspect_ratio:"16:9",resolution:"720p",duration:10},
+    voiceBindings:[{groupId:"group-private",lookId:"look-private",voiceId:"clone-private"}]};
+  await h.runtime.persistAiMediaCompositionCheckpoint({accountId,jobId,authUserId,input:{...input,durationSeconds:10,clips:[{buffer:Buffer.alloc(0),durationSeconds:10}],nativeAudioMode:"dialogue",narration:null},
+    pendingProvider:task,providerPreparation:preparation,providerReceiptOnly:true,metadata:{provider:"heygen-direct",video_engine:"heygen-avatar",video_finishing_requested:false}});
+  return preparation;
+}
+
+test("worker uses the real HeyGen client to poll the same clone bind its avatar and submit Cinematic exactly once",async()=>{
+  const calls:string[]=[],posts:unknown[]=[];
+  let voiceActive=false;
+  const heygenFetch:typeof fetch=async(url,init)=>{
+    const path=new URL(String(url)).pathname,method=init?.method||"GET";
+    calls.push(method+" "+path);
+    if(path==="/v3/models/audio/voices/clone-private"&&method==="GET")return Response.json({data:{status:voiceActive?"ACTIVE":"PENDING"}});
+    if(path==="/v3/avatars/group-private"){
+      if(method==="PATCH")assert.deepEqual(JSON.parse(String(init?.body)),{default_voice_id:"clone-private"});
+      else assert.equal(method,"GET");
+      return Response.json({data:{id:"group-private",default_voice_id:"clone-private"}});
+    }
+    if(path==="/v3/videos"&&method==="POST"){
+      posts.push(JSON.parse(String(init?.body)));return Response.json({data:{video_id:"native-cinematic"}});
+    }
+    if(path==="/v3/videos/native-cinematic"&&method==="GET")return Response.json({data:{id:"native-cinematic",status:"processing"}});
+    assert.fail("Unexpected HeyGen request: "+method+" "+path);
+  };
+  const h=harness({heygenFetch}),preparation=await saveCinematicVoicePreparation(h);
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status,"retry_pending");
+  assert.deepEqual(calls,["GET /v3/models/audio/voices/clone-private"]);assert.equal(posts.length,0);
+  voiceActive=true;
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status,"retry_pending");
+  assert.deepEqual(calls,["GET /v3/models/audio/voices/clone-private","GET /v3/models/audio/voices/clone-private","PATCH /v3/avatars/group-private","GET /v3/avatars/group-private","POST /v3/videos","GET /v3/videos/native-cinematic"]);
+  assert.deepEqual(posts,[preparation.input]);
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status,"retry_pending");
+  assert.equal(calls.at(-1),"GET /v3/videos/native-cinematic");assert.equal(posts.length,1);
+  assert.equal(h.failures.length,0);assert.ok(!h.events.includes("provider-cleanup"));
+});
+
+test("worker waits for a new ACTIVE clone to propagate then reuses the exact binding key and submits Cinematic once",async()=>{
+  const calls:string[]=[],bindingKeys:string[]=[],posts:unknown[]=[];
+  let boundVoice="previous-voice",bindingReadBack=false;
+  const heygenFetch:typeof fetch=async(url,init)=>{
+    const path=new URL(String(url)).pathname,method=init?.method||"GET";calls.push(method+" "+path);
+    // preview_audio_url is optional: ACTIVE alone is sufficient to try binding.
+    if(path==="/v3/models/audio/voices/clone-private"&&method==="GET")return Response.json({data:{status:"ACTIVE"}});
+    if(path==="/v3/avatars/group-private"&&method==="PATCH"){
+      assert.deepEqual(JSON.parse(String(init?.body)),{default_voice_id:"clone-private"});
+      bindingKeys.push(new Headers(init?.headers).get("Idempotency-Key")||"");
+      if(bindingKeys.length===1)return Response.json({error:{code:"invalid_parameter",message:"Invalid default_voice_id: 'clone-private'. Voice not found."}},{status:400});
+      boundVoice="clone-private";return Response.json({data:{id:"group-private",default_voice_id:boundVoice}});
+    }
+    if(path==="/v3/avatars/group-private"&&method==="GET"){
+      assert.equal(boundVoice,"clone-private");bindingReadBack=true;
+      return Response.json({data:{id:"group-private",default_voice_id:boundVoice}});
+    }
+    if(path==="/v3/videos"&&method==="POST"){
+      assert.equal(boundVoice,"clone-private");assert.equal(bindingReadBack,true);
+      const body=JSON.parse(String(init?.body));assert.deepEqual(body.avatar_id,["look-private"]);
+      posts.push(body);return Response.json({data:{video_id:"native-cinematic"}});
+    }
+    if(path==="/v3/videos/native-cinematic"&&method==="GET")return Response.json({data:{id:"native-cinematic",status:"processing"}});
+    assert.fail("Unexpected HeyGen request: "+method+" "+path);
+  };
+  const h=harness({heygenFetch}),preparation=await saveCinematicVoicePreparation(h);
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status,"retry_pending");
+  assert.equal(h.failures.length,0);assert.deepEqual(h.supplierCosts,[]);assert.equal(posts.length,0);
+  assert.ok(!h.events.includes("provider-cleanup"));
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status,"retry_pending");
+  assert.deepEqual(bindingKeys,[preparation.idempotencyKey+"-voice-0",preparation.idempotencyKey+"-voice-0"]);
+  assert.deepEqual(posts,[preparation.input]);
+  assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status,"retry_pending");assert.equal(posts.length,1);
+  assert.equal(h.failures.length,0);assert.equal(calls.filter(call=>call==="GET /v3/models/audio/voices/clone-private").length,2);
+  assert.equal(calls.filter(call=>call==="GET /v3/avatars/group-private").length,1);
+  assert.ok(!calls.some(call=>/^POST \/v3\/(?:models\/audio\/voices|avatars|assets)$/.test(call)));
+});
+
+test("the propagation exception never retries other errors an older preparation or an untracked voice",async()=>{
+  for(const failure of [
+    {status:403,code:"invalid_parameter",message:"Invalid default_voice_id: 'clone-private'. Voice not found."},
+    {status:400,code:"another_error",message:"Invalid default_voice_id: 'clone-private'. Voice not found."},
+    {status:400,code:"invalid_parameter",message:"Invalid default_voice_id: 'different-voice'. Voice not found."},
+    {status:400,code:"invalid_parameter",message:"Invalid default_voice_id: 'clone-private'. Permission denied."},
+    {status:400,code:"invalid_parameter",message:"Invalid default_voice_id: 'clone-private'. Voice not found.",untracked:true},
+    {status:400,code:"invalid_parameter",message:"Invalid default_voice_id: 'clone-private'. Voice not found.",expired:true},
+    {status:404,code:"invalid_parameter",message:"Invalid default_voice_id: 'clone-private'. Voice not found.",lookup:true},
+  ]){
+    const calls:string[]=[];
+    const heygenFetch:typeof fetch=async(url,init)=>{
+      const path=new URL(String(url)).pathname,method=init?.method||"GET";calls.push(method+" "+path);
+      if(path==="/v3/models/audio/voices/clone-private"&&method==="GET"&&!failure.lookup)return Response.json({data:{status:"ACTIVE"}});
+      if(path==="/v3/avatars/group-private"&&method==="PATCH"||failure.lookup&&path==="/v3/models/audio/voices/clone-private")return Response.json({error:{code:failure.code,message:failure.message}},{status:failure.status});
+      assert.fail("Unexpected HeyGen request: "+method+" "+path);
+    };
+    const h=harness({heygenFetch});await saveCinematicVoicePreparation(h,{...(failure.untracked?{temporaryVoiceIds:[]}:{}),...(failure.expired?{createdAt:Date.now()-121_000}:{})});
+    assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status,"failed");
+    assert.equal(h.failures.length,1);assert.equal(h.failures[0].metadata?.provider_failure_code,"voice_binding_failed");
+    assert.ok(!calls.includes("POST /v3/videos"));assert.equal(h.events.filter(event=>event==="provider-cleanup").length,1);
+  }
+});
+
+test("worker persists distinct real-client lookup PATCH and readback failures without raw provider data",async()=>{
+  for(const failure of [
+    {operation:"get_voice",phase:"voice_status",method:"GET",path:"/v3/models/audio/voices/clone-private",status:403,code:"permission_denied"},
+    {operation:"patch_avatar",phase:"voice_binding",method:"PATCH",path:"/v3/avatars/group-private",status:400,code:"invalid_voice"},
+    {operation:"get_avatar",phase:"voice_binding",method:"GET",path:"/v3/avatars/group-private",status:404,code:"invalid_voice"},
+  ]){
+    const calls:string[]=[];
+    const heygenFetch:typeof fetch=async(url,init)=>{
+      const path=new URL(String(url)).pathname,method=init?.method||"GET";calls.push(method+" "+path);
+      if(path===failure.path&&method===failure.method)return Response.json({error:{code:"invalid_voice",param:"voice_id",message:"Private clone-private https://private.invalid/?token=secret"}},{status:failure.status});
+      if(path==="/v3/models/audio/voices/clone-private"&&method==="GET")return Response.json({data:{status:"ACTIVE"}});
+      if(path==="/v3/avatars/group-private"&&method==="PATCH")return Response.json({data:{id:"group-private"}});
+      assert.fail("Unexpected HeyGen request: "+method+" "+path);
+    };
+    const h=harness({heygenFetch});await saveCinematicVoicePreparation(h);
+    assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status,"failed");
+    assert.equal(h.failures.length,1);assert.equal(h.failures[0].errorCode,"AI_MEDIA_CHARACTER_VOICE_UNAVAILABLE");
+    assert.deepEqual({...h.failures[0].metadata},{provider_failure_code:"voice_binding_failed",provider_failure_phase:failure.phase,
+      provider_failure_status_code:failure.status,provider_failure_upstream_code:failure.code,provider_failure_operation:failure.operation});
+    const saved=JSON.parse([...h.objects.entries()].find(([path])=>path.endsWith("heygen-preparation.json"))![1].toString()) as Preparation.HeygenPreparedVideo;
+    assert.equal(saved.state,"failed");assert.deepEqual(saved.failureDiagnostic,{phase:failure.phase,statusCode:failure.status,upstreamCode:failure.code,operation:failure.operation});
+    assert.doesNotMatch(JSON.stringify({diagnostic:saved.failureDiagnostic,metadata:h.failures[0].metadata}),/private|https:|secret|voice_id|param|message/);
+    assert.ok(!calls.includes("POST /v3/videos"));assert.equal(h.events.filter(event=>event==="provider-cleanup").length,1);
+    assert.deepEqual(h.supplierCosts,[{reservationId:"same-cinematic-reservation",cost:HEYGEN_PHOTO_AVATAR_CREATION_COST_MICRO_USD}]);
+    assert.ok(!h.events.includes("complete")&&!h.events.includes("supplier-rollback"));
+  }
+});
+
 test("voice preparation persists speech only in private storage and resumes the same accepted clone until the one render is saved", async () => {
   const options = { voiceState: "PENDING" as "PENDING" | "ACTIVE", providerState: "processing" as "processing" | "completed" };
   const h = harness(options); await saveVoicePreparation(h);

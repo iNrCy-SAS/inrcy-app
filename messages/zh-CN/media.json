@@ -2,6 +2,7 @@
   "ai_generator_choose_engine": "选择引擎",
   "ai_generator_heygen_presenter_hint": "在独立背景上呈现的动态说话人像，各角色使用独立的连续镜头。不会自动重建原始照片画面外的身体部分。时长和价格可能随对白增加。",
   "ai_generator_heygen_cinematic_hint": "照片中的人物融入由 HeyGen 原生生成的场景和动作。支持一至三个人物，总共最多五张照片。不支持独立旁白。不保证容貌完全一致。",
+  "ai_generator_heygen_cinematic_voice_hint": "可为每个人物选择 AI 声音，或添加录制、上传或媒体库中的语音：时长 1 至 10 秒，最大 3 MB。语音作为声音样本使用；脚本或精确对话决定要说的内容。不保证完全还原原始音色。",
   "ai_generator_heygen_mode_label": "HeyGen 呈现方式",
   "ai_generator_heygen_mode_cinematic": "电影场景",
   "ai_generator_heygen_mode_presenter": "演示者",

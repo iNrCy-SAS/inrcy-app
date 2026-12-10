@@ -2,6 +2,7 @@
   "ai_generator_choose_engine": "Choisir un moteur",
   "ai_generator_heygen_presenter_hint": "Portrait animé sur un fond distinct, avec des plans successifs pour chaque personnage. Le corps hors cadre de la photo n’est pas reconstitué automatiquement. La durée et le prix peuvent augmenter selon les paroles.",
   "ai_generator_heygen_cinematic_hint": "Les personnes de vos photos sont intégrées dans une scène et une action générées directement par HeyGen. Un à trois personnages, jusqu’à cinq photos au total. Pas de voix off distincte. Une ressemblance parfaite n’est pas garantie.",
+  "ai_generator_heygen_cinematic_voice_hint": "Pour chaque personnage, choisissez une voix IA ou ajoutez un vocal enregistré, importé ou issu de votre bibliothèque : 1 à 10 secondes, 3 Mo maximum. Le vocal sert d’échantillon de voix ; le Script ou le dialogue Exact définit les paroles à prononcer. La reproduction exacte du timbre n’est pas garantie.",
   "ai_generator_heygen_mode_label": "Rendu HeyGen",
   "ai_generator_heygen_mode_cinematic": "Scène cinématique",
   "ai_generator_heygen_mode_presenter": "Présentateur",

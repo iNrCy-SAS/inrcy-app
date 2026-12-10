@@ -2,6 +2,7 @@
   "ai_generator_choose_engine": "Choose an engine",
   "ai_generator_heygen_presenter_hint": "Animated talking portrait on a separate background, with successive shots for each character. Parts of the body outside the source photo are not automatically reconstructed. Duration and price may increase with the spoken words.",
   "ai_generator_heygen_cinematic_hint": "People from your photos are integrated into a scene and action generated natively by HeyGen. One to three characters, up to five photos in total. No separate voiceover. A perfect likeness is not guaranteed.",
+  "ai_generator_heygen_cinematic_voice_hint": "For each character, choose an AI voice or add a recording, an uploaded voice clip or one from your library: 1 to 10 seconds, up to 3 MB. The clip is a voice sample; Script or Exact dialogue defines the words to say. An exact match to the voice’s timbre is not guaranteed.",
   "ai_generator_heygen_mode_label": "HeyGen rendering",
   "ai_generator_heygen_mode_cinematic": "Cinematic scene",
   "ai_generator_heygen_mode_presenter": "Presenter",

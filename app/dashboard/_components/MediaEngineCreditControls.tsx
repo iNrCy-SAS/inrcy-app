@@ -160,6 +160,7 @@ function MediaEngineInfoModal({ kind, activeEngine, heygenVideoMode, includeHeyg
           return <section key={option.variantKey} className={styles.engineInfoCard} data-media-engine-info-variant={option.variantKey} data-active={option.variantKey === activeVariant}>
           <div className={styles.engineInfoCardHeading}><h3>{option.label}</h3>{option.variantKey === activeVariant ? <span>{t("ai_generator_engine_info_selected")}</span> : null}</div>
           <p>{t(heygenAvatar ? cinematicAvatar ? "ai_generator_heygen_cinematic_hint" : "ai_generator_heygen_presenter_hint" : `ai_generator_model_description_${option.id}`)}</p>
+          {cinematicAvatar ? <p>{t("ai_generator_heygen_cinematic_voice_hint")}</p> : null}
           <div className={styles.engineInfoDetails}>
             <p><strong>{t("ai_generator_engine_info_use_label")}</strong>{t(cinematicAvatar ? "ai_generator_heygen_mode_cinematic" : `ai_generator_engine_info_video_use_${option.id}`)}</p>
             <p><strong>{t("ai_generator_engine_info_limits_label")}</strong>{t(cinematicAvatar ? "ai_generator_heygen_cinematic_settings" : `ai_generator_engine_info_video_limits_${option.id}`)}</p>

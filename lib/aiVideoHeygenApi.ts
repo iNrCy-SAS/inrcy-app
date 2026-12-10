@@ -34,10 +34,16 @@ export type HeygenStudioScene =
   | { type: "image"; source: HeygenAsset; script?: string; voice_id?: string; duration?: number };
 export type HeygenVideoState = { id: string; status: "pending" | "processing" | "completed" | "failed"; videoUrl?: string; durationSeconds?: number; width?: number; height?: number; failureCode?: string };
 
+export type HeygenVoiceDiagnosticOperation = "get_voice" | "patch_avatar" | "get_avatar";
 export class HeygenApiError extends Error {
+  readonly operation?: HeygenVoiceDiagnosticOperation;
+  readonly reason?: "avatar_voice_not_found";
   constructor(readonly statusCode: number, readonly upstreamCode: string, readonly uncertain = false, diagnostic?: { operation: string; parameter?: string; reason?: string }) {
     super(`ai_video_heygen_${upstreamCode}:${statusCode}`, diagnostic ? { cause: new Error(["ai_video_heygen_request_" + diagnostic.operation, diagnostic.parameter, diagnostic.reason].filter(Boolean).join(":")) } : undefined);
     this.name = "HeygenApiError";
+    // Persist only a fixed operation name, never a request path or raw cause.
+    if (diagnostic?.operation === "get_voice" || diagnostic?.operation === "patch_avatar" || diagnostic?.operation === "get_avatar") this.operation = diagnostic.operation;
+    if (diagnostic?.operation === "patch_avatar" && diagnostic.reason === "avatar_voice_not_found") this.reason = diagnostic.reason;
   }
 }
 
@@ -144,7 +150,11 @@ export function createHeygenApiClient(options: { apiKey: string; fetch?: typeof 
       const publicCode = ({ 401: "credentials_rejected", 403: "permission_denied", 402: "insufficient_balance", 429: "rate_limited" } as Record<number,string>)[response.status];
       const parameter = typeof body.error?.param === "string" && /^[a-z_][a-z0-9_.\[\]-]{0,159}$/i.test(body.error.param) ? body.error.param : undefined;
       const message = typeof body.error?.message === "string" ? body.error.message.slice(0,2000) : "";
-      const reason = /voice|clon/i.test(message) && /quota|limit|maximum/i.test(message) ? "voice_clone_limit" : /avatar/i.test(message) && /quota|limit|maximum/i.test(message) ? "avatar_limit" : /motion/i.test(message) && /support|invalid/i.test(message) ? "motion_unsupported" : undefined;
+      const requestedVoice = (input.json as { default_voice_id?: unknown } | undefined)?.default_voice_id;
+      const avatarVoiceNotFound = response.status === 400 && method === "PATCH" && /^\/v3\/avatars\/[a-zA-Z0-9_-]{1,180}$/.test(route) &&
+        code(body.error?.code) === "invalid_parameter" && typeof requestedVoice === "string" && ID.test(requestedVoice) &&
+        message === `Invalid default_voice_id: '${requestedVoice}'. Voice not found.`;
+      const reason = avatarVoiceNotFound ? "avatar_voice_not_found" : /voice|clon/i.test(message) && /quota|limit|maximum/i.test(message) ? "voice_clone_limit" : /avatar/i.test(message) && /quota|limit|maximum/i.test(message) ? "avatar_limit" : /motion/i.test(message) && /support|invalid/i.test(message) ? "motion_unsupported" : undefined;
       throw new HeygenApiError(response.status, publicCode || code(body.error?.code), method === "POST" && response.status >= 500, { operation, parameter, reason });
     }
     if (body.data === undefined) throw new HeygenApiError(response.status, "response_invalid", method === "POST");

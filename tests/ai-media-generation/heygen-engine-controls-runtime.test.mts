@@ -134,6 +134,9 @@ test("the information guide lists Cinematic alone with its own native rate and d
   assert.equal(find(info,node=>node.props["data-media-engine-info-choice"]==="heygen-avatar:cinematic").props["aria-pressed"],true);
   const card=find(info,node=>node.props["data-media-engine-info-variant"]==="heygen-avatar:cinematic");
   assert.equal(card.props["data-active"],true);assert.ok(text(card).includes(runtime.t("ai_generator_heygen_cinematic_hint")));
+  assert.match(text(card), /Pour chaque personnage, choisissez une voix IA ou ajoutez un vocal/);
+  assert.match(text(card), /1 à 10 secondes, 3 Mo maximum/);
+  assert.match(text(card), /échantillon de voix ; le Script ou le dialogue Exact définit les paroles à prononcer/);
   assert.ok(text(card).includes(runtime.t("ai_generator_engine_info_max_duration",{seconds:"15"})));
   assert.ok(text(card).includes(runtime.t("ai_generator_model_credit_rate_short",{credits:String(models.getAiMediaVideoCreditRate("heygen-avatar","720p",audioChoice))})));
   assert.ok(text(card).includes("720p"));assert.doesNotMatch(text(card),/1080p/);
@@ -211,6 +214,7 @@ test("the compact guide keeps every model accessible while showing one translate
         const cinematic = kind === "video" && model.id === "heygen-avatar";
         assert.ok(text(dialog).includes(runtime.t(cinematic ? "ai_generator_heygen_mode_cinematic" : `ai_generator_engine_info_${kind}_use_${model.id}`)), locale);
         assert.ok(text(dialog).includes(runtime.t(cinematic ? "ai_generator_heygen_cinematic_settings" : `ai_generator_engine_info_${kind}_limits_${model.id}`)), locale);
+        assert.equal(text(dialog).includes(runtime.t("ai_generator_heygen_cinematic_voice_hint")), cinematic, `${locale}: character voice help belongs only to Cinematic`);
         if (kind === "video") assert.doesNotMatch(text(dialog), /HeyGen Video/i);
         assert.doesNotMatch(text(dialog), /ai_generator_|\{seconds\}/);
       }

@@ -2,6 +2,7 @@
   "ai_generator_choose_engine": "Kies een model",
   "ai_generator_heygen_presenter_hint": "Geanimeerd sprekend portret op een afzonderlijke achtergrond, met opeenvolgende shots voor de afzonderlijke personen. Lichaamsdelen buiten het kader van de foto worden niet automatisch gereconstrueerd. De duur en prijs kunnen toenemen afhankelijk van de gesproken tekst.",
   "ai_generator_heygen_cinematic_hint": "De personen op je foto’s worden geïntegreerd in een scène en actie die HeyGen zelf genereert. Eén tot drie personen, maximaal vijf foto’s in totaal. Geen afzonderlijke voice-over. Een perfecte gelijkenis is niet gegarandeerd.",
+  "ai_generator_heygen_cinematic_voice_hint": "Kies voor elke persoon een AI-stem of voeg een opname, een geüpload spraakbestand of een bestand uit je bibliotheek toe: 1 tot 10 seconden, maximaal 3 MB. De opname is een stemvoorbeeld; Script of Exacte dialoog bepaalt de uit te spreken woorden. Een exacte overeenkomst van de stemklank is niet gegarandeerd.",
   "ai_generator_heygen_mode_label": "HeyGen-weergave",
   "ai_generator_heygen_mode_cinematic": "Filmische scène",
   "ai_generator_heygen_mode_presenter": "Presentator",

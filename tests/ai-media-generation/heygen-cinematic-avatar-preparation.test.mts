@@ -71,9 +71,76 @@ test("not-ready binding or an unconfirmed readback waits without a render and a 
     assert.deepEqual(await h.run(),{status:"pending"});assert.equal(h.stored.state,"waiting");assert.equal(h.posts.length,0);
     options.bindError=undefined;assert.deepEqual(await h.run(),{status:"submitted",videoId:"accepted-cinematic"});assert.equal(h.posts.length,1);
   }
-  const h=harness({bindError:"failed"});assert.deepEqual(await h.run(),{status:"failed",code:"voice_binding_failed"});
+  const h=harness({bindError:"failed"});assert.deepEqual(await h.run(),{status:"failed",code:"voice_binding_failed",diagnostic:{phase:"voice_binding",statusCode:403,upstreamCode:"binding_test"}});
   assert.equal(h.posts.length,0);assert.ok(!h.events.includes("rollback"));assert.equal(h.stored.voiceBindings[0].voiceId,"clone-alice");
   assert.deepEqual(h.settlements,[{id:"same-reservation",cost:2*HEYGEN_PHOTO_AVATAR_CREATION_COST_MICRO_USD}]);
+});
+
+test("terminal voice lookup and binding failures retain only safe diagnostics through a failed checkpoint replay",async()=>{
+  for(const phase of ["voice_status","voice_binding"] as const){
+    for(const statusCode of [400,403,404]){
+      const h=harness(),operation=phase==="voice_status"?"get_voice":"patch_avatar";
+      let failedCalls=0;
+      const failure=async()=>{failedCalls++;throw new h.api.HeygenApiError(statusCode,"invalid_voice",false,{operation,parameter:"voice_id",reason:"https://private.invalid/?token=secret"});};
+      if(phase==="voice_status")h.client.getVoiceStatus=failure;else h.client.bindAvatarVoice=failure;
+      const diagnostic={phase,statusCode,upstreamCode:"invalid_voice",operation};
+      const expected={status:"failed",code:"voice_binding_failed",diagnostic};
+      assert.deepEqual(await h.run(),expected);
+      assert.deepEqual(h.stored.failureDiagnostic,diagnostic);
+      const calls=failedCalls;
+      assert.deepEqual(await h.run(),expected);assert.equal(failedCalls,calls);
+      assert.equal(h.posts.length,0);
+      assert.doesNotMatch(JSON.stringify(h.stored.failureDiagnostic),/https:|secret|voice_id|clone-alice|group-alice/);
+    }
+  }
+});
+
+test("new failure diagnostics reject arbitrary fields and operations while old failed checkpoints remain accepted",()=>{
+  const h=harness();
+  const assertPrepared:typeof Preparation.assertHeygenPreparedVideo=h.runtime.assertHeygenPreparedVideo;
+  const failed={...h.stored,state:"failed" as const,failureCode:"voice_binding_failed" as const};
+  assertPrepared(failed,{accountId,jobId},h.task);
+  const valid={phase:"voice_status",statusCode:404,upstreamCode:"not_found",operation:"get_voice"};
+  assertPrepared({...failed,failureDiagnostic:valid},{accountId,jobId},h.task);
+  for(const diagnostic of [
+    {...valid,url:"https://private.invalid/?token=secret"},
+    {...valid,upstreamCode:"https://private.invalid"},
+    {...valid,operation:"get_voice_private_id"},
+    {...valid,operation:"patch_avatar"},
+    {...valid,statusCode:600},
+    {...valid,statusCode:400.5},
+  ])assert.throws(()=>assertPrepared({...failed,failureDiagnostic:diagnostic},{accountId,jobId},h.task),/preparation_invalid/);
+  assert.throws(()=>assertPrepared({...h.stored,failureDiagnostic:valid},{accountId,jobId},h.task),/preparation_invalid/);
+});
+
+test("transient provider errors stay pending without persisting a failure or settling the reservation",async()=>{
+  for(const phase of ["voice_status","voice_binding"] as const){
+    for(const statusCode of [0,409,429,500,502,503,504]){
+      const h=harness(),failure=async()=>{throw new h.api.HeygenApiError(statusCode,"temporarily_unavailable");};
+      if(phase==="voice_status")h.client.getVoiceStatus=failure;else h.client.bindAvatarVoice=failure;
+      assert.deepEqual(await h.run(),{status:"pending"});assert.equal(h.stored.state,"waiting");
+      assert.equal(h.stored.failureDiagnostic,undefined);assert.deepEqual(h.settlements,[]);assert.equal(h.posts.length,0);
+    }
+  }
+});
+
+test("untrusted provider code or operation cannot enter a failed preparation diagnostic",async()=>{
+  const h=harness();
+  h.client.bindAvatarVoice=async()=>{throw new h.api.HeygenApiError(400,"https://private.invalid/?token=secret",false,{operation:"get_avatar_private_id",reason:"raw private reason"});};
+  assert.deepEqual(await h.run(),{status:"failed",code:"voice_binding_failed",diagnostic:{phase:"voice_binding",statusCode:400,upstreamCode:"request_failed"}});
+  assert.doesNotMatch(JSON.stringify(h.stored.failureDiagnostic),/private|https:|secret|reason/);
+});
+
+test("the tracked private clone propagation grace ends at 120 seconds without another voice or video submission",async()=>{
+  const h=harness();let attempts=0;
+  h.client.bindAvatarVoice=async()=>{attempts++;throw new h.api.HeygenApiError(400,"invalid_parameter",false,{operation:"patch_avatar",reason:"avatar_voice_not_found"});};
+  h.now=h.stored.createdAt+120_000;
+  assert.deepEqual(await h.run(),{status:"pending"});assert.equal(h.stored.state,"waiting");assert.equal(attempts,1);
+  assert.deepEqual(h.settlements,[]);assert.equal(h.posts.length,0);
+  h.now=h.stored.createdAt+120_001;
+  const failure={status:"failed",code:"voice_binding_failed",diagnostic:{phase:"voice_binding",statusCode:400,upstreamCode:"invalid_parameter",operation:"patch_avatar"}};
+  assert.deepEqual(await h.run(),failure);assert.equal(h.stored.state,"failed");assert.equal(attempts,2);
+  assert.deepEqual(await h.run(),failure);assert.equal(attempts,2);assert.equal(h.posts.length,0);
 });
 
 test("voice failure timeout failed persistence or a lost lease never starts a paid render",async()=>{

@@ -497,6 +497,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
             // An accepted ID always wins over an older private submitting fence.
             preparation = { ...preparation, state: "submitted", videoId: pendingProvider.videoId };
             delete preparation.failureCode;
+            delete preparation.failureDiagnostic;
           }
           const resumed = await resumeHeygenVoicePreparation({ task: pendingProvider, preparation, client,
             assertLease: async () => { await rpc("assert_ai_media_composition_lease", parameters(checkpoint)); },
@@ -516,7 +517,12 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
             await failAiMediaGeneration({ accountId: checkpoint.accountId, jobId: checkpoint.jobId,
               errorCode: resumed.code.startsWith("voice_") ? "AI_MEDIA_CHARACTER_VOICE_UNAVAILABLE" : "AI_MEDIA_GENERATION_FAILED",
               errorMessage: resumed.code.startsWith("voice_") ? "HeyGen n’a pas pu préparer la voix enregistrée pour cette vidéo." : "HeyGen n’a pas pu terminer cette vidéo.",
-              metadata: { provider_failure_code: resumed.code } });
+              metadata: { provider_failure_code: resumed.code, ...(resumed.diagnostic ? {
+                provider_failure_phase: resumed.diagnostic.phase,
+                provider_failure_status_code: resumed.diagnostic.statusCode,
+                provider_failure_upstream_code: resumed.diagnostic.upstreamCode,
+                ...(resumed.diagnostic.operation ? { provider_failure_operation: resumed.diagnostic.operation } : {}),
+              } : {}) } });
             await supabaseAdmin.from("ai_media_composition_checkpoints").update({ state: "failed", lease_until: new Date().toISOString() })
               .eq("account_id", checkpoint.accountId).eq("job_id", checkpoint.jobId).eq("lease_token", checkpoint.leaseToken);
             const { cleanupHeygenTemporaryResources } = await import("./aiVideoProviderHeygen.ts");

@@ -2,6 +2,7 @@
   "ai_generator_choose_engine": "Scegli un motore",
   "ai_generator_heygen_presenter_hint": "Ritratto parlante animato su uno sfondo separato, con inquadrature successive per ogni personaggio. Le parti del corpo fuori dall’inquadratura della foto non vengono ricostruite automaticamente. La durata e il prezzo possono aumentare in base alle parole pronunciate.",
   "ai_generator_heygen_cinematic_hint": "Le persone delle tue foto vengono integrate in una scena e in un’azione generate direttamente da HeyGen. Da uno a tre personaggi e fino a cinque foto in totale. Nessuna voce fuori campo separata. Non è garantita una somiglianza perfetta.",
+  "ai_generator_heygen_cinematic_voice_hint": "Per ogni personaggio, scegli una voce IA oppure aggiungi una registrazione, un file vocale importato o uno dalla tua libreria: da 1 a 10 secondi, massimo 3 MB. Il vocale è un campione di voce; Script o Dialogo esatto definisce le parole da pronunciare. Non è garantita una riproduzione esatta del timbro.",
   "ai_generator_heygen_mode_label": "Resa HeyGen",
   "ai_generator_heygen_mode_cinematic": "Scena cinematografica",
   "ai_generator_heygen_mode_presenter": "Presentatore",

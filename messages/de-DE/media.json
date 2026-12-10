@@ -2,6 +2,7 @@
   "ai_generator_choose_engine": "Engine auswählen",
   "ai_generator_heygen_presenter_hint": "Animiertes sprechendes Porträt vor einem separaten Hintergrund, mit aufeinanderfolgenden Einstellungen für die einzelnen Personen. Körperteile außerhalb des Bildausschnitts werden nicht automatisch rekonstruiert. Je nach gesprochenem Text können Dauer und Preis steigen.",
   "ai_generator_heygen_cinematic_hint": "Personen aus Ihren Fotos werden in eine von HeyGen direkt generierte Szene und Handlung integriert. Ein bis drei Personen, insgesamt höchstens fünf Fotos. Keine separate Sprecherstimme aus dem Off. Eine perfekte Ähnlichkeit ist nicht garantiert.",
+  "ai_generator_heygen_cinematic_voice_hint": "Wähle für jede Person eine KI-Stimme oder füge eine Aufnahme, eine hochgeladene Sprachdatei oder eine aus deiner Mediathek hinzu: 1 bis 10 Sekunden, höchstens 3 MB. Die Aufnahme dient als Stimmprobe; Skript oder Exakter Dialog legt die gesprochenen Worte fest. Eine genaue Übereinstimmung der Stimmfarbe ist nicht garantiert.",
   "ai_generator_heygen_mode_label": "HeyGen-Darstellung",
   "ai_generator_heygen_mode_cinematic": "Filmische Szene",
   "ai_generator_heygen_mode_presenter": "Präsentator",
