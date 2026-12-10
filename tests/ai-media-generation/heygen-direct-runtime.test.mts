@@ -6,6 +6,9 @@ import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import ts from "typescript";
+import sharp from "sharp";
+import { prepareAiMediaIdentityReferences } from "../../lib/aiMediaIdentityReferences.ts";
+import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import * as pending from "../../lib/aiMediaPendingVideo.ts";
 import * as billing from "../../lib/aiMediaHeygenBilling.ts";
 import * as routes from "../../lib/aiMediaHeygenRoute.ts";
@@ -115,16 +118,18 @@ function args(): types.AiVideoProviderGenerationArgs {
   result.providerContract=boundary.buildAiMediaVideoProviderContract({request:result.request,durationSeconds:16,brandColors:[]});
   return result;
 }
-function providerHarness(options: { submission?: "rejected" | "uncertain"; voiceState?: "ACTIVE" | "PENDING" | "FAILED"; invalidTemporaryIds?: boolean; catalog?: characterAiVoices.AiMediaPublicCharacterVoice[]; forceAvatarRoute?: boolean } = {}) {
+function providerHarness(options: { submission?: "rejected" | "uncertain"; voiceState?: "ACTIVE" | "PENDING" | "FAILED"; invalidTemporaryIds?: boolean; catalog?: characterAiVoices.AiMediaPublicCharacterVoice[]; forceAvatarRoute?: boolean;
+  dependencyOverrides?: Record<string,unknown>; preparedBuffers?: Buffer[]; imageAssetId?: (buffer:Buffer)=>string } = {}) {
   const events: string[] = [], submitted: Array<{ scenes: Api.HeygenStudioScene[] }> = [];
   const cinematicSubmitted: Api.HeygenCinematicVideoRequest[] = [];
   const audioUploads: Buffer[] = [], clonedVoices: string[] = [], signedImages: Array<unknown[]> = [];
   const scenePreparations: number[] = [];
+  const imageUploads: Buffer[] = [], avatarAssets: Api.HeygenAsset[] = [], portraitAdaptations: Buffer[] = [];
   const reservations: Array<{estimatedCostMicroUsd:number}> = [], commits: Array<{actualCostMicroUsd:number}> = [];
   const client = {
-    uploadImage: async (buffer: Buffer) => ({ type: "asset_id", asset_id: options.invalidTemporaryIds ? "invalid/id" : buffer.toString() }),
+    uploadImage: async (buffer: Buffer) => {imageUploads.push(buffer);return { type: "asset_id", asset_id: options.invalidTemporaryIds ? "invalid/id" : options.imageAssetId?.(buffer) || buffer.toString() };},
     uploadAudio: async (buffer: Buffer) => { audioUploads.push(Buffer.from(buffer)); return { type: "asset_id", asset_id: "silence" }; },
-    waitForAvatar: async (id:string) => {events.push("ready:"+id);}, createPhotoAvatar: async (asset: Api.HeygenAsset) => ({ id: `avatar-${asset.asset_id}`, groupId: `group-${asset.asset_id}` }),
+    waitForAvatar: async (id:string) => {events.push("ready:"+id);}, createPhotoAvatar: async (asset: Api.HeygenAsset) => {avatarAssets.push(asset);return { id: `avatar-${asset.asset_id}`, groupId: `group-${asset.asset_id}` };},
     createVoice: async (url: string, _name: string, _language: string, _key: string, _signal: unknown, track: (id: string) => void) => { const id = `cloned-${url}`; track(id); clonedVoices.push(id); return id; },
     getVoiceStatus: async (id: string) => { events.push("voice-status:" + id); return options.voiceState || "ACTIVE"; },
     publicVoices: async (_language: string, _signal: unknown, gender?: "female" | "male") => { events.push("public-voices"); return (options.catalog || [{ id: "ai-voice", name: "Default", language: "fr", tags: [] }]).filter(voice => !gender || voice.gender === gender); },
@@ -142,33 +147,104 @@ function providerHarness(options: { submission?: "rejected" | "uncertain"; voice
       }; },
       commitAiGatewayAccountAttempt: async (input:{actualCostMicroUsd:number}) => { commits.push(input); events.push("commit"); }, rollbackAiGatewayAccountAttempt: async () => { events.push("rollback"); }, recordAiGatewayAccountFailure: async () => {},
     }, "./aiVideoHeygenApi.ts": { ...api, createHeygenApiClient: () => client }, "./aiMediaPendingVideo.ts": pending,
-    "./aiVideoHeygenBackground.ts": { prepareHeygenBackground: async () => { events.push("background"); return Buffer.from("garden"); }, prepareHeygenAvatarImage: async (buffer:Buffer) => buffer, createHeygenSilenceWav: (duration:number) => Buffer.from("silence:"+duration) },
-    "./aiVideoHeygenScene.ts": { prepareHeygenCompleteScene: async (_args: types.AiVideoProviderGenerationArgs, buffers: Buffer[], reference: number) => {
-      scenePreparations.push(reference); return Buffer.concat([Buffer.from("scene-"), buffers[reference - 1]]);
+    "./aiVideoHeygenBackground.ts": { prepareHeygenBackground: async () => { events.push("background"); return Buffer.from("garden"); }, prepareHeygenAvatarImage: async (buffer:Buffer) => {portraitAdaptations.push(buffer);return buffer;}, createHeygenSilenceWav: (duration:number) => Buffer.from("silence:"+duration) },
+    "./aiVideoHeygenScene.ts": { prepareHeygenSceneBackground: async (_args: types.AiVideoProviderGenerationArgs, buffers: Buffer[], reference: number) => {
+      scenePreparations.push(reference); return Buffer.concat([Buffer.from("background-"), buffers[reference - 1]]);
     } },
-    "./aiMediaIdentityReferences.ts": { prepareAiMediaIdentityReferences: async (images:unknown[]) => ({ buffers: images.map((_,i)=>Buffer.from(i===1?"garden":i===0?"person2":i===2?"person1":"person3")) }) },
+    "./aiMediaIdentityReferences.ts": { prepareAiMediaIdentityReferences: async (images:unknown[]) => ({ buffers: options.preparedBuffers || images.map((_,i)=>Buffer.from(i===1?"garden":i===0?"person2":i===2?"person1":"person3")) }) },
     "./aiMediaCharacterVoiceStorage.ts": { getAiMediaCharacterVoiceSignedUrls: async (input:{images:Array<{voiceMode?:string}>}) => { signedImages.push(input.images); return input.images.map((image,i)=>image.voiceMode==="provided"?"voice"+(i===0?2:i===2?1:3):null); } },
     "./aiMediaHeygenBilling.ts": billing,
     "./aiMediaModelCatalog.ts": catalog, "./aiVideoProviderTypes.ts": { ...types, assertAiVideoReferenceTeamProviderEgress: () => {} },
   };
-  const cinematic=load<typeof Cinematic>("aiVideoHeygenCinematic.ts", {...dependencies,"./aiMediaHeygenRoute.ts":routes,"./aiMediaVideoProviderContract.ts":boundary,"./aiMediaNarrationVoices.ts":nativeNarrationVoices});
-  const provider=load<typeof Provider>("aiVideoProviderHeygen.ts", {...dependencies,"./aiMediaHeygenRoute.ts":options.forceAvatarRoute ? { ...routes, usesHeygenAvatarRoute: () => true } : routes,"./aiVideoHeygenCinematic.ts":cinematic});
-  return { provider, client, guard:dependencies["@/lib/aiGatewayAccountGuard"], submitted, cinematicSubmitted, events, audioUploads, clonedVoices, signedImages, reservations, commits, scenePreparations };
+  const cinematic=load<typeof Cinematic>("aiVideoHeygenCinematic.ts", {...dependencies,...options.dependencyOverrides,"./aiMediaHeygenRoute.ts":routes,"./aiMediaVideoProviderContract.ts":boundary,"./aiMediaNarrationVoices.ts":nativeNarrationVoices});
+  const provider=load<typeof Provider>("aiVideoProviderHeygen.ts", {...dependencies,...options.dependencyOverrides,"./aiMediaHeygenRoute.ts":options.forceAvatarRoute ? { ...routes, usesHeygenAvatarRoute: () => true } : routes,"./aiVideoHeygenCinematic.ts":cinematic});
+  return { provider, client, guard:dependencies["@/lib/aiGatewayAccountGuard"], submitted, cinematicSubmitted, events, audioUploads, clonedVoices, signedImages, reservations, commits, scenePreparations, imageUploads, avatarAssets, portraitAdaptations };
 }
 
-test("new HeyGen visual preparation animates each complete scene with the same original character and recording", async () => {
+test("native HeyGen animates the original portrait over its separately prepared background with the same recording", async () => {
   const h=providerHarness(),input=args();input.nativeHeygenVisualComposition=true;
   await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),pending.isAiVideoProviderPending);
   assert.deepEqual(h.scenePreparations,[3,1],"reordered original references remain the authoritative speaker bindings");
   const scenes=h.submitted[0].scenes;
   assert.deepEqual(scenes.map(scene=>scene.type==="avatar_video"?[scene.input.avatar_id,scene.input.voice_id,scene.input.script]:null),[
-    ["avatar-scene-person1","cloned-voice1","Bonjour, je suis David."],
-    ["avatar-scene-person2","cloned-voice2","Bonjour, je suis Kathia."],
+    ["avatar-person1","cloned-voice1","Bonjour, je suis David."],
+    ["avatar-person2","cloned-voice2","Bonjour, je suis Kathia."],
   ]);
   for(const scene of scenes){assert.equal(scene.type,"avatar_video");if(scene.type!=="avatar_video")continue;
-    assert.deepEqual(scene.input.engine,{type:"avatar_iv"});assert.equal(scene.input.remove_background,false);assert.equal(scene.input.background,undefined);}
+    assert.deepEqual(scene.input.engine,{type:"avatar_iv"});assert.equal(scene.input.remove_background,true);
+    assert.equal(scene.input.background?.source.asset_id,scene.input.avatar_id.replace("avatar-","background-"));
+    assert.equal(scene.input.expressiveness,"low");assert.equal(scene.input.motion_prompt,undefined);}
+  assert.deepEqual(h.imageUploads.map(buffer=>buffer.toString()),["person1","background-person1","person2","background-person2"]);
+  assert.deepEqual(h.avatarAssets.map(asset=>asset.asset_id),["person1","person2"]);assert.deepEqual(h.portraitAdaptations,[]);
   assert.equal(h.events.includes("background"),false);assert.equal(h.submitted.length,1);assert.equal(h.reservations.length,1);
   assert.equal(h.clonedVoices.length,2);assert.equal(h.audioUploads.length,0);
+});
+
+test("the actual background helper and PNG normalizer send no character to FLUX and give HeyGen the original normalized bytes",async()=>{
+  type ImageInput=Parameters<typeof import("../../lib/aiMediaGateway.ts").generateAiMediaImage>[0];
+  const fluxCalls:ImageInput[]=[];
+  const png=(color:string)=>sharp({create:{width:160,height:240,channels:3,background:color}}).png().toBuffer();
+  const sources=await Promise.all(["#1122bb","#228833","#cc2222","#cccc22"].map(png));
+  const real=runtimeModules({"@/lib/aiMediaGateway":{generateAiMediaImage:async(input:ImageInput)=>{
+    fluxCalls.push(input);return {buffer:await png(fluxCalls.length===1?"#aabbcc":"#ccbbaa")};
+  }}});
+  let normalized:Buffer[]=[];
+  const assetId=(buffer:Buffer)=>"png-"+crypto.createHash("sha256").update(buffer).digest("hex").slice(0,20);
+  const h=providerHarness({imageAssetId:assetId,dependencyOverrides:{
+    "./aiVideoHeygenScene.ts":real("lib/aiVideoHeygenScene.ts"),
+    "./aiVideoHeygenBackground.ts":real("lib/aiVideoHeygenBackground.ts"),
+    "./aiMediaIdentityReferences.ts":{prepareAiMediaIdentityReferences:async(...parameters:Parameters<typeof prepareAiMediaIdentityReferences>)=>{
+      const prepared=await prepareAiMediaIdentityReferences(...parameters);normalized=prepared.buffers;return prepared;
+    }},
+  }}),input=args();input.request.source="studio";input.nativeHeygenVisualComposition=true;
+  input.request.withText=true;input.request.textMode="exact";input.request.exactText="Offre été : 29 €";input.request.videoTextPosition="top";
+  input.request.inspirationImages.push({role:"product",usage:"required",mimeType:"image/png",data:sources[3].toString("base64")});
+  input.request.inspirationImages=input.request.inspirationImages.map((image,index)=>({...image,usage:"required" as const,mimeType:"image/png" as const,data:sources[index].toString("base64")}));
+  input.officialLogo=await png("#334455");const before=structuredClone(input.request);
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),pending.isAiVideoProviderPending);
+  assert.equal(fluxCalls.length,2);assert.equal(h.avatarAssets.length,2);assert.equal(h.imageUploads.length,4);
+  for(const call of fluxCalls){
+    assert.deepEqual(call.identityReferences,[normalized[1],normalized[3]]);
+    assert.deepEqual(call.referenceRoles?.map(role=>role.role),["environment","product"]);
+    assert.equal(call.officialLogo,input.officialLogo);
+    assert.equal(call.prompt.match(/Offre été : 29 €/g)?.length,1);assert.match(call.prompt,/at the top/);
+    for(const character of [normalized[0],normalized[2]])assert.ok(!call.identityReferences?.some(buffer=>buffer.equals(character)));
+  }
+  assert.equal(h.imageUploads[0],normalized[2]);assert.equal(h.imageUploads[2],normalized[0]);
+  assert.deepEqual(h.avatarAssets.map(asset=>asset.asset_id),[assetId(normalized[2]),assetId(normalized[0])]);
+  assert.ok(!h.imageUploads[1].equals(normalized[2]));assert.ok(!h.imageUploads[3].equals(normalized[0]));
+  for(const[index,scene]of h.submitted[0].scenes.entries()){
+    assert.equal(scene.type,"avatar_video");if(scene.type!=="avatar_video")continue;
+    assert.equal(scene.input.background?.source.asset_id,assetId(h.imageUploads[index*2+1]));
+    assert.equal(scene.input.avatar_id,"avatar-"+h.avatarAssets[index].asset_id);
+    assert.equal(scene.input.remove_background,true);assert.equal(scene.input.motion_prompt,undefined);
+  }
+  assert.deepEqual(input.request,before);assert.equal(h.clonedVoices.length,2);assert.equal(h.reservations.length,1);
+});
+
+test("only a portrait above the unchanged four-MiB upload bound uses the technical adapter",async()=>{
+  for(const bytes of [4*1024*1024,4*1024*1024+1]){
+    const portrait=Buffer.alloc(bytes,85),adapted:Buffer[]=[];
+    const h=providerHarness({preparedBuffers:[Buffer.from("person2"),Buffer.from("garden"),portrait],
+      imageAssetId:buffer=>"img-"+crypto.createHash("sha256").update(buffer).digest("hex").slice(0,20),dependencyOverrides:{
+        "./aiVideoHeygenBackground.ts":{prepareHeygenAvatarImage:async(buffer:Buffer)=>{adapted.push(buffer);return Buffer.from("size-adapted-original");}},
+        "./aiVideoHeygenScene.ts":{prepareHeygenSceneBackground:async()=>Buffer.from("separate-background")},
+      }}),input=args();input.nativeHeygenVisualComposition=true;
+    await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),pending.isAiVideoProviderPending);
+    assert.equal(adapted.length,bytes>4*1024*1024?1:0);
+    if(adapted.length){assert.equal(adapted[0],portrait);assert.equal(h.imageUploads[0].toString(),"size-adapted-original");}
+    else assert.equal(h.imageUploads[0],portrait);
+    assert.equal(h.imageUploads[2].toString(),"person2");assert.equal(h.submitted.length,1);
+  }
+});
+
+test("native offscreen-only dialogue uploads the original photo without generating a background or a lip-sync avatar",async()=>{
+  const h=providerHarness(),input=args();input.nativeHeygenVisualComposition=true;
+  input.request.exactDialogue=[{speaker:"ai_voice",text:"Le jardin vous attend."}];
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),pending.isAiVideoProviderPending);
+  assert.deepEqual(h.imageUploads.map(buffer=>buffer.toString()),["person2"]);assert.deepEqual(h.avatarAssets,[]);
+  assert.deepEqual(h.scenePreparations,[]);assert.deepEqual(h.clonedVoices,[]);assert.deepEqual(h.audioUploads,[]);
+  assert.deepEqual(h.submitted[0].scenes,[{type:"image",source:{type:"asset_id",asset_id:"person2"},script:"Le jardin vous attend.",voice_id:"ai-voice"}]);
 });
 
 test("native Studio rejects an omitted required silent person before supplier reservation image preparation voice uploads or rendering", async () => {
@@ -212,7 +288,8 @@ test("pending voices retain full prepared scenes and their IV pin without submit
     assert.ok(pending.isAiVideoProviderPending(error));assert.equal(error.task.stage,"voice_preparation");
     assert.equal(error.preparation?.input.scenes.length,2);
     for(const scene of error.preparation!.input.scenes){assert.equal(scene.type,"avatar_video");if(scene.type!=="avatar_video")continue;
-      assert.deepEqual(scene.input.engine,{type:"avatar_iv"});assert.equal(scene.input.remove_background,false);assert.equal(scene.input.background,undefined);}
+      assert.deepEqual(scene.input.engine,{type:"avatar_iv"});assert.equal(scene.input.remove_background,true);
+      assert.equal(scene.input.background?.source.asset_id,scene.input.avatar_id.replace("avatar-","background-"));}
     assert.doesNotMatch(JSON.stringify(error.task),/Bonjour|script|https:/);return true;
   });
   assert.deepEqual(h.scenePreparations,[3,1]);assert.equal(h.submitted.length,0);assert.equal(h.clonedVoices.length,2);assert.equal(h.reservations.length,1);
@@ -242,6 +319,61 @@ test("the actual provider checkpoint survives nineteen minutes of voice preparat
   assert.deepEqual(h.scenePreparations,[3,1]);assert.ok(!h.events.some(event=>event.startsWith("delete:")||event==="rollback"));
 });
 
+test("three required exact speakers retain six native assets through voice preparation resume one render and complete cleanup",async()=>{
+  const options={voiceState:"PENDING" as "PENDING"|"ACTIVE"},h=providerHarness(options),input=args();
+  input.accountId="11111111-1111-4111-8111-111111111111";input.jobId="22222222-2222-4222-8222-222222222222";
+  input.request.source="studio";input.nativeHeygenVisualComposition=true;
+  input.request.inspirationImages.push({role:"character",usage:"required",characterIndex:3,voiceMode:"provided",mimeType:"image/png",data:"A".repeat(64)});
+  input.request.inspirationImages=input.request.inspirationImages.map(image=>({...image,usage:"required" as const}));
+  input.request.exactDialogue!.push({speaker:"character",characterIndex:3,text:"Bonjour, je suis Thomas."});
+  let deferred:pending.AiVideoProviderPending|undefined;
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),error=>{
+    assert.ok(pending.isAiVideoProviderPending(error));deferred=error;return true;
+  });
+  assert.ok(deferred?.preparation);const task=deferred.task;assert.ok(pending.isAiMediaPendingVideo(task));
+  assert.deepEqual(task.temporaryAssetIds,["person1","background-person1","person2","background-person2","person3","background-person3"]);
+  assert.equal(task.temporaryVoiceIds.length,3);assert.equal(task.temporaryAvatarGroupIds.length,3);
+  assert.deepEqual(h.scenePreparations,[3,1,4]);assert.equal(h.submitted.length,0);
+  let stored=structuredClone(deferred.preparation);const original=structuredClone(stored.input);
+  const runtime=load<typeof Preparation>("aiVideoHeygenPreparation.ts",{"./aiVideoHeygenApi.ts":api,"@/lib/aiGatewayAccountGuard":h.guard});
+  const accepted:string[]=[];
+  const resume=()=>runtime.resumeHeygenVoicePreparation({task,preparation:structuredClone(stored),client:h.client,now:stored.createdAt+19*60_000,
+    save:async value=>{stored=structuredClone(value);},accepted:async id=>{accepted.push(id);},assertLease:async()=>{},});
+  assert.deepEqual(await resume(),{status:"pending"});assert.equal(h.submitted.length,0);
+  options.voiceState="ACTIVE";assert.deepEqual(await resume(),{status:"submitted",videoId:"video-1"});
+  assert.deepEqual(await resume(),{status:"submitted",videoId:"video-1"});
+  assert.deepEqual(h.submitted,[original]);assert.deepEqual(accepted,["video-1"]);
+  assert.equal(h.reservations.length,1);assert.equal(h.clonedVoices.length,3);assert.deepEqual(h.scenePreparations,[3,1,4]);
+  assert.deepEqual(original.scenes.map(scene=>scene.type==="avatar_video"?[scene.input.avatar_id,scene.input.background?.source.asset_id,scene.input.script]:null),[
+    ["avatar-person1","background-person1","Bonjour, je suis David."],["avatar-person2","background-person2","Bonjour, je suis Kathia."],
+    ["avatar-person3","background-person3","Bonjour, je suis Thomas."],
+  ]);
+  assert.ok(!h.events.some(event=>event.startsWith("delete:")));
+  await h.provider.cleanupHeygenTemporaryResources(task);
+  assert.deepEqual(h.events.filter(event=>event.startsWith("delete:")),[...task.temporaryVoiceIds,...task.temporaryAvatarGroupIds,...task.temporaryAssetIds].map(id=>"delete:"+id));
+});
+
+test("three explicitly optional silent characters use seven tracked assets including one WAV without cloning or speaking",async()=>{
+  const h=providerHarness(),input=args();input.request.source="studio";input.nativeHeygenVisualComposition=true;delete input.request.exactDialogue;
+  input.request.inspirationImages.push({role:"character",usage:"inspiration",characterIndex:3,voiceMode:"ai",mimeType:"image/png",data:"A".repeat(64)});
+  input.request.inspirationImages=input.request.inspirationImages.map(image=>({...image,usage:"inspiration" as const}));
+  input.plan.scenes=[{...input.plan.scenes[0],spokenLine:"",spokenTurns:[]}];
+  let deferred:pending.AiVideoProviderPending|undefined;
+  await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),error=>{
+    assert.ok(pending.isAiVideoProviderPending(error));deferred=error;return true;
+  });
+  assert.ok(deferred);const task=deferred.task;assert.ok(pending.isAiMediaPendingVideo(task));
+  assert.deepEqual(task.temporaryAssetIds,["person2","background-person2","person1","background-person1","person3","background-person3","silence"]);
+  assert.equal(h.audioUploads.length,1);assert.deepEqual(h.clonedVoices,[]);assert.deepEqual(h.scenePreparations,[1,3,4]);
+  assert.deepEqual(h.submitted[0].scenes.map(scene=>scene.type==="avatar_video"?[scene.input.avatar_id,scene.input.background?.source.asset_id,scene.input.audio_asset_id,scene.input.script,scene.input.voice_id]:null),[
+    ["avatar-person2","background-person2","silence",undefined,undefined],["avatar-person1","background-person1","silence",undefined,undefined],
+    ["avatar-person3","background-person3","silence",undefined,undefined],
+  ]);
+  await deferred.recordAcceptance();await deferred.recordAcceptance();assert.equal(h.commits.length,1);assert.equal(h.submitted.length,1);assert.equal(h.reservations.length,1);
+  await h.provider.cleanupHeygenTemporaryResources(task);
+  assert.deepEqual(h.events.filter(event=>event.startsWith("delete:")),[...task.temporaryAvatarGroupIds,...task.temporaryAssetIds].map(id=>"delete:"+id));
+});
+
 test("complete scenes preserve existing silent character turns and reuse the same prepared portraits", async () => {
   const h=providerHarness(),input=args();input.nativeHeygenVisualComposition=true;delete input.request.exactDialogue;
   input.plan.scenes.push({...input.plan.scenes[0],spokenLine:"",spokenTurns:[]});
@@ -249,17 +381,17 @@ test("complete scenes preserve existing silent character turns and reuse the sam
   const scenes=h.submitted[0].scenes;assert.equal(scenes.length,4);assert.deepEqual(h.scenePreparations,[3,1]);
   assert.equal(h.audioUploads.length,1);assert.equal(h.audioUploads[0].toString(),"silence:4");assert.equal(h.clonedVoices.length,2);
   assert.deepEqual(scenes.slice(2).map(scene=>scene.type==="avatar_video"?[scene.input.avatar_id,scene.input.audio_asset_id,scene.input.script]:null),[
-    ["avatar-scene-person2","silence",undefined],["avatar-scene-person1","silence",undefined],
+    ["avatar-person2","silence",undefined],["avatar-person1","silence",undefined],
   ]);
 });
 
-test("an additional narrator reuses a complete prepared scene without changing any character voice or adding another generation", async () => {
+test("an additional narrator uses the original portrait without lip-sync or a generated empty background", async () => {
   const h=providerHarness(),input=args();input.nativeHeygenVisualComposition=true;
   input.request.exactDialogue!.splice(1,0,{speaker:"ai_voice",text:"Le jardin vous attend."});
   await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),pending.isAiVideoProviderPending);
   const scenes=h.submitted[0].scenes;assert.equal(scenes.length,3);assert.deepEqual(h.scenePreparations,[3,1]);
   const narration=scenes[1];assert.equal(narration.type,"image");if(narration.type==="image"){
-    assert.equal(narration.source.asset_id,"scene-person1");assert.equal(narration.script,"Le jardin vous attend.");assert.equal(narration.voice_id,"ai-voice");}
+    assert.equal(narration.source.asset_id,"person1");assert.equal(narration.script,"Le jardin vous attend.");assert.equal(narration.voice_id,"ai-voice");}
   assert.equal(h.audioUploads.length,0);assert.equal(h.clonedVoices.length,2);assert.equal(h.submitted.length,1);
 });
 
@@ -412,13 +544,15 @@ test("automatic two-person turns preserve attribution; an unbound speaker never 
 });
 
 test("a definite submission rejection releases the supplier reservation and temporary voices; uncertain acceptance preserves them", async () => {
-  for (const submission of ["rejected","uncertain"] as const) {
-    const h = providerHarness({ submission });
-    await assert.rejects(h.provider.heygenAiVideoProvider.generate(args()));
+  for (const submission of ["rejected","uncertain"] as const) for(const native of [false,true]) {
+    const h = providerHarness({ submission }),input=args();input.nativeHeygenVisualComposition=native;
+    await assert.rejects(h.provider.heygenAiVideoProvider.generate(input));
     assert.equal(h.submitted.length, 1);
     assert.equal(h.events.includes("rollback"), submission === "rejected");
     assert.equal(h.events.includes("commit"), submission === "uncertain");
     assert.equal(h.events.some(event => event.startsWith("delete:")), submission === "rejected");
+    if(native&&submission==="rejected")for(const asset of ["person1","background-person1","person2","background-person2"])
+      assert.ok(h.events.includes("delete:"+asset),"clean up every original portrait and separate native background");
   }
 });
 

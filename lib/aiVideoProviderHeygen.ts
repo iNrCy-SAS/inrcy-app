@@ -11,7 +11,7 @@ import { usesHeygenAvatarRoute, getAiMediaHeygenRequiredCharacterIssue } from ".
 import { generateHeygenCinematicVideo } from "./aiVideoHeygenCinematic.ts";
 import { prepareAiMediaIdentityReferences } from "./aiMediaIdentityReferences.ts";
 import { prepareHeygenBackground, prepareHeygenAvatarImage, createHeygenSilenceWav } from "./aiVideoHeygenBackground.ts";
-import { prepareHeygenCompleteScene } from "./aiVideoHeygenScene.ts";
+import { prepareHeygenSceneBackground } from "./aiVideoHeygenScene.ts";
 import { getAiMediaCharacterVoiceSignedUrls } from "./aiMediaCharacterVoiceStorage.ts";
 import { getAiMediaCharacterAiVoiceChoice, getAiMediaOffscreenAiVoiceChoice, selectAiMediaPublicCharacterVoice, type AiMediaCharacterAiVoiceChoice, type AiMediaPublicCharacterVoice } from "./aiMediaCharacterAiVoice.ts";
 import { getAiMediaVideoResolution, getAiMediaVideoSupplierRate } from "./aiMediaModelCatalog.ts";
@@ -105,6 +105,15 @@ export const heygenAiVideoProvider: AiVideoProvider = {
       const prepared = await prepareAiMediaIdentityReferences(args.request.inspirationImages, { format: "png", signal: args.signal });
       const nativeScene = args.nativeHeygenVisualComposition === true;
       let backgroundAsset: HeygenAsset | undefined;
+      let originalPhotoAsset: HeygenAsset | undefined;
+      const sceneBackgrounds = new Map<number, HeygenAsset>();
+      const portraitForUpload = async (reference: number): Promise<Buffer> => {
+        const source = prepared.buffers[reference - 1];
+        // Use the same normalized PNG as reference video providers. Only an
+        // oversized upload needs the existing non-generative size adapter.
+        return nativeScene && source.byteLength <= 4 * 1024 * 1024
+          ? source : prepareHeygenAvatarImage(source, args.request.format);
+      };
       if (!nativeScene) {
         backgroundAsset = await client.uploadImage(await prepareHeygenBackground(args, prepared.buffers), args.signal);
         temporaryAssetIds.push(backgroundAsset.asset_id);
@@ -126,11 +135,13 @@ export const heygenAiVideoProvider: AiVideoProvider = {
       const references = [...new Set(turns.map(turn => turn.reference).filter(reference => reference > 0))];
       for (const reference of references) {
         args.signal?.throwIfAborted();
-        const sceneImage = nativeScene ? await prepareHeygenCompleteScene(args, prepared.buffers, reference)
-          : await prepareHeygenAvatarImage(prepared.buffers[reference - 1],args.request.format);
-        const asset = await client.uploadImage(sceneImage, args.signal);
+        const asset = await client.uploadImage(await portraitForUpload(reference), args.signal);
         temporaryAssetIds.push(asset.asset_id);
-        if (nativeScene && !backgroundAsset) backgroundAsset = asset;
+        if (nativeScene) {
+          originalPhotoAsset ??= asset;
+          const background = await client.uploadImage(await prepareHeygenSceneBackground(args, prepared.buffers, reference), args.signal);
+          temporaryAssetIds.push(background.asset_id); sceneBackgrounds.set(reference, background);
+        }
         const avatar = await client.createPhotoAvatar(asset, `${key}-person-${reference}`, `${key}-avatar-${reference}`, args.signal);
         temporaryAvatarGroupIds.push(avatar.groupId); avatars.set(reference, avatar.id);
         if (turns.some(turn => turn.reference === reference && !turn.offscreen && turn.text.trim())) {
@@ -145,14 +156,15 @@ export const heygenAiVideoProvider: AiVideoProvider = {
           }
         }
       }
-      if (nativeScene && !backgroundAsset) {
+      if (nativeScene && !originalPhotoAsset) {
         // An Exact dialogue may contain only an offscreen voice. Keep that same
-        // turn and duration, using a complete shot of an existing character.
+        // image scene and voice, using an original photo without lip-sync.
         const reference = args.request.inspirationImages.findIndex(image => image.role === "character") + 1;
-        backgroundAsset = await client.uploadImage(await prepareHeygenCompleteScene(args, prepared.buffers, reference), args.signal);
-        temporaryAssetIds.push(backgroundAsset.asset_id);
+        originalPhotoAsset = await client.uploadImage(await portraitForUpload(reference), args.signal);
+        temporaryAssetIds.push(originalPhotoAsset.asset_id);
       }
-      if (!backgroundAsset) throw new Error("ai_media_heygen_background_missing");
+      const stillAsset = nativeScene ? originalPhotoAsset : backgroundAsset;
+      if (!stillAsset) throw new Error("ai_media_heygen_background_missing");
       // Only narration's selected recording can supply a real offscreen voice.
       let providedNarratorVoice: string | undefined;
       if (turns.some(turn => turn.providedOffscreen && turn.text.trim()) && args.request.narrationVoiceSample) {
@@ -176,15 +188,17 @@ export const heygenAiVideoProvider: AiVideoProvider = {
       const scenes: HeygenStudioScene[] = turns.map(turn => {
         if (turn.offscreen && turn.text.trim()) {
           if (turn.providedOffscreen && !providedNarratorVoice) throw new Error("ai_media_heygen_voice_missing");
-          return { type: "image", source: backgroundAsset, script: turn.text,
+          return { type: "image", source: stillAsset, script: turn.text,
             voice_id: turn.providedOffscreen ? providedNarratorVoice! : aiOffscreenVoice! };
         }
         const avatarId = avatars.get(turn.reference) || publicAvatar;
-        if (!turn.text.trim() && !avatarId) return { type: "image", source: backgroundAsset, duration: silentDuration };
+        if (!turn.text.trim() && !avatarId) return { type: "image", source: stillAsset, duration: silentDuration };
         if (!avatarId) throw new Error("ai_media_heygen_speaker_missing");
+        const background = nativeScene ? sceneBackgrounds.get(turn.reference) : backgroundAsset;
+        if (!background) throw new Error("ai_media_heygen_background_missing");
         const visualInput = { type: "avatar" as const, avatar_id: avatarId,
           engine: { type: "avatar_iv" as const },
-          ...(nativeScene ? { remove_background: false } : { background: { type: "image" as const, source: backgroundAsset }, remove_background: true }),
+          background: { type: "image" as const, source: background }, remove_background: true,
           ...(turn.reference > 0 ? { expressiveness: "low" as const } : {}) };
         if (!turn.text.trim()) {
           if (!silentAsset) throw new Error("ai_media_heygen_silence_missing");
