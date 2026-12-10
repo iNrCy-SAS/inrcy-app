@@ -522,6 +522,12 @@ function pickLimit(pathname: string, method: string): LimitPlan {
   const m = method.toUpperCase();
   const isWrite = m !== "GET" && m !== "HEAD" && m !== "OPTIONS";
 
+  // Native fan-out has its own authenticated per-authority gate in the route.
+  // Keep a bounded, fail-closed proxy budget for this exact POST only.
+  if (pathname === "/api/internal/sites/native-gateway" && m === "POST") {
+    return { tokens: 600, windowSeconds: 60, name: "site-native-gateway", failClosed: true, fallbackTokens: 120 };
+  }
+
   // --- EXPENSIVE / COST-SENSITIVE endpoints (protect OpenAI + external publish costs)
   // Fail-CLOSED here to avoid getting billed/spammed if KV is down.
   if (pathname === "/api/booster/generate") {
