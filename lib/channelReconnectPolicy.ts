@@ -50,6 +50,8 @@ const NON_AUTHENTICATION_RESOURCE_RE =
   /(?:\bimage\s+url\b|\bmedia\s+(?:url|probe|fetch|download)\b|\bsigned\s+url\b|\bstorage\s+(?:url|download)\b|\bsource\s+url\b.{0,40}\b(?:unreachable|forbidden|private)\b)/i;
 const EXPLICIT_RECONNECT_ACTION_RE =
   /(?:\b(?:a|à)\s+reconnecter\b|\breconnexion\s+requise\b|\bneeds?\s+to\s+be\s+reconnected\b|\breconnect\s+required\b)/i;
+const LOCAL_OAUTH_CONFIGURATION_RE =
+  /(?:\boauth[_\s-]*configuration[_\s-]*invalid\b|\b(?:missing\s+)?inrcy[_\s-]*credentials[_\s-]*secret\b|\bconfiguration\b.{0,80}\b(?:google|linkedin|pinterest|oauth)\b.{0,80}\b(?:incomplet|manquant)|\binvalid[_\s-]*client\b|\bunauthorized[_\s-]*client\b)/i;
 
 function stripDiacritics(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -122,6 +124,7 @@ export function isProviderAuthenticationFailure(params: {
   const raw = stringifyReconnectError(params.error);
   const normalizedRaw = normalize(raw);
   if (!normalizedRaw) return false;
+  if (LOCAL_OAUTH_CONFIGURATION_RE.test(normalizedRaw)) return false;
   if (isApplicationSessionAuthenticationError(raw)) return false;
   if (PROVIDER_OPERATIONAL_FAILURE_RE.test(normalizedRaw)) return false;
   if (NON_AUTHENTICATION_RESOURCE_RE.test(normalizedRaw)) return false;
@@ -192,6 +195,9 @@ export function isProviderReconnectRequired(params: {
   const channel = params.channel as OAuthPublicationChannel;
   const raw = stringifyReconnectError(params.error).trim();
 
+  // An infrastructure/configuration failure cannot invalidate the user's
+  // provider authorization, even when a caller adds a reconnect message.
+  if (LOCAL_OAUTH_CONFIGURATION_RE.test(normalize(raw))) return false;
   if (isApplicationSessionAuthenticationError(raw)) return false;
   if (
     !raw &&

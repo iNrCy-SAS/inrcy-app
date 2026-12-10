@@ -10,7 +10,7 @@ import type {
   MediaGenerationResult,
 } from "@/app/dashboard/_hooks/useMediaGeneration";
 import { resolveAiMediaPreviewFormat } from "@/lib/aiMediaGenerationContracts";
-import { AI_MEDIA_VIDEO_MODELS } from "@/lib/aiMediaModelCatalog";
+import { AI_MEDIA_VIDEO_MODELS, AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL } from "@/lib/aiMediaModelCatalog";
 import { useMediaResultReveal } from "@/app/dashboard/_hooks/useMediaResultReveal";
 import { useInrAssistantLocalInterface } from "../_hooks/useInrAssistantLocalInterface";
 import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
@@ -215,6 +215,10 @@ export default function MediaGenerationCreationWorkspace({
   const showCreationError = !recoveryActive && !rendering && !generationResult &&
     (embedded ? Boolean(creationError) : creationStarted);
   const previewKind = generationResult?.item.media_type ?? kind;
+  const cinematicAvatarResult = previewKind === "video" && generationResult?.item.heygen_video_mode === "cinematic";
+  const resultVideoEngine = cinematicAvatarResult ? "heygen-avatar" : generationResult?.videoEngineResult ?? null;
+  const resultVideoModel = cinematicAvatarResult ? AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL
+    : AI_MEDIA_VIDEO_MODELS.find(model => model.id === resultVideoEngine);
   const resultPreviewFormat = generationResult
     ? resolveAiMediaPreviewFormat({
         width: generationResult.item.width,
@@ -440,16 +444,16 @@ export default function MediaGenerationCreationWorkspace({
                     ?.ratio
                 }
               </span>
-              {previewKind === "video" && generationResult.videoEngineResult ? (
+              {previewKind === "video" && resultVideoEngine ? (
                 <span
                   className={styles.engineResultBadge}
-                  data-fallback={generationResult.videoEngineResult.includes(
+                  data-fallback={resultVideoEngine.includes(
                     "fallback"
                   )}
                 >
-                  {AI_MEDIA_VIDEO_MODELS.some((model) => model.id === generationResult.videoEngineResult)
-                    ? t("ai_generator_generated_model", { model: AI_MEDIA_VIDEO_MODELS.find((model) => model.id === generationResult.videoEngineResult)?.label || generationResult.videoEngineResult })
-                    : t(`ai_generator_video_engine_result_${generationResult.videoEngineResult}`)}
+                  {resultVideoModel
+                    ? t("ai_generator_generated_model", { model: resultVideoModel.label })
+                    : t(`ai_generator_video_engine_result_${resultVideoEngine}`)}
                 </span>
               ) : null}
             </div>

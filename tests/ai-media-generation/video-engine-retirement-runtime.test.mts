@@ -68,9 +68,10 @@ test("all client choices and recommendation contexts exclude retired generation 
   const load = runtime();
   const catalog = load<typeof Catalog>("lib/aiMediaModelCatalog.ts");
   const options = load<typeof import("../../lib/aiMediaVideoClientOptions.ts")>("lib/aiMediaVideoClientOptions.ts");
-  const choices = options.getMediaVideoEngineQualityChoices();
+  const choices = options.getMediaVideoEngineQualityChoices(false, {}, {includeHeygenCinematic:true,format:"story",hasCharacterReferences:true});
   assert.equal(choices.some(choice => choice.engine === "wan3" || choice.engine === "minimax-h3" || choice.engine === "heygen"), false);
-  assert.equal(choices.length, 16, "ten available engines retain sixteen resolution choices within the credit-rate ceiling");
+  assert.equal(choices.length, 15, "ten engine APIs retain fourteen other quality choices and the single current HeyGen cinematic choice");
+  assert.deepEqual(choices.filter(choice=>choice.engine === "heygen-avatar").map(choice=>choice.value),["heygen-avatar:720p:cinematic"]);
   assert.deepEqual(new Set(choices.map(choice => choice.engine)), new Set(catalog.AI_MEDIA_AVAILABLE_VIDEO_MODELS.map(model => model.id)));
   const recommendation = load<typeof import("../../lib/aiMediaModelRecommendation.ts")>("lib/aiMediaModelRecommendation.ts");
   for (const recommendationContext of [undefined, "studio-free"] as const) for (const durationSeconds of [8, 20, 30]) {

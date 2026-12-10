@@ -205,6 +205,7 @@ export type MediaGenerationRequest = {
   useBrandColors: boolean;
   logoMode: MediaGenerationLogoMode;
   videoEngine?: MediaGenerationVideoEngine;
+  heygenVideoMode?: "cinematic";
   imageEngine?: AiMediaImageEngine;
   videoResolution?: "720p" | "768p" | "1080p";
   expectedCredits?: number;
@@ -376,6 +377,7 @@ export function buildGenerationAttemptKey(
             ? "veo"
             : "omni")
         : null,
+    ...(request.heygenVideoMode === "cinematic" ? { heygenVideoMode: "cinematic" } : {}),
     teamVideoMode:
       request.kind === "video" && request.inputMode === "essential"
         ? "cinematic"

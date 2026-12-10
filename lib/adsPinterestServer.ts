@@ -1,7 +1,7 @@
 import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { decryptToken, encryptToken } from "@/lib/oauthCrypto";
+import { decryptToken, encryptToken, isOAuthConfigurationError } from "@/lib/oauthCrypto";
 import {
   missingPinterestAdsScopes,
   normalizePinterestAdsAccount,
@@ -205,7 +205,8 @@ export async function pinterestAdsAccessToken(userId: string, row?: PinterestAds
   let accessToken: string;
   try {
     accessToken = integration.access_token_enc ? decryptToken(integration.access_token_enc) : "";
-  } catch {
+  } catch (error) {
+    if (isOAuthConfigurationError(error)) throw error;
     accessToken = "";
   }
   if (!forceRefresh && accessToken && integration.expires_at && !isExpiring(integration.expires_at)) return accessToken;
@@ -218,7 +219,8 @@ export async function pinterestAdsAccessToken(userId: string, row?: PinterestAds
   let refreshToken: string;
   try {
     refreshToken = decryptToken(integration.refresh_token_enc);
-  } catch {
+  } catch (error) {
+    if (isOAuthConfigurationError(error)) throw error;
     await markPinterestAdsNeedsReconnect(userId, integration);
     throw new PinterestAdsConnectionError("Reconnectez Pinterest Ads.", "needs_reconnect", 409);
   }

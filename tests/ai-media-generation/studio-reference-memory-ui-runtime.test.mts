@@ -167,9 +167,23 @@ test("a fresh Studio restores photos and voices once while all generation author
   assert.equal(selectedVideoEngine, "omni", "the effective provider remains the selected provider rather than a supplied-voice fallback");
   const unsupported = evaluate<boolean>(initializer("characterVoiceEngineUnsupported"), { selectedVideoEngine, characterVoiceSelection: { hasProvidedVoice: true }, isAiMediaCharacterVoiceEngine });
   assert.equal(unsupported, true);
-  assert.equal(evaluate<boolean>(initializer("referenceCompatible"), { kind: "video", characterVoiceEngineUnsupported: unsupported,
+  const heygenLegacySelection = evaluate<boolean>(initializer("heygenLegacySelection"), {kind:"video",selectedVideoEngine,heygenVideoMode:undefined});
+  assert.equal(heygenLegacySelection,false);
+  assert.equal(evaluate<boolean>(initializer("referenceCompatible"), { kind: "video", heygenLegacySelection,characterVoiceEngineUnsupported: unsupported,
     isMediaVideoReferenceCompatible: () => assert.fail("an incompatible real-voice engine is rejected before quoting or generating") }), false);
   effect(); await flush(); assert.equal(restores, 1); assert.equal(harness.state.busy, false); cleanup?.();
+});
+
+test("remembered photos and a historical HeyGen preference cannot choose Cinematic or request another standard generation",()=>{
+  const preferredHeygenVideoMode=evaluate<unknown>(initializer("preferredHeygenVideoMode"),{kind:"video",source:"studio",heygenModeSelection:null});
+  assert.equal(preferredHeygenVideoMode,undefined,"only an explicit cinematic selection or restored cinematic draft carries the mode");
+  const selectedVideoEngine="heygen-avatar";
+  const heygenVideoMode=evaluate<unknown>(initializer("heygenVideoMode"),{selectedVideoEngine,preferredHeygenVideoMode});
+  assert.equal(heygenVideoMode,undefined);
+  const heygenLegacySelection=evaluate<boolean>(initializer("heygenLegacySelection"),{kind:"video",selectedVideoEngine,heygenVideoMode});
+  assert.equal(heygenLegacySelection,true);
+  assert.equal(evaluate<boolean>(initializer("referenceCompatible"),{kind:"video",heygenLegacySelection,
+    isMediaVideoReferenceCompatible:()=>assert.fail("a retired selection must stop before any quote compatibility request")}),false);
 });
 
 test("remembered photos and voices do not replace an intentionally empty restored working draft", async () => {

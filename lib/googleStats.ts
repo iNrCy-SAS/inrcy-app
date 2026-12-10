@@ -28,8 +28,11 @@ export type GoogleTokenRow = {
 };
 
 export async function refreshGoogleAccessToken(refreshToken: string) {
-  const clientId = process.env.GOOGLE_CLIENT_ID!;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET!;
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) {
+    throw Object.assign(new Error("OAUTH_CONFIGURATION_INVALID: Configuration Google OAuth incomplète côté serveur."), { code: "OAUTH_CONFIGURATION_INVALID" });
+  }
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -43,7 +46,10 @@ export async function refreshGoogleAccessToken(refreshToken: string) {
 
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error_description || data?.error || "Connexion Google expirée. Merci de reconnecter le compte.");
+    if (data?.error === "invalid_client" || data?.error === "unauthorized_client") {
+      throw Object.assign(new Error(`OAUTH_CONFIGURATION_INVALID: Configuration Google OAuth refusée (${data.error}).`), { code: "OAUTH_CONFIGURATION_INVALID" });
+    }
+    throw Object.assign(new Error(data?.error_description || data?.error || "Connexion Google expirée. Merci de reconnecter le compte."), { code: data?.error });
   }
 
   const accessToken = data.access_token as string;
@@ -55,7 +61,9 @@ export async function refreshGoogleAccessToken(refreshToken: string) {
 
 function isGoogleRefreshAuthenticationError(error: unknown) {
   const message = String(error instanceof Error ? error.message : error || "").toLowerCase();
-  return /invalid_grant|invalid_client|unauthorized_client|invalid refresh token|token has been expired|token has been revoked|refresh token.*(expired|revoked)|revoked.*refresh token/.test(
+  const code = error && typeof error === "object" && "code" in error ? String(error.code).toLowerCase() : "";
+  if (["oauth_configuration_invalid", "invalid_client", "unauthorized_client"].includes(code) || /oauth_configuration_invalid|invalid_client|unauthorized_client/.test(message)) return false;
+  return code === "invalid_grant" || /invalid_grant|invalid refresh token|token has been expired|token has been revoked|refresh token.*(expired|revoked)|revoked.*refresh token/.test(
     message,
   );
 }

@@ -1,12 +1,64 @@
 type HeygenRouteInput = {
+  heygenVideoMode?: unknown;
   teamVideoSpeechMode?: string;
   inspirationImages?: readonly { role?: string }[];
 };
 
 /** Speaking reference people retain their proven avatar/voice binding. */
 export function usesHeygenAvatarRoute(input: HeygenRouteInput): boolean {
-  return input.teamVideoSpeechMode === "characters" &&
+  return input.heygenVideoMode !== "cinematic" && input.teamVideoSpeechMode === "characters" &&
     input.inspirationImages?.some(image => image.role === "character") === true;
+}
+
+/** An explicit new choice only; omitted fields retain the historical routes. */
+export function usesHeygenCinematicAvatarRoute(input: HeygenRouteInput): boolean {
+  return input.heygenVideoMode === "cinematic" &&
+    input.inspirationImages?.some(image => image.role === "character") === true;
+}
+
+export function getHeygenCinematicAvatarSettings(input: {
+  format?: unknown; videoResolution?: unknown; durationSeconds?: number | null;
+  sceneMode?: unknown;
+}): { duration: number; resolution: "720p"; aspectRatio: "9:16" | "16:9" } {
+  const duration = input.durationSeconds ?? 8;
+  if (!Number.isInteger(duration) || duration < 5 || duration > 15) throw new RangeError("ai_media_heygen_cinematic_avatar_duration_unsupported");
+  if (input.videoResolution !== undefined && input.videoResolution !== null && input.videoResolution !== "720p") throw new TypeError("ai_media_heygen_cinematic_avatar_resolution_unsupported");
+  const format = input.format ?? "story";
+  if (format !== "story" && format !== "landscape") throw new TypeError("ai_media_heygen_cinematic_avatar_format_unsupported");
+  return { duration, resolution: "720p", aspectRatio: format === "story" ? "9:16" : "16:9" };
+}
+
+type CinematicAvatarIssueInput = {
+  kind?: string; videoEngine?: unknown; heygenVideoMode?: unknown;
+  format?: unknown; videoResolution?: unknown; durationSeconds?: number | null;
+  sceneMode?: unknown;
+  inspirationImages?: readonly { role?: string }[]; inspirationImagesCount?: number;
+  withNarration?: boolean; withCharacterVoiceover?: boolean; narrationVoiceMode?: string;
+  exactDialogue?: readonly { speaker?: string }[];
+};
+
+/** Shared preflight; unsupported narration never silently loses its selected voice. */
+export function getAiMediaHeygenCinematicAvatarIssue(input: CinematicAvatarIssueInput): {
+  code: "AI_MEDIA_VIDEO_REFERENCES_UNSUPPORTED"; reason: "context" | "references" | "narration" | "settings"; message: string;
+} | null {
+  if (input.heygenVideoMode === undefined) return null;
+  const issue = (reason: "context" | "references" | "narration" | "settings", message: string) => ({ code: "AI_MEDIA_VIDEO_REFERENCES_UNSUPPORTED" as const, reason, message });
+  if (input.heygenVideoMode !== "cinematic" || input.kind !== undefined && input.kind !== "video" || input.videoEngine !== undefined && input.videoEngine !== "heygen-avatar") {
+    return issue("context", "Le mode Scène cinématique est réservé aux vidéos HeyGen avec une photo Personnage.");
+  }
+  const characters = input.inspirationImages?.filter(image => image.role === "character").length ?? 0;
+  if (characters < 1 || characters > 3 || Math.max(input.inspirationImagesCount ?? 0, input.inspirationImages?.length ?? 0) > 5) {
+    return issue("references", "La scène cinématique HeyGen accepte de un à trois personnages et cinq photos au total. Conservez vos médias et choisissez Présentateur ou un autre moteur si nécessaire.");
+  }
+  if (input.withNarration || input.withCharacterVoiceover || input.exactDialogue?.some(turn => turn.speaker !== "character")) {
+    return issue("narration", "La scène cinématique utilise les voix des personnages visibles. Pour une voix off distincte, choisissez Présentateur ou un autre moteur ; vos choix de voix sont conservés.");
+  }
+  try {
+    getHeygenCinematicAvatarSettings(input);
+    if (input.sceneMode === "multi" && (input.durationSeconds ?? 8) < 8) throw new RangeError("ai_media_heygen_cinematic_avatar_duration_unsupported");
+  }
+  catch { return issue("settings", "La scène cinématique HeyGen est disponible en 720p, aux formats Story ou Paysage, pendant 5 à 15 secondes."); }
+  return null;
 }
 
 export type AiMediaHeygenRequiredCharacterInput = Omit<HeygenRouteInput, "inspirationImages"> & {

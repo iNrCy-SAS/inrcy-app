@@ -43,6 +43,7 @@ import { safeAiMediaErrorDetails, safeAiMediaErrorMessage } from "@/lib/aiMediaS
 import { getAiMediaNativeDialogueQaFailureMetadata } from "@/lib/aiMediaNativeDialogueQa";
 import {
   getExistingGeneratedAiMedia,
+  getExistingGeneratedAiMediaContext,
   getPersistedGeneratedAiMediaId,
 } from "@/lib/aiGeneratedMediaRegistry";
 import {
@@ -53,7 +54,7 @@ import type { AiMediaVideoDurationLimit } from "@/lib/aiMediaGenerationQuotaPoli
 import { getAiMediaVideoEntitlement } from "@/lib/aiMediaVideoEntitlementServer";
 import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
 import { enforceRateLimit } from "@/lib/rateLimit";
-import { assertAiMediaCreditQuote, quoteAiMediaRequest } from "@/lib/aiMediaCreditQuoteServer";
+import { assertAiMediaCreditQuote, quoteAiMediaRequest, getAiMediaNewGenerationIssue } from "@/lib/aiMediaCreditQuoteServer";
 import { loadAiMediaImageBrandContext, withAiMediaImageLogoInput } from "@/lib/aiMediaImageBrandContextServer";
 import type { AiMediaGenerationServerResult } from "@/lib/aiMediaGenerationServer";
 import {
@@ -216,6 +217,7 @@ function generationFingerprint(request: AiMediaGenerationRequest) {
     useBrandColors: request.useBrandColors,
     logoMode: request.logoMode,
     videoEngine: request.videoEngine,
+    ...(request.heygenVideoMode === "cinematic" ? { heygenVideoMode: "cinematic" } : {}),
     imageEngine: request.imageEngine,
     videoResolution: request.videoResolution,
     creditTariffVersion: request.creditTariffVersion,
@@ -375,6 +377,37 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
       compatibleRequestBody,
     );
     context.requestId = normalizedRequest.requestId;
+    const newGenerationIssue = getAiMediaNewGenerationIssue(normalizedRequest);
+    if (newGenerationIssue) {
+      // The old engine can identify an existing attempt, but cannot create one.
+      // Never reserve merely to discover a replay or reconstruct its old quote.
+      const { supabaseAdmin } = await import("@/lib/supabaseAdmin");
+      const previous = await supabaseAdmin.from("ai_media_generation_jobs")
+        .select("id,status,request_fingerprint,media_kind,surface,quota_unit,quota_amount")
+        .eq("account_id", context.accountId).eq("request_key", normalizedRequest.requestId).maybeSingle();
+      if (previous.error) return jsonError({ status: 503, code: "AI_MEDIA_STATUS_UNAVAILABLE", message: "La vérification de la tentative existante est momentanément indisponible." });
+      const job = previous.data;
+      if (!job) return jsonError(newGenerationIssue);
+      if (job.request_fingerprint !== generationFingerprint(normalizedRequest) || job.media_kind !== normalizedRequest.kind ||
+          job.surface !== normalizedRequest.source || job.quota_unit !== "credit" || job.quota_amount !== normalizedRequest.expectedCredits) {
+        return jsonError({ status: 409, code: "AI_MEDIA_IDEMPOTENCY_CONFLICT", message: "Cette clé de tentative est déjà associée à une autre demande." });
+      }
+      if (job.status === "completed") {
+        // Keep context.jobId unset: a failed read must never enter compensation
+        // or financial finalization for this already existing historical job.
+        const saved = await getExistingGeneratedAiMediaContext({ accountId: context.accountId, jobId: job.id });
+        if (saved) return NextResponse.json({ ok: true, status: "completed", ...saved, format: normalizedRequest.format,
+          soundtrack: null, videoEngineResult: null, creditsUsed: job.quota_amount, recovered: true, replayed: true,
+        }, { headers: NO_STORE_HEADERS });
+      }
+      const closed = ["completed", "failed", "expired"].includes(job.status);
+      if (!closed && !["reserved", "processing"].includes(job.status)) {
+        return jsonError({ status: 503, code: "AI_MEDIA_STATUS_UNAVAILABLE", message: "La vérification de la tentative existante est momentanément indisponible." });
+      }
+      return jsonError({ status: 409, code: closed ? "AI_MEDIA_REQUEST_ALREADY_CLOSED" : "AI_MEDIA_GENERATION_IN_PROGRESS",
+        message: closed ? "Cette tentative est terminée. Relancez avec une nouvelle demande." : "Cette génération est déjà en cours.",
+        retryAfterSeconds: closed ? undefined : 5 });
+    }
     let preparedNarrationVoice: PreparedAiMediaNarrationVoice | null = null;
     if (normalizedRequest.narrationVoiceMode === "provided") {
       const { isAiMediaVoiceCloneConfigured, supportsAiMediaClonedNarrationLanguage } = await import("@/lib/aiMediaNarrationVoiceClone");

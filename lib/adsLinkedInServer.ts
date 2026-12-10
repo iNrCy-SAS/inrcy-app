@@ -1,7 +1,7 @@
 import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { decryptToken, encryptToken } from "@/lib/oauthCrypto";
+import { decryptToken, encryptToken, isOAuthConfigurationError } from "@/lib/oauthCrypto";
 import { IntegrationTokenRefreshPersistenceError, persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
 import { withIntegrationTokenRefreshLock, type IntegrationTokenRefreshGuard } from "@/lib/integrationTokenRefreshLock";
 import {
@@ -415,7 +415,10 @@ async function resolveLinkedInAdsAuthorization(userId: string, row: LinkedInAdsI
   if (!isExpiring(integration.expires_at)) {
     try {
       if (integration.access_token_enc) return { token: decryptToken(integration.access_token_enc), scopes: integration.scopes || "" };
-    } catch { /* Expired/invalid credentials follow the explicit reconnect path. */ }
+    } catch (error) {
+      if (isOAuthConfigurationError(error)) throw error;
+      /* Expired/invalid credentials follow the explicit reconnect path. */
+    }
   }
   const refreshExpiry = asRecord(integration.meta).refresh_expires_at;
   if (!guard) {
@@ -428,7 +431,8 @@ async function resolveLinkedInAdsAuthorization(userId: string, row: LinkedInAdsI
   }
   let refreshToken: string;
   try { refreshToken = decryptToken(integration.refresh_token_enc); }
-  catch {
+  catch (error) {
+    if (isOAuthConfigurationError(error)) throw error;
     await markNeedsReconnect(userId, integration, guard);
     throw new LinkedInAdsConnectionError("Reconnectez LinkedIn Ads.", "needs_reconnect", 409);
   }

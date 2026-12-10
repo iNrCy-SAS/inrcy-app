@@ -86,9 +86,13 @@ test("every eligible video selection produces a compatible native duration and r
       const references = Array.from({ length: count }, () => ({ ...product }));
       const selection = selectInrAgentMediaEngine({ kind: "video", seed: "video-capabilities", format: "story", durationSeconds: 8, withNarration: true, references,
         available: { images: [], videos: [model.id] } });
+      if(model.id === "heygen-avatar") {
+        assert.equal(selection,null,"the historical HeyGen identifier is never a new AUTO candidate");
+        continue;
+      }
       if (!selection) {
         const transmittedReferences = count && model.id !== "wan27" && model.transport !== "kling-direct" && model.transport !== "heygen-direct" ? 1 : count;
-        assert.ok(!count && (!model.supportsTextToVideo || model.id === "heygen-avatar") || transmittedReferences > model.maxReferenceImages || !model.supportsImageToVideo, `${model.id}/${count}`);
+        assert.ok(!count && !model.supportsTextToVideo || transmittedReferences > model.maxReferenceImages || !model.supportsImageToVideo, `${model.id}/${count}`);
         continue;
       }
       assert.equal(selection.videoEngine, model.id);
@@ -103,14 +107,20 @@ test("every eligible video selection produces a compatible native duration and r
   }
 });
 
-test("HeyGen is preferred for compatible reference video, while exact character consent is never invented", () => {
+test("new automatic reference video excludes standard HeyGen while historical snapshots and exact consent remain readable", () => {
   for (const references of [[product], Array(3).fill(product), Array(5).fill(product)]) {
-    assert.equal(selectInrAgentMediaEngine({ kind: "video", seed: "reference-video", format: "story", durationSeconds: 8, references, available: all })?.videoEngine, "heygen-avatar");
+    const args={kind:"video" as const,seed:"reference-video",format:"story" as const,durationSeconds:8,references};
+    const selected=selectInrAgentMediaEngine({...args,available:all});
+    assert.ok(selected);assert.notEqual(selected.videoEngine,"heygen-avatar");
+    assert.deepEqual(selected,selectInrAgentMediaEngine({...args,available:{...all,videos:all.videos.filter(engine=>engine!=="heygen-avatar")}}),"other engine ordering is unchanged");
+    assert.equal(selectInrAgentMediaEngine({...args,available:{images:[],videos:["heygen-avatar"]}}),null);
   }
   assert.equal(selectInrAgentMediaEngine({ kind: "video", seed: "people", format: "story", durationSeconds: 8, references: characters, available: all }), null);
-  const chosen = selectInrAgentMediaEngine({ kind: "video", seed: "people", format: "story", durationSeconds: 8, references: characters, animationProviderConsent: "heygen-avatar", available: all });
-  assert.equal(chosen?.videoEngine, "heygen-avatar");
+  assert.equal(selectInrAgentMediaEngine({ kind: "video", seed: "people", format: "story", durationSeconds: 8, references: characters, animationProviderConsent: "heygen-avatar", available: all }),null);
+  const frozen={version:2,imageEngine:null,videoEngine:"heygen-avatar",videoResolution:"720p",reason:"reference_video"} as const;
+  const chosen = readInrAgentMediaEngineSelection(frozen,"video");
   assert.ok(chosen);
+  assert.deepEqual(chosen,frozen,"removing new candidates cannot rewrite a recorded engine");
   const normalized = request("video", chosen, characters, "heygen-avatar");
   assert.equal(normalized.teamVideoProviderConsent, "heygen-avatar");
   assert.equal(normalized.teamVideoVeoConsent, false);
@@ -121,12 +131,12 @@ test("HeyGen is preferred for compatible reference video, while exact character 
   assert.equal(otherConsent?.videoEngine, "kling");
 });
 
-test("one authorized reference person keeps the existing consent contract and can use HeyGen without inventing group consent", () => {
+test("one authorized reference person keeps the existing consent contract on another automatic engine without inventing group consent", () => {
   const person = [characters[0]];
   const selection = selectInrAgentMediaEngine({ kind: "video", seed: "one-person", format: "story", durationSeconds: 8,
     references: person, animationProviderConsent: null, available: all });
-  assert.equal(selection?.videoEngine, "heygen-avatar");
   assert.ok(selection);
+  assert.notEqual(selection.videoEngine, "heygen-avatar");
   const mediaMix = resolveInrAgentMediaMix({ kind: "video", theme: "services", studioMediaPreferencePercent: 0, seed: "person", maxVideoDurationSeconds: 8 });
   const normalized = buildInrAgentMediaGenerationRequest({ requestId: "one-person-reference", idea: "Présenter le professionnel", theme: "services", kind: "video", mediaMix,
     videoDurationSeconds: 8, outputFormat: "story", inspirationImages: person, identityConsent: true, identityReferenceSetId: "one-person-authorized",

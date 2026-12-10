@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
+import * as heygenRoutes from "../../lib/aiMediaHeygenRoute.ts";
 import * as speechBudget from "../../lib/aiMediaVideoSpeechBudget.ts";
 import * as models from "../../lib/aiMediaModelCatalog.ts";
 import * as transport from "../../lib/aiMediaGenerationTransport.ts";
@@ -50,6 +51,7 @@ function harness() {
     ["./useInrAssistantRefresh", refreshModule.exports],
     ["react", react], ["@/lib/multicompte/constants", { ACTIVE_INRCY_ACCOUNT_EVENT: "account-change" }],
     ["@/lib/aiMediaGenerationContracts", contracts], ["@/lib/aiMediaModelCatalog", models],
+    ["@/lib/aiMediaHeygenRoute", heygenRoutes],
     ["@/lib/aiMediaVideoSpeechBudget", speechBudget],
     ["@/lib/aiMediaGenerationTransport", transport], ["@/lib/aiMediaGenerationRecovery", recovery],
     ["@/lib/aiMediaCharacterVoiceClient", characterVoices],

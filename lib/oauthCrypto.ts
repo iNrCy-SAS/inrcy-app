@@ -1,11 +1,26 @@
 import "server-only";
 import crypto from "crypto";
 
+export class OAuthConfigurationError extends Error {
+  readonly code = "OAUTH_CONFIGURATION_INVALID";
+  constructor(message: string) {
+    super(`OAUTH_CONFIGURATION_INVALID: ${message}`);
+    this.name = "OAuthConfigurationError";
+  }
+}
+
+export function isOAuthConfigurationError(error: unknown): boolean {
+  if (error instanceof OAuthConfigurationError) return true;
+  if (error && typeof error === "object" && "code" in error && error.code === "OAUTH_CONFIGURATION_INVALID") return true;
+  const message = error && typeof error === "object" && "message" in error ? String(error.message) : String(error ?? "");
+  return /\bOAUTH_CONFIGURATION_INVALID\b/.test(message);
+}
+
 function getKey(): Buffer {
   const raw = process.env.INRCY_CREDENTIALS_SECRET;
-  if (!raw) throw new Error("Missing INRCY_CREDENTIALS_SECRET env var");
+  if (!raw) throw new OAuthConfigurationError("Missing INRCY_CREDENTIALS_SECRET env var");
   const key = Buffer.from(raw, "base64");
-  if (key.length !== 32) throw new Error("INRCY_CREDENTIALS_SECRET must be 32 bytes base64 (32 bytes once decoded)");
+  if (key.length !== 32) throw new OAuthConfigurationError("INRCY_CREDENTIALS_SECRET must be 32 bytes base64 (32 bytes once decoded)");
   return key;
 }
 
@@ -40,7 +55,10 @@ export function tryDecryptToken(encOrPlain: string | null | undefined): string |
   // decrypting will fail. In that case, return the string as-is to stay backward compatible.
   try {
     return decryptToken(s);
-  } catch {
+  } catch (error) {
+    // Missing server configuration is not evidence that a stored credential is
+    // legacy plaintext. Never send ciphertext to a provider in that case.
+    if (isOAuthConfigurationError(error)) throw error;
     return s;
   }
 }

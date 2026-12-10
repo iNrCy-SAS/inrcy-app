@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import * as contracts from "../../lib/aiMediaGenerationContracts.ts";
+import * as heygenRoutes from "../../lib/aiMediaHeygenRoute.ts";
 import * as speechBudget from "../../lib/aiMediaVideoSpeechBudget.ts";
 import * as models from "../../lib/aiMediaModelCatalog.ts";
 import * as transport from "../../lib/aiMediaGenerationTransport.ts";
@@ -95,6 +96,7 @@ function tab(storage: ReturnType<typeof memory>, backend: ReturnType<typeof serv
     ["react", react], ["./useInrAssistantRefresh", { useInrAssistantRefresh() {} }],
     ["@/lib/multicompte/constants", { ACTIVE_INRCY_ACCOUNT_EVENT: "account-change" }],
     ["@/lib/aiMediaGenerationContracts", contracts], ["@/lib/aiMediaVideoSpeechBudget", speechBudget],
+    ["@/lib/aiMediaHeygenRoute", heygenRoutes],
     ["@/lib/aiMediaModelCatalog", models], ["@/lib/aiMediaGenerationTransport", transport],
     ["@/lib/aiMediaGenerationRecovery", recovery], ["@/lib/mediaGenerationClientRequest", requestRules],
     ["@/lib/aiMediaCharacterVoiceClient", voices],

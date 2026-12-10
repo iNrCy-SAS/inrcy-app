@@ -93,6 +93,11 @@ function hasFinishingWarning(metadata: RegistryRow["media_metadata"]): boolean {
 }
 
 async function toPickerItem(row: RegistryRow): Promise<AiMediaLibraryPickerItem> {
+  // The persisted result owns this label. Never expose the private metadata.
+  const provenance = row.media_metadata?.provenance;
+  const cinematicAvatar = row.media_type === "video" && provenance && typeof provenance === "object" && !Array.isArray(provenance) &&
+    (provenance as Record<string, unknown>).video_engine === "heygen-avatar" &&
+    (provenance as Record<string, unknown>).heygen_video_mode === "cinematic";
   // La signature est un confort de réponse court terme, pas une condition de
   // persistance. Une panne Storage après l'INSERT ne doit jamais faire croire
   // au quota que le média n'existe pas.
@@ -127,6 +132,7 @@ async function toPickerItem(row: RegistryRow): Promise<AiMediaLibraryPickerItem>
     duration_seconds: Number(row.duration_seconds || 0) || null,
     created_at: row.created_at || null,
     signed_url: signedUrl,
+    ...(cinematicAvatar ? { heygen_video_mode: "cinematic" as const } : {}),
     ...(row.media_type === "video" && hasSpeechReviewWarning(row.media_metadata) ? { speech_review_recommended: true as const } : {}),
     ...(row.media_type === "video" && hasFinishingWarning(row.media_metadata) ? { finishing_unavailable: true as const } : {}),
   };

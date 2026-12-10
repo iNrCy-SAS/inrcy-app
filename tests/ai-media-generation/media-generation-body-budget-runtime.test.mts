@@ -10,6 +10,9 @@ import * as transport from "../../lib/aiMediaGenerationTransport.ts";
 import * as publicErrors from "../../lib/aiMediaGenerationPublicErrors.ts";
 import * as nativeDialogueQa from "../../lib/aiMediaNativeDialogueQa.ts";
 import { assertAiMediaFreeExactNarrationFits } from "../../lib/aiMediaFreeGenerationPrompt.ts";
+import { runtimeModules } from "../inragent/runtime-module-loader.mts";
+
+const quoteBoundary=runtimeModules()<typeof import("../../lib/aiMediaCreditQuoteServer.ts")>("lib/aiMediaCreditQuoteServer.ts");
 
 function route() {
   let reservations = 0;
@@ -50,7 +53,7 @@ function route() {
     ["@/lib/aiMediaVideoEntitlementServer", { getAiMediaVideoEntitlement: async () => ({ maxDurationSeconds: 30 }) }],
     ["@/lib/multicompte/server", { getCurrentInrcyAccountScope: async () => ({ scope: { activeUserId: "account-a", authUserId: "actor-a" }, supabase: {} }) }],
     ["@/lib/rateLimit", { enforceRateLimit: async () => null }],
-    ["@/lib/aiMediaCreditQuoteServer", { quoteAiMediaRequest: () => ({ totalCredits: 7, tariffVersion: "test", quoteId: "test", breakdown: [] }), assertAiMediaCreditQuote: () => true }],
+    ["@/lib/aiMediaCreditQuoteServer", { getAiMediaNewGenerationIssue: quoteBoundary.getAiMediaNewGenerationIssue, quoteAiMediaRequest: () => ({ totalCredits: 7, tariffVersion: "test", quoteId: "test", breakdown: [] }), assertAiMediaCreditQuote: () => true }],
   ]);
   const output = ts.transpileModule(readFileSync(new URL("../../app/api/media-generation/generate/route.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },

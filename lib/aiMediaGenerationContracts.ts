@@ -3,6 +3,7 @@ import {
   type AiMediaNarrationVoiceVariant,
 } from "./aiMediaNarrationVoices.ts";
 import { INR_MEDIA_IMAGE_MAX_BYTES } from "./mediaRules.ts";
+import { getAiMediaHeygenCinematicAvatarIssue } from "./aiMediaHeygenRoute.ts";
 import { assertAiMediaCharacterVoiceover, assertExplicitAiMediaCharacterVoiceGender } from "./aiMediaCharacterVoiceover.ts";
 import { normalizeAiMediaExactDialogue, aiMediaExactDialogueScript, assertAiMediaExactDialogueBindings, type AiMediaExactDialogueTurn } from "./aiMediaExactDialogue.ts";
 export type { AiMediaExactDialogueTurn } from "./aiMediaExactDialogue.ts";
@@ -302,6 +303,7 @@ export type AiMediaGenerationRequest = {
   useBrandColors: boolean;
   logoMode: AiMediaLogoMode;
   videoEngine: AiMediaVideoEngine | null;
+  heygenVideoMode?: "cinematic";
   imageEngine?: AiMediaImageEngine | null;
   videoResolution?: AiMediaVideoResolution | null;
   expectedCredits?: number;
@@ -388,6 +390,8 @@ export type AiMediaLibraryPickerItem = {
   duration_seconds: number | null;
   created_at: string | null;
   signed_url: string | null;
+  /** Validated result provenance, independent of the current editor settings. */
+  heygen_video_mode?: "cinematic";
   /** A non-blocking server QA notice; raw transcripts and diagnostics stay private. */
   speech_review_recommended?: true;
   finishing_unavailable?: true;
@@ -788,6 +792,7 @@ export function normalizeAiMediaGenerationRequest(
       withCharacterVoiceover: body.withCharacterVoiceover,
       requireExplicitCharacterVoiceGender: body.requireExplicitCharacterVoiceGender,
       videoEngine: body.videoEngine, imageEngine: body.imageEngine,
+      heygenVideoMode: body.heygenVideoMode,
       videoResolution: body.videoResolution,
       expectedCredits: body.expectedCredits, creditTariffVersion: body.creditTariffVersion,
       creditQuoteId: body.creditQuoteId, teamVideoMode: "cinematic",
@@ -988,7 +993,7 @@ export function normalizeAiMediaGenerationRequest(
   }
   let videoResolution: AiMediaVideoResolution | null = null;
   try {
-    if (kind === "video" && videoEngine) videoResolution = getAiMediaVideoResolution(videoEngine, body.videoResolution as string | undefined);
+    if (kind === "video" && videoEngine) videoResolution = getAiMediaVideoResolution(videoEngine, (body.videoResolution ?? (body.heygenVideoMode === "cinematic" ? "720p" : undefined)) as string | undefined);
   } catch {
     throw new AiMediaRequestValidationError("Résolution indisponible pour ce moteur.");
   }
@@ -1477,6 +1482,7 @@ export function normalizeAiMediaGenerationRequest(
     useBrandColors: operation !== "modify" && body.useBrandColors !== false,
     logoMode: logoMode as AiMediaLogoMode,
     videoEngine: kind === "video" ? videoEngine : null,
+    ...(body.heygenVideoMode === "cinematic" ? { heygenVideoMode: "cinematic" as const } : {}),
     imageEngine: kind === "image" ? imageEngine : null,
     videoResolution,
     expectedCredits: body.expectedCredits === undefined ? undefined : readExpectedCredits(body.expectedCredits),
@@ -1502,6 +1508,9 @@ export function normalizeAiMediaGenerationRequest(
     inspirationImages,
     source,
   };
+  if (body.heygenVideoMode !== undefined && body.heygenVideoMode !== "cinematic") throw new AiMediaRequestValidationError("Mode HeyGen invalide.");
+  const cinematicAvatarIssue = getAiMediaHeygenCinematicAvatarIssue(normalizedRequest);
+  if (cinematicAvatarIssue) throw new AiMediaRequestValidationError(cinematicAvatarIssue.message);
   if (normalizedRequest.kind === "video" && normalizedRequest.creationMode === "free") {
     const speech = getAiMediaVideoSpeechState(normalizedRequest);
     if (speech.issue) throw new AiMediaRequestValidationError(speech.issue.code);

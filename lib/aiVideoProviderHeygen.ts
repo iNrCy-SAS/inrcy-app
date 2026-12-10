@@ -7,7 +7,7 @@ import {
 import { createHeygenApiClient, HeygenApiError, type HeygenAsset, type HeygenStudioScene } from "./aiVideoHeygenApi.ts";
 import { AiVideoProviderPending, isAiMediaPendingVideo, AI_MEDIA_HEYGEN_MAX_ESTIMATED_COST_MICRO_USD, type AiMediaPendingVideo } from "./aiMediaPendingVideo.ts";
 import { estimateHeygenBillableDurationSeconds } from "./aiMediaHeygenBilling.ts";
-import { usesHeygenAvatarRoute, getAiMediaHeygenRequiredCharacterIssue } from "./aiMediaHeygenRoute.ts";
+import { usesHeygenAvatarRoute, usesHeygenCinematicAvatarRoute, getAiMediaHeygenRequiredCharacterIssue } from "./aiMediaHeygenRoute.ts";
 import { generateHeygenCinematicVideo } from "./aiVideoHeygenCinematic.ts";
 import { prepareAiMediaIdentityReferences } from "./aiMediaIdentityReferences.ts";
 import { prepareHeygenBackground, prepareHeygenAvatarImage, createHeygenSilenceWav } from "./aiVideoHeygenBackground.ts";
@@ -66,6 +66,15 @@ export const heygenAiVideoProvider: AiVideoProvider = {
     if (args.request.videoEngine !== "heygen-avatar") throw new Error("ai_video_heygen_engine_mismatch");
     args.signal?.throwIfAborted();
     assertAiVideoReferenceTeamProviderEgress(args, "heygen");
+    if (usesHeygenCinematicAvatarRoute(args.request)) {
+      const { generateHeygenCinematicAvatarVideo } = await import("./aiVideoHeygenCinematicAvatar.ts");
+      const characters = args.request.inspirationImages.filter(image => image.role === "character");
+      const explicitSpeakers = args.request.exactDialogue?.length || args.plan.scenes.some(scene => scene.spokenTurns?.length);
+      // Automatic cinematic casting is composed together upstream. The legacy
+      // presenter helper requires one preassigned speaker for each separate shot.
+      const turns = explicitSpeakers || characters.length === 1 ? buildHeygenDialogueTurns(args) : [];
+      return generateHeygenCinematicAvatarVideo(args, turns);
+    }
     if (!usesHeygenAvatarRoute(args.request)) return generateHeygenCinematicVideo(args);
     const turns = buildHeygenDialogueTurns(args);
     if (args.nativeHeygenVisualComposition === true) {
@@ -268,7 +277,7 @@ export const heygenAiVideoProvider: AiVideoProvider = {
 export async function cleanupHeygenTemporaryResources(task: AiMediaPendingVideo) {
   const client = createHeygenApiClient({ apiKey: process.env.HEYGEN_API_KEY || "" });
   const signal = AbortSignal.timeout(20_000);
-  for (const id of task.temporaryVoiceIds) await client.deleteVoice(id, signal).catch(() => undefined);
   for (const id of task.temporaryAvatarGroupIds) await client.deleteAvatarGroup(id, signal).catch(() => undefined);
+  for (const id of task.temporaryVoiceIds) await client.deleteVoice(id, signal).catch(() => undefined);
   for (const id of task.temporaryAssetIds) await client.deleteAsset(id, signal).catch(() => undefined);
 }

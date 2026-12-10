@@ -93,7 +93,7 @@ const selectEngine = (tree: unknown, value: string) => {
 const fieldWarning = (tree: unknown, target: string) => elements(tree).find(node => typeof node.type === "function" && node.type.name === "MediaGenerationWarning" && node.props.target === target);
 const fieldMessage = (tree: unknown, target: string) => String(fieldWarning(tree, target)?.props.message ?? "");
 
-test("a required silent HeyGen character disables the actual choice and removes its recommendation without changing engines", () => {
+test("the historical silent-character guard remains valid while the retired presenter selection becomes a non-actionable placeholder", () => {
   const issue = heygenRoute.getAiMediaHeygenRequiredCharacterIssue({ kind: "video", source: "studio", videoEngine: "heygen-avatar", teamVideoSpeechMode: "characters",
     inspirationImages: [{ role: "character", usage: "required", characterIndex: 1 }, { role: "character", usage: "required", characterIndex: 2 }],
     exactDialogue: [{ speaker: "character", characterIndex: 1 }] });
@@ -103,14 +103,32 @@ test("a required silent HeyGen character disables the actual choice and removes 
     videoAudioChoice: { creationMode: "free", teamVideoSpeechMode: "characters" },
     unavailableVideoEngineReasons: { "heygen-avatar": reason }, recommendation: { engine: "heygen-avatar", reason: "economy" } });
   const select = find(runtime.tree, node => node.type === "select" && String(node.props.id).endsWith("-engine"));
-  assert.equal(select.props.value, "heygen-avatar:720p"); assert.equal(select.props.title, undefined);
-  assert.equal(engineOption(runtime.tree, "heygen-avatar:720p").props.disabled, true);
-  assert.ok(text(engineOption(runtime.tree, "heygen-avatar:720p")).includes(reason));
-  assert.ok(!text(engineOption(runtime.tree, "heygen-avatar:720p")).includes(t("ai_generator_model_recommended_short")));
+  assert.equal(select.props.value, ""); assert.equal(select.props.title, undefined);
+  const placeholder=engineOption(runtime.tree, "");
+  assert.equal(placeholder.props.disabled, true);
+  assert.equal(text(placeholder),t("ai_generator_choose_engine"));
+  assert.ok(!elements(select).some(node=>node.type === "option" && String(node.props.value).startsWith("heygen-avatar:")));
+  assert.ok(fieldMessage(runtime.tree,"engine").includes(reason));
   assert.equal(engineOption(runtime.tree, "omni:720p").props.disabled, false);
   assert.equal(engineOption(runtime.tree, "grok:720p").props.disabled, false);
   selectEngine(runtime.tree, "heygen-avatar:720p"); runtime.effects.forEach(effect => effect());
   assert.deepEqual(runtime.changes, [], "the warning never picks another engine or submits a generation");
+});
+
+test("the only new HeyGen option preserves its explicit Cinematic incompatibility and cannot be selected through a forged presenter value",()=>{
+  const issue=heygenRoute.getAiMediaHeygenCinematicAvatarIssue({kind:"video",videoEngine:"heygen-avatar",heygenVideoMode:"cinematic",format:"story",videoResolution:"720p",durationSeconds:8,
+    inspirationImages:[{role:"character"}],withNarration:true});
+  assert.equal(issue?.reason,"narration");
+  const reason=t("ai_generator_heygen_cinematic_narration");
+  const runtime=controls({videoEngine:"heygen-avatar",heygenVideoMode:"cinematic",includeHeygenCinematic:true,format:"story",resolution:"720p",referenceCount:1,hasCharacterReferences:true,
+    videoAudioChoice:{creationMode:"free",teamVideoSpeechMode:"characters"},unavailableVideoVariantReasons:{"heygen-avatar:cinematic":reason},recommendation:{engine:"heygen-avatar",reason:"economy"}});
+  const choice=engineOption(runtime.tree,"heygen-avatar:720p:cinematic");
+  assert.equal(choice.props.disabled,true);assert.ok(text(choice).includes(reason));
+  assert.ok(!text(choice).includes(t("ai_generator_model_recommended_short")));
+  assert.ok(!elements(runtime.tree).some(node=>node.type === "option" && ["heygen-avatar:720p","heygen-avatar:1080p"].includes(String(node.props.value))));
+  assert.equal(engineOption(runtime.tree,"omni:720p").props.disabled,false);
+  for(const value of ["heygen-avatar:720p:cinematic","heygen-avatar:720p","heygen-avatar:1080p"])selectEngine(runtime.tree,value);
+  runtime.effects.forEach(effect=>effect());assert.deepEqual(runtime.changes,[]);
 });
 
 test("a current engine excluded by provided voices remains visible and disabled without becoming another priced choice", () => {

@@ -55,7 +55,7 @@ test("native public voice FAQ distinguishes sample bounds from clips and keeps t
 test("native retired-model FAQ lists all current alternatives without transferring their distinct limits", () => {
   const answer = verifiedInrAssistantStudioCatalogueAnswer(retiredCatalogueQuestion)!;
   assert.ok(answer);
-  for (const model of AI_MEDIA_AVAILABLE_VIDEO_MODELS) assert.ok(answer.includes(`| ${model.label} |`));
+  for (const model of AI_MEDIA_AVAILABLE_VIDEO_MODELS) assert.ok(answer.includes(`| ${model.id === "heygen-avatar" ? "HeyGen Avatar Cinematic" : model.label} |`));
   for (const model of AI_MEDIA_VIDEO_MODELS.filter(model => !AI_MEDIA_AVAILABLE_VIDEO_MODELS.some(current => current.id === model.id))) {
     assert.ok(answer.includes(model.label));
     assert.equal(answer.includes(`| ${model.label} |`), false);
@@ -172,25 +172,45 @@ test("assistant facts follow offered qualities and HeyGen duration/context inste
   const answer = verifiedInrAssistantStudioCatalogueAnswer(retiredCatalogueQuestion)!;
   const facts = inrAssistantStudioFacts("moteurs vidéo", 5000);
   for (const output of [answer, facts]) {
-    assert.match(output, /HeyGen Avatar[^\n]*5–30 s/);
-    assert.match(output, /1080p en Story\/Paysage ou avec une photo de personnage qui parle, sinon 720p en Carré\/Portrait/);
+    assert.match(output, /HeyGen Avatar Cinematic[^\n]*5–15 s/);
+    assert.match(output, /720p ; Story\/Paysage, photo Personnage requise/);
+    assert.match(output, /seule option HeyGen des nouvelles créations/);
+    assert.match(output, /1 à 3 personnages, cinq photos au total/);
+    assert.match(output, /pas de voix off distincte/);
+    assert.doesNotMatch(output, /HeyGen Avatar[^\n]*5–30 s|1080p en Story\/Paysage/);
     assert.doesNotMatch(output, /Kling 4\.0 Omni[^)\n]*1080p/);
     assert.doesNotMatch(output, /Grok Imagine 1\.5[^)\n]*1080p/);
     assert.doesNotMatch(output, /meilleur|moins bon|garantit|le plus performant/i);
   }
   for (const model of AI_MEDIA_AVAILABLE_VIDEO_MODELS) {
-    const resolutions = getMediaVideoEngineQualityChoices().filter(choice => choice.engine === model.id).map(choice => choice.resolution).join("/");
-    const row = answer.split("\n").find(line => line.startsWith(`| ${model.label} |`));
+    const resolutions = model.id === "heygen-avatar" ? "720p" : getMediaVideoEngineQualityChoices().filter(choice => choice.engine === model.id).map(choice => choice.resolution).join("/");
+    const row = answer.split("\n").find(line => line.startsWith(`| ${model.id === "heygen-avatar" ? "HeyGen Avatar Cinematic" : model.label} |`));
     assert.ok(row?.includes(resolutions), model.label);
     assert.ok(getMediaVideoEngineQualityChoices().filter(choice => choice.engine === model.id).every(choice => choice.creditsPerSecond <= 16));
   }
   const voiceAnswer = verifiedInrAssistantStudioCatalogueAnswer(voiceCatalogueQuestion)!;
-  assert.match(voiceAnswer, /HeyGen Avatar[^\n]*durée estimée de 5–30 s/);
-  assert.doesNotMatch(voiceAnswer, /HeyGen Avatar[^\n]*vidéo de 5–30 s/);
+  assert.match(voiceAnswer, /HeyGen Avatar Cinematic[^\n]*vidéo de 5–15 s/);
+  assert.doesNotMatch(voiceAnswer, /HeyGen Avatar[^\n]*(?:durée estimée|vidéo) de 5–30 s/);
   assert.doesNotMatch(voiceAnswer, /Kling 4\.0 Omni[^)\n]*1080p/);
   for (const output of [voiceAnswer, answer, facts]) {
-    assert.match(output, /HeyGen Avatar parlant : la durée choisie est un repère de devis/);
-    assert.match(output, /Les paroles déterminent la durée finale/);
+    assert.match(output, /Anciennes générations HeyGen Avatar présentateur : reprise conservée/);
+    assert.match(output, /les paroles déterminent la durée finale/);
     assert.match(output, /durée réelle du fichier et l’estimation au lancement/);
   }
+});
+
+test("the public Cinematic descriptor never changes historical model capabilities or other offered engines",()=>{
+  const historical=AI_MEDIA_AVAILABLE_VIDEO_MODELS.find(model=>model.id==="heygen-avatar")!;
+  assert.equal(historical.label,"HeyGen Avatar");
+  assert.equal(historical.maxDurationSeconds,30);
+  assert.ok(historical.resolutions.includes("1080p"));
+  const answer=verifiedInrAssistantStudioCatalogueAnswer(retiredCatalogueQuestion)!;
+  assert.doesNotMatch(answer,/\| HeyGen Avatar \|/);
+  assert.match(answer,/\| HeyGen Avatar Cinematic \| 5–15 s \| 720p ; Story\/Paysage, photo Personnage requise \| Photo Personnage requise/);
+  const guide=inrAssistantStudioFacts("moteurs Studio voix vocal",2411);
+  assert.ok(guide.length<=2411);
+  assert.match(guide,/seule option HeyGen des nouvelles créations/);
+  assert.match(guide,/photos d’origine comme références/);
+  assert.match(guide,/Paroles, ressemblance et mouvement à vérifier/);
+  assert.doesNotMatch(guide,/Avec plusieurs personnages obligatoires : Paroles exactes pour chacun/);
 });
