@@ -10,3 +10,9 @@ supabase/migrations/20261205205139_align_password_link_preflight_one_hour.sql -t
 supabase/migrations/20261206183112_restore_password_link_preflight_twenty_four_hours.sql text eol=lf
 supabase/migrations/20261209111951_heygen_private_preparation_cleanup.sql text eol=lf
 supabase/migrations/20261209132403_ai_media_credit_rollover_cap_override.sql text eol=lf
+supabase/migrations/20261209185947_site_admin_pilot_schema.sql text eol=lf
+supabase/migrations/20261209224544_site_admin_single_pool_run.sql text eol=lf
+supabase/migrations/20261209230358_site_admin_two_host_queue.sql text eol=lf
+supabase/migrations/20261209232616_site_admin_global_memory_margin.sql text eol=lf
+supabase/migrations/20261209233702_site_admin_adaptive_queue_recovery.sql text eol=lf
+supabase/migrations/20261210003538_site_admin_implicit_ssl_attach.sql text eol=lf

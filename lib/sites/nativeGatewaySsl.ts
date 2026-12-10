@@ -98,7 +98,7 @@ export async function processNativeSsl(input: { envelope: NativeGatewayEnvelope;
 /** Ordinary GET SSL also reconciles lost POST acknowledgements under the same head. */
 export async function observeNativeSslRead(input: { authorityId: string; slotId: string; technicalUrl: string; raw: unknown; rpc: Rpc; readTask(taskId: number): Promise<unknown>; now?: () => number }) {
   const current = await input.rpc("site_ssl_current_effect", { p_authority_id: input.authorityId, p_slot_id: input.slotId });
-  if (current === null) return input.raw;
+  if (current === null || gatewayObject(current) && current.action === "attach") return input.raw;
   const admission = dto(current);
   if (!gatewayObject(current) || !gatewayUuid(current.effectId) || admission.attemptState === "completed") return input.raw;
   // This real GET has already completed. Do not discard a verified created
@@ -114,7 +114,7 @@ export async function observeNativeSslRead(input: { authorityId: string; slotId:
 export async function observeNativeSslTask(input: { authorityId: string; slotId: string; technicalUrl: string; taskId: number; raw: unknown; rpc: Rpc; now?: () => number }) {
   if (!gatewayObject(input.raw) || input.raw.id !== input.taskId || !["error", "cancelled"].includes(String(input.raw.status))) return;
   const current = await input.rpc("site_ssl_current_effect", { p_authority_id: input.authorityId, p_slot_id: input.slotId });
-  if (!gatewayObject(current) || !gatewayUuid(current.effectId)) return;
+  if (!gatewayObject(current) || !gatewayUuid(current.effectId) || current.action === "attach") return;
   const admission = dto(current); if (admission.taskId !== input.taskId || admission.attemptState === "completed") return;
   const observedAt = new Date((input.now ?? Date.now)()).toISOString(), sourceHash = gatewayCanonicalHash(input.raw);
   await input.rpc("site_ssl_reconcile", { p_authority_id: input.authorityId, p_effect_id: current.effectId, p_slot_id: input.slotId, p_expected_generation: admission.generation,

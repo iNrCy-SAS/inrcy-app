@@ -9,12 +9,18 @@ const historicalAttributes = Buffer.from("# An immutable historical rule\nold.sq
 const historicalSha256 = digest(historicalAttributes);
 const extendedAttributes = Buffer.concat([historicalAttributes, Buffer.from(forward.gitAttributesAppend.join("\n") + "\n")]);
 
-test("the declared forward payloads pin the reviewed restoration, private cleanup and account credit cap", async () => {
+test("the declared forward payloads pin the reviewed restoration, private cleanup, account credit cap and private Site Web pilot", async () => {
   assert.equal(forward.baselineAppliedPayloadSha256, APPLIED_PAYLOAD_SHA256);
   assert.deepEqual(forward.files, [
     { name: "20261206183112_restore_password_link_preflight_twenty_four_hours.sql", sha256: "cef9f745aaac0310df894fc389e0dc8b5e58d30a5ae92b113f5f958a50e137e5" },
     { name: "20261209111951_heygen_private_preparation_cleanup.sql", sha256: "6f3cdbb0f8d321709687cbb03145add9fb8867893c0d6cb643ad52679d119358" },
     { name: "20261209132403_ai_media_credit_rollover_cap_override.sql", sha256: "2564790374db61951bc16b8db5fcac4f8748191ef8c9170ffd3fbb997db0632e" },
+    { name: "20261209185947_site_admin_pilot_schema.sql", sha256: "40b699a39304b627abb9df31d340a472c5f2d6a5570f1efa94961bda92f080ee" },
+    { name: "20261209224544_site_admin_single_pool_run.sql", sha256: "e7f9bb19294f9c7500636ea1714f01cf93c8f9e134bc7509ac80978f1c2b6264" },
+    { name: "20261209230358_site_admin_two_host_queue.sql", sha256: "c92242d29a176fee38575ecb2bc01d534d71bfa7f54905019798e8a581834a6e" },
+    { name: "20261209232616_site_admin_global_memory_margin.sql", sha256: "a6e3680fb0ab06df9f4bfe27a156cc7723678d0f0cee5ea6a344a419a8b0517e" },
+    { name: "20261209233702_site_admin_adaptive_queue_recovery.sql", sha256: "b092233f15610e95327da5e6f0385a15b3d79b24fa1c6cfd1a9a1aa2db93924d" },
+    { name: "20261210003538_site_admin_implicit_ssl_attach.sql", sha256: "47a777a4782ad5f2c8f830eb3184c3374414573826471cc18442e94777e35bd9" },
   ]);
   assertForwardMigrationDeclaration(forward, names);
   for (const pin of forward.files) {

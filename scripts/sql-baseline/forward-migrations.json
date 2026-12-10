@@ -14,12 +14,42 @@
     {
       "name": "20261209132403_ai_media_credit_rollover_cap_override.sql",
       "sha256": "2564790374db61951bc16b8db5fcac4f8748191ef8c9170ffd3fbb997db0632e"
+    },
+    {
+      "name": "20261209185947_site_admin_pilot_schema.sql",
+      "sha256": "40b699a39304b627abb9df31d340a472c5f2d6a5570f1efa94961bda92f080ee"
+    },
+    {
+      "name": "20261209224544_site_admin_single_pool_run.sql",
+      "sha256": "e7f9bb19294f9c7500636ea1714f01cf93c8f9e134bc7509ac80978f1c2b6264"
+    },
+    {
+      "name": "20261209230358_site_admin_two_host_queue.sql",
+      "sha256": "c92242d29a176fee38575ecb2bc01d534d71bfa7f54905019798e8a581834a6e"
+    },
+    {
+      "name": "20261209232616_site_admin_global_memory_margin.sql",
+      "sha256": "a6e3680fb0ab06df9f4bfe27a156cc7723678d0f0cee5ea6a344a419a8b0517e"
+    },
+    {
+      "name": "20261209233702_site_admin_adaptive_queue_recovery.sql",
+      "sha256": "b092233f15610e95327da5e6f0385a15b3d79b24fa1c6cfd1a9a1aa2db93924d"
+    },
+    {
+      "name": "20261210003538_site_admin_implicit_ssl_attach.sql",
+      "sha256": "47a777a4782ad5f2c8f830eb3184c3374414573826471cc18442e94777e35bd9"
     }
   ],
   "gitAttributesAppend": [
     "# Keep the new forward migration and its guarded function definition stable.",
     "supabase/migrations/20261206183112_restore_password_link_preflight_twenty_four_hours.sql text eol=lf",
     "supabase/migrations/20261209111951_heygen_private_preparation_cleanup.sql text eol=lf",
-    "supabase/migrations/20261209132403_ai_media_credit_rollover_cap_override.sql text eol=lf"
+    "supabase/migrations/20261209132403_ai_media_credit_rollover_cap_override.sql text eol=lf",
+    "supabase/migrations/20261209185947_site_admin_pilot_schema.sql text eol=lf",
+    "supabase/migrations/20261209224544_site_admin_single_pool_run.sql text eol=lf",
+    "supabase/migrations/20261209230358_site_admin_two_host_queue.sql text eol=lf",
+    "supabase/migrations/20261209232616_site_admin_global_memory_margin.sql text eol=lf",
+    "supabase/migrations/20261209233702_site_admin_adaptive_queue_recovery.sql text eol=lf",
+    "supabase/migrations/20261210003538_site_admin_implicit_ssl_attach.sql text eol=lf"
   ]
 }

@@ -6,6 +6,8 @@ import { nativeGatewayEncryptedQualification, nativeGatewayQualification, native
 import { observeQualificationCertificate } from "./sslMonitor";
 import { processNativeSsl, observeNativeSslRead, observeNativeSslTask } from "./nativeGatewaySsl";
 
+import { processNativeAttachment, reconcileNativeAttachment, attachmentDeferredControl } from "./nativeGatewayAttachment";
+
 export const nativeGatewayDependencies = { authority: nativeGatewayAuthority, assertLease: nativeGatewayAssertLease, assertQualificationLease: nativeGatewayAssertQualificationLease, managedSlots: nativeGatewayManagedSlots, pool: nativeGatewayPool, route: nativeGatewayRoute, begin: nativeGatewayBegin, finish: nativeGatewayFinish, peek: nativeGatewayPeek, taskOwned: nativeGatewayTaskOwned, rpc: nativeGatewayRpc, verifyWordPress: nativeGatewayVerifyWordPress, observeCertificate: observeQualificationCertificate, encryptQualification: nativeGatewayEncryptedQualification, ovhSecret: nativeGatewayOvhSecret, ovhFetch: nativeGatewayOvhFetch };
 export type NativeGatewayDependencies = typeof nativeGatewayDependencies;
 function bad(code = "SITE_SQL_GATEWAY_SCOPE_REJECTED"): never { throw new NativeGatewayError(code, 409); }
@@ -51,6 +53,17 @@ export async function processNativeGateway(envelope: NativeGatewayEnvelope, prin
   if (operation === "qualify") effectKey = `${slot!.operation_id}:qualify`;
   if (operation === "ovh" && mutation) effectKey = payload.action === "quotaRefresh" ? `quotaRefresh:${String(payload.idempotencyKey)}` : `${slot?.operation_id}:ovh:${String(payload.action)}`;
   const payloadHash = gatewayCanonicalHash({ operation, authorityId: authority.id, payload: stablePayload });
+  if (operation === "ovh" && payload.action === "attach" && slot && lease) {
+    nativeGatewayOvhPlan(authority, principal, slot, payload);
+    const secret = d.ovhSecret(authority.id);
+    return processNativeAttachment({ envelope, requestHash, payloadHash, effectKey, authorityId: authority.id, slotId: slot.id, lease,
+      technicalUrl: slot.placement!.technicalUrl, signal, rpc: d.rpc,
+      readAttachment: () => d.ovhFetch(secret, nativeGatewayOvhPlan(authority, principal, slot, { action: "attachment", slotId: slot!.id, lease: payload.lease }), signal),
+      readSsl: () => d.ovhFetch(secret, nativeGatewayOvhPlan(authority, principal, slot, { action: "ssl", slotId: slot!.id, lease: payload.lease }), signal),
+      readTask: taskId => d.ovhFetch(secret, nativeGatewayOvhPlan(authority, principal, slot, { action: "webtask", slotId: slot!.id, lease: payload.lease, taskId }), signal),
+      prepareDispatch: async () => { const provider = await providerPrecondition(authority, principal, slot, payload, signal, d); await d.assertLease(authority.id, lease, true); return () => d.ovhFetch(provider.secret, provider.plan, signal); },
+    });
+  }
   if (operation === "ovh" && ["sslcreate", "regenerate"].includes(String(payload.action)) && slot && lease) {
     nativeGatewayOvhPlan(authority, principal, slot, payload); // Validate exact wire payload before the journal.
     const secret = d.ovhSecret(authority.id);
@@ -98,6 +111,13 @@ export async function processNativeGateway(envelope: NativeGatewayEnvelope, prin
       if (mutation && lease) await d.assertLease(authority.id, lease, true);
       const plan = provider?.plan ?? nativeGatewayOvhPlan(authority, principal, slot, payload), secret = provider?.secret ?? d.ovhSecret(authority.id);
       result = await d.ovhFetch(secret, plan, signal);
+      if (!mutation && ["attachment", "ssl"].includes(String(payload.action)) && slot) { const observed = await reconcileNativeAttachment({ authorityId: authority.id, slotId: slot.id,
+        technicalUrl: slot.placement!.technicalUrl, rpc: d.rpc,
+        readAttachment: () => payload.action === "attachment" ? Promise.resolve(result) : d.ovhFetch(secret, nativeGatewayOvhPlan(authority, principal, slot, { action: "attachment", slotId: slot!.id, lease: payload.lease }), signal),
+        readSsl: () => payload.action === "ssl" ? Promise.resolve(result) : d.ovhFetch(secret, nativeGatewayOvhPlan(authority, principal, slot, { action: "ssl", slotId: slot!.id, lease: payload.lease }), signal),
+        readTask: taskId => d.ovhFetch(secret, nativeGatewayOvhPlan(authority, principal, slot, { action: "webtask", slotId: slot!.id, lease: payload.lease, taskId }), signal) });
+        if (payload.action === "attachment" && observed?.retryTransition && observed.attemptState === "not_dispatched") result = attachmentDeferredControl(observed);
+      }
       if (!mutation && payload.action === "ssl" && slot) result = await observeNativeSslRead({ authorityId: authority.id, slotId: slot.id,
         technicalUrl: slot.placement!.technicalUrl, raw: result, rpc: d.rpc,
         readTask: taskId => d.ovhFetch(secret, nativeGatewayOvhPlan(authority, principal, slot, { action: "webtask", slotId: slot!.id, lease: payload.lease, taskId }), signal) });

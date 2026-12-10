@@ -105,7 +105,7 @@ export function nativeGatewayOvhPlan(authority: GatewayOvhAuthority, principal: 
     case "runtimeGrant": path = `${w}/user/${user}/grant`; body = { databaseName: schema, grant: "admin" }; break;
     case "dnsA": if (!hostingIp || isIP(hostingIp) !== 4) bad(); path = `${zone}/record`; body = { fieldType: "A", subDomain: sub, target: hostingIp, ttl: 300 }; break;
     case "refreshZone": path = `${zone}/refresh`; break;
-    // Explicitly exclude SSL here. Issuance is a separate domain-coordinated POST.
+    // The ssl:false payload is immutable; OVH may still issue SSL implicitly.
     case "attach": path = `${h}/attachedDomain`; body = { domain: fqdn, path: slot!.placement!.root.split("/").at(-1), ssl: false, bypassDNSConfiguration: true, ...NATIVE_GATEWAY_ATTACHMENT_POLICY }; break;
     case "sslcreate": path = principal.sslMode === "legacy-global-reviewed" ? `${h}/ssl` : `${h}/attachedDomain/${fqdn}/ssl`; break;
     case "regenerate": path = principal.sslMode === "legacy-global-reviewed" ? `${h}/ssl/regenerate` : `${h}/attachedDomain/${fqdn}/ssl/regenerate`; break;
@@ -145,7 +145,7 @@ export function nativeGatewayOvhSecret(authorityId: string, env: Record<string, 
 }
 export async function nativeGatewayOvhFetch(secret: OvhSecret, plan: GatewayOvhPlan, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<unknown> {
   const origin = "https://api.eu.ovhcloud.com/1.0";
-  const sslMutation = plan.mutation && ["sslcreate", "regenerate"].includes(plan.action);
+  const sslMutation = plan.mutation && ["attach", "sslcreate", "regenerate"].includes(plan.action);
   let mutationDispatched = false;
   const failure = (response?: Response, body?: unknown) => {
     const observedAt = new Date().toISOString(), retryHeader = response?.headers.get("Retry-After") ?? null;
