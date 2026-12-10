@@ -11,7 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StatsOverviewRequestContext } from "@/lib/stats/overviewRequestContext";
 import { getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 import type { StatsSourceKey } from "@/lib/googleStats";
-import { encryptToken, tryDecryptToken } from "@/lib/oauthCrypto";
+import { encryptToken, isOAuthConfigurationError, tryDecryptToken } from "@/lib/oauthCrypto";
 import { getChannelConnectionStates } from "@/lib/channelConnectionState";
 import { decodeBusinessSector } from "@/lib/activitySectors";
 import { buildSnapshotWindow } from "@/lib/stats/snapshotWindow";
@@ -898,8 +898,11 @@ export async function buildStatsOverview(args: {
       try {
         const end = dateWindow.end;
         const start = dateWindow.start;
+        // OAuth writes this field for both login modes. A preserved standard
+        // token can predate a newer Business authorization; never prefer it or
+        // silently retry it after the current authorization is refused.
         const fbEncryptedToken =
-          extractFacebookUserTokens(
+          String(asRecord(fbRow["meta"])["user_access_token_enc"] || "") || extractFacebookUserTokens(
             fbRow["meta"],
             String(fbRow["access_token_enc"] || "") || null,
           )[0] || String(fbRow["access_token_enc"] || "");
@@ -918,6 +921,7 @@ export async function buildStatsOverview(args: {
           sourcesStatus.facebook.metrics = { ...asRecord(sourcesStatus.facebook.metrics), needs_reconnect: true };
         }
       } catch (e) {
+        if (isOAuthConfigurationError(e)) throw e;
         const needsReconnect = await recordProviderRefusal("facebook", e);
         console.error("[FB_STATS_REAL_ERROR]", e);
         sourcesStatus.facebook.metrics = {
@@ -928,7 +932,7 @@ export async function buildStatsOverview(args: {
     } else {
       sourcesStatus.facebook.metrics = null;
     }
-  } catch {}
+  } catch (error) { if (isOAuthConfigurationError(error)) throw error; }
 
   // Instagram: Meta family. Connected only once a profile is selected (resource_id).
   try {
