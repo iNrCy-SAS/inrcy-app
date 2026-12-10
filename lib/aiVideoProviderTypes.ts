@@ -121,7 +121,7 @@ export type AiVideoProviderGenerationArgs = {
   plan: AiMediaCreativePlan;
   /** Trusted server marker: canonical Studio request with original reference and voice bindings retained. */
   directVideo?: boolean;
-  /** Trusted opt-in for new Studio photo avatars: the provider prepares a complete visual scene. Audio finishing is unchanged. */
+  /** Trusted Studio opt-in: original photo avatar and separate native scene background. Audio finishing is unchanged. */
   nativeHeygenVisualComposition?: boolean;
   /** Server-owned profile logo, separate from the user's visual and voice references. */
   officialLogo?: Buffer | null;

@@ -30,7 +30,12 @@ export function isAiMediaPendingVideo(value: unknown): value is AiMediaPendingVi
     typeof task.videoId === "string" && ID.test(task.videoId) &&
     Array.isArray(task.temporaryVoiceIds) && task.temporaryVoiceIds.length <= 4 &&
     task.temporaryVoiceIds.every(id => typeof id === "string" && ID.test(id)) &&
-    [task.temporaryAvatarGroupIds, task.temporaryAssetIds].every(ids => Array.isArray(ids) && ids.length <= 5 && ids.every(id => typeof id === "string" && ID.test(id))) &&
+    Array.isArray(task.temporaryAvatarGroupIds) && task.temporaryAvatarGroupIds.length <= 5 &&
+    task.temporaryAvatarGroupIds.every(id => typeof id === "string" && ID.test(id)) &&
+    // Avatar IV can retain one original photo and one separate background for
+    // each of five looks, plus a shared silence asset. Cinematic keeps its cap.
+    Array.isArray(task.temporaryAssetIds) && task.temporaryAssetIds.length <= (task.model === "heygen-avatar-iv" ? 11 : 5) &&
+    task.temporaryAssetIds.every(id => typeof id === "string" && ID.test(id)) &&
     Number.isSafeInteger(task.estimatedCostMicroUsd) && task.estimatedCostMicroUsd >= 0 && task.estimatedCostMicroUsd <= AI_MEDIA_HEYGEN_MAX_ESTIMATED_COST_MICRO_USD;
 }
 

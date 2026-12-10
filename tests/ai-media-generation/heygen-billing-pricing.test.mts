@@ -29,6 +29,29 @@ test("maximum valid exact speech increases its upfront quote without a duration 
  assert.equal(input.exactDialogue[0].text,text);
 });
 
+test("private avatar tasks retain up to eleven photo background and silence assets while cinematic stays at five",()=>{
+ const ids=(count:number)=>Array.from({length:count},(_,index)=>`asset-${index+1}`);
+ for(const model of ["heygen-avatar-iv","heygen-video-1"] as const){
+  const task={provider:"heygen-direct",model,videoId:"video-1",temporaryVoiceIds:[],temporaryAvatarGroupIds:[],temporaryAssetIds:[],estimatedCostMicroUsd:640_000};
+  for(const count of [0,1,5,6,11,12]){
+   const maximum=model==="heygen-avatar-iv"?11:5;
+   assert.equal(isAiMediaPendingVideo({...task,temporaryAssetIds:ids(count)}),count<=maximum,`${model}: ${count} assets`);
+  }
+  const maximum=model==="heygen-avatar-iv"?11:5;
+  assert.equal(isAiMediaPendingVideo({...task,temporaryAssetIds:[...ids(maximum-1),"https://private.invalid/asset"]}),false);
+ }
+});
+
+test("the separate asset allowance does not expand private voice or avatar group bounds",()=>{
+ const ids=(prefix:string,count:number)=>Array.from({length:count},(_,index)=>`${prefix}-${index+1}`);
+ for(const model of ["heygen-avatar-iv","heygen-video-1"] as const){
+  const task={provider:"heygen-direct",model,videoId:"video-1",temporaryVoiceIds:ids("voice",4),temporaryAvatarGroupIds:ids("group",5),temporaryAssetIds:[],estimatedCostMicroUsd:640_000};
+  assert.ok(isAiMediaPendingVideo(task));
+  assert.equal(isAiMediaPendingVideo({...task,temporaryVoiceIds:ids("voice",5)}),false);
+  assert.equal(isAiMediaPendingVideo({...task,temporaryAvatarGroupIds:ids("group",6)}),false);
+ }
+});
+
 test("speech pricing recognizes non-spaced languages and does not treat hundreds of characters as one spoken word",()=>{
  for(const text of ["中".repeat(300),"あ".repeat(300),"ก".repeat(300),"مرحبا بكم ".repeat(50),"안녕하세요 여러분 ".repeat(50)]){
   const quote=quoteAiMediaCredits(exact(text));assert.equal(quote.billableDurationSeconds,51);assert.equal(quote.totalCredits,823);
