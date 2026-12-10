@@ -19,3 +19,4 @@ supabase/migrations/20261210003538_site_admin_implicit_ssl_attach.sql text eol=l
 supabase/migrations/20261210013649_site_admin_domain_ssl_context.sql text eol=lf
 supabase/migrations/20261210022908_site_admin_durable_admission_gate.sql text eol=lf
 supabase/migrations/20261210025402_site_admin_gateway_read_json_null.sql text eol=lf
+supabase/migrations/20261210093724_site_admin_gateway_refresh_json_null.sql text eol=lf

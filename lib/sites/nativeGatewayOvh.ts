@@ -153,8 +153,12 @@ export async function nativeGatewayOvhFetch(secret: OvhSecret, plan: GatewayOvhP
     const retry = retryHeader ?? (rejection && gatewayObject(body) && Number.isSafeInteger(body.retryAfterSeconds) ? String(body.retryAfterSeconds) : null);
     return new NativeGatewayOvhFailure(response?.status ?? null, sslRetryNotBefore(retry, Date.now()), mutationDispatched, observedAt, rejection);
   };
-  async function bounded(response: Response) {
-    const reader = response.body?.getReader(); if (!reader) throw new NativeGatewayError("SITE_SQL_GATEWAY_PROVIDER_UNAVAILABLE", 503);
+  async function bounded(response: Response, allowVoidRefresh = false) {
+    const reader = response.body?.getReader();
+    if (!reader) {
+      if (allowVoidRefresh && response.status === 204) return null;
+      throw new NativeGatewayError("SITE_SQL_GATEWAY_PROVIDER_UNAVAILABLE", 503);
+    }
     const chunks: Uint8Array[] = []; let size = 0;
     try { for (;;) { const part = await reader.read(); if (part.done) break; size += part.value.byteLength; if (size > 1048576) { void reader.cancel().catch(() => {}); throw new NativeGatewayError("SITE_SQL_GATEWAY_RESPONSE_LIMIT", 503); } chunks.push(part.value); } }
     finally { reader.releaseLock(); }
@@ -182,6 +186,6 @@ export async function nativeGatewayOvhFetch(secret: OvhSecret, plan: GatewayOvhP
       }
       void response.body?.cancel().catch(() => {}); throw Error();
     }
-    return nativeGatewayOvhResult(await bounded(response), plan);
+    return nativeGatewayOvhResult(await bounded(response, plan.action === "refreshZone" && plan.method === "POST" && plan.mutation), plan);
   } catch (error) { if (error instanceof NativeGatewayError) throw error; if (sslMutation) throw failure(); throw new NativeGatewayError(plan.mutation ? "SITE_SQL_GATEWAY_OUTCOME_UNKNOWN" : "SITE_SQL_GATEWAY_PROVIDER_UNAVAILABLE", 503); }
 }
