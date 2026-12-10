@@ -59,11 +59,16 @@ export async function requestCommonPoolDemand(request: Request, idempotencyKey: 
   return checked;
 }
 /** A GET only reads status. Reservation is advanced by the same POST key/project. */
-export async function readCurrentCommonPoolDemand(request: Request): Promise<CommonPoolDemand | null> {
+export async function readCurrentCommonPoolDemand(request: Request, idempotencyKey?: string): Promise<CommonPoolDemand | null> {
   const access = await requireSiteAccess(request);
-  const result = await supabaseAdmin.from("site_sql_pool_demands").select("id,status,project_hash,assignment_id,project,idempotency_key,publication_idempotency_key,publication_expected_version").eq("account_id",access.accountId).order("created_at",{ascending:false}).limit(1).maybeSingle();
+  const key = idempotencyKey === undefined ? null : siteId(idempotencyKey);
+  let query = supabaseAdmin.from("site_sql_pool_demands").select("id,status,project_hash,assignment_id,project,idempotency_key,publication_idempotency_key,publication_expected_version").eq("account_id",access.accountId);
+  if (key !== null) query = query.eq("idempotency_key", key);
+  const result = await query.order("created_at",{ascending:false}).limit(1).maybeSingle();
   poolDatabaseError(result.error);
   await revalidate(request, access);
   if (!result.data) return null;
-  return demand({id:result.data.id,status:result.data.status,projectHash:result.data.project_hash,assignmentId:result.data.assignment_id,project:result.data.project,idempotencyKey:result.data.idempotency_key,publicationKey:result.data.publication_idempotency_key,publicationExpectedVersion:result.data.publication_expected_version});
+  const checked = demand({id:result.data.id,status:result.data.status,projectHash:result.data.project_hash,assignmentId:result.data.assignment_id,project:result.data.project,idempotencyKey:result.data.idempotency_key,publicationKey:result.data.publication_idempotency_key,publicationExpectedVersion:result.data.publication_expected_version});
+  if (key !== null && checked.idempotencyKey !== key) throw new WordPressPoolError("SITE_POOL_RECONCILIATION_REQUIRED");
+  return checked;
 }

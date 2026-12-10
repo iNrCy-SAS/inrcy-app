@@ -154,7 +154,7 @@ export async function launchWordPress({ accountId, project, intent: saved, signa
   const rememberPreparation = async () => { try { await persist(); } catch (issue) { if (!(issue instanceof SiteConnectionRequestError) || issue.code !== "SITE_CREATE_STORAGE_UNAVAILABLE") throw issue; /* The prepare POST saves this exact intent on the server before any WordPress write. */ } };
   const preparationRequest = async <T>(method = "GET",body?:unknown):Promise<T> => {
     for (;;) {
-      try { return await request<T>("/api/sites/pool",method,body); }
+      try { return await request<T>(method === "GET" ? `/api/sites/pool?idempotencyKey=${encodeURIComponent(intent!.prepareKey)}` : "/api/sites/pool",method,body); }
       catch (issue) {
         if (signal.aborted || !(issue instanceof SiteConnectionRequestError) || !["SITE_REQUEST_FAILED","SITE_POOL_STORAGE_UNAVAILABLE","SITE_POOL_UNAVAILABLE","SITE_POOL_NOT_READY","SITE_POOL_RECONCILIATION_REQUIRED","SITE_POOL_RESERVATION_EXPIRED","SITE_TIMEOUT","SITE_NETWORK_UNAVAILABLE","SITE_TLS_FAILED","SITE_REST_UNAVAILABLE","SITE_UNAVAILABLE"].includes(issue.code)) throw issue;
         onStage?.("queued"); await waitForPreparation(signal); signal.throwIfAborted();
@@ -196,7 +196,16 @@ export async function launchWordPress({ accountId, project, intent: saved, signa
   try {
     signal.throwIfAborted(); onStage?.("preparing");
     let pool = await preparationRequest<PoolState>();
-    const acceptDemand = (value: PoolState) => { const expectedHash = value.assignment?.status === "assigned" && !intent!.preparation ? value.request?.projectHash ?? preparationHash : preparationHash; const demand = checkedPoolDemand(value.request, expectedHash); if (demand && intent!.preparation?.requestId && demand.id !== intent!.preparation.requestId) throw new SiteConnectionRequestError("SITE_POOL_CONFLICT"); if (demand && value.assignment && demand.assignmentId !== value.assignment.id) throw new SiteConnectionRequestError("SITE_POOL_CONFLICT"); return demand; };
+    const acceptDemand = (value: PoolState) => {
+      if (value.request && value.request.idempotencyKey !== intent!.prepareKey) throw new SiteConnectionRequestError("SITE_POOL_CONFLICT");
+      // An existing publication keeps its accepted snapshot even if the editor
+      // now shows another preview. A fresh preparation always uses its own hash.
+      const expectedHash = value.assignment?.status === "assigned" && !intent!.preparation && intent!.publication ? intent!.publication.hash : preparationHash;
+      const demand = checkedPoolDemand(value.request, expectedHash);
+      if (demand && intent!.preparation?.requestId && demand.id !== intent!.preparation.requestId) throw new SiteConnectionRequestError("SITE_POOL_CONFLICT");
+      if (demand && value.assignment && demand.assignmentId !== value.assignment.id) throw new SiteConnectionRequestError("SITE_POOL_CONFLICT");
+      return demand;
+    };
     acceptDemand(pool);
     const stored=pool.request;
     if(stored?.idempotencyKey===intent.prepareKey&&stored.projectHash===preparationHash&&stored.publicationKey===(intent.publicationKey??intent.prepareKey)){

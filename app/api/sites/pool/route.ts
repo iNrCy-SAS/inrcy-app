@@ -14,8 +14,11 @@ export const maxDuration = 120;
 export async function GET(request: Request) {
   try {
     const access = await requireSiteAccess(request);
+    const keys = new URL(request.url).searchParams.getAll("idempotencyKey");
+    if (keys.length > 1) throw new WordPressPoolError("SITE_POOL_INVALID_REQUEST", 400);
+    const idempotencyKey = keys.length ? siteId(keys[0]) : undefined;
     const assignment = await readCurrentWordPressPoolAssignment(request);
-    const demand = await readCurrentCommonPoolDemand(request);
+    const demand = await readCurrentCommonPoolDemand(request, idempotencyKey);
     const existing = assignment ? null : await readWordPressStoredConnection(access.accountId);
     return siteJson({ok:true,accountId:access.accountId,assignment,request:demand,existingConnection:Boolean(existing)});
   } catch (error) { return siteError(error); }
@@ -33,7 +36,8 @@ export async function POST(request: Request) {
     if (body.action !== "prepare") throw new WordPressPoolError("SITE_POOL_INVALID_REQUEST",400);
     await requireSiteCreationAccess(request);
     const idempotencyKey = siteId(body.idempotencyKey), projectHash = commonPoolProjectHash(body.projectHash);
-    const demand = current && body.project == null ? await readCurrentCommonPoolDemand(request) : await requestCommonPoolDemand(request,idempotencyKey,projectHash,{project:body.project,publicationKey:body.publicationKey,publicationExpectedVersion:body.publicationExpectedVersion});
+    const demand = current && body.project == null ? await readCurrentCommonPoolDemand(request,idempotencyKey) : await requestCommonPoolDemand(request,idempotencyKey,projectHash,{project:body.project,publicationKey:body.publicationKey,publicationExpectedVersion:body.publicationExpectedVersion});
+    if (current && body.project == null && !demand) throw new WordPressPoolError("SITE_POOL_CONFLICT");
     if (!current && demand?.status === "waiting") return siteJson({ok:true,accountId:access.accountId,assignment:null,request:demand});
     if (current?.status === "reserved" && demand && (demand.projectHash !== projectHash || demand.assignmentId !== current.id)) throw new WordPressPoolError("SITE_POOL_CONFLICT");
     if (current?.status === "reserved" && Date.parse(current.lease_expires_at) <= Date.now()) await reconcileWordPressPoolReservation(request,current);
@@ -45,7 +49,7 @@ export async function POST(request: Request) {
       if (!(issue instanceof WordPressPoolCandidateRejectedError || issue instanceof WordPressPoolPrecommitInspectionUnavailableError) || !demand || demand.assignmentId !== reserved.id || demand.projectHash !== projectHash) throw issue;
       if(issue instanceof WordPressPoolPrecommitInspectionUnavailableError)await deferUnavailableWordPressPoolCandidate(request,issue);
       else await quarantineRejectedWordPressPoolCandidate(request,issue);
-      const waiting = await readCurrentCommonPoolDemand(request);
+      const waiting = await readCurrentCommonPoolDemand(request,idempotencyKey);
       if (!waiting || waiting.id !== demand.id || waiting.status !== "waiting" || waiting.projectHash !== projectHash) throw new WordPressPoolError("SITE_POOL_RECONCILIATION_REQUIRED");
       return siteJson({ok:true,accountId:access.accountId,assignment:null,request:waiting});
     }

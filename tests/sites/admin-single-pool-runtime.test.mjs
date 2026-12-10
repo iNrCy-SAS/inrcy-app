@@ -89,7 +89,7 @@ test('HTTP 200 waiting_capacity polls with backoff and retains the same project,
  const demand={id:D,status:'waiting',projectHash:hash,assignmentId:null,idempotencyKey:prepareKey,project,publicationKey:prepareKey,publicationExpectedVersion:0};
  const originalFetch=globalThis.fetch;globalThis.fetch=async(url,options)=>{
   const method=options.method??'GET',body=options.body?JSON.parse(options.body):undefined;calls.push({url,method,body});assert.equal(options.headers['X-Inrcy-Account-Id'],ADMIN);
-  if(url==='/api/sites/pool'&&method==='GET')return Response.json({ok:true,accountId:ADMIN,assignment:null,request:posts?demand:null,existingConnection:false});
+  if(url.startsWith('/api/sites/pool?')&&method==='GET'){assert.equal(new URL(url,'https://app.example.test').searchParams.get('idempotencyKey'),prepareKey);return Response.json({ok:true,accountId:ADMIN,assignment:null,request:posts?demand:null,existingConnection:false});}
   if(url==='/api/sites/pool'&&method==='POST'){posts++;assert.equal(body.idempotencyKey,prepareKey);assert.equal(body.publicationKey,prepareKey);return Response.json({ok:true,accountId:ADMIN,assignment:null,request:demand});}
   if(url==='/api/sites/pool/run')return Response.json({ok:true,accountId:ADMIN,status:'waiting_capacity',workers:[]});assert.fail('NO_GENERATION_OR_CREDIT_CALL '+url);
  };
