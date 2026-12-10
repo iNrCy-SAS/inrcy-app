@@ -92,7 +92,7 @@ test("every eligible video selection produces a compatible native duration and r
       }
       if (!selection) {
         const transmittedReferences = count && model.id !== "wan27" && model.transport !== "kling-direct" && model.transport !== "heygen-direct" ? 1 : count;
-        assert.ok(!count && (!model.supportsTextToVideo || model.id === "heygen-avatar") || transmittedReferences > model.maxReferenceImages || !model.supportsImageToVideo, `${model.id}/${count}`);
+        assert.ok(!count && !model.supportsTextToVideo || transmittedReferences > model.maxReferenceImages || !model.supportsImageToVideo, `${model.id}/${count}`);
         continue;
       }
       assert.equal(selection.videoEngine, model.id);
