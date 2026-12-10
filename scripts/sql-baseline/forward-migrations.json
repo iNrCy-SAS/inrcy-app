@@ -42,6 +42,10 @@
     {
       "name": "20261210013649_site_admin_domain_ssl_context.sql",
       "sha256": "206770868e933d1baa328849864b1652390dbaf03722c488982e6ddfd1cf6345"
+    },
+    {
+      "name": "20261210022908_site_admin_durable_admission_gate.sql",
+      "sha256": "eae7cabe0508fcbc35b479700246f0c21f5b32a2e9f160ac1e521a777ee4d753"
     }
   ],
   "gitAttributesAppend": [
@@ -55,6 +59,7 @@
     "supabase/migrations/20261209232616_site_admin_global_memory_margin.sql text eol=lf",
     "supabase/migrations/20261209233702_site_admin_adaptive_queue_recovery.sql text eol=lf",
     "supabase/migrations/20261210003538_site_admin_implicit_ssl_attach.sql text eol=lf",
-    "supabase/migrations/20261210013649_site_admin_domain_ssl_context.sql text eol=lf"
+    "supabase/migrations/20261210013649_site_admin_domain_ssl_context.sql text eol=lf",
+    "supabase/migrations/20261210022908_site_admin_durable_admission_gate.sql text eol=lf"
   ]
 }
