@@ -41,8 +41,11 @@ test('two Studio launchers open one compact voice and script dialog without dupl
     try { for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const page = await browser.newPage({ viewport }), errors = await mount(page);
       await page.evaluate(() => { const f = window as unknown as { fixtureReferencePreparationEnabled: boolean; fixtureVoiceUploadsEnabled: boolean; fixtureUseRealWorkspace: boolean; refreshRecovery(): void }; f.fixtureReferencePreparationEnabled = f.fixtureVoiceUploadsEnabled = f.fixtureUseRealWorkspace = true; f.refreshRecovery(); });
-      await page.locator('select[id$="-engine"]').selectOption('heygen-avatar:720p');
-      await page.getByRole('combobox', { name: 'Durée', exact: true }).selectOption({ label: '10 secondes' });
+      await page.locator('select[id$="-engine"]').selectOption('kling:720p');
+      assert.equal(await page.locator('select[id$="-engine"]').inputValue(), 'kling:720p');
+      // The former presenter treated duration as advisory; Omni needs enough
+      // time for these unchanged 24 words (plus the second character's turn).
+      await page.getByRole('combobox', { name: 'Durée', exact: true }).selectOption({ label: '15 secondes' });
       const voicesButton = page.locator('[data-video-audio-button]'), scriptButton = page.locator('[data-video-script-button]');
       assert.equal(await voicesButton.count(), 1); assert.equal(await scriptButton.count(), 1); assert.equal(await page.locator('[data-video-speech-inline]').count(), 0);
       for (const button of [voicesButton, scriptButton]) { const b = await button.boundingBox(); assert.ok(b && b.width >= 70 && b.width <= 180 && b.height >= 36 && b.height <= 44); }
@@ -76,7 +79,7 @@ test('two Studio launchers open one compact voice and script dialog without dupl
       const mode = dialog.locator('select[id$="-spoken-script-mode"]'); assert.equal(await mode.inputValue(), 'automatic'); await mode.selectOption('exact');
       const words = dialog.locator('[data-exact-dialogue-row] textarea'), speaker = dialog.locator('[data-exact-dialogue-row] select');
       await words.first().fill(script); await speaker.first().selectOption({ label: 'Personnage 1' }); await waitForCommittedDialogueRows(page, [{ text: script, characterIndex: 1 }]);
-      assert.equal(await dialog.locator('[data-exact-dialogue-budget]').getAttribute('data-invalid'), null); assert.match(await dialog.locator('[data-exact-dialogue-budget]').innerText(), /24 mots · 149 caractères/);
+      assert.equal(await dialog.locator('[data-exact-dialogue-budget]').getAttribute('data-invalid'), null); assert.equal((await dialog.locator('[data-exact-dialogue-budget]').innerText()).trim(), '15 s · Kling 4.0 Omni\n24 / 28 mots · 149 / 280 caractères');
       await tab('voices').click(); assert.equal(await voices.nth(1).locator('select[data-character-voice-mode]').inputValue(), 'provided'); assert.equal(await voices.nth(1).locator('audio').count(), 1);
       await tab('script').click(); assert.equal(await words.first().inputValue(), script);
       await dialog.locator('[data-exact-dialogue-add]').click(); await words.nth(1).fill('Merci.'); await speaker.nth(1).selectOption({ label: 'Personnage 2' });

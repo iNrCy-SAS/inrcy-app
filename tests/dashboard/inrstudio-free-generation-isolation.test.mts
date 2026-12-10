@@ -15,6 +15,21 @@ const source = read("app/dashboard/_components/MediaFreeGenerator.tsx");
 const parsed = ts.createSourceFile(
   "MediaFreeGenerator.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX,
 );
+const generationHook = ts.createSourceFile("useMediaGeneration.ts", read("app/dashboard/_hooks/useMediaGeneration.ts"), ts.ScriptTarget.Latest, true);
+const generationErrorNames = ["MediaGenerationAccountChangedError", "MediaGenerationCancelledError"] as const;
+const generationErrorClasses = (() => {
+  const declarations = generationErrorNames.map(name => {
+    const declaration = generationHook.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === name);
+    assert.ok(declaration, `Missing production error class: ${name}`);
+    return declaration.getText(generationHook).replace(/^export\s+/, "");
+  });
+  const code = ts.transpileModule(declarations.join("\n"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  return new Function(`${code}; return { ${generationErrorNames.join(", ")} };`)() as Pick<
+    typeof import("../../app/dashboard/_hooks/useMediaGeneration.ts"), typeof generationErrorNames[number]
+  >;
+})();
 
 // Execute the actual UI handlers, with only their external closures stubbed.
 // No network, provider call, React renderer or copy of production control flow.
@@ -34,6 +49,8 @@ function initializer(name: string) {
 function evaluate(expression: ts.Expression, context: Record<string, unknown>) {
   context.getSafeClientErrorMessage ??= userFacingErrorsFixture.getClientUserFacingErrorMessage;
   context.getClientAiMediaGenerationErrorMessage ??= aiMediaPublicErrorsFixture.getClientAiMediaGenerationErrorMessage;
+  context.MediaGenerationAccountChangedError ??= generationErrorClasses.MediaGenerationAccountChangedError;
+  context.MediaGenerationCancelledError ??= generationErrorClasses.MediaGenerationCancelledError;
   const code = ts.transpileModule(`const run = ${expression.getText(parsed)};`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
@@ -45,9 +62,19 @@ function evaluate(expression: ts.Expression, context: Record<string, unknown>) {
 function handler(name: string, context: Record<string, unknown>) {
   context.paidActionsLocked ??= false;
   context.openSubscription ??= () => assert.fail("Subscribed fixture must not open subscription");
-  if (name === "handleGenerate" && !("generationReferences" in context)) {
-    context.projectedReferences ??= context.references ?? [];
-    context.generationReferences = evaluate(initializer("generationReferences"), context);
+  if (name === "handleGenerate") {
+    // Evaluate the real optional-mode bindings instead of masking the new
+    // closure dependency with a hard-coded request mode or guard result.
+    context.kind ??= undefined;
+    context.source ??= undefined;
+    context.heygenModeSelection ??= null;
+    for (const binding of ["preferredHeygenVideoMode", "heygenVideoMode"]) {
+      if (!(binding in context)) context[binding] = evaluate(initializer(binding), context);
+    }
+    if (!("generationReferences" in context)) {
+      context.projectedReferences ??= context.references ?? [];
+      context.generationReferences = evaluate(initializer("generationReferences"), context);
+    }
   }
   return evaluate(initializer(name), context) as () => Promise<void>;
 }
@@ -128,7 +155,7 @@ function resultContext() {
     onResultChange: () => { events.push("result-parent"); },
     onAccepted: async () => { events.push("accepted-parent"); },
     reset: () => { events.push("reset"); },
-    MediaGenerationAccountChangedError: class extends Error {},
+    ...generationErrorClasses,
     t: catalogTranslator("media"),
   };
 }
@@ -389,7 +416,6 @@ test("les commandes UI Libre transmettent le son choisi sans fuite des paramètr
       references, projectedReferences: references, referencesForRequest: (value: unknown) => value,
       personReferences: [], identityRequired: false, identityConsent: false,
       teamConsentRequired: false, teamConsent: false, referenceSetId: { current: "refs-session-a" },
-      MediaGenerationCancelledError: class extends Error {},
     });
     await run();
     assert.ok(context.events.includes("creation:true"));
@@ -527,7 +553,6 @@ test("l'ADN facultatif transmet uniquement le choix explicite pour les images et
         references: [], referencesForRequest: (value: unknown) => value,
         personReferences: [], identityRequired: false, identityConsent: false,
         teamConsentRequired: false, teamConsent: false, referenceSetId: { current: "" },
-        MediaGenerationCancelledError: class extends Error {},
       })();
       assert.equal(requests.length, 1);
       assert.equal(requests[0].useBusinessDna, useBusinessDna);
@@ -560,7 +585,6 @@ test("chaque tentative Libre confirme ses autorisations sans RPC à l’ouvertur
       duration: 16, sceneMode: "single", withMusic: false, ...audioControls("video", "characters"), voice: "female", voiceVariant: "Kore",
       references: [{ role: "character", usage: "required", data: "test", mimeType: "image/png" }], referencesForRequest: (value: unknown) => value,
       personReferences: [{ role: "character", usage: "required" }], identityRequired: true, identityConsent: false, teamConsentRequired: false, teamConsent: false,
-      MediaGenerationCancelledError: class extends Error {},
     }) as (confirmation?: unknown) => Promise<void>;
     await run({ confirmed: true }); assert.equal(calls, 0); assert.equal(open, true); assert.deepEqual(consentChanges, []);
     const firstToken = pending.current!.token;
