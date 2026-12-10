@@ -51,6 +51,7 @@ type ReservationCall = {
 };
 
 function loadRoute(options: { hasLogo?: boolean; authenticated?: boolean; authentication?: Promise<void>; clock?: { now: number }; cancelledKey?: string; cancellationConflictKey?: string; providerFails?: boolean; providerError?: Error; preparationError?: Error; quotaReached?: boolean; maximumDuration?: number; creditsReady?: boolean; preparation?: Promise<void>; work?: Promise<void>; checkpoint?: "saved" | "lost_ack" | "unavailable"; compositionFails?: boolean; cleanupFails?: boolean; anchorUnavailable?: boolean; checkpointSucceedsAt?: number; abandonRefused?: boolean;
+  historicalLookupError?: boolean; historicalMediaMissing?: boolean;
   narrator?: { configured?: boolean; language?: string; profileFails?: boolean; error?: Error; reference?: PreparedAiMediaNarrationVoice } } = {}) {
   const reservationCalls: ReservationCall[] = [];
   const quoteCalls: contracts.AiMediaGenerationRequest[] = [];
@@ -60,6 +61,7 @@ function loadRoute(options: { hasLogo?: boolean; authenticated?: boolean; authen
   const lifetimes: Promise<unknown>[] = [];
   let authenticationCalls = 0;
   let paidCalls = 0;
+  let walletReads = 0;
   const completionCalls: unknown[] = [];
   const failureCalls: unknown[] = [];
   const releasedCheckpoints: unknown[] = [];
@@ -69,6 +71,8 @@ function loadRoute(options: { hasLogo?: boolean; authenticated?: boolean; authen
   const abandonedPreparations: unknown[] = [];
   const completedRequests = new Map<string, { fingerprint: string; jobId: string }>();
   const pendingRequests = new Map<string, { fingerprint: string; jobId: string }>();
+  const historicalJobs = new Map<string, Record<string, unknown>>();
+  const historicalReads: Array<Array<[string, string]>> = [];
   const item = {
     id: "generated-media-test-id", media_type: "image", signed_url: "https://example.invalid/result.jpg",
   };
@@ -77,6 +81,15 @@ function loadRoute(options: { hasLogo?: boolean; authenticated?: boolean; authen
   class GuardUnavailableError extends Error {}
   class QuotaError extends Error {}
   const modules = new Map<string, unknown>([
+    ["@/lib/supabaseAdmin", { supabaseAdmin: { from(table: string) {
+      assert.equal(table, "ai_media_generation_jobs");
+      const filters: Array<[string, string]> = []; historicalReads.push(filters);
+      const query = { select(fields: string) { assert.ok(fields.includes("request_fingerprint")); return query; },
+        eq(key: string, value: string) { filters.push([key, value]); return query; },
+        async maybeSingle() { const key = filters.find(([field]) => field === "request_key")?.[1]; const row = historicalJobs.get(key || "");
+          return { data: row && filters.every(([field, value]) => row[field] === value) ? row : null, error: options.historicalLookupError ? new Error("private database detail") : null }; } };
+      return query;
+    } } }],
     ["@/lib/aiMediaImageBrandContextServer", imageBrandContextRuntime({ hasLogo: options.hasLogo })],
     ["@/lib/aiMediaPendingVideo", pendingVideo],
     ["node:timers/promises",{setTimeout:async(ms:number)=>{persistenceWaits.push(ms);}}],
@@ -148,7 +161,7 @@ function loadRoute(options: { hasLogo?: boolean; authenticated?: boolean; authen
         for (const [key, value] of pendingRequests) if (value.jobId === args.jobId) completedRequests.set(key, value);
       },
       failAiMediaGeneration: async (args: unknown) => { failureCalls.push(args); },
-      getAiMediaQuotaSnapshot: async () => quota,
+      getAiMediaQuotaSnapshot: async () => { walletReads++; return quota; },
     }],
     ["@/lib/aiMediaQuotaPresentation", {
       AI_MEDIA_ADMIN_LIMIT_OVERRIDE: 999_999,
@@ -176,6 +189,10 @@ function loadRoute(options: { hasLogo?: boolean; authenticated?: boolean; authen
     }],
     ["@/lib/aiMediaSensitiveText", sensitiveText],
     ["@/lib/aiGeneratedMediaRegistry", {
+      getExistingGeneratedAiMediaContext: async ({accountId,jobId}:{accountId:string;jobId:string}) => {
+        const row=[...historicalJobs.values()].find(job=>job.account_id===accountId && job.id===jobId);
+        return row && !options.historicalMediaMissing ? {item:{...item,media_type:"video"},draft:true}:null;
+      },
       getPersistedGeneratedAiMediaId: async () => completedRequests.size ? item.id : null,
       getExistingGeneratedAiMedia: async () => completedRequests.size ? item : null,
     }],
@@ -198,18 +215,25 @@ function loadRoute(options: { hasLogo?: boolean; authenticated?: boolean; authen
     }],
     ["@/lib/rateLimit", { enforceRateLimit: async () => null }],
   ]);
-  const output = ts.transpileModule(readFileSync(new URL("../../app/api/media-generation/generate/route.ts", import.meta.url), "utf8"), {
+  const output = ts.transpileModule(readFileSync(new URL("../../app/api/media-generation/generate/route.ts", import.meta.url), "utf8") + "\nexport { generationFingerprint as fingerprintForTest };", {
     compilerOptions: { esModuleInterop: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const record = { exports: {} as { POST: (request: Request) => Promise<Response> } };
+  const record = { exports: {} as { POST: (request: Request) => Promise<Response>; fingerprintForTest: (request: contracts.AiMediaGenerationRequest) => string } };
   const routeDate = options.clock ? class extends Date { static now() { return options.clock!.now; } } : Date;
   new Function("module", "exports", "require", "console", "Date", output)(record, record.exports, (specifier: string) => {
     assert.ok(modules.has(specifier), `Dépendance non isolée dans le test de route : ${specifier}`);
     return modules.get(specifier);
   }, { info() {}, warn() {}, error() {} }, routeDate);
   return {
+    historicalReads,
+    seedHistorical(input: Record<string,unknown>,status:string="completed",extra:Record<string,unknown>={}) {
+      const normalized=contracts.normalizeAiMediaGenerationRequest(input);
+      const row={id:"historical-job-0001",account_id:"active-account-test",request_key:normalized.requestId,status,
+        request_fingerprint:record.exports.fingerprintForTest(normalized),media_kind:normalized.kind,surface:normalized.source,quota_unit:"credit",quota_amount:normalized.expectedCredits,...extra};
+      historicalJobs.set(normalized.requestId,row);return row;
+    },
     reservationCalls, quoteCalls, generationCalls, completionCalls, failureCalls, lifetimes, releasedCheckpoints, narratorPreflights, narratorEvents, providerRecoveries, providerWorkerCheckpoints, pendingAnchors,persistedCheckpoints,persistenceWaits,abandonedPreparations,
-    paidCalls: () => paidCalls, authenticationCalls: () => authenticationCalls,
+    paidCalls: () => paidCalls, walletReads: () => walletReads, authenticationCalls: () => authenticationCalls,
     post: (body: unknown, init: RequestInit = {}) => record.exports.POST(new Request("https://example.invalid/api/media-generation/generate", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...init,
     })),
@@ -281,7 +305,7 @@ test("new Free requests reject each active unchosen AI photo before server quote
   const realSample = narratorRequest().request.narrationVoiceSample;
   const photo = (characterIndex: number, extra: Record<string, unknown> = {}) => ({ mimeType: "image/png", data: "A".repeat(64),
     role: "character", usage: "required", characterIndex, voiceMode: "ai", ...extra });
-  const common = { kind: "video", videoEngine: "heygen-avatar", videoResolution: "720p", durationSeconds: 10, format: "story",
+  const common = { kind: "video", videoEngine: "heygen-avatar", heygenVideoMode: "cinematic", videoResolution: "720p", durationSeconds: 10, format: "story",
     freePrompt: "Deux personnes présentent leur atelier.", teamVideoSpeechMode: "characters", withNarration: false,
     identityMode: "reference_team", identityConsent: true, teamVideoProviderConsent: "heygen-avatar",
     identityReferenceSetId: "11111111-1111-4111-8111-111111111111", requireExplicitCharacterVoiceGender: true };
@@ -311,7 +335,7 @@ test("new Free requests reject each active unchosen AI photo before server quote
   }
 });
 
-test("Studio rejects a required silent HeyGen character in Exact or Auto before credits private voices or providers",async()=>{
+test("new HTTP generation retires standard while legacy cast quotes remain readable and Cinematic retains every original",async()=>{
   const inspirationImages=[{mimeType:"image/png",data:"A".repeat(64),role:"environment",usage:"required"},
     {mimeType:"image/png",data:"B".repeat(64),role:"character",usage:"required",characterIndex:2,characterName:"Bob",voiceMode:"ai",aiVoiceGender:"male",aiVoiceVariant:"Charon"},
     {mimeType:"image/png",data:"C".repeat(64),role:"product",usage:"required"},
@@ -322,12 +346,14 @@ test("Studio rejects a required silent HeyGen character in Exact or Auto before 
   for(const patch of [{},{exactDialogue:[{speaker:"character",characterIndex:1,text:"Bonjour, je suis Alice."}]}]){
     const route=loadRoute(),request=body({...base,...patch}),before=structuredClone(request);
     const response=await route.post(request),output=await response.json();
-    assert.equal(response.status,400);assert.equal(output.code,"AI_MEDIA_VIDEO_REFERENCES_UNSUPPORTED",JSON.stringify(output));
-    assert.equal(route.quoteCalls.length,1);assert.equal(route.reservationCalls.length,0);assert.equal(route.paidCalls(),0);
+    assert.equal(response.status,400);assert.equal(output.code,"AI_MEDIA_VIDEO_ENGINE_RETIRED",JSON.stringify(output));
+    assert.equal(route.quoteCalls.length,0);assert.equal(route.reservationCalls.length,0);assert.equal(route.paidCalls(),0);
     assert.equal(route.narratorPreflights.length,0);assert.equal(route.generationCalls.length,0);assert.deepEqual(request,before);
+    assert.throws(()=>quoteRecord.exports.quoteAiMediaRequest("active-account-test",contracts.normalizeAiMediaGenerationRequest(request)),error=>
+      error instanceof TypeError && (error as TypeError & {code:string}).code === "AI_MEDIA_VIDEO_REFERENCES_UNSUPPORTED");
   }
   const valid=loadRoute();
-  const response=await valid.post(body({...base,exactDialogue:[{speaker:"character",characterIndex:1,text:"Bonjour, je suis Alice."},{speaker:"character",characterIndex:2,text:"Bienvenue, je suis Bob."}]}));
+  const response=await valid.post(body({...base,heygenVideoMode:"cinematic",durationSeconds:10,exactDialogue:[{speaker:"character",characterIndex:1,text:"Bonjour, je suis Alice."},{speaker:"character",characterIndex:2,text:"Bienvenue, je suis Bob."}]}));
   assert.equal(response.status,200,JSON.stringify(await response.clone().json()));assert.equal(valid.reservationCalls.length,1);assert.equal(valid.generationCalls.length,1);
   assert.deepEqual(valid.generationCalls[0].request.inspirationImages.map(image=>[image.role,image.usage,image.characterIndex]),
     inspirationImages.map(image=>[image.role,image.usage,image.characterIndex]));
@@ -1089,8 +1115,8 @@ test("des voix IA invalides après les secours renvoient une erreur fournisseur 
 test("an accepted HeyGen job returns background status without refunding, finishing or submitting a second video", async () => {
   const task = { provider: "heygen-direct", model: "heygen-avatar-iv", videoId: "existing-video", temporaryVoiceIds: [], temporaryAvatarGroupIds: [], temporaryAssetIds: [], estimatedCostMicroUsd: 640000 } as const;
   const route = loadRoute({ checkpoint: "saved", providerError: new pendingVideo.AiVideoProviderPending({ ...task, temporaryVoiceIds: [], temporaryAvatarGroupIds: [], temporaryAssetIds: [] }) });
-  const response = await route.post(body({ kind: "video", videoEngine: "heygen-avatar", videoResolution: "720p", durationSeconds: 8, freePrompt: "Une présentation face caméra.", teamVideoSpeechMode: "voiceover", withNarration: false }));
-  assert.equal(response.status,202);
+  const response = await route.post(acceptedHeygenBody());
+  assert.equal(response.status,202,JSON.stringify(await response.clone().json()));
   const payload = await response.json(); assert.equal(payload.code,"AI_MEDIA_FINALIZATION_PENDING");
   assert.doesNotMatch(JSON.stringify(payload), /existing-video|temporaryVoice|estimatedCostMicro/);
   await Promise.all(route.lifetimes);
@@ -1101,7 +1127,12 @@ test("an accepted HeyGen job returns background status without refunding, finish
 });
 
 function acceptedHeygenError(){return new pendingVideo.AiVideoProviderPending({provider:"heygen-direct",model:"heygen-avatar-iv",videoId:"accepted-private-id",temporaryVoiceIds:["temporary-private-voice"],temporaryAvatarGroupIds:[],temporaryAssetIds:[],estimatedCostMicroUsd:640000});}
-function acceptedHeygenBody(){return body({kind:"video",videoEngine:"heygen-avatar",videoResolution:"720p",durationSeconds:8,freePrompt:"Une présentation face caméra.",teamVideoSpeechMode:"voiceover",withNarration:false});}
+// The HTTP admission is current; the synthetic pending receipts below stay v1
+// to retain all legacy transport, persistence and compensation assertions.
+function acceptedHeygenBody(){return body({kind:"video",videoEngine:"heygen-avatar",heygenVideoMode:"cinematic",videoResolution:"720p",format:"story",durationSeconds:8,
+  freePrompt:"Une personne se promène dans son atelier.",spokenScript:"",teamVideoSpeechMode:"voiceover",withNarration:false,identityConsent:true,
+  identityReferenceSetId:"11111111-1111-4111-8111-111111111111",
+  inspirationImages:[{mimeType:"image/png",data:"A".repeat(64),role:"character",usage:"required",characterIndex:1}]});}
 function pendingVoiceError() {
   const task = { ...acceptedHeygenError().task, videoId: "voice-preparation", stage: "voice_preparation" as const, preparedVoice: true as const };
   return new pendingVideo.AiVideoProviderPending(task, undefined, { version: 1, accountId: "active-account-test", jobId: "job-1", createdAt: Date.now(), state: "waiting",
@@ -1151,4 +1182,63 @@ test("a transient accepted-checkpoint outage is retried with the original lease 
   assert.equal(route.releasedCheckpoints.length,0);assert.equal(route.providerRecoveries.length,1);
   assert.deepEqual(route.providerWorkerCheckpoints,[{accountId:"active-account-test",jobId:route.generationCalls[0]!.jobId,leaseToken:"lease-a"}]);
   assert.ok(route.persistedCheckpoints.every(args=>(args.checkpoint as Record<string,unknown>).leaseToken==="lease-a"));
+});
+
+function historicalHeygenBody(overrides:Record<string,unknown>={}) {
+  return body({kind:"video",videoEngine:"heygen-avatar",format:"story",videoResolution:"720p",durationSeconds:8,
+    freePrompt:"Une présentation face caméra.",teamVideoSpeechMode:"voiceover",withNarration:false,...overrides});
+}
+function assertReadOnlyHistorical(route:ReturnType<typeof loadRoute>) {
+  assert.equal(route.quoteCalls.length,0);assert.equal(route.walletReads(),0);assert.equal(route.reservationCalls.length,0);
+  assert.equal(route.narratorPreflights.length,0);assert.equal(route.generationCalls.length,0);assert.equal(route.paidCalls(),0);
+  assert.equal(route.completionCalls.length,0);assert.equal(route.failureCalls.length,0);assert.equal(route.pendingAnchors.length,0);
+}
+test("new standard HTTP requests stop before private voice preparation, fresh quotes wallets and reservations",async()=>{
+  const inputs=[["studio","free"],["studio","guided"],["booster","guided"]].map(([source,creationMode])=>historicalHeygenBody({source,creationMode,idea:"Notre atelier ouvre ses portes."}));
+  inputs.push(historicalHeygenBody({...narratorRequest().request,videoEngine:"heygen-avatar"}));
+  for(const input of inputs){
+    const route=loadRoute({narrator:{configured:false},creditsReady:false});
+    const before=structuredClone(input),response=await route.post(input),output=await response.json();
+    assert.equal(response.status,400);assert.equal(output.code,"AI_MEDIA_VIDEO_ENGINE_RETIRED",JSON.stringify(output));assertReadOnlyHistorical(route);
+    assert.deepEqual(input,before);assert.deepEqual(route.historicalReads,[[["account_id","active-account-test"],["request_key",String(input.requestId)]]]);
+  }
+});
+test("an identical completed standard job replays its saved media without rebuilding a quote voice or reservation",async()=>{
+  const sample=narratorRequest(),route=loadRoute({narrator:{configured:false},creditsReady:false});
+  const input=historicalHeygenBody({...sample.request,videoEngine:"heygen-avatar"});route.seedHistorical(input);
+  const response=await route.post(input),output=await response.json();
+  assert.equal(response.status,200);assert.equal(output.replayed,true);assert.equal(output.recovered,true);assert.equal(output.item.media_type,"video");
+  assert.equal(output.draft,true);assert.equal(output.creditsUsed,input.expectedCredits);assertReadOnlyHistorical(route);
+  assert.doesNotMatch(JSON.stringify(output),/request_fingerprint|historical-job|private database|voiceSample/);
+});
+test("historical pending and terminal jobs keep their existing conflict codes without new supplier work",async()=>{
+  for(const status of ["reserved","processing","completed","failed","expired"]){
+    const route=loadRoute({historicalMediaMissing:true}),input=historicalHeygenBody();route.seedHistorical(input,status);
+    const response=await route.post(input),output=await response.json();
+    assert.equal(response.status,409);assert.equal(output.code,["reserved","processing"].includes(status)?"AI_MEDIA_GENERATION_IN_PROGRESS":"AI_MEDIA_REQUEST_ALREADY_CLOSED");
+    assert.equal(response.headers.get("retry-after"),["reserved","processing"].includes(status)?"5":null);assertReadOnlyHistorical(route);
+  }
+});
+test("the scoped historical replay preserves fingerprint kind surface and frozen credit invariants",async()=>{
+  const input=historicalHeygenBody();
+  for(const extra of [{request_fingerprint:"different"},{media_kind:"image"},{surface:"booster"},{quota_unit:"seconds"},{quota_amount:Number(input.expectedCredits)+1}]){
+    const route=loadRoute();route.seedHistorical(input,"completed",extra);
+    const response=await route.post(input);assert.equal(response.status,409);assert.equal((await response.json()).code,"AI_MEDIA_IDEMPOTENCY_CONFLICT");assertReadOnlyHistorical(route);
+  }
+  const foreign=loadRoute();foreign.seedHistorical(input,"completed",{account_id:"another-account"});
+  const response=await foreign.post(input);assert.equal(response.status,400);assert.equal((await response.json()).code,"AI_MEDIA_VIDEO_ENGINE_RETIRED");assertReadOnlyHistorical(foreign);
+});
+test("a failed historical lookup never creates a replacement job or exposes database diagnostics",async()=>{
+  const route=loadRoute({historicalLookupError:true}),response=await route.post(historicalHeygenBody()),output=await response.json();
+  assert.equal(response.status,503);assert.equal(output.code,"AI_MEDIA_STATUS_UNAVAILABLE");assert.doesNotMatch(JSON.stringify(output),/private database/);assertReadOnlyHistorical(route);
+});
+test("streamed retirement and historical replay never emit a billing lock or a second supplier call",async()=>{
+  for(const replay of [false,true]){
+    const route=loadRoute(),input=historicalHeygenBody();if(replay)route.seedHistorical(input);
+    const response=await route.post(input,{headers:{"Content-Type":"application/json",Accept:generationTransport.AI_MEDIA_GENERATION_STREAM_TYPE}});
+    const events=(await response.text()).trim().split("\n").map(line=>JSON.parse(line));
+    assert.equal(events.some(event=>event.type==="billing_locked"),false);const result=events.find(event=>event.type==="result");
+    assert.ok(result);assert.equal(result.status,replay?200:400);if(replay)assert.equal(result.payload.replayed,true);else assert.equal(result.payload.code,"AI_MEDIA_VIDEO_ENGINE_RETIRED");
+    await Promise.all(route.lifetimes);assertReadOnlyHistorical(route);
+  }
 });

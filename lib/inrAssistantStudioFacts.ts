@@ -1,4 +1,4 @@
-import { AI_MEDIA_AVAILABLE_VIDEO_MODELS, AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL, AI_MEDIA_IMAGE_MODELS, AI_MEDIA_VIDEO_MODELS } from "./aiMediaModelCatalog.ts";
+import { AI_MEDIA_AVAILABLE_VIDEO_MODELS, AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL, AI_MEDIA_IMAGE_MODELS, AI_MEDIA_VIDEO_MODELS, type AiMediaVideoResolution } from "./aiMediaModelCatalog.ts";
 import { getMediaVideoEngineQualityChoices, getAutomaticMediaVideoDurationOptions } from "./aiMediaVideoClientOptions.ts";
 import { AI_MEDIA_CHARACTER_VOICE_MAX_SECONDS, AI_MEDIA_CHARACTER_VOICE_MIN_SECONDS, AI_MEDIA_NARRATION_VOICE_MIN_SECONDS, isAiMediaCharacterVoiceEngine } from "./aiMediaCharacterVoices.ts";
 
@@ -8,7 +8,7 @@ const PUBLIC_VIDEO_MODELS = AI_MEDIA_AVAILABLE_VIDEO_MODELS.map(model =>
   model.id === "heygen-avatar" ? AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL : model);
 const CINEMATIC_AVATAR = "HeyGen Avatar Cinematic : seule option HeyGen des nouvelles créations ; photos d’origine comme références, 1 à 3 personnages, cinq photos au total, 720p Story/Paysage, 5 à 15 s. Voix liées aux personnages, pas de voix off distincte. Paroles, ressemblance et mouvement à vérifier sur le rendu ; aucune fidélité parfaite promise.";
 
-function publicVideoResolutions(model: typeof AI_MEDIA_AVAILABLE_VIDEO_MODELS[number], suppliedVoice = false) {
+function publicVideoResolutions(model: typeof AI_MEDIA_AVAILABLE_VIDEO_MODELS[number], suppliedVoice = false): AiMediaVideoResolution[] {
   if (model.id === "heygen-avatar") return ["720p"];
   return getMediaVideoEngineQualityChoices(suppliedVoice).filter(choice => choice.engine === model.id).map(choice => choice.resolution);
 }

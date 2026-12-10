@@ -168,16 +168,27 @@ test("retired Wan3 and MiniMax H3 are rejected before wallet edition entitlement
 
 
 test("new quotes enforce the sixteen-credit video rate before they can authorize a reservation", async () => {
-  for (const [videoEngine, videoResolution, permitted] of [["kling", "720p", true], ["kling", "1080p", false], ["heygen-avatar", "1080p", true], ["grok", "1080p", false]] as const) {
+  for (const [videoEngine, videoResolution, permitted] of [["kling", "720p", true], ["kling", "1080p", false], ["heygen-avatar", "1080p", false], ["grok", "1080p", false]] as const) {
     const previous = process.env.KLING_API_KEY; process.env.KLING_API_KEY = "synthetic-test-key";
     try {
       const f = fixture(); const response = await f.post({kind:"video",creationMode:"free",videoEngine,videoResolution,durationSeconds:8,inspirationImagesCount:0,teamVideoSpeechMode:"voiceover",withNarration:true});
       const body = await response.json();
       assert.equal(response.status, permitted ? 200 : 400, videoEngine+videoResolution);
-      if (!permitted) { assert.equal(body.code,"AI_MEDIA_VIDEO_CREDIT_RATE_LIMIT"); assert.equal(body.quote,undefined); }
+      if (!permitted) { assert.equal(body.code,videoEngine === "heygen-avatar" ? "AI_MEDIA_VIDEO_ENGINE_RETIRED" : "AI_MEDIA_VIDEO_CREDIT_RATE_LIMIT"); assert.equal(body.quote,undefined); }
       assert.ok(f.calls.every(call=>["wallet","edition","entitlement"].includes(String(call.type))));
     } finally { if (previous===undefined) delete process.env.KLING_API_KEY; else process.env.KLING_API_KEY=previous; }
   }
+});
+
+test("new Cinematic quotes remain selectable at720p while every standard quote is refused before account credits",async()=>{
+  for(const source of ["studio","booster"])for(const hasProvidedCharacterVoice of [false,true]){
+    const f=fixture(),response=await f.post({kind:"video",videoEngine:"heygen-avatar",source,durationSeconds:8,videoResolution:"720p",hasProvidedCharacterVoice}),output=await response.json();
+    assert.equal(response.status,400);assert.equal(output.code,"AI_MEDIA_VIDEO_ENGINE_RETIRED");assert.equal(output.quote,undefined);assert.deepEqual(f.calls,[]);
+  }
+  const response=await fixture().post({kind:"video",videoEngine:"heygen-avatar",heygenVideoMode:"cinematic",creationMode:"free",source:"studio",format:"story",durationSeconds:8,videoResolution:"720p",
+    inspirationImagesCount:1,inspirationImages:[{role:"character",usage:"required",characterIndex:1}],withNarration:false});
+  assert.equal(response.status,200);const output=await response.json();assert.equal(output.quote.heygenVideoMode,"cinematic");assert.equal(output.quote.totalCredits,71);
+  assert.equal(models.getAiMediaVideoCreditRate("heygen-avatar","1080p",{}),16,"historical pricing is not retired globally");
 });
 
 test("direct media quotes reject unsupported originals and voice references without a usable quote", async () => {
@@ -197,7 +208,7 @@ test("native HeyGen quotes validate real cinematic durations and resolution befo
   }
 });
 
-test("Studio HeyGen refuses unguaranteed required casts before it can issue a quote and retains all supported casts",async()=>{
+test("HTTP retires all standard HeyGen casts before wallet reads while preserving historical quote construction",async()=>{
   const inspirationImages=[{role:"environment",usage:"required"},{role:"character",usage:"required",characterIndex:2,characterName:"Bob"},
     {role:"product",usage:"required"},{role:"character",usage:"required",characterIndex:1,characterName:"Alice"}];
   const alice={speaker:"character",characterIndex:1,text:"Bonjour, je suis Alice."},bob={speaker:"character",characterIndex:2,text:"Bienvenue, je suis Bob."};
@@ -205,16 +216,22 @@ test("Studio HeyGen refuses unguaranteed required casts before it can issue a qu
     teamVideoSpeechMode:"characters",withNarration:false,inspirationImagesCount:4,inspirationImages};
   for(const patch of [{},{exactDialogue:[alice]},{exactDialogue:[alice],teamVideoSpeechMode:"voiceover"},{creationMode:"guided"}]){
     const f=fixture(),response=await f.post({...base,...patch}),output=await response.json();
-    assert.equal(response.status,400);assert.equal(output.code,"AI_MEDIA_VIDEO_REFERENCES_UNSUPPORTED");assert.equal(output.quote,undefined);
-    assert.ok(f.calls.every(call=>["wallet","edition"].includes(String(call.type))),"no entitlement or paid render is authorized by a rejected quote");
+    assert.equal(response.status,400);assert.equal(output.code,"AI_MEDIA_VIDEO_ENGINE_RETIRED");assert.equal(output.quote,undefined);
+    assert.deepEqual(f.calls,[],"a retired new quote cannot read edition, wallet or entitlement");
+    assert.throws(()=>quotes.createAiMediaServerQuote("legacy-account",{...base,...patch} as pricing.AiMediaCreditsQuoteInput),error=>
+      error instanceof TypeError && (error as TypeError & {code:string}).code === "AI_MEDIA_VIDEO_REFERENCES_UNSUPPORTED");
   }
   for(const patch of [{exactDialogue:[alice,bob]},
     {exactDialogue:[alice],inspirationImages:inspirationImages.map(image=>image.characterIndex===2?{...image,usage:"inspiration"}:image)},
     {inspirationImages:inspirationImages.filter(image=>image.characterIndex!==2),inspirationImagesCount:3},
     {teamVideoSpeechMode:"voiceover"},{source:"booster"}]){
-    const response=await fixture().post({...base,...patch}),output=await response.json();
-    assert.equal(response.status,200,JSON.stringify(output));assert.equal(output.quote.engine,"heygen-avatar");
+    const historical=quotes.createAiMediaServerQuote("legacy-account",{...base,...patch} as pricing.AiMediaCreditsQuoteInput);
+    assert.equal(historical.engine,"heygen-avatar");assert.ok(historical.totalCredits>0);
+    const f=fixture(),response=await f.post({...base,...patch}),output=await response.json();
+    assert.equal(response.status,400,JSON.stringify(output));assert.equal(output.code,"AI_MEDIA_VIDEO_ENGINE_RETIRED");assert.equal(output.quote,undefined);assert.deepEqual(f.calls,[]);
   }
+  const current=await fixture().post({...base,heygenVideoMode:"cinematic",durationSeconds:10});
+  assert.equal(current.status,200,JSON.stringify(await current.clone().json()));assert.equal((await current.json()).quote.heygenVideoMode,"cinematic");
 });
 
 test("multi-reference Veo validates every native segment before offering a quote",async()=>{

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAiMediaVideoEngineRetirementIssue } from "@/lib/aiMediaModelCatalog";
-import { createAiMediaServerQuote } from "@/lib/aiMediaCreditQuoteServer";
+import { createAiMediaServerQuote, getAiMediaNewGenerationIssue } from "@/lib/aiMediaCreditQuoteServer";
 import { getAiMediaQuotaSnapshot, AiMediaGenerationQuotaError } from "@/lib/aiMediaGenerationQuota";
 import { presentAiMediaQuotaCounter } from "@/lib/aiMediaQuotaPresentation";
 import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
@@ -25,6 +25,8 @@ export async function POST(request: Request) {
     const body: unknown = JSON.parse(raw);
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new TypeError("Devis invalide.");
     let input = body as AiMediaCreditsQuoteInput;
+    const newGenerationIssue = getAiMediaNewGenerationIssue(input);
+    if (newGenerationIssue) return NextResponse.json({ ok: false, code: newGenerationIssue.code, error: newGenerationIssue.message }, { status: newGenerationIssue.status, headers });
     const retiredVideoEngine = input.kind === "video" ? getAiMediaVideoEngineRetirementIssue(input.videoEngine) : null;
     if (retiredVideoEngine) return NextResponse.json({ ok: false, code: retiredVideoEngine.code, error: retiredVideoEngine.message }, { status: 400, headers });
     const { activeUserId, authUserId } = current.scope;

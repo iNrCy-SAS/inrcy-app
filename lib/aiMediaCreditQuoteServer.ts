@@ -9,6 +9,13 @@ import { getAiMediaVideoEngineRetirementIssue, getAiMediaVideoCreditRateLimitIss
 import { getAiMediaVideoReferenceCompatibilityIssue } from "./aiMediaVideoClientOptions.ts";
 import { usesHeygenAvatarRoute, usesHeygenCinematicAvatarRoute, getHeygenCinematicSettings, getAiMediaHeygenRequiredCharacterIssue, getAiMediaHeygenCinematicAvatarIssue } from "./aiMediaHeygenRoute.ts";
 
+/** HTTP admission only. Historical quote identities and workers remain readable. */
+export function getAiMediaNewGenerationIssue(input: Pick<AiMediaCreditsQuoteInput, "kind" | "videoEngine" | "heygenVideoMode">) {
+  return input.kind === "video" && normalizeAiMediaVideoEngine(input.videoEngine) === "heygen-avatar" && input.heygenVideoMode !== "cinematic"
+    ? { status: 400, code: "AI_MEDIA_VIDEO_ENGINE_RETIRED", message: "Le mode HeyGen Avatar standard n’est plus proposé. Choisissez HeyGen Avatar Cinematic ou un autre moteur disponible." }
+    : null;
+}
+
 export function createAiMediaServerQuote(accountId: string, input: AiMediaCreditsQuoteInput) {
   const cinematicIssue = getAiMediaHeygenCinematicAvatarIssue({ ...input, videoEngine: input.videoEngine ?? "omni" });
   if (cinematicIssue) throw Object.assign(new TypeError(cinematicIssue.message), { code: cinematicIssue.code });

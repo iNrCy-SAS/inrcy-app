@@ -342,7 +342,7 @@
     "basic-studio-create": {
       "guideDigest": "5b519ee0bc393cf28fcc7116c462bb4c9bb9e42be17d016a84787c6c0dcd4bf8",
       "sources": {
-        "app/api/media-generation/generate/route.ts": "74ea1221060e3888b2468c517a299721dbcc07ecab6f5bc7b2739a67ab22ddb7",
+        "app/api/media-generation/generate/route.ts": "590863dcf1eab2fbf3cf25a6326de93cf6b7a2fe5f0bc3862c507a637b15ac1b",
         "app/api/media-generation/normalize-reference/route.ts": "16cfd97b92fb3ee618bab493d4933fa977a36100dc572679d3eb5b85b23642df",
         "app/dashboard/_components/MediaCharacterVoiceInput.tsx": "3caff0c5d2894699aaab4deb633d3066c13cf890a44352c8cf5a4718b88344cb",
         "app/dashboard/_components/MediaEngineCreditControls.tsx": "ded8b4f32bf61669b67c0810b2bf138313a23fdf1515fbb1bb1439ca0c5912b4",
@@ -930,7 +930,7 @@
     "studio-create": {
       "guideDigest": "d592eb1e43f16cb9999de946fe6df9f8d0b6ba0ca98b12f87a657f7969c85bcc",
       "sources": {
-        "app/api/media-generation/generate/route.ts": "74ea1221060e3888b2468c517a299721dbcc07ecab6f5bc7b2739a67ab22ddb7",
+        "app/api/media-generation/generate/route.ts": "590863dcf1eab2fbf3cf25a6326de93cf6b7a2fe5f0bc3862c507a637b15ac1b",
         "app/api/media-generation/normalize-reference/route.ts": "16cfd97b92fb3ee618bab493d4933fa977a36100dc572679d3eb5b85b23642df",
         "app/api/media-generation/references/route.ts": "71067e9a7e4c698b3ff2e561f28fec604d9e5e0fcf2c9ab3b8269dce4ed42c7b",
         "app/dashboard/_components/MediaCharacterVoiceInput.tsx": "3caff0c5d2894699aaab4deb633d3066c13cf890a44352c8cf5a4718b88344cb",
@@ -1115,7 +1115,7 @@
         "lib/aiMediaCharacterVoices.ts": "8890e96a682af7a3207138fcfd078d53b62672c0f1b1c48bdbc225b4c5cd0bf3",
         "lib/aiMediaModelCatalog.ts": "0bb9ea63ae60fa609ea6711335d381c255264d3eb0d41a74bd5133e2467fbe8f",
         "lib/aiMediaNarrationVoices.ts": "bf666be8001da52f372009942e8a44a3aa388becf3828463a85114543bf81d04",
-        "lib/inrAssistantStudioFacts.ts": "558a9dd9de20b3b7e08be278476faa892e20a01adc0f5dab5f90c28753e0ba30",
+        "lib/inrAssistantStudioFacts.ts": "6d2f161a19551fd710f72b2aa8641139d21ce1cffe5e0f93696c329249d494f8",
         "messages/fr-FR/media.json": "019149430eb31a0377a6a538ebbd6816d46e08a5b93149212c4b169612325778"
       }
     },
