@@ -32,6 +32,8 @@ function runtime(options: {
   writeError?: boolean;
   beforeWrite?: (h: ReturnType<typeof runtime>) => void;
   admin?: unknown;
+  clientEnv?: Record<string, string | undefined>;
+  crypto?: { tryDecryptToken: (value: string | null) => string | null; encryptToken: (value: string) => string };
 } = {}) {
   let row = structuredClone(options.initial ?? fixture());
   let calls = 0;
@@ -72,7 +74,7 @@ function runtime(options: {
     "@/lib/supabaseServer": { createSupabaseServer: async () => db },
     "@/lib/multicompte/server": { resolveActiveInrcyAccountId: async () => uid },
     "@/lib/supabaseAdmin": { supabaseAdmin: options.admin ?? db },
-    "@/lib/oauthCrypto": { tryDecryptToken: (value: string | null) => value?.replace(/^enc:/, "") ?? null, encryptToken: (value: string) => `enc:${value}` },
+    "@/lib/oauthCrypto": options.crypto ?? { tryDecryptToken: (value: string | null) => value?.replace(/^enc:/, "") ?? null, encryptToken: (value: string) => `enc:${value}` },
     "@/lib/googleStatsConnectionPolicy": { canRetryGoogleStatsIntegration: () => true, isGoogleStatsRefreshRetryDeferred: () => false },
   };
   const source = readFileSync(new URL("../../lib/googleStats.ts", import.meta.url), "utf8");
@@ -86,7 +88,7 @@ function runtime(options: {
   new Function("require", "module", "exports", "fetch", "process", "console", code)(
     (name: string) => { assert.ok(Object.hasOwn(dependencies, name), name); return dependencies[name]; },
     fixtureModule, fixtureModule.exports, fetch,
-    { env: { GOOGLE_CLIENT_ID: "fixture-client", GOOGLE_CLIENT_SECRET: "fixture-secret" } },
+    { env: options.clientEnv ?? { GOOGLE_CLIENT_ID: "fixture-client", GOOGLE_CLIENT_SECRET: "fixture-secret" } },
     { error: (...args: unknown[]) => logs.push(args) },
   );
   const handle = {
@@ -95,6 +97,8 @@ function runtime(options: {
     writes, logs,
     run: () => fixtureModule.exports.getGoogleTokenForAnyGoogle("gmb", "gmb", { supabase: db, userId: uid }),
     runGa4: () => fixtureModule.exports.getGoogleTokenFor("site_web", "ga4", { supabase: db, userId: uid }),
+    runGsc: () => fixtureModule.exports.getGoogleTokenFor("site_web", "gsc", { supabase: db, userId: uid }),
+    runOtherGoogle: () => fixtureModule.exports.getGoogleTokenForAnyGoogle("facebook", "facebook", { supabase: db, userId: uid }),
   };
   return handle;
 }
@@ -257,4 +261,34 @@ test("GA4 refresh recovery retains its existing connected binding and deferred r
   assert.equal(h.row.meta.google_stats_refresh_failure_reason, "google_refresh_token_invalid");
   assert.ok(h.row.meta.google_stats_refresh_retry_at);
   assert.equal(h.row.meta.needs_reconnect, undefined);
+});
+
+test("missing Google OAuth configuration stops every refresh path before provider egress or mutation",async()=>{
+  for(const clientEnv of [{},{GOOGLE_CLIENT_ID:"fixture-client"},{GOOGLE_CLIENT_SECRET:"fixture-secret"},{GOOGLE_CLIENT_ID:" ",GOOGLE_CLIENT_SECRET:"fixture-secret"}]){
+    for(const path of ["gmb","ga4","gsc","other"] as const){
+      const source=path === "gmb"?"gmb":path === "other"?"facebook":"site_web",product=path === "other"?"facebook":path;
+      const initial=fixture({source,product}),h=runtime({initial,clientEnv});
+      const run=path === "gmb"?h.run:path === "ga4"?h.runGa4:path === "gsc"?h.runGsc:h.runOtherGoogle;
+      await assert.rejects(run(),error=>Boolean(error&&typeof error === "object"&&"code" in error&&error.code === "OAUTH_CONFIGURATION_INVALID"));
+      assert.equal(h.calls,0);assert.equal(h.writeAttempts,0);assert.deepEqual(h.row,initial);
+    }
+  }
+});
+
+test("Google invalid_client and unauthorized_client never wipe credentials or disconnect any stored binding",async()=>{
+  for(const code of ["invalid_client","unauthorized_client"])for(const path of ["gmb","ga4","gsc","other"] as const){
+    const source=path === "gmb"?"gmb":path === "other"?"facebook":"site_web",product=path === "other"?"facebook":path;
+    const initial=fixture({source,product}),h=runtime({initial,fetch:async()=>Response.json({error:code,error_description:"Authorization rejected"},{status:401})});
+    const run=path === "gmb"?h.run:path === "ga4"?h.runGa4:path === "gsc"?h.runGsc:h.runOtherGoogle;
+    await assert.rejects(run(),/OAUTH_CONFIGURATION_INVALID/);assert.equal(h.calls,1);assert.equal(h.writeAttempts,0);assert.deepEqual(h.row,initial);
+  }
+});
+
+test("a local credential configuration error exits before any Google provider call or reconnect mutation",async()=>{
+  for(const path of ["gmb","ga4","gsc","other"] as const){
+    const source=path === "gmb"?"gmb":path === "other"?"facebook":"site_web",product=path === "other"?"facebook":path;
+    const initial=fixture({source,product}),h=runtime({initial,crypto:{tryDecryptToken:()=>{throw Object.assign(new Error("OAUTH_CONFIGURATION_INVALID: missing local key"),{code:"OAUTH_CONFIGURATION_INVALID"});},encryptToken:()=>assert.fail("configuration failure cannot encrypt")}});
+    const run=path === "gmb"?h.run:path === "ga4"?h.runGa4:path === "gsc"?h.runGsc:h.runOtherGoogle;
+    await assert.rejects(run(),/OAUTH_CONFIGURATION_INVALID/);assert.equal(h.calls,0);assert.equal(h.writeAttempts,0);assert.deepEqual(h.row,initial);
+  }
 });

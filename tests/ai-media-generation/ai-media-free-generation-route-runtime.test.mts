@@ -1205,7 +1205,9 @@ test("new standard HTTP requests stop before private voice preparation, fresh qu
 });
 test("an identical completed standard job replays its saved media without rebuilding a quote voice or reservation",async()=>{
   const sample=narratorRequest(),route=loadRoute({narrator:{configured:false},creditsReady:false});
-  const input=historicalHeygenBody({...sample.request,videoEngine:"heygen-avatar"});route.seedHistorical(input);
+  const input=historicalHeygenBody({...sample.request,videoEngine:"heygen-avatar"});
+  assert.ok("expectedCredits" in input,"the historical fixture carries its actual signed credit amount");
+  route.seedHistorical(input);
   const response=await route.post(input),output=await response.json();
   assert.equal(response.status,200);assert.equal(output.replayed,true);assert.equal(output.recovered,true);assert.equal(output.item.media_type,"video");
   assert.equal(output.draft,true);assert.equal(output.creditsUsed,input.expectedCredits);assertReadOnlyHistorical(route);
@@ -1221,6 +1223,7 @@ test("historical pending and terminal jobs keep their existing conflict codes wi
 });
 test("the scoped historical replay preserves fingerprint kind surface and frozen credit invariants",async()=>{
   const input=historicalHeygenBody();
+  assert.ok("expectedCredits" in input,"the historical fixture carries its actual signed credit amount");
   for(const extra of [{request_fingerprint:"different"},{media_kind:"image"},{surface:"booster"},{quota_unit:"seconds"},{quota_amount:Number(input.expectedCredits)+1}]){
     const route=loadRoute();route.seedHistorical(input,"completed",extra);
     const response=await route.post(input);assert.equal(response.status,409);assert.equal((await response.json()).code,"AI_MEDIA_IDEMPOTENCY_CONFLICT");assertReadOnlyHistorical(route);

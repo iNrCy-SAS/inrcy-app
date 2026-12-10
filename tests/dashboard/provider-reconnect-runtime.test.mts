@@ -78,6 +78,13 @@ function harness(initial: Row | null = row(), options: { concurrentReconnect?: b
 }
 
 for (const channel of policy.OAUTH_PUBLICATION_CHANNELS) {
+  test(`${channel}: local configuration failures do not even read or update stored connection markers`,async()=>{
+    for(const error of [Object.assign(new Error("Invalid access token"),{code:"OAUTH_CONFIGURATION_INVALID"}),new Error("OAUTH_CONFIGURATION_INVALID: missing local encryption key"),new Error("Missing INRCY_CREDENTIALS_SECRET env var"),new Error("invalid_client")]){
+      const h=harness();const before=structuredClone(h.current());
+      assert.equal(await h.diagnostics.markPublishChannelReconnectRequired({channel,userId:"account-A",error,stage:"stats_provider_metrics",attemptStartedAt:START}),false);
+      assert.equal(h.filters.length,0);assert.equal(h.updates.length,0);assert.deepEqual(h.current(),before);
+    }
+  });
   test(`${channel}: provider refusal persists a warning for this account and projects orange`, async () => {
     const h = harness();
     const marked = await h.diagnostics.markPublishChannelReconnectRequired({ channel, userId: "account-A", error: oauthFailure(channel), stage: "publish", attemptStartedAt: START });
@@ -177,6 +184,24 @@ test("live Pinterest metrics propagate a refused credential through cached stats
     assert.equal(shared.asRecord(metrics.totals).inrcy_posts, 4);
     assert.equal(h.current()?.meta?.needs_reconnect === true, refused);
   }
+});
+
+test("Pinterest local crypto configuration failure stops before provider metrics and cannot poison a connected account",async()=>{
+  const h=harness();let providerCalls=0;
+  const shared=load<typeof import("../../lib/stats/buildOverview.shared.ts")>("lib/stats/buildOverview.shared.ts",{"server-only":{},"@/lib/stats/overviewPreservation":{},"@/lib/linkedinMetricEvidence":linkedinMetricEvidence});
+  const live=load<typeof import("../../lib/stats/buildOverview.liveSources.ts")>("lib/stats/buildOverview.liveSources.ts",{
+    "server-only":{},"@/lib/userFacingErrors":{getSimpleFrenchErrorMessage:(_error:unknown,fallback:string)=>fallback},
+    "@/lib/pinterestOAuth":{getPinterestAccessToken:async()=>{throw Object.assign(new Error("OAUTH_CONFIGURATION_INVALID: local encryption key absent"),{code:"OAUTH_CONFIGURATION_INVALID"});}},
+    "@/lib/pinterestAnalytics":{fetchPinterestAnalyticsSnapshot:async()=>{providerCalls++;assert.fail("configuration failure must stop before provider egress");}},
+    "@/lib/channelConnectionState":{},"@/lib/channelPublishDiagnostics":h.diagnostics,"@/lib/stats/buildOverview.shared":shared,
+  });
+  const tools=live.createOverviewLiveSourceTools({channelStatesPromise:Promise.resolve({pinterest:{connected:true,requiresUpdate:false}}) as Parameters<typeof live.createOverviewLiveSourceTools>[0]["channelStatesPromise"],
+    bestIntegrationAny:()=>({}),hasFacebookStoredToken:()=>false,hasActiveStoredIntegration:()=>false,userId:"account-A",attemptStartedAt:START,startDateYmd:"2026-11-01",endDateYmd:"2026-11-04",
+    pinterestLocalPublicationStats:{posts:4,photoPosts:3,photos:5,latestAt:null},includeAll:true,includeSet:new Set()});
+  const result=await tools.hydratePinterestMetricsOnPayload({sources:{pinterest:{connected:true,metrics:{}}}});
+  const source=shared.asRecord(shared.asRecord(result.sources).pinterest),metrics=shared.asRecord(source.metrics);
+  assert.equal(providerCalls,0);assert.equal(h.filters.length,0);assert.equal(h.updates.length,0);assert.equal(source.connected,true);assert.equal(metrics.needs_reconnect,false);
+  assert.equal(shared.asRecord(metrics.totals).inrcy_posts,4);
 });
 
 const overviewSource = ts.createSourceFile("overview.ts", readFileSync(new URL("../../lib/stats/buildOverview.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);

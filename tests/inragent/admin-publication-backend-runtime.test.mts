@@ -8,7 +8,7 @@ import { buildInrAgentEditorialPlan } from '../../lib/inrAgentEditorialPlanning.
 import { inrAgentPublicationMediaAt } from '../../lib/inrAgentEditorialMediaPolicy.ts';
 import * as policy from '../../lib/inrAgentAdminPublishPolicy.ts';
 import { INR_AGENT_MEDIA_REFERENCES_KEY, inrAgentReferenceStoragePath, type InrAgentMediaReferences } from '../../lib/inrAgentMediaReferences.ts';
-import { selectInrAgentMediaEngine } from '../../lib/inrAgentMediaEngines.ts';
+import { selectInrAgentMediaEngine, readInrAgentMediaEngineSelection } from '../../lib/inrAgentMediaEngines.ts';
 import { buildInrAgentMediaGenerationRequest } from '../../lib/inrAgentMediaRequest.ts';
 import { resolveInrAgentMediaMix } from '../../lib/inrAgentMediaMix.ts';
 
@@ -289,9 +289,9 @@ const save = (route: ReturnType<typeof settingsRoute>, settings: unknown, extra 
 }));
 
 for (const scenario of [
-  { count: 1, consent: null, engine: 'heygen-avatar' },
+  { count: 1, consent: null, engine: 'veo-lite' },
   { count: 2, consent: 'veo-lite', engine: 'veo-lite' },
-  { count: 3, consent: 'heygen-avatar', engine: 'heygen-avatar' },
+  { count: 3, consent: 'heygen-avatar', engine: null },
 ] as const) test(`reference consent survives UI serialization, API persistence and video normalization: ${scenario.count}/${scenario.consent}`, async () => {
   const db = database();
   const references: InrAgentMediaReferences = { version: 1, authorized: true, animationProviderConsent: scenario.consent,
@@ -313,15 +313,16 @@ for (const scenario of [
   assert.equal(db.referenceDownloads.length, scenario.count);
   const server = runtimeModules()<typeof import('../../lib/inrAgentMediaReferencesServer.ts')>('lib/inrAgentMediaReferencesServer.ts');
   const loaded = await server.loadInrAgentMediaReferences({ supabase: db.client, accountId });
-  const selection = selectInrAgentMediaEngine({ kind: 'video', seed: 'saved-reference-consent', format: 'story', durationSeconds: 8,
+  const automaticSelection = selectInrAgentMediaEngine({ kind: 'video', seed: 'saved-reference-consent', format: 'story', durationSeconds: 8,
     references: loaded.images, animationProviderConsent: loaded.references.animationProviderConsent,
     available: { images: ['openai'], videos: ['veo-lite', 'heygen-avatar'] } });
-  assert.equal(selection?.videoEngine, scenario.engine);
+  assert.equal(automaticSelection?.videoEngine ?? null, scenario.engine);
+  const selection = automaticSelection ?? readInrAgentMediaEngineSelection({version:2,imageEngine:null,videoEngine:'heygen-avatar',videoResolution:'720p',reason:'reference_video'},'video');
   assert.ok(selection);
   const normalized = buildInrAgentMediaGenerationRequest({ requestId: `saved-reference-${scenario.count}`, idea: 'Présenter notre équipe', theme: 'services', kind: 'video',
     outputFormat: 'story', videoDurationSeconds: 8, mediaMix: resolveInrAgentMediaMix({ kind: 'video', theme: 'services', studioMediaPreferencePercent: 0, seed: 'consent', maxVideoDurationSeconds: 8 }),
     inspirationImages: loaded.images, identityConsent: loaded.references.authorized, identityReferenceSetId: 'saved-reference-set', animationProviderConsent: loaded.references.animationProviderConsent, engineSelection: selection });
-  assert.equal(normalized.videoEngine, scenario.engine);
+  assert.equal(normalized.videoEngine, scenario.engine ?? 'heygen-avatar','the frozen historical consent remains readable without becoming a new automatic candidate');
   assert.equal(normalized.identityConsent, true);
   assert.equal(normalized.identityMode, scenario.count === 1 ? 'professional' : 'reference_team');
   assert.equal(normalized.teamVideoProviderConsent, scenario.consent);

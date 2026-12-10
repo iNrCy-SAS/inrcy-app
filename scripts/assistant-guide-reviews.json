@@ -84,7 +84,7 @@
         "lib/inrAgentEditorialPlanning.ts": "9553682a528a35e14438567413ebc2124e154f58ce97db41ae3b1f976530af00",
         "lib/inrAgentEditorialRetryPolicy.ts": "1278765aad34e53d7128169f5ceaf28db9b0c89e94ed24dfdda858d70d9a623e",
         "lib/inrAgentMediaCheckpoint.ts": "7e838661fa979430527a65b81f506ce1b8b6d194ca96196961bf6d1d420cab61",
-        "lib/inrAgentMediaEngines.ts": "b6b943b2a98855d44bb99e24ac7f90e290d6fc8189fabc0211253f4c74e9e5ea",
+        "lib/inrAgentMediaEngines.ts": "8428f9536c4024c1fde62913ccf9fb58eaafc3cb24c16bdbbc698d2956d7c0b2",
         "lib/inrAgentMediaFallback.ts": "ddbdaa634605be991dbbc4198ca7692f49d6172415beb4db44e692877b4aa03d",
         "lib/inrAgentMonthSchedule.ts": "361d9e1c70d32ef63e44b56fba597d6fb7be0e31031d6793535027dfae627da7",
         "lib/inrAgentPublicationFailureMessage.ts": "07ca82035db25686fbb647144a8b9985935204299d10d90343d8f2f499915258",
@@ -1134,7 +1134,7 @@
       }
     },
     "agent-media-engines": {
-      "guideDigest": "7b82fab38ab3480dec78e234b1a96307864ba53b403bb23782cfb309546cbe21",
+      "guideDigest": "26c1d230a9e922277e4a4b0dfe76c2b66985d8d1679acfe613bd82470054473a",
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "08e111785308524c6d280de0238edb189a16f4e1f2fa7bb84392e14e9b37edd3",
         "app/dashboard/agent/AgentClient.tsx": "b8660d32b4d0ed548127a227b9e390afbc4714022574b1d91d5a403d13916b8e",
@@ -1151,7 +1151,7 @@
         "lib/inrAgentEditorialPlanServer.ts": "90cf263a35723b95b82c34d0ff8e1841de2b23cfaee8aea335b1a81e0d852f03",
         "lib/inrAgentEditorialRetryPolicy.ts": "1278765aad34e53d7128169f5ceaf28db9b0c89e94ed24dfdda858d70d9a623e",
         "lib/inrAgentMediaCheckpoint.ts": "7e838661fa979430527a65b81f506ce1b8b6d194ca96196961bf6d1d420cab61",
-        "lib/inrAgentMediaEngines.ts": "b6b943b2a98855d44bb99e24ac7f90e290d6fc8189fabc0211253f4c74e9e5ea",
+        "lib/inrAgentMediaEngines.ts": "8428f9536c4024c1fde62913ccf9fb58eaafc3cb24c16bdbbc698d2956d7c0b2",
         "lib/inrAgentMediaFallback.ts": "ddbdaa634605be991dbbc4198ca7692f49d6172415beb4db44e692877b4aa03d",
         "lib/inrAgentMediaGeneration.ts": "070d49301809d1ab1f481248a5119bd3292f7b864610310626d60c10f4fc7d9f",
         "lib/inrAgentMediaLegacyFingerprint.ts": "3d58e8721fc3be31e88099016df519be62b57d7aac0dfe77de543d70549ff35d",

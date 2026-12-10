@@ -19,7 +19,7 @@ import { getInrAgentLegacyMediaFingerprint } from "../../lib/inrAgentMediaLegacy
 import type { AiMediaGenerationRequest } from "../../lib/aiMediaGenerationContracts.ts";
 
 type Job = { id: string; accountId: string; status: string; fingerprint: string; amount: number; kind: string; mediaId?: string; errorCode?: string; acceptedVideoPending?: boolean; engineSelection?: unknown; videoPlanningVersion?: unknown };
-type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; imageFallbackFormat?: "portrait" | "story" | "square" | "landscape"; enginePolicyVersion?: 2; allowImageFallback?: boolean; maximumCredits?: number; legacyFrozenRequest?: boolean };
+type Args = { accountId?: string; generationRequestId?: string; automaticEditorialActionId?: string; idea?: string; kind?: "image" | "video"; videoDurationSeconds?: 8; outputFormat?: "portrait" | "story"; imageFallbackFormat?: "portrait" | "story" | "square" | "landscape"; enginePolicyVersion?: 2; allowImageFallback?: boolean; maximumCredits?: number; legacyFrozenRequest?: boolean; retainedEngine?: ReturnType<typeof mediaEngines.readInrAgentMediaEngineSelection> };
 const source = readFileSync(new URL("../../lib/inrAgentMediaGeneration.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
@@ -617,13 +617,15 @@ test("concurrent replays of a video fallback share the image job instead of subm
   assert.equal(h.providerCalls.length, 2); assert.equal(h.jobs.size, 2); assert.equal(h.counts.used, 7);
 });
 
-test("an accepted HeyGen task stays reserved and recovers its original video with one final debit", async () => {
+test("a frozen historical HeyGen task stays reserved and recovers its original video with one final debit", async () => {
   const referenceInput = { references: { ...emptyInrAgentMediaReferences(), authorized: true,
     items: [{ id: "11111111-1111-4111-8111-111111111111", name: "Notre produit", role: "product" as const, usage: "required" as const }] },
     images: [{ mimeType: "image/jpeg" as const, data: Buffer.alloc(60, 1).toString("base64"), role: "product" as const, usage: "required" as const }] };
   const h = harness({ pendingVideo: true, referenceInput });
   h.setAvailableEngines({ images: ["openai"], videos: ["heygen-avatar"] });
-  const args = { kind: "video", videoDurationSeconds: 8, enginePolicyVersion: 2 } as const;
+  const retainedEngine=mediaEngines.readInrAgentMediaEngineSelection({version:2,imageEngine:null,videoEngine:"heygen-avatar",videoResolution:"720p",reason:"reference_video"},"video");
+  assert.ok(retainedEngine);
+  const args = { kind: "video", videoDurationSeconds: 8, enginePolicyVersion: 2, retainedEngine } as const;
   const first = await h.run(args);
   assert.equal(first.errorCode, "inr_agent_ai_media_generation_in_progress"); assert.equal(first.fallback, undefined);
   assert.equal(h.counts.failures, 0); assert.equal(h.counts.used, 0);

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { decryptToken, encryptToken } from "@/lib/oauthCrypto";
+import { decryptToken, encryptToken, isOAuthConfigurationError } from "@/lib/oauthCrypto";
 import { IntegrationTokenRefreshPersistenceError, persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
 import { withIntegrationTokenRefreshLock, type IntegrationTokenRefreshGuard } from "@/lib/integrationTokenRefreshLock";
 import {
@@ -259,7 +259,8 @@ async function resolveTikTokAdsAccessToken(userId: string, row: TikTokAdsIntegra
     ? integration.meta as Record<string, unknown> : {};
   if (meta.token_lifecycle === "long_lived" && !integration.expires_at && !integration.refresh_token_enc) {
     try { return decryptToken(integration.access_token_enc); }
-    catch {
+    catch (error) {
+      if (isOAuthConfigurationError(error)) throw error;
       if (!guard) return withIntegrationTokenRefreshLock({ userId, provider: "tiktok", source: TIKTOK_ADS_SOURCE, product: TIKTOK_ADS_PRODUCT },
         (owned) => resolveTikTokAdsAccessToken(userId, undefined, owned));
       await markTikTokAdsNeedsReconnect(userId, integration, guard);
@@ -268,7 +269,8 @@ async function resolveTikTokAdsAccessToken(userId: string, row: TikTokAdsIntegra
   }
   if (tikTokAdsAccessTokenIsFresh(integration.expires_at)) {
     try { return decryptToken(integration.access_token_enc); }
-    catch {
+    catch (error) {
+      if (isOAuthConfigurationError(error)) throw error;
       if (!guard) return withIntegrationTokenRefreshLock({ userId, provider: "tiktok", source: TIKTOK_ADS_SOURCE, product: TIKTOK_ADS_PRODUCT },
         (owned) => resolveTikTokAdsAccessToken(userId, undefined, owned));
       await markTikTokAdsNeedsReconnect(userId, integration, guard);
@@ -287,7 +289,8 @@ async function resolveTikTokAdsAccessToken(userId: string, row: TikTokAdsIntegra
   if (!appId || !secret) throw new TikTokAdsConnectionError("Configuration TikTok Ads incomplète.", "configuration_missing");
   let refreshToken: string;
   try { refreshToken = decryptToken(integration.refresh_token_enc!); }
-  catch {
+  catch (error) {
+    if (isOAuthConfigurationError(error)) throw error;
     await markTikTokAdsNeedsReconnect(userId, integration, guard);
     throw new TikTokAdsConnectionError("Réautorisez TikTok Ads.", "needs_reconnect", 409);
   }

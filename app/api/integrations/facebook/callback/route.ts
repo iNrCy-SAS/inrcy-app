@@ -12,6 +12,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { withCurrentConnectionVersion } from "@/lib/connectionVersions";
 import { resolveOAuthBoundInrcyAccountId } from "@/lib/multicompte/server";
 import { buildMetaGraphUrl } from "@/lib/metaGraphApi";
+import { findAccessibleFacebookPage, inspectFacebookUserTokenPermissions, listAccessibleFacebookPagesDetailed, type MetaDiscoveryIssue } from "@/lib/metaBusinessAssets";
 type TokenResponse = {
   access_token?: string;
   token_type?: string;
@@ -27,8 +28,8 @@ type FbMe = {
 
 type FbPage = {
   id: string;
-  name?: string;
-  access_token?: string;
+  name?: string | null;
+  access_token?: string | null;
 };
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createSupabaseServer>>;
@@ -56,6 +57,16 @@ function isReusedAuthorizationCodeError(error: unknown) {
     message.includes("code has been used") ||
     message.includes("code was already used")
   );
+}
+
+function isPageAccessDenied(issue: MetaDiscoveryIssue) {
+  if (isPageInspectionTransient(issue)) return false;
+  return issue.status === 401 || issue.status === 403 || [10, 190, 200].includes(issue.code || 0);
+}
+
+function isPageInspectionTransient(issue: MetaDiscoveryIssue) {
+  return issue.status === null || issue.status === 0 || issue.status === 429 || issue.status >= 500 ||
+    [1, 2, 4, 17, 32, 613].includes(issue.code || 0);
 }
 
 export async function GET(req: Request) {
@@ -218,30 +229,11 @@ export async function GET(req: Request) {
       me = {};
     }
 
-    // 4) Fetch managed pages (best-effort) JUST to know if pages can be listed.
-    // IMPORTANT: On ne sélectionne PAS automatiquement une page ici.
-    // Le callback OAuth ne connecte que le COMPTE Facebook.
-    let pages: FbPage[] = [];
-    try {
-      const pagesUrl = `${buildMetaGraphUrl("me/accounts")}?${new URLSearchParams({
-        fields: "id,name,access_token",
-        access_token: longUserToken,
-      }).toString()}`;
-      const pagesResp = await fetchJson<{ data?: FbPage[] }>(pagesUrl);
-      pages = pagesResp.data || [];
-    } catch {
-      pages = [];
-    }
-
-    const _pageId = null;
-    const _pageName = null;
-    const _pageUrl = null;
-    const tokenToStore = longUserToken; // token utilisateur uniquement (sélection page plus tard)
-
-    // 5) Upsert into integrations
+    // 4) Retain only the previously selected Page; a first connection still
+    // requires an explicit selection even when Meta returns a single Page.
     const { data: existing, error: existingErr } = await supabaseAdmin
       .from("integrations")
-      .select("id,meta,resource_id,resource_label,access_token_enc,status")
+      .select("id,meta,resource_id,resource_label,status,updated_at")
       .eq("user_id", userId)
       .eq("provider", "facebook")
       .eq("source", "facebook")
@@ -255,49 +247,116 @@ export async function GET(req: Request) {
     const existingRec = asRecord(existing);
     const prevMeta = asRecord(existingRec["meta"]);
     const encryptedUserToken = encryptToken(longUserToken);
-    const selectedPageId = asString(existingRec["resource_id"]) || null;
-    const selectedPageName = asString(existingRec["resource_label"]) || null;
-    const hasSelectedPage = !!selectedPageId;
-    const nextMeta: Record<string, unknown> = withCurrentConnectionVersion("channel:facebook", {
+    const selectedPageId = asString(existingRec["resource_id"]) || asString(prevMeta["pending_page_id"]) || null;
+    let selectedPageName = asString(existingRec["resource_label"]) || asString(prevMeta["pending_page_name"]) || null;
+    let pages: FbPage[] = [];
+    let pageToken: string | null = null;
+    let pageSource: string | null = null;
+    let pageBusinessId: string | null = null;
+    let pageBusinessName: string | null = null;
+    let pageRefreshFailure: { code: string; message: string } | null = null;
+    if (selectedPageId) {
+      try {
+        // Never mix an older standard/business token into this verification:
+        // only the authorization just completed can renew the selected Page.
+        const [discovery, permissionCheck] = await Promise.all([
+          listAccessibleFacebookPagesDetailed(longUserToken),
+          inspectFacebookUserTokenPermissions(longUserToken),
+        ]);
+        pages = discovery.pages;
+        const page = findAccessibleFacebookPage(discovery.pages, selectedPageId);
+        const canPublish = !permissionCheck.issue && ["pages_show_list", "pages_read_engagement", "pages_manage_posts"]
+          .every(permission => permissionCheck.permissions[permission] === "granted");
+        const permissionsDenied = permissionCheck.issue ? isPageAccessDenied(permissionCheck.issue) : !canPublish;
+        const incompleteDiscovery = (!discovery.diagnostics.primary_request_succeeded &&
+          !discovery.diagnostics.issues.some(issue => !issue.optional && isPageAccessDenied(issue))) ||
+          discovery.diagnostics.issues.some(issue => isPageInspectionTransient(issue) || !issue.optional && !isPageAccessDenied(issue));
+        if (canPublish && page?.access_token) {
+          pageToken = page.access_token;
+          selectedPageName = page.name || selectedPageName;
+          pageSource = page.source;
+          pageBusinessId = page.business_id || null;
+          pageBusinessName = page.business_name || null;
+        } else if (permissionsDenied || !permissionCheck.issue && !incompleteDiscovery) {
+          pageRefreshFailure = { code: "facebook_page_reselection_required",
+            message: "Le compte Facebook est autorisé, mais la page choisie n’a pas pu être reconnectée. Dans Canaux, ouvrez Facebook et choisissez de nouveau une page en autorisant la publication." };
+        } else return fail("facebook_page_verification_unavailable",
+          "Facebook ne permet pas de vérifier la page pour le moment. Réessayez depuis Canaux, Facebook ; votre sélection précédente est conservée.");
+      } catch {
+        return fail("facebook_page_verification_unavailable",
+          "Facebook ne permet pas de vérifier la page pour le moment. Réessayez depuis Canaux, Facebook ; votre sélection précédente est conservée.");
+      }
+    } else {
+      // Initial account connection: listing is informative, never a selection.
+      try {
+        const pagesUrl = `${buildMetaGraphUrl("me/accounts")}?${new URLSearchParams({
+          fields: "id,name,access_token", access_token: longUserToken,
+        }).toString()}`;
+        const pagesResp = await fetchJson<{ data?: FbPage[] }>(pagesUrl);
+        pages = pagesResp.data || [];
+      } catch { pages = []; }
+    }
+    const pageConnected = Boolean(selectedPageId && pageToken);
+    const activePageId = pageConnected ? selectedPageId : null;
+    const activePageName = pageConnected ? selectedPageName : null;
+    const pageUrl = activePageId ? `https://www.facebook.com/${activePageId}` : null;
+    const metadata: Record<string, unknown> = {
       ...prevMeta,
-      picked: hasSelectedPage ? prevMeta["picked"] || "page" : "none",
+      picked: pageConnected ? "page" : "none",
+      selected: pageConnected,
       pages_found: Math.max(Number(prevMeta["pages_found"] || 0), pages.length),
       user_access_token: null,
       user_access_token_enc: encryptedUserToken,
       standard_user_access_token_enc: loginMode === "standard" ? encryptedUserToken : prevMeta["standard_user_access_token_enc"] || null,
       business_user_access_token_enc: loginMode === "business" ? encryptedUserToken : prevMeta["business_user_access_token_enc"] || null,
-      page_url: prevMeta["page_url"] || null,
+      page_url: pageUrl,
+      page_source: pageSource,
+      page_business_id: pageBusinessId,
+      page_business_name: pageBusinessName,
+      pending_page_id: pageRefreshFailure ? selectedPageId : null,
+      pending_page_name: pageRefreshFailure ? selectedPageName : null,
       last_login_mode: loginMode,
-    });
+    };
+    const nextMeta = pageRefreshFailure ? { ...metadata, needs_reconnect: true,
+      needs_reconnect_at: new Date().toISOString(), needs_reconnect_reason: "selected_page_access_not_renewed",
+      needs_reconnect_stage: "oauth_page_refresh", needs_reconnect_channel: "facebook" }
+      : withCurrentConnectionVersion("channel:facebook", metadata);
+    const encryptedActiveToken = pageToken ? encryptToken(pageToken) : encryptedUserToken;
 
+    // 5) Persist a connected Page only with its newly verified native token.
     const payload: Record<string, unknown> = {
       user_id: userId,
       provider: "facebook",
       category: "social",
       source: "facebook",
       product: "facebook",
-      status: hasSelectedPage ? "connected" : "account_connected",
+      status: pageConnected ? "connected" : "account_connected",
       email_address: me.email ?? null,
       display_name: me.name ?? null,
       provider_account_id: me.id ?? null,
       scopes: "public_profile,email,pages_show_list,pages_manage_posts,pages_read_engagement,read_insights",
-      access_token_enc: hasSelectedPage ? existingRec["access_token_enc"] || encryptToken(tokenToStore) : encryptToken(tokenToStore),
+      access_token_enc: encryptedActiveToken,
       refresh_token_enc: null,
-      expires_at: hasSelectedPage ? null : expiresAt,
-      resource_id: hasSelectedPage ? selectedPageId : null,
-      resource_label: hasSelectedPage ? selectedPageName : null,
+      expires_at: pageConnected ? null : expiresAt,
+      resource_id: activePageId,
+      resource_label: activePageName,
       meta: nextMeta,
+      updated_at: new Date().toISOString(),
     };
 
     const existingId = asString(existingRec["id"]);
-    let savedIntegration: { id?: unknown; status?: unknown; resource_id?: unknown } | null = null;
+    let savedIntegration: { id?: unknown; status?: unknown; resource_id?: unknown; access_token_enc?: unknown } | null = null;
     if (existingId) {
-      const { data, error: upErr } = await supabaseAdmin
+      const update = supabaseAdmin
         .from("integrations")
         .update(payload)
         .eq("id", existingId)
-        .eq("user_id", userId)
-        .select("id,status,resource_id")
+        .eq("user_id", userId);
+      // A newer OAuth callback or metadata update must win over this snapshot.
+      const metaGuard = existingRec["meta"] == null ? update.is("meta", null) : update.eq("meta", JSON.stringify(existingRec["meta"]));
+      const guardedUpdate = existingRec["updated_at"] == null ? metaGuard.is("updated_at", null) : metaGuard.eq("updated_at", existingRec["updated_at"]);
+      const { data, error: upErr } = await guardedUpdate
+        .select("id,status,resource_id,access_token_enc")
         .single();
       if (upErr) return fail("db_update_failed", "La mise à jour a échoué.");
       savedIntegration = data;
@@ -305,18 +364,18 @@ export async function GET(req: Request) {
       const { data, error: insErr } = await supabaseAdmin
         .from("integrations")
         .insert(payload)
-        .select("id,status,resource_id")
+        .select("id,status,resource_id,access_token_enc")
         .single();
       if (insErr) return fail("db_insert_failed", "Le service est momentanément indisponible. Merci de réessayer.");
       savedIntegration = data;
     }
 
-    const expectedStatus = hasSelectedPage ? "connected" : "account_connected";
+    const expectedStatus = pageConnected ? "connected" : "account_connected";
     const savedResourceId = asString(savedIntegration?.resource_id);
     if (
       !savedIntegration?.id ||
       asString(savedIntegration.status) !== expectedStatus ||
-      (hasSelectedPage ? savedResourceId !== selectedPageId : savedResourceId !== null)
+      savedResourceId !== activePageId || asString(savedIntegration.access_token_enc) !== encryptedActiveToken
     ) {
       return fail("db_postcondition_failed", "La connexion Facebook n’a pas été enregistrée. Réessayez.");
     }
@@ -332,10 +391,10 @@ export async function GET(req: Request) {
           ...currentFacebook,
           accountConnected: true,
           userEmail: me.email ?? null,
-          pageConnected: hasSelectedPage,
-          pageId: selectedPageId,
-          pageName: selectedPageName,
-          url: hasSelectedPage ? asString(prevMeta["page_url"]) || null : null,
+          pageConnected,
+          pageId: activePageId,
+          pageName: activePageName,
+          url: pageUrl,
         },
       };
       await supabaseAdmin.from("pro_tools_configs").upsert({ user_id: userId, settings: merged }, { onConflict: "user_id" });
@@ -345,6 +404,8 @@ export async function GET(req: Request) {
 
     // Invalidate stats cache so iNrStats + Generator reflect the new connection immediately.
     await invalidateUserStatsCache(supabase, userId);
+
+    if (pageRefreshFailure) return fail(pageRefreshFailure.code, pageRefreshFailure.message);
 
     const finalUrl = new URL(returnTo, siteUrl);
     finalUrl.searchParams.set("linked", "facebook");

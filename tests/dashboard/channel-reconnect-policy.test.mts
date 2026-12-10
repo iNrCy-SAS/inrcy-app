@@ -12,6 +12,22 @@ import {
   publicationChannelRequiresReconnect,
 } from "../../lib/publicationChannelAvailability.ts";
 
+test("local OAuth configuration failures never mark any provider for reconnection",()=>{
+  const failures=[
+    Object.assign(new Error("Invalid access token"),{code:"OAUTH_CONFIGURATION_INVALID"}),
+    new Error("OAUTH_CONFIGURATION_INVALID: missing local key"),
+    "Missing INRCY_CREDENTIALS_SECRET env var",
+    "INRCY_CREDENTIALS_SECRET must be 32 bytes base64",
+    "Configuration Google OAuth incomplète côté serveur.",
+    "Configuration LinkedIn incomplète côté serveur.",
+    "invalid_client: provider app rejected",
+    "unauthorized_client: provider app rejected",
+  ];
+  for(const channel of OAUTH_PUBLICATION_CHANNELS)for(const error of failures){
+    assert.equal(isProviderReconnectRequired({channel,error,stage:"stats_provider_metrics",userMessage:`${channel} à reconnecter`}),false,`${channel}: configuration cannot poison stored authorizations`);
+  }
+});
+
 test("real provider OAuth failures require reconnection on every publication channel", () => {
   const cases = [
     ["gmb", "Request had invalid authentication credentials."],

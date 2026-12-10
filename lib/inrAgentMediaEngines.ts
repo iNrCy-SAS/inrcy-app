@@ -39,7 +39,8 @@ export function supportsInrAgentNativeImageFormat(engine: AiMediaImageEngine, fo
 
 /** Stable randomness: the same slot/part keeps its engine on every replay.
  * Eligibility comes from the Studio catalogue, including retired-model limits.
- * HeyGen's existing cinematic route handles product, place and people references.
+ * HeyGen remains readable in frozen snapshots; new AUTO cannot yet express
+ * Studio's explicit Cinematic Avatar mode and must not select its old route.
  */
 export function selectInrAgentMediaEngine(args: {
   kind: "image" | "video";
@@ -80,13 +81,12 @@ export function selectInrAgentMediaEngine(args: {
   const durationSeconds = args.durationSeconds || 8;
   const requiredCharacters = args.references.filter(image => image.role === "character" && image.usage === "required").length;
   const candidates = AI_MEDIA_AVAILABLE_VIDEO_MODELS.flatMap(model => {
+    if (model.id === "heygen-avatar") return [];
     if (args.available && !args.available.videos.includes(model.id)) return [];
     // Essential generation composes the reference scene into one first frame
     // for these routes; direct/R2V providers receive the original references.
     const transmittedReferences = references && model.id !== "wan27" && model.transport !== "kling-direct" && model.transport !== "heygen-direct" ? 1 : references;
     if (references ? !model.supportsImageToVideo || transmittedReferences > model.maxReferenceImages : !model.supportsTextToVideo) return [];
-    // Avatar/Cinematic is chosen deliberately for supplied references, not random portraits.
-    if (!references && model.id === "heygen-avatar") return [];
     if (requiredCharacters > 1 &&
       args.animationProviderConsent !== model.id) return [];
     const resolution = model.resolutions.includes("720p") ? "720p" : model.defaultResolution;
@@ -97,7 +97,7 @@ export function selectInrAgentMediaEngine(args: {
       teamVideoSpeechMode: "voiceover", withNarration: args.withNarration })) return [];
     return [{ id: model.id, resolution }];
   }).sort(seedOrder);
-  const selected = (references ? candidates.find(model => model.id === "heygen-avatar") : null) || candidates[0];
+  const selected = candidates[0];
   return selected ? { version: 2, imageEngine: null, videoEngine: selected.id, videoResolution: selected.resolution,
     reason: references ? "reference_video" : "compatible_catalogue" } : null;
 }
