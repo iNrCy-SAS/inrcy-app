@@ -2,6 +2,7 @@ import "server-only";
 import { resolveAiMediaEditorialReasoning } from "./aiGatewayReasoning.ts";
 import { resolveBusinessDnaStageTimeoutMs } from "./businessDnaAnalysisTiming.ts";
 import { resolveBoosterStageTimeoutMs } from "./boosterAiFallbackTiming.ts";
+import { resolveSiteGenerationStageTimeoutMs } from "./siteGenerationFallbackTiming.ts";
 
 import { fetchWithRetry } from "@/lib/observability/fetch";
 import {
@@ -135,6 +136,8 @@ type AiGenerateJsonBaseOptions = {
   images?: Array<{ dataUrl: string; detail?: "low" | "high" | "auto" }>;
   /** Keep sensitive images on the selected provider; never use cross-provider fallback. */
   allowProviderFallback?: boolean;
+  /** Sites can repair a schema failure once from their authoritative brief. */
+  returnInvalidOutputToCaller?: boolean;
   /** A Booster quality repair continues on the transport that recovered its writer. */
   fallbackContinuation?: AiGenerationFallbackInfo;
   maxOutputTokens?: number;
@@ -825,6 +828,11 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
     if (!timeout) throw new AiOperationDeadlineExceededError();
     return timeout;
   };
+  const siteStageTimeout = (stage: AiGenerationAttemptStage) => {
+    const timeout=resolveSiteGenerationStageTimeoutMs({stage,hardDeadlineAt,requestedTimeoutMs,gatewayFallbackAvailable,directFallbackAvailable});
+    if(!timeout)throw new AiOperationDeadlineExceededError();
+    return timeout;
+  };
   const markStage = (stage: AiGenerationAttemptStage) => {
     attemptedStages.push(stage);
     try {
@@ -840,7 +848,9 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
 
   try {
   if (gatewayCredential && !(boosterContinuation?.transport === "openai_direct" && directFallbackAvailable)) {
-    const primaryTimeoutMs = opts.feature === "business-dna.analyze"
+    const primaryTimeoutMs = opts.feature === "sites.generate"
+      ? siteStageTimeout("primary")
+      : opts.feature === "business-dna.analyze"
       ? dnaStageTimeout("primary")
       : opts.feature === "booster.publish" && directFallbackAvailable
       ? boosterStageTimeout("primary")
@@ -891,6 +901,7 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
       lastError = error;
       if (opts.allowProviderFallback === false) throw error;
       const classification = classifyAiAttemptFallback(error, hasImages);
+      if(opts.feature==="sites.generate"&&opts.returnInvalidOutputToCaller&&classification.reason==="invalid_output")throw error;
       if (!classification.eligible) throw error;
       fallbackReason = classification.reason;
 
@@ -909,7 +920,9 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
           gatewayFallback.model,
           process.env.AI_GATEWAY_ALLOWED_MODELS,
         );
-        const gatewayFallbackTimeoutMs = opts.feature === "business-dna.analyze"
+        const gatewayFallbackTimeoutMs = opts.feature === "sites.generate"
+          ? siteStageTimeout("gateway_model")
+          : opts.feature === "business-dna.analyze"
           ? dnaStageTimeout("gateway_model")
           : boosterGatewayTimeoutMs !== undefined
           ? boosterGatewayTimeoutMs
@@ -977,6 +990,7 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
         } catch (error) {
           lastError = error;
           const fallbackClassification = classifyAiAttemptFallback(error, hasImages);
+          if(opts.feature==="sites.generate"&&opts.returnInvalidOutputToCaller&&fallbackClassification.reason==="invalid_output")throw error;
           if (!fallbackClassification.eligible) throw error;
           fallbackReason = fallbackClassification.reason;
         }
@@ -987,7 +1001,9 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
   if (opts.allowProviderFallback !== false && directCredential && hasTimeForFallback(hardDeadlineAt)) {
     const directModel = getOpenAiDirectFallbackModel();
     const accountingModel = getOpenAiDirectAccountingModel();
-    const directTimeoutMs = opts.feature === "business-dna.analyze"
+    const directTimeoutMs = opts.feature === "sites.generate"
+      ? siteStageTimeout("openai_direct")
+      : opts.feature === "business-dna.analyze"
       ? dnaStageTimeout("openai_direct")
       : opts.feature === "booster.publish" && gatewayCredential
       ? boosterStageTimeout("openai_direct")

@@ -33,6 +33,7 @@ export async function generateReviewedSiteText<T extends Record<string, unknown>
     try {
       previous = await aiGenerateJSON<Record<string, unknown>>({ feature: "sites.generate", accountId: options.accountId,
         engine: options.engine, budget, maxOutputTokens: policy.maxOutputTokens, system, input,
+        returnInvalidOutputToCaller: attempt === 0,
         responseSchema: { name: options.schemaName, strict: true, schema: options.schema } });
       return options.validate(previous);
     } catch (error) {
