@@ -2260,7 +2260,7 @@
     "tests/ai-media-generation/ai-media-character-voice-ui-runtime.test.mts": "cf264ebf66bfc69b9278b5bd33f127f37b058a065b52d0c9e458efdf98963af8",
     "tests/ai-media-generation/ai-media-direct-video-pipeline-runtime.test.mts": "3c7938368dc5ec913225bd8b34c0fb4eedf89877e2a46c3d9393f3c67d262c17",
     "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts": "f223ac802a97dc2842cc1096606812dceb5a8125ce3e3ea19f5cda16837093e9",
-    "tests/ai-media-generation/ai-media-free-generation-prompt-runtime.test.mts": "387305fb1bedf79aa20878c7d40bb8557836dba053ac2aa9834bc4b593f28937",
+    "tests/ai-media-generation/ai-media-free-generation-prompt-runtime.test.mts": "61dc65389a220241948f3895feaa335b9a89ceff32ce05b1138a7123e265a511",
     "tests/ai-media-generation/ai-media-free-generation-route-runtime.test.mts": "e260583a5ea68ea3a58fcd1468146476fa0600b06d8222bf58888bec73958c8c",
     "tests/ai-media-generation/ai-media-free-grok-voiceover-runtime.test.mts": "f7e4c6e81b280611585e3f684c4aa0bfa420f9bf11df7e424de370f392243b12",
     "tests/ai-media-generation/ai-media-model-credit-pricing.test.mts": "fb1e67347197d3015b164b0c835b5c7fa9ee60d317eefc480862dd56b17569e2",
