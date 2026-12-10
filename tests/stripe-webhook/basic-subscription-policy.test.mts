@@ -22,10 +22,10 @@ test("Basic includes 50 common media credits per month and retains Studio top-up
  for(const [edition,expected] of [["basic",50],["standard",735],["premium",2530]] as const){const limit=AI_MEDIA_MONTHLY_LIMITS[edition];assert.equal(getAiMediaMonthlyCredits(edition),expected);assert.equal(limit.studioEnabled,true);}
 });
 test("Basic permits manual tools and publication planning but blocks agent automation and Premium tools",()=>{
- for(const route of ["/dashboard","/dashboard/generer-media","/dashboard/mediatheque","/dashboard/stats","/dashboard/e-reputation","/dashboard/agent","/dashboard/agent/publications"]) assert.equal(isDashboardRouteAllowedForEdition(route,undefined,"basic"),true,route);
- for(const route of ["/dashboard/agent/stats","/dashboard/agent/campaigns","/dashboard/ads","/dashboard/crm","/dashboard/agenda"]) assert.equal(isDashboardRouteAllowedForEdition(route,undefined,"basic"),false,route);
- for(const route of ["/api/agent/scheduled-actions","/api/agent/scheduled-actions/manual-publication","/api/agent/scheduled-actions/manual-publication/execute"]) assert.equal(isApiRouteAllowedForEdition(route,undefined,"basic"),true,route);
- for(const route of ["/api/agent/actions","/api/agent/actions/execute","/api/agent/settings","/api/crm/contacts","/api/ads/campaigns"]) assert.equal(isApiRouteAllowedForEdition(route,undefined,"basic"),false,route);
+ for(const route of ["/dashboard","/dashboard/generer-media","/dashboard/mediatheque","/dashboard/stats","/dashboard/e-reputation","/dashboard/crm","/dashboard/agent","/dashboard/agent/publications"]) assert.equal(isDashboardRouteAllowedForEdition(route,undefined,"basic"),true,route);
+ for(const route of ["/dashboard/agent/stats","/dashboard/agent/campaigns","/dashboard/ads","/dashboard/agenda"]) assert.equal(isDashboardRouteAllowedForEdition(route,undefined,"basic"),false,route);
+ for(const route of ["/api/crm/contacts","/api/agent/scheduled-actions","/api/agent/scheduled-actions/manual-publication","/api/agent/scheduled-actions/manual-publication/execute"]) assert.equal(isApiRouteAllowedForEdition(route,undefined,"basic"),true,route);
+ for(const route of ["/api/agent/actions","/api/agent/actions/execute","/api/agent/settings","/api/ads/campaigns","/api/crm/send-mail"]) assert.equal(isApiRouteAllowedForEdition(route,undefined,"basic"),false,route);
  assert.equal(isApiRouteAllowedForEdition("/api/booster/publish-now",undefined,"basic"),true);assert.equal(hasAgentAutomationAccess("basic"),false);assert.equal(hasPremiumDashboardAccess("basic"),false);
  assert.equal(hasAgentAutomationAccess("standard"),true);assert.equal(hasPremiumDashboardAccess("premium"),true);
 });

@@ -45,6 +45,10 @@ const USER_CONTENT_CALLS = new Map<string, number>([
   ["lib/aiMediaNarration.ts", 1],
   ["lib/boosterPublishGeneration.ts", 1],
   ["lib/templateAiGeneration.ts", 1],
+  // Sites consumes the reviewed questionnaire through its own scoped generation contracts.
+  ["lib/sites/domainSuggestions.ts", 1],
+  ["lib/sites/siteGenerationQuality.ts", 1],
+  ["lib/sites/siteImprovementAi.ts", 1],
 ]);
 
 const TECHNICAL_CALLS = new Map<string, number>([

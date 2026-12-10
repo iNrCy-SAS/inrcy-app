@@ -9,7 +9,7 @@ import * as editionPolicy from "../../lib/dashboardEdition.ts";
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const require = createRequire(import.meta.url);
 const dashboard = JSON.parse(read("messages/fr-FR/dashboard.json"));
-const messages = { dashboard, shell: JSON.parse(read("messages/fr-FR/shell.json")) };
+const messages = { dashboard, shell: JSON.parse(read("messages/fr-FR/shell.json")), crm: JSON.parse(read("messages/fr-FR/crm.json")) };
 const compiled = new Map(["DashboardTopbar", "DashboardGeneratorHub", "DashboardGeneratorOrb"].map((name) => [name, ts.transpileModule(read(`app/dashboard/_components/${name}.tsx`), {
   fileName: `${name}.tsx`,
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
@@ -114,18 +114,20 @@ for (const edition of ["basic", "standard", "premium", "founder"] as const) {
       test(`desktop header preserves actions and permissions: ${edition}, ${hosted ? "portals" : "header fallback"}, ${isAdmin ? "Admin" : "professional"}`, () => {
         const view = harness(edition);
         const leftHost = hosted ? { slot: "left" } : null;
+        const noticesHost = hosted ? { slot: "notifications" } : null;
         const rightHost = hosted ? { slot: "right" } : null;
-        const tree = view.render("DashboardTopbar", { desktopLeftHost: leftHost, desktopRightHost: rightHost, isAdmin });
+        const tree = view.render("DashboardTopbar", { desktopLeftHost: leftHost, desktopNotificationsHost: noticesHost, desktopRightHost: rightHost, isAdmin });
         assert.equal(view.calls.logout, 0, "Rendering must never initiate logout");
         assert.deepEqual(view.calls.routes, []);
         assert.deepEqual(view.calls.panels, []);
         assert.deepEqual(view.calls.enabled, [false], "Hidden agent must not poll pending actions");
-        assert.deepEqual(view.portals.map(({ host }) => host), hosted ? [leftHost, rightHost] : []);
+        assert.deepEqual(view.portals.map(({ host }) => host), hosted ? [leftHost, noticesHost, rightHost] : []);
         const left = find(tree, (node) => node.props["data-dashboard-desktop-dock"] === "left");
         const right = find(tree, (node) => node.props["data-dashboard-desktop-dock"] === "right");
         if (hosted) {
           assert.equal(view.portals[0].child, left);
-          assert.equal(view.portals[1].child, right);
+          assert.equal(view.portals[1].child, find(tree, node => node.props["data-dashboard-desktop-dock"] === "notifications"));
+          assert.equal(view.portals[2].child, right);
         }
         const leftActions = elements(left).filter(node => node.type === "button");
         assert.deepEqual(leftActions.map(node => node.props["data-testid"] === "inr-assist-preview" ? "assist" : "help"), hosted ? ["assist"] : ["assist", "help"]);
@@ -136,9 +138,13 @@ for (const edition of ["basic", "standard", "premium", "founder"] as const) {
         click(assist);
         assert.equal(view.calls.assistant, 1, "The pink assistant icon opens the assistant panel");
         const rightActions = elements(right).flatMap(node => node.type === NotificationMenu ? ["notifications"] : node.type !== "button" ? []
-          : node.props["data-dashboard-panel"] === "boutique" ? ["shop"] : node.props["data-dashboard-action"] === "cash" ? ["cash"] : ["contact"]);
-        assert.deepEqual(rightActions, edition === "founder" ? ["notifications", "shop", "contact", "cash"] : ["notifications", "shop", "contact"]);
-        assert.equal(elements(left).filter(node => node.type === NotificationMenu).length, 0);
+          : node.props["data-dashboard-panel"] === "boutique" ? ["shop"]
+          : node.props["data-testid"] === "dashboard-contacts-open" ? ["contacts"]
+          : node.props["data-dashboard-action"] === "google-reviews" ? ["reviews"]
+          : node.props["data-dashboard-action"] === "cash" ? ["cash"] : ["support"]);
+        assert.deepEqual(rightActions, edition === "founder" ? ["shop", "contacts", "support", "reviews", "cash"] : ["shop", "contacts", "support", "reviews"]);
+        assert.equal(elements(left).filter(node => node.type === NotificationMenu).length, hosted ? 0 : 1,
+          "Notifications move into their own host and keep a left-header fallback before it mounts");
         const company = find(tree, (node) => hasClass(node, "establishmentSlot"));
         const desktopAdmin = elements(company).filter((node) => node.type === "button" && node.props["aria-label"] === dashboard.topbar.adminTitle);
         assert.equal(desktopAdmin.length, isAdmin ? 1 : 0);
@@ -157,7 +163,20 @@ for (const edition of ["basic", "standard", "premium", "founder"] as const) {
         assert.equal(shop.props.title, dashboard.userMenu.shop);
         click(shop);
         assert.equal(view.calls.panels.at(-1), "boutique");
-        assert.equal(elements(right).filter((node) => node.type === "button").length, edition === "founder" ? 3 : 2);
+        const contacts = find(right, node => node.props["data-testid"] === "dashboard-contacts-open");
+        assert.equal(contacts.props["aria-label"], messages.crm.contacts_b0dd615c);
+        assert.equal(contacts.props["data-dashboard-prefetch"], "/dashboard/crm");
+        click(contacts);
+        assert.equal(view.calls.routes.at(-1), "/dashboard/crm");
+        assert.equal(view.calls.userMenu.at(-1), false);
+        assert.equal(view.calls.notificationMenu.at(-1), false);
+        const reviews = find(right, node => node.props["data-dashboard-action"] === "google-reviews");
+        assert.equal(reviews.props["aria-haspopup"], "dialog");
+        click(reviews);
+        assert.equal(view.calls.routes.at(-1), "/dashboard?googleReviews=1&googleReviewsFrom=dashboard");
+        assert.equal(view.calls.userMenu.at(-1), false);
+        assert.equal(view.calls.notificationMenu.at(-1), false);
+        assert.equal(elements(right).filter((node) => node.type === "button").length, edition === "founder" ? 5 : 4);
         for (const label of [dashboard.userMenu.inertia, dashboard.userMenu.referral, dashboard.topbar.menu]) {
           if (label) assert.equal(elements(tree).filter((node) => node.type === "button" && node.props["aria-label"] === label).length, 0);
         }

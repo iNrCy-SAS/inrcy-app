@@ -23,7 +23,7 @@ test("manual tool guides agree with the native Basic access gates", () => {
 });
 
 test("Premium and accounting guidance retains the real native restrictions", () => {
-  for (const [id, navigationId] of [["crm", "crm"], ["calendar", "calendar"], ["ads", "ads"], ["emailing", "campaigns"]]) {
+  for (const [id, navigationId] of [["calendar", "calendar"], ["ads", "ads"], ["emailing", "campaigns"]]) {
     // Campaigns opens a selector on the dashboard; the selected native tool
     // carries the Premium gate, as in dashboardMobileMenuModel.
     const href = id === "emailing" ? "/dashboard/propulser" : getProductNavigation(navigationId!)!.href;
@@ -32,6 +32,12 @@ test("Premium and accounting guidance retains the real native restrictions", () 
     assert.equal(isDashboardDestinationAllowedForEdition(href, "premium"), true, id);
     assert.match(guide(id!).content, /Premium/, id);
   }
+  // The manual Contacts shortcut is included; communications and accounting keep their own gates.
+  for (const edition of ["basic", "standard", "premium"] as const) {
+    assert.equal(isDashboardDestinationAllowedForEdition(getProductNavigation("crm")!.href, edition), true);
+  }
+  assert.match(guide("crm").content, /Contacts manuel.*toutes les offres/);
+  assert.match(guide("crm").content, /Premium\/Founder uniquement/);
   for (const id of ["quotes", "invoices"]) {
     assert.equal(isDashboardDestinationAllowedForEdition(getProductNavigation(id)!.href, "premium"), false);
     assert.match(guide(id).content, /droits comptables/);

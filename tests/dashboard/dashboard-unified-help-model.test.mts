@@ -79,11 +79,11 @@ test("Threads guides follow the Meta pilot without leaking into subsequent non-p
   }
 });
 
-test("Standard keeps its publication history and locks CRM, Calendar and campaign tools", () => {
+test("Standard keeps its publication history and manual Contacts while locking Calendar and campaigns", () => {
   const contacts = model.getHelpGoalTools("contacts", "standard", true);
   assert.deepEqual(contacts.map(({ href, premium }) => ({ href, premium })), [
     { href: "/dashboard/mails?folder=publications&boxView=sent", premium: false },
-    { href: "/dashboard/crm", premium: true },
+    { href: "/dashboard/crm", premium: false },
     { href: "/dashboard/agenda", premium: true },
   ]);
   const growth = model.getHelpGoalTools("grow", "standard", true);

@@ -67,7 +67,7 @@ test("le cockpit validé conserve Booster distinct, les outils quotidiens et les
   const signatures = source.indexOf("{pilotTools.map");
   const relationships = source.indexOf('data-dashboard-relationship-tools="true"');
   const premium = source.indexOf('id="dashboard-premium-title"');
-  const premiumGate = source.indexOf('<fieldset disabled={standardMode}');
+  const premiumGate = source.indexOf('<fieldset disabled={standardMode && !siteTool}');
   const premiumTools = source.indexOf("{premiumTools.map");
 
   assert.ok(booster >= 0 && booster < pilot);
@@ -76,7 +76,7 @@ test("le cockpit validé conserve Booster distinct, les outils quotidiens et les
   assert.doesNotMatch(source, /signatureStyles\.dnaCard/);
 
   // Assert the approved arrangement while preserving destinations and rights.
-  const signatureDefinitions = source.slice(source.indexOf("const signatureTools:"), source.indexOf("const agentControls ="));
+  const signatureDefinitions = source.slice(source.indexOf("const signatureTools:"), source.indexOf("const siteTool:"));
   const signatureNames = Array.from(
     signatureDefinitions.matchAll(/tone: "([^"]+)"/g),
     (match) => match[1],

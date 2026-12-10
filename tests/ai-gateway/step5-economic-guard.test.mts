@@ -46,15 +46,21 @@ test("all Gateway feature tags have explicit economic policies", () => {
     "media.image",
     "media.video",
     "reviews.google",
+    "sites.domains.suggest",
+    "sites.generate",
+    "sites.improve",
     "templates.generate",
   ].sort());
 
-  for (const policy of Object.values(AI_FEATURE_POLICIES)) {
-    assert.ok(policy.maxOutputTokens >= 128 && policy.maxOutputTokens <= 12_000);
+  for (const [feature, policy] of Object.entries(AI_FEATURE_POLICIES)) {
+    // A six-page Sites draft has its own reviewed envelope; other features keep the original limit.
+    assert.ok(policy.maxOutputTokens >= 128 && policy.maxOutputTokens <= (feature === "sites.generate" ? 18_000 : 12_000), feature);
     assert.ok(policy.maxRetries >= 0 && policy.maxRetries <= 1);
     assert.ok(policy.defaultOperationMaxCalls >= 1);
     assert.ok(policy.defaultOperationMaxReservedOutputTokens >= policy.maxOutputTokens);
   }
+  assert.equal(AI_FEATURE_POLICIES["sites.generate"].defaultOperationMaxCalls, 3);
+  assert.equal(AI_FEATURE_POLICIES["sites.generate"].defaultOperationMaxReservedOutputTokens, 54_000);
 });
 
 test("media copywriting reserves enough output for a complete multi-scene JSON", () => {

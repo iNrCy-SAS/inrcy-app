@@ -132,7 +132,7 @@ test("les CTA dynamiques Standard ne peuvent pas ouvrir un outil Premium", () =>
   );
   assert.equal(
     isDashboardDestinationAllowedForEdition("/dashboard/crm?lead=1", "standard"),
-    false,
+    true, // Manual Contacts is included; this does not unlock Mail/RDV or automation.
   );
   assert.equal(
     isDashboardDestinationAllowedForEdition("/dashboard?action=publish", "standard"),

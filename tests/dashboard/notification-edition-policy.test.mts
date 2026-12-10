@@ -40,12 +40,15 @@ test("downgrades preserve business events and neutralize unavailable actions wit
     const event = notice(kind, { cta_url: "/dashboard/crm" });
     const result = projectNotificationForEdition(event, "standard")!;
     assert.equal(result.body, event.body);
-    assert.equal(result.cta_url, "/dashboard");
+    assert.equal(result.cta_url, "/dashboard/crm", "The manual Contacts shortcut remains available after downgrade");
   }
   const campaign = notice("inragent_scheduled_action_failed", { cta_url: "/dashboard/agent", meta: { targetTool: "mails", actionType: "campaign" } });
   assert.equal(projectNotificationForEdition(campaign, "standard")?.cta_url, "/dashboard");
   assert.equal(projectNotificationForEdition(campaign, "premium")?.cta_url, "/dashboard/agent");
-  assert.equal(projectNotificationForEdition(notice("onboarding_connect_facebook", { cta_url: "/dashboard/crm" }), "standard"), null);
+  const manualContacts = notice("onboarding_connect_facebook", { cta_url: "/dashboard/crm" });
+  assert.deepEqual(projectNotificationForEdition(manualContacts, "standard"), manualContacts);
+  assert.equal(projectNotificationForEdition(notice("onboarding_connect_facebook", { cta_url: "/dashboard/agenda" }), "standard"), null,
+    "A non-business recommendation to an unavailable Premium tool still stays hidden");
   const accounting = notice("accounting_recommendation", { cta_url: "/dashboard/factures" });
   assert.equal(projectNotificationForEdition(accounting, "premium"), null);
   assert.equal(projectNotificationForEdition(accounting, "founder")?.cta_url, "/dashboard/factures");

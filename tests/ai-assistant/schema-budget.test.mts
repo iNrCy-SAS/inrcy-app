@@ -507,6 +507,12 @@ test("every professional page and legacy alias has a reviewed guide and public i
     "/dashboard/settings/contact": "help", "/dashboard/settings/ia": "ai-configuration",
     "/dashboard/settings/preferences": "account-preferences-privacy", "/dashboard/settings/profil": "business-dna", "/dashboard/stats": "stats",
   };
+  // Sites remains a private admin pilot, outside public assistant navigation.
+  // This is an exact reviewed exception, so a new page still fails the inventory.
+  const privatePages = ["/dashboard/sites"];
+  const sitesPage = readFileSync(resolve(ROOT, "app/dashboard/sites/page.tsx"), "utf8");
+  assert.match(sitesPage, /if \(!await readCurrentSiteAdminPilotIdentity\(\)\) notFound\(\)/);
+  assert.equal(getAssistantInternalDestination(privatePages[0]), undefined);
   const pages: string[] = [];
   const visit = (directory: string, route: string) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -515,7 +521,7 @@ test("every professional page and legacy alias has a reviewed guide and public i
     }
   };
   visit(resolve(ROOT, "app/dashboard"), "/dashboard");
-  assert.deepEqual(pages.sort(), Object.keys(registry).sort(), "A new pro page must receive a reviewed guide and visible navigation label");
+  assert.deepEqual(pages.sort(), [...Object.keys(registry), ...privatePages].sort(), "A new pro page must receive a reviewed guide and visible navigation label");
   const readGuide = h.guides.createInrAssistantAppGuideTool();
   for (const [route, guideId] of Object.entries(registry)) {
     const destination = getAssistantInternalDestination(route);

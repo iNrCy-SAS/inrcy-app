@@ -97,15 +97,32 @@ for (const allowed of [false, true]) {
   });
 }
 
-for (const href of ["/dashboard/ads", "/dashboard/crm", "/dashboard/agenda", "/dashboard/propulser", "/dashboard/fideliser", "/dashboard?panel=mails"]) {
+for (const href of ["/dashboard/ads", "/dashboard/agenda", "/dashboard/propulser", "/dashboard/fideliser", "/dashboard?panel=mails"]) {
   test(`Standard help preserves the existing permission gate for ${href}`, () => {
     const h = harness({ edition: "standard" });
     h.navigate(href);
     assert.deepEqual(h.history, []);
-    assert.equal(h.prompts.length, 0);
+    assert.equal(h.prompts.length, 0, "Premium tools remain denied before the unsaved-change guard");
     assert.equal(h.state.help, true);
   });
 }
+test("Standard manual Contacts waits for the unsaved-change guard and preserves a refused draft", async () => {
+  const h = harness({ edition: "standard" });
+  h.navigate("/dashboard/crm");
+  assert.equal(h.prompts.length, 1);
+  assert.deepEqual(h.history, []);
+  await h.decide(false);
+  assert.deepEqual(h.history, []);
+  assert.equal(h.state.help, true);
+});
+test("manual Contacts help navigates only after accepting the unsaved-change guard", async () => {
+  const h = harness({ edition: "standard" });
+  h.navigate("/dashboard/crm");
+  await h.decide(true);
+  assert.deepEqual(h.history, [{ action: "push", href: "/dashboard/crm" }]);
+  assert.equal(h.state.help, false);
+});
+
 test("disabled agent access and the Threads pilot retain their independent gates", () => {
   for (const [options, href] of [[{ agent: false }, "/dashboard/agent/publications"], [{ meta: false }, "/dashboard?panel=threads"]] as const) {
     const h = harness(options);

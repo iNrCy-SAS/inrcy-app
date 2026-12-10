@@ -59,8 +59,10 @@ test("le socle réunit Stats puis Send et Studio, et Premium regroupe quatre out
 });
 test("les cartes Premium partagent le rendu, les agents et le verrouillage de section", () => {
   assert.match(modules, /const renderSignatureTool/);
+  assert.match(modules, /const siteTool:[^\n]*= onOpenSites \?/);
+  assert.match(modules, /disabled=\{Boolean\(standardMode && tool\.premiumOnly\)/);
   assert.match(modules, /tone: "campaignCard"[^\n]*premiumOnly: true[^\n]*onOpen: openCampaignModal/);
-  assert.match(modules, /<fieldset disabled=\{standardMode\}[^>]*data-dashboard-premium-tools="true"/);
+  assert.match(modules, /<fieldset disabled=\{standardMode && !siteTool\}[^>]*data-dashboard-premium-tools="true"/);
   assert.match(modules, /tool\.tone === "campaignCard" \? agentControls\("campaigns",/);
   assert.match(modules, /tool\.tone === "campaignCard" \? planningControl\("campaigns"\)/);
   assert.match(modules, /!standardMode && campaignModalOpen \?/);

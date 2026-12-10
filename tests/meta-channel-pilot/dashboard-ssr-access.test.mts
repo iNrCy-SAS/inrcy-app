@@ -26,6 +26,7 @@ async function renderPage(actorRole: Role, accountRole: Role) {
   };
   const loaded = new Map<string, Record<string, unknown>>();
   const observed: Array<{ accountId: string; pilot: boolean | undefined }> = [];
+  const sitePilotChecks: Array<{ accountId: string; actorId: string }> = [];
   function load(file: string): Record<string, unknown> {
     if (loaded.has(file)) return loaded.get(file)!;
     const loadedModule = { exports: {} as Record<string, unknown> };
@@ -43,7 +44,12 @@ async function renderPage(actorRole: Role, accountRole: Role) {
       if (id === "@/lib/metaChannelRollout") return load("lib/metaChannelRollout.ts");
       if (id === "@/lib/reviewerAccess") return load("lib/reviewerAccess.ts");
       if (id === "@/lib/metaChannelRolloutServer") return load("lib/metaChannelRolloutServer.ts");
-      if (id === "@/lib/multicompte/server") return { getCurrentInrcyAccountScope: async () => ({ supabase: client, scope: { activeUserId: accountId } }) };
+      if (id === "@/lib/multicompte/server") return { getCurrentInrcyAccountScope: async () => ({ supabase: client, user: { id: actorId }, scope: { activeUserId: accountId, activeAccount: { id: accountId } } }) };
+      if (id === "@/lib/sites/adminPilotAccess") return { isSiteAdminPilotIdentityAllowed: async (account: string, actor: string) => {
+        sitePilotChecks.push({ accountId: account, actorId: actor });
+        // These channel fixtures are outside the separately approved private Sites principal.
+        assert.equal(account, accountId); assert.equal(actor, actorId); return false;
+      } };
       if (id === "@/lib/channelConnectionState") return { getChannelConnectionStates: async (database: unknown, activeId: string, _preload: unknown, options?: { metaPilotEnabled?: boolean }) => {
         assert.equal(database, client);
         observed.push({ accountId: activeId, pilot: options?.metaPilotEnabled });
@@ -60,7 +66,7 @@ async function renderPage(actorRole: Role, accountRole: Role) {
   const result = await Page();
   const dashboard = nodes(result).find(node => node.type === "DashboardClient");
   assert.ok(dashboard);
-  return { dashboard, observed, accountId };
+  return { dashboard, observed, accountId, actorId, sitePilotChecks };
 }
 
 for (const [actorRole, accountRole, expected] of [
@@ -72,7 +78,9 @@ for (const [actorRole, accountRole, expected] of [
 ] as const) {
   test("SSR channels respect actor " + actorRole + " and active account " + accountRole + " before hydration", async () => {
     // Execute the real page, getMyRole and shared actor/account rollout helper against fixture identities.
-    const { dashboard, observed, accountId } = await renderPage(actorRole, accountRole);
+    const { dashboard, observed, accountId, actorId, sitePilotChecks } = await renderPage(actorRole, accountRole);
+    assert.deepEqual(sitePilotChecks, [{ accountId, actorId }]);
+    assert.equal(dashboard.props.siteAdminPilotIdentity, null, "channel rollout never grants the private Sites pilot");
     assert.deepEqual(observed, [{ accountId, pilot: expected }]);
     assert.equal(dashboard.props.initialOfficialChannelStatesUserId, accountId);
     const states = dashboard.props.initialOfficialChannelStates as { instagram: { connected: boolean }; threads: { connected: boolean }; facebook: { pageConnected: boolean } };

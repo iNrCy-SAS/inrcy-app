@@ -72,7 +72,7 @@ test("the real feed resolves the active pack, hides old Premium recommendations 
     assert.equal(body.unreadCount, body.totalCount);
     const lead = body.items.find((row: Row) => row.kind === "inrsearch_lead");
     assert.equal(lead.body, "Un client vous a contacté");
-    assert.equal(lead.cta_url, edition === "basic" || edition === "standard" ? "/dashboard" : "/dashboard/crm");
+    assert.equal(lead.cta_url, "/dashboard/crm", "Manual Contacts is included in every active edition");
     if (edition === "basic" || edition === "standard") {
       assert.doesNotMatch(JSON.stringify(body), /Gmail|Microsoft|cross_sell_mail|crm_refresh/);
       const mixed = body.items.find((row: Row) => row.kind === "connect_channels");
