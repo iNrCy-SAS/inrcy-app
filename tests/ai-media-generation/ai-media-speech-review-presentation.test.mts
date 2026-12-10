@@ -174,3 +174,47 @@ test("all nine media catalogues provide the compact review notice", () => {
     assert.equal(typeof message, "string"); assert.ok(message.length > 10 && message.length < 120);
   }
 });
+
+test("the real serializer exposes only the recorded Cinematic Avatar enum for a HeyGen video", async () => {
+  const metadata = { provenance: { video_engine: "heygen-avatar", heygen_video_mode: "cinematic", private_prompt: "PRIVATE_MODE_CANARY" }, private_token: "PRIVATE_MODE_CANARY" };
+  const before = structuredClone(metadata);
+  for (const accepted of [false, true]) {
+    const item = await serialize(row(metadata, accepted));
+    assert.equal(item.heygen_video_mode, "cinematic");
+    assert.equal(Object.hasOwn(item, "media_metadata"), false);
+    assert.doesNotMatch(JSON.stringify(item), /PRIVATE_MODE_CANARY|private_prompt|private_token|provenance/);
+  }
+  assert.deepEqual(metadata, before);
+  for (const invalid of [null, {}, { heygen_video_mode: "cinematic" }, { provenance: null }, { provenance: [] }, { provenance: "cinematic" },
+    { provenance: { video_engine: "kling", heygen_video_mode: "cinematic" } },
+    { provenance: { heygen_video_mode: "cinematic" } },
+    { provenance: { video_engine: "heygen-avatar", heygen_video_mode: "presenter" } },
+    { provenance: { video_engine: "heygen-avatar", heygen_video_mode: true } }]) {
+    assert.equal(Object.hasOwn(await serialize(row(invalid)), "heygen_video_mode"), false);
+  }
+  assert.equal(Object.hasOwn(await serialize(row(metadata, false, "image")), "heygen_video_mode"), false);
+});
+
+test("the real result badge follows the saved media mode through replay and ignores the current editor mode", async () => {
+  const render = ui(), t = catalogTranslator("media");
+  const cinematic = await serialize(row({ provenance: { video_engine: "heygen-avatar", heygen_video_mode: "cinematic" } }));
+  const presenter = await serialize(row({ provenance: { video_engine: "heygen-avatar" } }));
+  const props = { accountId: "account-a", kind: "video", format: "story", durationSeconds: 30, progress: 100, operationLocked: false,
+    finishing: false, generationCancellable: false, cancelConfirmationOpen: false, disabled: false, acceptMode: "insert",
+    setCancelConfirmationOpen() {}, handleRequestGenerationStop() {}, handleConfirmGenerationStop() {}, handleEditCriteria() {},
+    handleConfirm() {}, handleSaveToLibrary() {}, handleGenerate() { assert.fail("Rendering a saved badge never generates media"); } };
+  for (const videoEngineResult of [null, "heygen-avatar"]) for (const kind of ["image", "video"]) {
+    const result = { item: cinematic, format: "story", draft: true, recovered: true, videoEngineResult, quota: { accountId: "account-a" } };
+    const badge = elements(render({ ...props, kind, heygenVideoMode: undefined, referenceCinematicRequested: false, generationResult: result }))
+      .find(node => node.props.className === "engineResultBadge");
+    assert.ok(badge); assert.equal(badge.props["data-fallback"], false);
+    assert.equal(text(badge), t("ai_generator_generated_model", { model: models.AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL.label }));
+  }
+  const result = { item: presenter, format: "story", draft: true, videoEngineResult: "heygen-avatar", quota: { accountId: "account-a" } };
+  const badge = elements(render({ ...props, heygenVideoMode: "cinematic", referenceCinematicRequested: true, generationResult: result }))
+    .find(node => node.props.className === "engineResultBadge");
+  assert.ok(badge);
+  assert.equal(text(badge), t("ai_generator_generated_model", { model: models.getAiMediaVideoModel("heygen-avatar").label }));
+  assert.equal(elements(render({ ...props, generationResult: { ...result, item: { ...presenter, media_type: "image", heygen_video_mode: "cinematic" } } }))
+    .some(node => node.props.className === "engineResultBadge"), false);
+});

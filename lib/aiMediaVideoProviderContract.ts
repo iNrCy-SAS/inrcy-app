@@ -278,6 +278,7 @@ export function buildAiMediaVideoProviderContract(args: {
       references: buildAiMediaVideoReferenceContract(args),
       ...(globalMediaConstraints ? { globalMediaConstraints } : {}),
     } satisfies Omit<AiMediaVideoProviderContract, "sha256">;
+    if (args.request.heygenVideoMode === "cinematic") base.parameters += ";heygen_video_mode=cinematic";
     return Object.freeze({ ...base, sha256: hashAiMediaVideoProviderContract(base) });
   }
   const profileFallback =
@@ -295,6 +296,7 @@ export function buildAiMediaVideoProviderContract(args: {
     references: buildAiMediaVideoReferenceContract(args),
     ...(globalMediaConstraints ? { globalMediaConstraints } : {}),
   } satisfies Omit<AiMediaVideoProviderContract, "sha256">;
+  if (args.request.heygenVideoMode === "cinematic") base.parameters += ";heygen_video_mode=cinematic";
   return Object.freeze({
     ...base,
     sha256: hashAiMediaVideoProviderContract(base),

@@ -9,7 +9,7 @@ const accountId = "11111111-1111-4111-8111-111111111111", jobId = "22222222-2222
 const key = "inrcy-" + "a".repeat(40);
 const task: AiMediaPendingVideo = { provider: "heygen-direct", model: "heygen-avatar-iv", videoId: "voice-preparation", stage: "voice_preparation",
   temporaryVoiceIds: ["original-voice"], temporaryAvatarGroupIds: ["original-group"], temporaryAssetIds: ["original-background"], estimatedCostMicroUsd: 640_000 };
-function fixture(): Preparation.HeygenPreparedVideo { return { version: 1, accountId, jobId, createdAt: Date.now(), state: "waiting", idempotencyKey: key,
+function fixture(): Preparation.HeygenPreparedStudioVideo { return { version: 1, accountId, jobId, createdAt: Date.now(), state: "waiting", idempotencyKey: key,
   reservation: null, input: { title: key, resolution: "1080p", aspect_ratio: "9:16", scenes: [{ type: "avatar_video", input: { type: "avatar", avatar_id: "original-avatar",
     background: { type: "image", source: { type: "asset_id", asset_id: "original-background" } }, remove_background: true,
     script: "Bonjour, voici le texte privé inchangé.", voice_id: "original-voice" } }] } }; }
@@ -24,7 +24,7 @@ function harness(options: { state?: "ACTIVE" | "PENDING" | "FAILED"; voiceReadFa
     client: { getVoiceStatus: async id => { assert.equal(id, "original-voice"); events.push("get-voice"); if(options.voiceReadFails)throw new api.HeygenApiError(503,"request_failed"); return options.state || "PENDING"; },
       submitVideo: async (input, idempotency) => { assert.equal(stored.state, "submitting", "the durable fence must precede POST"); assert.equal(idempotency, key); posts.push(input); events.push("post-video");
         if (options.submit) throw new api.HeygenApiError(options.submit === "rejected" ? 402 : 0, "request_failed", options.submit === "uncertain"); return "accepted-video"; } },
-    save: async value => { events.push("save:" + value.state); if (value.state === options.saveFailsAt) throw new Error("private storage unavailable"); stored = structuredClone(value); },
+    save: async value => { assert.ok(value.version === 1); events.push("save:" + value.state); if (value.state === options.saveFailsAt) throw new Error("private storage unavailable"); stored = structuredClone(value); },
     accepted: async id => { events.push("receipt:" + id); if (options.receiptFails) throw new Error("metadata unavailable"); },
     assertLease: async () => { events.push("assert-lease"); if (options.leaseLost || options.leaseLostAfterFence && stored.state === "submitting") throw new Error("lease lost"); },
   });

@@ -56,7 +56,7 @@ type Manifest = {
 /** Persist diagnostics only: brief/prompt and unrelated dialogue never enter metadata. */
 function safeMetadata(input: Record<string, unknown>) {
   const output: Record<string, unknown> = {};
-  for (const key of ["provider", "model", "prompt_version", "prompt_sha256", "casting_variant_key", "soundtrack_id", "video_engine_result", "format", "video_engine", "video_resolution", "creation_mode"]) {
+  for (const key of ["provider", "model", "prompt_version", "prompt_sha256", "casting_variant_key", "soundtrack_id", "video_engine_result", "format", "video_engine", "video_resolution", "creation_mode", "heygen_video_mode"]) {
     const value = input[key];
     if (value === null) output[key] = null;
     else if (typeof value === "string" && !value.includes("://") && /^[a-z0-9_.:/+\-]{1,300}$/i.test(value)) output[key] = value;
@@ -113,7 +113,7 @@ export async function startPendingAiMediaVideoAnchor(args: { accountId: string; 
   await rpc("start_ai_media_composition_checkpoint_v2", { ...parameters(checkpoint), p_actor_auth_user_id: uuid(args.authUserId) });
   return checkpoint;
 }
-/** Compensate only an unanchored, unpaid preparation; a ready/claimed render is immutable. */
+/** Compensate an unanchored preparation while retaining paid looks; a ready/claimed render is immutable. */
 export async function abandonPendingHeygenVoicePreparation(args: {
   checkpoint: AiMediaCompositionCheckpoint; task: AiMediaPendingVideo; preparation: HeygenPreparedVideo;
 }): Promise<boolean> {
@@ -126,9 +126,8 @@ export async function abandonPendingHeygenVoicePreparation(args: {
   // A lost ready acknowledgement or another worker can never be compensated.
   if ((await rpc("abandon_ai_media_composition_checkpoint", parameters(args.checkpoint))) !== true) return false;
   const { cleanupHeygenTemporaryResources } = await import("./aiVideoProviderHeygen.ts");
-  const { rollbackAiGatewayAccountAttempt } = await import("@/lib/aiGatewayAccountGuard");
   const settlement = await Promise.allSettled([
-    cleanupHeygenTemporaryResources(args.task), rollbackAiGatewayAccountAttempt(args.preparation.reservation),
+    cleanupHeygenTemporaryResources(args.task), preparationModule.settleHeygenPreparationAccount(args.task, args.preparation, false),
   ]);
   if (settlement.some(value => value.status === "rejected")) console.warn("[ai-media] abandoned voice preparation cleanup deferred", { jobId: args.checkpoint.jobId });
   await failAiMediaGeneration({ accountId: args.checkpoint.accountId, jobId: args.checkpoint.jobId,
@@ -531,6 +530,8 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
         }
         manifest.metadata.provider_request_ids = [pendingProvider.videoId];
       }
+      // Cinematic Avatar shares /v3/videos with Studio, never the separate
+      // /v3/models/videos endpoint used by the existing cinematic provider.
       const result = pendingProvider.model === "heygen-video-1"
         ? await client.getCinematicVideo(pendingProvider.videoId)
         : await client.getVideo(pendingProvider.videoId);
@@ -653,6 +654,7 @@ export async function recoverNextAiMediaCompositionCheckpoint(scope?: { accountI
         provenance: { source: "inrcy_original_ai_video_engine", recovered_composition: true,
           prompt_version: metadata.prompt_version, prompt_sha256: metadata.prompt_sha256, casting_variant_key: metadata.casting_variant_key,
           format: metadata.format, video_engine: metadata.video_engine, video_resolution: metadata.video_resolution, creation_mode: metadata.creation_mode,
+          ...(metadata.heygen_video_mode ? { heygen_video_mode: metadata.heygen_video_mode } : {}),
           duration_seconds: compositionDurationSeconds, ...(pendingProvider ? { requested_duration_seconds: manifest.durationSeconds } : {}),
           active_account_id: checkpoint.accountId, actor_auth_user_id: row.actor_auth_user_id },
         gateway: { provider: metadata.provider, model: metadata.model, provider_request_ids: metadata.provider_request_ids,

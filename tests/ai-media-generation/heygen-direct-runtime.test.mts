@@ -286,7 +286,7 @@ test("pending voices retain full prepared scenes and their IV pin without submit
   const h=providerHarness({voiceState:"PENDING"}),input=args();input.nativeHeygenVisualComposition=true;
   await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),error=>{
     assert.ok(pending.isAiVideoProviderPending(error));assert.equal(error.task.stage,"voice_preparation");
-    assert.equal(error.preparation?.input.scenes.length,2);
+    assert.ok(error.preparation?.version===1);assert.equal(error.preparation.input.scenes.length,2);
     for(const scene of error.preparation!.input.scenes){assert.equal(scene.type,"avatar_video");if(scene.type!=="avatar_video")continue;
       assert.deepEqual(scene.input.engine,{type:"avatar_iv"});assert.equal(scene.input.remove_background,true);
       assert.equal(scene.input.background?.source.asset_id,scene.input.avatar_id.replace("avatar-","background-"));}
@@ -303,12 +303,12 @@ test("the actual provider checkpoint survives nineteen minutes of voice preparat
   await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),error=>{
     assert.ok(pending.isAiVideoProviderPending(error));deferred=error;return true;
   });
-  assert.ok(deferred?.preparation);const task=deferred.task;
+  assert.ok(deferred?.preparation?.version===1);const task=deferred.task;
   let stored=structuredClone(deferred.preparation);const original=structuredClone(stored.input),createdAt=stored.createdAt;
-  const runtime=load<typeof Preparation>("aiVideoHeygenPreparation.ts",{"./aiVideoHeygenApi.ts":api,"@/lib/aiGatewayAccountGuard":h.guard});
+  const runtime=load<typeof Preparation>("aiVideoHeygenPreparation.ts",{"./aiVideoHeygenApi.ts":api,"./aiMediaHeygenBilling.ts":billing,"@/lib/aiGatewayAccountGuard":h.guard});
   const accepted:string[]=[];
   const resume=(elapsed:number)=>runtime.resumeHeygenVoicePreparation({task,preparation:structuredClone(stored),client:h.client,now:createdAt+elapsed,
-    save:async value=>{stored=structuredClone(value);},accepted:async id=>{accepted.push(id);},assertLease:async()=>{},});
+    save:async value=>{assert.ok(value.version===1);stored=structuredClone(value);},accepted:async id=>{accepted.push(id);},assertLease:async()=>{},});
   for(const elapsed of [60_000,5*60_000,19*60_000])assert.deepEqual(await resume(elapsed),{status:"pending"});
   assert.equal(h.submitted.length,0);assert.equal(h.commits.length,0);assert.equal(h.clonedVoices.length,2);assert.deepEqual(h.scenePreparations,[3,1]);
   options.voiceState="ACTIVE";
@@ -330,15 +330,15 @@ test("three required exact speakers retain six native assets through voice prepa
   await assert.rejects(h.provider.heygenAiVideoProvider.generate(input),error=>{
     assert.ok(pending.isAiVideoProviderPending(error));deferred=error;return true;
   });
-  assert.ok(deferred?.preparation);const task=deferred.task;assert.ok(pending.isAiMediaPendingVideo(task));
+  assert.ok(deferred?.preparation?.version===1);const task=deferred.task;assert.ok(pending.isAiMediaPendingVideo(task));
   assert.deepEqual(task.temporaryAssetIds,["person1","background-person1","person2","background-person2","person3","background-person3"]);
   assert.equal(task.temporaryVoiceIds.length,3);assert.equal(task.temporaryAvatarGroupIds.length,3);
   assert.deepEqual(h.scenePreparations,[3,1,4]);assert.equal(h.submitted.length,0);
   let stored=structuredClone(deferred.preparation);const original=structuredClone(stored.input);
-  const runtime=load<typeof Preparation>("aiVideoHeygenPreparation.ts",{"./aiVideoHeygenApi.ts":api,"@/lib/aiGatewayAccountGuard":h.guard});
+  const runtime=load<typeof Preparation>("aiVideoHeygenPreparation.ts",{"./aiVideoHeygenApi.ts":api,"./aiMediaHeygenBilling.ts":billing,"@/lib/aiGatewayAccountGuard":h.guard});
   const accepted:string[]=[];
   const resume=()=>runtime.resumeHeygenVoicePreparation({task,preparation:structuredClone(stored),client:h.client,now:stored.createdAt+19*60_000,
-    save:async value=>{stored=structuredClone(value);},accepted:async id=>{accepted.push(id);},assertLease:async()=>{},});
+    save:async value=>{assert.ok(value.version===1);stored=structuredClone(value);},accepted:async id=>{accepted.push(id);},assertLease:async()=>{},});
   assert.deepEqual(await resume(),{status:"pending"});assert.equal(h.submitted.length,0);
   options.voiceState="ACTIVE";assert.deepEqual(await resume(),{status:"submitted",videoId:"video-1"});
   assert.deepEqual(await resume(),{status:"submitted",videoId:"video-1"});
@@ -350,7 +350,7 @@ test("three required exact speakers retain six native assets through voice prepa
   ]);
   assert.ok(!h.events.some(event=>event.startsWith("delete:")));
   await h.provider.cleanupHeygenTemporaryResources(task);
-  assert.deepEqual(h.events.filter(event=>event.startsWith("delete:")),[...task.temporaryVoiceIds,...task.temporaryAvatarGroupIds,...task.temporaryAssetIds].map(id=>"delete:"+id));
+  assert.deepEqual(h.events.filter(event=>event.startsWith("delete:")),[...task.temporaryAvatarGroupIds,...task.temporaryVoiceIds,...task.temporaryAssetIds].map(id=>"delete:"+id));
 });
 
 test("three explicitly optional silent characters use seven tracked assets including one WAV without cloning or speaking",async()=>{
@@ -402,7 +402,7 @@ test("an accepted but pending recording keeps its original clone and prepared sc
     assert.ok(pending.isAiVideoProviderPending(error)); deferred = error;
     assert.equal(error.task.stage, "voice_preparation"); assert.equal(error.task.videoId, "voice-preparation");
     assert.deepEqual(error.task.temporaryVoiceIds, ["cloned-voice1", "cloned-voice2"]);
-    assert.equal(error.preparation?.state, "waiting"); assert.equal(error.preparation?.input.scenes.length, 2);
+    assert.ok(error.preparation?.version===1);assert.equal(error.preparation.state, "waiting"); assert.equal(error.preparation.input.scenes.length, 2);
     assert.doesNotMatch(JSON.stringify(error.task), /script|Bonjour|https:/); return true;
   });
   await deferred!.recordAcceptance();

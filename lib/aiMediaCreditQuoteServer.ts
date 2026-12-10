@@ -7,9 +7,11 @@ import { normalizeAiMediaExactDialogue } from "./aiMediaExactDialogue.ts";
 import { getAiMediaVideoEngineRetirementIssue, getAiMediaVideoCreditRateLimitIssue, isAiMediaVideoEngineAvailable, normalizeAiMediaVideoEngine } from "./aiMediaModelCatalog.ts";
 
 import { getAiMediaVideoReferenceCompatibilityIssue } from "./aiMediaVideoClientOptions.ts";
-import { usesHeygenAvatarRoute, getHeygenCinematicSettings, getAiMediaHeygenRequiredCharacterIssue } from "./aiMediaHeygenRoute.ts";
+import { usesHeygenAvatarRoute, usesHeygenCinematicAvatarRoute, getHeygenCinematicSettings, getAiMediaHeygenRequiredCharacterIssue, getAiMediaHeygenCinematicAvatarIssue } from "./aiMediaHeygenRoute.ts";
 
 export function createAiMediaServerQuote(accountId: string, input: AiMediaCreditsQuoteInput) {
+  const cinematicIssue = getAiMediaHeygenCinematicAvatarIssue({ ...input, videoEngine: input.videoEngine ?? "omni" });
+  if (cinematicIssue) throw Object.assign(new TypeError(cinematicIssue.message), { code: cinematicIssue.code });
   const retiredVideoEngine = input.kind === "video" ? getAiMediaVideoEngineRetirementIssue(input.videoEngine) : null;
   if (retiredVideoEngine) throw new Error(retiredVideoEngine.message);
   if (input.kind === "video") {
@@ -20,7 +22,7 @@ export function createAiMediaServerQuote(accountId: string, input: AiMediaCredit
     const issue = getAiMediaVideoCreditRateLimitIssue(engine, input.videoResolution, input)
       ?? (input.creationMode === "free" ? getAiMediaVideoReferenceCompatibilityIssue(engine, input) : null);
     if (issue) throw Object.assign(new TypeError(issue.message), { code: issue.code });
-    if (engine === "heygen-avatar" && !usesHeygenAvatarRoute(input)) {
+    if (engine === "heygen-avatar" && !usesHeygenAvatarRoute(input) && !usesHeygenCinematicAvatarRoute(input)) {
       const settings = getHeygenCinematicSettings({
         format: typeof input.format === "string" ? input.format : undefined,
         videoResolution: typeof input.videoResolution === "string" ? input.videoResolution : undefined,
@@ -41,6 +43,7 @@ export function createAiMediaServerQuote(accountId: string, input: AiMediaCredit
   // Image format and the fixed provider canvas are part of the quote identity,
   // even when a bounded model has the same commercial price in every format.
   const quoteId = createHash("sha256").update(JSON.stringify({ accountId, ...quote,
+    ...(input.heygenVideoMode !== undefined ? { heygenVideoMode: input.heygenVideoMode } : {}),
     ...(input.exactDialogue !== undefined ? { exactDialogue: normalizeAiMediaExactDialogue(input.exactDialogue) } : {}),
     ...(input.withCharacterVoiceover === true ? { withCharacterVoiceover: true,
       narrationVoice: input.narrationVoice || "female", narrationVoiceVariant: input.narrationVoiceVariant || null } : {}),

@@ -2,6 +2,9 @@ import { getAiMediaFreeSpeechBudget, getAiMediaFreeRequestedDialogue, resolveAiM
 import { AI_MEDIA_EXACT_DIALOGUE_MAX_CHARS, type AiMediaExactDialogueTurn } from "./aiMediaExactDialogue.ts";
 import { getAiMediaCharacterSpeechText } from "./aiMediaCharacterVoices.ts";
 
+/** Published API creation price, separate from the conservative render reserve. */
+export const HEYGEN_PHOTO_AVATAR_CREATION_COST_MICRO_USD = 1_320_000;
+
 // A generated film has at most two plans, each with the existing 4k text cap.
 const MAX_FINAL_SCRIPT_CHARS = AI_MEDIA_EXACT_DIALOGUE_MAX_CHARS * 2 + 1;
 type HeygenBillingInput = {

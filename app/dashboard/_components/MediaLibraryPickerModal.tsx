@@ -23,6 +23,8 @@ export type MediaLibraryPickerItem = {
   duration_seconds: number | null;
   created_at: string | null;
   signed_url: string | null;
+  /** Validated result provenance, independent of the current editor settings. */
+  heygen_video_mode?: "cinematic";
   /** The existing video is available, with its spoken words to be reviewed. */
   speech_review_recommended?: true;
   /** Original render retained when an optional finishing step was unavailable. */

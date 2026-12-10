@@ -14,6 +14,7 @@ export type StudioWorkingPanel = StudioReferenceDraft & {
   useBusinessDna: boolean;
   duration: number;
   sceneMode: MediaGenerationVideoSceneMode;
+  heygenVideoMode?: "cinematic";
   withMusic: boolean;
   soundtrackId: string | null;
   spokenScript: string;
@@ -66,8 +67,9 @@ export async function readStudioWorkingDraft(key: string): Promise<StudioWorking
         const panel = panels[kind];
         if (!panel || typeof panel !== "object") continue;
         const characterVoiceGender = panel.characterVoiceGender === "male" ? "male" : "female";
-        const { includeVoiceover, withVideoText, videoText, videoTextPosition, withImageText, imageText, imageTextPosition, ...savedPanel } = panel;
+        const { heygenVideoMode, includeVoiceover, withVideoText, videoText, videoTextPosition, withImageText, imageText, imageTextPosition, ...savedPanel } = panel;
         panels[kind] = { ...savedPanel,
+          ...(heygenVideoMode === "cinematic" ? { heygenVideoMode: "cinematic" as const } : {}),
           ...(typeof includeVoiceover === "boolean" ? { includeVoiceover } : {}),
           ...(typeof withVideoText === "boolean" ? { withVideoText } : {}),
           ...(typeof videoText === "string" && videoText.length <= 600 ? { videoText } : {}),

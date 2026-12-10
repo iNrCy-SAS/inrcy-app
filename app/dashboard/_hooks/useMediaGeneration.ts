@@ -1,4 +1,5 @@
 "use client";
+import { getAiMediaHeygenCinematicAvatarIssue } from "@/lib/aiMediaHeygenRoute";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
 import { createClientAiMediaGenerationError, getClientAiMediaGenerationErrorMessage } from "@/lib/aiMediaGenerationPublicErrorI18n";
 
@@ -754,6 +755,8 @@ export default function useMediaGeneration() {
       }
       assertAiMediaCharacterVoiceover(request);
       assertExplicitAiMediaCharacterVoiceGender(request);
+      const cinematicAvatarIssue = getAiMediaHeygenCinematicAvatarIssue(request);
+      if (cinematicAvatarIssue) throw new Error(cinematicAvatarIssue.message);
       if (request.kind === "video") {
         const retiredVideoEngine = getAiMediaVideoEngineRetirementIssue(request.videoEngine);
         if (retiredVideoEngine) throw new Error(retiredVideoEngine.message);
@@ -1235,6 +1238,7 @@ export default function useMediaGeneration() {
               request.kind === "video"
                 ? request.videoEngine || "omni"
                 : undefined,
+            ...(request.heygenVideoMode === "cinematic" ? { heygenVideoMode: "cinematic" } : {}),
             imageStyle: request.imageStyle,
             peopleMode: request.peopleMode,
             useBrandColors: request.useBrandColors,

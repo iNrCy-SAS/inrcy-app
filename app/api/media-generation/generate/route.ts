@@ -216,6 +216,7 @@ function generationFingerprint(request: AiMediaGenerationRequest) {
     useBrandColors: request.useBrandColors,
     logoMode: request.logoMode,
     videoEngine: request.videoEngine,
+    ...(request.heygenVideoMode === "cinematic" ? { heygenVideoMode: "cinematic" } : {}),
     imageEngine: request.imageEngine,
     videoResolution: request.videoResolution,
     creditTariffVersion: request.creditTariffVersion,

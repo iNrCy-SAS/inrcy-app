@@ -15,6 +15,14 @@ const request = (overrides: Partial<MediaGenerationRequest> = {}): MediaGenerati
 });
 const key = (input: MediaGenerationRequest) => buildGenerationAttemptKey(input, input.idea);
 
+test("the explicit cinematic choice owns a new attempt while absent and undefined preserve legacy identity",()=>{
+  const legacy=request({videoEngine:"heygen-avatar"});const before=key(legacy);
+  assert.equal(Object.hasOwn(JSON.parse(before),"heygenVideoMode"),false);
+  assert.equal(key({...legacy,heygenVideoMode:undefined}),before);
+  assert.notEqual(key({...legacy,heygenVideoMode:"cinematic"}),before);
+  assert.equal(JSON.parse(key({...legacy,heygenVideoMode:"cinematic"})).heygenVideoMode,"cinematic");
+});
+
 test("an exact video overlay and each selected position identify distinct generation attempts", () => {
   const input = request({ creationMode: "free", textMode: "exact", withText: true, exactText: "Pack été — 39,90 €", videoTextPosition: "bottom" });
   assert.notEqual(key(input), key({ ...input, videoTextPosition: "top" }));

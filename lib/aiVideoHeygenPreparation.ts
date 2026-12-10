@@ -1,7 +1,8 @@
 import "server-only";
 import { commitAiGatewayAccountAttempt, rollbackAiGatewayAccountAttempt, type AiGatewayAccountAttemptReservation } from "@/lib/aiGatewayAccountGuard";
-import { HeygenApiError, type createHeygenApiClient, type HeygenStudioScene } from "./aiVideoHeygenApi.ts";
+import { HeygenApiError, assertHeygenCinematicAvatarRequest, type createHeygenApiClient, type HeygenStudioScene, type HeygenCinematicAvatarRequest } from "./aiVideoHeygenApi.ts";
 import type { AiMediaPendingVideo } from "./aiMediaPendingVideo.ts";
+import { HEYGEN_PHOTO_AVATAR_CREATION_COST_MICRO_USD } from "./aiMediaHeygenBilling.ts";
 
 export const HEYGEN_PREPARATION_FILE = "heygen-preparation.json";
 export const HEYGEN_PREPARATION_MAX_BYTES = 131_072;
@@ -10,18 +11,27 @@ const ID = /^[a-zA-Z0-9_-]{1,180}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Contains spoken text: store only in the existing private composition bucket. */
-export type HeygenPreparedVideo = {
-  version: 1;
+type HeygenPreparationBase = {
   accountId: string;
   jobId: string;
   createdAt: number;
   state: "waiting" | "submitting" | "submitted" | "failed";
   idempotencyKey: string;
-  input: { title: string; aspect_ratio: string; resolution: string; scenes: HeygenStudioScene[] };
   reservation: AiGatewayAccountAttemptReservation | null;
   videoId?: string;
-  failureCode?: "voice_clone_failed" | "voice_preparation_timeout" | "submission_rejected" | "submission_uncertain";
+  failureCode?: "voice_clone_failed" | "voice_binding_failed" | "voice_preparation_timeout" | "submission_rejected" | "submission_uncertain";
 };
+export type HeygenPreparedStudioVideo = HeygenPreparationBase & {
+  version: 1;
+  input: { title: string; aspect_ratio: string; resolution: string; scenes: HeygenStudioScene[] };
+};
+export type HeygenPreparedCinematicAvatarVideo = HeygenPreparationBase & {
+  version: 2;
+  kind: "cinematic_avatar";
+  input: HeygenCinematicAvatarRequest;
+  voiceBindings: Array<{ groupId: string; lookId: string; voiceId: string }>;
+};
+export type HeygenPreparedVideo = HeygenPreparedStudioVideo | HeygenPreparedCinematicAvatarVideo;
 
 const only = (value: object, keys: string[]) => Object.keys(value).every(key => keys.includes(key));
 const identifier = (value: unknown) => typeof value === "string" && ID.test(value);
@@ -59,19 +69,34 @@ export function assertHeygenPreparedVideo(value: unknown, scope: { accountId: st
   const item = value as HeygenPreparedVideo;
   const input = item.input;
   const reservation = item.reservation;
-  if (!only(item, ["version", "accountId", "jobId", "createdAt", "state", "idempotencyKey", "input", "reservation", "videoId", "failureCode"]) ||
-    item.version !== 1 || item.accountId !== scope.accountId || item.jobId !== scope.jobId ||
+  if (!only(item, ["version", "accountId", "jobId", "createdAt", "state", "idempotencyKey", "input", "reservation", "videoId", "failureCode", ...(item.version === 2 ? ["kind", "voiceBindings"] : [])]) ||
+    ![1, 2].includes(item.version) || item.accountId !== scope.accountId || item.jobId !== scope.jobId ||
     !UUID.test(item.accountId) || !UUID.test(item.jobId) || !Number.isSafeInteger(item.createdAt) || item.createdAt <= 0 ||
     !["waiting", "submitting", "submitted", "failed"].includes(item.state) || !/^inrcy-[a-f0-9]{40}$/.test(item.idempotencyKey) ||
-    !input || !only(input, ["title", "aspect_ratio", "resolution", "scenes"]) || input.title !== item.idempotencyKey ||
-    !["1:1", "4:5", "9:16", "16:9"].includes(input.aspect_ratio) || !["720p", "1080p"].includes(input.resolution) ||
-    !Array.isArray(input.scenes) || input.scenes.length < 1 || input.scenes.length > 50 || !input.scenes.every(scene) ||
+    !input || input.title !== item.idempotencyKey ||
     (item.state === "submitted" ? !identifier(item.videoId) : item.videoId !== undefined) ||
-    (item.state === "failed" ? !["voice_clone_failed", "voice_preparation_timeout", "submission_rejected", "submission_uncertain"].includes(String(item.failureCode)) : item.failureCode !== undefined)) {
+    (item.state === "failed" ? !["voice_clone_failed", "voice_binding_failed", "voice_preparation_timeout", "submission_rejected", "submission_uncertain"].includes(String(item.failureCode)) : item.failureCode !== undefined)) {
     throw new Error("ai_media_heygen_preparation_invalid");
   }
   // Every private clone must still be attached to its original scene, never swapped for a public voice.
-  const usedVoices = new Set(input.scenes.map(s => s.type === "image" ? s.voice_id : s.input.voice_id).filter(Boolean));
+  let usedVoices: Set<string | undefined>;
+  if (item.version === 1) {
+    const studio = item.input;
+    if (task.model !== "heygen-avatar-iv" || !only(studio, ["title", "aspect_ratio", "resolution", "scenes"]) ||
+      !["1:1", "4:5", "9:16", "16:9"].includes(studio.aspect_ratio) || !["720p", "1080p"].includes(studio.resolution) ||
+      !Array.isArray(studio.scenes) || studio.scenes.length < 1 || studio.scenes.length > 50 || !studio.scenes.every(scene)) throw new Error("ai_media_heygen_preparation_invalid");
+    usedVoices = new Set(studio.scenes.map(s => s.type === "image" ? s.voice_id : s.input.voice_id).filter(Boolean));
+  } else {
+    if (task.model !== "heygen-cinematic-avatar" || item.kind !== "cinematic_avatar") throw new Error("ai_media_heygen_preparation_invalid");
+    try { assertHeygenCinematicAvatarRequest(item.input); } catch { throw new Error("ai_media_heygen_preparation_invalid"); }
+    const bindings = item.voiceBindings;
+    if (!Array.isArray(bindings) || bindings.length !== item.input.avatar_id.length || bindings.length < 1 || bindings.length > 3 ||
+      bindings.some((binding, index) => !binding || !only(binding, ["groupId", "lookId", "voiceId"]) ||
+        !identifier(binding.groupId) || !identifier(binding.lookId) || !identifier(binding.voiceId) || binding.lookId !== item.input.avatar_id[index] || !task.temporaryAvatarGroupIds.includes(binding.groupId)) ||
+      new Set(bindings.map(binding => binding.groupId)).size !== bindings.length || task.temporaryAvatarGroupIds.length !== bindings.length ||
+      (item.input.references || []).some(reference => !task.temporaryAssetIds.includes(reference.asset_id))) throw new Error("ai_media_heygen_preparation_invalid");
+    usedVoices = new Set(bindings.map(binding => binding.voiceId));
+  }
   if (!task.temporaryVoiceIds.every(id => usedVoices.has(id))) throw new Error("ai_media_heygen_preparation_invalid");
   if (reservation !== null && (!reservation || !only(reservation, ["id", "accountId", "estimatedInputTokens", "reservedOutputTokens", "estimatedCostMicroUsd", "windowIds", "state"]) ||
     !identifier(reservation.id) || reservation.accountId !== scope.accountId || reservation.state !== "reserved" ||
@@ -84,11 +109,23 @@ export function assertHeygenPreparedVideo(value: unknown, scope: { accountId: st
 type Client = ReturnType<typeof createHeygenApiClient>;
 export type HeygenPreparationResult = { status: "pending" } | { status: "submitted"; videoId: string } | { status: "failed"; code: NonNullable<HeygenPreparedVideo["failureCode"]> };
 
+/** Settle the same reservation atomically, retaining paid looks even without a render. */
+export async function settleHeygenPreparationAccount(task: AiMediaPendingVideo, preparation: HeygenPreparedVideo, billable: boolean): Promise<void> {
+  const reservation = preparation.reservation ? { ...preparation.reservation } : null;
+  const preparationCost = preparation.version === 2
+    ? task.temporaryAvatarGroupIds.length * HEYGEN_PHOTO_AVATAR_CREATION_COST_MICRO_USD : 0;
+  if (billable || preparationCost > 0) {
+    await commitAiGatewayAccountAttempt({ reservation, feature: "media.video", model: task.model,
+      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+      actualCostMicroUsd: billable ? task.estimatedCostMicroUsd : preparationCost });
+  } else await rollbackAiGatewayAccountAttempt(reservation);
+}
+
 /** Runs only under the existing composition lease. No cloning or asset generation occurs here. */
 export async function resumeHeygenVoicePreparation(args: {
   task: AiMediaPendingVideo;
   preparation: HeygenPreparedVideo;
-  client: Pick<Client, "getVoiceStatus" | "submitVideo">;
+  client: Pick<Client, "getVoiceStatus" | "submitVideo"> & Partial<Pick<Client, "bindAvatarVoice" | "submitCinematicAvatarVideo">>;
   save: (value: HeygenPreparedVideo) => Promise<void>;
   accepted: (videoId: string) => Promise<void>;
   assertLease: () => Promise<void>;
@@ -96,13 +133,7 @@ export async function resumeHeygenVoicePreparation(args: {
 }): Promise<HeygenPreparationResult> {
   const { task, preparation, client } = args;
   assertHeygenPreparedVideo(preparation, preparation, task);
-  const account = async (billable: boolean) => {
-    // Redis commits/rollbacks are atomic and idempotent, including on another worker.
-    const reservation = preparation.reservation ? { ...preparation.reservation } : null;
-    if (billable) await commitAiGatewayAccountAttempt({ reservation, feature: "media.video", model: task.model,
-      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, actualCostMicroUsd: task.estimatedCostMicroUsd });
-    else await rollbackAiGatewayAccountAttempt(reservation);
-  };
+  const account = (billable: boolean) => settleHeygenPreparationAccount(task, preparation, billable);
   const fail = async (code: NonNullable<HeygenPreparedVideo["failureCode"]>): Promise<HeygenPreparationResult> => {
     await args.save({ ...preparation, state: "failed", failureCode: code });
     await account(code === "submission_uncertain");
@@ -115,16 +146,45 @@ export async function resumeHeygenVoicePreparation(args: {
   if (elapsed > MAX_WAIT_MS) return fail(preparation.state === "submitting" ? "submission_uncertain" : "voice_preparation_timeout");
   // A process may have stopped after POST but before its acknowledgement. Never submit twice.
   if (preparation.state === "submitting") return { status: "pending" };
-  const states = await Promise.all(task.temporaryVoiceIds.map(id => client.getVoiceStatus(id)));
+  const voiceIds = preparation.version === 2 ? [...new Set(preparation.voiceBindings.map(binding => binding.voiceId))] : task.temporaryVoiceIds;
+  let states: Array<"ACTIVE" | "PENDING" | "FAILED">;
+  try { states = await Promise.all(voiceIds.map(id => client.getVoiceStatus(id))); }
+  catch (error) {
+    if (preparation.version === 2 && error instanceof HeygenApiError && [0, 409, 429, 500, 502, 503, 504].includes(error.statusCode)) return { status: "pending" };
+    if (preparation.version === 2 && error instanceof HeygenApiError) return fail("voice_binding_failed");
+    throw error;
+  }
   if (states.includes("FAILED")) return fail("voice_clone_failed");
   if (states.some(status => status !== "ACTIVE")) return { status: "pending" };
+  if (preparation.version === 2) {
+    if (!client.bindAvatarVoice || !client.submitCinematicAvatarVideo) throw new Error("ai_media_heygen_preparation_client_invalid");
+    for (const [index, binding] of preparation.voiceBindings.entries()) {
+      await args.assertLease();
+      try { await client.bindAvatarVoice(binding.groupId, binding.voiceId, preparation.idempotencyKey + "-voice-" + index); }
+      catch (error) {
+        if (error instanceof HeygenApiError && [0, 409, 429, 500, 502, 503, 504].includes(error.statusCode)) return { status: "pending" };
+        if (error instanceof HeygenApiError) return fail("voice_binding_failed");
+        throw error;
+      }
+    }
+  }
   await args.assertLease();
   const submitting: HeygenPreparedVideo = { ...preparation, state: "submitting" };
   await args.save(submitting); // Mandatory durable fence before the billable POST.
   await args.assertLease();
   let videoId: string;
-  try { videoId = await client.submitVideo(preparation.input, preparation.idempotencyKey); }
+  try { videoId = preparation.version === 2
+    ? await client.submitCinematicAvatarVideo!(preparation.input, preparation.idempotencyKey)
+    : await client.submitVideo(preparation.input, preparation.idempotencyKey); }
   catch (error) {
+    if (preparation.version === 2 && error instanceof HeygenApiError && error.statusCode === 409) {
+      if (error.upstreamCode === "resource_not_ready") {
+        // An explicit readiness rejection accepted no video. Retain the same
+        // identities and key while waiting; an in-flight replay stays fenced.
+        await args.save({ ...preparation, state: "waiting" });
+      } else await account(true);
+      return { status: "pending" };
+    }
     if (error instanceof HeygenApiError && !error.uncertain) return fail("submission_rejected");
     await account(true);
     return { status: "pending" };

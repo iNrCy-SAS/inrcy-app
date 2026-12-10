@@ -361,9 +361,22 @@ const HEYGEN_CHARACTER_VOICE_MODEL: AiMediaVideoModel = Object.freeze({
   maxReferenceImages: 9,
 });
 
-/** Supplied voices select HeyGen's reference route without changing legacy I2V pricing. */
-export function getAiMediaVideoModelForCharacterVoice(engine: unknown, hasProvidedVoice = false): AiMediaVideoModel {
+/** Explicit new route only; it never replaces the historical catalogue entry.
+ * USD is a conservative output reservation, not the supplier's exact tariff. */
+export const AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL: AiMediaVideoModel = Object.freeze({
+  ...getAiMediaVideoModel("heygen-avatar"),
+  label: "HeyGen Avatar Cinematic", modelId: "heygen_video_1",
+  description: "Scène cinématique native avec personnages et références visuelles.",
+  creditsPerSecond: 8, creditsByResolution: { "720p": 8 },
+  durationsSeconds: range(5, 15), maxDurationSeconds: 15,
+  resolutions: ["720p"] as const, defaultResolution: "720p",
+  pricingUsdPerSecond: { "720p": 0.16 },
+});
+
+/** Supplied voices and an explicit mode never change legacy I2V pricing. */
+export function getAiMediaVideoModelForCharacterVoice(engine: unknown, hasProvidedVoice = false, input: Pick<AiMediaVideoAudioChoice, "heygenVideoMode"> = {}): AiMediaVideoModel {
   const model = getAiMediaVideoModel(engine);
+  if (model.id === "heygen-avatar" && input.heygenVideoMode === "cinematic") return AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL;
   return hasProvidedVoice && model.id === "heygen" ? HEYGEN_CHARACTER_VOICE_MODEL : model;
 }
 
@@ -376,6 +389,7 @@ export function getAiMediaVideoResolution(engine: unknown, resolution?: unknown)
 }
 
 export type AiMediaVideoAudioChoice = {
+  heygenVideoMode?: "cinematic";
   creationMode?: unknown;
   narrationVoiceMode?: unknown;
   teamVideoSpeechMode?: unknown;
@@ -397,7 +411,7 @@ export function getAiMediaVideoNativeAudio(engine: unknown, input: AiMediaVideoA
 }
 
 export function getAiMediaVideoCreditRate(engine: unknown, resolution: AiMediaVideoResolution, input: AiMediaVideoAudioChoice): number {
-  const model = getAiMediaVideoModelForCharacterVoice(engine, input.hasProvidedCharacterVoice === true);
+  const model = getAiMediaVideoModelForCharacterVoice(engine, input.hasProvidedCharacterVoice === true, input);
   return (!getAiMediaVideoNativeAudio(engine, input) ? model.silentCreditsByResolution?.[resolution] : undefined)
     ?? model.creditsByResolution[resolution] ?? model.creditsPerSecond;
 }
@@ -415,7 +429,7 @@ export function getAiMediaVideoCreditRateLimitIssue(engine: unknown, resolution?
 }
 
 export function getAiMediaVideoSupplierRate(engine: unknown, resolution: AiMediaVideoResolution, input: AiMediaVideoAudioChoice): number {
-  const model = getAiMediaVideoModelForCharacterVoice(engine, input.hasProvidedCharacterVoice === true);
+  const model = getAiMediaVideoModelForCharacterVoice(engine, input.hasProvidedCharacterVoice === true, input);
   const rate = (!getAiMediaVideoNativeAudio(engine, input) ? model.silentPricingUsdPerSecond?.[resolution] : undefined)
     ?? model.pricingUsdPerSecond[resolution];
   if (rate === undefined) throw new Error("ai_media_video_supplier_rate_missing");

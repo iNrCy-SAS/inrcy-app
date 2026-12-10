@@ -3,6 +3,8 @@ import { isAiMediaCharacterVoiceEngine } from "./aiMediaCharacterVoices.ts";
 import { canGenerateAiMediaVideoDuration, getAiMediaVideoDurationSceneOptions, getAiMediaVideoSegmentDurations } from "./aiMediaVideoTimeline.ts";
 
 export type AiMediaVideoQualityContext = {
+  heygenVideoMode?: "cinematic";
+  includeHeygenCinematic?: boolean;
   format?: unknown;
   teamVideoSpeechMode?: unknown;
   hasCharacterReferences?: boolean;
@@ -12,6 +14,7 @@ export type AiMediaVideoQualityContext = {
 export function isMediaVideoQualityCompatible(engine: unknown, resolution: AiMediaVideoResolution, context: AiMediaVideoQualityContext = {}): boolean {
   const model = getAiMediaVideoModel(engine);
   if (!model.resolutions.includes(resolution)) return false;
+  if (model.id === "heygen-avatar" && context.heygenVideoMode === "cinematic") return resolution === "720p" && (context.format === "story" || context.format === "landscape");
   return model.transport !== "heygen-direct" || resolution !== "1080p" ||
     context.format !== "square" && context.format !== "portrait" ||
     context.hasCharacterReferences === true && context.teamVideoSpeechMode === "characters";
@@ -20,21 +23,49 @@ export function isMediaVideoQualityCompatible(engine: unknown, resolution: AiMed
 /** Resolve before requesting a quote, rather than pricing an unavailable quality. */
 export function getMediaVideoContextResolution(engine: unknown, preferred: AiMediaVideoResolution, context: AiMediaVideoQualityContext = {}): AiMediaVideoResolution {
   const model = getAiMediaVideoModel(engine);
+  if (model.id === "heygen-avatar" && context.heygenVideoMode === "cinematic") return "720p";
   return [preferred, model.defaultResolution, ...model.resolutions].find(resolution =>
     isMediaVideoQualityCompatible(model.id, resolution, context)) ?? model.defaultResolution;
 }
 
-/** Each visible choice is an actual model/resolution pair from the provider catalogue. */
+export function getMediaVideoVariantKey(engine: AiMediaVideoEngine, heygenVideoMode?: "cinematic"): string {
+  return engine === "heygen-avatar" && heygenVideoMode === "cinematic" ? "heygen-avatar:cinematic" : engine;
+}
+
+export function getMediaVideoChoiceValue(engine: AiMediaVideoEngine, resolution: AiMediaVideoResolution, heygenVideoMode?: "cinematic"): string {
+  return `${engine}:${resolution}${engine === "heygen-avatar" && heygenVideoMode === "cinematic" ? ":cinematic" : ""}`;
+}
+
+/** UI variant values never introduce an additional API engine. */
+export function parseMediaVideoChoice(value: unknown): {engine: AiMediaVideoEngine; resolution: AiMediaVideoResolution; heygenVideoMode?: "cinematic"} | null {
+  if (typeof value !== "string") return null;
+  const [engine, resolution, mode, extra] = value.split(":");
+  if (extra !== undefined || !resolution || mode !== undefined && mode !== "cinematic") return null;
+  try {
+    const model = getAiMediaVideoModel(engine);
+    if (model.id !== engine || !model.resolutions.includes(resolution as AiMediaVideoResolution)) return null;
+    if (mode === "cinematic" && (engine !== "heygen-avatar" || resolution !== "720p")) return null;
+    return {engine: model.id, resolution: resolution as AiMediaVideoResolution, ...(mode === "cinematic" ? {heygenVideoMode: "cinematic" as const} : {})};
+  } catch { return null; }
+}
+
+/** New selections expose Cinematic only; legacy API engines remain unchanged. */
 export function getMediaVideoEngineQualityChoices(hasProvidedVoice = false, audioChoice: AiMediaVideoAudioChoice = {}, context: AiMediaVideoQualityContext = {}) {
   return AI_MEDIA_AVAILABLE_VIDEO_MODELS.flatMap((base) => {
-    const model = getAiMediaVideoModelForCharacterVoice(base.id, hasProvidedVoice);
-    const input = { ...audioChoice, hasProvidedCharacterVoice: hasProvidedVoice };
-    return model.resolutions.filter(resolution => !getAiMediaVideoCreditRateLimitIssue(model.id, resolution, input) &&
-      isMediaVideoQualityCompatible(model.id, resolution, { ...context, teamVideoSpeechMode: audioChoice.teamVideoSpeechMode })).map((resolution) => ({
-    value: `${model.id}:${resolution}`, engine: model.id, resolution,
-    label: model.label, family: model.family,
-    creditsPerSecond: getAiMediaVideoCreditRate(model.id, resolution, input),
-    }));
+    const modes: Array<"cinematic" | undefined> = base.id === "heygen-avatar"
+      ? context.includeHeygenCinematic ? ["cinematic"] : [] : [undefined];
+    return modes.flatMap(heygenVideoMode => {
+      const input = {...audioChoice, heygenVideoMode, hasProvidedCharacterVoice: hasProvidedVoice};
+      const model = getAiMediaVideoModelForCharacterVoice(base.id, hasProvidedVoice, input);
+      const qualityCompatible = (resolution: AiMediaVideoResolution) => isMediaVideoQualityCompatible(model.id, resolution,
+        {...context, heygenVideoMode, teamVideoSpeechMode: audioChoice.teamVideoSpeechMode});
+      return model.resolutions.filter(resolution => !getAiMediaVideoCreditRateLimitIssue(model.id, resolution, input) &&
+        (heygenVideoMode === "cinematic" && context.includeHeygenCinematic ? resolution === "720p" : qualityCompatible(resolution)))
+        .map(resolution => ({value: getMediaVideoChoiceValue(model.id, resolution, heygenVideoMode),
+          variantKey: getMediaVideoVariantKey(model.id, heygenVideoMode), engine: model.id, resolution, heygenVideoMode,
+          label: model.label, family: model.family, qualityCompatible: qualityCompatible(resolution) && (heygenVideoMode !== "cinematic" || context.hasCharacterReferences === true),
+          creditsPerSecond: getAiMediaVideoCreditRate(model.id, resolution, input)}));
+    });
   });
 }
 

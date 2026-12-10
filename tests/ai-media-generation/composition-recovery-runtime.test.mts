@@ -10,11 +10,13 @@ import * as soundtrackCatalog from "../../lib/aiMediaSoundtrackCatalog.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 import * as pending from "../../lib/aiMediaPendingVideo.ts";
 import type * as Preparation from "../../lib/aiVideoHeygenPreparation.ts";
+import { HEYGEN_PHOTO_AVATAR_CREATION_COST_MICRO_USD } from "../../lib/aiMediaHeygenBilling.ts";
 
 const accountId = "11111111-1111-4111-8111-111111111111", jobId = "22222222-2222-4222-8222-222222222222", authUserId = "33333333-3333-4333-8333-333333333333";
 function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; leaseLost?: boolean; composeFails?: string; cleanupRows?: Array<{storage_bucket:string;storage_path:string}>; providerState?: "processing" | "completed" | "failed"; voiceState?: "ACTIVE" | "PENDING" | "FAILED"; supplierCommitFailsOnce?: boolean; preparationAcceptedWriteFails?: boolean; providerDuration?: number; providerStatusFails?: boolean; receiptWriteFails?: boolean; receiptWriteLostAck?: boolean; receiptCasConflict?: boolean; readyLostAck?: boolean; bucketFails?: boolean } = {}) {
   const objects = new Map<string, Buffer>();
   const events: string[] = [];
+  const supplierCosts: Array<{reservationId:string;cost:number}> = [];
   const warnings: unknown[][] = [];
   const removed: Array<{bucket:string;paths:string[]}> = [];
   let record: Record<string, unknown> | undefined;
@@ -102,7 +104,10 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
     sharp: () => ({ png() { return this; }, toBuffer: async () => Buffer.from("transparent-silent-recovery-overlay") }),
     "./aiMediaPendingVideo.ts": pending,
     "./aiVideoHeygenPreparation.ts": runtimeModules({ "@/lib/aiGatewayAccountGuard": {
-      commitAiGatewayAccountAttempt: async () => { events.push("supplier-commit"); if (supplierCommitFailure) { supplierCommitFailure = false; throw new Error("temporary Redis outage"); } }, rollbackAiGatewayAccountAttempt: async () => { events.push("supplier-rollback"); },
+      commitAiGatewayAccountAttempt: async (args:{reservation:{id:string}|null;actualCostMicroUsd:number}) => {
+        events.push("supplier-commit"); if (supplierCommitFailure) { supplierCommitFailure = false; throw new Error("temporary Redis outage"); }
+        if(args.reservation)supplierCosts.push({reservationId:args.reservation.id,cost:args.actualCostMicroUsd});
+      }, rollbackAiGatewayAccountAttempt: async () => { events.push("supplier-rollback"); },
     } })<typeof Preparation>("lib/aiVideoHeygenPreparation.ts"),
     "./aiVideoHeygenApi.ts": { createHeygenApiClient: () => ({
       getVoiceStatus: async (id: string) => { events.push(`voice-get:${id}`); return options.voiceState || "PENDING"; },
@@ -141,7 +146,7 @@ function harness(options: { uploadFails?: boolean; corruptAsset?: boolean; lease
     if (!(id in stubs)) throw new Error(`Unexpected dependency (provider imports forbidden): ${id}`);
     return stubs[id];
   }, runtimeModule, runtimeModule.exports);
-  return { runtime: runtimeModule.exports as typeof Recovery, job, objects, events, warnings, removed, composeCalls, get record(){return record;}, get composed() { return composed; }, get composedSoundtrack(){return composedSoundtrack;}, get metadata() { return savedMetadata; }, get media() { return savedMedia; }, get completedMetadata() { return completedMetadata; } };
+  return { runtime: runtimeModule.exports as typeof Recovery, job, objects, events, supplierCosts, warnings, removed, composeCalls, get record(){return record;}, get composed() { return composed; }, get composedSoundtrack(){return composedSoundtrack;}, get metadata() { return savedMetadata; }, get media() { return savedMedia; }, get completedMetadata() { return completedMetadata; } };
 }
 const input: Recovery.AiMediaCompositionInput = {
   clips: [{ buffer: Buffer.from("paid-video-bytes"), durationSeconds: 8 }], overlays: [Buffer.from("rendered-overlay")],
@@ -216,6 +221,23 @@ test("an explicitly failed prepared voice releases the client reservation and cl
   assert.equal((await h.runtime.recoverNextAiMediaCompositionCheckpoint()).status, "failed");
   assert.equal(h.record!.state, "failed"); assert.ok(h.events.includes("supplier-rollback") && h.events.includes("fail") && h.events.includes("provider-cleanup"));
   assert.ok(!h.events.includes("provider-submit") && !h.events.includes("supplier-commit"));
+});
+test("abandoning v2 before a durable preparation settles its paid looks once without a video or commercial debit",async()=>{
+  const h=harness({uploadFails:true}),key="inrcy-"+"a".repeat(40);
+  const task:pending.AiMediaPendingVideo={provider:"heygen-direct",model:"heygen-cinematic-avatar",videoId:"voice-preparation",stage:"voice_preparation",preparedVoice:true,
+    temporaryVoiceIds:["voice-1"],temporaryAvatarGroupIds:["group-1","group-2"],temporaryAssetIds:["original-1","original-2"],estimatedCostMicroUsd:5_000_000};
+  const preparation:Preparation.HeygenPreparedCinematicAvatarVideo={version:2,kind:"cinematic_avatar",accountId,jobId,createdAt:Date.now(),state:"waiting",idempotencyKey:key,
+    reservation:{id:"cinematic-reservation",accountId,state:"reserved",estimatedInputTokens:0,reservedOutputTokens:0,estimatedCostMicroUsd:5_000_000,windowIds:{day:"2026-12-10",month:"2026-12"}},
+    input:{type:"cinematic_avatar",model:"heygen_video_1",title:key,prompt:"Alice and Bob in the original shop.",avatar_id:["look-1","look-2"],aspect_ratio:"16:9",resolution:"720p",duration:10},
+    voiceBindings:[{groupId:"group-1",lookId:"look-1",voiceId:"voice-1"},{groupId:"group-2",lookId:"look-2",voiceId:"public-voice"}]};
+  const checkpoint=await h.runtime.startPendingAiMediaVideoAnchor({accountId,jobId,authUserId});
+  await assert.rejects(h.runtime.persistAiMediaCompositionCheckpoint({accountId,jobId,authUserId,checkpoint,input,pendingProvider:task,providerPreparation:preparation,providerReceiptOnly:true,metadata:{}}));
+  assert.equal(await h.runtime.abandonPendingHeygenVoicePreparation({checkpoint,task,preparation}),true);
+  assert.deepEqual(h.supplierCosts,[{reservationId:"cinematic-reservation",cost:2*HEYGEN_PHOTO_AVATAR_CREATION_COST_MICRO_USD}]);
+  assert.equal(h.record!.state,"failed");
+  assert.equal(await h.runtime.abandonPendingHeygenVoicePreparation({checkpoint,task,preparation}),false);
+  for(const event of ["supplier-commit","provider-cleanup","fail"])assert.equal(h.events.filter(item=>item===event).length,1);
+  assert.ok(!h.events.includes("supplier-rollback")&&!h.events.includes("provider-submit")&&!h.events.includes("complete"));
 });
 test("a metadata acknowledgement recovers the original render after a lost private accepted-state write, without another POST", async () => {
   const h = harness({ voiceState: "ACTIVE", preparationAcceptedWriteFails: true }); await saveVoicePreparation(h);

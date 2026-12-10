@@ -8,7 +8,7 @@ export const AI_MEDIA_HEYGEN_MAX_ESTIMATED_COST_MICRO_USD = 400_000_000;
 /** Persisted provider identifiers only; never credentials, recordings or signed URLs. */
 export type AiMediaPendingVideo = {
   provider: "heygen-direct";
-  model: "heygen-avatar-iv" | "heygen-video-1";
+  model: "heygen-avatar-iv" | "heygen-video-1" | "heygen-cinematic-avatar";
   videoId: string;
   temporaryVoiceIds: string[];
   temporaryAvatarGroupIds: string[];
@@ -24,17 +24,19 @@ const ID = /^[a-zA-Z0-9_-]{1,180}$/;
 export function isAiMediaPendingVideo(value: unknown): value is AiMediaPendingVideo {
   if (!value || typeof value !== "object") return false;
   const task = value as AiMediaPendingVideo;
-  return task.provider === "heygen-direct" && ["heygen-avatar-iv", "heygen-video-1"].includes(task.model) &&
-    (task.stage === undefined || (task.stage === "voice_preparation" && task.model === "heygen-avatar-iv" && task.videoId === "voice-preparation" && task.temporaryVoiceIds?.length > 0)) &&
-    (task.preparedVoice === undefined || task.preparedVoice === true && task.model === "heygen-avatar-iv") &&
+  return task.provider === "heygen-direct" && ["heygen-avatar-iv", "heygen-video-1", "heygen-cinematic-avatar"].includes(task.model) &&
+    (task.stage === undefined || (task.stage === "voice_preparation" && task.videoId === "voice-preparation" &&
+      (task.model === "heygen-avatar-iv" && task.temporaryVoiceIds?.length > 0 || task.model === "heygen-cinematic-avatar"))) &&
+    (task.preparedVoice === undefined || task.preparedVoice === true && task.model !== "heygen-video-1") &&
     typeof task.videoId === "string" && ID.test(task.videoId) &&
-    Array.isArray(task.temporaryVoiceIds) && task.temporaryVoiceIds.length <= 4 &&
+    Array.isArray(task.temporaryVoiceIds) && task.temporaryVoiceIds.length <= (task.model === "heygen-cinematic-avatar" ? 3 : 4) &&
     task.temporaryVoiceIds.every(id => typeof id === "string" && ID.test(id)) &&
-    Array.isArray(task.temporaryAvatarGroupIds) && task.temporaryAvatarGroupIds.length <= 5 &&
+    Array.isArray(task.temporaryAvatarGroupIds) && task.temporaryAvatarGroupIds.length <= (task.model === "heygen-cinematic-avatar" ? 3 : 5) &&
+    (task.model !== "heygen-cinematic-avatar" || task.temporaryAvatarGroupIds.length > 0) &&
     task.temporaryAvatarGroupIds.every(id => typeof id === "string" && ID.test(id)) &&
     // Avatar IV can retain one original photo and one separate background for
     // each of five looks, plus a shared silence asset. Cinematic keeps its cap.
-    Array.isArray(task.temporaryAssetIds) && task.temporaryAssetIds.length <= (task.model === "heygen-avatar-iv" ? 11 : 5) &&
+    Array.isArray(task.temporaryAssetIds) && task.temporaryAssetIds.length <= (task.model === "heygen-avatar-iv" ? 11 : task.model === "heygen-cinematic-avatar" ? 6 : 5) &&
     task.temporaryAssetIds.every(id => typeof id === "string" && ID.test(id)) &&
     Number.isSafeInteger(task.estimatedCostMicroUsd) && task.estimatedCostMicroUsd >= 0 && task.estimatedCostMicroUsd <= AI_MEDIA_HEYGEN_MAX_ESTIMATED_COST_MICRO_USD;
 }

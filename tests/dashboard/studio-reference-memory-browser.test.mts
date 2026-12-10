@@ -268,10 +268,17 @@ test("real stored engine hydration keeps the DOM selection, effective provider a
         await page.keyboard.press("Escape"); assert.equal(await warning.isVisible(), false);
       }
       for (const value of restored.selectable) assert.match(value, /^(?:wan27|kling|heygen-avatar):/);
-      const heygenOption = page.locator('[data-media-engine-controls] select[id$="-engine"] option[value="heygen-avatar:1080p"]');
-      assert.equal(restored.selectable.includes("heygen-avatar:1080p"), false, "Auto cannot guarantee both required remembered characters");
-      assert.equal(await heygenOption.isDisabled(), true);
-      assert.ok((await heygenOption.textContent())?.includes(messages.ai_generator_heygen_required_characters_automatic));
+      const heygenOption = page.locator('[data-media-engine-controls] select[id$="-engine"] option[value="heygen-avatar:720p:cinematic"]');
+      assert.equal(restored.selectable.includes("heygen-avatar:720p:cinematic"), true, "a new form can reach cinematic HeyGen from another engine with two remembered characters");
+      assert.equal(await page.locator('[data-media-engine-controls] option[value="heygen-avatar:720p"], [data-media-engine-controls] option[value="heygen-avatar:1080p"]').count(),0,"standard is absent from new engine choices");
+      await page.locator('[data-media-engine-controls] select[id$="-engine"]').selectOption("heygen-avatar:720p:cinematic");
+      await page.waitForFunction(() => {
+        const quote=(window as unknown as {studioQuotes:Array<{videoEngine:string;heygenVideoMode?:string;enabled:boolean}>}).studioQuotes.at(-1);
+        return quote?.videoEngine==="heygen-avatar" && quote.heygenVideoMode==="cinematic" && quote.enabled;
+      });
+      assert.equal(await page.locator('[data-media-engine-controls] select[id$="-engine"]').inputValue(),"heygen-avatar:720p:cinematic");
+      assert.equal(await page.locator('[data-media-heygen-mode]').count(),0,"there is no additional mode selector");
+      assert.equal(await heygenOption.isDisabled(), false,"Cinematic supports the two original characters without converting voices");
       assert.ok(restored.label?.includes(preference ? "Wan 2.7" : "Gemini Omni"));
       if (!preference) {
         await page.locator('[data-media-engine-controls] select[id$="-engine"]').selectOption("kling:720p");
@@ -281,6 +288,7 @@ test("real stored engine hydration keeps the DOM selection, effective provider a
         assert.equal(explicit.warning, "", "choosing a compatible engine removes the contextual warning");
         assert.equal(explicit.generationCalls, 0, "selecting a compatible engine never starts a paid generation");
       } else {
+        await page.locator('[data-media-engine-controls] select[id$="-engine"]').selectOption("wan27:1080p");
         await page.getByRole("textbox", { name: "Consignes visuelles", exact: true }).fill("");
         await page.waitForFunction(() => (window as unknown as { studioQuotes: Array<{ enabled: boolean }> }).studioQuotes.at(-1)?.enabled === false);
         const emptyBrief = await readState(); assert.equal(emptyBrief.effective, "wan27"); assert.equal(emptyBrief.dom, "wan27:1080p");
@@ -293,8 +301,7 @@ test("real stored engine hydration keeps the DOM selection, effective provider a
       const exactEditor = settings.locator("[data-exact-dialogue-inline]");
       await exactEditor.waitFor({ state: "visible" });
       await exactEditor.locator("textarea").first().fill("Bonjour David.");
-      assert.equal(await heygenOption.isDisabled(), true, "one Exact line still leaves the other required character uncovered");
-      assert.ok((await heygenOption.textContent())?.includes(messages.ai_generator_heygen_required_characters_exact));
+      assert.equal(await heygenOption.isDisabled(), false,"the scene model can preserve a second character who has no line");
       await exactEditor.locator("[data-exact-dialogue-add]").click();
       await exactEditor.locator("[data-exact-dialogue-row] select").nth(1).selectOption(`character:${id(2)}`);
       await exactEditor.locator("textarea").nth(1).fill("Bonjour Kathia.");
@@ -304,15 +311,22 @@ test("real stored engine hydration keeps the DOM selection, effective provider a
       }
       await closeSpeechSettings(page);
       if (preference) await page.getByRole("textbox", { name: "Consignes visuelles", exact: true }).fill("Notre duo présente son activité.");
-      await page.waitForFunction(() => document.querySelector<HTMLOptionElement>('[data-media-engine-controls] option[value="heygen-avatar:1080p"]')?.disabled === false);
-      await page.locator('[data-media-engine-controls] select[id$="-engine"]').selectOption("heygen-avatar:1080p");
+      await page.waitForFunction(() => document.querySelector<HTMLOptionElement>('[data-media-engine-controls] option[value="heygen-avatar:720p:cinematic"]')?.disabled === false);
+      await page.locator('[data-media-engine-controls] select[id$="-engine"]').selectOption("heygen-avatar:720p:cinematic");
       await page.waitForFunction(() => {
         const quote = (window as unknown as { studioQuotes: Array<{ videoEngine: string; enabled: boolean }> }).studioQuotes.at(-1);
         return quote?.videoEngine === "heygen-avatar" && quote.enabled;
       });
       const exact = await readState();
-      assert.equal(exact.effective, "heygen-avatar"); assert.equal(exact.dom, "heygen-avatar:1080p");
+      assert.equal(exact.effective, "heygen-avatar"); assert.equal(exact.dom, "heygen-avatar:720p:cinematic");
       assert.equal(exact.disabled, false); assert.equal(exact.warning, "");
+      await page.waitForFunction(() => {
+        const quote=(window as unknown as {studioQuotes:Array<{heygenVideoMode?:string;enabled:boolean}>}).studioQuotes.at(-1);
+        return quote?.heygenVideoMode==="cinematic" && quote.enabled;
+      });
+      await openSpeechSettings(page,"voices");
+      for(const referenceId of [id(1),id(2)])assert.equal(await settings.locator(`[data-character-voice-mode="${referenceId}"]`).inputValue(),"provided","changing rendering never replaces remembered voices");
+      await closeSpeechSettings(page);
       assert.equal(exact.generationCalls, 0, "making both remembered characters eligible never starts a paid generation");
       assert.deepEqual(errors, []); await page.close();
     }

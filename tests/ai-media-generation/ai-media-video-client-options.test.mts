@@ -48,7 +48,7 @@ test("automatic Studio duration keeps every supported length and prefers a singl
 
 test("the single dropdown contains only real engine/resolution pairs and their exact credit rates", () => {
   const choices = getMediaVideoEngineQualityChoices();
-  assert.equal(choices.length, AI_MEDIA_AVAILABLE_VIDEO_MODELS.reduce((total, model) => total + model.resolutions.filter(resolution => !getAiMediaVideoCreditRateLimitIssue(model.id, resolution)).length, 0));
+  assert.equal(choices.length, AI_MEDIA_AVAILABLE_VIDEO_MODELS.filter(model => model.id !== "heygen-avatar").reduce((total, model) => total + model.resolutions.filter(resolution => !getAiMediaVideoCreditRateLimitIssue(model.id, resolution)).length, 0));
   assert.equal(new Set(choices.map((choice) => choice.value)).size, choices.length);
   for (const choice of choices) {
     const model = getAiMediaVideoModel(choice.engine);
@@ -169,15 +169,20 @@ test("HeyGen client duration choices start at five seconds without rewriting his
   assert.ok(getAiMediaVideoNativeDurations("heygen-avatar", "1080p").includes(4));
 });
 
-test("HeyGen cinematic narrow canvases offer 720p while speaking character photos retain Avatar IV 1080p", () => {
+test("historical HeyGen resolutions remain readable while new choices expose only explicit Cinematic 720p", () => {
   for (const format of ["story", "landscape", "square", "portrait"]) for (const hasCharacterReferences of [false, true]) for (const teamVideoSpeechMode of ["voiceover", "characters"] as const) {
     const context = { format, hasCharacterReferences, teamVideoSpeechMode };
     const allowed = format === "story" || format === "landscape" || hasCharacterReferences && teamVideoSpeechMode === "characters";
     assert.equal(isMediaVideoQualityCompatible("heygen-avatar", "1080p", context), allowed, JSON.stringify(context));
     assert.equal(getMediaVideoContextResolution("heygen-avatar", "1080p", context), allowed ? "1080p" : "720p");
     const choices = getMediaVideoEngineQualityChoices(false, { teamVideoSpeechMode }, { format, hasCharacterReferences });
-    assert.equal(choices.some(choice => choice.value === "heygen-avatar:1080p"), allowed);
-    assert.equal(choices.some(choice => choice.value === "heygen-avatar:720p"), true);
+    assert.equal(choices.some(choice => choice.engine === "heygen-avatar"), false, "legacy capabilities do not reintroduce a presenter menu choice");
+    const cinematic = getMediaVideoEngineQualityChoices(false, { teamVideoSpeechMode }, { format, hasCharacterReferences, includeHeygenCinematic: true });
+    assert.deepEqual(cinematic.filter(choice => choice.engine === "heygen-avatar").map(choice => ({value:choice.value,resolution:choice.resolution,mode:choice.heygenVideoMode,compatible:choice.qualityCompatible,rate:choice.creditsPerSecond})), [{
+      value:"heygen-avatar:720p:cinematic",resolution:"720p",mode:"cinematic",compatible:(format === "story" || format === "landscape") && hasCharacterReferences,rate:8,
+    }]);
+    assert.equal(cinematic.some(choice => choice.value === "heygen-avatar:1080p" || choice.value === "heygen-avatar:720p"), false);
+    assert.deepEqual(cinematic.filter(choice => choice.engine !== "heygen-avatar"), choices, "every other engine/quality pair is preserved");
     assert.ok(choices.every(choice => choice.creditsPerSecond <= 16));
   }
   assert.equal(isMediaVideoQualityCompatible("kling", "720p", { format: "square" }), true);

@@ -9,6 +9,7 @@ import { IntlMessageFormat } from "intl-messageformat";
 import * as models from "../../lib/aiMediaModelCatalog.ts";
 import * as timeline from "../../lib/aiMediaVideoTimeline.ts";
 import * as videoOptions from "../../lib/aiMediaVideoClientOptions.ts";
+import { getAiMediaHeygenCinematicAvatarIssue } from "../../lib/aiMediaHeygenRoute.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type ControlsProps = Parameters<typeof import("../../app/dashboard/_components/MediaEngineCreditControls.tsx").default>[0];
@@ -73,12 +74,75 @@ function controls(overrides: Partial<ControlsProps> = {}, locale = "fr-FR") {
   } };
 }
 
-test("retired HeyGen has no family or quality in the engine menu, including supplied voices", () => {
+test("new HeyGen choices expose Cinematic only and retired or standard routes stay absent, including supplied voices", () => {
   for (const hasProvidedCharacterVoice of [false, true]) {
-    const tree = controls({ hasProvidedCharacterVoice }).render();
-    assert.ok(elements(tree).some((element) => element.type === "option" && String(element.props.value).startsWith("heygen-avatar:")));
+    const tree = controls({ hasProvidedCharacterVoice, includeHeygenCinematic: true, format: "story", referenceCount: 1, hasCharacterReferences: true }).render();
+    const choices = elements(tree).filter(element => element.type === "option" && String(element.props.value).startsWith("heygen-avatar:"));
+    assert.deepEqual(choices.map(element => element.props.value), ["heygen-avatar:720p:cinematic"]);
     assert.ok(!elements(tree).some((element) => element.type === "option" && String(element.props.value).startsWith("heygen:")));
   }
+  assert.equal(elements(controls().render()).some(element => element.type === "option" && String(element.props.value).startsWith("heygen-avatar:")), false);
+});
+
+test("a historical HeyGen selection is a disabled placeholder until an explicit Cinematic choice, even at the same engine and quality", () => {
+  const common: Partial<ControlsProps> = {videoEngine:"heygen-avatar",resolution:"720p",format:"story",referenceCount:1,hasCharacterReferences:true,
+    includeHeygenCinematic:true,videoAudioChoice:{teamVideoSpeechMode:"characters"}};
+  const runtime=controls(common),tree=runtime.render();
+  const select=find(tree,node=>node.type === "select" && String(node.props.id).endsWith("-engine"));
+  const values=elements(select).filter(node=>node.type === "option").map(node=>node.props.value);
+  assert.equal(new Set(values).size,values.length);
+  assert.equal(select.props.value, "");
+  const placeholder=find(select,node=>node.type === "option" && node.props.value === "");
+  assert.equal(placeholder.props.disabled,true);assert.equal(text(placeholder),runtime.t("ai_generator_choose_engine"));
+  const option=find(select,node=>node.type === "option" && node.props.value === "heygen-avatar:720p:cinematic");
+  assert.equal(option.props.disabled,false);assert.ok(text(option).includes("HeyGen Avatar Cinematic"));
+  assert.equal(elements(tree).some(node=>node.props["data-media-heygen-mode"]!==undefined),false);
+  for(const value of ["heygen-avatar:720p","heygen-avatar:1080p","heygen-avatar:1080p:cinematic","heygen-avatar:720p:cinematic:extra"]){
+    assert.equal(values.includes(value),false);
+    (select.props.onChange as (event:{target:{value:string}})=>void)({target:{value}});
+    assert.deepEqual(runtime.changes,[],"a parsed historical or absent choice cannot bypass the actual menu");
+  }
+  (select.props.onChange as (event:{target:{value:string}})=>void)({target:{value:"heygen-avatar:720p:cinematic"}});
+  assert.deepEqual(runtime.changes,[["engine","heygen-avatar","720p","cinematic"]]);
+  const cinematic=controls({...common,heygenVideoMode:"cinematic"}),cinematicSelect=find(cinematic.render(),node=>node.type === "select" && String(node.props.id).endsWith("-engine"));
+  assert.equal(cinematicSelect.props.value,"heygen-avatar:720p:cinematic");
+  (cinematicSelect.props.onChange as (event:{target:{value:string}})=>void)({target:{value:"heygen-avatar:720p"}});
+  assert.deepEqual(cinematic.changes,[],"the removed standard route cannot be selected from a forged native event");
+  (cinematicSelect.props.onChange as (event:{target:{value:string}})=>void)({target:{value:"heygen-avatar:720p:cinematic"}});
+  assert.deepEqual(cinematic.changes,[["engine","heygen-avatar","720p","cinematic"]]);
+  const twoPeople=controls({...common,referenceCount:2,unavailableVideoVariantReasons:{"heygen-avatar":"Présentateur Auto incompatible"}}).render();
+  assert.equal(elements(twoPeople).some(node=>node.type === "option" && node.props.value === "heygen-avatar:720p"),false);
+  assert.equal(find(twoPeople,node=>node.type === "option" && node.props.value === "heygen-avatar:720p:cinematic").props.disabled,false);
+  const incompatible=controls({...common,unavailableVideoVariantReasons:{"heygen-avatar:cinematic":"Voix off distincte incompatible"}}).render();
+  assert.equal(find(incompatible,node=>node.type === "option" && node.props.value === "heygen-avatar:720p:cinematic").props.disabled,true);
+  assert.equal(find(incompatible,node=>node.type === "option" && node.props.value === "omni:720p").props.disabled,false);
+});
+
+test("the central choice parser preserves legacy API engines and accepts only the native cinematic quality",()=>{
+  assert.deepEqual(videoOptions.parseMediaVideoChoice("heygen-avatar:1080p"),{engine:"heygen-avatar",resolution:"1080p"});
+  assert.deepEqual(videoOptions.parseMediaVideoChoice("heygen-avatar:720p:cinematic"),{engine:"heygen-avatar",resolution:"720p",heygenVideoMode:"cinematic"});
+  for(const value of ["heygen-avatar:1080p:cinematic","wan27:720p:cinematic","heygen-avatar:720p:cinematic:extra","missing:720p","heygen-avatar:720p:",null])assert.equal(videoOptions.parseMediaVideoChoice(value),null);
+});
+
+test("the information guide lists Cinematic alone with its own native rate and duration, while a historical standard selection stays inactive",()=>{
+  const audioChoice: models.AiMediaVideoAudioChoice={creationMode:"free",teamVideoSpeechMode:"characters",heygenVideoMode:"cinematic"};
+  const common: Partial<ControlsProps>={videoEngine:"heygen-avatar",resolution:"720p",includeHeygenCinematic:true,format:"story",referenceCount:1,hasCharacterReferences:true,videoAudioChoice:audioChoice};
+  const runtime=controls({...common,heygenVideoMode:"cinematic"}),info=runtime.openInfo();
+  const choices=elements(info).filter(node=>node.props["data-media-engine-info-choice"]!==undefined);
+  const ids=choices.map(node=>node.props["data-media-engine-info-choice"]);assert.equal(ids.length,new Set(ids).size);
+  assert.equal(ids.includes("heygen-avatar"),false);assert.equal(ids.includes("heygen"),false);
+  assert.equal(find(info,node=>node.props["data-media-engine-info-choice"]==="heygen-avatar:cinematic").props["aria-pressed"],true);
+  const card=find(info,node=>node.props["data-media-engine-info-variant"]==="heygen-avatar:cinematic");
+  assert.equal(card.props["data-active"],true);assert.ok(text(card).includes(runtime.t("ai_generator_heygen_cinematic_hint")));
+  assert.ok(text(card).includes(runtime.t("ai_generator_engine_info_max_duration",{seconds:"15"})));
+  assert.ok(text(card).includes(runtime.t("ai_generator_model_credit_rate_short",{credits:String(models.getAiMediaVideoCreditRate("heygen-avatar","720p",audioChoice))})));
+  assert.ok(text(card).includes("720p"));assert.doesNotMatch(text(card),/1080p/);
+  assert.equal(text(info).includes(runtime.t("ai_generator_heygen_presenter_hint")),false);
+  const historical=controls(common);let oldInfo=historical.openInfo();
+  assert.equal(elements(oldInfo).some(node=>node.props["data-media-engine-info-choice"]==="heygen-avatar"),false);
+  (find(oldInfo,node=>node.props["data-media-engine-info-choice"]==="heygen-avatar:cinematic").props.onClick as ()=>void)();oldInfo=historical.renderInfo();
+  assert.equal(find(oldInfo,node=>node.props["data-media-engine-info-variant"]==="heygen-avatar:cinematic").props["data-active"],false);
+  assert.deepEqual(historical.changes,[],"reading Cinematic information never upgrades an old selection");
 });
 
 test("available engine and quality choices continue to reach the selection callback", () => {
@@ -132,9 +196,9 @@ test("the information guide excludes retired HeyGen at every account duration an
 test("the compact guide keeps every model accessible while showing one translated detail without changing the generation engine", () => {
   for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
     for (const kind of ["video", "image"] as const) {
-      const runtime = controls({ kind }, locale);
+      const runtime = controls({ kind, includeHeygenCinematic: true, format: "story", referenceCount: 1, hasCharacterReferences: true }, locale);
       let dialog = runtime.openInfo();
-      const catalogue = kind === "video" ? models.AI_MEDIA_AVAILABLE_VIDEO_MODELS : models.AI_MEDIA_IMAGE_MODELS;
+      const catalogue = kind === "video" ? models.AI_MEDIA_AVAILABLE_VIDEO_MODELS.map(model => model.id === "heygen-avatar" ? models.AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL : model) : models.AI_MEDIA_IMAGE_MODELS;
       for (const model of catalogue) {
         const choices = elements(dialog).filter((element) => element.type === "button" && "aria-pressed" in element.props);
         assert.equal(choices.length, catalogue.length, `${locale}: all ${kind} choices remain available`);
@@ -144,8 +208,9 @@ test("the compact guide keeps every model accessible while showing one translate
         dialog = runtime.renderInfo();
         const headings = elements(dialog).filter((element) => element.type === "h3");
         assert.deepEqual(headings.map(text), [model.label], "Only the viewed model has a detailed card");
-        assert.ok(text(dialog).includes(runtime.t(`ai_generator_engine_info_${kind}_use_${model.id}`)), locale);
-        assert.ok(text(dialog).includes(runtime.t(`ai_generator_engine_info_${kind}_limits_${model.id}`)), locale);
+        const cinematic = kind === "video" && model.id === "heygen-avatar";
+        assert.ok(text(dialog).includes(runtime.t(cinematic ? "ai_generator_heygen_mode_cinematic" : `ai_generator_engine_info_${kind}_use_${model.id}`)), locale);
+        assert.ok(text(dialog).includes(runtime.t(cinematic ? "ai_generator_heygen_cinematic_settings" : `ai_generator_engine_info_${kind}_limits_${model.id}`)), locale);
         if (kind === "video") assert.doesNotMatch(text(dialog), /HeyGen Video/i);
         assert.doesNotMatch(text(dialog), /ai_generator_|\{seconds\}/);
       }
@@ -154,14 +219,18 @@ test("the compact guide keeps every model accessible while showing one translate
   }
 });
 
-test("the HeyGen quality menu follows the canvas and speaking-character route without hiding prompt-only 720p", () => {
-  for (const format of ["square", "portrait"] as const) for (const hasCharacterReferences of [false, true]) for (const teamVideoSpeechMode of ["voiceover", "characters"] as const) {
+test("historical canvases and speech modes never restore a standard choice; Cinematic remains bounded by the real shared preflight", () => {
+  for (const format of ["square", "portrait", "story", "landscape"] as const) for (const hasCharacterReferences of [false, true]) for (const teamVideoSpeechMode of ["voiceover", "characters"] as const) {
+    const issue=getAiMediaHeygenCinematicAvatarIssue({kind:"video",videoEngine:"heygen-avatar",heygenVideoMode:"cinematic",format,videoResolution:"720p",durationSeconds:8,
+      inspirationImages:hasCharacterReferences?[{role:"character"}]:[],withNarration:teamVideoSpeechMode === "voiceover"});
     const tree = controls({ format, videoEngine: "heygen-avatar", resolution: "1080p", referenceCount: hasCharacterReferences ? 1 : 0,
-      hasCharacterReferences, videoAudioChoice: { creationMode: "free", teamVideoSpeechMode, withNarration: teamVideoSpeechMode === "voiceover" } }).render();
+      includeHeygenCinematic:true,hasCharacterReferences,unavailableVideoVariantReasons:issue?{"heygen-avatar:cinematic":issue.message}:undefined,
+      videoAudioChoice: { creationMode: "free", teamVideoSpeechMode, withNarration: teamVideoSpeechMode === "voiceover" } }).render();
     const select = find(tree, node => node.type === "select" && String(node.props.id).endsWith("-engine"));
-    const avatar = hasCharacterReferences && teamVideoSpeechMode === "characters";
-    assert.equal(select.props.value, avatar ? "heygen-avatar:1080p" : "heygen-avatar:720p");
-    assert.equal(elements(select).some(node => node.type === "option" && node.props.value === "heygen-avatar:1080p"), avatar);
-    assert.equal(find(select, node => node.type === "option" && node.props.value === "heygen-avatar:720p").props.disabled, false);
+    assert.equal(select.props.value, "");
+    assert.equal(find(select,node=>node.type === "option" && node.props.value === "").props.disabled,true);
+    assert.deepEqual(elements(select).filter(node=>node.type === "option" && String(node.props.value).startsWith("heygen-avatar:")).map(node=>node.props.value),["heygen-avatar:720p:cinematic"]);
+    assert.equal(find(select,node=>node.type === "option" && node.props.value === "heygen-avatar:720p:cinematic").props.disabled,Boolean(issue));
   }
+  assert.deepEqual(models.getAiMediaVideoModel("heygen-avatar").resolutions,["720p","1080p"],"historical metadata keeps its readable provider catalogue");
 });

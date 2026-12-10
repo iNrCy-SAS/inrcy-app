@@ -1,6 +1,6 @@
 "use client";
 import { getAiMediaFreeBrandPolicy, resolveAiMediaImageLogoRequest } from "@/lib/aiMediaImageLogoPolicy";
-import { getAiMediaHeygenRequiredCharacterIssue } from "@/lib/aiMediaHeygenRoute";
+import { getAiMediaHeygenCinematicAvatarIssue } from "@/lib/aiMediaHeygenRoute";
 
 import usePaidMediaAction from "../_hooks/usePaidMediaAction";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
@@ -323,6 +323,7 @@ export default function MediaGenerator({
   const [customIdea, setCustomIdea] = useState("");
   const [aiInstruction, setAiInstruction] = useState("");
   const [kind, setKind] = useState<MediaGenerationKind>("image");
+  const [heygenModeSelection, setHeygenModeSelection] = useState<"cinematic" | "presenter" | null>(null);
   const [format, setFormat] = useState<MediaGenerationFormat>("square");
   const [imageStyle, setImageStyle] =
     useState<MediaGenerationImageStyle>("photo");
@@ -414,10 +415,12 @@ export default function MediaGenerator({
     ? "wan27" : enginePreference.videoEngine;
   const videoModel = getAiMediaVideoModelForCharacterVoice(selectedVideoEngine, characterVoiceSelection.hasProvidedVoice);
   const hasCharacterReferences = mediaSourceMode === "real" && inspirationImages.some(reference => reference.role === "character");
+  const preferredHeygenVideoMode = kind === "video" && source === "studio" && heygenModeSelection === "cinematic" ? "cinematic" as const : undefined;
+  const heygenVideoMode = selectedVideoEngine === "heygen-avatar" ? preferredHeygenVideoMode : undefined;
   // Only this scene preparation sends photos to FLUX; recordings stay with HeyGen.
-  const heygenScenePreparation = kind === "video" && source === "studio" && selectedVideoEngine === "heygen-avatar" && teamVideoSpeechMode === "characters" && hasCharacterReferences;
+  const heygenScenePreparation = kind === "video" && source === "studio" && selectedVideoEngine === "heygen-avatar" && !heygenVideoMode && teamVideoSpeechMode === "characters" && hasCharacterReferences;
   const videoResolution = getMediaVideoContextResolution(selectedVideoEngine, enginePreference.videoResolution,
-    { format, teamVideoSpeechMode, hasCharacterReferences });
+    { format, heygenVideoMode, teamVideoSpeechMode, hasCharacterReferences });
   const preferredVideoResolution = enginePreference.videoResolution;
   const updateEnginePreference = enginePreference.update;
   useEffect(() => {
@@ -635,7 +638,7 @@ export default function MediaGenerator({
       : "service";
   const generationAiInstruction = useMemo(() => (transformMode ? aiInstruction : creativeBrief).trim(), [transformMode, aiInstruction, creativeBrief]);
   const modelBrief = [resolvedIdea, generationAiInstruction].filter(Boolean).join("\n\n");
-  const brandScenePreparation = kind === "video" && source === "studio" && !heygenScenePreparation &&
+  const brandScenePreparation = kind === "video" && source === "studio" && !heygenScenePreparation && !heygenVideoMode &&
     selectedVideoEngine !== "kling" && selectedVideoEngine !== "kling-flash" && logoMode !== "none" &&
     quota?.imageBranding?.hasProfileLogo === true &&
     getAiMediaFreeBrandPolicy(modelBrief, quota.imageBranding.companyName, true).useLogo;
@@ -720,17 +723,18 @@ export default function MediaGenerator({
   }, quota.imageBranding.companyName);
   const quoteVideoReferences = (mediaSourceMode === "real" ? inspirationImages : [])
     .map(reference => ({ role: reference.role, usage: reference.usage, characterIndex: reference.characterIndex, characterName: reference.characterName }));
-  const heygenRequiredCharacterIssue = getAiMediaHeygenRequiredCharacterIssue({
-    kind, source, operation: "generate", creationMode: "guided", videoEngine: "heygen-avatar", teamVideoSpeechMode,
-    inspirationImages: quoteVideoReferences,
-  });
-  const heygenRequiredCharacterReason = heygenRequiredCharacterIssue ? t(heygenRequiredCharacterIssue.reason === "automatic_required_characters"
-    ? "ai_generator_heygen_required_characters_automatic" : "ai_generator_heygen_required_characters_exact") : "";
-  const referenceCompatible = kind === "video" ? !(selectedVideoEngine === "heygen-avatar" && heygenRequiredCharacterIssue) && isMediaVideoReferenceCompatible(selectedVideoEngine, referenceCount, characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount) : isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "generate", inspirationImagesCount: referenceCount, officialLogoIncluded });
+  const heygenCinematicAvatarIssue = getAiMediaHeygenCinematicAvatarIssue({kind, videoEngine: selectedVideoEngine, heygenVideoMode,
+    format, videoResolution, durationSeconds, sceneMode: videoSceneMode, inspirationImages: quoteVideoReferences, withNarration: effectiveWithNarration});
+  const heygenCinematicCandidateIssue = getAiMediaHeygenCinematicAvatarIssue({kind, videoEngine: "heygen-avatar", heygenVideoMode: "cinematic",
+    format, videoResolution: "720p", durationSeconds: Math.max(videoSceneMode === "multi" ? 8 : 5, Math.min(15, durationSeconds)), sceneMode: videoSceneMode, inspirationImages: quoteVideoReferences, withNarration: effectiveWithNarration});
+  const heygenCinematicCandidateReason = heygenCinematicCandidateIssue ? t(`ai_generator_heygen_cinematic_${heygenCinematicCandidateIssue.reason === "context" ? "references" : heygenCinematicCandidateIssue.reason}`) : "";
+  const heygenLegacySelection = kind === "video" && selectedVideoEngine === "heygen-avatar" && !heygenVideoMode;
+  const referenceCompatible = kind === "video" ? !heygenLegacySelection && !(selectedVideoEngine === "heygen-avatar" && heygenCinematicAvatarIssue) && isMediaVideoReferenceCompatible(selectedVideoEngine, referenceCount, characterVoiceSelection.hasProvidedVoice, providedCharacterVoicesCount) : isAiMediaImageModelCompatible({ engine: enginePreference.imageEngine, operation: "generate", inspirationImagesCount: referenceCount, officialLogoIncluded });
   const referenceDurationUnsupported = kind === "video" && getAiMediaVideoReferenceCompatibilityIssue(selectedVideoEngine,
     { inspirationImagesCount: referenceCount, durationSeconds: durationSeconds, videoResolution, sceneMode: videoSceneMode })?.code === "AI_MEDIA_VIDEO_REFERENCE_DURATION_UNSUPPORTED";
   const briefCompatible = kind !== "video" || isMediaVideoBriefCompatible(selectedVideoEngine, modelBrief);
   const creditQuote = useMediaCreditQuote({ kind, format, operation: "generate", creationMode: "guided",
+    ...(heygenVideoMode ? {heygenVideoMode} : {}),
     inputMode: "essential", identityMode: effectiveIdentityMode, source,
     ...(kind === "image" ? { logoMode, idea: resolvedIdea, aiInstruction: generationAiInstruction, officialLogoIncluded } : {}),
     videoEngine: selectedVideoEngine, imageEngine: enginePreference.imageEngine,
@@ -1213,6 +1217,7 @@ export default function MediaGenerator({
         useBrandColors,
         logoMode,
         teamVideoMode: kind === "video" ? "cinematic" : undefined,
+        ...(heygenVideoMode ? {heygenVideoMode} : {}),
         teamVideoSpeechMode: kind === "video" ? teamVideoSpeechMode : undefined,
         teamVideoVeoConsent: teamCinematicConsentRequired
           ? videoModel.provider === "google" && veoConsentForAttempt
@@ -1633,6 +1638,7 @@ export default function MediaGenerator({
 
   const engineControls = (
     <MediaEngineCreditControls kind={kind} format={format} videoEngine={selectedVideoEngine}
+              heygenVideoMode={heygenVideoMode} includeHeygenCinematic={source === "studio"}
               imageEngine={enginePreference.imageEngine} resolution={videoResolution}
               durationSeconds={durationSeconds} sceneMode={videoSceneMode} onDurationSceneChange={(seconds, mode) => { setDurationSeconds(seconds); setVideoSceneMode(mode); }} videoMaxDurationSeconds={videoMaxDurationSeconds}
               recommendation={modelRecommendation}
@@ -1640,12 +1646,13 @@ export default function MediaGenerator({
               referenceCount={referenceCount} officialLogoIncluded={officialLogoIncluded} disabled={operationLocked}
               allowedVideoEngines={characterVoiceSelection.hasProvidedVoice ? AI_MEDIA_CHARACTER_VOICE_VIDEO_ENGINES : undefined}
               allowedVideoEnginesReason={characterVoiceSelection.hasProvidedVoice ? t("ai_generator_character_voice_engine_required") : undefined}
-              unavailableVideoEngineReasons={{ ...(wan3VoiceDurationExceeded ? { wan3: t("ai_generator_character_voice_wan3_duration_limit") } : {}), ...(heygenRequiredCharacterReason ? { "heygen-avatar": heygenRequiredCharacterReason } : {}) }}
+              unavailableVideoEngineReasons={{ ...(wan3VoiceDurationExceeded ? { wan3: t("ai_generator_character_voice_wan3_duration_limit") } : {}) }}
+              unavailableVideoVariantReasons={{ "heygen-avatar:cinematic": heygenCinematicCandidateReason }}
               hasProvidedCharacterVoice={characterVoiceSelection.hasProvidedVoice}
             providedCharacterVoicesCount={providedCharacterVoicesCount}
             hasCharacterReferences={hasCharacterReferences}
-            videoAudioChoice={{ creationMode: "guided", teamVideoSpeechMode, withNarration: effectiveWithNarration }}
-              onVideoEngineChange={(videoEngine, resolution) => { setTeamVideoVeoConsent(false); setTeamVideoConsentOpen(false); enginePreference.update({ videoEngine, videoResolution: resolution ?? getAiMediaVideoModel(videoEngine).defaultResolution }); }}
+            videoAudioChoice={{ creationMode: "guided", heygenVideoMode, teamVideoSpeechMode, withNarration: effectiveWithNarration }}
+              onVideoEngineChange={(videoEngine, resolution, mode) => { setIdentityConsent(false); setTeamVideoVeoConsent(false); setTeamVideoConsentOpen(false); if (videoEngine === "heygen-avatar") setHeygenModeSelection(mode ?? "presenter"); enginePreference.update({ videoEngine, videoResolution: resolution ?? getAiMediaVideoModel(videoEngine).defaultResolution }); }}
               onImageEngineChange={(imageEngine) => enginePreference.update({ imageEngine })}
               onResolutionChange={(resolution) => enginePreference.update({ videoResolution: resolution })} />
   );

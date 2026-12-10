@@ -1,19 +1,28 @@
-import { AI_MEDIA_AVAILABLE_VIDEO_MODELS, AI_MEDIA_IMAGE_MODELS, AI_MEDIA_VIDEO_MODELS } from "./aiMediaModelCatalog.ts";
+import { AI_MEDIA_AVAILABLE_VIDEO_MODELS, AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL, AI_MEDIA_IMAGE_MODELS, AI_MEDIA_VIDEO_MODELS } from "./aiMediaModelCatalog.ts";
 import { getMediaVideoEngineQualityChoices, getAutomaticMediaVideoDurationOptions } from "./aiMediaVideoClientOptions.ts";
 import { AI_MEDIA_CHARACTER_VOICE_MAX_SECONDS, AI_MEDIA_CHARACTER_VOICE_MIN_SECONDS, AI_MEDIA_NARRATION_VOICE_MIN_SECONDS, isAiMediaCharacterVoiceEngine } from "./aiMediaCharacterVoices.ts";
 
+// The historical descriptor remains available to old jobs; new Studio choices
+// expose only the explicit Cinematic variant without changing other engines.
+const PUBLIC_VIDEO_MODELS = AI_MEDIA_AVAILABLE_VIDEO_MODELS.map(model =>
+  model.id === "heygen-avatar" ? AI_MEDIA_HEYGEN_CINEMATIC_AVATAR_MODEL : model);
+const CINEMATIC_AVATAR = "HeyGen Avatar Cinematic : seule option HeyGen des nouvelles créations ; photos d’origine comme références, 1 à 3 personnages, cinq photos au total, 720p Story/Paysage, 5 à 15 s. Voix liées aux personnages, pas de voix off distincte. Paroles, ressemblance et mouvement à vérifier sur le rendu ; aucune fidélité parfaite promise.";
+
 function publicVideoResolutions(model: typeof AI_MEDIA_AVAILABLE_VIDEO_MODELS[number], suppliedVoice = false) {
+  if (model.id === "heygen-avatar") return ["720p"];
   return getMediaVideoEngineQualityChoices(suppliedVoice).filter(choice => choice.engine === model.id).map(choice => choice.resolution);
 }
 
 function publicVideoResolutionSummary(model: typeof AI_MEDIA_AVAILABLE_VIDEO_MODELS[number], suppliedVoice = false): string {
   const resolutions = publicVideoResolutions(model, suppliedVoice).join("/");
+  if (model.id === "heygen-avatar") return "720p ; Story/Paysage, photo Personnage requise";
   return model.transport === "heygen-direct" && resolutions.includes("1080p")
     ? `${resolutions} ; 1080p en Story/Paysage ou avec une photo de personnage qui parle, sinon 720p en Carré/Portrait`
     : resolutions;
 }
 
 function videoCatalogueRange(model: typeof AI_MEDIA_AVAILABLE_VIDEO_MODELS[number], suppliedVoice = false): string {
+  if (model.id === "heygen-avatar") return "5–15 s";
   const durations = [...new Set(publicVideoResolutions(model, suppliedVoice).flatMap(resolution =>
     getAutomaticMediaVideoDurationOptions(model.id, resolution).map(option => option.durationSeconds)))].sort((a, b) => a - b);
   return `${durations[0]}–${durations.at(-1)} s`;
@@ -48,15 +57,16 @@ export function verifiedInrAssistantStudioCatalogueAnswer(message: string): stri
     "Textes : bouton Textes seul, activer et saisir la copie exacte (600 caractères maximum), puis choisir haut, centre ou bas. Le moteur IA intègre le texte une seule fois dans l’image, sans ajout local ; désactiver conserve la copie du brouillon sans l’ajouter au résultat.",
     "Ces caractéristiques décrivent le parcours disponible ; elles ne constituent pas un classement de qualité. Aucune génération n’a été lancée.",
   ].join("\n\n");
-  const provided = AI_MEDIA_AVAILABLE_VIDEO_MODELS.filter(model => isAiMediaCharacterVoiceEngine(model.id) && publicVideoResolutions(model, true).length > 0);
-  const voiceLines = provided.map(model => `${model.label} : échantillon vocal fourni de ${model.id === "kling" ? AI_MEDIA_NARRATION_VOICE_MIN_SECONDS : AI_MEDIA_CHARACTER_VOICE_MIN_SECONDS} à ${AI_MEDIA_CHARACTER_VOICE_MAX_SECONDS} secondes ; ${model.id === "heygen-avatar" ? "durée estimée" : "vidéo"} de ${videoCatalogueRange(model, true)} ; ${publicVideoResolutionSummary(model, true)}.`);
+  const provided = PUBLIC_VIDEO_MODELS.filter(model => isAiMediaCharacterVoiceEngine(model.id) && publicVideoResolutions(model, true).length > 0);
+  const voiceLines = provided.map(model => `${model.label} : échantillon vocal fourni de ${model.id === "kling" ? AI_MEDIA_NARRATION_VOICE_MIN_SECONDS : AI_MEDIA_CHARACTER_VOICE_MIN_SECONDS} à ${AI_MEDIA_CHARACTER_VOICE_MAX_SECONDS} secondes ; vidéo de ${videoCatalogueRange(model, true)} ; ${publicVideoResolutionSummary(model, true)}.`);
   const voiceNotes = [
-    "HeyGen Avatar parlant : la durée choisie est un repère de devis. Les paroles déterminent la durée finale ; le résultat distingue la durée réelle du fichier et l’estimation au lancement. Avec plusieurs personnages obligatoires : Paroles exactes pour chacun, ou choisir un autre moteur.",
+    CINEMATIC_AVATAR,
+    "Anciennes générations HeyGen Avatar présentateur : reprise conservée ; les paroles déterminent la durée finale. Le résultat distingue la durée réelle du fichier et l’estimation au lancement. Ce mode n’est plus proposé aux nouvelles créations.",
     "Le vocal réel fourni est facultatif pour une génération ordinaire. Il devient nécessaire pour chaque personnage réglé sur Réelle ; les autres peuvent garder leur voix IA. Sa durée et celle du clip sont distinctes. Un minimum de cinq secondes chez Kling ne s’applique pas à Wan. Un clip peut dépasser l’échantillon ; aucune boucle ou troncature n’est déduite de ces durées.",
     "Studio image → bouton Textes seul. Studio vidéo → boutons Voix, Script et Textes : une même fenêtre, trois onglets. Textes : activer, saisir les mots exacts puis choisir haut, centre ou bas ; distinct des paroles et sous-titres. Chaque bouton ouvre son onglet ; changer d’onglet conserve le brouillon. Nouvelle création : Auto. Lignes de voix, Voix off toujours visible (Désactivée/IA/Réelle), script global Auto/Exact, Sans paroles et sous-titres. Personnages : une ligne par photo, IA (choisir Femme/Homme pour parler, puis style) ou Réelle (Importer/Enregistrer/Médiathèque). Mélange possible ; chaque voix reste liée au personnage. Sans photo : voix off disponible. Voix off : narrateur séparé. Paroles distinctes du timbre ; droits confirmés pour un vocal réel.",
   ];
   if (voice && !retiredQuestion) return ["Pour faire parler un personnage à partir d’une photo avec votre propre vocal, les moteurs actuellement proposés compatibles sont :", ...voiceLines, ...voiceNotes].join("\n\n");
-  const rows = AI_MEDIA_AVAILABLE_VIDEO_MODELS.map(model => `| ${model.label} | ${videoCatalogueRange(model)} | ${publicVideoResolutionSummary(model)} | ${model.supportsTextToVideo ? "Oui" : "Image requise"} | ${isAiMediaCharacterVoiceEngine(model.id) ? "Oui, facultatif" : "Non dans ce parcours"} |`);
+  const rows = PUBLIC_VIDEO_MODELS.map(model => `| ${model.label} | ${videoCatalogueRange(model)} | ${publicVideoResolutionSummary(model)} | ${model.id === "heygen-avatar" ? "Photo Personnage requise" : model.supportsTextToVideo ? "Oui" : "Image requise"} | ${isAiMediaCharacterVoiceEngine(model.id) ? "Oui, facultatif" : "Non dans ce parcours"} |`);
   return [
     `${retired.map(model => model.label).join(", ")} ne sont plus proposés pour une nouvelle génération. Les anciens résultats restent consultables ; aucun moteur de remplacement n’est sélectionné automatiquement.`,
     "Alternatives actuellement proposées, sans classement de qualité :\n| Moteur | Durée choisie (estimée pour Avatar) | Résolutions | Texte seul | Vocal réel fourni |\n|---|---|---|---|---|\n" + rows.join("\n"),
@@ -71,9 +81,9 @@ export function inrAssistantStudioFacts(query: string, maxChars = 1_600): string
   const text = query.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   if (!/studio|moteurs?|models?|modeles?|voix|vocal|voice|image|video|kling|\bwan\b|veo|minimax|heygen/.test(text)) return "";
   if (!/moteurs?|models?|modeles?|compatib|voix|vocal|voice|lip.?sync|options?|choix|possibil|alternativ|retir|disponib|duree|secondes?/.test(text)) return "";
-  const provided = AI_MEDIA_AVAILABLE_VIDEO_MODELS.filter(model => isAiMediaCharacterVoiceEngine(model.id) && publicVideoResolutions(model, true).length > 0);
+  const provided = PUBLIC_VIDEO_MODELS.filter(model => isAiMediaCharacterVoiceEngine(model.id) && publicVideoResolutions(model, true).length > 0);
   const videoRange = videoCatalogueRange;
-  const videos = AI_MEDIA_AVAILABLE_VIDEO_MODELS.map(model => `${model.label} (${videoRange(model)} ; ${publicVideoResolutionSummary(model)})`);
+  const videos = PUBLIC_VIDEO_MODELS.map(model => `${model.label} (${videoRange(model)} ; ${publicVideoResolutionSummary(model)})`);
   const retired = AI_MEDIA_VIDEO_MODELS.filter(model => !AI_MEDIA_AVAILABLE_VIDEO_MODELS.some(available => available.id === model.id));
   const voiceQuestion = /voix|vocal|voice|lip.?sync/.test(text);
   const positiveMediaText = text.replace(/\b(?:pas de|aucune?|sans|no)\s+videos?\b/g, " ");
@@ -81,13 +91,13 @@ export function inrAssistantStudioFacts(query: string, maxChars = 1_600): string
   const kling = AI_MEDIA_AVAILABLE_VIDEO_MODELS.find(model => model.id === "kling");
   const voiceEngines = `Vocal réel fourni OPTIONNEL : ${provided.map(model => model.label).join(" ou ")}. L’échantillon est obligatoire seulement si ce mode est choisi. Wan : ${AI_MEDIA_CHARACTER_VOICE_MIN_SECONDS} à ${AI_MEDIA_CHARACTER_VOICE_MAX_SECONDS} s, minimum Kling non applicable.`;
   const voiceConstraint = `Kling : si le mode vocal réel fourni est choisi, vocal parlé de ${AI_MEDIA_NARRATION_VOICE_MIN_SECONDS} à ${AI_MEDIA_CHARACTER_VOICE_MAX_SECONDS} secondes OBLIGATOIRE ; plus court refusé. ${kling ? `Durée de la vidéo : ${videoRange(kling)}, distincte de l’échantillon vocal. Le minimum5s du vocal ne relève pas le minimum4s du clip ; le clip peut dépasser le vocal, sans règle de boucle/troncature déduite.` : ""}`;
-  const avatarTiming = "HeyGen Avatar parlant : la durée choisie est un repère de devis. Les paroles déterminent la durée finale ; le résultat distingue la durée réelle du fichier et l’estimation au lancement.";
+  const avatarTiming = "Anciennes générations HeyGen Avatar présentateur : reprise conservée ; les paroles déterminent la durée finale. Le résultat distingue la durée réelle du fichier et l’estimation au lancement ; ce mode n’est plus proposé aux nouvelles créations.";
   const voicePath = "Studio image → bouton Textes seul. Studio vidéo → boutons Voix, Script et Textes : une même fenêtre, trois onglets. Textes : activer, saisir les mots exacts puis choisir haut, centre ou bas ; distinct des paroles et sous-titres. Chaque bouton ouvre son onglet ; changer d’onglet conserve le brouillon. Nouvelle création : Auto. Lignes de voix, Voix off toujours visible (Désactivée/IA/Réelle), script global Auto/Exact, Sans paroles et sous-titres. Personnages : une ligne par photo, IA (choisir Femme/Homme pour parler, puis style) ou Réelle (Importer/Enregistrer/Médiathèque). Mélange possible ; chaque voix reste liée au personnage. Sans photo : voix off disponible. Voix off : parcours séparé, voix IA ou vocal réel fourni avec consentement personnel, sans personnage imposé. Paroles distinctes du timbre ; droits confirmés pour un vocal réel.";
   const retiredLine = `Vidéos retirées et indisponibles pour générer : ${retired.map(model => model.label).join(", ")}.`;
   const videoLine = `Vidéos proposées : ${videos.join(", ")}. Modèles distincts : ne pas attribuer à Flash les limites Omni. Durées selon qualité/plans ; aucun classement ou plafond de locuteurs déduit.`;
   const lines = [
     "Studio : catalogue natif ; devis/crédits avant génération.",
-    ...(imageOnly ? ["Image : proposer seulement les moteurs d’image, aucun moteur vidéo. Textes seul : activer, copie exacte de 600 caractères maximum, haut/centre/bas ; intégré une seule fois par le moteur IA, sans ajout local. Désactiver conserve le brouillon sans texte au résultat."] : voiceQuestion ? [voiceConstraint, voiceEngines, retiredLine, voicePath, avatarTiming, videoLine] : [retiredLine, videoLine, voiceConstraint, voiceEngines, voicePath, avatarTiming]),
+    ...(imageOnly ? ["Image : proposer seulement les moteurs d’image, aucun moteur vidéo. Textes seul : activer, copie exacte de 600 caractères maximum, haut/centre/bas ; intégré une seule fois par le moteur IA, sans ajout local. Désactiver conserve le brouillon sans texte au résultat."] : voiceQuestion ? [voiceConstraint, voiceEngines, retiredLine, voicePath, CINEMATIC_AVATAR, avatarTiming, videoLine] : [retiredLine, videoLine, CINEMATIC_AVATAR, voiceConstraint, voiceEngines, voicePath, avatarTiming]),
     `Images : ${AI_MEDIA_IMAGE_MODELS.map(model => model.label).join(", ")}.`,
     "Nommer les contrôles visibles et proposer l’aide ou le prompt éditable ; ne demander aucun ID ni champ technique au professionnel. Pour une demande de prompt seule, proposer l’insertion, sans lancer une génération.",
   ];

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AI_MEDIA_IMAGE_MODELS, AI_MEDIA_AVAILABLE_VIDEO_MODELS, getAiMediaImageBaseCredits, getAiMediaImageModel, getAiMediaVideoDurations, getAiMediaVideoModel, getAiMediaVideoModelForCharacterVoice, getAiMediaVideoCreditRate, getAiMediaVideoCreditRateLimitIssue, isAiMediaImageModelCompatible, getAiMediaImageReferenceLimit, normalizeAiMediaImageEngine, type AiMediaImageEngine, type AiMediaVideoAudioChoice, type AiMediaVideoEngine, type AiMediaVideoResolution, type AiMediaVideoSceneMode } from "@/lib/aiMediaModelCatalog";
 import { getAiMediaVideoDurationSceneOptions, type AiMediaVideoDurationSceneOption } from "@/lib/aiMediaVideoTimeline";
-import { getAutomaticMediaVideoDurationOptions, getMediaVideoEngineQualityChoices, getMediaVideoContextResolution, getAiMediaVideoReferenceCompatibilityIssue, isMediaVideoBriefCompatible, type AiMediaVideoReferenceChoice } from "@/lib/aiMediaVideoClientOptions";
+import { getAutomaticMediaVideoDurationOptions, getMediaVideoEngineQualityChoices, getMediaVideoContextResolution, getMediaVideoChoiceValue, getMediaVideoVariantKey, parseMediaVideoChoice, getAiMediaVideoReferenceCompatibilityIssue, isMediaVideoBriefCompatible, type AiMediaVideoReferenceChoice } from "@/lib/aiMediaVideoClientOptions";
 import type { AiMediaModelRecommendation } from "@/lib/aiMediaModelRecommendation";
 import type { MediaGenerationFormat, MediaGenerationQuota } from "../_hooks/useMediaGeneration";
 import type useMediaCreditQuote from "../_hooks/useMediaCreditQuote";
@@ -14,6 +14,9 @@ import styles from "./MediaEngineCreditControls.module.css";
 type Props = {
   kind: "image" | "video";
   videoEngine: AiMediaVideoEngine;
+  heygenVideoMode?: "cinematic";
+  includeHeygenCinematic?: boolean;
+  unavailableVideoVariantReasons?: Partial<Record<string, string>>;
   imageEngine: AiMediaImageEngine;
   format?: MediaGenerationFormat;
   operation?: "generate" | "modify";
@@ -42,7 +45,7 @@ type Props = {
   hasCharacterReferences?: boolean;
   videoAudioChoice?: AiMediaVideoAudioChoice;
   disabled: boolean;
-  onVideoEngineChange: (engine: AiMediaVideoEngine, resolution?: AiMediaVideoResolution) => void;
+  onVideoEngineChange: (engine: AiMediaVideoEngine, resolution?: AiMediaVideoResolution, heygenVideoMode?: "cinematic") => void;
   onImageEngineChange: (engine: AiMediaImageEngine) => void;
   onResolutionChange: (resolution: AiMediaVideoResolution) => void;
 };
@@ -55,9 +58,9 @@ function closestDurationSceneOption(options: readonly AiMediaVideoDurationSceneO
     || first.durationSeconds - second.durationSeconds || first.sceneCount - second.sceneCount)[0];
 }
 
-function availableDurationOptions(engine: AiMediaVideoEngine, resolution: AiMediaVideoResolution, maximumDuration: number, automatic = false, referenceCount = 0) {
+function availableDurationOptions(engine: AiMediaVideoEngine, resolution: AiMediaVideoResolution, maximumDuration: number, automatic = false, referenceCount = 0, heygenVideoMode?: "cinematic") {
   return (automatic ? getAutomaticMediaVideoDurationOptions(engine, resolution) : getAiMediaVideoDurationSceneOptions(engine, resolution))
-    .filter((option) => option.durationSeconds <= maximumDuration && (getAiMediaVideoModel(engine).transport !== "heygen-direct" || option.durationSeconds >= 5) &&
+    .filter((option) => option.durationSeconds <= maximumDuration && (engine !== "heygen-avatar" || heygenVideoMode !== "cinematic" || option.durationSeconds <= 15) && (getAiMediaVideoModel(engine).transport !== "heygen-direct" || option.durationSeconds >= 5) &&
       getAiMediaVideoReferenceCompatibilityIssue(engine, { inspirationImagesCount: referenceCount, durationSeconds: option.durationSeconds,
         videoResolution: resolution, sceneMode: option.sceneMode })?.code !== "AI_MEDIA_VIDEO_REFERENCE_DURATION_UNSUPPORTED");
 }
@@ -77,23 +80,27 @@ export function MediaVideoDurationSelect({ value, durations, disabled, onChange,
   </div>;
 }
 
-function MediaEngineInfoModal({ kind, activeEngine, format, videoMaxDurationSeconds, hasProvidedCharacterVoice = false, hasCharacterReferences, videoAudioChoice, onClose }: { kind: "image" | "video"; activeEngine: string; format?: MediaGenerationFormat; videoMaxDurationSeconds: number; hasProvidedCharacterVoice?: boolean; hasCharacterReferences?: boolean; videoAudioChoice?: AiMediaVideoAudioChoice; onClose: () => void }) {
+function MediaEngineInfoModal({ kind, activeEngine, heygenVideoMode, includeHeygenCinematic, format, videoMaxDurationSeconds, hasProvidedCharacterVoice = false, hasCharacterReferences, videoAudioChoice, onClose }: { kind: "image" | "video"; activeEngine: string; heygenVideoMode?: "cinematic"; includeHeygenCinematic?: boolean; format?: MediaGenerationFormat; videoMaxDurationSeconds: number; hasProvidedCharacterVoice?: boolean; hasCharacterReferences?: boolean; videoAudioChoice?: AiMediaVideoAudioChoice; onClose: () => void }) {
   const t = useTranslations("media");
   const locale = useLocale();
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [viewedEngine, setViewedEngine] = useState(activeEngine);
+  const activeVariant = kind === "video" ? getMediaVideoVariantKey(activeEngine as AiMediaVideoEngine, heygenVideoMode) : activeEngine;
+  const [viewedEngine, setViewedEngine] = useState(activeVariant);
   const number = (value: number) => new Intl.NumberFormat(locale).format(value);
-  const videoChoices = getMediaVideoEngineQualityChoices(hasProvidedCharacterVoice, videoAudioChoice, { format, hasCharacterReferences });
-  const videoModels = AI_MEDIA_AVAILABLE_VIDEO_MODELS.flatMap((option) => {
-    const model = getAiMediaVideoModelForCharacterVoice(option.id, hasProvidedCharacterVoice);
-    const resolutions = videoChoices.filter(choice => choice.engine === model.id).map(choice => choice.resolution);
-    return resolutions.length ? [{ ...model, resolutions }] : [];
+  const videoChoices = getMediaVideoEngineQualityChoices(hasProvidedCharacterVoice, videoAudioChoice, { format, hasCharacterReferences, includeHeygenCinematic });
+  const videoModels = [...new Set(videoChoices.map(choice => choice.variantKey))].flatMap(variantKey => {
+    const choice = videoChoices.find(option => option.variantKey === variantKey);
+    if (!choice) return [];
+    const model = getAiMediaVideoModelForCharacterVoice(choice.engine, hasProvidedCharacterVoice, {...videoAudioChoice, heygenVideoMode: choice.heygenVideoMode});
+    const resolutions = videoChoices.filter(option => option.variantKey === variantKey).map(option => option.resolution);
+    return [{ ...model, resolutions, variantKey, heygenVideoMode: choice.heygenVideoMode }];
   });
+  const variantKeyOf = (model: {id: string; variantKey?: string}) => model.variantKey ?? model.id;
   const models = kind === "video" ? videoModels : AI_MEDIA_IMAGE_MODELS;
-  const viewedModel = models.find((model) => model.id === viewedEngine) ?? models[0];
+  const viewedModel = models.find((model) => variantKeyOf(model) === viewedEngine) ?? models[0];
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -136,30 +143,32 @@ function MediaEngineInfoModal({ kind, activeEngine, format, videoMaxDurationSeco
       <p id={descriptionId} className={styles.engineInfoIntro}>{t("ai_generator_engine_info_intro")}</p>
       <div className={styles.engineInfoLayout}>
         <div className={styles.engineInfoNavigation} role="group" aria-label={t(kind === "video" ? "ai_generator_engine_info_video_title" : "ai_generator_engine_info_image_title")}>
-          {models.map((option) => <button key={option.id} type="button" className={styles.engineInfoChoice}
-            aria-label={option.label} aria-pressed={option.id === viewedModel.id} data-media-engine-info-choice={option.id}
-            onClick={() => setViewedEngine(option.id)}>
+          {models.map((option) => <button key={variantKeyOf(option)} type="button" className={styles.engineInfoChoice}
+            aria-label={option.label} aria-pressed={variantKeyOf(option) === variantKeyOf(viewedModel)} data-media-engine-info-choice={variantKeyOf(option)}
+            onClick={() => setViewedEngine(variantKeyOf(option))}>
             <span>{option.label}</span>
-            {option.id === activeEngine ? <small>{t("ai_generator_engine_info_selected")}</small> : null}
+            {variantKeyOf(option) === activeVariant ? <small>{t("ai_generator_engine_info_selected")}</small> : null}
           </button>)}
         </div>
-        <div key={viewedModel.id} className={styles.engineInfoPanel} role="region" aria-label={viewedModel.label} tabIndex={0}>
-        {kind === "video" ? videoModels.filter((option) => option.id === viewedModel.id).map((option) => {
+        <div key={variantKeyOf(viewedModel)} className={styles.engineInfoPanel} role="region" aria-label={viewedModel.label} tabIndex={0}>
+        {kind === "video" ? videoModels.filter((option) => option.variantKey === variantKeyOf(viewedModel)).map((option) => {
+          const cinematicAvatar = option.heygenVideoMode === "cinematic";
+          const heygenAvatar = option.id === "heygen-avatar";
           const assembledDuration = Math.max(0, ...option.resolutions.flatMap((resolution) => getAiMediaVideoDurationSceneOptions(option.id, resolution)
             .filter((duration) => duration.sceneCount === 2 && duration.durationSeconds <= videoMaxDurationSeconds)
             .map((duration) => duration.durationSeconds)));
-          return <section key={option.id} className={styles.engineInfoCard} data-active={option.id === activeEngine}>
-          <div className={styles.engineInfoCardHeading}><h3>{option.label}</h3>{option.id === activeEngine ? <span>{t("ai_generator_engine_info_selected")}</span> : null}</div>
-          <p>{t(`ai_generator_model_description_${option.id}`)}</p>
+          return <section key={option.variantKey} className={styles.engineInfoCard} data-media-engine-info-variant={option.variantKey} data-active={option.variantKey === activeVariant}>
+          <div className={styles.engineInfoCardHeading}><h3>{option.label}</h3>{option.variantKey === activeVariant ? <span>{t("ai_generator_engine_info_selected")}</span> : null}</div>
+          <p>{t(heygenAvatar ? cinematicAvatar ? "ai_generator_heygen_cinematic_hint" : "ai_generator_heygen_presenter_hint" : `ai_generator_model_description_${option.id}`)}</p>
           <div className={styles.engineInfoDetails}>
-            <p><strong>{t("ai_generator_engine_info_use_label")}</strong>{t(`ai_generator_engine_info_video_use_${option.id}`)}</p>
-            <p><strong>{t("ai_generator_engine_info_limits_label")}</strong>{t(`ai_generator_engine_info_video_limits_${option.id}`)}</p>
+            <p><strong>{t("ai_generator_engine_info_use_label")}</strong>{t(cinematicAvatar ? "ai_generator_heygen_mode_cinematic" : `ai_generator_engine_info_video_use_${option.id}`)}</p>
+            <p><strong>{t("ai_generator_engine_info_limits_label")}</strong>{t(cinematicAvatar ? "ai_generator_heygen_cinematic_settings" : `ai_generator_engine_info_video_limits_${option.id}`)}</p>
           </div>
           {option.id === "heygen" ? <p>{t("ai_generator_engine_info_heygen_framing")}</p> : null}
           {option.id === "heygen" && assembledDuration > 15 ? <p>{t("ai_generator_engine_info_assembled_duration", { seconds: number(assembledDuration) })}</p> : null}
           <ul className={styles.engineInfoRates}>{option.resolutions.map((resolution) => {
-            const durations = getAiMediaVideoDurations(option.id, resolution);
-            return <li key={resolution}><strong>{resolution}</strong><span>{t("ai_generator_model_credit_rate_short", { credits: number(getAiMediaVideoCreditRate(option.id, resolution, { ...videoAudioChoice, hasProvidedCharacterVoice })) })}</span><span>{t("ai_generator_engine_info_max_duration", { seconds: number(Math.max(...durations)) })}</span></li>;
+            const durations = cinematicAvatar ? option.durationsSeconds : getAiMediaVideoDurations(option.id, resolution);
+            return <li key={resolution}><strong>{resolution}</strong><span>{t("ai_generator_model_credit_rate_short", { credits: number(getAiMediaVideoCreditRate(option.id, resolution, { ...videoAudioChoice, heygenVideoMode: option.heygenVideoMode, hasProvidedCharacterVoice })) })}</span><span>{t("ai_generator_engine_info_max_duration", { seconds: number(Math.max(...durations)) })}</span></li>;
           })}</ul>
           <div className={styles.engineInfoCapabilities}>
             <span>{t(option.supportsTextToVideo ? "ai_generator_engine_info_text_photo" : "ai_generator_engine_info_photo_required")}</span>
@@ -208,11 +217,15 @@ export default function MediaEngineCreditControls(props: Props) {
     return t("ai_generator_model_reference_duration_available", { durations: [...new Set(durations.map(option => option.durationSeconds))]
       .map(seconds => t("ai_generator_duration_seconds", { seconds })).join(" / ") || t("ai_generator_model_unavailable_short") });
   };
-  const videoCompatibilityReason = (engine: AiMediaVideoEngine, resolution = getAiMediaVideoModel(engine).defaultResolution) => {
+  const videoCompatibilityReason = (engine: AiMediaVideoEngine, resolution = getAiMediaVideoModel(engine).defaultResolution, heygenVideoMode?: "cinematic") => {
     if (props.requiredVideoEngine && engine !== props.requiredVideoEngine) return props.requiredVideoEngineReason || "";
     if (props.allowedVideoEngines && !props.allowedVideoEngines.includes(engine)) return props.allowedVideoEnginesReason || "";
     if (props.unavailableVideoEngineReasons?.[engine]) return props.unavailableVideoEngineReasons[engine] || "";
-    const option = getAiMediaVideoModelForCharacterVoice(engine, props.hasProvidedCharacterVoice);
+    const variantReason = props.unavailableVideoVariantReasons?.[getMediaVideoVariantKey(engine, heygenVideoMode)];
+    if (variantReason) return variantReason;
+    if (heygenVideoMode === "cinematic" && !props.hasCharacterReferences) return t("ai_generator_heygen_cinematic_references");
+    if (heygenVideoMode === "cinematic" && props.format !== "story" && props.format !== "landscape") return t("ai_generator_heygen_cinematic_settings");
+    const option = getAiMediaVideoModelForCharacterVoice(engine, props.hasProvidedCharacterVoice, {heygenVideoMode});
     const referenceIssue = getAiMediaVideoReferenceCompatibilityIssue(engine, { inspirationImagesCount: props.referenceCount,
       hasProvidedCharacterVoice: props.hasProvidedCharacterVoice, providedCharacterVoicesCount: props.providedCharacterVoicesCount,
       durationSeconds: props.durationSeconds ?? 8, videoResolution: resolution, sceneMode: props.sceneMode ?? "single" });
@@ -225,14 +238,15 @@ export default function MediaEngineCreditControls(props: Props) {
     if (!isMediaVideoBriefCompatible(engine, props.brief ?? "")) return t("ai_generator_engine_brief_too_long");
     return "";
   };
-  const model = getAiMediaVideoModelForCharacterVoice(props.videoEngine, props.hasProvidedCharacterVoice);
+  const model = getAiMediaVideoModelForCharacterVoice(props.videoEngine, props.hasProvidedCharacterVoice, {heygenVideoMode: props.heygenVideoMode});
+  const legacyHeygenSelection = props.videoEngine === "heygen-avatar" && !props.heygenVideoMode;
   const selectedResolution = getMediaVideoContextResolution(props.videoEngine, props.resolution,
-    { format: props.format, teamVideoSpeechMode: props.videoAudioChoice?.teamVideoSpeechMode, hasCharacterReferences: props.hasCharacterReferences });
+    { format: props.format, heygenVideoMode: props.heygenVideoMode, teamVideoSpeechMode: props.videoAudioChoice?.teamVideoSpeechMode, hasCharacterReferences: props.hasCharacterReferences });
   const compatible = props.kind !== "video" || isMediaVideoReferenceCompatible(props.videoEngine, props.referenceCount, props.hasProvidedCharacterVoice, props.providedCharacterVoicesCount);
   const duration = props.durationSeconds ?? 8;
   const sceneMode = props.sceneMode ?? "single";
   const maximumDuration = props.videoMaxDurationSeconds ?? 30;
-  const durationSceneOptions = availableDurationOptions(props.videoEngine, selectedResolution, maximumDuration, props.automaticSceneMode, props.referenceCount);
+  const durationSceneOptions = availableDurationOptions(props.videoEngine, selectedResolution, maximumDuration, props.automaticSceneMode, props.referenceCount, props.heygenVideoMode);
   const displayedSceneMode = props.automaticSceneMode
     ? durationSceneOptions.find((option) => option.durationSeconds === duration)?.sceneMode ?? sceneMode
     : sceneMode;
@@ -241,42 +255,48 @@ export default function MediaEngineCreditControls(props: Props) {
   const changeDurationScene = props.onDurationSceneChange;
   useEffect(() => {
     if (props.kind !== "video" || !changeDurationScene || props.disabled || referenceDurationUnsupported) return;
-    const options = availableDurationOptions(props.videoEngine, selectedResolution, maximumDuration, props.automaticSceneMode, props.referenceCount);
+    const options = availableDurationOptions(props.videoEngine, selectedResolution, maximumDuration, props.automaticSceneMode, props.referenceCount, props.heygenVideoMode);
     if (options.some((option) => option.durationSeconds === duration && option.sceneMode === sceneMode)) return;
     const next = closestDurationSceneOption(options, duration, sceneMode);
     if (next) changeDurationScene(next.durationSeconds, next.sceneMode);
-  }, [props.kind, props.videoEngine, selectedResolution, maximumDuration, duration, sceneMode, changeDurationScene, props.automaticSceneMode, props.disabled, props.referenceCount, referenceDurationUnsupported]);
-  const choices = getMediaVideoEngineQualityChoices(props.hasProvidedCharacterVoice, props.videoAudioChoice, { format: props.format, hasCharacterReferences: props.hasCharacterReferences })
+  }, [props.kind, props.videoEngine, props.heygenVideoMode, selectedResolution, maximumDuration, duration, sceneMode, changeDurationScene, props.automaticSceneMode, props.disabled, props.referenceCount, referenceDurationUnsupported]);
+  const choices = getMediaVideoEngineQualityChoices(props.hasProvidedCharacterVoice, props.videoAudioChoice, { format: props.format, heygenVideoMode: props.heygenVideoMode, hasCharacterReferences: props.hasCharacterReferences, includeHeygenCinematic: props.includeHeygenCinematic })
     .filter(choice => !props.hasProvidedCharacterVoice || !props.allowedVideoEngines || props.allowedVideoEngines.includes(choice.engine));
   const videoEngineAllowed = (engine: AiMediaVideoEngine) =>
     (!props.requiredVideoEngine || engine === props.requiredVideoEngine) &&
     (!props.allowedVideoEngines || props.allowedVideoEngines.includes(engine)) &&
     !props.unavailableVideoEngineReasons?.[engine];
-  const pairSelectable = (engine: AiMediaVideoEngine, resolution: AiMediaVideoResolution) =>
-    videoEngineAllowed(engine) && choices.some(choice => choice.engine === engine && choice.resolution === resolution) && isMediaVideoReferenceCompatible(engine, props.referenceCount, props.hasProvidedCharacterVoice, props.providedCharacterVoicesCount, { durationSeconds: duration, videoResolution: resolution, sceneMode }) && isMediaVideoBriefCompatible(engine, props.brief ?? "");
-  const budgetReplacement = props.resolution !== selectedResolution || getAiMediaVideoCreditRateLimitIssue(props.videoEngine, selectedResolution,
+  const pairSelectable = (engine: AiMediaVideoEngine, resolution: AiMediaVideoResolution, heygenVideoMode?: "cinematic") =>
+    videoEngineAllowed(engine) && !props.unavailableVideoVariantReasons?.[getMediaVideoVariantKey(engine, heygenVideoMode)] &&
+    choices.some(choice => choice.value === getMediaVideoChoiceValue(engine, resolution, heygenVideoMode) && choice.qualityCompatible) &&
+    isMediaVideoReferenceCompatible(engine, props.referenceCount, props.hasProvidedCharacterVoice, props.providedCharacterVoicesCount, { durationSeconds: duration, videoResolution: resolution, sceneMode }) && isMediaVideoBriefCompatible(engine, props.brief ?? "");
+  const replacementChoices = choices.filter(choice => choice.engine !== "heygen-avatar" || choice.heygenVideoMode === props.heygenVideoMode);
+  const budgetReplacement = props.videoEngine === "heygen-avatar" && props.heygenVideoMode === "cinematic" ? undefined : props.resolution !== selectedResolution || getAiMediaVideoCreditRateLimitIssue(props.videoEngine, selectedResolution,
     { ...props.videoAudioChoice, hasProvidedCharacterVoice: props.hasProvidedCharacterVoice })
-    ? choices.find(choice => choice.engine === props.videoEngine && choice.resolution === selectedResolution && pairSelectable(choice.engine, choice.resolution))
-      ?? choices.find(choice => choice.engine === props.videoEngine && pairSelectable(choice.engine, choice.resolution))
-      ?? choices.find(choice => choice.engine === "omni" && pairSelectable(choice.engine, choice.resolution))
-      ?? choices.find(choice => pairSelectable(choice.engine, choice.resolution))
+    ? replacementChoices.find(choice => choice.engine === props.videoEngine && choice.resolution === selectedResolution && pairSelectable(choice.engine, choice.resolution, choice.heygenVideoMode))
+      ?? replacementChoices.find(choice => choice.engine === props.videoEngine && pairSelectable(choice.engine, choice.resolution, choice.heygenVideoMode))
+      ?? replacementChoices.find(choice => choice.engine === "omni" && pairSelectable(choice.engine, choice.resolution, choice.heygenVideoMode))
+      ?? replacementChoices.find(choice => pairSelectable(choice.engine, choice.resolution, choice.heygenVideoMode))
     : undefined;
   const replacementEngine = budgetReplacement?.engine;
   const replacementResolution = budgetReplacement?.resolution;
+  const replacementMode = budgetReplacement?.heygenVideoMode;
   const { kind, disabled, videoEngine, onResolutionChange, onVideoEngineChange } = props;
   useEffect(() => {
     if (kind !== "video" || disabled || !replacementEngine || !replacementResolution) return;
     if (replacementEngine === videoEngine) onResolutionChange(replacementResolution);
+    else if (replacementMode) onVideoEngineChange(replacementEngine, replacementResolution, replacementMode);
     else onVideoEngineChange(replacementEngine, replacementResolution);
-  }, [kind, disabled, videoEngine, replacementEngine, replacementResolution, onResolutionChange, onVideoEngineChange]);
-  const selectable = (engine: AiMediaVideoEngine) => choices.some(choice => choice.engine === engine && pairSelectable(choice.engine, choice.resolution));
+  }, [kind, disabled, videoEngine, replacementEngine, replacementResolution, replacementMode, onResolutionChange, onVideoEngineChange]);
+  const selectable = (engine: AiMediaVideoEngine) => choices.some(choice => choice.engine === engine && pairSelectable(choice.engine, choice.resolution, choice.heygenVideoMode));
   const recommended = (props.kind === "video" ? AI_MEDIA_AVAILABLE_VIDEO_MODELS : AI_MEDIA_IMAGE_MODELS).find((option) =>
     option.id === props.recommendation?.engine && (props.kind !== "video" || selectable(option.id as AiMediaVideoEngine)));
-  const recommendedPairs = choices.filter((choice) => choice.engine === props.recommendation?.engine && pairSelectable(choice.engine, choice.resolution));
+  const recommendedPairs = choices.filter((choice) => choice.engine === props.recommendation?.engine && pairSelectable(choice.engine, choice.resolution, choice.heygenVideoMode));
   const recommendedPair = recommendedPairs.find((choice) => choice.resolution === getAiMediaVideoModel(choice.engine).defaultResolution) ??
     recommendedPairs.sort((first, second) => first.creditsPerSecond - second.creditsPerSecond)[0];
+  const recommendedLabel = props.kind === "video" ? recommendedPair?.label ?? recommended?.label ?? "" : recommended?.label ?? "";
   const selectDescription = [
-    recommended && props.recommendation ? t("ai_generator_model_recommendation", { model: recommended.label, reason: t(`ai_generator_model_recommendation_${props.recommendation.reason}`) }) : "",
+    recommended && props.recommendation ? t("ai_generator_model_recommendation", { model: recommendedLabel, reason: t(`ai_generator_model_recommendation_${props.recommendation.reason}`) }) : "",
   ].filter(Boolean).join(" ");
   const referenceIssue = props.kind === "video" ? getAiMediaVideoReferenceCompatibilityIssue(props.videoEngine,
     { inspirationImagesCount: props.referenceCount, hasProvidedCharacterVoice: props.hasProvidedCharacterVoice, providedCharacterVoicesCount: props.providedCharacterVoicesCount }) : null;
@@ -286,19 +306,20 @@ export default function MediaEngineCreditControls(props: Props) {
       : !model.supportsImageToVideo ? "ai_generator_model_text_only" : "ai_generator_model_reference_limit", { count: model.maxReferenceImages }) : "";
   const engineWarning = typeof props.engineWarning === "string" ? props.engineWarning.trim() : props.kind === "image"
     ? imageCompatibilityReason(props.imageEngine) : warningMessages([
+      legacyHeygenSelection && t("ai_generator_choose_engine"),
       props.requiredVideoEngine && props.videoEngine !== props.requiredVideoEngine && props.requiredVideoEngineReason,
       props.allowedVideoEngines && !props.allowedVideoEngines.includes(props.videoEngine) && props.allowedVideoEnginesReason,
-      props.unavailableVideoEngineReasons?.[props.videoEngine], referenceWarning,
+      props.unavailableVideoEngineReasons?.[props.videoEngine], props.unavailableVideoVariantReasons?.[getMediaVideoVariantKey(props.videoEngine, props.heygenVideoMode)], referenceWarning,
       !isMediaVideoBriefCompatible(props.videoEngine, props.brief ?? "") && t("ai_generator_engine_brief_too_long"),
-      !choices.some(choice => choice.engine === props.videoEngine && choice.resolution === selectedResolution) && t("ai_generator_model_unavailable_short"),
+      !choices.some(choice => choice.value === getMediaVideoChoiceValue(props.videoEngine, selectedResolution, props.heygenVideoMode)) && t("ai_generator_model_unavailable_short"),
     ]);
   const durationWarning = typeof props.durationWarning === "string" ? props.durationWarning.trim()
     : props.kind === "video" && referenceDurationUnsupported ? referenceDurationReason(props.videoEngine, selectedResolution) : "";
   const engineWarningId = props.engineWarningId ?? `${id}-engine-warning`;
   const durationWarningId = props.durationWarningId ?? `${id}-duration-warning`;
-  const selectVideoPair = (engine: AiMediaVideoEngine, resolution: AiMediaVideoResolution) => {
-    if (!pairSelectable(engine, resolution)) return;
-    const options = availableDurationOptions(engine, resolution, maximumDuration, props.automaticSceneMode, props.referenceCount);
+  const selectVideoPair = (engine: AiMediaVideoEngine, resolution: AiMediaVideoResolution, heygenVideoMode?: "cinematic") => {
+    if (!pairSelectable(engine, resolution, heygenVideoMode)) return;
+    const options = availableDurationOptions(engine, resolution, maximumDuration, props.automaticSceneMode, props.referenceCount, heygenVideoMode);
     const next = closestDurationSceneOption(options, duration, sceneMode);
     if (next && (next.durationSeconds !== duration || next.sceneMode !== sceneMode)) {
       changeDurationScene?.(next.durationSeconds, next.sceneMode);
@@ -307,24 +328,26 @@ export default function MediaEngineCreditControls(props: Props) {
         : t("ai_generator_duration_adjusted", { model: getAiMediaVideoModel(engine).label, seconds: next.durationSeconds, scenes: t(`ai_generator_free_scene_${next.sceneMode}`) }));
     } else setDurationNotice("");
     // The preference update is atomic; a second update based on stale state would restore the old engine.
-    if (engine === props.videoEngine) props.onResolutionChange(resolution);
+    if (engine === props.videoEngine && engine !== "heygen-avatar") props.onResolutionChange(resolution);
+    else if (heygenVideoMode) props.onVideoEngineChange(engine, resolution, heygenVideoMode);
     else props.onVideoEngineChange(engine, resolution);
   };
   return <><fieldset className={styles.controls} data-media-engine-controls data-kind={props.kind}>
     <legend className={styles.visuallyHidden}>{t("ai_generator_media_engine")}</legend>
     <div className={styles.engineField}>
     <div className={styles.engineLabel}><label htmlFor={`${id}-engine`}>{t(props.kind === "video" ? "ai_generator_engine_quality_label" : "ai_generator_media_engine_choice")}</label>{engineWarning ? <MediaGenerationWarning id={engineWarningId} target="engine" label={t(props.kind === "video" ? "ai_generator_engine_quality_label" : "ai_generator_media_engine_choice")} message={engineWarning} /> : null}<button type="button" className={styles.engineInfoTrigger} aria-label={t("ai_generator_engine_info_open")} title={t("ai_generator_engine_info_open")} aria-haspopup="dialog" aria-expanded={infoOpen} onClick={() => setInfoOpen(true)}><span aria-hidden="true">i</span></button></div>
-    {props.kind === "video" ? <select id={`${id}-engine`} value={`${props.videoEngine}:${selectedResolution}`} disabled={props.disabled} aria-invalid={Boolean(engineWarning) || undefined} aria-describedby={engineWarning ? engineWarningId : undefined} title={selectDescription || undefined} onChange={(event) => {
+    {props.kind === "video" ? <select id={`${id}-engine`} value={legacyHeygenSelection ? "" : getMediaVideoChoiceValue(props.videoEngine, selectedResolution, props.heygenVideoMode)} disabled={props.disabled} aria-invalid={Boolean(engineWarning) || undefined} aria-describedby={engineWarning ? engineWarningId : undefined} title={selectDescription || undefined} onChange={(event) => {
       const choice = choices.find((option) => option.value === event.target.value);
-      if (choice) selectVideoPair(choice.engine, choice.resolution);
+      const parsed = parseMediaVideoChoice(event.target.value);
+      if (choice && parsed) selectVideoPair(parsed.engine, parsed.resolution, parsed.heygenVideoMode);
     }}>
-      {!choices.some(option => option.value === `${props.videoEngine}:${selectedResolution}`) ? <option value={`${props.videoEngine}:${selectedResolution}`} disabled>
-        {model.label} · {selectedResolution} · {t("ai_generator_model_unavailable_short")}
+      {!choices.some(option => option.value === getMediaVideoChoiceValue(props.videoEngine, selectedResolution, props.heygenVideoMode)) ? <option value={legacyHeygenSelection ? "" : getMediaVideoChoiceValue(props.videoEngine, selectedResolution, props.heygenVideoMode)} disabled>
+        {legacyHeygenSelection ? t("ai_generator_choose_engine") : <>{model.label} · {selectedResolution} · {t("ai_generator_model_unavailable_short")}</>}
       </option> : null}
       {[...new Set(choices.map((option) => option.family))].map((family) => <optgroup key={family} label={family}>
-        {choices.filter((option) => option.family === family).map((option) => <option key={option.value} value={option.value} disabled={!pairSelectable(option.engine, option.resolution)}>
+        {choices.filter((option) => option.family === family).map((option) => <option key={option.value} value={option.value} disabled={!pairSelectable(option.engine, option.resolution, option.heygenVideoMode)}>
           {option.label} · {option.resolution} · {t("ai_generator_model_credit_rate_short", { credits: new Intl.NumberFormat(locale).format(option.creditsPerSecond) })}
-          {!pairSelectable(option.engine, option.resolution) ? ` · ${videoCompatibilityReason(option.engine, option.resolution)}` : ""}
+          {!pairSelectable(option.engine, option.resolution, option.heygenVideoMode) ? ` · ${videoCompatibilityReason(option.engine, option.resolution, option.heygenVideoMode)}` : ""}
           {recommendedPair?.value === option.value ? ` · ${t("ai_generator_model_recommended_short")}` : ""}
         </option>)}
       </optgroup>)}
@@ -343,8 +366,8 @@ export default function MediaEngineCreditControls(props: Props) {
       </select>
       <span className={styles.visuallyHidden} role="status" aria-live="polite">{durationNotice}</span>
     </div> : null}
-    {recommended && props.recommendation && (props.kind === "image" || selectable(recommended.id as AiMediaVideoEngine)) ? <small className={styles.recommendation} title={t("ai_generator_model_recommendation", { model: recommended.label, reason: t(`ai_generator_model_recommendation_${props.recommendation.reason}`) })}>{t("ai_generator_model_recommendation", { model: recommended.label, reason: t(`ai_generator_model_recommendation_${props.recommendation.reason}`) })}</small> : null}
-  </fieldset>{infoOpen ? <MediaEngineInfoModal kind={props.kind} activeEngine={props.kind === "video" ? props.videoEngine : props.imageEngine} format={props.format} videoMaxDurationSeconds={maximumDuration} hasProvidedCharacterVoice={props.hasProvidedCharacterVoice} hasCharacterReferences={props.hasCharacterReferences} videoAudioChoice={props.videoAudioChoice} onClose={() => setInfoOpen(false)} /> : null}</>;
+    {recommended && props.recommendation && (props.kind === "image" || selectable(recommended.id as AiMediaVideoEngine)) ? <small className={styles.recommendation} title={t("ai_generator_model_recommendation", { model: recommendedLabel, reason: t(`ai_generator_model_recommendation_${props.recommendation.reason}`) })}>{t("ai_generator_model_recommendation", { model: recommendedLabel, reason: t(`ai_generator_model_recommendation_${props.recommendation.reason}`) })}</small> : null}
+  </fieldset>{infoOpen ? <MediaEngineInfoModal kind={props.kind} activeEngine={props.kind === "video" ? props.videoEngine : props.imageEngine} heygenVideoMode={props.heygenVideoMode} includeHeygenCinematic={props.includeHeygenCinematic} format={props.format} videoMaxDurationSeconds={maximumDuration} hasProvidedCharacterVoice={props.hasProvidedCharacterVoice} hasCharacterReferences={props.hasCharacterReferences} videoAudioChoice={props.videoAudioChoice} onClose={() => setInfoOpen(false)} /> : null}</>;
 }
 
 /** Model, confirmed price and action stay together in every Studio path. */

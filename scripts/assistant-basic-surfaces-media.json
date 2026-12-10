@@ -1234,20 +1234,20 @@
     "sourceFiles": [
       "app/dashboard/_components/MediaEngineCreditControls.tsx"
     ],
-    "sourceAnchor": "<button key={option.id} type=\"button\" className={styles.engineInfoChoice}\n            aria-label={option.label} aria-pressed={option.id === viewedModel.id} data-media-engine-info-choice={option.id}\n            onClick={() => setViewedEngine(option.id)}>\n            <span>{option.label}</span>\n            {option.id === activeEngine ? <small>{t(\"ai_generator_engine_info_selected\")}</small> : null}\n          </button>",
+    "sourceAnchor": "<button key={variantKeyOf(option)} type=\"button\" className={styles.engineInfoChoice}\n            aria-label={option.label} aria-pressed={variantKeyOf(option) === variantKeyOf(viewedModel)} data-media-engine-info-choice={variantKeyOf(option)}\n            onClick={() => setViewedEngine(variantKeyOf(option))}>\n            <span>{option.label}</span>\n            {variantKeyOf(option) === activeVariant ? <small>{t(\"ai_generator_engine_info_selected\")}</small> : null}\n          </button>",
     "capabilityId": "studio.quote",
     "toolNames": [
       "quoteMediaGeneration"
     ],
     "mode": "form",
-    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : contrôle présent dans ce composant manuel.",
+    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : contrôle présent dans ce composant manuel. Les nouvelles créations ne proposent que HeyGen Avatar Cinematic, en 720p Story/Paysage avec une photo Personnage. Le présentateur historique n’est plus sélectionnable ; son ancien brouillon conserve ses données et affiche un choix de moteur requis, sans conversion ni relance automatique.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
     "testAnchor": "a Studio cost question calls the native quote only and never accepts an existing draft",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/_components/MediaEngineCreditControls.tsx#button:cc26efe79036012e:1"
+      "app/dashboard/_components/MediaEngineCreditControls.tsx#button:0ac6cd7158a01025:1"
     ]
   },
   {
@@ -1282,20 +1282,20 @@
       "lib/aiMediaModelCatalog.ts",
       "lib/aiMediaCreditsPricing.ts"
     ],
-    "sourceAnchor": "<select id={`${id}-engine`} value={`${props.videoEngine}:${selectedResolution}`}",
+    "sourceAnchor": "<select id={`${id}-engine`} value={legacyHeygenSelection ? \"\" : getMediaVideoChoiceValue(props.videoEngine, selectedResolution, props.heygenVideoMode)} disabled={props.disabled} aria-invalid={Boolean(engineWarning) || undefined} aria-describedby={engineWarning ? engineWarningId : undefined} title={selectDescription || undefined} onChange={(event) => {",
     "capabilityId": "studio.quote",
     "toolNames": [
       "quoteMediaGeneration"
     ],
     "mode": "form",
-    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : props.kind === \"video\". Le devis natif courant (tarif v8) distingue paroles IA natives, personnages et narration réelle fournie externe. La sélection publique respecte le plafond de 16 crédits par seconde et les capacités réelles de résolution, format, photos originales et vocaux. Montants lus du devis, jamais du seul libellé catalogue ; aucun ancien devis réutilisé après changement. Le triangle du champ ouvre son explication au clic ou au clavier, dans un popover compatible ; aucun message global n’est dupliqué au pied. Les IDs fournis relient le champ et Générer à la même explication. Une chaîne parent, même vide, fait autorité ; à défaut le contrôle conserve ses causes locales. Choix, catalogue, devis, durées et callbacks restent natifs.",
+    "notes": "Choix d’un moteur/résolution/durée natif compatible puis devis des crédits, sans génération. Les options dépendent du catalogue réel et des droits du compte. Action locale du formulaire : l’équivalent serveur indiqué ne prouve pas une modification de l’écran monté. Contraintes UI : props.kind === \"video\". Le devis natif courant (tarif v8) distingue paroles IA natives, personnages et narration réelle fournie externe. La sélection publique respecte le plafond de 16 crédits par seconde et les capacités réelles de résolution, format, photos originales et vocaux. Montants lus du devis, jamais du seul libellé catalogue ; aucun ancien devis réutilisé après changement. Le triangle du champ ouvre son explication au clic ou au clavier, dans un popover compatible ; aucun message global n’est dupliqué au pied. Les IDs fournis relient le champ et Générer à la même explication. Une chaîne parent, même vide, fait autorité ; à défaut le contrôle conserve ses causes locales. Choix, catalogue, devis, durées et callbacks restent natifs. Les nouvelles créations ne proposent que HeyGen Avatar Cinematic, en 720p Story/Paysage avec une photo Personnage. Le présentateur historique n’est plus sélectionnable ; son ancien brouillon conserve ses données et affiche un choix de moteur requis, sans conversion ni relance automatique.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts"
     ],
     "testAnchor": "a Studio cost question calls the native quote only and never accepts an existing draft",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/_components/MediaEngineCreditControls.tsx#select:4a7693b964cae9cc:1"
+      "app/dashboard/_components/MediaEngineCreditControls.tsx#select:a4c116cff7f7efb0:1"
     ],
     "additionalProofs": [
       {
@@ -1329,13 +1329,13 @@
       "lib/aiMediaModelCatalog.ts",
       "lib/aiMediaCreditsPricing.ts"
     ],
-    "sourceAnchor": "<option key={option.value} value={option.value} disabled={!pairSelectable(option.engine, option.resolution)}>\n          {option.label} · {option.resolution} · {t(\"ai_generator_model_credit_rate_short\", { credits: new Intl.NumberFormat(locale).format(option.creditsPerSecond) })}\n          {!pairSelectable(option.engine, option.resolution) ? ` · ${videoCompatibilityReason(option.engine, option.resolution)}` : \"\"}\n          {recommendedPair?.value === option.value ? ` · ${t(\"ai_generator_model_recommended_short\")}` : \"\"}\n        </option>",
+    "sourceAnchor": "<option key={option.value} value={option.value} disabled={!pairSelectable(option.engine, option.resolution, option.heygenVideoMode)}>\n          {option.label} · {option.resolution} · {t(\"ai_generator_model_credit_rate_short\", { credits: new Intl.NumberFormat(locale).format(option.creditsPerSecond) })}\n          {!pairSelectable(option.engine, option.resolution, option.heygenVideoMode) ? ` · ${videoCompatibilityReason(option.engine, option.resolution, option.heygenVideoMode)}` : \"\"}\n          {recommendedPair?.value === option.value ? ` · ${t(\"ai_generator_model_recommended_short\")}` : \"\"}\n        </option>",
     "capabilityId": "studio.quote",
     "toolNames": [
       "quoteMediaGeneration"
     ],
     "mode": "form",
-    "notes": "Choix explicite d’un moteur et d’une qualité du catalogue public, puis devis natif v8 uniquement ; aucune génération. Les qualités de plus de 16 crédits/seconde sont absentes et les références originales restent soumises aux capacités du moteur. HeyGen cinématique en Carré/Portrait est résolu en 720p avant devis, tandis que les personnages photographiés parlants gardent Avatar 1080p. Une ancienne qualité retirée est normalisée hors opération en cours, sans changer de fournisseur. Les autres valeurs courantes incompatibles restent affichées désactivées avec une raison ; une option non sélectionnable ne déclenche aucun setter ni devis. Les photos multiples de Veo exigent des segments de huit secondes : une durée incompatible ne change pas silencieusement le moteur ou la durée, et les choix valides restent explicites. Le chemin serveur équivalent ne prétend pas modifier un écran monté. L’option courante indisponible conserve sa valeur et reste disabled ; seule son ancienne explication de survol est remplacée par le triangle du champ. Elle ne constitue toujours pas une sélection permise.",
+    "notes": "Choix explicite d’un moteur et d’une qualité du catalogue public, puis devis natif v8 uniquement ; aucune génération. Les qualités de plus de 16 crédits/seconde sont absentes et les références originales restent soumises aux capacités du moteur. Les nouvelles créations ne proposent que HeyGen Avatar Cinematic, en 720p Story/Paysage avec une photo Personnage. Le présentateur historique n’est plus sélectionnable ; son ancien brouillon conserve ses données et affiche un choix de moteur requis, sans conversion ni relance automatique. Une ancienne qualité retirée est normalisée hors opération en cours, sans changer de fournisseur. Les autres valeurs courantes incompatibles restent affichées désactivées avec une raison ; une option non sélectionnable ne déclenche aucun setter ni devis. Les photos multiples de Veo exigent des segments de huit secondes : une durée incompatible ne change pas silencieusement le moteur ou la durée, et les choix valides restent explicites. Le chemin serveur équivalent ne prétend pas modifier un écran monté. Hors présentateur historique remplacé par le choix requis, l’option courante indisponible conserve sa valeur et reste disabled ; seule son ancienne explication de survol est remplacée par le triangle du champ. Elle ne constitue toujours pas une sélection permise.",
     "testFiles": [
       "tests/ai-assistant/media-tools.test.mts",
       "tests/ai-media-generation/media-engine-unavailable-reasons-runtime.test.mts",
@@ -1344,8 +1344,8 @@
     "testAnchor": "a Studio cost question calls the native quote only and never accepts an existing draft",
     "coverageStatus": "server_equivalent",
     "controlIds": [
-      "app/dashboard/_components/MediaEngineCreditControls.tsx#option:73b995fe9ae912d0:1",
-      "app/dashboard/_components/MediaEngineCreditControls.tsx#option:92299d8e33f97f5e:1"
+      "app/dashboard/_components/MediaEngineCreditControls.tsx#option:21127a40472c5411:1",
+      "app/dashboard/_components/MediaEngineCreditControls.tsx#option:e5d730c29894487b:1"
     ],
     "additionalProofs": [
       {
@@ -1457,7 +1457,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Le formulaire monté accepte la durée demandée en secondes ; le même catalogue que le sélecteur calcule le couple durée/plans en Studio. Le vrai callback doit commettre les deux valeurs avant acquittement. Verrous, moteur disponible, résolution, budget de paroles et droits restent contrôlés ; aucune génération ni autorisation implicite. Les parcours guidés gardent leur choix natif de scènes. Révision des capacités directes : HeyGen propose cinq à trente secondes ; Veo avec plusieurs photos propose huit ou seize secondes, chaque segment natif durant huit secondes. Une ancienne durée incompatible reste un libellé désactivé avec une explication traduite et attend un choix explicite ; le callback ne commet que durationSceneOptions. Aucun changement silencieux vers un autre moteur. HeyGen Avatar avec photo parlante : la durée choisie est estimée pour le devis ; les paroles fixent la durée finale. Le compteur donne les quantités réelles sans transformer le repère de lecture en erreur. Limite de 4 000 caractères, validation des locuteurs, droits et autres moteurs inchangés. Le triangle du champ ouvre son explication au clic ou au clavier, dans un popover compatible ; aucun message global n’est dupliqué au pied. Les IDs fournis relient le champ et Générer à la même explication. Une chaîne parent, même vide, fait autorité ; à défaut le contrôle conserve ses causes locales. Choix, catalogue, devis, durées et callbacks restent natifs.",
+    "notes": "Le formulaire monté accepte la durée demandée en secondes ; le même catalogue que le sélecteur calcule le couple durée/plans en Studio. Le vrai callback doit commettre les deux valeurs avant acquittement. Verrous, moteur disponible, résolution, budget de paroles et droits restent contrôlés ; aucune génération ni autorisation implicite. Les parcours guidés gardent leur choix natif de scènes. Révision des capacités directes : HeyGen Avatar Cinematic propose cinq à quinze secondes en 720p Story/Paysage avec une photo Personnage ; Veo avec plusieurs photos propose huit ou seize secondes, chaque segment natif durant huit secondes. Une ancienne durée incompatible reste un libellé désactivé avec une explication traduite et attend un choix explicite ; le callback ne commet que durationSceneOptions. Aucun changement silencieux vers un autre moteur. Les anciens brouillons HeyGen Avatar présentateur conservent leur estimation de durée selon les paroles ; une nouvelle génération exige un choix explicite de moteur disponible. Cinematic garde sa durée native de cinq à quinze secondes. Le compteur donne les quantités réelles sans transformer le repère de lecture en erreur. Limite de 4 000 caractères, validation des locuteurs, droits et autres moteurs inchangés. Le triangle du champ ouvre son explication au clic ou au clavier, dans un popover compatible ; aucun message global n’est dupliqué au pied. Les IDs fournis relient le champ et Générer à la même explication. Une chaîne parent, même vide, fait autorité ; à défaut le contrôle conserve ses causes locales. Choix, catalogue, devis, durées et callbacks restent natifs.",
     "testFiles": [
       "tests/ai-assistant/studio-native-form-controls.test.mts"
     ],
@@ -1497,7 +1497,7 @@
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "native HeyGen Avatar keeps the 149-character exact script at 10 and 15 seconds with an indicative counter for AI and real voices"
+        "testAnchor": "retired Avatar drafts keep their 149-character exact script and indicative counter but require a new explicit engine before generating"
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
@@ -1522,7 +1522,7 @@
       "controlLocalInterface"
     ],
     "mode": "form",
-    "notes": "Le formulaire monté accepte la durée demandée en secondes ; le même catalogue que le sélecteur calcule le couple durée/plans en Studio. Le vrai callback doit commettre les deux valeurs avant acquittement. Verrous, moteur disponible, résolution, budget de paroles et droits restent contrôlés ; aucune génération ni autorisation implicite. Les parcours guidés gardent leur choix natif de scènes. HeyGen Avatar avec photo parlante : la durée choisie est estimée pour le devis ; les paroles fixent la durée finale. Le compteur donne les quantités réelles sans transformer le repère de lecture en erreur. Limite de 4 000 caractères, validation des locuteurs, droits et autres moteurs inchangés.",
+    "notes": "Le formulaire monté accepte la durée demandée en secondes ; le même catalogue que le sélecteur calcule le couple durée/plans en Studio. Le vrai callback doit commettre les deux valeurs avant acquittement. Verrous, moteur disponible, résolution, budget de paroles et droits restent contrôlés ; aucune génération ni autorisation implicite. Les parcours guidés gardent leur choix natif de scènes. Les anciens brouillons HeyGen Avatar présentateur conservent leur estimation de durée selon les paroles ; une nouvelle génération exige un choix explicite de moteur disponible. Cinematic garde sa durée native de cinq à quinze secondes. Le compteur donne les quantités réelles sans transformer le repère de lecture en erreur. Limite de 4 000 caractères, validation des locuteurs, droits et autres moteurs inchangés.",
     "testFiles": [
       "tests/ai-assistant/studio-native-form-controls.test.mts"
     ],
@@ -1554,7 +1554,7 @@
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "native HeyGen Avatar keeps the 149-character exact script at 10 and 15 seconds with an indicative counter for AI and real voices"
+        "testAnchor": "retired Avatar drafts keep their 149-character exact script and indicative counter but require a new explicit engine before generating"
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
@@ -15820,7 +15820,7 @@
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
-        "testAnchor": "native HeyGen Avatar keeps the 149-character exact script at 10 and 15 seconds with an indicative counter for AI and real voices"
+        "testAnchor": "retired Avatar drafts keep their 149-character exact script and indicative counter but require a new explicit engine before generating"
       },
       {
         "file": "tests/ai-media-generation/ai-media-free-character-voice-ui-runtime.test.mts",
@@ -15834,7 +15834,7 @@
       "app/dashboard/_components/MediaFreeGenerator.tsx#StudioExactDialogueEditor:48db2d88d5917dd0:1",
       "app/dashboard/_components/StudioExactDialogueEditor.tsx#button:62b2c19aa10f03ea:1"
     ],
-    "notes": "En Studio Libre, Exact se modifie dans l’onglet Script de la fenêtre commune Voix/Script/Textes. Le bridge conserve texte/locuteur/ajout/suppression/ordre sur les IDs stables de réplique et photo. La distribution inclut les personnages présents et seulement la voix off activée ; une cible retirée garde ses mots mais devient non assignée. L’éditeur historique en dialogue reste disponible pour ses autres hôtes. Aucun texte inventé, fichier, consentement ou génération. HeyGen Avatar avec photo parlante : la durée choisie est estimée pour le devis ; les paroles fixent la durée finale. Le compteur donne les quantités réelles sans transformer le repère de lecture en erreur. Limite de 4 000 caractères, validation des locuteurs, droits et autres moteurs inchangés."
+    "notes": "En Studio Libre, Exact se modifie dans l’onglet Script de la fenêtre commune Voix/Script/Textes. Le bridge conserve texte/locuteur/ajout/suppression/ordre sur les IDs stables de réplique et photo. La distribution inclut les personnages présents et seulement la voix off activée ; une cible retirée garde ses mots mais devient non assignée. L’éditeur historique en dialogue reste disponible pour ses autres hôtes. Aucun texte inventé, fichier, consentement ou génération. Les anciens brouillons HeyGen Avatar présentateur conservent leur estimation de durée selon les paroles ; une nouvelle génération exige un choix explicite de moteur disponible. Cinematic garde sa durée native de cinq à quinze secondes. Le compteur donne les quantités réelles sans transformer le repère de lecture en erreur. Limite de 4 000 caractères, validation des locuteurs, droits et autres moteurs inchangés."
   },
   {
     "domain": "studio",

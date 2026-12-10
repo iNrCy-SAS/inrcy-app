@@ -20,7 +20,7 @@ import { isAiMediaCharacterVoiceEngine } from "./aiMediaCharacterVoices.ts";
 import { normalizeAiMediaExactDialogue, assertAiMediaExactDialogueBindings } from "./aiMediaExactDialogue.ts";
 import { getAiMediaVideoSpeechState } from "./aiMediaVideoSpeechBudget.ts";
 import { getHeygenQuotedBillableDurationSeconds } from "./aiMediaHeygenBilling.ts";
-import { usesHeygenAvatarRoute } from "./aiMediaHeygenRoute.ts";
+import { usesHeygenAvatarRoute, usesHeygenCinematicAvatarRoute, getHeygenCinematicAvatarSettings, getAiMediaHeygenCinematicAvatarIssue } from "./aiMediaHeygenRoute.ts";
 import { assertAiMediaCharacterVoiceover } from "./aiMediaCharacterVoiceover.ts";
 
 /** Commercial credit units, independent of supplier USD and credit pack prices. */
@@ -38,6 +38,7 @@ export type AiMediaCreditsQuoteInput = {
   aiInstruction?: string;
   format?: unknown;
   videoEngine?: unknown;
+  heygenVideoMode?: "cinematic";
   durationSeconds?: number | null;
   videoResolution?: unknown;
   inspirationImagesCount?: number;
@@ -71,6 +72,7 @@ export type AiMediaCreditsQuote = Readonly<{
   sceneMode: AiMediaVideoSceneMode | null;
   imageFormat: AiMediaImageFormat | null;
   imageDimensions: AiMediaImageDimensions | null;
+  heygenVideoMode?: "cinematic";
 }>;
 
 function transmittedVideoReferences(input: AiMediaCreditsQuoteInput, model: ReturnType<typeof getAiMediaVideoModelForCharacterVoice>, references: number, segmentCount: number) {
@@ -84,6 +86,8 @@ function transmittedVideoReferences(input: AiMediaCreditsQuoteInput, model: Retu
 }
 
 export function quoteAiMediaCredits(input: AiMediaCreditsQuoteInput): AiMediaCreditsQuote {
+  const cinematicIssue = getAiMediaHeygenCinematicAvatarIssue({ ...input, videoEngine: input.videoEngine ?? "omni" });
+  if (cinematicIssue) throw Object.assign(new TypeError(cinematicIssue.message), { code: cinematicIssue.code });
   assertAiMediaCharacterVoiceover(input);
   if (input.exactDialogue !== undefined) {
     const turns = normalizeAiMediaExactDialogue(input.exactDialogue)!;
@@ -97,11 +101,12 @@ export function quoteAiMediaCredits(input: AiMediaCreditsQuoteInput): AiMediaCre
       teamVideoSpeechMode: hasCharacter ? "characters" : "voiceover" });
     if (speech.issue) throw new TypeError(speech.issue.message);
   }
-  const inputReferences = input.inspirationImagesCount ?? 0;
+  const cinematicAvatar = input.kind === "video" && input.videoEngine === "heygen-avatar" && usesHeygenCinematicAvatarRoute(input);
+  const inputReferences = input.inspirationImagesCount ?? (cinematicAvatar ? input.inspirationImages?.length ?? 0 : 0);
   if (!Number.isSafeInteger(inputReferences) || inputReferences < 0 || inputReferences > 5) throw new Error("ai_media_credit_reference_count_invalid");
   if (input.hasProvidedCharacterVoice !== undefined && typeof input.hasProvidedCharacterVoice !== "boolean") throw new Error("ai_media_credit_voice_option_invalid");
   const hasProvidedVoice = input.hasProvidedCharacterVoice === true;
-  const videoModel = input.kind === "video" ? getAiMediaVideoModelForCharacterVoice(input.videoEngine ?? "omni", hasProvidedVoice) : null;
+  const videoModel = input.kind === "video" ? getAiMediaVideoModelForCharacterVoice(input.videoEngine ?? "omni", hasProvidedVoice, input) : null;
   if (hasProvidedVoice && (input.kind !== "video" || !isAiMediaCharacterVoiceEngine(videoModel?.id))) throw new Error("ai_media_video_voice_engine_unsupported");
   // R2V retains each original portrait and its voice binding. Other engines use a composed first frame.
   const composeFirstFrame = input.creationMode !== "free" && input.kind === "video" && videoModel?.id !== "wan27" && videoModel?.transport !== "kling-direct" && videoModel?.transport !== "heygen-direct" && !hasProvidedVoice &&
@@ -134,10 +139,11 @@ export function quoteAiMediaCredits(input: AiMediaCreditsQuoteInput): AiMediaCre
   }
   if (input.kind !== "video") throw new Error("ai_media_credit_kind_invalid");
   const model = videoModel!;
-  const resolution = getAiMediaVideoResolution(model.id, input.videoResolution);
+  const cinematicSettings = cinematicAvatar ? getHeygenCinematicAvatarSettings(input) : null;
+  const resolution = cinematicSettings?.resolution ?? getAiMediaVideoResolution(model.id, input.videoResolution);
   const durationSeconds = input.durationSeconds ?? 8;
   let segments: readonly number[];
-  try { segments = getAiMediaVideoSegmentDurations(durationSeconds, model.id, resolution, input.sceneMode as AiMediaVideoSceneMode); }
+  try { segments = cinematicSettings ? [cinematicSettings.duration] : getAiMediaVideoSegmentDurations(durationSeconds, model.id, resolution, input.sceneMode as AiMediaVideoSceneMode); }
   catch { throw new Error("ai_media_video_duration_invalid"); }
   if (!references && (hasProvidedVoice || !model.supportsTextToVideo)) throw new Error("ai_media_video_reference_required");
   if (references && (!model.supportsImageToVideo || references > model.maxReferenceImages)) throw new Error("ai_media_video_references_unsupported");
@@ -148,7 +154,7 @@ export function quoteAiMediaCredits(input: AiMediaCreditsQuoteInput): AiMediaCre
   const transmittedReferences = transmittedVideoReferences(input, model, references, segments.length);
   const referenceCredits = transmittedReferences * model.referenceInputCredits;
   // Free video has a fixed preparation/finishing fee. Only guided mode composes a first frame.
-  const preparationCredits = composeFirstFrame ? 7 + inputReferences * 2 : input.creationMode === "free" ? 7 : 0;
+  const preparationCredits = cinematicAvatar ? 7 : composeFirstFrame ? 7 + inputReferences * 2 : input.creationMode === "free" ? 7 : 0;
   const preparationLabel = composeFirstFrame ? "Préparation de la première image" : "Préparation et finition";
   const nativeDialogue = input.teamVideoSpeechMode === "characters" || input.voiceMode === "characters";
   const narrationCredits = input.withNarration && input.creationMode !== "free" && !nativeDialogue ? 2 : 0;
@@ -162,6 +168,7 @@ export function quoteAiMediaCredits(input: AiMediaCreditsQuoteInput): AiMediaCre
       ...(narrationCredits ? [{ key: "narration", label: "Voix off", credits: narrationCredits }] : []),
     ],
     modelLabel: model.label, engine: model.id, durationSeconds,
+    ...(cinematicAvatar ? { heygenVideoMode: "cinematic" as const } : {}),
     ...(model.transport === "heygen-direct" ? { billableDurationSeconds } : {}),
     resolution, sceneMode: input.sceneMode === "multi" ? "multi" : "single",
     imageFormat: null, imageDimensions: null,
@@ -188,8 +195,18 @@ export function estimateAiMediaImageSupplierCostMicroUsd(input: { engine: unknow
 /** Conservative guard estimate only: never use this amount to debit Studio credits. */
 export function estimateAiMediaVideoSupplierCostMicroUsd(input: AiMediaCreditsQuoteInput): number {
   const quote = quoteAiMediaCredits({ ...input, kind: "video" });
-  const model = getAiMediaVideoModelForCharacterVoice(quote.engine, input.hasProvidedCharacterVoice);
+  const model = getAiMediaVideoModelForCharacterVoice(quote.engine, input.hasProvidedCharacterVoice, input);
   const rate = getAiMediaVideoSupplierRate(model.id, quote.resolution!, input);
+  if (quote.heygenVideoMode === "cinematic") {
+    // 2026-12-10: Photo Avatar creation is listed at $1.32/call, reserved at
+    // $2/look. The $0.16/output-second allowance is an approved conservative
+    // bound, not an asserted Cinematic Avatar tariff. The official estimator
+    // excludes POST /v3/videos; legacy rates and customer credits stay separate.
+    // https://help.heygen.com/en/articles/10060327-heygen-api-pricing-credits-explained
+    // https://developers.heygen.com/docs/pricing-estimate
+    const looks = input.inspirationImages?.filter(image => image.role === "character").length ?? 0;
+    return looks * 2_000_000 + Math.ceil(quote.durationSeconds! * rate * 1_000_000);
+  }
   const rawReferences = input.inspirationImagesCount ?? 0;
   const effectiveReferences = input.creationMode !== "free" && model.id !== "wan27" && model.transport !== "kling-direct" && model.transport !== "heygen-direct" && !input.hasProvidedCharacterVoice && (input.identityMode === "reference_team" || input.inputMode === "essential") && rawReferences > 0 ? 1 : rawReferences;
   const segments = getAiMediaVideoSegmentDurations(quote.durationSeconds!, model.id, quote.resolution, input.sceneMode as AiMediaVideoSceneMode);

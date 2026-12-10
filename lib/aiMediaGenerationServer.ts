@@ -366,7 +366,8 @@ export async function generateAndSaveAiMedia(args: {
   const nativeStudioVisualComposition = args.request.kind === "video" && args.request.source === "studio";
   const nativeHeygenVisualComposition = nativeStudioVisualComposition &&
     args.request.videoEngine === "heygen-avatar" &&
-    (await import("./aiMediaHeygenRoute.ts")).usesHeygenAvatarRoute(args.request);
+    (args.request.heygenVideoMode === "cinematic" ||
+      (await import("./aiMediaHeygenRoute.ts")).usesHeygenAvatarRoute(args.request));
   let preparedNarrationVoice = args.request.narrationVoiceMode === "provided" ? args.preparedNarrationVoice ?? null : null;
   if (args.request.narrationVoiceMode === "provided") {
     if (preparedNarrationVoice && (preparedNarrationVoice.accountId !== args.accountId || preparedNarrationVoice.path !== args.request.narrationVoiceSample?.path)) {
@@ -436,7 +437,9 @@ export async function generateAndSaveAiMedia(args: {
   try {
     preparedIdentityReferences = await measure(
       "identity_reference_normalization",
-      () => prepareAiMediaIdentityReferences(args.request.inspirationImages)
+      () => args.request.kind === "video" && args.request.videoEngine === "heygen-avatar" && args.request.heygenVideoMode === "cinematic"
+        ? prepareAiMediaIdentityReferences(args.request.inspirationImages, { format: "png", signal: args.signal })
+        : prepareAiMediaIdentityReferences(args.request.inspirationImages)
     );
   } catch (error) {
     if (error instanceof AiMediaIdentityReferenceValidationError) {
@@ -1595,6 +1598,7 @@ export async function generateAndSaveAiMedia(args: {
         const pendingInput = {clips,overlays:clips.map(()=>Buffer.alloc(0)),width:format.width,height:format.height,durationSeconds,
           nativeAudioMode:pendingNativeSpeech ? "dialogue" as const : "mute" as const,soundtrack:null,narration:null,preserveComposition:true};
         const pendingMetadata = {provider:error.task.provider,model:error.task.model,video_engine:"heygen-avatar",video_engine_result:"heygen-avatar",
+          ...(providerRequest.heygenVideoMode === "cinematic" ? { heygen_video_mode: "cinematic" } : {}),
           video_resolution:providerRequest.videoResolution,format:providerRequest.format,creation_mode:providerRequest.creationMode,
           prompt_version:activePromptVersion,prompt_sha256:promptHash,provider_request_ids:error.task.stage === "voice_preparation" ? [] : [error.task.videoId],
           estimated_cost_micro_usd:error.task.estimatedCostMicroUsd,warnings:[],video_finishing_requested:finishingRequested,
@@ -2048,6 +2052,7 @@ export async function generateAndSaveAiMedia(args: {
               }
             : null,
           duration_seconds: providerRequest.durationSeconds,
+          ...(providerRequest.heygenVideoMode === "cinematic" ? { heygen_video_mode: "cinematic" } : {}),
           connect_scenes: providerRequest.connectScenes,
           inspiration_image_count: providerRequest.inspirationImages.length,
           exact_logo_applied: !nativeStudioVisualComposition && providerRequest.kind === "video" && Boolean(officialLogo),

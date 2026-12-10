@@ -7,6 +7,19 @@ const ORIGIN = "https://api.heygen.com";
 const ID = /^[a-zA-Z0-9_-]{1,180}$/;
 const MAX_JSON_BYTES = 1024 * 1024;
 export type HeygenAsset = { type: "asset_id"; asset_id: string };
+/** Cinematic Avatar uses /v3/videos; it is distinct from /v3/models/videos. */
+export type HeygenCinematicAvatarRequest = {
+  type: "cinematic_avatar";
+  model: "heygen_video_1";
+  prompt: string;
+  avatar_id: string[];
+  references?: HeygenAsset[];
+  aspect_ratio: "16:9" | "9:16";
+  resolution: "720p";
+  duration: number;
+  enhance_prompt?: boolean;
+  title?: string;
+};
 export type HeygenCinematicVideoRequest = {
   model: "heygen-video-1"; prompt: string; duration: number;
   resolution: "480p" | "768p" | "1080p" | "2k";
@@ -42,6 +55,25 @@ export function isHeygenMediaUrl(value: unknown): value is string {
     return url.protocol === "https:" && !url.username && !url.password && !url.port &&
       ["heygen.ai", "heygen.com", "heygenusercontent.com"].some(domain => url.hostname === domain || url.hostname.endsWith(`.${domain}`));
   } catch { return false; }
+}
+export function assertHeygenCinematicAvatarRequest(value: unknown): asserts value is HeygenCinematicAvatarRequest {
+  const input = value as HeygenCinematicAvatarRequest;
+  const references = input?.references ?? [];
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some(key => !["type", "model", "prompt", "avatar_id", "references", "aspect_ratio", "resolution", "duration", "enhance_prompt", "title"].includes(key)) ||
+      input.type !== "cinematic_avatar" || input.model !== "heygen_video_1" ||
+      typeof input.prompt !== "string" || !input.prompt.trim() || Array.from(input.prompt).length > 10_000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(input.prompt) ||
+      !Array.isArray(input.avatar_id) || input.avatar_id.length < 1 || input.avatar_id.length > 3 || new Set(input.avatar_id).size !== input.avatar_id.length ||
+      input.avatar_id.some(id => typeof id !== "string" || !ID.test(id)) ||
+      !Array.isArray(references) || input.avatar_id.length + references.length > 9 || input.avatar_id.length * 2 + references.length > 12 ||
+      references.some(asset => !asset || Object.keys(asset).some(key => !["type", "asset_id"].includes(key)) || asset.type !== "asset_id" || typeof asset.asset_id !== "string" || !ID.test(asset.asset_id)) ||
+      new Set(references.map(asset => asset.asset_id)).size !== references.length ||
+      !["16:9", "9:16"].includes(input.aspect_ratio) || input.resolution !== "720p" ||
+      !Number.isInteger(input.duration) || input.duration < 5 || input.duration > 15 ||
+      (input.enhance_prompt !== undefined && typeof input.enhance_prompt !== "boolean") ||
+      (input.title !== undefined && (typeof input.title !== "string" || !input.title.trim() || input.title.length > 255))) {
+    throw new HeygenApiError(0, "cinematic_avatar_input_invalid");
+  }
 }
 function assertHeygenCinematicRequest(input: HeygenCinematicVideoRequest): void {
   const allowed = ["model", "mode", "prompt", "duration", "resolution", "aspect_ratio", "prompt_enhancement", "reference_images"];
@@ -89,7 +121,7 @@ export function createHeygenApiClient(options: { apiKey: string; fetch?: typeof 
   if (!token || /\s/.test(token)) throw new HeygenApiError(401, "credentials_missing");
   const send = options.fetch ?? fetch;
   const sleep = options.sleep ?? delay;
-  async function request<T>(path: string, input: { method?: "GET" | "POST" | "DELETE"; json?: unknown; form?: FormData; idempotencyKey?: string; signal?: AbortSignal } = {}): Promise<T> {
+  async function request<T>(path: string, input: { method?: "GET" | "POST" | "PATCH" | "DELETE"; json?: unknown; form?: FormData; idempotencyKey?: string; signal?: AbortSignal } = {}): Promise<T> {
     if (!path.startsWith("/v3/") || path.includes("..") || path.includes("#")) throw new HeygenApiError(0, "path_invalid");
     const method = input.method ?? "GET";
     const route = path.split("?", 1)[0];
@@ -146,6 +178,27 @@ export function createHeygenApiClient(options: { apiKey: string; fetch?: typeof 
         method: "POST", json: { type: "photo", name: name.slice(0,64), file: asset }, idempotencyKey, signal,
       });
       return { id: heygenIdentifier(result.avatar_item?.id), groupId: heygenIdentifier(result.avatar_group?.id) };
+    },
+    async getAvatarLookName(lookId: string, signal?: AbortSignal): Promise<string> {
+      const id = heygenIdentifier(lookId);
+      const look = await request<{ id?: unknown; name?: unknown }>(`/v3/avatars/looks/${id}`, { signal });
+      if (look.id !== id || typeof look.name !== "string" || !look.name.trim() || look.name.length > 120 || /[\u0000-\u001f]/u.test(look.name)) {
+        throw new HeygenApiError(0, "avatar_name_response_invalid");
+      }
+      return look.name;
+    },
+    async nameAvatarLook(lookId: string, name: string, idempotencyKey: string, signal?: AbortSignal): Promise<void> {
+      const id = heygenIdentifier(lookId);
+      if (!name.trim() || name.length > 64 || /[\u0000-\u001f]/u.test(name)) throw new HeygenApiError(0, "avatar_name_invalid");
+      await request(`/v3/avatars/looks/${id}`, { method: "PATCH", json: { name }, idempotencyKey, signal });
+      const look = await request<{ id?: unknown; name?: unknown }>(`/v3/avatars/looks/${id}`, { signal });
+      if (look.id !== id || look.name !== name) throw new HeygenApiError(0, "avatar_name_response_invalid");
+    },
+    async bindAvatarVoice(groupId: string, voiceId: string, idempotencyKey: string, signal?: AbortSignal): Promise<void> {
+      const id = heygenIdentifier(groupId), voice = heygenIdentifier(voiceId);
+      await request(`/v3/avatars/${id}`, { method: "PATCH", json: { default_voice_id: voice }, idempotencyKey, signal });
+      const group = await request<{ id?: unknown; default_voice_id?: unknown }>(`/v3/avatars/${id}`, { signal });
+      if (group.id !== id || group.default_voice_id !== voice) throw new HeygenApiError(0, "avatar_voice_binding_unconfirmed");
     },
     async waitForAvatar(lookId: string, signal?: AbortSignal) {
       const id = heygenIdentifier(lookId);
@@ -207,6 +260,12 @@ export function createHeygenApiClient(options: { apiKey: string; fetch?: typeof 
     },
     async submitVideo(input: { title: string; aspect_ratio: string; resolution: string; scenes: HeygenStudioScene[] }, idempotencyKey: string, signal?: AbortSignal) {
       const result = await request<{ video_id?: unknown }>("/v3/videos", { method: "POST", idempotencyKey, signal, json: { type: "studio", ...input } });
+      try { return heygenIdentifier(result.video_id); }
+      catch { throw new HeygenApiError(200, "submission_unconfirmed", true); }
+    },
+    async submitCinematicAvatarVideo(input: HeygenCinematicAvatarRequest, idempotencyKey: string, signal?: AbortSignal) {
+      assertHeygenCinematicAvatarRequest(input);
+      const result = await request<{ video_id?: unknown }>("/v3/videos", { method: "POST", idempotencyKey, signal, json: input });
       try { return heygenIdentifier(result.video_id); }
       catch { throw new HeygenApiError(200, "submission_unconfirmed", true); }
     },
