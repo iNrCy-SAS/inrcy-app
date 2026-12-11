@@ -2,7 +2,7 @@ import { SITE_PROJECT_HTTP_MAX_BYTES } from "@/lib/sites/siteProjectLimits";
 import { requireSiteAccess, requireSiteMutation, readSiteBody, siteError, siteId, siteJson } from "@/lib/sites/access";
 import { finalizeWordPressPoolAssignment, readCurrentWordPressPoolAssignment, reconcileWordPressPoolReservation, quarantineRejectedWordPressPoolCandidate, WordPressPoolCandidateRejectedError, deferUnavailableWordPressPoolCandidate, WordPressPoolPrecommitInspectionUnavailableError } from "@/lib/sites/poolAssignments";
 import { readCurrentWordPressPoolReservation, releaseWordPressPoolReservation } from "@/lib/sites/poolStore";
-import { commonPoolProjectHash, readCurrentCommonPoolDemand, requestCommonPoolDemand } from "@/lib/sites/commonSqlPoolDemands";
+import { commonPoolProjectHash, readCurrentCommonPoolDemand } from "@/lib/sites/commonSqlPoolDemands";
 import { readWordPressStoredConnection } from "@/lib/sites/store";
 import { WordPressPoolError } from "@/lib/sites/poolContracts";
 import { requireSiteCreationAccess } from "@/lib/sites/creationAccess";
@@ -36,8 +36,10 @@ export async function POST(request: Request) {
     if (body.action !== "prepare") throw new WordPressPoolError("SITE_POOL_INVALID_REQUEST",400);
     await requireSiteCreationAccess(request);
     const idempotencyKey = siteId(body.idempotencyKey), projectHash = commonPoolProjectHash(body.projectHash);
-    const demand = current && body.project == null ? await readCurrentCommonPoolDemand(request,idempotencyKey) : await requestCommonPoolDemand(request,idempotencyKey,projectHash,{project:body.project,publicationKey:body.publicationKey,publicationExpectedVersion:body.publicationExpectedVersion});
-    if (current && body.project == null && !demand) throw new WordPressPoolError("SITE_POOL_CONFLICT");
+    // Historical accepted reservations may reconcile; no new WordPress creation is admitted.
+    const demand = await readCurrentCommonPoolDemand(request,idempotencyKey);
+    if (!demand) return siteJson({ok:false,code:"SITE_CREATION_PROVIDER_RETIRED",error:"Les nouvelles créations sont publiées directement depuis iNrCy."},410);
+    if (demand.projectHash !== projectHash) throw new WordPressPoolError("SITE_POOL_CONFLICT");
     if (!current && demand?.status === "waiting") return siteJson({ok:true,accountId:access.accountId,assignment:null,request:demand});
     if (current?.status === "reserved" && demand && (demand.projectHash !== projectHash || demand.assignmentId !== current.id)) throw new WordPressPoolError("SITE_POOL_CONFLICT");
     if (current?.status === "reserved" && Date.parse(current.lease_expires_at) <= Date.now()) await reconcileWordPressPoolReservation(request,current);

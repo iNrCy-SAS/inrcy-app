@@ -1,13 +1,22 @@
 import "server-only";
 import { domainHash, domainRecord, domainSha, domainUuid, publicDomain } from "./domainLaunchState";
 export class DomainRegistrationError extends Error { constructor(readonly code:"DOMAIN_REGISTRATION_POLICY_REQUIRED"|"DOMAIN_REGISTRATION_NOT_ELIGIBLE"|"DOMAIN_REGISTRATION_QUOTE_INVALID"|"DOMAIN_REGISTRATION_PRICE_CHANGED"|"DOMAIN_REGISTRATION_REGISTRANT_REQUIRED"|"DOMAIN_REGISTRATION_RECONCILIATION_REQUIRED"|"DOMAIN_REGISTRATION_UNAVAILABLE"){super(code);} }
-export type DomainRegistrationPolicy={version:1;approvedAt:string;currency:"EUR";allowedTlds:string[];maxRegistrationInclTaxCents:number;maxRenewalExclTaxCents:number;allowAutomaticPayment:true};
+type LegacyDomainRegistrationPolicy={version:1;approvedAt:string;currency:"EUR";allowedTlds:string[];maxRegistrationInclTaxCents:number;maxRenewalExclTaxCents:number;allowAutomaticPayment:true};
+export type IncludedDomainRegistrationPolicy={version:2;approvedAt:string;currency:"EUR";allowedTlds:string[];maxRegistrationExclTaxCents:number;maxRenewalExclTaxCents:number;allowAutomaticPayment:true};
+export type DomainRegistrationPolicy=LegacyDomainRegistrationPolicy|IncludedDomainRegistrationPolicy;
 export type DomainRegistrationQuote={version:1;id:string;accountId:string;launchId:string;domain:string;cartId:string;itemId:number;duration:"P1Y";pricingMode:"default"|"create-default";offerId:string|null;registrantHash:string;
   registrationInclTaxCents:number;registrationExclTaxCents:number;taxCents:number;renewalExclTaxCents:number;currency:"EUR";quotedAt:string;expiresAt:string;contractsHash:string;checkoutHash:string;quoteHash:string};
 function fail(code:ConstructorParameters<typeof DomainRegistrationError>[0]):never{throw new DomainRegistrationError(code);}
 const checkoutFingerprint=(value:Record<string,unknown>)=>domainHash({contracts:value.contracts,details:value.details,prices:value.prices});
 export function readDomainRegistrationPolicy(environment:Record<string,string|undefined>=process.env):DomainRegistrationPolicy|null{
   const raw=environment.INRCY_DOMAIN_REGISTRATION_POLICY;if(!raw||raw.length>4096)return null;
+  try { const s=domainRecord(JSON.parse(raw)); if(s?.version===2){
+    if(s.currency!=="EUR"||s.allowAutomaticPayment!==true||typeof s.approvedAt!=="string"||!Number.isFinite(Date.parse(s.approvedAt))||Date.parse(s.approvedAt)>Date.now()+5000
+      ||!Array.isArray(s.allowedTlds)||s.allowedTlds.length!==4||new Set(s.allowedTlds).size!==4||s.allowedTlds.some(v=>![".fr",".com",".net",".org"].includes(String(v)))
+      ||!Number.isSafeInteger(s.maxRegistrationExclTaxCents)||Number(s.maxRegistrationExclTaxCents)<1||Number(s.maxRegistrationExclTaxCents)>3000
+      ||!Number.isSafeInteger(s.maxRenewalExclTaxCents)||Number(s.maxRenewalExclTaxCents)<1||Number(s.maxRenewalExclTaxCents)>3000)return null;
+    return{version:2,approvedAt:s.approvedAt,currency:"EUR",allowedTlds:[...s.allowedTlds as string[]].sort(),maxRegistrationExclTaxCents:Number(s.maxRegistrationExclTaxCents),maxRenewalExclTaxCents:Number(s.maxRenewalExclTaxCents),allowAutomaticPayment:true};
+  }}catch{return null;}
   try{const source=domainRecord(JSON.parse(raw));if(!source||source.version!==1||source.currency!=="EUR"||source.allowAutomaticPayment!==true||typeof source.approvedAt!=="string"||!Number.isFinite(Date.parse(source.approvedAt))||!Array.isArray(source.allowedTlds)||!source.allowedTlds.length||source.allowedTlds.length>12||source.allowedTlds.some(tld=>typeof tld!=="string"||!/^\.[a-z]{2,20}$/u.test(tld))||!Number.isSafeInteger(source.maxRegistrationInclTaxCents)||Number(source.maxRegistrationInclTaxCents)<1||Number(source.maxRegistrationInclTaxCents)>100000||!Number.isSafeInteger(source.maxRenewalExclTaxCents)||Number(source.maxRenewalExclTaxCents)<1||Number(source.maxRenewalExclTaxCents)>100000)return null;
     return{version:1,approvedAt:source.approvedAt,currency:"EUR",allowedTlds:[...new Set(source.allowedTlds as string[])].sort(),maxRegistrationInclTaxCents:Number(source.maxRegistrationInclTaxCents),maxRenewalExclTaxCents:Number(source.maxRenewalExclTaxCents),allowAutomaticPayment:true};
   }catch{return null;}
@@ -29,7 +38,9 @@ export function buildDomainRegistrationQuote(input:{id:string;accountId:string;l
 }
 export function assertDomainRegistrationApproval(quote:DomainRegistrationQuote,approval:{quoteHash:string;policyHash:string;accountId:string;launchId:string;registrantHash:string},policy:DomainRegistrationPolicy|null,now=Date.now()):void{
   if(!policy)fail("DOMAIN_REGISTRATION_POLICY_REQUIRED");const{quoteHash,...body}=quote;if(domainHash(body)!==quoteHash||approval.quoteHash!==quoteHash||approval.policyHash!==domainHash(policy)||approval.accountId!==quote.accountId||approval.launchId!==quote.launchId||approval.registrantHash!==quote.registrantHash||!Number.isFinite(Date.parse(quote.expiresAt))||!Number.isFinite(Date.parse(quote.quotedAt))||Date.parse(quote.expiresAt)<=now||Date.parse(quote.quotedAt)>now+60000)fail("DOMAIN_REGISTRATION_QUOTE_INVALID");
-  if(!policy.allowedTlds.some(tld=>quote.domain.endsWith(tld)&&quote.domain.slice(0,-tld.length).split(".").length===1)||quote.currency!==policy.currency||quote.registrationInclTaxCents>policy.maxRegistrationInclTaxCents||quote.renewalExclTaxCents>policy.maxRenewalExclTaxCents)fail("DOMAIN_REGISTRATION_NOT_ELIGIBLE");
+  if(!policy.allowedTlds.some(tld=>quote.domain.endsWith(tld)&&quote.domain.slice(0,-tld.length).split(".").length===1)||quote.currency!==policy.currency
+    ||(policy.version===2?quote.registrationExclTaxCents>policy.maxRegistrationExclTaxCents:quote.registrationInclTaxCents>policy.maxRegistrationInclTaxCents)
+    ||quote.renewalExclTaxCents>policy.maxRenewalExclTaxCents)fail("DOMAIN_REGISTRATION_NOT_ELIGIBLE");
 }
 export type DomainPurchaseJournal={id:string;accountId:string;launchId:string;quote:DomainRegistrationQuote;approval:{quoteHash:string;policyHash:string;accountId:string;launchId:string;registrantHash:string};phase:"approved"|"checkout_requested"|"ordered"|"registered"|"needs_attention";orderId:number|null};
 export type DomainPurchaseRuntime={policy:DomainRegistrationPolicy|null;now():number;read(id:string):Promise<DomainPurchaseJournal>;save(journal:DomainPurchaseJournal):Promise<void>;revalidate(accountId:string,launchId:string):Promise<void>;

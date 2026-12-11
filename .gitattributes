@@ -20,3 +20,7 @@ supabase/migrations/20261210013649_site_admin_domain_ssl_context.sql text eol=lf
 supabase/migrations/20261210022908_site_admin_durable_admission_gate.sql text eol=lf
 supabase/migrations/20261210025402_site_admin_gateway_read_json_null.sql text eol=lf
 supabase/migrations/20261210093724_site_admin_gateway_refresh_json_null.sql text eol=lf
+supabase/migrations/20261210130020_site_admin_technical_tls_refresh_ahead.sql text eol=lf
+supabase/migrations/20261211113730_site_admin_static_site_publications.sql text eol=lf
+supabase/migrations/20261211114003_site_admin_static_domains.sql text eol=lf
+supabase/migrations/20261211124711_site_admin_included_domain_registration.sql text eol=lf

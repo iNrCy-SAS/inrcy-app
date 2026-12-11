@@ -8,6 +8,7 @@ import { parseStoredDomainSelection, type RetainedDomainSelection } from "./doma
 import { parseSiteDomainLaunchIntent, type SiteDomainLaunchIntent } from "./siteDomainLaunchClient";
 import { parseSitePreflightCheckpoint, type SitePreflightCheckpoint } from "@/lib/sites/preflightDraftContracts";
 import { parseSiteGenerationRequestJournal, type SiteGenerationRequestJournal } from "./siteGenerationRecoveryClient";
+import { parseDirectLaunchIntent, type DirectLaunchIntent } from "./siteDirectClient";
 
 // The browser journal can contain result, preparation and publication snapshots.
 // This local character bound is separate from the server's UTF-8 project limit.
@@ -15,13 +16,13 @@ export const QUICK_DRAFT_LIMIT = 2_000_000;
 export type SiteQuickDraft = { version: 2; accountId: string; instructions: string; media: SiteCreateMediaSelection;
   result: SiteGenerationResult | null; answers: CreationAnswers; generatedInstructions: string; inputSignature: string | null;
   enrichedMediaSignature: string | null; enrichmentComplete: boolean; imagePending: SiteMediaEnrichmentPending | null;
-  mediaRecoveryBlocked: boolean; launchJournal: SiteLaunchIntent | null; domain: RetainedDomainSelection | null; domainLaunchIntent: SiteDomainLaunchIntent | null; preflightDraft?: SitePreflightCheckpoint | null; generationJournal?: SiteGenerationRequestJournal | null };
+  mediaRecoveryBlocked: boolean; launchJournal: SiteLaunchIntent | null; directIntent?: DirectLaunchIntent | null; domain: RetainedDomainSelection | null; domainLaunchIntent: SiteDomainLaunchIntent | null; preflightDraft?: SitePreflightCheckpoint | null; generationJournal?: SiteGenerationRequestJournal | null };
 export const quickDraftKey = (key: string | null) => key ? key + ":quick-create:v2" : null;
 export const legacyQuickDraftKey = (key: string | null) => key ? key + ":quick-create:v1" : null;
 export const emptySiteCreateMedia = (): SiteCreateMediaSelection => ({ images: [], video: null, useAi: true });
 export function emptySiteQuickDraft(accountId: string): SiteQuickDraft {
   return { version: 2, accountId, instructions: "", media: emptySiteCreateMedia(), result: null, answers: {}, generatedInstructions: "", inputSignature: null,
-    enrichedMediaSignature: null, enrichmentComplete: false, imagePending: null, mediaRecoveryBlocked: false, launchJournal: null, domain: null, domainLaunchIntent: null };
+    enrichedMediaSignature: null, enrichmentComplete: false, imagePending: null, mediaRecoveryBlocked: false, launchJournal: null, directIntent: null, domain: null, domainLaunchIntent: null };
 }
 const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 const instruction = (value: unknown): value is string => typeof value === "string" && value.length <= 1200 && !/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(value);
@@ -50,10 +51,12 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
   const imagePending = result ? parseSiteMediaEnrichmentPending(source.imagePending, accountId, result.project) : null;
   const mediaRecoveryBlocked = source.mediaRecoveryBlocked === true || source.imagePending !== null && source.imagePending !== undefined && (!imagePending || !inputSignature);
   const enrichmentComplete = result !== null && (legacy ? !imagePending && (media.images.length > 0 || !media.useAi) : source.enrichmentComplete === true) && !mediaRecoveryBlocked;
+  const directIntent = source.directIntent == null ? null : parseDirectLaunchIntent(source.directIntent, accountId);
+  if (source.directIntent != null && !directIntent) return null;
   return { version: 2, accountId, instructions, media, result, answers, generatedInstructions, inputSignature,
     enrichedMediaSignature: enrichmentComplete && source.enrichedMediaSignature === quickMediaSignature(media) ? source.enrichedMediaSignature as string : legacy && enrichmentComplete ? quickMediaSignature(media) : null,
     enrichmentComplete, imagePending, mediaRecoveryBlocked, launchJournal: parseSiteLaunchIntent(source.launchJournal, accountId), domain: parseStoredDomainSelection(source.domain, accountId),
-    domainLaunchIntent: parseSiteDomainLaunchIntent(source.domainLaunchIntent, accountId), preflightDraft: parseSitePreflightCheckpoint(source.preflightDraft), generationJournal: parseSiteGenerationRequestJournal(source.generationJournal, accountId) };
+    directIntent, domainLaunchIntent: parseSiteDomainLaunchIntent(source.domainLaunchIntent, accountId), preflightDraft: parseSitePreflightCheckpoint(source.preflightDraft), generationJournal: parseSiteGenerationRequestJournal(source.generationJournal, accountId) };
 }
 /** A single complete snapshot is authoritative; never write a subset after an async operation. */
 export function encodeSiteQuickDraft(draft: SiteQuickDraft): string {

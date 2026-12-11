@@ -1,0 +1,13 @@
+{
+  "hostId": "ovh-static-001",
+  "origin": "https://s-native-001.inrcy.fr",
+  "privateRoot": "/home/inrcycd/.inrcy-static-host-v1",
+  "publicRoot": "/home/inrcycd/inrcy-native-admin-001-fa631376-992c-4120-9dbb-72b03d094a03/direct",
+  "releaseRoot": "/home/inrcycd/.inrcy-static-releases-v1",
+  "key": "REPLACE_WITH_DISTINCT_32_BYTE_BASE64_KEY",
+  "atomicMode": "rewrite",
+  "atomicModeVerified": false,
+  "enabled": false,
+  "approvedSourceHash": "3fb4ce24db342c552fa6e87cad2d3b06fece1cb1f9b0da482e16e240863b6e34",
+  "approvedEndpointHash": "5346b20966617403cf3c87a4178d7ea79a2c37ae9f3840e29a758c6d94e7827e"
+}

@@ -51,10 +51,10 @@ function parseResponse(value: unknown, accountId: string, required = false): Sit
   return launch;
 }
 export async function readSiteDomainLaunch(accountId: string, signal: AbortSignal): Promise<SiteDomainLaunch | null> {
-  return parseResponse(await requestSiteJson<unknown>("/api/sites/domains/launch", accountId, signal), accountId);
+  return parseResponse(await requestSiteJson<unknown>("/api/sites/direct/domains", accountId, signal), accountId);
 }
 export async function readSiteDomainLaunchState(accountId: string, signal: AbortSignal): Promise<{ launch: SiteDomainLaunch | null; launchAllowed: boolean }> {
-  const raw = await requestSiteJson<unknown>("/api/sites/domains/launch", accountId, signal);
+  const raw = await requestSiteJson<unknown>("/api/sites/direct/domains", accountId, signal);
   return { launch: parseResponse(raw, accountId), launchAllowed: object(raw)?.launchAllowed === true };
 }
 export async function siteDomainMatchesProject(launch: SiteDomainLaunch | null, project: unknown): Promise<boolean> {
@@ -87,14 +87,14 @@ export async function launchSiteDomain({ accountId, selection, publication, sign
   else if (retained!.id) throw new SiteConnectionRequestError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
   await persist();
   if (!launch) {
-    launch = parseResponse(await requestSiteJson<unknown>("/api/sites/domains/launch", accountId, signal, "POST", { action: "prepare", idempotencyKey: retained!.idempotencyKey, domain, mode: selection.mode }), accountId, true)!;
+    launch = parseResponse(await requestSiteJson<unknown>("/api/sites/direct/domains", accountId, signal, "POST", { action: "prepare", idempotencyKey: retained!.idempotencyKey, domain, mode: selection.mode, publicationId: publication.id }), accountId, true)!;
     signal.throwIfAborted(); onState?.(launch);
     if (launch.domain !== domain || launch.projectHash !== publication.projectHash || launch.publicationId !== publication.id) throw new SiteConnectionRequestError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
     retained = { ...retained!, id: launch.id }; await persist();
   }
   if (launch.live || launch.status === "needs_registration") return launch;
   await persist();
-  launch = parseResponse(await requestSiteJson<unknown>("/api/sites/domains/launch", accountId, signal, "POST", { action: "advance", id: retained!.id }), accountId, true)!;
+  launch = parseResponse(await requestSiteJson<unknown>("/api/sites/direct/domains", accountId, signal, "POST", { action: "advance", id: retained!.id }), accountId, true)!;
   signal.throwIfAborted(); onState?.(launch);
   if (launch.id !== retained!.id || launch.domain !== domain || launch.projectHash !== publication.projectHash || launch.publicationId !== publication.id) throw new SiteConnectionRequestError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
   return launch;

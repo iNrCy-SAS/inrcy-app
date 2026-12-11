@@ -25,6 +25,10 @@ test("the declared forward payloads pin the reviewed restoration, private cleanu
     { name: "20261210022908_site_admin_durable_admission_gate.sql", sha256: "eae7cabe0508fcbc35b479700246f0c21f5b32a2e9f160ac1e521a777ee4d753" },
     { name: "20261210025402_site_admin_gateway_read_json_null.sql", sha256: "cd45a797a6885061f6636c2a9e30439f849f944e984ef090a65997ba2f31e277" },
     { name: "20261210093724_site_admin_gateway_refresh_json_null.sql", sha256: "f98587b79f57c017c24fbef3da04d5e2a7bd6dfa18c89817187e4a2305c3c748" },
+    { name: "20261210130020_site_admin_technical_tls_refresh_ahead.sql", sha256: "33e83fc896a6ccec4f5e2c22745ec6543421b0fc11240833ce2346591f037536" },
+    { name: "20261211113730_site_admin_static_site_publications.sql", sha256: "cfb8b0b15aa0d0cec2f123522e1137002f7df3d4ef5b00282a11dba7115dbacf" },
+    { name: "20261211114003_site_admin_static_domains.sql", sha256: "718bd2f4c8cbd97f1a29b1c05a2da846eabf513604dfc806653ae45a884ea356" },
+    { name: "20261211124711_site_admin_included_domain_registration.sql", sha256: "0d5077be047937136cea3c6ef49d57be5706d5abc74e57c236628e43418ff449" },
   ]);
   assertForwardMigrationDeclaration(forward, names);
   for (const pin of forward.files) {

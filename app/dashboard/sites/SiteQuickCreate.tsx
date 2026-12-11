@@ -7,10 +7,15 @@ import type { CreationAnswers, CreationField } from "./siteCreationDraft";
 import { SITE_CREATION_PAGE_IDS, type SiteCreationProjectState } from "@/lib/sites/step4Contracts";
 import type { SiteGeneratedProject } from "@/lib/sites/generationContracts";
 import type { SiteDomainLaunch } from "@/lib/sites/domainLaunchContracts";
+import { SITE_IMPORTED_COMPOSITION_INSTRUCTION, siteNeedsImportedComposition } from "@/lib/sites/siteImportComposition";
+import DomainRegistrationPanel from "./DomainRegistrationPanel";
+import { canShowDomainRegistration } from "./domainRegistrationClient";
 import { requestSiteJson, siteConnectionErrorKey, SiteConnectionRequestError } from "./siteConnectionClient";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import { generatedSiteStorageKey, parseSiteGenerationResult } from "./siteGeneratedProject";
-import { createSiteLaunchIntent, generatePreview, refinePreview, launchWordPress } from "./siteCreateClient";
+import { sitePreviewIntent, generatePreview, refinePreview } from "./siteCreateClient";
+import { launchDirectSite, readDirectSiteState, directProjectHash } from "./siteDirectClient";
+import { waitForDirectPublicAvailability } from "./siteDirectAvailabilityClient";
 import { checkpointSiteDraftPreview, checkpointSitePreflight, savedSitePreflightFromDraft, validateSiteDraftHandoff, type SiteDraftHandoff } from "./sitePreflightDraftClient";
 import { abandonSiteGenerationRequest, readSiteGenerationJournal, resumeSiteGeneration, siteGenerationReference, type SiteGenerationRequestJournal } from "./siteGenerationRecoveryClient";
 import { readSiteDraftRecovery, siteDraftFromRecovery, siteDraftRecoveryDisposition, type SiteDraftRecovery } from "./siteDraftRecoveryClient";
@@ -26,7 +31,7 @@ import { emptySiteQuickDraft, encodeSiteQuickDraft, parseSiteQuickDraft, quickDr
 import css from "./SiteQuickCreate.module.css";
 
 type Props = SiteGenerationExperienceProps & { incomingDraft?: SiteDraftHandoff | null; onIncomingDraftConsumed?: (draftKey: string) => void };
-const unresolvedIntent = (intent: SiteQuickDraft["launchJournal"]) => Boolean(intent && intent.publication?.status !== "applied" && (intent.publication || intent.preparation?.requestId || intent.publicationExpectedVersion != null));
+const unresolvedIntent = (intent: SiteQuickDraft["directIntent"]) => Boolean(intent && intent.status !== "applied");
 const pendingGeneration = (journal: SiteGenerationRequestJournal | null | undefined) => Boolean(journal && !["completed", "known_failed"].includes(journal.status));
 export default function SiteQuickCreate({ accountId, preparation, enabled, active, storageKey, onAnswersChange, onBusyChange, onProjectChange, incomingDraft, onIncomingDraftConsumed }: Props) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale();
@@ -36,6 +41,7 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
   const [stage, setStage] = useState("quickStageSite"), [busy, setBusy] = useState(false), [mediaBusy, setMediaBusy] = useState(false);
   const [preview, setPreview] = useState(false), [error, setError] = useState<string | null>(null);
   const [queued,setQueued] = useState(false);
+  const [publicPending, setPublicPending] = useState(false);
   const [recoveryCandidate, setRecoveryCandidate] = useState<SiteDraftRecovery | null>(null), [recoveryKeptLocal, setRecoveryKeptLocal] = useState(false);
   const [recoveryReadKey, setRecoveryReadKey] = useState<string | null>(null), recoveryCheckedKey = useRef<string | null>(null);
   const [technicalUrl, setTechnicalUrl] = useState<string | null>(null), [publicationMatchesPreview, setPublicationMatchesPreview] = useState(false);
@@ -49,6 +55,7 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
   const scopeRef = useRef(cacheKey); scopeRef.current = cacheKey;
   const scopeReady = Boolean(cacheKey && hydratedKey === cacheKey && draft.accountId === accountId);
   const result = scopeReady ? draft.result : null, domain = scopeReady ? draft.domain : null;
+  const importedProject = Boolean(result?.project.importSource), compositionRequired = Boolean(result && siteNeedsImportedComposition(result.project));
   const currentDomainLaunch = domainLaunch?.domain === domain?.domain ? domainLaunch : null;
   const domainMatchesPreview = Boolean(currentDomainLaunch?.live && result?.project === matchedDomainProject);
   const operationBusy = busy || mediaBusy, recoveryPending = Boolean(recoveryCandidate && !recoveryKeptLocal);
@@ -63,7 +70,7 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
   useEffect(() => { onBusyChange(operationBusy); return () => onBusyChange(false); }, [operationBusy, onBusyChange]);
   useEffect(() => { onProjectChange?.(result?.project ?? null); }, [result?.project, onProjectChange]);
   useEffect(() => {
-    controller.current?.abort(); sequence.current += 1; domainReadSequence.current += 1; locked.current = false; setBusy(false); setQueued(false); setMediaBusy(false); setPreview(false); setTechnicalUrl(null); setPublicationMatchesPreview(false); setDomainLaunch(null); setMatchedDomainProject(null); setDomainLaunchAllowed(false); setError(null);
+    controller.current?.abort(); sequence.current += 1; domainReadSequence.current += 1; locked.current = false; setBusy(false); setQueued(false); setPublicPending(false); setMediaBusy(false); setPreview(false); setTechnicalUrl(null); setPublicationMatchesPreview(false); setDomainLaunch(null); setMatchedDomainProject(null); setDomainLaunchAllowed(false); setError(null);
     setRecoveryCandidate(null); setRecoveryKeptLocal(false); setRecoveryReadKey(null); recoveryCheckedKey.current = null;
     recoverySequence.current++; consumedHandoff.current = null;
     let restored = emptySiteQuickDraft(accountId);
@@ -88,10 +95,23 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     if (!scopeReady || !active || !result) return;
     const abort = new AbortController(), scopedKey = cacheKey, project = result.project, revision = ++domainReadSequence.current;
     const valid = () => alive.current && !abort.signal.aborted && scopeRef.current === scopedKey && revision === domainReadSequence.current;
-    void readSiteDomainLaunchState(accountId, abort.signal).then(async ({ launch, launchAllowed }) => {
-      if (!valid()) return; setDomainLaunch(launch); setDomainLaunchAllowed(launchAllowed); setMatchedDomainProject(null);
-      if (await siteDomainMatchesProject(launch, project) && valid()) setMatchedDomainProject(project);
-    }).catch(() => { /* An unavailable read never restores a cached claim of being live. */ });
+    setPublicationMatchesPreview(false); setMatchedDomainProject(null); setTechnicalUrl(null); setPublicPending(false);
+    void Promise.allSettled([readSiteDomainLaunchState(accountId, abort.signal), readDirectSiteState(accountId, abort.signal)]).then(async results => {
+      if (!valid()) return;
+      if (results[0].status === "fulfilled") {
+        const { launch, launchAllowed } = results[0].value; setDomainLaunch(launch); setDomainLaunchAllowed(launchAllowed);
+      }
+      if (results[1].status === "fulfilled") {
+        const direct = results[1].value;
+        if (direct.site && direct.publication?.status === "applied") {
+          setPublicPending(true);
+          await waitForDirectPublicAvailability({ accountId, publication: direct.publication, signal: abort.signal });
+          if (!valid()) return; setTechnicalUrl(direct.site.technicalUrl);
+          if (direct.publication.projectHash === await directProjectHash(project) && valid()) setPublicationMatchesPreview(true);
+          if (results[0].status === "fulfilled" && await siteDomainMatchesProject(results[0].value.launch, project) && valid()) setMatchedDomainProject(project);
+        }
+      }
+    }).catch(() => { /* An unavailable public proof never restores a cached claim of being live. */ }).finally(() => { if (valid()) setPublicPending(false); });
     return () => abort.abort();
   }, [accountId, active, cacheKey, domain, result, scopeReady]);
 
@@ -115,7 +135,7 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     catch (issue) {
       if (valid()) {
         const code = issue instanceof SiteConnectionRequestError ? issue.code : null;
-        setError(code === "SITE_SQL_CAPACITY_UNAVAILABLE" ? siteConnectionErrorKey(code) : code === "SITE_CREATION_BRIEF_REQUIRED" ? "quickNeedsDna" : code === "SITE_CREATE_STORAGE_UNAVAILABLE" ? "quickDraftStorageError" : code === "SITE_GENERATION_RECOVERY_PENDING" ? "generationRecoveryPending" : code === "SITE_GENERATION_ATTEMPT_FAILED" ? "generationRecoveryFailed" : code === "SITE_PUBLISH_RECONCILIATION_REQUIRED" ? "draftRecoveryPublicationPending" : code?.startsWith("SITE_DOMAIN_") ? "domainLaunchError" : "generationError");
+        setError(code === "SITE_SQL_CAPACITY_UNAVAILABLE" ? siteConnectionErrorKey(code) : code === "SITE_CREATION_BRIEF_REQUIRED" ? "quickNeedsDna" : code === "SITE_CREATE_STORAGE_UNAVAILABLE" ? "quickDraftStorageError" : code === "SITE_GENERATION_RECOVERY_PENDING" ? "generationRecoveryPending" : code === "SITE_GENERATION_ATTEMPT_FAILED" ? "generationRecoveryFailed" : code === "SITE_PUBLISH_RECONCILIATION_REQUIRED" ? "draftRecoveryPublicationPending" : code?.startsWith("SITE_DOMAIN_") ? "domainLaunchError" : code?.startsWith("SITE_STATIC_") ? "directPublishError" : "generationError");
         if (code === "SITE_CREATION_BRIEF_REQUIRED") setPhase("form");
       }
     } finally { if (revision === sequence.current && alive.current && scopeRef.current === scopedKey) { setBusy(false); setQueued(false); locked.current = false; } }
@@ -196,7 +216,7 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
   };
   const savePreviewCopy = async (project: SiteGeneratedProject, signal: AbortSignal, valid: () => boolean) => {
     if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); setStage("creationSaving");
-    await checkpointSiteDraftPreview({ accountId, project, domain: draftRef.current.domain, intent: draftRef.current.launchJournal,
+    await checkpointSiteDraftPreview({ accountId, project, domain: draftRef.current.domain, intent: sitePreviewIntent(draftRef.current.launchJournal, accountId),
       checkpoint: draftRef.current.preflightDraft, signal, persist: saved => {
         if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");
         update({ launchJournal: saved.intent, preflightDraft: saved.checkpoint }, false, true);
@@ -230,8 +250,32 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     } }, journal);
     if (valid()) { setPhase("form"); setPreview(false); setError(next.newAttemptAllowed ? "generationRecoveryFailed" : "generationRecoveryPending"); }
   }, true, true);
-  const generate = () => void run(async (signal, valid) => {
+  const generate = () => {
+    const snapshot = draftRef.current;
+    if (snapshot.result && siteNeedsImportedComposition(snapshot.result.project) && !pendingGeneration(snapshot.generationJournal)) {
+      void refine(SITE_IMPORTED_COMPOSITION_INSTRUCTION); return;
+    }
+    return void run(async (signal, valid) => {
     if (pendingGeneration(draftRef.current.generationJournal)) { await resumeGenerated(signal, valid); return; }
+    const imported = draftRef.current;
+    if (imported.result?.project.importSource) {
+      const signature = quickMediaSignature(imported.media);
+      if (unresolvedIntent(imported.directIntent)) {
+        if (!imported.enrichmentComplete || imported.enrichedMediaSignature !== signature) throw new SiteConnectionRequestError("SITE_PUBLISH_RECONCILIATION_REQUIRED");
+        setPhase("result"); return;
+      }
+      if (imported.mediaRecoveryBlocked && imported.media.useAi && !imported.media.images.length) throw new SiteConnectionRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
+      setPhase("generating"); setStage("quickStageImages");
+      // Imported text, provenance and composition stay intact. Only the existing media pipeline runs.
+      const project = await enrichSiteProjectMedia({ accountId, project: imported.result.project, selection: imported.media, signal, pending: imported.imagePending,
+        expectedImageCredits: siteCreationImageCredits(), onStage: () => { if (valid()) setStage("quickStageImages"); }, persistPending: pending => {
+          if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); if (pending) update({ imagePending: pending }, true);
+        } });
+      if (!valid()) return; const media = projectMediaSelection(project, imported.media.useAi);
+      update({ result: { ...imported.result, project }, media, imagePending: null, enrichmentComplete: true, enrichedMediaSignature: quickMediaSignature(media), mediaRecoveryBlocked: false }, false, true);
+      await savePreviewCopy(project, signal, valid); if (!valid()) return;
+      setTechnicalUrl(null); setPublicationMatchesPreview(false); setPhase("result"); return;
+    }
     setPhase("generating"); setStage("generationStageDna");
     const current = await requestSiteJson<SiteCreationProjectState>("/api/sites/creation-plan", accountId, signal), f = current.questionnaire.fields;
     if (!f.companyName.value || !f.description.value && !f.services.value?.length) throw new SiteConnectionRequestError("SITE_CREATION_BRIEF_REQUIRED");
@@ -241,10 +285,10 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     const snapshot = draftRef.current, signature = quickInputSignature(accountId, current.dnaRevision, next, snapshot.instructions);
     let generated = snapshot.result;
     const reuseText = generated !== null && snapshot.inputSignature === signature && snapshot.generationJournal?.status !== "known_failed";
-    if (unresolvedIntent(snapshot.launchJournal) && (!reuseText || !snapshot.enrichmentComplete || snapshot.enrichedMediaSignature !== quickMediaSignature(snapshot.media))) throw new SiteConnectionRequestError("SITE_PUBLISH_RECONCILIATION_REQUIRED");
+    if (unresolvedIntent(snapshot.directIntent) && (!reuseText || !snapshot.enrichmentComplete || snapshot.enrichedMediaSignature !== quickMediaSignature(snapshot.media))) throw new SiteConnectionRequestError("SITE_PUBLISH_RECONCILIATION_REQUIRED");
     if (snapshot.mediaRecoveryBlocked && !snapshot.inputSignature && snapshot.media.useAi && !snapshot.media.images.length) throw new SiteConnectionRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
     if (!reuseText) {
-      const intent = snapshot.launchJournal?.publication?.status === "applied" ? createSiteLaunchIntent(accountId) : snapshot.launchJournal ?? createSiteLaunchIntent(accountId);
+      const intent = sitePreviewIntent(snapshot.launchJournal, accountId);
       update({ launchJournal: intent }, false, true);
       const completed = await generatePreview({ accountId, dnaRevision: current.dnaRevision, answers: next, instructions: snapshot.instructions, signal, recovery: { intent, previous: snapshot.generationJournal,
         persist: journal => { if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); update({ generationJournal: journal }, false, true); },
@@ -273,25 +317,30 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     update({ result: enriched, media: effectiveMedia, answers: next, imagePending: null, enrichmentComplete: true, enrichedMediaSignature: quickMediaSignature(effectiveMedia), mediaRecoveryBlocked: false }, false, true);
     await savePreviewCopy(project, signal, valid); if (!valid()) return;
     setTechnicalUrl(null); setPublicationMatchesPreview(false); setPhase("result");
-  }, true, true);
+    }, true, true);
+  };
   const refine = async (instruction: string) => {
     await run(async (signal, valid) => {
       const current = draftRef.current; if (!current.result || !current.enrichmentComplete) return;
-      if (current.result.project.id.startsWith("import-")) throw new SiteConnectionRequestError("SITE_CONTENT_UNSUPPORTED");
-      if (unresolvedIntent(current.launchJournal)) throw new SiteConnectionRequestError("SITE_PUBLISH_RECONCILIATION_REQUIRED");
-      const intent = current.launchJournal?.publication?.status === "applied" ? createSiteLaunchIntent(accountId) : current.launchJournal ?? createSiteLaunchIntent(accountId);
+      if (current.result.project.id.startsWith("import-") && !current.result.project.importSource) throw new SiteConnectionRequestError("SITE_IMPORT_REFINEMENT_UNAVAILABLE");
+      if (unresolvedIntent(current.directIntent)) throw new SiteConnectionRequestError("SITE_PUBLISH_RECONCILIATION_REQUIRED");
+      const intent = sitePreviewIntent(current.launchJournal, accountId);
       update({ launchJournal: intent }, false, true);
       const next = await refinePreview({ accountId, dnaRevision: current.result.dnaRevision, answers: current.answers, project: current.result.project, instructions: instruction, signal,
         recovery: { intent, previous: current.generationJournal, persist: journal => { if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); update({ generationJournal: journal }, false, true); } } });
       const saved = next.recoveryDraft ? await savedSitePreflightFromDraft(next.recoveryDraft, accountId) : null;
       if (!valid()) return; update({ result: next, ...(saved ? { launchJournal: saved.intent, preflightDraft: saved.checkpoint, generationJournal: next.generationJournal } : {}) }, false, true);
-      await savePreviewCopy(next.project, signal, valid); if (valid()) setPublicationMatchesPreview(false);
+      await savePreviewCopy(next.project, signal, valid); if (valid()) {
+        setPublicationMatchesPreview(false);
+        if (siteNeedsImportedComposition(current.result.project)) { setPhase("result"); setPreview(true); }
+      }
     });
   };
   const publish = () => void run(async (signal, valid) => {
-    const current = draftRef.current; if (!current.result || !current.domain || !current.enrichmentComplete) return;
+    const current = draftRef.current; if (!current.result || !current.enrichmentComplete) return;
+    if (siteNeedsImportedComposition(current.result.project)) { setPhase("result"); setPreview(true); return; }
     domainReadSequence.current += 1;
-    setPhase("launch"); setStage("quickStageWordPress");
+    setPhase("launch"); setStage("directStagePublishing");
     const remember = (launch: SiteDomainLaunch | null) => {
       if (!valid()) return; setDomainLaunch(launch); setMatchedDomainProject(null);
       void siteDomainMatchesProject(launch, current.result!.project).then(matches => { if (matches && valid()) setMatchedDomainProject(current.result!.project); });
@@ -299,35 +348,42 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     const persistDomainIntent = async (intent: SiteQuickDraft["domainLaunchIntent"]) => {
       if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); update({ domainLaunchIntent: intent }, true);
     };
-    const checkpointed = await checkpointSitePreflight({ accountId, project: current.result.project, domain: current.domain, intent: current.launchJournal,
+    if (current.domain) await checkpointSitePreflight({ accountId, project: current.result.project, domain: current.domain, intent: sitePreviewIntent(current.launchJournal, accountId),
       checkpoint: current.preflightDraft, signal, persist: state => {
         if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");
         const next = { ...draftRef.current, launchJournal: state.intent, preflightDraft: state.checkpoint };
         draftRef.current = next; setDraft(next); return store(next, false, true);
       } });
+    else await savePreviewCopy(current.result.project, signal, valid);
     if (!valid()) return;
-    const domainState = await readSiteDomainLaunchState(accountId, signal), previousDomain = domainState.launch;
+    const domainState = current.domain ? await readSiteDomainLaunchState(accountId, signal) : null, previousDomain = domainState?.launch ?? null;
     if (!valid()) return; remember(previousDomain);
-    setDomainLaunchAllowed(domainState.launchAllowed);
-    if (!domainState.launchAllowed) throw new SiteConnectionRequestError("SITE_DOMAIN_CONFIGURATION_REQUIRED");
-    if (previousDomain && previousDomain.domain !== current.domain.domain
+    setDomainLaunchAllowed(domainState?.launchAllowed === true);
+    if (previousDomain && current.domain && previousDomain.domain !== current.domain.domain
       && !(previousDomain.ownership === "unverified" && ["needs_verification", "needs_registration"].includes(previousDomain.status))) throw new SiteConnectionRequestError("SITE_DOMAIN_CONFLICT");
-    // A staged domain owns an immutable publication. Finish it before attempting another WordPress edit.
-    if (previousDomain && previousDomain.domain === current.domain.domain && !previousDomain.live) {
+    // A domain in progress retains its original accepted publication snapshot.
+    if (previousDomain && current.domain && previousDomain.domain === current.domain.domain && !previousDomain.live) {
+      if (!domainState?.launchAllowed) throw new SiteConnectionRequestError("SITE_DOMAIN_CONFIGURATION_REQUIRED");
       if (!previousDomain.projectHash || !previousDomain.publicationId) throw new SiteConnectionRequestError("SITE_DOMAIN_RECONCILIATION_REQUIRED");
       setStage("domainLaunchPreparing"); setPublicationMatchesPreview(false);
       await launchSiteDomain({ accountId, selection: current.domain, publication: { id: previousDomain.publicationId, projectHash: previousDomain.projectHash }, signal,
         intent: current.domainLaunchIntent, persistIntent: persistDomainIntent, onState: remember });
       if (valid()) setPhase("result"); return;
     }
-    const launched = await launchWordPress({ accountId, project: current.result.project, signal, intent: checkpointed.intent,
-      persistIntent: async journal => { if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); const next={...draftRef.current,launchJournal:journal};draftRef.current=next;setDraft(next);return store(next,false,true); },
-      onStage: launchStage => { if (valid()) {setQueued(launchStage==="queued");setStage(launchStage==="queued"?"launchQueued":"quickStageWordPress");} } });
+    const launched = await launchDirectSite({ accountId, project: current.result.project, signal, intent: current.directIntent,
+      persistIntent: async journal => { if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); const next={...draftRef.current,directIntent:journal};draftRef.current=next;setDraft(next);return store(next,false,true); },
+      onStage: launchStage => { if (valid()) {setQueued(launchStage==="queued");setStage(launchStage==="queued"?"launchQueued":"directStagePublishing");} } });
     if (!valid()) return; setTechnicalUrl(launched.technicalUrl); setPublicationMatchesPreview(launched.projectMatchesPublication); setPhase("result");
-    if (!launched.projectMatchesPublication) return;
+    if (!launched.projectMatchesPublication || !current.domain) return;
+    if (previousDomain?.live) { remember((await readSiteDomainLaunchState(accountId, signal)).launch); return; }
     await launchSiteDomain({ accountId, selection: current.domain, publication: launched.publication, signal, intent: current.domainLaunchIntent,
       persistIntent: persistDomainIntent, onState: remember });
   },true);
+  const chooseDomain = () => {
+    const project = draftRef.current.result?.project;
+    if (project && siteNeedsImportedComposition(project)) { setPhase("result"); setPreview(true); return; }
+    setPreview(false); setPhase("domain");
+  };
   const needsMedia = Boolean(result && draft.inputSignature && !draft.enrichmentComplete && draft.instructions.trim() === draft.generatedInstructions.trim());
   return <section className={css.quick} data-site-quick-create hidden={!active}>
     {recoveryLoading ? <p role="status" className={css.recoveryLoading}>{t("draftRecoveryLoading")}</p> : null}
@@ -344,33 +400,39 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
         <button type="button" className={css.primary} disabled={!enabled || !active || operationBusy || recoveryLoading} onClick={useServerDraft}>{t("draftRecoveryUseAccount")}</button></div>
     </aside> : null}
     {!scopeReady ? <div className={css.progress} aria-busy="true"><div className={css.loading} role="progressbar" aria-label={t("generationStageDna")} /></div> : null}
-    {scopeReady && phase === "form" ? <><header className={css.heading}><span>WORDPRESS · IA</span><h2>{t("quickTitle")}</h2><p>{t("quickLead")}</p></header>
-      <div className={css.formBody}><label className={css.instructions}>{t("quickInstructions")}<textarea value={draft.instructions} maxLength={1200} rows={4} placeholder={t("quickInstructionsHint")} onChange={event => update({ instructions: event.target.value })} disabled={working || generationPending} /></label>
+    {scopeReady && phase === "form" && compositionRequired ? <div className={css.ready}><h2>{t("importComposeTitle")}</h2><p>{t("importComposeLead")}</p>
+      <button type="button" className={css.primary} disabled={!enabled || working || generationPending || !draft.enrichmentComplete} onClick={() => void refine(SITE_IMPORTED_COMPOSITION_INSTRUCTION)}>{t("importCompose")} ✦</button><button type="button" className={css.secondary} onClick={() => setPreview(true)} disabled={working}>{t("quickView")}</button>{error ? <p role="alert">{t(error)}</p> : null}</div> : null}
+    {scopeReady && phase === "form" && !compositionRequired ? <><header className={css.heading}><span>{t("directProviderLabel")}</span><h2>{t(importedProject ? "importMediaTitle" : "quickTitle")}</h2><p>{t(importedProject ? "importMediaLead" : "quickLead")}</p></header>
+      <div className={importedProject ? css.personalize : css.formBody}>{!importedProject ? <label className={css.instructions}>{t("quickInstructions")}<textarea value={draft.instructions} maxLength={1200} rows={4} placeholder={t("quickInstructionsHint")} onChange={event => update({ instructions: event.target.value })} disabled={working || generationPending} /></label> : null}
         <div className={css.personalize}><SiteCreateMedia accountId={accountId} enabled={enabled && !busy && !recoveryLoading && !recoveryPending && !generationPending} selected={draft.media} onChange={selection => {
           const parsed = parseSiteCreateMediaSelection(selection, accountId); if (parsed) update({ media: parsed, ...(draftRef.current.result && quickMediaSignature(parsed) !== draftRef.current.enrichedMediaSignature ? { enrichmentComplete: false } : {}) });
-        }} onBusyChange={setMediaBusy} businessContext={{ title: company, description, services }} /></div></div>
+        }} onBusyChange={setMediaBusy} businessContext={importedProject && result ? { title: result.project.title, description: result.project.tagline, services: result.project.pages.find(page => page.id === "services")?.sections.flatMap(section => [section.title, ...section.items]).slice(0, 8) ?? [] } : { title: company, description, services }} /></div></div>
       <footer className={css.footer}><div>{draft.media.useAi && !draft.media.images.length ? <small>{t("quickImageCost", { credits: siteCreationImageCredits() })}</small> : <small>{t("quickNoExtraStep")}</small>}{error ? <p role="alert">{t(error)}</p> : null}</div>
         <div>{result ? <button type="button" className={css.secondary} onClick={() => { setPhase("result"); setPreview(true); }} disabled={working}>{t("quickView")}</button> : null}
-          <button type="button" className={css.primary} disabled={!enabled || working} onClick={generate}>{t(generationPending ? "generationRecoveryResume" : draft.generationJournal?.status === "known_failed" && draft.generationJournal.newAttemptAllowed ? "generationRecoveryNewAttempt" : needsMedia ? "quickResumeMedia" : "quickGenerate")} <span aria-hidden="true">✦</span></button></div></footer></> : null}
+          <button type="button" className={css.primary} disabled={!enabled || working} onClick={generate}>{t(generationPending ? "generationRecoveryResume" : importedProject ? "importMediaApply" : draft.generationJournal?.status === "known_failed" && draft.generationJournal.newAttemptAllowed ? "generationRecoveryNewAttempt" : needsMedia ? "quickResumeMedia" : "quickGenerate")} <span aria-hidden="true">✦</span></button></div></footer></> : null}
     {scopeReady && (phase === "generating" || phase === "launch") ? <div className={css.progress} aria-live="polite"><div aria-hidden="true" className={css.orbit}>✦</div><h2>{t(phase === "launch" ? "quickPublishing" : "quickGenerating")}</h2><p>{t(stage)}</p>
       {queued || phase === "generating" && draft.generationJournal ? <button type="button" className={css.secondary} onClick={()=>{controller.current?.abort();sequence.current+=1;locked.current=false;setBusy(false);setQueued(false);setPhase(draftRef.current.result && draftRef.current.enrichmentComplete ? "result" : "form");}}>{t("generationBack")}</button> : null}
       {error ? <><p role="alert">{t(error)}</p>{phase === "generating" ? <button type="button" className={css.primary} disabled={working} onClick={generate}>{t(needsMedia ? "quickResumeMedia" : "connectionRetry")}</button> : null}
         <button type="button" className={css.secondary} disabled={working} onClick={() => setPhase(result && draft.enrichmentComplete ? "result" : "form")}>{t("generationBack")}</button></> : <div className={css.loading} role="progressbar" aria-label={t(stage)} />}</div> : null}
     {scopeReady && phase === "result" && result ? <div className={css.ready} data-publication-state={domainMatchesPreview ? "matched" : technicalUrl ? publicationMatchesPreview ? "matched" : "recovered" : "draft"}>
-      <div className={css.readyArt} aria-hidden="true">✦</div><span>WORDPRESS · IA</span><h2>{t(domainMatchesPreview ? "domainLaunchLiveTitle" : technicalUrl ? publicationMatchesPreview ? "quickWordPressReady" : "quickRecoveredTitle" : "quickReady")}</h2><p>{result.project.title}</p>
+      <div className={css.readyArt} aria-hidden="true">✦</div><span>{t("directProviderLabel")}</span><h2>{t(compositionRequired ? "importComposeTitle" : domainMatchesPreview ? "domainLaunchLiveTitle" : technicalUrl ? publicationMatchesPreview ? "directSiteReady" : "quickRecoveredTitle" : "quickReady")}</h2><p>{result.project.title}</p>
+      {compositionRequired ? <><p>{t("importComposeLead")}</p><button type="button" className={css.primary} disabled={!enabled || working || generationPending || !draft.enrichmentComplete} onClick={() => void refine(SITE_IMPORTED_COMPOSITION_INSTRUCTION)}>{t("importCompose")} ✦</button></> : null}
       {technicalUrl && !publicationMatchesPreview && !domainMatchesPreview ? <p className={css.recoveredNote}>{t("quickRecoveredHint")}</p> : null}
-      <button type="button" className={css.primary} onClick={() => setPreview(true)}>{t("quickView")} ↗</button><button type="button" className={css.textButton} onClick={() => setPhase("form")}>{t("generationBrief")}</button>
-      {currentDomainLaunch ? <SiteDomainLaunchStatus launch={currentDomainLaunch} matchesPreview={domainMatchesPreview} busy={working} launchAllowed={domainLaunchAllowed} onContinue={publish} onChooseDomain={() => setPhase("domain")} />
+      {publicPending ? <p role="status">{t("launchQueued")}</p> : null}
+      <button type="button" className={compositionRequired ? css.secondary : css.primary} onClick={() => setPreview(true)}>{t("quickView")} ↗</button>{!compositionRequired ? <button type="button" className={css.textButton} onClick={() => setPhase("form")}>{t(importedProject ? "importMediaTitle" : "generationBrief")}</button> : null}
+      {!compositionRequired && currentDomainLaunch ? <SiteDomainLaunchStatus launch={currentDomainLaunch} matchesPreview={domainMatchesPreview} busy={working} launchAllowed={domainLaunchAllowed} onContinue={publish} onChooseDomain={chooseDomain} />
         : domain ? <p className={css.domainNote}>{t("quickDomainPending", { domain: domain.domain })}</p> : null}{error ? <p role="alert">{t(error)}</p> : null}
-      {technicalUrl && !currentDomainLaunch ? <><a className={css.technicalLink} href={technicalUrl} target="_blank" rel="noopener noreferrer">{technicalUrl}</a><p className={css.technicalNote}>{t("launchTechnical")}</p></> : null}</div> : null}
-    {scopeReady && phase === "domain" && result ? <DomainSelection accountId={accountId} storageKey={storageKey} dnaRevision={result.dnaRevision} answers={draft.answers} active={active} enabled={enabled && !busy}
+      {!compositionRequired && canShowDomainRegistration(currentDomainLaunch, domain?.mode, domain?.domain) ? <DomainRegistrationPanel accountId={accountId} launchId={currentDomainLaunch!.id} domain={currentDomainLaunch!.domain} active={active} enabled={enabled && !busy} onBusyChange={setMediaBusy} onContinue={publish} /> : null}
+      {technicalUrl && !currentDomainLaunch ? <><a className={css.technicalLink} href={technicalUrl} target="_blank" rel="noopener noreferrer">{technicalUrl}</a><p className={css.technicalNote}>{t("directTechnicalNote")}</p>{!compositionRequired ? <button type="button" className={css.textButton} onClick={chooseDomain}>{t("domainOpen")}</button> : null}</> : null}</div> : null}
+    {scopeReady && phase === "domain" && result && !compositionRequired ? <DomainSelection accountId={accountId} storageKey={storageKey} dnaRevision={result.dnaRevision} answers={draft.answers} active={active} enabled={enabled && !busy}
       initialDomain={domain?.domain || ""} initialMode={domain?.mode || "choose"} onClose={() => { setPhase("result"); setPreview(true); }} onSelect={selection => {
         const parsed = parseStoredDomainSelection(selection, accountId); if (!parsed) return; update({ domain: parsed }); domainReadSequence.current += 1; setDomainLaunch(null); setMatchedDomainProject(null); setPhase("result"); setPreview(true);
       }} onBusyChange={setMediaBusy} /> : null}
     {scopeReady && preview && result ? <SiteFullPreview project={result.project} busy={working} domain={domain?.domain || null} technicalUrl={technicalUrl} publicationMatchesPreview={publicationMatchesPreview}
-      canRefine={!result.project.id.startsWith("import-") && !generationPending}
+      canRefine={(!result.project.id.startsWith("import-") || !!result.project.importSource) && !generationPending}
+      compositionRequired={compositionRequired} onCompose={() => refine(SITE_IMPORTED_COMPOSITION_INSTRUCTION)}
       domainLaunch={currentDomainLaunch} domainMatchesPreview={domainMatchesPreview}
-      launchAllowed={domainLaunchAllowed}
-      canContinue={draft.enrichmentComplete && !generationPending} onClose={() => setPreview(false)} onRefine={refine} onChooseDomain={() => { setPreview(false); setPhase("domain"); }} onPublish={() => { setPreview(false); publish(); }} error={error ? t(error) : null} /> : null}
+      launchAllowed={domainLaunchAllowed || !currentDomainLaunch}
+      canContinue={draft.enrichmentComplete && !generationPending} onClose={() => setPreview(false)} onRefine={refine} onChooseDomain={chooseDomain} onPublish={() => { setPreview(false); publish(); }} error={error ? t(error) : null} /> : null}
   </section>;
 }

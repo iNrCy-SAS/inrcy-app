@@ -13,23 +13,25 @@ function modules(stubs={}){const cache=new Map();function load(relative){let key
 const names=['CRON_SECRET','VERCEL_CRON_SECRET','INRCY_SITE_ADMIN_QUEUE_ENABLED'],saved=Object.fromEntries(names.map(k=>[k,process.env[k]]));
 test.after(()=>{for(const k of names)if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];});
 
-test('private scheduled route requires its secret, rejects request-supplied scope and is registered every minute',async()=>{
+test('direct scheduled route and historical recovery require their secret and reject request-supplied scope',async()=>{
  process.env.CRON_SECRET='local-test-secret-only';delete process.env.VERCEL_CRON_SECRET;let calls=0;
- const load=modules({'@/lib/env':{optionalEnv:(key,fallback)=>fallback},'@/lib/sites/access':{siteJson:(body,status=200)=>Response.json(body,{status})},'@/lib/sites/adminQueueCron':{runAdminQueueCron:async signal=>{calls++;assert(!signal.aborted);return{status:'processed'};}}});
- const {GET,POST}=load('app/api/cron/sites-admin-queue/route.ts');
+ const load=modules({'@/lib/env':{optionalEnv:(key,fallback)=>fallback},'@/lib/sites/access':{siteJson:(body,status=200)=>Response.json(body,{status})},'@/lib/sites/adminQueueCron':{runAdminQueueCron:async signal=>{calls++;assert(!signal.aborted);return{status:'processed'};}},'@/lib/sites/siteStaticCron':{runStaticSiteCron:async signal=>{calls++;assert(!signal.aborted);return{status:'processed'};}}});
+ for(const route of ['app/api/cron/sites-admin-queue/route.ts','app/api/cron/sites-direct/route.ts']){calls=0;
+ const {GET,POST}=load(route);
  assert.equal((await GET(new Request('https://app.example.test/api/cron/sites-admin-queue'))).status,401);
  for(const [suffix,headers]of[['?accountId='+OTHER,{}],['?secret=local-test-secret-only',{}],['',{'X-Inrcy-Account-Id':OTHER}],['',{'x-cron-user-id':OTHER}]])assert.equal((await GET(new Request('https://app.example.test/api/cron/sites-admin-queue'+suffix,{headers:{authorization:'Bearer local-test-secret-only',...headers}}))).status,400);
- assert.equal(calls,0);assert.equal((await POST(new Request('https://app.example.test/api/cron/sites-admin-queue',{method:'POST',headers:{authorization:'Bearer local-test-secret-only'}}))).status,200);assert.equal(calls,1);
- const schedule=JSON.parse(fs.readFileSync(path.join(BASE,'vercel.json'),'utf8')).crons.find(x=>x.path==='/api/cron/sites-admin-queue');assert.equal(schedule.schedule,'*/1 * * * *');
+ assert.equal(calls,0);assert.equal((await (POST??GET)(new Request('https://app.example.test/api/cron/sites-admin-queue',{method:POST?'POST':'GET',headers:{authorization:'Bearer local-test-secret-only'}}))).status,200);assert.equal(calls,1);
+ }
+ const schedules=JSON.parse(fs.readFileSync(path.join(BASE,'vercel.json'),'utf8')).crons;assert.equal(schedules.find(x=>x.path==='/api/cron/sites-direct').schedule,'*/1 * * * *');assert.equal(schedules.some(x=>x.path==='/api/cron/sites-admin-queue'),false);
 });
 
-test('closed-tab cron uses only the opted-in server pilot, refreshes access, and still publishes already assigned work when provisioning waits',async()=>{
- const identity={accountId:ADMIN,actorId:ADMIN},events=[];let allowed=true,failProvision=false,failDomain=false;
- const load=modules({'./adminPilotAccess':{readSiteAdminPilotConfig:()=>identity,isSiteAdminPilotIdentityAllowed:async(a,b)=>{events.push('identity');return allowed&&a===ADMIN&&b===ADMIN;}},'./creationAccess':{requireSiteCreationRecoveryAccess:async(a,b)=>{events.push('access');assert.deepEqual({accountId:a,actorId:b},identity);return{canManageInfrastructure:true};}},'./commonPoolRefillRuntime':{runConfiguredCommonPoolRefill:async(signal,options)=>{events.push('prepare');assert.deepEqual(options,{adminScope:identity});assert(!signal.aborted);if(failProvision)throw Error('SITE_SQL_CAPACITY_UNAVAILABLE');return{status:'waiting_capacity'};}},'./domainLaunchRecovery':{runConfiguredDomainLaunchRecovery:async(signal,scope)=>{events.push('domains');assert.deepEqual(scope,identity);assert(!signal.aborted);if(failDomain)throw Error('SITE_DOMAIN_UNAVAILABLE');return{status:'processed',selected:1};}},'./commonPoolPublicationRecovery':{runConfiguredPoolPublicationRecovery:async(signal,scope)=>{events.push('publish');assert.deepEqual(scope,identity);assert(!signal.aborted);return{completed:1};}}});
+test('historical recovery refreshes pilot access and recovers accepted work without any new WordPress provisioning',async()=>{
+ const identity={accountId:ADMIN,actorId:ADMIN},events=[];let allowed=true,failDomain=false;
+ const load=modules({'./adminPilotAccess':{readSiteAdminPilotConfig:()=>identity,isSiteAdminPilotIdentityAllowed:async(a,b)=>{events.push('identity');return allowed&&a===ADMIN&&b===ADMIN;}},'./creationAccess':{requireSiteCreationRecoveryAccess:async(a,b)=>{events.push('access');assert.deepEqual({accountId:a,actorId:b},identity);return{canManageInfrastructure:true};}},'./commonPoolRefillRuntime':{runConfiguredCommonPoolRefill:async()=>{events.push('prepare');throw Error('RETIRED_PROVIDER_MUST_NEVER_RUN');}},'./domainLaunchRecovery':{runConfiguredDomainLaunchRecovery:async(signal,scope)=>{events.push('domains');assert.deepEqual(scope,identity);assert(!signal.aborted);if(failDomain)throw Error('SITE_DOMAIN_UNAVAILABLE');return{status:'processed',selected:1};}},'./commonPoolPublicationRecovery':{runConfiguredPoolPublicationRecovery:async(signal,scope)=>{events.push('publish');assert.deepEqual(scope,identity);assert(!signal.aborted);return{completed:1};}}});
  const {runAdminQueueCron}=load('lib/sites/adminQueueCron.ts'),signal=new AbortController().signal;
  delete process.env.INRCY_SITE_ADMIN_QUEUE_ENABLED;assert.deepEqual(await runAdminQueueCron(signal),{status:'disabled'});assert.deepEqual(events,[]);
- process.env.INRCY_SITE_ADMIN_QUEUE_ENABLED='true';const result=await runAdminQueueCron(signal);assert.equal(result.publications.completed,1);assert.equal(result.domains.selected,1);assert.deepEqual(events,['identity','access','prepare','domains','publish']);
- events.length=0;failProvision=true;assert.equal((await runAdminQueueCron(signal)).provisioning.status,'retry_pending');assert.equal(events.at(-1),'publish');
+ process.env.INRCY_SITE_ADMIN_QUEUE_ENABLED='true';const result=await runAdminQueueCron(signal);assert.equal(result.publications.completed,1);assert.equal(result.domains.selected,1);assert.deepEqual(events,['identity','access','domains','publish']);
+ assert.equal(result.provisioning.status,'retired');assert.equal(events.includes('prepare'),false);
  events.length=0;failDomain=true;assert.equal((await runAdminQueueCron(signal)).domains.status,'retry_pending');assert.equal(events.at(-1),'publish');
  events.length=0;allowed=false;await assert.rejects(runAdminQueueCron(signal),/SITE_ACCESS_DENIED/);assert.deepEqual(events,['identity']);
 });

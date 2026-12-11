@@ -1,4 +1,6 @@
 import type { SiteGeneratedProject, SiteGeneratedPage, SiteGeneratedSection, SiteGenerationResult } from "@/lib/sites/generationContracts";
+import { parseSiteArtDirection } from "./siteArtDirection";
+import { parseSiteImportSource } from "./siteImportProvenanceContracts";
 
 const pageIds = new Set(["home", "services", "about", "approach", "faq", "contact"]);
 const sectionTypes = new Set(["hero", "services", "story", "values", "process", "contact", "cta"]);
@@ -66,6 +68,10 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   }
   if (!["home", "services", "contact"].every(id => seen.has(id))) return null;
   if (Object.hasOwn(source, "design") && (typeof source.design !== "string" || !designs.has(source.design))) return null;
+  const artDirection = Object.hasOwn(source, "artDirection") ? parseSiteArtDirection(source.artDirection, pages) : undefined;
+  if (artDirection === null) return null;
+  const importSource = Object.hasOwn(source, "importSource") ? parseSiteImportSource(source.importSource) : undefined;
+  if (importSource === null) return null;
   const visuals = Object.hasOwn(source, "visuals") ? parseVisuals(source.visuals) : undefined;
   if (visuals === null) return null;
   const hasVideo = Object.hasOwn(source, "video"), video = hasVideo && source.video !== null ? parseVideo(source.video) : null;
@@ -87,9 +93,9 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
     seo = { pages: pages.map(page => byId.get(page.id)!) };
   }
   return { id: source.id, generatedAt: source.generatedAt, title: source.title, tagline: source.tagline,
-    language: source.language as SiteGeneratedProject["language"], tone: source.tone as SiteGeneratedProject["tone"], ...(source.design ? { design: source.design as SiteGeneratedProject["design"] } : {}),
+    language: source.language as SiteGeneratedProject["language"], tone: source.tone as SiteGeneratedProject["tone"], ...(source.design ? { design: source.design as SiteGeneratedProject["design"] } : {}), ...(artDirection ? { artDirection } : {}),
     palette: { background: palette.background as string, surface: palette.surface as string, text: palette.text as string, accent: palette.accent as string },
-    pages, contact: { email: contact.email as string | null, phone: contact.phone as string | null }, ...(seo ? { seo } : {}), ...(visuals ? { visuals } : {}), ...(hasVideo ? { video } : {}), publicationAllowed: false };
+    pages, contact: { email: contact.email as string | null, phone: contact.phone as string | null }, ...(seo ? { seo } : {}), ...(visuals ? { visuals } : {}), ...(hasVideo ? { video } : {}), ...(importSource ? { importSource } : {}), publicationAllowed: false };
 }
 export function parseSiteGenerationResult(value: unknown, accountId: string): SiteGenerationResult | null {
   const source = object(value), project = parseGeneratedSite(source?.project);

@@ -10,7 +10,9 @@ import { nativeGatewayKnownSslRejection } from "./nativeGatewayOvh";
 import { sslRetryNotBefore } from "./sslPolicy";
 import { registeredDomainBudget } from "./domainRegisteredDomain";
 
-export type DomainRouteTarget = { serviceName: string; documentRoot: string; technicalUrl: string; domain: string };
+export type DomainRouteTarget = { serviceName: string; documentRoot: string; technicalUrl: string; domain: string;
+  /** Server-selected static identity. The public root is derived, never supplied by a browser. */
+  staticSite?: { id: string; platformRoot: string } };
 export type DomainDnsRecord = { id: number; zone: string; subDomain: string; fieldType: string; target: string; ttl: number | null };
 export type DomainRoutingAction = { key: "attachment" | "dns4" | "dns6" | "refresh" | "ssl"; method: "POST" | "PUT"; path: string; body: Record<string, unknown> | null; before: unknown; desired: unknown };
 export type DomainRoutingStep = { key: DomainRoutingAction["key"]; requestHash: string; status: "requested" | "applied" };
@@ -26,10 +28,16 @@ export class DomainRoutingMutationError extends SiteDomainLaunchError {
 }
 function bad(code: ConstructorParameters<typeof SiteDomainLaunchError>[0] = "SITE_DOMAIN_UNAVAILABLE"): never { throw new SiteDomainLaunchError(code,code === "SITE_DOMAIN_UNAVAILABLE" ? 503:409); }
 function target(value: DomainRouteTarget): DomainRouteTarget {
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9.-]{2,253}$/u.test(value.serviceName) || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/u.test(value.documentRoot)) bad("SITE_DOMAIN_CONFIGURATION_REQUIRED");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9.-]{2,253}$/u.test(value.serviceName)) bad("SITE_DOMAIN_CONFIGURATION_REQUIRED");
+  if (value.staticSite) {
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value.staticSite.id)
+      || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/u.test(value.staticSite.platformRoot)
+      || value.documentRoot !== `${value.staticSite.platformRoot}/direct/sites/${value.staticSite.id}/current`) bad("SITE_DOMAIN_CONFIGURATION_REQUIRED");
+  } else if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/u.test(value.documentRoot)) bad("SITE_DOMAIN_CONFIGURATION_REQUIRED");
   let url: URL; try { url = new URL(value.technicalUrl); } catch { bad("SITE_DOMAIN_CONFIGURATION_REQUIRED"); }
   if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash || url.username || url.password || url.port) bad("SITE_DOMAIN_CONFIGURATION_REQUIRED");
-  return {serviceName:value.serviceName,documentRoot:value.documentRoot,technicalUrl:url.href,domain:publicDomain(value.domain)};
+  return {serviceName:value.serviceName,documentRoot:value.documentRoot,technicalUrl:url.href,domain:publicDomain(value.domain),
+    ...(value.staticSite ? {staticSite:{id:value.staticSite.id,platformRoot:value.staticSite.platformRoot}} : {})};
 }
 const enc = encodeURIComponent;
 export const hostingPath = (value: DomainRouteTarget) => `/hosting/web/${enc(value.serviceName)}`;
@@ -109,7 +117,7 @@ export async function planDomainRouting(selected:DomainRouteTarget,client:OvhDom
   const expected=target(selected),base=hostingPath(expected),hosting=domainRecord(await client.get(base));
   if(!hosting)bad();const {ipv4,ipv6}=domainNonCdnHostingAddresses(expected.serviceName,hosting);
   const technical=normalizeDomainAttachment(await client.get(attachmentPath(expected,new URL(expected.technicalUrl).hostname)));
-  if(!technical||technical.domain!==new URL(expected.technicalUrl).hostname||technical.path!==expected.documentRoot||technical.ssl!==true||technical.status!=="created"||technical.cdn!=="none"||technical.ipLocation!=="FR")bad("SITE_DOMAIN_ROUTING_CONFLICT");
+  if(!technical||technical.domain!==new URL(expected.technicalUrl).hostname||technical.path!==(expected.staticSite?.platformRoot??expected.documentRoot)||technical.ssl!==true||technical.status!=="created"||technical.cdn!=="none"||technical.ipLocation!=="FR")bad("SITE_DOMAIN_ROUTING_CONFLICT");
   const attached=normalizeDomainAttachment(await client.get(attachmentPath(expected,expected.domain)));
   if(attached&&(attached.domain!==expected.domain||attached.path!==expected.documentRoot||attached.status!=="created"||attached.cdn!=="none"||attached.ipLocation!=="FR"))bad("SITE_DOMAIN_ROUTING_CONFLICT");
   const zones=await client.get("/domain/zone");if(!Array.isArray(zones)||zones.length>10000||zones.some(z=>typeof z!=="string"))bad();

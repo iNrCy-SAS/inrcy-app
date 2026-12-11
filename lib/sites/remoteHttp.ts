@@ -67,7 +67,7 @@ async function resolveTarget(hostname: string, signal: AbortSignal) {
 /** Bounded HTTPS GET/explicit JSON POST. Every A/AAAA answer is validated, then the socket is pinned
  * to one numeric address. Host, SNI and certificate validation retain the
  * original hostname. Redirects are never followed, including same-origin ones. */
-async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOptions = {}, format: "json" | "text" = "json"): Promise<SitesRemoteJsonResponse> {
+async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOptions = {}, format: "json" | "text" | "json-text" | "css" = "json"): Promise<SitesRemoteJsonResponse> {
   const url = validatePublicHttpsUrl(input);
   const timeoutMs = options.timeoutMs ?? 10_000;
   const maxBytes = options.maxBytes ?? 2 * 1024 * 1024;
@@ -105,7 +105,7 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
         method,
         headers: {
           Host: url.host,
-          Accept: format === "json" ? "application/json" : "text/html, application/xml, text/xml;q=0.9",
+          Accept: format === "css" ? "text/css" : format !== "text" ? "application/json" : "text/html, application/xml, text/xml;q=0.9",
           "Accept-Encoding": "identity",
           "User-Agent": "iNrCy-WordPress-Connector/1.0",
           ...(requestBody ? { "Content-Type": "application/json; charset=utf-8", "Content-Length": String(requestBody.byteLength) } : {}),
@@ -127,7 +127,7 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
     if (status < 200 || status > 599) throw new SitesRemoteHttpError("REMOTE_RESPONSE_INVALID");
     const contentType = String(incoming.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
     const encoding = String(incoming.headers["content-encoding"] || "identity").trim().toLowerCase();
-    if ((format === "json" ? !/^application\/(?:[a-z0-9.+-]+\+)?json$/u.test(contentType) : !["text/html","application/xhtml+xml","application/xml","text/xml","text/plain"].includes(contentType)) || encoding !== "identity") throw new SitesRemoteHttpError("REMOTE_RESPONSE_INVALID");
+    if ((format === "css" ? contentType !== "text/css" : format !== "text" ? !/^application\/(?:[a-z0-9.+-]+\+)?json$/u.test(contentType) : !["text/html","application/xhtml+xml","application/xml","text/xml","text/plain"].includes(contentType)) || encoding !== "identity") throw new SitesRemoteHttpError("REMOTE_RESPONSE_INVALID");
     const contentLength = incoming.headers["content-length"];
     if (contentLength !== undefined && (!/^\d+$/u.test(String(contentLength)) || Number(contentLength) > maxBytes)) throw new SitesRemoteHttpError("REMOTE_RESPONSE_TOO_LARGE");
     const chunks: Buffer[] = [];
@@ -141,7 +141,15 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
     }
     signal.throwIfAborted();
     let data: unknown;
-    try { const text = Buffer.concat(chunks).toString("utf8").replace(/^\uFEFF/u, ""); data = format === "text" ? text : JSON.parse(text); }
+    try {
+      if (format === "json-text" || format === "css") {
+        // Preserve the exact UTF-8 manifest, including whitespace/newline, for its persisted digest.
+        const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks));
+        if (format === "json-text") JSON.parse(text); data = text;
+      } else {
+        const text = Buffer.concat(chunks).toString("utf8").replace(/^\uFEFF/u, ""); data = format === "text" ? text : JSON.parse(text);
+      }
+    }
     catch { throw new SitesRemoteHttpError("REMOTE_RESPONSE_INVALID"); }
     // Only the WordPress pagination headers survive; cookies, location and
     // arbitrary response headers never leave this server transport.
@@ -164,6 +172,20 @@ export function requestPublicHttpsJson(input: string, options: SitesRemoteJsonOp
 /** Public frontend audit only: GET and no Authorization, including after domain ownership is verified. */
 export async function requestPublicHttpsText(input: string, options: Pick<SitesRemoteJsonOptions,"signal"|"timeoutMs"|"maxBytes"> = {}): Promise<{status:number;headers:Headers;text:string}> {
   const result = await requestPublicHttpsData(input,{method:"GET",signal:options.signal,timeoutMs:options.timeoutMs,maxBytes:options.maxBytes},"text");
+  if(typeof result.data !== "string")throw new SitesRemoteHttpError("REMOTE_RESPONSE_INVALID");
+  return {status:result.status,headers:result.headers,text:result.data};
+}
+
+/** Public JSON artifact, returned byte-faithful as UTF-8 text. GET only, no credentials. */
+export async function requestPublicHttpsJsonText(input: string, options: Pick<SitesRemoteJsonOptions,"signal"|"timeoutMs"|"maxBytes"> = {}): Promise<{status:number;headers:Headers;text:string}> {
+  const result = await requestPublicHttpsData(input,{method:"GET",signal:options.signal,timeoutMs:options.timeoutMs,maxBytes:options.maxBytes},"json-text");
+  if(typeof result.data !== "string")throw new SitesRemoteHttpError("REMOTE_RESPONSE_INVALID");
+  return {status:result.status,headers:result.headers,text:result.data};
+}
+
+/** Publication CSS only: strict text/css and exact UTF-8 bytes, GET without Authorization. */
+export async function requestPublicHttpsCssText(input: string, options: Pick<SitesRemoteJsonOptions,"signal"|"timeoutMs"|"maxBytes"> = {}): Promise<{status:number;headers:Headers;text:string}> {
+  const result = await requestPublicHttpsData(input,{method:"GET",signal:options.signal,timeoutMs:options.timeoutMs,maxBytes:options.maxBytes},"css");
   if(typeof result.data !== "string")throw new SitesRemoteHttpError("REMOTE_RESPONSE_INVALID");
   return {status:result.status,headers:result.headers,text:result.data};
 }

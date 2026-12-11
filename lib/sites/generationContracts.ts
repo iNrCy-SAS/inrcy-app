@@ -1,4 +1,5 @@
 import type { SiteCreationProjectRequest } from "./step4Contracts";
+import type { SiteImportSource } from "./siteImportProvenanceContracts";
 import type { SiteGenerationJournalSnapshot, SiteGenerationRecoveryEnvelope } from "./siteGenerationJournalContracts";
 
 /** Local, unpublished preview only. All generated strings are plain text. */
@@ -24,6 +25,20 @@ export type SiteGeneratedImage = { id: string; url: string; width: number; heigh
 export type SiteGeneratedVisuals = { hero: SiteGeneratedImage | null; gallery: SiteGeneratedImage[] };
 export type SiteGeneratedVideo = { id: string; url: string; alt: string; width: number; height: number; durationSeconds: number; source: "upload" };
 export type SiteGeneratedDesign = "editorial" | "organic" | "bold" | "precise" | "studio";
+/** Versioned composition choices; never arbitrary model CSS/HTML/fonts. Absent on historical drafts. */
+export type SiteArtDirection = {
+  version: 1;
+  concept: "editorial" | "immersive" | "graphic";
+  hero: "split" | "fullbleed" | "editorial";
+  typography: "serif-sans" | "modern-sans" | "architectural";
+  spacing: "airy" | "balanced" | "compact";
+  grid: "asymmetric" | "even" | "stacked";
+  rhythm: "alternating" | "progressive" | "consistent";
+  imageFrame: "soft" | "arch" | "square";
+  imagePosition: "center" | "top" | "bottom";
+  detail: "line" | "outline" | "minimal";
+  sections: { pageId: SiteGeneratedPageId; layouts: ("split" | "cards" | "statement" | "steps" | "inset")[] }[];
+};
 export type SiteGeneratedProject = {
   id: string;
   generatedAt: string;
@@ -33,6 +48,9 @@ export type SiteGeneratedProject = {
   tone: "serious" | "warm" | "fun" | "premium" | "direct";
   /** Visual composition, independent from the editorial tone. Optional for older drafts. */
   design?: SiteGeneratedDesign;
+  artDirection?: SiteArtDirection;
+  /** Approved original import facts; optional so historical JSON and hashes stay unchanged. */
+  importSource?: SiteImportSource;
   palette: { background: string; surface: string; text: string; accent: string };
   pages: SiteGeneratedPage[];
   /** Exact normalized public brief values, injected by the server, never by the model. */

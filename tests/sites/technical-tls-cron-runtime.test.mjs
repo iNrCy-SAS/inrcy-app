@@ -103,7 +103,7 @@ test('the ten-second monitor deadline prevents a TLS persistence after an aborte
   const f=fixture({abortDuringInspect:true}),response=await f.get(),body=await response.json();assert.equal(response.status,200);assert.equal(body.status,'degraded');assert.equal(body.persisted,0);assert.equal(f.persisted,0);assert.deepEqual(f.events,['site_ssl_certificate_due','inspect_tls']);
 });
 
-test('the dedicated TLS route is scheduled every minute without changing the existing queue schedule',()=>{
+test('the dedicated TLS route is scheduled every minute alongside the new direct queue, with the old creation queue unscheduled',()=>{
   const config=JSON.parse(fs.readFileSync(path.join(ROOT,'vercel.json'),'utf8'));
-  assert.equal(config.crons.filter(c=>c.path==='/api/cron/sites-technical-tls').length,1);assert.equal(config.crons.find(c=>c.path==='/api/cron/sites-technical-tls').schedule,'*/1 * * * *');assert.equal(config.crons.find(c=>c.path==='/api/cron/sites-admin-queue').schedule,'*/1 * * * *');
+  assert.equal(config.crons.filter(c=>c.path==='/api/cron/sites-technical-tls').length,1);assert.equal(config.crons.find(c=>c.path==='/api/cron/sites-technical-tls').schedule,'*/1 * * * *');assert.equal(config.crons.find(c=>c.path==='/api/cron/sites-direct').schedule,'*/1 * * * *');assert.equal(config.crons.some(c=>c.path==='/api/cron/sites-admin-queue'),false);
 });

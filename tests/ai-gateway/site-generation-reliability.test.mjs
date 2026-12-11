@@ -9,7 +9,7 @@ import test from 'node:test';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),BASE=process.env.INRCY_TEST_REPO??ROOT;
 const req=createRequire(path.join(BASE,'package.json')),ts=req('typescript');
 const IDS=['home','services','about','approach','faq','contact'];
-const valid=()=>({title:'Marque exemple',tagline:'Du conseil pour préparer votre projet',design:'editorial',palette:{background:'#ffffff',surface:'#f5f5f5',text:'#111111',accent:'#006050'},
+const valid=()=>({title:'Marque exemple',tagline:'Du conseil pour préparer votre projet',design:'editorial',artDirection:{version:1,concept:'editorial',hero:'editorial',typography:'serif-sans',spacing:'airy',grid:'asymmetric',rhythm:'alternating',imageFrame:'arch',imagePosition:'center',detail:'line',sections:IDS.map(pageId=>({pageId,layouts:['statement','cards','split','inset']}))},palette:{background:'#ffffff',surface:'#f5f5f5',text:'#111111',accent:'#006050'},
  pages:IDS.map(id=>({id,title:'Conseil et présentation',sections:['hero','services','story','cta'].map(type=>({type,title:'Préparer votre projet',body:'Découvrez notre activité de conseil et précisez votre projet lors du contact.',items:[],cta:null}))})),
  seo:{pages:IDS.map(id=>({id,title:'Marque exemple et conseil',description:'Découvrez notre activité de conseil et prenez contact pour préciser votre projet.'}))}});
 const field=value=>({value});

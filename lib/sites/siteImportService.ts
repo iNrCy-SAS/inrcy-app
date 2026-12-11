@@ -12,6 +12,7 @@ export type SiteImportDependencies = {
   revalidate(request: Request, access: SiteAccess): Promise<void>;
   normalizeRaster(bytes: Buffer): Promise<{ buffer: Buffer; width: number; height: number }>;
   validateProject(value: unknown): SiteGeneratedProject | null;
+  attestApprovedProject(project: SiteGeneratedProject, accountId: string, sourceHash: string): SiteGeneratedProject;
 };
 const MAX_MAPPING_BYTES = 262_144;
 const MAX_BODY_BYTES = SITE_IMPORT_MAX_UPLOAD_BYTES + MAX_MAPPING_BYTES + 16_384;
@@ -52,7 +53,9 @@ export async function importSiteFileWith(request: Request, dependencies: SiteImp
     const converted = convertSiteImport(analysis, mapping), project = dependencies.validateProject(converted.project);
     if (!project) throw new SiteImportError("SITE_IMPORT_INVALID_MAPPING");
     request.signal.throwIfAborted(); await dependencies.revalidate(request, access);
-    return { ok: true, accountId: access.accountId, ...converted, project };
+    // Conversion has just re-extracted the file and validated every mapping/acknowledgement.
+    const approved = dependencies.attestApprovedProject(project, access.accountId, converted.sourceHash);
+    return { ok: true, accountId: access.accountId, ...converted, project: approved };
   }
   const byPath = new Map(source.files.map(file => [file.path, file.bytes])), referenced = new Set(analysis.pages.flatMap(page => page.images.map(image => image.path).filter((path): path is string => !!path)));
   const candidates = [...analysis.assets].sort((a, b) => Number(referenced.has(b.path)) - Number(referenced.has(a.path)));

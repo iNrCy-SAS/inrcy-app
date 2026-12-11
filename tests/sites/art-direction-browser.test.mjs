@@ -1,0 +1,21 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdirSync,readFileSync} from 'node:fs';import path from 'node:path';
+import{modules,BASE,require}from'./static-renderer.fixture.mjs';import{artisticInput}from'./art-direction.fixture.mjs';
+const {chromium,webkit}=require('@playwright/test'),{buildStaticSiteBundle}=modules()('lib/sites/siteStaticBundle.ts');
+const output=process.env.INRCY_ART_DIRECTION_OUTPUT;if(output)mkdirSync(output,{recursive:true});
+const photo=readFileSync(path.join(BASE,'public/agent/terrasse-preview.png'));
+test('three compositions share the same brief but have distinct geometry, five widths, real local photo and attractive media-free fallback',{timeout:120000},async()=>{
+ for(const browserType of[chromium,webkit]){const browser=await browserType.launch({headless:true});try{
+  const page=await browser.newPage({reducedMotion:'reduce'}),errors=[];page.on('pageerror',error=>errors.push(error.message));let files=new Map();const signatures=[];
+  await page.route('**/*',route=>{const url=new URL(route.request().url());if(url.hostname==='jksufvtiyoexnouzlpdp.supabase.co'&&url.pathname.endsWith('.webp'))return route.fulfill({status:200,body:photo,contentType:'image/png'});
+   if(url.origin==='https://atelier.example.test'){const file=url.pathname.startsWith('/direct/assets/')?'assets/site.css':url.pathname==='/'?'index.html':url.pathname.endsWith('/')?url.pathname.slice(1)+'index.html':url.pathname.slice(1);return files.has(file)?route.fulfill({status:200,body:files.get(file),contentType:file.endsWith('.css')?'text/css':'text/html'}):route.fulfill({status:404,body:''});}return route.abort();});
+  for(const name of['editorial','immersive','graphic'])for(const media of[true,false])for(const width of(media?[320,390,768,1024,1440]:[390,1440])){
+   const data=artisticInput(name,{media}),bundle=buildStaticSiteBundle(data);files=new Map(bundle.files.map(f=>[f.path,f.content]));await page.setViewportSize({width,height:960});await page.goto(data.baseUrl);await page.locator('h1').waitFor();if(media)await page.locator('.inrcy-site-art img').evaluate(image=>image.decode());
+   const metrics=await page.evaluate(()=>{const root=document.querySelector('.inrcy-site'),hero=root.querySelector('.inrcy-site-intro'),copy=hero.querySelector('.inrcy-site-intro-copy'),art=hero.querySelector('.inrcy-site-art'),h1=root.querySelector('h1');return{overflow:document.documentElement.scrollWidth>innerWidth+1,heading:h1.textContent,readable:parseFloat(getComputedStyle(h1).fontSize)>=36,main:root.querySelectorAll('main').length,layouts:[...root.querySelectorAll('[data-layout]')].map(e=>e.getAttribute('data-layout')),sectionDisplays:[...root.querySelectorAll('[data-layout]')].map(e=>getComputedStyle(e).display),signature:[getComputedStyle(hero).display,Math.round(hero.getBoundingClientRect().height),Math.round(copy.getBoundingClientRect().width),getComputedStyle(art).position,Math.round(art.getBoundingClientRect().width)].join(':'),image:art.querySelector('img')?.naturalWidth??null,animation:getComputedStyle(art).animationName,bodyWidth:root.getBoundingClientRect().width};});
+   assert.equal(metrics.overflow,false,`${browserType.name()} ${name} ${width} media=${media}`);assert.equal(metrics.main,1);assert.equal(metrics.heading,'Dehors, une autre façon d’habiter.');assert.equal(metrics.readable,true);assert.ok(new Set(metrics.layouts).size>=3);assert.equal(metrics.animation,'none');assert.ok(metrics.bodyWidth<=width+1);if(media)assert.ok(metrics.image>=300);else assert.equal(metrics.image,null);
+   if(width<=390)assert.ok(metrics.sectionDisplays.every(display=>display==='block'),'mobile sections use the full readable column');
+   if(width===1440&&media)signatures.push(metrics.signature);
+   if(output&&(width===390||width===1440)&&browserType===chromium){const label=`${name}-${width}${media?'':'-no-media'}`;await page.screenshot({path:path.join(output,label+'-full.png'),fullPage:true});await page.locator('.inrcy-site-intro').screenshot({path:path.join(output,label+'-hero.png')});}
+  }
+  assert.equal(new Set(signatures).size,3,'same content and palette yield three real compositions');assert.deepEqual(errors,[]);
+ }finally{await browser.close();}}
+});

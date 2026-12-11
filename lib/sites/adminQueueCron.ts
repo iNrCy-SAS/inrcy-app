@@ -1,11 +1,10 @@
 import "server-only";
 import { readSiteAdminPilotConfig, isSiteAdminPilotIdentityAllowed } from "./adminPilotAccess";
 import { requireSiteCreationRecoveryAccess } from "./creationAccess";
-import { runConfiguredCommonPoolRefill } from "./commonPoolRefillRuntime";
 import { runConfiguredPoolPublicationRecovery } from "./commonPoolPublicationRecovery";
 import { runConfiguredDomainLaunchRecovery } from "./domainLaunchRecovery";
 
-/** Durable queue only. This never generates AI, orders a domain or fills stock50. */
+/** Recovery of accepted historical WordPress operations only. New creation uses the static publisher. */
 export async function runAdminQueueCron(signal: AbortSignal) {
   if (process.env.INRCY_SITE_ADMIN_QUEUE_ENABLED !== "true") return { status: "disabled" as const };
   const identity = readSiteAdminPilotConfig();
@@ -13,13 +12,7 @@ export async function runAdminQueueCron(signal: AbortSignal) {
   const access = await requireSiteCreationRecoveryAccess(identity.accountId, identity.actorId, { signal, infrastructureOnly: true });
   signal.throwIfAborted();
   if (!access.canManageInfrastructure) throw Error("SITE_ACCESS_DENIED");
-  let provisioning: { status: string };
-  try {
-    provisioning = await runConfiguredCommonPoolRefill(AbortSignal.any([signal, AbortSignal.timeout(180_000)]), { adminScope: identity });
-  } catch (error) {
-    if (error instanceof Error && error.message === "SITE_ACCESS_DENIED") throw error;
-    signal.throwIfAborted(); provisioning = { status: "retry_pending" };
-  }
+  const provisioning = { status: "retired" as const };
   signal.throwIfAborted();
   // Only previously authorized domain-launch rows enter recovery. This also
   // settles retained SSL facts by GET before a newer publication can progress.

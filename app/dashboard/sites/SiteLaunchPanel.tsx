@@ -3,126 +3,76 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { SiteGeneratedProject } from "@/lib/sites/generationContracts";
-import type { WordPressPoolAssignment } from "@/lib/sites/poolContracts";
-import type { SitePublication, SitePublicationReceipt } from "@/lib/sites/publishingContracts";
+import type { StaticSiteResponse } from "@/lib/sites/siteStaticContracts";
 import { confirmInrcy } from "@/lib/inrcyDialog";
-import { requestSiteJson, requestAdminPoolPreparation, siteConnectionErrorKey, siteRequestErrorCode, SiteConnectionRequestError } from "./siteConnectionClient";
+import { directIntentFromPublication, directProjectHash, launchDirectSite, readDirectSiteState, type DirectLaunchIntent } from "./siteDirectClient";
+import { directPublicationIdentity, waitForDirectPublicAvailability } from "./siteDirectAvailabilityClient";
 import css from "./SiteLaunchPanel.module.css";
 
 type Props = { accountId: string; project: SiteGeneratedProject; domain: string | null; enabled: boolean;
   onClose: () => void; onBusyChange: (busy: boolean) => void; onPublished: (published: boolean) => void };
-type PoolState = { assignment: WordPressPoolAssignment | null; existingConnection: boolean; request?:{id:string;status:"waiting"|"reserved";projectHash:string;idempotencyKey?:string}|null };
-type PublicationState = { publication: SitePublication | null; remote: SitePublicationReceipt | null };
-
 export default function SiteLaunchPanel({ accountId, project, domain, enabled, onClose, onBusyChange, onPublished }: Props) {
-  const t = useTranslations("dashboard.siteWorkspace");
-  const [pool, setPool] = useState<PoolState | null>(null), [publication, setPublication] = useState<PublicationState | null>(null);
-  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [projectHash, setProjectHash] = useState("");
-  const alive = useRef(true), operation = useRef(false), controller = useRef<AbortController | null>(null), prepareKey = useRef<string | null>(null);
-  const sequence = useRef(0);
-  const capacityWaits = useRef(0);
-  const publicationKey = useRef<{ key: string; hash: string; version: number } | null>(null);
-  const assigned = pool?.assignment?.status === "assigned", waiting = pool?.request?.status === "waiting";
-  const current = publication?.publication, applied = Boolean(current?.status === "applied" && projectHash && current.projectHash === projectHash);
-  const publicationWaiting=current?.status==="pending";
-  const pendingOtherProject = Boolean(current && current.status !== "applied" && projectHash && current.projectHash !== projectHash);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current += 1; operation.current = false; controller.current?.abort(); }; }, []);
+  const t = useTranslations("dashboard.siteWorkspace"), [state, setState] = useState<StaticSiteResponse | null>(null);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(false), [projectHash, setProjectHash] = useState("");
+  const [publicIdentity, setPublicIdentity] = useState<string | null>(null);
+  const alive = useRef(true), operation = useRef(false), controller = useRef<AbortController | null>(null), sequence = useRef(0);
+  const intent = useRef<DirectLaunchIntent | null>(null), current = state?.publication;
+  const publicAvailable = Boolean(current?.status === "applied" && state?.accountId === accountId && publicIdentity === directPublicationIdentity(current));
+  const applied = publicAvailable && current?.projectHash === projectHash;
+  const awaitingPublic = Boolean(current?.status === "applied" && !publicAvailable);
+  const pending = Boolean(current && current.status !== "applied"), pendingOther = Boolean(pending && current?.projectHash !== projectHash);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; controller.current?.abort(); }; }, []);
   useEffect(() => { onBusyChange(busy); return () => onBusyChange(false); }, [busy, onBusyChange]);
-  useEffect(() => { onPublished(applied); }, [applied, onPublished]);
-  useEffect(() => {
-    let active = true;
-    setProjectHash("");
-    void crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(project))).then(bytes => {
-      if (active) setProjectHash(Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join(""));
-    });
-    return () => { active = false; };
-  }, [project]);
-  const refresh = useCallback(async (signal: AbortSignal) => {
-    const state = await requestSiteJson<PoolState>("/api/sites/pool", accountId, signal);
-    if (!alive.current || signal.aborted) return;
-    setPool(state);
-    if (state.assignment?.status === "assigned") {
-      const saved = await requestSiteJson<PublicationState>("/api/sites/publication", accountId, signal);
-      if (alive.current && !signal.aborted) setPublication(saved);
-    } else setPublication(null);
-  }, [accountId]);
+  useEffect(() => { onPublished(Boolean(applied)); }, [applied, onPublished]);
+  useEffect(() => { let active = true; setProjectHash(""); void directProjectHash(project).then(hash => { if (active) setProjectHash(hash); }).catch(() => { if (active) setError(true); }); return () => { active = false; }; }, [project]);
   const run = useCallback(async (action: (signal: AbortSignal) => Promise<void>) => {
-    if (operation.current) return;
-    operation.current = true; const revision = ++sequence.current; controller.current?.abort(); const request = new AbortController(); controller.current = request;
-    setBusy(true); setError(null);
-    try { await action(request.signal); }
-    catch (issue) {
-      if (!alive.current || request.signal.aborted) return;
-      const code = siteRequestErrorCode(issue);
-      setError(code === "SITE_SQL_CAPACITY_UNAVAILABLE" ? siteConnectionErrorKey(code) : code === "SITE_POOL_UNAVAILABLE" ? "launchNoSpace" : code === "SITE_POOL_CONFLICT" ? "launchExisting"
-        : code === "SITE_PUBLISH_RECONCILIATION_REQUIRED" ? "launchUncertain" : "launchError");
-    } finally { if (revision === sequence.current) { operation.current = false; if (alive.current && !request.signal.aborted) setBusy(false); } }
+    if (operation.current) return; operation.current = true; controller.current?.abort(); const abort = new AbortController(); controller.current = abort;
+    const revision = ++sequence.current; setBusy(true); setError(false);
+    try { await action(abort.signal); } catch { if (alive.current && !abort.signal.aborted && revision === sequence.current) setError(true); }
+    finally { if (alive.current && revision === sequence.current) { operation.current = false; setBusy(false); } }
   }, []);
-  useEffect(() => {
-    sequence.current+=1;controller.current?.abort();operation.current=false;prepareKey.current=null;publicationKey.current=null;capacityWaits.current=0;setPool(null);setPublication(null);
-    void run(refresh);
-    return()=>{sequence.current+=1;controller.current?.abort();operation.current=false;};
-  }, [refresh, run]);
-  const prepareSpace = useCallback(async (signal:AbortSignal) => {
-    if(!projectHash)return;
-    if(pool?.request&&pool.request.projectHash!==projectHash)throw new SiteConnectionRequestError("SITE_POOL_CONFLICT");
-    prepareKey.current ??= pool?.request?.idempotencyKey ?? crypto.randomUUID();
-    const prepared = await requestSiteJson<PoolState>("/api/sites/pool", accountId, signal, "POST", { action: "prepare", idempotencyKey: prepareKey.current,projectHash,project });
-    if (prepared.request?.status === "waiting") {
-      const status = await requestAdminPoolPreparation(accountId, signal);
-      capacityWaits.current = status === "waiting_capacity" ? Math.min(3,capacityWaits.current+1) : 0;
+  const refresh = useCallback(async (signal: AbortSignal) => {
+    setPublicIdentity(null);
+    const result = await readDirectSiteState(accountId, signal); if (!alive.current || signal.aborted) return;
+    setState(result); if (result.publication) intent.current = directIntentFromPublication(accountId, result.publication);
+    if (result.publication?.status === "applied") {
+      await waitForDirectPublicAvailability({ accountId, publication: result.publication, signal });
+      if (alive.current && !signal.aborted) setPublicIdentity(directPublicationIdentity(result.publication));
     }
-    await refresh(signal);
-  },[accountId,project,projectHash,pool?.request,refresh]);
-  const prepare = () => void run(prepareSpace);
+  }, [accountId]);
+  const publishAccepted = useCallback(async (signal: AbortSignal) => {
+    setPublicIdentity(null);
+    const result = await launchDirectSite({ accountId, project, signal, intent: intent.current, persistIntent: value => { intent.current = value; }, onState: value => { if (alive.current && !signal.aborted) setState(value); } });
+    if (alive.current && !signal.aborted) { setState({ ok: true, accountId, site: result.site, publication: result.publication }); setPublicIdentity(directPublicationIdentity(result.publication)); }
+  }, [accountId, project]);
   useEffect(() => {
-    if(!enabled||busy||!waiting||!projectHash||pool?.request?.projectHash!==projectHash)return;
-    const timer=setTimeout(()=>void run(prepareSpace),20000*Math.max(1,capacityWaits.current));
-    return()=>clearTimeout(timer);
-  },[enabled,busy,waiting,projectHash,pool?.request?.projectHash,prepareSpace,run,error]);
-  useEffect(()=>{
-    if(!enabled||busy||!publicationWaiting)return;
-    const timer=setTimeout(()=>void run(refresh),20000);
-    return()=>clearTimeout(timer);
-  },[enabled,busy,publicationWaiting,refresh,run]);
+    sequence.current++; controller.current?.abort(); operation.current = false; intent.current = null; setBusy(false); setState(null); setError(false); setPublicIdentity(null);
+    void run(refresh); return () => { controller.current?.abort(); operation.current = false; };
+  }, [accountId, refresh, run]);
+  useEffect(() => { if (!enabled || busy || !pending) return; const timer = setTimeout(() => void run(publishAccepted), 20000); return () => clearTimeout(timer); }, [enabled, busy, pending, publishAccepted, run]);
   const publish = () => void run(async signal => {
-    if (!assigned || !projectHash || !publication?.remote) return;
-    if (!await confirmInrcy({ title: t(pendingOtherProject ? "launchResume" : "launchPublish"), message: t(pendingOtherProject ? "launchResumeConfirm" : "launchConfirm"), confirmLabel: t(pendingOtherProject ? "launchResume" : "launchPublish"), cancelLabel: t("creationCancel") })) return;
-    if (!alive.current || signal.aborted) return;
-    if (pendingOtherProject && current) {
-      await requestSiteJson("/api/sites/publication", accountId, signal, "POST", { action: "resume", id: current.id });
-      await refresh(signal); publicationKey.current = null; return;
-    }
-    const retained = current && current.status !== "applied" ? { key: current.idempotencyKey, hash: current.projectHash, version: current.expectedVersion } : null;
-    if (retained) publicationKey.current = retained;
-    if (!publicationKey.current || publicationKey.current.hash !== projectHash) publicationKey.current = { key: crypto.randomUUID(), hash: projectHash, version: publication.remote.version };
-    await requestSiteJson("/api/sites/publication", accountId, signal, "POST", { idempotencyKey: publicationKey.current.key,
-      expectedVersion: publicationKey.current.version, project });
-    await refresh(signal);
-    publicationKey.current = null;
+    if (!await confirmInrcy({ title: t(pendingOther ? "launchResume" : "launchPublish"), message: t(pendingOther ? "launchResumeConfirm" : "launchConfirm"), confirmLabel: t(pendingOther ? "launchResume" : "launchPublish"), cancelLabel: t("creationCancel") })) return;
+    signal.throwIfAborted(); await publishAccepted(signal);
   });
   return <section className={css.launch} data-site-launch aria-busy={busy}>
-    <header><span>{t("generationIdentity")}</span><h2>{t(applied ? "launchLive" : "launchTitle")}</h2><p>{t("launchLead")}</p></header>
+    <header><span>{t("generationIdentity")}</span><h2>{t(applied ? "launchLive" : "launchTitle")}</h2><p>{t("directLaunchLead")}</p></header>
     <ol className={css.steps} aria-label={t("launchTitle")}>
       <li data-done="true"><span>✓</span>{t("generationStepSite")}</li>
-      <li data-done={assigned}><span>{assigned ? "✓" : "02"}</span>{t("launchSpace")}</li>
-      <li data-done={applied}><span>{applied ? "✓" : "03"}</span>{t("launchOnline")}</li>
+      <li data-done={Boolean(state?.site && state.site.version > 0)}><span>{state?.site && state.site.version > 0 ? "✓" : "02"}</span>{t("launchSpace")}</li>
+      <li data-done={Boolean(applied)}><span>{applied ? "✓" : "03"}</span>{t("launchOnline")}</li>
     </ol>
-    <div className={css.card}>
-      <div className={css.orbit} aria-hidden="true"><span>✦</span><i /><b /></div>
-      <span className={css.status}>{t(assigned ? "launchPrepared" : "launchSpace")}</span>
-      <h3>{project.title}</h3><p className={css.tagline}>{project.tagline}</p>
+    <div className={css.card}><div className={css.orbit} aria-hidden="true"><span>✦</span><i /><b /></div>
+      <span className={css.status}>{t(applied ? "launchPrepared" : "launchWorking")}</span><h3>{project.title}</h3><p className={css.tagline}>{project.tagline}</p>
       <div className={css.pills}><span>{t("launchPages", { count: project.pages.length })}</span>{domain ? <span>{domain}</span> : null}</div>
-      <p className={css.hint}>{t(pool?.existingConnection ? "launchExisting" : waiting || publicationWaiting ? "launchQueued" : assigned ? "launchTechnical" : "launchAutomatic")}</p>
-      {assigned && pool?.assignment ? <span className={css.address}>{new URL(pool.assignment.technicalUrl).hostname}</span> : null}
-      {error || pendingOtherProject ? <p role="alert" className={css.error}>{t(pendingOtherProject ? "launchPendingOther" : error!)}</p> : null}
-      {!pool && !busy ? <button type="button" className={css.secondary} onClick={() => void run(refresh)}>{t("connectionRetry")}</button> : null}
+      <p className={css.hint}>{t(pending || awaitingPublic ? "launchQueued" : "directTechnicalNote")}</p>
+      {publicAvailable && state?.site ? <span className={css.address}>{state.site.technicalUrl}</span> : null}
+      {error || pendingOther ? <p role="alert" className={css.error}>{t(pendingOther ? "launchPendingOther" : "directPublishError")}</p> : null}
     </div>
-    <footer><button type="button" className={css.secondary} disabled={busy} onClick={onClose}>{t("workspaceBack")}</button>
-      <div>{assigned ? <button type="button" className={css.secondary} disabled={busy} onClick={() => void run(refresh)}>{t("launchCheck")}</button> : null}
-      {applied && pool?.assignment ? <a className={css.primary} href={pool.assignment.technicalUrl} target="_blank" rel="noopener noreferrer">{t("launchOpen")} ↗</a>
-        : assigned ? <button type="button" className={css.primary} disabled={busy || publicationWaiting || !enabled || !projectHash || !publication?.remote} onClick={publish}>{t(busy || publicationWaiting ? "launchWorking" : pendingOtherProject ? "launchResume" : "launchPublish")} ✦</button>
-        : <button type="button" className={css.primary} disabled={busy || !enabled || !pool || pool.existingConnection || !projectHash} onClick={prepare}>{t(busy ? "launchWorking" : waiting ? "launchCheck" : "launchPrepare")} →</button>}</div>
-    </footer>
+    <footer><button type="button" className={css.secondary} disabled={busy} onClick={onClose}>{t("workspaceBack")}</button><div>
+      {state ? <button type="button" className={css.secondary} disabled={busy} onClick={() => void run(refresh)}>{t("launchCheck")}</button> : null}
+      {applied && state?.site ? <a className={css.primary} href={state.site.domainState === "live" && state.site.publicUrl ? state.site.publicUrl : state.site.technicalUrl} target="_blank" rel="noopener noreferrer">{t("launchOpen")} ↗</a>
+        : awaitingPublic ? <button type="button" className={css.primary} disabled={busy} onClick={() => void run(refresh)}>{t("launchCheck")}</button>
+        : <button type="button" className={css.primary} disabled={busy || !enabled || !projectHash} onClick={publish}>{t(busy ? "launchWorking" : pending ? "launchResume" : "launchPublish")} ✦</button>}
+    </div></footer>
   </section>;
 }

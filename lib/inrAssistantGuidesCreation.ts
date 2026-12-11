@@ -11,6 +11,26 @@ export type InrAssistantCreationGuide = {
 /** Current UI instructions, resolved against the French labels and access gates. */
 export const INR_ASSISTANT_CREATION_GUIDES: readonly InrAssistantCreationGuide[] = [
   {
+    id: "site-direct-creation", title: "Site Web : créer, publier et raccorder un domaine",
+    keywords: ["site web", "créer un site", "publication", "hébergement", "domaine", "WordPress", "images IA", "import HTML"],
+    content: `Lorsque l’outil Site Web est accessible, créer un site part de l’ADN professionnel. L’IA compose les pages, les textes et la direction artistique. Le professionnel vérifie l’aperçu avant de publier. Les nouvelles créations sont publiées directement sur les hébergements OVH iNrCy, sans installation WordPress ni base dédiée au site. La connexion d’un WordPress existant reste distincte : iNrCy analyse et modifie son contenu ou son SEO par API ; son hébergement et son historique sont conservés.
+Pour un HTML/ZIP, sélectionner les contenus et images à reprendre puis confirmer l’adaptation, les omissions et les coordonnées. L’import conserve ces faits approuvés ; « Composer avec l’IA » crée ensuite la composition modifiable. Cette étape précède la publication des nouveaux imports. Les retouches conservent les faits et médias ; le formulaire permet ensuite d’appliquer des médias, sans remplacer le site par un autre brief ADN.
+Utiliser ses images, choisir des médias iNrStudio ou demander des images IA. Les images générées utilisent les crédits IA selon le coût affiché avant génération. La reprise conserve les médias déjà créés, sans nouvelle commande ni nouveau débit pour ces mêmes médias. Une publication ne relance pas la génération du site.
+Publier peut d’abord utiliser l’URL incluse, sans nom de domaine et non indexée. L’application vérifie la version réellement servie avant d’annoncer le site prêt. Création et import emploient le même moteur de publication et de mise à jour.
+Raccorder un domaine vient ensuite : une sélection ne prouve ni son achat ni sa propriété. Un domaine existant exige la vérification TXT ; un achat iNrCy livré peut fournir une preuve fraîche du titulaire. Le routage DNS, le certificat réellement servi et l’activation sont vérifiés avant le statut connecté. Une attente reprend la même demande. Un projet local différent ne remplace pas le projet accepté en cours.
+Les coordonnées et contenus prévisualisés deviennent publics après publication. Un aperçu, une réponse perdue ou un nom sélectionné ne prouvent pas la mise en ligne.`,
+    sourceFiles: ["app/dashboard/sites/SiteQuickCreate.tsx", "app/dashboard/sites/siteDirectClient.ts", "app/api/sites/direct/route.ts", "app/api/sites/direct/domains/route.ts", "lib/sites/siteStaticPublishing.ts", "app/dashboard/sites/SiteCreateMedia.tsx"],
+  },
+  {
+    id: "site-domain-included", title: "Site Web : domaine inclus dans Prestige",
+    keywords: ["nom de domaine", "Prestige", "achat", "titulaire", "devis", "renouvellement"],
+    content: `Lorsque l’achat du domaine inclus est disponible, un compte Prestige peut prendre en charge un domaine standard .fr, .com, .net ou .org, sur un an, avec un plafond de 30 € HT à l’enregistrement et au renouvellement. Les noms premium, transferts, options et prix dépassant le plafond sont refusés.
+Le professionnel saisit et confirme explicitement le titulaire légal. Aucune identité n’est inventée depuis l’ADN. Le devis fournisseur présente HT, taxe, TTC, prix de renouvellement coté et contrats. Les confirmations du titulaire, des contrats et de l’exécution immédiate sont nécessaires avant la commande. Modifier le prix, le titulaire ou un devis expiré exige une nouvelle validation.
+Un résultat incertain reprend la commande enregistrée ; ne pas approuver une seconde commande. La livraison et le titulaire sont relus chez OVH. Enregistré ne signifie pas encore connecté : DNS, HTTPS et publication restent à vérifier.
+Le prix futur de renouvellement n’est pas garanti. Le prélèvement OVH automatique est désactivé et cet état doit être confirmé avant la continuation. Le plafond de renouvellement exige un devis actualisé avant toute future exécution ; ne pas présenter cette version comme un moteur de renouvellement annuel déjà automatisé.`,
+    sourceFiles: ["app/dashboard/sites/DomainRegistrationPanel.tsx", "app/dashboard/sites/domainRegistrationClient.ts", "app/api/sites/direct/domains/registration/route.ts", "lib/sites/domainRegistrationService.ts", "lib/sites/domainRegistrationPolicy.ts"],
+  },
+  {
     id: "agent-media-engines",
     title: "Médias : moteurs iNrAgent et secours techniques",
     keywords: ["inragent", "agent", "moteurs", "secours", "erreur", "génération", "image", "vidéo", "HeyGen", "modération"],

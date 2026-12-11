@@ -1185,5 +1185,22 @@
       "lib/sites/adminPilotAccess.ts"
     ],
     "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+  },
+  "app/dashboard/sites/DomainRegistrationPanel.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Parcours privé Sites réservé au seul acteur et compte principal configurés du pilote, confirmé côté serveur avant le montage. Le panneau ne se monte que dans la création autorisée ; ses lectures, devis, confirmations du titulaire et commandes passent aussi par requireSiteCreationAccess frais et la politique de domaine incluse. Les 20 contrôles, y compris les liens de contrats et consentements, ne sont pas déclarés comme capacités de l’assistant Basique public. Aucun droit de création ou d’achat n’est ajouté aux autres comptes.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/adminPilotAccess.ts",
+      "lib/sites/creationAccess.ts",
+      "lib/sites/creationAccessPolicy.ts",
+      "app/dashboard/sites/SitesClient.tsx",
+      "app/dashboard/sites/SiteCreationWorkspace.tsx",
+      "app/dashboard/sites/SiteQuickCreate.tsx",
+      "app/api/sites/direct/domains/registration/route.ts",
+      "lib/sites/domainRegistrationService.ts",
+      "lib/sites/domainRegistrationPolicy.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
   }
 }

@@ -1,4 +1,4 @@
-/* Actual route/client/runtime modules, synthetic auth/provider boundaries only. */
+/* Retired creation route and preserved historical runtime, synthetic boundaries only. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,17 +34,15 @@ test('real route rejects other admin accounts, switched accounts and forged acto
  const f=routeFixture();assert.equal((await f.POST(f.request({}, {'X-Inrcy-Account-Id':OTHER}))).status,409);assert.equal(f.state.runs.length,0);
 });
 test('origin, content type, rate limit and browser-supplied scope cannot launch a worker',async()=>{
- for(const [body,headers,status] of [[{}, {Origin:'https://foreign.example'},403],[{}, {'Content-Type':'text/plain'},415],[{authorityId:A},{},400],[{accountId:ADMIN,limit:50},{},400]]){const f=routeFixture();assert.equal((await f.POST(f.request(body,headers))).status,status);assert.equal(f.state.runs.length,0);}
+ for(const [body,headers,status] of [[{}, {Origin:'https://foreign.example'},403],[{}, {'Content-Type':'text/plain'},415],[{authorityId:A},{},410],[{accountId:ADMIN,limit:50},{},410]]){const f=routeFixture();assert.equal((await f.POST(f.request(body,headers))).status,status);assert.equal(f.state.runs.length,0);}
  const f=routeFixture();f.state.rate=Response.json({ok:false},{status:429});assert.equal((await f.POST(f.request())).status,429);assert.equal(f.state.runs.length,0);
 });
-test('the allowed route sends only the authenticated account and persisted demand; no browser authority',async()=>{
- const f=routeFixture(),r=await f.POST(f.request());assert.equal(r.status,200);assert.equal((await r.json()).status,'pending');
- assert.deepEqual(f.state.runs,[{adminScope:{accountId:ADMIN,actorId:ADMIN,demandId:D}}]);
+test('the obsolete worker route refuses new preparation even for the allowed administrator',async()=>{
+ const f=routeFixture(),r=await f.POST(f.request());assert.equal(r.status,410);assert.equal((await r.json()).code,'SITE_CREATION_PROVIDER_RETIRED');
+ assert.deepEqual(f.state.runs,[]);
 });
-test('no waiting demand and revoked membership cannot trigger provisioning; capacity errors remain finite',async()=>{
- for(const demand of [null,{id:D,status:'reserved'}]){const f=routeFixture();f.state.demand=demand;assert.equal((await f.POST(f.request())).status,200);assert.equal(f.state.runs.length,0);}
- const f=routeFixture();f.state.revokeAfter=2;assert.equal((await f.POST(f.request())).status,403);assert.equal(f.state.runs.length,0);
- const g=routeFixture();g.state.error=Error('SITE_SQL_CAPACITY_UNAVAILABLE');const r=await g.POST(g.request());assert.equal(r.status,503);assert.equal((await r.json()).code,'SITE_SQL_CAPACITY_UNAVAILABLE');
+test('no historical demand or provider error can reactivate the retired worker route',async()=>{
+ for(const demand of [null,{id:D,status:'reserved'},{id:D,status:'waiting'}]){const f=routeFixture();f.state.demand=demand;f.state.error=Error('SITE_SQL_CAPACITY_UNAVAILABLE');const response=await f.POST(f.request());assert.equal(response.status,410);assert.equal((await response.json()).code,'SITE_CREATION_PROVIDER_RETIRED');assert.equal(f.state.runs.length,0);}
 });
 
 function queueRuntimeFixture({blocked=null,unavailable=null,idle=false}={}){
@@ -82,34 +80,6 @@ test('an unavailable native hosting is isolated while the other hosting gets its
 
 test('an empty durable queue is idle and never tries to resume an invented demand',async()=>{
  const f=queueRuntimeFixture({idle:true}),result=await f.run();assert(result.workers.every(w=>w.status==='idle'));assert.equal(f.events.filter(e=>e.name==='site_admin_pool_resume').length,0);
-});
-
-test('HTTP 200 waiting_capacity polls with backoff and retains the same project, demand and keys without generation or credits',async()=>{
- const calls=[],project={id:'fixture-project'},hash=createHash('sha256').update(JSON.stringify(project)).digest('hex'),prepareKey='11111111-1111-4111-8111-111111111111';let saved,posts=0;
- const demand={id:D,status:'waiting',projectHash:hash,assignmentId:null,idempotencyKey:prepareKey,project,publicationKey:prepareKey,publicationExpectedVersion:0};
- const originalFetch=globalThis.fetch;globalThis.fetch=async(url,options)=>{
-  const method=options.method??'GET',body=options.body?JSON.parse(options.body):undefined;calls.push({url,method,body});assert.equal(options.headers['X-Inrcy-Account-Id'],ADMIN);
-  if(url.startsWith('/api/sites/pool?')&&method==='GET'){assert.equal(new URL(url,'https://app.example.test').searchParams.get('idempotencyKey'),prepareKey);return Response.json({ok:true,accountId:ADMIN,assignment:null,request:posts?demand:null,existingConnection:false});}
-  if(url==='/api/sites/pool'&&method==='POST'){posts++;assert.equal(body.idempotencyKey,prepareKey);assert.equal(body.publicationKey,prepareKey);return Response.json({ok:true,accountId:ADMIN,assignment:null,request:demand});}
-  if(url==='/api/sites/pool/run')return Response.json({ok:true,accountId:ADMIN,status:'waiting_capacity',workers:[]});assert.fail('NO_GENERATION_OR_CREDIT_CALL '+url);
- };
- try{
-  const load=modules({'@/lib/sites/generatedProject':{parseGeneratedSite:x=>x},'./siteGenerationRecoveryClient':{requestRecoverableSiteGeneration:async()=>assert.fail('no second generation')}});
-  const api=load('app/dashboard/sites/siteCreateClient.ts');let intent={version:1,accountId:ADMIN,prepareKey,publicationKey:prepareKey,publicationExpectedVersion:null,preparation:null,publication:null};
-  let waits=0;await assert.rejects(api.launchWordPress({accountId:ADMIN,project,intent,signal:new AbortController().signal,persistIntent:i=>{saved=i;},waitForPreparation:async()=>{if(++waits===3)throw Error('LOCAL_TEST_STOP_AFTER_BACKOFF');}}),e=>{assert.equal(e.code,'SITE_REQUEST_FAILED');intent=e.intent;assert.equal(intent.preparation.requestId,D);return true;});assert.equal(waits,3);
-  assert.equal(posts,2);assert.deepEqual(calls.filter(c=>c.url==='/api/sites/pool/run').map(c=>c.body),[{},{}]);assert.equal(saved.preparation.requestId,D);assert.equal(saved.prepareKey,prepareKey);
-  assert.equal(load('app/dashboard/sites/siteConnectionClient.ts').siteConnectionErrorKey('SITE_SQL_CAPACITY_UNAVAILABLE'),'launchWaitingCapacity');
- }finally{globalThis.fetch=originalFetch;}
-});
-
-test('a raced HTTP503 capacity refusal remains an automatic queued wait while access failures stay closed',async()=>{
- const originalFetch=globalThis.fetch,api=modules()('app/dashboard/sites/siteConnectionClient.ts');
- try{
-  globalThis.fetch=async()=>Response.json({ok:false,code:'SITE_SQL_CAPACITY_UNAVAILABLE'},{status:503});
-  assert.equal(await api.requestAdminPoolPreparation(ADMIN,new AbortController().signal),'waiting_capacity');
-  globalThis.fetch=async()=>Response.json({ok:false,code:'SITE_ACCESS_DENIED'},{status:403});
-  await assert.rejects(api.requestAdminPoolPreparation(ADMIN,new AbortController().signal),e=>e.code==='SITE_ACCESS_DENIED');
- }finally{globalThis.fetch=originalFetch;}
 });
 
 test('unchanged native transport rejects unsigned/tampered responses and TLS bypass; valid HMAC still works',async()=>{
