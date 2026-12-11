@@ -1657,6 +1657,7 @@
     "creationNoDna": "Completa la información útil para tu futuro sitio web.",
     "creationDnaHint": "La información de tu ADN ya está rellenada y aún debes confirmarla.",
     "creationLocalOnly": "Borrador solo en este dispositivo.",
+    "creationSaving": "Guardando tu borrador",
     "creationSaved": "Borrador guardado en este dispositivo.",
     "creationRestored": "Borrador local recuperado.",
     "creationUnsaved": "Cambios sin guardar en este dispositivo.",

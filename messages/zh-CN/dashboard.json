@@ -1657,6 +1657,7 @@
     "creationNoDna": "请补充未来网站所需的实用信息。",
     "creationDnaHint": "已从您的 DNA 预填信息，仍需您确认。",
     "creationLocalOnly": "草稿仅保存在此设备上。",
+    "creationSaving": "正在保存草稿",
     "creationSaved": "草稿已保存在此设备上。",
     "creationRestored": "已恢复本地草稿。",
     "creationUnsaved": "此设备上有尚未保存的更改。",

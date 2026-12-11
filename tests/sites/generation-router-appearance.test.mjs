@@ -29,6 +29,41 @@ test('simple French and English preserve-text clauses do not open a writing stag
 test('a genuine text-only request remains writing and conflicts with Design',()=>{
  for(const instruction of ['Réécris le texte','Reformule les textes','Rewrite this text','Fix grammar in the copy']){assert.deepEqual(router.resolveSiteRefinementStages(instruction),{scope:'text',stages:['writing'],recompose:false},instruction);assert.equal(router.siteRefinementModeConflicts(instruction,'text'),false);assert.equal(router.siteRefinementModeConflicts(instruction,'design'),true);}
 });
+test('preserved lists do not add writing or SEO to an art-direction request',()=>{
+ for(const instruction of [
+  'Donne au site une direction plus contemporaine et adaptée à une plateforme numérique : typographie sans empattement, compositions aérées et cartes de prestations structurées. Conserve le fond blanc, la palette issue de mon logo, les huit pages et tous les textes.',
+  'Change la typographie, conserve les textes et le SEO.',
+  'Adapte la typographie en gardant les textes, les titres et les balises SEO.',
+  'Ne change pas les textes ni le référencement. Change les couleurs.',
+  'Modernise la typographie sans modifier les contenus et le SEO.',
+  'Use sans-serif typography. Keep the white background, the palette from my logo, all eight pages and all of the copy.',
+  'Change the font and preserve existing content and metadata.',
+  'Don’t change the text or the SEO, only change the layout.',
+  'Change the layout and leave the copy and SEO alone.',
+ ]) appearance(instruction);
+});
+test('a later editorial or SEO request still conflicts with explicit Design',()=>{
+ for(const [instruction,expected] of [
+  ['Conserve le texte et le SEO, change les couleurs puis réécris le titre.', ['direction','writing']],
+  ['Modifie la typographie, garde le texte, et reformule les phrases.', ['direction','writing']],
+  ['Change la typographie sans modifier les textes, mais améliore le SEO.', ['direction','seo']],
+  ['Change la palette, conserve les pages et le texte doit être réécrit.', ['direction','writing']],
+  ['Change the font and keep the text and SEO. Rewrite the copy.', ['direction','writing']],
+  ['Change the layout, keep the current content, then update the SEO.', ['direction','seo']],
+  ['Change the layout and keep optimising the SEO.', ['direction','seo']],
+  ['Change the layout, keep the palette and the text needs rewriting.', ['direction','writing']],
+ ]) {
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction).stages,expected,instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'design'),true,instruction);
+ }
+});
+test('preserving artwork and SEO does not add either to an editorial request',()=>{
+ for(const instruction of ['Réécris le texte. Garde le fond blanc, les trois pages et la typographie.',
+  'Rewrite the copy, preserve the palette, the five pages, the layout and the SEO.']){
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction).stages,['writing']);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'text'),false);
+ }
+});
 test('SEO metadata stays SEO-only while colour plus SEO cannot be mislabeled Design-only',()=>{
  const instruction='Optimise les titres SEO et metaDescription';assert.deepEqual(router.resolveSiteRefinementStages(instruction).stages,['seo']);assert.equal(router.siteRefinementModeConflicts(instruction,'seo'),false);
  const mixed='Change la couleur du texte et améliore le SEO';assert.deepEqual(router.resolveSiteRefinementStages(mixed),{scope:'mixed',stages:['direction','seo'],recompose:false});assert.equal(router.siteRefinementModeConflicts(mixed,'design'),true);

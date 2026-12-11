@@ -18,15 +18,34 @@ export type SitePipelineEnvelope = {
   dispatchAllowed: boolean;
 };
 const stages: SitePipelineStage[] = ["direction", "writing", "seo"];
+// Object-only continuations can share the previous verb: "keep the palette, all pages and the copy".
+// A new predicate such as "the text needs rewriting" must still be classified.
+const listDeterminer = "tous|tout|toutes?|all|of|le|la|les|au|aux|mon|ma|mes|nos|notre|the|my|our|your|existing|original|current|trois|quatre|cinq|six|sept|huit|three|four|five|seven|eight|\\d+";
+const listObject = "fond|background|palette|logo|pages?|textes?|text|copy|wording|contenus?|content|seo|referencement|balises?|meta(?:donnees|data)?|descriptions?|titres?|titles?|headings?|colou?rs?|couleurs?|typographie|typography|polices?|fonts?|layout|design|mise en page";
+const listQualifier = "blanc|white|actuels?|actuelles?|existants?|existantes?|existing|current|original|unchanged|alone|intacte?s?|tels?|quels?|as|is|issues?|de|du|des|mon|ma|mes|from|my|the|logo|seo|pages?|titles?|descriptions?";
+const retainedObject = new RegExp("^(?:(?:" + listDeterminer + ")\\s+)*(?:l')?(?:" + listObject + ")(?:\\s+(?:" + listQualifier + "))*$", "u");
+const retainVerb = "(?:gard|conserv|preserv)(?:e|er|ez|ant)|keep(?:ing)?|retain(?:ing)?|preserving|leave";
+const negated = /\b(?:ne\s+|n').{0,35}\b(?:pas|jamais)\b|\b(?:do not|don't|without|sans(?![- ](?:serifs?|empattements?)\b))\b/u;
+const preservationCommand = new RegExp(negated.source + "|\\b(?:" + retainVerb + ")\\s+(?=(?:" + listDeterminer + "|" + listObject + "|white|this|these)\\b|l')", "u");
 /** The same bounded local analysis governs auto routing and explicit-mode conflicts.
  * Appearance phrases consume their text/title nouns before editorial detection. */
 function analyzeSiteRefinementInstruction(instruction: string) {
-  const normalized = instruction.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-  // These are simple clause-level exclusions, not a general natural-language parser.
-  const positive = normalized.split(/[,;.!?]|\b(?:et|and|mais|but|seulement|only)\b|(?=\b(?:sans|without)\b)/u)
-    .filter(clause => !/\b(?:ne|n')\b.{0,35}\bpas\b|\b(?:do not|don't|without|sans)\b/u.test(clause)
-      && !/\b(?:garde|conserve|keep|preserve|leave)\b.{0,30}\b(?:textes?|text|copy|contenus?)\b/u.test(clause))
-    .join(" ");
+  const normalized = instruction.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("’", "'").toLowerCase();
+  const positive = normalized.split(/[:;.!?\n]|\b(?:mais|but|puis|then|seulement|only)\b/u).map(sentence => {
+    let preserving = false;
+    return sentence.split(/,|\b(?:et|and|ni|nor)\b/u).map(part => {
+      const clause = part.trim();
+      if (!clause) return "";
+      const excluded = clause.match(preservationCommand);
+      if (excluded) {
+        preserving = true;
+        return clause.slice(0, excluded.index);
+      }
+      if (preserving && retainedObject.test(clause)) return "";
+      preserving = false;
+      return clause;
+    }).join(" ");
+  }).join(" ");
   const appearance = positive
     .replace(/\b(?:couleurs?|colou?rs?|teintes?|typographie|typography|police|fonts?|taille|size|epaisseur|graisse|weight|alignement|alignment|espacement|spacing|style)\s+(?:(?:du|de|des|la|le|l'|pour|sur|au|aux|of|the|for)\s+)*(?:textes?|text|titres?|headings?|titles?|paragraphes?|paragraphs?|lettres|copy)\b/gu, " apparencedesign ")
     .replace(/\b(?:text|headings?|titles?|paragraphs?|copy)\s+(?:colou?rs?|typography|fonts?|size|weight|alignment|spacing|style)\b/gu, " apparencedesign ")

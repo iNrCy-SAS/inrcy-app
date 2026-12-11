@@ -1,10 +1,10 @@
 "use client";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import type { SiteGeneratedPageId, SiteGeneratedProject, SiteRefinementMode } from "@/lib/sites/generationContracts";
 import type { SiteDomainLaunch } from "@/lib/sites/domainLaunchContracts";
-import { renderStaticSiteBody } from "@/lib/sites/siteStaticRenderer";
+import { renderStaticSiteBody, staticSitePreviewUrls } from "@/lib/sites/siteStaticRenderer";
 import { staticSiteStylesFor } from "@/lib/sites/siteStaticStyles";
 import css from "./SiteFullPreview.module.css";
 
@@ -16,7 +16,15 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
  const [newsWidget,setNewsWidget]=useState<{accountId:string;accent:string;language:string;url:string}|null>(null);
  const [refinementMode,setRefinementMode]=useState<SiteRefinementMode>("auto");
  const panel=useRef<HTMLDivElement>(null),content=useRef<HTMLDivElement>(null),close=useRef<HTMLButtonElement>(null),edit=useRef<HTMLTextAreaElement>(null),modify=useRef<HTMLButtonElement>(null),wasEditing=useRef(false),previousPage=useRef(pageId);
- const websiteHtml=renderStaticSiteBody({project,pageId,newsWidget:newsWidget&&newsWidget.accountId===accountId&&newsWidget.accent===project.palette.accent&&newsWidget.language===project.language?{url:newsWidget.url}:null});
+ const urls=staticSitePreviewUrls(project);
+ const websiteHtml=renderStaticSiteBody({project,pageId,urls,newsWidget:newsWidget&&newsWidget.accountId===accountId&&newsWidget.accent===project.palette.accent&&newsWidget.language===project.language?{url:newsWidget.url}:null});
+ const destinationOf=(link: HTMLAnchorElement | null)=>link && project.pages.find(page=>page.id===link.dataset.sitePage && urls[page.id]===link.getAttribute("href"))?.id;
+ // innerHTML can replace the anchors on any commit. Mark local controls before the document's capture listener can receive a user click.
+ useLayoutEffect(()=>{
+  for(const link of content.current?.querySelectorAll<HTMLAnchorElement>("a[data-site-page]") ?? []){
+   if(destinationOf(link)) link.dataset.inrcyUnguardedNavigation="true";
+  }
+ });
  useEffect(()=>{
   if(!accountId||project.artDirection?.version!==2)return;
   const controller=new AbortController(),accent=project.palette.accent,language=project.language;
@@ -53,7 +61,7 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
   {recoveredUrl||compositionRequired?<aside className={css.recovery} role="status"><div><strong>{t(compositionRequired?"importComposeTitle":domainLaunch?.live?"domainLaunchDraftTitle":"quickRecoveredTitle")}</strong><p>{t(compositionRequired?"importComposeLead":domainLaunch?.live?"domainLaunchDraftDiffers":"quickRecoveredHint")}</p>{compositionRequired&&error?<p role="alert">{error}</p>:null}</div>{recoveredUrl?<a href={recoveredUrl} target="_blank" rel="noopener noreferrer">{recoveredUrl} ↗</a>:null}</aside>:null}
   <style>{staticSiteStylesFor(project)}</style>
   {/* Only the validated, escaping application renderer can supply this HTML. */}
-  <div ref={content} className={css.website} aria-busy={busy} onClick={event=>{const link=event.target instanceof Element?event.target.closest("a[data-site-page]"):null;const id=link?.getAttribute("data-site-page");const destination=project.pages.find(item=>item.id===id);if(destination){event.preventDefault();navigate(destination.id);}}} dangerouslySetInnerHTML={{__html:websiteHtml}}/>
+  <div ref={content} className={css.website} aria-busy={busy} onClick={event=>{const link=event.target instanceof Element?event.target.closest<HTMLAnchorElement>("a[data-site-page]"):null;const destination=destinationOf(link);if(destination){event.preventDefault();navigate(destination);}}} dangerouslySetInnerHTML={{__html:websiteHtml}}/>
   {editing&&canRefine?<form className={css.editPanel} onSubmit={event=>{
     event.preventDefault();
     if(instruction.trim()&&!busy&&canContinue&&canRefine)void onRefine(instruction.trim(),refinementMode==="auto"?undefined:refinementMode);

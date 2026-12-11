@@ -1657,6 +1657,7 @@
     "creationNoDna": "Completa le informazioni utili per il tuo futuro sito.",
     "creationDnaHint": "Le informazioni del tuo DNA sono precompilate e devono ancora essere confermate.",
     "creationLocalOnly": "Bozza solo su questo dispositivo.",
+    "creationSaving": "Salvataggio della bozza",
     "creationSaved": "Bozza salvata su questo dispositivo.",
     "creationRestored": "Bozza locale ripristinata.",
     "creationUnsaved": "Modifiche non salvate su questo dispositivo.",

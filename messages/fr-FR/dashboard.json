@@ -1657,6 +1657,7 @@
     "creationNoDna": "Complétez les informations utiles à votre futur site.",
     "creationDnaHint": "Les informations de votre ADN sont préremplies et restent à confirmer.",
     "creationLocalOnly": "Brouillon sur cet appareil uniquement.",
+    "creationSaving": "Enregistrement de votre brouillon",
     "creationSaved": "Brouillon enregistré sur cet appareil.",
     "creationRestored": "Brouillon local restauré.",
     "creationUnsaved": "Modifications non enregistrées sur cet appareil.",

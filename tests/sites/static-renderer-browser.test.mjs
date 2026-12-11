@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {existsSync,mkdirSync,readFileSync} from 'node:fs';import path from 'node:path';
+import {compositionProject} from './composition-renderer.fixture.mjs';
 import {modules,project,input,ROOT,BASE,require} from './static-renderer.fixture.mjs';
 const {chromium,webkit}=require('@playwright/test'),ts=require('typescript'),load=modules(),{buildStaticSiteBundle}=load('lib/sites/siteStaticBundle.ts');
 const output=process.env.INRCY_STATIC_RENDERER_OUTPUT;if(output)mkdirSync(output,{recursive:true});
@@ -19,12 +20,15 @@ test('real standalone pages remain navigable, accessible and contained on mobile
   }finally{await browser.close();}
  }
 });
-test('the actual full preview changes page locally with the shared renderer and preserves dialogue keyboard handling',{timeout:60000},async()=>{
+function previewRuntime(){
  const choose=relative=>{const candidate=path.join(ROOT,relative);return existsSync(candidate)?candidate:path.join(BASE,relative);};
  const sources={};
  for(const [name,file]of [['react','react.production.js'],['react/jsx-runtime','react-jsx-runtime.production.js'],['react-dom','react-dom.production.js'],['react-dom/client','react-dom-client.production.js'],['scheduler','scheduler.production.js']]){const packageName=name.startsWith('react-dom')?'react-dom':name.startsWith('react')?'react':name;sources[name]=readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),'cjs',file),'utf8');}
- for(const file of['lib/sites/generatedProject.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteTypographyV2Fonts.ts','app/dashboard/sites/SiteFullPreview.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
- const browserCode=`const sources=${JSON.stringify(sources)},cache={};function load(name,from=''){if(name==='next-intl')return{useTranslations:()=>key=>key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;globalThis.previewEvents={close:0,publish:0,refinements:[]};load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{project:${JSON.stringify(project({media:true}))},busy:false,domain:'atelier.test',technicalUrl:null,error:null,launchAllowed:true,onClose(){previewEvents.close++},async onRefine(instruction,mode){previewEvents.refinements.push({instruction,mode:mode??null})},onChooseDomain(){},onPublish(){previewEvents.publish++}}));`;
+ for(const file of['lib/sites/generatedProject.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteTypographyV2Fonts.ts','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+ return `const sources=${JSON.stringify(sources)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next-intl')return{useTranslations:()=>key=>key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
+}
+test('the actual full preview changes page locally with the shared renderer and preserves dialogue keyboard handling',{timeout:60000},async()=>{
+ const browserCode=`${previewRuntime()}const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;globalThis.previewEvents={close:0,publish:0,refinements:[]};load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{project:${JSON.stringify(project({media:true}))},busy:false,domain:'atelier.test',technicalUrl:null,error:null,launchAllowed:true,onClose(){previewEvents.close++},async onRefine(instruction,mode){previewEvents.refinements.push({instruction,mode:mode??null})},onChooseDomain(){},onPublish(){previewEvents.publish++}}));`;
  const previewCss=readFileSync(path.join(BASE,'app/dashboard/sites/SiteFullPreview.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1');
  for(const browserType of[chromium,webkit]){const browser=await browserType.launch({headless:true});try{const page=await browser.newPage({viewport:{width:390,height:844}});const requests=[];await page.route('**/*',route=>{requests.push(route.request().url());return route.abort();});await page.setContent('<!doctype html><html><head><style>'+previewCss+'</style></head><body><div id="root"></div></body></html>');await page.addScriptTag({content:browserCode});await page.locator('[data-site-full-preview]').waitFor();
   await page.locator('nav a[data-site-page="contact"]').click();assert.equal(await page.locator('h1').textContent(),'Contactez notre atelier');assert.equal(page.url(),'about:blank');
@@ -43,4 +47,54 @@ test('the actual full preview changes page locally with the shared renderer and 
   assert.ok(requests.every(url=>url.startsWith('https://jksufvtiyoexnouzlpdp.supabase.co/storage/')&&/\.(?:webp|mp4)$/u.test(url)
     || browserType.name()==='webkit'&&/^blob:null\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(url)),browserType.name()+': only account-owned HTTPS media or local WebKit media transport attempted');
  }finally{await browser.close();}}
+});
+
+test('a dirty dashboard guards real exits but preview navigation, CTA and mobile menu stay local', {timeout:60000}, async()=>{
+ const appUrl='https://dashboard.example.test/dashboard/sites';
+ const previewCss=readFileSync(path.join(BASE,'app/dashboard/sites/SiteFullPreview.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1');
+ const code=`${previewRuntime()}
+ const React=load('react'),h=React.createElement,Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+ const {default:Provider,useDashboardUnsavedNavigation}=load('app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx');
+ // Exercise a mismatched anchor alongside the real rendered links. A valid page ID alone cannot opt out.
+ const renderer=load('lib/sites/siteStaticRenderer.ts'),renderBody=renderer.renderStaticSiteBody;
+ renderer.renderStaticSiteBody=input=>renderBody(input)+'<a href="/dashboard/settings" data-site-page="services">Lien de contrôle</a>';
+ globalThis.previewRouter={push:path=>{throw Error('Unexpected dashboard navigation: '+path);}};
+ function Workspace(){
+  const {registerGuard}=useDashboardUnsavedNavigation(),[open,setOpen]=React.useState(true);
+  React.useEffect(()=>{const remove=registerGuard({id:'dirty-site',shouldBlock:()=>true,confirmExit:async()=>window.confirm('Conserver vos réponses ?')});document.body.dataset.guardReady='true';return remove;},[registerGuard]);
+  return h(React.Fragment,null,h('a',{href:'/dashboard/settings'},'Paramètres du compte'),open&&h(Preview,{
+   project:${JSON.stringify(compositionProject('editorial',false))},busy:false,domain:null,technicalUrl:null,error:null,
+   onClose:()=>setOpen(false),onRefine:async()=>{},onChooseDomain:()=>{},onPublish:()=>{}
+  }));
+ }
+ load('react-dom/client').createRoot(document.getElementById('root')).render(h(Provider,null,h(Workspace)));`;
+ for(const browserType of [chromium,webkit]){
+  const browser=await browserType.launch({headless:true});
+  try{
+   const page=await browser.newPage({viewport:{width:1440,height:900}}),dialogs=[],documents=[],errors=[];page.setDefaultTimeout(5000);
+   page.on('pageerror',error=>errors.push(error.message));page.on('dialog',async dialog=>{dialogs.push(dialog.message());await dialog.dismiss();});
+   await page.route('**/*',route=>{
+    if(route.request().isNavigationRequest())documents.push(route.request().url());
+    if(route.request().url()===appUrl)return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><style>'+previewCss+'</style></head><body><main id="root"></main></body></html>'});
+    return route.abort();
+   });
+   await page.goto(appUrl);await page.addScriptTag({content:code});await page.locator('body[data-guard-ready]').waitFor({state:'attached'}).catch(error=>{throw new Error(JSON.stringify(errors),{cause:error});});
+   const preview=page.locator('[data-site-full-preview]');
+   const current=id=>preview.locator('.inrcy-site[data-page="'+id+'"]').waitFor();
+   await current('home');
+   await preview.locator('.inrcy-site-nav--desktop a[data-site-page="services"]').click();await current('services');
+   await preview.locator('a.inrcy-site-cta[data-site-page="contact"]').first().click();await current('contact');
+   await page.setViewportSize({width:390,height:844});const menu=preview.locator('details[data-site-menu]');
+   await menu.locator('summary').click();assert.equal(await menu.evaluate(element=>element.open),true);
+   await menu.locator('a[data-site-page="home"]').focus();await page.keyboard.press('Enter');await current('home');
+   assert.equal(await menu.evaluate(element=>element.open),false);
+   assert.deepEqual(dialogs,[]);assert.equal(page.url(),appUrl);
+   assert.equal(await preview.locator('a:not([data-site-page])[data-inrcy-unguarded-navigation]').count(),0);
+   const mismatch=preview.getByRole('link',{name:'Lien de contrôle'});assert.equal(await mismatch.getAttribute('data-inrcy-unguarded-navigation'),null);
+   await mismatch.click();assert.deepEqual(dialogs,['Conserver vos réponses ?']);await current('home');
+   await page.keyboard.press('Escape');await preview.waitFor({state:'detached'});await page.getByText('Paramètres du compte').click();
+   assert.deepEqual(dialogs,['Conserver vos réponses ?','Conserver vos réponses ?']);assert.equal(page.url(),appUrl);
+   assert.deepEqual(documents,[appUrl]);assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+ }
 });

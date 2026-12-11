@@ -1657,6 +1657,7 @@
     "creationNoDna": "Ergänzen Sie die Angaben, die für Ihre künftige Website hilfreich sind.",
     "creationDnaHint": "Die Angaben aus Ihrer DNA sind vorausgefüllt und müssen noch bestätigt werden.",
     "creationLocalOnly": "Entwurf nur auf diesem Gerät.",
+    "creationSaving": "Entwurf speichern",
     "creationSaved": "Entwurf auf diesem Gerät gespeichert.",
     "creationRestored": "Lokaler Entwurf wiederhergestellt.",
     "creationUnsaved": "Änderungen sind auf diesem Gerät noch nicht gespeichert.",

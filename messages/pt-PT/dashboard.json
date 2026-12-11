@@ -1657,6 +1657,7 @@
     "creationNoDna": "Complete as informações úteis para o seu futuro site.",
     "creationDnaHint": "As informações do seu ADN estão pré-preenchidas e precisam de confirmação.",
     "creationLocalOnly": "Rascunho apenas neste dispositivo.",
+    "creationSaving": "A guardar o rascunho",
     "creationSaved": "Rascunho guardado neste dispositivo.",
     "creationRestored": "Rascunho local restaurado.",
     "creationUnsaved": "Alterações não guardadas neste dispositivo.",

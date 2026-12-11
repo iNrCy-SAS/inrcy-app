@@ -1657,6 +1657,7 @@
     "creationNoDna": "Add useful information about your future website.",
     "creationDnaHint": "Information from your DNA is prefilled and still needs your confirmation.",
     "creationLocalOnly": "Draft on this device only.",
+    "creationSaving": "Saving your draft",
     "creationSaved": "Draft saved on this device.",
     "creationRestored": "Local draft restored.",
     "creationUnsaved": "Changes not saved on this device.",
