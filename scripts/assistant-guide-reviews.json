@@ -1173,7 +1173,7 @@
         "app/embed/actus/_lib/i18n.ts": "318340d7ac85caf66da6eda6118f469c94eb22b7410b3636ee7c10dc1e4ad1b6",
         "lib/sites/adminPilotAccess.ts": "9e53661488e1f94a48aaeffcf4fa1d87cce1e2dcfa319ee73811b18040acabf6",
         "lib/sites/siteBrandIdentity.ts": "0444c7e9133791889486b7261ee21c9dd2873354d5c83de5d25e95ff7b4fb1c2",
-        "lib/sites/siteGenerationPipelineContracts.ts": "dac69c1151dadfb08ec2a8b824a0cd2c58eae7f66c0b80b5d3f82478036ebc99",
+        "lib/sites/siteGenerationPipelineContracts.ts": "f8fad180f5d26f967ee967b2feb10f57dc4bb6da362eadecd42ce9ba135ec3cd",
         "lib/sites/sitePagePlanning.ts": "ecdd4ee7c886b405e6437b7e5e09c325c01a296e02fc83bcda51312d5be4c9c5",
         "lib/sites/siteStaticNews.ts": "9e7aa3baf26e6fdeb79ecdfcfb36ba89f462dee902889d101eb15d209fafd9e7",
         "lib/sites/siteStaticPublishing.ts": "1a6dcb9a7905782303f8879138b156558de5b95d5ade02b2954f3efb4a1c8d2f"

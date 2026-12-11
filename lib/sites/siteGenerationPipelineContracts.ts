@@ -20,30 +20,33 @@ export type SitePipelineEnvelope = {
 const stages: SitePipelineStage[] = ["direction", "writing", "seo"];
 // Object-only continuations can share the previous verb: "keep the palette, all pages and the copy".
 // A new predicate such as "the text needs rewriting" must still be classified.
-const listDeterminer = "tous|tout|toutes?|all|of|le|la|les|au|aux|mon|ma|mes|nos|notre|the|my|our|your|existing|original|current|trois|quatre|cinq|six|sept|huit|three|four|five|seven|eight|\\d+";
+const listDeterminer = "tous|tout|toutes?|all|of|le|la|les|a|au|aux|mon|ma|mes|nos|notre|the|this|these|my|our|your|existing|original|current|white|trois|quatre|cinq|six|sept|huit|three|four|five|seven|eight|\\d+";
 const listObject = "fond|background|palette|logo|pages?|textes?|text|copy|wording|contenus?|content|seo|referencement|balises?|meta(?:donnees|data)?|descriptions?|titres?|titles?|headings?|colou?rs?|couleurs?|typographie|typography|polices?|fonts?|layout|design|mise en page";
 const listQualifier = "blanc|white|actuels?|actuelles?|existants?|existantes?|existing|current|original|unchanged|alone|intacte?s?|tels?|quels?|as|is|issues?|de|du|des|mon|ma|mes|from|my|the|logo|seo|pages?|titles?|descriptions?";
-const retainedObject = new RegExp("^(?:(?:" + listDeterminer + ")\\s+)*(?:l')?(?:" + listObject + ")(?:\\s+(?:" + listQualifier + "))*$", "u");
+const objectPhrase = "(?:(?:" + listDeterminer + ")\\s+)*(?:l')?(?:" + listObject + ")\\b(?:\\s+(?:" + listQualifier + ")\\b)*";
+const retainedObject = new RegExp("^" + objectPhrase + "$", "u");
 const retainVerb = "(?:gard|conserv|preserv)(?:e|er|ez|ant)|keep(?:ing)?|retain(?:ing)?|preserving|leave";
 const negated = /\b(?:ne\s+|n').{0,35}\b(?:pas|jamais)\b|\b(?:do not|don't|without|sans(?![- ](?:serifs?|empattements?)\b))\b/u;
-const preservationCommand = new RegExp(negated.source + "|\\b(?:" + retainVerb + ")\\s+(?=(?:" + listDeterminer + "|" + listObject + "|white|this|these)\\b|l')", "u");
+const retainedInstruction = new RegExp("\\b(?:" + retainVerb + ")\\s+" + objectPhrase, "gu");
+const explicitListIntro = new RegExp("\\b(" + retainVerb + ")\\s+(?:les elements suivants|the following(?: items| elements)?)\\s*:\\s*", "gu");
 /** The same bounded local analysis governs auto routing and explicit-mode conflicts.
  * Appearance phrases consume their text/title nouns before editorial detection. */
 function analyzeSiteRefinementInstruction(instruction: string) {
   const normalized = instruction.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("’", "'").toLowerCase();
-  const positive = normalized.split(/[:;.!?\n]|\b(?:mais|but|puis|then|seulement|only)\b/u).map(sentence => {
+  const positive = normalized.replace(explicitListIntro, "$1 ").split(/[:;.!?\n]|\b(?:mais|but|puis|then|seulement|only)\b/u).map(sentence => {
     let preserving = false;
-    return sentence.split(/,|\b(?:et|and|ni|nor)\b/u).map(part => {
+    return sentence.split(/,|\b(?:et|and|ni|nor|ou|or)\b|\b(?:(?:tout\s+)?en\s+(?=\w+ant\b)|(?:while|by)\s+(?=\w+ing\b))/u).map(part => {
       const clause = part.trim();
       if (!clause) return "";
-      const excluded = clause.match(preservationCommand);
-      if (excluded) {
-        preserving = true;
-        return clause.slice(0, excluded.index);
-      }
       if (preserving && retainedObject.test(clause)) return "";
-      preserving = false;
-      return clause;
+      const negative = clause.match(negated);
+      preserving = Boolean(negative);
+      const active = negative ? clause.slice(0, negative.index) : clause;
+      // Remove only the protected object; an active request can follow it in the same clause.
+      return active.replace(retainedInstruction, (match: string, offset: number) => {
+        preserving = Boolean(negative) || offset + match.length === clause.length;
+        return " ";
+      });
     }).join(" ");
   }).join(" ");
   const appearance = positive
@@ -52,7 +55,7 @@ function analyzeSiteRefinementInstruction(instruction: string) {
     .replace(/\b(?:textes?|titres?)\s+(?:en\s+)?(?:noirs?|blancs?|rouges?|bleus?|verts?|gras|italique|grand|petit)\b|\b(?:black|white|bold|italic|large|small)\s+(?:text|headings?|titles?)\b/gu, " apparencedesign ");
   const design = /\b(apparencedesign|design|layout|font|fonts|colour|colours|color|colors|couleur|couleurs|palette|charte|visuel|visuelle|typographie|typography|police|mise en page|composition|recompose|recomposer|reorganise|reorganiser|section|sections|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance);
   const seo = /\b(seo|referencement|meta|metadescription|metadonnees|metadata|moteurs de recherche|search)\b/u.test(appearance);
-  const writing = /\b(text|rewrite|rewriting|copy|copywriting|grammar|texte|textes|redige|rediger|reecris|reecrire|reformule|reformuler|orthographe|phrase|phrases|ton|contenu|contenus|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
+  const writing = /\b(text|rewrite|rewriting|rephrase|rephrasing|rewording|copy|copywriting|grammar|texte|textes|redige|rediger|redigeant|reecris|reecrire|reecrivant|reformule|reformuler|reformulant|orthographe|phrase|phrases|ton|contenu|contenus|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
     || !seo && /\b(description|titre|titres)\b/u.test(appearance) || /\b(reorganise|reorganiser|recompose|recomposer)\b/u.test(appearance);
   const structural = /\b(ajoute|ajouter|supprime|supprimer|retire|reorganise|reorganiser|recompose|recomposer)\b.{0,80}\b(section|sections|page|pages|faq|composition)\b/u.test(appearance);
   return { design, writing, seo, structural };

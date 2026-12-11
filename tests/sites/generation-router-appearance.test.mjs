@@ -64,6 +64,44 @@ test('preserving artwork and SEO does not add either to an editorial request',()
   assert.equal(router.siteRefinementModeConflicts(instruction,'text'),false);
  }
 });
+test('preserving meaning or an object keeps the following transformation active',()=>{
+ for(const [instruction,stage] of [
+  ['Change la typographie et conserve le sens en reformulant les phrases.','writing'],
+  ['Change the layout and retain the meaning while rewriting the copy.','writing'],
+  ['Change la typographie et conserve les textes tout en améliorant le SEO.','seo'],
+  ['Change the layout, keep the copy while optimising metadata.','seo'],
+  ['Change the layout, retain the text by rewriting it.','writing'],
+  ['Change la typographie sans modifier le SEO tout en reformulant les phrases.','writing'],
+  ['Change the layout without editing the text while optimising the SEO.','seo'],
+  ['Change la typographie, conserve les textes et le SEO tout en reformulant les phrases.','writing'],
+  ['Change the layout, keep the copy and SEO while rephrasing the contact text.','writing'],
+ ]) {
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction).stages,['direction',stage],instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'design'),true,instruction);
+ }
+});
+test('a colon extends a list only after an explicit preservation introduction',()=>{
+ appearance('Change la typographie. Conserve les éléments suivants : les textes et le référencement.');
+ appearance('Change the layout. Keep the following items: the text and SEO.');
+ const mixed='Change la typographie. Conserve les éléments suivants : les textes et le référencement, puis réécris le titre.';
+ assert.deepEqual(router.resolveSiteRefinementStages(mixed).stages,['direction','writing']);
+ assert.equal(router.siteRefinementModeConflicts(mixed,'design'),true);
+ assert.deepEqual(router.resolveSiteRefinementStages('Change the layout. Preserve the palette: rewrite the copy.').stages,['direction','writing']);
+});
+test('negating an edit suppresses its whole object, including pronouns, while the next requested action is retained',()=>{
+ for(const ending of ['sans réécrire aucun texte','sans modifier le ton des textes','sans toucher à la rédaction des textes','sans toucher ni aux textes ni au SEO']){
+  appearance('Change la typographie '+ending+'.');
+  const active='Change la typographie '+ending+' tout en améliorant le référencement.';
+  assert.deepEqual(router.resolveSiteRefinementStages(active).stages,['direction','seo']);
+  assert.equal(router.siteRefinementModeConflicts(active,'design'),true);
+ }
+ for(const ending of ['without rewriting any text','without rewriting it','without changing any of the copy']){
+  appearance('Change the layout '+ending+'.');
+  const active='Change the layout '+ending+' while optimising SEO.';
+  assert.deepEqual(router.resolveSiteRefinementStages(active).stages,['direction','seo']);
+  assert.equal(router.siteRefinementModeConflicts(active,'design'),true);
+ }
+});
 test('SEO metadata stays SEO-only while colour plus SEO cannot be mislabeled Design-only',()=>{
  const instruction='Optimise les titres SEO et metaDescription';assert.deepEqual(router.resolveSiteRefinementStages(instruction).stages,['seo']);assert.equal(router.siteRefinementModeConflicts(instruction,'seo'),false);
  const mixed='Change la couleur du texte et améliore le SEO';assert.deepEqual(router.resolveSiteRefinementStages(mixed),{scope:'mixed',stages:['direction','seo'],recompose:false});assert.equal(router.siteRefinementModeConflicts(mixed,'design'),true);

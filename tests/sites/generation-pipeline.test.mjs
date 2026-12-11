@@ -146,6 +146,18 @@ test('eight-page Design with a preservation list runs only direction and keeps a
  await assert.rejects(f.run({source,mode:'design',instruction:instruction+' Réécris la page de contact.'}),e=>e.code==='SITE_REFINEMENT_MODE_REQUIRED');
  assert.equal(f.h.requests.length,1);
 });
+test('eight-page Design rejects active writing and SEO inside a preservation clause before any dispatch',async()=>{
+ const f=harness({ids:['home','services','service2','service3','area','about','faq','contact'],http:()=>assert.fail('unexpected provider call')});
+ const source={...f.project,id:'preview',generatedAt:'2026-12-11T00:00:00Z',language:'fr',tone:'serious',contact:{email:null,phone:null},publicationAllowed:false};
+ for(const instruction of [
+  'Change la typographie et conserve le sens en reformulant les phrases.',
+  'Change the layout and retain the meaning while rewriting the copy.',
+  'Change la typographie et conserve les textes tout en améliorant le SEO.',
+ ]) {
+  await assert.rejects(f.run({source,mode:'design',instruction}),e=>e.code==='SITE_REFINEMENT_MODE_REQUIRED' && e.status===422);
+ }
+ assert.equal(f.h.requests.length,0);
+});
 test('pure SEO preserves navigation, copy and art exactly; text preserves art and SEO; design preserves every copy byte',async()=>{
  for(const mode of ['seo','text','design']){const f=harness({http:(r,_i,p)=>({durationMs:1000,value:mode==='design'?{design:'precise',palette:p.palette,artDirection:{...p.artDirection,signature:'quiet'}}:mode==='text'?{...writing(p),tagline:'Le conseil pour votre jardin et votre terrasse'}:{pages:p.seo.pages.map(page=>({...page,title:page.title+' — Conseil'}))}})}),source={...f.project,id:'preview',generatedAt:'2026-12-11T00:00:00Z',language:'fr',tone:'serious',contact:{email:'private@example.test',phone:null},publicationAllowed:false};
   const result=await f.run({source,mode,instruction:mode==='seo'?'Améliorer le SEO':mode==='text'?'Reformuler les textes':'Changer la typographie'});assert.equal(f.h.requests.length,1);assert.equal(f.h.requests[0].body.model,mode==='seo'?'openai/gpt-6.2-sol':mode==='text'?'anthropic/claude-opus-5.5':'anthropic/claude-sonnet-5.5');
