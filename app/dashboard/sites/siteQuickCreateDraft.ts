@@ -14,7 +14,7 @@ import { planSitePagesForCount, planSitePagesForIds } from "@/lib/sites/sitePage
 // The browser journal can contain result, preparation and publication snapshots.
 // This local character bound is separate from the server's UTF-8 project limit.
 export const QUICK_DRAFT_LIMIT = 2_000_000;
-export type SiteQuickDraft = { version: 2; accountId: string; instructions: string; media: SiteCreateMediaSelection; pageCount?: number;
+export type SiteQuickDraft = { version: 2; accountId: string; startedFromDna?: true; instructions: string; media: SiteCreateMediaSelection; pageCount?: number;
   result: SiteGenerationResult | null; answers: CreationAnswers; generatedInstructions: string; inputSignature: string | null;
   enrichedMediaSignature: string | null; enrichmentComplete: boolean; imagePending: SiteMediaEnrichmentPending | null;
   mediaRecoveryBlocked: boolean; launchJournal: SiteLaunchIntent | null; directIntent?: DirectLaunchIntent | null; domain: RetainedDomainSelection | null; domainLaunchIntent: SiteDomainLaunchIntent | null; preflightDraft?: SitePreflightCheckpoint | null; generationJournal?: SiteGenerationRequestJournal | null };
@@ -77,7 +77,7 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
   if (source.directIntent != null && !directIntent) return null;
   const generationJournal = parseSiteGenerationRequestJournal(source.generationJournal, accountId);
   const pageCount = quickPageCount({ pageCount: source.pageCount as number | undefined, answers, result, generationJournal });
-  return { version: 2, accountId, instructions, media, pageCount, result, answers, generatedInstructions, inputSignature,
+  return { version: 2, accountId, ...(source.startedFromDna === true ? { startedFromDna: true as const } : {}), instructions, media, pageCount, result, answers, generatedInstructions, inputSignature,
     enrichedMediaSignature: enrichmentComplete && source.enrichedMediaSignature === quickMediaSignature(media) ? source.enrichedMediaSignature as string : legacy && enrichmentComplete ? quickMediaSignature(media) : null,
     enrichmentComplete, imagePending, mediaRecoveryBlocked, launchJournal: parseSiteLaunchIntent(source.launchJournal, accountId), domain: parseStoredDomainSelection(source.domain, accountId),
     directIntent, domainLaunchIntent: parseSiteDomainLaunchIntent(source.domainLaunchIntent, accountId), preflightDraft: parseSitePreflightCheckpoint(source.preflightDraft), generationJournal };

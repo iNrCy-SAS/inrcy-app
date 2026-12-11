@@ -1318,6 +1318,8 @@
   "voir_tous_les_canaux_022069d0": "Voir tous les canaux",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Votre écosystème de visibilité. Sélectionnez une bulle pour explorer un canal.",
   "siteWorkspace": {
+    "newProjectFromDna": "Nouveau projet depuis mon ADN",
+    "newProjectFromDnaConfirm": "Remplacer l’aperçu actuel par un projet vierge de trois pages basé sur votre ADN ? Une copie de l’aperçu sera enregistrée dans votre compte. Votre site publié restera en ligne.",
     "title": "Site Web",
     "subtitle": "Votre site, au cœur de votre communication",
     "premium": "Premium",

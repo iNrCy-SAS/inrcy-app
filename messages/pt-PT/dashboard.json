@@ -1318,6 +1318,8 @@
   "voir_tous_les_canaux_022069d0": "Ver todos os canais",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "O seu ecossistema de visibilidade. Selecione uma bolha para explorar um canal.",
   "siteWorkspace": {
+    "newProjectFromDna": "Novo projeto a partir do meu ADN",
+    "newProjectFromDnaConfirm": "Pretende substituir a pré-visualização atual por um projeto em branco de três páginas baseado no seu ADN? Será guardada uma cópia da pré-visualização na sua conta. O seu site publicado continuará online.",
     "title": "Site Web",
     "subtitle": "O seu site no centro da sua comunicação",
     "premium": "Premium",

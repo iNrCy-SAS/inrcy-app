@@ -36,18 +36,37 @@ test('reviewed typography rebuilds byte-identically from complete local OFL asse
   assert.equal(stylesheet.protocol,'https:');assert.equal(stylesheet.host,'fonts.googleapis.com');assert.equal(stylesheet.pathname,'/css2');
   const slug=row.family==='DM Sans'?'dmsans':'cormorantgaramond',licenseFile=slug+'-OFL.txt';
   assert.equal(licenseUrl.href,`https://raw.githubusercontent.com/google/fonts/main/ofl/${slug}/OFL.txt`);
-  const license=await fs.readFile(path.join(directory,'assets',licenseFile));assert.equal(sha(license),row.oflSha256);assert.match(license.toString(),/SIL OPEN FONT LICENSE Version 1\.1/u);assert.ok(css.includes(license.toString()),'the entire notice and license must reach the immutable stylesheet');
+  const license=await fs.readFile(path.join(directory,'assets',licenseFile),'utf8'),lf=license.replaceAll('\r\n','\n');
+  assert.equal(sha(lf),row.oflLfSha256);
+  const original=row.oflSourceLineEnding==='CRLF'?lf.replaceAll('\n','\r\n'):lf;
+  assert.equal(sha(original),row.oflSha256);assert.match(original,/SIL OPEN FONT LICENSE Version 1\.1/u);
+  assert.ok(css.includes(original),'the entire downloaded notice and license must reach the immutable stylesheet');
   sourceFiles.add('assets/'+row.file);sourceFiles.add('assets/'+licenseFile);
  }
  const temporary=await fs.mkdtemp(path.join(os.tmpdir(),'inrcy-typography-test-'));
  try{
   await fs.mkdir(path.join(temporary,'assets'));
   for(const file of sourceFiles)await fs.copyFile(path.join(directory,file),path.join(temporary,file));
+  const licenseFiles=[...sourceFiles].filter(file=>file.endsWith('-OFL.txt'));
+  for(const newline of ['\n','\r\n']){
+   for(const file of licenseFiles){
+    const text=await fs.readFile(path.join(directory,file),'utf8');
+    await fs.writeFile(path.join(temporary,file),text.replaceAll('\r\n','\n').replaceAll('\n',newline));
+   }
+   assert.equal(await buildWebsiteTypography(temporary),generated);
+  }
   const altered=path.join(temporary,'assets',provenance.records[0].file),original=await fs.readFile(altered),changed=Buffer.from(original);changed[changed.length-1]^=1;await fs.writeFile(altered,changed);
   // Keep the real provenance/hash/byte-count metadata unchanged. Only the source binary is corrupt.
   await assert.rejects(buildWebsiteTypography(temporary),/TYPOGRAPHY_FONT_HASH/u);
   await fs.writeFile(altered,original);
-  await fs.appendFile(path.join(temporary,'assets/dmsans-OFL.txt'),'\nCHANGED');
+  for(const file of licenseFiles){
+   const license=path.join(temporary,file),text=await fs.readFile(license,'utf8');
+   await fs.writeFile(license,text.replace('Copyright','CopyrighT')); // Keep length and the license heading intact.
+   await assert.rejects(buildWebsiteTypography(temporary),/TYPOGRAPHY_LICENSE/u);
+   await fs.writeFile(license,text);
+  }
+  const forged=structuredClone(provenance);forged.records[0].oflSha256='0'.repeat(64);
+  await fs.writeFile(path.join(temporary,'sources.json'),JSON.stringify(forged));
   await assert.rejects(buildWebsiteTypography(temporary),/TYPOGRAPHY_LICENSE/u);
  }finally{
   const resolved=await fs.realpath(temporary),parent=await fs.realpath(os.tmpdir());

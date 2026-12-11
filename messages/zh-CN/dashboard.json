@@ -1318,6 +1318,8 @@
   "voir_tous_les_canaux_022069d0": "查看所有渠道",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "您的曝光渠道生态。选择一个气泡以探索对应渠道。",
   "siteWorkspace": {
+    "newProjectFromDna": "根据我的 DNA 新建项目",
+    "newProjectFromDnaConfirm": "要用基于您的 DNA 的三页空白项目替换当前预览吗？预览的副本将保存到您的账户。已发布的网站将继续在线。",
     "title": "网站",
     "subtitle": "让网站成为您业务沟通的核心",
     "premium": "Premium",

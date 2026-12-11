@@ -1318,6 +1318,8 @@
   "voir_tous_les_canaux_022069d0": "Alle Kanäle anzeigen",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Ihr Sichtbarkeitsnetzwerk. Wählen Sie eine Blase aus, um einen Kanal zu erkunden.",
   "siteWorkspace": {
+    "newProjectFromDna": "Neues Projekt aus meiner DNA",
+    "newProjectFromDnaConfirm": "Die aktuelle Vorschau durch ein leeres Projekt mit drei Seiten auf Basis Ihrer DNA ersetzen? Eine Kopie der Vorschau wird in Ihrem Konto gespeichert. Ihre veröffentlichte Website bleibt online.",
     "title": "Website",
     "subtitle": "Deine Website im Mittelpunkt deiner Kommunikation",
     "premium": "Premium",

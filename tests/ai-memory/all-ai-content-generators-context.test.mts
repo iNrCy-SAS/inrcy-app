@@ -48,6 +48,9 @@ const USER_CONTENT_CALLS = new Map<string, number>([
   // Sites consumes the reviewed questionnaire through its own scoped generation contracts.
   ["lib/sites/domainSuggestions.ts", 1],
   ["lib/sites/siteGenerationQuality.ts", 1],
+  // Its real generation service, prompt builders and validators are exercised in
+  // site-pipeline-context.test.mjs; account, persistence and HTTP boundaries are asserted.
+  ["lib/sites/siteGenerationPipeline.ts", 1],
   ["lib/sites/siteImprovementAi.ts", 1],
 ]);
 

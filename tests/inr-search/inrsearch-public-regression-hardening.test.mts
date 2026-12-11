@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { getEmbedActusLabels } from "../../app/embed/actus/_lib/i18n.ts";
+import { modules } from "../sites/import-ai.fixture.mjs";
 
 const root = process.cwd();
 
@@ -24,7 +26,13 @@ test("website embeds renew private booster and universal media URLs from durable
   assert.match(mediaRoute, /parsedLegacyReference\?\.bucket === "booster"/);
   assert.match(mediaRoute, /createSafeStorageSignedUrl/);
   assert.doesNotMatch(render, /Vidï¿½o|actualitï¿½|prï¿½cï¿½dente/);
-  assert.match(render, /Vidéo indisponible/);
+  const { renderEmbedHtml } = modules()("app/embed/actus/_lib/render.ts") as typeof import("../../app/embed/actus/_lib/render.ts");
+  const html = renderEmbedHtml({
+    title: "Actualités", language: "fr", layout: "list", font: "site", theme: "white",
+    articles: [{ title: "Vidéo de l’atelier", video_url: "https://media.example.test/atelier.mp4" }],
+  });
+  assert.equal(getEmbedActusLabels("fr").videoUnavailable, "Vidéo indisponible");
+  assert.match(html, /<div class="mediaFallback"[^>]*>Vidéo indisponible<\/div>/u);
 });
 
 test("the iNrSearch information panel remains readable and has no directory settings", () => {

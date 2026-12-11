@@ -1318,6 +1318,8 @@
   "voir_tous_les_canaux_022069d0": "Alle kanalen bekijken",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Je zichtbaarheidsecosysteem. Selecteer een bubbel om een kanaal te verkennen.",
   "siteWorkspace": {
+    "newProjectFromDna": "Nieuw project op basis van mijn DNA",
+    "newProjectFromDnaConfirm": "Wil je de huidige voorvertoning vervangen door een leeg project van drie pagina’s op basis van je DNA? Een kopie van de voorvertoning wordt opgeslagen in je account. Je gepubliceerde site blijft online.",
     "title": "Website",
     "subtitle": "Je website, de kern van je communicatie",
     "premium": "Premium",

@@ -21,9 +21,14 @@ export async function buildWebsiteTypography(base=directory){
   seen.add(row.file);
   const font=await fs.readFile(path.join(base,'assets',row.file));
   if(font.length!==row.bytes||font.length>131072||font.subarray(0,4).toString()!=='wOF2'||sha(font)!==row.sha256)throw Error('TYPOGRAPHY_FONT_HASH');
-  const license=await fs.readFile(path.join(base,'assets',profile.slug+'-OFL.txt'));
-  if(sha(license)!==row.oflSha256||!license.toString('utf8').includes('SIL OPEN FONT LICENSE Version 1.1'))throw Error('TYPOGRAPHY_LICENSE');
-  if(!licenses.some(item=>item.family===row.family))licenses.push({family:row.family,text:license.toString('utf8')});
+  const license=await fs.readFile(path.join(base,'assets',profile.slug+'-OFL.txt'),'utf8');
+  const canonical=license.replaceAll('\r\n','\n');
+  if(sha(canonical)!==row.oflLfSha256||!canonical.includes('SIL OPEN FONT LICENSE Version 1.1')
+    ||!['LF','CRLF'].includes(row.oflSourceLineEnding))throw Error('TYPOGRAPHY_LICENSE');
+  // The published stylesheet contains each complete notice in its original download format.
+  const original=row.oflSourceLineEnding==='CRLF'?canonical.replaceAll('\n','\r\n'):canonical;
+  if(sha(original)!==row.oflSha256)throw Error('TYPOGRAPHY_LICENSE');
+  if(!licenses.some(item=>item.family===row.family))licenses.push({family:row.family,text:original});
   faces.push(`@font-face{font-family:"${profile.alias}";font-style:normal;font-weight:${profile.weights};font-display:swap;src:url(data:font/woff2;base64,${font.toString('base64')}) format("woff2");unicode-range:${row.unicodeRange}}`);
  }
  const css='/* Locally embedded OFL fonts. No request to Google or another third party at runtime.\n'+licenses.map(item=>item.text).join('\n\n')+'\n*/\n'+faces.join('\n')+'\n';

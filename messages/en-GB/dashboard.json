@@ -1318,6 +1318,8 @@
   "voir_tous_les_canaux_022069d0": "View all channels",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Your visibility ecosystem. Select a bubble to explore a channel.",
   "siteWorkspace": {
+    "newProjectFromDna": "New project from my DNA",
+    "newProjectFromDnaConfirm": "Replace the current preview with a blank three-page project based on your DNA? A copy of the preview will be saved to your account. Your published site will stay online.",
     "title": "Website",
     "subtitle": "Your website, at the heart of your communication",
     "premium": "Premium",

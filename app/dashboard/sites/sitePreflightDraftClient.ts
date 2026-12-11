@@ -47,6 +47,7 @@ export async function readSavedSitePreflight(accountId: string, signal: AbortSig
 type SiteDraftCheckpointInput = {
   accountId: string; project: SiteGeneratedProject; intent?: SiteLaunchIntent | null;
   checkpoint?: SitePreflightCheckpoint | null; signal: AbortSignal;
+  checkCurrent?: () => void;
   persist: (state: { intent: SiteLaunchIntent; checkpoint: SitePreflightCheckpoint }) => boolean | void | Promise<boolean | void>;
 };
 /** Save generated/imported work before choosing a name. This cannot allocate or authorize publication. */
@@ -67,7 +68,7 @@ function contextFor(accountId: string, domain: RetainedDomainSelection) {
 export async function checkpointSitePreflight(input: SiteDraftCheckpointInput & { domain: RetainedDomainSelection }) {
   return checkpointSiteDraft(input, contextFor(input.accountId, input.domain), false);
 }
-async function checkpointSiteDraft({ accountId, project, intent: saved, checkpoint: previous, signal, persist }: SiteDraftCheckpointInput,
+async function checkpointSiteDraft({ accountId, project, intent: saved, checkpoint: previous, signal, persist, checkCurrent }: SiteDraftCheckpointInput,
   domainContext: SitePreflightDomainContext | null, mutableDraft: boolean): Promise<{ intent: SiteLaunchIntent; checkpoint: SitePreflightCheckpoint; savedAt: string }> {
   signal.throwIfAborted();
   const current = parseGeneratedSite(project);
@@ -92,13 +93,14 @@ async function checkpointSiteDraft({ accountId, project, intent: saved, checkpoi
     signal.throwIfAborted();
     try { await persist(copy(state)); }
     catch (issue) {
-      if (!(issue instanceof SiteConnectionRequestError) || issue.code !== "SITE_CREATE_STORAGE_UNAVAILABLE") throw issue;
+      if (checkCurrent || !(issue instanceof SiteConnectionRequestError) || issue.code !== "SITE_CREATE_STORAGE_UNAVAILABLE") throw issue;
       // The server copy can preserve this operation when browser storage is unavailable.
     }
     signal.throwIfAborted();
   };
   // Keep the copy key in memory/local storage before the POST; a lost acknowledgement replays it exactly.
   await remember({ intent, checkpoint });
+  checkCurrent?.();
   const response = await requestSiteJson<{ accountId: string; draft: unknown }>("/api/sites/drafts", accountId, signal, "POST", {
     draftKey: checkpoint.draftKey, prepareKey: intent.prepareKey, expectedDraftVersion: checkpoint.version, project: snapshot, projectHash, domainContext,
     publicationKey, publicationExpectedVersion: intent.publicationExpectedVersion ?? intent.publication?.expectedVersion ?? null,
