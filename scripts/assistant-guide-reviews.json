@@ -1166,7 +1166,7 @@
         "app/api/sites/direct/route.ts": "add79de840016658b8520a6ee6617bc66759eb078b5a33a20d13dce4c8dae574",
         "app/dashboard/sites/SiteCreateMedia.tsx": "18fb9a9c4a8ab1cefcb45278dafb2819610cbf8f07d8c3efdc67a10a5a5fe532",
         "app/dashboard/sites/SiteFullPreview.tsx": "c285a9793be4adc2e2c8a63686bdc3cd93b4f64fe1273476b5abf6fd0e07fb19",
-        "app/dashboard/sites/SiteQuickCreate.tsx": "45176d892703640d8d324268022879d14eb18a72fea9606f13ba45008f4b1976",
+        "app/dashboard/sites/SiteQuickCreate.tsx": "2441e7338e13a53fd34dcb16fbc16fbc29cf1c0778461da2c2aff884a6291975",
         "app/dashboard/sites/page.tsx": "0f52971bacc266ec67f9f6d9189d1cb75a17b8a6f34d8b07bfc33b28dafa28b0",
         "app/dashboard/sites/siteCreateMediaClient.ts": "13cc9d4250c123657425bee9878f27f3cce587e2533628b675ec382b4e77349e",
         "app/dashboard/sites/siteDirectClient.ts": "c708357792af1ad50b5f2176021ea2220545978fd875ac4c9b06708399c6570b",

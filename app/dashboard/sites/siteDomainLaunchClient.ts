@@ -7,6 +7,10 @@ export type SiteDomainLaunchIntent = {
   version: 1; accountId: string; domain: string; mode: RetainedDomainSelection["mode"];
   projectHash: string; publicationId: string; idempotencyKey: string; id: string | null;
 };
+/** The intent records the initial release. The verified live launch reports the currently published release. */
+export function isCompletedDomainLaunchIntent(intent: SiteDomainLaunchIntent, launch: SiteDomainLaunch | null): boolean {
+  return launch?.live === true && launch.ownership === "verified" && intent.id !== null && intent.id === launch.id && intent.domain === launch.domain;
+}
 const uuid = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(value);
 const hash = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
 const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;

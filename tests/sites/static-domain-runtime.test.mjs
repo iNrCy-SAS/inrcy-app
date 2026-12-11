@@ -1,6 +1,7 @@
 /* Production orchestrator, SSL client, publisher/store, renderer and SQL. Only
  * account access, DNS, HTTP provider and authenticated host transport are local boundaries. */
 import test,{before,after,beforeEach} from 'node:test';import{fileURLToPath}from'node:url';import assert from 'node:assert/strict';
+import { modules as clientModules } from './page-selection.fixture.mjs';
 import fs from 'node:fs';import path from 'node:path';import {createRequire} from 'node:module';import {createHash,randomUUID}from'node:crypto';import{EventEmitter}from'node:events';import{Readable}from'node:stream';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),BASE=process.env.INRCY_TEST_REPO??ROOT,DOMAIN=BASE,BACKEND=BASE;
 const require=createRequire(path.join(BASE,'package.json')),{PGlite}=require('@electric-sql/pglite'),ts=require('typescript'),db=new PGlite(),ADMIN='636340f6-2017-4b1c-b698-49b3e1c7c482',OTHER='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',H=x=>createHash('sha256').update(x).digest('hex');
@@ -38,10 +39,25 @@ async function prepare(mode='existing'){return(await domains.prepareStaticDomain
 async function advance(id){return(await domains.advanceStaticDomain(req(),{action:'advance',id})).launch;}
 test('real workflow waits DNS/TLS, resumes closed-tab recovery, stages noindex then activates/audits LIVE once',async()=>{
  const launch=await prepare();assert.equal(launch.live,false);assert.equal((await advance(launch.id)).status,'needs_verification');assert.equal(state.providerPosts.length,0);
+ const client = clientModules({'./siteConnectionClient':{requestSiteJson:async (url,account,_signal,method='GET',body)=>{
+  assert.equal(url,'/api/sites/direct/domains');assert.equal(account,ADMIN);
+  if(method==='GET') return domains.readStaticDomainState(req());
+  assert.equal(method,'POST');assert.equal(body.action,'advance');return domains.advanceStaticDomain(req(),body);
+ }}})('app/dashboard/sites/siteDomainLaunchClient.ts');
+ let retained;
+ await client.launchSiteDomain({accountId:ADMIN, selection:{accountId:ADMIN,domain:launch.domain,mode:'existing'},
+  publication:{id:initial.id,projectHash:initial.project_hash}, signal:AbortSignal.timeout(20000), persistIntent:value=>{retained=value;}});
+ assert.equal(retained.id,launch.id);assert.equal(retained.publicationId,initial.id);
  state.ownership=true;assert.equal((await advance(launch.id)).status,'waiting_dns');assert.equal(state.providerPosts.length,0);state.dns=true;
  assert.equal((await advance(launch.id)).status,'waiting_tls');assert.equal(state.providerPosts.length,1);state.ssl.status='created';state.tls=true;
  const result=await domains.recoverStaticDomain(ADMIN,ADMIN,launch.id,AbortSignal.timeout(20000));assert.equal(result.live,true);assert.equal(state.providerPosts.length,1);assert.equal(state.providerPosts.some(p=>p.endsWith('/ssl')),false);
  const publications=(await db.query('SELECT * FROM site_admin_pilot.site_static_publications ORDER BY version')).rows;assert.deepEqual(publications.map(p=>[p.version,p.status,p.indexable]),[[1,'applied',false],[2,'applied',false],[3,'applied',true]]);assert.equal((await advance(launch.id)).live,true);assert.equal(state.hostPublish,3);
+ assert.equal(result.publicationId,publications[2].id);assert.notEqual(result.publicationId,retained.publicationId);
+ assert.equal(result.projectHash,retained.projectHash);assert.equal(client.isCompletedDomainLaunchIntent(retained,result),true);
+ const updated=await publishing.publishStaticSite(req(),{project:{...initial.project,title:'Atelier rénové'},idempotencyKey:randomUUID(),expectedVersion:3});
+ const current=(await domains.readStaticDomainState(req())).launch;
+ assert.equal(updated.publication.version,4);assert.equal(updated.publication.status,'applied');assert.equal(current.publicationId,updated.publication.id);
+ assert.notEqual(current.projectHash,retained.projectHash);assert.equal(client.isCompletedDomainLaunchIntent(retained,current),true);
 });
 for(const purged of[false,true])test(`attachment ACK lost/task ${purged?'404 purged':'null'} reconciles positive compound without second POST`,async()=>{
  const launch=await prepare();state.ownership=state.dns=true;state.autoCreated=true;state.tls=true;state.loseAttachAck=!purged;state.purged=purged;await advance(launch.id);const before=state.providerPosts.length;const live=await advance(launch.id);assert.equal(live.live,true);assert.equal(state.providerPosts.length,before);const effects=(await db.query('SELECT * FROM site_admin_pilot.site_static_ssl_effects')).rows;assert.equal(effects[0].state,'completed');if(!purged)assert.equal(effects[0].task_id,null);

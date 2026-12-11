@@ -25,7 +25,7 @@ import { enrichSiteProjectMedia, siteCreationImageCredits, parseSiteCreateMediaS
 import SiteFullPreview from "./SiteFullPreview";
 import DomainSelection from "./DomainSelection";
 import SiteDomainLaunchStatus from "./SiteDomainLaunchStatus";
-import { launchSiteDomain, readSiteDomainLaunchState, siteDomainMatchesProject } from "./siteDomainLaunchClient";
+import { isCompletedDomainLaunchIntent, launchSiteDomain, readSiteDomainLaunchState, siteDomainMatchesProject } from "./siteDomainLaunchClient";
 import { domainSelectionStorageKey, parseStoredDomainSelection } from "./domainSelectionClient";
 import { emptySiteQuickDraft, encodeSiteQuickDraft, parseSiteQuickDraft, quickDraftKey, legacyQuickDraftKey, quickInputSignature,
   quickMediaSignature, quickPreferenceAnswers, quickPageCount, quickGenerationPages, projectMediaSelection, QUICK_DRAFT_LIMIT, type SiteQuickDraft } from "./siteQuickCreateDraft";
@@ -320,7 +320,7 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     if (journal && !["completed", "known_failed"].includes(journal.status)) throw new SiteConnectionRequestError("SITE_GENERATION_RECOVERY_PENDING");
     const launch = domain.launch, intent = previous.domainLaunchIntent;
     if ((direct.publication && direct.publication.status !== "applied") || (launch && !launch.live)
-      || (intent && (!launch?.live || launch.domain !== intent.domain || launch.publicationId !== intent.publicationId || launch.projectHash !== intent.projectHash || (intent.id && launch.id !== intent.id)))) {
+      || (intent && (direct.publication?.status !== "applied" || !isCompletedDomainLaunchIntent(intent, launch)))) {
       throw new SiteConnectionRequestError("SITE_PUBLISH_RECONCILIATION_REQUIRED");
     }
     assertCurrentDraft();

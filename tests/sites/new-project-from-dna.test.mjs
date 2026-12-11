@@ -28,6 +28,7 @@ function fixture() {
   readDirectSiteState: async () => ({ publication: null }), readSiteDomainLaunchState: async () => ({ launch: null }),
   readSiteGenerationJournal: async () => null, store: (draft, strict) => { calls.push(['write', draft, strict]); },
   emptySiteQuickDraft: drafts.emptySiteQuickDraft, planSitePagesForCount: planning.planSitePagesForCount,
+  isCompletedDomainLaunchIntent: load('app/dashboard/sites/siteDomainLaunchClient.ts').isCompletedDomainLaunchIntent,
  };
  scope.pendingGeneration = action('pendingGeneration', {});
  scope.unresolvedIntent = action('unresolvedIntent', {});
@@ -76,6 +77,30 @@ test('server acknowledgement and durable browser storage are both required befor
   if(fail==='store')f.scope.store=draft=>{if(draft!==f.old)throw new RequestError('SITE_CREATE_STORAGE_UNAVAILABLE');};
   await f.start(); assert.equal(f.draftRef.current,f.old); assert.ok(!f.calls.some(c=>c[0]==='display'));
   if(fail==='store')assert.equal(f.errors.at(-1),'quickDraftStorageError');
+ }
+});
+
+test('reset preserves the old preview after domain activation or republication and rejects unresolved or different operations', async () => {
+ const intent={id:'launch-1',domain:'atelier.example',publicationId:'initial-v1',projectHash:'initial-hash'};
+ const live={id:intent.id,domain:intent.domain,live:true,ownership:'verified',publicationId:'activation-v3',projectHash:intent.projectHash};
+ for (const [saved,launch,status,allowed] of [
+  [intent,live,'applied',true], [intent,{...live,publicationId:'new-v4',projectHash:'new-hash'},'applied',true],
+  [{...intent,id:null},{...live,publicationId:intent.publicationId},'applied',false], [{...intent,id:'other'},live,'applied',false],
+  [intent,{...live,domain:'other.example'},'applied',false], [intent,{...live,live:false},'applied',false],
+  [intent,{...live,ownership:'unverified'},'applied',false], [intent,null,'applied',false],
+  [intent,live,'pending',false], [intent,live,'needs_attention',false], [intent,live,null,false],
+ ]) {
+  const f=fixture();f.old.domainLaunchIntent=saved;f.scope.readSiteDomainLaunchState=async()=>({launch});
+  f.scope.readDirectSiteState=async()=>({publication:status?{status}:null});
+  await f.start();
+  if (allowed) {
+   assert.deepEqual(f.calls.map(x=>x[0]),['confirm','checkpoint','write','display','answers']);
+   assert.equal(f.calls[1][1],f.old.result.project);assert.equal(f.draftRef.current.startedFromDna,true);
+   assert.deepEqual(f.draftRef.current.answers.pages,PRESETS[0]);
+  } else {
+   assert.deepEqual(f.calls.map(x=>x[0]),['confirm']);assert.equal(f.draftRef.current,f.old);
+   assert.equal(f.errors.at(-1),'draftRecoveryPublicationPending');
+  }
  }
 });
 
