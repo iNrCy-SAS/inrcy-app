@@ -98,7 +98,7 @@ export default function SiteImportWorkspace({ accountId, storageKey, enabled, on
   const readyMissing = draft?.project.pages.filter(page => !page.sections.some(section => section.body.trim())).map(page => page.id) || [];
   if (!scopeReady) return <section className={css.workspace} data-site-file-import aria-busy="true"><p role="status">{t("connectionLoading")}</p></section>;
   return <section className={css.workspace} data-site-file-import aria-busy={busy}>
-    <header className={css.heading}><span>HTML · ZIP → WORDPRESS</span><h2>{t("fileImportTitle")}</h2><p>{t("fileImportLead")}</p></header>
+    <header className={css.heading}><span>HTML · ZIP → iNrCy</span><h2>{t("fileImportTitle")}</h2><p>{t("fileImportLead")}</p></header>
     <div className={css.body}>
       <div className={css.dropzone} data-dragging={dragging || undefined} onDragOver={event => { event.preventDefault(); if (enabled && !busy) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={drop}>
         <span aria-hidden="true">↥</span><strong>{t("fileImportDrop")}</strong><p>{t("fileImportLimit")}</p>

@@ -92,6 +92,9 @@ import { reportHandledClientError } from "@/lib/clientExpectedErrors";
 import { fetchSharedDashboardRefreshJson } from "@/lib/dashboardRefreshOrchestrator";
 import {
   buildOfficialDashboardChannelState,
+  readDashboardStaticSitePresence,
+  projectDashboardStaticSitePresence,
+  type DashboardStaticSitePresence,
   createLatestChannelResponseGate,
   hasCompleteOfficialDashboardChannelState,
   mergeDashboardHydrationState,
@@ -232,6 +235,8 @@ export default function DashboardClient({
   const [initialServerOfficialDashboardState] = useState(() => (
     buildOfficialDashboardChannelState(initialOfficialChannelStates)
   ));
+  const [siteWebStaticPresence, setSiteWebStaticPresence] = useState<DashboardStaticSitePresence | null>(() =>
+    projectDashboardStaticSitePresence(initialOfficialChannelStates, initialOfficialChannelStatesUserId));
   const [initialDashboardChannelState] = useState<Record<string, any> | null>(() => {
     // The server scope is authoritative on a hard refresh/OAuth return. Reading
     // that exact account cache avoids a first 0% paint while the browser cookie
@@ -1244,6 +1249,7 @@ const applyDashboardChannelState = useCallback((state: Record<string, any> | nul
 const applyOfficialChannelStates = useCallback((payload: unknown) => {
   const officialState = buildOfficialDashboardChannelState(payload);
   if (!officialState) return false;
+  setSiteWebStaticPresence(projectDashboardStaticSitePresence(payload, getActiveBrowserUserId()));
 
   canonicalChannelStatesReadyRef.current = true;
   confirmedChannelStateRef.current = officialState;
@@ -2118,14 +2124,16 @@ const draftSiteWebUrlMeta = normalizeSiteUrl(siteWebUrl);
 
 // ✅ UX : Google ne devient connectable qu'une fois un vrai lien enregistré
 
-const hasSiteWebUrl = !!savedSiteWebUrlMeta;
+const siteWebStaticPublicUrl = !savedSiteWebUrlMeta
+  ? readDashboardStaticSitePresence(siteWebStaticPresence, activeAccountId)?.url || "" : "";
+const hasSiteWebUrl = !!savedSiteWebUrlMeta || !!siteWebStaticPublicUrl;
 
-const canConnectSiteWebGoogle = hasSiteWebUrl;
+const canConnectSiteWebGoogle = !!savedSiteWebUrlMeta;
 
 const inrBadgeProfileCheckReady = nativeChannelStates !== null;
 const inrBadgeProfileReady = nativeChannelStates?.inrbadge.published === true;
 
-const siteWebProgressCount = (hasSiteWebUrl ? 1 : 0) + (hasSiteWebUrl && siteWebGa4Connected ? 1 : 0) + (hasSiteWebUrl && siteWebGscConnected ? 1 : 0);
+const siteWebProgressCount = (hasSiteWebUrl ? 1 : 0) + (savedSiteWebUrlMeta && siteWebGa4Connected ? 1 : 0) + (savedSiteWebUrlMeta && siteWebGscConnected ? 1 : 0);
 
 const siteWebAllGreen = siteWebProgressCount === 3;
 
@@ -3913,7 +3921,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
     siteWebActusFont, siteWebActusLayout, siteWebActusLimit, siteWebActusDesign, siteWebActusTheme, siteWebActusAccent, siteWebAllGreen,
     siteWebGa4Connected, siteWebGa4MeasurementId, siteWebGa4Notice, siteWebGa4PropertyId, siteWebGscConnected, siteWebGscNotice, siteWebGscProperty,
     siteWebSavedUrl, siteWebSettingsError, siteWebUrl, siteWebUrlNotice,
-     widgetTokenSiteWeb,  hasSiteWebUrl,
+     widgetTokenSiteWeb,  hasSiteWebUrl, siteWebStaticPublicUrl,
     tiktokConnected, tiktokUsername, tiktokProfileUrl, setTiktokProfileUrl, tiktokProfileUrlNotice, tiktokProfileUrlError, tiktokLoading,
     tiktokPreferredMedia, setTiktokPreferredMedia, tiktokAllowComments, setTiktokAllowComments,
     tiktokAllowDuo, setTiktokAllowDuo, tiktokAllowStitch, setTiktokAllowStitch,

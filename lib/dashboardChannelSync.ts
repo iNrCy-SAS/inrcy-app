@@ -28,6 +28,28 @@ export type CanonicalChannelConnection = {
 
 export type OfficialDashboardChannelState = Record<string, unknown>;
 
+export type DashboardStaticSitePresence = { accountId: string; url: string };
+/** Display only. It never becomes a manual URL, OAuth binding or saved setting. */
+export function readDashboardStaticSitePresence(value: unknown, accountId: string | null | undefined): DashboardStaticSitePresence | null {
+  if (!accountId || !value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (row.accountId !== accountId || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(accountId) || typeof row.url !== "string") return null;
+  try { const url = new URL(row.url);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash || url.pathname !== "/" || url.href !== row.url) return null;
+    return { accountId, url: row.url };
+  } catch { return null; }
+}
+
+
+/** A separate display projection, deliberately absent from the editable/cache state. */
+export function projectDashboardStaticSitePresence(payload: unknown, accountId: string | null | undefined): DashboardStaticSitePresence | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const site = (payload as Record<string, unknown>).site_web;
+  if (!site || typeof site !== "object" || Array.isArray(site)) return null;
+  const row = site as Record<string, unknown>;
+  return row.connected === true && row.urlSource === "ovh_static" ? readDashboardStaticSitePresence(row, accountId) : null;
+}
+
 type LinkedinPublicUrlInput = {
   connected: boolean;
   organizationId?: string | null;

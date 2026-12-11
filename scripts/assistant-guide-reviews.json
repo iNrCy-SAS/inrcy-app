@@ -255,7 +255,7 @@
       "sources": {
         "app/api/inr-search/settings/route.ts": "28d5d0cc54d51b9a14a6c831fb24434a344ec38a8fb2778d03086b73e7e1802d",
         "app/api/inrbadge/settings/route.ts": "e4f0d4829806b7d2c2b18798e3e4f1b84b0bb88dbf98205c048595ad28e007ab",
-        "app/dashboard/DashboardClient.tsx": "4a9399975de61a34259d585d95c41ac7d8643f2e34162bc24e957f412a48d607",
+        "app/dashboard/DashboardClient.tsx": "1f11041e017d6437641829c3a3b9c07a5434c661f9dadc4422fa6030931c6779",
         "app/dashboard/_hooks/useInrAssistantBadgeCommands.ts": "6e1d8e240d61b59a161de5260e5ced779252f39e8a664af992da025a7f1d854b",
         "app/dashboard/settings/_components/InrBadgeSettingsContent.tsx": "9ce1a380664a48f50aaab89e498c4ce9b72f56d0c315dfc1ce2d863c7c3d9b14",
         "lib/inrAssistantBadgeIdentityTheme.ts": "12b5d4fff51695ec43da090cadbbcb613ef442d44b5edb0c8e577d9ea465a2e3",
@@ -283,7 +283,7 @@
     "basic-generator-estimates": {
       "guideDigest": "085475ae882a1ad94dd561dd68fcf29497db15aac0d3264fdd69d6a3a99d98d3",
       "sources": {
-        "app/dashboard/DashboardClient.tsx": "4a9399975de61a34259d585d95c41ac7d8643f2e34162bc24e957f412a48d607",
+        "app/dashboard/DashboardClient.tsx": "1f11041e017d6437641829c3a3b9c07a5434c661f9dadc4422fa6030931c6779",
         "app/dashboard/_components/GeneratorSettingsModal.tsx": "46846950ab4570bd362c430d3a38c08f94094086b55b3a9f226ee78ffc872e65",
         "lib/generatorSettings.ts": "1a6e9945d3b727463275976dc1fc7a4fdca3e75b9ec193b0305fd7a115cfe5d9",
         "lib/inrAssistantGeneratorSettingsTools.ts": "159ec4793ac755aa4557585e9b1d70ea3dd657ebf095880c436494ce0c697e39"
@@ -543,7 +543,7 @@
         "app/dashboard/_components/DashboardFluxBubble.tsx": "e9770e161aca8b707dd40ddf1365c8a90fdabdad5a0e551102aa0237f16c05b6",
         "app/dashboard/_hooks/channels/useGoogleBusinessChannel.ts": "15bafbe40bbbae7414c9d1f7fff17aedd01e7304de4ecb2c41ec0c9a36661385",
         "app/dashboard/dashboard.channel-setup.ts": "c0493ec29f205200e193227a0c6ac979ec603fa44262c03eedba0c9197f2d9e8",
-        "lib/channelConnectionState.ts": "1e231bb61183b66e31dea85e5b57bee1c6dca0e654052f712131201cc5d634fc",
+        "lib/channelConnectionState.ts": "e3a2ded8a2ad4d5df6cb2233923c4923ccdfa56a06cdb0e6739008e4c7e29f24",
         "lib/googleBusinessPublicationGate.ts": "93119673171bfb4127d77962855e26b2c7279cba844518edd6d99eeb5de0bb00",
         "lib/googleBusinessSelectionPolicy.ts": "025e807b7b099b217deb2dceb0db5d725c1a066436d297bd2f8ab1e8442d77d4",
         "lib/googleBusinessVerification.ts": "09e38ee1d47e28287f071bdfa473f8b63f8c4c6ca3e8442ba5beb416aa0814ce",
@@ -629,7 +629,7 @@
         "app/dashboard/_components/DashboardChannelsModal.tsx": "0ef7470d8dd5f5f4971ec5779af75daff09f4c8f657f96c80e9336f278d6c7c3",
         "app/dashboard/_components/DashboardFluxBubble.tsx": "e9770e161aca8b707dd40ddf1365c8a90fdabdad5a0e551102aa0237f16c05b6",
         "app/dashboard/_components/EditableChannelUrlField.tsx": "07a264aed86ed0df953659fc691ea2b67f52885e6f82ef2e551e57c3a783bbb6",
-        "app/dashboard/_components/SiteWebBubbleControls.tsx": "5dc73a3b395d6171e9e0cf9b7daca4f483549977460cc2f796acd1903a14a45c",
+        "app/dashboard/_components/SiteWebBubbleControls.tsx": "a45b1b33682dc99c0413501ac23c7592850bffe3adc1fb75ca8220c9652d0f39",
         "app/dashboard/_components/SiteWebWidgetSettings.tsx": "566bc2285e0a59bcbcb36d5193826bb75460a60d80b388705ac71240d66fbeba",
         "lib/productNavigation.ts": "107358f0279c560e876c3ff3294e253c311f3a5bc54efdf041447728dfe1058a",
         "messages/fr-FR/dashboard.json": "da24be80aba7d8b524f4506564a0cf98bcecff548831141d4e28bed355ae1a34"
@@ -651,7 +651,7 @@
     "channels-overview": {
       "guideDigest": "f29bc2481b1d2fba5167d816033179340cfeb391d8b1d275a6ad7f69569ed51d",
       "sources": {
-        "app/dashboard/DashboardClient.tsx": "4a9399975de61a34259d585d95c41ac7d8643f2e34162bc24e957f412a48d607",
+        "app/dashboard/DashboardClient.tsx": "1f11041e017d6437641829c3a3b9c07a5434c661f9dadc4422fa6030931c6779",
         "app/dashboard/_components/DashboardChannelWorkspace.tsx": "48fb826a8ce4b4b814aa215a4710353455507d6fcc6a84ccbdc1fd0a939b758d",
         "app/dashboard/_components/DashboardChannelsModal.tsx": "0ef7470d8dd5f5f4971ec5779af75daff09f4c8f657f96c80e9336f278d6c7c3",
         "app/dashboard/_components/DashboardFluxBubble.tsx": "e9770e161aca8b707dd40ddf1365c8a90fdabdad5a0e551102aa0237f16c05b6",
@@ -697,7 +697,7 @@
         "app/api/dashboard/setup-intro/route.ts": "7ae46e9dbd4b781a85784b095196384dc816295937f44f0bd70c9c56557412fd",
         "app/api/public/visio-booking/availability/route.ts": "0819cf14f34a75e50ef916d7bde4cd984abb7102bba3dd092843d2bc23da52df",
         "app/api/public/visio-booking/book/route.ts": "c9a9b7ae6d0ad367e6c43e3c158e9ff33fb55c44a123666dc17f0b395db1a0cb",
-        "app/dashboard/DashboardClient.tsx": "4a9399975de61a34259d585d95c41ac7d8643f2e34162bc24e957f412a48d607",
+        "app/dashboard/DashboardClient.tsx": "1f11041e017d6437641829c3a3b9c07a5434c661f9dadc4422fa6030931c6779",
         "app/dashboard/_components/BasicSignupDashboardGate.tsx": "48539d8273b5cdaf38205e9478fd500891205728b9bb3f8ae400779cdaa5ba5d",
         "app/dashboard/_components/DashboardAssistantProvider.tsx": "6c3a52c67b8ede364f70f815fd866222d21e89f208e5028c113c441da3049315",
         "app/dashboard/_components/DashboardTopbar.tsx": "0042656b1298b1e227c7d34e6d13246b6609798eb103fc55ee86b3b3d261f39d",
@@ -755,7 +755,7 @@
     "getting-started-autonomously": {
       "guideDigest": "5979dfabf9f1b4ebef7705697e416fcdf3497b59ad7e36990afdd4affc43580a",
       "sources": {
-        "app/dashboard/DashboardClient.tsx": "4a9399975de61a34259d585d95c41ac7d8643f2e34162bc24e957f412a48d607",
+        "app/dashboard/DashboardClient.tsx": "1f11041e017d6437641829c3a3b9c07a5434c661f9dadc4422fa6030931c6779",
         "lib/inrAssistantChannelTools.ts": "821cb425adc288059e1d3a940032526ddf3d9ec63a4fce44bf7dffab17adac99",
         "lib/inrAssistantContext.ts": "95943456dc85bd7f90849fb3acf4a24e52139892bda0e577c6fc776497aa756e",
         "lib/inrAssistantPublicationTools.ts": "08262951516107c62c6c506056927aa3bd81babb796e0e1de759187a43183314"

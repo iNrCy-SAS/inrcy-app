@@ -53,11 +53,12 @@ export default function SiteWebBubbleControls({ site, onDirtyChange, onError }: 
   const t = useTranslations("dashboard.channelBubble");
   const shell = useTranslations("shell");
   return <div className={styles.siteControls}>
-    <div className={styles.siteUrlField}><EditableChannelUrlField channel="site_web" value={site.siteWebSavedUrl || ""} onSaved={site.applySiteWebPublicUrlSaved} onDirtyChange={onDirtyChange} ariaLabel={shell("lien_du_site_760c2d8a")} placeholder="https://votre-site.fr" viewLabel={shell("voir_le_site_5bf01317")} editorOnly={!site.hasSiteWebUrl} saveAsIcon disabled={site.siteWebUrlBusy} /></div>
+    <div className={styles.siteUrlField}><EditableChannelUrlField channel="site_web" value={site.siteWebSavedUrl || ""} onSaved={site.applySiteWebPublicUrlSaved} onDirtyChange={onDirtyChange} ariaLabel={shell("lien_du_site_760c2d8a")} placeholder="https://votre-site.fr" viewLabel={shell("voir_le_site_5bf01317")} editorOnly={!site.siteWebSavedUrl?.trim()} saveAsIcon disabled={site.siteWebUrlBusy} /></div>
+    {site.siteWebStaticPublicUrl && !site.siteWebSavedUrl?.trim() ? <a href={site.siteWebStaticPublicUrl} target="_blank" rel="noopener noreferrer">{shell("voir_le_site_5bf01317")} ↗</a> : null}
     <div className={styles.siteGoogleGrid}>
       <SiteGoogleConnectionButton product="GA4" connected={Boolean(site.siteWebGa4Connected)} busy={Boolean(site.siteWebGa4Busy)} canConnect={Boolean(site.canConnectSiteWebGoogle)} onConnect={site.connectSiteWebGa4} onDisconnect={site.disconnectSiteWebGa4} onError={onError} details={[{ label: shell("id_de_mesure_ex_g_xxxxxxxxxx_ab32feb7"), value: site.siteWebGa4MeasurementId || "" }, { label: shell("property_id_numerique_ex_123456789_c8dc0757"), value: site.siteWebGa4PropertyId || "" }]} />
       <SiteGoogleConnectionButton product="GSC" connected={Boolean(site.siteWebGscConnected)} busy={Boolean(site.siteWebGscBusy)} canConnect={Boolean(site.canConnectSiteWebGoogle)} onConnect={site.connectSiteWebGsc} onDisconnect={site.disconnectSiteWebGsc} onError={onError} details={[{ label: shell("propriete_ex_2b3d54fc"), value: site.siteWebGscProperty || "" }]} />
     </div>
-    {!site.hasSiteWebUrl ? <p className={styles.siteFirstHint}>{t("saveSiteFirst")}</p> : null}
+    {!site.canConnectSiteWebGoogle ? <p className={styles.siteFirstHint}>{t("saveSiteFirst")}</p> : null}
   </div>;
 }

@@ -45,6 +45,8 @@ export type ChannelStates = {
     requiresUpdate: false;
     connection_status: ConnectionDisplayStatus;
     statsConnected: boolean;
+    accountId?: string;
+    urlSource?: "manual" | "ovh_static" | null;
     score: number;
     url: string | null;
     ga4: boolean;
@@ -282,15 +284,19 @@ export async function getChannelConnectionStates(
   const rows = Array.isArray(rowsRaw) ? (rowsRaw as IntegrationLite[]) : [];
 
   const siteWeb = asRecord(settings.site_web);
-  const siteWebUrl = (asString(siteWeb.url) || "").trim();
+  const manualSiteWebUrl = (asString(siteWeb.url) || "").trim();
+  const presence = manualSiteWebUrl ? { url: manualSiteWebUrl, source: "manual" as const }
+    : await import("@/lib/sites/siteStaticPublicUrl").then(module => module.resolveSiteWebPresenceUrl(userId, manualSiteWebUrl))
+      .catch(() => ({ url: null, source: null }));
+  const siteWebUrl = presence.url || "";
 
   const webGa4Binding = isConnectedGoogleStat(rows, "site_web", "ga4", siteWeb);
   const webGscBinding = isConnectedGoogleStat(rows, "site_web", "gsc", siteWeb);
 
   // A Google binding belongs to a site. Do not let an orphaned GA4/GSC
   // setting make Dashboard or iNrStats report a connection without that site.
-  const webGa4 = Boolean(siteWebUrl && webGa4Binding);
-  const webGsc = Boolean(siteWebUrl && webGscBinding);
+  const webGa4 = Boolean(manualSiteWebUrl && webGa4Binding);
+  const webGsc = Boolean(manualSiteWebUrl && webGscBinding);
   const webStatsConnected = webGa4 || webGsc;
   const webScore = (!!siteWebUrl ? 1 : 0) + (webGa4 ? 1 : 0) + (webGsc ? 1 : 0);
 
@@ -547,6 +553,8 @@ export async function getChannelConnectionStates(
 
   return {
     site_web: {
+      accountId: userId,
+      urlSource: presence.source,
       connected: !!siteWebUrl,
       expired: false,
       requiresUpdate: false,

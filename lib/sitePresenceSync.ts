@@ -28,9 +28,16 @@ export async function computeSitePresenceRows(userId: string): Promise<SitePrese
   const proSettings = asRecord(asRecord(proCfgRes.data).settings);
   const siteWeb = asRecord(proSettings.site_web);
 
-  const siteWebUrl = (asString(siteWeb.url) || '').trim();
+  const manualSiteWebUrl = (asString(siteWeb.url) || '').trim();
+  const presence = manualSiteWebUrl ? { url: manualSiteWebUrl, source: "manual" as const }
+    : await import("@/lib/sites/siteStaticPublicUrl").then(module => module.resolveSiteWebPresenceUrl(userId, manualSiteWebUrl))
+      .catch(() => ({ url: null, source: null }));
+  const siteWebUrl = presence.url || '';
+  // A static presence is not a saved Google binding for this domain.
+  const ga4 = Boolean(manualSiteWebUrl) && hasGoogleSetting(siteWeb, 'ga4');
+  const gsc = Boolean(manualSiteWebUrl) && hasGoogleSetting(siteWeb, 'gsc');
 
-  const siteWebScore = (siteWebUrl ? 1 : 0) + (hasGoogleSetting(siteWeb, 'ga4') ? 1 : 0) + (hasGoogleSetting(siteWeb, 'gsc') ? 1 : 0);
+  const siteWebScore = (siteWebUrl ? 1 : 0) + (ga4 ? 1 : 0) + (gsc ? 1 : 0);
 
   return [
     {
@@ -41,7 +48,7 @@ export async function computeSitePresenceRows(userId: string): Promise<SitePrese
       resource_id: siteWebUrl || null,
       resource_label: siteWebUrl || null,
       display_name: 'Site web',
-      meta: { score: siteWebScore, has_url: Boolean(siteWebUrl), ga4: hasGoogleSetting(siteWeb, 'ga4'), gsc: hasGoogleSetting(siteWeb, 'gsc') },
+      meta: { score: siteWebScore, has_url: Boolean(siteWebUrl), ga4, gsc },
     },
   ];
 }

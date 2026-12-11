@@ -17514,5 +17514,42 @@
       "canRefreshVerification",
       "verification"
     ]
+  },
+  {
+    "id": "account-783dff247f4c6b2f",
+    "label": "Voir le site — lien public statique en lecture seule",
+    "domain": "channels",
+    "sourceFiles": [
+      "app/dashboard/_components/SiteWebBubbleControls.tsx",
+      "lib/sites/siteStaticPublicUrl.ts",
+      "lib/channelConnectionState.ts",
+      "lib/dashboardChannelSync.ts"
+    ],
+    "sourceAnchor": "<a href={site.siteWebStaticPublicUrl} target=\"_blank\" rel=\"noopener noreferrer\">",
+    "controlIds": [
+      "app/dashboard/_components/SiteWebBubbleControls.tsx#a:4d2dc8f31ceb3819:1"
+    ],
+    "capabilityId": "channels.public-links",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "testFiles": [
+      "tests/dashboard/static-site-presence-projection.test.mjs"
+    ],
+    "testAnchor": "actual panel producer and React bubble show a read-only link without filling the manual input or Google connections",
+    "handoffReason": "L’ancre externe « Voir le site » est actionnée personnellement par le professionnel. Aucun port natif de controlLocalInterface ne cible cette nouvelle ancre ; l’assistant indique le contrôle visible sans prétendre l’avoir ouvert ni chargé la page externe.",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "related_domain_contract",
+      "browser": "not_demonstrated_for_this_control",
+      "provider": "not_tested"
+    },
+    "coverageStatus": "human_required",
+    "status": "intentional_handoff",
+    "notes": "Même famille de navigation publique que le lien existant « Voir le site ». La destination provient uniquement du site statique LIVE du compte et de sa publication courante APPLIED/indexable validée par le serveur. Elle reste distincte de l’URL manuelle, du cache et de l’autosauvegarde. La preuve React locale vérifie le href, noopener/noreferrer, la priorité manuelle et les boutons Google fermés ; aucun clic navigateur externe, achat, écriture, connexion WordPress/GA4/GSC ou capacité autonome supplémentaire n’est certifié. La liste toolNames désigne la capacité existante, elle ne revendique pas un branchement de cette ancre au port natif.",
+    "uiConditions": [
+      "site.siteWebStaticPublicUrl && !site.siteWebSavedUrl?.trim()"
+    ]
   }
 ]
