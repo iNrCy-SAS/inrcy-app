@@ -1,4 +1,4 @@
-import type { SiteGeneratedProject, SiteGenerationResult } from "@/lib/sites/generationContracts";
+import type { SiteGeneratedProject, SiteGenerationResult, SiteRefinementMode } from "@/lib/sites/generationContracts";
 import type { SiteCreationProjectAnswers } from "@/lib/sites/step4Contracts";
 import { parseGeneratedSite, parseSiteGenerationResult } from "@/lib/sites/generatedProject";
 import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
@@ -26,18 +26,20 @@ export async function generatePreview({ accountId, dnaRevision, answers, instruc
   signal.throwIfAborted(); const parsed = parseSiteGenerationResult(value, accountId);
   if (!parsed) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE"); return parsed;
 }
-export async function refinePreview({ accountId, dnaRevision, answers, project, instructions, signal, recovery }: {
-  accountId: string; dnaRevision: string; answers: SiteCreationProjectAnswers; project: SiteGeneratedProject; instructions: string; signal: AbortSignal; recovery?: SiteGenerationRecoveryOptions;
+export async function refinePreview({ accountId, dnaRevision, answers, project, instructions, refinementMode, signal, recovery }: {
+  accountId: string; dnaRevision: string; answers: SiteCreationProjectAnswers; project: SiteGeneratedProject; instructions: string; refinementMode?: SiteRefinementMode; signal: AbortSignal; recovery?: SiteGenerationRecoveryOptions;
 }): Promise<SiteRecoverableGenerationResult> {
+  if (refinementMode !== undefined && !["auto", "design", "text", "seo"].includes(refinementMode)) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
+  const mode = refinementMode && refinementMode !== "auto" ? { refinementMode } : {};
   const current = parseGeneratedSite(project); if (!current) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
   if (current.id.startsWith("import-") && !current.importSource) throw new SiteConnectionRequestError("SITE_IMPORT_REFINEMENT_UNAVAILABLE");
   const instruction = checkedInstructions(instructions, true);
   if (recovery) {
-    const saved = await requestRecoverableSiteGeneration({ accountId, dnaRevision, preferences: answers, instruction, project: current, signal, operation: "refine", ...recovery });
+    const saved = await requestRecoverableSiteGeneration({ accountId, dnaRevision, preferences: answers, instruction, project: current, ...mode, signal, operation: "refine", ...recovery });
     if (saved.result.project.id !== current.id || JSON.stringify(saved.result.project.visuals) !== JSON.stringify(current.visuals) || JSON.stringify(saved.result.project.video) !== JSON.stringify(current.video)) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");
     return { ...saved.result, recoveryDraft: saved.draft, generationJournal: saved.journal };
   }
-  const value = await requestSiteJson<unknown>("/api/sites/refine", accountId, signal, "POST", { dnaRevision, answers, project: current, instruction });
+  const value = await requestSiteJson<unknown>("/api/sites/refine", accountId, signal, "POST", { dnaRevision, answers, project: current, instruction, ...mode });
   signal.throwIfAborted(); const parsed = parseSiteGenerationResult(value, accountId);
   if (!parsed || parsed.project.id !== current.id || JSON.stringify(parsed.project.visuals) !== JSON.stringify(current.visuals)
     || JSON.stringify(parsed.project.video) !== JSON.stringify(current.video)) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE");

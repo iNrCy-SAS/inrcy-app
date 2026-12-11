@@ -2316,6 +2316,26 @@
     "importComposeLead": "El contenido importado está listo. Pide a la IA que componga el sitio a partir de los datos y medios aprobados y revisa la vista previa antes de publicar.",
     "importMediaTitle": "Medios del sitio importado",
     "importMediaLead": "Añade o sustituye imágenes y vídeos. Se conservan los textos y la composición; edítalos desde la vista previa.",
-    "importMediaApply": "Aplicar medios"
+    "importMediaApply": "Aplicar medios",
+    "pageCountLabel": "Número de páginas",
+    "pageCountIncluded": "3 páginas incluidas · diseño de alta calidad",
+    "pageCountOption": "{count} páginas",
+    "pagePlan3": "Inicio, servicios y contacto: un recorrido esencial y cuidado.",
+    "pagePlan4": "Las 3 páginas esenciales, más su zona de servicio o información práctica.",
+    "pagePlan5": "Inicio, tres servicios diferentes y contacto. Cada servicio tiene su propia página.",
+    "pagePlan6": "Tres páginas de servicios, inicio, información práctica y contacto.",
+    "pagePlan7": "El recorrido de 6 páginas, más respuestas a las preguntas frecuentes.",
+    "pagePlan8": "El recorrido de 7 páginas, más una página para presentar su actividad.",
+    "pageServicesDetailsRequired": "Para 5 páginas o más, describa tres servicios diferentes en su perfil de empresa. También puede elegir 3 o 4 páginas.",
+    "siteNewsAutomatic": "Sus noticias de iNrCy se integrarán automáticamente en el sitio publicado.",
+    "siteCompositionHelpTitle": "Cómo se compone su sitio",
+    "siteCompositionHelp": "La dirección artística, los textos y el posicionamiento se trabajan con motores especializados, desde las 3 páginas incluidas.",
+    "refineModeLabel": "Tipo de modificación",
+    "refineModeAuto": "Automático",
+    "refineModeDesign": "Dirección artística",
+    "refineModeText": "Textos",
+    "refineModeSeo": "Posicionamiento",
+    "refinementModeRequired": "Seleccione Automático para combinar cambios de diseño, textos y posicionamiento.",
+    "generationPipelineRecovery": "Una etapa de IA espera la verificación de su resultado. Retome la solicitud guardada sin iniciar de nuevo la creación."
   }
 }

@@ -14,10 +14,15 @@ const snippetSource = readFileSync(resolve(root, "app/dashboard/_components/Site
 
 function renderEmbedHtml() {
   const exports = {};
+  const i18nExports = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(resolve(root, "app/embed/actus/_lib/i18n.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { exports: i18nExports });
   const code = ts.transpileModule(renderSource, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const mocks = {
+    "./i18n": i18nExports,
     "@/lib/boosterFormatting": {
       renderBoosterSiteContentHtml: (raw) => String(raw).split("\n\n").map((paragraph) => `<p>${paragraph}</p>`).join(""),
     },

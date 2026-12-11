@@ -1,0 +1,1925 @@
+{
+  "version": 1,
+  "parentCommit": "6ff1807050cce5ff62a58fd632e007656e1413d0",
+  "purpose": "Portable, immutable expected bytes from the parent renderer and bundle, before V2 composition. All inputs are local fictional fixtures; no remote reads.",
+  "copies": [
+    {
+      "source": "lib/sites/siteStaticRenderer.ts",
+      "target": "lib/sites/siteStaticRendererV1.ts",
+      "sha256": "e69904ed1d88bdc441609e97f8802dedfea4fc08890a041e70709b8e35d77613",
+      "gitBlobSha256": "e69904ed1d88bdc441609e97f8802dedfea4fc08890a041e70709b8e35d77613"
+    },
+    {
+      "source": "lib/sites/siteStaticStyles.ts",
+      "target": "lib/sites/siteStaticStylesV1.ts",
+      "sha256": "bf6457e54049356f4faf4bf89bafd7cbb02f5d642ac35a7735bb281a4c397c37",
+      "gitBlobSha256": "bf6457e54049356f4faf4bf89bafd7cbb02f5d642ac35a7735bb281a4c397c37"
+    }
+  ],
+  "cases": [
+    {
+      "name": "without-art-or-design",
+      "input": {
+        "project": {
+          "id": "local-static-fixture",
+          "generatedAt": "2026-12-11T00:00:00.000Z",
+          "title": "Atelier indépendant — Services professionnels",
+          "tagline": "Des solutions claires pour votre projet.",
+          "language": "fr",
+          "tone": "warm",
+          "palette": {
+            "background": "#fbf6ed",
+            "surface": "#ffffff",
+            "text": "#2a2926",
+            "accent": "#264c44"
+          },
+          "pages": [
+            {
+              "id": "home",
+              "title": "Un savoir-faire à votre service",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un projet bien accompagné",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Découvrir nos services",
+                    "action": "services"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "Des services adaptés",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [
+                    "Conseil et accompagnement",
+                    "Préparation et réalisation",
+                    "Suivi de votre projet"
+                  ],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "process",
+                  "title": "Un déroulement clair",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "services",
+              "title": "Nos services",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un projet bien accompagné",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Découvrir nos services",
+                    "action": "services"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "Des services adaptés",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [
+                    "Conseil et accompagnement",
+                    "Préparation et réalisation",
+                    "Suivi de votre projet"
+                  ],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "process",
+                  "title": "Un déroulement clair",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "contact",
+              "title": "Contactez notre atelier",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un projet bien accompagné",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Découvrir nos services",
+                    "action": "services"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "Des services adaptés",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [
+                    "Conseil et accompagnement",
+                    "Préparation et réalisation",
+                    "Suivi de votre projet"
+                  ],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "process",
+                  "title": "Un déroulement clair",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            }
+          ],
+          "contact": {
+            "email": "bonjour@example.test",
+            "phone": "+33 1 23 45 67 89"
+          },
+          "publicationAllowed": false
+        },
+        "baseUrl": "https://atelier.example.test/",
+        "indexable": false,
+        "siteId": "10000000-0000-4000-8000-000000000001",
+        "publicationId": "20000000-0000-4000-8000-000000000002",
+        "version": 1
+      },
+      "manifestHash": "e033b8c1b440ea3937b2c391117b4db233e0d10c34583a111b88608f365c7066",
+      "bundleSha256": "2f3f25bad41611a179ac021710d9887b8633356c25aff38409cc12df33b48291",
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "d87abca9e98c50cb5dfa388dd200283c8c2f053aae9a03b7c454fe699f5f0382",
+          "bytes": 5601
+        },
+        {
+          "path": "services/index.html",
+          "sha256": "a75e2422ef9aa7b50f54fe3f78f264b10e0923d826b5145462269f8bdc1b9210",
+          "bytes": 5463
+        },
+        {
+          "path": "contact/index.html",
+          "sha256": "d76e2820f826a75e301b70bd64291a72187a77fab600ef6f94e5702f07e2ebcc",
+          "bytes": 5694
+        },
+        {
+          "path": "assets/site.css",
+          "sha256": "e0665e90fdca07a629141eddbbdb5ecc6d438a27bd3c9a27f684d2c63ad1be21",
+          "bytes": 44184
+        },
+        {
+          "path": "robots.txt",
+          "sha256": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
+          "bytes": 23
+        },
+        {
+          "path": "sitemap.xml",
+          "sha256": "63835cfef3e52851c5fda3c47603a3a40f7da0784eedf8c8b068effb20e07ac2",
+          "bytes": 109
+        },
+        {
+          "path": "inrcy-manifest.json",
+          "sha256": "e033b8c1b440ea3937b2c391117b4db233e0d10c34583a111b88608f365c7066",
+          "bytes": 1428
+        }
+      ]
+    },
+    {
+      "name": "five-design-legacy",
+      "input": {
+        "project": {
+          "id": "local-static-fixture",
+          "generatedAt": "2026-12-11T00:00:00.000Z",
+          "title": "Atelier indépendant — Services professionnels",
+          "tagline": "Des solutions claires pour votre projet.",
+          "language": "fr",
+          "tone": "warm",
+          "design": "organic",
+          "palette": {
+            "background": "#fbf6ed",
+            "surface": "#ffffff",
+            "text": "#2a2926",
+            "accent": "#264c44"
+          },
+          "pages": [
+            {
+              "id": "home",
+              "title": "Un savoir-faire à votre service",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un projet bien accompagné",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Découvrir nos services",
+                    "action": "services"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "Des services adaptés",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [
+                    "Conseil et accompagnement",
+                    "Préparation et réalisation",
+                    "Suivi de votre projet"
+                  ],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "process",
+                  "title": "Un déroulement clair",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "services",
+              "title": "Nos services",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un projet bien accompagné",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Découvrir nos services",
+                    "action": "services"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "Des services adaptés",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [
+                    "Conseil et accompagnement",
+                    "Préparation et réalisation",
+                    "Suivi de votre projet"
+                  ],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "process",
+                  "title": "Un déroulement clair",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "about",
+              "title": "Notre atelier",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un projet bien accompagné",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Découvrir nos services",
+                    "action": "services"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "Des services adaptés",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [
+                    "Conseil et accompagnement",
+                    "Préparation et réalisation",
+                    "Suivi de votre projet"
+                  ],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "process",
+                  "title": "Un déroulement clair",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "approach",
+              "title": "Notre approche",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un projet bien accompagné",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Découvrir nos services",
+                    "action": "services"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "Des services adaptés",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [
+                    "Conseil et accompagnement",
+                    "Préparation et réalisation",
+                    "Suivi de votre projet"
+                  ],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "process",
+                  "title": "Un déroulement clair",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "faq",
+              "title": "Questions fréquentes",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un projet bien accompagné",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Découvrir nos services",
+                    "action": "services"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "Des services adaptés",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [
+                    "Conseil et accompagnement",
+                    "Préparation et réalisation",
+                    "Suivi de votre projet"
+                  ],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "process",
+                  "title": "Un déroulement clair",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "contact",
+              "title": "Contactez notre atelier",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un projet bien accompagné",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Découvrir nos services",
+                    "action": "services"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "Des services adaptés",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [
+                    "Conseil et accompagnement",
+                    "Préparation et réalisation",
+                    "Suivi de votre projet"
+                  ],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "process",
+                  "title": "Un déroulement clair",
+                  "body": "Nous étudions votre besoin et préparons une proposition personnalisée. Chaque étape reste claire, du premier échange à la livraison.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            }
+          ],
+          "contact": {
+            "email": "bonjour@example.test",
+            "phone": "+33 1 23 45 67 89"
+          },
+          "publicationAllowed": false,
+          "visuals": {
+            "hero": {
+              "id": "40000000-0000-4000-8000-000000000004",
+              "url": "https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/30000000-0000-4000-8000-000000000003/site-assets/40000000-0000-4000-8000-000000000004.webp",
+              "alt": "Notre atelier lumineux",
+              "width": 1200,
+              "height": 800,
+              "source": "upload"
+            },
+            "gallery": [
+              {
+                "id": "50000000-0000-4000-8000-000000000005",
+                "url": "https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/30000000-0000-4000-8000-000000000003/site-assets/50000000-0000-4000-8000-000000000005.webp",
+                "alt": "Un projet de notre atelier",
+                "width": 1000,
+                "height": 800,
+                "source": "upload"
+              }
+            ]
+          },
+          "video": {
+            "id": "60000000-0000-4000-8000-000000000006",
+            "url": "https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/30000000-0000-4000-8000-000000000003/site-assets/60000000-0000-4000-8000-000000000006.mp4",
+            "alt": "Présentation de notre atelier",
+            "width": 1280,
+            "height": 720,
+            "durationSeconds": 12,
+            "source": "upload"
+          }
+        },
+        "baseUrl": "https://atelier.example.test/",
+        "indexable": false,
+        "siteId": "10000000-0000-4000-8000-000000000001",
+        "publicationId": "20000000-0000-4000-8000-000000000002",
+        "version": 1
+      },
+      "manifestHash": "e4faab17c4c0c98653a4d0fbf9afc75e274404854caa0a979aa0f397cce8066f",
+      "bundleSha256": "484f87fffa4e8a512e013f45ee9cf3a220a72aa38605942a2e884e7717dbc8da",
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "dd734f89d47243a19f14f537384662435a3d16d034e67b403e07262ca46c3092",
+          "bytes": 6890
+        },
+        {
+          "path": "services/index.html",
+          "sha256": "865b559ae3aaf9976cf6cf2bb7c1f6d56a8626b59d07ca79351147d51da09b97",
+          "bytes": 6038
+        },
+        {
+          "path": "about/index.html",
+          "sha256": "c609517e2d86c4eec71ea433993c5ee43be60668a447072dbb9457d4d7508ece",
+          "bytes": 6029
+        },
+        {
+          "path": "approach/index.html",
+          "sha256": "1ce715b0db976b76abaf96af11b231cf2a4a3564e4c6b74d24f22346d5a25167",
+          "bytes": 6046
+        },
+        {
+          "path": "faq/index.html",
+          "sha256": "5a5db5981db88a61fa2e8f2a298fd87494915e23b54365f0cffbdfacfdcb0d7b",
+          "bytes": 6049
+        },
+        {
+          "path": "contact/index.html",
+          "sha256": "9a1ec43140c928ab159ebe91e8c9e35345977fd91411b861cce9d0a5b1c05970",
+          "bytes": 6269
+        },
+        {
+          "path": "assets/site.css",
+          "sha256": "e0665e90fdca07a629141eddbbdb5ecc6d438a27bd3c9a27f684d2c63ad1be21",
+          "bytes": 44184
+        },
+        {
+          "path": "robots.txt",
+          "sha256": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
+          "bytes": 23
+        },
+        {
+          "path": "sitemap.xml",
+          "sha256": "63835cfef3e52851c5fda3c47603a3a40f7da0784eedf8c8b068effb20e07ac2",
+          "bytes": 109
+        },
+        {
+          "path": "inrcy-manifest.json",
+          "sha256": "e4faab17c4c0c98653a4d0fbf9afc75e274404854caa0a979aa0f397cce8066f",
+          "bytes": 2041
+        }
+      ]
+    },
+    {
+      "name": "art-v1-editorial",
+      "input": {
+        "project": {
+          "id": "local-static-fixture",
+          "generatedAt": "2026-12-11T00:00:00.000Z",
+          "title": "Ligne & Jardin",
+          "tagline": "Imaginer un extérieur qui prolonge votre manière de vivre.",
+          "language": "fr",
+          "tone": "warm",
+          "design": "studio",
+          "palette": {
+            "background": "#f4f1e8",
+            "surface": "#e9e7de",
+            "text": "#222c29",
+            "accent": "#3e574c"
+          },
+          "pages": [
+            {
+              "id": "home",
+              "title": "Dehors, une autre façon d’habiter.",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "services",
+              "title": "Nos services",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "about",
+              "title": "Notre atelier",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "approach",
+              "title": "Notre approche",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "faq",
+              "title": "Questions fréquentes",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "contact",
+              "title": "Contactez notre atelier",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            }
+          ],
+          "contact": {
+            "email": "contact@example.test",
+            "phone": null
+          },
+          "publicationAllowed": false,
+          "visuals": {
+            "hero": {
+              "id": "40000000-0000-4000-8000-000000000004",
+              "url": "https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/30000000-0000-4000-8000-000000000003/site-assets/40000000-0000-4000-8000-000000000004.webp",
+              "alt": "Illustration locale d’une maison ouverte sur une terrasse au crépuscule",
+              "width": 545,
+              "height": 240,
+              "source": "upload"
+            },
+            "gallery": []
+          },
+          "artDirection": {
+            "version": 1,
+            "concept": "editorial",
+            "hero": "editorial",
+            "typography": "serif-sans",
+            "spacing": "airy",
+            "grid": "asymmetric",
+            "rhythm": "alternating",
+            "imageFrame": "square",
+            "imagePosition": "center",
+            "detail": "line",
+            "sections": [
+              {
+                "pageId": "home",
+                "layouts": [
+                  "statement",
+                  "split",
+                  "steps",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "services",
+                "layouts": [
+                  "statement",
+                  "split",
+                  "steps",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "about",
+                "layouts": [
+                  "statement",
+                  "split",
+                  "steps",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "approach",
+                "layouts": [
+                  "statement",
+                  "split",
+                  "steps",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "faq",
+                "layouts": [
+                  "statement",
+                  "split",
+                  "steps",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "contact",
+                "layouts": [
+                  "statement",
+                  "split",
+                  "steps",
+                  "inset"
+                ]
+              }
+            ]
+          }
+        },
+        "baseUrl": "https://atelier.example.test/",
+        "indexable": false,
+        "siteId": "10000000-0000-4000-8000-000000000001",
+        "publicationId": "20000000-0000-4000-8000-000000000002",
+        "version": 1
+      },
+      "manifestHash": "be158a7d47ffe83420dcb65c33177c5f99231f3e14983ff3b2fdc1b1a5ee197c",
+      "bundleSha256": "b977083a32af6ceefd46736b64a1b18a62a93b1ea7ebc259a2201e65a71b7c64",
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "52267b8f85ff480aa2733665a0eec47d40ac202735f7b1d8038e22d9e99b2c4f",
+          "bytes": 7039
+        },
+        {
+          "path": "services/index.html",
+          "sha256": "f669a5f7df4033286a2488fb73a8ac49fc134fe89566bed7677cdf1b86e5e802",
+          "bytes": 6856
+        },
+        {
+          "path": "about/index.html",
+          "sha256": "a1e67b3988d95ce16cc515ae374aec13fada8b44a319a9ce1e6dd687fa526213",
+          "bytes": 6847
+        },
+        {
+          "path": "approach/index.html",
+          "sha256": "7bcf9345de941defc0f04b9a4f15e6e9f9b0384b12347205c8c6e2368df2dec8",
+          "bytes": 6864
+        },
+        {
+          "path": "faq/index.html",
+          "sha256": "78859ea698da4313f91678584a788b1278efa4134173b0688c21c85456d72252",
+          "bytes": 6867
+        },
+        {
+          "path": "contact/index.html",
+          "sha256": "7e7311f584951c7b7870a6085c15b7e0922d678d78bcc24250d716f850c33f06",
+          "bytes": 7035
+        },
+        {
+          "path": "assets/site.css",
+          "sha256": "e0665e90fdca07a629141eddbbdb5ecc6d438a27bd3c9a27f684d2c63ad1be21",
+          "bytes": 44184
+        },
+        {
+          "path": "robots.txt",
+          "sha256": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
+          "bytes": 23
+        },
+        {
+          "path": "sitemap.xml",
+          "sha256": "63835cfef3e52851c5fda3c47603a3a40f7da0784eedf8c8b068effb20e07ac2",
+          "bytes": 109
+        },
+        {
+          "path": "inrcy-manifest.json",
+          "sha256": "be158a7d47ffe83420dcb65c33177c5f99231f3e14983ff3b2fdc1b1a5ee197c",
+          "bytes": 2041
+        }
+      ]
+    },
+    {
+      "name": "art-v1-immersive",
+      "input": {
+        "project": {
+          "id": "local-static-fixture",
+          "generatedAt": "2026-12-11T00:00:00.000Z",
+          "title": "Ligne & Jardin",
+          "tagline": "Imaginer un extérieur qui prolonge votre manière de vivre.",
+          "language": "fr",
+          "tone": "warm",
+          "design": "studio",
+          "palette": {
+            "background": "#f4f1e8",
+            "surface": "#e9e7de",
+            "text": "#222c29",
+            "accent": "#3e574c"
+          },
+          "pages": [
+            {
+              "id": "home",
+              "title": "Dehors, une autre façon d’habiter.",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "services",
+              "title": "Nos services",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "about",
+              "title": "Notre atelier",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "approach",
+              "title": "Notre approche",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "faq",
+              "title": "Questions fréquentes",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "contact",
+              "title": "Contactez notre atelier",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            }
+          ],
+          "contact": {
+            "email": "contact@example.test",
+            "phone": null
+          },
+          "publicationAllowed": false,
+          "visuals": {
+            "hero": {
+              "id": "40000000-0000-4000-8000-000000000004",
+              "url": "https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/30000000-0000-4000-8000-000000000003/site-assets/40000000-0000-4000-8000-000000000004.webp",
+              "alt": "Illustration locale d’une maison ouverte sur une terrasse au crépuscule",
+              "width": 545,
+              "height": 240,
+              "source": "upload"
+            },
+            "gallery": []
+          },
+          "artDirection": {
+            "version": 1,
+            "concept": "immersive",
+            "hero": "fullbleed",
+            "typography": "modern-sans",
+            "spacing": "balanced",
+            "grid": "even",
+            "rhythm": "consistent",
+            "imageFrame": "soft",
+            "imagePosition": "center",
+            "detail": "minimal",
+            "sections": [
+              {
+                "pageId": "home",
+                "layouts": [
+                  "split",
+                  "cards",
+                  "statement",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "services",
+                "layouts": [
+                  "split",
+                  "cards",
+                  "statement",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "about",
+                "layouts": [
+                  "split",
+                  "cards",
+                  "statement",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "approach",
+                "layouts": [
+                  "split",
+                  "cards",
+                  "statement",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "faq",
+                "layouts": [
+                  "split",
+                  "cards",
+                  "statement",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "contact",
+                "layouts": [
+                  "split",
+                  "cards",
+                  "statement",
+                  "inset"
+                ]
+              }
+            ]
+          }
+        },
+        "baseUrl": "https://atelier.example.test/",
+        "indexable": false,
+        "siteId": "10000000-0000-4000-8000-000000000001",
+        "publicationId": "20000000-0000-4000-8000-000000000002",
+        "version": 1
+      },
+      "manifestHash": "eafc1aeccc2d689d36e8f3c02b41d59ce06ae713f32dc28da158e7138cf7c599",
+      "bundleSha256": "04bcc2a44092d2b3997fad3bfe9849f6abdc6136aee50b3c955baa16ec10b6ad",
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "07150cb52de19e0abd075e20a43ef42a1f6bf65c9a5a722d009b1fac323fb249",
+          "bytes": 7038
+        },
+        {
+          "path": "services/index.html",
+          "sha256": "24285c4238eb7123f3c0ceb151f4ded5853d5d4c66fdb73abc1e0fc57bdb1670",
+          "bytes": 6855
+        },
+        {
+          "path": "about/index.html",
+          "sha256": "031440f46bcd0972f5bc94ea55078b626b27bcb606d282f8d7ceb7adc6f7b7b6",
+          "bytes": 6846
+        },
+        {
+          "path": "approach/index.html",
+          "sha256": "f8c324837acbadbb5ba81421c89d581d759e523575df32c43acdd8994ae11531",
+          "bytes": 6863
+        },
+        {
+          "path": "faq/index.html",
+          "sha256": "488cd7328f33d9cb8b78fb41bfec7300399ad8d4ba796a90ae9a7b6626398b98",
+          "bytes": 6866
+        },
+        {
+          "path": "contact/index.html",
+          "sha256": "f931f0cd3ca4b752b2a5b07a21dc6920824e63b94b37f0c596e2f8bb9b7fb3b5",
+          "bytes": 7034
+        },
+        {
+          "path": "assets/site.css",
+          "sha256": "e0665e90fdca07a629141eddbbdb5ecc6d438a27bd3c9a27f684d2c63ad1be21",
+          "bytes": 44184
+        },
+        {
+          "path": "robots.txt",
+          "sha256": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
+          "bytes": 23
+        },
+        {
+          "path": "sitemap.xml",
+          "sha256": "63835cfef3e52851c5fda3c47603a3a40f7da0784eedf8c8b068effb20e07ac2",
+          "bytes": 109
+        },
+        {
+          "path": "inrcy-manifest.json",
+          "sha256": "eafc1aeccc2d689d36e8f3c02b41d59ce06ae713f32dc28da158e7138cf7c599",
+          "bytes": 2041
+        }
+      ]
+    },
+    {
+      "name": "art-v1-graphic",
+      "input": {
+        "project": {
+          "id": "local-static-fixture",
+          "generatedAt": "2026-12-11T00:00:00.000Z",
+          "title": "Ligne & Jardin",
+          "tagline": "Imaginer un extérieur qui prolonge votre manière de vivre.",
+          "language": "fr",
+          "tone": "warm",
+          "design": "studio",
+          "palette": {
+            "background": "#f4f1e8",
+            "surface": "#e9e7de",
+            "text": "#222c29",
+            "accent": "#3e574c"
+          },
+          "pages": [
+            {
+              "id": "home",
+              "title": "Dehors, une autre façon d’habiter.",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "services",
+              "title": "Nos services",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "about",
+              "title": "Notre atelier",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "approach",
+              "title": "Notre approche",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "faq",
+              "title": "Questions fréquentes",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "contact",
+              "title": "Contactez notre atelier",
+              "sections": [
+                {
+                  "type": "hero",
+                  "title": "Un regard neuf sur vos espaces extérieurs",
+                  "body": "Une terrasse, un jardin, un lieu à faire évoluer. Nous vous aidons à mettre vos envies en perspective et à imaginer un ensemble cohérent, en accord avec votre quotidien.",
+                  "items": [],
+                  "cta": {
+                    "label": "Parlons de votre espace",
+                    "action": "contact"
+                  }
+                },
+                {
+                  "type": "services",
+                  "title": "De l’envie à une intention claire",
+                  "body": "L’aménagement commence par les bons choix : l’usage des espaces, la place du végétal, les matières et les points de vue. Notre conseil donne une direction à votre projet.",
+                  "items": [
+                    "Lire l’espace et ses possibilités",
+                    "Accorder les matières et le végétal",
+                    "Dessiner les usages du quotidien"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "story",
+                  "title": "Prendre le temps de voir autrement",
+                  "body": "Que souhaitez-vous préserver ? Quels moments aimeriez-vous vivre dehors ? Quelles ambiances vous ressemblent ? Ces questions ouvrent la conversation et vous aident à préciser votre projet.",
+                  "items": [
+                    "Vos usages, au fil des saisons",
+                    "L’équilibre entre ouverture et intimité",
+                    "La continuité avec votre intérieur"
+                  ],
+                  "cta": null
+                },
+                {
+                  "type": "cta",
+                  "title": "Votre prochain chapitre commence dehors",
+                  "body": "Présentez-nous votre espace et ce que vous souhaitez y vivre. Nous pourrons échanger sur vos envies et sur la manière de préparer votre projet.",
+                  "items": [],
+                  "cta": {
+                    "label": "Échanger sur mon projet",
+                    "action": "contact"
+                  }
+                }
+              ]
+            }
+          ],
+          "contact": {
+            "email": "contact@example.test",
+            "phone": null
+          },
+          "publicationAllowed": false,
+          "visuals": {
+            "hero": {
+              "id": "40000000-0000-4000-8000-000000000004",
+              "url": "https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/30000000-0000-4000-8000-000000000003/site-assets/40000000-0000-4000-8000-000000000004.webp",
+              "alt": "Illustration locale d’une maison ouverte sur une terrasse au crépuscule",
+              "width": 545,
+              "height": 240,
+              "source": "upload"
+            },
+            "gallery": []
+          },
+          "artDirection": {
+            "version": 1,
+            "concept": "graphic",
+            "hero": "split",
+            "typography": "architectural",
+            "spacing": "compact",
+            "grid": "stacked",
+            "rhythm": "progressive",
+            "imageFrame": "square",
+            "imagePosition": "center",
+            "detail": "outline",
+            "sections": [
+              {
+                "pageId": "home",
+                "layouts": [
+                  "split",
+                  "statement",
+                  "steps",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "services",
+                "layouts": [
+                  "split",
+                  "statement",
+                  "steps",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "about",
+                "layouts": [
+                  "split",
+                  "statement",
+                  "steps",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "approach",
+                "layouts": [
+                  "split",
+                  "statement",
+                  "steps",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "faq",
+                "layouts": [
+                  "split",
+                  "statement",
+                  "steps",
+                  "inset"
+                ]
+              },
+              {
+                "pageId": "contact",
+                "layouts": [
+                  "split",
+                  "statement",
+                  "steps",
+                  "inset"
+                ]
+              }
+            ]
+          }
+        },
+        "baseUrl": "https://atelier.example.test/",
+        "indexable": false,
+        "siteId": "10000000-0000-4000-8000-000000000001",
+        "publicationId": "20000000-0000-4000-8000-000000000002",
+        "version": 1
+      },
+      "manifestHash": "e0702a65ad9078759645635b4b23bfa4e45fb5118a7d881a6ed060ee3ff3610b",
+      "bundleSha256": "300b5a5ea46f7dd1249d1f57cbc580a7503b9e0f09ff2e31779981c65b5a936e",
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "558576c1304c28043d56779a2cc61f9f8e2542560baae14a5aa7fc80fc71d50c",
+          "bytes": 7039
+        },
+        {
+          "path": "services/index.html",
+          "sha256": "5018e2f739cf71a250e8d0d9e2944ec0a04d70aba45ba2775ee41bd0afd40391",
+          "bytes": 6856
+        },
+        {
+          "path": "about/index.html",
+          "sha256": "7ce8d070da937a84303a12158c18709187a0b0b538209ccd397b466cba4ce7be",
+          "bytes": 6847
+        },
+        {
+          "path": "approach/index.html",
+          "sha256": "c4926872c834e8e4805645f98ad899f24f7198347c1c01d4f1da3300f07bff64",
+          "bytes": 6864
+        },
+        {
+          "path": "faq/index.html",
+          "sha256": "2aa173932de3d856b9852ccc553593d80232e4d2ab37e5a1ce929d8d17d55194",
+          "bytes": 6867
+        },
+        {
+          "path": "contact/index.html",
+          "sha256": "3e3d1147673a728db91e826ecf86eebfc11279f9f6b2f6a9dcb10ffbd2f4393d",
+          "bytes": 7035
+        },
+        {
+          "path": "assets/site.css",
+          "sha256": "e0665e90fdca07a629141eddbbdb5ecc6d438a27bd3c9a27f684d2c63ad1be21",
+          "bytes": 44184
+        },
+        {
+          "path": "robots.txt",
+          "sha256": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
+          "bytes": 23
+        },
+        {
+          "path": "sitemap.xml",
+          "sha256": "63835cfef3e52851c5fda3c47603a3a40f7da0784eedf8c8b068effb20e07ac2",
+          "bytes": 109
+        },
+        {
+          "path": "inrcy-manifest.json",
+          "sha256": "e0702a65ad9078759645635b4b23bfa4e45fb5118a7d881a6ed060ee3ff3610b",
+          "bytes": 2041
+        }
+      ]
+    }
+  ]
+}

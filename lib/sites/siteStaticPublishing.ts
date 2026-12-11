@@ -10,6 +10,7 @@ import { createStaticHostClient, selectStaticHost, getStaticHost } from "./siteS
 import * as store from "./siteStaticStore";
 import { StaticSiteError, staticSiteUuid, type StaticSiteRow, type StaticPublicationRow, type StaticSiteResponse } from "./siteStaticContracts";
 import type { SiteGeneratedProject } from "./generationContracts";
+import { createStaticNewsWidget } from "./siteStaticNewsIssuer";
 
 const digest = (v: string) => createHash("sha256").update(v, "utf8").digest("hex");
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -17,7 +18,7 @@ function fail(): never { throw new StaticSiteError("SITE_STATIC_RECONCILIATION_R
 type HostScope = { siteId: string; accountId: string; operationId: string; expectedVersion: number };
 type File = { path: string; content: string };
 type Host = { read(scope: HostScope): Promise<unknown>; prepare(scope: HostScope & { manifestHash: string }): Promise<unknown>; publish(scope: HostScope & { manifestHash: string; files: File[] }): Promise<unknown> };
-export type StaticPublishingDependencies = { store: typeof store; host(hostId: string, signal: AbortSignal): Host; bundle: typeof buildStaticSiteBundle; images: typeof assertSiteProjectImages; assetsBaseUrl(site: StaticSiteRow, publicationId: string): string };
+export type StaticPublishingDependencies = { store: typeof store; host(hostId: string, signal: AbortSignal): Host; bundle: typeof buildStaticSiteBundle; images: typeof assertSiteProjectImages; assetsBaseUrl(site: StaticSiteRow, publicationId: string): string; newsWidget?: typeof createStaticNewsWidget };
 const dependencies: StaticPublishingDependencies = { store, host: createStaticHostClient, bundle: buildStaticSiteBundle, images: assertSiteProjectImages,
   assetsBaseUrl: (site, publicationId) => getStaticHost(site.host_id).getAssetsBaseUrl(site.id, publicationId) };
 function parsedProject(value: unknown) {
@@ -101,8 +102,10 @@ export async function executeStaticPublication(input: { access: SiteAccess; site
   try {
     if (!row.bundle_files) {
       await deps.images(access.accountId, row.project, { signal }); await revalidate();
+      const newsWidget = row.project.artDirection?.version === 2
+        ? (deps.newsWidget ?? createStaticNewsWidget)({ siteId: site.id, accountId: access.accountId, accent: row.project.palette.accent, language: row.project.language }) : undefined;
       const bundle = deps.bundle({ project: row.project, baseUrl: row.base_url, indexable: row.indexable, siteId: site.id, publicationId: row.id, version: row.version,
-        assetsBaseUrl: deps.assetsBaseUrl(site, row.id) });
+        assetsBaseUrl: deps.assetsBaseUrl(site, row.id), ...(newsWidget ? { newsWidget } : {}) });
       await step("bundle", { manifestHash: bundle.manifestHash, pages: bundle.pages, files: bundle.files });
     }
     const files = filesFor(row);

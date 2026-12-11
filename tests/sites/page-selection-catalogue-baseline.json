@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "keys": [
+    "pageCountLabel",
+    "pageCountIncluded",
+    "pageCountOption",
+    "pagePlan3",
+    "pagePlan4",
+    "pagePlan5",
+    "pagePlan6",
+    "pagePlan7",
+    "pagePlan8",
+    "pageServicesDetailsRequired",
+    "siteNewsAutomatic",
+    "siteCompositionHelpTitle",
+    "siteCompositionHelp",
+    "refineModeLabel",
+    "refineModeAuto",
+    "refineModeDesign",
+    "refineModeText",
+    "refineModeSeo",
+    "refinementModeRequired",
+    "generationPipelineRecovery"
+  ],
+  "locales": {
+    "fr-FR": "ce450edc0389953c5da8bf32053fb0caa50d352b10a62fb9c6833461a991a050",
+    "en-GB": "1933fe90601eb5cfefffd8f9f42439d3e42fc9b283b97fe2a85ecd27f45c6387",
+    "de-DE": "9cd0c56d4a08970a63c5c133754362e3606e6354ba3c7fe9b6470d4eec4556b3",
+    "es-ES": "850752b951f7ec5cf22c70451c3f2905398715b6e7cb11b1b94adac2470a92e9",
+    "it-IT": "bb14654d07d5f209255e634afe2614ae63e975e06a51cad8f25c62b9885580fb",
+    "nl-NL": "360114f6c3f809b0502463abf5bee0fea468df6f688f3498208c4e45b9768598",
+    "pt-PT": "43d385e1ad44756ec7c76d0d5f83abe53f18431c7eb981ecc7cb4705e89b831c",
+    "th-TH": "d92d91271158d5f0e7c30b63381664a1444834764f271b95926d46951c15c4a0",
+    "zh-CN": "6c7e25e465e103072462b25350aa82f5b7a090db9ec293836e1e8fbc37589866"
+  }
+}

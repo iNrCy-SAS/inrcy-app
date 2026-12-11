@@ -1,0 +1,120 @@
+import type { SiteGeneratedImage, SiteGeneratedPageId, SiteGeneratedProject, SiteGeneratedSection } from "./generationContracts";
+import { generatedAccentText } from "./generatedProject";
+import { staticSiteBaseUrl, staticSiteEscape, staticSitePreviewUrls, staticSiteProject, type StaticSiteUrls } from "./siteStaticRendererV1";
+import { resolveStaticSiteComposition, staticSiteNewsWidgetUrl, type SiteCompositionLayout, type StaticSiteNewsWidget } from "./siteStaticPresentation";
+
+const language = {
+  fr: ["Accueil", "Services", "À propos", "Notre approche", "Questions fréquentes", "Contact", "Aller au contenu", "Menu", "Parcourir", "Écrivez-nous", "Appelez-nous", "Illustration", "Actualités"],
+  en: ["Home", "Services", "About", "Our approach", "FAQ", "Contact", "Skip to content", "Menu", "Explore", "Email us", "Call us", "Illustration", "News"],
+  de: ["Start", "Leistungen", "Über uns", "Unser Vorgehen", "Fragen & Antworten", "Kontakt", "Zum Inhalt", "Menü", "Entdecken", "Schreiben Sie uns", "Rufen Sie uns an", "Illustration", "Aktuelles"],
+  es: ["Inicio", "Servicios", "Nosotros", "Nuestro enfoque", "Preguntas frecuentes", "Contacto", "Ir al contenido", "Menú", "Explorar", "Escríbenos", "Llámanos", "Ilustración", "Novedades"],
+  it: ["Home", "Servizi", "Chi siamo", "Il nostro metodo", "Domande frequenti", "Contatti", "Vai al contenuto", "Menu", "Esplora", "Scrivici", "Chiamaci", "Illustrazione", "Novità"],
+  nl: ["Home", "Diensten", "Over ons", "Onze aanpak", "Veelgestelde vragen", "Contact", "Naar inhoud", "Menu", "Ontdekken", "Mail ons", "Bel ons", "Illustratie", "Nieuws"],
+  pt: ["Início", "Serviços", "Sobre", "A nossa abordagem", "Perguntas frequentes", "Contacto", "Ir para o conteúdo", "Menu", "Explorar", "Escreva-nos", "Ligue-nos", "Ilustração", "Novidades"],
+  th: ["หน้าหลัก", "บริการ", "เกี่ยวกับเรา", "แนวทางของเรา", "คำถามที่พบบ่อย", "ติดต่อ", "ข้ามไปเนื้อหา", "เมนู", "สำรวจ", "ส่งอีเมลถึงเรา", "โทรหาเรา", "ภาพประกอบ", "ข่าวสาร"],
+  zh: ["首页", "服务", "关于我们", "我们的方法", "常见问题", "联系", "跳转到内容", "菜单", "浏览", "发送邮件", "致电我们", "插图", "动态"],
+} as const;
+const pageKeys = ["home", "services", "about", "approach", "faq", "contact"] as const;
+const arrow = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14" stroke="currentColor" stroke-width="1.5"/></svg>';
+const plus = '<span class="inrcy-site-plus" aria-hidden="true"></span>';
+const e = staticSiteEscape;
+
+function safePageHref(value: string | undefined): string {
+  if (!value || /[\\\s<>"'\u0000-\u001f\u007f]/u.test(value)) throw new Error("SITE_STATIC_INVALID_URL");
+  if (/^\/(?:[a-z0-9_-]+\/)*$/u.test(value)) return value;
+  if (staticSiteBaseUrl(value) !== value) throw new Error("SITE_STATIC_INVALID_URL");
+  return value;
+}
+function foreground(background: string, candidate: string): string {
+  const luminance = (hex: string) => {
+    const values = [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+    return .2126 * values[0] + .7152 * values[1] + .0722 * values[2];
+  };
+  const a = luminance(background), b = luminance(candidate);
+  return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5 ? candidate : generatedAccentText(background);
+}
+function imageMarkup(image: SiteGeneratedImage, illustration: string, hero = false): string {
+  return `<figure class="${hero ? "inrcy-site-art" : "inrcy-section-image"}" data-image-source="${image.source}" data-image-shape="${image.width >= image.height ? "landscape" : "portrait"}"><img src="${e(image.url)}" alt="${e(image.alt)}" width="${image.width}" height="${image.height}" decoding="async"${hero ? ' fetchpriority="high"' : ' loading="lazy"'}>${image.source === "ai" ? `<figcaption>${e(illustration)}</figcaption>` : ""}</figure>`;
+}
+function contactMarkup(project: SiteGeneratedProject, words: readonly string[], compact = false): string {
+  const links: string[] = [];
+  const email = project.contact.email, phone = project.contact.phone;
+  if (email) {
+    const valid = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/iu.test(email);
+    links.push(valid ? `<a href="mailto:${e(encodeURIComponent(email).replace(/%40/gu, "@"))}"><span>${e(words[9])}</span><strong>${e(email)}</strong>${arrow}</a>` : `<p>${e(email)}</p>`);
+  }
+  if (phone) {
+    const number = phone.replace(/[^+0-9]/gu, "");
+    links.push(/^\+?[0-9]{7,16}$/u.test(number) ? `<a href="tel:${e(number)}"><span>${e(words[10])}</span><strong>${e(phone)}</strong>${arrow}</a>` : `<p>${e(phone)}</p>`);
+  }
+  return links.length ? `<div class="inrcy-site-contact-links"${compact ? ' data-compact="true"' : ""}>${links.join("")}</div>` : "";
+}
+
+/** Finite, semantic markup. All model text is escaped and all media comes from the parsed project. */
+export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; pageId: SiteGeneratedPageId; urls?: StaticSiteUrls; newsWidget?: StaticSiteNewsWidget | null }): string {
+  const project = staticSiteProject(input.project), composition = resolveStaticSiteComposition(project, input.pageId);
+  const newsUrl = staticSiteNewsWidgetUrl(input.newsWidget);
+  const { art, page, plan, hero, heroIndex, heroImage, sections } = composition;
+  const words = language[project.language], urls = input.urls ?? staticSitePreviewUrls(project);
+  const links = Object.fromEntries(project.pages.map(item => [item.id, safePageHref(urls[item.id])])) as Record<SiteGeneratedPageId, string>;
+  const label = (id: SiteGeneratedPageId): string => {
+    const item = project.pages.find(item => item.id === id);
+    if (item && "navLabel" in item && typeof item.navLabel === "string" && item.navLabel.trim()) return item.navLabel;
+    const index = (pageKeys as readonly string[]).indexOf(id);
+    const extendedId: string = id;
+    const extra = { fr: ["Prestation 2", "Prestation 3", "Zone d’intervention"], en: ["Service 2", "Service 3", "Service area"], de: ["Leistung 2", "Leistung 3", "Einsatzgebiet"], es: ["Servicio 2", "Servicio 3", "Zona de servicio"], it: ["Servizio 2", "Servizio 3", "Zona operativa"], nl: ["Dienst 2", "Dienst 3", "Werkgebied"], pt: ["Serviço 2", "Serviço 3", "Área de intervenção"], th: ["บริการที่ 2", "บริการที่ 3", "พื้นที่ให้บริการ"], zh: ["服务二", "服务三", "服务区域"] }[project.language];
+    return index >= 0 ? words[index] : extendedId === "service2" ? extra[0] : extendedId === "service3" ? extra[1] : extendedId === "area" ? extra[2] : item?.title ?? project.title;
+  };
+  const anchor = (target: SiteGeneratedPageId, text: string, className = "") => `<a${className ? ` class="${className}"` : ""} href="${e(links[target])}" data-site-page="${target}">${e(text)}${className.includes("cta") ? arrow : ""}</a>`;
+  const cta = (section: SiteGeneratedSection | null) => section?.cta ? anchor(section.cta.action === "services" ? "services" : "contact", section.cta.label, "inrcy-site-cta") : "";
+  const brand = project.title.split(/\s[–—|]\s/u)[0].trim();
+  const p = project.palette;
+  const style = `--site-bg:${p.background};--site-surface:${p.surface};--site-text:${foreground(p.background, p.text)};--site-card-text:${foreground(p.surface, p.text)};--site-accent:${p.accent};--site-button-text:${generatedAccentText(p.accent)}`;
+  const navigation = (mobile = false) => `<nav class="inrcy-site-nav${mobile ? " inrcy-site-nav--mobile" : " inrcy-site-nav--desktop"}" aria-label="${e(words[8])}"><ul>${project.pages.map(item => `<li><a href="${e(links[item.id])}" data-site-page="${item.id}"${item.id === page.id ? ' aria-current="page"' : ""}>${e(label(item.id))}</a></li>`).join("")}</ul></nav>`;
+  let html = `<div class="inrcy-site inrcy-site-v2" data-art-version="2" data-page="${page.id}" data-art-concept="${art.concept}" data-hero-layout="${art.hero}" data-header="${art.header}" data-signature="${art.signature}" data-typography="${art.typography}" data-spacing="${art.spacing}" data-grid="${art.grid}" data-rhythm="${art.rhythm}" data-image-frame="${art.imageFrame}" data-image-position="${art.imagePosition}" data-detail="${art.detail}" lang="${project.language}" style="${e(style)}">`;
+  const navMode = project.pages.reduce((sum, item) => sum + Array.from(label(item.id)).length, 0) > 115 ? "menu" : "full";
+  html += `<a class="inrcy-site-skip" href="#inrcy-site-main">${e(words[6])}</a><header class="inrcy-site-header" data-nav-mode="${navMode}"><a class="inrcy-site-brand" href="${e(links.home)}" data-site-page="home">${e(brand)}</a>${navigation()}<details class="inrcy-site-mobile-menu" data-site-menu><summary>${e(words[7])}${plus}</summary>${navigation(true)}</details></header>`;
+  html += `<main id="inrcy-site-main" tabindex="-1"><div class="inrcy-site-intro" data-opening="${plan.opening}" data-has-image="${Boolean(heroImage)}"${heroIndex >= 0 ? ` data-consumed-section="${heroIndex}"` : ""}><div class="inrcy-site-intro-copy">`;
+  html += `<p class="inrcy-site-kicker">${e(hero && hero.title !== page.title ? hero.title : page.id === "home" ? brand : label(page.id))}</p><h1>${e(page.title)}</h1><p class="inrcy-site-lead">${e(hero?.body || project.tagline)}</p>${hero?.items.length ? `<ul class="inrcy-site-intro-points">${hero.items.map(text => `<li>${e(text)}</li>`).join("")}</ul>` : ""}${cta(hero)}</div>`;
+  if (heroImage) html += imageMarkup(heroImage, words[11], true);
+  html += '</div><div class="inrcy-site-sections">';
+  let renderedContacts = false, renderedVideo = false, renderedNews = false;
+  const finalCtaIndex = sections.reduce((found, item) => item.section.type === "cta" ? item.index : found, -1);
+  const newsMarkup = () => {
+    if (renderedNews || page.id !== "home" || !newsUrl) return "";
+    renderedNews = true;
+    return `<section class="inrcy-site-news" aria-labelledby="inrcy-site-news-title"><div class="inrcy-section-heading"><h2 id="inrcy-site-news-title">${e(words[12])}</h2></div><iframe id="inrcy-site-news" src="${e(newsUrl)}" title="${e(words[12] + " — " + brand)}" loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" width="1200" height="560"></iframe></section>`;
+  };
+  const videoMarkup = () => {
+    if (renderedVideo || page.id !== "home" || !project.video) return "";
+    renderedVideo = true;
+    const video = project.video;
+    return `<figure class="inrcy-site-video"><video src="${e(video.url)}" controls playsinline preload="metadata" width="${video.width}" height="${video.height}" aria-label="${e(video.alt)}"></video><figcaption>${e(video.alt)}</figcaption></figure>`;
+  };
+  for (const item of sections) {
+    if (item.index === finalCtaIndex) html += videoMarkup() + newsMarkup();
+    const { section, index, density, images } = item;
+    const layout: SiteCompositionLayout = page.id === "faq" ? "accordion" : section.type === "contact" ? "contact" : item.layout;
+    const attrs = `class="inrcy-project-section" id="inrcy-section-${page.id}-${index + 1}" data-section="${section.type}" data-layout="${layout}" data-density="${density}" data-has-media="${images.length > 0}" data-items="${section.items.length}"`;
+    const body = `<p>${e(section.body)}</p>`;
+    const items = section.items.length ? `<${layout === "steps" ? "ol" : "ul"} class="inrcy-section-items">${section.items.map((text, position) => `<li>${layout === "steps" || layout === "bento" ? `<span class="inrcy-section-number" aria-hidden="true">${String(position + 1).padStart(2, "0")}</span>` : ""}<${section.type === "services" && (layout === "cards" || layout === "bento") ? "h3" : "p"}>${e(text)}</${section.type === "services" && (layout === "cards" || layout === "bento") ? "h3" : "p"}></li>`).join("")}</${layout === "steps" ? "ol" : "ul"}>` : "";
+    const media = images.length ? `<div class="inrcy-section-media" data-image-count="${images.length}">${images.map(image => imageMarkup(image, words[11])).join("")}</div>` : "";
+    if (layout === "accordion") {
+      html += `<section ${attrs}><details class="inrcy-site-answer" name="inrcy-faq-${page.id}"><summary><h2>${e(section.title)}</h2>${plus}</summary><div class="inrcy-site-answer-body">${body}${items}${cta(section)}${media}</div></details></section>`;
+    } else if (layout === "showcase") {
+      html += `<section ${attrs}>${media}<div class="inrcy-section-copy"><h2>${e(section.title)}</h2>${body}${items}${cta(section)}</div></section>`;
+    } else if (layout === "contact") {
+      html += `<section ${attrs}><div class="inrcy-section-copy"><h2>${e(section.title)}</h2>${body}${cta(section)}</div>${!renderedContacts ? contactMarkup(project, words) : ""}${items}${media}</section>`;
+      renderedContacts = true;
+    } else if (layout === "split") {
+      html += `<section ${attrs}><header class="inrcy-section-heading"><h2>${e(section.title)}</h2></header><div class="inrcy-section-copy">${body}${cta(section)}</div>${media}${items}</section>`;
+    } else {
+      html += `<section ${attrs}><div class="inrcy-section-heading"><h2>${e(section.title)}</h2>${body}${cta(section)}</div>${media}${items}</section>`;
+    }
+    if (layout === "showcase" || section.type === "story") html += videoMarkup();
+  }
+  html += videoMarkup() + newsMarkup();
+  if (page.id === "contact" && !renderedContacts) html += `<section class="inrcy-project-section" data-layout="contact"><h2>${e(words[5])}</h2>${contactMarkup(project, words)}</section>`;
+  html += `</div></main><footer class="inrcy-site-footer"><div class="inrcy-site-footer-brand">${anchor("home", brand)}<p>${e(project.tagline)}</p></div><div class="inrcy-site-footer-nav"><p class="inrcy-site-kicker">${e(words[8])}</p><ul>${project.pages.map(item => `<li>${anchor(item.id, label(item.id))}</li>`).join("")}</ul></div><div class="inrcy-site-footer-contact">${contactMarkup(project, words, true)}</div><div class="inrcy-site-colophon"><span>${e(brand)}</span><span>iNrCy</span></div></footer></div>`;
+  return html;
+}

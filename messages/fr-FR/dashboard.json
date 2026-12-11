@@ -2316,6 +2316,26 @@
     "importComposeLead": "Votre contenu importé est prêt. Demandez à l’IA de composer le site à partir des faits et médias approuvés, puis vérifiez l’aperçu avant publication.",
     "importMediaTitle": "Médias du site importé",
     "importMediaLead": "Ajoutez ou remplacez les images et vidéos. Les textes et la composition sont conservés ; modifiez-les depuis l’aperçu.",
-    "importMediaApply": "Appliquer les médias"
+    "importMediaApply": "Appliquer les médias",
+    "pageCountLabel": "Nombre de pages",
+    "pageCountIncluded": "3 pages incluses · création haut de gamme",
+    "pageCountOption": "{count} pages",
+    "pagePlan3": "Accueil, prestations et contact : un parcours essentiel et soigné.",
+    "pagePlan4": "Les 3 pages essentielles, plus votre zone d’intervention ou vos informations pratiques.",
+    "pagePlan5": "Accueil, trois prestations distinctes et contact. Chaque prestation a sa propre page.",
+    "pagePlan6": "Trois pages de prestations, accueil, informations pratiques et contact.",
+    "pagePlan7": "Le parcours 6 pages, plus les réponses aux questions fréquentes.",
+    "pagePlan8": "Le parcours 7 pages, plus une page pour présenter votre activité.",
+    "pageServicesDetailsRequired": "Pour 5 pages ou plus, précisez trois prestations distinctes dans votre ADN. Vous pouvez aussi choisir 3 ou 4 pages.",
+    "siteNewsAutomatic": "Vos actualités iNrCy seront intégrées automatiquement au site publié.",
+    "siteCompositionHelpTitle": "Comment votre site est composé",
+    "siteCompositionHelp": "La direction artistique, les textes et le référencement sont travaillés par des moteurs spécialisés, dès les 3 pages incluses.",
+    "refineModeLabel": "Type de modification",
+    "refineModeAuto": "Automatique",
+    "refineModeDesign": "Direction artistique",
+    "refineModeText": "Textes",
+    "refineModeSeo": "Référencement",
+    "refinementModeRequired": "Sélectionnez Automatique pour combiner une modification du design, des textes et du référencement.",
+    "generationPipelineRecovery": "Une étape IA attend la vérification de son résultat. Reprenez la demande conservée sans relancer la création."
   }
 }

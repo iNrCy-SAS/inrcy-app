@@ -2316,6 +2316,26 @@
     "importComposeLead": "O conteúdo importado está pronto. Peça à IA para compor o site a partir dos factos e conteúdos multimédia aprovados e reveja a pré-visualização antes de publicar.",
     "importMediaTitle": "Multimédia do site importado",
     "importMediaLead": "Adicione ou substitua imagens e vídeos. Os textos e a composição são preservados; edite-os na pré-visualização.",
-    "importMediaApply": "Aplicar multimédia"
+    "importMediaApply": "Aplicar multimédia",
+    "pageCountLabel": "Número de páginas",
+    "pageCountIncluded": "3 páginas incluídas · design de elevada qualidade",
+    "pageCountOption": "{count} páginas",
+    "pagePlan3": "Início, serviços e contacto: um percurso essencial e cuidado.",
+    "pagePlan4": "As 3 páginas essenciais, mais a sua área de intervenção ou informações práticas.",
+    "pagePlan5": "Início, três serviços distintos e contacto. Cada serviço tem a sua própria página.",
+    "pagePlan6": "Três páginas de serviços, início, informações práticas e contacto.",
+    "pagePlan7": "O percurso de 6 páginas, mais respostas às perguntas frequentes.",
+    "pagePlan8": "O percurso de 7 páginas, mais uma página para apresentar a sua atividade.",
+    "pageServicesDetailsRequired": "Para 5 páginas ou mais, descreva três serviços distintos no seu perfil empresarial. Também pode escolher 3 ou 4 páginas.",
+    "siteNewsAutomatic": "As suas notícias iNrCy serão integradas automaticamente no site publicado.",
+    "siteCompositionHelpTitle": "Como o seu site é composto",
+    "siteCompositionHelp": "A direção artística, os textos e a otimização para motores de pesquisa são trabalhados por motores especializados, desde as 3 páginas incluídas.",
+    "refineModeLabel": "Tipo de alteração",
+    "refineModeAuto": "Automático",
+    "refineModeDesign": "Direção artística",
+    "refineModeText": "Textos",
+    "refineModeSeo": "Otimização para motores de pesquisa",
+    "refinementModeRequired": "Selecione Automático para combinar alterações de design, textos e otimização para motores de pesquisa.",
+    "generationPipelineRecovery": "Uma etapa de IA aguarda a verificação do seu resultado. Retome o pedido guardado sem iniciar novamente a criação."
   }
 }

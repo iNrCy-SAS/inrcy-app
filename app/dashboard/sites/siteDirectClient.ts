@@ -42,7 +42,7 @@ async function response(v: unknown, accountId: string): Promise<StaticSiteRespon
     if (!site || !object(p) || !uuid(p.id) || p.siteId !== site.id || !uuid(p.idempotencyKey) || !hash(p.projectHash) || !version(p.expectedVersion) || p.version !== p.expectedVersion + 1
       || p.manifestHash !== null && !hash(p.manifestHash) || p.technicalUrl !== site.technicalUrl || !https(p.baseUrl) || typeof p.indexable !== "boolean"
       || !["pending", "applied", "needs_attention"].includes(String(p.status)) || !["pending", "preparing", "prepared", "dispatching", "unknown", "applied"].includes(String(p.phase))
-      || (p.status === "applied") !== (p.phase === "applied") || !Array.isArray(p.pages) || p.pages.length > 6) invalid();
+      || (p.status === "applied") !== (p.phase === "applied") || !Array.isArray(p.pages) || p.pages.length > 8) invalid();
     const projectSnapshot = parseGeneratedSite(p.projectSnapshot);
     if (!projectSnapshot || await directProjectHash(projectSnapshot) !== p.projectHash) invalid();
     const pages = p.pages.map((page: unknown) => { if (!object(page) || typeof page.key !== "string" || typeof page.path !== "string" || typeof page.url !== "string"

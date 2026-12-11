@@ -7,6 +7,7 @@ export const SITE_CREATION_PLAN_VERSION = 1 as const;
 const GOALS = ["present_business", "generate_contacts", "request_quotes", "book_appointments", "sell_online"] as const;
 const CALLS_TO_ACTION = ["contact", "request_quote", "call", "book"] as const;
 const PAGES = SITE_CREATION_PAGE_IDS;
+const LEGACY_DEFAULT_PAGES = ["home", "services", "about", "approach", "faq", "contact"] as const;
 const LANGUAGES = ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh"] as const;
 const TONES = ["serious", "warm", "fun", "premium", "direct"] as const;
 const DOMAIN_STRATEGIES = ["existing_domain", "requested_domain", "decide_later"] as const;
@@ -87,9 +88,9 @@ export function buildSiteCreationQuestionnaire(input: { dna?: SiteCreationDna | 
     serviceAreas: field("serviceAreas", answers, business.interventionZones, value => list(value)),
     goal: field("goal", answers, null, value => choice(GOALS, value)),
     callToAction: field("callToAction", answers, null, value => choice(CALLS_TO_ACTION, value)),
-    pages: field("pages", answers, [...PAGES], value => {
+    pages: field("pages", answers, [...LEGACY_DEFAULT_PAGES], value => {
       const entries = list(value, 12);
-      return entries && entries.length <= 6 && entries.every(entry => choice(PAGES, entry)) ? entries as (typeof PAGES[number])[] : null;
+      return entries && entries.length <= 8 && entries.every(entry => choice(PAGES, entry)) ? entries as (typeof PAGES[number])[] : null;
     }, "suggested"),
     language: field("language", answers, preferences.language, value => choice(LANGUAGES, value)),
     tone: field("tone", answers, preferences.tone, value => choice(TONES, value)),

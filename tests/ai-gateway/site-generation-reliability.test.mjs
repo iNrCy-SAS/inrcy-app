@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
+import {compositionV2} from '../sites/composition-v2.fixture.mjs';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),BASE=process.env.INRCY_TEST_REPO??ROOT;
 const req=createRequire(path.join(BASE,'package.json')),ts=req('typescript');
 const IDS=['home','services','about','approach','faq','contact'];
@@ -19,7 +20,7 @@ function runtime({http,guardFailure,direct=true}={}){
  class Clock extends Date{constructor(value){super(value===undefined?now:value);}static now(){return now;}}
  class SiteApiError extends Error{constructor(code,status=400){super(code);this.code=code;this.status=status;}}
  const overrides={
-  'lib/sites/access.ts':{SiteApiError},'lib/sites/creationAccess.ts':{},'lib/sites/siteCreationProject.ts':{},'lib/sites/siteGenerationExecution.ts':{},
+  'lib/sites/siteBrandIdentity.ts':{},'lib/sites/siteGenerationPipelineStore.ts':{},'lib/sites/access.ts':{SiteApiError},'lib/sites/creationAccess.ts':{},'lib/sites/siteCreationProject.ts':{},'lib/sites/siteGenerationExecution.ts':{},
   'lib/aiGatewayConfig.ts':{cleanAiGatewayEnv:v=>String(v||'').trim(),getAiGatewayCredential:()=> 'synthetic-only',normalizeAiGatewayBaseUrl:()=> 'https://gateway.invalid/v1',normalizeGatewayModelId:v=>String(v||'').trim()},
   'lib/aiGatewayAccountGuard.ts':{reserveAiGatewayAccountAttempt:async()=>{if(guardFailure)throw Object.assign(new Error('Guard unavailable'),{code:'ai_gateway_guard_unavailable'});accounting.reserved++;return{};},commitAiGatewayAccountAttempt:async()=>{accounting.committed++;},rollbackAiGatewayAccountAttempt:async()=>{accounting.rolledBack++;},recordAiGatewayAccountFailure:async()=>{}},
   'lib/aiGatewayOperationTelemetry.ts':{recordAiGatewayOperationCall(){}},
@@ -94,4 +95,10 @@ test('the prompt distinguishes page IDs from the exact allowed section type enum
  const h=runtime(),generation=h.load('lib/sites/siteGeneration.ts'),prompt=generation.siteGenerationPrompt(STATE);
  for(const type of generation.SITE_GENERATION_RESPONSE_SCHEMA.properties.pages.items.properties.sections.items.properties.type.enum)assert.ok(prompt.system.includes(type));
  assert.match(prompt.system,/Sur la page faq, utilise story/);
+});
+test('a duplicated V2 composition is repaired within the same bounded operation and economic guards',async()=>{
+ const good=compositionV2(valid()),bad=structuredClone(good);bad.pages[1].sections[1].body=bad.pages[0].sections[1].body;
+ const h=runtime({http:(_request,index)=>({durationMs:1000,value:index===0?bad:good})});const {result,calls}=await h.reviewed();
+ assert.equal(result.artDirection.version,2);assert.equal(calls,2);assert.equal(h.requests.length,2);assert.equal(h.requests[0].deadlineAt,h.requests[1].deadlineAt);assert.deepEqual(h.accounting,{reserved:2,committed:2,rolledBack:0});
+ assert.match(h.requests[1].body.input[0].content[0].text,/pas de page dupliquée ni de long paragraphe répété/u);
 });

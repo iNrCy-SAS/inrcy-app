@@ -6,6 +6,7 @@ import { requireSiteCreationAccess } from "./creationAccess";
 import { requireSiteDraftReadAccess } from "./preflightDrafts";
 import { parseSitePreflightDraft } from "./preflightDraftContracts";
 import { parseGeneratedSite } from "./generatedProject";
+import type { SitePipelineFinalWrite } from "./siteGenerationPipelineStore";
 import { SITE_PROJECT_MAX_BYTES } from "./siteProjectLimits";
 import { canonicalSiteGenerationInput, parseSiteGenerationRecoveryEnvelope, siteGenerationJournalHash, siteGenerationJournalUuid, type SiteGenerationCanonicalInput, type SiteGenerationJournalSnapshot, type SiteGenerationRecoveryEnvelope } from "./siteGenerationJournalContracts";
 import { operateSiteGenerationCredits, siteGenerationCreditReference, type SiteGenerationCreditIdentity, type SiteGenerationCreditReceipt } from "./siteGenerationJournalCredits";
@@ -58,6 +59,11 @@ async function readFor(access: Pick<SiteAccess, "accountId" | "actorId">, draftK
 export class SiteGenerationJournalExecution {
   readonly identity: SiteGenerationCreditIdentity;
   private lease: Lease;
+  private finalWrite?: SitePipelineFinalWrite;
+  registerPipelineFinal(write: SitePipelineFinalWrite) {
+    if (this.finalWrite) return invalid();
+    this.finalWrite = write;
+  }
   private snapshot: SiteGenerationJournalSnapshot;
   constructor(private readonly access: SiteAccess, lease: Lease, snapshot: SiteGenerationJournalSnapshot) { this.lease = lease; this.snapshot = snapshot; this.identity = { journalId: lease.journalId, accountId: lease.accountId, attempt: lease.attempt }; }
   private async step(event: string, payload: Record<string, unknown> = {}) {
@@ -67,6 +73,10 @@ export class SiteGenerationJournalExecution {
   async refresh() {
     const value = await rpc("site_generation_journal_peek", { p_account_id: this.access.accountId, p_draft_key: this.lease.draftKey, p_worker_id: this.lease.workerId, p_fence: this.lease.fence });
     if (!object(value)) return invalid(); this.snapshot = parseSiteGenerationJournalSnapshot(value.snapshot); this.lease = leaseValue(value.lease, this.access.accountId, this.snapshot.recovery); return this.snapshot;
+  }
+  pipelineIdentity() {
+    return { accountId: this.access.accountId, actorId: this.access.actorId, journalId: this.lease.journalId,
+      attempt: this.lease.attempt, workerId: this.lease.workerId, fence: this.lease.fence, inputHash: this.snapshot.recovery.inputHash };
   }
   markExternal() { return this.step("external_started"); }
   markProvider() { return this.step("provider_started"); }
@@ -81,7 +91,13 @@ export class SiteGenerationJournalExecution {
     const serialized = JSON.stringify(normalized); if (Buffer.byteLength(serialized) > SITE_PROJECT_MAX_BYTES) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
     const projectHash = hash(serialized);
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { return await this.step("result_saved", { projectSerialized: serialized, projectHash }); }
+      try {
+        if (!this.finalWrite) return await this.step("result_saved", { projectSerialized: serialized, projectHash });
+        await this.finalWrite(serialized, projectHash);
+        const snapshot = await this.refresh();
+        if (snapshot.projectHash !== projectHash || !snapshot.resultAvailable) return invalid();
+        return snapshot;
+      }
       catch (error) {
         const observed = await this.refresh().catch(() => null);
         if (observed?.projectHash === projectHash && observed.resultAvailable) return observed;

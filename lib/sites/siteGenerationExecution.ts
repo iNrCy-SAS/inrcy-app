@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { SiteApiError, siteError, siteJson, type SiteAccess } from "./access";
+import { isSiteNonDispatchFailure } from "./siteGenerationNonDispatch";
 import { requireSiteCreationAccess } from "./creationAccess";
 import { beginSiteGenerationJournal, type SiteGenerationJournalExecution } from "./siteGenerationJournal";
 import { reserveSiteGenerationCredits, operateSiteGenerationCredits, type SiteGenerationCreditReceipt } from "./siteGenerationJournalCredits";
@@ -25,7 +26,7 @@ const safeError = (error: unknown) => error instanceof SiteApiError ? error
 export async function runDurableSiteGeneration(options: {
   request: Request; access: SiteAccess; recovery: unknown; canonical: SiteGenerationCanonicalInput;
   assertCurrent(): Promise<void>;
-  build(beforeCall: () => Promise<void>): Promise<SiteGeneratedProject>;
+  build(beforeCall: () => Promise<void>, execution: SiteGenerationJournalExecution): Promise<SiteGeneratedProject>;
 }): Promise<SiteDurableGenerationResult | Response> {
   const { request, access } = options;
   request.signal.throwIfAborted();
@@ -55,7 +56,7 @@ export async function runDurableSiteGeneration(options: {
       catch { receipt = null; }
     }
     if (receipt) await execution.bindCredit(receipt).catch(() => undefined);
-    const definitiveFailure = error.code === "SITE_AI_INVALID_RESPONSE";
+    const definitiveFailure = error.code === "SITE_AI_INVALID_RESPONSE" || isSiteNonDispatchFailure(error);
     const knownFailure = !produced && (!providerStarted || definitiveFailure) && (!quotaAttempted || released(receipt));
     await execution.fail({ errorCode: error.code, outcome: knownFailure ? "known_failed" : "unknown", definitiveFailure }).catch(() => undefined);
   };
@@ -77,7 +78,7 @@ export async function runDurableSiteGeneration(options: {
     const project = await options.build(async () => {
       request.signal.throwIfAborted(); await options.assertCurrent();
       if (!providerStarted) { await execution.markProvider(); providerStarted = true; }
-    });
+    }, execution);
     // No browser cancellation/ADN/commercial check occurs between the validated output and its durable staging.
     produced = true; await execution.stageResult(project); staged = true;
     await options.assertCurrent(); request.signal.throwIfAborted();

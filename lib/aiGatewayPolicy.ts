@@ -334,8 +334,9 @@ export function getDefaultAllowedAiGatewayModels(extraModels: unknown = ""): Set
   return models;
 }
 
-export function assertAllowedAiGatewayModel(model: string, extraModels: unknown = ""): void {
-  if (!getDefaultAllowedAiGatewayModels(extraModels).has(model)) {
+export function assertAllowedAiGatewayModel(model: string, extraModels: unknown = "", feature?: AiGenerationFeature): void {
+  const siteModel = feature === "sites.generate" && ["anthropic/claude-sonnet-5.5", "anthropic/claude-opus-5.5", "openai/gpt-6.2-sol"].includes(model);
+  if (!siteModel && !getDefaultAllowedAiGatewayModels(extraModels).has(model)) {
     throw new Error(`Modèle IA non autorisé par la politique iNrCy : ${model}`);
   }
 }

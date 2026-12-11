@@ -10,6 +10,7 @@ import {
   createLatestChannelResponseGate,
   hasCompleteOfficialDashboardChannelState,
   mergeDashboardHydrationState,
+  projectDashboardStaticSitePresence,
 } from "../../lib/dashboardChannelSync.ts";
 
 type Dict = Record<string, any>;
@@ -90,6 +91,7 @@ function harness() {
     buildOfficialDashboardChannelState,
     hasCompleteOfficialDashboardChannelState,
     mergeDashboardHydrationState,
+    projectDashboardStaticSitePresence,
     normalizeNativeChannelStates,
     normalizeDashboardConnectionPatch,
     projectDashboardConnectionCachePatch,

@@ -2316,6 +2316,26 @@
     "importComposeLead": "Uw geïmporteerde inhoud is klaar. Laat AI de website vormgeven met de goedgekeurde feiten en media en controleer de voorvertoning vóór publicatie.",
     "importMediaTitle": "Media van de geïmporteerde website",
     "importMediaLead": "Voeg afbeeldingen en video’s toe of vervang ze. Tekst en vormgeving blijven behouden; pas die aan vanuit de voorvertoning.",
-    "importMediaApply": "Media toepassen"
+    "importMediaApply": "Media toepassen",
+    "pageCountLabel": "Aantal pagina’s",
+    "pageCountIncluded": "3 pagina’s inbegrepen · hoogwaardig ontwerp",
+    "pageCountOption": "{count} pagina’s",
+    "pagePlan3": "Home, diensten en contact: een gerichte en zorgvuldig ontworpen website.",
+    "pagePlan4": "De 3 essentiële pagina’s, plus uw werkgebied of praktische informatie.",
+    "pagePlan5": "Home, drie verschillende diensten en contact. Elke dienst krijgt een eigen pagina.",
+    "pagePlan6": "Drie dienstenpagina’s, home, praktische informatie en contact.",
+    "pagePlan7": "De website met 6 pagina’s, plus antwoorden op veelgestelde vragen.",
+    "pagePlan8": "De website met 7 pagina’s, plus een pagina over uw bedrijf.",
+    "pageServicesDetailsRequired": "Beschrijf voor 5 of meer pagina’s drie verschillende diensten in uw bedrijfsprofiel. U kunt ook 3 of 4 pagina’s kiezen.",
+    "siteNewsAutomatic": "Uw iNrCy-nieuws wordt automatisch op de gepubliceerde website opgenomen.",
+    "siteCompositionHelpTitle": "Hoe uw website wordt samengesteld",
+    "siteCompositionHelp": "Art direction, teksten en zoekmachineoptimalisatie worden verzorgd door gespecialiseerde engines, vanaf de 3 inbegrepen pagina’s.",
+    "refineModeLabel": "Soort wijziging",
+    "refineModeAuto": "Automatisch",
+    "refineModeDesign": "Art direction",
+    "refineModeText": "Teksten",
+    "refineModeSeo": "Zoekmachineoptimalisatie",
+    "refinementModeRequired": "Kies Automatisch om wijzigingen in ontwerp, teksten en zoekmachineoptimalisatie te combineren.",
+    "generationPipelineRecovery": "Het resultaat van een AI-stap moet nog worden gecontroleerd. Hervat de opgeslagen aanvraag zonder de creatie opnieuw te starten."
   }
 }

@@ -17,7 +17,7 @@ test("Ads Premium uses Terra first with the three established fallbacks", () => 
   assert.deepEqual([...ADS_CAMPAIGN_MODEL_CHAIN], [
     "openai/gpt-5.6-terra",
     "anthropic/claude-sonnet-4.6",
-    "mistral/mistral-medium-3.5",
+    "mistral/mistral-large-4",
     "google/gemini-3-flash",
   ]);
   assert.equal(new Set(ADS_CAMPAIGN_MODEL_CHAIN).size, 4);
@@ -158,7 +158,7 @@ test("a failed primary repair consumes one of the four paid attempts", async () 
     validate: () => null,
     canRepairPrimary: () => true,
   }), (error: unknown) => error instanceof AdsCampaignModelChainError && error.attemptedModels.length === 4);
-  assert.deepEqual(called, ["openai/gpt-5.6-terra", "openai/gpt-5.6-terra", "anthropic/claude-sonnet-4.6", "mistral/mistral-medium-3.5"]);
+  assert.deepEqual(called, ["openai/gpt-5.6-terra", "openai/gpt-5.6-terra", "anthropic/claude-sonnet-4.6", "mistral/mistral-large-4"]);
 });
 
 test("an account guard error stops the chain rather than trying another supplier", async () => {

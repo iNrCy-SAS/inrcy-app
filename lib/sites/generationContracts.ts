@@ -4,8 +4,9 @@ import type { SiteGenerationJournalSnapshot, SiteGenerationRecoveryEnvelope } fr
 
 /** Local, unpublished preview only. All generated strings are plain text. */
 export type SiteGenerationRequest = SiteCreationProjectRequest & { instructions?: string; recovery: SiteGenerationRecoveryEnvelope };
-export type SiteRefinementRequest = SiteCreationProjectRequest & { project: SiteGeneratedProject; instruction: string; recovery: SiteGenerationRecoveryEnvelope };
-export type SiteGeneratedPageId = "home" | "services" | "about" | "approach" | "faq" | "contact";
+export type SiteRefinementMode = "auto" | "design" | "text" | "seo";
+export type SiteRefinementRequest = SiteCreationProjectRequest & { project: SiteGeneratedProject; instruction: string; refinementMode?: SiteRefinementMode; recovery: SiteGenerationRecoveryEnvelope };
+export type SiteGeneratedPageId = "home" | "services" | "service2" | "service3" | "area" | "about" | "approach" | "faq" | "contact";
 export type SiteGeneratedSectionType = "hero" | "services" | "story" | "values" | "process" | "contact" | "cta";
 export type SiteGeneratedCtaAction = "contact" | "services" | "quote" | "booking";
 export type SiteGeneratedSection = {
@@ -18,6 +19,8 @@ export type SiteGeneratedSection = {
 export type SiteGeneratedPage = {
   id: SiteGeneratedPageId;
   title: string;
+  /** V2-only short, plain navigation text. Historical readers never inject it into V1 hashes. */
+  navLabel?: string;
   sections: SiteGeneratedSection[];
 };
 export type SiteGeneratedSeo = { pages: { id: SiteGeneratedPageId; title: string; description: string }[] };
@@ -26,7 +29,7 @@ export type SiteGeneratedVisuals = { hero: SiteGeneratedImage | null; gallery: S
 export type SiteGeneratedVideo = { id: string; url: string; alt: string; width: number; height: number; durationSeconds: number; source: "upload" };
 export type SiteGeneratedDesign = "editorial" | "organic" | "bold" | "precise" | "studio";
 /** Versioned composition choices; never arbitrary model CSS/HTML/fonts. Absent on historical drafts. */
-export type SiteArtDirection = {
+export type SiteArtDirectionV1 = {
   version: 1;
   concept: "editorial" | "immersive" | "graphic";
   hero: "split" | "fullbleed" | "editorial";
@@ -39,6 +42,21 @@ export type SiteArtDirection = {
   detail: "line" | "outline" | "minimal";
   sections: { pageId: SiteGeneratedPageId; layouts: ("split" | "cards" | "statement" | "steps" | "inset")[] }[];
 };
+/** New composition instructions are finite, plain data; media never identifies an asset or initiates a purchase. */
+export type SiteArtDirectionV2 = Omit<SiteArtDirectionV1, "version" | "hero" | "sections"> & {
+  version: 2;
+  hero: SiteArtDirectionV1["hero"] | "panorama" | "stacked";
+  header: "minimal" | "framed" | "split";
+  signature: "quiet" | "contrast" | "expressive";
+  sections: {
+    pageId: SiteGeneratedPageId;
+    layouts: ("split" | "cards" | "statement" | "steps" | "inset" | "bento" | "showcase" | "accordion" | "contact")[];
+    opening: "lead" | "compact";
+    density: ("brief" | "balanced" | "detailed")[];
+    media: ("none" | "feature" | "gallery")[];
+  }[];
+};
+export type SiteArtDirection = SiteArtDirectionV1 | SiteArtDirectionV2;
 export type SiteGeneratedProject = {
   id: string;
   generatedAt: string;

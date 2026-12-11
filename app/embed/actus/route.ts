@@ -117,8 +117,31 @@ export async function GET(req: Request) {
     const design = searchParams.has("design") ? clampDesign(searchParams.get("design")) : undefined;
     const theme = clampTheme(searchParams.get("theme"));
     const accent = clampAccent(searchParams.get("accent"));
-    const frameId = (searchParams.get("frameId") || "inrcy-embed").trim().slice(0, 120);
+    const requestedFrameId = (searchParams.get("frameId") || "inrcy-embed").trim();
+    const frameId = /^[a-z0-9_-]{1,120}$/iu.test(requestedFrameId) ? requestedFrameId : "inrcy-embed";
     const token = searchParams.get("token") || "";
+    const language = searchParams.has("site") ? searchParams.get("lang") ?? "fr" : undefined;
+
+    // Static sites share OVH technical hostnames: never use that hostname to
+    // resolve an account. This explicit mode cannot fall back to legacy tokens.
+    if (searchParams.has("site")) {
+      const empty = (status: number) => htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId, language }), status);
+      const siteId = searchParams.get("site") || "";
+      if (searchParams.getAll("site").length !== 1 || searchParams.getAll("token").length !== 1 || searchParams.getAll("source").length !== 1
+        || searchParams.has("domain") || searchParams.get("source") !== "site_web"
+        || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(siteId) || !/^s2\.[A-Za-z0-9_-]{43}$/u.test(token)
+        || searchParams.getAll("lang").length > 1 || !["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"].includes(language ?? "")) return empty(400);
+      const limited = await enforceRateLimit({ name: "embed_actus_static", identifier: `${getClientIp(req)}:${siteId.toLowerCase()}`, limit: 180, window: "5 m" });
+      if (limited) return empty(429);
+      const { resolveStaticNewsAccount } = await import("@/lib/sites/siteStaticNews");
+      const accountId = await resolveStaticNewsAccount(siteId, token, req.signal);
+      if (!accountId) return empty(403);
+      const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!url || !key) return empty(503);
+      const supabase = createClient(url, key, { auth: { persistSession: false } });
+      const articles = await loadSiteWebWidgetArticles(supabase, accountId, limit);
+      return htmlResponse(renderEmbedHtml({ title, articles, layout, font, design, theme, accent, frameId, language }));
+    }
 
     if (!domain) return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId }), 400, domain);
     if (!source) return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId }), 400, domain);

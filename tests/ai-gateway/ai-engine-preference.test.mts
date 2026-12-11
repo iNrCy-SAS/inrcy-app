@@ -45,7 +45,7 @@ test("the eight selectable engines map to provider/model Gateway identifiers", (
       openai: "openai/gpt-5.6-luna",
       anthropic: "anthropic/claude-sonnet-4.6",
       google: "google/gemini-3-flash",
-      mistral: "mistral/mistral-medium-3.5",
+      mistral: "mistral/mistral-large-4",
       xai: "spacexai/grok-4.20-non-reasoning",
       perplexity: "perplexity/sonar",
       deepseek: "deepseek/deepseek-v4-pro-0813",

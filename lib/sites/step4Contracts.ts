@@ -1,6 +1,6 @@
 import type { SITE_CREATION_QUESTIONS, SiteCreationFieldId, SiteCreationQuestionnaire } from "./siteCreationPlan";
-/** New generated sites include these six sections; readers continue to accept older three/four-page sites. */
-export const SITE_CREATION_PAGE_IDS = ["home", "services", "about", "approach", "faq", "contact"] as const;
+/** Canonical relative order of historical IDs is preserved. New choices explicitly select three to eight pages. */
+export const SITE_CREATION_PAGE_IDS = ["home", "services", "service2", "service3", "area", "about", "approach", "faq", "contact"] as const;
 
 /** Public project preparation. No infrastructure, provider credentials or executable plan is exposed. */
 export type SiteCreationProjectFieldId = Exclude<SiteCreationFieldId, "logoAssetId" | "mediaAssetIds">;

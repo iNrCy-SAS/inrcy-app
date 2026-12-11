@@ -7,7 +7,7 @@ import { isPlannedAdsChannel } from "./adsChannelCapabilities.ts";
 export const ADS_CAMPAIGN_MODEL_CHAIN = [
   "openai/gpt-5.6-terra",
   "anthropic/claude-sonnet-4.6",
-  "mistral/mistral-medium-3.5",
+  "mistral/mistral-large-4",
   "google/gemini-3-flash",
 ] as const;
 

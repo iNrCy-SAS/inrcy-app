@@ -75,6 +75,23 @@ export type AiGenerationAttemptTrace = {
 
 const AI_GENERATION_ATTEMPT_TRACE = Symbol.for("inrcy.ai-generation-attempt-trace");
 
+type SiteAiNonDispatchReason = "account_limit" | "guard_unavailable" | "deadline";
+const siteNonDispatch = new WeakMap<object, SiteAiNonDispatchReason>();
+
+/** Evidence from the local single-call transport, never inferred from provider text. */
+export function getSiteAiNonDispatchReason(error: unknown): SiteAiNonDispatchReason | null {
+  return error && typeof error === "object" ? siteNonDispatch.get(error) ?? null : null;
+}
+
+function markSiteNonDispatch(error: unknown): void {
+  if (!error || typeof error !== "object" || !("code" in error)) return;
+  switch (error.code) {
+    case "ai_gateway_account_limit_reached": siteNonDispatch.set(error, "account_limit"); break;
+    case "ai_gateway_guard_unavailable": siteNonDispatch.set(error, "guard_unavailable"); break;
+    case "ai_operation_deadline_exceeded": siteNonDispatch.set(error, "deadline"); break;
+  }
+}
+
 export function getAiGenerationAttemptTrace(error: unknown): AiGenerationAttemptTrace | undefined {
   if (!error || typeof error !== "object") return undefined;
   return (error as Record<PropertyKey, unknown>)[AI_GENERATION_ATTEMPT_TRACE] as
@@ -472,6 +489,9 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
   });
 
   const attemptReservations = new Map<number, AiGatewayAccountAttemptReservation | null>();
+  const strictSite = opts.feature === "sites.generate" && opts.allowProviderFallback === false && target.retries === 0;
+  const estimatedUsage = { inputTokens: estimatedInputTokens, outputTokens: args.policyMaxOutputTokens,
+    totalTokens: estimatedInputTokens + args.policyMaxOutputTokens };
   let successfulReservation: AiGatewayAccountAttemptReservation | null = null;
   let httpAttempts = 0;
   let res: Response;
@@ -504,11 +524,12 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
       retries: target.retries,
       timeoutMs: target.timeoutMs,
       deadlineAt: target.deadlineAt,
+      bufferResponseBody: strictSite,
+      onDispatch: () => { httpAttempts++; },
       // Un 404 indique généralement un modèle ou un endpoint indisponible :
       // basculer immédiatement vers le moteur de secours au lieu de perdre un essai.
       retryStatuses: [408, 500, 502, 503, 504],
       onAttempt: async (attempt) => {
-        httpAttempts = Math.max(httpAttempts, attempt + 1);
         const reservation = await reserveAiGatewayAccountAttempt(opts.accountId, {
           feature: opts.feature,
           estimatedInputTokens,
@@ -517,8 +538,16 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
         });
         attemptReservations.set(attempt, reservation);
       },
-      onAttemptSettled: async ({ attempt, response }) => {
+      onAttemptSettled: async ({ attempt, dispatched, response, error }) => {
         const reservation = attemptReservations.get(attempt) || null;
+        if (strictSite && dispatched === false && httpAttempts === 0) markSiteNonDispatch(error);
+        if (strictSite && dispatched && error && (!response || response.ok)) {
+          // A paid request may have completed remotely. Settle this one reservation
+          // conservatively, without another attempt or a second functional quota.
+          await commitAiGatewayAccountAttempt({ reservation, feature: opts.feature,
+            model: target.accountingModel, usage: estimatedUsage });
+          return;
+        }
         if (response?.ok) {
           successfulReservation = reservation;
           return;
@@ -638,11 +667,7 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
       reservation: successfulReservation,
       feature: opts.feature,
       model: target.accountingModel,
-      usage: {
-        inputTokens: estimatedInputTokens,
-        outputTokens: args.policyMaxOutputTokens,
-        totalTokens: estimatedInputTokens + args.policyMaxOutputTokens,
-      },
+      usage: estimatedUsage,
     }).catch(() => undefined);
     throw error;
   }
@@ -650,11 +675,7 @@ async function executeAiJsonAttempt<T extends AiResponseJSON>(args: {
   const usage = parseUsage(json);
   const usageForGuard = usage.totalTokens > 0
     ? usage
-    : {
-        inputTokens: estimatedInputTokens,
-        outputTokens: args.policyMaxOutputTokens,
-        totalTokens: estimatedInputTokens + args.policyMaxOutputTokens,
-      };
+    : estimatedUsage;
   const contentText = extractAiGatewayResponseText(json);
 
   await commitAiGatewayAccountAttempt({
@@ -769,7 +790,7 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
   const primaryRouting = resolveRequestedRouting(opts, hasImages);
   const primaryModel = normalizeGatewayModelId(primaryRouting.model);
   const primaryEngine = "engine" in opts ? opts.engine : undefined;
-  assertAllowedAiGatewayModel(primaryModel, process.env.AI_GATEWAY_ALLOWED_MODELS);
+  assertAllowedAiGatewayModel(primaryModel, process.env.AI_GATEWAY_ALLOWED_MODELS, opts.feature);
 
   const maxOutputTokens = Math.max(
     128,
@@ -789,7 +810,12 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
   // Un appel logique peut utiliser un transport de secours sans multiplier le quota
   // fonctionnel. La réserve d'opération reste donc unique ; les appels réels sont
   // comptabilisés séparément par aiGatewayAccountGuard.
-  reserveAiOperationBudget(opts.budget, maxOutputTokens);
+  try {
+    reserveAiOperationBudget(opts.budget, maxOutputTokens);
+  } catch (error) {
+    if (opts.feature === "sites.generate" && opts.allowProviderFallback === false) markSiteNonDispatch(error);
+    throw error;
+  }
 
   const gatewayCredential = getAiGatewayCredential();
   const directCredential = getOpenAiDirectFallbackCredential();
@@ -830,7 +856,11 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
   };
   const siteStageTimeout = (stage: AiGenerationAttemptStage) => {
     const timeout=resolveSiteGenerationStageTimeoutMs({stage,hardDeadlineAt,requestedTimeoutMs,gatewayFallbackAvailable,directFallbackAvailable});
-    if(!timeout)throw new AiOperationDeadlineExceededError();
+    if (!timeout) {
+      const error = new AiOperationDeadlineExceededError();
+      if (stage === "primary" && opts.allowProviderFallback === false) markSiteNonDispatch(error);
+      throw error;
+    }
     return timeout;
   };
   const markStage = (stage: AiGenerationAttemptStage) => {
@@ -919,6 +949,7 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
         assertAllowedAiGatewayModel(
           gatewayFallback.model,
           process.env.AI_GATEWAY_ALLOWED_MODELS,
+          opts.feature,
         );
         const gatewayFallbackTimeoutMs = opts.feature === "sites.generate"
           ? siteStageTimeout("gateway_model")

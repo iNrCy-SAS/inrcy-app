@@ -2316,6 +2316,26 @@
     "importComposeLead": "导入内容已就绪。请让 AI 根据已批准的事实和媒体设计网站，并在发布前检查预览。",
     "importMediaTitle": "导入网站的媒体",
     "importMediaLead": "添加或更换图片和视频。文字与设计保持不变；请从预览中编辑它们。",
-    "importMediaApply": "应用媒体"
+    "importMediaApply": "应用媒体",
+    "pageCountLabel": "页面数量",
+    "pageCountIncluded": "包含 3 页 · 高品质设计",
+    "pageCountOption": "{count} 页",
+    "pagePlan3": "首页、服务和联系：精简且精心设计的浏览体验。",
+    "pagePlan4": "3 个核心页面，加上服务区域或实用信息页面。",
+    "pagePlan5": "首页、三项不同服务和联系。每项服务都有独立页面。",
+    "pagePlan6": "三个服务页面，以及首页、实用信息和联系页面。",
+    "pagePlan7": "6 页结构，加上常见问题解答。",
+    "pagePlan8": "7 页结构，加上介绍您业务的页面。",
+    "pageServicesDetailsRequired": "选择 5 页或更多页面时，请在业务资料中说明三项不同服务。您也可以选择 3 或 4 页。",
+    "siteNewsAutomatic": "您的 iNrCy 动态将自动集成到已发布的网站中。",
+    "siteCompositionHelpTitle": "网站如何编排",
+    "siteCompositionHelp": "从包含的 3 页起，艺术指导、文案和搜索优化均由专用引擎完成。",
+    "refineModeLabel": "修改类型",
+    "refineModeAuto": "自动",
+    "refineModeDesign": "艺术指导",
+    "refineModeText": "文案",
+    "refineModeSeo": "搜索优化",
+    "refinementModeRequired": "选择“自动”以结合设计、文案和搜索优化方面的修改。",
+    "generationPipelineRecovery": "某个 AI 步骤的结果有待核实。请继续已保存的请求，不要重新开始创建。"
   }
 }

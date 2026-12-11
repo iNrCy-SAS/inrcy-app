@@ -18,7 +18,7 @@ async function manifest(publicUrl: string, publication: StaticPublicationRow, si
   if (!value || value.format !== "inrcy-static-site" || value.formatVersion !== 1 || value.siteId !== publication.site_id
     || value.publicationId !== publication.id || value.version !== publication.version || value.projectHash !== publication.project_hash
     || value.baseUrl !== publication.base_url || value.indexable !== publication.indexable || !Array.isArray(value.files) || value.files.length > 32
-    || !Array.isArray(value.pages) || value.pages.length !== publication.pages.length || value.pages.length !== publication.project.pages.length || value.pages.length < 3 || value.pages.length > 6
+    || !Array.isArray(value.pages) || value.pages.length !== publication.pages.length || value.pages.length !== publication.project.pages.length || value.pages.length < 3 || value.pages.length > 8
     || typeof value.assetsBaseUrl !== "string") fail();
   let assets: URL;
   try { assets = new URL(value.assetsBaseUrl); } catch { fail(); }
@@ -32,7 +32,7 @@ async function manifest(publicUrl: string, publication: StaticPublicationRow, si
   const paths = new Set<string>();
   for (const entry of value.files) {
     const file = domainRecord(entry);
-    if (!file || typeof file.path !== "string" || !/^(?:index\.html|(?:services|about|approach|faq|contact)\/index\.html|assets\/site\.css|sitemap\.xml|robots\.txt)$/u.test(file.path)
+    if (!file || typeof file.path !== "string" || !/^(?:index\.html|(?:services|service2|service3|area|about|approach|faq|contact)\/index\.html|assets\/site\.css|sitemap\.xml|robots\.txt)$/u.test(file.path)
       || typeof file.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(file.sha256) || !Number.isSafeInteger(file.bytes) || Number(file.bytes) < 1 || Number(file.bytes) > 262144 || paths.has(file.path)) fail();
     paths.add(file.path);
   }

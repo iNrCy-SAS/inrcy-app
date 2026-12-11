@@ -31,7 +31,7 @@ function parsePublication(value: unknown, access: SiteAccess, site: StaticSiteRo
     || value.domain_launch_id !== null && !staticSiteUuid(value.domain_launch_id) || !["pending", "applied", "needs_attention"].includes(String(value.status))
     || !["pending", "preparing", "prepared", "dispatching", "unknown", "applied"].includes(String(value.phase)) || value.manifest_hash !== null && !staticSiteHash(value.manifest_hash)
     || value.bundle_files !== null && (!Array.isArray(value.bundle_files) || value.bundle_files.length > 64)
-    || !Array.isArray(value.pages) || value.pages.length > 6 || typeof value.prepare_started !== "boolean" || typeof value.publish_started !== "boolean" || !integer(value.lease_epoch)) invalid();
+    || !Array.isArray(value.pages) || value.pages.length > 8 || typeof value.prepare_started !== "boolean" || typeof value.publish_started !== "boolean" || !integer(value.lease_epoch)) invalid();
   const project = parseGeneratedSite(value.project);
   if (!project || JSON.stringify(project) !== value.project_serialized || createHash("sha256").update(value.project_serialized).digest("hex") !== value.project_hash
     || (value.status === "applied") !== (value.phase === "applied") || value.status === "applied" && !object(value.receipt)) invalid();

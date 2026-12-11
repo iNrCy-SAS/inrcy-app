@@ -2316,6 +2316,26 @@
     "importComposeLead": "Your imported content is ready. Ask AI to compose the site from the approved facts and media, then review the preview before publishing.",
     "importMediaTitle": "Imported website media",
     "importMediaLead": "Add or replace images and videos. Text and composition are preserved; edit them from the preview.",
-    "importMediaApply": "Apply media"
+    "importMediaApply": "Apply media",
+    "pageCountLabel": "Number of pages",
+    "pageCountIncluded": "3 pages included · premium design",
+    "pageCountOption": "{count} pages",
+    "pagePlan3": "Home, services and contact: a focused, carefully designed journey.",
+    "pagePlan4": "The 3 essential pages, plus your service area or practical information.",
+    "pagePlan5": "Home, three distinct services and contact. Each service has its own page.",
+    "pagePlan6": "Three service pages, home, practical information and contact.",
+    "pagePlan7": "The 6-page journey, plus answers to frequently asked questions.",
+    "pagePlan8": "The 7-page journey, plus a page introducing your business.",
+    "pageServicesDetailsRequired": "For 5 pages or more, describe three distinct services in your business profile. You can also choose 3 or 4 pages.",
+    "siteNewsAutomatic": "Your iNrCy news will be included automatically on the published site.",
+    "siteCompositionHelpTitle": "How your site is composed",
+    "siteCompositionHelp": "Art direction, copy and search optimisation are handled by specialised engines, starting with the 3 included pages.",
+    "refineModeLabel": "Type of change",
+    "refineModeAuto": "Automatic",
+    "refineModeDesign": "Art direction",
+    "refineModeText": "Copy",
+    "refineModeSeo": "Search optimisation",
+    "refinementModeRequired": "Select Automatic to combine changes to design, copy and search optimisation.",
+    "generationPipelineRecovery": "An AI step is awaiting verification of its result. Resume the saved request without starting creation again."
   }
 }

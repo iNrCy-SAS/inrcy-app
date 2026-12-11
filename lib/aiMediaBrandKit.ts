@@ -20,6 +20,8 @@ export type AiMediaBrandKit = {
   colors: [string, string, string];
   /** False when these are application fallback colours, not the professional's palette. */
   hasOfficialPalette: boolean;
+  /** Dominant colors sampled from the logo, before complementary shades. */
+  sourceColors?: readonly string[];
 };
 
 const FALLBACK_COLORS: [string, string, string] = [
@@ -55,7 +57,7 @@ function saturation(color: [number, number, number]) {
   return Math.max(...color) - Math.min(...color);
 }
 
-async function extractPalette(buffer: Buffer): Promise<[string, string, string] | null> {
+async function extractPalette(buffer: Buffer): Promise<{ colors: [string, string, string]; sourceColors: string[] } | null> {
   try {
     const sample = await sharp(buffer, { failOn: "none", pages: 1 })
       .rotate()
@@ -100,12 +102,13 @@ async function extractPalette(buffer: Buffer): Promise<[string, string, string] 
       if (selected.length === 3) break;
     }
     if (!selected.length) return null;
+    const sourceColors = selected.map((color) => toHex(...color));
     while (selected.length < 3) {
       const base = selected[0];
       const factor = selected.length === 1 ? 0.72 : 1.2;
       selected.push(base.map((value) => Math.min(255, value * factor)) as [number, number, number]);
     }
-    return selected.map((color) => toHex(...color)) as [string, string, string];
+    return { colors: selected.map((color) => toHex(...color)) as [string, string, string], sourceColors };
   } catch {
     return null;
   }
@@ -226,7 +229,8 @@ export async function loadAiMediaBrandKit(args: {
     logo: ownedLogo.logo,
     logoPath: ownedLogo.logoPath,
     logoVersion: ownedLogo.logoVersion,
-    colors: officialPalette || FALLBACK_COLORS,
+    colors: officialPalette?.colors || FALLBACK_COLORS,
     hasOfficialPalette: Boolean(officialPalette),
+    sourceColors: officialPalette?.sourceColors ?? [],
   };
 }

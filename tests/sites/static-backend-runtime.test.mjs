@@ -1,6 +1,8 @@
 /* Real publisher/store/renderer and PostgreSQL semantics; only authentication,
  * asset network and the signed hosting boundary are synthetic. No network. */
 import {test} from 'node:test';import assert from 'node:assert/strict';import {database,modules,access,ADMIN,sha} from './static-backend-fixture.mjs';
+import {randomUUID} from 'node:crypto';
+import {compositionProject} from './composition-renderer.fixture.mjs';
 async function fixture(options={}){const f=await database(),state={prepareCalls:0,publishCalls:0,reads:0,images:0,revoked:false,mode:'absent',receipt:null,last:null};let store;
  const host={async read(scope){state.reads++;return response(scope);},async prepare(scope){state.prepareCalls++;state.manifestHash=scope.manifestHash;state.mode='prepared';if(options.lostPrepare&&!state.lostPrepare){state.lostPrepare=true;throw Error('lost prepare ACK');}return response(scope);},async publish(input){state.publishCalls++;assert.deepEqual(Object.keys(input).sort(),['accountId','expectedVersion','files','manifestHash','operationId','siteId']);state.last=input;if(options.partial&&!state.partialCrashed){state.partialCrashed=true;state.mode='unknown';throw Error('crash after staged files');}if(options.unknown){state.mode='unknown';throw Error('ambiguous request');}completeHost();if(options.lostPublish&&!state.lostPublish){state.lostPublish=true;throw Error('lost publication ACK');}return response(input);}};
  function completeHost(){const input=state.last,manifest=JSON.parse(input.files.find(x=>x.path==='inrcy-manifest.json').content);state.mode='published';state.receipt={version:input.expectedVersion+1,operationId:input.operationId,siteId:input.siteId,accountId:ADMIN,hostId:f.site.host_id,manifestHash:input.manifestHash,technicalUrl:f.site.technical_url,projectHash:manifest.projectHash,baseUrl:manifest.baseUrl,indexable:manifest.indexable,pages:manifest.pages,files:input.files.map(x=>({path:x.path,sha256:sha(x.content),bytes:Buffer.byteLength(x.content)})),observedAt:new Date().toISOString()};if(options.badReceipt)state.receipt.accountId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';}
@@ -34,3 +36,18 @@ test('the same crash stays read-only without the explicit not-applied proof',asy
 
 test('partial internal staging resumes same operation and exact bundle on proof v2',async()=>{const f=await fixture({partial:true});try{const p=await f.begin();await f.run();const first=await f.state();assert.equal(first.publication.status,'pending');assert(first.publication.publish_started);assert.equal(f.transport.publishCalls,1);const original=f.transport.last;await f.run();const after=await f.state();assert.equal(after.publication.status,'applied');assert.equal(after.publication.id,p.id);assert.equal(after.site.version,1);assert.equal(f.transport.publishCalls,2);assert.deepEqual(f.transport.last,original);assert.equal(after.publication.last_retry_proof.version,2);assert.equal(after.publication.last_retry_proof.noForeignFiles,true);}finally{await f.db.close();}});
 test('partial staging without strong proof never calls publish again',async()=>{const f=await fixture({partial:true,noRetryProof:true});try{await f.begin();await f.run();await f.run();assert.equal(f.transport.publishCalls,1);assert.equal((await f.state()).publication.status,'pending');assert.equal((await f.state()).site.version,0);}finally{await f.db.close();}});
+
+test('new V2 publication includes the owned live-news capability once; a lost ACK reuses its exact immutable bundle',async()=>{
+ const f=await fixture({lostPrepare:true});let minted=0;
+ try{
+  const project=modules()('lib/sites/generatedProject.ts').parseGeneratedSite(compositionProject('editorial',false));assert.ok(project);const serialized=JSON.stringify(project);
+  await f.call('site_static_publication_begin',[ADMIN,ADMIN,f.site.id,randomUUID(),serialized,sha(serialized),0,f.site.technical_url,false,null]);
+  const {staticNewsWidgetUrl}=modules()('lib/sites/siteStaticNewsToken.ts');
+  f.deps.newsWidget=input=>{minted++;assert.equal(input.siteId,f.site.id);assert.equal(input.accountId,ADMIN);return{url:staticNewsWidgetUrl(input,'unit-only-not-a-real-secret')};};
+  await f.run();const first=await f.state();assert.equal(first.publication.status,'pending');assert.equal(minted,1);assert.ok(first.publication.bundle_files);
+  const home=first.publication.bundle_files.find(file=>file.path==='index.html').content;
+  assert.equal((home.match(/<iframe\b/gu)||[]).length,1);assert.ok(home.includes(f.site.id));assert.match(home,/sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"/u);assert.doesNotMatch(home,/allow-same-origin/u);
+  for(const file of first.publication.bundle_files.filter(file=>file.path.endsWith('/index.html')))assert.doesNotMatch(file.content,/<iframe\b/u);
+  await f.run();const final=await f.state();assert.equal(final.publication.status,'applied');assert.equal(minted,1);assert.deepEqual(final.publication.bundle_files,first.publication.bundle_files);assert.equal(f.transport.publishCalls,1);
+ }finally{await f.db.close();}
+});

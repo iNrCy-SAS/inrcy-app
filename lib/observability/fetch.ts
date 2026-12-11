@@ -22,9 +22,21 @@ export async function fetchWithTimeout(
   input: RequestInfo | URL,
   init: RequestInit & { timeoutMs?: number; requestId?: string; route?: string } = {}
 ): Promise<Response> {
+  return fetchAttempt(input, init);
+}
+
+type AttemptOptions = RequestInit & { timeoutMs?: number; requestId?: string; route?: string };
+async function fetchAttempt(
+  input: RequestInfo | URL,
+  init: AttemptOptions,
+  bufferBody = false,
+  onDispatch?: () => void,
+  onHeaders?: (response: Response) => void,
+): Promise<Response> {
   const { timeoutMs = 15_000, requestId, route, signal: upstreamSignal, ...rest } = init;
   const ctrl = new AbortController();
   const effectiveTimeout = Math.max(1, Math.floor(timeoutMs));
+  const expiresAt = Date.now() + effectiveTimeout;
   let timedOut = false;
   const t = setTimeout(() => {
     if (ctrl.signal.aborted) return;
@@ -36,9 +48,24 @@ export async function fetchWithTimeout(
     if (upstreamSignal.aborted) abortFromUpstream();
     else upstreamSignal.addEventListener("abort", abortFromUpstream, { once: true });
   }
+  let rejectAborted: (() => void) | undefined;
   try {
-    const res = await fetch(input, { ...rest, signal: ctrl.signal });
-    return res;
+    ctrl.signal.throwIfAborted();
+    onDispatch?.();
+    const request = fetch(input, { ...rest, signal: ctrl.signal });
+    if (!bufferBody) return await request;
+    // For a paid JSON request the response is only available after the last byte.
+    // Keep cancellation effective even for a transport/stream that ignores abort.
+    const interrupted = new Promise<never>((_, reject) => {
+      rejectAborted = () => reject(ctrl.signal.reason);
+      ctrl.signal.addEventListener("abort", rejectAborted, { once: true });
+      if (ctrl.signal.aborted) rejectAborted();
+    });
+    const res = await Promise.race([request, interrupted]);
+    onHeaders?.(res);
+    const bytes = res.body === null ? null : await Promise.race([res.arrayBuffer(), interrupted]);
+    if (Date.now() >= expiresAt) throw new FetchTimeoutError(effectiveTimeout);
+    return new Response(bytes, { status: res.status, statusText: res.statusText, headers: res.headers });
   } catch (e: any) {
     const error = timedOut ? new FetchTimeoutError(effectiveTimeout, e) : e;
     log.error("fetch_error", {
@@ -49,12 +76,14 @@ export async function fetchWithTimeout(
     throw error;
   } finally {
     clearTimeout(t);
+    if (rejectAborted) ctrl.signal.removeEventListener("abort", rejectAborted);
     upstreamSignal?.removeEventListener("abort", abortFromUpstream);
   }
 }
 
 type AttemptSettledContext = {
   attempt: number;
+  dispatched: boolean;
   response?: Response;
   error?: unknown;
   willRetry: boolean;
@@ -87,6 +116,9 @@ export async function fetchWithRetry(
     deadlineAt?: number;
     requestId?: string;
     route?: string;
+    /** Buffer the complete response under the attempt timeout (JSON APIs only). */
+    bufferResponseBody?: boolean;
+    onDispatch?: (attempt: number) => void;
     onAttempt?: (attempt: number) => void | Promise<void>;
     onAttemptSettled?: (context: AttemptSettledContext) => void | Promise<void>;
     /** HTTP statuses eligible for an automatic retry. */
@@ -97,6 +129,8 @@ export async function fetchWithRetry(
     retries = 2,
     onAttempt,
     onAttemptSettled,
+    onDispatch,
+    bufferResponseBody = false,
     retryStatuses = [408, 500, 502, 503, 504],
     deadlineAt,
     timeoutMs = 15_000,
@@ -105,39 +139,49 @@ export async function fetchWithRetry(
 
   let lastErr: unknown;
   for (let i = 0; i <= retries; i++) {
+    // Older streaming callers use onAttempt to record admission themselves.
+    // Only callers tracking dispatch separately can settle a pre-send failure.
+    const tracksDispatch = !!onDispatch || bufferResponseBody;
     const remainingBeforeAttempt = deadlineAt ? deadlineAt - Date.now() : Number.POSITIVE_INFINITY;
     if (remainingBeforeAttempt <= 250) {
-      throw new FetchDeadlineExceededError();
+      const error = new FetchDeadlineExceededError();
+      if (tracksDispatch) await onAttemptSettled?.({ attempt: i, dispatched: false, error, willRetry: false });
+      throw error;
     }
 
     // Exécuté avant chaque vraie tentative HTTP. Une erreur de garde-fou ne doit
     // jamais être absorbée ni transformée en retry supplémentaire.
-    if (onAttempt) await onAttempt(i);
-
     let response: Response | undefined;
+    let receivedHeaders: Response | undefined;
+    let dispatched = false;
+    let admitted = false;
     try {
-      const perAttemptTimeout = Math.max(
-        250,
-        Math.min(timeoutMs, Number.isFinite(remainingBeforeAttempt) ? remainingBeforeAttempt : timeoutMs),
-      );
-      response = await fetchWithTimeout(input, { ...rest, timeoutMs: perAttemptTimeout });
+      if (onAttempt) await onAttempt(i);
+      admitted = true;
+      const remaining = tracksDispatch && deadlineAt ? deadlineAt - Date.now() : remainingBeforeAttempt;
+      if (remaining <= 250) throw new FetchDeadlineExceededError();
+      const perAttemptTimeout = Math.min(Math.max(250, timeoutMs), remaining);
+      response = await fetchAttempt(input, { ...rest, timeoutMs: perAttemptTimeout }, bufferResponseBody,
+        () => { dispatched = true; onDispatch?.(i); }, headers => { receivedHeaders = headers; });
     } catch (error) {
       const isDeadlineError = error instanceof FetchDeadlineExceededError ||
         (error && typeof error === "object" && "code" in error && String((error as { code?: unknown }).code) === "ai_operation_deadline_exceeded");
-      const willRetry = !isDeadlineError && i < retries;
-      if (onAttemptSettled) await onAttemptSettled({ attempt: i, error, willRetry });
+      const willRetry = dispatched && !rest.signal?.aborted && !bufferResponseBody && !isDeadlineError && i < retries;
+      if (onAttemptSettled && (admitted || tracksDispatch)) {
+        await onAttemptSettled({ attempt: i, dispatched, response: receivedHeaders, error, willRetry });
+      }
       if (!willRetry) throw error;
       lastErr = error;
     }
 
     if (response) {
       if (response.ok) {
-        if (onAttemptSettled) await onAttemptSettled({ attempt: i, response, willRetry: false });
+        if (onAttemptSettled) await onAttemptSettled({ attempt: i, dispatched, response, willRetry: false });
         return response;
       }
 
       const willRetry = i < retries && retryStatuses.includes(response.status);
-      if (onAttemptSettled) await onAttemptSettled({ attempt: i, response, willRetry });
+      if (onAttemptSettled) await onAttemptSettled({ attempt: i, dispatched, response, willRetry });
       if (!willRetry) return response;
       lastErr = new Error(`HTTP ${response.status}`);
       // On ne garde pas un body de réponse transitoire ouvert entre les tentatives.

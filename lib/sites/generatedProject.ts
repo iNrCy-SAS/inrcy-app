@@ -2,7 +2,8 @@ import type { SiteGeneratedProject, SiteGeneratedPage, SiteGeneratedSection, Sit
 import { parseSiteArtDirection } from "./siteArtDirection";
 import { parseSiteImportSource } from "./siteImportProvenanceContracts";
 
-const pageIds = new Set(["home", "services", "about", "approach", "faq", "contact"]);
+const legacyPageIds = new Set(["home", "services", "about", "approach", "faq", "contact"]);
+const pageIds = new Set([...legacyPageIds, "service2", "service3", "area"]);
 const sectionTypes = new Set(["hero", "services", "story", "values", "process", "contact", "cta"]);
 const actions = new Set(["contact", "services", "quote", "booking"]);
 const languages = new Set(["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"]);
@@ -43,17 +44,19 @@ function parseVisuals(value: unknown): NonNullable<SiteGeneratedProject["visuals
 /** Local drafts are untrusted. Return a bounded whitelist; never render remote HTML or code. */
 export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null {
   const source = object(value), palette = object(source?.palette), contact = object(source?.contact);
+  const isV2 = object(source?.artDirection)?.version === 2;
   if (!source || !palette || !contact || source.publicationAllowed !== false || !text(source.id, 100, 1)
     || !text(source.generatedAt, 64, 1) || !Number.isFinite(Date.parse(source.generatedAt))
     || !text(source.title, 120, 1) || !text(source.tagline, 240) || !languages.has(String(source.language)) || !tones.has(String(source.tone))
     || !["background", "surface", "text", "accent"].every(key => typeof palette[key] === "string" && /^#[a-f0-9]{6}$/iu.test(palette[key] as string))
     || ![contact.email, contact.phone].every((item, index) => item === null || text(item, index === 0 ? 254 : 40))
-    || !Array.isArray(source.pages) || source.pages.length < 3 || source.pages.length > 6) return null;
+    || !Array.isArray(source.pages) || source.pages.length < 3 || source.pages.length > (isV2 ? 8 : 6)) return null;
   const pages: SiteGeneratedPage[] = [], seen = new Set<string>();
   for (const rawPage of source.pages) {
     const page = object(rawPage);
-    if (!page || !pageIds.has(String(page.id)) || seen.has(String(page.id)) || !text(page.title, 80, 1)
-      || !Array.isArray(page.sections) || page.sections.length < 3 || page.sections.length > 6) return null;
+    if (!page || !(isV2 ? pageIds : legacyPageIds).has(String(page.id)) || seen.has(String(page.id)) || !text(page.title, 80, 1)
+      || isV2 && Object.hasOwn(page, "navLabel") && !metaText(page.navLabel, 28)
+      || !Array.isArray(page.sections) || page.sections.length < (object(source.artDirection)?.version === 2 ? 2 : 3) || page.sections.length > 6) return null;
     seen.add(String(page.id));
     const sections: SiteGeneratedSection[] = [];
     for (const rawSection of page.sections) {
@@ -64,7 +67,8 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
       sections.push({ type: section.type as SiteGeneratedSection["type"], title: section.title, body: section.body,
         items: [...section.items] as string[], cta: cta ? { label: cta.label as string, action: cta.action as NonNullable<SiteGeneratedSection["cta"]>["action"] } : null });
     }
-    pages.push({ id: page.id as SiteGeneratedPage["id"], title: page.title, sections });
+    pages.push({ id: page.id as SiteGeneratedPage["id"], title: page.title,
+      ...(isV2 && Object.hasOwn(page, "navLabel") ? { navLabel: page.navLabel as string } : {}), sections });
   }
   if (!["home", "services", "contact"].every(id => seen.has(id))) return null;
   if (Object.hasOwn(source, "design") && (typeof source.design !== "string" || !designs.has(source.design))) return null;

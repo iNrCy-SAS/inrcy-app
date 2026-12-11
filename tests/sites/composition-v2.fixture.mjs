@@ -1,0 +1,8 @@
+/** Fictional provider text only. No account data, media purchase or provider call. */
+export function compositionV2(value){
+ const next=structuredClone(value),labels=['Découvrir notre conseil','Comprendre les prestations','Le regard de la marque','Préparer votre projet','Vos questions utiles','Échanger sur vos besoins'];
+ next.artDirection={...next.artDirection,version:2,hero:'panorama',header:'minimal',signature:'contrast',sections:next.pages.map((page,index)=>({pageId:page.id,opening:index===0?'lead':'compact',layouts:page.sections.map((_,section)=>['statement','cards','split','inset'][section%4]),density:page.sections.map(()=> 'brief'),media:page.sections.map((_,section)=>index===0&&section===0?'feature':'none')}))};
+ next.pages=next.pages.map((page,index)=>({...page,title:labels[index],navLabel:['Accueil','Prestations','Notre activité','Notre approche','Questions','Contact'][index],sections:page.sections.map((section,at)=>({...section,type:at===0&&page.id!=='home'?'story':section.type,title:labels[index]+' — '+['Une intention claire','Le choix des services','Des questions à préciser','La prochaine action'][at%4],body:labels[index]+'. '+['Présentez votre besoin et découvrez les possibilités du conseil.','Les prestations présentées aident à préciser vos priorités.','Le contact permet de préciser les points utiles à votre réflexion.','Vous pouvez échanger sur votre projet et ses besoins.'][at%4]}))}));
+ next.seo??={pages:next.pages.map(page=>({id:page.id,title:page.title,description:'Découvrez le conseil et les prestations présentées pour préparer votre projet, puis prenez contact pour préciser vos besoins.'}))};
+ return next;
+}

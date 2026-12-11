@@ -1,3 +1,4 @@
+import { getEmbedActusLabels, type EmbedActusLabels } from "./i18n";
 import { renderBoosterSiteContentHtml } from "@/lib/boosterFormatting";
 import { parseBoosterArticleCallCtas } from "@/lib/boosterArticleCallCta";
 import {
@@ -44,6 +45,12 @@ function escapeHtml(input: unknown) {
 
 function safeAttr(input: unknown) {
   return escapeHtml(input);
+}
+
+/** A JSON string is not safe inside an HTML SCRIPT until HTML delimiters are escaped. */
+function scriptJson(input: string): string {
+  return JSON.stringify(input).replace(/</gu, "\\u003c").replace(/>/gu, "\\u003e").replace(/&/gu, "\\u0026")
+    .replace(/\u2028/gu, "\\u2028").replace(/\u2029/gu, "\\u2029");
 }
 
 function stableMediaSrc(
@@ -214,10 +221,10 @@ function wrapImageLinks(content: string, overlay: ImageOverlay | undefined) {
   return `<div class="mediaInteractive">${content}${legacyAnchor}${preciseLinks}</div>`;
 }
 
-function formatDate(iso: unknown) {
+function formatDate(iso: unknown, labels: EmbedActusLabels) {
   if (!iso) return "";
   try {
-    return new Intl.DateTimeFormat("fr-FR", {
+    return new Intl.DateTimeFormat(labels.locale, {
       day: "2-digit",
       month: "long",
       year: "numeric",
@@ -234,7 +241,7 @@ function shouldCollapseContent(input: unknown) {
   return raw.length > 320 || paragraphs > 3 || raw.split(/\n/).length > 6;
 }
 
-function renderArticleBody(article: Record<string, unknown>, idPrefix: string) {
+function renderArticleBody(article: Record<string, unknown>, idPrefix: string, labels: EmbedActusLabels) {
   const raw = String(article.content ?? "").trim();
   const content = renderBoosterSiteContentHtml(raw);
   if (!content) return "";
@@ -243,12 +250,12 @@ function renderArticleBody(article: Record<string, unknown>, idPrefix: string) {
   return `
     <div class="newsBody ${collapsible ? "is-collapsible" : ""}" ${collapsible ? `data-collapsible data-open="false"` : ""}>
       <div id="${safeAttr(contentId)}" class="newsContent ${collapsible ? "is-collapsed" : ""}">${content}</div>
-      ${collapsible ? `<button class="newsMore" type="button" data-toggle aria-expanded="false" aria-controls="${safeAttr(contentId)}">Voir plus</button>` : ""}
+      ${collapsible ? `<button class="newsMore" type="button" data-toggle aria-expanded="false" aria-controls="${safeAttr(contentId)}">${escapeHtml(labels.more)}</button>` : ""}
     </div>
   `;
 }
 
-function renderArticleCta(article: Record<string, unknown>) {
+function renderArticleCta(article: Record<string, unknown>, labels: EmbedActusLabels) {
   const raw = String(article.cta ?? "").trim();
   if (!raw) return "";
   const urlMatch = raw.match(/https?:\/\/[^\s<>"']+/i);
@@ -266,14 +273,14 @@ function renderArticleCta(article: Record<string, unknown>) {
         .replace(urlMatch[0], "")
         .replace(/\s*[:–—-]\s*$/u, "")
         .trim()
-        .slice(0, 120) || "En savoir plus";
+        .slice(0, 120) || labels.learnMore;
     return `<a class="newsCta" href="${safeAttr(url.toString())}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
   } catch {
     return "";
   }
 }
 
-function renderMediaBlock(article: Record<string, unknown>, idPrefix: string) {
+function renderMediaBlock(article: Record<string, unknown>, idPrefix: string, labels: EmbedActusLabels) {
   const video = getVideoAttachment(article);
   if (video) {
     const src = stableMediaSrc(video.url, {
@@ -289,7 +296,7 @@ function renderMediaBlock(article: Record<string, unknown>, idPrefix: string) {
         <video class="media mediaVideo" src="${safeAttr(src)}" ${poster ? `poster="${safeAttr(poster)}"` : ""} controls playsinline preload="metadata" controlslist="nodownload" data-original-src="${safeAttr(video.url || video.storagePath)}">
           <source src="${safeAttr(src)}" type="${safeAttr(video.mime)}" />
         </video>
-        <div class="mediaFallback" aria-hidden="true">Vidéo indisponible</div>
+        <div class="mediaFallback" aria-hidden="true">${escapeHtml(labels.videoUnavailable)}</div>
       </div>`;
   }
 
@@ -300,7 +307,7 @@ function renderMediaBlock(article: Record<string, unknown>, idPrefix: string) {
     return `
       <div class="mediaCol" data-natural-media-frame>
         ${wrapImageLinks(image, getImageInteractionOverlay(article, 0))}
-        <div class="mediaFallback" aria-hidden="true">Image indisponible</div>
+        <div class="mediaFallback" aria-hidden="true">${escapeHtml(labels.imageUnavailable)}</div>
       </div>`;
   }
   // The widget is small and must remain reliable when embedded in third-party
@@ -312,18 +319,18 @@ function renderMediaBlock(article: Record<string, unknown>, idPrefix: string) {
       ${wrapImageLinks(`<img class="media" src="${safeAttr(stableImageSrc(img))}" data-original-src="${safeAttr(img)}" alt="" loading="eager" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" />`, getImageInteractionOverlay(article, imageIndex))}
     </div>
   `).join("");
-  const dots = images.map((_, imageIndex) => `<button class="mediaDot" type="button" data-media-dot="${imageIndex}" aria-label="Photo ${imageIndex + 1}"></button>`).join("");
+  const dots = images.map((_, imageIndex) => `<button class="mediaDot" type="button" data-media-dot="${imageIndex}" aria-label="${safeAttr(labels.photo)} ${imageIndex + 1}"></button>`).join("");
   return `
     <div class="mediaCol" data-natural-media-frame>
       <div class="mediaCarousel" data-media-carousel data-media-id="${safeAttr(idPrefix)}">
         <div class="mediaViewport">
           <div class="mediaTrack" data-media-track>${slides}</div>
         </div>
-        <div class="mediaFallback" aria-hidden="true">Image indisponible</div>
+        <div class="mediaFallback" aria-hidden="true">${escapeHtml(labels.imageUnavailable)}</div>
         <div class="mediaNavWrap">
-          <button class="mediaNavBtn" type="button" data-media-prev aria-label="Photo précédente">‹</button>
-          <div class="mediaDots" aria-label="Navigation des photos">${dots}</div>
-          <button class="mediaNavBtn" type="button" data-media-next aria-label="Photo suivante">›</button>
+          <button class="mediaNavBtn" type="button" data-media-prev aria-label="${safeAttr(labels.photoPrevious)}">‹</button>
+          <div class="mediaDots" aria-label="${safeAttr(labels.photoNavigation)}">${dots}</div>
+          <button class="mediaNavBtn" type="button" data-media-next aria-label="${safeAttr(labels.photoNext)}">›</button>
         </div>
       </div>
     </div>`;
@@ -569,16 +576,16 @@ function getThemePalette(mode: ThemeMode, accent = ""): ThemePalette {
   };
 }
 
-function renderListItems(articles: Array<Record<string, unknown>>) {
+function renderListItems(articles: Array<Record<string, unknown>>, labels: EmbedActusLabels) {
   return articles
     .map((article, index) => {
       const images = parseArrayLike(article.images);
       const hasMedia = images.length > 0 || !!getVideoAttachment(article);
-      const media = renderMediaBlock(article, `actu-${index}-media`);
-      const date = formatDate(article.created_at);
-      const articleTitle = String(article.title ?? "Actualité").trim() || "Actualité";
-      const body = renderArticleBody(article, `actu-${index}`);
-      const cta = renderArticleCta(article);
+      const media = renderMediaBlock(article, `actu-${index}-media`, labels);
+      const date = formatDate(article.created_at, labels);
+      const articleTitle = String(article.title ?? labels.article).trim() || labels.article;
+      const body = renderArticleBody(article, `actu-${index}`, labels);
+      const cta = renderArticleCta(article, labels);
       return `
         <article class="newsCard reveal ${hasMedia ? "hasMedia" : "noMedia"}" style="animation-delay:${Math.min(index * 80, 320)}ms">
           ${media}
@@ -594,16 +601,16 @@ function renderListItems(articles: Array<Record<string, unknown>>) {
     .join("");
 }
 
-function renderGridItems(articles: Array<Record<string, unknown>>) {
+function renderGridItems(articles: Array<Record<string, unknown>>, labels: EmbedActusLabels) {
   return articles
     .map((article, index) => {
       const images = parseArrayLike(article.images);
       const hasMedia = images.length > 0 || !!getVideoAttachment(article);
-      const media = renderMediaBlock(article, `grid-${index}-media`);
-      const date = formatDate(article.created_at);
-      const articleTitle = String(article.title ?? "Actualité").trim() || "Actualité";
-      const body = renderArticleBody(article, `grid-${index}`);
-      const cta = renderArticleCta(article);
+      const media = renderMediaBlock(article, `grid-${index}-media`, labels);
+      const date = formatDate(article.created_at, labels);
+      const articleTitle = String(article.title ?? labels.article).trim() || labels.article;
+      const body = renderArticleBody(article, `grid-${index}`, labels);
+      const cta = renderArticleCta(article, labels);
       return `
         <article class="newsCard gridCard reveal ${hasMedia ? "hasMedia" : "noMedia"}" style="animation-delay:${Math.min(index * 80, 320)}ms">
           ${media}
@@ -619,16 +626,16 @@ function renderGridItems(articles: Array<Record<string, unknown>>) {
     .join("");
 }
 
-function renderCompactItems(articles: Array<Record<string, unknown>>) {
+function renderCompactItems(articles: Array<Record<string, unknown>>, labels: EmbedActusLabels) {
   return articles
     .map((article, index) => {
       const images = parseArrayLike(article.images);
       const hasMedia = images.length > 0 || !!getVideoAttachment(article);
-      const media = renderMediaBlock(article, `compact-${index}-media`);
-      const date = formatDate(article.created_at);
-      const articleTitle = String(article.title ?? "Actualité").trim() || "Actualité";
-      const body = renderArticleBody(article, `compact-${index}`);
-      const cta = renderArticleCta(article);
+      const media = renderMediaBlock(article, `compact-${index}-media`, labels);
+      const date = formatDate(article.created_at, labels);
+      const articleTitle = String(article.title ?? labels.article).trim() || labels.article;
+      const body = renderArticleBody(article, `compact-${index}`, labels);
+      const cta = renderArticleCta(article, labels);
       return `
         <article class="newsCard compactCard reveal ${hasMedia ? "hasMedia" : "noMedia"}" style="animation-delay:${Math.min(index * 80, 320)}ms">
           ${media}
@@ -644,16 +651,16 @@ function renderCompactItems(articles: Array<Record<string, unknown>>) {
     .join("");
 }
 
-function renderCarouselItems(articles: Array<Record<string, unknown>>) {
+function renderCarouselItems(articles: Array<Record<string, unknown>>, labels: EmbedActusLabels) {
   return articles
     .map((article, index) => {
       const images = parseArrayLike(article.images);
       const hasMedia = images.length > 0 || !!getVideoAttachment(article);
-      const media = renderMediaBlock(article, `carousel-${index}-media`);
-      const date = formatDate(article.created_at);
-      const articleTitle = String(article.title ?? "Actualité").trim() || "Actualité";
-      const body = renderArticleBody(article, `carousel-${index}`);
-      const cta = renderArticleCta(article);
+      const media = renderMediaBlock(article, `carousel-${index}-media`, labels);
+      const date = formatDate(article.created_at, labels);
+      const articleTitle = String(article.title ?? labels.article).trim() || labels.article;
+      const body = renderArticleBody(article, `carousel-${index}`, labels);
+      const cta = renderArticleCta(article, labels);
       return `
         <article class="slide reveal ${hasMedia ? "hasMedia" : "noMedia"}" data-slide style="animation-delay:${Math.min(index * 80, 320)}ms">
           ${media}
@@ -678,27 +685,30 @@ export function renderEmbedHtml(params: {
   theme: ThemeMode;
   accent?: string;
   frameId?: string;
+  language?: string;
 }) {
   const { title, articles, layout, font, design, theme, accent, frameId = "inrcy-embed" } = params;
+  const labels = getEmbedActusLabels(params.language);
+  const widgetTitle = labels.language !== "fr" && (title === "Actualités" || !title.trim()) ? labels.title : title;
   const designSettings = getDesignSettings(design, font);
   const fontFamily = designSettings.font;
   const safeAccent = /^#[0-9A-F]{6}$/i.test(String(accent || "").trim()) ? String(accent).trim().toUpperCase() : "";
   const palette = getThemePalette(theme, safeAccent);
-  const listItems = renderListItems(articles);
-  const gridItems = renderGridItems(articles);
-  const compactItems = renderCompactItems(articles);
-  const carouselItems = renderCarouselItems(articles);
+  const listItems = renderListItems(articles, labels);
+  const gridItems = renderGridItems(articles, labels);
+  const compactItems = renderCompactItems(articles, labels);
+  const carouselItems = renderCarouselItems(articles, labels);
   const brand = palette.brand;
   const brandDeep = palette.brandDeep;
-  const dots = articles.map((_, i) => `<button class="dot" type="button" aria-label="Actualité ${i + 1}" data-dot="${i}"></button>`).join("");
+  const dots = articles.map((_, i) => `<button class="dot" type="button" aria-label="${safeAttr(labels.article)} ${i + 1}" data-dot="${i}"></button>`).join("");
   const counter = articles.length > 0 ? `<div class="counter" aria-live="polite"><span data-current>1</span>/<span data-total>${articles.length}</span></div>` : "";
-  const empty = `<section class="empty reveal"><h2>Aucune actualité pour le moment</h2><p>Les prochaines publications apparaîtront ici automatiquement.</p></section>`;
+  const empty = `<section class="empty reveal"><h2>${escapeHtml(labels.emptyTitle)}</h2><p>${escapeHtml(labels.emptyBody)}</p></section>`;
   const html = `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${safeAttr(labels.language)}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>${escapeHtml(title)}</title>
+<title>${escapeHtml(widgetTitle)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lora:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -716,10 +726,10 @@ export function renderEmbedHtml(params: {
 </style>
 </head>
 <body>
-<div class="shell"><section class="frame" id="root"><header class="header reveal"><h1 class="title">${escapeHtml(title)}</h1></header>${articles.length === 0 ? empty : layout === "carousel" ? `<section class="carouselWrap" id="carouselRoot"><div class="carouselHead reveal"><div class="dots" aria-label="Navigation des actualités">${dots}</div><div class="carouselControls">${counter}<div class="nav"><button class="navBtn" type="button" data-prev aria-label="Actualité précédente">‹</button><button class="navBtn" type="button" data-next aria-label="Actualité suivante">›</button></div></div></div><div class="viewport"><div class="track" id="track">${carouselItems}</div></div></section>` : layout === "grid" ? `<section class="gridStack">${gridItems}</section>` : layout === "compact" ? `<section class="compactStack">${compactItems}</section>` : `<section class="stack">${listItems}</section>`}</section></div>
+<div class="shell"><section class="frame" id="root"><header class="header reveal"><h1 class="title">${escapeHtml(widgetTitle)}</h1></header>${articles.length === 0 ? empty : layout === "carousel" ? `<section class="carouselWrap" id="carouselRoot"><div class="carouselHead reveal"><div class="dots" aria-label="${safeAttr(labels.newsNavigation)}">${dots}</div><div class="carouselControls">${counter}<div class="nav"><button class="navBtn" type="button" data-prev aria-label="${safeAttr(labels.newsPrevious)}">‹</button><button class="navBtn" type="button" data-next aria-label="${safeAttr(labels.newsNext)}">›</button></div></div></div><div class="viewport"><div class="track" id="track">${carouselItems}</div></div></section>` : layout === "grid" ? `<section class="gridStack">${gridItems}</section>` : layout === "compact" ? `<section class="compactStack">${compactItems}</section>` : `<section class="stack">${listItems}</section>`}</section></div>
 <script>
 (function(){
-var EMBED_ID=${JSON.stringify(frameId)};var root=document.getElementById('root');var parentOrigin='*';var hostConnected=false;var sentHeight=0;var resizeTimer=null;var settleTicks=0;var syncActiveSlideHeight=null;
+var EMBED_ID=${scriptJson(frameId)};var root=document.getElementById('root');var parentOrigin='*';var hostConnected=false;var sentHeight=0;var resizeTimer=null;var settleTicks=0;var syncActiveSlideHeight=null;
 function computeHeight(){return Math.max(140,Math.ceil(root?Math.max(root.getBoundingClientRect().height,root.scrollHeight):0)+2);}
 function post(type,height){try{window.parent.postMessage({source:'inrcy-embed',type:type,frameId:EMBED_ID,height:height||computeHeight()},parentOrigin);}catch(e){}}
 function postHeight(force){var next=computeHeight();if(!force&&Math.abs(next-sentHeight)<2)return;sentHeight=next;post('inrcy:embed-resize',next);}
@@ -728,10 +738,10 @@ function settle(){settleTicks=0;var interval=window.setInterval(function(){settl
 window.addEventListener('message',function(event){var data=event.data||{};if(event.source!==window.parent||!data||data.source!=='inrcy-host')return;if(data.frameId!==EMBED_ID)return;var firstConnect=!hostConnected;hostConnected=true;if(root)root.classList.remove('host-unavailable');parentOrigin=event.origin||'*';if(data.type==='inrcy:embed-init'||data.type==='inrcy:embed-ping'){if(firstConnect||data.type==='inrcy:embed-ping')ready();schedule(true);settle();}});
 window.setTimeout(function(){if(!hostConnected&&root){root.classList.add('host-unavailable');schedule(true);}},1600);
 if(root&&typeof ResizeObserver!=='undefined'){var ro=new ResizeObserver(function(){schedule(false);});ro.observe(root);ro.observe(document.body);ro.observe(document.documentElement);}if(root&&typeof MutationObserver!=='undefined'){var mo=new MutationObserver(function(){schedule(true);});mo.observe(root,{childList:true,subtree:true,characterData:true,attributes:true});}
-document.addEventListener('DOMContentLoaded',function(){ready();schedule(true);settle();});window.addEventListener('load',function(){ready();schedule(true);settle();});window.addEventListener('resize',function(){schedule(true);});if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){schedule(true);settle();}).catch(function(){});}var FALLBACK_IMAGE='data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221200%22%20height%3D%22900%22%20viewBox%3D%220%200%201200%20900%22%3E%3Crect%20width%3D%221200%22%20height%3D%22900%22%20rx%3D%2248%22%20fill%3D%22%23f8fafc%22%2F%3E%3Cpath%20d%3D%22M394%20530l124-126%2090%2092%2058-60%20140%20144H394z%22%20fill%3D%22%23dbe5ee%22%2F%3E%3Ccircle%20cx%3D%22474%22%20cy%3D%22334%22%20r%3D%2248%22%20fill%3D%22%23cbd5e1%22%2F%3E%3Ctext%20x%3D%22600%22%20y%3D%22658%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2Csans-serif%22%20font-size%3D%2242%22%20font-weight%3D%22700%22%20fill%3D%22%2364758b%22%3EImage%20indisponible%3C%2Ftext%3E%3C%2Fsvg%3E';
+document.addEventListener('DOMContentLoaded',function(){ready();schedule(true);settle();});window.addEventListener('load',function(){ready();schedule(true);settle();});window.addEventListener('resize',function(){schedule(true);});if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){schedule(true);settle();}).catch(function(){});}var FALLBACK_IMAGE='data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221200%22%20height%3D%22900%22%20viewBox%3D%220%200%201200%20900%22%3E%3Crect%20width%3D%221200%22%20height%3D%22900%22%20rx%3D%2248%22%20fill%3D%22%23f8fafc%22%2F%3E%3Cpath%20d%3D%22M394%20530l124-126%2090%2092%2058-60%20140%20144H394z%22%20fill%3D%22%23dbe5ee%22%2F%3E%3Ccircle%20cx%3D%22474%22%20cy%3D%22334%22%20r%3D%2248%22%20fill%3D%22%23cbd5e1%22%2F%3E%3Ctext%20x%3D%22600%22%20y%3D%22658%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2Csans-serif%22%20font-size%3D%2242%22%20font-weight%3D%22700%22%20fill%3D%22%2364758b%22%3E${encodeURIComponent(labels.imageUnavailable).replace(/'/gu, "%27")}%3C%2Ftext%3E%3C%2Fsvg%3E';
 function markImageFailed(img){if(!img||img.getAttribute('data-fallback-applied')==='true')return;img.setAttribute('data-fallback-applied','true');img.classList.add('is-fallback-img');img.removeAttribute('srcset');img.src=FALLBACK_IMAGE;var col=img.closest?img.closest('.mediaCol'):null;if(col)col.classList.add('has-fallback-image');schedule(true);settle();}
 function syncNaturalMediaRatio(media){if(!media)return;var w=Number(media.videoWidth||media.naturalWidth||0);var h=Number(media.videoHeight||media.naturalHeight||0);if(!(w>0&&h>0))return;var col=media.closest?media.closest('[data-natural-media-frame]'):null;if(!col)return;col.style.setProperty('--media-ratio',w+' / '+h);schedule(true);settle();}Array.prototype.forEach.call(document.images||[],function(img){if(img.classList&&img.classList.contains('media')){img.addEventListener('error',function(){markImageFailed(img);});img.addEventListener('load',function(){syncNaturalMediaRatio(img);});if(img.complete&&img.naturalWidth>0)syncNaturalMediaRatio(img);if(img.complete&&img.naturalWidth===0)markImageFailed(img);}if(!img.complete)img.addEventListener('load',function(){schedule(true);settle();},{once:true});});Array.prototype.forEach.call(document.querySelectorAll('video.mediaVideo'),function(video){video.addEventListener('loadedmetadata',function(){syncNaturalMediaRatio(video);schedule(true);settle();});video.addEventListener('loadeddata',function(){schedule(true);settle();});video.addEventListener('error',function(){var col=video.closest?video.closest('.mediaCol'):null;if(col)col.classList.add('is-media-error');schedule(true);settle();});});setTimeout(function(){ready();schedule(true);},30);setTimeout(function(){schedule(true);},180);setTimeout(function(){schedule(true);},500);setTimeout(function(){schedule(true);},1000);setTimeout(function(){schedule(true);},1800);setTimeout(function(){schedule(true);},3200);
-Array.prototype.forEach.call(document.querySelectorAll('[data-collapsible]'),function(block){var btn=block.querySelector('[data-toggle]');var content=block.querySelector('.newsContent');if(!btn||!content)return;btn.addEventListener('click',function(){var expanded=block.getAttribute('data-open')==='true';var next=!expanded;block.setAttribute('data-open',next?'true':'false');content.classList.toggle('is-collapsed',!next);btn.setAttribute('aria-expanded',next?'true':'false');btn.textContent=next?'Voir moins':'Voir plus';schedule(true);settle();});});
+Array.prototype.forEach.call(document.querySelectorAll('[data-collapsible]'),function(block){var btn=block.querySelector('[data-toggle]');var content=block.querySelector('.newsContent');if(!btn||!content)return;btn.addEventListener('click',function(){var expanded=block.getAttribute('data-open')==='true';var next=!expanded;block.setAttribute('data-open',next?'true':'false');content.classList.toggle('is-collapsed',!next);btn.setAttribute('aria-expanded',next?'true':'false');btn.textContent=next?${labels.language === "fr" ? "'Voir moins'" : scriptJson(labels.less)}:${labels.language === "fr" ? "'Voir plus'" : scriptJson(labels.more)};schedule(true);settle();});});
 Array.prototype.forEach.call(document.querySelectorAll('[data-media-carousel]'),function(carousel){var track=carousel.querySelector('[data-media-track]');var slides=carousel.querySelectorAll('[data-media-slide]');var prev=carousel.querySelector('[data-media-prev]');var next=carousel.querySelector('[data-media-next]');var dots=carousel.querySelectorAll('[data-media-dot]');var index=0;var timer=null;var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;function preload(nextIndex){if(!slides.length)return;var slide=slides[(nextIndex+slides.length)%slides.length];var img=slide?slide.querySelector('img.media'):null;var src=img?img.getAttribute('src'):'';if(src){var pre=new Image();pre.src=src;}}function show(nextIndex){if(!track||!slides.length)return;index=(nextIndex+slides.length)%slides.length;track.style.transform='translateX('+(-index*100)+'%)';var activeSlide=slides[index];var activeMedia=activeSlide?activeSlide.querySelector('img.media,video.media'):null;if(activeMedia){if(activeMedia.complete||activeMedia.readyState>0)syncNaturalMediaRatio(activeMedia);else activeMedia.addEventListener('load',function(){syncNaturalMediaRatio(activeMedia);},{once:true});}Array.prototype.forEach.call(dots,function(dot,i){dot.classList.toggle('is-active',i===index);});preload(index+1);schedule(true);}function start(){if(reduce||slides.length<2||timer)return;timer=window.setInterval(function(){show(index+1);},4500);}function stop(){if(timer){window.clearInterval(timer);timer=null;}}if(slides.length<2)return;if(prev)prev.addEventListener('click',function(){stop();show(index-1);start();});if(next)next.addEventListener('click',function(){stop();show(index+1);start();});Array.prototype.forEach.call(dots,function(dot,i){dot.addEventListener('click',function(){stop();show(i);start();});});carousel.addEventListener('mouseenter',stop);carousel.addEventListener('mouseleave',start);carousel.addEventListener('focusin',stop);carousel.addEventListener('focusout',start);show(0);preload(1);start();});
 var shell=document.getElementById('carouselRoot');if(!shell)return;var viewport=shell.querySelector('.viewport');var track=document.getElementById('track');var slides=shell.querySelectorAll('[data-slide]');var prev=shell.querySelector('[data-prev]');var next=shell.querySelector('[data-next]');var dots=shell.querySelectorAll('[data-dot]');var current=shell.querySelector('[data-current]');var index=0;function update(){if(!track)return;track.style.transform='translateX('+(-index*100)+'%)';dots.forEach(function(dot,i){dot.classList.toggle('is-active',i===index);});if(current)current.textContent=String(index+1);if(prev)prev.disabled=index===0;if(next)next.disabled=index===slides.length-1;schedule(true);}if(prev)prev.addEventListener('click',function(){if(index>0){index-=1;update();}});if(next)next.addEventListener('click',function(){if(index<slides.length-1){index+=1;update();}});dots.forEach(function(dot,i){dot.addEventListener('click',function(){index=i;update();});});update();
 syncActiveSlideHeight=function(){if(!viewport||!slides.length)return;var slide=slides[index];var height=Math.ceil(Math.max(slide.getBoundingClientRect().height,slide.scrollHeight));if(height>0&&viewport.style.height!==height+'px')viewport.style.height=height+'px';};syncActiveSlideHeight();

@@ -71,7 +71,7 @@ export const AI_ENGINE_OPTIONS: readonly AiEngineOption[] = [
     description: "Alternative européenne puissante, multilingue et multimodale.",
     naturalTendency: "Direct, naturel en français, efficace et sans détour.",
     bestFor: "Posts courts, messages simples et contenus pros rapides.",
-    model: "mistral/mistral-medium-3.5",
+    model: "mistral/mistral-large-4",
     supportsVision: true,
     jsonMode: "strict",
   },

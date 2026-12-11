@@ -2316,6 +2316,26 @@
     "importComposeLead": "Ihre importierten Inhalte sind bereit. Lassen Sie die KI die Website aus den bestätigten Fakten und Medien gestalten und prüfen Sie die Vorschau vor der Veröffentlichung.",
     "importMediaTitle": "Medien der importierten Website",
     "importMediaLead": "Fügen Sie Bilder und Videos hinzu oder ersetzen Sie sie. Texte und Gestaltung bleiben erhalten; bearbeiten Sie diese in der Vorschau.",
-    "importMediaApply": "Medien übernehmen"
+    "importMediaApply": "Medien übernehmen",
+    "pageCountLabel": "Seitenanzahl",
+    "pageCountIncluded": "3 Seiten inklusive · hochwertige Gestaltung",
+    "pageCountOption": "{count} Seiten",
+    "pagePlan3": "Startseite, Leistungen und Kontakt: ein klarer, sorgfältig gestalteter Auftritt.",
+    "pagePlan4": "Die 3 wesentlichen Seiten, ergänzt um Ihr Einsatzgebiet oder praktische Informationen.",
+    "pagePlan5": "Startseite, drei unterschiedliche Leistungen und Kontakt. Jede Leistung erhält eine eigene Seite.",
+    "pagePlan6": "Drei Leistungsseiten, Startseite, praktische Informationen und Kontakt.",
+    "pagePlan7": "Der Auftritt mit 6 Seiten, ergänzt um Antworten auf häufige Fragen.",
+    "pagePlan8": "Der Auftritt mit 7 Seiten, ergänzt um eine Seite über Ihr Unternehmen.",
+    "pageServicesDetailsRequired": "Beschreiben Sie für 5 oder mehr Seiten drei unterschiedliche Leistungen in Ihrem Unternehmensprofil. Alternativ können Sie 3 oder 4 Seiten wählen.",
+    "siteNewsAutomatic": "Ihre iNrCy-Neuigkeiten werden automatisch auf der veröffentlichten Website eingebunden.",
+    "siteCompositionHelpTitle": "So entsteht Ihre Website",
+    "siteCompositionHelp": "Gestaltung, Texte und Suchmaschinenoptimierung werden von spezialisierten Engines bearbeitet – bereits für die 3 enthaltenen Seiten.",
+    "refineModeLabel": "Art der Änderung",
+    "refineModeAuto": "Automatisch",
+    "refineModeDesign": "Gestaltung",
+    "refineModeText": "Texte",
+    "refineModeSeo": "Suchmaschinenoptimierung",
+    "refinementModeRequired": "Wählen Sie Automatisch, um Änderungen an Gestaltung, Texten und Suchmaschinenoptimierung zu kombinieren.",
+    "generationPipelineRecovery": "Für einen KI-Schritt steht die Prüfung des Ergebnisses aus. Setzen Sie die gespeicherte Anfrage fort, ohne die Erstellung neu zu starten."
   }
 }

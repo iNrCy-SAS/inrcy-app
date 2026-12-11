@@ -27,7 +27,7 @@ test("other provider models keep an explicitly requested temperature", () => {
   for (const model of [
     "google/gemini-3-flash",
     "anthropic/claude-sonnet-4.6",
-    "mistral/mistral-medium-3.5",
+    "mistral/mistral-large-4",
   ]) {
     assert.equal(supportsExplicitTemperature(model), true);
     assert.equal(resolveModelTemperature(model, 0.18), 0.18);

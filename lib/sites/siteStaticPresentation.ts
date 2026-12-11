@@ -1,0 +1,58 @@
+import type { SiteArtDirectionV2, SiteGeneratedImage, SiteGeneratedPageId, SiteGeneratedProject } from "./generationContracts";
+
+export type SiteCompositionLayout = SiteArtDirectionV2["sections"][number]["layouts"][number];
+export type SiteCompositionDensity = SiteArtDirectionV2["sections"][number]["density"][number];
+export type StaticSiteNewsWidget = { url: string };
+
+/** This argument is supplied by the scoped server factory, never by model/project JSON.
+ * Renderer validation is a second URL-shape check; account/site authorization remains server-owned. */
+export function staticSiteNewsWidgetUrl(value: StaticSiteNewsWidget | null | undefined): string | null {
+  if (value == null) return null;
+  const fail = (): never => { throw new Error("SITE_STATIC_INVALID_WIDGET"); };
+  if (typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 1 || typeof value.url !== "string" || value.url.length > 1024) return fail();
+  let url: URL;
+  try { url = new URL(value.url); } catch { return fail(); }
+  if (url.origin !== "https://app.inrcy.com" || url.pathname !== "/embed/actus" || url.username || url.password || url.port || url.hash || url.href !== value.url) return fail();
+  const names = ["site", "token", "source", "layout", "design", "theme", "accent", "limit", "frameId"];
+  const keys = [...url.searchParams.keys()];
+  const hasLanguage = url.searchParams.has("lang");
+  if (keys.length !== names.length + Number(hasLanguage) || keys.some(key => !names.includes(key) && key !== "lang") || names.some(name => url.searchParams.getAll(name).length !== 1)) return fail();
+  if (hasLanguage && (url.searchParams.getAll("lang").length !== 1 || !["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"].includes(url.searchParams.get("lang") ?? ""))) return fail();
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(url.searchParams.get("site") ?? "")
+    || !/^s2\.[A-Za-z0-9_-]{43}$/u.test(url.searchParams.get("token") ?? "")
+    || !/^#[a-f0-9]{6}$/iu.test(url.searchParams.get("accent") ?? "")) return fail();
+  for (const [name, expected] of Object.entries({ source: "site_web", layout: "carousel", design: "elegant", theme: "custom", limit: "3", frameId: "inrcy-site-news" })) if (url.searchParams.get(name) !== expected) return fail();
+  return value.url;
+}
+
+/** Presentation references only assets already present in the parsed project. No I/O or new facts. */
+export function resolveStaticSiteComposition(project: SiteGeneratedProject, pageId: SiteGeneratedPageId) {
+  if (project.artDirection?.version !== 2) throw new Error("SITE_STATIC_INVALID_PROJECT");
+  const art = project.artDirection, page = project.pages.find(item => item.id === pageId);
+  const plan = art.sections.find(item => item.pageId === pageId);
+  if (!page || !plan) throw new Error("SITE_STATIC_INVALID_PAGE");
+  const heroIndex = page.sections.findIndex(section => section.type === "hero");
+  const pool = [...new Map([project.visuals?.hero, ...(project.visuals?.gallery ?? [])].filter((image): image is SiteGeneratedImage => !!image).map(image => [image.id, image])).values()];
+  const pageIndex = project.pages.findIndex(item => item.id === pageId);
+  const rotated = pool.length ? [...pool.slice(pageIndex % pool.length), ...pool.slice(0, pageIndex % pool.length)] : [];
+  const heroImage = pageId === "home" ? project.visuals?.hero ?? null : plan.opening === "lead" ? rotated[0] ?? null : null;
+  const used = new Set(heroImage ? [heroImage.id] : []);
+  const sections = page.sections.flatMap((section, index) => {
+    if (index === heroIndex) return [];
+    const available = rotated.filter(image => !used.has(image.id));
+    const images = plan.media[index] === "gallery" ? available.slice(0, 3) : plan.media[index] === "feature" ? available.slice(0, 1) : [];
+    for (const image of images) used.add(image.id);
+    return [{ section, index, layout: plan.layouts[index], density: plan.density[index], images }];
+  });
+  // Selection may happen after the text model chose media intentions. Preserve approved home assets,
+  // placing the unused photographs into one real narrative block rather than creating fake case studies.
+  if (pageId === "home") {
+    const remaining = rotated.filter(image => !used.has(image.id));
+    const destination = sections.find(item => !item.images.length && (item.layout === "showcase" || item.section.type === "story"))
+      ?? sections.find(item => !item.images.length)
+      ?? sections.find(item => item.layout === "showcase" || item.section.type === "story")
+      ?? sections[0];
+    if (destination) destination.images.push(...remaining);
+  }
+  return { art, page, plan, heroIndex, hero: heroIndex >= 0 ? page.sections[heroIndex] : null, heroImage, sections };
+}

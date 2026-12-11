@@ -1,4 +1,4 @@
-import type { SiteGeneratedProject } from "@/lib/sites/generationContracts";
+import type { SiteGeneratedProject, SiteRefinementMode } from "@/lib/sites/generationContracts";
 import type { SitePreflightDraft } from "@/lib/sites/preflightDraftContracts";
 
 export type SiteGenerationOperation = "generate" | "refine";
@@ -8,7 +8,7 @@ export type SiteGenerationRecoveryEnvelope = {
   expectedDraftVersion: 0; inputHash: string; dnaRevision: string; publicationExpectedVersion: number | null;
 };
 export type SiteGenerationPreferences = { goal: string | null; callToAction: string | null; pages: string[] | null; language: string | null; tone: string | null; visualDirection: string | null };
-export type SiteGenerationCanonicalInput = { operation: SiteGenerationOperation; accountId: string; dnaRevision: string; preferences: unknown; instruction: string; sourceProjectHash: string | null };
+export type SiteGenerationCanonicalInput = { operation: SiteGenerationOperation; accountId: string; dnaRevision: string; preferences: unknown; instruction: string; sourceProjectHash: string | null; refinementMode?: SiteRefinementMode };
 export type SiteGenerationJournalSnapshot = {
   status: SiteGenerationJournalStatus; recovery: SiteGenerationRecoveryEnvelope; version: number;
   resultAvailable: boolean; projectHash: string | null; stagedProject: SiteGeneratedProject | null; draft: SitePreflightDraft | null;
@@ -23,7 +23,7 @@ export const siteGenerationJournalUuid = (v: unknown): v is string => typeof v =
 export const siteGenerationJournalHash = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{64}$/u.test(v);
 const revision = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) >= 0 && Number(v) < 2147483647;
 const plain = (v: unknown): v is string => typeof v === "string" && v.length <= 1200 && !/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(v);
-const PAGES = ["home", "services", "about", "approach", "faq", "contact"];
+const PAGES = ["home", "services", "service2", "service3", "area", "about", "approach", "faq", "contact"];
 function choice(value: unknown, options: readonly string[]): string | null {
   if (value === undefined || value === null || value === "") return null;
   if (typeof value !== "string" || !options.includes(value)) throw new SiteGenerationContractError(); return value;
@@ -43,12 +43,18 @@ export function normalizeSiteGenerationPreferences(value: unknown): SiteGenerati
     tone: choice(value.tone, ["serious", "warm", "fun", "premium", "direct"]),
     visualDirection: typeof value.visualDirection === "string" && value.visualDirection.trim() ? value.visualDirection.trim() : null };
 }
+export function normalizeSiteRefinementMode(value: unknown): SiteRefinementMode | undefined {
+  if (value === undefined || value === "auto") return undefined;
+  if (value === "design" || value === "text" || value === "seo") return value;
+  throw new SiteGenerationContractError();
+}
 /** Hash this exact UTF-8 string using SHA256 in browser and server. No source project is sent to a different account. */
 export function canonicalSiteGenerationInput(input: SiteGenerationCanonicalInput): string {
   if (!["generate", "refine"].includes(input.operation) || !siteGenerationJournalUuid(input.accountId) || !siteGenerationJournalHash(input.dnaRevision) || !plain(input.instruction)
     || input.operation === "generate" && input.sourceProjectHash !== null || input.operation === "refine" && !siteGenerationJournalHash(input.sourceProjectHash)) throw new SiteGenerationContractError();
   return JSON.stringify({ version: 1, operation: input.operation, accountId: input.accountId.toLowerCase(), dnaRevision: input.dnaRevision,
-    preferences: normalizeSiteGenerationPreferences(input.preferences), instruction: input.instruction.trim(), sourceProjectHash: input.sourceProjectHash });
+    preferences: normalizeSiteGenerationPreferences(input.preferences), instruction: input.instruction.trim(), sourceProjectHash: input.sourceProjectHash,
+    ...(input.operation === "refine" && normalizeSiteRefinementMode(input.refinementMode) ? { refinementMode: normalizeSiteRefinementMode(input.refinementMode) } : {}) });
 }
 export function parseSiteGenerationRecoveryEnvelope(value: unknown): SiteGenerationRecoveryEnvelope {
   const keys = ["version", "operation", "draftKey", "prepareKey", "publicationKey", "expectedDraftVersion", "inputHash", "dnaRevision", "publicationExpectedVersion"];

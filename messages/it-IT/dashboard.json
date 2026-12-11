@@ -2316,6 +2316,26 @@
     "importComposeLead": "I contenuti importati sono pronti. Chiedi all’IA di comporre il sito dai fatti e media approvati, poi controlla l’anteprima prima di pubblicare.",
     "importMediaTitle": "Media del sito importato",
     "importMediaLead": "Aggiungi o sostituisci immagini e video. Testi e composizione vengono conservati; modificali dall’anteprima.",
-    "importMediaApply": "Applica i media"
+    "importMediaApply": "Applica i media",
+    "pageCountLabel": "Numero di pagine",
+    "pageCountIncluded": "3 pagine incluse · design di alta qualità",
+    "pageCountOption": "{count} pagine",
+    "pagePlan3": "Home, servizi e contatti: un percorso essenziale e curato.",
+    "pagePlan4": "Le 3 pagine essenziali, più la zona servita o le informazioni pratiche.",
+    "pagePlan5": "Home, tre servizi distinti e contatti. Ogni servizio ha una propria pagina.",
+    "pagePlan6": "Tre pagine di servizi, home, informazioni pratiche e contatti.",
+    "pagePlan7": "Il percorso di 6 pagine, più le risposte alle domande frequenti.",
+    "pagePlan8": "Il percorso di 7 pagine, più una pagina per presentare la sua attività.",
+    "pageServicesDetailsRequired": "Per 5 o più pagine, descriva tre servizi distinti nel profilo aziendale. Può anche scegliere 3 o 4 pagine.",
+    "siteNewsAutomatic": "Le sue notizie iNrCy saranno integrate automaticamente nel sito pubblicato.",
+    "siteCompositionHelpTitle": "Come viene composto il suo sito",
+    "siteCompositionHelp": "Direzione artistica, testi e ottimizzazione per i motori di ricerca sono curati da motori specializzati, a partire dalle 3 pagine incluse.",
+    "refineModeLabel": "Tipo di modifica",
+    "refineModeAuto": "Automatico",
+    "refineModeDesign": "Direzione artistica",
+    "refineModeText": "Testi",
+    "refineModeSeo": "Ottimizzazione per i motori di ricerca",
+    "refinementModeRequired": "Selezioni Automatico per combinare modifiche al design, ai testi e all’ottimizzazione per i motori di ricerca.",
+    "generationPipelineRecovery": "Una fase IA è in attesa della verifica del risultato. Riprenda la richiesta salvata senza avviare nuovamente la creazione."
   }
 }
