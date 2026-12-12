@@ -8,6 +8,23 @@ import { planNewSitePages, SITE_PAGE_ORDER } from "./sitePagePlanning";
 
 export type { SiteProjectRedesign } from "./siteGenerationJournalContracts";
 
+/** Free-form edits cannot turn a one-credit request into a forty-credit rebuild.
+ * The explicit rebuild flow records the approved scope and price in the journal. */
+export function requestsWholeSiteRebuild(instruction: string): boolean {
+  const plain = instruction.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/«[^»]*»|“[^”]*”|"[^"]*"/gu," ")
+    .replace(/’/gu,"'").replace(/\s+/gu," ").trim();
+  const full = /\b(?:refais|refaites|refaire|recree|recreer|recreez|regenere|regenerer|regenerez|reconstrui\w*|refonte|rebuild|recreate|regenerate|redesign)\s+(?:(?:entierement|completement|totalement|integralement|complet[e]?|de zero|a neuf|completely)\s+)*(?:(?:tout|all|whole|entire)\s+)?(?:(?:le|mon|notre|ce|du|de mon|l'ensemble du|the|my|this|whole|entire)\s+)*(?:site(?:\s+(?:web|internet))?|website)\b/u;
+  return plain.split(/[.!?;\n]|\b(?:mais|but)\b/u).some(clause => {
+    if (/\b(?:sans|evite[rz]? de|ne pas|never|avoid|do not|don't|without)\s+[^,.]{0,20}(?:refaire|recre|regen|rebuild|recreat|redesign|refonte)|\bne\s+(?:refais|refaites|recree|regenere)\s+pas/u.test(clause)) return false;
+    const matched = full.exec(clause);
+    if (matched) {
+      const remainder = clause.slice(matched.index + matched[0].length).trim();
+      return !remainder || /\b(?:tout|entierement|complet|completement|totalement|integralement|zero|scratch|whole|entire)\b/u.test(matched[0] + " " + remainder);
+    }
+    return /(?:重新(?:创建|生成|设计|制作)(?:整个|整个的)?网站|สร้างเว็บไซต์ใหม่ทั้ง|rifai (?:tutto )?il sito|ricrea (?:l'intero |il )sito|(?:recrea|regenera) (?:todo )?el sitio|(?:recria|recrie) (?:todo )?o site|(?:erstelle|gestalte) (?:die |meine )?(?:gesamte )?website (?:vollstandig )?neu|bouw (?:de |mijn )?(?:hele )?website opnieuw)/u.test(clause);
+  });
+}
+
 /** Generation uses the entire selected recipe. An extension retains every approved source page, including legacy roles. */
 export function siteRevisionPages(source: SiteGeneratedProject, revision: SiteProjectRedesign) {
   const recipe = planNewSitePages(revision.pageCount)!.pageIds;

@@ -6,7 +6,7 @@ import {project} from './static-renderer.fixture.mjs';
 
 const load=modules(), parse=load('lib/sites/generatedProject.ts').parseGeneratedSite;
 const quick=load('app/dashboard/sites/siteQuickCreateDraft.ts');
-const legacy=load('lib/sites/siteImportComposition.ts').isLegacyFileSite;
+const legacy=load('lib/sites/siteLegacyFileProject.ts').isLegacyFileSite;
 const native=parse(project({media:true})), imported={...native,id:'import-'+'b'.repeat(32),title:'Ancien fichier'};
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const key='11111111-2222-4333-8444-555555555555';
@@ -61,7 +61,7 @@ test('file imports cannot be suggested as either account copy; a previous direct
  direct.directIntent.status='applied';cloud=native;
  assert.deepEqual((await api.readSiteDraftRecovery(ACCOUNT,signal)).project,native);
 });
-test('the real draft reader suppresses unkeyed archived copies, preserves keyed receipts, and never modifies a base',async()=>{
+test('archived copies require an applied publication even with the precise draft or preparation key',async()=>{
  let payload=preflight(imported),published=null;
  const calls=[];
  const server=modules({'./siteAdminDatabase':{siteAdminDatabase:{rpc:(rpc,args)=>{calls.push({rpc,args});return {abortSignal:async()=>({data:payload,error:null})};}}},
@@ -72,11 +72,12 @@ test('the real draft reader suppresses unkeyed archived copies, preserves keyed 
   './creationAccess':{},'./access':{siteId:x=>x}})('lib/sites/preflightDrafts.ts');
  const get=query=>server.readSitePreflightDraft(new Request('https://studio.example.test/api/sites/drafts'+query,{headers:{'X-Inrcy-Account-Id':ACCOUNT}}));
  assert.equal((await get('')).draft,null);
- assert.deepEqual((await get('?draftKey='+key)).draft.project,imported);
+ assert.equal((await get('?draftKey='+key)).draft,null);
+ assert.equal((await get('?prepareKey='+key)).draft,null);
  published=native;assert.equal((await get('')).draft,null);
- published=imported;const live=await get('');assert.deepEqual(live.draft.project,imported);assert.equal(live.publishedFileProjectId,imported.id);
+ published=imported;const live=await get('?draftKey='+key);assert.deepEqual(live.draft.project,imported);assert.equal(live.publishedFileProjectId,imported.id);
  payload=preflight(native);assert.deepEqual((await get('')).draft.project,native);
- assert.deepEqual(calls.map(x=>x.rpc),Array(5).fill('site_creation_draft_read'));
+ assert.deepEqual(calls.map(x=>x.rpc),Array(6).fill('site_creation_draft_read'));
 });
 test('successfully reconciling an already admitted file publication leaves its original key applied and opens that very site',async()=>{
  const pending={version:1,accountId:ACCOUNT,key,hash:hash(imported),expectedVersion:0,publicationId:key,status:'pending',projectSnapshot:imported};

@@ -6,6 +6,7 @@ import { SITE_CREATION_OFFER, type SiteCreationAccessDecision } from "./creation
 import { professionalSiteCreationReady } from "./siteProfessionalCreation";
 import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
 import { siteProfessionalPublicationEnabled } from "./siteProfessionalPublicationPolicy";
+import { readSiteEditAllowance, SITE_GLOBAL_CREDITS, type SiteAiEditWindow } from "./siteEditAllowance";
 
 type RecoveryAccessOptions = { signal?: AbortSignal; infrastructureOnly?: boolean; professionalCreation?: boolean };
 
@@ -37,12 +38,33 @@ export async function requireSiteCreationAccess(request: Request): Promise<SiteA
   const current = await requireSiteAccess(request);
   return requireSiteCreationRecoveryAccess(current.accountId, current.actorId, { signal: request.signal, professionalCreation: !current.canManageInfrastructure });
 }
-export type SiteCreationAccessState = SiteCreationAccessDecision & { ok: true; accountId: string; entitled: boolean; canPublishTechnical: boolean; canManageDomains: boolean; offer: typeof SITE_CREATION_OFFER };
+export type SiteGenerationWindow = { available: boolean; nextEligibleAt: string | null; pending: boolean; reason:"pending"|"cooldown"|"insufficient_credits"|null };
+export type SiteCreationAccessState = SiteCreationAccessDecision & { ok: true; accountId: string; entitled: boolean; canPublishTechnical: boolean; canManageDomains: boolean; offer: typeof SITE_CREATION_OFFER; generationWindow: SiteGenerationWindow | null; aiEdits: SiteAiEditWindow | null };
+
+/** Availability is advisory in the studio. The database enforces it in journal admission. */
+async function readGenerationWindow(access: SiteAccess, signal: AbortSignal): Promise<Omit<SiteGenerationWindow,"reason"> | null> {
+  const {data: row,error} = await supabaseAdmin.rpc("inrcy_site_workspace_generation_window",{
+    p_account_id:access.accountId,p_actor_id:access.actorId,
+  }).abortSignal(AbortSignal.any([signal,AbortSignal.timeout(8000)]));
+  signal.throwIfAborted();
+  if (error?.message === "SITE_ACCESS_DENIED" || error?.message === "SITE_ADMIN_PILOT_SCOPE_DENIED") throw new SiteApiError("SITE_ACCESS_DENIED",403);
+  if (error || !row || row.accountId !== access.accountId || typeof row.available !== "boolean" || typeof row.pending !== "boolean"
+    || row.available && row.pending || (row.nextEligibleAt !== null && (typeof row.nextEligibleAt !== "string" || !Number.isFinite(Date.parse(row.nextEligibleAt))))
+    || !row.available && !row.pending && row.nextEligibleAt === null) return null;
+  return {available:row.available,nextEligibleAt:row.nextEligibleAt === null ? null : new Date(row.nextEligibleAt).toISOString(),pending:row.pending};
+}
 
 export async function readSiteCreationAccessState(request: Request): Promise<SiteCreationAccessState> {
   const current = await requireSiteAccess(request);
   if (current.canManageInfrastructure) await requireSiteCreationRecoveryAccess(current.accountId, current.actorId, { signal: request.signal });
   const allowed = current.canManageInfrastructure || await professionalSiteCreationReady(current.accountId,current.actorId,request.signal);
-  return { ok: true, accountId: current.accountId, entitled: true, allowed, canPublishTechnical: current.canManageInfrastructure || allowed && siteProfessionalPublicationEnabled(), canManageDomains: current.canManageInfrastructure,
+  const [timing,aiEdits] = await Promise.all([allowed ? readGenerationWindow(current,request.signal) : null,readSiteEditAllowance(current,request.signal)]);
+  let generationWindow: SiteGenerationWindow | null = null;
+  if (timing && aiEdits) {
+    const reason = timing.pending ? "pending" : !timing.available ? "cooldown" : aiEdits.remaining < SITE_GLOBAL_CREDITS ? "insufficient_credits" : null;
+    const dates = [timing.nextEligibleAt,aiEdits.remaining < SITE_GLOBAL_CREDITS ? aiEdits.nextEligibleAt : null].filter((date):date is string=>date!==null);
+    generationWindow = {available:reason === null,reason,pending:timing.pending,nextEligibleAt:timing.pending ? null : dates.sort().at(-1) ?? null};
+  }
+  return { ok: true, accountId: current.accountId, entitled: true, allowed, generationWindow, aiEdits, canPublishTechnical: current.canManageInfrastructure || allowed && siteProfessionalPublicationEnabled(), canManageDomains: current.canManageInfrastructure,
     reason: current.canManageInfrastructure ? "internal_admin" : allowed ? "premium" : "deployment_pending", requiredPlan: "premium", offer: SITE_CREATION_OFFER };
 }

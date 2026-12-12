@@ -17,6 +17,15 @@
 .editPanel .primary { justify-self:end; min-height:42px; max-width:100%; text-align:start; background:linear-gradient(110deg,#126797,#46499b); }
 .editPanel .editNotice { margin:0; color:#fbd3a9; font-size:13px; line-height:1.45; }
 .editPanel .editNotice[role=alert] { color:#ffbcca; }
+.editMethods { display:flex; flex-wrap:wrap; gap:4px; padding-inline-end:30px; }
+.editMethods button { padding:6px 9px; border:1px solid #536a83; border-radius:8px; background:#0f1b30; color:#d5e0ef; cursor:pointer; font:600 12px/1.35 system-ui,sans-serif; }
+.editMethods button[aria-pressed=true] { border-color:#83b8ed; color:white; background:#294367; }
+.creditStatus { margin:0; color:#c0d8ec; font-size:12px; }
+.manualFields { display:grid; gap:9px; min-width:0; margin:0; border:0; padding:0; }
+.manualFields label { display:grid; gap:4px; color:#e4ecfc; font:600 13px/1.4 system-ui,sans-serif; }
+.manualFields input { width:100%; min-width:0; padding:8px 10px; box-sizing:border-box; border:1px solid #597087; border-radius:8px; color:#f0f5ff; background:#0c1a2a; font:inherit; }
+.manualFields summary { cursor:pointer; font-size:13px; }
+.manualFields details[open] > :is(label,textarea) { margin-top:7px; }
 .editPanel :global([data-site-edit-status]) { margin:0; }
 @media (max-width:700px) {
   .screen[data-editing=true] { grid-template-rows:auto minmax(0,1fr) auto; }

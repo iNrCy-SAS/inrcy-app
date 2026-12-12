@@ -67,8 +67,8 @@ export async function runDurableSiteGeneration(options: {
     await options.authorizeBeforeDebit?.(execution);
     // This durable barrier precedes ALL external effects, including Redis.
     await execution.markExternal();
-    quotaAttempted = true;
-    const quota = await reserveSiteGenerationCredits(execution.identity, supabaseAdmin);
+    const quota = await reserveSiteGenerationCredits(execution.identity, supabaseAdmin,access.actorId,() => { quotaAttempted = true; });
+    quotaAttempted = quota.receipt.state !== "not_required";
     receipt = quota.receipt; await execution.bindCredit(receipt);
     if (quota.errorResponse) {
       const error = new SiteApiError(quota.errorResponse.status === 429 ? "SITE_AI_QUOTA_EXCEEDED" : "SITE_AI_UNAVAILABLE", quota.errorResponse.status);

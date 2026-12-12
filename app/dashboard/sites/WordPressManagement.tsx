@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { SiteWordPressConnection } from "@/lib/sites/contracts";
+import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
 import type { SiteContentKind, SiteContentList, SiteContentDetail, SiteContentAudit, SiteWordPressDocument, SiteWordPressSeoAudit, SiteWordPressChange, SiteChangeResult, SiteApplyResult, SiteHistoryResult, SiteReconcileResult } from "@/lib/sites/workspaceContracts";
 import { wordPressImprovementFields } from "@/lib/sites/wordpressImprovementCapabilities";
 import { confirmInrcy } from "@/lib/inrcyDialog";
@@ -14,7 +15,13 @@ import css from "./WordPressManagement.module.css";
 
 type Screen = "list" | "detail" | "audit" | "proposal" | "review" | "history";
 type Pending = "list" | "detail" | "audit" | "history" | "change" | "proposal" | "apply" | "restore" | "reconcile" | null;
-type Props = { accountId: string; connection: SiteWordPressConnection; onInteractionChange: (value: { dirty: boolean; busy: boolean }) => void };
+type Props = {
+  accountId: string;
+  connection: SiteWordPressConnection;
+  aiEdits: SiteCreationAccessState["aiEdits"];
+  onAiEditsRefresh: () => void;
+  onInteractionChange: (value: { dirty: boolean; busy: boolean }) => void;
+};
 const subscribeViewport = (notify: () => void) => { window.addEventListener("resize", notify); return () => window.removeEventListener("resize", notify); };
 const getRows = () => window.innerHeight <= 520 ? 1 : window.innerWidth <= 640 ? 3 : 6;
 const defaultRows = () => 6;
@@ -33,7 +40,18 @@ function confirmedEdit({ change, document }: SiteApplyResult | SiteReconcileResu
         && !document[field].rawTruncated && document[field].raw === patch[field]);
 }
 
-export default function WordPressManagement({ accountId, connection, onInteractionChange }: Props) {
+function manualEditorLink(connection: SiteWordPressConnection, contentId: number) {
+  if (!Number.isSafeInteger(contentId) || contentId <= 0) return null;
+  try {
+    const url = new URL(connection.siteUrl);
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return null;
+    url.pathname = url.pathname.replace(/\/+$/, "") + "/wp-admin/post.php";
+    url.search = new URLSearchParams({ post: String(contentId), action: "edit" }).toString();
+    return url.href;
+  } catch { return null; }
+}
+
+export default function WordPressManagement({ accountId, connection, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale();
   const rows = useSyncExternalStore(subscribeViewport, getRows, defaultRows);
   const listRows = rows === 3 ? 6 : rows;
@@ -51,6 +69,9 @@ export default function WordPressManagement({ accountId, connection, onInteracti
   const [details, setDetails] = useState<string | null>(null);
   const [recovery, setRecovery] = useState<{ run: () => void; history: boolean } | null>(null);
   const [direct, setDirect] = useState(false);
+  const [quotaUpdate, setQuotaUpdate] = useState<{ snapshot: Props["aiEdits"]; remaining: number } | null>(null);
+  const remaining = quotaUpdate && aiEdits === quotaUpdate.snapshot ? quotaUpdate.remaining : aiEdits?.remaining;
+  const canGenerate = typeof remaining === "number" && remaining > 0;
   const alive = useRef(true), controller = useRef<AbortController | null>(null), sequence = useRef(0), mutating = useRef(false), approvalPending = useRef(false);
   const dirty = screen === "proposal" && Boolean(instruction.trim()), busy = ["proposal", "apply", "restore", "reconcile"].includes(pending || "") || confirming;
   const context = useMemo(() => ({ connectionId: connection.id, connectionVersion: connection.version }), [connection.id, connection.version]);
@@ -69,6 +90,7 @@ export default function WordPressManagement({ accountId, connection, onInteracti
       if (alive.current && !request.signal.aborted && revision === sequence.current) {
         const code = siteRequestErrorCode(error);
         setErrorCode(code);
+        if (code === "SITE_AI_EDITS_EXHAUSTED") setQuotaUpdate({ snapshot: aiEdits, remaining: 0 });
         if (body === undefined) setRecovery({ run: () => void perform(path, operation, commit), history: false });
         else if (recoverHistory && ["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_RECONCILIATION_REQUIRED", "SITE_CHANGE_STATE_CONFLICT", "SITE_CONTENT_CHANGED"].includes(code)) {
           setRecovery({ run: recoverHistory, history: true });
@@ -76,7 +98,7 @@ export default function WordPressManagement({ accountId, connection, onInteracti
       }
     }
     finally { if (alive.current && revision === sequence.current) { mutating.current = false; setPending(null); } }
-  }, [accountId]);
+  }, [accountId, aiEdits]);
 
   const loadList = useCallback((requestedPage: number) => perform<SiteContentList>(`/api/sites/wordpress/content?${query({ kind, page: requestedPage, perPage: listRows })}`, "list", setList), [kind, listRows, perform, query]);
   useEffect(() => { if (screen === "list") void loadList(page); }, [loadList, page, screen]);
@@ -109,10 +131,12 @@ export default function WordPressManagement({ accountId, connection, onInteracti
   const improvementFields = document ? wordPressImprovementFields(document) : [];
   const canImprove = improvementFields.length > 0;
   const generate = async (applyImmediately: boolean) => {
-    if (!document || !instruction.trim() || !canImprove || mutating.current || recovery?.history) return;
+    if (!document || !instruction.trim() || !canImprove || !canGenerate || mutating.current || recovery?.history) return;
     setDirect(applyImmediately);
     try {
       const prepared = await perform<SiteChangeResult>("/api/sites/wordpress/proposals", "proposal", result => { setChange(result.change); setPreviewField(result.change.changedFields.includes("content") ? "content" : result.change.changedFields[0] || "title"); setInstruction(""); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false); setAfter(true); setScreen("review"); }, { ...context, kind, contentId: document.id, revision: document.revision, mode: "ai", instruction: instruction.trim(), locale }, recoverHistory);
+      if (alive.current && prepared && remaining !== undefined) setQuotaUpdate({ snapshot: aiEdits, remaining: Math.max(0, remaining - 1) });
+      if (alive.current) onAiEditsRefresh();
       if (alive.current && applyImmediately && prepared) await apply(false, prepared.change);
     } finally { if (alive.current) setDirect(false); }
   };
@@ -168,20 +192,32 @@ export default function WordPressManagement({ accountId, connection, onInteracti
   const visibleFindings = audit?.findings.slice(auditPage * rows, (auditPage + 1) * rows) || [];
   const displayedList = list?.page === page && list.kind === kind && list.perPage === listRows ? list : null;
   const historyItems = history?.items.slice(historyOffset, historyOffset + listRows) || [];
-  const errorKey = errorCode ? siteConnectionErrorKey(errorCode) : null;
+  const errorKey = errorCode === "SITE_AI_EDITS_EXHAUSTED" ? "siteEditsExhausted" : errorCode ? siteConnectionErrorKey(errorCode) : null;
   const date = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(locale, { dateStyle: "short" }).format(new Date(value)) : "—";
   const status = (value: string) => t(({ publish: "workspacePublished", draft: "workspaceDraft", private: "workspacePrivate", pending: "workspacePending", future: "workspaceScheduled" } as Record<string, string>)[value] || "workspaceOtherStatus");
+  const manualHref = document && screen !== "list" ? manualEditorLink(connection, document.id) : null;
 
   return <section className={css.workspace} data-wordpress-management data-view={screen}>
-    <header className={css.toolbar}>{screen === "list" ? <div className={css.kindTabs}>{(["pages", "posts"] as const).map(item => <button key={item} type="button" aria-pressed={kind === item} disabled={busy} onClick={() => item !== kind && void guard(() => { setKind(item); setPage(1); setList(null); })}>{t(`workspace_${item}`)}</button>)}</div> : <><button type="button" className={css.back} aria-label={t("workspaceBack")} disabled={busy} onClick={() => openScreen("list")}>← <span>{t("workspaceBack")}</span></button><h3 title={documentTitle}>{documentTitle || t("workspaceLoading")}</h3><select aria-label={t("workspaceView")} value={screen === "review" ? "review" : screen} disabled={busy || !document} onChange={event => openScreen(event.target.value as Screen)}><option value="detail">{t("workspaceDetail")}</option><option value="audit">{t("workspaceAudit")}</option><option value="proposal" disabled={!canImprove}>{t("workspaceAi")}</option>{change ? <option value="review">{t("workspaceReview")}</option> : null}<option value="history">{t("workspaceHistory")}</option></select></>}</header>
+    <header className={css.toolbar}>{screen === "list" ? <div className={css.kindTabs}>{(["pages", "posts"] as const).map(item => <button key={item} type="button" aria-pressed={kind === item} disabled={busy} onClick={() => item !== kind && void guard(() => { setKind(item); setPage(1); setList(null); })}>{t(`workspace_${item}`)}</button>)}</div> : <><button type="button" className={css.back} aria-label={t("workspaceBack")} disabled={busy} onClick={() => openScreen("list")}>← <span>{t("workspaceBack")}</span></button><h3 title={documentTitle}>{documentTitle || t("workspaceLoading")}</h3><select aria-label={t("workspaceView")} value={screen === "review" ? "review" : screen} disabled={busy || !document} onChange={event => openScreen(event.target.value as Screen)}><option value="detail">{t("workspaceDetail")}</option><option value="audit">{t("workspaceAudit")}</option><option value="proposal" disabled={!canImprove || !canGenerate}>{t("workspaceAi")}</option>{change ? <option value="review">{t("workspaceReview")}</option> : null}<option value="history">{t("workspaceHistory")}</option></select></>}</header>
+    <div className={css.editAccess}>
+      <div role="status">
+        {aiEdits && remaining !== undefined ? <>
+          <strong>{t("siteEditsRemaining", { remaining, total: aiEdits.limit })}</strong>
+          {aiEdits.nextEligibleAt ? <span>{t("siteEditsRecharge", { date: date(aiEdits.nextEligibleAt) })}</span> : null}
+          {remaining === 0 && !errorKey ? <span>{t("siteEditsExhausted")}</span> : null}
+        </> : <span>{t("workspaceErrorQuota")}</span>}
+      </div>
+      {manualHref ? <a href={manualHref} target="_blank" rel="noopener noreferrer">{t("siteEditManual")}</a> : null}
+    </div>
     {errorKey ? <div className={css.notice} role="alert"><span>{t(errorKey)}{recovery?.history ? " " + t("wordpressRecoveryHistory") : ""}</span><button type="button" onClick={() => setDetails(errorKey)}>{t("workspaceDetails")}</button>{recovery ? <button type="button" disabled={busy} onClick={recovery.run}>{t(recovery.history ? "workspaceHistory" : "connectionRetry")}</button> : null}</div> : null}
     {direct && pending === "proposal" || pending === "apply" || pending === "restore" || pending === "reconcile" ? <SiteEditFeedback location="wordpress" status="working" /> : null}
     {notice === "workspaceApplied" || notice === "workspaceRestored" || notice === "workspaceVerified" ? <SiteEditFeedback location="wordpress" status="verified" /> : notice ? <p className={css.notice} role="status">{t(notice)}</p> : null}
     {pending && !busy ? <p className={css.loading} role="status">{t("workspaceLoading")}</p> : null}
     {screen === "list" ? <div className={css.listView}><div className={css.list}>{!pending && displayedList && !displayedList.items.length ? <p className={css.empty}>{t("workspaceNoContent")}</p> : displayedList?.items.map(item => <button type="button" key={item.id} className={css.listItem} onClick={() => openDocument(item.id)} disabled={busy}><span className={css.contentIcon} aria-hidden="true">{kind === "pages" ? "▤" : "▥"}</span><span className={css.itemIdentity}><strong>{plainSiteText(item.title) || t("workspaceUntitled")}</strong><small>/{item.slug}</small></span><span className={css.itemStatus}>{status(item.status)}</span><time>{date(item.modifiedAt)}</time><span aria-hidden="true">→</span></button>)}</div><footer className={css.pager}><span>{t("workspacePage")} {page}{displayedList?.totalPages ? ` / ${displayedList.totalPages}` : ""}</span><div><button type="button" disabled={Boolean(pending) || page <= 1} onClick={() => setPage(current => current - 1)}>{t("workspacePrevious")}</button><button type="button" disabled={Boolean(pending) || !displayedList?.nextPage} onClick={() => setPage(displayedList?.nextPage || page)}>{t("workspaceNext")}</button></div></footer></div> : null}
-    {document && screen === "detail" ? <div className={css.previewView}><div className={css.documentMeta}><span>{document.editor.kind === "classic" ? t("workspaceClassic") : document.editor.kind === "unknown" ? t("workspaceUnknownEditor") : document.editor.kind === "elementor" ? "Elementor" : "Gutenberg"}</span><span>{status(document.status)}</span><button type="button" disabled={!canImprove || busy} aria-describedby="wordpress-capabilities" onClick={() => openScreen("proposal")}>{t("workspaceAi")}</button></div>{capabilityHint}<iframe title={t("workspacePreviewCurrent")} sandbox="" referrerPolicy="no-referrer" srcDoc={iframe} /><p className={css.compactHint}>{t("workspacePreviewHint")}</p></div> : null}
+    {document && screen === "detail" ? <div className={css.previewView}><div className={css.documentMeta}><span>{document.editor.kind === "classic" ? t("workspaceClassic") : document.editor.kind === "unknown" ? t("workspaceUnknownEditor") : document.editor.kind === "elementor" ? "Elementor" : "Gutenberg"}</span><span>{status(document.status)}</span><button type="button" disabled={!canImprove || !canGenerate || busy} aria-describedby="wordpress-capabilities" onClick={() => openScreen("proposal")}>{t("workspaceAi")}</button></div>{capabilityHint}<iframe title={t("workspacePreviewCurrent")} sandbox="" referrerPolicy="no-referrer" srcDoc={iframe} /><p className={css.compactHint}>{t("workspacePreviewHint")}</p></div> : null}
     {document && screen === "proposal" ? <div className={css.proposalView}>
       <label htmlFor="wordpress-ai-instruction">{t("workspaceInstruction")}</label>
+      <p className={css.compactHint}>{t("siteEditCreditCost")}</p>
       {capabilityHint}
       <textarea id="wordpress-ai-instruction" aria-describedby="wordpress-capabilities wordpress-request-help" value={instruction}
         maxLength={2000} onChange={event => setInstruction(event.target.value)} placeholder={t("workspaceInstructionPlaceholder")} disabled={busy || !canImprove} />
@@ -190,8 +226,8 @@ export default function WordPressManagement({ accountId, connection, onInteracti
         {t(document.status === "draft" ? "wordpressDraftFlow" : "wordpressConfirmedFlow")}
       </p>
       <footer>
-        <button type="button" className={css.button} disabled={busy || Boolean(recovery?.history) || !instruction.trim() || !canImprove} onClick={() => void generate(false)}>{t(pending === "proposal" && !direct ? "workspaceGenerating" : "workspaceGenerate")}</button>
-        <button type="button" className={css.primary} disabled={busy || Boolean(recovery?.history) || !instruction.trim() || !canImprove} onClick={() => void generate(true)}>{t("wordpressApplyRequest")}</button>
+        <button type="button" className={css.button} disabled={busy || Boolean(recovery?.history) || !instruction.trim() || !canImprove || !canGenerate} onClick={() => void generate(false)}>{t(pending === "proposal" && !direct ? "workspaceGenerating" : "workspaceGenerate")}</button>
+        <button type="button" className={css.primary} disabled={busy || Boolean(recovery?.history) || !instruction.trim() || !canImprove || !canGenerate} onClick={() => void generate(true)}>{t("wordpressApplyRequest")}</button>
       </footer>
     </div> : null}
     {document && screen === "audit" ? <div className={css.auditView}>{audit ? <><div className={css.auditSummary}><strong>{audit.score === null ? "—" : `${audit.score}/100`}</strong><span>{t("workspaceIndicativeScore")} · {audit.coverage.known}/{audit.coverage.total}</span><button type="button" onClick={() => setDetails("workspaceAuditLimits")}>{t("workspaceDetails")}</button></div><div className={css.findings}>{visibleFindings.map(finding => <article key={finding.code} className={css.finding} data-status={finding.status}><div><strong>{t(`auditTitle_${finding.code}`)}</strong><span>{t(`auditStatus_${finding.status}`)}</span></div><p>{t(`auditAdvice_${finding.code}`)}</p></article>)}</div><footer className={css.pager}><span>{auditPage + 1} / {Math.max(1, Math.ceil(audit.findings.length / rows))}</span><div><button type="button" disabled={!auditPage} onClick={() => setAuditPage(current => current - 1)}>{t("workspacePrevious")}</button><button type="button" disabled={(auditPage + 1) * rows >= audit.findings.length} onClick={() => setAuditPage(current => current + 1)}>{t("workspaceNext")}</button></div></footer></> : !pending ? <p className={css.empty}>{t("workspaceAuditUnavailable")}</p> : null}</div> : null}

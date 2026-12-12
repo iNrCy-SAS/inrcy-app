@@ -11,6 +11,7 @@ import type { SiteErrorCode } from "./contracts";
 
 export type SiteChangeRow = {
   id: string; account_id: string; connection_id: string; site_url: string;
+  created_by?: string | null;
   content_kind: SiteContentKind; content_id: number; content_title: string; summary: string;
   source: SiteWordPressChangeSummary["source"]; status: SiteWordPressChangeStatus;
   payload_enc?: string; base_revision: string; after_revision: string | null;
@@ -65,7 +66,7 @@ export function siteChangeDto(row: SiteChangeRow): SiteWordPressChange {
   return { ...siteChangeSummary(row), before, patch, requiresPublishedConfirmation: row.before_status !== "draft" };
 }
 export async function insertSiteChange(context: SiteWorkspaceContext, document: WordPressContentDocument, input: unknown,
-  source: SiteChangeRow["source"], summary: string, restoredFromId: string | null = null, alignment?: AlignmentProof): Promise<SiteChangeRow> {
+  source: SiteChangeRow["source"], summary: string, restoredFromId: string | null = null, alignment?: AlignmentProof, id = randomUUID() as string): Promise<SiteChangeRow> {
   const patch = normalizeSitePatch(input);
   for (const field of FIELDS) if (patch[field] === document[field].raw) delete patch[field];
   if (!Object.keys(patch).length) throw new SiteApiError("SITE_NOTHING_TO_APPLY", 422);
@@ -77,7 +78,6 @@ export async function insertSiteChange(context: SiteWorkspaceContext, document: 
     if (raw === null || document[field].rawTruncated) throw new SiteApiError("SITE_CONTENT_UNSUPPORTED", 422);
     before[field] = raw;
   }
-  const id = randomUUID();
   let encrypted: string;
   try { encrypted = encryptToken(JSON.stringify({ schema: 1, subject: "wordpress-change", id, accountId: context.accountId,
     siteUrl: context.siteUrl, kind: document.kind, contentId: document.id, before, patch, ...(alignment ? { alignment } : {}) })); }
@@ -95,7 +95,7 @@ export async function insertSiteChange(context: SiteWorkspaceContext, document: 
   return result.data as SiteChangeRow;
 }
 export async function readSiteChange(context: SiteWorkspaceContext, id: string): Promise<SiteChangeRow> {
-  const result = await siteWordPressTable(context.accountId, "changes").select(`${COLUMNS},payload_enc`)
+  const result = await siteWordPressTable(context.accountId, "changes").select(`${COLUMNS},payload_enc,created_by`)
     .eq("account_id", context.accountId).eq("site_url", context.siteUrl).eq("id", id).maybeSingle();
   dbError(result.error);
   if (!result.data) throw new SiteApiError("SITE_CHANGE_NOT_FOUND", 404);

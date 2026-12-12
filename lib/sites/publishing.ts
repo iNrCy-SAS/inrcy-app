@@ -6,6 +6,7 @@ import { requireSiteAccess, siteId, SiteApiError, type SiteAccess } from "./acce
 import { assertSiteCreationAccess, requireSiteCreationAccess } from "./creationAccess";
 import { decryptSiteCredentials } from "./credentials";
 import { parseGeneratedSite } from "./generatedProject";
+import { requirePublishedFileReference } from "./sitePublishedProjectGuard";
 import { assertSiteProjectImages } from "./siteImages";
 import type { SiteGeneratedProject } from "./generationContracts";
 import { readCurrentWordPressPoolReservation } from "./poolStore";
@@ -201,6 +202,9 @@ async function publishSiteProjectWithExecution(execution: PublicationExecution, 
       if(observed.lastOperation?.id===existing.idempotency_key){const done=await complete(existing,observed);await resolveCompleted(access,done);return dto(done,credentials.siteUrl,liveBinding);}
     }
   }
+  // The read above may settle an already sent legacy operation; starting or
+  // replaying any remote write requires an existing publication of this site.
+  await requirePublishedFileReference(access,project,signal);
   if (project.visuals?.hero || project.visuals?.gallery.length || project.visuals?.logo || project.video) {
     await assertSiteProjectImages(access.accountId, project, { signal });
     await execution.revalidate();

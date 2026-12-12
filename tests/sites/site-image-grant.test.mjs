@@ -137,7 +137,7 @@ test("a reused signed receipt cannot force a large stream to be buffered before 
   assert.deepEqual(limits, ["ai_media_generation", "ai_media_generation"]);
 });
 
-test("a real prepared image reaches the shared credit checks with its signed request and exact quote", async t => {
+test("a funded preparation signs the exact account, project, slot and supplier quote without charging Studio", async t => {
   useTestSecret(t);
   const stages = [];
   const real = serverModules({
@@ -152,33 +152,76 @@ test("a real prepared image reaches the shared credit checks with its signed req
   const preparation = await real("lib/sites/siteImages.ts").prepareSiteImage(new Request("https://example.test/api/sites/images/prepare", {
     method: "POST", body: JSON.stringify({ project: project({ count: 3 }), requestId: request.requestId, direction: "Lumière", slot: "hero" }),
   }));
-  assert.match(preparation.imageGrant, /^s1\./u);
-  const pricing = real("lib/aiMediaCreditQuoteServer.ts");
-  const route = loadWithStubs("app/api/media-generation/generate/route.ts", {
-    "next/server": { NextResponse: Response, after() {} },
-    "@/lib/aiMediaGenerationTransport": modules()("lib/aiMediaGenerationTransport.ts"),
-    "@/lib/multicompte/server": { getCurrentInrcyAccountScope: async () => ({ scope: { activeUserId: ACCOUNT, authUserId: ACCOUNT } }) },
-    "@/lib/aiUsageQuota": { isAdminUserForAi: async () => false },
-    "@/lib/dashboardEditionServer": { getDashboardEditionForAccountId: async () => "premium" },
-    "@/lib/sites/siteImageGrant": grant,
-    "@/lib/rateLimit": { enforceRateLimit: async config => { stages.push(config.name); return null; } },
-    "@/lib/aiMediaGenerationContracts": real("lib/aiMediaGenerationContracts.ts"),
-    "@/lib/aiMediaFreeGenerationPrompt": { assertAiMediaFreeExactNarrationFits() {} },
-    "@/lib/aiMediaImageBrandContextServer": { loadAiMediaImageBrandContext: async () => undefined, withAiMediaImageLogoInput: () => undefined },
-    "@/lib/aiMediaCreditQuoteServer": { ...pricing, assertAiMediaCreditQuote(input, quote) {
-      stages.push("quote");
-      assert.equal(input.requestId, preparation.request.requestId);
-      assert.equal(input.freePrompt, preparation.request.freePrompt);
-      assert.equal(quote.quoteId, preparation.quote.quoteId);
-      return pricing.assertAiMediaCreditQuote(input, quote);
-    } },
-    "@/lib/aiMediaGenerationQuota": { getAiMediaQuotaSnapshot: async () => { stages.push("wallet"); return { creditsReady: false }; } },
+  assert.match(preparation.imageGrant, /^s2\./u);
+  assert.equal(preparation.quote.credits,1);
+  assert.equal(preparation.quote.funding,"edits");
+  assert.equal(preparation.request.expectedCredits,5);
+  const body={...preparation.request,contractVersion:4};
+  const permission=grant.verifyFundedSiteImageGrant(ACCOUNT,preparation.imageGrant,body);
+  assert.equal(permission.slot,null);
+  assert.equal(permission.projectId,project({count:3}).id);
+  assert.equal(grant.verifyFundedSiteImageGrant("other",preparation.imageGrant,body),null);
+  assert.equal(grant.verifyFundedSiteImageGrant(ACCOUNT,preparation.imageGrant,{...body,expectedCredits:1}),null);
+  const included=grant.createFundedSiteImageGrant(ACCOUNT,preparation.request,{projectId:permission.projectId,projectHash:permission.projectHash,slot:3});
+  assert.equal(grant.verifyFundedSiteImageGrant(ACCOUNT,included,body).slot,3);
+  assert.notEqual(included,preparation.imageGrant);
+  assert.deepEqual(stages,[]);
+});
+
+test("the Sites handler dispatches its signed photo once, then replays its saved media without Studio charges",async t=>{
+  useTestSecret(t);
+  const stages=[],jobId="40000000-0000-4000-8000-000000000004",item={id:jobId,media_type:"image"};
+  const funding={projectId:"my-site",projectHash:"a".repeat(64),slot:2};
+  const receipt=grant.createFundedSiteImageGrant(ACCOUNT,request,funding);
+  let state="reserved",refuse=false;
+  const photo=loadWithStubs("lib/sites/sitePhotoGeneration.ts",{
+    "./access":{readSiteBody:r=>r.json(),requireSiteMutation:async()=>null,siteJson:(v,status=200)=>Response.json(v,{status})},
+    "./creationAccess":{requireSiteCreationAccess:async()=>({accountId:ACCOUNT,actorId:ACCOUNT})},
+    "./siteImageGrant":grant,
+    "@/lib/aiMediaGenerationContracts":{normalizeAiMediaGenerationRequest:v=>v},
+    "@/lib/multicompte/server":{getCurrentInrcyAccountScope:async()=>({scope:{activeUserId:ACCOUNT,authUserId:ACCOUNT},supabase:{}})},
+    "@/lib/dashboardEditionServer":{getDashboardEditionForAccountId:async()=>"premium"},
+    "@/lib/supabaseAdmin":{supabaseAdmin:{rpc(name,args){assert.equal(name,"inrcy_site_workspace_photo_job");
+      assert.equal(args.p_slot,2);assert.equal(args.p_project_hash,funding.projectHash);assert.equal(args.p_actor_id,ACCOUNT);
+      stages.push(args.p_event);if(args.p_event==="dispatch")state="dispatched";
+      return {abortSignal:async()=>refuse?{error:{message:"SITE_AI_EDITS_EXHAUSTED"}}:{data:{jobId,claimed:true,state}}};
+    }}},
+    "@/lib/aiGeneratedMediaRegistry":{getExistingGeneratedAiMedia:async()=>state==="completed"?item:null},
+    "@/lib/aiMediaGenerationServer":{generateAndSaveAiMedia:async args=>{
+      assert.equal(args.jobId,jobId);await args.onBillableWorkStarted();stages.push("supplier");state="completed";return {item};
+    }},
   });
-  const response = await route.POST(new Request("https://example.test/api/media-generation/generate", {
-    method: "POST", headers: { "X-Inrcy-Site-Image-Grant": preparation.imageGrant, "Content-Type": "application/json" },
-    body: JSON.stringify({ ...preparation.request, contractVersion: 4 }),
-  }));
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).code, "AI_MEDIA_CREDITS_NOT_READY");
-  assert.deepEqual(stages, ["site_image_generation", "quote", "wallet"]);
+  const send=(token=receipt)=>photo.generateSitePhoto(new Request("https://example.test/api/sites/images/generate",{method:"POST",
+    headers:{"X-Inrcy-Site-Image-Grant":token},body:JSON.stringify(submitted)}));
+  assert.equal((await send("s2.invalid")).status,400);assert.deepEqual(stages,[]);
+  assert.equal((await (await send()).json()).item.id,jobId);assert.deepEqual(stages,["reserve","dispatch","supplier"]);
+  assert.equal((await (await send()).json()).replayed,true);assert.deepEqual(stages,["reserve","dispatch","supplier","reserve"]);
+  state="dispatched";assert.equal((await send()).status,409);
+  refuse=true;assert.equal((await send()).status,429);assert.equal(stages.filter(x=>x==="supplier").length,1);
+});
+
+test("a historical Sites receipt on the shared ingress recovers only an already completed matching wallet job",async t=>{
+  useTestSecret(t);
+  let prior=null;const reads=[];
+  const contracts=serverModules()("lib/aiMediaGenerationContracts.ts");
+  const old=loadWithStubs("app/api/media-generation/generate/route.ts",{
+    "next/server":{NextResponse:Response,after(){}},
+    "@/lib/aiMediaGenerationContracts":contracts,
+    "@/lib/aiMediaGenerationTransport":modules()("lib/aiMediaGenerationTransport.ts"),
+    "@/lib/multicompte/server":{getCurrentInrcyAccountScope:async()=>({scope:{activeUserId:ACCOUNT,authUserId:ACCOUNT}})},
+    "@/lib/sites/siteImageGrant":grant,"@/lib/aiUsageQuota":{isAdminUserForAi:async()=>false},
+    "@/lib/rateLimit":{enforceRateLimit:async()=>null},"@/lib/dashboardEditionServer":{getDashboardEditionForAccountId:async()=>"premium"},
+    "@/lib/aiMediaGenerationQuota":{createAiMediaRequestFingerprint:()=>"old"},
+    "@/lib/supabaseAdmin":{supabaseAdmin:{from(name){assert.equal(name,"ai_media_generation_jobs");return {
+      select(){return this},eq(k,v){reads.push([k,v]);return this},maybeSingle:async()=>({data:prior})};}}},
+    "@/lib/aiGeneratedMediaRegistry":{getExistingGeneratedAiMediaContext:async()=>({item:{id:"old-image",media_type:"image"},draft:true})},
+  });
+  const post=()=>old.POST(new Request("https://example.test/api/media-generation/generate",{method:"POST",
+    headers:{"Content-Type":"application/json","X-Inrcy-Site-Image-Grant":grant.createSiteImageGrant(ACCOUNT,request)},body:JSON.stringify(submitted)}));
+  assert.equal((await (await post()).json()).code,"SITE_IMAGE_QUOTE_CHANGED");
+  prior={id:"old-job",request_fingerprint:"old",status:"processing",media_kind:"image",surface:"studio",quota_unit:"credit",quota_amount:5};
+  assert.equal((await (await post()).json()).code,"AI_MEDIA_GENERATION_IN_PROGRESS");
+  prior.status="completed";assert.equal((await (await post()).json()).replayed,true);
+  prior.request_fingerprint="different";assert.equal((await (await post()).json()).code,"SITE_IMAGE_QUOTE_CHANGED");
+  assert.ok(reads.some(([key,value])=>key==="account_id"&&value===ACCOUNT));
 });

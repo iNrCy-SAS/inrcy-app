@@ -80,18 +80,32 @@ function SiteWorkspace({ storageKey, accountId, connectionEnabled }: { storageKe
     if (activePath) content.current?.focus({ preventScroll: true });
     else overviewTitle.current?.focus({ preventScroll: true });
   }, [activePath]);
-  useEffect(() => {
-    if (!connectionEnabled || activePath !== "create") return;
-    const controller = new AbortController();
-    const refresh = async () => {
-      try {
-        const access = await requestSiteJson<SiteCreationAccessState>("/api/sites/creation-access", accountId, controller.signal);
-        if (!controller.signal.aborted && access.accountId === accountId) { setCreationAccess(access); setAccessError(false); }
-      } catch { if (!controller.signal.aborted) { setCreationAccess(null); setAccessError(true); } }
-    };
-    void refresh(); window.addEventListener("focus", refresh);
-    return () => { controller.abort(); window.removeEventListener("focus", refresh); };
+  const accessSequence = useRef(0);
+  const refreshAccess = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || !connectionEnabled || !activePath) return;
+    const sequence = ++accessSequence.current;
+    try {
+      const access = await requestSiteJson<SiteCreationAccessState>("/api/sites/creation-access", accountId, signal);
+      if (!signal.aborted && sequence === accessSequence.current && access.accountId === accountId) {
+        setCreationAccess(access); setAccessError(false);
+      }
+    } catch { if (!signal.aborted && sequence === accessSequence.current) setAccessError(true); }
   }, [activePath, accountId, connectionEnabled]);
+  useEffect(() => {
+    void refreshAccess();
+    window.addEventListener("focus", refreshAccess);
+    return () => window.removeEventListener("focus", refreshAccess);
+  }, [refreshAccess]);
+  useEffect(() => {
+    const now = Date.now();
+    const deadlines = [creationAccess?.generationWindow?.nextEligibleAt, creationAccess?.aiEdits?.nextEligibleAt]
+      .flatMap(value => value && Date.parse(value) > now ? [Date.parse(value)] : []);
+    if (!deadlines.length) return;
+    const next = Math.min(...deadlines);
+    const timer = window.setTimeout(() => { void refreshAccess(); }, Math.min(next - now + 250, 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [creationAccess, refreshAccess]);
   useInrAssistantScreen({ step: "project", pendingChanges: interaction.dirty });
   const { confirmExit } = useUnsavedExitGuard({ active: true, shouldBlock: interaction.dirty || busy,
     onBlockedExit: busy ? async () => false : undefined, onConfirmExit: () => router.push(exitTarget.current),
@@ -139,8 +153,8 @@ function SiteWorkspace({ storageKey, accountId, connectionEnabled }: { storageKe
       <div ref={content} role="region" aria-labelledby="active-site-path" tabIndex={-1} className={css.content}>
         {pathError && <p className={css.pathError} role="alert">{t("sitePathReadError")} <button type="button" onClick={() => void reload()}>{t("connectionRetry")}</button></p>}
         {!connectionEnabled ? <p role="status">{t("creationAccessUnavailable")}</p>
-          : activePath === "connect" ? <WordPressConnectionPanel accountId={accountId} onInteractionChange={setInteraction} />
-          : creationAccess?.allowed && connectionEnabled ? <SiteCreationWorkspace accountId={accountId} storageKey={storageKey} enabled active mode={mode}
+          : activePath === "connect" ? <WordPressConnectionPanel aiEdits={creationAccess?.aiEdits ?? null} onAiEditsRefresh={refreshAccess} accountId={accountId} onInteractionChange={setInteraction} />
+          : creationAccess?.allowed && connectionEnabled ? <SiteCreationWorkspace generationWindow={creationAccess.generationWindow} aiEdits={creationAccess.aiEdits} onAiEditsRefresh={refreshAccess} accountId={accountId} storageKey={storageKey} enabled active mode={mode}
             canPublishTechnical={creationAccess.canPublishTechnical === true || creationAccess.reason === "internal_admin"} canManageDomains={creationAccess.canManageDomains === true || creationAccess.reason === "internal_admin"}
             onModeChange={setMode} onInteractionChange={setInteraction} onSaveStateChange={setCreationSave} />
           : <p role="status">{t(accessError ? "creationAccessUnavailable" : !creationAccess ? "creationAccessChecking" : creationAccess.reason === "deployment_pending" ? "creationDeploymentPending" : "creationPrestigeDescription")}</p>}

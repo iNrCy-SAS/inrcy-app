@@ -1,6 +1,6 @@
 import type { SiteGeneratedProject } from "@/lib/sites/generationContracts";
 import { parseGeneratedSite } from "@/lib/sites/generatedProject";
-import { isLegacyFileSite } from "@/lib/sites/siteImportComposition";
+import { isLegacyFileSite } from "@/lib/sites/siteLegacyFileProject";
 import { normalizeSiteDomain } from "@/lib/sites/domainName";
 import type { SitePreflightCheckpoint } from "@/lib/sites/preflightDraftContracts";
 import type { RetainedDomainSelection } from "./domainSelectionClient";

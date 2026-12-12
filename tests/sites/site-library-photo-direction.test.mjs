@@ -51,8 +51,8 @@ test('creating a site never fetches or attaches suggested library assets and res
   const image={id:uuid(1),alt:'Matière choisie',width:1600,height:900,source:'upload',url:'https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/'+ACCOUNT+'/site-assets/'+uuid(1)+'.webp'};
   for(const images of [[],[image]]){
     const initial=drafts.emptySiteQuickDraft(ACCOUNT),draftRef={current:{...initial,media:{...initial.media,images}}},pending=[],stop=Error('end at creation-plan');
-    const scope={draftRef,siteNeedsImportedComposition:()=>false,pendingGeneration:()=>false,setConstructionRevision(){},
-      run:task=>pending.push(task(AbortSignal.timeout(1000),()=>true)),setPhase(){},setStage(){},accountId:ACCOUNT,
+    const scope={draftRef,pendingGeneration:()=>false,setConstructionRevision(){},
+      run:task=>{const promise=task(AbortSignal.timeout(1000),()=>true);pending.push(promise);return promise.catch(()=>{});},setPhase(){},setStage(){},accountId:ACCOUNT,
       selectSiteCreateMedia:()=>assert.fail('automatic selection'),requestSiteJson:async(url)=>{assert.equal(url,'/api/sites/creation-plan');throw stop;}};
     action('generate',scope)([photo(2,'Arbitrary library photo')]);
     await assert.rejects(pending[0],error=>error===stop);

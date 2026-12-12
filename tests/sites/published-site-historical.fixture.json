@@ -1,0 +1,122 @@
+{
+  "id": "import-e709c56797b298d8172df3c9fb6e9671",
+  "generatedAt": "2026-12-11T00:00:00.000Z",
+  "title": "Atelier Import",
+  "tagline": "Conseil pour les espaces extérieurs",
+  "language": "fr",
+  "tone": "premium",
+  "design": "studio",
+  "palette": {
+    "background": "#101b33",
+    "surface": "#182a48",
+    "text": "#f8fafc",
+    "accent": "#fb923c"
+  },
+  "pages": [
+    {
+      "id": "home",
+      "title": "Accueil",
+      "sections": [
+        {
+          "type": "hero",
+          "title": "Votre jardin, votre projet",
+          "body": "Votre jardin, votre projet\n\nDepuis 1998, notre activité de conseil aide à préparer les espaces extérieurs.",
+          "items": [],
+          "cta": null
+        },
+        {
+          "type": "story",
+          "title": "Informations",
+          "body": "",
+          "items": [],
+          "cta": null
+        },
+        {
+          "type": "story",
+          "title": "Informations",
+          "body": "",
+          "items": [],
+          "cta": null
+        }
+      ]
+    },
+    {
+      "id": "services",
+      "title": "Services",
+      "sections": [
+        {
+          "type": "services",
+          "title": "Nos services",
+          "body": "Nos services\n\nConseil pour préparer votre projet de jardin et de terrasse.",
+          "items": [],
+          "cta": null
+        },
+        {
+          "type": "services",
+          "title": "Informations",
+          "body": "",
+          "items": [],
+          "cta": null
+        },
+        {
+          "type": "services",
+          "title": "Informations",
+          "body": "",
+          "items": [],
+          "cta": null
+        }
+      ]
+    },
+    {
+      "id": "contact",
+      "title": "Contact",
+      "sections": [
+        {
+          "type": "contact",
+          "title": "Contact",
+          "body": "Contact\n\nContactez-nous : contact@import.example ou +33 4 11 22 33 44.",
+          "items": [],
+          "cta": null
+        },
+        {
+          "type": "contact",
+          "title": "Informations",
+          "body": "",
+          "items": [],
+          "cta": null
+        },
+        {
+          "type": "contact",
+          "title": "Informations",
+          "body": "",
+          "items": [],
+          "cta": null
+        }
+      ]
+    }
+  ],
+  "contact": {
+    "email": "contact@import.example",
+    "phone": "+33 4 11 22 33 44"
+  },
+  "seo": {
+    "pages": [
+      {
+        "id": "home",
+        "title": "Accueil — Atelier Import",
+        "description": "Votre jardin, votre projet Depuis 1998, notre activité de conseil aide à préparer les espaces extérieurs."
+      },
+      {
+        "id": "services",
+        "title": "Services — Atelier Import",
+        "description": "Nos services Conseil pour préparer votre projet de jardin et de terrasse."
+      },
+      {
+        "id": "contact",
+        "title": "Contact — Atelier Import",
+        "description": "Contact Contactez-nous : contact@import.example ou +33 4 11 22 33 44."
+      }
+    ]
+  },
+  "publicationAllowed": false
+}

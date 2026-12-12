@@ -24,9 +24,43 @@ function previewRuntime(dictionary={}){
  const choose=relative=>{const candidate=path.join(ROOT,relative);return existsSync(candidate)?candidate:path.join(BASE,relative);};
  const sources={};
  for(const [name,file]of [['react','react.production.js'],['react/jsx-runtime','react-jsx-runtime.production.js'],['react-dom','react-dom.production.js'],['react-dom/client','react-dom-client.production.js'],['scheduler','scheduler.production.js']]){const packageName=name.startsWith('react-dom')?'react-dom':name.startsWith('react')?'react':name;sources[name]=readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),'cjs',file),'utf8');}
- for(const file of['lib/sites/generatedProject.ts','lib/sites/siteProjectLimits.ts','lib/sites/siteLegalProfile.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteDesignSystems.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteEditorialMedia.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteContactForm.ts','lib/sites/siteFranceContours.generated.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteProgramShellStyles.ts','lib/sites/siteImmersiveShell.ts','lib/sites/siteImmersiveSectionsStyles.ts','lib/sites/siteSystemComposition.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','lib/sites/siteLegalDocuments.ts','app/dashboard/sites/SiteEditFeedback.tsx','app/dashboard/sites/SiteLegalEditor.tsx','app/dashboard/sites/SiteBlockPhotoPicker.tsx','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+ for(const file of['lib/sites/generatedProject.ts','lib/sites/siteProjectLimits.ts','lib/sites/siteLegalProfile.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteDesignSystems.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteEditorialMedia.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteContactForm.ts','lib/sites/siteFranceContours.generated.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteProgramShellStyles.ts','lib/sites/siteImmersiveShell.ts','lib/sites/siteImmersiveSectionsStyles.ts','lib/sites/siteSystemComposition.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','lib/sites/siteLegalDocuments.ts','app/dashboard/sites/SiteEditFeedback.tsx','app/dashboard/sites/SiteLegalEditor.tsx','app/dashboard/sites/SiteBlockPhotoPicker.tsx','app/dashboard/sites/SiteManualBlockEditor.tsx','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  return `const sources=${JSON.stringify(sources)},dictionary=${JSON.stringify(dictionary)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:namespace=>key=>(namespace==="dashboard.siteLegal"?dictionary.siteLegal?.[key]:dictionary[key])??key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
 }
+test('exhausting Site Web credits leaves manual block editing and publishing available', {timeout:60000}, async()=>{
+ const model=compositionProject('graphic',true);
+ const browser=await chromium.launch();
+ try {
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.setContent('<div id="root"></div>');
+  await page.addScriptTag({content:`${previewRuntime()}
+    const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+    globalThis.calls={paid:0,saved:[],published:0};
+    load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
+      project:${JSON.stringify(model)},aiEdits:{remaining:0,limit:50,generationCost:40,editCost:1},busy:false,domain:null,technicalUrl:null,error:null,
+      onManualSave:async(source,target,fields)=>{calls.saved.push({target,fields});return true},
+      onRefine:()=>{calls.paid++;throw Error('AI should be disabled')},onPublish:()=>calls.published++,onClose(){},onChooseDomain(){}
+    }));`});
+  await page.getByRole('button',{name:'siteDraftEdit',exact:true}).click();
+  await page.locator('#quick-site-ai-scope').selectOption('services:1');
+  await page.getByRole('button',{name:'siteEditAi'}).click();
+  await page.locator('#quick-site-ai-edit').fill('Reformuler ce texte');
+  assert.equal(await page.getByRole('button',{name:'quickApply',exact:true}).isDisabled(),true);
+  await page.getByRole('button',{name:'siteEditManual'}).click();
+  await page.getByLabel('workspaceField_title',{exact:true}).fill('Un nouveau titre');
+  await page.getByLabel('workspaceField_content',{exact:true}).fill('Mon propre texte.');
+  await page.getByRole('button',{name:'save',exact:true}).click();
+  await page.locator('[data-site-edit-status="verified"]').waitFor();
+  const saved=await page.evaluate(()=>globalThis.calls);
+  assert.equal(saved.paid,0);
+  assert.equal(saved.saved.length,1);
+  assert.equal(saved.saved[0].fields.body,'Mon propre texte.');
+  assert.deepEqual(saved.saved[0].target,{pageId:'services',sectionIndex:1,part:'text'});
+  await page.getByRole('button',{name:'close',exact:true}).click();
+  await page.getByRole('button',{name:'quickPublish ↗',exact:true}).click();
+  assert.equal(await page.evaluate(()=>globalThis.calls.published),1);
+ } finally {await browser.close();}
+});
 test('the modern editor requires scope, highlights the chosen block and sends its exact target on desktop and mobile', {timeout:60000}, async()=>{
  const model=compositionProject('graphic',true);model.artDirection.sections[0].layouts[2]='accordion';
  const accountId='30000000-0000-4000-8000-000000000003';

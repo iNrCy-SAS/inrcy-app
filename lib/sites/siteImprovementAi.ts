@@ -54,7 +54,8 @@ Une cible ou une valeur insuffisamment précise exige outcome=clarify. Une deman
   return { system, input, allowedFields, exactTitle };
 }
 export async function generateSiteImprovement(accountId: string, document: WordPressContentDocument, instruction: string, locale?: string,
-  readAlignmentFormat?: (block: AlignmentRequest["block"]) => Promise<AlignmentFormat | null>): Promise<{ patch: SiteWordPressPatch; summary: string; alignment?: AlignmentProof }> {
+  readAlignmentFormat?: (block: AlignmentRequest["block"]) => Promise<AlignmentFormat | null>,
+  beforeProvider?: () => Promise<void>): Promise<{ patch: SiteWordPressPatch; summary: string; alignment?: AlignmentProof }> {
   const [business, professional, memory] = await Promise.all([
     supabaseAdmin.from("business_profiles").select("*").eq("user_id", accountId).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
     supabaseAdmin.from("profiles").select("company_legal_name,hq_country").eq("user_id", accountId).maybeSingle(),
@@ -65,10 +66,12 @@ export async function generateSiteImprovement(accountId: string, document: WordP
   if (memory.data && Object.hasOwn(memory.data, "memory")) businessData.ai_memory = memory.data.memory;
   const profile = buildNormalizedAiGenerationProfile({ business: businessData, profile: professional.data ?? {} });
   const prompt = siteImprovementPrompt(document, instruction, locale, profile);
+  const budget = createAiOperationBudget("sites.improve"), maxOutputTokens = getAiFeaturePolicy("sites.improve").maxOutputTokens;
+  await beforeProvider?.();
   let response: Record<string, unknown>;
   try {
     response = await aiGenerateJSON<Record<string, unknown>>({ feature: "sites.improve", accountId, engine: profile.preferences.engine,
-      budget: createAiOperationBudget("sites.improve"), maxOutputTokens: getAiFeaturePolicy("sites.improve").maxOutputTokens, system: prompt.system, input: prompt.input,
+      budget, maxOutputTokens, system: prompt.system, input: prompt.input,
       responseSchema: { name: "inrcy_wordpress_improvement_v3", strict: true, schema: {
         type: "object", additionalProperties: false, required: ["outcome", "summary", "patch", "alignment"], properties: {
           outcome: { type: "string", enum: ["ready", "align", "clarify", "unsupported", "unchanged"] },

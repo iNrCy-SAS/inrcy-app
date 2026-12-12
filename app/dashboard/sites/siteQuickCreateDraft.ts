@@ -28,6 +28,7 @@ export function siteDirectionChoice(preset: SiteDirectionPreset, translatedBrief
 }
 export type SiteQuickDraft = { version: 2; accountId: string; startedFromDna?: true; instructions: string; media: SiteCreateMediaSelection; pageCount?: number;
   manualMedia?: true; reviewPhotos?: SiteCreateMediaSelection["images"]; mediaSelectionEdited?: true;
+  rebuildPhotoJournal?: string;
   directionChoice?: SiteDirectionChoice;
   creationStep?: "format" | "theme" | "media";
   result: SiteGenerationResult | null; answers: CreationAnswers; generatedInstructions: string; inputSignature: string | null;
@@ -92,15 +93,20 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
   const inputSignature = legacy ? expected : typeof source.inputSignature === "string" && source.inputSignature === expected ? expected : null;
   const imagePending = result ? parseSiteMediaEnrichmentPending(source.imagePending, accountId, result.project) : null;
   const imagePolicy = source.imagePolicy == null ? null : parseSiteCreationMediaPolicy(source.imagePolicy, accountId);
+  const generationJournal = parseSiteGenerationRequestJournal(source.generationJournal, accountId);
+  const rebuildPhotoJournal = generationJournal?.recovery.operation === "refine" && generationJournal.input?.redesign?.mode === "rebuild"
+    && source.rebuildPhotoJournal === generationJournal.recovery.draftKey + "/" + generationJournal.recovery.inputHash
+    ? source.rebuildPhotoJournal as string : undefined;
   const invalidMediaPolicy = source.imagePolicy != null && !imagePolicy || imagePending && "version" in imagePending && (!imagePolicy || !siteMediaPolicyMatchesSelection(imagePolicy, media));
   // An approved imported project has no ADN-generation signature. Its account/project-bound
   // collection must instead match the exact validated media selection retained in this draft.
   const importedCollection = Boolean(result?.project.importSource && imagePending && siteMediaPendingMatchesSelection(imagePending, media));
-  const mediaRecoveryBlocked = source.mediaRecoveryBlocked === true || Boolean(invalidMediaPolicy) || source.imagePending !== null && source.imagePending !== undefined && (!imagePending || !inputSignature && !importedCollection);
+  const verifiedRebuildCollection = rebuildPhotoJournal && imagePending && "version" in imagePending && imagePending.photoFunding === "included" && siteMediaPendingMatchesSelection(imagePending,media);
+  const verifiedEditCollection = source.mediaSelectionEdited === true && imagePending && "version" in imagePending && imagePending.photoFunding === "edits" && siteMediaPendingMatchesSelection(imagePending,media);
+  const mediaRecoveryBlocked = source.mediaRecoveryBlocked === true || Boolean(invalidMediaPolicy) || source.imagePending !== null && source.imagePending !== undefined && (!imagePending || !inputSignature && !importedCollection && !verifiedRebuildCollection && !verifiedEditCollection);
   const enrichmentComplete = result !== null && (legacy ? !imagePending && (media.images.length > 0 || !media.useAi) : source.enrichmentComplete === true) && !mediaRecoveryBlocked;
   const directIntent = source.directIntent == null ? null : parseDirectLaunchIntent(source.directIntent, accountId);
   if (source.directIntent != null && !directIntent) return null;
-  const generationJournal = parseSiteGenerationRequestJournal(source.generationJournal, accountId);
   const savedCount = quickPageCount({ pageCount: source.pageCount as number | undefined, answers, result, generationJournal });
   const historical = Boolean(result || generationJournal);
   const pageCount = historical || isNewSitePageCount(savedCount) ? savedCount : 4;
@@ -116,6 +122,7 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
   if (source.directionChoice !== undefined && (!choice || !SITE_DIRECTION_PRESETS.includes(preset as SiteDirectionPreset) || !instruction(choice.visualDirection) || !choice.visualDirection.trim())) return null;
   return { version: 2, accountId, ...(source.startedFromDna === true ? { startedFromDna: true as const } : {}), instructions, media: reviewOldPhotos ? {...media,images:[]} : media, manualMedia:true, pageCount, result, answers, generatedInstructions, inputSignature,
     ...(source.mediaSelectionEdited === true && result && !enrichmentComplete ? { mediaSelectionEdited: true as const } : {}),
+    ...(rebuildPhotoJournal ? {rebuildPhotoJournal} : {}),
     ...(!historical && reviewPhotos.length ? {reviewPhotos} : {}),
     ...(choice ? { directionChoice: { preset: preset as SiteDirectionPreset, visualDirection: choice.visualDirection as string } } : {}),
     ...(source.creationStep === "format" || source.creationStep === "theme" || source.creationStep === "media" ? {creationStep:source.creationStep} : {}),

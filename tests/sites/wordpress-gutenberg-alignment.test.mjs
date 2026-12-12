@@ -44,16 +44,29 @@ function fixture(raw=before) {
       maybeSingle(){return update?this.single():{data:rows.get(id)};}};
   }
   const profile={select(){return this;},eq(){return this;},order(){return this;},limit(){return this;},maybeSingle(){return {data:{},error:null};}};
-  const workspace={revalidateWorkspaceContext:async()=>{},resolveWorkspaceConnection:async()=>area,siteContentKind:v=>v,siteContentId:v=>v,siteRevision:v=>v,workspaceTarget:()=>({}),workspaceError:e=>Response.json({error:e.code},{status:e.status||422}),workspaceErrorCode:e=>e.code==='WP_CONTENT_REVISION_CONFLICT'?'SITE_CONTENT_CHANGED':e.code};
-  const access={SiteApiError,requireSiteAccess:async()=>area,requireSiteMutation:async()=>null,readSiteBody:req=>req.json(),siteId:v=>v,siteVersion:v=>v,siteJson:v=>Response.json(v)};
+  const operations=new Map();state.models=0;state.remaining=50;
+  const editDatabase={rpc(name,args){assert.equal(name,'inrcy_site_workspace_edit_operation');assert.equal(args.p_account_id,area.accountId);return {abortSignal:async()=>{
+    const old=operations.get(args.p_key),event=args.p_event;
+    if(old&&(old.hash!==args.p_input_hash||old.actor!==args.p_actor_id))return {error:{message:'SITE_EDIT_WINDOW_CONFLICT'}};
+    if(event==='reserve'&&old)return {data:{state:old.state,claimed:false}};
+    if(event==='reserve'&&!state.remaining)return {error:{message:'SITE_EDIT_WINDOW_EXHAUSTED'}};
+    const value=event==='reserve'?'reserved':event==='complete'?'completed':'released';
+    if(!old)state.remaining--;
+    if(event==='release'&&old?.state==='reserved')state.remaining++;
+    operations.set(args.p_key,{state:value,hash:args.p_input_hash,actor:args.p_actor_id});
+    if(event==='reserve')state.onReserve?.();
+    return {data:{state:value,claimed:true}};
+  }};}};
+  const workspace={revalidateWorkspaceContext:async()=>{},resolveWorkspaceConnection:async actor=>({...area,actorId:actor.actorId}),siteContentKind:v=>v,siteContentId:v=>v,siteRevision:v=>v,workspaceTarget:()=>({}),workspaceError:e=>Response.json({error:e.code},{status:e.status||422}),workspaceErrorCode:e=>e.code==='WP_CONTENT_REVISION_CONFLICT'?'SITE_CONTENT_CHANGED':e.code};
+  const access={SiteApiError,requireSiteAccess:async()=>({...area,actorId:state.actor??area.actorId}),requireSiteMutation:async()=>null,readSiteBody:req=>req.json(),siteId:v=>v,siteVersion:v=>v,siteJson:v=>Response.json(v)};
   const connector={WordPressConnectorError,withWordPressRestSession:(_credentials,_opts,fn)=>fn(session)};
   const load=modules({'./access':access,'@/lib/sites/access':access,'./workspaceAccess':workspace,'@/lib/sites/workspaceAccess':workspace,'./wordpress':connector,'@/lib/sites/wordpress':connector,
     './siteWordPressStorage':{siteWordPressTable:table},'@/lib/aiUsageQuota':{reserveAiCredits:async()=>({reservation:{}}),commitAiCredits:async()=>{},rollbackAiCredits:async()=>{}},
-    '@/lib/supabaseAdmin':{supabaseAdmin:{from:()=>profile}},'@/lib/aiGatewayPolicy':{createAiOperationBudget:()=>({}),getAiFeaturePolicy:()=>({maxOutputTokens:1280})},
-    '@/lib/aiGatewayClient':{aiGenerateJSON:async options=>{assert.ok(options.responseSchema.schema.required.includes('alignment'));return state.answer;}},
+    '@/lib/supabaseAdmin':{supabaseAdmin:{from:()=>profile,...editDatabase}},'@/lib/aiGatewayPolicy':{createAiOperationBudget:()=>({}),getAiFeaturePolicy:()=>({maxOutputTokens:1280})},
+    '@/lib/aiGatewayClient':{aiGenerateJSON:async options=>{state.models++;await state.onModel?.();assert.ok(options.responseSchema.schema.required.includes('alignment'));return state.answer;}},
     './wordpressSeo':{auditWordPressSeo:()=>({findings:[]})}});
   const api=load('app/api/sites/wordpress/proposals/route.ts'),content=load('lib/sites/wordpressContent.ts'), actions=load('lib/sites/changeActions.ts'),store=load('lib/sites/changeStore.ts');
-  const body=data=>new Request('https://app.example/api/sites/wordpress',{method:'POST',body:JSON.stringify(data)});
+  const body=data=>new Request('https://app.example/api/sites/wordpress',{method:'POST',body:JSON.stringify(data),signal:state.browserSignal});
   async function propose(custom={}) {
     const doc=await content.readWordPressContent({},target);
     const response=await api.POST(body({kind:'pages',contentId:21,revision:doc.revision,mode:'ai',instruction:'Centre le titre « Nos services »',locale:'fr',...custom}));
@@ -67,6 +80,11 @@ test('the normal proposal, apply and restore routes retain adjacent Gutenberg bl
   process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
   t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
   const f=fixture(), {change}=await f.propose();
+  assert.equal((await f.propose()).change.id,change.id);
+  f.state.actor='second authorized member';
+  assert.equal((await f.propose()).change.id,change.id);
+  f.state.actor=area.actorId;
+  assert.equal(f.state.remaining,49);assert.equal(f.state.models,1);
   assert.deepEqual(change.patch,{content:after});assert.deepEqual(change.before,{content:before});assert.equal(change.alignment,undefined);
   assert.deepEqual(f.store.decryptSiteChangePayload(f.rows.get(change.id)).alignment,alignment);
   const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
@@ -83,6 +101,55 @@ test('the normal proposal, apply and restore routes retain adjacent Gutenberg bl
   await assert.rejects(f.actions.applySiteWordPressChange(confirm(),change.id),{code:'SITE_CONTENT_CHANGED'});
   const restored=await f.actions.restoreSiteWordPressChange(confirm(),change.id);
   assert.equal(restored.document.content.raw,before);assert.equal(f.rows.get(change.id).status,'reverted');assert.deepEqual(f.writes,[after,before]);
+  assert.equal(f.state.remaining,49);
+});
+
+test('collaborators submitting the same revision concurrently share one credit, model call and recoverable proposal',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const f=fixture(), started=Promise.withResolvers(), finish=Promise.withResolvers();
+  f.state.onModel=()=>{started.resolve();return finish.promise;};
+  const first=f.propose();
+  await started.promise;
+  f.state.actor='second authorized member';
+  try { assert.equal((await f.propose()).error,'SITE_CHANGE_STATE_CONFLICT'); }
+  finally { finish.resolve(); }
+  const {change}=await first;
+  assert.equal((await f.propose()).change.id,change.id);
+  assert.equal(f.state.remaining,49);assert.equal(f.state.models,1);
+  assert.equal(f.rows.size,1);assert.deepEqual(f.writes,[]);
+});
+
+test('exhaustion refuses the WordPress provider while manual proposal creation remains available',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const f=fixture();f.state.remaining=0;
+  assert.equal((await f.propose()).error,'SITE_AI_EDITS_EXHAUSTED');
+  const saved=await f.propose({mode:'manual',patch:{title:'Un titre manuel'}});
+  assert.equal(saved.change.patch.title,'Un titre manuel');assert.equal(f.state.models,0);assert.equal(f.rows.size,1);
+});
+
+test('a definitive refusal releases the credit, while a lost provider reply retains its reservation and never dispatches twice',async()=>{
+  for(const [outcome,code] of [['clarify','SITE_WORDPRESS_REQUEST_UNCLEAR'],['unsupported','SITE_WORDPRESS_REQUEST_UNSUPPORTED'],['unchanged','SITE_NOTHING_TO_APPLY']]){
+    const f=fixture();f.state.answer={outcome,alignment:null,summary:'Une précision est nécessaire.',patch:empty};
+    assert.equal((await f.propose()).error,code);
+    assert.equal(f.state.remaining,50);assert.equal(f.rows.size,0);assert.deepEqual(f.writes,[]);
+  }
+  const f=fixture();f.state.onModel=()=>{throw Error('response lost after dispatch');};
+  assert.equal((await f.propose()).error,'SITE_AI_UNAVAILABLE');
+  assert.equal((await f.propose()).error,'SITE_CHANGE_STATE_CONFLICT');
+  assert.equal(f.state.remaining,49);assert.equal(f.state.models,1);
+});
+
+test('a proved browser cancellation before dispatch releases the credit; a lost browser after dispatch can recover the same stored proposal',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const early=fixture(),earlyBrowser=new AbortController();early.state.browserSignal=earlyBrowser.signal;early.state.onReserve=()=>earlyBrowser.abort();
+  await early.propose();assert.equal(early.state.remaining,50);assert.equal(early.state.models,0);assert.equal(early.rows.size,0);
+  const late=fixture(),lateBrowser=new AbortController();late.state.browserSignal=lateBrowser.signal;late.state.onModel=()=>lateBrowser.abort();
+  const accepted=await late.propose();late.state.browserSignal=undefined;
+  assert.ok(accepted.change);assert.equal((await late.propose()).change.id,accepted.change.id);
+  assert.equal(late.state.remaining,49);assert.equal(late.state.models,1);assert.equal(late.writes.length,0);
 });
 
 test('the typed adapter supports legacy blocks, a modern block with a width, and native headings inside groups',()=>{
@@ -106,11 +173,11 @@ test('ambiguous targets, external builders, locked or bound blocks, absent regis
     [alignedHeading,'SITE_NOTHING_TO_APPLY']]){
     const f=fixture(raw);assert.equal((await f.propose()).error,code);assert.deepEqual(f.writes,[]);assert.equal(f.rows.size,0);
   }
-  const f=fixture();f.state.format=null;assert.equal((await f.propose()).error,'SITE_WORDPRESS_REQUEST_UNSUPPORTED');
-  f.state.format='typography';f.state.answer.patch={...empty,content:after};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
-  f.state.answer.patch=empty;f.state.answer.alignment={...request,direction:'justify'};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
-  f.state.answer.alignment={...request,direction:'right'};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
-  f.state.answer={outcome:'ready',summary:'Texte',patch:{...empty,title:'Autre'}};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
+  let f=fixture();f.state.format=null;assert.equal((await f.propose()).error,'SITE_WORDPRESS_REQUEST_UNSUPPORTED');
+  f=fixture();f.state.answer.patch={...empty,content:after};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
+  f=fixture();f.state.answer.alignment={...request,direction:'justify'};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
+  f=fixture();f.state.answer.alignment={...request,direction:'right'};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
+  f=fixture();f.state.answer={outcome:'ready',summary:'Texte',patch:{...empty,title:'Autre'}};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
   f.state.answer={outcome:'align',summary:'Titre',patch:empty};
   f.state.answer.alignment=request;assert.equal((await f.propose({instruction:'Centre le titre'})).error,'SITE_WORDPRESS_REQUEST_UNCLEAR');
   const doc=await f.content.readWordPressContent({},target);

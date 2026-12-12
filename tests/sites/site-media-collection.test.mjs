@@ -42,10 +42,10 @@ test('editorial photo commissions reach their exact blocks and retain those posi
 });
 function fixture(options={}){
  const events=[],checkpoints=[],assets=options.ledger?.assets??new Map(),supplier=options.ledger?.supplier??new Map(),generated=options.ledger?.generated??new Map();let sequence=0,balance=options.balance??1000,active=0,peak=0,current=null,logoCalls=0;
- const prepare=async(account,p,slot,direction,_signal,requestId)=>{
-  assert.equal(account,ACCOUNT);events.push(['prepare',slot,direction]);
-  const credits=options.credits??5,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
-  return{ok:true,accountId:ACCOUNT,suggestedAlt:'A prepared visual',quote:{credits,remaining:balance,tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:'Approved image brief',useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:credits,creditTariffVersion:'v1',creditQuoteId:quoteId}};
+ const prepare=async(account,p,slot,direction,_signal,requestId,_index,funding)=>{
+  assert.equal(account,ACCOUNT);events.push(['prepare',slot,direction,funding,p]);
+  const internal=options.credits??5,credits=funding==='included'?0:funding==='edits'?1:internal,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
+  return{ok:true,accountId:ACCOUNT,...(funding?{imageGrant:'s2.test.'+'a'.repeat(64)}:{}),suggestedAlt:'A prepared visual',quote:{credits,...(funding?{funding}:{remaining:balance}),tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:'Approved image brief',useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:internal,creditTariffVersion:'v1',creditQuoteId:quoteId}};
  };
  const generate=async(account,preparation)=>{
   const id=preparation.request.requestId;events.push(['generate',id]);assert.equal(current?.preparation?.request.requestId,id,'paid intent must be durable first');
@@ -80,8 +80,8 @@ function textJournal(p,status='unknown'){
 function actionRuntime(draft,f,options={}){
  const load=modules(),api=load('app/dashboard/sites/siteQuickCreateDraft.ts'),pending=[],events=[],draftRef={current:draft},signal=options.controller?.signal??AbortSignal.timeout(10000),valid=()=>!signal.aborted;
  const intent={version:1,accountId:ACCOUNT,prepareKey:uuid(800),publicationKey:uuid(801),publicationExpectedVersion:null,preparation:null,publication:null};
- const scope={draftRef,siteAnswers:{},accountId:ACCOUNT,locale:'fr-FR',SiteConnectionRequestError:load('app/dashboard/sites/siteConnectionClient.ts').SiteConnectionRequestError,
-  pendingGeneration:action('pendingGeneration',{}),unresolvedIntent:()=>false,siteNeedsImportedComposition:load('lib/sites/siteImportComposition.ts').siteNeedsImportedComposition,
+ const scope={draftRef,sitePhotoFunding:action('sitePhotoFunding',{}),siteAnswers:{},accountId:ACCOUNT,locale:'fr-FR',SiteConnectionRequestError:load('app/dashboard/sites/siteConnectionClient.ts').SiteConnectionRequestError,
+  pendingGeneration:action('pendingGeneration',{}),unresolvedIntent:()=>false,
   run:task=>{const promise=task(signal,valid);pending.push(promise);return promise;},setPhase:value=>events.push(['phase',value]),setStage:()=>{},setConstructionRevision:()=>{},setSavedConstruction:()=>{},setPreview:()=>{},setQueued:()=>{},setTechnicalUrl:()=>{},setPublicationMatchesPreview:()=>{},onAnswersChange:()=>{},
   siteCreationImageCredits:f.client.siteCreationImageCredits,siteCreationMediaPolicy:f.client.siteCreationMediaPolicy,siteMediaPolicyMatchesSelection:f.client.siteMediaPolicyMatchesSelection,
   quickPreferenceAnswers:api.quickPreferenceAnswers,quickInputSignature:api.quickInputSignature,quickMediaSignature:api.quickMediaSignature,quickGenerationDirection:api.quickGenerationDirection,quickGenerationPages:api.quickGenerationPages,quickPageCount:api.quickPageCount,projectMediaSelection:api.projectMediaSelection,
@@ -93,6 +93,32 @@ function actionRuntime(draft,f,options={}){
  scope.resumeGenerated=action('resumeGenerated',scope);return{scope,events,pending,draftRef,api};
 }
 function editableBrief(f,photos=[]){const p=validProject(3),api=modules()('app/dashboard/sites/siteQuickCreateDraft.ts'),draft=api.emptySiteQuickDraft(ACCOUNT),journal=textJournal(p,'completed');draft.pageCount=3;draft.answers=api.quickPreferenceAnswers({pages:p.pages.map(page=>page.id),goal:'present_business',callToAction:'contact',language:'fr',tone:'warm'});draft.instructions=journal.input.instruction;draft.generatedInstructions=journal.input.instruction;draft.result={ok:true,accountId:ACCOUNT,version:1,dnaRevision:'a'.repeat(64),persisted:true,project:p};draft.generationJournal=journal;draft.media=selection(photos);draft.inputSignature=api.quickInputSignature(ACCOUNT,draft.result.dnaRevision,draft.answers,draft.generatedInstructions);draft.imagePolicy=f.client.siteCreationMediaPolicy(3,draft.media);const runtime=actionRuntime(draft,f);Object.assign(runtime.scope,{planSitePagesForCount:modules()('lib/sites/sitePagePlanning.ts').planSitePagesForCount,parseSiteCreateMediaSelection:f.client.parseSiteCreateMediaSelection});return runtime;}
+test('a verified eight-page rebuild keeps three voluntary photos, resumes 27 included slots on the same canonical project and closes its funding',async()=>{
+ const chosen=selection([asset(1,'upload'),asset(2,'upload'),asset(3,'upload')]),options={abortAtCompleted:5,controller:new AbortController()},f=fixture(options),api=modules()('app/dashboard/sites/siteQuickCreateDraft.ts');
+ const source=validProject(),prior=asset(70,'upload');source.visuals={hero:prior,gallery:[]};
+ const base=api.emptySiteQuickDraft(ACCOUNT);base.result={ok:true,accountId:ACCOUNT,version:1,dnaRevision:'a'.repeat(64),persisted:true,project:source};base.enrichmentComplete=true;base.media=selection([prior],false);
+ const canonical={...source,tagline:'Une nouvelle présentation validée'},result={...base.result,project:canonical};
+ const mode={mode:'rebuild',pageCount:8,designIdentity:'dynamic'},journal=textJournal(source,'prepared');journal.recovery.operation='refine';
+ journal.input={...journal.input,redesign:mode,sourceProjectHash:createHash('sha256').update(JSON.stringify(source)).digest('hex')};
+ const contracts=modules()('lib/sites/siteGenerationJournalContracts.ts');journal.recovery.inputHash=createHash('sha256').update(contracts.canonicalSiteGenerationInput({accountId:ACCOUNT,operation:'refine',dnaRevision:result.dnaRevision,...journal.input})).digest('hex');
+ const completed={...journal,status:'completed'},runtime=actionRuntime(base,f,{controller:options.controller});
+ let textCalls=0;
+ Object.assign(runtime.scope,{revisionMedia:chosen,maxPages:8,assertCurrentDraft(){},requestSiteJson:async()=>({dnaRevision:result.dnaRevision}),refinePreview:async input=>{
+  textCalls++;await input.recovery.persist(journal);await input.recovery.persist(completed);
+  return {...result,recoveryDraft:{},generationJournal:completed};
+ }});
+ const refine=action('refine',runtime.scope);
+ await assert.rejects(refine('Refaire le site',undefined,undefined,mode),e=>e.name==='AbortError');
+ const saved=api.parseSiteQuickDraft(JSON.parse(api.encodeSiteQuickDraft(runtime.draftRef.current)),ACCOUNT);
+ assert.equal(saved.imagePending.photoFunding,'included');assert.equal(saved.imagePending.completed.length,5);assert.equal(saved.mediaRecoveryBlocked,false);
+ assert.deepEqual(saved.media.images.map(p=>p.id),chosen.images.map(p=>p.id));assert.equal(saved.result.project.tagline,canonical.tagline);
+ options.controller=undefined;const next=actionRuntime(saved,f);action('generate',next.scope)();await Promise.all(next.pending);
+ assert.equal(textCalls,1);assert.equal(f.generated.size,27);assert.ok([...f.supplier.values()].every(count=>count===1));
+ const calls=f.events.filter(e=>e[0]==='prepare');assert.equal(calls.length,27);assert.ok(calls.every(e=>e[3]==='included'&&e[4].tagline===canonical.tagline));
+ const finished=next.draftRef.current;assert.equal(finished.rebuildPhotoJournal,undefined);assert.equal(finished.imagePending,null);
+ assert.deepEqual([finished.result.project.visuals.hero,...finished.result.project.visuals.gallery].slice(0,3).map(p=>p.id),chosen.images.map(p=>p.id));
+ assert.equal(finished.media.images.some(p=>p.id===prior.id),false);assert.equal(next.scope.sitePhotoFunding(finished),'edits');
+});
 function displayedPlan(runtime,f){return action('imagePlan',{draft:runtime.draftRef.current,generationPending:false,siteMediaPolicyMatchesSelection:f.client.siteMediaPolicyMatchesSelection,siteCreationMediaPolicyPlan:f.client.siteCreationMediaPolicyPlan,siteCreationMediaPlan:f.client.siteCreationMediaPlan,siteCreationMediaPolicy:f.client.siteCreationMediaPolicy,quickPageCount:runtime.api.quickPageCount});}
 function creationPlan(){const field=value=>({value});return{dnaRevision:'a'.repeat(64),questionnaire:{fields:{companyName:field('Entreprise exemple'),description:field('Audit, formation et accompagnement.'),services:field(['Audit','Formation','Accompagnement']),goal:field('present_business'),callToAction:field('contact'),language:field('fr'),tone:field('warm'),visualDirection:field(null)}}};}
 test('3 to 8 page collections have 10 to 30 images and exact credits after chosen photographs',()=>{
@@ -185,11 +211,6 @@ test('the real create action resumes five paid visuals before any changed ADN or
 });
 test('real text-result resume restores the accepted signature before five media checkpoints and reload',async()=>{
  const options={abortAtCompleted:5,controller:new AbortController()},f=fixture(options),p=validProject(),api=modules()('app/dashboard/sites/siteQuickCreateDraft.ts'),draft=api.emptySiteQuickDraft(ACCOUNT),journal=textJournal(p);draft.pageCount=8;draft.answers={pages:p.pages.map(page=>page.id)};draft.generationJournal=journal;draft.imagePolicy=f.client.siteCreationMediaPolicy(8,draft.media);const result={ok:true,accountId:ACCOUNT,version:1,dnaRevision:'a'.repeat(64),persisted:true,project:p},runtime=actionRuntime(draft,f,{controller:options.controller,recovered:{result,draft:{},journal:{...journal,status:'completed'}}});await assert.rejects(runtime.scope.resumeGenerated(options.controller.signal,()=>!options.controller.signal.aborted),error=>error.name==='AbortError');const restored=api.parseSiteQuickDraft(JSON.parse(api.encodeSiteQuickDraft(runtime.draftRef.current)),ACCOUNT);assert.equal(restored.mediaRecoveryBlocked,false);assert.equal(restored.imagePending.completed.length,5);assert.equal(restored.generatedInstructions,journal.input.instruction);assert.equal(restored.inputSignature,api.quickInputSignature(ACCOUNT,result.dnaRevision,restored.answers,journal.input.instruction));options.controller=undefined;const resumed=actionRuntime(restored,f);action('generate',resumed.scope)();await Promise.all(resumed.pending);assert.equal(resumed.events.filter(row=>['new-adn','new-text','resume-text'].includes(row[0])).length,0);assert.equal(f.generated.size,30);
-});
-test('an adopted approved import can complete IA visuals after reload without an ADN generation signature',async()=>{
- const previous=process.env.INRCY_CREDENTIALS_SECRET;process.env.INRCY_CREDENTIALS_SECRET='synthetic-media-import-recovery-secret';let p;try{const raw={...validProject(3),id:'import-'+'1'.repeat(32)};p=modules()('lib/sites/siteImportProvenance.ts').attestSiteImport(raw,ACCOUNT,'a'.repeat(64));}finally{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;}
- const options={abortAtCompleted:5,controller:new AbortController()},f=fixture(options),load=modules(),api=load('app/dashboard/sites/siteQuickCreateDraft.ts'),intent={version:1,accountId:ACCOUNT,prepareKey:uuid(800),publicationKey:uuid(801),publicationExpectedVersion:null,preparation:null,publication:null},draft=load('app/dashboard/sites/siteDraftRecoveryClient.ts').siteDraftFromRecovery(ACCOUNT,'a'.repeat(64),{intent,project:p,domain:null});draft.media.useAi=true;draft.enrichmentComplete=false;const runtime=actionRuntime(draft,f,{controller:options.controller});action('generate',runtime.scope)();await assert.rejects(runtime.pending[0],error=>error.name==='AbortError');const restored=api.parseSiteQuickDraft(JSON.parse(api.encodeSiteQuickDraft(runtime.draftRef.current)),ACCOUNT);assert.equal(restored.inputSignature,null);assert.equal(restored.mediaRecoveryBlocked,false);assert.equal(restored.imagePending.completed.length,5);
- const changed=api.parseSiteQuickDraft({...restored,media:selection([asset(10,'upload')])},ACCOUNT);assert.equal(changed.mediaRecoveryBlocked,true,'selection mismatch remains blocked');options.controller=undefined;const resumed=actionRuntime(restored,f);action('generate',resumed.scope)();await Promise.all(resumed.pending);assert.equal(resumed.events.filter(row=>['new-adn','new-text','resume-text'].includes(row[0])).length,0);assert.equal(f.generated.size,10);assert.ok([...f.supplier.values()].every(count=>count===1));assert.deepEqual(resumed.draftRef.current.result.project.importSource,p.importSource);
 });
 test('old submitted text keeps its original zero or one-image budget, while a marked new submission keeps its larger ceiling',async()=>{
  for(const [photos,marked,expected]of[[[],false,1],[[asset(1,'upload'),asset(2,'upload')],false,0],[[],true,30]]){

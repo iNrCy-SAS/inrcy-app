@@ -1,14 +1,15 @@
+import {historicalTestSource,publishedLegacyProject} from './published-site.fixture.mjs';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import {modules,ACCOUNT,convertApproved} from './import-ai.fixture.mjs';
+import {modules} from './import-ai.fixture.mjs';
 const previous=process.env.INRCY_CREDENTIALS_SECRET;
 before(()=>{process.env.INRCY_CREDENTIALS_SECRET='local-test-only-import-provenance-secret';});
 after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
 test('a bounded approved project above the old 256KiB intake keeps one hash and never exports its private provenance',async()=>{
- const load=modules(),p=(await convertApproved(load)).converted.project;
+ const load=modules(),p=publishedLegacyProject();
  delete p.importSource;delete p.seo;
  const original=p.pages[0];p.pages=['home','services','about','approach','faq','contact'].map(id=>({id,title:'Projet',sections:Array.from({length:6},()=>({...original.sections[0],title:'Projet',body:'庭'.repeat(800),items:Array.from({length:6},()=> '庭'.repeat(100))}))}));
- const approved=load('lib/sites/siteImportProvenance.ts').attestSiteImport(p,ACCOUNT,'a'.repeat(64));
+ const approved=historicalTestSource(p);
  const canonical=load('lib/sites/generatedProject.ts').parseGeneratedSite(approved);assert.ok(canonical);
  const size=Buffer.byteLength(JSON.stringify(canonical),'utf8');assert.ok(size>262144&&size<=500000,String(size));
  assert.equal(load('lib/sites/siteProjectLimits.ts').SITE_PROJECT_MAX_BYTES,500000);
@@ -17,7 +18,7 @@ test('a bounded approved project above the old 256KiB intake keeps one hash and 
  const output=bundle.files.map(f=>f.content).join('\n');assert.ok(!output.includes(canonical.importSource.signature));assert.ok(!output.includes('"importSource"'));assert.ok(!output.includes('"approvedAt"'));
 });
 test('oversized facts or added raw source fields are rejected rather than clipped into an approval',async()=>{
- const load=modules(),p=(await convertApproved(load)).converted.project,parse=load('lib/sites/siteImportProvenanceContracts.ts').parseSiteImportSource;
+ const load=modules(),p=publishedLegacyProject(),parse=load('lib/sites/siteImportProvenanceContracts.ts').parseSiteImportSource;
  const raw=structuredClone(p.importSource);raw.facts.pages[0].sections[0].body='x'.repeat(1201);assert.equal(parse(raw),null);
  const html=structuredClone(p.importSource);html.facts.pages[0].sections[0].html='<script>not approved</script>';assert.equal(parse(html),null);
 });

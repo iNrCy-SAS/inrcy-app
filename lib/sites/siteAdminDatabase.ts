@@ -4,7 +4,7 @@ import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
 
 export const SITE_ADMIN_DATABASE_SCHEMA = "site_admin_pilot";
 const professionalCreationRpc = new Set([
-  "site_creation_draft_read","site_creation_draft_save","site_base_import_claim","site_base_project_assert","site_base_revision_authorize",
+  "site_creation_draft_read","site_creation_draft_save","site_base_project_assert","site_base_revision_authorize",
   "site_generation_journal_begin","site_generation_journal_step","site_generation_journal_complete","site_generation_journal_peek",
   "site_generation_journal_read","site_generation_journal_abandon_claim","site_generation_journal_resolve",
   "site_generation_pipeline_open","site_generation_pipeline_stage","site_generation_progress",

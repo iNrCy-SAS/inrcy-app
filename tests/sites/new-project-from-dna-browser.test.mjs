@@ -28,7 +28,7 @@ function workspaceBundle(progressOnly = false, includeEditor = false, includeBil
    aliases[file][id] = target;
    if (target.endsWith('/SitePageSubscription.tsx') && includeBilling) collect(target);
    else if (target.endsWith('/SitePageSubscription.tsx')) sources[target] = 'module.exports = ({onAccessChange}) => {require("react").useEffect(()=>{onAccessChange(window.pageAccess??4);},[onAccessChange]);return null;};';
-   else if (includeEditor && /\/(SiteFullPreview|SiteLegalEditor|SiteEditFeedback|SiteBlockPhotoPicker)\.tsx$/u.test(target)) collect(target);
+   else if (includeEditor && /\/(SiteFullPreview|SiteLegalEditor|SiteEditFeedback|SiteBlockPhotoPicker|SiteManualBlockEditor)\.tsx$/u.test(target)) collect(target);
    else if (target.endsWith('/SiteCreateMedia.tsx') || target.endsWith('/SiteConstructionProgress.tsx') || target.endsWith('/SiteResultThumbnail.tsx')) collect(target);
    else if (target.endsWith('.tsx')) sources[target] = blank;
    else if (target === 'lib/mediaLibraryUploadClient.ts') sources[target] = 'exports.uploadFileToMediaLibrary = () => { throw Error("Unexpected upload"); };';
@@ -48,7 +48,7 @@ function workspaceBundle(progressOnly = false, includeEditor = false, includeBil
  const react=load('react'),root=load('react-dom/client').createRoot(document.querySelector('main'));window.dialogs=[];window.addEventListener('inrcy:dialog-request',event=>dialogs.push(event.detail));
  ${progressOnly ? "window.showConstruction=props=>root.render(react.createElement(load('app/dashboard/sites/SiteConstructionProgress.tsx').default,props));" : `
  const fields={companyName:{value:'Exemple'},description:{value:'Atelier'},services:{value:[]},pages:{source:'answer',value:['home','services','contact']}};
- root.render(react.createElement(load(${JSON.stringify(entry)}).default,{accountId:${JSON.stringify(ACCOUNT)},enabled:true,active:true,storageKey:'studio',preparation:{dnaRevision:${JSON.stringify(REVISION)},questionnaire:{fields}},onAnswersChange:()=>{},onBusyChange:()=>{}}));`}`;
+ root.render(react.createElement(load(${JSON.stringify(entry)}).default,{accountId:${JSON.stringify(ACCOUNT)},aiEdits:window.siteAllowance,enabled:true,active:true,storageKey:'studio',preparation:{dnaRevision:${JSON.stringify(REVISION)},questionnaire:{fields}},onAnswersChange:()=>{},onBusyChange:()=>{}}));`}`;
 }
 test('the recovered dashboard title and generation feedback stay separate at desktop, mobile and 200% zoom', {timeout:90000}, async()=>{
  const previous=modules()('lib/sites/generatedProject.ts').parseGeneratedSite(project({media:true}));
@@ -310,12 +310,12 @@ test('ordering verified media checkpoints the same site, and the next revision s
   const key=drafts.quickDraftKey('studio');await page.goto('https://studio.example.test/studio');
   await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[key,drafts.encodeSiteQuickDraft(base)]);
   await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/SiteConstructionProgress.module.css'),'utf8')});
-  await page.addScriptTag({content:workspaceBundle()});await page.getByRole('button',{name:dictionary.importMediaTitle,exact:true}).click();
-  await page.locator('select').nth(2).selectOption('1');await page.getByRole('button',{name:dictionary.importMediaApply}).click();
+  await page.addScriptTag({content:workspaceBundle()});await page.getByRole('button',{name:dictionary.siteMediaTitle,exact:true}).click();
+  await page.locator('select').nth(2).selectOption('1');await page.getByRole('button',{name:dictionary.siteMediaApply}).click();
   await page.locator('[data-site-construction] [aria-valuenow="83"]').waitFor();
   assert.equal(await page.getByText(dictionary.constructionSaved+' · 100%',{exact:true}).count(),0);
   confirmSave();
-  await page.getByRole('button',{name:dictionary.importMediaTitle,exact:true}).waitFor();
+  await page.getByRole('button',{name:dictionary.siteMediaTitle,exact:true}).waitFor();
   assert.ok(await page.getByText(dictionary.constructionSaved+' · 100%',{exact:true}).isVisible());
   assert.equal(writes.length,1);const saved=writes[0].project;
   assert.equal(saved.id,p.id);assert.deepEqual(saved.pages,p.pages);assert.deepEqual(saved.contact,p.contact);
@@ -366,7 +366,7 @@ test('sixteen selected photos, their controls and both draft choices fit the rea
    assert.ok(await conflict.evaluate(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1));
    if(process.env.INRCY_SITE_MEDIA_DETAILS)await conflict.screenshot({path:path.join(process.env.INRCY_SITE_MEDIA_DETAILS,'conflit-'+width+'.png')});
    const keep=conflict.getByRole('button',{name:dictionary.draftRecoveryKeepLocal});await keep.click();
-   await page.getByRole('button',{name:dictionary.importMediaTitle,exact:true}).click();
+   await page.getByRole('button',{name:dictionary.siteMediaTitle,exact:true}).click();
    const panel=page.locator('[data-site-create-media]'),cards=panel.locator('.thumb');
    await cards.first().waitFor();await page.waitForFunction(n=>document.querySelectorAll('[data-site-create-media] .thumb').length===n,width===390?4:8);
    await page.waitForFunction(()=>[...document.querySelectorAll('[data-site-create-media] img')].every(i=>i.complete&&i.naturalWidth>0));
@@ -388,7 +388,7 @@ test('sixteen selected photos, their controls and both draft choices fit the rea
    await cards.first().locator('.edit').click();await panel.getByLabel(dictionary.imagesAlt,{exact:true}).fill('Façade sur la rue');
    await panel.getByRole('button',{name:dictionary.mediaSimpleConfirm}).click();assert.equal(await cards.first().locator('.caption').innerText(),'Façade sur la rue');
    await cards.first().locator('.remove').click();assert.ok((await panel.locator('.count').innerText()).startsWith('15/50'));
-   assert.equal(await page.getByRole('button',{name:dictionary.importMediaApply}).isEnabled(),true);
+   assert.equal(await page.getByRole('button',{name:dictionary.siteMediaApply}).isEnabled(),true);
    await page.locator('details.recoveryOption summary').click();await page.getByRole('button',{name:dictionary.draftRecoveryUseAccount}).click();
    await page.waitForFunction(([k,title])=>JSON.parse(localStorage.getItem(k)).result.project.title===title,[key,cloud.title]);
    assert.deepEqual(writes,[]);assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
@@ -485,8 +485,60 @@ test('the fresh creator exposes exactly the three prices and gates generation wh
   await page.getByRole('button',{name:dictionary.imagesLibrary,exact:true}).click();
   await page.getByText(dictionary.imagesLibraryEmpty,{exact:true}).waitFor();
   assert.deepEqual(mediaRequests,[['GET','?offset=0']]);
+  const bundle=workspaceBundle();
+  for(const remaining of [39,40]){
+   await page.reload();
+   await page.evaluate(value=>{window.siteAllowance={limit:50,remaining:value,nextEligibleAt:null,generationCost:40,editCost:1};},remaining);
+   await page.addScriptTag({content:bundle});
+   await page.locator('[data-site-create-step="media"]').waitFor();
+   assert.ok((await generate.textContent()).includes(dictionary.siteGlobalCreditCost));
+   assert.equal(await generate.isEnabled(),remaining===40);
+  }
  }finally{await browser.close();}
 });
+test('a concurrent final-credit spend returns HTTP 429 and the same mobile studio immediately saves a manual block edit', {timeout:60000}, async()=>{
+ const {compositionProject}=await import('./composition-renderer.fixture.mjs');
+ const site=modules()('lib/sites/generatedProject.ts').parseGeneratedSite(compositionProject('graphic',false)),key=drafts.quickDraftKey('studio');
+ const saved=drafts.encodeSiteQuickDraft({...drafts.emptySiteQuickDraft(ACCOUNT),enrichmentComplete:true,
+  result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:false,project:site}});
+ const browser=await require('playwright').chromium.launch(),writes=[],paid=[],unexpected=[];
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(7500);
+  await page.route('**/*',route=>{
+   const request=route.request(),pathname=new URL(request.url()).pathname;
+   if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'});
+   const asset=designAsset(route,pathname);if(asset)return asset;
+   if(pathname==='/api/sites/refine'&&request.method()==='POST'){
+    paid.push(request.postDataJSON());return route.fulfill({status:429,json:{ok:false,code:'SITE_AI_EDITS_EXHAUSTED'}});
+   }
+   if(pathname==='/api/sites/drafts'&&request.method()==='POST'){
+    const body=request.postDataJSON();writes.push(body);
+    return route.fulfill({json:{ok:true,accountId:ACCOUNT,draft:{...body,id:ACCOUNT,version:writes.length,createdAt:'2026-01-01T10:00:00Z',updatedAt:'2026-01-01T10:00:00Z'}}});
+   }
+   const data={'/api/sites/drafts':{draft:null},'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal:null},'/api/sites/direct/news-widget':{widget:null},'/api/sites/media':{items:[],nextOffset:null}}[pathname];
+   if(data&&request.method()==='GET')return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
+   unexpected.push([request.method(),pathname]);return route.abort();
+  });
+  await page.goto('https://studio.example.test/studio');await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[key,saved]);
+  await page.addScriptTag({content:workspaceBundle(false,true)});
+  await page.getByRole('button',{name:dictionary.siteDraftEdit}).click();
+  await page.locator('#quick-site-ai-scope').selectOption('home:0');
+  await page.getByRole('button',{name:dictionary.siteEditAi}).click();
+  await page.locator('#quick-site-ai-edit').fill('Reformuler le premier bloc.');
+  await page.getByRole('button',{name:dictionary.quickApply,exact:true}).click();
+  const preview=page.locator('[data-site-full-preview]');
+  await preview.getByText(dictionary.siteEditsExhausted,{exact:true}).first().waitFor();
+  assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).generationJournal??null,key),null);
+  await preview.getByRole('button',{name:dictionary.siteEditManual}).click();
+  await preview.getByLabel(dictionary.workspaceField_content,{exact:true}).fill('Texte saisi à la main après le refus.');
+  await preview.getByRole('button',{name:dictionary.save,exact:true}).click();
+  await preview.locator('[data-site-edit-status="verified"]').waitFor();
+  assert.equal(writes.length,1);assert.equal(paid.length,1);assert.deepEqual(unexpected,[]);
+  assert.equal(writes[0].project.pages[0].sections[0].body,'Texte saisi à la main après le refus.');
+  assert.deepEqual(writes[0].project.pages.slice(1),site.pages.slice(1));
+ }finally{await browser.close();}
+});
+
 test('reviewing the legal identity in the quick studio writes the account draft, retries its checkpoint and updates the footer', {timeout:60000}, async()=>{
  const {compositionProject}=await import('./composition-renderer.fixture.mjs');
  const site=modules()('lib/sites/generatedProject.ts').parseGeneratedSite(compositionProject('graphic',false));
@@ -558,7 +610,7 @@ for(const [engine,width] of [['chromium',1440],['webkit',390]])test('the studio 
   await page.goto('https://studio.example.test/studio');await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[key,saved]);
   for(const name of ['SiteQuickCreate','SiteFullPreview'])await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
   await page.addScriptTag({content:workspaceBundle(false,true)});await page.getByRole('button',{name:dictionary.siteDraftEdit}).click();
-  await page.getByRole('button',{name:dictionary.quickModify,exact:true}).click();
+  await page.locator('[data-site-full-preview][data-editing="true"]').waitFor();
   await page.locator('#quick-site-ai-scope').selectOption('home:0');await page.locator('#quick-site-block-mode').selectOption('images');
   const panel=page.locator('form').filter({has:page.locator('#quick-site-block-photo')});
   for(const [index,photo] of photos.entries()){

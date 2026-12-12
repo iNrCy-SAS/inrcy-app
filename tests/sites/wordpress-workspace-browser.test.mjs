@@ -36,9 +36,12 @@ function load(key){
   const rec=cache[key]={exports:{}};new Function('module','exports','require','process',sources[key])(rec,rec.exports,load,{env:{NODE_ENV:'production'}});return rec.exports;
 }
 window.dialogs=[];addEventListener('inrcy:dialog-request',event=>dialogs.push(event.detail));
-const React=load('react');load('react-dom/client').createRoot(document.querySelector('main')).render(React.createElement(load('WordPressConnectionPanel').default,{accountId:${JSON.stringify(ACCOUNT)},onInteractionChange:()=>{}}));`;
+const React=load('react'),root=load('react-dom/client').createRoot(document.querySelector('main'));
+window.refreshCount=0; const interaction=()=>{},refresh=()=>{window.refreshCount++};
+window.setQuota=aiEdits=>root.render(React.createElement(load('WordPressConnectionPanel').default,{accountId:${JSON.stringify(ACCOUNT)},aiEdits,onAiEditsRefresh:refresh,onInteractionChange:interaction}));
+window.setQuota(window.initialQuota);`;
 
-async function openFixture(browser, initial, response) {
+async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}) {
   const page = await browser.newPage({viewport:{width:390,height:844}});
   const requests = [], errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -58,9 +61,9 @@ async function openFixture(browser, initial, response) {
       : url.pathname.endsWith('/pages/12') ? {ok:true,accountId:ACCOUNT,document:doc}
       : url.pathname.endsWith('/proposals') ? {ok:true,accountId:ACCOUNT,change:proposal} : null);
     assert.ok(payload,req.method()+' '+url.pathname);
-    return route.fulfill({status:payload.ok?200:409,contentType:'application/json',body:JSON.stringify(payload)});
+    return route.fulfill({status:payload.ok?200:payload.code==='SITE_AI_EDITS_EXHAUSTED'?429:409,contentType:'application/json',body:JSON.stringify(payload)});
   });
-  await page.goto('https://app.example/'); await page.addScriptTag({content:code});
+  await page.goto('https://app.example/'); await page.evaluate(value=>{window.initialQuota=value},quota); await page.addScriptTag({content:code});
   return {page,requests,errors};
 }
 
@@ -134,6 +137,60 @@ test('a cancelled live change stays a proposal and a lost application response o
     await page.getByRole('button',{name:/Titre d’accueil/}).waitFor();
     assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,1);
     assert.equal(await page.locator('[data-site-edit-status=verified]').count(),0);
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+});
+
+test('exhausted AI edits leave the native WordPress editor and saved proposal actions available', async () => {
+  const browser = await chromium.launch();
+  try {
+    const empty = {limit:50,remaining:0,nextEligibleAt:'2026-12-29T12:00:00Z'};
+    const draft = {...doc,status:'draft',siteUrl:'https://remote-content.example/redirect'};
+    const saved = {...proposal,requiresPublishedConfirmation:false};
+    const {page,requests,errors} = await openFixture(browser,{...site,siteUrl:site.siteUrl+'/atelier/'}, async req => {
+      if (req.path.endsWith('/pages/12')) return {ok:true,accountId:ACCOUNT,document:draft};
+      if (req.path.endsWith('/history')) return {ok:true,accountId:ACCOUNT,items:[saved],page:1,hasMore:false};
+      if (req.path.endsWith('/changes/change')) return {ok:true,accountId:ACCOUNT,change:saved};
+      if (req.path.endsWith('/apply')) return {ok:true,accountId:ACCOUNT,change:{...saved,status:'applied'},document:{...draft,title:field('Bienvenue')}};
+      if (req.path.endsWith('/restore')) return {ok:true,accountId:ACCOUNT,change:{...saved,id:'restore',status:'applied',restoredFromId:saved.id,patch:saved.before},document:draft};
+    }, empty);
+    await page.getByRole('button',{name:/Accueil/}).click();
+    const link = page.getByRole('link',{name:words.siteEditManual});
+    assert.equal(await link.getAttribute('href'),site.siteUrl+'/atelier/wp-admin/post.php?post=12&action=edit');
+    assert.match(await link.getAttribute('rel'),/noreferrer/);
+    await page.getByText(words.siteEditsRemaining.replace('{remaining}','0').replace('{total}','50')).waitFor();
+    await page.getByText(words.siteEditsRecharge.replace('{date}', '29/12/2026')).waitFor();
+    assert.equal(await page.getByRole('button',{name:words.workspaceAi,exact:true}).isDisabled(),true);
+    assert.equal(await page.locator('option[value=proposal]').isDisabled(),true);
+    await page.getByLabel(words.workspaceView).selectOption('history');
+    await page.getByRole('button',{name:/Titre d’accueil/}).click();
+    await page.getByLabel(words.workspaceReviewed).check();
+    await page.getByRole('button',{name:words.workspaceApply,exact:true}).click();
+    await page.getByRole('button',{name:words.workspaceRestore,exact:true}).click();
+    await page.waitForFunction(()=>dialogs.length===1);
+    await page.evaluate(()=>dialogs.shift().resolve(true));
+    await page.locator('[data-site-edit-status=verified]').waitFor();
+    assert.deepEqual(requests.filter(req=>req.method==='POST').map(req=>req.path.split('/').at(-1)),['apply','restore']);
+    assert.equal(await page.evaluate(()=>refreshCount),0);
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+});
+
+test('a concurrent last edit returning 429 immediately locks both AI submit buttons and refreshes the account balance', async () => {
+  const browser = await chromium.launch();
+  try {
+    const {page,requests,errors} = await openFixture(browser,site,async req => req.path.endsWith('/proposals')
+      ? {ok:false,code:'SITE_AI_EDITS_EXHAUSTED'} : undefined,{limit:50,remaining:1,nextEligibleAt:null});
+    await page.getByRole('button',{name:/Accueil/}).click();
+    await page.getByRole('button',{name:words.workspaceAi,exact:true}).click();
+    await page.getByLabel(words.workspaceInstruction).fill('Préciser le titre.');
+    await page.getByRole('button',{name:words.workspaceGenerate}).click();
+    await page.getByRole('alert').getByText(words.siteEditsExhausted).waitFor();
+    assert.equal(await page.getByRole('button',{name:words.workspaceGenerate}).isDisabled(),true);
+    assert.equal(await page.getByRole('button',{name:words.wordpressApplyRequest}).isDisabled(),true);
+    assert.equal(await page.evaluate(()=>refreshCount),1);
+    await page.getByRole('link',{name:words.siteEditManual}).waitFor();
+    assert.equal(requests.filter(req=>req.path.endsWith('/proposals')).length,1);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 });

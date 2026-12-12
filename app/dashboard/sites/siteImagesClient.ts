@@ -107,32 +107,37 @@ export async function uploadSiteImageClient(accountId: string, file: File, alt: 
 }
 export function parseSiteImagePreparation(value: unknown, accountId: string): SiteImagePreparationResult | null {
   const body = object(value), request = object(body?.request), quote = object(body?.quote);
+  const funded = quote?.funding === "included" || quote?.funding === "edits";
+  const validPrice = funded ? quote!.credits === (quote!.funding === "included" ? 0 : 1)
+    && typeof body?.imageGrant === "string" && /^s2\.[A-Za-z0-9_-]{1,950}\.[a-f0-9]{64}$/.test(body.imageGrant)
+    && Number.isSafeInteger(request?.expectedCredits) && Number(request?.expectedCredits) > 0 && Number(request?.expectedCredits) <= 1000
+    : quote?.funding === undefined && (body?.imageGrant === undefined || typeof body.imageGrant === "string" && /^s1\.[a-f0-9]{64}\.[a-f0-9]{64}$/.test(body.imageGrant))
+    && Number.isSafeInteger(quote?.credits) && Number(quote?.credits) >= 1 && Number(quote?.credits) <= 1000
+    && Number.isSafeInteger(quote?.remaining) && Number(quote?.remaining) >= Number(quote?.credits) && request?.expectedCredits === quote?.credits;
   if (!body || body.ok !== true || body.accountId !== accountId || !request || !quote || !imageAlt(body.suggestedAlt)
-    || body.imageGrant !== undefined && (typeof body.imageGrant !== "string" || !/^s1\.[a-f0-9]{64}\.[a-f0-9]{64}$/u.test(body.imageGrant))
+    || !validPrice
     || typeof request.requestId !== "string" || !SITE_IMAGE_UUID.test(request.requestId) || request.source !== "studio" || request.creationMode !== "free"
     || request.operation !== "generate" || request.kind !== "image" || request.imageEngine !== "flux" || request.format !== "landscape"
     || typeof request.freePrompt !== "string" || request.freePrompt.length > 6000 || !request.freePrompt.trim() || request.useBusinessDna !== true
     || request.withText !== false || request.logoMode !== "none" || !Array.isArray(request.inspirationImages) || request.inspirationImages.length
-    || !Number.isSafeInteger(quote.credits) || Number(quote.credits) < 1 || Number(quote.credits) > 1000
-    || !Number.isSafeInteger(quote.remaining) || Number(quote.remaining) < Number(quote.credits)
     || typeof quote.tariffVersion !== "string" || quote.tariffVersion.length > 100 || typeof quote.quoteId !== "string" || !/^[a-f0-9]{64}$/u.test(quote.quoteId)
-    || request.expectedCredits !== quote.credits || request.creditQuoteId !== quote.quoteId || request.creditTariffVersion !== quote.tariffVersion) return null;
+    || request.creditQuoteId !== quote.quoteId || request.creditTariffVersion !== quote.tariffVersion) return null;
   // Persist only the controls needed by the existing Studio ingress, never hidden or reference state.
   return { ok: true, accountId, ...(body.imageGrant ? { imageGrant: body.imageGrant as string } : {}), suggestedAlt: body.suggestedAlt as string, quote: quote as unknown as SiteImagePreparationResult["quote"],
     request: { requestId: request.requestId, source: "studio", operation: "generate", creationMode: "free", kind: "image", imageEngine: "flux", format: "landscape",
       freePrompt: request.freePrompt, useBusinessDna: true, withText: false, logoMode: "none", inspirationImages: [],
-      expectedCredits: Number(quote.credits), creditTariffVersion: quote.tariffVersion, creditQuoteId: quote.quoteId } as SiteImagePreparationResult["request"] };
+      expectedCredits: Number(request.expectedCredits), creditTariffVersion: quote.tariffVersion, creditQuoteId: quote.quoteId } as SiteImagePreparationResult["request"] };
 }
-export async function prepareSiteImageClient(accountId: string, project: SiteGeneratedProject, slot: SiteImageSlot, direction: string, signal: AbortSignal, requestId?:string, collectionIndex?:number): Promise<SiteImagePreparationResult> {
+export async function prepareSiteImageClient(accountId: string, project: SiteGeneratedProject, slot: SiteImageSlot, direction: string, signal: AbortSignal, requestId?:string, collectionIndex?:number, photoFunding?:"included" | "edits"): Promise<SiteImagePreparationResult> {
   if(requestId!==undefined&&!SITE_IMAGE_UUID.test(requestId))failure(null);
   const result = await json(await siteImageFetch("/api/sites/images/prepare", { method: "POST", credentials: "include", cache: "no-store", headers: headers(accountId), signal,
-    body: JSON.stringify({ project, slot, direction, requestId: requestId??crypto.randomUUID(), collectionIndex }) },signal,"rate_limit_burst"));
+    body: JSON.stringify({ project, slot, direction, requestId: requestId??crypto.randomUUID(), collectionIndex, photoFunding }) },signal,"rate_limit_burst"));
   const parsed = parseSiteImagePreparation(result, accountId); if (!parsed) failure(null); return parsed;
 }
 /** Same immutable Studio request ID on a retry: the existing server owns quota and replay. */
 export async function generateSiteImageClient(accountId: string, preparation: SiteImagePreparationResult, signal: AbortSignal): Promise<string> {
-  const response = await siteImageFetch("/api/media-generation/generate", { method: "POST", credentials: "include", cache: "no-store", signal,
-    headers: { ...headers(accountId), Accept: "application/json", ...(preparation.imageGrant ? { "X-Inrcy-Site-Image-Grant": preparation.imageGrant } : {}) }, body: JSON.stringify({ ...preparation.request, contractVersion: 4 }) },signal,"ai_media_generation_burst");
+  const response = await siteImageFetch(preparation.quote.funding ? "/api/sites/images/generate" : "/api/media-generation/generate", { method: "POST", credentials: "include", cache: "no-store", signal,
+    headers: { ...headers(accountId), Accept: "application/json", ...(!preparation.quote.funding ? { "X-Inrcy-Site-Image-Recovery": "1" } : {}), ...(preparation.imageGrant ? { "X-Inrcy-Site-Image-Grant": preparation.imageGrant } : {}) }, body: JSON.stringify({ ...preparation.request, contractVersion: 4 }) },signal,"ai_media_generation_burst");
   const result = await readAiMediaGenerationResponse(response, () => undefined), body = object(result.payload), item = object(body?.item);
   if (!result.ok || body?.ok !== true) failure(result.payload);
   if (!item || item.media_type !== "image" || typeof item.id !== "string" || !SITE_IMAGE_UUID.test(item.id)) failure(null);

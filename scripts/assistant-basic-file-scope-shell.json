@@ -1134,6 +1134,16 @@
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
+  "app/dashboard/sites/SiteManualBlockEditor.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La modification manuelle des blocs se trouve dans l’aperçu du studio Site Web ouvert aux comptes Premium et au pilote.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
   "app/dashboard/sites/SiteBlockPhotoPicker.tsx": {
     "disposition": "out_of_pack",
     "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
@@ -1194,7 +1204,7 @@
   },
   "app/dashboard/sites/SiteWorkspaceOverview.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Les trois choix de création, d’import et de connexion WordPress sont affichés par l’espace Site Web après vérification de l’accès au studio sur la route.",
+    "reason": "Après vérification de l’accès au studio, l’espace Site Web propose de créer un site avec iNrCy ou de connecter un WordPress existant.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
       "lib/sites/professionalAccess.ts",

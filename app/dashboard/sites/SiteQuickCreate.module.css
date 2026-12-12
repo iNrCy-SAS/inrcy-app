@@ -170,3 +170,5 @@
   .quick[data-site-media-form] .footer > div:last-child { flex-wrap:wrap; width:100%; }
   .quick:has(> [data-site-draft-recovery]) { justify-content:flex-start; }
 }
+.usageStatus { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; max-width:100%; color:#cee7fa; font:600 13px/1.45 system-ui,sans-serif; }
+.usageStatus p { margin:0; }

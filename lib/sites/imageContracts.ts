@@ -11,7 +11,7 @@ export type SiteImageGenerationInput = {
 };
 export type SiteImagePreparationResult = {
   ok: true; accountId: string; request: SiteImageGenerationInput; suggestedAlt: string; imageGrant?: string;
-  quote: { credits: number; remaining: number; tariffVersion: string; quoteId: string };
+  quote: { credits: number; remaining?: number; funding?: "included" | "edits"; tariffVersion: string; quoteId: string };
 };
 export type SiteImageErrorCode = "SITE_IMAGE_INVALID_REQUEST" | "SITE_IMAGE_NOT_FOUND" | "SITE_IMAGE_INVALID_FILE"
   | "SITE_IMAGE_TOO_LARGE" | "SITE_IMAGE_UNAVAILABLE" | "SITE_IMAGE_QUOTA_UNAVAILABLE" | "SITE_IMAGE_QUOTA_REACHED" | "SITE_IMAGE_INVALID_VIDEO";

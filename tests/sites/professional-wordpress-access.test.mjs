@@ -22,6 +22,10 @@ function fixture() {
     ], legacy: [{user_id: owner, plan:'premium', status:'active'}], contracts: new Map(), reads: [],
   };
   const db = { rpc(name,args) {
+    if (name==='inrcy_site_workspace_edit_window') {
+      assert.equal(args.p_account_id,state.account);assert.equal(args.p_actor_id,state.actor);
+      return {abortSignal:async()=>({data:{accountId:state.account,limit:50,remaining:6,reserved:0,resetsAt:'2027-01-11T09:00:00+00:00'},error:null})};
+    }
     assert.equal(name,'inrcy_site_workspace_path');assert.equal(args.p_account_id,state.account);assert.equal(args.p_actor_id,state.actor);assert.equal(args.p_action,'read');
     return {abortSignal:async()=>({data:{ok:true,accountId:state.account,path:state.path,revision:1},error:null})};
   }, from(table) {
@@ -53,6 +57,8 @@ test('Premium activates only its own account and content routes, without infrast
   const current = await load('lib/sites/creationAccess.ts').readSiteCreationAccessState(req('/api/sites/creation-access'));
   assert.equal(current.entitled,true);assert.equal(current.requiredPlan,'premium');assert.equal(current.offer.includedPages,4);
   assert.equal(current.reason,'deployment_pending');assert.equal(current.canPublishTechnical,false);assert.equal(current.canManageDomains,false);
+  assert.equal(current.generationWindow,null);
+  assert.deepEqual(current.aiEdits,{limit:50,remaining:6,nextEligibleAt:'2027-01-11T09:00:00.000Z',generationCost:40,editCost:1});
   for (const route of ['/api/sites/wordpress','/api/sites/wordpress/changes/test/reconcile']) {
     assert.deepEqual(await gate(req(route)),{accountId:ACCOUNT,actorId:member,canManageInfrastructure:false});
     await assert.rejects(gate(req(route),true),{code:'SITE_ACCESS_DENIED'});

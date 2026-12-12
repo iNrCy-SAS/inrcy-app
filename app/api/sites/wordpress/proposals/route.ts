@@ -1,15 +1,17 @@
-import { requireSiteAccess, requireSiteMutation, readSiteBody, siteJson, siteError, SiteApiError } from "@/lib/sites/access";
-import { insertSiteChange, listSiteChanges, normalizeSitePatch, siteChangeDto } from "@/lib/sites/changeStore";
+import { requireSiteAccess, requireSiteMutation, readSiteBody, siteJson, SiteApiError } from "@/lib/sites/access";
+import { insertSiteChange, listSiteChanges, normalizeSitePatch, readSiteChange, siteChangeDto } from "@/lib/sites/changeStore";
 import { readWordPressAlignmentFormat, readWordPressContent, type AlignmentProof } from "@/lib/sites/wordpressContent";
 import { generateSiteImprovement } from "@/lib/sites/siteImprovementAi";
 import { resolveWorkspaceConnection, workspaceTarget, siteContentId, siteContentKind, siteRevision, revalidateWorkspaceContext, workspaceError } from "@/lib/sites/workspaceAccess";
-import { reserveAiCredits, commitAiCredits, rollbackAiCredits, type AiCreditReservation } from "@/lib/aiUsageQuota";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { createHash } from "node:crypto";
+import { siteEditOperation } from "@/lib/sites/siteEditAllowance";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 90;
+const NO_PROPOSAL = new Set(["SITE_WORDPRESS_REQUEST_UNCLEAR","SITE_WORDPRESS_REQUEST_UNSUPPORTED","SITE_NOTHING_TO_APPLY",
+  "SITE_AI_INVALID_RESPONSE","SITE_INVALID_PATCH","SITE_CONTENT_CHANGED","SITE_CONTENT_UNSUPPORTED"]);
 export async function POST(request: Request) {
-  let reservation: AiCreditReservation | null = null;
+  let releaseUnwritten: (() => Promise<unknown>) | undefined;
   try {
     const access = await requireSiteAccess(request);
     const limited = await requireSiteMutation(request, access);
@@ -21,32 +23,59 @@ export async function POST(request: Request) {
     const context = await resolveWorkspaceConnection(access, workspaceTarget(body));
     // Verify persistence before attempting a paid generation or preparing an external write.
     await listSiteChanges(context, ref.kind, ref.id, 1, 1);
+    const instruction = typeof body.instruction === "string" && body.instruction.trim() ? body.instruction.trim().slice(0,2000) : "Améliore la clarté et la précision des textes, sans changer les faits ni la structure.";
+    const locale = typeof body.locale === "string" ? body.locale.slice(0,12) : undefined;
+    const inputHash = createHash("sha256").update(JSON.stringify(["wp-proposal-v1",access.accountId,context.connection.id,context.connection.version,context.siteUrl,ref.kind,ref.id,revision,locale,instruction])).digest("hex");
+    // The same reviewed request gets one proposal id across tabs and lost HTTP responses.
+    const proposalId = [inputHash.slice(0,8),inputHash.slice(8,12),"8"+inputHash.slice(13,16),"8"+inputHash.slice(17,20),inputHash.slice(20,32)].join("-");
+    if (body.mode === "ai") {
+      try {
+        const previous = await readSiteChange(context,proposalId);
+        if (previous.source !== "ai" || previous.base_revision !== revision || previous.connection_id !== context.connection.id
+          || previous.content_kind !== ref.kind || previous.content_id !== ref.id) throw new SiteApiError("SITE_CHANGE_STATE_CONFLICT",409);
+        await revalidateWorkspaceContext(request,context);
+        // A colleague can recover the same proposal. Settle the original
+        // reservation with the recorded author, who is never supplied by the browser.
+        if (previous.created_by) await siteEditOperation({accountId:access.accountId,actorId:previous.created_by},proposalId,inputHash,"complete");
+        return siteJson({ok:true,accountId:access.accountId,change:siteChangeDto(previous)});
+      } catch (error) {
+        if (!(error instanceof SiteApiError) || error.code !== "SITE_CHANGE_NOT_FOUND") throw error;
+      }
+    }
     const document = await readWordPressContent(context.credentials, ref, { signal: request.signal });
     if (document.revision !== revision) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
     let patch, alignment: AlignmentProof | undefined, summary = typeof body.instruction === "string" ? body.instruction.slice(0, 800) : "";
     if (body.mode === "ai") {
-      const quota = await reserveAiCredits({ supabase: supabaseAdmin, userId: access.accountId, action: "site", credits: 1 });
-      if (quota.errorResponse) {
-        const response = siteError(new SiteApiError(quota.errorResponse.status === 429 ? "SITE_AI_QUOTA_EXCEEDED" : "SITE_AI_UNAVAILABLE", quota.errorResponse.status));
-        const retryAfter = quota.errorResponse.headers.get("Retry-After");
-        if (retryAfter) response.headers.set("Retry-After", retryAfter);
-        return response;
-      }
-      reservation = quota.reservation;
-      const generated = await generateSiteImprovement(access.accountId, document,
-        typeof body.instruction === "string" && body.instruction.trim() ? body.instruction.slice(0, 2000) : "Améliore la clarté et la précision des textes, sans changer les faits ni la structure.",
-        typeof body.locale === "string" ? body.locale.slice(0, 12) : undefined,
-        block => readWordPressAlignmentFormat(context.credentials, block, request.signal));
+      const generated = await generateSiteImprovement(access.accountId, document,instruction,locale,
+        block => readWordPressAlignmentFormat(context.credentials, block, AbortSignal.timeout(10000)),async () => {
+          await revalidateWorkspaceContext(request,context);
+          request.signal.throwIfAborted();
+          const reservation = await siteEditOperation(access,proposalId,inputHash,"reserve");
+          if (!reservation.claimed || reservation.state !== "reserved") throw new SiteApiError("SITE_CHANGE_STATE_CONFLICT",409);
+          releaseUnwritten = () => siteEditOperation(access,proposalId,inputHash,"release");
+          if (request.signal.aborted) {
+            await siteEditOperation(access,proposalId,inputHash,"release");
+            request.signal.throwIfAborted();
+          }
+        });
       patch = generated.patch; summary = generated.summary; alignment = generated.alignment;
     } else patch = normalizeSitePatch(body.patch);
-    request.signal.throwIfAborted();
-    await revalidateWorkspaceContext(request, context);
-    const current = await readWordPressContent(context.credentials, ref, { signal: request.signal });
+    // A disconnected tab can still retrieve its paid proposal. Saving this
+    // review does not modify WordPress and still rechecks membership and revision.
+    const finish = body.mode === "ai" ? new Request(request.url,{headers:request.headers,signal:AbortSignal.timeout(15000)}) : request;
+    finish.signal.throwIfAborted();
+    await revalidateWorkspaceContext(finish, context);
+    const current = await readWordPressContent(context.credentials, ref, { signal: finish.signal });
     if (current.revision !== revision) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
-    await revalidateWorkspaceContext(request, context);
-    const row = await insertSiteChange(context, document, patch, body.mode, summary, null, alignment);
-    await commitAiCredits(reservation); reservation = null;
+    await revalidateWorkspaceContext(finish, context);
+    const row = await insertSiteChange(context, document, patch, body.mode, summary, null, alignment,body.mode === "ai" ? proposalId : undefined);
+    releaseUnwritten = undefined;
+    if (body.mode === "ai") await siteEditOperation(access,proposalId,inputHash,"complete");
     return siteJson({ ok: true, accountId: access.accountId, change: siteChangeDto(row) });
-  } catch (error) { return workspaceError(error); }
-  finally { if (reservation) await rollbackAiCredits(reservation).catch(() => undefined); }
+  } catch (error) {
+    if (releaseUnwritten && error instanceof SiteApiError && NO_PROPOSAL.has(error.code)) {
+      try { await releaseUnwritten(); } catch (accountingError) { return workspaceError(accountingError); }
+    }
+    return workspaceError(error);
+  }
 }

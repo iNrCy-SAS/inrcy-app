@@ -1,13 +1,14 @@
 import type { SiteBlockTarget, SiteGeneratedProject, SiteGenerationResult, SiteRefinementMode } from "@/lib/sites/generationContracts";
 import type { SiteProjectRedesign } from "@/lib/sites/siteGenerationJournalContracts";
 import type { SiteCreationProjectAnswers } from "@/lib/sites/step4Contracts";
+import { isLegacyFileSite } from "@/lib/sites/siteLegacyFileProject";
 import { parseGeneratedSite, parseSiteGenerationResult } from "@/lib/sites/generatedProject";
 import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
 import type { SitePreflightDraft } from "@/lib/sites/preflightDraftContracts";
 import { requestRecoverableSiteGeneration, type SiteGenerationRequestJournal } from "./siteGenerationRecoveryClient";
 
 export type SiteGenerationRecoveryOptions = { intent: SiteLaunchIntent; previous?: SiteGenerationRequestJournal | null;
-  persist: (journal: SiteGenerationRequestJournal) => void | Promise<void>; onWaiting?: () => void };
+  persist: (journal: SiteGenerationRequestJournal | null) => void | Promise<void>; onWaiting?: () => void };
 export type SiteRecoverableGenerationResult = SiteGenerationResult & { recoveryDraft?: SitePreflightDraft; generationJournal?: SiteGenerationRequestJournal };
 
 function checkedInstructions(value: string | undefined, required = false): string {
@@ -33,7 +34,7 @@ export async function refinePreview({ accountId, dnaRevision, answers, project, 
   if (refinementMode !== undefined && !["auto", "design", "text", "seo", "footer_surface", "news_surface", "news_title"].includes(refinementMode)) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
   const mode = { ...(redesign ? { redesign } : {}), ...(refinementMode && refinementMode !== "auto" ? { refinementMode } : {}), ...(blockTarget ? { blockTarget } : {}) };
   const current = parseGeneratedSite(project); if (!current) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
-  if (current.id.startsWith("import-") && !current.importSource && current.id!==publishedFileProjectId) throw new SiteConnectionRequestError("SITE_IMPORT_REFINEMENT_UNAVAILABLE");
+  if (isLegacyFileSite(current) && current.id!==publishedFileProjectId) throw new SiteConnectionRequestError("SITE_IMPORT_REFINEMENT_UNAVAILABLE");
   const instruction = checkedInstructions(instructions, true);
   if (recovery) {
     const saved = await requestRecoverableSiteGeneration({ accountId, dnaRevision, preferences: answers, instruction, project: current, ...mode, signal, operation: "refine", ...recovery });

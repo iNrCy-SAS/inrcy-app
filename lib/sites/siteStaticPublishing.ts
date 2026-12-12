@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { requireSiteCreationAccess, requireSiteCreationRecoveryAccess } from "./creationAccess";
 import type { SiteAccess } from "./access";
 import { parseGeneratedSite } from "./generatedProject";
-import { siteNeedsImportedComposition } from "./siteImportComposition";
+import { publishedFileReference, requirePublishedFileReference } from "./sitePublishedProjectGuard";
 import { assertSiteProjectImages } from "./siteImages";
 import { buildStaticSiteBundle } from "./siteStaticBundle";
 import { createStaticHostClient, selectStaticHost, getStaticHost } from "./siteStaticHost";
@@ -26,7 +26,7 @@ const dependencies: StaticPublishingDependencies = { store, host: createStaticHo
   assetsBaseUrl: (site, publicationId) => getStaticHost(site.host_id).getAssetsBaseUrl(site.id, publicationId) };
 function parsedProject(value: unknown) {
   const project = parseGeneratedSite(value);
-  if (!project || siteNeedsImportedComposition(project)) throw new StaticSiteError("SITE_STATIC_INVALID_REQUEST", 400);
+  if (!project) throw new StaticSiteError("SITE_STATIC_INVALID_REQUEST", 400);
   const serialized = JSON.stringify(project);
   if (Buffer.byteLength(serialized, "utf8") > 500000) throw new StaticSiteError("SITE_STATIC_INVALID_REQUEST", 400);
   return { project, serialized, hash: digest(serialized) };
@@ -87,6 +87,8 @@ export function verifyStaticHostReceipt(value: unknown, site: StaticSiteRow, row
 export async function executeStaticPublication(input: { access: SiteAccess; site: StaticSiteRow; publication: StaticPublicationRow; signal: AbortSignal; revalidate(): Promise<void> }, deps: StaticPublishingDependencies = dependencies): Promise<void> {
   const { access, site, signal, revalidate } = input;
   if (input.publication.status === "applied") return;
+  const observedOnly = await publishedFileReference(access,input.publication.project,signal) === null;
+  if (observedOnly && !input.publication.publish_started) throw new StaticSiteError("SITE_IMPORT_REFINEMENT_UNAVAILABLE",409);
   await revalidate();
   const claimed = await deps.store.claimStaticPublication(access, site, input.publication, randomUUID(), signal);
   if (!claimed.lease) return;
@@ -103,6 +105,9 @@ export async function executeStaticPublication(input: { access: SiteAccess; site
     await revalidate(); row = await deps.store.completeStaticPublication(access, site, lease, receipt, signal); return true;
   };
   try {
+    // An old transport may have applied before the acknowledgement was lost.
+    // Only read its exact receipt. A missing receipt never authorizes a retry.
+    if (observedOnly) { await reconcile(); return; }
     if (!row.bundle_files) {
       await deps.images(access.accountId, row.project, { signal }); await revalidate();
       const newsWidget = row.project.artDirection?.version === 2
@@ -178,6 +183,7 @@ export async function publishStaticSite(request: Request, body: Record<string, u
     if (state.publication.project_hash !== input.hash || state.publication.expected_version !== input.expectedVersion) throw new StaticSiteError("SITE_STATIC_CONFLICT");
     return execute(access, site!, state.publication, signal, validate);
   }
+  await requirePublishedFileReference(access,input.project,signal);
   if (!site) {
     if (input.expectedVersion !== 0) throw new StaticSiteError("SITE_STATIC_CONFLICT");
     const id = randomUUID(), selected = selectStaticHost(id); await validate(); site = await store.ensureStaticSite(access, { id, hostId: selected.id, technicalUrl: selected.technicalUrl }, signal);
@@ -212,6 +218,7 @@ export async function recoverStaticSitePublication(accountId: string, actorId: s
 export async function publishStaticDomainRelease(access: SiteAccess, input: { siteId: string; project: SiteGeneratedProject; idempotencyKey: string; expectedVersion: number; baseUrl: string; indexable: boolean }, signal: AbortSignal, revalidate: () => Promise<void>) {
   if (!access.canManageInfrastructure || !isSiteAdminPilotAccount(access.accountId)) throw new StaticSiteError("SITE_STATIC_CONFLICT");
   const parsed = { ...parsedProject(input.project), ...keyVersion(input.idempotencyKey, input.expectedVersion) };
+  await requirePublishedFileReference(access,parsed.project,signal);
   await freshAccess(access, signal, revalidate); const state = await store.readStaticState(access, signal);
   if (!state.site || state.site.id !== input.siteId || !store.staticHttpsUrl(input.baseUrl) || typeof input.indexable !== "boolean") throw new StaticSiteError("SITE_STATIC_CONFLICT");
   const launchId = await store.authorizeStaticDomainRelease(access, input.siteId, parsed.key, parsed.hash, input.baseUrl, input.indexable, signal);

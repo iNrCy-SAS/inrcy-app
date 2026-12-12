@@ -1,6 +1,6 @@
 import "server-only";
 import { requireSiteCreationAccess } from "./creationAccess";
-import { createSiteImageGrant } from "./siteImageGrant";
+import { createFundedSiteImageGrant } from "./siteImageGrant";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import sharp from "sharp";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -10,9 +10,8 @@ import { normalizeAiMediaGenerationRequest } from "@/lib/aiMediaGenerationContra
 import { quoteAiMediaRequest } from "@/lib/aiMediaCreditQuoteServer";
 import { estimateAiMediaImageSupplierCostMicroUsd } from "@/lib/aiMediaCreditsPricing";
 import { siteCreationBudget } from "./siteCreationBudget";
-import { getAiMediaQuotaSnapshot } from "@/lib/aiMediaGenerationQuota";
-import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
 import { parseGeneratedSite } from "./generatedProject";
+import { requirePublishedFileReference } from "./sitePublishedProjectGuard";
 import { SITE_PROJECT_HTTP_MAX_BYTES, SITE_PROJECT_MAX_BYTES } from "./siteProjectLimits";
 import { readSiteBody, requireSiteMutation, siteId, SiteApiError, siteJson, siteError, type SiteAccess } from "./access";
 import { SITE_IMAGE_BUCKET, SITE_IMAGE_MAX_BYTES, SITE_IMAGE_MAX_DIMENSION, SITE_IMAGE_OUTPUT_MAX_BYTES,
@@ -279,7 +278,9 @@ export async function prepareSiteImage(request: Request): Promise<SiteImagePrepa
   const access = await requireSiteCreationAccess(request), limited = await requireSiteMutation(request, access, "site_images");
   if (limited) return limited;
   const body = await readSiteBody(request, SITE_PROJECT_HTTP_MAX_BYTES);
-  if (Object.keys(body).some(key => !["project", "requestId", "slot", "direction", "collectionIndex"].includes(key)) || !["hero", "gallery"].includes(String(body.slot))) invalid();
+  if (Object.keys(body).some(key => !["project", "requestId", "slot", "direction", "collectionIndex", "photoFunding"].includes(key)) || !["hero", "gallery"].includes(String(body.slot))
+    || body.photoFunding !== undefined && body.photoFunding !== "included" && body.photoFunding !== "edits"
+    || body.photoFunding === "included" && body.collectionIndex === undefined) invalid();
   const project = parseGeneratedSite(body.project), requestId = siteId(body.requestId);
   if (!project || (body.direction !== undefined && (typeof body.direction !== "string" || body.direction.length > 400 || /[<>\u0000-\u001f\u007f]/u.test(body.direction)))) invalid();
   if (Buffer.byteLength(JSON.stringify(project), "utf8") > SITE_PROJECT_MAX_BYTES) throw new SiteApiError("SITE_BODY_TOO_LARGE", 413);
@@ -294,16 +295,18 @@ export async function prepareSiteImage(request: Request): Promise<SiteImagePrepa
     const cost = estimateAiMediaImageSupplierCostMicroUsd({ engine: normalized.imageEngine, format: normalized.format, operation: "generate" });
     if (!Number.isSafeInteger(cost) || cost > budget.maxImageMicroUsd) throw new SiteApiError("SITE_CREATION_BUDGET_EXCEEDED", 422);
   }
+  await requirePublishedFileReference(access,project,request.signal);
   await (await import("./siteAccountBase")).assertSiteBaseProject(access,project,request.signal);
-  const quote = quoteAiMediaRequest(access.accountId, normalized), edition = await getDashboardEditionForAccountId(access.accountId, { strict: true });
-  const wallet = await getAiMediaQuotaSnapshot({ accountId: access.accountId, actorAuthUserId: access.actorId, edition });
-  if (!wallet.creditsReady) throw new SiteImageError("SITE_IMAGE_QUOTA_UNAVAILABLE", 503);
-  if (wallet.credits.remaining < quote.totalCredits) throw new SiteImageError("SITE_IMAGE_QUOTA_REACHED", 429);
+  const quote = quoteAiMediaRequest(access.accountId, normalized);
+  // An old automatic collection cannot silently become a set of paid edits.
+  if (body.collectionIndex !== undefined && body.photoFunding === undefined) throw new SiteImageError("SITE_IMAGE_QUOTA_UNAVAILABLE",409);
   await revalidate(request, access);
   const prepared: SiteImagePreparationResult["request"] = { requestId, source: "studio", operation: "generate", creationMode: "free", kind: "image",
     imageEngine: "flux", format: "landscape", freePrompt: normalized.freePrompt!, useBusinessDna: true, withText: false, logoMode: "none", inspirationImages: [], expectedCredits: quote.totalCredits,
     creditTariffVersion: quote.tariffVersion, creditQuoteId: quote.quoteId };
-  return { ok: true, accountId: access.accountId, request: prepared, imageGrant: createSiteImageGrant(access.accountId, prepared),
-    suggestedAlt: suggestedSiteImageAlt(project), quote: { credits: quote.totalCredits, remaining: wallet.credits.remaining,
+  const funding = body.photoFunding === "included" ? "included" : "edits";
+  return { ok: true, accountId: access.accountId, request: prepared,
+    imageGrant: createFundedSiteImageGrant(access.accountId,prepared,{projectId:project.id,projectHash:hash(Buffer.from(JSON.stringify(project))),slot:funding === "included" ? Number(body.collectionIndex) : null}),
+    suggestedAlt: suggestedSiteImageAlt(project), quote: { funding, credits: funding === "included" ? 0 : 1,
       tariffVersion: quote.tariffVersion, quoteId: quote.quoteId } };
 }

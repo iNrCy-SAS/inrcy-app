@@ -37,3 +37,5 @@ supabase/migrations/20261212170002_site_generation_extension_checkpoint.sql text
 supabase/migrations/20261212170003_site_generation_progress.sql text eol=lf
 supabase/migrations/20261212190000_site_editorial_page_checkpoints.sql text eol=lf
 supabase/migrations/20261212193419_site_workspace_path.sql text eol=lf
+supabase/migrations/20261212202830_site_generation_window.sql text eol=lf
+supabase/migrations/20261212204016_site_workspace_photo_jobs.sql text eol=lf

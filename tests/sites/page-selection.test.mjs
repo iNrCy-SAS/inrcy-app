@@ -34,8 +34,8 @@ test('each new subscription selection survives the browser journal and uses exac
 
 function generationRuntime(draft) {
  const calls = [], pending = [], draftRef = { current: draft }, stop = new Error('STOP_BEFORE_MODEL');
- const scope = { draftRef, siteAnswers: {}, maxPages: 8, isNewSitePageCount: planning.isNewSitePageCount, pendingGeneration: journal => !!journal && !['completed','known_failed'].includes(journal.status), siteNeedsImportedComposition: () => false,
-  run: task => { const promise = task(AbortSignal.timeout(1000), () => true); pending.push(promise); return promise; },
+ const scope = { draftRef, siteAnswers: {}, maxPages: 8, isNewSitePageCount: planning.isNewSitePageCount, pendingGeneration: journal => !!journal && !['completed','known_failed'].includes(journal.status),
+  run: task => { const promise = task(AbortSignal.timeout(1000), () => true); pending.push(promise); return promise.catch(()=>{}); },
   refine: () => assert.fail('NO_REFINEMENT'), resumeGenerated: async () => calls.push(['resume']),
   setPhase: () => {}, setStage: () => {}, setConstructionRevision: () => {}, setSavedConstruction: () => {}, accountId: ACCOUNT, locale: 'fr-FR',
   requestSiteJson: async () => { calls.push(['creation-plan']); const field = value => ({ value }); return { dnaRevision: REVISION, questionnaire: { fields: { companyName: field('Entreprise exemple'), description: field('Audit, formation et accompagnement.'), services: field(['Audit','Formation','Accompagnement']), goal: field('present_business'), callToAction: field('contact'), language: field('fr'), tone: field('premium'), visualDirection: field(null) } } }; },
@@ -116,7 +116,7 @@ test('the actual refinement action forwards a chosen mode and saves before expos
  for (const mode of [undefined, 'auto', 'design', 'text', 'seo']) {
   const draftRef = { current: { ...drafts.emptySiteQuickDraft(ACCOUNT), result: result(), enrichmentComplete: true } }, events = [];
   const scope = { draftRef, accountId: ACCOUNT, unresolvedIntent: () => false, run: task => task(AbortSignal.timeout(1000), () => true), sitePreviewIntent: () => ({ accountId: ACCOUNT }), update: patch => { draftRef.current = { ...draftRef.current, ...patch }; },
-   refinePreview: async options => { events.push(['request', options]); return {...draftRef.current.result,project:{...draftRef.current.result.project,tagline:'Une nouvelle accroche'}}; }, savedSitePreflightFromDraft: () => assert.fail('NO_FAKE_CLOUD'), savePreviewCopy: async () => events.push(['save']), setPublicationMatchesPreview: () => events.push(['updated']), siteNeedsImportedComposition: () => false };
+   refinePreview: async options => { events.push(['request', options]); return {...draftRef.current.result,project:{...draftRef.current.result.project,tagline:'Une nouvelle accroche'}}; }, savedSitePreflightFromDraft: () => assert.fail('NO_FAKE_CLOUD'), savePreviewCopy: async () => events.push(['save']), setPublicationMatchesPreview: () => events.push(['updated']) };
   await action('refine', scope)('Ajuster le site', mode);
   const options = events[0][1]; if (mode === undefined || mode === 'auto') assert.equal(Object.hasOwn(options, 'refinementMode'), false); else assert.equal(options.refinementMode, mode);
   assert.deepEqual(events.slice(1), [['save'], ['updated']]);

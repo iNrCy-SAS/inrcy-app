@@ -3,7 +3,7 @@ import { requireSiteCreationAccess } from "./creationAccess";
 import { generateSiteWithModels } from "./siteGenerationMultimodel";
 import { createSitePipelineStore } from "./siteGenerationPipelineStore";
 import { loadSiteBrandIdentity } from "./siteBrandIdentity";
-import { siteRevisionPages, mergeSiteProjectRevision } from "./siteProjectRedesign";
+import { siteRevisionPages, mergeSiteProjectRevision, requestsWholeSiteRebuild } from "./siteProjectRedesign";
 import { planNewSitePages } from "./sitePagePlanning";
 import { normalizeSiteProjectRedesign, type SiteProjectRedesign, normalizeSiteRefinementMode, normalizeSiteBlockTarget } from "./siteGenerationJournalContracts";
 import { createHash } from "node:crypto";
@@ -16,6 +16,7 @@ import { assertSiteProjectImages } from "./siteImages";
 import { parseSitePersonalization, siteGenerationPreferenceAnswers, siteGenerationPrompt, validateSiteTextFragments, validateSiteGeneratedText } from "./siteGeneration";
 import type { SiteBlockTarget, SiteDurableGenerationResult, SiteRefinementMode } from "./generationContracts";
 import { verifySiteImport, siteImportModelFacts, siteImportModelReference, siteImportProjectFacts } from "./siteImportProvenance";
+import { requirePublishedFileReference } from "./sitePublishedProjectGuard";
 export async function refineSiteProject(request: Request): Promise<SiteDurableGenerationResult | Response> {
   const access = await requireSiteCreationAccess(request), limited = await requireSiteMutation(request, access); if (limited) return limited;
   const body = await readSiteBody(request, 524288);
@@ -27,12 +28,9 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
   const parsed = parseSiteCreationProjectRequest({ dnaRevision: body.dnaRevision, answers: body.answers });
   const preparation = { ...parsed, answers: siteGenerationPreferenceAnswers(parsed.answers) };
   if (!project || redesign && (blockTarget || refinementMode || !siteRevisionPages(project, redesign)) || blockTarget && (refinementMode || (project.artDirection?.version !== 2 && blockTarget.part !== "text") || !project.pages.find(page => page.id === blockTarget?.pageId)?.sections[blockTarget.sectionIndex])) throw new SiteApiError("SITE_INVALID_REQUEST");
-  const publishedImport = !project.importSource && project.id.startsWith("import-")
-    ? await (await import("./sitePublishedImport")).readPublishedSiteImport(access,project.id,request.signal) : null;
-  const imported = project.importSource ? verifySiteImport(project, access.accountId)
-    : publishedImport?.importSource ? verifySiteImport(publishedImport, access.accountId)
+  const publishedImport = await requirePublishedFileReference(access,project,request.signal);
+  const imported = publishedImport?.importSource ? verifySiteImport(publishedImport, access.accountId)
     : publishedImport ? {facts:siteImportProjectFacts(publishedImport)} : null;
-  if (project.id.startsWith("import-") && !imported) throw new SiteApiError("SITE_IMPORT_REFINEMENT_UNAVAILABLE",409);
   if (imported && (project.contact.email !== imported.facts.contact.email || project.contact.phone !== imported.facts.contact.phone))
     throw new SiteApiError("SITE_IMPORT_REFINEMENT_UNAVAILABLE",409);
   const importedFacts = imported ? siteImportModelFacts(imported.facts) : undefined;
@@ -58,6 +56,7 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
       sourceProjectHash: createHash("sha256").update(JSON.stringify(project)).digest("hex"), ...(refinementMode ? { refinementMode } : {}), ...(blockTarget ? { blockTarget } : {}), ...(redesign ? { redesign } : {}) },
     assertCurrent: async () => { await readSiteCreationGenerationContext(request, access, contextAnswers, preparation.revision); },
     authorizeBeforeDebit: async execution => {
+      if (!redesign && !blockTarget && (!refinementMode || refinementMode === "auto") && requestsWholeSiteRebuild(instructions)) throw new SiteApiError("SITE_REBUILD_MODE_REQUIRED",422);
       const base = await import("./siteAccountBase");
       if (redesign) await base.authorizeSiteBaseRevision(access,project,redesign.pageCount,execution.identity.journalId,request.signal);
       else await base.assertSiteBaseProject(access,project,request.signal);

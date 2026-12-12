@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createHash} from 'node:crypto';
-import {DOMAIN_REGISTRATION_KEYS,IMPORT_COMPOSITION_KEYS,PRE_DOMAIN_UI_CATALOGUE_HASHES} from './domain-registration-catalogue-baseline.fixture.mjs';
+import {DOMAIN_REGISTRATION_KEYS,SITE_MEDIA_KEYS,PRE_DOMAIN_UI_CATALOGUE_HASHES} from './domain-registration-catalogue-baseline.fixture.mjs';
 import {modules,choose,ACCOUNT,OTHER,LAUNCH,DOMAIN,state,browserCode,require} from './domain-registration-ui.fixture.mjs';
 const client=modules()('app/dashboard/sites/domainRegistrationClient.ts');
 test('included-domain entry is limited to the exact retained choose/AI selection, before verification and LIVE',()=>{
@@ -16,8 +16,8 @@ test('nine catalogues keep all old messages and add the same localized registrat
  const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
  const {keys: siteCreationKeys, legalKeys} = JSON.parse(fs.readFileSync(new URL('./page-selection-catalogue-baseline.json', import.meta.url), 'utf8'));
  assert.equal(DOMAIN_REGISTRATION_KEYS.length,55);
- assert.equal(IMPORT_COMPOSITION_KEYS.length,6);
- const additions = new Set([...DOMAIN_REGISTRATION_KEYS, ...IMPORT_COMPOSITION_KEYS, ...siteCreationKeys]);
+ assert.equal(SITE_MEDIA_KEYS.length,3);
+ const additions = new Set([...DOMAIN_REGISTRATION_KEYS, ...SITE_MEDIA_KEYS, ...siteCreationKeys]);
  for (const [locale,expectedHash] of Object.entries(PRE_DOMAIN_UI_CATALOGUE_HASHES)) {
    const current=JSON.parse(fs.readFileSync(choose(`messages/${locale}/dashboard.json`),'utf8'));
    assert.deepEqual(Object.keys(current.siteLegal).sort(),[...legalKeys].sort(),locale+' legal catalogue keys');
