@@ -2,7 +2,8 @@
  * Only account/database/storage transport and media supplier boundaries are synthetic. */
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { modules, require, ACCOUNT } from './import-ai.fixture.mjs';
+import { readFileSync } from 'node:fs';
+import { modules, require, ACCOUNT, ROOT } from './import-ai.fixture.mjs';
 import { project } from './static-renderer.fixture.mjs';
 
 const sharp = require('sharp');
@@ -243,4 +244,113 @@ test('signed official logos are refused as photos even when the editable marker 
   const p = project({ count: 3 }); p.visuals = { hero: image, gallery: [], logo };
   assert.ok(f.load('lib/sites/generatedProject.ts').parseGeneratedSite(p));
   await images.assertSiteProjectImages(ACCOUNT, p);
+});
+
+test('Sites photograph prompts exclude automatic ADN logo references for hero and gallery even when the account has an official logo', async () => {
+  const f = await fixture(), { logo } = await f.run(), p = project({ count: 3 });
+  p.visuals = { hero: null, gallery: [], logo };
+  const images = f.load('lib/sites/siteImages.ts'), policy = f.load('lib/aiMediaImageLogoPolicy.ts');
+  const withLogo = { kind: 'image', operation: 'generate', creationMode: 'free', source: 'studio', useBusinessDna: true, logoMode: 'none', inspirationImages: [] };
+  for (const slot of ['hero', 'gallery']) for (const direction of ['', 'Couleurs de marque et lumière franche.', 'Intègre le logo de mon profil.', 'Use our saved profile logo in the photo.', 'Mosaïque graphique, plein cadre et contraste.']) {
+    const request = { ...withLogo, freePrompt: images.siteImagePrompt(p, slot, direction) };
+    assert.equal(policy.resolveAiMediaImageLogoRequest(request, p.title), false, slot + ': ' + direction);
+    assert.equal(policy.usesAiMediaAutomaticImageLogo(request, p.title), false, slot + ': ' + direction);
+    assert.equal(request.inspirationImages.length + Number(policy.resolveAiMediaImageLogoRequest(request, p.title)), 0);
+  }
+  // The Sites wrapper excludes the logo; the shared Studio policy still honors a standalone explicit request.
+  const studio = { ...withLogo, freePrompt: 'Use our saved profile logo in the photo.' };
+  assert.equal(policy.resolveAiMediaImageLogoRequest(studio, p.title), true);
+  assert.equal(policy.usesAiMediaAutomaticImageLogo(studio, p.title), true);
+  assert.equal(f.observed.generated, 0);
+});
+
+test('the real free-image creative planner returns its local base plan with zero auxiliary LLM calls', async () => {
+  let llmCalls = 0;
+  const load = modules({
+    '@/lib/aiGatewayClient': { aiGenerateJSON: () => { llmCalls++; assert.fail('an image must not invoke the film planning LLM'); } },
+    '@/lib/aiEnginePreference': { getAiEngineOption: () => assert.fail('no model is needed for the local image plan') },
+    '@/lib/aiMediaGenerationContracts': {}, './aiMediaGlobalConstraints.ts': {},
+    '@/lib/aiMediaVideoTimeline': {}, '@/lib/aiMediaFreeGenerationPrompt': {},
+  });
+  const plan = await load('lib/aiMediaFreeGenerationPlan.ts').prepareAiMediaFreeCreativePlan({
+    accountId: ACCOUNT, request: { kind: 'image', creationMode: 'free', format: 'landscape', withText: false, useBusinessDna: true },
+    profile: { business: { companyName: 'Entreprise avec logo' } }, signal: new AbortController().signal,
+  });
+  assert.equal(llmCalls, 0); assert.equal(plan.headline, ''); assert.equal(plan.scenes.length, 1);
+  assert.equal(plan.scenes[0].visualBrief, ''); assert.equal(plan.scenes[0].spokenLine, '');
+});
+
+test('real Sites to Studio to FLUX transport sends zero files, preserves brand colours and reserves only the 2MP base', async () => {
+  const f = await fixture(), { logo } = await f.run(), p = project({ count: 3 });
+  p.palette.accent = '#FF7025'; p.visuals = { hero: null, gallery: [], logo };
+  const observed = { llm: 0, sdk: [], reserves: [], commits: [], saved: [] };
+  const forbiddenLlm = () => { observed.llm++; assert.fail('this free image must not call a text model'); };
+  const pure = modules({ '@/lib/aiGatewayClient': { aiGenerateJSON: forbiddenLlm } });
+  const real = file => pure(file), ts = require('typescript');
+  const compile = (file, stubs) => {
+    const code = ts.transpileModule(readFileSync(ROOT + '/' + file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
+    const result = { exports: {} };
+    new Function('module', 'exports', 'require', 'process', 'console', code)(result, result.exports, id => {
+      if (Object.hasOwn(stubs, id)) return stubs[id];
+      if (id.startsWith('node:')) return require(id);
+      throw Error('Unexpected image integration dependency: ' + id);
+    }, { env: { AI_GATEWAY_API_KEY: 'synthetic-only-image-test' } }, { info() {}, warn() {}, error() {} });
+    return result.exports;
+  };
+  const catalog = real('lib/aiMediaModelCatalog.ts'), pricing = real('lib/aiMediaCreditsPricing.ts'), sensitive = real('lib/aiMediaSensitiveText.ts'), publicErrors = real('lib/aiMediaGenerationPublicErrors.ts');
+  const guard = { reserveAiGatewayAccountAttempt: async (_account, input) => { observed.reserves.push(input); return {}; },
+    commitAiGatewayAccountAttempt: async input => { observed.commits.push(input); }, rollbackAiGatewayAccountAttempt: () => assert.fail('successful images do not rollback'), recordAiGatewayAccountFailure: () => assert.fail('no provider failure') };
+  const gatewayImages = compile('lib/aiMediaImageProviderGateway.ts', {
+    'server-only': {}, sharp, ai: { generateImage: async input => { observed.sdk.push(input); return { images: [{ uint8Array: f.original, mediaType: 'image/png' }], warnings: [], usage: null }; } },
+    '@/lib/aiGatewayAccountGuard': guard, './aiMediaBuffer.ts': real('lib/aiMediaBuffer.ts'), './aiMediaModelCatalog.ts': catalog,
+    './aiMediaCreditsPricing.ts': pricing, './aiMediaSensitiveText.ts': sensitive, './aiMediaGenerationPublicErrors.ts': publicErrors,
+  });
+  const gateway = compile('lib/aiMediaGateway.ts', { 'server-only': {}, ai: { generateImage: () => assert.fail('no legacy image engine'), NoImageGeneratedError: { isInstance: () => false } },
+    '@google/genai': { GoogleGenAI: () => assert.fail('no Google image engine') }, '@/lib/aiGatewayAccountGuard': guard,
+    '@/lib/aiMediaBuffer': real('lib/aiMediaBuffer.ts'), '@/lib/aiMediaSensitiveText': sensitive,
+    './aiMediaImageProviderGateway.ts': gatewayImages, './aiMediaModelCatalog.ts': catalog });
+  const contracts = real('lib/aiMediaGenerationContracts.ts'), profileBuilder = real('lib/aiGenerationProfile.ts');
+  const unused = ['server-only', './aiMediaDirectVideoPipeline.ts', './aiMediaDirectAvatarDialogue.ts', '@/lib/aiMediaBusinessDna', '@/lib/aiMediaBrandRenderer',
+    '@/lib/aiMediaCreativePlan', '@/lib/aiMediaCastingVariation', '@/lib/aiMediaCopywriter', '@/lib/aiMediaNarrationPreparation', '@/lib/aiMediaGeneratedVideo',
+    '@/lib/aiMediaVideoProviderContract', '@/lib/aiMediaReferenceTeam', '@/lib/aiMediaDialogue', '@/lib/aiMediaGenerationSoundtracks', '@/lib/aiMediaVisibleContact',
+    '@/lib/aiVideoProvider', '@/lib/aiVideoReliability', '@/lib/aiMediaGenerationQuotaPolicy', '@/lib/aiMediaVideoTimeline', '@/lib/aiMediaVideoTemporaryImages',
+    './inrAgentVideoFallback.ts', './aiMediaVideoFallback.ts', './aiMediaPendingVideo.ts', './aiMediaCharacterVoices.ts', './aiMediaCharacterAiVoice.ts'];
+  const stubs = Object.fromEntries(unused.map(id => [id, {}]));
+  Object.assign(stubs, { sharp, '@/lib/aiMediaModelCatalog': catalog, '@/lib/aiGenerationProfile': profileBuilder,
+    './aiMediaGlobalConstraints.ts': real('lib/aiMediaGlobalConstraints.ts'), './aiMediaSpokenScript.ts': {},
+    '@/lib/aiMediaBrandKit': { loadAiMediaBrandKit: async () => ({ logo: f.original, colors: ['#FF7025', '#884422', '#FFDDCC'], sourceColors: ['#FF7025'], hasOfficialPalette: true }) },
+    '@/lib/aiMediaFreeDnaContextServer': { loadAiMediaFreeDnaContext: async () => ({ coordonnees: {}, liens: {}, informations_demandees: [] }) },
+    '@/lib/aiMediaCastingVariation': { chooseAiMediaCastingVariation: () => null },
+    '@/lib/aiMediaCopywriter': { writeAiMediaHeadline: forbiddenLlm }, '@/lib/aiMediaFreeGenerationPlan': real('lib/aiMediaFreeGenerationPlan.ts'),
+    '@/lib/aiMediaFreeGenerationPrompt': real('lib/aiMediaFreeGenerationPrompt.ts'), '@/lib/aiMediaFreeVoiceoverPolicy': real('lib/aiMediaFreeVoiceoverPolicy.ts'),
+    '@/lib/aiGeneratedMediaRegistry': { getExistingGeneratedAiMedia: async () => null, saveGeneratedAiMedia: async input => { observed.saved.push(input); return { id: 'synthetic-media', media_type: 'image' }; } },
+    '@/lib/boosterGenerationContext': { getBoosterGenerationContext: async () => ({ profile: { company_legal_name: p.title }, business: { services: ['Conseil'] }, recentPublications: [], cacheSource: 'test' }) },
+    '@/lib/aiMediaGenerationContracts': contracts, '@/lib/aiMediaGateway': gateway, '@/lib/aiMediaImageProviderRequest': real('lib/aiMediaImageProviderRequest.ts'),
+    './aiMediaImageProviderGateway.ts': gatewayImages, './aiMediaGenerationPublicErrors.ts': publicErrors,
+    './aiMediaImageFallback.ts': real('lib/aiMediaImageFallback.ts'), './aiMediaTechnicalFallback.ts': real('lib/aiMediaTechnicalFallback.ts'),
+    '@/lib/aiMediaIdentityReferences': { prepareAiMediaIdentityReferences: async images => { assert.equal(images.length, 0); return { providerImages: [], buffers: [] }; } },
+    '@/lib/aiMediaGenerationPrompt': real('lib/aiMediaGenerationPrompt.ts'), '@/lib/aiMediaNormalizer': real('lib/aiMediaNormalizer.ts'),
+    '@/lib/aiMediaSensitiveText': sensitive, './aiMediaImageLogoPolicy.ts': real('lib/aiMediaImageLogoPolicy.ts'),
+    '@/lib/aiMediaCreditQuoteServer': { quoteAiMediaRequest: (_account, request) => pricing.quoteAiMediaCredits({ ...request, inspirationImagesCount: request.inspirationImages.length }) },
+  });
+  const server = compile('lib/aiMediaGenerationServer.ts', stubs), images = f.load('lib/sites/siteImages.ts');
+  for (const slot of ['hero', 'gallery']) {
+    const request = contracts.normalizeAiMediaGenerationRequest({ requestId: 'site-integration-' + slot, source: 'studio', operation: 'generate', creationMode: 'free', kind: 'image', imageEngine: 'flux', format: 'landscape',
+      freePrompt: images.siteImagePrompt(p, slot, 'Mosaïque graphique dans les couleurs de marque.'), useBusinessDna: true, withText: false, logoMode: 'none', inspirationImages: [] });
+    assert.equal(pricing.quoteAiMediaCredits({ ...request, inspirationImagesCount: 0 }).totalCredits, 5);
+    await server.generateAndSaveAiMedia({ accountId: ACCOUNT, authUserId: ACCOUNT, jobId: 'synthetic-' + slot, supabase: {}, request, signal: new AbortController().signal });
+  }
+  assert.equal(observed.llm, 0); assert.equal(observed.sdk.length, 2);
+  for (const sent of observed.sdk) {
+    assert.equal(sent.model, 'bfl/flux-2-pro'); assert.equal(typeof sent.prompt, 'string', 'no image files are sent in the SDK prompt');
+    assert.ok(sent.prompt.includes('#FF7025'), 'the selected brand palette remains in the image prompt');
+    assert.equal(sent.providerOptions.blackForestLabs.width, 1536); assert.equal(sent.providerOptions.blackForestLabs.height, 864);
+    assert.equal(sent.n, 1); assert.equal(sent.maxRetries, 0);
+  }
+  assert.deepEqual(observed.reserves.map(input => input.estimatedCostMicroUsd), [45000, 45000]);
+  assert.deepEqual(observed.commits.map(input => input.actualCostMicroUsd), [45000, 45000]);
+  for (const saved of observed.saved) {
+    assert.equal(saved.metadata.gateway.reference_images_count, 0); assert.equal(saved.metadata.gateway.official_logo_included, false);
+    assert.equal(saved.media.width, 1920); assert.equal(saved.media.height, 1080);
+  }
 });
