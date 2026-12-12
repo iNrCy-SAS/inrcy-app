@@ -11,6 +11,44 @@ const {resolveStaticSiteComposition:compose}=load('lib/sites/siteStaticPresentat
 const {chromium,webkit}=require('playwright');
 const identities={luxury:{typography:'serif-sans',spacing:'airy'},dynamic:{typography:'architectural',spacing:'compact'},authentic:{typography:'modern-sans',spacing:'balanced'}};
 const sectionTitles={home:'Un point de vue neuf',services:'Le conseil',service2:'La collection',service3:'Les ateliers',area:'Nos lieux',about:'L’équipe',faq:'Vos questions',contact:'Contact'};
+test('immersive masthead and colophon use one brand link, a keyboard menu, local colours and two legal disclosures', {timeout:80000},async()=>{
+ const base=example(8,3,2);base.designIdentity='dynamic';base.coverStyle='immersive';base.title='Atelier Exemple';base.contact={email:'studio@example.test',phone:'+33 1 23 45 67 89'};
+ base.visuals.logo={...base.visuals.gallery[0],width:80,height:80};base.visuals.gallery.shift();
+ for(const [engine,width] of [[chromium,1440],[webkit,390],[chromium,320]]){
+  const browser=await engine.launch({headless:true});
+  try{
+   const tab=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});await tab.route(/^https?:\/\//u,r=>r.abort());
+   for(const custom of [false,true]){
+    const project=structuredClone(base);
+    if(custom){project.artDirection.headerBackground='#f3e7d0';project.sharedRegions={footer:{background:'#254863'}};}
+    const result=build(input({project})),files=new Map(result.files.map(file=>[file.path,file.content]));assert.ok(Buffer.byteLength(files.get('assets/site.css'))<262144);
+    await tab.setContent(files.get('index.html').replace(/<link rel="stylesheet"[^>]+>/u,()=>'<style>'+files.get('assets/site.css')+'</style>'));
+    const mast=tab.locator('header[data-shell-immersive]'),end=tab.locator('footer[data-shell-immersive]');
+    for(const element of [mast,end]){
+     const brand=element.getByRole('link',{name:project.title,exact:true});assert.equal(await brand.count(),1);
+     assert.equal(await brand.locator('img').getAttribute('alt'),'');assert.equal(await brand.locator('img').getAttribute('src'),base.visuals.logo.url);
+     assert.equal(await element.getByRole('link',{name:'Contact',exact:true}).count(),1);
+    }
+    assert.equal(await mast.evaluate(el=>getComputedStyle(el).backgroundColor),custom?'rgb(243, 231, 208)':'rgb(16, 16, 24)');
+    assert.equal(await end.evaluate(el=>getComputedStyle(el).backgroundColor),custom?'rgb(37, 72, 99)':'rgb(16, 16, 24)');
+    assert.equal(await end.locator('a[href^="mailto:"]').count(),1);assert.equal(await end.locator('a[href^="tel:"]').count(),1);
+    const wordmark=await end.locator('.inrcy-brand-name').evaluate(el=>[getComputedStyle(el).fontSize,getComputedStyle(el.parentElement).fontSize]);
+    assert.equal(wordmark[0],wordmark[1]);assert.ok(parseFloat(wordmark[0])>=(width<651?38:76),JSON.stringify({width,wordmark,custom}));
+    assert.equal(await end.locator('details > summary').count(),2);
+    const button=mast.getByRole('link',{name:'Contact',exact:true});const logo=await mast.locator('.inrcy-mast-brand').boundingBox(),contact=await button.boundingBox();
+    assert.ok(logo.x+logo.width<=contact.x && contact.x+contact.width<=width);
+    if(width<1101){
+     const summary=mast.locator('summary');await summary.focus();await tab.keyboard.press('Enter');assert.equal(await mast.locator('details[open] nav a:visible').count(),6);
+     const menu=await summary.boundingBox();assert.ok(logo.x+logo.width<=menu.x&&menu.x+menu.width<=contact.x);
+     await tab.keyboard.press('Enter');assert.equal(await mast.locator('details[open]').count(),0);
+    }else assert.equal(await mast.locator('.inrcy-mast-links a:visible').count(),6);
+    const legal=end.locator('#inrcy-privacy summary');await legal.focus();await tab.keyboard.press('Space');assert.ok(await end.locator('#inrcy-privacy').evaluate(el=>el.open));
+    await end.locator('a[href="#inrcy-site-header"]').click();assert.equal(await tab.evaluate(()=>document.activeElement?.id),'inrcy-site-header');
+    assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+   }
+  }finally{await browser.close();}
+ }
+});
 function example(count,photoCount=12,version=1){
   const project=compositionProject('graphic',false),program=siteCreationProgram(count,version);
   project.creationProgram={version,id:program.id};
@@ -30,6 +68,43 @@ function example(count,photoCount=12,version=1){
   project.visuals={hero:photos[0]??null,gallery:photos.slice(1)};
   return project;
 }
+
+test('immersive covers use the selected source and local surface, keep a first-screen CTA and respect an explicit hero layout', {timeout:90000},async()=>{
+ const parse=load('lib/sites/generatedProject.ts').parseGeneratedSite;
+ const p=example(8,7,2);p.designIdentity='dynamic';Object.assign(p.artDirection,identities.dynamic);
+ const original=build(input({project:p})), hash=original.manifestHash;
+ assert.ok(!original.files.find(file=>file.path==='index.html').content.includes('inrcy-cover-copy'));
+ const cover=parse({...p,coverStyle:'immersive'});assert.equal(cover.coverStyle,'immersive');
+ for(const identity of ['luxury','authentic'])assert.equal(parse({...p,designIdentity:identity,coverStyle:'immersive'}),null);
+ assert.equal(parse({...p,coverStyle:'unknown'}),null);
+ assert.equal(parse({...example(8,7,1),designIdentity:'dynamic',coverStyle:'immersive'}),null);
+ assert.equal(build(input({project:p})).manifestHash,hash);
+ for(const [engine,width] of [[chromium,1440],[webkit,390]]){
+  const browser=await engine.launch({headless:true});
+  try{
+   const tab=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'});await tab.route(/^https?:\/\//u,route=>route.abort());
+   for(const count of [4,6,8]){
+    const project=example(count,7,2);project.coverStyle='immersive';project.designIdentity='dynamic';Object.assign(project.artDirection,identities.dynamic);
+    const chosen=project.visuals.gallery.at(-1),hero=project.pages[0].sections.find(s=>s.type==='hero');
+    hero.presentation={imageIds:[chosen.id],background:'#ffeedd'};hero.cta=null;
+    const bundle=build(input({project})),files=new Map(bundle.files.map(f=>[f.path,f.content]));
+    assert.ok(Buffer.byteLength(files.get('assets/site.css'))<262144);
+    await tab.setContent(files.get('index.html').replace(/<link rel="stylesheet"[^>]+>/u,'<style>'+files.get('assets/site.css')+'</style>'));
+    const intro=tab.locator('.inrcy-cover'),picture=intro.locator('figure img'),cta=intro.locator('a[data-site-page="services"]');
+    assert.equal(await picture.getAttribute('src'),chosen.url);assert.equal(await picture.getAttribute('alt'),chosen.alt);
+    assert.equal(await intro.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 238, 221)');
+    assert.equal(await intro.evaluate(el=>getComputedStyle(el).color),'rgb(42, 41, 38)');
+    const button=await cta.boundingBox(),image=await picture.boundingBox();
+    assert.ok(button.y>=0&&button.y+button.height<=844&&image.y<844);assert.ok(width===390?image.y>=button.y+button.height:image.x>button.x+button.width);
+    await cta.focus();assert.ok(await cta.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'&&getComputedStyle(el).transitionDuration==='0s'));
+    assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    hero.presentation.heroLayout='split';
+    const manual=build(input({project})).files.find(f=>f.path==='index.html').content;
+    assert.ok(!manual.includes('inrcy-cover-copy'));assert.match(manual,/data-hero-layout="split"/u);
+   }
+  }finally{await browser.close();}
+ }
+});
 
 test('current headers and footers lay out each identity and keep navigation, contacts and long offer words usable', {timeout:140000},async()=>{
  assert.equal(createHash('sha256').update(load('lib/sites/siteDesignIdentityStyles.ts').SITE_DESIGN_IDENTITY_CSS).digest('hex'),
@@ -235,14 +310,16 @@ test('new offer diptychs show wide uploads at their native ratio on phones and p
   companion.height=1280;
   assert.doesNotMatch(render().html,/data-wide-pair|inrcy-image-enlarge/);
   companion.height=416;
+  const imageBodies=new Map(await Promise.all([project.visuals.hero,...project.visuals.gallery].map(async img=>[
+    img.url,await require('sharp')({create:{width:img.width,height:img.height,channels:3,background:'#345667'}}).png().toBuffer()
+  ])));
   for(const engine of [chromium,webkit]){
     const browser=await engine.launch({headless:true});
     try{
       const tab=await browser.newPage();
-      const images=[project.visuals.hero,...project.visuals.gallery];
       await tab.route('**/*',route=>{
-        const img=images.find(i=>i.url===route.request().url());
-        return img?route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="'+img.width+'" height="'+img.height+'"/>'}):route.abort();
+        const body=imageBodies.get(route.request().url());
+        return body?route.fulfill({contentType:'image/png',body}):route.abort();
       });
       await tab.setContent(html.replace(/<link rel="stylesheet"[^>]+>/u,()=>'<style>'+css+'</style>'));
       const pictures=tab.locator('[data-wide-pair] img'),full=tab.locator('[data-wide-pair] a');
@@ -321,6 +398,261 @@ test('program roles, links and contact actions work in the published bundle acro
         }
       }
       assert.equal(shapes.size,6,'six distinguishable opening compositions on '+engine.name());assert.deepEqual(errors,[]);
+    } finally {await browser.close();}
+  }
+});
+test('immersive interiors use only verified destinations and respect explicit block and image choices',()=>{
+ const project=example(8,21,2);project.designIdentity='dynamic';
+ const render=(p,id='home')=>load('lib/sites/siteStaticRenderer.ts').renderStaticSiteBody({project:p,pageId:id});
+ const previous=render(project);
+ assert.doesNotMatch(previous,/inrcy-edition-scene|inrcy-edition-offers/u);
+ project.coverStyle='immersive';const html=render(project);
+ const directory=html.match(/<ul class="inrcy-edition-offers">([\s\S]*?)<\/ul>/u)?.[1];assert.ok(directory);
+ const images=[...directory.matchAll(/<img src="([^"]+)"/gu)].map(match=>match[1]);
+ assert.equal(new Set(images).size,3);
+ const pages=['services','service2','service3'];
+ assert.deepEqual(images,pages.map(id=>compose(project,id).heroImage.url));
+ assert.deepEqual([...directory.matchAll(/data-site-page="(.*?)"/gu)].map(match=>match[1]),pages);
+ for(const id of pages)assert.match(render(project,id),/data-site-page="contact".*?class="inrcy-site-cta"|class="inrcy-site-cta" href="\/contact\/" data-site-page="contact"/u);
+ const section=project.pages[0].sections.find(s=>s.type==='services');
+ section.presentation={imageIds:[],background:'#ddeeff'};
+ let changed=render(project);assert.match(changed,/data-local-surface="true"[^>]+--block-bg:#ddeeff/u);
+ assert.doesNotMatch(changed.match(/<ul class="inrcy-edition-offers">([\s\S]*?)<\/ul>/u)[1],/<img/u);
+ section.presentation={layout:'carousel',imageIds:project.visuals.gallery.slice(0,2).map(p=>p.id)};
+ changed=render(project);assert.match(changed,/data-local-layout="true"/u);assert.doesNotMatch(changed,/inrcy-edition-offers/u);assert.match(changed,/data-gallery-layout="carousel"/u);
+ delete section.presentation;delete project.coverStyle;assert.equal(render(project),previous);
+});
+test('immersive offer artwork, distinct interiors and the contact close remain usable across browsers', {timeout:90000}, async()=>{
+ const project=example(8,21,2);project.designIdentity='dynamic';project.coverStyle='immersive';project.artDirection.typography='architectural';project.palette.accent='#ff7025';
+ const bundle=build(input({project}));const css=bundle.files.find(f=>f.path==='assets/site.css').content;
+ assert.ok(Buffer.byteLength(css)<=262144,'static hosting CSS limit: '+Buffer.byteLength(css));
+ const fs=require('node:fs'),path=require('node:path');
+ const output=process.env.INRCY_IMMERSIVE_SECTION_OUTPUT,localPhotos=process.env.INRCY_IMMERSIVE_SECTION_PHOTOS;
+ if(output)fs.mkdirSync(output,{recursive:true});
+ const photos=localPhotos ? fs.readdirSync(localPhotos).filter(f=>f.endsWith('.webp') && !f.includes('atelier-silex')).sort().map(f=>fs.readFileSync(path.join(localPhotos,f))) : [];
+ const fallback=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#be7854"/></svg>');
+ for(const [browserType,width] of [[chromium,1440],[webkit,390]]){
+  const browser=await browserType.launch({headless:true});
+  try {
+   const tab=await browser.newPage({viewport:{width,height:width===390?844:900}});tab.setDefaultTimeout(5000);
+   await tab.route('**/*',route=>{
+    const url=new URL(route.request().url()),resource=bundle.files.find(file=>file.path===(url.pathname.endsWith('site.css')?'assets/site.css':url.pathname.endsWith('/')?url.pathname.slice(1)+'index.html':url.pathname.slice(1)));
+    if(url.origin==='https://atelier.example.test'&&resource)return route.fulfill({contentType:resource.path.endsWith('.css')?'text/css':'text/html',body:resource.content});
+    if(url.hostname==='jksufvtiyoexnouzlpdp.supabase.co'&&url.pathname.endsWith('.webp')){
+     const id=Number(url.pathname.slice(-17,-5));return route.fulfill({contentType:photos.length?'image/webp':'image/svg+xml',body:photos.length?photos[id%photos.length]:fallback});
+    }return route.abort();
+   });
+   await tab.goto('https://atelier.example.test/');const offers=tab.locator('.inrcy-edition-offers');
+   const entries=offers.locator('a');assert.equal(await entries.count(),3);
+   await offers.scrollIntoViewIfNeeded();
+   await offers.locator('img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
+   const geometry=await entries.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+   assert.equal(width<740?geometry[1].top>geometry[0].top:geometry[1].left>geometry[0].right,true);
+   const tone=await offers.evaluate(el=>getComputedStyle(el.closest('section')).backgroundColor);
+   assert.notEqual(tone,'rgb(255, 255, 255)');assert.notEqual(tone,'rgba(0, 0, 0, 0)');
+   if(output)await offers.locator('..').screenshot({path:path.join(output,'immersion-offres-'+width+'.png')});
+   for(const [id,kind] of [['services','feature'],['service2','gallery'],['service3','reverse']]){
+    await tab.goto('https://atelier.example.test/');const link=tab.locator('.inrcy-edition-offers a[data-site-page="'+id+'"]');
+    await link.focus();await link.press('Enter');await tab.waitForURL('**/'+id+'/');
+    const scene=tab.locator('[data-scene="'+kind+'"]').first();await scene.waitFor();
+    assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,id+' '+width);
+    assert.ok(await tab.locator('main a[data-site-page="contact"]').count()>0);
+   }
+   await tab.locator('main a[data-site-page="contact"]').last().click();await tab.waitForURL('**/contact/');
+   const close=tab.locator('[data-scene="close"]').last();await close.waitFor();assert.ok(await close.locator('a[href^="mailto:"]').count()>0);
+   assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   if(output)await close.screenshot({path:path.join(output,'immersion-contact-'+width+'.png')});
+  }finally{await browser.close();}
+ }
+});
+for (const [engine,width] of [[chromium,1440],[webkit,390]]) {
+  test('nine signed design systems produce nine physical openings and editorial rhythms at '+width+'px in '+engine.name(), {timeout:140000}, async()=>{
+  const {SITE_DESIGN_SYSTEMS} = load('lib/sites/siteDesignSystems.ts');
+  const {systemBlockLayout} = load('lib/sites/siteSystemComposition.ts');
+  const {renderStaticSiteBody} = load('lib/sites/siteStaticRenderer.ts');
+  const {mkdirSync, readFileSync, readdirSync} = require('node:fs');
+  const path = require('node:path');
+  const output = process.env.INRCY_SYSTEM_RENDER_OUTPUT;
+  const localPhotos = process.env.INRCY_IMMERSIVE_SECTION_PHOTOS;
+  const photos = localPhotos ? readdirSync(localPhotos).filter(f=>f.endsWith('.webp') && !f.includes('atelier-silex')).sort().map(f=>readFileSync(path.join(localPhotos,f))) : [];
+  const fallback = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#c6a792"/></svg>';
+  if (output) mkdirSync(output,{recursive:true});
+    const browser = await engine.launch({headless:true});
+    try {
+      const viewport = {width,height:width===390?844:900};
+      const tab = await browser.newPage({viewport});
+      const geometries = new Set(), rhythms = new Set();
+      let siteFiles = new Map();
+      await tab.route('**/*',route=>{
+        const url = new URL(route.request().url());
+        if (url.origin === 'https://atelier.example.test') {
+          const css = url.pathname.endsWith('site.css');
+          const filePath = css ? 'assets/site.css' : url.pathname.slice(1)+'index.html';
+          if (siteFiles.has(filePath)) return route.fulfill({contentType:css?'text/css':'text/html',body:siteFiles.get(filePath)});
+        }
+        if (url.pathname.endsWith('.webp')) {
+          const i = Number(url.pathname.slice(-17,-5)) || 0;
+          return route.fulfill({contentType:photos.length?'image/webp':'image/svg+xml',body:photos.length?photos[i%photos.length]:fallback});
+        }
+        return route.abort();
+      });
+      for (const system of SITE_DESIGN_SYSTEMS) {
+        const project = example(system.pages,18,2);
+        project.designIdentity = {luxe:'luxury',dynamique:'dynamic',authentique:'authentic'}[system.style];
+        Object.assign(project.artDirection,identities[project.designIdentity]);
+        project.designSystem = system.id;
+        project.artDirection.header = "minimal";
+        for (const [pageIndex,plan] of project.artDirection.sections.entries()) {
+          const page = project.pages[pageIndex];
+          plan.layouts = plan.layouts.map((layout,index)=>systemBlockLayout(system,index,page.sections[index].type,layout));
+        }
+        project.artDirection.header='minimal';
+        const bundle = build(input({project}));
+        siteFiles = new Map(bundle.files.map(f=>[f.path,f.content]));
+        assert.ok(Buffer.byteLength(siteFiles.get('assets/site.css'))<=262144,system.id+' CSS limit');
+        await tab.goto(bundle.pages[0].url);
+        const site = tab.locator('.inrcy-site');
+        assert.equal(await site.getAttribute('data-design-system'),system.id);
+        const mast=site.locator('header[data-system-shell]'),end=site.locator('footer[data-system-shell]');
+        assert.equal(await mast.getAttribute('data-system-shell'),system.header);
+        assert.equal(await end.getAttribute('data-system-shell'),system.footer);
+        assert.equal(await mast.getAttribute('data-header-override'),null);
+        if(system.id==='dynamique-8'||system.id==='luxe-4'){
+          const before=renderStaticSiteBody({project,pageId:'home'}).split('<footer')[1];
+          for(const header of ['framed','split']){
+            const edited={...project,artDirection:{...project.artDirection,header}};
+            const body=renderStaticSiteBody({project:edited,pageId:'home'});
+            assert.ok(body.includes('data-header-override="'+header+'"'));
+            assert.equal(body.split('<footer')[1],before);
+          }
+        }
+        for(const element of [mast,end]){
+          assert.equal(await element.locator('a[data-site-page="home"]').count(),1);
+          assert.equal(await element.locator('a[data-site-page="contact"]').count(),1);
+        }
+        assert.equal(await end.locator('details > summary').count(),2);
+        const menu=mast.locator('summary');
+        if(await menu.isVisible()){
+          await menu.focus();await tab.keyboard.press('Enter');
+          assert.equal(await mast.locator('details[open] nav a:visible').count(),system.pages-2);
+          await tab.keyboard.press('Enter');
+        }else assert.equal(await mast.locator('nav:visible a').count(),system.pages-2);
+        const legal=end.locator('#inrcy-legal-notice summary');await legal.focus();await tab.keyboard.press('Space');
+        assert.ok(await end.locator('#inrcy-legal-notice').evaluate(el=>el.open));
+        await tab.keyboard.press('Space');await end.locator('a[href="#inrcy-site-header"]').click();
+        const home = site.locator('.inrcy-system-opening,.inrcy-cover');
+        assert.equal(await home.count(),1,system.id+' home');
+        await site.locator('img').evaluateAll(images=>Promise.all(images.map(i=>{i.loading='eager';return i.decode();})));
+        const geometry = await home.evaluate(opening=>{
+          const box = element => {
+            const rect=element.getBoundingClientRect();
+            const parent=opening.getBoundingClientRect();
+            return [rect.x-parent.x,rect.y-parent.y,rect.width,rect.height].map(Math.round);
+          };
+          return {
+            title:box(opening.querySelector('h1')),
+            art:box(opening.querySelector('figure')),
+            action:box(opening.querySelector('.inrcy-site-cta')),
+          };
+        });
+        assert.ok(geometry.title[2]>100 && geometry.art[2]>60 && geometry.action[2]>50,system.id);
+        geometries.add(JSON.stringify(geometry));
+        rhythms.add(['story','services','values'].map((type,i)=>systemBlockLayout(system,i,type)).join(','));
+        const overflow = await tab.evaluate(()=>[...document.querySelectorAll("body *")].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>el.tagName+"."+el.className+" inside "+el.parentElement?.className+" ["+el.closest("section")?.dataset.layout+"] "+Math.round(el.getBoundingClientRect().right)));
+        assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),system.id+" "+width+" "+overflow.join(", "));
+        if (output) await tab.screenshot({path:path.join(output,system.id+'-'+width+'.png')});
+        for (const entry of bundle.pages.slice(1)) {
+          await tab.goto(entry.url);
+          assert.equal(await site.getAttribute('data-design-system'),system.id);
+          assert.equal(await site.locator('main h1').count(),1);
+          assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),system.id+'/'+entry.key);
+        }
+        const originalHero = project.artDirection.hero;
+        project.artDirection.hero = originalHero === 'stacked' ? 'split' : 'stacked';
+        const switched=renderStaticSiteBody({project,pageId:'home'});
+        assert.doesNotMatch(switched,/class="inrcy-system-opening"|class="inrcy-site-intro inrcy-cover"/u, 'global hero layout on '+system.id);
+        project.artDirection.hero = originalHero;
+        const homePage=project.pages.find(p=>p.id==='home');
+        const hero=homePage.sections.find(s=>s.type==='hero');
+        hero.presentation={heroLayout:'split',imageIds:[]};
+        const block=homePage.sections.find(s=>s!==hero && s.type!=='contact');
+        const plan=project.artDirection.sections.find(entry=>entry.pageId==='home');
+        const blockIndex=homePage.sections.indexOf(block);
+        const explicit=plan.layouts[blockIndex]==='index'?'diptych':'index';
+        plan.layouts[blockIndex]=explicit;
+        const updated=renderStaticSiteBody({project,pageId:'home'});
+        assert.ok(updated.includes('class="inrcy-project-section" id="inrcy-section-home-'+(blockIndex+1)+'" data-section="'+block.type+'" data-layout="'+explicit+'"'));
+        block.presentation={layout:'bento',density:'brief',background:'#515b61'};
+        const changed=renderStaticSiteBody({project,pageId:'home'});
+        assert.doesNotMatch(changed,/class="inrcy-system-opening"|class="inrcy-site-intro inrcy-cover"/u);
+        assert.match(changed,/data-layout="bento" data-density="brief" data-local-layout="true"/u);
+        assert.match(changed,/--block-bg:#515b61/u);
+      }
+      assert.equal(geometries.size,9,'nine measured compositions at '+width+'px');
+      assert.equal(rhythms.size,9,'nine signed block sequences');
+    } finally { await browser.close(); }
+  });
+}
+
+test('extending a signed system adapts only its defaults and retains locally approved layouts, photos and copy',()=>{
+  const {mergeSiteProjectRevision} = load('lib/sites/siteProjectRedesign.ts');
+  const {siteDesignSystemFor} = load('lib/sites/siteDesignSystems.ts');
+  const {systemBlockLayout} = load('lib/sites/siteSystemComposition.ts');
+  const edition = count=>{
+    const project = example(count,12,2), system = siteDesignSystemFor(count,'dynamic');
+    Object.assign(project,{designIdentity:'dynamic',designSystem:system.id});
+    project.artDirection.header='minimal';
+    project.artDirection.sections.forEach((plan,p)=>{
+      plan.layouts=plan.layouts.map((layout,index)=>systemBlockLayout(system,index,project.pages[p].sections[index].type,layout));
+    });
+    project.seo={pages:project.pages.map(page=>({id:page.id,title:page.title,description:page.title}))};
+    return project;
+  };
+  let project=edition(4);
+  const original=project.pages[0];
+  const imageId=project.visuals.hero.id;
+  original.sections[1].presentation={imageIds:[imageId],background:'#332211'};
+  const home=project.artDirection.sections[0];
+  home.layouts[1]='carousel';
+  project.artDirection.header='framed';
+  for (const count of [6,8]) {
+    const next=edition(count);
+    project=mergeSiteProjectRevision(project,{mode:'extend',pageCount:count,designIdentity:'dynamic'},next);
+    assert.equal(project.designSystem,'dynamique-'+count);
+    assert.equal(project.coverStyle,count===8?'immersive':undefined);
+    assert.deepEqual(project.pages[0],original);
+    assert.equal(project.artDirection.sections[0].layouts[1],'carousel');
+    assert.equal(project.artDirection.header,'framed');
+    assert.equal(project.artDirection.hero,siteCreationProgram(count,2).hero);
+    const target=siteDesignSystemFor(count,'dynamic');
+    const page=project.pages[0], index=2;
+    assert.equal(project.artDirection.sections[0].layouts[index],systemBlockLayout(target,index,page.sections[index].type));
+    assert.deepEqual(project.pages[0].sections[1].presentation,{imageIds:[imageId],background:'#332211'});
+  }
+});
+test('signed regional drawings remain legible on a phone and desktop and load no external map resources', {timeout:60000},async()=>{
+  const p=example(8,0,2);
+  Object.assign(p,{designIdentity:'dynamic',designSystem:'dynamique-8',serviceAreas:['Région Bretagne','Finistère','Ville de Vienne']});
+  const body=load('lib/sites/siteStaticRenderer.ts').renderStaticSiteBody({project:p,pageId:'area'});
+  const css=load('lib/sites/siteStaticStyles.ts').staticSiteStylesFor(p);
+  assert.ok(Buffer.byteLength(css)<=262144);
+  for(const [engine,width] of [[chromium,1440],[webkit,390]]) {
+    const browser=await engine.launch({headless:true});
+    try {
+      const tab=await browser.newPage({viewport:{width,height:844}});
+      const requests=[];
+      await tab.route('**/*',route=>{requests.push(route.request().url());return route.abort();});
+      await tab.setContent('<!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style>'+body);
+      const area=tab.locator('.inrcy-territory');
+      const maps=area.locator('g[data-territory-code]');
+      assert.equal(await maps.count(),2);
+      const first=await maps.first().boundingBox();
+      assert.ok(first.width>70&&first.height>65);
+      assert.equal(await area.locator('iframe').count(),0);
+      assert.equal(await area.locator('a').first().getAttribute('href'),'https://github.com/gregoiredavid/france-geojson');
+      assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+      assert.deepEqual(requests,[]);
+      if(process.env.INRCY_SYSTEM_RENDER_OUTPUT) await area.screenshot({path:require('node:path').join(process.env.INRCY_SYSTEM_RENDER_OUTPUT,'territoires-'+width+'.png')});
     } finally {await browser.close();}
   }
 });

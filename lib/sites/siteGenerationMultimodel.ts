@@ -4,11 +4,15 @@ import { SiteApiError } from "./access";
 import { SITE_ART_SCHEMA, SITE_ART_V2_PROVIDER_SCHEMA, SITE_ART_V2_PRE_BLOCK_SCHEMA, parseSiteArtDirection } from "./siteArtDirection";
 import { hasUnsupportedSiteCopy } from "./siteGenerationFactualSafety";
 import { siteCompositionIssues } from "./siteCompositionQuality";
-import { distinctFromPageHeading, repeatsEditorialSentence, repeatsSearchListing, SITE_PROGRAM_EDITORIAL_GUIDANCE, validProgramHeadingsAndLinks } from "./siteEditorialReview";
+import { distinctFromPageHeading, repeatsEditorialSentence, repeatsSearchListing, SITE_IMMERSIVE_COVER_GUIDANCE, SITE_PROGRAM_EDITORIAL_GUIDANCE, validProgramHeadingsAndLinks } from "./siteEditorialReview";
 import { executeSitePipeline } from "./siteGenerationPipeline";
 import { siteBlockRefinement } from "./siteBlockRefinement";
 import { siteCreationProgram, type SiteCreationProgram } from "./siteCreationPrograms";
+import { siteEditorialPageSources, siteEditorialProgram, SITE_EDITORIAL_CONTENT_GUIDANCE } from "./siteEditorialProgram";
+import type { SiteEditorialDna } from "./siteEditorialDna";
 import { siteDesignIdentityFromDirection } from "./siteDesignIdentity";
+import { systemBlockLayout } from "./siteSystemComposition";
+import { siteDesignSystemFor } from "./siteDesignSystems";
 import { siteBlockNamesSharedRegion } from "./siteArtDirection";
 import type { SiteBlockTarget } from "./generationContracts";
 import { resolveSiteRefinementStages, resolveSiteRefinementTarget, sitePipelinePlan, siteRefinementModeConflicts } from "./siteGenerationPipelineContracts";
@@ -20,7 +24,7 @@ import type { SiteGeneratedProject, SiteGeneratedPageId, SiteRefinementMode, Sit
 
 export type SiteGeneratedText = Pick<SiteGeneratedProject, "title" | "tagline" | "palette" | "pages"> & {
   design: NonNullable<SiteGeneratedProject["design"]>; artDirection: SiteArtDirection; seo: NonNullable<SiteGeneratedProject["seo"]> };
-export type SiteModelResult = Omit<SiteGeneratedText, "seo"> & Pick<SiteGeneratedProject, "seo" | "sharedRegions" | "creationProgram" | "designIdentity">;
+export type SiteModelResult = Omit<SiteGeneratedText, "seo"> & Pick<SiteGeneratedProject, "seo" | "sharedRegions" | "creationProgram" | "designIdentity" | "coverStyle" | "designSystem" | "photoStyle">;
 const objectSchema = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const text = (maxLength: number) => ({ type: "string", minLength: 1, maxLength });
 const array = (items: unknown, minItems: number, maxItems = minItems) => ({ type: "array", items, minItems, maxItems });
@@ -113,13 +117,14 @@ function assertBrand(direction: Direction, brand: SiteBrandIdentity, intent: Ret
     if (!fresh && previous && palette.accent.toUpperCase() !== previous.accent.toUpperCase()) return invalid();
   }
 }
-function assertDirectionLabels(direction: Direction, authoritative: { brief: Record<string, unknown> }) {
+function assertDirectionLabels(direction: Direction, authoritative: { brief: Record<string, unknown> }, offerDescription?: string | string[]) {
   const brief = authoritative.brief;
   const facts = JSON.stringify({ companyName: brief.companyName, description: brief.description, services: brief.services,
-    audiences: brief.audiences, serviceAreas: brief.serviceAreas, brand: brief.brand, approvedImportedContent: brief.approvedImportedContent });
+    audiences: brief.audiences, serviceAreas: brief.serviceAreas, brand: brief.brand, approvedImportedContent: brief.approvedImportedContent,
+    ...(typeof offerDescription === "string" ? { offerDescription } : {}) });
   const numbers = new Set(facts.match(/\p{N}+(?:[.,]\p{N}+)?%?/gu) ?? []);
   const normalize = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const source = " " + normalize([brief.description, ...(Array.isArray(brief.services) ? brief.services : []), brief.approvedImportedContent ? JSON.stringify(brief.approvedImportedContent) : ""].join(" ")) + " ";
+  const source = " " + normalize([brief.description, ...(Array.isArray(brief.services) ? brief.services : []), typeof offerDescription === "string" ? offerDescription : "", brief.approvedImportedContent ? JSON.stringify(brief.approvedImportedContent) : ""].join(" ")) + " ";
   for (const page of direction.pages ?? []) {
     if (/[<>\r\n\u0000-\u001f]|https?:|www\.|@|```/iu.test(page.navLabel) || hasUnsupportedSiteCopy(page.navLabel, facts)
       || (page.navLabel.match(/\p{N}+(?:[.,]\p{N}+)?%?/gu) ?? []).some(number => !numbers.has(number))) return invalid();
@@ -134,9 +139,9 @@ function assertDirectionLabels(direction: Direction, authoritative: { brief: Rec
 
 /** Models receive only public, approved facts and a server-issued brand summary, never contacts, media URLs or secrets. */
 export async function generateSiteWithModels(options: {
-  accountId: string; pageIds: readonly SiteGeneratedPageId[]; system: string; briefInput: string; instruction: string;
+  accountId: string; pageIds: readonly SiteGeneratedPageId[]; system: string; briefInput: string; instruction: string; editorialDna?: SiteEditorialDna;
   brand: SiteBrandIdentity; source?: SiteGeneratedProject; modelReference?: unknown; mode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; enableCreationProgram?: boolean; creationProgramVersion?: 1 | 2; redesign?: SiteProjectRedesign; store: SitePipelineStore; signal: AbortSignal;
-  validate(value: unknown): SiteGeneratedText; validateFragments(strings: string[]): void; beforeCall(): Promise<void>;
+  validate(value: unknown, editorial?: boolean): SiteGeneratedText; validateFragments(strings: string[], editorial?: boolean): void; beforeCall(): Promise<void>;
 }): Promise<SiteModelResult> {
   const sharedMode = options.mode === "news_title" || options.mode === "news_surface" || options.mode === "footer_surface" ? options.mode : null;
   if (sharedMode === "news_title" && (options.instruction.length > 120 || !options.instruction.trim() || /[<>\r\n]/u.test(options.instruction))) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
@@ -147,7 +152,7 @@ export async function generateSiteWithModels(options: {
   const block = blockTarget && options.source ? siteBlockRefinement(options.source, blockTarget) : null;
   const routing = sharedMode ? resolveSiteRefinementStages("", sharedMode === "news_title" ? "text" : "design")
     : blockTarget ? resolveSiteRefinementStages("", blockTarget.part === "text" ? "text" : "design")
-    : options.source && !options.redesign ? resolveSiteRefinementStages(options.instruction, options.mode) : { scope: "fresh" as const, stages: ["direction", "writing", "seo"] as const, recompose: true };
+    : options.source && !options.redesign ? resolveSiteRefinementStages(options.instruction, options.mode, !!options.source.designSystem) : { scope: "fresh" as const, stages: ["direction", "writing", "seo"] as const, recompose: true };
   if (options.source && !block && (!options.source.artDirection || !options.source.design) && !routing.recompose) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
   if (!sharedMode && !options.redesign && options.source && siteRefinementModeConflicts(options.instruction, options.mode)) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
   const target = options.source && routing.scope === "design" ? resolveSiteRefinementTarget(options.instruction) : null;
@@ -167,12 +172,24 @@ export async function generateSiteWithModels(options: {
   const artisticRule = "\nCOMPOSITION PREMIUM. Conçois une identité de studio, pas une succession de blocs de texte. Traduis l'activité et la charte en une idée visuelle cohérente à travers toutes les pages. Le blanc reste le fond principal ; l'accent officiel anime de grandes surfaces ponctuelles, des cadres, des filets et des repères graphiques, avec un texte toujours contrasté. Une surface secondaire légèrement teintée dérivée de la charte évite le gris générique. Ne réduis pas la couleur à des pastels : signature contrast ou expressive peut porter de vrais bandeaux et blocs d'accent francs sur cette toile blanche ; garde palette.surface claire pour la lisibilité. Davantage de couleurs signifie mieux déployer la charte, jamais ajouter des couleurs étrangères au logo."
     + "\nL'ouverture doit avoir une vraie présence : choisis un hero split, fullbleed, panorama ou stacked selon le propos et les visuels prévus, une hiérarchie typographique assumée et une respiration généreuse. Pour une identité expressive, préfère header framed ou split et signature contrast ou expressive ; le minimalisme quiet n'est pertinent que si le brief l'exige. Le vrai logo est posé par le serveur : ne crée aucun faux logo ni monogramme."
     + "\nChaque page a sa composition : varie l'échelle et le rythme entre split, bento, showcase, carousel, statement, steps, inset et les layouts spécialisés accordion/contact. Pour un carrousel photo natif dans une section après l'ouverture hero, choisis explicitement le layout carousel avec media gallery sur la section concernée : il fonctionne indépendamment du concept et du rythme globaux si au moins deux images approuvées sont disponibles. L'ouverture hero est rendue séparément : utilise son choix hero et ne lui affecte pas le layout carousel. Ne compte pas sur showcase ni media gallery seuls pour imposer un carrousel. Pense aussi mosaïque d'images via bento/showcase, grands aplats graphiques et contraste serif/sans quand il sert l'identité. Une carte de zone utilise uniquement les lieux attestés du brief, jamais des positions ou une implantation inventées. Chaque effet doit renforcer la lecture et le propos. Les prestations sont visuelles ; prévois media feature à leur ouverture et dans les sections qui expliquent un savoir-faire, media gallery pour une série de réalisations si elle est pertinente. Répartis les intentions médias dans les pages, sans les concentrer seulement sur home. Ces intentions décrivent des emplacements, jamais la disponibilité effective d'une photo : le serveur insère les médias autorisés et leur légende éventuelle. Une image illustrative n'est pas une réalisation, un client ou une preuve."
-    + "\nÉvite les pages clones et les grilles de cartes répétées. Alterne une ouverture forte, des scènes visuelles, une explication structurée et un appel au contact net. Les blancs sont intentionnels ; les sections brief restent courtes pour que la mise en scène respire. Pour une demande visant seulement le header, utilise uniquement artDirection.headerBackground : ne recolore jamais palette.accent, le fond, les boutons, le footer ou les autres sections pour imiter cette retouche locale. Sans demande de couleur du header, préserve sa couleur locale existante. Aligne exactement layouts, density et media sur les sections. En retouche Design seule, réalise cette direction dans les seuls choix artistiques disponibles sans ajouter de section ni modifier les mots ou le SEO.";
+    + "\nÉvite les pages clones et les grilles de cartes répétées. Alterne une ouverture forte, des scènes visuelles, une explication structurée et un appel au contact net. Les blancs sont intentionnels ; les sections brief restent courtes pour que la mise en scène respire. " + (options.source?.designSystem ? "Pour modifier la couleur du header, ajuste uniquement artDirection.headerBackground. Pour changer son agencement, conserve sa couleur et règle artDirection.header : minimal restitue le système, framed encadre la navigation, split sépare identité et navigation. Pour modifier la couverture, ajuste artDirection.hero. Modifie seulement les agencements demandés." : "Pour une demande visant seulement le header, utilise uniquement artDirection.headerBackground : ne recolore jamais palette.accent, le fond, les boutons, le footer ou les autres sections pour imiter cette retouche locale.") + " Sans demande de couleur du header, préserve sa couleur locale existante. Aligne exactement layouts, density et media sur les sections. En retouche Design seule, réalise cette direction dans les seuls choix artistiques disponibles sans ajouter de section ni modifier les mots ou le SEO.";
   const program = options.enableCreationProgram && (!options.source || options.redesign) ? siteCreationProgram(options.pageIds.length, options.creationProgramVersion) : null;
   if (program && !equal(program.pages.map(page => page.id), options.pageIds)) throw new SiteApiError("SITE_INVALID_REQUEST");
   const identity = program ? options.redesign?.designIdentity ?? siteDesignIdentityFromDirection(sourceBrief.brief.visualDirection) : undefined;
   let appliedIdentity: DesignIdentity | undefined;
+  const system = program?.version === 2 ? siteDesignSystemFor(program.pageCount, identity) : null;
+  const editorialProgram = system && program ? siteEditorialProgram(program) : null;
+  let editorialApplied = false;
+  const editorialRequest = (stage: "direction" | "writing" | "seo", input: string, pages?: Direction["pages"]) => editorialProgram && SITE_PROGRAM_EDITORIAL_GUIDANCE[stage] && (stage === "direction" || editorialApplied) ? {
+    editorialContentGuidance: programGuidance(editorialProgram, stage) + SITE_EDITORIAL_CONTENT_GUIDANCE + SITE_PROGRAM_EDITORIAL_GUIDANCE[stage] + systemGuidance,
+    editorialNativeForm: !options.source || options.redesign?.mode === "rebuild" || Boolean(options.source.designSystem),
+    editorialInput: JSON.stringify({ ...JSON.parse(input), ...(options.editorialDna ? { professionalDna: redact(options.editorialDna) } : {}),
+      pageSources: siteEditorialPageSources(editorialProgram, authoritative.brief, pages) }),
+  } : {};
+  const systemGuidance = system ? "\nMAQUETTE " + system.id + ". " + system.brief + " Le serveur compose ouverture, navigation et pied de page. Personnalise tous les exemples, intitulés et contenus avec les faits du professionnel. N’imprime pas les noms internes de la maquette." : undefined;
+  let systemApplied = false;
   let programCopyApplied = false;
+  let coverApplied = false;
   let programApplied = false, sharedResult: SiteGeneratedProject["sharedRegions"];
   let latest: SiteGeneratedText | null = source;
   await executeSitePipeline({ accountId: options.accountId, plan, store: options.store, signal: options.signal, beforeCall: options.beforeCall,
@@ -234,18 +251,21 @@ export async function generateSiteWithModels(options: {
         const schema = directionSchema(options.pageIds, routing.recompose, legacyArt);
         const input = JSON.stringify({ authoritative, brandIdentity: brand, ...(options.source ? { reference } : {}), instruction });
         return { stage, context: { authoritative, brandHash, source: reference, mode: routing.scope }, schema, input,
+          ...editorialRequest(stage, input),
           programGuidance: program ? programGuidance(program, stage) : undefined,
           identityGuidance: identity ? designGuidance(identity, stage) : undefined,
           programCopyGuidance: newProgramSeo ? SITE_PROGRAM_EDITORIAL_GUIDANCE.direction : undefined,
+          coverGuidance: newProgramSeo && identity === "dynamic" ? SITE_IMMERSIVE_COVER_GUIDANCE : undefined,
+          designSystemGuidance: newProgramSeo ? systemGuidance : undefined,
           previousSchema: directionSchema(options.pageIds, routing.recompose, legacyArt, SITE_ART_V2_PRE_BLOCK_SCHEMA),
           guidance: "\nPour placer côte à côte deux photos qui se répondent, choisis diptych avec media gallery. Pour une liste de prestations, index aligne les intitulés en lignes avec une image facultative.",
           system: providerSystem + guidance + brandRule + artisticRule + "\nÉTAPE DIRECTION ARTISTIQUE. Réponds uniquement au schéma de direction, sans rédaction complète ni SEO. Choisis une intention distincte par page, un vrai rythme, des rôles de sections précis et des intentions médias, jamais une image/URL. Les navLabel de services nomment uniquement les prestations attestées. "
             + (routing.recompose ? "Tu peux recomposer deux à six sections par page : conserve exactement les IDs et leur ordre, une seule ouverture hero sur home, jamais de pages clones. purpose décrit un objectif éditorial, pas un fait nouveau. La rédaction suivante matérialisera ce plan." : "DESIGN SEUL : conserve exactement les pages, le nombre et le type des sections existantes. Tu ne peux changer aucun texte, titre, navLabel, SEO ou fait. Aligne artDirection sur ces sections immuables."),
-          validate(value, applyProgram, applyIdentity, applyProgramCopy) {
+          validate(value, applyProgram, applyIdentity, applyProgramCopy, applyCover, applyDesignSystem, applyEditorialContent) {
             schemaAssert(value, schema); const direction = typed<Direction>(value);
             const pages = routing.recompose ? direction.pages! : source!.pages;
             if (!pages || !equal(pages.map(page => page.id), options.pageIds)) return invalid();
-            if (routing.recompose) assertDirectionLabels(direction, authoritative);
+            if (routing.recompose) assertDirectionLabels(direction, authoritative, applyEditorialContent ? options.editorialDna?.businessFacts.offersAndArguments : undefined);
             let art = parseSiteArtDirection(direction.artDirection, typed<SiteGeneratedProject["pages"]>(pages));
             if (!art || routing.recompose && art.version !== 2 || new Set(art.sections.flatMap(page => page.layouts)).size < 2) return invalid();
             const priorHeader = options.source?.artDirection?.version === 2 ? options.source.artDirection.headerBackground : undefined;
@@ -260,13 +280,18 @@ export async function generateSiteWithModels(options: {
                 normalized.design = style.design;
                 appliedIdentity = identity;
               }
-              normalized.artDirection = { ...art, ...(style ? { typography: style.typography, spacing: style.spacing } : {}), hero: program.hero, rhythm: program.rhythm,
-                sections: program.pages.map(page => ({ pageId: page.id, opening: page.opening,
-                  layouts: page.blocks.map(block => block.layout), density: page.blocks.map(block => block.density), media: page.blocks.map(block => block.media) })) };
-              normalized.pages = program.pages.map((page, index) => ({ id: page.id, navLabel: direction.pages![index].navLabel,
+              const selectedSystem = applyDesignSystem && style ? system : null;
+              editorialApplied = Boolean(applyEditorialContent && editorialProgram);
+              const recipe = applyEditorialContent && editorialProgram ? editorialProgram : program;
+              normalized.artDirection = { ...art, ...(selectedSystem ? { header: "minimal" as const } : {}), ...(style ? { typography: style.typography, spacing: style.spacing } : {}), hero: program.hero, rhythm: program.rhythm,
+                sections: recipe.pages.map(page => ({ pageId: page.id, opening: page.opening,
+                  layouts: page.blocks.map((block, index) => selectedSystem ? systemBlockLayout(selectedSystem, index, block.type, block.layout) : block.layout), density: page.blocks.map(block => block.density), media: page.blocks.map(block => block.media) })) };
+              normalized.pages = recipe.pages.map((page, index) => ({ id: page.id, navLabel: direction.pages![index].navLabel,
                 sections: page.blocks.map(block => ({ type: block.type, purpose: block.purpose })) }));
               programApplied = true;
               programCopyApplied = applyProgramCopy;
+              coverApplied = applyCover && appliedIdentity === "dynamic" && (!selectedSystem || selectedSystem.opening === "immersive");
+              systemApplied = applyDesignSystem;
             }
             if (!routing.recompose) {
               // No copy is returned by this schema. Preserve the accepted copy bytes, including approved imports.
@@ -283,9 +308,11 @@ export async function generateSiteWithModels(options: {
         const schema = writingSchema(options.pageIds), input = JSON.stringify({ authoritative, instruction,
           direction: direction ?? { design: source!.design, artDirection: source!.artDirection, palette: source!.palette }, ...(options.source ? { reference } : {}) });
         return { stage, context: { authoritative, brandHash, direction, source: reference, mode: routing.scope }, schema, input,
+          ...editorialRequest(stage, input, direction?.pages),
           programGuidance: program && programApplied ? programGuidance(program, stage) : undefined,
           identityGuidance: appliedIdentity ? designGuidance(appliedIdentity, stage) : undefined,
           programCopyGuidance: programCopyApplied ? SITE_PROGRAM_EDITORIAL_GUIDANCE.writing : undefined,
+          designSystemGuidance: systemApplied ? systemGuidance : undefined,
           reviewNewCreation(output) { if (repeatsEditorialSentence(typed<Copy>(output).pages)) invalid(); },
           system: providerSystem + guidance + "\nÉTAPE RÉDACTION. Écris uniquement title, tagline et pages du schéma. Applique le plan DA validé sans changer palette, artDirection, IDs, ordre ou types/nombre de sections. N'écris aucun SEO ni navLabel. Chaque page doit apporter un contenu utile propre à son rôle. La demande peut recomposer les sections uniquement si le plan de direction le prévoit. Ne transforme jamais une zone desservie en siège. Aucun fait du projet de référence n'est une preuve supplémentaire.",
           validate(value, _applyProgram, _applyIdentity, applyProgramCopy) {
@@ -295,7 +322,7 @@ export async function generateSiteWithModels(options: {
             const pages = copy.pages.map((page, index) => ({ ...page, ...(routing.recompose ? { navLabel: direction!.pages![index].navLabel } : source!.pages[index].navLabel ? { navLabel: source!.pages[index].navLabel } : {}) }));
             const merged = { ...(source ?? {}), ...copy, ...(direction ? { design: direction.design, palette: direction.palette, artDirection: direction.artDirection } : {}), pages,
               seo: validationSeo(pages) };
-            latest = options.validate(merged);
+            latest = options.validate(merged, editorialApplied);
             if (source && !routing.recompose) {
               // Writing responses cannot set or clear a block's previously approved presentation.
               latest.pages = latest.pages.map((page, p) => ({ ...page, sections: page.sections.map((section, s) => {
@@ -312,9 +339,11 @@ export async function generateSiteWithModels(options: {
       if (!latest) return invalid();
       const schema = seoSchema(options.pageIds), input = JSON.stringify({ authoritative, pages: redact(latest.pages), title: redact(latest.title), instruction });
       return { stage, context: { authoritative, source: latest, mode: routing.scope }, schema, input,
+        ...editorialRequest(stage, input, direction?.pages),
         programGuidance: program && programApplied ? programGuidance(program, stage) : undefined,
         identityGuidance: appliedIdentity ? designGuidance(appliedIdentity, stage) : undefined,
         programCopyGuidance: programCopyApplied ? SITE_PROGRAM_EDITORIAL_GUIDANCE.seo : undefined,
+        designSystemGuidance: systemApplied ? systemGuidance : undefined,
         reviewNewCreation(output) { if (repeatsSearchListing(typed<SiteGeneratedText["seo"]>(output).pages)) invalid(); },
         system: providerSystem + guidance + "\nÉTAPE SEO UNIQUEMENT. Retourne pages avec id/title/description. Le title est une balise SEO (maximum soixante-dix caractères), la description vise cent trente à cent cinquante caractères sans dépasser cent soixante-dix. Aucun navLabel, texte public, palette, composition, contact ni média ne peut changer. Utilise uniquement les faits attestés ; ni liste de villes inventée ni promesse ajoutée.",
         validate(value, _applyProgram, _applyIdentity, applyProgramCopy) {
@@ -322,12 +351,13 @@ export async function generateSiteWithModels(options: {
           if (!equal(seo.pages.map(page => page.id), options.pageIds)) return invalid();
           if (applyProgramCopy && seo.pages.some((page, i) => !distinctFromPageHeading(page.title, latest!.pages[i].title))) return invalid();
           if (seo.pages.some(page => /[\r\n]/u.test(page.title + page.description))) return invalid();
-          options.validateFragments(seo.pages.flatMap(page => [page.title, page.description]));
+          options.validateFragments(seo.pages.flatMap(page => [page.title, page.description]), editorialApplied);
           latest = { ...latest!, seo }; return typed<Record<string, unknown>>(seo);
         } };
     } });
   if (!latest) return invalid();
-  if (program && programApplied) return { ...latest, creationProgram: { version: program.version, id: program.id }, ...(appliedIdentity ? { designIdentity: appliedIdentity } : {}) };
+  if (program && programApplied) return { ...latest, creationProgram: { version: program.version, id: program.id }, ...(appliedIdentity ? { designIdentity: appliedIdentity } : {}), ...(coverApplied ? {coverStyle:"immersive"} : {}), ...(systemApplied && system ? { designSystem: system.id } : {}),
+    ...(editorialApplied && options.editorialDna?.communication.communicationStyle ? { photoStyle: options.editorialDna.communication.communicationStyle } : {}) };
   if (sharedResult) {
     const result: SiteModelResult = { ...latest, sharedRegions: sharedResult };
     if (!options.source?.seo) delete result.seo;

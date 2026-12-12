@@ -34,6 +34,14 @@ test('map searches use only explicit public areas, encode query text and never i
  p.serviceAreas=['Paris &output=javascript:alert(1)'];assert.ok(!area.renderSiteAreaMap(p).includes('q=Paris &output='));
 });
 
+test('designed systems draw declared areas locally and show no third-party map notices',()=>{
+ const project={...collection(), designSystem:'dynamique-8',language:'fr',pages:[{id:'area'}],serviceAreas:['Lyon & alentours','Rhône-Alpes']};
+ const html=area.renderSiteAreaMap(project);
+ assert.match(html,/<svg /);assert.match(html,/Lyon &amp; alentours/);assert.match(html,/Rhône-Alpes/);assert.doesNotMatch(html,/iframe|google|latitude|longitude/i);
+ assert.match(area.renderSiteAreaMap({...project,serviceAreas:['France entière']}),/France entière/);
+ assert.notEqual(html.match(/<svg[\s\S]*?<\/svg>/u)[0],area.renderSiteAreaMap({...project,serviceAreas:['France entière']}).match(/<svg[\s\S]*?<\/svg>/u)[0]);
+ assert.equal(area.renderSiteAreaMap({...project,serviceAreas:[]}),"");
+});
 test('nationwide coverage searches for France while preserving the original label and other place names',()=>{
  const project=collection();
  for(const [label,query] of [
@@ -54,4 +62,25 @@ test('nationwide coverage searches for France while preserving the original labe
   assert.ok(html.includes('<iframe src="'+url+'&amp;output=embed"'),label);
   assert.ok(html.includes('<a href="'+url+'"'),label);
  }
+});
+test('only explicit French administrative areas receive the correct licensed vector geometry, including overseas',()=>{
+  const project={...collection(),designSystem:'luxe-8'};
+  project.serviceAreas=["Île-de-France","Finistère (29)","Département de la Réunion","Région de Bretagne","Vienne","Brest (29)","Autour de Lyon"];
+  const html=area.renderSiteAreaMap(project);
+  const geography=[...html.matchAll(/data-territory-kind="([^"]+)" data-territory-code="([^"]+)"/g)].map(m=>m.slice(1));
+  assert.deepEqual(geography,[['region','11'],['department','29'],['department','974'],['region','53']]);
+  assert.match(html,/IGN ADMIN EXPRESS COG 2018/);
+  assert.match(html,/Licence Ouverte/);
+  for (const label of project.serviceAreas) assert.ok(html.includes('<li>'+label+'</li>'));
+  assert.match(html,/Illustration schématique/);
+  const single=label=>area.renderSiteAreaMap({...project,serviceAreas:[label]});
+  assert.match(single('Département de la Vienne'),/data-territory-code="86"/);
+  assert.match(single('Région 94'),/data-territory-kind="region" data-territory-code="94"/);
+  assert.match(single('Département 2A'),/data-territory-code="2A"/);
+  assert.doesNotMatch(single('Commune de Bretagne'),/data-territory-code/);
+  assert.doesNotMatch(single('Finistère (75)'),/data-territory-code/);
+  assert.doesNotMatch(single('Nord de la France'),/data-territory-code/);
+  assert.doesNotMatch(single('Lyon & ses alentours'),/data-territory-code|iframe/);
+  assert.doesNotMatch(single('Région Bretagne'),/Illustration schématique/);
+  assert.notEqual(single('Finistère').match(/<path d="(M[\d ]+Z[^"]*)"/)?.[1],single('Corse').match(/<path d="(M[\d ]+Z[^"]*)"/)?.[1]);
 });

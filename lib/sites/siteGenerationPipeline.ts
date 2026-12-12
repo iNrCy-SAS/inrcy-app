@@ -3,17 +3,18 @@ import { aiGenerateJSON, getSiteAiNonDispatchReason } from "@/lib/aiGatewayClien
 import { createAiOperationBudget } from "@/lib/aiGatewayPolicy";
 import { estimateAiGatewayCostMicroUsd } from "@/lib/aiGatewayEconomics";
 import { siteCreationBudget } from "./siteCreationBudget";
-import { SITE_CREATION_EDITORIAL_BRIEF } from "./siteEditorialReview";
+import { SITE_CREATION_EDITORIAL_BRIEF, sitePromptWithContactForm } from "./siteEditorialReview";
 import { SiteApiError } from "./access";
 import { siteNonDispatchFailure } from "./siteGenerationNonDispatch";
 import { pipelineHash, type SitePipelineStore } from "./siteGenerationPipelineStore";
 import type { SitePipelinePlan, SitePipelineStage } from "./siteGenerationPipelineContracts";
 
 export type SitePipelineTask = { stage: SitePipelineStage; context: unknown; system: string; input: string; schema: Record<string, unknown>;
-  previousSchema?: Record<string, unknown>; guidance?: string; programGuidance?: string; identityGuidance?: string; programCopyGuidance?: string;
+  previousSchema?: Record<string, unknown>; guidance?: string; programGuidance?: string; identityGuidance?: string; programCopyGuidance?: string; coverGuidance?: string;
+  designSystemGuidance?: string; editorialContentGuidance?: string; editorialInput?: string; editorialNativeForm?: boolean;
   reviewNewCreation?(output: Record<string, unknown>): void;
-  validate(value: unknown, applyProgram: boolean, applyIdentity: boolean, applyProgramCopy: boolean): Record<string, unknown> };
-type PromptVersion = "editorial" | "identity" | "program" | "release" | "legacy";
+  validate(value: unknown, applyProgram: boolean, applyIdentity: boolean, applyProgramCopy: boolean, applyCover: boolean, applyDesignSystem: boolean, applyEditorialContent: boolean): Record<string, unknown> };
+type PromptVersion = "editorial-content" | "design-system" | "cover" | "editorial" | "identity" | "program" | "release" | "legacy";
 const invalidOutput = (error: unknown) => !!error && typeof error === "object" && "code" in error
   && (error.code === "SITE_AI_INVALID_RESPONSE" || error.code === "ai_gateway_invalid_output");
 const recovery = () => new SiteApiError("SITE_AI_PIPELINE_RECOVERY_REQUIRED", 503);
@@ -38,25 +39,35 @@ export async function executeSitePipeline(options: {
         const previous = version === "legacy";
         const guidance = previous ? "" : (task.guidance ?? "") + (fresh ? "\n" + SITE_CREATION_EDITORIAL_BRIEF[step.stage] : "");
         const schema = previous ? task.previousSchema ?? task.schema : task.schema;
-        const program = version === "program" || version === "identity" || version === "editorial" ? task.programGuidance ?? "" : "";
-        const identity = version === "identity" || version === "editorial" ? task.identityGuidance ?? "" : "";
-        const editorial = version === "editorial" ? task.programCopyGuidance ?? "" : "";
-        const system = task.system + guidance + program + identity + editorial + (repair ? repairInstruction : "");
-        return { system, schema, requestHash: pipelineHash(JSON.stringify({ system, input: task.input, schema, model: step.model, maxOutputTokens: step.maxOutputTokens })) };
+        const signed = version === "design-system" || version === "editorial-content";
+        const editorial = version === "editorial" || version === "cover" || signed;
+        const program = version === "editorial-content" ? task.editorialContentGuidance ?? "" : version === "program" || version === "identity" || editorial ? task.programGuidance ?? "" : "";
+        const identity = version === "identity" || editorial ? task.identityGuidance ?? "" : "";
+        const baseSystem = version === "editorial-content" && task.editorialNativeForm ? sitePromptWithContactForm(task.system) : task.system;
+        const system = baseSystem + guidance + program + identity + (editorial && version !== "editorial-content" ? task.programCopyGuidance ?? "" : "")
+          + (version === "cover" ? task.coverGuidance ?? "" : "")
+          + (version === "design-system" ? task.designSystemGuidance ?? "" : "") + (repair ? repairInstruction : "");
+        const input = version === "editorial-content" ? task.editorialInput ?? task.input : task.input;
+        return { system, input, schema, requestHash: pipelineHash(JSON.stringify({ system, input, schema, model: step.model, maxOutputTokens: step.maxOutputTokens })) };
       };
       const versions: PromptVersion[] = ["release", "legacy"];
       if (task.programGuidance) versions.unshift("program");
       if (task.identityGuidance) versions.unshift("identity");
       if (task.programCopyGuidance) versions.unshift("editorial");
+      if (task.programCopyGuidance && task.coverGuidance) versions.unshift("cover");
+      if (task.programCopyGuidance && task.designSystemGuidance) versions.unshift("design-system");
+      if (task.editorialContentGuidance) versions.unshift("editorial-content");
       // The exact stored fingerprint governs validation and retries. A historical
       // direction checkpoint never acquires the new composition or its marker.
       const version = current ? versions.find(item => requestFor(current.generation === 1, item).requestHash === current.requestHash) : versions[0];
       if (!version) throw recovery();
-      const applyProgramCopy = version === "editorial";
+      const applyEditorialContent = version === "editorial-content", applyDesignSystem = version === "design-system" || applyEditorialContent;
+      const applyCover = version === "cover" || applyDesignSystem && Boolean(task.coverGuidance);
+      const applyProgramCopy = version === "editorial" || applyCover || applyDesignSystem;
       const applyIdentity = version === "identity" || applyProgramCopy && Boolean(task.identityGuidance);
       const applyProgram = version === "program" || applyIdentity || applyProgramCopy;
       if (current?.state === "completed") {
-        try { outputs[step.stage] = task.validate(JSON.parse(current.outputSerialized!), applyProgram, applyIdentity, applyProgramCopy); } catch { throw recovery(); }
+        try { outputs[step.stage] = task.validate(JSON.parse(current.outputSerialized!), applyProgram, applyIdentity, applyProgramCopy, applyCover, applyDesignSystem, applyEditorialContent); } catch { throw recovery(); }
         break;
       }
       if (current?.state === "started" || current?.state === "unknown") throw recovery();
@@ -64,13 +75,13 @@ export async function executeSitePipeline(options: {
       // A transport refusal is terminal for this attempt. Only an invalid provider output can use the repair budget.
       if (repair && (!("errorCode" in current) || current.errorCode !== "SITE_AI_INVALID_RESPONSE")) throw recovery();
       if (repair && (current.generation !== 0 || envelope.run.repairUsed)) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
-      const { system, schema, requestHash } = requestFor(!!repair, version);
-      if (system.length + task.input.length > 96000) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
+      const { system, input, schema, requestHash } = requestFor(!!repair, version);
+      if (system.length + input.length > 96000) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
       if (options.plan.scope === "fresh") {
         const allowance = siteCreationBudget(options.plan.pageIds.length);
         // Bound by UTF-8 bytes, including structured output instructions and room for transport framing.
         // Reserve the entire output ceiling even if the answer eventually uses fewer tokens.
-        const inputTokens = Buffer.byteLength(system) + Buffer.byteLength(task.input) + Buffer.byteLength(JSON.stringify(schema)) + 1024;
+        const inputTokens = Buffer.byteLength(system) + Buffer.byteLength(input) + Buffer.byteLength(JSON.stringify(schema)) + 1024;
         const reserved = estimateAiGatewayCostMicroUsd(step.model, { inputTokens, outputTokens: step.maxOutputTokens });
         if (!allowance || !Number.isSafeInteger(reserved) || reserved > allowance.maxModelCallMicroUsd) {
           throw new SiteApiError("SITE_CREATION_BUDGET_EXCEEDED", 422);
@@ -93,10 +104,10 @@ export async function executeSitePipeline(options: {
       let output: Record<string, unknown>;
       try {
         const raw = await aiGenerateJSON<Record<string, unknown>>({ feature: "sites.generate", accountId: options.accountId, model: step.model,
-          budget, system, input: task.input, maxOutputTokens: step.maxOutputTokens, retries: 0, allowProviderFallback: false,
+          budget, system, input, maxOutputTokens: step.maxOutputTokens, retries: 0, allowProviderFallback: false,
           timeoutMs, deadlineAt: Date.parse(envelope.run.deadlineAt), returnInvalidOutputToCaller: true,
           responseSchema: { name: `inrcy_sites_${step.stage}_v1`, strict: true, schema } });
-        output = task.validate(raw, applyProgram, applyIdentity, applyProgramCopy);
+        output = task.validate(raw, applyProgram, applyIdentity, applyProgramCopy, applyCover, applyDesignSystem, applyEditorialContent);
         if (version !== "legacy" && options.plan.scope === "fresh") task.reviewNewCreation?.(output);
       } catch (error) {
         const refusal = getSiteAiNonDispatchReason(error);

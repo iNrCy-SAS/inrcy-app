@@ -29,7 +29,8 @@ function setup(accountId,{badFact=false}={}){
   if(request.body.text.format.name==='inrcy_sites_writing_v1'){
    const pages=input.direction.pages.map((plan,p)=>({id:plan.id,title:project.pages[p].title,sections:plan.sections.map((block,i)=>({
     type:block.type,title:project.pages[p].title+' — '+['Conseil','Votre demande','En pratique','Votre échange'][i],
-    body:project.pages[p].title+' : '+['présentez votre besoin de conseil.','précisez les éléments de votre demande.','découvrez les possibilités proposées.','prenez contact pour en parler.'][i],items:[],cta:null
+    body:project.pages[p].title+' : '+['présentez votre besoin de conseil.','précisez les éléments de votre demande.','découvrez les possibilités proposées.','prenez contact pour en parler.'][i],
+    items:[],cta:plan.id==='services' && i===1 ? {action:'contact',label:'Parler de ma demande de conseil'} : null
    }))}));
    if(badFact)pages[0].sections[0].body='Une équipe certifiée depuis 1999.';
    return{durationMs:1000,value:{title:project.title,tagline:project.tagline,pages}};

@@ -2,6 +2,7 @@ import type { SiteCreationProjectRequest } from "./step4Contracts";
 import type { SiteDesignIdentity } from "./siteDesignIdentity";
 export type { SiteDesignIdentity } from "./siteDesignIdentity";
 import type { SiteProgramReference } from "./siteCreationPrograms";
+import type { SiteDesignSystemId } from "./siteDesignSystems";
 import type { SiteImportSource } from "./siteImportProvenanceContracts";
 import type { SiteGenerationJournalSnapshot, SiteGenerationRecoveryEnvelope } from "./siteGenerationJournalContracts";
 
@@ -95,6 +96,9 @@ export type SiteGeneratedProject = {
   creationProgram?: SiteProgramReference;
   /** The selected visual identity is independent from the number of pages in the program. */
   designIdentity?: SiteDesignIdentity;
+  designSystem?: SiteDesignSystemId;
+  photoStyle?: import("../aiGenerationProfile").AiCommunicationStyle;
+  coverStyle?: "immersive";
   /** Approved original import facts; optional so historical JSON and hashes stay unchanged. */
   importSource?: SiteImportSource;
   palette: { background: string; surface: string; text: string; accent: string };

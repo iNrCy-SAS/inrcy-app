@@ -4,6 +4,7 @@ import type { SiteBlockPresentation, SiteSharedRegions } from "./generationContr
 import { parseSiteImportSource } from "./siteImportProvenanceContracts";
 import { parseSiteProgramReference } from "./siteCreationPrograms";
 import { isSiteDesignIdentity } from "./siteDesignIdentity";
+import { siteDesignSystemFor } from "./siteDesignSystems";
 import { parseSiteLegalProfile } from "./siteLegalProfile";
 
 const legacyPageIds = new Set(["home", "services", "about", "approach", "faq", "contact"]);
@@ -126,6 +127,12 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   if (creationProgram === null || creationProgram && !isV2) return null;
   const designIdentity = source.designIdentity;
   if (Object.hasOwn(source, "designIdentity") && (!creationProgram || !isSiteDesignIdentity(designIdentity))) return null;
+  const designSystem = creationProgram?.version === 2 && isSiteDesignIdentity(designIdentity) ? siteDesignSystemFor(pages.length, designIdentity) : null;
+  if (Object.hasOwn(source, "designSystem") && (!designSystem || source.designSystem !== designSystem.id)) return null;
+  const photoStyle = source.photoStyle;
+  if (Object.hasOwn(source, "photoStyle") && (!source.designSystem || typeof photoStyle !== "string" || !["simple", "dynamic", "expert", "coulisses", "local_humain", "premium"].includes(photoStyle))) return null;
+  const coverStyle = source.coverStyle;
+  if (Object.hasOwn(source, "coverStyle") && (coverStyle !== "immersive" || creationProgram?.version !== 2 || designIdentity !== "dynamic")) return null;
   const sharedRegions = Object.hasOwn(source, "sharedRegions") ? parseSharedRegions(source.sharedRegions) : undefined;
   if (sharedRegions === null || sharedRegions && !isV2) return null;
   const importSource = Object.hasOwn(source, "importSource") ? parseSiteImportSource(source.importSource) : undefined;
@@ -160,6 +167,9 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   return { id: source.id, generatedAt: source.generatedAt, title: source.title, tagline: source.tagline,
     language: source.language as SiteGeneratedProject["language"], tone: source.tone as SiteGeneratedProject["tone"], ...(source.design ? { design: source.design as SiteGeneratedProject["design"] } : {}), ...(artDirection ? { artDirection } : {}),
     ...(creationProgram ? { creationProgram } : {}), ...(isSiteDesignIdentity(designIdentity) ? { designIdentity } : {}),
+    ...(coverStyle === "immersive" ? { coverStyle } : {}),
+    ...(designSystem && source.designSystem === designSystem.id ? { designSystem: designSystem.id } : {}),
+    ...(photoStyle ? { photoStyle: photoStyle as SiteGeneratedProject["photoStyle"] } : {}),
     ...(sharedRegions ? { sharedRegions } : {}), palette: { background: palette.background as string, surface: palette.surface as string, text: palette.text as string, accent: palette.accent as string },
     pages, contact: { email: contact.email as string | null, phone: contact.phone as string | null }, ...(serviceAreas ? { serviceAreas } : {}), ...(seo ? { seo } : {}), ...(visuals ? { visuals } : {}), ...(hasVideo ? { video } : {}), ...(importSource ? { importSource } : {}), ...(legalProfile ? { legalProfile } : {}), publicationAllowed: false };
 }

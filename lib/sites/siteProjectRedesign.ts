@@ -1,7 +1,9 @@
 import type { SiteArtDirectionV2, SiteGeneratedPage, SiteGeneratedProject } from "./generationContracts";
 import type { SiteModelResult } from "./siteGenerationMultimodel";
 import type { SiteProjectRedesign } from "./siteGenerationJournalContracts";
-import { parseSiteProgramReference } from "./siteCreationPrograms";
+import { parseSiteProgramReference, siteCreationProgram } from "./siteCreationPrograms";
+import { systemBlockLayout } from "./siteSystemComposition";
+import { resolveSiteDesignSystem, siteDesignSystemFor } from "./siteDesignSystems";
 import { planNewSitePages, SITE_PAGE_ORDER } from "./sitePagePlanning";
 
 export type { SiteProjectRedesign } from "./siteGenerationJournalContracts";
@@ -32,9 +34,18 @@ function retainedArt(source: SiteGeneratedProject, page: SiteGeneratedPage): Sit
 export function mergeSiteProjectRevision(source: SiteGeneratedProject, revision: SiteProjectRedesign, generated: SiteModelResult): SiteGeneratedProject | null {
   const ids = siteRevisionPages(source, revision), art = generated.artDirection;
   if (!ids || art.version !== 2 || !generated.seo || generated.creationProgram?.version !== 2) return null;
-  if (revision.mode === "rebuild") return { ...source, title: generated.title, tagline: generated.tagline, pages: generated.pages, seo: generated.seo,
+  if (revision.mode === "rebuild") {
+    const rebuilt = { ...source, title: generated.title, tagline: generated.tagline, pages: generated.pages, seo: generated.seo,
     design: generated.design, artDirection: art, palette: { ...generated.palette, accent: source.palette.accent },
-    creationProgram: generated.creationProgram, designIdentity: revision.designIdentity, publicationAllowed: false };
+    creationProgram: generated.creationProgram, designIdentity: revision.designIdentity, publicationAllowed: false as const };
+    if (generated.coverStyle) rebuilt.coverStyle = generated.coverStyle;
+    else delete rebuilt.coverStyle;
+    if (generated.designSystem) rebuilt.designSystem = generated.designSystem;
+    else delete rebuilt.designSystem;
+    if (generated.photoStyle) rebuilt.photoStyle = generated.photoStyle;
+    if (!rebuilt.designSystem) delete rebuilt.photoStyle;
+    return rebuilt;
+  }
   const original = new Map(source.pages.map(page => [page.id, page]));
   const pages = ids.map(id => original.get(id) ?? generated.pages.find(page => page.id === id)!);
   const sections = pages.map(page => original.has(page.id) ? retainedArt(source, page) : art.sections.find(entry => entry.pageId === page.id)!);
@@ -46,7 +57,32 @@ export function mergeSiteProjectRevision(source: SiteGeneratedProject, revision:
   // Some pre-programme sites have an extra role (for example "approach"). Its original content takes priority.
   delete result.creationProgram;
   delete result.designIdentity;
+  delete result.designSystem;
   const program = parseSiteProgramReference(generated.creationProgram, ids);
   if (program) { result.creationProgram = program; result.designIdentity = source.designIdentity ?? revision.designIdentity; }
+  else delete result.coverStyle;
+  const system = source.designSystem && program ? siteDesignSystemFor(ids.length, result.designIdentity) : null;
+  const oldSystem = resolveSiteDesignSystem(source);
+  if (system && oldSystem) {
+    result.designSystem = system.id;
+    if (generated.photoStyle) result.photoStyle = generated.photoStyle;
+    if (system.opening === "immersive") result.coverStyle = "immersive";
+    else delete result.coverStyle;
+    const oldProgram = siteCreationProgram(oldSystem.pages, 2)!;
+    const nextProgram = siteCreationProgram(system.pages, 2)!;
+    if (result.artDirection.hero === oldProgram.hero) result.artDirection.hero = nextProgram.hero;
+    result.artDirection.sections = result.artDirection.sections.map((plan, pageIndex) => {
+      const page = pages[pageIndex];
+      const retained = original.has(page.id);
+      return { ...plan, layouts: plan.layouts.map((layout, index) => {
+        const type = page.sections[index].type;
+        const inherited = oldProgram.pages.find(entry => entry.id === page.id)?.blocks[index]?.layout;
+        if (retained && layout !== systemBlockLayout(oldSystem, index, type, inherited)) return layout;
+        const nextBlock = nextProgram.pages.find(entry => entry.id === page.id)?.blocks[index];
+        return systemBlockLayout(system, index, type, nextBlock?.type === type ? nextBlock.layout : layout);
+      }) };
+    });
+  }
+  if (!result.designSystem) delete result.photoStyle;
   return result;
 }

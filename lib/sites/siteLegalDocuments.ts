@@ -123,7 +123,7 @@ export function renderSiteLegalDocuments(project: SiteGeneratedProject, newsAvai
     || !profile.address && /^FR[\s.-]*[A-Z\d]{2}[\s.-]*\d(?:[\s.-]*\d){8}$/iu.test(profile.vat ?? "");
   const authority = french ? '<a href="https://www.cnil.fr/fr/plaintes">CNIL</a>'
     : `<a href="https://www.edpb.europa.eu/about-edpb/our-members_en">${e(c.authorities)}</a>`;
-  const paragraphs = [c.contact, c.security, newsAvailable && c.news, project.serviceAreas?.length && project.pages.some(page => page.id === "area") && c.maps,
+  const paragraphs = [c.contact, c.security, newsAvailable && c.news, !project.designSystem && project.serviceAreas?.length && project.pages.some(page => page.id === "area") && c.maps,
     c.retention, c.rights, profile.privacyDetails].filter((value): value is string => typeof value === "string" && !!value);
   const privacy = `<dl>${entry(f[9], publisher)}${entry(f[10], profile.privacyContact || contact || profile.address)}</dl>`
     + paragraphs.map(value => `<p>${e(value)}</p>`).join("") + `<p>${e(c.complaint)} ${authority}</p>`;

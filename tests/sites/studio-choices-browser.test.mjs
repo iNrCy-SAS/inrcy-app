@@ -22,9 +22,10 @@ function browserApp() {
  for(const name of ['SitesClient','SiteWorkspaceOverview','SiteWorkspaceMark','sitePreparation'])compile('./'+name,asset('app/dashboard/sites/'+name+(name==='sitePreparation'?'.ts':'.tsx')));
  compile('../_components/DashboardWorkspaceHeader',asset('app/dashboard/_components/DashboardWorkspaceHeader.tsx'));
  for(const name of ['BusinessDnaIcon','AiConfigurationIcon'])compile('../_components/'+name,asset('app/dashboard/_components/'+name+'.tsx'));
+ compile('@/lib/sites/siteDesignSystems',asset('lib/sites/siteDesignSystems.ts'));
  const pickers=ast.statements.filter(node=>ts.isFunctionDeclaration(node)&&['SitePageCountPicker','SiteDirectionPicker'].includes(node.name?.text));
- compile('./SiteCreationWorkspace',`import {useId,useState} from 'react'; import css from './SiteQuickCreate.module.css';import {useTranslations} from 'next-intl'; const SITE_NEW_PAGE_COUNTS=[4,6,8], SITE_DIRECTION_PRESETS=['Luxury','Dynamic','Authentic'];`+pickers.map(node=>node.getText(ast)).join('\n')+`
- export default function Choices(){const t=useTranslations(),[count,setCount]=useState(4),[choice,setChoice]=useState('authentic');return <section className={css.quick}><SitePageCountPicker count={count} disabled={false} onChange={setCount} t={t}/><SiteDirectionPicker choice={choice} disabled={false} t={t} onChange={v=>setChoice(v.toLowerCase())}/></section>}`);
+ compile('./SiteCreationWorkspace',`import {useId,useState} from 'react'; import css from './SiteQuickCreate.module.css';import {siteDesignSystemFor} from '@/lib/sites/siteDesignSystems';import {useTranslations} from 'next-intl'; const SITE_NEW_PAGE_COUNTS=[4,6,8], SITE_DIRECTION_PRESETS=['Luxury','Dynamic','Authentic'];`+pickers.map(node=>node.getText(ast)).join('\n')+`
+ export default function Choices(){const t=useTranslations(),[count,setCount]=useState(4),[choice,setChoice]=useState('authentic');return <section className={css.quick}><SitePageCountPicker count={count} disabled={false} onChange={setCount} t={t}/><SiteDirectionPicker count={count} choice={choice} disabled={false} t={t} onChange={v=>setChoice(v.toLowerCase())}/></section>}`);
  const fixtures={
   'next/navigation':"exports.useRouter=()=>({replace(){},push(){}});",
   'next-intl':"exports.useTranslations=()=>((key,values)=>dictionary[key]?.replace('{count}',values?.count??'')??key);",
@@ -65,7 +66,12 @@ test('studio path cards, formats and artistic samples remain reachable within a 
     const option=page.locator('[data-site-choice="'+path+'"]');await option.focus();await page.keyboard.press('Enter');
     const active=page.getByRole('tab',{selected:true});await active.waitFor().catch(error=>{throw Error(JSON.stringify({name,width,path,errors}),{cause:error});});assert.equal(await active.getAttribute('data-site-path'),path);
     if(path==='create') {
-     for(const count of [4,6,8]){const btn=page.getByRole('button',{name:count+' pages',exact:true});await btn.click();assert.equal(await btn.getAttribute('aria-pressed'),'true');}
+     for(const count of [4,6,8]){
+       const btn=page.getByRole('button',{name:count+' pages',exact:true});await btn.click();assert.equal(await btn.getAttribute('aria-pressed'),'true');
+       const choices=await page.locator('[data-design-system]').evaluateAll(labels=>labels.map(label=>[label.dataset.designSystem,getComputedStyle(label.querySelector('[aria-hidden]')).backgroundImage]));
+       assert.deepEqual(choices.map(([id])=>id),['luxe-'+count,'dynamique-'+count,'authentique-'+count]);
+       assert.ok(choices.every(([id,url])=>url.includes('/sites/design/'+id+'.webp')));
+     }
      for(const style of ['Luxury','Dynamic','Authentic']){const radio=page.locator('[data-preset="'+style+'"] input');await radio.check();assert.equal(await radio.isChecked(),true);}
      await page.locator('[data-site-page-picker]').scrollIntoViewIfNeeded();await screenshot('formats');
      await page.locator('[data-site-direction-picker]').scrollIntoViewIfNeeded();await screenshot('themes');

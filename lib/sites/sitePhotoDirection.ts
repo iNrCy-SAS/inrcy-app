@@ -192,3 +192,15 @@ export function siteCollectionPhotoBrief(project: SiteGeneratedProject, index: n
     description: [topic, sectionTitle, shot[0]].filter(Boolean).join(" — ").slice(0, 200),
   };
 }
+
+/** New collections commission illustrations. Product screenshots and brand marks can only be supplied by the professional. */
+export function originalSitePhotoBrief(project: SiteGeneratedProject, index: number, target: number) {
+  const brief = siteCollectionPhotoBrief(project, index, target);
+  const visual = "Illustration originale. Aucun écran lisible, capture d’écran, tableau de bord, interface, graphique, texte ni logo simulés. ";
+  const photoStyles = { simple: "Cadre épuré, sujet unique.", dynamic: "Diagonale franche, premier plan marqué.", expert: "Vue précise, détail fonctionnel lisible.",
+    coulisses: "Regard documentaire, point de vue du geste.", local_humain: "Échelle humaine, lumière quotidienne.", premium: "Composition retenue, lumière latérale douce." };
+  if (!project.photoStyle) return { ...brief, direction: (visual + brief.direction).slice(0, 400) };
+  const [framing, subject] = brief.direction.split(" Sujet documenté : ");
+  const direction = [visual.trim(), photoStyles[project.photoStyle], subject ? "Sujet : " + subject : "", framing].filter(Boolean).join(" ");
+  return { ...brief, direction: direction.slice(0, 400) };
+}

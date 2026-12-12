@@ -9,12 +9,10 @@ const { project } = await import(pathToFileURL(path.join(BASE, 'tests/sites/stat
 const entry = 'app/dashboard/sites/SiteQuickCreate.tsx';
 const dictionary = JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'), 'utf8')).siteWorkspace;
 const drafts = modules()('app/dashboard/sites/siteQuickCreateDraft.ts');
-function isLibraryShortlist(request) {
- const url = new URL(request.url());
- return request.method() === 'GET' && url.pathname === '/api/sites/media' && url.search === '?selection=photos'
-  && request.headers()['x-inrcy-account-id'] === ACCOUNT;
+function designAsset(route, pathname) {
+ if (route.request().method() !== 'GET' || !/^\/sites\/design\/(?:luxury|dynamic|authentic|(?:luxe|dynamique|authentique)-[468])\.webp$/u.test(pathname)) return null;
+ return route.fulfill({contentType:'image/webp',body:fs.readFileSync(choose('public'+pathname))});
 }
-
 // Bundle the real workspace, parsers, recovery clients and dialog event. Unused sibling panels are inert.
 function workspaceBundle(progressOnly = false, includeEditor = false, includeBilling = false) {
  const sources = {}, aliases = {};
@@ -73,7 +71,7 @@ test('the recovered dashboard title and generation feedback stay separate at des
    const pathname=new URL(route.request().url()).pathname;
    if(pathname.includes('/site-assets/'))return route.fulfill({contentType:'image/png',body:fs.readFileSync(choose('public/agent/terrasse-preview.png'))});
    if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<main></main>'});
-   if(pathname.startsWith('/sites/design/'))return route.fulfill({contentType:'image/webp',body:fs.readFileSync(choose('public'+pathname))});
+   const asset=designAsset(route,pathname);if(asset)return asset;
    if(pathname==='/api/sites/creation-plan'){await planGate;return route.fulfill({status:503,json:{ok:false}});}
    const data={'/api/sites/direct':published?{site,publication}:{site:null,publication:null},'/api/sites/direct/verify':{publicVerified:true,siteId,publicationId:id,projectHash:hash,version:1,manifestHash:publication.manifestHash,baseUrl:url},
     '/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal:null},'/api/sites/drafts':{draft:null},'/api/sites/media':{items:[],nextOffset:null}}[pathname];
@@ -202,7 +200,7 @@ test('existing imported site → compare formats, rebuild or extend → cancel k
   await page.route('**/*', async route=>{
    const {pathname}=new URL(route.request().url()), method=route.request().method();
    if (pathname==='/studio') return route.fulfill({contentType:'text/html',body:'<main></main>'});
-   if (/^\/sites\/design\/(luxury|dynamic|authentic)\.webp$/u.test(pathname)) return route.fulfill({contentType:'image/webp',body:fs.readFileSync(choose('public'+pathname))});
+   const asset=designAsset(route,pathname);if(asset)return asset;
    let data;
    if (method==='POST' && pathname==='/api/sites/drafts') {
     const body=route.request().postDataJSON();writes.push(body);
@@ -211,7 +209,6 @@ test('existing imported site → compare formats, rebuild or extend → cancel k
    else if (method==='GET' && pathname==='/api/sites/direct') data={site:null,publication:null};
    else if (method==='GET' && pathname==='/api/sites/direct/domains') data={launch:null,launchAllowed:true};
    else if (method==='GET' && pathname==='/api/sites/generation-journal') data={journal:null};
-   else if (isLibraryShortlist(route.request())) data={items:[],nextOffset:null};
    else { unexpected.push([method,pathname]);return route.abort(); }
    return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
   });
@@ -238,7 +235,7 @@ test('existing imported site → compare formats, rebuild or extend → cancel k
   const dynamic=picker.getByRole('radio',{name:dictionary.generationStyleDynamic,exact:true});
   assert.equal(await dynamic.isChecked(),true);
   assert.equal(await dynamic.evaluate(el=>el===document.activeElement),true);
-  assert.equal(await dynamic.evaluate(el=>document.getElementById(el.getAttribute('aria-describedby'))?.textContent),dictionary.createThemeDescriptionDynamic);
+  assert.equal(await dynamic.evaluate(el=>document.getElementById(el.getAttribute('aria-describedby'))?.textContent),'Impulsion · '+dictionary.createThemeDescriptionDynamic);
   await dynamic.press('ArrowRight');await authentic.press('Tab');
   assert.equal(await page.locator('.instructions textarea').evaluate(el=>el===document.activeElement),true);
   for(const width of [320,390,1280]){
@@ -326,6 +323,7 @@ test('extending an existing 4 or 6 page site only offers larger formats and neve
    const initial={...drafts.emptySiteQuickDraft(ACCOUNT),result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:true,project:source},enrichmentComplete:true};
    await page.route('**/*',route=>{
     const req=route.request(),pathname=new URL(req.url()).pathname;
+    const asset=designAsset(route,pathname);if(asset)return asset;
     if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<main></main>'});
     if(pathname==='/api/sites/page-subscription'&&req.method()==='POST'){
      const body=req.postDataJSON();writes.push(body);
@@ -370,10 +368,12 @@ test('the fresh creator exposes exactly the three prices and gates generation wh
  const browser=await require('@playwright/test').chromium.launch({headless:true});
  try {
   const page=await browser.newPage({viewport:{width:390,height:844}});
+  const mediaRequests=[];
   await page.route('**/*',route=>{
    const pathname=new URL(route.request().url()).pathname;
    if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<main></main>'});
-   if(pathname.startsWith('/sites/design/')) return route.fulfill({contentType:'image/webp',body:fs.readFileSync(choose('public'+pathname))});
+   const asset=designAsset(route,pathname);if(asset)return asset;
+   if(pathname==='/api/sites/media')mediaRequests.push([route.request().method(),new URL(route.request().url()).search]);
    const data={'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/drafts':{draft:null},'/api/sites/generation-journal':{journal:null},'/api/sites/media':{items:[],nextOffset:null}}[pathname];
    if(!data)throw Error('Unexpected request '+pathname);
    return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
@@ -385,6 +385,10 @@ test('the fresh creator exposes exactly the three prices and gates generation wh
   assert.equal(await generate.isEnabled(),true);
   for(const size of [6,8]){await page.getByRole('button',{name:size+' pages',exact:true}).click();assert.equal(await generate.isDisabled(),true);}
   await page.getByRole('button',{name:'4 pages',exact:true}).click();assert.equal(await generate.isEnabled(),true);
+  assert.deepEqual(mediaRequests,[],'no fresh creation should even list the library without an explicit request');
+  await page.getByRole('button',{name:dictionary.imagesLibrary,exact:true}).click();
+  await page.getByText(dictionary.imagesLibraryEmpty,{exact:true}).waitFor();
+  assert.deepEqual(mediaRequests,[['GET','?offset=0']]);
  }finally{await browser.close();}
 });
 test('reviewing the legal identity in the quick studio writes the account draft, retries its checkpoint and updates the footer', {timeout:60000}, async()=>{
@@ -400,6 +404,7 @@ test('reviewing the legal identity in the quick studio writes the account draft,
   await page.route('**/*',route=>{
    const request=route.request(),pathname=new URL(request.url()).pathname;
    if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'});
+   const asset=designAsset(route,pathname);if(asset)return asset;
    if(pathname==='/api/sites/drafts'&&request.method()==='POST'){
     assert.equal(request.headers()['x-inrcy-account-id'],ACCOUNT);const body=request.postDataJSON();writes.push(body);
     if(writes.length===1)return route.fulfill({status:503,json:{ok:false}});

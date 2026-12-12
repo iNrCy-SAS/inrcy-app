@@ -17,6 +17,7 @@ export const SITE_PROGRAM_EDITORIAL_GUIDANCE: Record<SitePipelineStage, string> 
 };
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+export const SITE_IMMERSIVE_COVER_GUIDANCE = "\nCOUVERTURE IMMERSIVE v1. L’accueil associe un titre bref et un appel à l’action à gauche à un visuel principal à droite. Conserve la charte du projet.";
 const compareHeading = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 export function validProgramHeadingsAndLinks(pages: Pick<SiteGeneratedPage, "id" | "title" | "sections">[]): boolean {
   if (pages.some(page => !page.title.trim() || Array.from(graphemes.segment(page.title)).length > 48 || /[\r\n]/u.test(page.title))) return false;
@@ -51,4 +52,12 @@ export function repeatsEditorialSentence(pages: Pick<SiteGeneratedPage, "id" | "
 export function repeatsSearchListing(pages: { title: string; description: string }[]): boolean {
   const listings = pages.map(page => normalize(page.title) + "\n" + normalize(page.description));
   return new Set(listings).size !== listings.length;
+}
+
+/** The native form is assembled by the publisher. Old journal fingerprints retain their original contract. */
+export function sitePromptWithContactForm(system: string): string {
+  return system
+    .replace("sans simuler un formulaire ou un rendez-vous fonctionnel", "sans simuler de rendez-vous ni rédiger les champs du formulaire natif")
+    .replace("qu'une réservation, vente, formulaire ou paiement est déjà fonctionnel", "qu'une réservation, vente ou paiement est déjà fonctionnel")
+    .replace("Le site produit ne possède aucun formulaire : ne propose ni formulaire de contact ni texte de remplissage sur des coordonnées à venir.", "Le serveur intègre le formulaire de contact sur la page Contact. Le contenu aide le visiteur à décrire sa demande en fonction des prestations et préférences attestées, sans recréer de formulaire ni promettre de délai de réponse.");
 }

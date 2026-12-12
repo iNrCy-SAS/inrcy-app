@@ -46,29 +46,25 @@ test('the actual suggestions read stays in the account, limits originals, rechec
   change=true; await assert.rejects(service.listSiteMedia(request),error=>error.code==='SITE_ACCOUNT_CHANGED');
 });
 
-test('the creation click materializes only displayed choices before pricing and no paid request follows a failed selection', async () => {
-  const mediaClient=load('app/dashboard/sites/siteCreateMediaClient.ts');
-  const drafts=load('app/dashboard/sites/siteQuickCreateDraft.ts');
-  const initial=drafts.emptySiteQuickDraft(ACCOUNT), choices=[photo(1,'Atelier'),photo(2,'Matière')];
-  for(const failure of [false,true]){
-    const calls=[],draftRef={current:structuredClone(initial)},pending=[],stop=Error('end at creation-plan');
-    const scope={draftRef,siteNeedsImportedComposition:()=>false,pendingGeneration:()=>false,setConstructionRevision:()=>{},
-      run:task=>pending.push(task(AbortSignal.timeout(1000),()=>true)),setPhase:()=>{},setStage:()=>{},accountId:ACCOUNT,
-      selectSiteCreateMedia:async(account,id,title)=>{assert.equal(account,ACCOUNT);calls.push(id);if(failure&&calls.length===2)throw stop;return{kind:'image',image:{id,title,alt:title,source:'upload'}};},
-      siteLibraryPhotoAlt:mediaClient.siteLibraryPhotoAlt,t:()=>'',quickPageCount:drafts.quickPageCount,
-      siteCreationMediaPolicy:mediaClient.siteCreationMediaPolicy,update:patch=>Object.assign(draftRef.current,patch),
-      requestSiteJson:async()=>{calls.push('creation-plan');throw stop;},
-    };
-    action('generate',scope)(choices);
+test('creating a site never fetches or attaches suggested library assets and respects the explicit selection', async () => {
+  const drafts=load('app/dashboard/sites/siteQuickCreateDraft.ts'), client=load('app/dashboard/sites/siteCreateMediaClient.ts');
+  const image={id:uuid(1),alt:'Matière choisie',width:1600,height:900,source:'upload',url:'https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/'+ACCOUNT+'/site-assets/'+uuid(1)+'.webp'};
+  for(const images of [[],[image]]){
+    const initial=drafts.emptySiteQuickDraft(ACCOUNT),draftRef={current:{...initial,media:{...initial.media,images}}},pending=[],stop=Error('end at creation-plan');
+    const scope={draftRef,siteNeedsImportedComposition:()=>false,pendingGeneration:()=>false,setConstructionRevision(){},
+      run:task=>pending.push(task(AbortSignal.timeout(1000),()=>true)),setPhase(){},setStage(){},accountId:ACCOUNT,
+      selectSiteCreateMedia:()=>assert.fail('automatic selection'),requestSiteJson:async(url)=>{assert.equal(url,'/api/sites/creation-plan');throw stop;}};
+    action('generate',scope)([photo(2,'Arbitrary library photo')]);
     await assert.rejects(pending[0],error=>error===stop);
-    assert.deepEqual(calls,failure?choices.map(item=>item.id):[...choices.map(item=>item.id),'creation-plan']);
-    if(failure)assert.equal(draftRef.current.imagePolicy,null);
-    else {
-      assert.equal(drafts.quickPageCount(initial),4);
-      assert.equal(draftRef.current.imagePolicy.targetCount,14);
-      assert.equal(draftRef.current.imagePolicy.maxGeneratedImages,14-choices.length);
-    }
+    assert.deepEqual(draftRef.current.media.images,images);
+    const policy=client.siteCreationMediaPolicy(4,draftRef.current.media);assert.equal(policy.maxGeneratedImages,14-images.length);assert.equal(policy.placement,'manual');
+    assert.deepEqual(drafts.parseSiteQuickDraft(draftRef.current,ACCOUNT).media.images,images);
   }
+  const previous=drafts.emptySiteQuickDraft(ACCOUNT);delete previous.manualMedia;previous.media.images=[image];
+  previous.imagePolicy=client.siteCreationMediaPolicy(4,previous.media);delete previous.imagePolicy.placement;
+  const restored=drafts.parseSiteQuickDraft(previous,ACCOUNT);assert.deepEqual(restored.media.images,[]);assert.deepEqual(restored.reviewPhotos,[image]);assert.equal(restored.imagePolicy,null);
+  assert.deepEqual(drafts.parseSiteQuickDraft(restored,ACCOUNT).reviewPhotos,[image]);
+  assert.equal(drafts.parseSiteQuickDraft({...restored,reviewPhotos:[{...image,url:image.url.replace(ACCOUNT,OTHER)}]},ACCOUNT),null);
 });
 
 test('eight photographs use eight distinct shot types and section-specific subjects with stable retries', () => {

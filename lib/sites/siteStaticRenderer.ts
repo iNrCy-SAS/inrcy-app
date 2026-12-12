@@ -6,6 +6,6 @@ export type { StaticSiteNewsWidget } from "./siteStaticPresentation";
 export { staticSiteEscape, staticSiteProject, staticSiteBaseUrl, staticSitePages, staticSitePreviewUrls, staticSiteMetadata } from "./siteStaticRendererV1";
 
 /** Historical projects always retain the exact parent renderer. V2 requires an explicit composition. */
-export function renderStaticSiteBody(input: Parameters<typeof renderV1>[0] & { newsWidget?: StaticSiteNewsWidget | null }): string {
+export function renderStaticSiteBody(input: Parameters<typeof renderV1>[0] & { newsWidget?: StaticSiteNewsWidget | null; contactAction?: string }): string {
   return input.project.artDirection?.version === 2 ? renderStaticSiteBodyV2(input) : renderV1(input);
 }

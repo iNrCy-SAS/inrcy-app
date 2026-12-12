@@ -34,6 +34,17 @@ function fixture(options={}){
  return{client,events,checkpoints,supplier,generated,ledger:{assets,supplier,generated},get logoCalls(){return logoCalls;},get peak(){return peak;},get current(){return current;},set current(value){current=value;},run,persist};
 }
 function validProject(count=8){const load=modules(),p=compositionV2(artisticProject('editorial',{media:false})),template=p.pages[0],art=p.artDirection.sections[0],ids=load('lib/sites/sitePagePlanning.ts').planSitePagesForCount(count).pageIds;p.pages=ids.map((id,index)=>({...structuredClone(template),id,title:`Page ${index+1}`,navLabel:`Page ${index+1}`}));p.artDirection.sections=ids.map(id=>({...structuredClone(art),pageId:id}));p.seo.pages=ids.map((id,index)=>({...p.seo.pages[0],id,title:`Page ${index+1}`}));assert.ok(load('lib/sites/generatedProject.ts').parseGeneratedSite(p));return p;}
+test('new collections preserve explicit positions, fill only missing slots with originals and retain a legacy quote on replay',async()=>{
+ const f=fixture(),p=validProject(8),screens=selection([asset(1,'upload'),{...asset(3,'upload'),alt:'Capture écran du module Jardin'},asset(2,'upload')]);
+ p.creationProgram={version:2,id:'magazine'};p.title='Logiciel de gestion';p.tagline='Tableaux de bord pour les métiers du jardin.';
+ const plan=f.client.siteCreationMediaPolicy(8,screens);
+ const execute=(policy,pending)=>f.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection:screens,policy,pending,signal:AbortSignal.timeout(10000),persistPending:f.persist});
+ const generated=await execute(plan);assert.deepEqual([generated.visuals.hero,...generated.visuals.gallery].slice(0,3),screens.images);
+ assert.equal(f.generated.size,27);assert.ok(f.events.filter(event=>event[0]==='prepare').every(event=>/Aucun écran lisible, capture d’écran, tableau de bord, interface, graphique, texte ni logo simulés/u.test(event[2])));
+ const checkpoint=structuredClone(f.current);await execute(plan,checkpoint);assert.equal(f.generated.size,27);
+ const prior={...plan};delete prior.placement;assert.equal(f.client.parseSiteCreationMediaPolicy(prior,ACCOUNT).placement,undefined);
+ assert.equal(f.client.parseSiteCreationMediaPolicy({...plan,placement:'automatic'},ACCOUNT),null);
+});
 function textJournal(p,status='unknown'){
  const contracts=modules()('lib/sites/siteGenerationJournalContracts.ts'),preferences=contracts.normalizeSiteGenerationPreferences({pages:p.pages.map(page=>page.id)}),input={preferences,instruction:'Une composition artistique',sourceProjectHash:null};
  const recovery={version:1,operation:'generate',draftKey:uuid(800),prepareKey:uuid(800),publicationKey:uuid(801),expectedDraftVersion:0,inputHash:createHash('sha256').update(contracts.canonicalSiteGenerationInput({operation:'generate',accountId:ACCOUNT,dnaRevision:'a'.repeat(64),...input})).digest('hex'),dnaRevision:'a'.repeat(64),publicationExpectedVersion:null};return{version:1,accountId:ACCOUNT,recovery,input,status,newAttemptAllowed:false};
@@ -41,7 +52,7 @@ function textJournal(p,status='unknown'){
 function actionRuntime(draft,f,options={}){
  const load=modules(),api=load('app/dashboard/sites/siteQuickCreateDraft.ts'),pending=[],events=[],draftRef={current:draft},signal=options.controller?.signal??AbortSignal.timeout(10000),valid=()=>!signal.aborted;
  const intent={version:1,accountId:ACCOUNT,prepareKey:uuid(800),publicationKey:uuid(801),publicationExpectedVersion:null,preparation:null,publication:null};
- const scope={draftRef,accountId:ACCOUNT,locale:'fr-FR',SiteConnectionRequestError:load('app/dashboard/sites/siteConnectionClient.ts').SiteConnectionRequestError,
+ const scope={draftRef,siteAnswers:{},accountId:ACCOUNT,locale:'fr-FR',SiteConnectionRequestError:load('app/dashboard/sites/siteConnectionClient.ts').SiteConnectionRequestError,
   pendingGeneration:action('pendingGeneration',{}),unresolvedIntent:()=>false,siteNeedsImportedComposition:load('lib/sites/siteImportComposition.ts').siteNeedsImportedComposition,
   run:task=>{const promise=task(signal,valid);pending.push(promise);return promise;},setPhase:value=>events.push(['phase',value]),setStage:()=>{},setConstructionRevision:()=>{},setSavedConstruction:()=>{},setPreview:()=>{},setQueued:()=>{},setTechnicalUrl:()=>{},setPublicationMatchesPreview:()=>{},onAnswersChange:()=>{},
   siteCreationImageCredits:f.client.siteCreationImageCredits,siteCreationMediaPolicy:f.client.siteCreationMediaPolicy,siteMediaPolicyMatchesSelection:f.client.siteMediaPolicyMatchesSelection,

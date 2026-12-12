@@ -76,6 +76,15 @@ test('an extension retains a nonstandard historic role, while an explicit redesi
  assert.deepEqual(rebuilt.pages,candidate.pages);assert.equal(rebuilt.palette.accent,source.palette.accent);
  for(const key of ['id','contact','visuals','video'])assert.deepEqual(rebuilt[key],source[key]);
 });
+test('extending retains the original cover; only a newly signed dynamic rebuild can install it',()=>{
+ const legacy=site(4,'dynamic'),immersive={...legacy,coverStyle:'immersive'},generated=site(6,'dynamic');
+ const extend={mode:'extend',pageCount:6,designIdentity:'dynamic'};
+ assert.equal(parseGeneratedSite(mergeSiteProjectRevision(legacy,extend,{...generated,coverStyle:'immersive'})).coverStyle,undefined);
+ assert.equal(parseGeneratedSite(mergeSiteProjectRevision(immersive,extend,generated)).coverStyle,'immersive');
+ const rebuild={...extend,mode:'rebuild'};
+ assert.equal(parseGeneratedSite(mergeSiteProjectRevision(legacy,rebuild,{...generated,coverStyle:'immersive'})).coverStyle,'immersive');
+ assert.equal(parseGeneratedSite(mergeSiteProjectRevision(immersive,{...rebuild,designIdentity:'luxury'},site(6,'luxury'))).coverStyle,undefined);
+});
 test('journal hashes bind mode, format, identity, instruction and original source; legacy requests keep their canonical form',()=>{
  const input={operation:'refine',accountId:ACCOUNT,dnaRevision:REVISION,instruction:'Mon instruction',preferences:{},sourceProjectHash:'b'.repeat(64)};
  const revision={mode:'extend',pageCount:6,designIdentity:'authentic'};

@@ -34,7 +34,7 @@ test('each new subscription selection survives the browser journal and uses exac
 
 function generationRuntime(draft) {
  const calls = [], pending = [], draftRef = { current: draft }, stop = new Error('STOP_BEFORE_MODEL');
- const scope = { draftRef, maxPages: 8, isNewSitePageCount: planning.isNewSitePageCount, pendingGeneration: journal => !!journal && !['completed','known_failed'].includes(journal.status), siteNeedsImportedComposition: () => false,
+ const scope = { draftRef, siteAnswers: {}, maxPages: 8, isNewSitePageCount: planning.isNewSitePageCount, pendingGeneration: journal => !!journal && !['completed','known_failed'].includes(journal.status), siteNeedsImportedComposition: () => false,
   run: task => { const promise = task(AbortSignal.timeout(1000), () => true); pending.push(promise); return promise; },
   refine: () => assert.fail('NO_REFINEMENT'), resumeGenerated: async () => calls.push(['resume']),
   setPhase: () => {}, setStage: () => {}, setConstructionRevision: () => {}, setSavedConstruction: () => {}, accountId: ACCOUNT, locale: 'fr-FR',
@@ -44,6 +44,22 @@ function generationRuntime(draft) {
   update: patch => Object.assign(draftRef.current, patch), generatePreview: async options => { calls.push(['generate', options]); throw stop; }, SiteConnectionRequestError: RequestError };
  return { calls, pending, stop, scope };
 }
+test('the first create action preserves explicit site choices ahead of communication defaults and their generic fallback', async () => {
+ for (const [siteAnswers, stored, expected] of [
+  [{}, {}, ['request_quotes','request_quote']],
+  [{goal:'present_business',callToAction:'call'}, {callToAction:'book'}, ['present_business','call']],
+  [{}, {callToAction:'book'}, ['request_quotes','book']],
+ ]) {
+  const draft = drafts.emptySiteQuickDraft(ACCOUNT);
+  Object.assign(draft.answers,stored);
+  const f = generationRuntime(draft), original = f.scope.requestSiteJson;
+  f.scope.siteAnswers=siteAnswers;
+  f.scope.requestSiteJson=async()=>{const state=await original();state.questionnaire.fields.goal.value='request_quotes';state.questionnaire.fields.callToAction.value='request_quote';return state;};
+  action('generate',f.scope)();await assert.rejects(f.pending[0],error=>error===f.stop);
+  const answers=f.calls.find(call=>call[0]==='generate')[1].answers;
+  assert.deepEqual([answers.goal,answers.callToAction],expected);
+ }
+});
 test('the chosen composition survives reload and reaches the actual visual brief and input signature', async () => {
  const dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
  const seen=new Set();

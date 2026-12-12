@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import type { AiPreferredEngine } from "@/lib/aiEnginePreference";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { buildNormalizedAiGenerationProfile } from "@/lib/aiGenerationProfile";
+import { siteEditorialDna, SITE_COMMUNICATION_FIELDS, type SiteEditorialDna } from "./siteEditorialDna";
 import { SiteApiError, readSiteBody, requireSiteMutation, type SiteAccess } from "./access";
 import { SITE_CREATION_QUESTIONS, buildSiteCreationPlan, buildSiteCreationQuestionnaire, type SiteCreationAnswers, type SiteCreationDna, type SiteCreationQuestionnaire } from "./siteCreationPlan";
 import type { SiteCreationProjectAnswers, SiteCreationProjectFieldId, SiteCreationProjectPlan, SiteCreationProjectQuestion, SiteCreationProjectQuestionnaire, SiteCreationProjectRequirement, SiteCreationProjectRequirementCode, SiteCreationProjectState, SiteCreationProjectStatus } from "./step4Contracts";
@@ -15,21 +16,22 @@ const BUSINESS_FIELDS = ["company_legal_name", "companyLegalName", "company_name
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const isPublicField = (id: string): id is SiteCreationProjectFieldId => fieldIds.has(id);
 
-async function loadActiveDna(accountId: string): Promise<SiteCreationDna & { engine: AiPreferredEngine }> {
+async function loadActiveDna(accountId: string): Promise<SiteCreationDna & { engine: AiPreferredEngine; editorialDna?: SiteEditorialDna }> {
   const [businessResult, profileResult, memoryResult] = await Promise.all([
     supabaseAdmin.from("business_profiles").select("*").eq("user_id", accountId).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
-    supabaseAdmin.from("profiles").select("company_legal_name,phone,contact_email,hq_country").eq("user_id", accountId).maybeSingle(),
+    supabaseAdmin.from("profiles").select("company_legal_name,phone,contact_email,hq_city,hq_country").eq("user_id", accountId).maybeSingle(),
     supabaseAdmin.from("business_ai_memories").select("memory").eq("account_id", accountId).maybeSingle(),
   ]);
   if (businessResult.error || profileResult.error || memoryResult.error) throw new SiteApiError("SITE_UNAVAILABLE", 503);
   const rawBusiness = record(businessResult.data), rawProfile = record(profileResult.data), rawMemory = record(memoryResult.data);
   // Current central ADN wins over any legacy business-row memory, including an intentionally emptied ADN.
-  const business = Object.fromEntries(BUSINESS_FIELDS.filter(key => Object.hasOwn(rawBusiness, key)).map(key => [key, rawBusiness[key]]));
+  const business = Object.fromEntries([...BUSINESS_FIELDS, ...SITE_COMMUNICATION_FIELDS].filter(key => Object.hasOwn(rawBusiness, key)).map(key => [key, rawBusiness[key]]));
   business.ai_memory = Object.hasOwn(rawMemory, "memory") ? rawMemory.memory : rawBusiness.ai_memory ?? rawBusiness.memory;
   const normalized = buildNormalizedAiGenerationProfile({ business, profile: rawProfile });
   const hasPreference = (keys: string[]) => keys.some(key => typeof business[key] === "string" && String(business[key]).trim());
   return {
     engine: normalized.preferences.engine,
+    editorialDna: siteEditorialDna(normalized, business),
     business: normalized.business,
     memory: normalized.memory,
     // Defaults used by the text generator are not falsely presented as saved ADN answers.
@@ -85,18 +87,30 @@ export function parseSiteCreationProjectRequest(body: Record<string, unknown>): 
   if (answers.reviewedFields !== undefined && (!Array.isArray(answers.reviewedFields) || answers.reviewedFields.length > questions.length || answers.reviewedFields.some(id => typeof id !== "string" || !isPublicField(id)))) throw new SiteApiError("SITE_INVALID_REQUEST");
   return { revision: body.dnaRevision, answers: answers as SiteCreationProjectAnswers };
 }
-export async function readSiteCreationGenerationContext(request: Request, access: SiteAccess, answers?: SiteCreationProjectAnswers, expectedRevision?: string): Promise<{ state: SiteCreationProjectState; engine: AiPreferredEngine }> {
-  const dna = await loadActiveDna(access.accountId);
-  const base = buildSiteCreationQuestionnaire({ dna });
+function questionnaireRevision(base: SiteCreationQuestionnaire, editorialDna?: SiteEditorialDna) {
   const basePublic = publicQuestionnaire(base);
-  const dnaRevision = createHash("sha256").update(JSON.stringify({ version: 1, fields: basePublic.fields, dnaContext: basePublic.dnaContext })).digest("hex");
+  const facts = { version: 1, fields: basePublic.fields, dnaContext: basePublic.dnaContext, ...(editorialDna ? { editorialDna } : {}) };
+  return createHash("sha256").update(JSON.stringify(facts)).digest("hex");
+}
+
+export async function readSiteCreationGenerationContext(request: Request, access: SiteAccess, answers?: SiteCreationProjectAnswers, expectedRevision?: string): Promise<{ state: SiteCreationProjectState; engine: AiPreferredEngine; editorialDna?: SiteEditorialDna }> {
+  const dna = await loadActiveDna(access.accountId);
+  let base = buildSiteCreationQuestionnaire({ dna }), editorialDna = dna.editorialDna;
+  let dnaRevision = questionnaireRevision(base, editorialDna), useCommunicationDefaults = true;
+  // Previously admitted briefs signed empty goal/CTA fields, with or without editorial DNA.
+  if (expectedRevision !== undefined && expectedRevision !== dnaRevision) {
+    useCommunicationDefaults = false;
+    base = buildSiteCreationQuestionnaire({ dna, useCommunicationDefaults });
+    if (expectedRevision === questionnaireRevision(base)) editorialDna = undefined;
+    dnaRevision = questionnaireRevision(base, editorialDna);
+  }
   const current = await requireSiteCreationAccess(request);
   if (current.actorId !== access.actorId || current.accountId !== access.accountId) throw new SiteApiError("SITE_ACCOUNT_CHANGED", 409);
   if (expectedRevision !== undefined && expectedRevision !== dnaRevision) throw new SiteApiError("SITE_CONFLICT", 409);
-  const questionnaire = buildSiteCreationQuestionnaire({ dna, answers: answers as SiteCreationAnswers | undefined });
+  const questionnaire = buildSiteCreationQuestionnaire({ dna, answers: answers as SiteCreationAnswers | undefined, useCommunicationDefaults });
   const dnaAvailable = Object.values(base.fields).some(field => field.source === "dna" && field.value !== null)
     || Object.values(base.dnaContext).some(value => Array.isArray(value) ? value.length > 0 : Boolean(value));
-  return { engine: dna.engine, state: { ok: true, accountId: access.accountId, version: 1, dnaRevision, dnaAvailable, persisted: false, questions,
+  return { engine: dna.engine, ...(editorialDna ? { editorialDna } : {}), state: { ok: true, accountId: access.accountId, version: 1, dnaRevision, dnaAvailable, persisted: false, questions,
     questionnaire: publicQuestionnaire(questionnaire), plan: publicPlan(questionnaire) } };
 }
 

@@ -82,3 +82,12 @@ test("all nine flat Basic recovery aliases retain token queries while clearing i
     assert.equal(response.headers.get("x-middleware-request-cookie"), "preference=keep");
   }
 });
+
+test("the public site contact POST reaches its signed handler even with an unrelated expired session", async () => {
+  const action = "/api/sites/contact/10000000-0000-4000-8000-000000000001/c1." + "a".repeat(43);
+  const contact = await request(action);
+  assert.equal(contact.headers.get("x-middleware-next"), "1");
+  for (const [path, method] of [[action, "GET"], [action + "/other", "POST"], ["/api/sites/drafts", "POST"]]) {
+    assert.equal((await request(path, method)).status, 401);
+  }
+});

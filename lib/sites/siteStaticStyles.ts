@@ -3,6 +3,10 @@ import { SITE_STATIC_CSS } from "./siteStaticStylesV1";
 import { SITE_STATIC_V2_CSS, SITE_PROGRAM_V1_CSS } from "./siteStaticStylesV2";
 import { SITE_DESIGN_IDENTITY_CSS, siteDesignIdentityStylesFor } from "./siteDesignIdentityStyles";
 import { siteProgramShellStyles } from "./siteProgramShellStyles";
+import { resolveSiteDesignSystem } from "./siteDesignSystems";
+import { systemCompositionStyles } from "./siteSystemComposition";
+import { SITE_IMMERSIVE_SHELL_CSS, siteDesignSystemShellStyles } from "./siteImmersiveShell";
+import { SITE_IMMERSIVE_SECTIONS_CSS } from "./siteImmersiveSectionsStyles";
 export { SITE_STATIC_BASE_CSS, SITE_STATIC_ART_CSS, SITE_STATIC_CSS } from "./siteStaticStylesV1";
 
 const legalStyles = `
@@ -29,7 +33,40 @@ const SITE_PROGRAM_V2_MEDIA_CSS = `
  .inrcy-site-v2 .inrcy-image-enlarge:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
 }`;
 
-/** The historical export above remains byte-exact. Fonts and new compositions are V2 only. */
+const immersiveCover = String.raw`
+.inrcy-site[data-cover-style]{container-type:inline-size}
+#inrcy-site-main>.inrcy-cover{--cover-ink:var(--block-bg,#101018);position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);grid-template-areas:none;align-items:center;gap:0;box-sizing:border-box;width:auto;max-width:none;min-height:clamp(530px,42vw,720px);margin:0 calc(50% - 50cqw);padding:clamp(55px,7vw,118px) max(var(--site-edge),calc(50cqw - var(--site-content)/2));background:var(--cover-ink);color:var(--block-text,#f7f5f2)}
+#inrcy-site-main>.inrcy-cover:before,#inrcy-site-main>.inrcy-cover:after{content:none}
+.inrcy-cover-copy{position:relative;z-index:1;min-width:0}
+#inrcy-site-main .inrcy-cover h1{max-width:14ch;margin:0;font:650 clamp(56px,6.45vw,103px)/.99 var(--site-font-body);letter-spacing:-.06em;text-wrap:balance;color:inherit}
+#inrcy-site-main .inrcy-cover .inrcy-site-kicker{margin:0 0 22px;color:inherit;font-weight:650;letter-spacing:.13em}
+#inrcy-site-main .inrcy-cover .inrcy-site-kicker:before{width:24px;height:2px;background:var(--site-accent)}
+.inrcy-cover-lead{max-width:42ch;margin:24px 0 0;font:400 clamp(16px,1.26vw,19px)/1.55 var(--site-font-body);white-space:pre-line}
+#inrcy-site-main .inrcy-cover .inrcy-site-cta{margin:27px 0 0;padding:13px 22px;gap:22px;border-radius:4px;background:var(--site-accent);color:var(--site-button-text);border:1px solid currentColor}
+#inrcy-site-main .inrcy-cover .inrcy-site-cta:focus-visible{outline:3px solid var(--block-text,#f7f5f2);outline-offset:4px}
+.inrcy-cover-art{position:absolute;inset:0 0 0 41%;margin:0;overflow:hidden}
+.inrcy-cover-art img{width:100%;height:100%;display:block;object-fit:cover;object-position:70% center;mask-image:linear-gradient(90deg,transparent,#000 22%)}
+.inrcy-cover-art[data-image-shape=portrait] img{object-fit:contain}
+#inrcy-site-main .inrcy-cover-art figcaption{left:auto;right:var(--site-edge);bottom:14px}
+#inrcy-site-main>.inrcy-cover[data-has-image=false]{grid-template-columns:minmax(0,1fr);min-height:clamp(370px,34vw,520px)}
+@media(max-width:780px){
+ #inrcy-site-main>.inrcy-cover{display:flex;flex-direction:column;align-items:stretch;min-height:0;padding:38px 0 0}
+ .inrcy-cover-copy{padding:0 var(--site-edge)}
+ #inrcy-site-main .inrcy-cover h1{font-size:clamp(44px,11.8vw,76px);max-width:16ch}
+ #inrcy-site-main .inrcy-cover .inrcy-site-kicker{margin-bottom:14px}
+ .inrcy-cover-lead{margin-top:16px}
+ #inrcy-site-main .inrcy-cover .inrcy-site-cta{margin-top:16px}
+ .inrcy-cover-art{position:relative;inset:auto;aspect-ratio:1.75;max-height:350px;margin-top:8px}
+ .inrcy-cover-art img{object-position:center;mask-image:linear-gradient(180deg,transparent,#000 18%)}
+ #inrcy-site-main>.inrcy-cover[data-has-image=false]{padding-bottom:38px;min-height:0}
+}
+@media(prefers-reduced-motion:reduce){#inrcy-site-main .inrcy-cover .inrcy-site-cta{transition:none;transform:none}}
+`;
+
+// The cover replaces programme-specific home openings. Keep every shared selector
+// (including those also targeting About) and the original sheet for earlier sites.
+const immersiveProgramStyles = SITE_PROGRAM_V1_CSS.replace(/^[ \t]*\.inrcy-site-v2 (?:\.inrcy-site-intro)?\[data-page-opening="(?:essential|local-guide|offer-collection|field-guide|decision-guide|magazine)"\][^{,\n]*\{[^{}\n]*\}\r?$/gmu, "");
+
 export function staticSiteStylesFor(project: SiteGeneratedProject): string {
   if (project.artDirection?.version !== 2) return SITE_STATIC_CSS;
   const legal = project.creationProgram?.version === 2 || project.legalProfile ? legalStyles : "";
@@ -37,6 +74,16 @@ export function staticSiteStylesFor(project: SiteGeneratedProject): string {
   const identityStyles = project.designIdentity
     ? project.creationProgram.version === 2 ? siteDesignIdentityStylesFor(project.designIdentity) : SITE_DESIGN_IDENTITY_CSS
     : "";
+  const system = resolveSiteDesignSystem(project);
+  if (system) {
+    const shell = siteDesignSystemShellStyles(system);
+    const composition = system.opening === "immersive" ? immersiveCover + SITE_IMMERSIVE_SECTIONS_CSS : systemCompositionStyles(system);
+    const territory = project.serviceAreas?.length && project.pages.some(page=>page.id==="area")
+      ? ".inrcy-territory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));align-items:center;gap:clamp(20px,5vw,84px);margin:clamp(24px,5vw,74px) 0}.inrcy-territory-art{overflow:hidden}.inrcy-territory svg{display:block;width:100%;height:auto}.inrcy-territory ul{list-style:none;padding:0}.inrcy-territory li{padding:.65em 0;border-bottom:1px solid currentColor;overflow-wrap:anywhere}" : "";
+    return SITE_STATIC_V2_CSS + immersiveProgramStyles + identityStyles + SITE_PROGRAM_V2_MEDIA_CSS + shell + composition + territory + legal;
+  }
+  if (project.coverStyle === "immersive") return SITE_STATIC_V2_CSS + immersiveProgramStyles + identityStyles + SITE_PROGRAM_V2_MEDIA_CSS
+    + SITE_IMMERSIVE_SHELL_CSS + immersiveCover + SITE_IMMERSIVE_SECTIONS_CSS + legal;
   return SITE_STATIC_V2_CSS + SITE_PROGRAM_V1_CSS + identityStyles
     + (project.creationProgram.version === 2 ? SITE_PROGRAM_V2_MEDIA_CSS + siteProgramShellStyles(project) : "") + legal;
 }

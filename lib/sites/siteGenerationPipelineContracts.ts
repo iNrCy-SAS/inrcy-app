@@ -43,7 +43,7 @@ const quotedHeaderSegments = /«[^»]*»|“[^”]*”|"[^"]*"|(?<![\p{L}\p{N}])
 const quotedHeaderObject = new RegExp("\\b(?:" + headerObject + ")\\b", "gu");
 /** The same bounded local analysis governs auto routing and explicit-mode conflicts.
  * Appearance phrases consume their text/title nouns before editorial detection. */
-function analyzeSiteRefinementInstruction(instruction: string) {
+function analyzeSiteRefinementInstruction(instruction: string, signedSystem = false) {
   const normalized = instruction.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("’", "'").toLowerCase();
   // Hide only header nouns inside citations while the new header-colour cues run.
   // Restoring them before the historical classifiers preserves their existing handling of quoted copy.
@@ -77,7 +77,8 @@ function analyzeSiteRefinementInstruction(instruction: string) {
     .replace(/\b(?:couleurs?|colou?rs?|teintes?|typographie|typography|police|fonts?|taille|size|epaisseur|graisse|weight|alignement|alignment|espacement|spacing|style)\s+(?:(?:du|de|des|la|le|l'|pour|sur|au|aux|of|the|for)\s+)*(?:textes?|text|titres?|headings?|titles?|paragraphes?|paragraphs?|lettres|copy)\b/gu, " apparencedesign ")
     .replace(/\b(?:text|headings?|titles?|paragraphs?|copy)\s+(?:colou?rs?|typography|fonts?|size|weight|alignment|spacing|style)\b/gu, " apparencedesign ")
     .replace(/\b(?:textes?|titres?)\s+(?:en\s+)?(?:noirs?|blancs?|rouges?|bleus?|verts?|gras|italique|grand|petit)\b|\b(?:black|white|bold|italic|large|small)\s+(?:text|headings?|titles?)\b/gu, " apparencedesign ");
-  const design = /\b(apparencedesign|design|layout|font|fonts|colour|colours|color|colors|couleur|couleurs|palette|charte|visuel|visuelle|typographie|typography|police|mise en page|composition|recompose|recomposer|reorganise|reorganiser|section|sections|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
+  const shellArrangement = signedSystem && /\b(?:agencement|disposition|arrangement|alignement|alignment)\b.{0,42}\b(?:header|en[- ]?tete|couverture|cover|hero|masthead)\b|\b(?:header|cover|hero|masthead)\b.{0,32}\b(?:arrangement|layout|alignment)\b/u.test(appearance.replace(quotedHeaderSegments, " "));
+  const design = shellArrangement || /\b(apparencedesign|design|layout|font|fonts|colour|colours|color|colors|couleur|couleurs|palette|charte|visuel|visuelle|typographie|typography|police|mise en page|composition|recompose|recomposer|reorganise|reorganiser|section|sections|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
     || /\b(?:en carrousel|(?:avec|cree|utilise|applique) (?:un|des) (?:carrousels?|aplats?))\b/u.test(appearance);
   const seo = /\b(seo|referencement|meta|metadescription|metadonnees|metadata|moteurs de recherche|search)\b/u.test(appearance);
   const writing = /\b(text|rewrite|rewriting|rephrase|rephrasing|rewording|copy|copywriting|grammar|texte|textes|redige|rediger|redigeant|reecris|reecrire|reecrivant|reformule|reformuler|reformulant|orthographe|phrase|phrases|ton|contenu|contenus|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
@@ -94,11 +95,11 @@ export function resolveSiteRefinementTarget(instruction: string): { target: "hea
   return analyzeSiteRefinementInstruction(instruction).headerOnly ? { target: "header-color" } : null;
 }
 /** Local intent classification never spends a model call and never accepts a model ID from a client. */
-export function resolveSiteRefinementStages(instruction: string, mode: SiteRefinementMode = "auto"): { scope: SitePipelineScope; stages: SitePipelineStage[]; recompose: boolean } {
+export function resolveSiteRefinementStages(instruction: string, mode: SiteRefinementMode = "auto", signedSystem = false): { scope: SitePipelineScope; stages: SitePipelineStage[]; recompose: boolean } {
   if (mode === "design") return { scope: "design", stages: ["direction"], recompose: false };
   if (mode === "text") return { scope: "text", stages: ["writing"], recompose: false };
   if (mode === "seo") return { scope: "seo", stages: ["seo"], recompose: false };
-  const { design, writing, seo } = analyzeSiteRefinementInstruction(instruction);
+  const { design, writing, seo } = analyzeSiteRefinementInstruction(instruction, signedSystem);
   const picked = stages.filter(stage => stage === "direction" ? design : stage === "writing" ? writing : seo);
   if (!picked.length) return { scope: "mixed", stages: [...stages], recompose: true };
   const scope = picked.length === 1 ? ({ direction: "design", writing: "text", seo: "seo" } as const)[picked[0]] : "mixed";

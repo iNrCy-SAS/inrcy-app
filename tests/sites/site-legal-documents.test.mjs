@@ -33,6 +33,7 @@ test('only explicit publisher fields, contacts and real embedded components are 
  assert.ok(html.includes('iNrCy'));assert.doesNotMatch(html,/Google Maps|cookies/iu);
  const mapped=render({...project,pages:[{id:'area'}],serviceAreas:['Lille']},false);
  assert.ok(mapped.includes('Google Maps'));assert.doesNotMatch(mapped,/iNrCy/u);
+ assert.doesNotMatch(render({...project,pages:[{id:'area'}],designSystem:'luxe-4',serviceAreas:['Lille']},false),/Google Maps/u);
  assert.doesNotMatch(render({...project,serviceAreas:['Lille']},false),/Google Maps/u);
  assert.doesNotMatch(render({...project,pages:[{id:'area'}],serviceAreas:[]},false),/Google Maps/u);
  const empty=render({...seed,language:'fr',contact:{email:null,phone:null}},false);

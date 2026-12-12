@@ -20,7 +20,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</gu, "\\u003c")
  * The host retains /direct/assets/{siteId}/{publicationId}/site.css after switching current releases.
  * A deployer must verify the hashes, publish atomically, and set its own HTTP/security headers.
  */
-export function buildStaticSiteBundle(input: { project: SiteGeneratedProject; baseUrl: string; indexable: boolean; siteId: string; publicationId: string; version: number; assetsBaseUrl?: string; newsWidget?: { url: string } }): StaticSiteBundle {
+export function buildStaticSiteBundle(input: { project: SiteGeneratedProject; baseUrl: string; indexable: boolean; siteId: string; publicationId: string; version: number; assetsBaseUrl?: string; newsWidget?: { url: string }; contactAction?: string }): StaticSiteBundle {
   if (!input || !uuid.test(input.siteId) || !uuid.test(input.publicationId) || typeof input.indexable !== "boolean"
     || !Number.isSafeInteger(input.version) || input.version < 1 || input.version >= 2147483647) throw new Error("SITE_STATIC_INVALID_PUBLICATION");
   const project = staticSiteProject(input.project), baseUrl = staticSiteBaseUrl(input.baseUrl);
@@ -46,7 +46,7 @@ export function buildStaticSiteBundle(input: { project: SiteGeneratedProject; ba
       + Object.entries({ "og:type": "website", "og:title": meta.title, "og:description": meta.description, "og:url": page.url, "og:site_name": project.title, ...(hero ? { "og:image": hero.url, "og:image:alt": hero.alt, "og:image:width": String(hero.width), "og:image:height": String(hero.height) } : {}) }).map(([name, value]) => `<meta property="${name}" content="${e(value)}">`).join("")
       + `<script type="application/ld+json">${json(schema)}</script>`
       + (page.key === "home" && input.newsWidget && project.artDirection?.version === 2 ? `<script>${SITE_NEWS_RESIZE_SCRIPT}</script>` : "")
-      + `</head><body>${renderStaticSiteBody({ project, pageId: page.key, urls, newsWidget: input.newsWidget })}</body></html>\n`;
+      + `</head><body>${renderStaticSiteBody({ project, pageId: page.key, urls, newsWidget: input.newsWidget, contactAction: input.contactAction })}</body></html>\n`;
     return { path: page.path, content };
   });
   files.push({ path: "assets/site.css", content: "html{color-scheme:light}body{margin:0}\n" + staticSiteStylesFor(project) });
