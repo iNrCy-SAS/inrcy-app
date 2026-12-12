@@ -15,8 +15,9 @@ test('zoom controls name the picture context in addition to the visible action',
 test('a shared service page compares named offers only when all entries have a description', () => {
   const prose = text => '<p>' + text + '</p>';
   const result = parse(offerComparison(source,prose));
-  assert.deepEqual(result.querySelectorAll('dt').map(term=>term.text),['Une pièce','Un ensemble']);
-  assert.deepEqual(result.querySelectorAll('dd').map(term=>term.text),['relever les dimensions','préparer les plans']);
+  assert.deepEqual(result.querySelectorAll('h3').map(term=>term.text),['Une pièce','Un ensemble']);
+  assert.deepEqual(result.querySelectorAll('p').map(term=>term.text),['relever les dimensions','préparer les plans']);
+  assert.equal(parse(offerComparison(source,prose,'h2')).querySelectorAll('h2').length,2);
   assert.equal(offerComparison({...source,items:[...source.items,'À confirmer']},prose),'');
   assert.equal(offerComparison({...source,presentation:{layout:'diptych'}},prose),'');
 });

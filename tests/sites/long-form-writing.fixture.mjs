@@ -5,22 +5,29 @@ const objects = ['plateau', 'panneau', 'rebord', 'pied', 'cadre', 'support', 'jo
 const qualities = ['texture', 'profondeur', 'forme', 'couleur', 'surface', 'largeur', 'place', 'hauteur', 'stabilité', 'finition', 'lumière', 'souplesse'];
 const positions = ['près du mur', 'contre la porte', 'au fond', 'sur le côté', 'devant la fenêtre', 'à proximité', 'dans le passage', 'près du seuil'];
 const subjects = ['observez', 'décrivez', 'précisez', 'comparez', 'examinez', 'notez', 'explorez', 'considérez'];
-export function samplePageCopy(page, blocks, pageIndex) {
+export function samplePageCopy(page, blocks, pageIndex, edition='concise-v2') {
   let state = 3983 + pageIndex * 131;
   const pick = array => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return array[Math.floor(state / 4294967296 * array.length)]; };
-  const words = (page.id === 'home' || /^service/u.test(page.id) ? 1480 : 890) / blocks.length;
-  const makeBody = () => {
+  const primary=page.id==='home' || /^service/u.test(page.id);
+  const isShort=type=>['hero','cta','contact'].includes(type);
+  const shortBlocks=blocks.filter(block=>isShort(block.type)).length;
+  const target=primary?1000:450;
+  const wordsFor=type=>edition==='legacy'?(primary?1480:890)/blocks.length:isShort(type)?35:(target-35*shortBlocks)/Math.max(1,blocks.length-shortBlocks);
+  const makeBody = type => {
     const sentences = [];
     let count = 0;
-    while (count < words) {
+    while (count < wordsFor(type)-(edition==='legacy'?0:9)) {
       const verb = pick(subjects);
       const sentence = verb[0].toUpperCase()+verb.slice(1)+' la '+pick(qualities)+' du '+pick(objects)+' en '+pick(materials)+' '+pick(positions)+
         ', puis '+pick(subjects)+' la '+pick(qualities)+' du '+pick(objects)+' '+pick(positions)+'.';
       sentences.push(sentence);count += sentence.split(/\s+/u).length;
     }
-    return sentences.join(' ');
+    if(edition==='legacy')return sentences.join(' ');
+    const paragraphs=[];
+    for(let i=0;i<sentences.length;i+=3)paragraphs.push(sentences.slice(i,i+3).join(' '));
+    return paragraphs.join('\n\n');
   };
   const details=['Lire le besoin','Décider des priorités','Comparer les usages','Préparer les repères','Préciser les limites','Soumettre son projet'];
   return {id:page.id,title:page.title,sections:blocks.map((block,index)=>({type:block.type,title:page.title+' — '+details[index],
-    body:makeBody(),items:[],cta:/^service/u.test(page.id)&&index===blocks.length-1 ? {action:'contact',label:'Échanger sur '+page.title.toLowerCase()} : null}))};
+    body:makeBody(block.type),items:[],cta:/^service/u.test(page.id)&&index===blocks.length-1 ? {action:'contact',label:'Échanger sur '+page.title.toLowerCase()} : null}))};
 }

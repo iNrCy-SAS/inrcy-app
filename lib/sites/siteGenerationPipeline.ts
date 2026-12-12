@@ -7,7 +7,7 @@ import { SITE_CREATION_EDITORIAL_BRIEF, sitePromptWithContactForm } from "./site
 import { SiteApiError } from "./access";
 import { siteNonDispatchFailure } from "./siteGenerationNonDispatch";
 import { pipelineHash, type SitePipelineStore } from "./siteGenerationPipelineStore";
-import type { SitePipelinePlan, SitePipelineStage } from "./siteGenerationPipelineContracts";
+import { sitePipelineCandidates, type SitePipelinePlan, type SitePipelineStage, type SiteCopyEdition } from "./siteGenerationPipelineContracts";
 import type { SiteGeneratedPageId } from "./generationContracts";
 
 export type SitePipelineTask = { stage: SitePipelineStage; context: unknown; system: string; input: string; schema: Record<string, unknown>;
@@ -23,18 +23,18 @@ const repairInstruction = "\nCorrige uniquement cette étape refusée. Repars de
 /** Durable begin BEFORE each paid request. An ambiguous request or marker never opens a second model call. */
 export async function executeSitePipeline(options: {
   accountId: string; plan: SitePipelinePlan; historicalPlan?: SitePipelinePlan; store: SitePipelineStore; signal: AbortSignal;
-  beforeCall(): Promise<void>; task(stage: SitePipelineStage, outputs: Partial<Record<SitePipelineStage, Record<string, unknown>>>, longForm: boolean, pageId?: SiteGeneratedPageId): SitePipelineTask;
+  beforeCall(): Promise<void>; task(stage: SitePipelineStage, outputs: Partial<Record<SitePipelineStage, Record<string, unknown>>>, longForm: boolean, pageId: SiteGeneratedPageId | undefined, copyEdition: SiteCopyEdition): SitePipelineTask;
 }): Promise<Partial<Record<SitePipelineStage, Record<string, unknown>>>> {
   let envelope = await options.store.open(options.plan, options.historicalPlan);
-  const plan = options.historicalPlan && envelope.run.planHash === pipelineHash(JSON.stringify(options.historicalPlan)) ? options.historicalPlan : options.plan;
-  if (envelope.run.planHash !== pipelineHash(JSON.stringify(plan))) throw recovery();
+  const plan = sitePipelineCandidates(options.plan, options.historicalPlan).find(candidate => pipelineHash(JSON.stringify(candidate)) === envelope.run.planHash);
+  if (!plan) throw recovery();
   const longForm = plan.version === 2, maxCalls = longForm ? plan.stages.length + 1 : 4;
   const outputs: Partial<Record<SitePipelineStage, Record<string, unknown>>> = {}, budget = createAiOperationBudget("sites.generate", { maxCalls, maxReservedOutputTokens: longForm ? 85000 : 54000, maxDurationMs: longForm ? 660000 : 240000 });
   budget.startedAt = Date.parse(envelope.run.startedAt);
   for (const step of plan.stages) {
     const pageId = plan.pageIds.find(id => step.stage === `write_${id}`);
     const stage = pageId ? "writing" : step.stage as SitePipelineStage;
-    const task = options.task(stage, outputs, longForm, pageId), contextHash = pipelineHash(JSON.stringify(task.context));
+    const task = options.task(stage, outputs, longForm, pageId, plan.copyEdition ?? "legacy"), contextHash = pipelineHash(JSON.stringify(task.context));
     if (task.stage !== stage || task.system.length + task.input.length > 96000) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
     envelope = await options.store.stage(step.stage, "read");
     for (;;) {

@@ -4,6 +4,7 @@ import type { StaticPublicationRow } from "./siteStaticContracts";
 import { requestPublicHttpsText, requestPublicHttpsJsonText, requestPublicHttpsCssText } from "./remoteHttp";
 import { domainHash, domainRecord } from "./domainLaunchState";
 import { SiteDomainLaunchError } from "./domainLaunchContracts";
+import { SITE_FONT_FILES } from "./siteAssetNames";
 
 const sha = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 function fail(): never { throw new SiteDomainLaunchError("SITE_DOMAIN_RECONCILIATION_REQUIRED", 503); }
@@ -30,13 +31,16 @@ async function manifest(publicUrl: string, publication: StaticPublicationRow, si
     if (!page || page.key !== key || page.path !== path || page.url !== url || expected.key !== key || expected.path !== path || expected.url !== url) fail();
   }
   const paths = new Set<string>();
+  const fontPaths = SITE_FONT_FILES.map(name => "assets/" + name);
   for (const entry of value.files) {
     const file = domainRecord(entry);
-    if (!file || typeof file.path !== "string" || !/^(?:index\.html|(?:services|service2|service3|area|about|approach|faq|contact)\/index\.html|assets\/site\.css|sitemap\.xml|robots\.txt)$/u.test(file.path)
+    if (!file || typeof file.path !== "string" || !(fontPaths.includes(file.path) || /^(?:index\.html|(?:services|service2|service3|area|about|approach|faq|contact)\/index\.html|assets\/site\.css|sitemap\.xml|robots\.txt)$/u.test(file.path))
       || typeof file.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(file.sha256) || !Number.isSafeInteger(file.bytes) || Number(file.bytes) < 1 || Number(file.bytes) > 262144 || paths.has(file.path)) fail();
     paths.add(file.path);
   }
-  if (paths.size !== publication.pages.length + 3 || ![...publication.pages.map(page => page.path), "assets/site.css", "sitemap.xml", "robots.txt"].every(path => paths.has(path))) fail();
+  const expectedPaths = [...publication.pages.map(page => page.path), "assets/site.css", "sitemap.xml", "robots.txt"];
+  if (fontPaths.some(path => paths.has(path))) expectedPaths.push(...fontPaths);
+  if (paths.size !== expectedPaths.length || !expectedPaths.every(path => paths.has(path))) fail();
   return value as unknown as Manifest;
 }
 /** Proves the exact site/release through the requested domain with strict TLS and DNS/socket checks. */
@@ -47,10 +51,11 @@ export async function verifyStaticDomainIdentity(publicUrl: string, publication:
 export async function auditStaticDomainPublication(publicUrl: string, publication: StaticPublicationRow, signal: AbortSignal): Promise<string> {
   if (publication.base_url !== publicUrl || publication.status !== "applied") fail();
   const release = await manifest(publicUrl, publication, signal), checks: { path: string; hash: string }[] = [];
-  const css = release.files.find(file => file.path === "assets/site.css"); if (!css) fail();
-  const style = await requestPublicHttpsCssText(release.assetsBaseUrl + "site.css", { signal, timeoutMs: 10000, maxBytes: 262144 });
-  if (style.status !== 200 || sha(style.text) !== css.sha256 || Buffer.byteLength(style.text, "utf8") !== css.bytes) fail();
-  checks.push({ path: "assets/site.css", hash: css.sha256 });
+  for (const css of release.files.filter(file => file.path.startsWith("assets/"))) {
+    const style = await requestPublicHttpsCssText(release.assetsBaseUrl + css.path.slice("assets/".length), { signal, timeoutMs: 10000, maxBytes: 262144 });
+    if (style.status !== 200 || sha(style.text) !== css.sha256 || Buffer.byteLength(style.text, "utf8") !== css.bytes) fail();
+    checks.push({ path: css.path, hash: css.sha256 });
+  }
   for (const page of publication.pages) {
     const expected = release.files.find(file => file.path === page.path);
     if (!expected || new URL(page.url).origin !== new URL(publicUrl).origin) fail();

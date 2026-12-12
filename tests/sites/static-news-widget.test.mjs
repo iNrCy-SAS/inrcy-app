@@ -69,6 +69,7 @@ test('private preview requires fresh matching access, takes no arbitrary site/ac
   '@/lib/sites/creationAccess':{requireSiteCreationAccess:async()=>{checks++;return{accountId:checks===2?OTHER:ACCOUNT,actorId:ACCOUNT};}},
   '@/lib/sites/siteAdminDatabase':{siteAdminDatabase:database},
   '@/lib/sites/access':{SiteApiError:class SiteApiError extends Error{}},
+  '@/lib/sites/siteSocialChannels':{readSiteSocialChannels:async id=>{assert.equal(id,ACCOUNT);return [{channel:'instagram',url:'https://www.instagram.com/studio'}];}},
  })('app/api/sites/direct/news-widget/route.ts').GET;
  const denied=await load()(new Request('https://app.inrcy.com/api/sites/direct/news-widget'));assert.equal(denied.status,403);assert.equal(database.calls.length,1);
  const arbitrary=await load()(new Request('https://app.inrcy.com/api/sites/direct/news-widget?site='+OTHER));assert.equal(arbitrary.status,400);

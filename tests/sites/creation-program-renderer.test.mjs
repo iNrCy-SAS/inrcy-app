@@ -71,6 +71,43 @@ function example(count,photoCount=12,version=1){
   return project;
 }
 
+test('three Authentique photographic marks respond to hover and keyboard without moving the image', {timeout:60000},async()=>{
+ const motion=load('lib/sites/siteAuthentiqueMotion.ts').authentiqueEditionMotion;
+ assert.equal(motion('luxe-8'),'');
+ const browser=await chromium.launch();
+ try {
+  const tab=await browser.newPage({viewport:{width:1200,height:840}});
+  await tab.route(/^https?:\/\//u,r=>r.abort());
+  for(const pages of [4,6,8]){
+   const project=example(pages,15,2),id='authentique-'+pages;
+   project.designSystem=id;project.designIdentity='authentic';Object.assign(project.artDirection,identities.authentic);
+   const files=new Map(build(input({project})).files.map(f=>[f.path,f.content]));
+   const effect=motion(id);assert.ok(Buffer.byteLength(effect)<1500);
+   const css=files.get('assets/site.css');
+   await tab.setContent(files.get('index.html').replace(/<link rel="stylesheet"[^>]+>/u,()=>'<style>'+css+'</style>'),{waitUntil:'domcontentloaded'});
+   const figure=tab.locator('.inrcy-system-plates figure').first(),link=tab.locator('.inrcy-system-opening a').first();
+   const read=()=>figure.evaluate(el=>{
+    const mark=getComputedStyle(el,'::after'),img=el.querySelector('img'),rect=img.getBoundingClientRect();
+    return {content:mark.content,pointer:mark.pointerEvents,transform:mark.transform,transition:mark.transitionDuration,box:[rect.width,rect.height,getComputedStyle(img).objectPosition]};
+   });
+   for(const reduced of [false,true]){
+    await tab.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
+    await tab.evaluate(()=>document.activeElement?.blur());await tab.mouse.move(0,0);
+    await tab.waitForTimeout(360);
+    const rest=await read();assert.equal(rest.content,'""',id);assert.equal(rest.pointer,'none',id);
+    const box=await figure.boundingBox();
+    for (const engage of [()=>figure.hover({position:{x:box.width*.76,y:box.height*.16}}),()=>link.focus()]){
+     await engage();await tab.waitForTimeout(380);
+     const active=await read();assert.deepEqual(active.box,rest.box,id+' no image crop change');
+     if(reduced){assert.equal(active.transform,rest.transform,id);assert.equal(active.transition,'0s',id);}
+     else assert.notEqual(active.transform,rest.transform,id+' mark moves');
+     await tab.mouse.move(0,0);await tab.evaluate(()=>document.activeElement?.blur());await tab.waitForTimeout(380);
+    }
+   }
+  }
+ }finally{await browser.close();}
+});
+
 test('immersive covers use the selected source and local surface, keep a first-screen CTA and respect an explicit hero layout', {timeout:90000},async()=>{
  const parse=load('lib/sites/generatedProject.ts').parseGeneratedSite;
  const p=example(8,7,2);p.designIdentity='dynamic';Object.assign(p.artDirection,identities.dynamic);
@@ -713,7 +750,7 @@ test('nine signed systems align section edges, service triptychs and Contact fro
       const cards=[...sections.querySelectorAll('a.inrcy-offer-card')];
       return {main,boxes,total:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,
        cards:cards.map(a=>({box:rect(a),cta:rect(a.querySelector('.inrcy-offer-link')),background:getComputedStyle(a).backgroundColor,href:a.dataset.sitePage})),
-       form:sections.querySelector('form')&&rect(sections.querySelector('form'))};
+       form:document.querySelector('.inrcy-contact-opening form')&&rect(document.querySelector('.inrcy-contact-opening form'))};
      });
      const msg=system.id+'/'+id+' at '+width;
      assert.ok(metrics.boxes.length>0,msg);assert.ok(metrics.total<=width+1,msg+' overflow');
@@ -833,13 +870,13 @@ test('all nine signed stylesheets keep room for editorial modules and retain loc
  const {staticSiteStylesFor}=load('lib/sites/siteStaticStyles.ts');
  const layouts=['split','fullbleed','editorial','panorama','stacked'];
  for(const system of SITE_DESIGN_SYSTEMS){
-  const project=longFormExample(system),base=staticSiteStylesFor(project);
+  const project=longFormExample(system),base=staticSiteStylesFor(project,false);
   assert.ok(Buffer.byteLength(base)<=262144-2500,system.id+' base '+Buffer.byteLength(base));
   for(const [index,page] of project.pages.entries()){
    page.sections[0].type='hero';
    page.sections[0].presentation={heroLayout:layouts[index%layouts.length]};
   }
-  const custom=staticSiteStylesFor(project);
+  const custom=staticSiteStylesFor(project,false);
   assert.ok(Buffer.byteLength(custom)<=262144,system.id+' overrides '+Buffer.byteLength(custom));
   for(const layout of layouts.slice(0,system.pages)){
    const selector='[data-hero-layout="'+layout+'"]';
@@ -891,8 +928,7 @@ for(const [engine,width] of [[chromium,1440],[webkit,390]])test('all nine signed
      }
      const media=[...main.querySelectorAll('[id^="inrcy-section-"]')].map(el=>el.querySelectorAll('img,.inrcy-territory-art').length);
      if(innerWidth>=781)for(const article of main.querySelectorAll('.inrcy-article[data-illustrated=true]:is([data-reading-layout=portrait],[data-reading-layout=inset],.inrcy-article-opening)')){
-      const heading=article.querySelector('.inrcy-article-copy>:is(hgroup,h2)'),copy=article.querySelector('.inrcy-article-copy>p,.inrcy-article-copy>.inrcy-reading>p');
-      if(heading?.closest('.inrcy-article-opening')?.querySelector('a[href="#inrcy-contact-title"]'))continue;
+      const heading=article.querySelector('.inrcy-article-copy>:is(.inrcy-article-heading,h2)'),copy=article.querySelector('.inrcy-article-copy>p,.inrcy-article-copy>.inrcy-reading>p');
       if(heading&&copy&&copy.getBoundingClientRect().top-heading.getBoundingClientRect().bottom>52)fail.push('gap after heading '+article.id);
      }
      return {fail,media,words:main.innerText.split(/\s+/u).length,overflow:document.documentElement.scrollWidth>innerWidth+1,paras:main.querySelectorAll('.inrcy-reading>p,.inrcy-article-copy>p,.inrcy-article-tail>p').length,closed:main.querySelectorAll('details.inrcy-site-answer:not([open])').length};
@@ -903,12 +939,10 @@ for(const [engine,width] of [[chromium,1440],[webkit,390]])test('all nine signed
     assert.deepEqual(obs.media,Array(page.sections.length).fill(1),system.id+' '+page.id+' one dedicated visual per explicitly illustrated block');
     assert.deepEqual({fail:obs.fail,overflow:obs.overflow,closed:obs.closed},{fail:[],overflow:false,closed:0},system.id+' '+page.id);
     if(page.id==='contact'){
-     const jump=tab.locator('main a[href="#inrcy-contact-title"]');
-     assert.equal(await jump.count(),1,system.id);
-     const link=await jump.boundingBox();
-     assert.ok(link.y+link.height<=860,system.id+' contact form within first screen');
-     await jump.click();
-     assert.ok(await tab.locator('#inrcy-contact-title').evaluate(heading=>heading.getBoundingClientRect().top<innerHeight));
+     assert.equal(await tab.locator('main h1').count(),1,system.id);
+     assert.equal(await tab.getByRole('form').count(),1,'one labelled contact form');
+     const field=await tab.locator('.inrcy-contact-opening input[name="name"]').boundingBox();
+     assert.ok(field && field.y>=0 && field.y+field.height<=860,system.id+' first field entirely within first screen');
     }
    }
   }

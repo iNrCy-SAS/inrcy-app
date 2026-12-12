@@ -1,5 +1,6 @@
 import type { SiteGeneratedPage, SiteGeneratedProject, SiteGeneratedSection } from "./generationContracts";
 import type { SiteDesignSystem, SiteDesignSystemId } from "./siteDesignSystems";
+import { siteEditionArtStyles } from "./siteEditionArtStyles";
 import { staticSiteEscape as escape } from "./siteStaticRendererV1";
 
 type Interior = {
@@ -32,13 +33,14 @@ export function renderSiteMethod(
   section: SiteGeneratedSection,
   language: SiteGeneratedProject["language"],
   prose: (text: string) => string,
+  heading: "h2" | "h3" = "h3",
 ): string {
   if (!system || section.type !== "process" || section.items.length < 2
     || section.presentation?.layout || section.presentation?.density) return "";
   const numeral = new Intl.NumberFormat(language, { minimumIntegerDigits: 2, useGrouping: false });
   return '<ol class="inrcy-method" role="list">' + section.items.map((item, index) => {
     const parts = siteItemHeading(item);
-    const text = parts ? '<h3>' + escape(parts[1]) + '</h3>' + prose(parts[2]) : prose(item);
+    const text = parts ? '<'+heading+'>' + escape(parts[1]) + '</'+heading+'>' + prose(parts[2]) : prose(item);
     return '<li><span class="inrcy-method-number" aria-hidden="true">' + numeral.format(index + 1)
       + '</span><div>' + text + '</div></li>';
   }).join("") + '</ol>';
@@ -117,7 +119,7 @@ ${aboutIntro}>.inrcy-program-art{grid-area:art;width:100%}${aboutIntro}>.inrcy-s
   return `
 .inrcy-method{min-width:0;grid-column:1/-1;list-style:none;padding:0;margin:1.25em 0;align-items:stretch}
 .inrcy-method>li{min-width:0;line-height:1.5}.inrcy-method>li>div{min-width:0;overflow-wrap:anywhere;white-space:pre-line}.inrcy-method p{margin:0}.inrcy-method-number{font-variant-numeric:tabular-nums;line-height:1.2}
-.inrcy-method h3{margin:0 0 .45em;font-size:clamp(18px,1.55vw,25px)}
+.inrcy-method :is(h2,h3){margin:0 0 .45em;font-size:clamp(18px,1.55vw,25px)}
 ${methodStyles[method]}
 .inrcy-question-index{margin-block:1.25rem 1.65rem;min-width:0}
 .inrcy-question-index ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:.5em 1.4em}
@@ -126,7 +128,7 @@ ${methodStyles[method]}
 .inrcy-question-index a:is(:hover,:focus-visible) span:first-child{text-decoration:underline;text-underline-offset:.2em}
 [data-page=faq] .inrcy-site-answer>summary:target{outline:2px solid currentColor;outline-offset:-2px;scroll-margin-block-start:1rem}
 [data-page=faq] .inrcy-site-answer>summary{min-height:48px}
-[data-page=about] .inrcy-article-opening hgroup h2{max-width:52ch}
+[data-page=about] .inrcy-article-heading h2{max-width:52ch}
 [data-page=area] .inrcy-article-grid[data-frame=map] .inrcy-article-art{align-self:start}
 [data-page=contact] .inrcy-site-contact-links{min-width:0}
 [data-page=contact] .inrcy-site-contact-links a{overflow-wrap:anywhere}
@@ -137,6 +139,6 @@ ${methodStyles[method]}
 @media(min-width:900px){${aboutComposition}
 [data-page=area] #inrcy-site-main .inrcy-article-grid[data-frame=map]{grid-template-columns:${mapColumns};grid-template-areas:${mapFirst ? '"art copy" "art more"' : '"copy art" "more art"'}}
 }
-${formStyles[form]}${direction}
+${formStyles[form]}${direction}${siteEditionArtStyles(system)}
 `;
 }

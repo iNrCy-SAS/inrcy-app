@@ -9,7 +9,8 @@ export const SITE_PIPELINE_MODELS = {
 export type SitePipelineStage = keyof typeof SITE_PIPELINE_MODELS;
 export type SitePipelineCheckpoint = SitePipelineStage | `write_${SiteGeneratedPageId}`;
 export type SitePipelineScope = "fresh" | "design" | "text" | "seo" | "mixed";
-export type SitePipelinePlan = { version: 1 | 2; scope: SitePipelineScope; pageIds: SiteGeneratedPageId[];
+export type SiteCopyEdition = "legacy" | "concise-v2";
+export type SitePipelinePlan = { version: 1 | 2; scope: SitePipelineScope; pageIds: SiteGeneratedPageId[]; copyEdition?: "concise-v2";
   stages: { stage: SitePipelineCheckpoint; model: string; maxOutputTokens: number; timeoutMs: number }[] };
 export type SitePipelineIdentity = { accountId: string; actorId: string; journalId: string; attempt: number; workerId: string; fence: number; inputHash: string };
 export type SitePipelineEnvelope = {
@@ -124,11 +125,24 @@ export function sitePipelinePlan(pageIds: readonly SiteGeneratedPageId[], scope:
 export const isSiteEditorialPillar = (id: SiteGeneratedPageId) => ["home", "services", "service2", "service3", "approach"].includes(id);
 
 /** Separate paid/checkpointed writers make the full brief feasible without increasing any one model's output ceiling. */
-export function siteLongFormPlan(previous: SitePipelinePlan): SitePipelinePlan {
+export function siteLongFormPlan(previous: SitePipelinePlan, copyEdition?: "concise-v2"): SitePipelinePlan {
   if (previous.version !== 1 || previous.scope !== "fresh" || ![4, 6, 8].includes(previous.pageIds.length)
     || previous.stages.map(step => step.stage).join(",") !== "direction,writing,seo") throw new Error("SITE_INVALID_REQUEST");
   return { ...previous, version: 2, stages: [previous.stages[0], ...previous.pageIds.map(id => ({
     stage: `write_${id}` as const, model: SITE_PIPELINE_MODELS.writing,
     maxOutputTokens: isSiteEditorialPillar(id) ? 9000 : 6000, timeoutMs: isSiteEditorialPillar(id) ? 105000 : 90000,
-  })), previous.stages[2]] };
+  })), previous.stages[2]], ...(copyEdition ? { copyEdition } : {}) };
+}
+
+/** Reconstruct only the exact old plans this edition supersedes, even if no stage was started. */
+export function sitePipelineCandidates(plan: SitePipelinePlan, historical?: SitePipelinePlan): SitePipelinePlan[] {
+  const candidates = [plan];
+  if (plan.version !== 2) return candidates;
+  if (plan.copyEdition === "concise-v2") {
+    const previous = {...plan};
+    delete previous.copyEdition;
+    candidates.push(previous);
+  }
+  if (historical?.version === 1) candidates.push(historical);
+  return candidates;
 }

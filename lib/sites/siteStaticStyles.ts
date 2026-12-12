@@ -1,6 +1,7 @@
 import type { SiteGeneratedProject } from "./generationContracts";
 import { SITE_STATIC_CSS } from "./siteStaticStylesV1";
-import { SITE_STATIC_V2_CSS, SITE_PROGRAM_V1_CSS } from "./siteStaticStylesV2";
+import { SITE_STATIC_V2_CSS, SITE_STATIC_V2_LAYOUT_CSS, SITE_PROGRAM_V1_CSS } from "./siteStaticStylesV2";
+import { SITE_TYPOGRAPHY_V2_CSS } from "./siteTypographyV2Fonts";
 import { SITE_DESIGN_IDENTITY_CSS, siteDesignIdentityStylesFor } from "./siteDesignIdentityStyles";
 import { siteProgramShellStyles } from "./siteProgramShellStyles";
 import { resolveSiteDesignSystem } from "./siteDesignSystems";
@@ -70,7 +71,7 @@ const immersiveCover = String.raw`
 const immersiveProgramStyles = SITE_PROGRAM_V1_CSS.replace(/^[ \t]*\.inrcy-site-v2 (?:\.inrcy-site-intro)?\[data-page-opening="(?:essential|local-guide|offer-collection|field-guide|decision-guide|magazine)"\][^{,\n]*\{[^{}\n]*\}\r?$/gmu, "");
 
 // Signed systems use their own masthead. Omit only complete legacy navigation rules.
-const signedBase = SITE_STATIC_V2_CSS.split("\n").filter(line => {
+const signedBase = SITE_STATIC_V2_LAYOUT_CSS.split("\n").filter(line => {
   const start = line.indexOf("{");
   return !line.trimStart().startsWith(".inrcy-site-v2") || start < 0 || !line.trimEnd().endsWith("}")
     || !line.slice(0,start).split(",").every(selector => /inrcy-site-mobile-menu|inrcy-site-nav\b|inrcy-site-footer-(?:nav|brand|contact|utility)|inrcy-site-colophon|data-nav-mode/u.test(selector));
@@ -121,15 +122,32 @@ function signedProgramStyles(project: SiteGeneratedProject): string {
 }
 
 const signedFrame = `
+.inrcy-related{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px clamp(18px,3vw,44px);margin-block:clamp(20px,4vw,54px);padding-block:14px;border-block:1px solid var(--site-rule);color:var(--site-text)}
+.inrcy-related h2{margin:0;font:650 1.05rem/1.4 var(--site-font-body)}
+.inrcy-related ul{display:flex;flex:1 1 32rem;flex-wrap:wrap;align-items:center;gap:0 1.5rem;list-style:none;margin:0;padding:0}
+.inrcy-related li{min-width:0}.inrcy-related li>a{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+.inrcy-related a:not(.inrcy-site-cta){color:inherit;text-decoration:underline;text-underline-offset:.2em}
+.inrcy-related a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
 .inrcy-site-v2[data-design-system]{--site-content:100%;--site-edge:clamp(16px,2.4vw,48px)}
 #inrcy-site-main>.inrcy-site-sections{grid-template-columns:minmax(0,1fr)}
 #inrcy-site-main>.inrcy-site-sections>:where(section,article,.inrcy-editorial-pair,.inrcy-visual-index){box-sizing:border-box;min-width:0;width:100%;max-width:none;margin-inline:0;justify-self:stretch}
 #inrcy-site-main .inrcy-project-section[data-color-block]:before{inset-inline:0}
 .inrcy-site-contact-form>:is(h2,form){max-width:920px;margin-inline:auto}
 .inrcy-site-contact-form>h2{width:min(100%,920px)}
+.inrcy-contact-opening{display:grid;grid-template:"heading form" auto "channels form" 1fr / minmax(0,.8fr) minmax(0,1.2fr);align-items:start;gap:clamp(16px,2.4vw,36px);padding:clamp(20px,4vw,64px);background:var(--site-tint);color:var(--site-tint-text)}
+.inrcy-contact-heading{grid-area:heading;border-top:2px solid currentColor;padding-top:1em}
+.inrcy-contact-heading h1{font:600 clamp(2rem,4.4vw,5rem)/1.06 var(--site-font-display);letter-spacing:-.035em;margin:.2em 0 0;overflow-wrap:anywhere}
+.inrcy-contact-opening>.inrcy-site-contact-form{grid-area:form;display:block;min-width:0;width:100%;max-width:980px;box-sizing:border-box;justify-self:end}
+.inrcy-contact-opening .inrcy-site-contact-form>h2{font-size:clamp(1.35rem,2.4vw,2.25rem);line-height:1.15;letter-spacing:-.02em}
+.inrcy-contact-opening .inrcy-site-contact-links{grid-area:channels;display:grid;align-self:start;gap:8px;min-width:0;margin:0}
+.inrcy-contact-opening .inrcy-site-contact-links a{min-width:0;overflow-wrap:anywhere}
+.inrcy-contact-opening :is(input,textarea,button,a):focus-visible{outline:2px solid currentColor;outline-offset:3px}
+@media(max-width:740px){.inrcy-contact-opening{grid-template:"heading" auto "form" auto "channels" auto / minmax(0,1fr);padding:16px;gap:16px}.inrcy-contact-heading h1{font-size:clamp(1.7rem,6.6vw,2.8rem)}}
 #inrcy-site-main :is(.inrcy-program-offers,.inrcy-edition-offers):has(.inrcy-offer-card){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.8vw,32px);width:100%;list-style:none;padding:0}
 #inrcy-site-main li:has(>.inrcy-offer-card){display:flex;min-width:0;padding:0;border:0;background:none}
 #inrcy-site-main a.inrcy-offer-card{display:flex;flex-direction:column;align-items:stretch;justify-content:start;flex:1;gap:12px;padding:clamp(18px,2.1vw,36px);background:var(--offer-bg);color:var(--offer-ink);text-decoration:none;text-align:start}
+#inrcy-site-main .inrcy-offer-card h3{margin:0}
 #inrcy-site-main .inrcy-offer-card strong{display:block;color:inherit;line-height:1.13;border:0;padding:0}
 #inrcy-site-main .inrcy-offer-card figure{position:relative;width:100%;aspect-ratio:1.9;height:auto;max-height:none;overflow:hidden;margin:0 0 6px}
 #inrcy-site-main .inrcy-offer-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -161,9 +179,9 @@ const articleStyles = `
 .inrcy-article-grid[data-copy-length=short]{--plate:32%}.inrcy-article-grid[data-frame=text]{display:block}
 .inrcy-article-grid[data-wrap-art]{display:flow-root;max-width:100ch}.inrcy-article-grid[data-wrap-art] .inrcy-article-art{float:inline-end;width:36%;margin:0 0 .75em 1em}.inrcy-site-v2 .inrcy-article [data-wrap-art] .inrcy-article-copy>p{max-width:none}
 .inrcy-site-v2 .inrcy-article h2{max-width:32ch;margin:0 0 .45em;font-size:clamp(27px,2.65vw,44px);line-height:1.12;text-wrap:balance}
-.inrcy-article-opening hgroup{margin:0 0 .8em;break-inside:avoid}
+.inrcy-article-heading{margin:0 0 .8em;break-inside:avoid}
 .inrcy-site-v2 .inrcy-article-opening h1{font-size:clamp(38px,5vw,76px);max-width:24ch;margin:0}
-.inrcy-site-v2 .inrcy-article-opening hgroup h2{font:500 clamp(17px,1.4vw,23px)/1.4 var(--site-font-body);letter-spacing:normal;margin-top:.7em}
+.inrcy-site-v2 .inrcy-article-heading h2{font:500 clamp(17px,1.4vw,23px)/1.4 var(--site-font-body);letter-spacing:normal;margin-top:.7em}
 .inrcy-article-art{grid-area:art;min-width:0}.inrcy-article-copy{grid-area:copy;min-width:0}.inrcy-article-more{grid-area:more;min-width:0;margin-top:1em}
 .inrcy-site-v2 .inrcy-article :is(.inrcy-section-media,.inrcy-territory){margin:0}
 .inrcy-site-v2 .inrcy-article [data-gallery-layout=single] figure{width:100%;aspect-ratio:1.5;margin:0;max-height:28rem}
@@ -171,23 +189,25 @@ const articleStyles = `
 .inrcy-site-v2 .inrcy-article [data-frame=wide] figure{aspect-ratio:2}
 .inrcy-site-v2 .inrcy-article [data-copy-length=short] figure{max-height:15rem}
 .inrcy-site-v2 .inrcy-article :is(.inrcy-article-copy,.inrcy-article-more,.inrcy-article-tail)>p{margin:0;max-width:72ch;white-space:pre-line;overflow-wrap:anywhere}
-.inrcy-article h2,.inrcy-article hgroup{break-after:avoid}
+.inrcy-article h2,.inrcy-article-heading{break-after:avoid}
 .inrcy-article .inrcy-section-items{display:grid;gap:.8em;margin:1.2em 0;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
 .inrcy-article .inrcy-section-items li{border:0;border-inline-start:2px solid currentColor;padding:.15em 0 .15em 1em;color:inherit;background:transparent;min-height:0}
 .inrcy-article .inrcy-site-cta{margin-top:1.25em;background:var(--article-text);color:var(--article-bg)}
 .inrcy-article-tail{min-width:0;margin-top:clamp(18px,2.3vw,34px)}.inrcy-opening-tail{grid-column:1/-1;min-width:0}
-.inrcy-site-v2 .inrcy-article-tail>.inrcy-reading,.inrcy-site-v2 .inrcy-opening-tail>.inrcy-reading,.inrcy-article [data-frame=text][data-copy-length=long] .inrcy-article-copy{columns:34ch 2;column-gap:clamp(24px,4vw,62px);max-width:140ch;orphans:3;widows:3}
-.inrcy-article [data-frame=text] .inrcy-reading{display:contents}
+.inrcy-site-v2 .inrcy-article-tail>.inrcy-reading,.inrcy-site-v2 .inrcy-opening-tail>.inrcy-reading,.inrcy-article [data-frame=text][data-copy-length=long] .inrcy-reading{columns:34ch 2;column-gap:clamp(24px,4vw,62px);max-width:140ch;orphans:3;widows:3}
+.inrcy-site-v2 .inrcy-article [data-frame=text] .inrcy-reading>p+p{margin-block-start:1em}
+.inrcy-site-v2 .inrcy-article[data-section=story][data-illustrated=false]:not(.inrcy-article-opening,[data-local-surface]){background:var(--article-bg);border:0;border-top:1px solid color-mix(in srgb,currentColor 28%,transparent)}
+@container site-article (min-width:800px){.inrcy-article[data-section=story]:not(.inrcy-article-opening) [data-frame=text] .inrcy-article-copy{display:grid;grid-template-columns:minmax(14ch,.8fr) minmax(0,1.4fr);gap:clamp(20px,4vw,64px);align-items:start}.inrcy-article[data-section=story] [data-frame=text] .inrcy-article-copy>.inrcy-reading{columns:auto;max-width:76ch}}
 .inrcy-article .inrcy-section-number{margin-bottom:.4em}
 .inrcy-site-v2 .inrcy-site-sections:has(.inrcy-article){row-gap:clamp(20px,3vw,48px)}
 .inrcy-site-v2 [data-system-opening]:has(.inrcy-opening-tail){align-items:start;gap:clamp(16px,2.4vw,32px) 5%}
 .inrcy-site-v2 .inrcy-opening-tail{position:relative;z-index:1;margin-top:1em}
 .inrcy-site-v2 .inrcy-cover:has(.inrcy-opening-tail) .inrcy-cover-art{position:relative;inset:auto;grid-area:1/2;aspect-ratio:1.4}
-@container site-article (max-width:660px){.inrcy-article .inrcy-article-grid{display:block}.inrcy-article-copy+.inrcy-article-art{margin-top:1em}.inrcy-site-v2 .inrcy-article-tail>.inrcy-reading,.inrcy-article [data-frame=text][data-copy-length=long] .inrcy-article-copy{columns:auto}.inrcy-site-v2 .inrcy-article-grid[data-frame=portrait] [data-gallery-layout=single] .inrcy-section-image:first-of-type{max-height:22rem}}
+@container site-article (max-width:660px){.inrcy-article .inrcy-article-grid{display:block}.inrcy-article-copy+.inrcy-article-art{margin-top:1em}.inrcy-site-v2 .inrcy-article-tail>.inrcy-reading,.inrcy-article [data-frame=text][data-copy-length=long] .inrcy-reading{columns:auto}.inrcy-site-v2 .inrcy-article-grid[data-frame=portrait] [data-gallery-layout=single] .inrcy-section-image:first-of-type{max-height:22rem}}
 @media(max-width:780px){.inrcy-site-v2 .inrcy-opening-tail{padding-inline:var(--site-edge)}.inrcy-site-v2 .inrcy-opening-tail>.inrcy-reading{columns:auto}}
 `;
 
-export function staticSiteStylesFor(project: SiteGeneratedProject): string {
+export function staticSiteStylesFor(project: SiteGeneratedProject, embeddedFonts = true): string {
   if (project.artDirection?.version !== 2) return SITE_STATIC_CSS;
   const legal = project.creationProgram?.version === 2 || project.legalProfile ? legalStyles : "";
   if (!project.creationProgram) return SITE_STATIC_V2_CSS + legal;
@@ -208,7 +228,8 @@ export function staticSiteStylesFor(project: SiteGeneratedProject): string {
     const styles = sheet + (longForm || reading ? readingStyles : "") + (longForm ? articleStyles + SITE_EDITORIAL_SPREAD_CSS : "") + interior;
     // Both names belong to the same signed root. Compact only the emitted CSS:
     // specificity, external editor hooks, embedded fonts and their notices survive.
-    return styles.replace(/\.inrcy-site-v2(?![\w-])/gu,".isv2").replace(/\}\r?\n[ \t]*/gu,"}");
+    const layout = styles.replace(/\.inrcy-site-v2(?![\w-])/gu,".isv2").replace(/\}\r?\n[ \t]*/gu,"}");
+    return embeddedFonts ? SITE_TYPOGRAPHY_V2_CSS + layout : layout;
   }
   const extendedReading = project.editorialVolume === "long-form-v1" ? readingStyles : "";
   if (project.coverStyle === "immersive") return SITE_STATIC_V2_CSS + immersiveProgramStyles + identityStyles + SITE_PROGRAM_V2_MEDIA_CSS

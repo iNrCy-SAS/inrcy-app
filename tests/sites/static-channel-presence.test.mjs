@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import {modules} from './static-renderer.fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BASE = process.env.INRCY_TEST_REPO ?? ROOT;
@@ -12,7 +13,8 @@ const require = createRequire(path.join(BASE, 'package.json'));
 const ts = require('typescript');
 const sourceFile = [ROOT, BASE].map(root => path.join(root, 'lib/sites/siteStaticPublicUrl.ts')).find(file => fs.existsSync(file));
 const compiled = ts.transpileModule(fs.readFileSync(sourceFile, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
-const A = '10000000-0000-4000-8000-000000000001';
+const siteModules=modules();
+const A = siteModules('lib/sites/siteAdminPilotPrincipal.ts').SITE_ADMIN_PILOT_ACCOUNT_ID;
 const B = '20000000-0000-4000-8000-000000000002';
 const SITE = '30000000-0000-4000-8000-000000000003';
 const PUB = '40000000-0000-4000-8000-000000000004';
@@ -28,9 +30,11 @@ function fixture(options = {}) {
   const calls = { schemas: [], queries: [], writes: 0, network: 0 };
   const rejectWrite = () => { calls.writes++; throw Error('UNEXPECTED_DATABASE_OPERATION'); };
   const database = new Proxy({
-    from(table) {
+    from(storage,schema) {
+      const table=storage.replace(/^inrcy_pro_/u,'');
       assert.ok(['site_static_sites', 'site_static_publications'].includes(table));
-      const query = { table, columns: null, filters: [], limit: null, signal: null };
+      assert.equal(storage,schema==='public'?'inrcy_pro_'+table:table);
+      const query = { table, schema, storage, columns: null, filters: [], limit: null, signal: null };
       calls.queries.push(query);
       const builder = {
         select(columns) { query.columns = columns; assert.equal(columns, table === 'site_static_sites' ? SITE_COLUMNS : PUBLICATION_COLUMNS); return proxy; },
@@ -51,7 +55,7 @@ function fixture(options = {}) {
     },
   }, { get(target, key) { return Object.hasOwn(target, key) ? target[key] : rejectWrite; } });
   const supabaseAdmin = {
-    schema(name) { calls.schemas.push(name); assert.equal(name, 'site_admin_pilot'); if (options.schemaThrows) throw Error('SCHEMA_UNAVAILABLE'); return database; },
+    schema(name) { calls.schemas.push(name); assert.ok(['site_admin_pilot','public'].includes(name)); if (options.schemaThrows) throw Error('SCHEMA_UNAVAILABLE'); return {from:table=>database.from(table,name)}; },
     from: rejectWrite,
     rpc: rejectWrite,
   };
@@ -62,6 +66,7 @@ function fixture(options = {}) {
     require(id) {
       if (id === 'server-only') return {};
       if (id === '@/lib/supabaseAdmin') return { supabaseAdmin };
+      if (id === './siteAdminPilotPrincipal' || id === './siteProfessionalPublicationPolicy') return siteModules('lib/sites/'+id.slice(2)+'.ts');
       throw Error('UNEXPECTED_IMPORT:' + id);
     },
   }, { filename: sourceFile });
@@ -107,6 +112,10 @@ test('accounts A and B resolve independently; a foreign site or publication is n
   } });
   assert.equal(await f.api.readLiveStaticSitePublicUrl(A), PUBLIC_URL);
   assert.equal(await f.api.readLiveStaticSitePublicUrl(B), 'https://second-business.example/');
+  assert.deepEqual(f.calls.queries.map(q=>[q.schema,q.storage]),[
+    ['site_admin_pilot','site_static_sites'],['site_admin_pilot','site_static_publications'],
+    ['public','inrcy_pro_site_static_sites'],['public','inrcy_pro_site_static_publications'],
+  ]);
   assert.deepEqual(f.calls.queries.map(query => query.filters[0]), [['account_id', A], ['account_id', A], ['account_id', B], ['account_id', B]]);
   safeReads(f, 4);
   for (const options of [{ sites: [site({ account_id: B })] }, { publications: [publication({ account_id: B })] }, { publications: [publication({ site_id: B })] }]) {

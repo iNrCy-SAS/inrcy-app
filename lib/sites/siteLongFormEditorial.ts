@@ -1,8 +1,8 @@
 import type { SiteCreationProgram, SiteProgramBlock } from "./siteCreationPrograms";
 import type { SiteGeneratedPage, SiteGeneratedPageId } from "./generationContracts";
-import { isSiteEditorialPillar } from "./siteGenerationPipelineContracts";
+import { isSiteEditorialPillar, type SiteCopyEdition } from "./siteGenerationPipelineContracts";
 
-type CopyPage = Pick<SiteGeneratedPage, "id" | "sections">;
+type CopyPage = Pick<SiteGeneratedPage, "id" | "sections"> & Partial<Pick<SiteGeneratedPage, "title">>;
 type Purpose = [SiteProgramBlock["type"], SiteProgramBlock["layout"], string];
 const additions: Record<string, Purpose[]> = {
   home: [
@@ -44,8 +44,9 @@ export function siteInDepthProgram(editorial: SiteCreationProgram): SiteCreation
   }) };
 }
 
-export function sitePageWordTarget(id: SiteGeneratedPageId) {
-  return isSiteEditorialPillar(id) ? { min: 1350, target: 1500, max: 1650 } : { min: 800, target: 900, max: 1000 };
+export function sitePageWordTarget(id: SiteGeneratedPageId, edition: SiteCopyEdition = "concise-v2") {
+  if (edition === "legacy") return isSiteEditorialPillar(id) ? { min: 1350, target: 1500, max: 1650 } : { min: 800, target: 900, max: 1000 };
+  return ["home","services","service2","service3"].includes(id) ? { min: 900, target: 1000, max: 1100 } : { min: 400, target: 450, max: 500 };
 }
 export function siteEditorialBlockCount(id: SiteGeneratedPageId) {
   return isSiteEditorialPillar(id) ? 6 : id === "faq" ? 5 : 4;
@@ -62,9 +63,10 @@ export function siteVisibleCopyWords(page: CopyPage, language: string): number {
 }
 
 /** Compare prose, excluding headings, interface, CTA labels, metadata and illustration captions. */
-export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: readonly CopyPage[] = []): string | null {
+export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: readonly CopyPage[] = [], edition: SiteCopyEdition = "concise-v2"): string | null {
   if (page.sections.length !== siteEditorialBlockCount(page.id)) return "block_count";
-  const { min, max } = sitePageWordTarget(page.id);
+  const { min, max } = sitePageWordTarget(page.id,edition);
+  if (edition === "concise-v2" && page.title && lexemes(page.title,language).length > 14) return "long_heading";
   let total = 0;
   const headingKey = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const headers = new Set(prior.flatMap(other => other.sections.filter(section => !["contact", "cta"].includes(section.type)).map(section => headingKey(section.title))));
@@ -97,14 +99,27 @@ export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: r
     }
     if (samples > 8 && repeated > Math.max(6, samples * .18)) return "recycled_prose";
     const short = ["hero", "contact", "cta"].includes(section.type);
-    if (count < (short ? 12 : 65)) return "empty_section";
+    if (edition === "concise-v2") {
+      if (section.cta && lexemes(section.cta.label,language).length > 8) return "long_action";
+      if (short && count > 75) return "long_opening_or_action";
+      const paragraphs = section.body.split(/\r?\n[\t \r]*\n/u).map(paragraph => lexemes(paragraph,language).length);
+      if (section === page.sections[0] && paragraphs[0] > 75) return "long_introduction";
+      if (paragraphs.some(words => words > 100)) return "long_paragraph";
+    }
+    if (count < (short ? 12 : edition === "legacy" ? 65 : 35)) return "empty_section";
     total += count;
   }
   return total < min ? "short_page" : total > max ? "overlong_page" : null;
 }
 
-export function siteLongFormWritingGuidance(pageId: SiteGeneratedPageId) {
-  const { min, max, target } = sitePageWordTarget(pageId);
+export function siteLongFormWritingGuidance(pageId: SiteGeneratedPageId, edition: SiteCopyEdition = "concise-v2") {
+  const { min, max, target } = sitePageWordTarget(pageId,edition);
+  if (edition === "concise-v2") return "\nRÉDACTION LONGUE PAR PAGE v2. Écris seulement la page " + pageId + ". Objectif " + target + " mots, entre " + min + " et " + max
+    + " mots de copie visible dans body et items. Les titres, légendes, coordonnées, boutons et champs du formulaire ne comptent pas. "
+    + "Écris un H1 spécifique de quatorze mots maximum. L’introduction donne le sujet en deux ou trois phrases et au maximum soixante-quinze mots. Dans chaque bloc hero, cta ou contact, garde body et items réunis sous soixante-quinze mots. "
+    + "Le CTA utilise au plus huit mots. Son verbe annonce une action accessible et son objet nomme la prestation ou la demande. Choisis uniquement une destination présente ou un canal attesté. "
+    + "Répartis la matière entre les rubriques de fond du plan. Alterne paragraphes de 35 à 65 mots, séparés par un double saut de ligne, et listes courtes lorsqu’elles facilitent un choix. Aucun paragraphe au-delà de cent mots. "
+    + "Chaque rubrique apporte une réponse distincte, un fait autorisé, un critère concret ou un exemple clairement conditionnel. Évite la paraphrase entre titre, chapeau et conclusion, les introductions génériques et les faits inventés. Les anciens plafonds de densité ne limitent pas cette édition.";
   return "\nRÉDACTION LONGUE PAR PAGE v1. Écris seulement la page " + pageId + ". Objectif " + target + " mots, entre " + min + " et " + max
     + " mots de texte effectivement destiné au lecteur dans body et items. Les titres, légendes, libellés, coordonnées et formulaire ne comptent pas. Les anciens plafonds de densité ne concernent pas ce contrat. "
     + "Consacre les développements aux blocs de fond (souvent 180 à 320 mots), en paragraphes courts séparés par un double saut de ligne. L’ouverture et la prise de contact peuvent se lire en quelques phrases. "

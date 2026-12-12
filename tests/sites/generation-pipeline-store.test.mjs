@@ -28,14 +28,14 @@ test('long-form checkpoint store honors only the exact proposed or historical pl
  const seed=fixture();
  const {sitePipelinePlan,siteLongFormPlan}=seed.load('lib/sites/siteGenerationPipelineContracts.ts');
  const old=sitePipelinePlan(['home','services','about','contact'],'fresh',undefined,true);
- const plan=siteLongFormPlan(old), oldPin=hash(JSON.stringify(old)), pin=hash(JSON.stringify(plan)),start=Date.now();
- for(const returned of [pin,oldPin,'e'.repeat(64)]){
+ const plan=siteLongFormPlan(old,'concise-v2'), deepPin=hash(JSON.stringify(siteLongFormPlan(old))),oldPin=hash(JSON.stringify(old)), pin=hash(JSON.stringify(plan)),start=Date.now();
+ for(const returned of [pin,deepPin,oldPin,'e'.repeat(64)]){
    const calls=[],historical=returned===oldPin;
    const result={run:{planHash:returned,startedAt:new Date(start).toISOString(),deadlineAt:new Date(start+(historical?240000:660000)).toISOString(),
      calls:historical?3:7,reservedOutputTokens:historical?20000:47000,repairUsed:false},stage:null,dispatchAllowed:false};
    const load=modules({'./siteAdminDatabase':{siteAdminDatabase:{rpc:(_name,args)=>{calls.push(args);return {abortSignal:async()=>({data:result,error:null})};}}}});
    const storeApi=load('lib/sites/siteGenerationPipelineStore.ts'),store=storeApi.createSitePipelineStore(identity);
-   if(returned!==pin&&!historical){await assert.rejects(store.open(plan,old),e=>e.code==='SITE_AI_PIPELINE_RECOVERY_REQUIRED');continue;}
+   if(returned!==pin&&returned!==deepPin&&!historical){await assert.rejects(store.open(plan,old),e=>e.code==='SITE_AI_PIPELINE_RECOVERY_REQUIRED');continue;}
    await store.open(plan,old);await store.stage(historical?'writing':'write_home','read');
    assert.equal(calls[0].p_plan_hash,pin);assert.equal(calls[1].p_plan_hash,returned);assert.equal(calls[1].p_stage,historical?'writing':'write_home');
    if(!historical){

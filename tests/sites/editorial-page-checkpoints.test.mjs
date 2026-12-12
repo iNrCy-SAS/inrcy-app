@@ -17,6 +17,10 @@ test('nine editorial recipes admit only their ordered pages, enforce one global 
     for(const name of ['20261212170002_site_generation_extension_checkpoint','20261212170003_site_generation_progress','20261212190000_site_editorial_page_checkpoints']){
       await db.exec(readFileSync(path.join(ROOT,'supabase/migrations',name+'.sql'),'utf8'));
     }
+    const routines=()=>db.query("SELECT n.nspname,p.proname,p.oid,p.proowner,p.prosecdef,p.proconfig,p.proacl::text FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('site_admin_pilot','site_pro_creation') AND p.proname IN ('site_generation_pipeline_open','site_generation_pipeline_validate_plan') ORDER BY 1,2");
+    const before=(await routines()).rows;
+    await db.exec(readFileSync(path.join(ROOT,'supabase/migrations/20261212222400_site_concise_editorial_contract.sql'),'utf8'));
+    assert.equal(before.length,4);assert.deepEqual((await routines()).rows,before);
     for(const [ns,account] of [['site_admin_pilot',ADMIN],['site_pro_creation',ACCOUNT]]){
       const call=async(name,args)=>db.transaction(async tx=>{
         await tx.exec('SET LOCAL ROLE service_role');
@@ -26,6 +30,8 @@ test('nine editorial recipes admit only their ordered pages, enforce one global 
         const legacy=sitePipelinePlan(planNewSitePages(size).pageIds,'fresh',undefined,true);
         const plan=siteLongFormPlan(legacy);
         await call('site_generation_pipeline_validate_plan',[plan]);
+        await call('site_generation_pipeline_validate_plan',[siteLongFormPlan(legacy,'concise-v2')]);
+        for(const value of [null,'concise-v3',false])await assert.rejects(call('site_generation_pipeline_validate_plan',[{...plan,copyEdition:value}]),/INVALID_REQUEST/);
         const malformed=structuredClone(plan);malformed.stages[1]=malformed.stages[2];
         await assert.rejects(call('site_generation_pipeline_validate_plan',[malformed]),/INVALID_REQUEST/);
         const inflated=structuredClone(plan);inflated.stages[1].maxOutputTokens++;
@@ -43,12 +49,28 @@ test('nine editorial recipes admit only their ordered pages, enforce one global 
       const identity=[account,account,lease.journalId,lease.attempt,worker,lease.fence,sha(input)];
       const serialize=p=>[JSON.stringify(p),sha(JSON.stringify(p))];
       const open=p=>call('site_generation_pipeline_open',[...identity,...serialize(p)]);
+      const current=siteLongFormPlan(previous,'concise-v2');
+      // Exercise a new run, then roll this fixture transaction back to the same pre-stage journal.
+      await db.transaction(async tx=>{
+        await tx.exec('SET LOCAL ROLE service_role; SAVEPOINT fresh_edition');
+        const sql='SELECT '+ns+'.site_generation_pipeline_open($1,$2,$3,$4,$5,$6,$7,$8,$9) AS value';
+        const openHere=async p=>(await tx.query(sql,[...identity,...serialize(p)])).rows[0].value;
+        const first=await openHere(current);
+        assert.equal(first.run.planHash,serialize(current)[1]);assert.equal(first.run.calls,0);assert.equal(first.stage,null);
+        assert.deepEqual(await openHere(current),first);
+        await assert.rejects(openHere(plan),/CONFLICT/);
+        await tx.exec('ROLLBACK TO SAVEPOINT fresh_edition');
+      });
       if(account===ADMIN){
         const v1=await open(previous);assert.deepEqual(await open(plan),v1);
+        assert.deepEqual(await open(current),v1);
         assert.ok(Date.parse(v1.run.deadlineAt)-Date.parse(v1.run.startedAt)<=240000);
         continue;
       }
       const {run}=await open(plan);
+      assert.equal((await open(current)).run.planHash,run.planHash);
+      const foreign=identity.slice();foreign[4]=randomUUID();
+      await assert.rejects(call('site_generation_pipeline_open',[...foreign,...serialize(current)]),/CONFLICT|DENIED/);
       assert.equal(run.calls,0);assert.ok(Date.parse(run.deadlineAt)-Date.parse(run.startedAt)>650000);
       const stage=(name,event,args={})=>call('site_generation_pipeline_stage',[...identity,run.planHash,name,event,args]);
       const ctx=sha('context'),req=sha('request');

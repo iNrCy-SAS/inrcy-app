@@ -209,9 +209,9 @@ export async function generateSiteWithModels(options: {
   let coverApplied = false;
   let programApplied = false, sharedResult: SiteGeneratedProject["sharedRegions"];
   let latest: SiteGeneratedText | null = source;
-  await executeSitePipeline({ accountId: options.accountId, plan: deepProgram ? siteLongFormPlan(plan) : plan, historicalPlan: deepProgram ? plan : undefined,
+  await executeSitePipeline({ accountId: options.accountId, plan: deepProgram ? siteLongFormPlan(plan, "concise-v2") : plan, historicalPlan: deepProgram ? plan : undefined,
     store: options.store, signal: options.signal, beforeCall: options.beforeCall,
-    task(stage, outputs, longForm, pageId) {
+    task(stage, outputs, longForm, pageId, copyEdition) {
       // Rebuilds can start from an entire long-form magazine. Only editorial landmarks are needed alongside the verified business brief.
       const sourceReference = longForm || options.source?.editorialVolume === "long-form-v1" && routing.scope === "design" ? referenceOutline(reference) : reference;
       if (sharedMode && options.source) {
@@ -270,8 +270,11 @@ export async function generateSiteWithModels(options: {
         const legacyArt = !routing.recompose && source?.artDirection?.version === 1;
         const schema = directionSchema(options.pageIds, routing.recompose, legacyArt);
         const input = JSON.stringify({ authoritative, brandIdentity: brand, ...(options.source ? { reference: sourceReference } : {}), instruction });
+        const copyGuidance = copyEdition === "concise-v2"
+          ? "\nÉDITION ÉDITORIALE v2. Prévois environ mille mots pour l’accueil et chaque prestation, quatre cent cinquante pour les autres pages, y compris l’approche. Donne à chaque rubrique une question métier distincte. Prévois une courte entrée en matière et une action concrète reliée à une destination disponible."
+          : "\nÉDITION LONGUE v1. Le plan de cette édition possède un auteur dédié pour chaque page.";
         return { stage, context: { authoritative, brandHash, source: reference, mode: routing.scope }, schema, input,
-          ...editorialRequest(stage, input, undefined, longForm), ...(longForm && deepProgram ? { editorialContentGuidance: programGuidance(deepProgram, stage) + SITE_EDITORIAL_CONTENT_GUIDANCE + SITE_PROGRAM_EDITORIAL_GUIDANCE[stage] + systemGuidance + "\nÉDITION LONGUE v1. Le plan de cette édition possède un auteur dédié pour chaque page." } : {}),
+          ...editorialRequest(stage, input, undefined, longForm), ...(longForm && deepProgram ? { editorialContentGuidance: programGuidance(deepProgram, stage) + SITE_EDITORIAL_CONTENT_GUIDANCE + SITE_PROGRAM_EDITORIAL_GUIDANCE[stage] + systemGuidance + copyGuidance } : {}),
           programGuidance: program ? programGuidance(program, stage) : undefined,
           identityGuidance: identity ? designGuidance(identity, stage) : undefined,
           programCopyGuidance: newProgramSeo ? SITE_PROGRAM_EDITORIAL_GUIDANCE.direction : undefined,
@@ -328,14 +331,14 @@ export async function generateSiteWithModels(options: {
       if (stage === "writing" && longForm && pageId && deepProgram && direction?.pages) {
         const pagePlan = direction.pages.find(page => page.id === pageId)!;
         const previous = [...acceptedCopy.values()].map(copy => copy.pages[0]);
-        const limits = siteLongFormWritingGuidance(pageId);
+        const limits = siteLongFormWritingGuidance(pageId, copyEdition);
         const input = JSON.stringify({ authoritative, instruction, target: pagePlan, language, ...(sourceReference ? { reference: sourceReference } : {}),
           otherPages: direction.pages.filter(page => page.id !== pageId).map(page => ({ id: page.id, topic: page.navLabel })),
           alreadyCovered: previous.map(page => ({ id: page.id, h1: page.title, topics: page.sections.map(section => section.title) })),
         });
         const schema = writingSchema([pageId], true);
         const editorial = editorialRequest(stage, input, direction.pages, true, pageId);
-        return { stage, context: { authoritative, brandHash, pagePlan, pageId, source: sourceReference, editorialVolume: "long-form-v1", previous: previous.map(page => pipelineHash(JSON.stringify(page))) },
+        return { stage, context: { authoritative, brandHash, pagePlan, pageId, source: sourceReference, editorialVolume: "long-form-v1", previous: previous.map(page => pipelineHash(JSON.stringify(page))), ...(copyEdition === "concise-v2" ? { copyEdition } : {}) },
           schema, input, ...editorial, editorialContentGuidance: (editorial.editorialContentGuidance ?? "") + limits,
           nativeBlockWriting: siteNativeBlockWritingGuidance(pageId),
           identityGuidance: appliedIdentity ? designGuidance(appliedIdentity, stage) : undefined, system: providerSystem + guidance,
@@ -343,7 +346,7 @@ export async function generateSiteWithModels(options: {
             schemaAssert(value, schema);
             const copy = typed<Copy>(value), page = copy.pages[0];
             if (page.id !== pageId || !equal(page.sections.map(s => s.type), pagePlan.sections.map(s => s.type))
-              || !validProgramHeadingsAndLinks([...previous, page]) || siteLongFormCopyIssue(page, language, previous)) return invalid();
+              || !validProgramHeadingsAndLinks([...previous, page]) || siteLongFormCopyIssue(page, language, previous, copyEdition)) return invalid();
             const brief = authoritative.brief;
             if (page.sections.some(section => section.cta?.action === "quote" && brief.callToAction !== "request_quote" && brief.goal !== "request_quotes"
               || section.cta?.action === "booking" && brief.callToAction !== "book" && brief.goal !== "book_appointments")) return invalid();

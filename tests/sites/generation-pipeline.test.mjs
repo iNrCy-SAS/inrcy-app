@@ -22,7 +22,7 @@ function store(now,{lostComplete=false,unknown=false,lostBegin=false}={}){
  return {events,rows,get run(){return run;},async open(plan,historical){
   const planHash=hash(JSON.stringify(plan));admitted??=plan;
   run??={planHash,startedAt:new Date(now()).toISOString(),deadlineAt:new Date(now()+(admitted.version===2?660000:240000)).toISOString(),calls:0,reservedOutputTokens:0,repairUsed:false};
-  assert.ok(run.planHash===planHash||historical?.version===1&&run.planHash===hash(JSON.stringify(historical)));
+  assert.ok(sitePipelineCandidates(plan,historical).some(candidate=>run.planHash===hash(JSON.stringify(candidate))));
   return{run:{...run},stage:null,dispatchAllowed:false};},async stage(stage,event,payload={}){
   events.push({stage,event,payload});let row=rows.get(stage);let dispatchAllowed=false;
   if(event==='begin'){
@@ -72,6 +72,7 @@ function programHarness(program, overrides, editOutput = (_stage, value) => valu
     }});
 }
 const siteCreationProgram=runtime().load('lib/sites/siteCreationPrograms.ts').siteCreationProgram;
+const {sitePipelinePlan,siteLongFormPlan,sitePipelineCandidates}=runtime().load('lib/sites/siteGenerationPipelineContracts.ts');
 const {siteEditorialProgram}=runtime().load('lib/sites/siteEditorialProgram.ts');
 function longFormHarness(size,edit=(_stage,value)=>value,overrides) {
  const program=siteCreationProgram(size,2), ids=program.pages.map(p=>p.id);
@@ -84,7 +85,8 @@ function longFormHarness(size,edit=(_stage,value)=>value,overrides) {
    else if(checkpoint==='seo') value={pages:seed.seo.pages.map(p=>({...p,title:p.title+' | Conseil et projets'}))};
    else {
      const id=checkpoint?.slice(6),i=ids.indexOf(id);assert.notEqual(i,-1);
-     value={title:seed.title,tagline:seed.tagline,pages:[samplePageCopy(seed.pages[i],recipe.pages[i].blocks,i)]};
+     const edition=JSON.stringify(req.body).includes('RÉDACTION LONGUE PAR PAGE v2')?'concise-v2':'legacy';
+     value={title:seed.title,tagline:seed.tagline,pages:[samplePageCopy(seed.pages[i],recipe.pages[i].blocks,i,edition)]};
    }
    return {durationMs:1100,value:edit(checkpoint,value,index)};
  }});
@@ -147,10 +149,52 @@ test('nine reading languages count lexical words only in actual copy; stuffing a
  assert.equal(editorial.siteLongFormCopyIssue({...good,sections:good.sections.slice(0,5)},'fr'),'block_count');
  const altered=structuredClone(good);
  altered.sections[0].body='Matières '.repeat(280);assert.equal(editorial.siteLongFormCopyIssue(altered,'fr'),'repeated_words');
- altered.sections[0].body=good.sections[0].body.replace(/[.!?]/gu,',');assert.equal(editorial.siteLongFormCopyIssue(altered,'fr'),'unstructured_prose');
+ altered.sections[0].body=good.sections[0].body.replace(/[.!?\n]/gu,',');assert.equal(editorial.siteLongFormCopyIssue(altered,'fr'),'unstructured_prose');
  const copy=samplePageCopy({id:'services',title:'Le passage'},blocks,1);
  copy.sections[0].body=good.sections[0].body;assert.equal(editorial.siteLongFormCopyIssue(copy,'fr',[good]),'recycled_prose');
  copy.sections[0].title=good.sections[0].title;assert.equal(editorial.siteLongFormCopyIssue(copy,'fr',[good]),'repeated_heading');
+});
+test('new page budgets are inclusive; headings, actions and introductions leave space for the actual sections',()=>{
+ const {editorial}=longFormHarness(4);
+ for(const id of ['home','services','service2','service3','about','approach','faq','area','contact']){
+  const primary=['home','services','service2','service3'].includes(id),min=primary?900:400,max=primary?1100:500;
+  assert.deepEqual(editorial.sitePageWordTarget(id),{min,target:primary?1000:450,max});
+  for(const [words,issue] of [[min-1,'short_page'],[min,null],[max,null],[max+1,'overlong_page']]){
+   const count=editorial.siteEditorialBlockCount(id);
+   const sections=Array.from({length:count},(_,i)=>{
+    const n=Math.floor(words/count)+(i<words%count?1:0);
+    const body=Array.from({length:n},(_,j)=>'sujet'+i+'x'+j+(j%15===14?'.':'')+(j%45===44?'\n\n':' ')).join('').trim();
+    return {type:'story',title:'Question '+i,body,items:[],cta:null};
+   });
+   const page={id,title:'Choisir la finition du bois',sections};
+   assert.equal(editorial.siteVisibleCopyWords(page,'fr'),words);
+   assert.equal(editorial.siteLongFormCopyIssue(page,'fr'),issue,id+' '+words);
+   if(issue || id!=='home')continue;
+   const withField=patch=>({...page,sections:[{...sections[0],...patch},...sections.slice(1)]});
+   assert.equal(editorial.siteLongFormCopyIssue({...page,title:'titre '.repeat(15)},'fr'),'long_heading');
+   assert.equal(editorial.siteLongFormCopyIssue(withField({type:'hero'}),'fr'),'long_opening_or_action');
+   assert.equal(editorial.siteLongFormCopyIssue(withField({cta:{label:'mot '.repeat(9),action:'contact'}}),'fr'),'long_action');
+   assert.equal(editorial.siteLongFormCopyIssue(withField({body:sections[0].body.replaceAll('\n\n',' ')}),'fr'),'long_introduction');
+   const longInterior=structuredClone(page);longInterior.sections[1].body=longInterior.sections[1].body.replaceAll('\n\n',' ');
+   assert.equal(editorial.siteLongFormCopyIssue(longInterior,'fr'),'long_paragraph');
+  }
+ }
+});
+test('a previously admitted editorial plan resumes its original length even before the first direction checkpoint',async()=>{
+ const {f,options,ids,editorial}=longFormHarness(4);
+ const old=siteLongFormPlan(sitePipelinePlan(ids,'fresh',undefined,true)),before=await f.s.open(old);
+ assert.equal(before.stage,null);assert.equal(before.run.calls,0);
+ const result=await f.run(options);
+ assert.match(JSON.stringify(f.h.requests[0].body),/ÉDITION LONGUE v1/u);
+ for(const page of result.pages){
+  const length=editorial.siteVisibleCopyWords(page,'fr'),previous=editorial.sitePageWordTarget(page.id,'legacy');
+  assert.ok(length>=previous.min&&length<=previous.max);
+  assert.ok(length>editorial.sitePageWordTarget(page.id).max);
+ }
+ const pins=[...f.s.rows.values()].map(row=>row.requestHash);
+ assert.ok(f.h.requests.filter(r=>r.body.text.format.name.includes('_write_')).every(r=>JSON.stringify(r.body).includes('RÉDACTION LONGUE PAR PAGE v1')));
+ const resumed=longFormHarness(4);assert.deepEqual(await resumed.f.run({...resumed.options,store:f.s}),result);
+ assert.equal(resumed.f.h.requests.length,0);assert.deepEqual([...f.s.rows.values()].map(row=>row.requestHash),pins);
 });
 test('all admissible per-page calls including a repair fit the scoped dollar ceiling; an excessive estimate is refused before dispatch',async()=>{
  const {f,options}=longFormHarness(8,undefined,{'lib/aiGatewayEconomics.ts':{estimateAiGatewayCostMicroUsd:()=>2_545_455}});
@@ -164,6 +208,7 @@ test('long-form sites validate each real writer checkpoint, fixed block count, p
    assert.equal(result.editorialVolume,'long-form-v1');assert.equal(result.designSystem,'luxe-'+size);
    assert.equal(result.pages.flatMap(p=>p.sections).length,blocks);
    assert.deepEqual([...f.s.rows.keys()],['direction',...ids.map(id=>'write_'+id),'seo']);
+   assert.match(JSON.stringify(f.h.requests[0].body),/ÉDITION ÉDITORIALE v2/u);
    assert.equal(f.s.run.calls,size+2);assert.equal(f.s.run.reservedOutputTokens+9000,tokens);
    assert.ok(f.h.requests.every(r=>r.body.text.format.name.endsWith('_v2')));
    for(const [i,page] of result.pages.entries()){

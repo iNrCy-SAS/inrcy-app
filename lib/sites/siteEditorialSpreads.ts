@@ -48,23 +48,23 @@ export function detailView(figure: string, language: Language, id: string, title
 }
 
 /** Some sites put several services on a single page. Keep their supplied names and descriptions together. */
-export function offerComparison(section: SiteGeneratedSection, prose: (text: string) => string): string {
+export function offerComparison(section: SiteGeneratedSection, prose: (text: string) => string, heading: "h2" | "h3" = "h3"): string {
   if (section.type !== "services" || section.items.length < 2 || section.presentation?.layout || section.presentation?.density) return "";
   const entries = [];
   for (const item of section.items) {
     const parts = /^([^\n]{2,76}?)(?:\s+[—–]\s+|\s*:\s+|\r?\n+)([\s\S]+)$/u.exec(item);
     if (!parts) return "";
-    entries.push('<div><dt>' + escape(parts[1]) + '</dt><dd>' + prose(parts[2]) + '</dd></div>');
+    entries.push('<div><'+heading+'>' + escape(parts[1]) + '</'+heading+'>' + prose(parts[2]) + '</div>');
   }
-  return '<dl class="inrcy-offer-comparison">' + entries.join("") + '</dl>';
+  return '<div class="inrcy-offer-comparison">' + entries.join("") + '</div>';
 }
 
 export function editorialCollectionStyles(style: SiteDesignSystem["style"]): string {
   const offers = `
 .inrcy-offer-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:clamp(16px,2.4vw,36px);margin:1.5rem 0 0}
 .inrcy-offer-comparison>div{border-block-start:2px solid currentColor;padding-block-start:.8em;min-width:0}
-.inrcy-offer-comparison dt{font:650 clamp(20px,2vw,32px)/1.12 var(--site-font-body);overflow-wrap:anywhere}
-.inrcy-offer-comparison dd{margin:.65em 0 0}.inrcy-offer-comparison dd p{margin:0}
+.inrcy-offer-comparison :is(h2,h3){margin:0;font:650 clamp(20px,2vw,32px)/1.12 var(--site-font-body);overflow-wrap:anywhere}
+.inrcy-offer-comparison p{margin:.65em 0 0}
 `;
   if (style === "dynamique") return offers;
   const paper = `

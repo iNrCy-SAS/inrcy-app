@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { SiteBlockTarget, SiteGeneratedPageId, SiteGeneratedProject, SiteGeneratedSection, SiteRefinementMode } from "@/lib/sites/generationContracts";
 import type { SiteDomainLaunch } from "@/lib/sites/domainLaunchContracts";
 import { renderStaticSiteBody, staticSitePreviewUrls } from "@/lib/sites/siteStaticRenderer";
+import { siteSocialLinks, type SiteSocialLink } from "@/lib/sites/siteSocialLinks";
 import { siteBlockNamesSharedRegion, siteSurfaceTint } from "@/lib/sites/siteArtDirection";
 import { staticSiteStylesFor } from "@/lib/sites/siteStaticStyles";
 import { SITE_NEWS_RESIZE_SCRIPT } from "@/lib/sites/siteStaticNewsResizeScript";
@@ -27,6 +28,7 @@ export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSa
  const unlimited=aiEdits?.unlimited===true;
  const noEdits=!unlimited && aiEdits?.remaining===0;
  const [newsWidget,setNewsWidget]=useState<{accountId:string;accent:string;language:string;url:string}|null>(null);
+ const [profiles,setProfiles]=useState<{accountId:string;projectId:string;links:SiteSocialLink[]}|null>(null);
  const [scope,setScope]=useState(initialEditing && onManualSave ? project.pages[0].id+":0" : project.artDirection?.version === 2 ? "" : "site"), [blockPart,setBlockPart]=useState<SiteBlockTarget["part"]>(initialEditing && onManualSave ? "text" : "auto");
  const blockScopes = project.pages.flatMap(page => page.sections.map((section, sectionIndex) => ({
    value: `${page.id}:${sectionIndex}`, pageId: page.id, sectionIndex, title: section.title,
@@ -88,8 +90,13 @@ export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSa
    if(next==="manual" && scope==="site")setScope(blockScopes.find(item=>item.pageId===pageId)?.value ?? "");
    if(next==="manual")setBlockPart("text");
  };
- const urls=staticSitePreviewUrls(project);
- const websiteHtml=renderStaticSiteBody({project,pageId,urls,newsWidget:newsWidget&&newsWidget.accountId===accountId&&newsWidget.accent===project.palette.accent&&newsWidget.language===project.language?{url:newsWidget.url}:null});
+ const urls=useMemo(()=>staticSitePreviewUrls(project),[project]);
+ const websiteStyles=useMemo(()=>staticSiteStylesFor(project),[project]);
+ const websiteHtml=useMemo(()=>renderStaticSiteBody({
+   project,pageId,urls,
+   socialLinks:profiles && profiles.accountId===accountId && profiles.projectId===project.id ? profiles.links : [],
+   newsWidget:newsWidget && newsWidget.accountId===accountId && newsWidget.accent===project.palette.accent && newsWidget.language===project.language ? {url:newsWidget.url} : null,
+ }),[project,pageId,urls,accountId,profiles,newsWidget]);
  const websiteContent=useMemo(()=>({__html:websiteHtml}),[websiteHtml]);
  const destinationOf=(link: HTMLAnchorElement | null)=>link && project.pages.find(page=>page.id===link.dataset.sitePage && urls[page.id]===link.getAttribute("href"))?.id;
  // innerHTML can replace the anchors on any commit. Mark local controls before the document's capture listener can receive a user click.
@@ -99,12 +106,16 @@ export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSa
   }
  });
  useEffect(()=>{
-  if(!accountId||project.artDirection?.version!==2)return;
+  if(!accountId)return;
   const controller=new AbortController(),accent=project.palette.accent,language=project.language;
   const params=new URLSearchParams({accent,lang:language});
   void fetch("/api/sites/direct/news-widget?"+params,{headers:{"X-Inrcy-Account-Id":accountId},credentials:"same-origin",cache:"no-store",signal:controller.signal})
    .then(response=>response.ok?response.json():null)
-   .then(data=>{if(!controller.signal.aborted&&data?.ok&&data.accountId===accountId&&typeof data.widget?.url==="string")setNewsWidget({accountId,accent,language,url:data.widget.url});})
+   .then(data=>{
+     if(controller.signal.aborted || !data?.ok || data.accountId!==accountId)return;
+     setProfiles({accountId,projectId:project.id,links:siteSocialLinks(data.socialLinks)});
+     setNewsWidget(project.artDirection?.version===2 && typeof data.widget?.url==="string" ? {accountId,accent,language,url:data.widget.url} : null);
+   })
    .catch(()=>undefined);
   return()=>controller.abort();
  },[accountId,project.id,project.artDirection?.version,project.palette.accent,project.language]);
@@ -172,7 +183,7 @@ export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSa
  return createPortal(<div ref={panel} className={css.screen} role="dialog" aria-modal="true" aria-label={t("quickFullPreview")} data-site-full-preview data-editing={editing && canRefine || undefined} data-recovered={Boolean(recoveredUrl)} onKeyDown={keys}>
   <header className={css.toolbar}><button ref={close} className={css.back} onClick={onClose} disabled={busy}>← <span>{t("generationBack")}</span></button><span className={css.caption}>{t("quickFullPreview")}{domain?<small>{t(!launchAllowed&&!domainLaunch?.live?"domainLaunchUnavailable":domainLaunch?.live?"domainLaunchConnected":"quickDomainPending",{domain})}</small>:null}</span><div>{onSaveLegal && accountId && modern && <SiteLegalEditor key={accountId + project.id} accountId={accountId} initial={project.legalProfile ?? {}} busy={busy || !canContinue} onSave={onSaveLegal} />}{canRefine?<button ref={modify} onClick={openEditor} aria-pressed={editing} disabled={busy||!canContinue}>{t(onManualSave?"siteDraftEdit":"quickModify")}</button>:null}{canManageDomains&&!liveUrl&&domainLaunch?.status!=="needs_registration"?<button disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")}</button>:null}{!canPublishTechnical&&!liveUrl&&!includedUrl?<span role="status">{t("publicationDeploymentPending")}</span>:null}{liveUrl||includedUrl?<a className={css.primary} href={liveUrl||includedUrl!} target="_blank" rel="noopener noreferrer">{t(liveUrl?"domainLaunchOpen":"launchOpen")} ↗</a>:domainLaunch?.status==="needs_registration"?<button className={css.primary} disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")} →</button>:<button className={css.primary} disabled={busy||!canContinue||!canPublishTechnical||Boolean(domain&&!launchAllowed)} title={domain&&!launchAllowed?t("domainLaunchUnavailable"):undefined} onClick={onPublish}>{t(domainLaunch&&!domainLaunch.live?"domainLaunchContinue":"quickPublish")} ↗</button>}</div></header>
   {recoveredUrl?<aside className={css.recovery} role="status"><div><strong>{t(domainLaunch?.live?"domainLaunchDraftTitle":"quickRecoveredTitle")}</strong><p>{t(domainLaunch?.live?"domainLaunchDraftDiffers":"quickRecoveredHint")}</p></div><a href={recoveredUrl} target="_blank" rel="noopener noreferrer">{recoveredUrl} ↗</a></aside>:null}
-  <style>{staticSiteStylesFor(project)}</style>
+  <style>{websiteStyles}</style>
   {newsWidget && <Script id="inrcy-static-news-resize" strategy="afterInteractive">{SITE_NEWS_RESIZE_SCRIPT}</Script>}
   {/* Only the validated, escaping application renderer can supply this HTML. */}
   <div ref={content} className={css.website} aria-busy={busy} data-pick-block={editing && blockScopes.length>0 || undefined} onClick={event=>{

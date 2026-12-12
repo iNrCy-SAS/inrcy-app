@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { siteAdminDatabase } from "./siteAdminDatabase";
 import { SiteApiError } from "./access";
-import type { SitePipelineCheckpoint, SitePipelineEnvelope, SitePipelineIdentity, SitePipelinePlan } from "./siteGenerationPipelineContracts";
+import { sitePipelineCandidates, type SitePipelineCheckpoint, type SitePipelineEnvelope, type SitePipelineIdentity, type SitePipelinePlan } from "./siteGenerationPipelineContracts";
 
 export const pipelineHash = (value: string) => createHash("sha256").update(value).digest("hex");
 const hash = (value: unknown) => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
@@ -38,16 +38,19 @@ export function createSitePipelineStore(identity: SitePipelineIdentity, register
   let planHash = "", version: 1 | 2 = 1;
   const args = { p_account_id: identity.accountId, p_actor_id: identity.actorId, p_journal_id: identity.journalId,
     p_attempt: identity.attempt, p_worker_id: identity.workerId, p_fence: identity.fence, p_input_hash: identity.inputHash };
-  const call = async (name: string, values: Record<string, unknown>, historicalHash?: string) => {
+  const call = async (name: string, values: Record<string, unknown>, candidates?: SitePipelinePlan[]) => {
     // Saving a validated stage must outlive a disconnected browser, just like the parent journal.
     const result = await siteAdminDatabase.rpc(name, { ...args, ...values }).abortSignal(AbortSignal.timeout(30000));
     if (result.error) {
       if (result.error.message === "SITE_GENERATION_PIPELINE_ACCESS_DENIED") throw new SiteApiError("SITE_ACCESS_DENIED", 403);
       throw new SiteApiError("SITE_AI_PIPELINE_RECOVERY_REQUIRED", 503);
     }
-    if (historicalHash && object(result.data) && object(result.data.run) && result.data.run.planHash === historicalHash) {
-      planHash = historicalHash;
-      version = 1;
+    if (candidates && object(result.data) && object(result.data.run)) {
+      const observed = result.data.run.planHash;
+      const accepted = candidates.find(candidate => pipelineHash(JSON.stringify(candidate)) === observed);
+      if (!accepted || typeof observed !== "string") return bad();
+      planHash = observed;
+      version = accepted.version;
     }
     return parseSitePipelineEnvelope(result.data, planHash, version);
   };
@@ -59,7 +62,7 @@ export function createSitePipelineStore(identity: SitePipelineIdentity, register
       });
     }),
     open(plan, historical) { const serialized = JSON.stringify(plan); planHash = pipelineHash(serialized); version = plan.version;
-    return call("site_generation_pipeline_open", { p_plan_serialized: serialized, p_plan_hash: planHash }, plan.version === 2 && historical?.version === 1 ? pipelineHash(JSON.stringify(historical)) : undefined); },
+    return call("site_generation_pipeline_open", { p_plan_serialized: serialized, p_plan_hash: planHash }, sitePipelineCandidates(plan, historical)); },
     stage(stage, event, payload = {}) { if (!planHash) return Promise.reject(new SiteApiError("SITE_INVALID_REQUEST"));
       return call("site_generation_pipeline_stage", { p_plan_hash: planHash, p_stage: stage, p_event: event, p_payload: payload }); } };
 }

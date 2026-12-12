@@ -56,7 +56,7 @@ test('two Premium establishments publish separate projects, another member can v
       operations.set(scope.operationId,{status:'published',hash:scope.manifestHash,receipt});return host.read(scope);
     }
   };
-  const load=modules({'./siteAdminDatabase':{siteAdminDatabase:{rpc}},'./siteImages':{assertSiteProjectImages:async()=>{}},
+  const load=modules({'./siteSocialChannels':{readSiteSocialChannels:async()=>[]},'./siteAdminDatabase':{siteAdminDatabase:{rpc}},'./siteImages':{assertSiteProjectImages:async()=>{}},
     './creationAccess':{requireSiteCreationAccess:r=>authority(...headers.get(r)),requireSiteCreationRecoveryAccess:async(a,b,options)=>{
       assert.equal(options?.professionalCreation,true);assert.notEqual(options?.infrastructureOnly,true);return authority(a,b);}},
     './siteStaticHost':{readStaticHosts:()=>[{}],selectStaticHost:id=>({id:'ovh-static-001',technicalUrl:technical(id)}),createStaticHostClient:()=>host,

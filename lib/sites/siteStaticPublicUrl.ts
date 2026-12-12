@@ -1,5 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
+import { staticStorageName } from "./siteProfessionalPublicationPolicy";
 
 type PresenceUrl = { url: string | null; source: "manual" | "ovh_static" | null };
 const uuid = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(value);
@@ -14,8 +16,8 @@ export async function readLiveStaticSitePublicUrl(accountId: string, signal?: Ab
   const bounded = signal ? AbortSignal.any([signal, AbortSignal.timeout(3000)]) : AbortSignal.timeout(3000);
   try {
     bounded.throwIfAborted();
-    const database = supabaseAdmin.schema("site_admin_pilot");
-    const sites = await database.from("site_static_sites")
+    const database = supabaseAdmin.schema(isSiteAdminPilotAccount(accountId) ? "site_admin_pilot" : "public");
+    const sites = await database.from(staticStorageName(accountId, "site_static_sites"))
       .select("id,account_id,provider,state,domain_state,public_domain,public_url,domain_proof_hash,current_publication_id,version")
       .eq("account_id", accountId).eq("provider", "ovh_static").eq("state", "ready").eq("domain_state", "live")
       .limit(2).abortSignal(bounded);
@@ -27,7 +29,7 @@ export async function readLiveStaticSitePublicUrl(accountId: string, signal?: Ab
     const url = new URL(site.public_url);
     if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash || url.pathname !== "/"
       || url.hostname !== site.public_domain || url.href !== site.public_url || site.public_url !== `https://${site.public_domain}/`) return null;
-    const result = await database.from("site_static_publications")
+    const result = await database.from(staticStorageName(accountId, "site_static_publications"))
       .select("id,site_id,account_id,version,status,phase,base_url,indexable,manifest_hash")
       .eq("account_id", accountId).eq("site_id", site.id).eq("id", site.current_publication_id)
       .limit(2).abortSignal(bounded);

@@ -23,9 +23,6 @@ const privacyText = {
   th:["ชื่อ อีเมล และข้อความของคุณจะถูกส่งถึงผู้ประกอบการผ่าน iNrCy เพื่อให้สามารถตอบกลับได้","นโยบายความเป็นส่วนตัว"],
   zh:["您的姓名、电子邮箱和留言将通过 iNrCy 发送给商家，以便其回复。","隐私政策"]
 } as const;
-export function siteContactFormHeading(language: SiteGeneratedProject["language"]): string {
-  return labels[language][0];
-}
 export function renderSiteContactForm(project: SiteGeneratedProject, action?: string) {
   if (!project.designSystem) return "";
   if (action !== undefined && !/^https:\/\/app\.inrcy\.com\/api\/sites\/contact\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\/c1\.[A-Za-z0-9_-]{43}$/u.test(action)) throw Error("SITE_STATIC_INVALID_CONTACT_ACTION");
@@ -34,9 +31,9 @@ export function renderSiteContactForm(project: SiteGeneratedProject, action?: st
   const grid="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:18px 24px";
   const label="display:grid;gap:6px;min-width:0;font:600 1rem/1.45 var(--site-font-body)";
   const input="box-sizing:border-box;width:100%;min-height:44px;padding:.72em .85em;border:1px solid currentColor;border-radius:4px;background:var(--site-bg);color:var(--site-text);font:400 1rem/1.45 var(--site-font-body)";
-  return '<section class="inrcy-site-contact-form" aria-labelledby="inrcy-contact-title" style="padding:clamp(20px,4vw,56px);background:var(--site-surface);color:var(--site-card-text)">'
-    +'<h2 id="inrcy-contact-title" style="margin:0 auto .65em">'+e(heading)+'</h2>'
-    +'<form '+(action?'method="post" action="'+e(action)+'"':'method="dialog"')+' accept-charset="UTF-8" style="'+grid+'">'
+  return '<section class="inrcy-site-contact-form" style="padding:clamp(20px,4vw,56px);background:var(--site-surface);color:var(--site-card-text)">'
+    +'<h2 id="inrcy-contact-title" tabindex="-1" style="margin:0 auto .65em">'+e(heading)+'</h2>'
+    +'<form '+(action?'method="post" action="'+e(action)+'"':'method="dialog"')+' aria-labelledby="inrcy-contact-title" accept-charset="UTF-8" style="'+grid+'">'
     +'<input type="hidden" name="lang" value="'+project.language+'"><div hidden aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>'
     +'<label style="'+label+'">'+e(name)+'<input style="'+input+'" type="text" name="name" autocomplete="name" maxlength="120" required></label>'
     +'<label style="'+label+'">'+e(email)+'<input style="'+input+'" type="email" name="email" autocomplete="email" maxlength="254" required></label>'

@@ -16,10 +16,10 @@ const words = {
 
 /** Fixed provider searches from explicit public areas only: no address inference or synthetic map pins.
  * Closed native details keep lazy frames out of the viewport until the visitor chooses a territory. */
-export function renderSiteAreaMap(project: SiteGeneratedProject): string {
+export function renderSiteAreaMap(project: SiteGeneratedProject, heading: "h2" | "h3" = "h2"): string {
   const areas = project.serviceAreas;
   if (!areas?.length) return "";
-  if (project.designSystem) return illustratedTerritory(project, areas);
+  if (project.designSystem) return illustratedTerritory(project, areas, heading);
   const labels = words[project.language];
   return '<section class="inrcy-site-area-map" aria-labelledby="inrcy-area-map-title"><header class="inrcy-area-map-heading"><p class="inrcy-site-kicker">' + e(labels[1]) + '</p><h2 id="inrcy-area-map-title">' + e(labels[0]) + '</h2></header><div class="inrcy-area-map-list">'
     + areas.map((area, index) => {
@@ -63,7 +63,7 @@ function contourPlate(entries: NonNullable<ReturnType<typeof frenchContour>>[]) 
 
 // An engraved silhouette for nationwide France, a landscape for other areas.
 // The accompanying text is the authoritative coverage. No guessed boundaries, positions or distances.
-function illustratedTerritory(project: SiteGeneratedProject, areas: string[]): string {
+function illustratedTerritory(project: SiteGeneratedProject, areas: string[], heading: "h2" | "h3"): string {
   const isFrance = areas.some(area => /^(?:france|france entiere|toute la france|france metropolitaine)$/u.test(area.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase()));
   const silhouette = "M322 60 345 54 361 68 386 73 403 87 425 91 442 103 467 109 458 133 449 145 448 163 433 182 437 194 427 208 441 223 431 234 443 246 431 259 411 261 390 276 366 271 341 264 322 270 308 285 290 280 266 282 241 274 211 266 204 253 213 233 218 198 217 172 208 157 204 143 187 134 184 125 163 117 153 113 158 105 145 103 159 95 184 95 195 104 213 101 231 106 232 92 227 74 239 77 245 92 262 93 278 89 275 83 295 76 307 75 318 67Z M450 260 454 254 454 270 462 276 458 292 451 301 445 292 446 281 442 274 449 269Z";
   const landscape = "M0 228Q60 185 104 197T211 166Q273 135 337 158T449 139Q507 102 640 122V340H0Z";
@@ -82,5 +82,5 @@ function illustratedTerritory(project: SiteGeneratedProject, areas: string[]): s
   const illustration = '<figure style="margin:0">'+drawing+'<figcaption><small>'+e(schematic[project.language])+'</small></figcaption></figure>';
   const plate = mapped.length ? contourPlate(mapped) : "";
   const credit = mapped.length ? '<small><a href="https://github.com/gregoiredavid/france-geojson" target="_blank" rel="noopener noreferrer">IGN ADMIN EXPRESS COG 2018 · Grégoire David</a> · <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" target="_blank" rel="noopener noreferrer">Licence Ouverte</a></small>' : "";
-  return '<section class="inrcy-territory" aria-labelledby="inrcy-area-map-title"><div class="inrcy-territory-art">'+plate+(mapped.length<areas.length?illustration:"")+'</div><div><h2 id="inrcy-area-map-title">'+e(words[project.language][0])+'</h2><ul>'+areas.map(area=>'<li>'+e(area)+'</li>').join("")+'</ul>'+credit+'</div></section>';
+  return '<section class="inrcy-territory" aria-labelledby="inrcy-area-map-title"><div class="inrcy-territory-art">'+plate+(mapped.length<areas.length?illustration:"")+'</div><div><'+heading+' id="inrcy-area-map-title">'+e(words[project.language][0])+'</'+heading+'><ul>'+areas.map(area=>'<li>'+e(area)+'</li>').join("")+'</ul>'+credit+'</div></section>';
 }
