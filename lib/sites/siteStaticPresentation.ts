@@ -41,7 +41,7 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   const art = project.artDirection, page = project.pages.find(item => item.id === pageId);
   const plan = art.sections.find(item => item.pageId === pageId);
   if (!page || !plan) throw new Error("SITE_STATIC_INVALID_PAGE");
-  const program = project.creationProgram ? siteCreationProgram(project.pages.length) : null;
+  const program = project.creationProgram ? siteCreationProgram(project.pages.length, project.creationProgram.version) : null;
   const programPage = program?.pages.find(item => item.id === pageId);
   const pageOpening = programPage && program ? pageId === "home" ? program.id : pageId : null;
   const heroIndex = page.sections.findIndex(section => section.type === "hero");

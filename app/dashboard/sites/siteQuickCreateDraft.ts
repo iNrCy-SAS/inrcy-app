@@ -9,7 +9,7 @@ import { parseSiteDomainLaunchIntent, type SiteDomainLaunchIntent } from "./site
 import { parseSitePreflightCheckpoint, type SitePreflightCheckpoint } from "@/lib/sites/preflightDraftContracts";
 import { parseSiteGenerationRequestJournal, type SiteGenerationRequestJournal } from "./siteGenerationRecoveryClient";
 import { parseDirectLaunchIntent, type DirectLaunchIntent } from "./siteDirectClient";
-import { planSitePagesForCount, planSitePagesForIds } from "@/lib/sites/sitePagePlanning";
+import { isNewSitePageCount, planNewSitePages, planSitePagesForCount, planSitePagesForIds } from "@/lib/sites/sitePagePlanning";
 import { SITE_IMAGE_UUID } from "@/lib/sites/siteImagePolicy";
 
 // The browser journal can contain result, preparation and publication snapshots.
@@ -28,7 +28,7 @@ export function siteDirectionChoice(preset: SiteDirectionPreset, translatedBrief
   return { preset, visualDirection: brief + "\n[iNrCy design: " + preset.toLowerCase() + "]" };
 }
 export type SiteQuickDraft = { version: 2; accountId: string; startedFromDna?: true; instructions: string; media: SiteCreateMediaSelection; pageCount?: number;
-  excludedLibraryPhotoIds?: string[];
+  excludedLibraryPhotoIds?: string[]; mediaSelectionEdited?: true;
   directionChoice?: SiteDirectionChoice;
   result: SiteGenerationResult | null; answers: CreationAnswers; generatedInstructions: string; inputSignature: string | null;
   enrichedMediaSignature: string | null; enrichmentComplete: boolean; imagePending: SiteMediaEnrichmentPending | null;
@@ -36,9 +36,14 @@ export type SiteQuickDraft = { version: 2; accountId: string; startedFromDna?: t
 export const quickDraftKey = (key: string | null) => key ? key + ":quick-create:v2" : null;
 export const legacyQuickDraftKey = (key: string | null) => key ? key + ":quick-create:v1" : null;
 export const emptySiteCreateMedia = (): SiteCreateMediaSelection => ({ images: [], video: null, useAi: true });
+export function quickGenerationDirection(draft: SiteQuickDraft, prepared: CreationAnswers["visualDirection"]) {
+  // The text accepted before its first completed media pass owns its original direction, including an omitted one.
+  const awaitingFirstMedia = draft.result && draft.inputSignature && !draft.enrichmentComplete && !draft.enrichedMediaSignature;
+  return awaitingFirstMedia ? draft.answers.visualDirection : draft.directionChoice?.visualDirection ?? prepared;
+}
 export function emptySiteQuickDraft(accountId: string, acceptedPages?: readonly SiteGeneratedProject["pages"][number]["id"][], initialDesign?: SiteDirectionPreset): SiteQuickDraft {
-  const accepted = acceptedPages ? planSitePagesForIds(acceptedPages) : null;
-  return { version: 2, accountId, instructions: "", media: emptySiteCreateMedia(), ...(initialDesign ? { directionChoice: siteDirectionChoice(initialDesign, "") } : {}), pageCount: accepted?.pageCount ?? 3, result: null, answers: accepted ? { pages: accepted.pageIds } : {}, generatedInstructions: "", inputSignature: null,
+  const accepted = acceptedPages ? (initialDesign ? planNewSitePages(acceptedPages.length) ?? planNewSitePages(4) : planSitePagesForIds(acceptedPages)) : null;
+  return { version: 2, accountId, instructions: "", media: emptySiteCreateMedia(), ...(initialDesign ? { directionChoice: siteDirectionChoice(initialDesign, "") } : {}), pageCount: accepted?.pageCount ?? 4, result: null, answers: accepted ? { pages: accepted.pageIds } : {}, generatedInstructions: "", inputSignature: null,
     enrichedMediaSignature: null, enrichmentComplete: false, imagePending: null, imagePolicy: null, mediaRecoveryBlocked: false, launchJournal: null, directIntent: null, domain: null, domainLaunchIntent: null };
 }
 const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -50,7 +55,7 @@ export function quickPageCount(draft: Pick<SiteQuickDraft, "pageCount" | "answer
   if (draft.generationJournal && !["completed", "known_failed"].includes(draft.generationJournal.status) && Array.isArray(pendingPages) && validPageCount(pendingPages.length)) return pendingPages.length;
   if (validPageCount(draft.pageCount)) return draft.pageCount;
   for (const pages of [pendingPages, draft.answers.pages, draft.result?.project.pages]) if (Array.isArray(pages) && validPageCount(pages.length)) return pages.length;
-  return 3;
+  return 4;
 }
 export function quickGenerationPages(draft: Pick<SiteQuickDraft, "pageCount" | "answers" | "result" | "generationJournal">) {
   const count = quickPageCount(draft), ids = draft.answers.pages;
@@ -60,7 +65,7 @@ export function quickGenerationPages(draft: Pick<SiteQuickDraft, "pageCount" | "
   }
   const current = draft.result?.project.pages.map(page => page.id);
   if (current?.length === count) { const accepted = planSitePagesForIds(current); if (accepted) return accepted.pageIds; }
-  return planSitePagesForCount(count)!.pageIds;
+  return (planNewSitePages(count) ?? planSitePagesForCount(count))!.pageIds;
 }
 export function quickPreferenceAnswers(value: unknown): CreationAnswers {
   const parsed = parseCreationDraft({ version: 1, answers: object(value) ?? {} })?.answers ?? {};
@@ -96,13 +101,17 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
   const directIntent = source.directIntent == null ? null : parseDirectLaunchIntent(source.directIntent, accountId);
   if (source.directIntent != null && !directIntent) return null;
   const generationJournal = parseSiteGenerationRequestJournal(source.generationJournal, accountId);
-  const pageCount = quickPageCount({ pageCount: source.pageCount as number | undefined, answers, result, generationJournal });
+  const savedCount = quickPageCount({ pageCount: source.pageCount as number | undefined, answers, result, generationJournal });
+  const historical = Boolean(result || generationJournal);
+  const pageCount = historical || isNewSitePageCount(savedCount) ? savedCount : 4;
+  if (!historical && answers.pages) answers.pages = planNewSitePages(pageCount)!.pageIds;
   const excluded = source.excludedLibraryPhotoIds;
   if (excluded !== undefined && (!Array.isArray(excluded) || excluded.length > 128 || excluded.some(id => typeof id !== "string" || !SITE_IMAGE_UUID.test(id)))) return null;
   const choice = object(source.directionChoice);
   const preset = choice?.preset === "Light" ? "Authentic" : choice?.preset === "Bold" ? "Dynamic" : choice?.preset === "Elegant" ? "Luxury" : choice?.preset;
   if (source.directionChoice !== undefined && (!choice || !SITE_DIRECTION_PRESETS.includes(preset as SiteDirectionPreset) || !instruction(choice.visualDirection) || !choice.visualDirection.trim())) return null;
   return { version: 2, accountId, ...(source.startedFromDna === true ? { startedFromDna: true as const } : {}), instructions, media, pageCount, result, answers, generatedInstructions, inputSignature,
+    ...(source.mediaSelectionEdited === true && result && !enrichmentComplete ? { mediaSelectionEdited: true as const } : {}),
     ...(Array.isArray(excluded) ? { excludedLibraryPhotoIds: [...new Set<string>(excluded)] } : {}),
     ...(choice ? { directionChoice: { preset: preset as SiteDirectionPreset, visualDirection: choice.visualDirection as string } } : {}),
     enrichedMediaSignature: enrichmentComplete && source.enrichedMediaSignature === quickMediaSignature(media) ? source.enrichedMediaSignature as string : legacy && enrichmentComplete ? quickMediaSignature(media) : null,

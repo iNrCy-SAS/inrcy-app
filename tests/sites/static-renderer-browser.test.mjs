@@ -24,8 +24,8 @@ function previewRuntime(){
  const choose=relative=>{const candidate=path.join(ROOT,relative);return existsSync(candidate)?candidate:path.join(BASE,relative);};
  const sources={};
  for(const [name,file]of [['react','react.production.js'],['react/jsx-runtime','react-jsx-runtime.production.js'],['react-dom','react-dom.production.js'],['react-dom/client','react-dom-client.production.js'],['scheduler','scheduler.production.js']]){const packageName=name.startsWith('react-dom')?'react-dom':name.startsWith('react')?'react':name;sources[name]=readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),'cjs',file),'utf8');}
- for(const file of['lib/sites/generatedProject.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
- return `const sources=${JSON.stringify(sources)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:()=>key=>key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
+ for(const file of['lib/sites/generatedProject.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','app/dashboard/sites/SiteEditFeedback.tsx','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+ return `const sources=${JSON.stringify(sources)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:()=>key=>key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
 }
 test('the modern editor requires scope, highlights the chosen block and sends its exact target on desktop and mobile', {timeout:60000}, async()=>{
  const model=compositionProject('graphic',true);model.artDirection.sections[0].layouts[2]='accordion';
@@ -40,7 +40,7 @@ test('the modern editor requires scope, highlights the chosen block and sends it
  globalThis.edits=[];
  load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
    accountId:${JSON.stringify(accountId)},project:${JSON.stringify(model)},busy:false,domain:null,technicalUrl:null,error:null,
-   onClose(){},async onRefine(...args){globalThis.edits.push(args);},onChooseDomain(){},onPublish(){}
+   onClose(){},async onRefine(...args){globalThis.edits.push(args);return args[1]==='seo'?await new Promise(r=>globalThis.finishEdit=r):false;},onChooseDomain(){},onPublish(){}
  }));`;
  for(const [browserType,width] of [[chromium,1280],[webkit,390]]){
   const browser=await browserType.launch({headless:true});
@@ -81,6 +81,12 @@ test('the modern editor requires scope, highlights the chosen block and sends it
    await scope.selectOption('site');await page.locator('#quick-site-ai-mode').selectOption('seo');
    await instruction.fill('Améliore le SEO');await apply.click();
    assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['Améliore le SEO','seo']);
+   await page.locator('[data-site-edit-status="working"]').waitFor();
+   assert.equal(await page.locator('[data-site-edit-status="verified"]').count(),0);
+   await page.evaluate(()=>globalThis.finishEdit(true));
+   await page.locator('[data-site-edit-status="verified"]').waitFor();
+   await instruction.fill('Précise le titre');
+   assert.equal(await page.locator('[data-site-edit-status="verified"]').count(),0);
    assert.equal(await page.locator('[data-editing-block=true]').count(),0);
   }finally{await browser.close();}
  }
@@ -105,6 +111,30 @@ test('the actual full preview changes page locally with the shared renderer and 
   assert.ok(requests.every(url=>url.startsWith('https://jksufvtiyoexnouzlpdp.supabase.co/storage/')&&/\.(?:webp|mp4)$/u.test(url)
     || browserType.name()==='webkit'&&/^blob:null\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(url)),browserType.name()+': only account-owned HTTPS media or local WebKit media transport attempted');
  }finally{await browser.close();}}
+});
+
+test('legacy section text can be selected in the editor without changing exported HTML',async()=>{
+ const model=project({count:3}),bundle=buildStaticSiteBundle(input({project:model}));
+ assert.doesNotMatch(bundle.files.find(f=>f.path==='index.html').content,/data-preview-anchor|id="inrcy-section-home-1"/);
+ const browser=await chromium.launch();
+ try {
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.route('**/*',route=>route.abort());await page.setContent('<div id="root"></div>');
+  await page.addScriptTag({content:previewRuntime()+`const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+   globalThis.edits=[];load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
+    project:${JSON.stringify(model)},busy:false,domain:null,technicalUrl:null,error:null,onClose(){},async onRefine(...args){edits.push(args);return true;},onChooseDomain(){},onPublish(){}}));`});
+  await page.getByRole('button',{name:'quickModify',exact:true}).click();
+  await page.locator('[data-preview-edit="home:1"]').focus();await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#quick-site-ai-scope').inputValue(),'home:1');
+  assert.equal(await page.locator('#quick-site-block-mode').inputValue(),'text');
+  assert.equal(await page.locator('#quick-site-block-mode option').count(),1);
+  assert.equal(await page.locator('[data-preview-edit="header"]').count(),0);
+  await page.locator('#quick-site-ai-edit').fill('Corriger le titre');
+  await page.getByRole('button',{name:/quickApply/}).click();
+  assert.deepEqual(await page.evaluate(()=>edits.at(-1)),['Corriger le titre',undefined,{pageId:'home',sectionIndex:1,part:'text'}]);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('[data-preview-anchor]').count(),0);
+ }finally{await browser.close();}
 });
 
 test('a dirty dashboard guards real exits but preview navigation, CTA and mobile menu stay local', {timeout:60000}, async()=>{

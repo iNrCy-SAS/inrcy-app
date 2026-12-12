@@ -1056,141 +1056,167 @@
   },
   "app/dashboard/sites/DomainSelection.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SiteCreateMedia.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SiteCreationWorkspace.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SiteDomainLaunchStatus.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SiteFullPreview.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SiteGeneratedPreview.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SiteGenerationExperience.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SiteImagesPanel.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SiteImportWorkspace.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SiteLaunchPanel.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts",
       "app/api/sites/pool/run/route.ts",
       "lib/sites/adminPoolRuntime.ts",
       "lib/sites/commonPoolRefillRuntime.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SitePageSubscription.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran. La confirmation du supplément vérifie aussi le titulaire de la souscription.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "app/api/sites/page-subscription/route.ts",
+      "lib/sites/sitePageSubscription.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SiteQuickCreate.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts",
       "app/api/sites/pool/run/route.ts",
       "lib/sites/adminPoolRuntime.ts",
       "lib/sites/commonPoolRefillRuntime.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/SitesClient.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/WordPressConnectionPanel.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/WordPressManagement.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours expérimental privé réservé au seul acteur et compte principal explicitement approuvés. Le composant serveur Sites refuse le montage avant son client si enabled, paire exacte, rôle admin en base et appartenance owner/default ne sont pas tous confirmés. Aucune capacité autonome ou surface nouvelle de l’assistant Basique public n’est revendiquée ; les autres comptes conservent leur interface existante.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
   "app/dashboard/sites/DomainRegistrationPanel.tsx": {
     "disposition": "out_of_pack",
-    "reason": "Parcours privé Sites réservé au seul acteur et compte principal configurés du pilote, confirmé côté serveur avant le montage. Le panneau ne se monte que dans la création autorisée ; ses lectures, devis, confirmations du titulaire et commandes passent aussi par requireSiteCreationAccess frais et la politique de domaine incluse. Les 20 contrôles, y compris les liens de contrats et consentements, ne sont pas déclarés comme capacités de l’assistant Basique public. Aucun droit de création ou d’achat n’est ajouté aux autres comptes.",
+    "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [
       "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
       "lib/sites/adminPilotAccess.ts",
       "lib/sites/creationAccess.ts",
       "lib/sites/creationAccessPolicy.ts",
@@ -1201,6 +1227,6 @@
       "lib/sites/domainRegistrationService.ts",
       "lib/sites/domainRegistrationPolicy.ts"
     ],
-    "gateAnchor": "if (!await readCurrentSiteAdminPilotIdentity()) notFound();"
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   }
 }

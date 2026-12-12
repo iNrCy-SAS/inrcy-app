@@ -1,0 +1,4 @@
+.option { flex:0 0 auto; align-self:stretch; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.625rem; padding:.625rem 1rem; color:var(--inrcy-theme-text-primary,#eef4ff); font-size:.875rem; }
+.option p { margin:0; max-width:66ch; line-height:1.55; }
+.option button,.option a { min-height:40px; padding:.45rem .8rem; color:inherit; border:1px solid var(--inrcy-theme-border,#7786a7); border-radius:8px; background:var(--inrcy-theme-surface-soft,#243657); font:inherit; cursor:pointer; }
+.option :focus-visible { outline:3px solid var(--inrcy-theme-focus-ring,#91c8ff); outline-offset:2px; }

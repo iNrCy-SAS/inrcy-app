@@ -1,151 +1,96 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { action, ACCOUNT, BASE, modules, PRESETS, RequestError, REVISION } from './page-selection.fixture.mjs';
+import {action,ACCOUNT,REVISION,modules} from './page-selection.fixture.mjs';
+import {compositionProject} from './composition-renderer.fixture.mjs';
 
-const { project } = await import(pathToFileURL(path.join(BASE, 'tests/sites/static-renderer.fixture.mjs')).href);
-const load = modules();
-const drafts = load('app/dashboard/sites/siteQuickCreateDraft.ts');
-const planning = load('lib/sites/sitePagePlanning.ts');
-const recovery = load('app/dashboard/sites/siteDraftRecoveryClient.ts');
-const ref = current => ({ current });
-const ignore = () => {};
-function fixture() {
- const old = { ...drafts.emptySiteQuickDraft(ACCOUNT), result: { ok: true, accountId: ACCOUNT, version: 1, dnaRevision: REVISION, persisted: false, project: project() } };
- const calls = [], errors = [], draftRef = ref(old);
- const scope = {
-  enabled: true, scopeReady: true, locked: ref(false), mediaBusy: false, mediaBusyRef: ref(false), recoveryPending: false,
-  recoveryCheckedKey: ref('scope'), cacheKey: 'scope', scopeRef: ref('scope'), accountId: ACCOUNT, alive: ref(true),
-  sequence: ref(0), domainReadSequence: ref(0), controller: ref(null), draftRef, resetUnavailable: ref(false),
-  t: key => key, SiteConnectionRequestError: RequestError, SiteImagesRequestError: load("app/dashboard/sites/siteImagesClient.ts").SiteImagesRequestError, setError: value => errors.push(value),
-  setBusy: ignore, setQueued: ignore, setPreview: ignore, setPhase: ignore, setPublicPending: ignore, setTechnicalUrl: ignore,
-  setPublicationMatchesPreview: ignore, setDomainLaunch: ignore, setMatchedDomainProject: ignore, setDomainLaunchAllowed: ignore,
-  setRecoveryCandidate: ignore, setRecoveryKeptLocal: ignore, setDraft: next => calls.push(['display', next]),
-  onAnswersChange: answers => calls.push(['answers', answers]), confirmInrcy: async () => { calls.push(['confirm']); return true; },
-  assertCurrentDraft: ignore,
-  savePreviewCopy: async saved => { calls.push(['checkpoint', saved]); },
-  readDirectSiteState: async () => ({ publication: null }), readSiteDomainLaunchState: async () => ({ launch: null }),
-  readSiteGenerationJournal: async () => null, store: (draft, strict) => { calls.push(['write', draft, strict]); },
-  emptySiteQuickDraft: drafts.emptySiteQuickDraft, planSitePagesForCount: planning.planSitePagesForCount,
-  isCompletedDomainLaunchIntent: load('app/dashboard/sites/siteDomainLaunchClient.ts').isCompletedDomainLaunchIntent,
- };
- scope.pendingGeneration = action('pendingGeneration', {});
- scope.unresolvedIntent = action('unresolvedIntent', {});
- scope.pendingDraftWork = action('pendingDraftWork', scope);
- function start() { scope.run = action('run', scope); return action('startFromDna', scope)(); }
- return { scope, start, old, errors, calls, draftRef };
+test('legacy text patches have no style field and keep the original public renderer',()=>{
+ const blockLoad=modules({'./access':{SiteApiError:class extends Error{}}});
+ const blockEdit=blockLoad('lib/sites/siteBlockRefinement.ts').siteBlockRefinement;
+ const source=site(4);delete source.creationProgram;delete source.designIdentity;delete source.sharedRegions;
+ const {typography,spacing,grid,rhythm,imageFrame,imagePosition,detail,concept}=source.artDirection;
+ source.artDirection={version:1,concept,hero:'split',typography,spacing,grid,rhythm,imageFrame,imagePosition,detail,sections:source.pages.map(p=>({pageId:p.id,layouts:p.sections.map(()=>'split')}))};
+ const target={pageId:'home',sectionIndex:0,part:'text'},before=structuredClone(source.pages);
+ const patch=blockEdit(source,target),fields=patch.schema.properties.changes.items.anyOf.map(f=>f.properties.field.enum[0]);
+ assert.deepEqual(fields.filter(field=>!['title','body','items','ctaLabel'].includes(field)),[]);
+ const edited=patch.apply({changes:[{field:'title',value:'Un nouveau titre'}]},()=>{});
+ assert.equal(edited.title,'Un nouveau titre');assert.equal(edited.presentation,undefined);
+ assert.deepEqual(source.pages,before);assert.equal(source.artDirection.version,1);
+ assert.throws(()=>blockEdit(source,{...target,part:'design'}));assert.throws(()=>blockEdit(source,{...target,part:'images'}));
+});
+
+const load=modules(), programs=load('lib/sites/siteCreationPrograms.ts'), planning=load('lib/sites/sitePagePlanning.ts');
+const {canonicalSiteGenerationInput,normalizeSiteProjectRedesign}=load('lib/sites/siteGenerationJournalContracts.ts');
+const {mergeSiteProjectRevision,siteRevisionPages}=load('lib/sites/siteProjectRedesign.ts');
+const {parseGeneratedSite}=load('lib/sites/generatedProject.ts');
+const drafts=load('app/dashboard/sites/siteQuickCreateDraft.ts');
+
+function site(count,identity='authentic') {
+ const recipe=programs.siteCreationProgram(count,2),project=compositionProject('graphic',true);
+ project.creationProgram={version:2,id:recipe.id};project.designIdentity=identity;
+ project.pages=recipe.pages.map(page=>({id:page.id,title:'Page '+page.id,navLabel:'Voir '+page.id,
+  sections:page.blocks.map((block,i)=>({type:block.type,title:'Titre '+i,body:'Description du métier '+page.id,items:[],cta:null}))}));
+ project.artDirection.sections=recipe.pages.map(page=>({pageId:page.id,opening:page.opening,layouts:page.blocks.map(b=>b.layout),density:page.blocks.map(b=>b.density),media:page.blocks.map(b=>b.media)}));
+ project.seo={pages:project.pages.map(page=>({id:page.id,title:'Titre '+page.id,description:'Description du métier '+page.id}))};
+ const normalized=parseGeneratedSite(project);assert.ok(normalized);return normalized;
 }
-test('checkpoint the exact displayed preview before replacing the local draft; reload requires an explicit choice of account copy', async () => {
- const f = fixture(); await f.start();
- assert.deepEqual(f.calls.map(x => x[0]), ['confirm','checkpoint','write','display','answers']);
- assert.equal(f.calls[1][1], f.old.result.project); assert.equal(f.calls[2][2], true);
- const restored = drafts.parseSiteQuickDraft(JSON.parse(drafts.encodeSiteQuickDraft(f.draftRef.current)), ACCOUNT);
- assert.equal(restored.startedFromDna, true); assert.equal(restored.pageCount, 3); assert.deepEqual(restored.answers.pages, PRESETS[0]);
- for (const key of ['result','directIntent','domainLaunchIntent','domain','preflightDraft','launchJournal','generationJournal','imagePending']) assert.equal(restored[key], null, key);
- assert.equal(recovery.siteDraftRecoveryDisposition(restored, { intent: { accountId: ACCOUNT }, project: f.old.result.project }), 'different');
-});
-test('lock is held before the dialog; cancellation and an account change during confirmation leave the original intact', async () => {
- for (const changeAccount of [false,true]) {
-  const f = fixture(); let resolve;
-  f.scope.confirmInrcy = () => new Promise(yes => { resolve = yes; });
-  const running = f.start(); assert.equal(f.scope.locked.current, true); await f.start();
-  if (changeAccount) f.scope.scopeRef.current = 'other';
-  resolve(changeAccount); await running; assert.equal(f.draftRef.current, f.old); assert.deepEqual(f.calls, []);
- }
-});
-test('local generation, media, direct, legacy launch and recovery operations prevent a reset', async () => {
- for (const [key, value] of Object.entries({ imagePending:{}, mediaRecoveryBlocked:true, generationJournal:{status:'unknown'}, directIntent:{status:'submitting'}, launchJournal:{preparation:{requestId:'old'}} })) {
-  const f=fixture(); f.old[key]=value; await f.start(); assert.equal(f.draftRef.current,f.old); assert.ok(!f.calls.some(c=>c[0]==='confirm'),key);
- }
- for (const guard of ['resetUnavailable','mediaBusyRef']) { const f=fixture(); f.scope[guard].current=true; await f.start(); assert.ok(!f.calls.some(c=>c[0]==='confirm')); }
-});
-test('unsettled account journals, mismatching domain proof and read failures keep the preview', async () => {
- for (const [read, response] of [
-  ['readDirectSiteState',{publication:{status:'needs_attention'}}], ['readSiteDomainLaunchState',{launch:{live:false}}],
-  ['readSiteGenerationJournal',{status:'processing'}], ['readSiteGenerationJournal',new Error('offline')],
-  ['readSiteDomainLaunchState',{launch:{live:true,domain:'other.test'}}],
- ]) {
-  const f=fixture(); if(response.launch?.live) f.old.domainLaunchIntent={domain:'selected.test'};
-  f.scope[read]=async()=>{if(response instanceof Error) throw response; return response;};
-  await f.start(); assert.equal(f.draftRef.current,f.old); assert.ok(!f.calls.some(c=>c[0]==='checkpoint')); assert.ok(f.errors.at(-1));
- }
-});
-test('server acknowledgement and durable browser storage are both required before replacement', async () => {
- for (const fail of ['save','store','scope']) {
-  const f=fixture(); f.scope.savePreviewCopy=async()=>{if(fail==='save')throw new Error('offline'); if(fail==='scope')f.scope.scopeRef.current='other';};
-  if(fail==='store')f.scope.store=draft=>{if(draft!==f.old)throw new RequestError('SITE_CREATE_STORAGE_UNAVAILABLE');};
-  await f.start(); assert.equal(f.draftRef.current,f.old); assert.ok(!f.calls.some(c=>c[0]==='display'));
-  if(fail==='store')assert.equal(f.errors.at(-1),'quickDraftStorageError');
- }
-});
 
-test('reset preserves the old preview after domain activation or republication and rejects unresolved or different operations', async () => {
- const intent={id:'launch-1',domain:'atelier.example',publicationId:'initial-v1',projectHash:'initial-hash'};
- const live={id:intent.id,domain:intent.domain,live:true,ownership:'verified',publicationId:'activation-v3',projectHash:intent.projectHash};
- for (const [saved,launch,status,allowed] of [
-  [intent,live,'applied',true], [intent,{...live,publicationId:'new-v4',projectHash:'new-hash'},'applied',true],
-  [{...intent,id:null},{...live,publicationId:intent.publicationId},'applied',false], [{...intent,id:'other'},live,'applied',false],
-  [intent,{...live,domain:'other.example'},'applied',false], [intent,{...live,live:false},'applied',false],
-  [intent,{...live,ownership:'unverified'},'applied',false], [intent,null,'applied',false],
-  [intent,live,'pending',false], [intent,live,'needs_attention',false], [intent,live,null,false],
- ]) {
-  const f=fixture();f.old.domainLaunchIntent=saved;f.scope.readSiteDomainLaunchState=async()=>({launch});
-  f.scope.readDirectSiteState=async()=>({publication:status?{status}:null});
-  await f.start();
-  if (allowed) {
-   assert.deepEqual(f.calls.map(x=>x[0]),['confirm','checkpoint','write','display','answers']);
-   assert.equal(f.calls[1][1],f.old.result.project);assert.equal(f.draftRef.current.startedFromDna,true);
-   assert.deepEqual(f.draftRef.current.answers.pages,PRESETS[0]);
-  } else {
-   assert.deepEqual(f.calls.map(x=>x[0]),['confirm']);assert.equal(f.draftRef.current,f.old);
-   assert.equal(f.errors.at(-1),'draftRecoveryPublicationPending');
+test('the three new programs and the six archived programs retain their versioned page order',()=>{
+ for(const size of [3,4,5,6,7,8]){
+  const old=programs.siteCreationProgram(size,1);assert.deepEqual(old.pages.map(p=>p.id),planning.planSitePagesForCount(size).pageIds);
+  const recipe=programs.siteCreationProgram(size,2),plan=planning.planNewSitePages(size);
+  if(size%2){assert.equal(recipe,null);assert.equal(plan,null);continue;}
+  assert.deepEqual(recipe.pages.map(p=>p.id),plan.pageIds);
+  assert.deepEqual(programs.parseSiteProgramReference({version:2,id:recipe.id},plan.pageIds),{version:2,id:recipe.id});
+ }
+});
+test('extending to 6 and 8 retains every approved block, SEO, assigned photo, brand and region',()=>{
+ for(const [from,to] of [[4,6],[4,8],[6,8]]){
+  const source=site(from),candidate=site(to,'dynamic');
+  const first=source.pages[0].sections[0];
+  first.presentation={background:'#442200',heroLayout:'stacked'};
+  source.sharedRegions={news:{title:'Journal de l’atelier'}};
+  source.artDirection.headerBackground='#426359';
+  source.pages[0].title='Mon accueil';source.seo.pages[0].title='Mon titre SEO';
+  const revision={mode:'extend',pageCount:to,designIdentity:'dynamic'};
+  const merged=parseGeneratedSite(mergeSiteProjectRevision(source,revision,candidate));
+  assert.ok(merged);assert.equal(merged.id,source.id);assert.equal(merged.designIdentity,source.designIdentity);
+  for(const origin of source.pages){
+   assert.deepEqual(merged.pages.find(page=>page.id===origin.id),origin);
+   assert.deepEqual(merged.artDirection.sections.find(p=>p.pageId===origin.id),source.artDirection.sections.find(p=>p.pageId===origin.id));
+   assert.deepEqual(merged.seo.pages.find(p=>p.id===origin.id),source.seo.pages.find(p=>p.id===origin.id));
   }
+  for(const field of ['tagline','contact','visuals','video','palette','sharedRegions'])assert.deepEqual(merged[field],source[field]);
+  assert.equal(merged.artDirection.headerBackground,'#426359');assert.equal(merged.pages.length,to);
  }
 });
-
-test('a concurrent update or failed guarded persist immediately before the checkpoint prevents its POST', async () => {
- for (const storageFailure of [false,true]) {
-  let posts=0, changed=false;
-  const {checkpointSiteDraftPreview}=modules({'./siteConnectionClient':{SiteConnectionRequestError:RequestError,
-   requestSiteJson:async()=>{posts++;throw Error('unexpected POST');}
-  }})('app/dashboard/sites/sitePreflightDraftClient.ts');
-  await assert.rejects(checkpointSiteDraftPreview({
-   accountId:ACCOUNT, project:project(), signal:new AbortController().signal,
-   persist:async()=>{if(storageFailure)throw new RequestError('SITE_CREATE_STORAGE_UNAVAILABLE');changed=true;},
-   checkCurrent:()=>{if(changed)throw new RequestError('SITE_LOCAL_DRAFT_CHANGED');},
-  }),e=>e.code===(storageFailure?'SITE_CREATE_STORAGE_UNAVAILABLE':'SITE_LOCAL_DRAFT_CHANGED'));
-  assert.equal(posts,0);
- }
+test('an extension retains a nonstandard historic role, while an explicit redesign installs the entire new recipe on the existing site',()=>{
+ const source=site(4);source.pages[2].id='approach';source.artDirection.sections[2].pageId='approach';source.seo.pages[2].id='approach';
+ delete source.creationProgram;delete source.designIdentity;assert.ok(parseGeneratedSite(source));
+ const small={mode:'extend',pageCount:4,designIdentity:'dynamic'};
+ assert.equal(siteRevisionPages(source,small),null);
+ const extended=parseGeneratedSite(mergeSiteProjectRevision(source,{...small,pageCount:6},site(6)));
+ assert.deepEqual(extended.pages.find(p=>p.id==='approach'),source.pages[2]);assert.equal(extended.pages.length,6);
+ const candidate=site(8,'dynamic');candidate.title='Nouvelle rédaction';candidate.palette.accent='#755533';
+ const rebuilt=parseGeneratedSite(mergeSiteProjectRevision(source,{...small,mode:'rebuild',pageCount:8},candidate));
+ assert.equal(rebuilt.title,candidate.title);assert.equal(rebuilt.designIdentity,'dynamic');
+ assert.deepEqual(rebuilt.pages,candidate.pages);assert.equal(rebuilt.palette.accent,source.palette.accent);
+ for(const key of ['id','contact','visuals','video'])assert.deepEqual(rebuilt[key],source[key]);
 });
-
-test('a last writer after the checkpoint is preserved at the final local replacement',async()=>{
- const f=fixture();let durable='A',writes=0;
- f.scope.assertCurrentDraft=()=>{if(durable!=='A')throw new RequestError('SITE_LOCAL_DRAFT_CHANGED');};
- f.scope.store=(_next,_strict,_serverBacked,checkCurrent)=>{checkCurrent();writes++;};
- f.scope.savePreviewCopy=async()=>{durable='B';};
- await f.start();
- assert.equal(writes,0);assert.equal(durable,'B');assert.equal(f.draftRef.current,f.old);assert.equal(f.errors.at(-1),'workspaceErrorChanged');
+test('journal hashes bind mode, format, identity, instruction and original source; legacy requests keep their canonical form',()=>{
+ const input={operation:'refine',accountId:ACCOUNT,dnaRevision:REVISION,instruction:'Mon instruction',preferences:{},sourceProjectHash:'b'.repeat(64)};
+ const revision={mode:'extend',pageCount:6,designIdentity:'authentic'};
+ assert.equal(JSON.parse(canonicalSiteGenerationInput(input)).redesign,undefined);
+ const variants=[revision,{...revision,mode:'rebuild'},{...revision,pageCount:8},{...revision,designIdentity:'dynamic'}];
+ const identities=variants.map(redesign=>canonicalSiteGenerationInput({...input,redesign}));
+ assert.equal(new Set(identities).size,4);
+ assert.throws(()=>normalizeSiteProjectRedesign({...revision,pageCount:5}));
+ assert.throws(()=>canonicalSiteGenerationInput({...input,redesign:revision,refinementMode:'text'}));
+ assert.throws(()=>canonicalSiteGenerationInput({...input,operation:'generate',sourceProjectHash:null,redesign:revision}));
 });
-
-test('after reset conflict, queued edits, generation and server-backed writes cannot restore stale bytes even if storage later matches again', async()=>{
- const f=fixture(), key=f.scope.cacheKey, original=drafts.encodeSiteQuickDraft(f.old);
- const observedDraft=ref({key,raw:original}), conflict=ref(null), durable=ref(original);
- let writes=0, generated=0;
- Object.assign(f.scope,{observedDraft,useCallback:fn=>fn,setConflictKey:value=>{conflict.current=value;},recoverySequence:ref(0),
-  localStorage:{getItem:()=>durable.current,setItem:(_key,bytes)=>{writes++;durable.current=bytes;}},encodeSiteQuickDraft:drafts.encodeSiteQuickDraft});
- for(const name of ['assertCurrentDraft','store','update','run']) f.scope[name]=action(name,f.scope);
- f.scope.assertCurrentDraft();
- durable.current=drafts.encodeSiteQuickDraft({...f.old,instructions:'Choix de B'});
- const changed=durable.current;
- for(const patch of [{pageCount:8},{instructions:'texte de A'},{media:{...f.old.media,useAi:false}}]) {
-  const before=f.draftRef.current;
-  f.scope.update(patch);assert.equal(f.draftRef.current,before);
- }
- assert.equal(conflict.current,key);assert.equal(durable.current,changed);
- await f.scope.run(async()=>{generated++;},true,true);
- assert.throws(()=>f.scope.store(f.old,false,true),e=>e.code==='SITE_LOCAL_DRAFT_CHANGED');
- durable.current=original;
- assert.throws(()=>f.scope.store(f.old,true,true),e=>e.code==='SITE_LOCAL_DRAFT_CHANGED');
- assert.equal(generated,0);assert.equal(writes,0);
+test('opening the form peeks at the next size and never clears the approved site or pays for an operation',()=>{
+ const draft={...drafts.emptySiteQuickDraft(ACCOUNT),result:{project:site(4,'luxury')}},before=structuredClone(draft);
+ const trace=[],scope={draftRef:{current:draft},SITE_NEW_PAGE_COUNTS:[4,6,8],pendingDraftWork:()=>false,
+  setRevision:value=>trace.push(value),setRevisionNotes:()=>{},setError:()=>{},setPreview:()=>{},setPhase:value=>trace.push(value)};
+ action('editExistingSite',scope)();assert.deepEqual(trace,[{mode:'extend',pageCount:6,designIdentity:'luxury'},'revision']);
+ assert.deepEqual(draft,before);scope.pendingDraftWork=()=>true;action('editExistingSite',scope)();assert.equal(trace.length,2);
 });

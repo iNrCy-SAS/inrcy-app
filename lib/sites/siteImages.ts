@@ -294,6 +294,7 @@ export async function prepareSiteImage(request: Request): Promise<SiteImagePrepa
     const cost = estimateAiMediaImageSupplierCostMicroUsd({ engine: normalized.imageEngine, format: normalized.format, operation: "generate" });
     if (!Number.isSafeInteger(cost) || cost > budget.maxImageMicroUsd) throw new SiteApiError("SITE_CREATION_BUDGET_EXCEEDED", 422);
   }
+  await (await import("./siteAccountBase")).assertSiteBaseProject(access,project,request.signal);
   const quote = quoteAiMediaRequest(access.accountId, normalized), edition = await getDashboardEditionForAccountId(access.accountId, { strict: true });
   const wallet = await getAiMediaQuotaSnapshot({ accountId: access.accountId, actorAuthUserId: access.actorId, edition });
   if (!wallet.creditsReady) throw new SiteImageError("SITE_IMAGE_QUOTA_UNAVAILABLE", 503);

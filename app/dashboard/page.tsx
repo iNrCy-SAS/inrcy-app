@@ -7,7 +7,7 @@ import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
 import { getChannelConnectionStates, type ChannelStates } from "@/lib/channelConnectionState";
 import { isMetaChannelPilotEnabledForActorAndAccount } from "@/lib/metaChannelRolloutServer";
 
-import { isSiteAdminPilotIdentityAllowed } from "@/lib/sites/adminPilotAccess";
+import { canOpenSiteWorkspace } from "@/lib/sites/professionalAccess";
 
 type InitialOfficialChannelSnapshot = {
   siteAdminPilotIdentity: { actorId: string; accountId: string } | null;
@@ -21,7 +21,7 @@ async function loadInitialOfficialChannelStates(): Promise<InitialOfficialChanne
     if (!current) return null;
     const [metaPilotEnabled, siteAdminPilotAllowed] = await Promise.all([
       isMetaChannelPilotEnabledForActorAndAccount(current.supabase, current.scope.activeUserId),
-      isSiteAdminPilotIdentityAllowed(current.scope.activeAccount.id, current.user.id),
+      canOpenSiteWorkspace(current.scope.activeAccount.id, current.user.id),
     ]);
     return {
       activeUserId: current.scope.activeUserId,

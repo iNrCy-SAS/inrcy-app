@@ -115,3 +115,32 @@ Local verification: node --test tests/sites/site-static-host.test.mjs
 The test uses actual PHP8.3 file writes, locks, rename and journal recovery on
 temporary Windows files. Only Windows POSIX metadata/directory-fsync differences
 have test adapters. It does NOT prove Linux/OVH symlink or Apache semantics.
+
+Professional technical publication
+----------------------------------
+
+Apply the professional creation migration 20261212165000 and static publication
+migration 20261212170000 in order. The existing WordPress connector uses the
+separate migration 20261212132531. Configure an existing verified static host
+and its signing secret using the procedure above.
+
+Enable INRCY_SITE_PREMIUM_ENABLED for establishment access and the WordPress
+connector. INRCY_SITE_PREMIUM_CREATION_ENABLED enables eligible creation and
+import. INRCY_SITE_PREMIUM_PUBLICATION_ENABLED enables publication at the
+technical HTTPS address and recovery of previously accepted technical releases.
+All three flags take the literal value true. The active Premium or Founder
+contract must belong to the selected establishment. A separate establishment
+requires its own approved contract.
+
+The existing authenticated sites-direct cron resumes at most two professional
+publications per pass. It checks the submitting member and establishment
+contract before accessing the host. A receipt must identify the same account,
+site, version, files and operation. The dashboard then checks the public HTML,
+stylesheet and SEO files before offering the verified link. DNS, custom domains
+and registration use the dedicated pilot authorization.
+
+To suspend new professional technical releases and recovery, unset
+INRCY_SITE_PREMIUM_PUBLICATION_ENABLED and redeploy the application. Keep the
+tables, stored snapshots, hosting files and receipts. Requests already sent to
+the host may complete. Restoring the flag lets the worker reconcile those
+operations against their original receipt and immutable publication identifier.

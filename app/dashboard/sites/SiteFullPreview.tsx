@@ -9,18 +9,19 @@ import { renderStaticSiteBody, staticSitePreviewUrls } from "@/lib/sites/siteSta
 import { siteBlockNamesSharedRegion, siteSurfaceTint } from "@/lib/sites/siteArtDirection";
 import { staticSiteStylesFor } from "@/lib/sites/siteStaticStyles";
 import { SITE_NEWS_RESIZE_SCRIPT } from "@/lib/sites/siteStaticNewsResizeScript";
+import SiteEditFeedback from "./SiteEditFeedback";
 import css from "./SiteFullPreview.module.css";
 
-type Props = { accountId?:string;project:SiteGeneratedProject;busy:boolean;domain:string|null;technicalUrl:string|null;error:string|null;publicationMatchesPreview?:boolean;canContinue?:boolean;canRefine?:boolean;compositionRequired?:boolean;onCompose?:()=>Promise<void>;
+type Props = {canManageDomains?:boolean;canPublishTechnical?:boolean; accountId?:string;project:SiteGeneratedProject;busy:boolean;domain:string|null;technicalUrl:string|null;error:string|null;publicationMatchesPreview?:boolean;canContinue?:boolean;canRefine?:boolean;compositionRequired?:boolean;onCompose?:()=>Promise<void>;
   domainLaunch?:SiteDomainLaunch|null;domainMatchesPreview?:boolean;launchAllowed?:boolean;
-  onClose:()=>void;onRefine:(instruction:string,mode?:SiteRefinementMode,blockTarget?:SiteBlockTarget)=>Promise<void>;onChooseDomain:()=>void;onPublish:()=>void };
-export default function SiteFullPreview({accountId,project,busy,domain,technicalUrl,error,publicationMatchesPreview=false,canContinue=true,canRefine=true,compositionRequired=false,onCompose,domainLaunch=null,domainMatchesPreview=false,launchAllowed=false,onClose,onRefine,onChooseDomain,onPublish}:Props){
+  onClose:()=>void;onRefine:(instruction:string,mode?:SiteRefinementMode,blockTarget?:SiteBlockTarget)=>Promise<boolean | void>;onChooseDomain:()=>void;onPublish:()=>void };
+export default function SiteFullPreview({canManageDomains=true,canPublishTechnical=true,accountId,project,busy,domain,technicalUrl,error,publicationMatchesPreview=false,canContinue=true,canRefine=true,compositionRequired=false,onCompose,domainLaunch=null,domainMatchesPreview=false,launchAllowed=false,onClose,onRefine,onChooseDomain,onPublish}:Props){
  const t=useTranslations("dashboard.siteWorkspace"),[pageId,setPageId]=useState<SiteGeneratedPageId>("home"),[editing,setEditing]=useState(false),[instruction,setInstruction]=useState("");
  const [newsWidget,setNewsWidget]=useState<{accountId:string;accent:string;language:string;url:string}|null>(null);
- const [scope,setScope]=useState(""), [blockPart,setBlockPart]=useState<SiteBlockTarget["part"]>("auto");
- const blockScopes = project.artDirection?.version === 2 ? project.pages.flatMap(page => page.sections.map((section, sectionIndex) => ({
+ const [scope,setScope]=useState(project.artDirection?.version === 2 ? "" : "site"), [blockPart,setBlockPart]=useState<SiteBlockTarget["part"]>("auto");
+ const blockScopes = project.pages.flatMap(page => page.sections.map((section, sectionIndex) => ({
    value: `${page.id}:${sectionIndex}`, pageId: page.id, sectionIndex, title: section.title,
- }))) : [];
+ })));
  const selectedBlock = blockScopes.find(item => item.value === scope);
  const modern = project.artDirection?.version === 2;
  const headerSelected = scope === "header" && modern, footerSelected = scope === "footer" && modern, newsSelected = scope === "news" && modern;
@@ -35,6 +36,22 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
  const hasPhotos = photos.length > 0;
  const selectedElement = selectedBlock ? `#inrcy-section-${selectedBlock.pageId}-${selectedBlock.sectionIndex + 1}` : headerSelected ? ".inrcy-site-header" : footerSelected ? ".inrcy-site-footer" : newsSelected ? ".inrcy-site-news" : null;
  const [refinementMode,setRefinementMode]=useState<SiteRefinementMode>("auto");
+ const [feedback,setFeedback]=useState<{key:string;status:"working"|"verified"}|null>(null);
+ const submitting=useRef(false);
+ const editKey=JSON.stringify([accountId,project.id,scope,blockPart,newsPart,refinementMode,surfaceSelected?headerColor:instruction]);
+ const submitRefinement=async()=>{
+   if(submitting.current||busy||!canContinue||!canRefine||!hasScope||outsideBlock)return;
+   const requestText=surfaceSelected?(headerSelected?`Mets le header en ${headerColor}`:headerColor):instruction.trim();
+   if(!requestText)return;
+   const mode=headerSelected?"design":footerSelected?"footer_surface":newsSelected?(newsPart==="title"?"news_title":"news_surface"):selectedBlock||refinementMode==="auto"?undefined:refinementMode;
+   const target=selectedBlock?{pageId:selectedBlock.pageId,sectionIndex:selectedBlock.sectionIndex,part:blockPart}:undefined;
+   submitting.current=true;
+   setFeedback({key:editKey,status:"working"});
+   try {
+     const verified=target?await onRefine(requestText,mode,target):await onRefine(requestText,mode);
+     setFeedback(verified?{key:editKey,status:"verified"}:null);
+   } finally { submitting.current=false; }
+ };
  const panel=useRef<HTMLDivElement>(null),content=useRef<HTMLDivElement>(null),close=useRef<HTMLButtonElement>(null),edit=useRef<HTMLTextAreaElement>(null),modify=useRef<HTMLButtonElement>(null),wasEditing=useRef(false),previousPage=useRef(pageId);
  const urls=staticSitePreviewUrls(project);
  const websiteHtml=renderStaticSiteBody({project,pageId,urls,newsWidget:newsWidget&&newsWidget.accountId===accountId&&newsWidget.accent===project.palette.accent&&newsWidget.language===project.language?{url:newsWidget.url}:null});
@@ -71,14 +88,15 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
   return()=>document.removeEventListener("keydown",outsideKey);
  },[busy,editing,onClose]);
  const closeMenu=()=>{content.current?.querySelectorAll('details[data-site-menu][open]').forEach(menu=>menu.removeAttribute("open"));};
- const dismissEditing=()=>{setEditing(false);modify.current?.focus({preventScroll:true});};
+ const dismissEditing=()=>{setEditing(false);setFeedback(null);modify.current?.focus({preventScroll:true});};
  const navigate=(id:SiteGeneratedPageId)=>{closeMenu();setPageId(id);content.current?.scrollTo({top:0,behavior:"instant"});};
  const keys=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy){event.preventDefault();const menu=content.current?.querySelector<HTMLDetailsElement>('details[data-site-menu][open]');if(menu){closeMenu();menu.querySelector<HTMLElement>("summary")?.focus();return;}if(editing)dismissEditing();else onClose();}if(event.key!=="Tab")return;const nodes=[...(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],summary,input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')||[])].filter(item=>item.offsetParent!==null);if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}};
  useLayoutEffect(() => {
    const container=content.current;
    if(!container)return;
    if(!editing || !blockScopes.length){
-     container.querySelectorAll("[data-preview-edit]").forEach(button=>button.remove());return;
+     container.querySelectorAll("[data-preview-edit]").forEach(button=>button.remove());
+     container.querySelectorAll<HTMLElement>("[data-preview-anchor]").forEach(node=>{node.removeAttribute("id");delete node.dataset.previewAnchor;});return;
    }
    const add=(node:Element|null,value:string,name:string)=>{
      if(!node)return;
@@ -89,9 +107,16 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
      button.textContent="✎";button.setAttribute("aria-label",t("quickModify")+" — "+name);
      button.title=t("quickModify")+" — "+name;node.prepend(button);
    };
-   add(container.querySelector(".inrcy-site-header"),"header",t("blockHeaderLabel"));
-   add(container.querySelector(".inrcy-site-footer"),"footer",t("blockFooterLabel"));
-   add(container.querySelector(".inrcy-site-news"),"news",t("blockNewsLabel"));
+   if(modern){
+     add(container.querySelector(".inrcy-site-header"),"header",t("blockHeaderLabel"));
+     add(container.querySelector(".inrcy-site-footer"),"footer",t("blockFooterLabel"));
+     add(container.querySelector(".inrcy-site-news"),"news",t("blockNewsLabel"));
+   }else{
+     // Historical HTML has one direct section per saved block; mark the preview DOM only.
+     container.querySelectorAll<HTMLElement>(".inrcy-site-sections > .inrcy-project-section").forEach((node,index)=>{
+       node.id=`inrcy-section-${pageId}-${index+1}`;node.dataset.previewAnchor="true";
+     });
+   }
    for(const block of blockScopes.filter(item=>item.pageId===pageId)){
      add(container.querySelector(`#inrcy-section-${block.pageId}-${block.sectionIndex+1}`),block.value,block.title);
    }
@@ -109,7 +134,7 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
  const includedUrl=technicalUrl&&publicationMatchesPreview&&!domain?technicalUrl:null;
  const recoveredUrl=domainLaunch?.live?(domainMatchesPreview?null:domainLaunch.publicUrl):technicalUrl&&!publicationMatchesPreview?technicalUrl:null;
  return createPortal(<div ref={panel} className={css.screen} role="dialog" aria-modal="true" aria-label={t("quickFullPreview")} data-site-full-preview data-recovered={Boolean(recoveredUrl)||compositionRequired} onKeyDown={keys}>
-  <header className={css.toolbar}><button ref={close} className={css.back} onClick={onClose} disabled={busy}>← <span>{t("generationBack")}</span></button><span className={css.caption}>{t("quickFullPreview")}{domain?<small>{t(!launchAllowed&&!domainLaunch?.live?"domainLaunchUnavailable":domainLaunch?.live?"domainLaunchConnected":"quickDomainPending",{domain})}</small>:null}</span><div>{canRefine&&!compositionRequired?<button ref={modify} onClick={()=>setEditing(value=>!value)} disabled={busy||!canContinue}>{t("quickModify")}</button>:null}{!compositionRequired&&!liveUrl&&domainLaunch?.status!=="needs_registration"?<button disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")}</button>:null}{compositionRequired?<button className={css.primary} disabled={busy||!canContinue||!onCompose} onClick={()=>{void onCompose?.();}}>{t(busy?"quickApplying":"importCompose")} ✦</button>:liveUrl||includedUrl?<a className={css.primary} href={liveUrl||includedUrl!} target="_blank" rel="noopener noreferrer">{t(liveUrl?"domainLaunchOpen":"launchOpen")} ↗</a>:domainLaunch?.status==="needs_registration"?<button className={css.primary} disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")} →</button>:<button className={css.primary} disabled={busy||!canContinue||Boolean(domain&&!launchAllowed)} title={domain&&!launchAllowed?t("domainLaunchUnavailable"):undefined} onClick={onPublish}>{t(domainLaunch&&!domainLaunch.live?"domainLaunchContinue":"quickPublish")} ↗</button>}</div></header>
+  <header className={css.toolbar}><button ref={close} className={css.back} onClick={onClose} disabled={busy}>← <span>{t("generationBack")}</span></button><span className={css.caption}>{t("quickFullPreview")}{domain?<small>{t(!launchAllowed&&!domainLaunch?.live?"domainLaunchUnavailable":domainLaunch?.live?"domainLaunchConnected":"quickDomainPending",{domain})}</small>:null}</span><div>{canRefine&&!compositionRequired?<button ref={modify} onClick={()=>setEditing(value=>!value)} disabled={busy||!canContinue}>{t("quickModify")}</button>:null}{canManageDomains&&!compositionRequired&&!liveUrl&&domainLaunch?.status!=="needs_registration"?<button disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")}</button>:null}{!canPublishTechnical&&!compositionRequired&&!liveUrl&&!includedUrl?<span role="status">{t("publicationDeploymentPending")}</span>:null}{compositionRequired?<button className={css.primary} disabled={busy||!canContinue||!onCompose} onClick={()=>{void onCompose?.();}}>{t(busy?"quickApplying":"importCompose")} ✦</button>:liveUrl||includedUrl?<a className={css.primary} href={liveUrl||includedUrl!} target="_blank" rel="noopener noreferrer">{t(liveUrl?"domainLaunchOpen":"launchOpen")} ↗</a>:domainLaunch?.status==="needs_registration"?<button className={css.primary} disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")} →</button>:<button className={css.primary} disabled={busy||!canContinue||!canPublishTechnical||Boolean(domain&&!launchAllowed)} title={domain&&!launchAllowed?t("domainLaunchUnavailable"):undefined} onClick={onPublish}>{t(domainLaunch&&!domainLaunch.live?"domainLaunchContinue":"quickPublish")} ↗</button>}</div></header>
   {recoveredUrl||compositionRequired?<aside className={css.recovery} role="status"><div><strong>{t(compositionRequired?"importComposeTitle":domainLaunch?.live?"domainLaunchDraftTitle":"quickRecoveredTitle")}</strong><p>{t(compositionRequired?"importComposeLead":domainLaunch?.live?"domainLaunchDraftDiffers":"quickRecoveredHint")}</p>{compositionRequired&&error?<p role="alert">{error}</p>:null}</div>{recoveredUrl?<a href={recoveredUrl} target="_blank" rel="noopener noreferrer">{recoveredUrl} ↗</a>:null}</aside>:null}
   <style>{staticSiteStylesFor(project)}</style>
   {newsWidget && <Script id="inrcy-static-news-resize" strategy="afterInteractive">{SITE_NEWS_RESIZE_SCRIPT}</Script>}
@@ -118,7 +143,7 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
     if (!(event.target instanceof Element)) return;
     const button=event.target.closest<HTMLButtonElement>("[data-preview-edit]");
     if(button && editing && !busy){
-      const value=button.dataset.previewEdit!;setScope(value);setBlockPart("auto");
+      const value=button.dataset.previewEdit!;setScope(value);setBlockPart(modern ? "auto" : "text");
       if(["header","footer","news"].includes(value)){setHeaderColor(regionBackground(value));setNewsPart("surface");}
       requestAnimationFrame(()=>{if(["header","footer","news"].includes(value))panel.current?.querySelector<HTMLInputElement>("#quick-site-header-color")?.focus({preventScroll:true});else edit.current?.focus({preventScroll:true});});return;
     }
@@ -127,24 +152,18 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
     if (!editing || busy || event.target.closest("a,button,summary,input,iframe,video")) return;
     const node=event.target.closest<HTMLElement>('[id^="inrcy-section-"]');
     const chosen=node && blockScopes.find(item=>node.id===`inrcy-section-${item.pageId}-${item.sectionIndex+1}`);
-    if(chosen){setScope(chosen.value);setBlockPart("auto");}
+    if(chosen){setScope(chosen.value);setBlockPart(modern ? "auto" : "text");}
   }} dangerouslySetInnerHTML={websiteContent}/>
-  {editing&&canRefine?<form className={css.editPanel} onSubmit={event=>{
+  {editing&&canRefine?<form className={css.editPanel} onChange={()=>setFeedback(null)} onSubmit={event=>{
     event.preventDefault();
-    if(busy||!canContinue||!canRefine||!hasScope||outsideBlock)return;
-    if(surfaceSelected){if(headerSelected)void onRefine(`Mets le header en ${headerColor}`,"design");else void onRefine(headerColor,footerSelected?"footer_surface":"news_surface");return;}
-    if(newsSelected && instruction.trim()){void onRefine(instruction.trim(),"news_title");return;}
-    if(instruction.trim()) {
-      if(selectedBlock) void onRefine(instruction.trim(),undefined,{pageId:selectedBlock.pageId,sectionIndex:selectedBlock.sectionIndex,part:blockPart});
-      else void onRefine(instruction.trim(),refinementMode==="auto"?undefined:refinementMode);
-    }
+    void submitRefinement();
   }}>
     {blockScopes.length>0?<label className={css.refineMode} htmlFor="quick-site-ai-scope">
       <span>{t("blockScopeLabel")}</span><select id="quick-site-ai-scope" disabled={busy} value={scope} onChange={event=>{
         const value=event.target.value, target=blockScopes.find(item=>item.value===value);
-        setScope(value);setBlockPart("auto");if(["header","footer","news"].includes(value)){setHeaderColor(regionBackground(value));setNewsPart("surface");}if(value==="news")navigate("home");if(target)navigate(target.pageId);
+        setScope(value);setBlockPart(modern ? "auto" : "text");if(["header","footer","news"].includes(value)){setHeaderColor(regionBackground(value));setNewsPart("surface");}if(value==="news")navigate("home");if(target)navigate(target.pageId);
       }}>
-        <option value="" disabled>{t("blockScopeChoose")}</option><option value="header">{t("blockHeaderLabel")}</option><option value="footer">{t("blockFooterLabel")}</option><option value="news">{t("blockNewsLabel")}</option><option value="site">{t("blockScopeGlobal")}</option>
+        <option value="" disabled>{t("blockScopeChoose")}</option>{modern ? <><option value="header">{t("blockHeaderLabel")}</option><option value="footer">{t("blockFooterLabel")}</option><option value="news">{t("blockNewsLabel")}</option></> : null}<option value="site">{t("blockScopeGlobal")}</option>
         {project.pages.map(page=><optgroup key={page.id} label={page.navLabel||page.title}>{blockScopes.filter(item=>item.pageId===page.id).map(item=><option key={item.value} value={item.value}>{item.sectionIndex+1}. {item.title}</option>)}</optgroup>)}
       </select>
     </label>:null}
@@ -155,9 +174,9 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
     {surfaceSelected?<label className={css.refineMode} htmlFor="quick-site-header-color"><span>{t(headerSelected?"blockHeaderColor":"blockSurfaceLabel")}</span>
       <input id="quick-site-header-color" type="color" value={headerColor} disabled={busy} onChange={event=>setHeaderColor(event.target.value)} />
     </label>:newsSelected?null:selectedBlock?<label className={css.refineMode} htmlFor="quick-site-block-mode">
-      <span>{t("refineModeLabel")}</span><select id="quick-site-block-mode" value={blockPart} disabled={busy} onChange={event=>setBlockPart(event.target.value as SiteBlockTarget["part"])}>
-        <option value="auto">{t("refineModeAuto")}</option><option value="design">{t("refineModeDesign")}</option>
-        <option value="text">{t("refineModeText")}</option><option value="images" disabled={!hasPhotos}>{t("imagesOpen")}</option>
+      <span>{t("refineModeLabel")}</span><select id="quick-site-block-mode" value={modern ? blockPart : "text"} disabled={busy || !modern} onChange={event=>setBlockPart(event.target.value as SiteBlockTarget["part"])}>
+        {modern ? <><option value="auto">{t("refineModeAuto")}</option><option value="design">{t("refineModeDesign")}</option><option value="images" disabled={!hasPhotos}>{t("imagesOpen")}</option></>:null}
+        <option value="text">{t("refineModeText")}</option>
       </select>
     </label>:<label className={css.refineMode} htmlFor="quick-site-ai-mode">
       <span>{t("refineModeLabel")}</span>
@@ -180,7 +199,7 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
     <div>{!surfaceSelected && <textarea ref={edit} id="quick-site-ai-edit" rows={2} maxLength={newsSelected?120:1200} value={instruction} placeholder={newsSelected ? (project.sharedRegions?.news?.title ?? t("blockNewsLabel")) : t(selectedBlock && blockPart !== "auto" ? ({design:"blockDesignHint",text:"blockTextHint",images:"blockImagesHint"} as const)[blockPart] : "quickModifyHint")} onChange={event=>setInstruction(event.target.value)} disabled={busy}/>}
       <button type="submit" className={css.primary} disabled={busy||!canContinue||!hasScope||outsideBlock||(surfaceSelected?headerColor.toLowerCase()===regionBackground(scope).toLowerCase():!instruction.trim())}>{t(busy?"quickApplying":"quickApply")} ✦</button>
       <button type="button" className={css.dismiss} onClick={dismissEditing} disabled={busy} aria-label={t("generationBack")}>×</button>
-    </div>{outsideBlock?<p role="status">{t("blockRegionUnavailable")}</p>:error?<p role="alert">{error}</p>:null}
+    </div>{outsideBlock?<p role="status">{t("blockRegionUnavailable")}</p>:error?<p role="alert">{error}</p>:feedback?.key===editKey?<SiteEditFeedback status={feedback.status} location="preview"/>:null}
   </form>:null}
  </div>,document.body);
 }

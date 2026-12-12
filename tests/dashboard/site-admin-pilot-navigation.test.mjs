@@ -105,3 +105,12 @@ test("the matching Sites card delegates to the existing protected Site Web callb
   callback();
   assert.deepEqual(opened, ["site_web"]);
 });
+
+test("a server-approved Premium member opens the selected establishment and cannot reuse a card after switching", () => {
+  const member = "23232323-2323-4232-8232-232323232323";
+  const granted = { actorId: member, accountId: other };
+  const opened = [];
+  instantiateEntry(granted, member, other, panel => opened.push(panel))();
+  assert.deepEqual(opened, ["site_web"]);
+  assert.equal(instantiateEntry(granted, member, admin, () => assert.fail()), undefined);
+});

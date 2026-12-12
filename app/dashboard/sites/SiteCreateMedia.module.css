@@ -12,3 +12,4 @@
 .suggestion span{position:absolute;right:4px;bottom:4px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#151c32;color:#fff;font-size:13px;font-weight:bold}
 .library>div button{width:min(100%,112px);height:auto;max-height:none;justify-self:center;aspect-ratio:1}
 @media(max-width:600px),(max-height:500px){.library>div button{width:min(100%,54px);height:auto;max-height:none}}
+.position{position:absolute;z-index:2;right:3px;bottom:3px;max-width:65%;min-height:24px;padding:1px 2px;border:1px solid #fff9;border-radius:4px;background:#172439;color:#fff;font:600 10px/1.3 system-ui;cursor:pointer}.position:focus-visible{outline:2px solid #fff;outline-offset:1px}

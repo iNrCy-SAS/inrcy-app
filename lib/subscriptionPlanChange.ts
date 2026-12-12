@@ -1,4 +1,5 @@
 import type { BillingCycle, CommercialPlan } from "./subscriptionOffers.ts";
+import { isSitePageItem } from "./sitePagePrices.ts";
 
 type LooseObject = Record<string, unknown>;
 
@@ -20,7 +21,9 @@ export type LiveCommercialItem = {
 
 export function singleCommercialItem(subscription: unknown): LiveCommercialItem | null {
   const items = record(record(subscription).items);
-  const data = Array.isArray(items.data) ? items.data : [];
+  const all = Array.isArray(items.data) ? items.data : [];
+  const data = all.filter(item => !isSitePageItem(item));
+  if (all.length - data.length > 1) return null;
   if (items.has_more === true || data.length !== 1) return null;
   const item = record(data[0]);
   const price = record(item.price);
@@ -95,6 +98,7 @@ export function downgradeScheduleParams({
   periodEndUnix,
   userId,
   nextPlan = "Standard",
+  siteOptionPriceId,
 }: {
   schedule: unknown;
   currentPriceId: string;
@@ -102,14 +106,19 @@ export function downgradeScheduleParams({
   periodEndUnix: number;
   userId: string;
   nextPlan?: CommercialPlan;
+  siteOptionPriceId?: string;
 }): URLSearchParams | null {
   const row = record(schedule);
   const phases = row.phases;
   if (!Array.isArray(phases) || phases.length !== 1) return null;
   const phase = record(phases[0]);
   const items = phase.items;
-  if (!Array.isArray(items) || items.length !== 1) return null;
-  const item = record(items[0]);
+  if (!Array.isArray(items) || items.length !== (siteOptionPriceId ? 2 : 1)) return null;
+  const item = record(items.find(value => stripeObjectId(record(value).price) === currentPriceId));
+  if (siteOptionPriceId) {
+    const option = record(items.find(value => stripeObjectId(record(value).price) === siteOptionPriceId));
+    if (!option.price || Number(option.quantity ?? 1) !== 1 || [option.discounts,option.tax_rates].some(v=>Array.isArray(v)&&v.length)) return null;
+  }
   if (stripeObjectId(item.price) !== currentPriceId || Number(item.quantity ?? 1) !== 1) return null;
   const start = Number(phase.start_date);
   const end = Number(phase.end_date);
@@ -117,7 +126,7 @@ export function downgradeScheduleParams({
       start >= end || end !== periodEndUnix || end <= Math.floor(Date.now() / 1000)) return null;
   // Complex commercial agreements need a dedicated review so their discounts
   // or tax settings are never silently removed by a schedule update.
-  if ([phase.discounts, phase.default_tax_rates, item.tax_rates, phase.add_invoice_items]
+  if ([phase.discounts, phase.default_tax_rates, item.discounts, item.tax_rates, phase.add_invoice_items]
       .some((value) => Array.isArray(value) && value.length > 0) || phase.trial_end) return null;
 
   const params = new URLSearchParams();
@@ -129,6 +138,7 @@ export function downgradeScheduleParams({
   params.set("phases[0][end_date]", String(end));
   params.set("phases[0][items][0][price]", currentPriceId);
   params.set("phases[0][items][0][quantity]", "1");
+  if(siteOptionPriceId){params.set("phases[0][items][1][price]",siteOptionPriceId);params.set("phases[0][items][1][quantity]","1");}
   for (const [key, value] of Object.entries(record(phase.metadata))) {
     if (typeof value === "string") params.set(`phases[0][metadata][${key}]`, value);
   }

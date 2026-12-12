@@ -1,3 +1,4 @@
+import * as sitePagePrices from "../../lib/sitePagePrices.ts";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -114,6 +115,7 @@ function fixture(options: { legacyTrial?: boolean; userMetadataOnly?: boolean } 
   }
   const common = { "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
     "@/lib/supabaseAdmin": { supabaseAdmin: { from } }, "@/lib/directSignupPolicy": direct,
+    "@/lib/sitePagePrices": sitePagePrices,
     "@/lib/stripeRest": { ...signature, stripeGet: get, stripePost: post, getAppUrl: () => "https://app.example.invalid" }, "@/lib/billingCatalog": catalog };
   const checkout = load<{ POST(request: Request): Promise<Response> }>("app/api/billing/checkout/route.ts", { ...common,
     "@/lib/requireUser": { requireUser: async () => auth.user ? { supabase: { from }, user: structuredClone(auth.user), activeUserId: "unrelated-establishment", errorResponse: null } : { errorResponse: Response.json({ error: "auth_required" }, { status: 401 }) } },

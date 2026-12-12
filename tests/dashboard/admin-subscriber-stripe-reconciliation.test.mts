@@ -532,6 +532,17 @@ test("le montant mensuel additionne items/quantité et normalise cadence/interva
   );
 });
 
+test("l’option site compte dans le revenu total et conserve la cadence et l’ID du forfait principal", () => {
+  const option={price:{id:"price_site_archive",product:"inrcy_site_pages_premium_v1",lookup_key:null,
+    unit_amount:2000,currency:"eur",tax_behavior:"exclusive",recurring:{interval:"month",interval_count:1}},quantity:1};
+  const base={price:{id:"price_premium_year",unit_amount:120000,currency:"eur",tax_behavior:"exclusive",
+    recurring:{interval:"year",interval_count:1}},quantity:1};
+  const sub={items:{data:[option,base]}};
+  assert.deepEqual(stripeSubscriptionMonthlyTerms(sub),{amountEur:120,billingCycle:"yearly",priceId:"price_premium_year"});
+  assert.equal(stripeSubscriptionTaxBehavior(sub),"exclusive");
+  base.price.tax_behavior="inclusive";assert.equal(stripeSubscriptionTaxBehavior(sub),null);
+});
+
 test("la prochaine échéance est la première date fiable, jamais une page d'items partielle", () => {
   const base = stripeSubscription({ id: "sub_period", amountEur: 100 });
   const complete = {

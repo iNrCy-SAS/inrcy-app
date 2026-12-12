@@ -13,6 +13,7 @@ export type SiteImportDependencies = {
   normalizeRaster(bytes: Buffer): Promise<{ buffer: Buffer; width: number; height: number }>;
   validateProject(value: unknown): SiteGeneratedProject | null;
   attestApprovedProject(project: SiteGeneratedProject, accountId: string, sourceHash: string): SiteGeneratedProject;
+  claimBase(access: SiteAccess, project: SiteGeneratedProject, sourceHash: string, signal: AbortSignal): Promise<string>;
 };
 const MAX_MAPPING_BYTES = 262_144;
 const MAX_BODY_BYTES = SITE_IMPORT_MAX_UPLOAD_BYTES + MAX_MAPPING_BYTES + 16_384;
@@ -54,22 +55,24 @@ export async function importSiteFileWith(request: Request, dependencies: SiteImp
     if (!project) throw new SiteImportError("SITE_IMPORT_INVALID_MAPPING");
     request.signal.throwIfAborted(); await dependencies.revalidate(request, access);
     // Conversion has just re-extracted the file and validated every mapping/acknowledgement.
-    const approved = dependencies.attestApprovedProject(project, access.accountId, converted.sourceHash);
+    const candidate = dependencies.attestApprovedProject(project, access.accountId, converted.sourceHash);
+    const projectId = await dependencies.claimBase(access,project,converted.sourceHash,request.signal);
+    const approved = projectId === project.id ? candidate : dependencies.attestApprovedProject({...project,id:projectId}, access.accountId, converted.sourceHash);
     return { ok: true, accountId: access.accountId, ...converted, project: approved };
   }
   const byPath = new Map(source.files.map(file => [file.path, file.bytes])), referenced = new Set(analysis.pages.flatMap(page => page.images.map(image => image.path).filter((path): path is string => !!path)));
   const candidates = [...analysis.assets].sort((a, b) => Number(referenced.has(b.path)) - Number(referenced.has(a.path)));
-  let normalizedBytes = 0, tried = 0, unavailable = 0;
+  let normalizedBytes = 0, tried = 0;
   for (const asset of candidates) {
     request.signal.throwIfAborted();
-    if (++tried > SITE_IMPORT_MAX_ASSETS) { unavailable++; continue; }
+    if (++tried > SITE_IMPORT_MAX_ASSETS) continue;
     try {
       const normalized = await dependencies.normalizeRaster(byPath.get(asset.path)!);
-      if (!normalized.buffer.length || normalizedBytes + normalized.buffer.length > SITE_IMPORT_MAX_ASSET_RESPONSE_BYTES) { unavailable++; continue; }
+      if (!normalized.buffer.length || normalizedBytes + normalized.buffer.length > SITE_IMPORT_MAX_ASSET_RESPONSE_BYTES) continue;
       normalizedBytes += normalized.buffer.length; asset.normalized = { base64: normalized.buffer.toString("base64"), width: normalized.width, height: normalized.height };
-    } catch { unavailable++; }
+    } catch { /* The individual image is identified below. */ }
   }
-  if (unavailable) analysis.issues.push({ code: "images_unavailable", count: unavailable, path: null });
+  for (const asset of candidates) if (!asset.normalized) analysis.issues.push({ code:"images_unavailable", count:1, path:asset.path });
   // Keep the response bounded as well; large normalized photos stay explicitly excluded, never silently dropped.
   for (const asset of [...candidates].reverse()) {
     if (Buffer.byteLength(JSON.stringify(analysis)) <= 4 * 1024 * 1024) break;

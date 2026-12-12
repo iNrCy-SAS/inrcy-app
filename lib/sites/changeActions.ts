@@ -62,8 +62,9 @@ async function finishRestoredOriginal(context: SiteWorkspaceContext, row: SiteCh
 
 async function appliedReplay(request: Request, context: SiteWorkspaceContext, row: SiteChangeRow): Promise<SiteApplyResult> {
   // A repeated request may carry its original version. Already-applied changes never write again.
-  decryptSiteChangePayload(row);
+  const payload = decryptSiteChangePayload(row);
   const document = await currentDocument(request, context, row);
+  if (!patchPresent(document, row, payload.patch)) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
   await finishRestoredOriginal(context, row);
   await revalidateWorkspaceContext(request, context);
   return result(context, row, document);

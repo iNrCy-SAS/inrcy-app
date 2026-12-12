@@ -37,10 +37,10 @@ test("campaign deep links use action values accepted by the current page", () =>
   }
 });
 
-test("the site creation guide names the six programs shown by the page picker", () => {
+test("the site creation guide names the three current sizes and the three included visual identities", () => {
   const guide = INR_ASSISTANT_CREATION_GUIDES.find(item => item.id === "site-direct-creation")!;
   const catalog = JSON.parse(readFileSync(new URL("messages/fr-FR/dashboard.json", root), "utf8")).siteWorkspace;
-  for (let count = 3; count <= 8; count++) {
+  for (const count of [4,6,8]) {
     assert.ok(guide.content.includes(catalog["siteProgramName" + count]), "Missing format for " + count + " pages");
   }
   for (const style of ["Luxury", "Dynamic", "Authentic"]) assert.ok(guide.content.includes(catalog["generationStyle" + style]));

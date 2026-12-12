@@ -2,7 +2,7 @@
 
 import { useId, type ComponentType } from 'react';
 
-type ArtworkKind = 'rocket' | 'studio' | 'reputation' | 'ads' | 'mail' | 'send' | 'calendar' | 'contacts';
+type ArtworkKind = 'rocket' | 'studio' | 'reputation' | 'ads' | 'mail' | 'send' | 'calendar' | 'contacts' | 'website';
 
 type DashboardToolArtworkProps = {
   kind: ArtworkKind;
@@ -238,6 +238,29 @@ function ContactsArtwork({ id }: IllustrationProps) {
   );
 }
 
+function WebsiteArtwork({ id }: IllustrationProps) {
+  return (
+    <>
+      <g transform="translate(30 17) rotate(-7 48 32)">
+        <rect width="99" height="66" rx="8" fill={`url(#${id}-panel)`} stroke="#83d8f6" strokeWidth="1.8" />
+        <path d="M1 14h97" stroke="#90d5f3" opacity=".8" />
+        <g fill="#c6edff"><circle cx="9" cy="7" r="1.7" /><circle cx="16" cy="7" r="1.7" /><circle cx="23" cy="7" r="1.7" /></g>
+        <rect x="10" y="23" width="36" height="32" rx="3" fill="#377fa9" />
+        <path d="m12 50 10-13 8 8 6-7 8 12Z" fill="#86d4f0" />
+        <circle cx="37" cy="31" r="3" fill="#d2edff" />
+        <path d="M55 27h30m-30 7h24m-24 7h18" stroke="#bce9fa" strokeWidth="2.8" strokeLinecap="round" />
+        <rect x="54" y="47" width="16" height="6" rx="3" fill="#8dbbfa" />
+      </g>
+      <g transform="translate(119 38) rotate(9 13 24)">
+        <rect width="28" height="48" rx="5" fill={`url(#${id}-panel)`} stroke="#c3c2ff" strokeWidth="1.8" />
+        <rect x="5" y="8" width="18" height="14" rx="2" fill="#97a6ee" />
+        <path d="M6 28h16m-16 5h10m3 9h3" stroke="#d5ddff" strokeWidth="2" strokeLinecap="round" />
+      </g>
+      <path d="M17 51v7m-3.5-3.5h7m122-34v5m-2.5-2.5h5" stroke="#9cdaf6" strokeWidth="1.6" strokeLinecap="round" opacity=".7" />
+    </>
+  );
+}
+
 const illustrations = {
   rocket: RocketArtwork,
   studio: StudioArtwork,
@@ -247,6 +270,7 @@ const illustrations = {
   send: SendArtwork,
   calendar: CalendarArtwork,
   contacts: ContactsArtwork,
+  website: WebsiteArtwork,
 } satisfies Record<ArtworkKind, ComponentType<IllustrationProps>>;
 
 export default function DashboardToolArtwork({ kind, className }: DashboardToolArtworkProps) {

@@ -6,9 +6,11 @@ import { siteAdminDatabase } from "./siteAdminDatabase";
 import { recoverStaticSitePublication } from "./siteStaticPublishing";
 import { recoverStaticDomain } from "./siteStaticDomains";
 import { runIncludedDomainRegistrationRecovery } from "./domainRegistrationService";
+import { siteProfessionalPublicationEnabled } from "./siteProfessionalPublicationPolicy";
+import { recoverProfessionalStaticPublications } from "./siteProfessionalPublicationCron";
 
 /** Continues accepted snapshots and explicitly approved orders only. No generation or pool preparation. */
-export async function runStaticSiteCron(requestSignal: AbortSignal) {
+async function recoverPilot(requestSignal: AbortSignal) {
   const identity = readSiteAdminPilotConfig();
   if (!identity || !readStaticHosts().length) return { status: "disabled" as const };
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(105000)]);
@@ -35,4 +37,13 @@ export async function runStaticSiteCron(requestSignal: AbortSignal) {
   return { status: "processed" as const, publications: publications.length, domains: launches.length, registrations: registrations.orders.length,
     retryPending: [...publications, ...launches].filter(result => result.status === "rejected").length
       + (registrations.status === "retry_pending" ? 1 : registrations.orders.filter(order => order.status !== "registered").length) };
+}
+
+export async function runStaticSiteCron(requestSignal: AbortSignal) {
+  if (!siteProfessionalPublicationEnabled()) return recoverPilot(requestSignal);
+  const [pilot, professional] = await Promise.allSettled([recoverPilot(requestSignal), recoverProfessionalStaticPublications(requestSignal)]);
+  if (pilot.status === "rejected" || professional.status === "rejected") throw Error("SITE_STATIC_RETRY_PENDING");
+  return { status: "processed" as const, publications: (pilot.value.publications ?? 0) + professional.value.publications,
+    domains: pilot.value.domains ?? 0, registrations: pilot.value.registrations ?? 0,
+    retryPending: (pilot.value.retryPending ?? 0) + professional.value.retryPending };
 }

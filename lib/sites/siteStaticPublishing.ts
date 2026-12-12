@@ -11,6 +11,8 @@ import * as store from "./siteStaticStore";
 import { StaticSiteError, staticSiteUuid, type StaticSiteRow, type StaticPublicationRow, type StaticSiteResponse } from "./siteStaticContracts";
 import type { SiteGeneratedProject } from "./generationContracts";
 import { createStaticNewsWidget } from "./siteStaticNewsIssuer";
+import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
+import { siteProfessionalPublicationEnabled } from "./siteProfessionalPublicationPolicy";
 
 const digest = (v: string) => createHash("sha256").update(v, "utf8").digest("hex");
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -141,7 +143,8 @@ export async function executeStaticPublication(input: { access: SiteAccess; site
   }
 }
 async function freshAccess(access: SiteAccess, signal: AbortSignal, callback: () => Promise<void>) {
-  signal.throwIfAborted(); const current = await requireSiteCreationRecoveryAccess(access.accountId, access.actorId, { signal });
+  signal.throwIfAborted();
+  const current = await requireSiteCreationRecoveryAccess(access.accountId, access.actorId, { signal, professionalCreation: siteProfessionalPublicationEnabled() });
   if (current.accountId !== access.accountId || current.actorId !== access.actorId) throw new StaticSiteError("SITE_STATIC_CONFLICT");
   await callback(); signal.throwIfAborted();
 }
@@ -149,7 +152,11 @@ function dto(access: SiteAccess, state: Awaited<ReturnType<typeof store.readStat
   return { ok: true, accountId: access.accountId, site: state.site ? store.staticSiteDto(state.site) : null, publication: state.site && state.publication ? store.staticPublicationDto(state.publication, state.site) : null };
 }
 async function execute(access: SiteAccess, site: StaticSiteRow, row: StaticPublicationRow, signal: AbortSignal, revalidate: () => Promise<void>) {
-  await executeStaticPublication({ access, site, publication: row, signal, revalidate: () => freshAccess(access, signal, revalidate) });
+  const currentAuthority = async () => {
+    if (row.actor_id !== access.actorId) await requireSiteCreationRecoveryAccess(access.accountId, row.actor_id, { signal, professionalCreation: siteProfessionalPublicationEnabled() });
+    await freshAccess(access, signal, revalidate);
+  };
+  await executeStaticPublication({ access, site, publication: row, signal, revalidate: currentAuthority });
   await freshAccess(access, signal, revalidate);
   return dto(access, await store.readStaticState(access, signal, row.id));
 }
@@ -186,18 +193,22 @@ export async function resumeStaticSitePublication(request: Request, publicationI
 export async function recoverStaticSitePublication(accountId: string, actorId: string, publicationId: string, parentSignal: AbortSignal) {
   if (!staticSiteUuid(accountId) || !staticSiteUuid(actorId) || !staticSiteUuid(publicationId)) throw new StaticSiteError("SITE_STATIC_INVALID_REQUEST", 400);
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(100000)]);
-  const access = await requireSiteCreationRecoveryAccess(accountId, actorId, { signal, infrastructureOnly: true });
-  if (access.accountId !== accountId || access.actorId !== actorId || !access.canManageInfrastructure) throw new StaticSiteError("SITE_STATIC_CONFLICT");
+  const pilot = isSiteAdminPilotAccount(accountId);
+  const authorize = async () => {
+    if (!pilot && !siteProfessionalPublicationEnabled()) throw new StaticSiteError("SITE_STATIC_CONFLICT");
+    const current = await requireSiteCreationRecoveryAccess(accountId, actorId, { signal, infrastructureOnly: pilot, professionalCreation: !pilot });
+    if (current.accountId !== accountId || current.actorId !== actorId || current.canManageInfrastructure !== pilot) throw new StaticSiteError("SITE_STATIC_CONFLICT");
+    return current;
+  };
+  const access = await authorize();
   const state = await store.readStaticState(access, signal, publicationId);
-  if (!state.site || !state.publication) throw new StaticSiteError("SITE_STATIC_CONFLICT");
-  return execute(access, state.site, state.publication, signal, async () => {
-    const current = await requireSiteCreationRecoveryAccess(accountId, actorId, { signal, infrastructureOnly: true });
-    if (current.accountId !== accountId || current.actorId !== actorId || !current.canManageInfrastructure) throw new StaticSiteError("SITE_STATIC_CONFLICT");
-  });
+  if (!state.site || !state.publication || state.publication.actor_id !== actorId) throw new StaticSiteError("SITE_STATIC_CONFLICT");
+  return execute(access, state.site, state.publication, signal, async () => { await authorize(); });
 }
 /** Server-only domain stage/activation. Keys, phase, URL and snapshot are checked
  * against the persisted launch by SQL; HTTP cannot supply this execution mode. */
 export async function publishStaticDomainRelease(access: SiteAccess, input: { siteId: string; project: SiteGeneratedProject; idempotencyKey: string; expectedVersion: number; baseUrl: string; indexable: boolean }, signal: AbortSignal, revalidate: () => Promise<void>) {
+  if (!access.canManageInfrastructure || !isSiteAdminPilotAccount(access.accountId)) throw new StaticSiteError("SITE_STATIC_CONFLICT");
   const parsed = { ...parsedProject(input.project), ...keyVersion(input.idempotencyKey, input.expectedVersion) };
   await freshAccess(access, signal, revalidate); const state = await store.readStaticState(access, signal);
   if (!state.site || state.site.id !== input.siteId || !store.staticHttpsUrl(input.baseUrl) || typeof input.indexable !== "boolean") throw new StaticSiteError("SITE_STATIC_CONFLICT");

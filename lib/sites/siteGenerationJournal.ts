@@ -45,6 +45,7 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<unknown
   const result = await supabaseAdmin.rpc(name, args).abortSignal(AbortSignal.timeout(30_000));
   if (result.error) {
     const message = result.error.message;
+    if (message === "SITE_BASE_ALREADY_EXISTS") throw new SiteApiError("SITE_BASE_ALREADY_EXISTS",409);
     if (message === "SITE_GENERATION_JOURNAL_ACCESS_DENIED") throw new SiteApiError("SITE_ACCESS_DENIED", 403);
     if (message === "SITE_GENERATION_JOURNAL_CONFLICT") throw new SiteApiError("SITE_CONFLICT", 409);
     if (message === "SITE_GENERATION_JOURNAL_INVALID_REQUEST") throw new SiteApiError("SITE_INVALID_REQUEST", 400);

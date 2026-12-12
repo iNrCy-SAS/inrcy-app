@@ -15,7 +15,7 @@ import { runDurableSiteGeneration } from "./siteGenerationExecution";
 import { hasUnsupportedSiteCopy } from "./siteGenerationFactualSafety";
 import { SITE_ART_SCHEMA, SITE_ART_V2_SCHEMA, parseSiteArtDirection } from "./siteArtDirection";
 import { siteCompositionIssues } from "./siteCompositionQuality";
-import { SITE_PAGE_ORDER, SITE_LEGACY_PAGE_IDS, planSitePagesForCount, planSitePagesForIds, sitePageSourceNeed } from "./sitePagePlanning";
+import { SITE_PAGE_ORDER, SITE_LEGACY_PAGE_IDS, planNewSitePages, planSitePagesForIds, sitePageSourceNeed } from "./sitePagePlanning";
 import type { SiteImportFacts } from "./siteImportProvenanceContracts";
 
 const PAGE_IDS = SITE_PAGE_ORDER;
@@ -101,9 +101,9 @@ export function parseSitePersonalization(value: unknown, required = false): stri
 export function siteGenerationPreferenceAnswers(answers: SiteCreationProjectAnswers): SiteCreationProjectAnswers {
   return Object.fromEntries(Object.entries(normalizeSiteGenerationPreferences(answers)).filter(([, value]) => value !== null)) as SiteCreationProjectAnswers;
 }
-export function siteGenerationPrompt(state: SiteCreationProjectState, instructions = "", pageIds: readonly SiteGeneratedPageId[] = SITE_LEGACY_PAGE_IDS, approvedImport?: Omit<SiteImportFacts, "contact">) {
+export function siteGenerationPrompt(state: SiteCreationProjectState, instructions = "", pageIds: readonly SiteGeneratedPageId[] = SITE_LEGACY_PAGE_IDS, approvedImport?: Omit<SiteImportFacts, "contact">, newProgram = false) {
   siteGenerationResponseSchema(pageIds);
-  const pagePlan = planSitePagesForIds(pageIds)!;
+  const pagePlan = newProgram ? planNewSitePages(pageIds.length)! : planSitePagesForIds(pageIds)!;
   const brief = { ...briefFor(state, approvedImport), requestedPages: [...pageIds] };
   const system = `Tu es le concepteur-rédacteur de sites professionnels iNrCy. Prépare un vrai projet original et cohérent, uniquement un aperçu privé, jamais une publication.
 Le champ sections[].type est strictement limité à : ${SECTION_TYPES.join(", ")}. Les IDs de pages ne sont pas des types de sections. Sur la page faq, utilise story pour une question-réponse ; n'utilise jamais faq, question, answer ou accordion comme type.
@@ -209,19 +209,24 @@ export async function generateSiteProject(request: Request): Promise<SiteDurable
   const input = { ...parsed, answers: siteGenerationPreferenceAnswers(parsed.answers) };
   request.signal.throwIfAborted();
   const context = await readSiteCreationGenerationContext(request, access, input.answers, input.revision);
+  const requested = input.answers.pages, pagePlan = planNewSitePages(Array.isArray(requested) ? requested.length : 4);
   return runDurableSiteGeneration({ request, access, recovery,
     canonical: { operation: "generate", accountId: access.accountId, dnaRevision: input.revision, preferences: input.answers, instruction: instructions, sourceProjectHash: null },
     assertCurrent: async () => { await readSiteCreationGenerationContext(request, access, input.answers, input.revision); },
+    authorizeBeforeDebit: async () => {
+      if (!pagePlan) throw new SiteApiError("SITE_INVALID_REQUEST",422);
+      if (sitePageSourceNeed(pagePlan,briefFor(context.state))) throw new SiteApiError("SITE_SERVICES_DETAILS_REQUIRED",422);
+      await (await import("./sitePageSubscription")).requireSitePageEntitlement(access.accountId,pagePlan.pageIds.length);
+    },
     build: async (beforeCall, execution) => {
       // Completed accepted results return before this callback: no plan conversion, model or credit operation on replay.
-      const requested = input.answers.pages, pagePlan = planSitePagesForCount(Array.isArray(requested) ? requested.length : 3);
       if (!pagePlan) throw new SiteApiError("SITE_INVALID_REQUEST", 422);
       const brief = briefFor(context.state);
       if (sitePageSourceNeed(pagePlan, brief)) throw new SiteApiError("SITE_SERVICES_DETAILS_REQUIRED", 422);
-      const prompt = siteGenerationPrompt(context.state, instructions, pagePlan.pageIds);
+      const prompt = siteGenerationPrompt(context.state, instructions, pagePlan.pageIds, undefined, true);
       const brand = await loadSiteBrandIdentity(access.accountId, request.signal);
       request.signal.throwIfAborted();
-      const generated = await generateSiteWithModels({ accountId: access.accountId, pageIds: pagePlan.pageIds, enableCreationProgram: true,
+      const generated = await generateSiteWithModels({ accountId: access.accountId, pageIds: pagePlan.pageIds, enableCreationProgram: true, creationProgramVersion:2,
         system: prompt.system, briefInput: prompt.input, instruction: instructions, brand,
         store: createSitePipelineStore(execution.pipelineIdentity(), finish => execution.registerPipelineFinal(finish)), signal: request.signal,
         validate: value => validateSiteGeneratedText(value, context.state, pagePlan.pageIds, undefined, true),

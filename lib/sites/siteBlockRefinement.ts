@@ -13,14 +13,15 @@ const invalid = (): never => { throw new SiteApiError("SITE_AI_INVALID_RESPONSE"
  * The provider never receives another editable block, a project-level property or an asset URL. */
 export function siteBlockRefinement(project: SiteGeneratedProject, target: SiteBlockTarget) {
   const page = project.pages.find(item => item.id === target.pageId), section = page?.sections[target.sectionIndex];
-  if (!page || !section || project.artDirection?.version !== 2) throw new SiteApiError("SITE_INVALID_REQUEST");
-  const plan = project.artDirection.sections.find(item => item.pageId === page.id)!;
+  const art = project.artDirection, modern = art?.version === 2;
+  if (!page || !section || (!modern && target.part !== "text")) throw new SiteApiError("SITE_INVALID_REQUEST");
+  const plan = modern ? art.sections.find(item => item.pageId === page.id) : null;
   const hero = section.type === "hero", presentation = section.presentation;
   const photos = [...(project.visuals?.hero ? [project.visuals.hero] : []), ...(project.visuals?.gallery ?? [])];
   const fields: Record<string, Record<string, unknown>> = {};
   if (target.part === "auto" || target.part === "text") {
     Object.assign(fields, { title: textField(120), body: textField(1200), items: { type: "array", items: textField(180), maxItems: 6 } });
-    if (hero) fields.heroHeading = textField(120);
+    if (hero && modern) fields.heroHeading = textField(120);
     if (section.cta) fields.ctaLabel = textField(60);
   }
   if (target.part === "auto" || target.part === "design") {
@@ -40,9 +41,9 @@ export function siteBlockRefinement(project: SiteGeneratedProject, target: SiteB
     })) },
   } } };
   const { title, body, items, cta } = section;
-  const context = { page: page.title, ...(hero ? { heroHeading: presentation?.heroHeading ?? page.title } : {}), section: { type: section.type, title, body, items, ctaLabel: cta?.label ?? null },
-    layout: hero ? presentation?.heroLayout ?? project.artDirection.hero : presentation?.layout ?? plan.layouts[target.sectionIndex],
-    density: presentation?.density ?? plan.density[target.sectionIndex], background: presentation?.background ?? null,
+  const context = { page: page.title, ...(hero && modern ? { heroHeading: presentation?.heroHeading ?? page.title } : {}), section: { type: section.type, title, body, items, ctaLabel: cta?.label ?? null },
+    layout: hero ? presentation?.heroLayout ?? art?.hero : presentation?.layout ?? plan?.layouts[target.sectionIndex],
+    density: presentation?.density ?? plan?.density[target.sectionIndex], background: presentation?.background ?? null,
     photos: fields.photos ? photos.map((photo, index) => ({ number: index + 1, alt: photo.alt, source: photo.source, width: photo.width, height: photo.height })) : [],
     selectedPhotos: presentation?.imageIds?.flatMap(id => { const index = photos.findIndex(photo => photo.id === id); return index < 0 ? [] : [index + 1]; }) };
   function apply(value: unknown, validateFragments: (strings: string[]) => void): SiteGeneratedSection {

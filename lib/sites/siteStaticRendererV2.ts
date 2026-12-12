@@ -6,15 +6,15 @@ import { siteSurfaceTint } from "./siteArtDirection";
 import { renderSiteAreaMap } from "./siteAreaPresentation";
 
 const language = {
-  fr: ["Accueil", "Services", "À propos", "Notre approche", "Questions fréquentes", "Contact", "Aller au contenu", "Menu", "Parcourir", "Écrivez-nous", "Appelez-nous", "Illustration", "Actualités", "Images"],
-  en: ["Home", "Services", "About", "Our approach", "FAQ", "Contact", "Skip to content", "Menu", "Explore", "Email us", "Call us", "Illustration", "News", "Images"],
-  de: ["Start", "Leistungen", "Über uns", "Unser Vorgehen", "Fragen & Antworten", "Kontakt", "Zum Inhalt", "Menü", "Entdecken", "Schreiben Sie uns", "Rufen Sie uns an", "Illustration", "Aktuelles", "Bilder"],
-  es: ["Inicio", "Servicios", "Nosotros", "Nuestro enfoque", "Preguntas frecuentes", "Contacto", "Ir al contenido", "Menú", "Explorar", "Escríbenos", "Llámanos", "Ilustración", "Novedades", "Imágenes"],
-  it: ["Home", "Servizi", "Chi siamo", "Il nostro metodo", "Domande frequenti", "Contatti", "Vai al contenuto", "Menu", "Esplora", "Scrivici", "Chiamaci", "Illustrazione", "Novità", "Immagini"],
-  nl: ["Home", "Diensten", "Over ons", "Onze aanpak", "Veelgestelde vragen", "Contact", "Naar inhoud", "Menu", "Ontdekken", "Mail ons", "Bel ons", "Illustratie", "Nieuws", "Afbeeldingen"],
-  pt: ["Início", "Serviços", "Sobre", "A nossa abordagem", "Perguntas frequentes", "Contacto", "Ir para o conteúdo", "Menu", "Explorar", "Escreva-nos", "Ligue-nos", "Ilustração", "Novidades", "Imagens"],
-  th: ["หน้าหลัก", "บริการ", "เกี่ยวกับเรา", "แนวทางของเรา", "คำถามที่พบบ่อย", "ติดต่อ", "ข้ามไปเนื้อหา", "เมนู", "สำรวจ", "ส่งอีเมลถึงเรา", "โทรหาเรา", "ภาพประกอบ", "ข่าวสาร", "รูปภาพ"],
-  zh: ["首页", "服务", "关于我们", "我们的方法", "常见问题", "联系", "跳转到内容", "菜单", "浏览", "发送邮件", "致电我们", "插图", "动态", "图片"],
+  fr: ["Accueil", "Services", "À propos", "Notre approche", "Questions fréquentes", "Contact", "Aller au contenu", "Menu", "Parcourir", "Écrivez-nous", "Appelez-nous", "Illustration", "Actualités", "Images", "Agrandir l’image"],
+  en: ["Home", "Services", "About", "Our approach", "FAQ", "Contact", "Skip to content", "Menu", "Explore", "Email us", "Call us", "Illustration", "News", "Images", "Enlarge image"],
+  de: ["Start", "Leistungen", "Über uns", "Unser Vorgehen", "Fragen & Antworten", "Kontakt", "Zum Inhalt", "Menü", "Entdecken", "Schreiben Sie uns", "Rufen Sie uns an", "Illustration", "Aktuelles", "Bilder", "Bild vergrößern"],
+  es: ["Inicio", "Servicios", "Nosotros", "Nuestro enfoque", "Preguntas frecuentes", "Contacto", "Ir al contenido", "Menú", "Explorar", "Escríbenos", "Llámanos", "Ilustración", "Novedades", "Imágenes", "Ampliar imagen"],
+  it: ["Home", "Servizi", "Chi siamo", "Il nostro metodo", "Domande frequenti", "Contatti", "Vai al contenuto", "Menu", "Esplora", "Scrivici", "Chiamaci", "Illustrazione", "Novità", "Immagini", "Ingrandisci immagine"],
+  nl: ["Home", "Diensten", "Over ons", "Onze aanpak", "Veelgestelde vragen", "Contact", "Naar inhoud", "Menu", "Ontdekken", "Mail ons", "Bel ons", "Illustratie", "Nieuws", "Afbeeldingen", "Afbeelding vergroten"],
+  pt: ["Início", "Serviços", "Sobre", "A nossa abordagem", "Perguntas frequentes", "Contacto", "Ir para o conteúdo", "Menu", "Explorar", "Escreva-nos", "Ligue-nos", "Ilustração", "Novidades", "Imagens", "Ampliar imagem"],
+  th: ["หน้าหลัก", "บริการ", "เกี่ยวกับเรา", "แนวทางของเรา", "คำถามที่พบบ่อย", "ติดต่อ", "ข้ามไปเนื้อหา", "เมนู", "สำรวจ", "ส่งอีเมลถึงเรา", "โทรหาเรา", "ภาพประกอบ", "ข่าวสาร", "รูปภาพ", "ขยายภาพ"],
+  zh: ["首页", "服务", "关于我们", "我们的方法", "常见问题", "联系", "跳转到内容", "菜单", "浏览", "发送邮件", "致电我们", "插图", "动态", "图片", "放大图片"],
 } as const;
 const pageKeys = ["home", "services", "about", "approach", "faq", "contact"] as const;
 const arrow = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14" stroke="currentColor" stroke-width="1.5"/></svg>';
@@ -37,8 +37,9 @@ function foreground(background: string, candidate: string): string {
   const a = luminance(background), b = luminance(candidate);
   return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5 ? candidate : generatedAccentText(background);
 }
-function imageMarkup(image: SiteGeneratedImage, illustration: string, hero = false, target?: string): string {
-  return `<figure class="${hero ? "inrcy-site-art" : "inrcy-section-image"}"${target ? ` id="${e(target)}" tabindex="-1"` : ''} data-image-source="${image.source}" data-image-shape="${image.width >= image.height ? "landscape" : "portrait"}"><img src="${e(image.url)}" alt="${e(image.alt)}" width="${image.width}" height="${image.height}" decoding="async"${hero ? ' fetchpriority="high"' : ' loading="lazy"'}>${image.source === "ai" ? `<figcaption>${e(illustration)}</figcaption>` : ""}</figure>`;
+function imageMarkup(image: SiteGeneratedImage, illustration: string, hero = false, target?: string, enlargeLabel?: string): string {
+  const enlarge = enlargeLabel ? `<a class="inrcy-image-enlarge" href="${e(image.url)}" aria-label="${e(enlargeLabel + " — " + image.alt)}">${e(enlargeLabel)}${arrow}</a>` : "";
+  return `<figure class="${hero ? "inrcy-site-art" : "inrcy-section-image"}"${target ? ` id="${e(target)}" tabindex="-1"` : ''} data-image-source="${image.source}" data-image-shape="${image.width >= image.height ? "landscape" : "portrait"}"><img src="${e(image.url)}" alt="${e(image.alt)}" width="${image.width}" height="${image.height}" decoding="async"${hero ? ' fetchpriority="high"' : ' loading="lazy"'}>${image.source === "ai" ? `<figcaption>${e(illustration)}</figcaption>` : ""}${enlarge}</figure>`;
 }
 function contactMarkup(project: SiteGeneratedProject, words: readonly string[], compact = false): string {
   const links: string[] = [];
@@ -112,8 +113,11 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   const introduction = (lead || !program ? `<p class="inrcy-site-lead">${e(lead)}</p>` : "") + `${hero?.items.length ? `<ul class="inrcy-site-intro-points">${hero.items.map(text => `<li>${e(text)}</li>`).join("")}</ul>` : ""}${cta(hero)}`;
   html += pageOpening ? `<div class="inrcy-program-heading">${heading}</div>${introduction ? `<div class="inrcy-program-deck">${introduction}</div>` : ""}</div>` : heading + introduction + "</div>";
   if (heroImage) {
-    const picture = imageMarkup(heroImage, words[11], true);
-    html += pageOpening ? `<div class="inrcy-program-art" data-paired="${Boolean(companion)}">${picture}${companion ? imageMarkup(companion, words[11]) : ""}</div>` : picture;
+    const offerPage = pageOpening === "services" || pageOpening === "service2" || pageOpening === "service3";
+    const widePair = program?.version === 2 && offerPage && companion && [heroImage, companion].every(image => image.source === "upload" && image.width > image.height);
+    const enlarge = widePair ? words[14] : undefined;
+    const picture = imageMarkup(heroImage, words[11], true, undefined, enlarge);
+    html += pageOpening ? `<div class="inrcy-program-art" data-paired="${Boolean(companion)}"${widePair ? ' data-wide-pair' : ""}>${picture}${companion ? imageMarkup(companion, words[11], false, undefined, enlarge) : ""}</div>` : picture;
   }
   const directContact = pageOpening === "contact" ? contactMarkup(project, words) : "";
   html += directContact;

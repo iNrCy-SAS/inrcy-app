@@ -32,6 +32,11 @@ test("the declared forward payloads pin the reviewed restoration, private cleanu
     { name: "20261211165900_site_admin_static_pages_eight.sql", sha256: "556ab182384648e6191ae20cc87f7d435101a8e4d7192e9246193e6fa5e967a7" },
     { name: "20261211173739_site_admin_generation_pipeline_checkpoints.sql", sha256: "50d4802a7a75aa8f9a72111ed1e8a070310bc872c0ce358de15537279cfbaad0" },
     { name: "20261211232702_site_admin_generation_art_models.sql", sha256: "02bbe64337d50cb0d7887a5780b461784a57ce7ea34bfb2f15b3e9ee8681fe84" },
+    { name: "20261212132531_site_premium_wordpress.sql", sha256: "a5ca268e8a6f750c8461e0ad6ef2ca94645b7e26063fbe54ba96e570f209e27c" },
+    { name: "20261212134500_site_page_subscription_options.sql", sha256: "4a12ec3a7ba52c86828c457ee2f647b5d218164e235d81460a8ada8f9ba90599" },
+    { name: "20261212163000_site_admin_account_base.sql", sha256: "a99997e696d0abd5a467107fb1023d87f962e6010c08e03da75878d2ac9159e2" },
+    { name: "20261212165000_site_professional_creation.sql", sha256: "743312433b5fc6401ca69583b548c58bf51c571db1770747c654ea77921866f5" },
+    { name: "20261212170000_site_professional_static_publications.sql", sha256: "fbea2c0e6ef0dec309070fe33c6d0d581e98b67a37f26f171b75554b92dbbd77" },
   ]);
   assertForwardMigrationDeclaration(forward, names);
   for (const pin of forward.files) {

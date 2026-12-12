@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { modules, action, choose, ROOT, BASE, ACCOUNT, REVISION, RequestError, PRESETS, LEGACY } from './page-selection.fixture.mjs';
+import { modules, action, choose, ROOT, BASE, ACCOUNT, REVISION, RequestError, LEGACY } from './page-selection.fixture.mjs';
 const { project } = await import(pathToFileURL(path.join(BASE, 'tests/sites/static-renderer.fixture.mjs')).href);
 const load = modules(), drafts = load('app/dashboard/sites/siteQuickCreateDraft.ts'), planning = load('lib/sites/sitePagePlanning.ts');
 const sha = value => createHash('sha256').update(value).digest('hex');
 const result = () => ({ ok: true, accountId: ACCOUNT, version: 1, dnaRevision: REVISION, persisted: true, project: project() });
 
-test('new sites explicitly start at three; historical accepted six-page orders and source hashes remain intact', () => {
- const next = drafts.emptySiteQuickDraft(ACCOUNT); assert.equal(next.pageCount, 3); assert.deepEqual(drafts.quickGenerationPages(next), PRESETS[0]);
+test('new sites explicitly start at four; historical accepted six-page orders and source hashes remain intact', () => {
+ const next = drafts.emptySiteQuickDraft(ACCOUNT); assert.equal(next.pageCount, 4); assert.deepEqual(drafts.quickGenerationPages(next), planning.planNewSitePages(4).pageIds);
  const old = drafts.emptySiteQuickDraft(ACCOUNT, LEGACY); assert.equal(old.pageCount, 6); assert.deepEqual(drafts.quickGenerationPages(old), LEGACY);
  const snapshot = { ...old, result: result() }; delete snapshot.pageCount;
  const signature = drafts.quickInputSignature(ACCOUNT, REVISION, snapshot.answers, 'Une consigne'); snapshot.generatedInstructions = 'Une consigne'; snapshot.inputSignature = signature;
@@ -22,11 +22,11 @@ test('new sites explicitly start at three; historical accepted six-page orders a
  assert.equal(drafts.quickPageCount({ ...next, generationJournal: { status: 'unknown', input: { preferences: { pages: LEGACY } } } }), 6, 'the pending request retains its real six-page selection even before its result returns');
 });
 
-test('every explicit 3–8 selection survives the browser journal and uses exactly the canonical server recipe', () => {
- for (let count = 3; count <= 8; count++) {
-  const saved = { ...drafts.emptySiteQuickDraft(ACCOUNT), pageCount: count, answers: { pages: planning.planSitePagesForCount(count).pageIds } };
+test('each new subscription selection survives the browser journal and uses exactly the canonical server recipe', () => {
+ for (const count of [4,6,8]) {
+  const saved = { ...drafts.emptySiteQuickDraft(ACCOUNT), pageCount: count, answers: { pages: planning.planNewSitePages(count).pageIds } };
   const parsed = drafts.parseSiteQuickDraft(JSON.parse(drafts.encodeSiteQuickDraft(saved)), ACCOUNT);
-  assert.equal(parsed.pageCount, count); assert.deepEqual(drafts.quickGenerationPages(parsed), PRESETS[count - 3]);
+  assert.equal(parsed.pageCount, count); assert.deepEqual(drafts.quickGenerationPages(parsed), planning.planNewSitePages(count).pageIds);
  }
  for (const pageCount of [2, 9, 3.5, '8', null]) assert.equal(drafts.parseSiteQuickDraft({ ...drafts.emptySiteQuickDraft(ACCOUNT), pageCount }, ACCOUNT), null);
  assert.equal(drafts.parseSiteQuickDraft(drafts.emptySiteQuickDraft(ACCOUNT), '70000000-0000-4000-8000-000000000007'), null);
@@ -34,12 +34,12 @@ test('every explicit 3–8 selection survives the browser journal and uses exact
 
 function generationRuntime(draft) {
  const calls = [], pending = [], draftRef = { current: draft }, stop = new Error('STOP_BEFORE_MODEL');
- const scope = { draftRef, pendingGeneration: journal => !!journal && !['completed','known_failed'].includes(journal.status), siteNeedsImportedComposition: () => false,
+ const scope = { draftRef, maxPages: 8, isNewSitePageCount: planning.isNewSitePageCount, pendingGeneration: journal => !!journal && !['completed','known_failed'].includes(journal.status), siteNeedsImportedComposition: () => false,
   run: task => { const promise = task(AbortSignal.timeout(1000), () => true); pending.push(promise); return promise; },
   refine: () => assert.fail('NO_REFINEMENT'), resumeGenerated: async () => calls.push(['resume']),
   setPhase: () => {}, setStage: () => {}, accountId: ACCOUNT, locale: 'fr-FR',
   requestSiteJson: async () => { calls.push(['creation-plan']); const field = value => ({ value }); return { dnaRevision: REVISION, questionnaire: { fields: { companyName: field('Entreprise exemple'), description: field('Audit, formation et accompagnement.'), services: field(['Audit','Formation','Accompagnement']), goal: field('present_business'), callToAction: field('contact'), language: field('fr'), tone: field('premium'), visualDirection: field(null) } } }; },
-  siteCreationMediaPolicy: load("app/dashboard/sites/siteCreateMediaClient.ts").siteCreationMediaPolicy, quickPageCount: drafts.quickPageCount, quickGenerationPages: drafts.quickGenerationPages, quickPreferenceAnswers: drafts.quickPreferenceAnswers, quickInputSignature: drafts.quickInputSignature, quickMediaSignature: drafts.quickMediaSignature,
+  siteCreationMediaPolicy: load("app/dashboard/sites/siteCreateMediaClient.ts").siteCreationMediaPolicy, quickPageCount: drafts.quickPageCount, quickGenerationDirection: drafts.quickGenerationDirection, quickGenerationPages: drafts.quickGenerationPages, quickPreferenceAnswers: drafts.quickPreferenceAnswers, quickInputSignature: drafts.quickInputSignature, quickMediaSignature: drafts.quickMediaSignature,
   onAnswersChange: answers => calls.push(['answers', answers]), unresolvedIntent: () => false, sitePreviewIntent: () => ({ accountId: ACCOUNT }),
   update: patch => Object.assign(draftRef.current, patch), generatePreview: async options => { calls.push(['generate', options]); throw stop; }, SiteConnectionRequestError: RequestError };
  return { calls, pending, stop, scope };
@@ -77,10 +77,10 @@ test('pending generation and unfinished visuals keep their original art directio
  }
 });
 test('the actual create action sends the selected recipe once; an unresolved journal resumes before any ADN or model request', async () => {
- for (let count = 3; count <= 8; count++) {
-  const fixture = generationRuntime({ ...drafts.emptySiteQuickDraft(ACCOUNT), pageCount: count, answers: { pages: PRESETS[count - 3] } });
+ for (const count of [4,6,8]) {
+  const fixture = generationRuntime({ ...drafts.emptySiteQuickDraft(ACCOUNT), pageCount: count, answers: { pages: planning.planNewSitePages(count).pageIds } });
   action('generate', fixture.scope)(); await assert.rejects(fixture.pending[0], error => error === fixture.stop);
-  assert.deepEqual(fixture.calls.find(call => call[0] === 'generate')[1].answers.pages, PRESETS[count - 3]);
+  assert.deepEqual(fixture.calls.find(call => call[0] === 'generate')[1].answers.pages, planning.planNewSitePages(count).pageIds);
   assert.equal(fixture.calls.filter(call => call[0] === 'generate').length, 1);
   assert.equal(fixture.scope.draftRef.current.imagePolicy.targetCount, count * 4 - 2); assert.equal(fixture.scope.draftRef.current.imagePolicy.maxGeneratedImages, count * 4 - 2);
  }
@@ -99,8 +99,8 @@ test('missing three-service facts produce a finite useful message and return to 
 test('the actual refinement action forwards a chosen mode and saves before exposing the new preview', async () => {
  for (const mode of [undefined, 'auto', 'design', 'text', 'seo']) {
   const draftRef = { current: { ...drafts.emptySiteQuickDraft(ACCOUNT), result: result(), enrichmentComplete: true } }, events = [];
-  const scope = { draftRef, accountId: ACCOUNT, unresolvedIntent: () => false, run: task => task(AbortSignal.timeout(1000), () => true), sitePreviewIntent: () => ({ accountId: ACCOUNT }), update: patch => Object.assign(draftRef.current, patch),
-   refinePreview: async options => { events.push(['request', options]); return draftRef.current.result; }, savedSitePreflightFromDraft: () => assert.fail('NO_FAKE_CLOUD'), savePreviewCopy: async () => events.push(['save']), setPublicationMatchesPreview: () => events.push(['updated']), siteNeedsImportedComposition: () => false };
+  const scope = { draftRef, accountId: ACCOUNT, unresolvedIntent: () => false, run: task => task(AbortSignal.timeout(1000), () => true), sitePreviewIntent: () => ({ accountId: ACCOUNT }), update: patch => { draftRef.current = { ...draftRef.current, ...patch }; },
+   refinePreview: async options => { events.push(['request', options]); return {...draftRef.current.result,project:{...draftRef.current.result.project,tagline:'Une nouvelle accroche'}}; }, savedSitePreflightFromDraft: () => assert.fail('NO_FAKE_CLOUD'), savePreviewCopy: async () => events.push(['save']), setPublicationMatchesPreview: () => events.push(['updated']), siteNeedsImportedComposition: () => false };
   await action('refine', scope)('Ajuster le site', mode);
   const options = events[0][1]; if (mode === undefined || mode === 'auto') assert.equal(Object.hasOwn(options, 'refinementMode'), false); else assert.equal(options.refinementMode, mode);
   assert.deepEqual(events.slice(1), [['save'], ['updated']]);

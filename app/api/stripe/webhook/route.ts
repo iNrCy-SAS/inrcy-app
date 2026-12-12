@@ -1,3 +1,4 @@
+import { isSitePageItem } from "@/lib/sitePagePrices";
 import { NextResponse } from "next/server";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -742,7 +743,7 @@ export async function POST(req: Request) {
       const cancellationScheduled = cancelAtPeriodEnd || Boolean(cancelAt);
       const items = (sub?.items as StripeObjectLoose | undefined) ?? undefined;
       const dataArr = (items?.data as unknown[]) || [];
-      const firstItem = (dataArr[0] as StripeObjectLoose | undefined) ?? undefined;
+      const firstItem = dataArr.find(item=>!isSitePageItem(item)) as StripeObjectLoose | undefined;
       const priceObj = (firstItem?.price as StripeObjectLoose | undefined) ?? undefined;
       const priceId = typeof priceObj?.id === "string" ? priceObj.id : null;
       const trialEndAt = sub?.trial_end ? new Date(Number(sub.trial_end) * 1000).toISOString() : null;

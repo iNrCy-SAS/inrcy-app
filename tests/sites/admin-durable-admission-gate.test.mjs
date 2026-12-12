@@ -1,10 +1,11 @@
 /* Canonical private PostgreSQL semantics and actual preview component.
  * Synthetic local data only: no production SQL, credentials, OVH or network. */
 import {before,beforeEach,after,test} from 'node:test';import assert from 'node:assert/strict';
-import {readFileSync,readdirSync} from 'node:fs';import path from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';
+import {readFileSync,readdirSync} from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';import {randomUUID,createHash} from 'node:crypto';
+import {modules} from './static-renderer.fixture.mjs';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),BASE=process.env.INRCY_TEST_REPO??ROOT,require=createRequire(path.join(BASE,'package.json'));
-const {PGlite}=require('@electric-sql/pglite'),ts=require('typescript'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+const {PGlite}=require('@electric-sql/pglite'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const db=new PGlite(),ADMIN='636340f6-2017-4b1c-b698-49b3e1c7c482',OTHER='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',A='5295077a-1456-4a30-af6d-20ee3a450f14',B='8f4310ef-2d61-4f69-ae3c-aaecc8b9e9c6',MiB=1048576,H=x=>createHash('sha256').update(x).digest('hex');
 const rows=async(sql,args=[])=>(await db.query(sql,args)).rows,one=async(...args)=>(await rows(...args))[0],value=async(...args)=>Object.values(await one(...args))[0];
 const call=(name,args=[],role='service_role')=>db.transaction(async tx=>{await tx.exec('SET LOCAL ROLE '+role);return(await tx.query('SELECT site_admin_pilot.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') AS result',args)).rows[0].result;});
@@ -21,10 +22,9 @@ before(async()=>{
  oldGate=await value("SELECT pg_get_functiondef('site_admin_pilot.site_wordpress_pool_domain_launch_allowed(uuid,uuid)'::regprocedure)");
  const fixture=readFileSync(path.join(BASE,'tests/sites/admin-adaptive-queue-sql.test.mjs'),'utf8'),seed=fixture.slice(fixture.indexOf('async function seedAuthority'),fixture.indexOf('before(async()=>{'));
  seedAuthority=new Function('db','A','ADMIN','MiB','H','randomUUID','call',seed+'return seedAuthority;')(db,A,ADMIN,MiB,H,randomUUID,call);
- const {runtimeModules}=await import(pathToFileURL(path.join(BASE,'tests/inragent/runtime-module-loader.mts')).href);
- project=runtimeModules()('lib/sites/generatedProject.ts').parseGeneratedSite({id:'local-admission-test',generatedAt:'2026-12-10T00:00:00Z',title:'Local pilot fixture',tagline:'Local only',language:'fr',tone:'serious',palette:{background:'#ffffff',surface:'#eeeeee',text:'#222222',accent:'#445566'},pages:['home','services','about','approach','faq','contact'].map(id=>({id,title:id,sections:['hero','services','contact'].map(type=>({type,title:type,body:'Local fixture only',items:[],cta:null}))})),contact:{email:null,phone:null},publicationAllowed:false});assert(project);
- const filename=path.join(BASE,'app/dashboard/sites/SiteFullPreview.tsx'),compiled=ts.transpileModule(readFileSync(filename,'utf8'),{fileName:filename,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,m={exports:{}};
- new Function('module','exports','require',compiled)(m,m.exports,id=>{if(id.startsWith('@/lib/sites/'))return runtimeModules()(id.slice(2)+'.ts');if(id==='react-dom')return{createPortal:children=>children};if(id==='next-intl')return{useTranslations:()=>key=>key};if(id==='./siteGeneratedProject')return{generatedAccentText:()=> '#ffffff'};if(id==='./siteGeneratedLabels')return{siteGeneratedPageLabels:()=>Object.fromEntries(project.pages.map(p=>[p.id,p.title]))};if(id.endsWith('.css'))return new Proxy({},{get:(_,key)=>String(key)});return require(id);});Preview=m.exports.default;
+ const load=modules({'react-dom':{createPortal:children=>children},'next-intl':{useTranslations:()=>key=>key}});
+ project=load('lib/sites/generatedProject.ts').parseGeneratedSite({id:'local-admission-test',generatedAt:'2026-12-10T00:00:00Z',title:'Local pilot fixture',tagline:'Local only',language:'fr',tone:'serious',palette:{background:'#ffffff',surface:'#eeeeee',text:'#222222',accent:'#445566'},pages:['home','services','about','approach','faq','contact'].map(id=>({id,title:id,sections:['hero','services','contact'].map(type=>({type,title:type,body:'Local fixture only',items:[],cta:null}))})),contact:{email:null,phone:null},publicationAllowed:false});assert(project);
+ Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
 });
 beforeEach(async()=>{
  await db.exec(`TRUNCATE site_admin_pilot.site_admin_pool_runs,site_admin_pilot.site_sql_pool_demands,site_admin_pilot.site_sql_pool_claims,site_admin_pilot.site_sql_pool_refills,site_admin_pilot.site_sql_pool_slots,site_admin_pilot.site_sql_authorities,site_admin_pilot.site_sql_hosting_resources,site_admin_pilot.site_wordpress_pool,public.profiles,public.inrcy_account_members,public.inrcy_accounts,auth.users CASCADE;`);

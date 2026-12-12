@@ -26,6 +26,7 @@ const safeError = (error: unknown) => error instanceof SiteApiError ? error
 export async function runDurableSiteGeneration(options: {
   request: Request; access: SiteAccess; recovery: unknown; canonical: SiteGenerationCanonicalInput;
   assertCurrent(): Promise<void>;
+  authorizeBeforeDebit?(execution: SiteGenerationJournalExecution): Promise<void>;
   build(beforeCall: () => Promise<void>, execution: SiteGenerationJournalExecution): Promise<SiteGeneratedProject>;
 }): Promise<SiteDurableGenerationResult | Response> {
   const { request, access } = options;
@@ -62,6 +63,7 @@ export async function runDurableSiteGeneration(options: {
   };
   try {
     request.signal.throwIfAborted(); await options.assertCurrent();
+    await options.authorizeBeforeDebit?.(execution);
     // This durable barrier precedes ALL external effects, including Redis.
     await execution.markExternal();
     quotaAttempted = true;

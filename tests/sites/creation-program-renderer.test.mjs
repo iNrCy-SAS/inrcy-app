@@ -124,6 +124,65 @@ test('the edition assigns each photo once at every budget, prioritizes visual pa
   assert.match(html,/data-hero-layout="stacked"/);assert.match(html,/<h1>Un titre local<\/h1>/);
 });
 
+test('new offer diptychs show wide uploads at their native ratio on phones and preserve the desktop and portrait compositions',async()=>{
+  const project=example(8);
+  project.creationProgram.version=2;
+  project.designIdentity='dynamic';
+  const {heroImage,companion}=compose(project,'service2');
+  Object.assign(heroImage,{width:1440,height:900,alt:'Vue des créations'});
+  Object.assign(companion,{width:960,height:416,alt:'Choix des voix'});
+  const render=()=>{
+    const bundle=build(input({project}));
+    return {html:bundle.files.find(f=>f.path==='service2/index.html').content,css:bundle.files.find(f=>f.path==='assets/site.css').content};
+  };
+  const {html,css}=render();
+  assert.ok(Buffer.byteLength(css)<262144);
+  assert.match(html,/data-wide-pair/);
+  project.creationProgram.version=1;
+  assert.doesNotMatch(render().html,/data-wide-pair|inrcy-image-enlarge/);
+  assert.doesNotMatch(render().css,/inrcy-image-enlarge/);
+  project.creationProgram.version=2;
+  companion.height=1280;
+  assert.doesNotMatch(render().html,/data-wide-pair|inrcy-image-enlarge/);
+  companion.height=416;
+  for(const engine of [chromium,webkit]){
+    const browser=await engine.launch({headless:true});
+    try{
+      const tab=await browser.newPage();
+      const images=[project.visuals.hero,...project.visuals.gallery];
+      await tab.route('**/*',route=>{
+        const img=images.find(i=>i.url===route.request().url());
+        return img?route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="'+img.width+'" height="'+img.height+'"/>'}):route.abort();
+      });
+      await tab.setContent(html.replace(/<link rel="stylesheet"[^>]+>/u,()=>'<style>'+css+'</style>'));
+      const pictures=tab.locator('[data-wide-pair] img'),full=tab.locator('[data-wide-pair] a');
+      assert.deepEqual(await pictures.evaluateAll(img=>img.map(i=>i.alt)),[heroImage.alt,companion.alt]);
+      for(const width of [1440,390,320]){
+        await tab.setViewportSize({width,height:900});
+        await pictures.evaluateAll(nodes=>Promise.all(nodes.map(img=>img.decode())));
+        const [a,b]=await pictures.evaluateAll(nodes=>nodes.map(img=>{
+          const box=img.getBoundingClientRect();
+          return {x:box.x,y:box.y,width:box.width,height:box.height};
+        }));
+        if(width===1440){
+          assert.ok(b.x>=a.x+a.width);
+          assert.equal(await full.first().isVisible(),false);
+        }else{
+          assert.ok(b.y>=a.y+a.height);
+          assert.ok(a.width>width*.85&&b.width>width*.85);
+          assert.ok(Math.abs(a.width/a.height-1.6)<.02&&Math.abs(b.width/b.height-960/416)<.02);
+          assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth),width);
+          const link=tab.getByRole('link',{name:'Agrandir l’image — Choix des voix'});
+          assert.equal(await link.getAttribute('href'),companion.url);
+          assert.ok((await link.boundingBox()).height>=44);
+          await link.focus();
+          assert.equal(await link.evaluate(a=>document.activeElement===a),true);
+        }
+      }
+    }finally{await browser.close();}
+  }
+});
+
 test('program roles, links and contact actions work in the published bundle across desktop and mobile', {timeout:140000},async()=>{
   const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL6WQAAAABJRU5ErkJggg==','base64');
   for(const [engine,width] of [[chromium,1440],[webkit,390]]){

@@ -8,11 +8,12 @@ export const require=createRequire(path.join(BASE,'package.json'));
 const ts=require('typescript');
 export function modules(stubs={}){
  const cache=new Map();
+ const resolveFile=filename=>[filename,filename+'.ts',filename+'.tsx'].find(existsSync);
  function load(relative){
   let filename=path.isAbsolute(relative)?relative:path.join(ROOT,relative);
   const fromBase=path.relative(BASE,filename);
-  if(!fromBase.startsWith('..')&&!path.isAbsolute(fromBase)&&existsSync(path.join(ROOT,fromBase)))filename=path.join(ROOT,fromBase);
-  if(!existsSync(filename))filename=path.join(BASE,path.relative(ROOT,filename));
+  if(!fromBase.startsWith('..')&&!path.isAbsolute(fromBase))filename=resolveFile(path.join(ROOT,fromBase))??filename;
+  filename=resolveFile(filename)??resolveFile(path.join(BASE,path.relative(ROOT,filename)))??filename;
   if(cache.has(filename))return cache.get(filename).exports;
   const file=readFileSync(filename,'utf8'),result={exports:{}};cache.set(filename,result);
   const compiled=ts.transpileModule(file,{fileName:filename,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
@@ -20,8 +21,8 @@ export function modules(stubs={}){
    if(Object.hasOwn(stubs,id))return stubs[id];
    if(id==='server-only')return{};
    if(id.endsWith('.css'))return new Proxy({},{get:(_,key)=>String(key)});
-   if(id.startsWith('@/'))return load(id.slice(2)+'.ts');
-   if(id.startsWith('.'))return load(path.resolve(path.dirname(filename),id+'.ts'));
+   if(id.startsWith('@/'))return load(id.slice(2));
+   if(id.startsWith('.'))return load(path.resolve(path.dirname(filename),id));
    return require(id);
   });return result.exports;
  }return load;

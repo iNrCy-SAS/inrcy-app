@@ -50,7 +50,11 @@ export async function stripePost(path: string, body: URLSearchParams, options?: 
 
   if (!res.ok) {
     const msg = json?.error?.message || `Stripe error (${res.status})`;
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), {
+      stripeStatus: res.status,
+      stripeType: typeof json?.error?.type === "string" ? json.error.type : null,
+      stripeCode: typeof json?.error?.code === "string" ? json.error.code : null,
+    });
   }
 
   return json;

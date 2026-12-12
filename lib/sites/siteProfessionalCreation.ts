@@ -1,0 +1,21 @@
+import "server-only";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
+
+export const professionalSiteCreationEnabled = () =>
+  process.env.INRCY_SITE_PREMIUM_ENABLED === "true" && process.env.INRCY_SITE_PREMIUM_CREATION_ENABLED === "true";
+
+/** Deployed private schema, membership and active commercial contract are verified before paid work. */
+export async function professionalSiteCreationReady(accountId: string, actorId: string, signal?: AbortSignal): Promise<boolean> {
+  if (!professionalSiteCreationEnabled() || isSiteAdminPilotAccount(accountId)) return false;
+  const deadline = AbortSignal.timeout(10000);
+  try {
+    const result = await supabaseAdmin.rpc("inrcy_pro_site_creation_ready", {p_account_id:accountId,p_actor_id:actorId})
+      .abortSignal(signal ? AbortSignal.any([signal,deadline]) : deadline);
+    signal?.throwIfAborted();
+    return !result.error && result.data === true;
+  } catch {
+    signal?.throwIfAborted();
+    return false;
+  }
+}

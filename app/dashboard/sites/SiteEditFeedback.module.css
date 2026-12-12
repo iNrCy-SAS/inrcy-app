@@ -1,0 +1,21 @@
+.feedback {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: .625rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: .625rem 0 0;
+  padding: .5rem .75rem;
+  border: 1px solid #718cc0;
+  border-radius: .75rem;
+  background: #182b47;
+  color: #e6f0ff;
+  font: 500 .8125rem/1.45 system-ui, sans-serif;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.feedback[data-site-edit-status="verified"] { background: #12392e; border-color: #4a9e7e; color: #c8ffe4; }
+.mark { flex: 0 0 auto; display: grid; place-items: center; width: 1.3rem; height: 1.3rem; border: 1px solid currentColor; border-radius: 50%; font-weight: 700; }
+.feedback strong, .feedback small { display: block; color: inherit; }
+.feedback small { font-size: .75rem; }

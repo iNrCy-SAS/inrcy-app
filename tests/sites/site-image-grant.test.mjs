@@ -141,6 +141,7 @@ test("a real prepared image reaches the shared credit checks with its signed req
   useTestSecret(t);
   const stages = [];
   const real = serverModules({
+    "./siteAccountBase": {assertSiteBaseProject:async()=>{}},
     "./creationAccess": { requireSiteCreationAccess: async () => ({ accountId: ACCOUNT, actorId: ACCOUNT }) },
     "./access": { SiteApiError, siteId: id => id, readSiteBody: input => input.json(),
       requireSiteMutation: async (_input, _actor, scope) => { assert.equal(scope, "site_images"); return null; } },

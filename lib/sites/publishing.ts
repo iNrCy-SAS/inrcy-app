@@ -21,6 +21,7 @@ const COLUMNS = "id,account_id,assignment_id,idempotency_key,project_hash,projec
 const ERRORS = new Set(["SITE_PUBLISH_INVALID_REQUEST", "SITE_PUBLISH_CONFLICT", "SITE_PUBLISH_NOT_PREPARED", "SITE_PUBLISH_RECONCILIATION_REQUIRED"]);
 function dbError(error: { code?: string; message?: string } | null) {
   if (!error) return;
+  if (error.message === "SITE_BASE_ALREADY_EXISTS") throw new SiteApiError("SITE_BASE_ALREADY_EXISTS",409);
   if (ERRORS.has(error.message || "")) throw new SitePublishError(error.message as ConstructorParameters<typeof SitePublishError>[0]);
   if (error.code === "23505") throw new SitePublishError("SITE_PUBLISH_CONFLICT");
   throw new SitePublishError("SITE_PUBLISH_UNAVAILABLE", 503);

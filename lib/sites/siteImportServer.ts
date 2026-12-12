@@ -6,6 +6,7 @@ import { parseGeneratedSite } from "./generatedProject";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import { importSiteFileWith } from "./siteImportService";
 import { attestSiteImport } from "./siteImportProvenance";
+import { claimImportedSiteBase } from "./siteAccountBase";
 
 export async function importSiteFile(request: Request) {
   return importSiteFileWith(request, {
@@ -19,6 +20,6 @@ export async function importSiteFile(request: Request) {
       request.signal.throwIfAborted(); const current = await requireSiteCreationAccess(request);
       if (current.actorId !== access.actorId || current.accountId !== access.accountId) throw new SiteApiError("SITE_ACCOUNT_CHANGED", 409);
     },
-    normalizeRaster: normalizeSiteImage, validateProject: parseGeneratedSite, attestApprovedProject: attestSiteImport,
+    normalizeRaster: normalizeSiteImage, validateProject: parseGeneratedSite, attestApprovedProject: attestSiteImport, claimBase: claimImportedSiteBase,
   });
 }

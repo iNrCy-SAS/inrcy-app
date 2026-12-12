@@ -27,3 +27,8 @@ supabase/migrations/20261211124711_site_admin_included_domain_registration.sql t
 supabase/migrations/20261211165900_site_admin_static_pages_eight.sql text eol=lf
 supabase/migrations/20261211173739_site_admin_generation_pipeline_checkpoints.sql text eol=lf
 supabase/migrations/20261211232702_site_admin_generation_art_models.sql text eol=lf
+supabase/migrations/20261212132531_site_premium_wordpress.sql text eol=lf
+supabase/migrations/20261212134500_site_page_subscription_options.sql text eol=lf
+supabase/migrations/20261212163000_site_admin_account_base.sql text eol=lf
+supabase/migrations/20261212165000_site_professional_creation.sql text eol=lf
+supabase/migrations/20261212170000_site_professional_static_publications.sql text eol=lf

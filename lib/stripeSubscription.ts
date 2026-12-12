@@ -1,3 +1,4 @@
+import { isSitePageItem } from "./sitePagePrices.ts";
 type StripeLooseObject = Record<string, unknown>;
 
 function positiveUnixSeconds(value: unknown): number | null {
@@ -15,7 +16,7 @@ export function stripeSubscriptionPeriodEndUnix(subscription: unknown): number |
   const items = (sub.items ?? {}) as StripeLooseObject;
   if (items.has_more === true) return null;
   const data = Array.isArray(items.data) ? items.data : [];
-  const itemValues = data
+  const itemValues = data.filter(item=>!isSitePageItem(item))
     .map((item) => positiveUnixSeconds((item as StripeLooseObject | null)?.current_period_end))
     .filter((value): value is number => value !== null);
 

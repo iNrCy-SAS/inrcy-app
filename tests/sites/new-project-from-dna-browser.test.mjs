@@ -28,7 +28,9 @@ function workspaceBundle() {
    const base = id.startsWith('@/') ? id.slice(2) : path.posix.normalize(path.posix.join(path.posix.dirname(file), id));
    const target = id.endsWith('.css') ? 'css' : base.endsWith('.ts') ? base : choose(base+'.ts') ? base+'.ts' : base+'.tsx';
    aliases[file][id] = target;
-   if (target.endsWith('.tsx')) sources[target] = blank;
+   if (target.endsWith('/SitePageSubscription.tsx')) sources[target] = 'module.exports = ({onAccessChange}) => {require("react").useEffect(()=>{onAccessChange(window.pageAccess??4);},[onAccessChange]);return null;};';
+   else if (target.endsWith('/SiteCreateMedia.tsx')) collect(target);
+   else if (target.endsWith('.tsx')) sources[target] = blank;
    else if (target === 'lib/mediaLibraryUploadClient.ts') sources[target] = 'exports.uploadFileToMediaLibrary = () => { throw Error("Unexpected upload"); };';
    else if (target !== 'css') collect(target);
   }
@@ -48,7 +50,7 @@ function workspaceBundle() {
 }
 test('the recovered dashboard title and generation feedback stay separate at desktop, mobile and 200% zoom', {timeout:45000}, async()=>{
  const previous=modules()('lib/sites/generatedProject.ts').parseGeneratedSite(project());
- const current={...previous,title:'Nouveau projet de démonstration'};
+ const current={...previous,id:'older-device-draft',title:'Nouveau projet de démonstration'};
  const hash=createHash('sha256').update(JSON.stringify(previous)).digest('hex');
  const siteId='10000000-0000-4000-8000-000000000001',id='20000000-0000-4000-8000-000000000002';
  const url='https://s-native-001.inrcy.fr/direct/sites/'+siteId+'/current/';
@@ -59,7 +61,7 @@ test('the recovered dashboard title and generation feedback stay separate at des
  const encoded=drafts.encodeSiteQuickDraft({...drafts.emptySiteQuickDraft(ACCOUNT),enrichmentComplete:true,
   result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:false,project:current}});
  const browser=await require('@playwright/test').chromium.launch({headless:true});
- let finishPlan;
+ let finishPlan,published=true;
  try{
   const page=await browser.newPage();page.setDefaultTimeout(5000);
   const planGate=new Promise(resolve=>{finishPlan=resolve;});
@@ -68,7 +70,7 @@ test('the recovered dashboard title and generation feedback stay separate at des
    if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<main></main>'});
    if(pathname.startsWith('/sites/design/'))return route.fulfill({contentType:'image/webp',body:fs.readFileSync(choose('public'+pathname))});
    if(pathname==='/api/sites/creation-plan'){await planGate;return route.fulfill({status:503,json:{ok:false}});}
-   const data={'/api/sites/direct':{site,publication},'/api/sites/direct/verify':{publicVerified:true,siteId,publicationId:id,projectHash:hash,version:1,manifestHash:publication.manifestHash,baseUrl:url},
+   const data={'/api/sites/direct':published?{site,publication}:{site:null,publication:null},'/api/sites/direct/verify':{publicVerified:true,siteId,publicationId:id,projectHash:hash,version:1,manifestHash:publication.manifestHash,baseUrl:url},
     '/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal:null},'/api/sites/drafts':{draft:null},'/api/sites/media':{items:[],nextOffset:null}}[pathname];
    assert.ok(data,pathname);return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
   });
@@ -103,14 +105,20 @@ test('the recovered dashboard title and generation feedback stay separate at des
   assert.equal(await ready.locator(':scope > [aria-hidden=true]').count(),0);
   await page.getByRole('button',{name:dictionary.draftRecoveryKeepLocal}).click();
   await geometry(ready,true);
-  await ready.getByRole('button',{name:dictionary.generationBrief}).click();
+  await ready.getByRole('button',{name:dictionary.quickOpenPublishedSite}).click();
+  const adopted=page.locator('[data-publication-state="matched"]');await adopted.waitFor();
+  assert.equal(await adopted.getByText(previous.title,{exact:true}).isVisible(),true);
+  assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).result.project.id,drafts.quickDraftKey('studio')),previous.id);
+  published=false; await page.evaluate(()=>localStorage.clear()); await page.reload();
+  await page.addStyleTag({content:fs.readFileSync(choose("app/dashboard/sites/SiteQuickCreate.module.css"),"utf8")});
+  await page.addScriptTag({content:workspaceBundle()});
   await page.getByRole('button',{name:dictionary.quickGenerate}).click();
   const progress=page.locator('.progress');await progress.getByRole('progressbar').waitFor();
   await geometry(progress);finishPlan();
   await progress.getByRole('alert').waitFor();await geometry(progress);
  }finally{finishPlan?.();await browser.close();}
 });
-test('imported preview → confirm → three-page form → reload offers the saved copy by choice', {timeout: 45000}, async () => {
+test('existing imported site → compare formats, rebuild or extend → cancel keeps the verified snapshot', {timeout: 45000}, async () => {
  const p = project(); p.id = 'import-'+ 'a'.repeat(32);
  const facts = { title:p.title, tagline:p.tagline, language:p.language, contact:p.contact, pages:p.pages.map(({id,title,sections})=>({id,title,sections:sections.map(({title,body,items})=>({title,body,items}))})) };
  p.importSource = {version:1,accountId:ACCOUNT,projectId:p.id,sourceHash:'a'.repeat(64),factsHash:'b'.repeat(64),signature:'c'.repeat(64),approvedAt:'2026-01-01T10:00:00Z',facts};
@@ -143,14 +151,12 @@ test('imported preview → confirm → three-page form → reload offers the sav
   await page.evaluate(([key,encoded])=>localStorage.setItem(key,encoded),[key,encoded]);
   await page.addScriptTag({content:bundle});
   const button=page.getByRole('button',{name:dictionary.newProjectFromDna,exact:true});
-  await button.click().catch(error=>{throw new Error(JSON.stringify(errors),{cause:error});}); await page.waitForFunction(()=>window.dialogs.length===1);
-  assert.equal(await page.evaluate(()=>dialogs[0].options.message),dictionary.newProjectFromDnaConfirm);
-  await page.evaluate(()=>dialogs[0].resolve(false)); await button.click();
-  await page.waitForFunction(()=>window.dialogs.length===2); assert.equal(writes.length,0);
-  await page.evaluate(()=>dialogs[1].resolve(true));
-  await page.locator('[data-site-page-picker]').waitFor().catch(async error=>{throw new Error(JSON.stringify({errors,unexpected,writes:writes.length,ui:await page.locator('main').innerText()}),{cause:error});});
-  assert.equal(writes.length,1); assert.deepEqual(writes[0].project,JSON.parse(encoded).result.project);
-  assert.equal(await page.getByRole('button',{name:'3 pages',exact:true}).getAttribute('aria-pressed'),'true');
+  await button.click();
+  await page.getByRole('radio',{name:dictionary.createRebuildMode}).check();
+  await page.locator('[data-site-direction-picker]').waitFor();
+  assert.equal(await page.getByRole('button',{name:dictionary.createRevisionApply}).isDisabled(),true);
+  await page.getByRole('button',{name:'4 pages',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:dictionary.createRevisionApply}).isEnabled(),true);
   await page.setViewportSize({width:390,height:844});
   await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/SiteQuickCreate.module.css'),'utf8')});
   const picker=page.locator('[data-site-direction-picker]');
@@ -158,93 +164,93 @@ test('imported preview → confirm → three-page form → reload offers the sav
   const layouts=await picker.locator('label .compositionSample').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).backgroundImage));
   assert.equal(await picker.getByRole('radio').count(),3);
   assert.equal(new Set(layouts).size,3);
+  const authentic=picker.getByRole('radio',{name:dictionary.generationStyleAuthentic,exact:true});
+  await authentic.focus();await authentic.press('ArrowLeft');
+  const dynamic=picker.getByRole('radio',{name:dictionary.generationStyleDynamic,exact:true});
+  assert.equal(await dynamic.isChecked(),true);
+  assert.equal(await dynamic.evaluate(el=>el===document.activeElement),true);
+  assert.equal(await dynamic.evaluate(el=>document.getElementById(el.getAttribute('aria-describedby'))?.textContent),dictionary.createThemeDescriptionDynamic);
+  await dynamic.press('ArrowRight');await authentic.press('Tab');
+  assert.equal(await page.locator('.instructions textarea').evaluate(el=>el===document.activeElement),true);
+  for(const width of [320,390,1280]){
+   await page.setViewportSize({width,height:width===320?660:844});
+   const ui=await picker.evaluate(node=>{
+    const labels=[...node.querySelectorAll('label')], bounds=labels.map(label=>label.getBoundingClientRect());
+    const form=node.closest('.revisionPanel'),field=form.querySelector('textarea');
+    return {columns:new Set(bounds.map(b=>Math.round(b.x))).size,minCardHeight:Math.min(...bounds.map(b=>b.height)),
+     hintSize:parseFloat(getComputedStyle(labels[0].querySelector('small')).fontSize),
+     overflow:document.documentElement.scrollWidth>innerWidth+1,
+     overlap:field.getBoundingClientRect().bottom>form.getBoundingClientRect().bottom+1};
+   });
+   assert.equal(ui.overflow,false);assert.equal(ui.overlap,false,'instructions extend into the following panel at '+width);
+   assert.ok(ui.minCardHeight>=44&&ui.hintSize>=12);
+   if(width<=390)assert.equal(ui.columns,1);
+  }
   assert.ok(await page.getByRole('radio',{name:dictionary.generationStyleAuthentic,exact:true}).isChecked());
   await page.getByRole('radio',{name:dictionary.generationStyleLuxury,exact:true}).check();
-  await page.reload();await page.addScriptTag({content:bundle});await page.locator('[data-site-draft-recovery]').waitFor();
-  assert.equal(await page.locator('[data-site-page-picker]').isVisible(),true);assert.equal(await button.count(),0);
-  assert.ok(await page.getByRole('radio',{name:dictionary.generationStyleLuxury,exact:true}).isChecked());
-  await page.getByRole('button',{name:dictionary.draftRecoveryKeepLocal}).click();
-  await page.getByRole('button',{name:'8 pages',exact:true}).click();
-  assert.equal(await page.getByRole('button',{name:'8 pages',exact:true}).getAttribute('aria-pressed'),'true');
-  assert.equal(writes.length,1);assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
+  await page.getByRole('button',{name:dictionary.creationCancel}).click();
+  await page.reload();await page.addScriptTag({content:bundle});await button.waitFor();
+  assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).result.project,key),JSON.parse(encoded).result.project);
+  assert.equal(writes.length,0);assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
  } finally {await browser.close();}
 });
 
-test('a stale tab never restores its old preview over another tab on cancel, verification or checkpoint', {timeout: 60000}, async () => {
- const browser = await require('@playwright/test').chromium.launch({headless:true});
+test('ordering verified media checkpoints the same site, and the next revision sees that exact snapshot',async()=>{
+ const p=project({media:true}),media=drafts.projectMediaSelection(p,false);
+ const third={...media.images[1],id:'70000000-0000-4000-8000-000000000007',alt:'Équipe'};
+ third.url=third.url.replace(media.images[1].id,third.id);p.visuals.gallery.push(third);
+ p.visuals.hero.alt='Pendule';p.visuals.gallery[0].alt='Capture';
+ const selected=drafts.projectMediaSelection(p,false);
+ const base={...drafts.emptySiteQuickDraft(ACCOUNT),result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:true,project:p},
+  pageCount:p.pages.length,enrichmentComplete:true,enrichedMediaSignature:drafts.quickMediaSignature(selected),media:selected};
+ const browser=await require('@playwright/test').chromium.launch({headless:true}),writes=[];
  try {
-  const context = await browser.newContext(), tabA = await context.newPage(), tabB = await context.newPage();
-  const key = drafts.quickDraftKey('studio'), bundle = workspaceBundle();
-  const original = drafts.encodeSiteQuickDraft({...drafts.emptySiteQuickDraft(ACCOUNT),result:{
-   ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:false,project:project()},enrichmentComplete:true});
-  const edited = drafts.encodeSiteQuickDraft({...JSON.parse(original), instructions:'Texte sauvegardé dans B'});
-  const restarted = drafts.encodeSiteQuickDraft({...drafts.emptySiteQuickDraft(ACCOUNT,['home','services','contact']),startedFromDna:true});
-  const writeB = bytes => tabB.evaluate(([key,bytes])=>localStorage.setItem(key,bytes), [key,bytes]);
-  const readB = () => tabB.evaluate(key=>localStorage.getItem(key),key);
-  let arm = '', arrived, release, gate, posts = 0, rejectGet = false;
-  const unexpected = [];
-  await context.route('**/*',async route=>{
-   const {pathname} = new URL(route.request().url()), method = route.request().method();
-   if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<main></main>'});
+  const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(5000);
+  await page.route('**/*',route=>{
+   const url=new URL(route.request().url()),method=route.request().method();
+   if(url.pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<main></main>'});
+   if(!url.pathname.startsWith('/api/'))return route.abort();
    let data;
-   if(method==='POST' && pathname==='/api/sites/drafts'){
-    posts++; if(arm==='checkpoint'){arrived();await gate;}
-    const body=route.request().postDataJSON(); data={draft:{...body,id:ACCOUNT,version:1,createdAt:'2026-01-01T10:00:00Z',updatedAt:'2026-01-01T10:00:00Z'}};
-   }else if(method==='GET' && pathname==='/api/sites/generation-journal'){
-    if(arm==='get'){arrived();await gate;} if(rejectGet) unexpected.push('Unexpected journal read');
-    data={journal:null};
-   }else if(method==='GET' && pathname==='/api/sites/drafts')data={draft:null};
-   else if(method==='GET' && pathname==='/api/sites/direct')data={site:null,publication:null};
-   else if(method==='GET' && pathname==='/api/sites/direct/domains')data={launch:null,launchAllowed:true};
-   else if(isLibraryShortlist(route.request()))data={items:[],nextOffset:null};
-   else{unexpected.push([method,pathname]);return route.abort();}
+   if(method==='POST'&&url.pathname==='/api/sites/drafts'){
+    const body=route.request().postDataJSON();writes.push(body);
+    data={draft:{...body,id:ACCOUNT,version:1,createdAt:'2026-01-01T10:00:00Z',updatedAt:'2026-01-01T10:00:00Z'}};
+   }else data={'/api/sites/drafts':{draft:null},'/api/sites/generation-journal':{journal:null},'/api/sites/direct':{site:null,publication:null},
+    '/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/creation/logo':{logo:null},'/api/sites/media':{items:[],nextOffset:null}}[url.pathname];
+   if(!data)throw Error(method+' '+url.pathname);
    return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
   });
-  await tabB.goto('https://studio.example.test/studio');
-  for(const when of ['before','cancel','after-cancel','confirmation','get','checkpoint','restarted']){
-   const changed = when==='restarted'?restarted:edited;
-   arm=''; rejectGet=false; posts=0; await writeB(original);
-   await tabA.goto('https://studio.example.test/studio');
-   await tabA.addScriptTag({content:bundle});
-   const button=tabA.getByRole('button',{name:dictionary.newProjectFromDna,exact:true});
-   await tabA.waitForFunction(label=>[...document.querySelectorAll('button')].some(b=>b.textContent===label&&!b.disabled),dictionary.newProjectFromDna);
-   const beforeClick=when==='before'||when==='restarted';
-   rejectGet=beforeClick||when==='cancel'||when==='after-cancel'||when==='confirmation';
-   if(beforeClick)await writeB(changed);
-   await button.click();
-   if(!beforeClick){
-    await tabA.waitForFunction(()=>dialogs.length===1);
-    if(when==='cancel'||when==='confirmation')await writeB(changed);
-    arm=when; const hit=new Promise(resolve=>{arrived=resolve;});gate=new Promise(resolve=>{release=resolve;});
-    await tabA.evaluate(confirm=>dialogs[0].resolve(confirm),when!=='cancel' && when!=='after-cancel');
-    if(when==='after-cancel'){
-     await tabA.getByRole('button',{name:dictionary.generationBrief}).click();
-     await writeB(changed);
-     await tabA.getByRole('button',{name:'8 pages',exact:true}).click();
-    }
-    if(when==='get'||when==='checkpoint'){await hit;await writeB(changed);release();}
-   }
-   const conflict=tabA.locator('[data-site-draft-conflict]');
-   await conflict.getByRole('alert').waitFor();
-   assert.equal(await conflict.getByRole('alert').textContent(),dictionary.workspaceErrorChanged);
-   assert.equal(await readB(),changed,when);
-   assert.equal(posts,when==='checkpoint'?1:0,when);
-   const panel=tabA.locator('[data-site-quick-create]');
-   assert.equal(await panel.locator('textarea,input,select,fieldset').count(),0);
-   assert.deepEqual(await panel.getByRole('button').allTextContents(),[dictionary.creationConfirm]);
-   assert.equal(await readB(),changed,when);
-   // The only available action reloads the durable copy. Edits can then resume from B's version.
-   rejectGet=false;arm='';
-   await Promise.all([tabA.waitForNavigation(),conflict.getByRole('button',{name:dictionary.creationConfirm}).click()]);
-   await tabA.addScriptTag({content:bundle});
-   if(when!=='restarted') await tabA.getByRole('button',{name:dictionary.generationBrief}).click();
-   const instructions=tabA.locator('textarea');
-   assert.equal(await instructions.inputValue(),JSON.parse(changed).instructions,when);
-   await tabA.getByRole('button',{name:'8 pages',exact:true}).click();
-   const resumed=JSON.parse(await readB());
-   assert.equal(resumed.instructions,JSON.parse(changed).instructions);
-   assert.equal(resumed.pageCount,8);
-  }
-  assert.deepEqual(unexpected,[]);
+  const key=drafts.quickDraftKey('studio');await page.goto('https://studio.example.test/studio');
+  await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[key,drafts.encodeSiteQuickDraft(base)]);
+  await page.addScriptTag({content:workspaceBundle()});await page.getByRole('button',{name:dictionary.importMediaTitle,exact:true}).click();
+  await page.locator('select').nth(2).selectOption('1');await page.getByRole('button',{name:dictionary.importMediaApply}).click();
+  await page.getByRole('button',{name:dictionary.importMediaTitle,exact:true}).waitFor();
+  assert.equal(writes.length,1);const saved=writes[0].project;
+  assert.equal(saved.id,p.id);assert.deepEqual(saved.pages,p.pages);assert.deepEqual(saved.contact,p.contact);
+  assert.deepEqual([saved.visuals.hero,...saved.visuals.gallery].map(x=>x.alt),['Pendule','Équipe','Capture']);
+  await page.getByRole('button',{name:dictionary.newProjectFromDna}).click();
+  assert.equal(await page.getByRole('button',{name:'8 pages',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(writes.length,1);
+ }finally{await browser.close();}
+});
+
+test('the fresh creator exposes exactly the three prices and gates generation while the eight-page option is unowned',async()=>{
+ const browser=await require('@playwright/test').chromium.launch({headless:true});
+ try {
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.route('**/*',route=>{
+   const pathname=new URL(route.request().url()).pathname;
+   if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<main></main>'});
+   if(pathname.startsWith('/sites/design/')) return route.fulfill({contentType:'image/webp',body:fs.readFileSync(choose('public'+pathname))});
+   const data={'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/drafts':{draft:null},'/api/sites/generation-journal':{journal:null},'/api/sites/media':{items:[],nextOffset:null}}[pathname];
+   if(!data)throw Error('Unexpected request '+pathname);
+   return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
+  });
+  await page.goto('https://studio.example.test/studio');
+  await page.addScriptTag({content:workspaceBundle()});
+  const generate=page.getByRole('button',{name:dictionary.quickGenerate});
+  await page.waitForFunction(()=>document.querySelector('[data-site-page-picker]')&&!document.querySelector('footer button:last-child')?.disabled);
+  assert.equal(await generate.isEnabled(),true);
+  for(const size of [6,8]){await page.getByRole('button',{name:size+' pages',exact:true}).click();assert.equal(await generate.isDisabled(),true);}
+  await page.getByRole('button',{name:'4 pages',exact:true}).click();assert.equal(await generate.isEnabled(),true);
  }finally{await browser.close();}
 });

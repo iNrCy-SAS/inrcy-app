@@ -1,5 +1,7 @@
 import "server-only";
 import { isSiteAdminPilotConfigured, isSiteAdminPilotIdentityAllowed } from "./adminPilotAccess";
+import { professionalSiteCreationEnabled } from "./siteProfessionalCreation";
+import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
 import { SITE_PROJECT_MAX_BYTES } from "./siteProjectLimits";
 import { createHash } from "node:crypto";
 import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
@@ -14,19 +16,20 @@ const unavailable = () => new SiteApiError("SITE_STORAGE_UNAVAILABLE", 503);
 function dbError(error: { message?: string } | null) {
   if (!error) return;
   const code = error.message;
+  if (code === "SITE_BASE_ALREADY_EXISTS") throw new SiteApiError("SITE_BASE_ALREADY_EXISTS",409);
   throw code === "SITE_DRAFT_INVALID_REQUEST" ? new SiteApiError("SITE_INVALID_REQUEST", 400)
     : code === "SITE_DRAFT_CONFLICT" ? new SiteApiError("SITE_CONFLICT", 409)
-    : code === "SITE_DRAFT_ACCESS_DENIED" ? new SiteApiError("SITE_ACCESS_DENIED", 403) : unavailable();
+    : code === "SITE_DRAFT_ACCESS_DENIED" || code === "SITE_GENERATION_JOURNAL_ACCESS_DENIED" ? new SiteApiError("SITE_ACCESS_DENIED", 403) : unavailable();
 }
 /** Historical project reads require the authenticated account membership, never a paid creation right. */
 export async function requireSiteDraftReadAccess(request: Request): Promise<SiteAccess> {
-  if (!isSiteAdminPilotConfigured()) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  if (!isSiteAdminPilotConfigured() && !professionalSiteCreationEnabled()) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
   let current;
   try { current = await getCurrentInrcyAccountScope(); } catch { throw new SiteApiError("SITE_ACCESS_DENIED", 403); }
   if (!current) throw new SiteApiError("SITE_AUTH_REQUIRED", 401);
   const accountId = siteId(current.scope.activeAccount.id), actorId = siteId(current.user.id);
   if (request.headers.get("X-Inrcy-Account-Id") !== accountId) throw new SiteApiError("SITE_ACCOUNT_CHANGED", 409);
-  if (!await isSiteAdminPilotIdentityAllowed(accountId, actorId)) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  if (isSiteAdminPilotAccount(accountId) ? !await isSiteAdminPilotIdentityAllowed(accountId,actorId) : !professionalSiteCreationEnabled()) throw new SiteApiError("SITE_ACCESS_DENIED",403);
   return { accountId, actorId, canManageInfrastructure: false };
 }
 async function revalidate(request: Request, access: SiteAccess, creation: boolean) {

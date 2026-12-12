@@ -114,7 +114,7 @@ const identityLight = {
 /** Match only explicitly identified, uploaded screenshots to a named product page. Index 0 is the user's hero. */
 export function siteProgramPhotoOrder(project: SiteGeneratedProject, selected: readonly SiteGeneratedImage[], target: number) {
   if (!project.creationProgram || selected.length < 2) return null;
-  const program = siteCreationProgram(project.pages.length);
+  const program = siteCreationProgram(project.pages.length, project.creationProgram.version);
   if (!program || program.id !== project.creationProgram.id) return null;
   const captions = selected.map(image => normalize(image.alt));
   const slots = siteProgramPhotoSlots(program, Math.max(target, selected.length));
@@ -144,7 +144,7 @@ export function siteProgramPhotoOrder(project: SiteGeneratedProject, selected: r
 }
 
 export function siteCollectionPhotoBrief(project: SiteGeneratedProject, index: number, target: number) {
-  const program = project.creationProgram ? siteCreationProgram(project.pages.length) : null;
+  const program = project.creationProgram ? siteCreationProgram(project.pages.length, project.creationProgram.version) : null;
   if (program && program.id === project.creationProgram?.id) {
     const slot = siteProgramPhotoSlots(program, target)[index];
     const pageIndex = project.pages.findIndex(page => page.id === slot.page.id);

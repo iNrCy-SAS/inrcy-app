@@ -36,7 +36,7 @@ export type StaticPublicationRow = {
   lease_worker: string | null; lease_fence: string | null; lease_expires_at: string | null;
 };
 export type StaticPublicationLease = { publicationId: string; workerId: string; epoch: number; fence: string };
-export type StaticSiteErrorCode = "SITE_STATIC_INVALID_REQUEST" | "SITE_STATIC_CONFLICT" | "SITE_STATIC_UNAVAILABLE"
+export type StaticSiteErrorCode = "SITE_BASE_ALREADY_EXISTS" | "SITE_STATIC_INVALID_REQUEST" | "SITE_STATIC_CONFLICT" | "SITE_STATIC_UNAVAILABLE"
   | "SITE_STATIC_RECONCILIATION_REQUIRED" | "SITE_STATIC_LEASE_CONFLICT";
 export class StaticSiteError extends Error {
   constructor(readonly code: StaticSiteErrorCode, readonly status = 409) { super(code); }

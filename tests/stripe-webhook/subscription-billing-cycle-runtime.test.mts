@@ -1,3 +1,4 @@
+import * as sitePagePrices from "../../lib/sitePagePrices.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -80,6 +81,7 @@ function fixture(options: {
         ? { errorResponse: Response.json({ error: "Unauthorized" }, { status: 401 }) }
         : { user: { id: "user_1" }, supabase: { from: () => query } };
     } }],
+    ["@/lib/sitePagePrices", sitePagePrices],
     ["@/lib/stripeRest", {
       stripeGet: async (path: string) => {
         gets.push(path);

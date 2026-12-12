@@ -1,3 +1,4 @@
+import * as sitePagePrices from "../../lib/sitePagePrices.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -110,6 +111,7 @@ function fixture(plan: Plan, cycle: Cycle, trial = false, money: boolean | "imag
     "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
     "@/lib/apiUserFacingErrors": { jsonUserFacingError: (error: unknown, init: { status: number }) => Response.json({ error: String(error) }, init) },
     "@/lib/supabaseAdmin": { supabaseAdmin: { from } },
+    "@/lib/sitePagePrices": sitePagePrices,
     "@/lib/stripeRest": {
       verifyStripeWebhookSignature: (_body: string, sig: string) => { if (sig !== "fixture-verified") throw new Error("Invalid signature"); },
       stripeGet: async (path: string) => {

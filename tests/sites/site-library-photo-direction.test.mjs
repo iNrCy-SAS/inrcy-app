@@ -63,7 +63,11 @@ test('the creation click materializes only displayed choices before pricing and 
     await assert.rejects(pending[0],error=>error===stop);
     assert.deepEqual(calls,failure?choices.map(item=>item.id):[...choices.map(item=>item.id),'creation-plan']);
     if(failure)assert.equal(draftRef.current.imagePolicy,null);
-    else assert.equal(draftRef.current.imagePolicy.maxGeneratedImages,8);
+    else {
+      assert.equal(drafts.quickPageCount(initial),4);
+      assert.equal(draftRef.current.imagePolicy.targetCount,14);
+      assert.equal(draftRef.current.imagePolicy.maxGeneratedImages,14-choices.length);
+    }
   }
 });
 

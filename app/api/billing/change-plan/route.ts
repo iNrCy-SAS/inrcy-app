@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import { isSitePageItem } from "@/lib/sitePagePrices";
 import { commercialPriceFromId, configuredBasicPriceId, configuredPremiumPriceId, configuredStandardPriceId } from "@/lib/billingCatalog";
 import { isCommercialDowngrade } from "@/lib/subscriptionPlanChangePolicy";
 import { requireUser } from "@/lib/requireUser";
@@ -164,7 +165,7 @@ function assertCompatibleTax(context: Exclude<Awaited<ReturnType<typeof loadCont
 
 function assertSchedulableTerms(context: Exclude<Awaited<ReturnType<typeof loadContext>>, { errorResponse: NextResponse }>) {
   const rawItems = record(context.subscription.items).data;
-  const rawItem = Array.isArray(rawItems) ? record(rawItems[0]) : {};
+  const rawItem = Array.isArray(rawItems) ? record(rawItems.find(item=>!isSitePageItem(item))) : {};
   if ([context.subscription.discounts, rawItem.discounts, context.subscription.default_tax_rates, rawItem.tax_rates]
     .some((value) => Array.isArray(value) && value.length > 0) || stripeObjectId(context.subscription.discount) || stripeObjectId(rawItem.discount)) {
     throw new PlanChangeError("SCHEDULE_UNSUPPORTED", "Les remises ou taxes spécifiques de ce contrat doivent être conservées avec l’équipe iNrCy.");
@@ -505,6 +506,7 @@ export async function POST(req: Request) {
     const createdItem = Array.isArray(createdItems) ? record(createdItems[0]) : {};
     const scheduleParams = Array.isArray(createdItem.discounts) && createdItem.discounts.length > 0 ? null : downgradeScheduleParams({
       schedule: created,
+      siteOptionPriceId: stripeObjectId(record((record(context.subscription.items).data as unknown[]).find(isSitePageItem)).price) ?? undefined,
       currentPriceId: context.item.priceId,
       nextPriceId: priceId,
       periodEndUnix: context.periodEndUnix,

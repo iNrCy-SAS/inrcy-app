@@ -1,3 +1,4 @@
+import * as sitePagePrices from "../../lib/sitePagePrices.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -53,6 +54,7 @@ function fixture(options: { plan?: Plan; cycle?: Cycle; legacy?: boolean; subscr
       const query = { select() { return query; }, eq() { return query; }, maybeSingle: async () => ({ data: row, error: null }) };
       return { user: { id: "user_trial" }, supabase: { from: () => query } };
     } }],
+    ["@/lib/sitePagePrices", sitePagePrices],
     ["@/lib/stripeRest", {
       stripeGet: async (path: string) => {
         gets.push(path);

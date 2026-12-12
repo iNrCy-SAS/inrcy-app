@@ -31,6 +31,12 @@ export default function SiteCreateMedia({accountId,enabled,selected,onChange,onB
   if(asset.kind==="video")change({...current,video:asset.video});
   else{if(current.images.some(image=>image.id===asset.image.id)){change({...current,images:current.images.map(image=>image.id===asset.image.id?asset.image:image)});return;}if(current.images.length>=50)throw new SiteImagesRequestError("SITE_IMAGE_GALLERY_FULL");change({...current,images:[...current.images,asset.image]});}
  };
+ const movePhoto=(photoId:string,position:number)=>{
+  const current=latest.current.selected,images=[...current.images],from=images.findIndex(photo=>photo.id===photoId);
+  if(from<0||position<0||position>=images.length||position===from)return;
+  const [photo]=images.splice(from,1);images.splice(position,0,photo);
+  change({...current,images});setPage(Math.floor(position/capacity));
+ };
  const description=()=>defaultSiteMediaAlt(businessContext)||t("mediaSimpleDefaultAlt");
  const add=(files:File[])=>void run(async(signal,valid)=>{
   const planned:File[]=[];let images=latest.current.selected.images.length,videoPlanned=false,limited=false;
@@ -38,8 +44,18 @@ export default function SiteCreateMedia({accountId,enabled,selected,onChange,onB
    if(file.type==="video/mp4"){if(videoPlanned){limited=true;continue;}videoPlanned=true;planned.push(file);}
    else if(images<50){images++;planned.push(file);}else limited=true;
   }
-  if(limited)setError("mediaSimpleFull");setProgress({done:0,total:planned.length});let next=0,done=0;
-  const worker=async()=>{while(next<planned.length&&valid()){const file=planned[next++];try{const asset=await uploadSiteCreateMedia(accountId,file,description(),signal);if(valid())attach(asset);}catch(cause){if(valid())setError(message(cause));}finally{done++;if(valid())setProgress({done,total:planned.length});}}};
+  if(limited)setError("mediaSimpleFull");setProgress({done:0,total:planned.length});let next=0,done=0,toAttach=0;
+  const completed=new Map<number,Awaited<ReturnType<typeof uploadSiteCreateMedia>>|null>();
+  const worker=async()=>{while(next<planned.length&&valid()){
+   const index=next++;
+   try{completed.set(index,await uploadSiteCreateMedia(accountId,planned[index],description(),signal));}
+   catch(cause){completed.set(index,null);if(valid())setError(message(cause));}
+   done++;
+   if(valid()){
+    while(completed.has(toAttach)){const asset=completed.get(toAttach);completed.delete(toAttach++);if(asset)attach(asset);}
+    setProgress({done,total:planned.length});
+   }
+  }};
   await Promise.all([worker(),worker()]);
  });
  const openLibrary=(next=0)=>void run(async(signal,valid)=>{const result=await fetchSiteCreateMediaLibrary(accountId,next,signal);if(valid()){setLibrary(result);setOffset(next);}});
@@ -64,8 +80,12 @@ export default function SiteCreateMedia({accountId,enabled,selected,onChange,onB
      </button>;
     }
     const media=asset.kind==="image"?asset.image:asset.video;return <div key={media.id} className={css.thumb} data-main={asset.kind==="image"&&asset.index===0||undefined}>
-    {asset.kind==="image"?<button type="button" className={css.pick} disabled={!canAct} aria-label={t("mediaSimpleMakeHero",{name:media.alt})} onClick={()=>{if(swiped.current){swiped.current=false;return;}change({...selected,images:[asset.image,...selected.images.filter(item=>item.id!==media.id)]});setPage(0);}}><img src={media.url} width={media.width} height={media.height} alt={media.alt} loading="lazy" decoding="async" draggable={false}/><span className={css.mainBadge}>{asset.index===0?t("mediaSimpleHero"):t("mediaGridSetHero")}</span></button>:<><video src={media.url} preload="metadata" playsInline aria-label={media.alt}/><span className={css.mainBadge}>{t("mediaSimpleVideo")}</span></>}
+    {asset.kind==="image"?<button type="button" className={css.pick} disabled={!canAct} aria-label={t("mediaSimpleMakeHero",{name:media.alt})} onClick={()=>{if(swiped.current){swiped.current=false;return;}movePhoto(media.id,0);}}><img src={media.url} width={media.width} height={media.height} alt={media.alt} loading="lazy" decoding="async" draggable={false}/><span className={css.mainBadge}>{asset.index===0?t("mediaSimpleHero"):t("mediaGridSetHero")}</span></button>:<><video src={media.url} preload="metadata" playsInline aria-label={media.alt}/><span className={css.mainBadge}>{t("mediaSimpleVideo")}</span></>}
     <button type="button" className={css.remove} disabled={!canAct} aria-label={t("imagesRemoveNamed",{name:media.alt})} onClick={()=>change(asset.kind==="image"?{...selected,images:selected.images.filter(item=>item.id!==media.id)}:{...selected,video:null})}>×</button>
+    {asset.kind==="image"&&selected.images.length>1?<select className={css.position} aria-label={t("createMediaPosition",{name:media.alt})} title={t("createMediaPosition",{name:media.alt})}
+      disabled={!canAct} value={asset.index} onChange={event=>movePhoto(media.id,Number(event.target.value))}>
+      {selected.images.map((image,index)=><option key={image.id} value={index}>{index+1} / {selected.images.length}</option>)}
+    </select>:null}
     <button type="button" className={css.edit} disabled={!canAct} aria-label={t("imagesAlt")} onClick={()=>setEdit({id:media.id,alt:media.alt})}>✎</button>
    </div>;})}
    <button type="button" className={css.addTile} disabled={!canAct||selected.images.length>=50&&Boolean(selected.video)} onClick={()=>input.current?.click()} aria-label={t("mediaSimpleAttach")}><span aria-hidden="true">＋</span><strong>{t("mediaGridAdd")}</strong></button>

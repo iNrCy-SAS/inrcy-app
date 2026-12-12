@@ -2,11 +2,11 @@ import "server-only";
 
 import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { SITE_ADMIN_PILOT_ACCOUNT_ID } from "./siteAdminPilotPrincipal";
 
 // Only this explicitly approved principal account may opt into the new Sites pilot.
 // Existing administrator roles and every other product remain unchanged.
 const APPROVED_ACTOR_ID = "636340f6-2017-4b1c-b698-49b3e1c7c482";
-const APPROVED_ACCOUNT_ID = "636340f6-2017-4b1c-b698-49b3e1c7c482";
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 export type SiteAdminPilotIdentity = { actorId: string; accountId: string };
 
@@ -15,7 +15,7 @@ export function readSiteAdminPilotConfig(environment: NodeJS.ProcessEnv = proces
   const actorId = environment.INRCY_SITE_ADMIN_PILOT_ACTOR_ID;
   const accountId = environment.INRCY_SITE_ADMIN_PILOT_ACCOUNT_ID;
   if (!actorId || !accountId || !UUID.test(actorId) || !UUID.test(accountId)
-    || actorId !== APPROVED_ACTOR_ID || accountId !== APPROVED_ACCOUNT_ID) return null;
+    || actorId !== APPROVED_ACTOR_ID || accountId !== SITE_ADMIN_PILOT_ACCOUNT_ID) return null;
   return { actorId, accountId };
 }
 

@@ -137,12 +137,11 @@ export function analyzeSiteImportSource(source: SiteImportSource): SiteImportAna
   if (source.files.some(file => /(?:^|\/)\.(?:env(?:\.|$)|git(?:\/|$))|\.(?:php\d*|phtml|phar|pem|key|sql)$/iu.test(file.path))) throw new SiteImportError("SITE_IMPORT_UNSUPPORTED_FILE", 415);
   const pages = htmlFiles.map(file => analyzeSiteImportHtml(file.path, file.bytes, files)), assets: SiteImportAsset[] = [];
   if (pages.reduce((total, page) => total + page.characters, 0) > SITE_IMPORT_MAX_TOTAL_TEXT_CHARS) throw new SiteImportError("SITE_IMPORT_HTML_TOO_COMPLEX");
-  const issues = pages.flatMap(page => page.issues); let unsupported = 0;
+  const issues = pages.flatMap(page => page.issues);
   for (const file of source.files) {
     const extension = file.path.split(".").at(-1)?.toLowerCase() || "", mimeType = raster[extension];
     if (mimeType) assets.push({ id: siteImportSha256(file.path).slice(0, 24), path: file.path, bytes: file.bytes.length, sha256: siteImportSha256(file.bytes), mimeType, normalized: null });
-    else if (!["html", "htm", "css"].includes(extension)) unsupported++;
+    else if (!["html", "htm", "css"].includes(extension)) issues.push({code:"unsupported_files_ignored",count:1,path:file.path});
   }
-  if (unsupported) issues.push({ code: "unsupported_files_ignored", count: unsupported, path: null });
   return { version: 1, sourceName: source.name, sourceHash: source.sha256, sourceKind: source.kind, entryCount: source.entryCount, expandedBytes: source.expandedBytes, pages, assets, issues };
 }

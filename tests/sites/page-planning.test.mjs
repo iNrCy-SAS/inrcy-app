@@ -22,9 +22,14 @@ function runtime({source={services:['Audit','Formation','Accompagnement'],descri
  else Object.assign(stubs,{'@/lib/supabaseAdmin':{supabaseAdmin:{}},'./siteGenerationJournal':{beginSiteGenerationJournal:async(_access,_recovery,canonical)=>{observed.canonical=canonical;return{execution:null,blockedByOther:false,snapshot:{status:'completed',draft:{project:oldResult},recovery:{dnaRevision:'a'.repeat(64)}}};}},'./siteGenerationJournalCredits':{reserveSiteGenerationCredits:()=>assert.fail('no reservation on replay'),operateSiteGenerationCredits:()=>assert.fail('no credit operation on replay')}});
  return{load:modules(stubs),observed,state};
 }
-for(let count=3;count<=8;count++)test('actual generation uses the dedicated '+count+'-page plan consistently for prompt schema validation and saved result',async()=>{
- const f=runtime(),ids=PRESETS[count-3],before=JSON.stringify(ids),result=await f.load('lib/sites/siteGeneration.ts').generateSiteProject(new Request('https://app.example.test/api/sites/generate',{method:'POST',body:JSON.stringify({answers:{pages:ids}})}));
+for(const count of [4,6,8])test('actual generation uses the dedicated '+count+'-page plan consistently for prompt schema validation and saved result',async()=>{
+ const f=runtime(),ids=planning.planNewSitePages(count).pageIds,before=JSON.stringify(ids),result=await f.load('lib/sites/siteGeneration.ts').generateSiteProject(new Request('https://app.example.test/api/sites/generate',{method:'POST',body:JSON.stringify({answers:{pages:ids}})}));
  assert.deepEqual(result.pages.map(page=>page.id),ids);assert.deepEqual(f.observed.input.brief.requestedPages,ids);assert.deepEqual(f.observed.input.pagePlan.pageIds,ids);assert.equal(f.observed.input.pagePlan.pageCount,count);assert.deepEqual(f.observed.pageIds,ids);assert.equal(f.observed.modelCalls,1);assert.equal(JSON.stringify(ids),before);assert.ok(result.pages.every(page=>page.navLabel.length<=28));assert.ok(parser.parseGeneratedSite(result));
+});
+for(const count of [3,5,7])test('historical '+count+'-page sizes cannot start a second fresh plan',async()=>{
+ const f=runtime(),ids=PRESETS[count-3];
+ await assert.rejects(f.load('lib/sites/siteGeneration.ts').generateSiteProject(new Request('https://app.example.test/api/sites/generate',{method:'POST',body:JSON.stringify({answers:{pages:ids}})})),e=>e.code==='SITE_INVALID_REQUEST');
+ assert.equal(f.observed.modelCalls,0);
 });
 
 test('planning is finite immutable and count-specific; accepted legacy pages keep their order and meaning',()=>{
@@ -49,7 +54,7 @@ test('navLabel is V2-only plain bounded data and generated labels cannot fabrica
 });
 
 test('rich descriptions may attest three services without a three-item array; genuinely absent facts stop before the model',async()=>{
- const rich=runtime({source:{services:[],description:'Notre activité propose audit, formation et accompagnement.'}});const request=()=>new Request('https://app.example.test/api/sites/generate',{method:'POST',body:JSON.stringify({answers:{pages:PRESETS[2]}})});const result=await rich.load('lib/sites/siteGeneration.ts').generateSiteProject(request());assert.equal(result.pages.length,5);assert.equal(rich.observed.modelCalls,1);
+ const rich=runtime({source:{services:[],description:'Notre activité propose audit, formation et accompagnement.'}});const request=()=>new Request('https://app.example.test/api/sites/generate',{method:'POST',body:JSON.stringify({answers:{pages:planning.planNewSitePages(6).pageIds}})});const result=await rich.load('lib/sites/siteGeneration.ts').generateSiteProject(request());assert.equal(result.pages.length,6);assert.equal(rich.observed.modelCalls,1);
  const bare=runtime({source:{services:['Audit'],description:null}});await assert.rejects(bare.load('lib/sites/siteGeneration.ts').generateSiteProject(request()),e=>e.code==='SITE_SERVICES_DETAILS_REQUIRED'&&e.status===422);assert.equal(bare.observed.modelCalls,0);assert.match(planning.sitePageSourceNeed(planning.planSitePagesForCount(5),{services:['Audit'],description:null}).message,/trois prestations distinctes/u);
 });
 

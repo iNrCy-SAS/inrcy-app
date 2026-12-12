@@ -26,9 +26,9 @@ test('actual generation schema and validation require a composition and preserve
  const unsafe=structuredClone(f.value);unsafe.pages[0].sections[0].body='Une équipe certifiée depuis 1999';assert.throws(()=>generation.validateSiteGeneratedText(unsafe,f.state),e=>e.code==='SITE_AI_INVALID_RESPONSE');
  const prompt=generation.siteGenerationPrompt(f.state,'Une composition contemporaine et généreuse');assert.match(prompt.system,/tu composes réellement/iu);assert.match(prompt.system,/pas trois couleurs interchangeables/u);assert.match(prompt.system,/moteur de publication iNrCy/u);assert.doesNotMatch(prompt.system,/calculées par WordPress/u);assert.equal(JSON.parse(prompt.input).personalization,'Une composition contemporaine et généreuse');
  Object.assign(f.value,compositionV2(f.value));
- for(const key of ['pages'])f.value[key]=f.value[key].filter(page=>['home','services','contact'].includes(page.id));
- f.value.artDirection.sections=f.value.artDirection.sections.filter(page=>['home','services','contact'].includes(page.pageId));f.value.seo.pages=f.value.seo.pages.filter(page=>['home','services','contact'].includes(page.id));
- const result=await generation.generateSiteProject(new Request('https://app.example.test/api/sites/generate',{method:'POST',body:JSON.stringify({instructions:'Une composition contemporaine'})}));assert.deepEqual(result.artDirection,f.value.artDirection);assert.equal(result.artDirection.version,2);assert.equal(f.observed.calls,1);assert.deepEqual(f.observed.pageIds,['home','services','contact']);
+ for(const key of ['pages'])f.value[key]=f.value[key].filter(page=>['home','services','about','contact'].includes(page.id));
+ f.value.artDirection.sections=f.value.artDirection.sections.filter(page=>['home','services','about','contact'].includes(page.pageId));f.value.seo.pages=f.value.seo.pages.filter(page=>['home','services','about','contact'].includes(page.id));
+ const result=await generation.generateSiteProject(new Request('https://app.example.test/api/sites/generate',{method:'POST',body:JSON.stringify({instructions:'Une composition contemporaine'})}));assert.deepEqual(result.artDirection,f.value.artDirection);assert.equal(result.artDirection.version,2);assert.equal(f.observed.calls,1);assert.deepEqual(f.observed.pageIds,['home','services','about','contact']);
 });
 test('actual refinement carries art direction as untrusted reference and keeps durable source hash and media boundaries',async()=>{
  const f=generationFixture(),p=artisticProject('graphic',{media:false}),refine=f.local('lib/sites/siteRefinement.ts');

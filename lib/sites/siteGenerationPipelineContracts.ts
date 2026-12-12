@@ -110,12 +110,12 @@ export function siteRefinementModeConflicts(instruction: string, mode: SiteRefin
   return structural || (mode === "design" ? writing || seo : mode === "text" ? design || seo : design || writing);
 }
 /** Same models for every count. Only the work volume grows; the one repair shares these ceilings. */
-export function sitePipelinePlan(pageIds: readonly SiteGeneratedPageId[], scope: SitePipelineScope, selected: readonly SitePipelineStage[] = scope === "design" ? ["direction"] : scope === "text" ? ["writing"] : scope === "seo" ? ["seo"] : stages): SitePipelinePlan {
+export function sitePipelinePlan(pageIds: readonly SiteGeneratedPageId[], scope: SitePipelineScope, selected: readonly SitePipelineStage[] = scope === "design" ? ["direction"] : scope === "text" ? ["writing"] : scope === "seo" ? ["seo"] : stages, programSeo = false): SitePipelinePlan {
   if (!planSitePagesForIds(pageIds) || !selected.length
     || selected.some((stage, index) => !stages.includes(stage) || index && stages.indexOf(stage) <= stages.indexOf(selected[index - 1]))) throw new Error("SITE_INVALID_REQUEST");
   if (scope === "fresh" && selected.length !== 3 || scope === "mixed" && selected.length < 2
     || scope === "design" && (selected.length !== 1 || selected[0] !== "direction") || scope === "text" && (selected.length !== 1 || selected[0] !== "writing")
     || scope === "seo" && (selected.length !== 1 || selected[0] !== "seo")) throw new Error("SITE_INVALID_REQUEST");
   const tokens = [[4000, 10000, 3000], [4500, 12000, 3500], [5000, 14000, 4000], [5500, 16000, 4500], [6000, 17000, 5000], [6500, 18000, 5500]][pageIds.length - 3];
-  return { version: 1, scope, pageIds: [...pageIds], stages: selected.map(stage => ({ stage, model: SITE_PIPELINE_MODELS[stage], maxOutputTokens: tokens[stages.indexOf(stage)], timeoutMs: stage === "direction" ? 90000 : stage === "writing" ? 100000 : 40000 })) };
+  return { version: 1, scope, pageIds: [...pageIds], stages: selected.map(stage => ({ stage, model: scope === "fresh" && programSeo && stage === "seo" ? "openai/gpt-6.2-sol" : SITE_PIPELINE_MODELS[stage], maxOutputTokens: tokens[stages.indexOf(stage)], timeoutMs: stage === "direction" ? 90000 : stage === "writing" ? 100000 : 40000 })) };
 }

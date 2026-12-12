@@ -1,3 +1,4 @@
+import { isSitePageItem } from "./sitePagePrices.ts";
 import type {
   AdminSubscriberProfileRow,
   AdminSubscriberSubscriptionRow,
@@ -94,7 +95,7 @@ function subscriptionPeriodEnd(subscription: LooseObject): string | null {
 
   const candidates = unique([unixDate(subscription.current_period_end)]);
   const data = Array.isArray(items?.data) ? items.data : [];
-  for (const rawItem of data) {
+  for (const rawItem of data.filter(item=>!isSitePageItem(item))) {
     const candidate = unixDate(asObject(rawItem)?.current_period_end);
     if (candidate) candidates.push(candidate);
   }
@@ -137,8 +138,11 @@ export function stripeSubscriptionMonthlyTerms(value: unknown): {
     const recurring = asObject(price?.recurring);
     if (!price || !recurring) continue;
 
-    recurringItemCount += 1;
-    firstPriceId ||= stripeObjectId(price);
+    const siteOption = isSitePageItem(rawItem);
+    if (!siteOption) {
+      recurringItemCount += 1;
+      firstPriceId ||= stripeObjectId(price);
+    }
     const currency = String(price.currency ?? "").trim().toLowerCase();
     const billingScheme = String(price.billing_scheme ?? "per_unit").trim().toLowerCase();
     const usageType = String(recurring.usage_type ?? "licensed").trim().toLowerCase();
@@ -165,6 +169,7 @@ export function stripeSubscriptionMonthlyTerms(value: unknown): {
     }
 
     amountEur += (unitAmountCents * quantity * factor) / 100;
+    if (siteOption) continue;
     if (interval === "month" && intervalCount === 1) cycles.add("monthly");
     else if (interval === "year" && intervalCount === 1) cycles.add("yearly");
     else cycles.add(`${interval}:${intervalCount}`);

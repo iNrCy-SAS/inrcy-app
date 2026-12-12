@@ -1,14 +1,11 @@
 import "server-only";
 import { isSiteAdminPilotConfigured, isSiteAdminPilotIdentityAllowed } from "./adminPilotAccess";
+import { siteProfessionalAccess, siteProfessionalRolloutEnabled } from "./professionalAccess";
+import { professionalSiteCreationEnabled } from "./siteProfessionalCreation";
+import { siteProfessionalPublicationEnabled } from "./siteProfessionalPublicationPolicy";
 import { SITE_PROJECT_HTTP_MAX_BYTES } from "./siteProjectLimits";
 import { NextResponse } from "next/server";
 import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
-import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { ADMIN_USER_IDS } from "@/lib/roles";
-import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
-import { hasPremiumDashboardAccess } from "@/lib/dashboardEdition";
-import { getActiveSubscriptionAccountIds } from "@/lib/accountSubscriptionAccess";
-import { hasFullProductReviewerAccess } from "@/lib/reviewerAccess";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import type { SiteErrorCode } from "./contracts";
 import { WordPressPoolError } from "./poolContracts";
@@ -47,28 +44,22 @@ export function siteError(error: unknown) {
     : "Cette opération Site Web n’a pas pu être effectuée." }, known.status);
 }
 export type SiteAccess = { accountId: string; actorId: string; canManageInfrastructure: boolean };
+const creationPaths = new Set(["/api/sites/creation-plan","/api/sites/generate","/api/sites/refine","/api/sites/generation-journal",
+  "/api/sites/drafts","/api/sites/import","/api/sites/creation/logo","/api/sites/images","/api/sites/images/prepare","/api/sites/media",
+  "/api/sites/page-subscription","/api/sites/direct/news-widget"]);
+const publicationPaths = new Set(["/api/sites/direct","/api/sites/direct/resume","/api/sites/direct/verify"]);
 export async function requireSiteAccess(request: Request, adminOnly = false): Promise<SiteAccess> {
-  if (!isSiteAdminPilotConfigured()) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  if (!isSiteAdminPilotConfigured() && (adminOnly || !siteProfessionalRolloutEnabled())) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
   const current = await getCurrentInrcyAccountScope();
   if (!current) throw new SiteApiError("SITE_AUTH_REQUIRED", 401);
   const accountId = current.scope.activeAccount.id, actorId = current.user.id;
   if (request.headers.get("X-Inrcy-Account-Id") !== accountId) throw new SiteApiError("SITE_ACCOUNT_CHANGED", 409);
-  if (!await isSiteAdminPilotIdentityAllowed(accountId, actorId)) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
-  // Membership comes from getCurrentInrcyAccountScope; the client header never grants access.
-  const ids = [...new Set([actorId, accountId])];
-  const profiles = await supabaseAdmin.from("profiles").select("user_id,role").in("user_id", ids);
-  if (profiles.error) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
-  const roles = new Map((profiles.data || []).map(row => [String(row.user_id), row.role]));
-  const isAdmin = (id: string) => ADMIN_USER_IDS.some(allowed => allowed === id) || roles.get(id) === "admin";
-  const canManageInfrastructure = isAdmin(actorId) && isAdmin(accountId);
-  if (adminOnly && !canManageInfrastructure) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
-  if (!canManageInfrastructure) {
-    const edition = await getDashboardEditionForAccountId(accountId, { strict: true });
-    if (!hasPremiumDashboardAccess(edition)) throw new SiteApiError("SITE_PREMIUM_REQUIRED", 403);
-    const active = await getActiveSubscriptionAccountIds([accountId]);
-    if (!active.has(accountId) && !hasFullProductReviewerAccess(roles.get(accountId), accountId)) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
-  }
-  return { accountId, actorId, canManageInfrastructure };
+  if (await isSiteAdminPilotIdentityAllowed(accountId, actorId)) return {accountId, actorId, canManageInfrastructure:true};
+  const path = new URL(request.url).pathname;
+  const professionalRoute = path === "/api/sites/creation-access" || path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/")
+    || professionalSiteCreationEnabled() && (creationPaths.has(path) || publicationPaths.has(path) && siteProfessionalPublicationEnabled());
+  if (adminOnly || !professionalRoute || !await siteProfessionalAccess(accountId, actorId, request.signal)) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  return {accountId, actorId, canManageInfrastructure:false};
 }
 export async function requireSiteMutation(request: Request, access: SiteAccess, scope?: "site_images"): Promise<Response | null> {
   let origin: URL;

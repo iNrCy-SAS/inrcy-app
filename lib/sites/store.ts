@@ -1,6 +1,6 @@
 import "server-only";
 import { withSiteSignal } from "./siteOperationSignal";
-import { siteAdminDatabase as supabaseAdmin } from "./siteAdminDatabase";
+import { siteWordPressTable } from "./siteWordPressStorage";
 import { SiteApiError } from "./access";
 import type { SiteWordPressConnection } from "./contracts";
 import type { WordPressConnectionInspection } from "./wordpress";
@@ -26,7 +26,7 @@ export function wordPressConnectionDto(row: WordPressStoredConnection): SiteWord
   };
 }
 export async function readWordPressStoredConnection(accountId: string, includeSecret = false, signal?: AbortSignal): Promise<WordPressStoredConnection | null> {
-  const result = await withSiteSignal(supabaseAdmin.from("site_wordpress_connections")
+  const result = await withSiteSignal(siteWordPressTable(accountId, "connections")
     .select(includeSecret ? "id,account_id,snapshot,version,credential_enc" : "id,account_id,snapshot,version")
     .eq("account_id", accountId), signal).maybeSingle();
   signal?.throwIfAborted();
@@ -42,15 +42,15 @@ export async function saveWordPressConnection(input: {
 }): Promise<SiteWordPressConnection> {
   const patch = { credential_enc: input.encrypted, snapshot: input.inspection, updated_at: new Date().toISOString(), version: (input.expected?.version ?? 0) + 1 };
   const query = input.expected
-    ? supabaseAdmin.from("site_wordpress_connections").update(patch).eq("account_id", input.accountId).eq("id", input.expected.id).eq("version", input.expected.version)
-    : supabaseAdmin.from("site_wordpress_connections").insert({ ...patch, id: input.id, account_id: input.accountId, created_by: input.actorId });
+    ? siteWordPressTable(input.accountId, "connections").update(patch).eq("account_id", input.accountId).eq("id", input.expected.id).eq("version", input.expected.version)
+    : siteWordPressTable(input.accountId, "connections").insert({ ...patch, id: input.id, account_id: input.accountId, created_by: input.actorId });
   const result = await query.select("id,account_id,snapshot,version").maybeSingle();
   databaseError(result.error);
   if (!result.data) throw new SiteApiError("SITE_CONFLICT", 409);
   return wordPressConnectionDto(result.data as unknown as WordPressStoredConnection);
 }
 export async function deleteWordPressConnection(accountId: string, id: string, version: number) {
-  const result = await supabaseAdmin.from("site_wordpress_connections").delete().eq("account_id", accountId).eq("id", id).eq("version", version).select("id").maybeSingle();
+  const result = await siteWordPressTable(accountId, "connections").delete().eq("account_id", accountId).eq("id", id).eq("version", version).select("id").maybeSingle();
   databaseError(result.error);
   if (!result.data) throw new SiteApiError("SITE_CONFLICT", 409);
 }

@@ -103,6 +103,7 @@ function BoosterWave() {
 
 function PremiumCardAccent({ tone }: { tone: string }) {
   return <svg className={signatureStyles.premiumCardAccent} viewBox="0 0 96 64" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {tone === "website" ? <><rect x="18" y="12" width="60" height="38" rx="5" /><path d="M19 21h58m-40 9-7 6 7 6m14-12 7 6-7 6m-5-14-4 16" /></> : null}
     {tone === "adsCard" ? <><circle cx="45" cy="35" r="18" /><circle cx="45" cy="35" r="9" /><path d="m45 35 25-23m-6 0h7v7" /></> : null}
     {tone === "campaignCard" ? <><rect x="26" y="18" width="45" height="31" rx="6" transform="rotate(-9 48 34)" /><path d="m27 23 22 13 20-19" /></> : null}
     {tone === "calendarCard" ? <><circle cx="49" cy="34" r="19" /><path d="M49 23v12l9 5" /></> : null}
@@ -334,7 +335,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
   const renderSignatureTool = (tool: (typeof signatureTools)[number]) => (
     <article className={`${signatureStyles.signatureCard} ${signatureStyles[tool.tone]}`} key={tool.path}>
       {tool.tone === "statsCard" || tool.tone === "studioCard" || tool.tone === "sendCard" ? <ToolCardDecor tone={tool.tone} /> : null}
-      {tool.premiumOnly ? <PremiumCardAccent tone={tool.tone} /> : null}
+      {tool.premiumOnly || tool.glyph === "website" ? <PremiumCardAccent tone={tool.glyph === "website" ? "website" : tool.tone} /> : null}
       <span className={signatureStyles.signatureLogo} aria-hidden="true">{tool.logo ? <Image src={tool.logo} alt="" width={52} height={52} /> : <ToolGlyph kind={tool.glyph} />}</span>
       <div className={signatureStyles.signatureCopy}><h4>{tool.title}{tool.tone === "studioCard" ? <span className={signatureStyles.studioEdition} data-studio-edition={studioEdition} role="img" aria-label={`iNr’Studio — ${studioEdition === "basic" ? "Basique" : studioEdition === "standard" ? "Standard" : studioEdition === "founder" ? "Founder" : "Premium"}`} title={`iNr’Studio — ${studioEdition === "basic" ? "Basique" : studioEdition === "standard" ? "Standard" : studioEdition === "founder" ? "Founder" : "Premium"}`}>
         {studioEdition === "basic" ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="#b6c5e3" strokeWidth="1.6" /><path d="M8 12h8M12 8v8" stroke="#dce8ff" strokeWidth="1.8" strokeLinecap="round" /></svg> : studioEdition === "standard" ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 2 9 10-9 10L3 12 12 2Z" fill="#48baff" fillOpacity=".2" stroke="#89e4ff" strokeWidth="1.6" /><path d="m8 12 3 3 5-6" stroke="#cefbff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg> : <DashboardPremiumCrown />}
@@ -379,7 +380,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
       ) : null}
       <div className={signatureStyles.cardActions}>
         <div className={signatureStyles.manualToolActions}>
-        {tool.tone !== "statsCard" && tool.path !== "/dashboard/sites" ? <DashboardToolArtwork kind={tool.tone === "sendCard" ? "send" : tool.tone === "calendarCard" ? "calendar" : tool.tone === "crmCard" ? "contacts" : tool.tone === "studioCard" ? "studio" : tool.tone === "reputationCard" ? "reputation" : tool.tone === "adsCard" ? "ads" : "mail"} className={signatureStyles.pilotArtwork} /> : <span className={signatureStyles.signatureArt} aria-hidden="true"><ToolGlyph kind={tool.glyph} /></span>}
+        {tool.tone !== "statsCard" ? <DashboardToolArtwork kind={tool.glyph === "website" ? "website" : tool.tone === "sendCard" ? "send" : tool.tone === "calendarCard" ? "calendar" : tool.tone === "crmCard" ? "contacts" : tool.tone === "studioCard" ? "studio" : tool.tone === "reputationCard" ? "reputation" : tool.tone === "adsCard" ? "ads" : "mail"} className={signatureStyles.pilotArtwork} /> : <span className={signatureStyles.signatureArt} aria-hidden="true"><ToolGlyph kind={tool.glyph} /></span>}
         <button
           type="button"
           className={signatureStyles.toolButton}

@@ -22,7 +22,7 @@ for (const name of ["DashboardModulesCard", "DashboardAgentLogoButton", "Dashboa
 type Props = Record<string, unknown>;
 
 /** Real tool/agent markup and styles; only routing, entitlement and account hooks are isolated. */
-function markup(locale: string, standard: boolean) {
+function markup(locale: string, standard: boolean, sites = false) {
   const messages = Object.fromEntries(["dashboard", "shell", "agent"].map(name => [name, JSON.parse(read(`messages/${locale}/${name}.json`))]));
   const cache = new Map<string, { exports: { default?: ComponentType<Props> } }>();
   const noOp = () => {};
@@ -52,10 +52,28 @@ function markup(locale: string, standard: boolean) {
     });
     return record.exports;
   }
-  return renderToStaticMarkup(createElement(load("DashboardModulesCard").default!, { goToModule: noOp, openPanel: noOp, standardMode: standard,
+  return renderToStaticMarkup(createElement(load("DashboardModulesCard").default!, { goToModule: noOp, openPanel: noOp, standardMode: standard, onOpenSites: sites ? noOp : undefined,
     overview: { leadsWeek: 125, leadsMonth: 689, oppTotal: 286, estimatedValue: 5720 },
   }));
 }
+
+test("the Site Web card keeps its browser illustration separate from the copy and open button", async()=>{
+  const browser=await chromium.launch();
+  try{
+    const page=await browser.newPage();
+    await page.route("**/*",route=>route.abort());
+    await page.setContent(`<style>*{box-sizing:border-box}body{background:#10182b;color:white;font:14px Arial}${css}</style>${markup("fr-FR",false,true)}`);
+    const card=page.locator(".signatureCard").filter({has:page.getByTestId("dashboard-sites-open")});
+    for(const width of [1440,390,320]){
+      await page.setViewportSize({width,height:900});
+      const art=await card.locator("svg.pilotArtwork").boundingBox(),button=await card.getByTestId("dashboard-sites-open").boundingBox(),copy=await card.locator(".signatureCopy p").boundingBox();
+      assert.ok(art&&copy&&button&&art.width>0&&art.height>0,JSON.stringify({width,art,button,copy}));
+      assert.ok(art.y>=copy.y+copy.height-1,`illustration below description at ${width}`);
+      assert.ok(art.x+art.width<=button.x+1||art.y+art.height<=button.y+1,`separate CTA at ${width}`);
+      if(process.env.INRCY_SITE_RESULT_SCREENSHOTS&&width!==320)await card.screenshot({path:process.env.INRCY_SITE_RESULT_SCREENSHOTS+"/inrcy-tuile-"+(width===1440?"ordinateur":"mobile")+".png"});
+    }
+  }finally{await browser.close();}
+});
 
 test("Campaigns mail keeps its artwork and agent clear of both touch actions on narrow phones", async t => {
   const browser = await chromium.launch({ headless: true });

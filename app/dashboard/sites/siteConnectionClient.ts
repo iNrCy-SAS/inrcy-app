@@ -18,6 +18,7 @@ export function siteConnectionErrorKey(code: string | null): string {
     SITE_CONNECTION_CHANGED: "workspaceErrorChanged", SITE_CONTENT_CHANGED: "workspaceErrorChanged",
     SITE_CONTENT_UNAVAILABLE: "workspaceErrorContent", SITE_CONTENT_UNSUPPORTED: "workspaceErrorContent", SITE_CONTENT_TOO_LARGE: "workspaceErrorContent",
     SITE_EDITOR_UNSUPPORTED: "workspaceErrorEditor", SITE_INVALID_PATCH: "workspaceErrorEditor",
+    SITE_WORDPRESS_REQUEST_UNCLEAR: "wordpressNeedsPrecision", SITE_WORDPRESS_REQUEST_UNSUPPORTED: "wordpressUnsupportedEdit",
     SITE_CHANGE_NOT_FOUND: "workspaceErrorProposal", SITE_CHANGE_STATE_CONFLICT: "workspaceErrorProposal",
     SITE_PUBLISHED_CONFIRMATION_REQUIRED: "workspaceErrorPublished", SITE_RECONCILIATION_REQUIRED: "workspaceErrorReconcile",
     SITE_AI_UNAVAILABLE: "workspaceErrorAi", SITE_AI_INVALID_RESPONSE: "workspaceErrorAi", SITE_AI_QUOTA_EXCEEDED: "workspaceErrorQuota", SITE_NOTHING_TO_APPLY: "workspaceErrorEmpty",

@@ -25,14 +25,14 @@ const publication=()=>({id:PUB,site_id:SITE,account_id:ACCOUNT,status:'applied',
 test('the real resolver requires the exact current applied publication and denies disabled, foreign or unpublished sites',()=>secretRun(async()=>{
  const token=tokenApi.staticNewsToken(SITE,ACCOUNT,SECRET);
  for(const [row,pub,expected]of [[site(),publication(),ACCOUNT],[{...site(),state:'needs_attention'},publication(),null],[{...site(),account_id:OTHER},publication(),null],[{...site(),current_publication_id:null},publication(),null],[site(),{...publication(),account_id:OTHER},null],[site(),{...publication(),phase:'unknown',status:'pending'},null],[null,null,null]]){
-  const database=db({site_static_sites:{data:row,error:null},site_static_publications:{data:pub,error:null}});
+  const database=db({inrcy_pro_site_static_sites:{data:row,error:null},inrcy_pro_site_static_publications:{data:pub,error:null}});
   const resolve=modules({'./siteAdminDatabase':{siteAdminDatabase:database}})('lib/sites/siteStaticNews.ts').resolveStaticNewsAccount;
   assert.equal(await resolve(SITE,token),expected);assert.ok(database.calls.length<=2);
   for(const call of database.calls){assert.doesNotMatch(call.columns,/project|receipt|bundle|actor|credential/u);assert.ok(call.filters.some(([k,v])=>k==='id'&&v));}
  }
  const database=db({});const resolve=modules({'./siteAdminDatabase':{siteAdminDatabase:database}})('lib/sites/siteStaticNews.ts').resolveStaticNewsAccount;
  assert.equal(await resolve(SITE,'invalid'),null);assert.equal(database.calls.length,0);
- const failed=db({site_static_sites:{data:null,error:{message:'private error'}}});
+ const failed=db({inrcy_pro_site_static_sites:{data:null,error:{message:'private error'}}});
  await assert.rejects(modules({'./siteAdminDatabase':{siteAdminDatabase:failed}})('lib/sites/siteStaticNews.ts').resolveStaticNewsAccount(SITE,token),/SITE_NEWS_UNAVAILABLE/u);
 }));
 
@@ -64,7 +64,7 @@ test('public static mode rejects ambiguity before lookup, limits before DB, and 
 }));
 
 test('private preview requires fresh matching access, takes no arbitrary site/account, and never creates a site',()=>secretRun(async()=>{
- const database=db({site_static_sites:{data:site(),error:null}});let checks=0;
+ const database=db({inrcy_pro_site_static_sites:{data:site(),error:null}});let checks=0;
  const load=()=>modules({
   '@/lib/sites/creationAccess':{requireSiteCreationAccess:async()=>{checks++;return{accountId:checks===2?OTHER:ACCOUNT,actorId:ACCOUNT};}},
   '@/lib/sites/siteAdminDatabase':{siteAdminDatabase:database},
@@ -73,5 +73,5 @@ test('private preview requires fresh matching access, takes no arbitrary site/ac
  const denied=await load()(new Request('https://app.inrcy.com/api/sites/direct/news-widget'));assert.equal(denied.status,403);assert.equal(database.calls.length,1);
  const arbitrary=await load()(new Request('https://app.inrcy.com/api/sites/direct/news-widget?site='+OTHER));assert.equal(arbitrary.status,400);
  checks=2;const response=await load()(new Request('https://app.inrcy.com/api/sites/direct/news-widget?accent=%23CC0000&lang=en'));assert.equal(response.status,200);const body=await response.json();assert.equal(body.accountId,ACCOUNT);const url=new URL(body.widget.url);assert.equal(url.searchParams.get('site'),SITE);assert.equal(url.searchParams.get('accent'),'#CC0000');assert.equal(url.searchParams.get('lang'),'en');assert.match(response.headers.get('cache-control'),/no-store/u);
- for(const call of database.calls){assert.equal(call.table,'site_static_sites');assert.doesNotMatch(call.columns,/project|bundle|receipt/u);assert.deepEqual(call.filters,[['account_id',ACCOUNT],['actor_id',ACCOUNT]]);}
+ for(const call of database.calls){assert.equal(call.table,'inrcy_pro_site_static_sites');assert.doesNotMatch(call.columns,/project|bundle|receipt/u);assert.deepEqual(call.filters,[['account_id',ACCOUNT]]);}
 }));

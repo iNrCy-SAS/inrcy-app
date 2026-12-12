@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { siteAdminDatabase as supabaseAdmin } from "./siteAdminDatabase";
+import { siteWordPressTable } from "./siteWordPressStorage";
 import { encryptToken, decryptToken } from "@/lib/oauthCrypto";
 import { SiteApiError } from "./access";
 import { validateWordPressContentPatch, type WordPressContentDocument } from "./wordpressContent";
@@ -75,7 +75,7 @@ export async function insertSiteChange(context: SiteWorkspaceContext, document: 
     siteUrl: context.siteUrl, kind: document.kind, contentId: document.id, before, patch })); }
   catch { throw new SiteApiError("SITE_ENCRYPTION_UNAVAILABLE", 503); }
   if (encrypted.length > 2097152) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
-  const result = await supabaseAdmin.from("site_wordpress_changes").insert({ id, account_id: context.accountId,
+  const result = await siteWordPressTable(context.accountId, "changes").insert({ id, account_id: context.accountId,
     connection_id: context.connection.id, site_url: context.siteUrl, content_kind: document.kind, content_id: document.id,
     content_title: (document.title.raw ?? document.title.rendered).replace(/<[^>]*>/gu, "").slice(0, 300),
     summary: summary.replace(/[\u0000-\u001f]/gu, " ").trim().slice(0, 800), source, status: "proposed", payload_enc: encrypted,
@@ -87,7 +87,7 @@ export async function insertSiteChange(context: SiteWorkspaceContext, document: 
   return result.data as SiteChangeRow;
 }
 export async function readSiteChange(context: SiteWorkspaceContext, id: string): Promise<SiteChangeRow> {
-  const result = await supabaseAdmin.from("site_wordpress_changes").select(`${COLUMNS},payload_enc`)
+  const result = await siteWordPressTable(context.accountId, "changes").select(`${COLUMNS},payload_enc`)
     .eq("account_id", context.accountId).eq("site_url", context.siteUrl).eq("id", id).maybeSingle();
   dbError(result.error);
   if (!result.data) throw new SiteApiError("SITE_CHANGE_NOT_FOUND", 404);
@@ -95,7 +95,7 @@ export async function readSiteChange(context: SiteWorkspaceContext, id: string):
 }
 export async function listSiteChanges(context: SiteWorkspaceContext, kind: SiteContentKind, contentId: number, page: number, perPage = 6) {
   const start = (page - 1) * perPage;
-  const result = await supabaseAdmin.from("site_wordpress_changes").select(COLUMNS).eq("account_id", context.accountId)
+  const result = await siteWordPressTable(context.accountId, "changes").select(COLUMNS).eq("account_id", context.accountId)
     .eq("site_url", context.siteUrl).eq("content_kind", kind).eq("content_id", contentId)
     .order("created_at", { ascending: false }).range(start, start + perPage);
   dbError(result.error);
@@ -105,7 +105,7 @@ export async function listSiteChanges(context: SiteWorkspaceContext, kind: SiteC
 export async function claimSiteChange(context: SiteWorkspaceContext, row: SiteChangeRow, expectedVersion: number): Promise<SiteChangeRow> {
   if (row.version !== expectedVersion || !["proposed", "failed"].includes(row.status)) throw new SiteApiError(
     row.status === "reconcile_required" || row.status === "applying" ? "SITE_RECONCILIATION_REQUIRED" : "SITE_CHANGE_STATE_CONFLICT", 409);
-  const result = await supabaseAdmin.from("site_wordpress_changes").update({ status: "applying", version: row.version + 1,
+  const result = await siteWordPressTable(context.accountId, "changes").update({ status: "applying", version: row.version + 1,
     last_error_code: null, applied_by: context.actorId, updated_at: new Date().toISOString() })
     .eq("account_id", context.accountId).eq("site_url", context.siteUrl).eq("id", row.id).eq("version", expectedVersion)
     .in("status", ["proposed", "failed"]).select(`${COLUMNS},payload_enc`).maybeSingle();
@@ -115,7 +115,7 @@ export async function claimSiteChange(context: SiteWorkspaceContext, row: SiteCh
 }
 export async function finishSiteChange(context: SiteWorkspaceContext, row: SiteChangeRow,
   status: SiteWordPressChangeStatus, revision: string | null = null, errorCode: SiteErrorCode | null = null): Promise<SiteChangeRow> {
-  const result = await supabaseAdmin.from("site_wordpress_changes").update({ status, version: row.version + 1,
+  const result = await siteWordPressTable(context.accountId, "changes").update({ status, version: row.version + 1,
     after_revision: revision, last_error_code: errorCode, updated_at: new Date().toISOString(),
     ...(status === "applied" ? { applied_at: new Date().toISOString(), applied_by: context.actorId } : {}),
   }).eq("account_id", context.accountId).eq("site_url", context.siteUrl).eq("id", row.id).eq("version", row.version)

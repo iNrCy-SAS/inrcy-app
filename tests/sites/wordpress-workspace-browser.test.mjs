@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ACCOUNT, choose, require, ts } from './page-selection.fixture.mjs';
+
+const words = JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'), 'utf8')).siteWorkspace;
+const { chromium, webkit } = require('@playwright/test');
+const styles = ['SiteConnections','WordPressManagement','SiteEditFeedback'].map(name =>
+  fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')).join('\n');
+const site = { id:'connection', version:1, status:'connected', siteName:'Atelier local', siteUrl:'https://atelier.example',
+  connectedAs:'atelier', checkedAt:'2026-12-01T10:00:00Z', capabilities:{readPages:true,editPages:true}, totals:{pages:1,posts:1,media:0} };
+const field = value => ({raw:value,rendered:value,rawTruncated:false});
+const doc = {id:12,kind:'pages',status:'publish',siteUrl:site.siteUrl,editor:{kind:'classic'},editableFields:['title','excerpt','content'],
+  revision:'1'.repeat(64),title:field('Accueil'),excerpt:field(''),content:field('<p>Nos prestations</p>')};
+const proposal = {id:'change',version:1,status:'proposed',kind:'pages',contentId:12,changedFields:['title'],before:{title:'Accueil'},
+  patch:{title:'Bienvenue'},requiresPublishedConfirmation:true,summary:'Titre d’accueil',createdAt:'2026-12-01T10:00:00Z'};
+const bundle = {};
+for (const [name, file] of [['react','react.production.js'], ['react/jsx-runtime','react-jsx-runtime.production.js'], ['react-dom','react-dom.production.js'], ['react-dom/client','react-dom-client.production.js'], ['scheduler','scheduler.production.js']]) {
+  const pkg = name.split('/')[0];
+  bundle[name] = fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')), 'cjs', file), 'utf8');
+}
+for (const file of ['app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
+  'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/sitePreview.ts','lib/inrcyDialog.ts']) {
+  bundle[path.parse(file).name] = ts.transpileModule(fs.readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{
+    jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+}
+const code = `const sources=${JSON.stringify(bundle)}, words=${JSON.stringify(words)}, cache={};
+function load(key){
+  if(key==='next-intl') return {useLocale:()=> 'fr-FR',useTranslations:()=> k=>words[k]??k};
+  if(key.endsWith('.css')) return {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};
+  if(key.endsWith('HelpModal')) return ()=>null;
+  if(key.startsWith('.') || key.startsWith('@/')) key=key.split('/').pop();
+  if(cache[key]) return cache[key].exports;
+  if(!sources[key]) throw Error('Unexpected dependency '+key);
+  const rec=cache[key]={exports:{}};new Function('module','exports','require','process',sources[key])(rec,rec.exports,load,{env:{NODE_ENV:'production'}});return rec.exports;
+}
+window.dialogs=[];addEventListener('inrcy:dialog-request',event=>dialogs.push(event.detail));
+const React=load('react');load('react-dom/client').createRoot(document.querySelector('main')).render(React.createElement(load('WordPressConnectionPanel').default,{accountId:${JSON.stringify(ACCOUNT)},onInteractionChange:()=>{}}));`;
+
+async function openFixture(browser, initial, response) {
+  const page = await browser.newPage({viewport:{width:390,height:844}});
+  const requests = [], errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.setDefaultTimeout(5000);
+  await page.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.href === 'https://app.example/') return route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}main{box-sizing:border-box;height:95dvh;padding:12px}'+styles+'</style><main></main>'});
+    assert.equal(url.origin,'https://app.example'); assert.equal(req.headers()['x-inrcy-account-id'],ACCOUNT);
+    const entry = {method:req.method(),path:url.pathname,query:url.searchParams,body:req.postDataJSON()};
+    requests.push(entry);
+    const reply = await response(entry, route, requests);
+    if (reply === false) return;
+    const payload = reply ?? (url.pathname === '/api/sites/wordpress' && req.method() === 'GET'
+      ? {ok:true,accountId:ACCOUNT,connection:initial,persistence:{ready:true}}
+      : url.pathname.endsWith('/content') ? {ok:true,accountId:ACCOUNT,kind:'pages',page:1,perPage:6,totalPages:1,
+        items:[{id:12,title:'Accueil',slug:'accueil',status:'publish',modifiedAt:'2026-12-01T10:00:00Z'}]}
+      : url.pathname.endsWith('/pages/12') ? {ok:true,accountId:ACCOUNT,document:doc}
+      : url.pathname.endsWith('/proposals') ? {ok:true,accountId:ACCOUNT,change:proposal} : null);
+    assert.ok(payload,req.method()+' '+url.pathname);
+    return route.fulfill({status:payload.ok?200:409,contentType:'application/json',body:JSON.stringify(payload)});
+  });
+  await page.goto('https://app.example/'); await page.addScriptTag({content:code});
+  return {page,requests,errors};
+}
+
+for (const engine of [chromium,webkit]) test(engine.name()+' connects via a read-only recovery, retries the selected page, and confirms a live WordPress edit only after the actual fields agree', {timeout:60000}, async () => {
+  const browser = await engine.launch({headless:true});
+  try {
+    let connected = null, reads = 0, release, begin;
+    const sent = new Promise(resolve=>{begin=resolve;});
+    const {page,requests,errors} = await openFixture(browser, null, async (req,route) => {
+      if (req.path.endsWith('/wordpress')) {
+        if (req.method === 'GET') return {ok:true,accountId:ACCOUNT,connection:connected,persistence:{ready:true}};
+        assert.deepEqual(req.body,{siteUrl:site.siteUrl, username:'atelier',applicationPassword:'fixture-only',expectedConnectionId:null,expectedVersion:null});
+        connected=site;
+        await route.abort(); return false;
+      }
+      if (req.path.endsWith('/pages/12') && ++reads===1) return {ok:false,code:'SITE_TIMEOUT'};
+      if (req.path.endsWith('/apply')) {
+        assert.deepEqual(req.body,{connectionId:site.id,connectionVersion:1,version:1,confirmPublished:true});
+        await new Promise(resolve=>{release=resolve;begin();});
+        return {ok:true,accountId:ACCOUNT,change:{...proposal,status:'applied'},document:{...doc,title:field('Bienvenue')}};
+      }
+    });
+    await page.getByLabel(words.connectUrl).fill(site.siteUrl);
+    await page.getByLabel(words.connectUsername).fill('atelier');
+    await page.getByLabel(words.connectPassword,{exact:true}).fill('fixture-only');
+    await page.getByRole('button',{name:words.connectAction}).click();
+    await page.getByText(words.wordpressConnectionRecovery).waitFor();
+    assert.equal(await page.getByLabel(words.connectPassword,{exact:true}).inputValue(),'');
+    assert.equal(await page.getByRole('button',{name:words.connectAction}).isDisabled(),true);
+    await page.getByRole('button',{name:words.connectionRetry}).click();
+    await page.getByRole('button',{name:/Accueil/}).click();
+    await page.getByRole('button',{name:words.connectionRetry}).click();
+    await page.getByRole('button',{name:words.workspaceAi,exact:true}).click();
+    await page.getByLabel(words.workspaceInstruction).fill('Change le titre en « Bienvenue »');
+    await page.getByRole('button',{name:words.wordpressApplyRequest}).click();
+    await page.waitForFunction(()=>dialogs.length===1);
+    assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,0);
+    assert.equal(await page.locator('[data-site-edit-status=verified]').count(),0);
+    await page.evaluate(()=>dialogs.shift().resolve(true));
+    await page.locator('[data-site-edit-status=working]').waitFor();
+    await sent;
+    assert.equal(await page.locator('[data-site-edit-status=verified]').count(),0);
+    release();
+    await page.locator('[data-site-edit-status=verified]').waitFor();
+    assert.equal(requests.filter(req=>req.path.endsWith('/wordpress')&&req.method==='POST').length,1);
+    assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,1);
+    assert.equal(reads,2); assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+});
+
+test('a cancelled live change stays a proposal and a lost application response opens its recorded history without repeating the write',async()=>{
+  const browser=await chromium.launch();
+  try {
+    const {page,requests,errors}=await openFixture(browser,site,async(req,route)=>{
+      if(req.path.endsWith('/apply')) { await route.abort(); return false; }
+      if(req.path.endsWith('/history')) return {ok:true,accountId:ACCOUNT,page:1,items:[{...proposal,status:'reconcile_required'}],hasMore:false};
+    });
+    await page.getByRole('button',{name:/Accueil/}).click();
+    await page.getByRole('button',{name:words.workspaceAi,exact:true}).click();
+    await page.getByLabel(words.workspaceInstruction).fill('Raccourcis le titre.');
+    await page.getByRole('button',{name:words.wordpressApplyRequest}).click();
+    await page.waitForFunction(()=>dialogs.length===1);
+    await page.evaluate(()=>dialogs.shift().resolve(false));
+    const apply=page.getByRole('button',{name:words.workspaceApply,exact:true});
+    assert.equal(await apply.isDisabled(),true);
+    assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,0);
+    await page.getByLabel(words.workspaceReviewed).check();
+    await apply.click(); await page.waitForFunction(()=>dialogs.length===1); await page.evaluate(()=>dialogs.shift().resolve(true));
+    const warning=page.getByRole('alert');
+    await warning.getByRole('button',{name:words.workspaceHistory}).click();
+    await page.getByRole('button',{name:/Titre d’accueil/}).waitFor();
+    assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,1);
+    assert.equal(await page.locator('[data-site-edit-status=verified]').count(),0);
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+});
+
+test('a connection needing attention opens its connection settings before querying private content', async () => {
+  const browser=await chromium.launch();
+  try {
+    const {page,requests}=await openFixture(browser,{...site,status:'needs_attention',lastErrorCode:'SITE_AUTH_FAILED'},async()=>{});
+    await page.getByRole('button',{name:words.connectionRetest}).waitFor();
+    assert.equal(await page.getByRole('button',{name:words.workspaceContent}).isDisabled(),true);
+    assert.equal(requests.length,1);
+  } finally {await browser.close();}
+});
+
+test('a draft can be edited directly but a differing readback never gets a verified badge',async()=>{
+  const browser=await chromium.launch();
+  try {
+    const draft={...doc,status:'draft'};
+    const {page,requests}=await openFixture(browser,site,async req=>{
+      if(req.path.endsWith('/pages/12')) return {ok:true,accountId:ACCOUNT,document:draft};
+      if(req.path.endsWith('/proposals')) return {ok:true,accountId:ACCOUNT,change:{...proposal,requiresPublishedConfirmation:false}};
+      if(req.path.endsWith('/apply')) return {ok:true,accountId:ACCOUNT,change:{...proposal,status:'applied'},document:draft};
+    });
+    await page.getByRole('button',{name:/Accueil/}).click();
+    await page.getByRole('button',{name:words.workspaceAi,exact:true}).click();
+    await page.getByLabel(words.workspaceInstruction).fill('Change le titre en « Bienvenue »');
+    await page.getByRole('button',{name:words.wordpressApplyRequest}).click();
+    await page.getByRole('alert').getByRole('button',{name:words.workspaceHistory}).waitFor();
+    assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,1);
+    assert.equal(await page.evaluate(()=>dialogs.length),0);
+    assert.equal(await page.locator('[data-site-edit-status=verified]').count(),0);
+  } finally {await browser.close();}
+});

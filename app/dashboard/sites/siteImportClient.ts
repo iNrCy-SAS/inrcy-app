@@ -1,5 +1,5 @@
 "use client";
-import { SITE_IMPORT_MAX_UPLOAD_BYTES, SITE_IMPORT_MAX_ENTRIES, SITE_IMPORT_MAX_PAGES, SITE_IMPORT_MAX_SECTIONS, SITE_IMPORT_MAX_ASSET_RESPONSE_BYTES, SITE_IMPORT_TARGETS, type SiteImportAnalysis, type SiteImportAnalysisResult, type SiteImportAsset, type SiteImportConversionResult, type SiteImportIssue, type SiteImportIssueCode, type SiteImportLanguage, type SiteImportMapping, type SiteImportPage } from "@/lib/sites/siteImportContracts";
+import { SITE_IMPORT_MAX_UPLOAD_BYTES, SITE_IMPORT_MAX_HTML_BYTES, SITE_IMPORT_MAX_ENTRIES, SITE_IMPORT_MAX_PAGES, SITE_IMPORT_MAX_SECTIONS, SITE_IMPORT_MAX_ASSET_RESPONSE_BYTES, SITE_IMPORT_TARGETS, type SiteImportAnalysis, type SiteImportAnalysisResult, type SiteImportAsset, type SiteImportConversionResult, type SiteImportIssue, type SiteImportIssueCode, type SiteImportLanguage, type SiteImportMapping, type SiteImportPage } from "@/lib/sites/siteImportContracts";
 import type { SiteGeneratedProject } from "@/lib/sites/generationContracts";
 import { parseGeneratedSite } from "@/lib/sites/generatedProject";
 
@@ -40,7 +40,11 @@ export function parseSiteImportAnalysis(value: unknown): SiteImportAnalysis {
   if (new Set(pages.map(p => p.id)).size !== pages.length || new Set(assets.map(a => a.id)).size !== assets.length) return invalid();
   return { version: 1, sourceName: value.sourceName, sourceHash: value.sourceHash, sourceKind: value.sourceKind as "html" | "zip", entryCount: Number(value.entryCount), expandedBytes: Number(value.expandedBytes), pages, assets, issues: issues(value.issues) };
 }
-export function validateSiteImportFile(file: File): void { if (!/\.html?$|\.zip$/iu.test(file.name)) throw new SiteImportClientError("SITE_IMPORT_UNSUPPORTED_FILE"); if (!file.size || file.size > SITE_IMPORT_MAX_UPLOAD_BYTES) throw new SiteImportClientError("SITE_IMPORT_FILE_TOO_LARGE"); }
+export function validateSiteImportFile(file: File): void {
+  if (!/\.(?:html?|zip)$/iu.test(file.name)) throw new SiteImportClientError("SITE_IMPORT_UNSUPPORTED_FILE");
+  if (!file.size) throw new SiteImportClientError("SITE_IMPORT_EMPTY_FILE");
+  if (file.size > (/\.zip$/iu.test(file.name) ? SITE_IMPORT_MAX_UPLOAD_BYTES : SITE_IMPORT_MAX_HTML_BYTES)) throw new SiteImportClientError("SITE_IMPORT_FILE_TOO_LARGE");
+}
 export function initialSiteImportMapping(analysis: SiteImportAnalysis): SiteImportMapping {
   return { version: 1, sourceHash: analysis.sourceHash, createdAt: new Date().toISOString(), title: Array.from(analysis.pages[0].title).slice(0, 60).join(""),
     choices: analysis.pages.flatMap(page => page.sections.map(section => ({ pageId: page.id, sectionId: section.id, target: section.suggestedTarget }))), assetChoices: analysis.assets.map(asset => ({ assetId: asset.id, include: !!asset.normalized })),
@@ -53,7 +57,12 @@ export async function requestSiteFileImport({ accountId, file, action, mapping, 
   if (!response.ok) throw new SiteImportClientError(object(raw) && typeof raw.code === "string" && /^[A-Z_]{1,80}$/u.test(raw.code) ? raw.code : "SITE_UNAVAILABLE");
   if (!object(raw) || raw.ok !== true || raw.accountId !== accountId) return invalid();
   if (action === "analyze") return parseSiteImportAnalysis((raw as unknown as SiteImportAnalysisResult).analysis);
-  const project = parseGeneratedSite(raw.project); if (!project || raw.sourceHash !== mapping?.sourceHash || !Array.isArray(raw.selectedAssetIds) || !raw.selectedAssetIds.every(id) || ![raw.retainedSections, raw.omittedSections, raw.retainedCharacters, raw.omittedCharacters, raw.omittedAssets].every(v => count(v, 1200000))) return invalid();
+  const project = parseGeneratedSite(raw.project);
+  const chosen = mapping?.assetChoices.filter(item => item.include).map(item => item.assetId);
+  if (!project || !mapping || !chosen || project.importSource?.accountId !== accountId || project.importSource.sourceHash !== mapping.sourceHash || project.importSource.projectId !== project.id
+    || raw.sourceHash !== mapping.sourceHash || !Array.isArray(raw.selectedAssetIds) || !raw.selectedAssetIds.every(id)
+    || chosen.length !== raw.selectedAssetIds.length || !raw.selectedAssetIds.every((assetId,index) => assetId === chosen[index])
+    || ![raw.retainedSections, raw.omittedSections, raw.retainedCharacters, raw.omittedCharacters, raw.omittedAssets].every(v => count(v, 1200000))) return invalid();
   return { ok: true, accountId, project, sourceHash: raw.sourceHash as string, selectedAssetIds: [...raw.selectedAssetIds] as string[], retainedSections: Number(raw.retainedSections), omittedSections: Number(raw.omittedSections), retainedCharacters: Number(raw.retainedCharacters), omittedCharacters: Number(raw.omittedCharacters), omittedAssets: Number(raw.omittedAssets) };
 }
 export function siteImportAssetFile(asset: SiteImportAsset): File {

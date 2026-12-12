@@ -13,7 +13,7 @@ export type SiteProgramPage = {
   framing: string; blocks: SiteProgramBlock[];
 };
 export type SiteCreationProgram = {
-  version: 1; id: SiteProgramId; pageCount: number; name: string; mission: string;
+  version: 1 | 2; id: SiteProgramId; pageCount: number; name: string; mission: string;
   hero: SiteArtDirectionV2["hero"]; rhythm: SiteArtDirectionV2["rhythm"]; pages: SiteProgramPage[];
 };
 export type SiteProgramReference = Pick<SiteCreationProgram, "version" | "id">;
@@ -167,8 +167,19 @@ const programs: readonly SiteCreationProgram[] = [
   ] },
 ];
 
-export function siteCreationProgram(pageCount: number): SiteCreationProgram | null {
-  const program = Number.isInteger(pageCount) ? programs[pageCount - 3] : undefined;
+const proofPage = page("about", "Comprendre le métier à partir de faits et de visuels approuvés.", "lead", "portrait", "Privilégier un geste, un outil ou un portrait autorisé ; une illustration ne constitue pas un témoignage.",
+  block("story","showcase","balanced","feature","Expliquer le regard et le savoir-faire attestés du professionnel."),
+  block("values","diptych","brief","gallery","Montrer ce qui caractérise le travail à partir de détails documentés, sans inventer de réalisation."),
+  block("cta","inset","brief","none","Inviter le visiteur à présenter son besoin."));
+const currentPrograms = new Map<number, SiteCreationProgram>([
+  [4, { ...programs[0], version: 2, pageCount: 4, name: "Vitrine métier", mission: "Comprendre l’offre, découvrir le métier et joindre le professionnel.",
+    pages: [...programs[0].pages.slice(0, -1), proofPage, programs[0].pages.at(-1)!] }],
+  [6, { ...programs[2], version: 2, pageCount: 6, name: "Collection d’offres", mission: "Comparer trois offres, choisir celle qui correspond à son besoin, vérifier le savoir-faire et prendre contact.",
+    pages: [...programs[2].pages.slice(0, -1), proofPage, programs[2].pages.at(-1)!] }],
+  [8, { ...programs[5], version: 2, name: "Édition magazine" }],
+]);
+export function siteCreationProgram(pageCount: number, version: 1 | 2 = 1): SiteCreationProgram | null {
+  const program = version === 2 ? currentPrograms.get(pageCount) : Number.isInteger(pageCount) ? programs[pageCount - 3] : undefined;
   return program ? structuredClone(program) : null;
 }
 
@@ -190,8 +201,10 @@ export function siteProgramPhotoSlots(program: SiteCreationProgram, count: numbe
 
 export function parseSiteProgramReference(value: unknown, pageIds: readonly SiteGeneratedPageId[]): SiteProgramReference | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const item = value as Record<string, unknown>, program = programs[pageIds.length - 3];
-  if (!program || item.version !== 1 || item.id !== program.id || Object.keys(item).length !== 2
+  const item = value as Record<string, unknown>;
+  if (item.version !== 1 && item.version !== 2) return null;
+  const program = item.version === 2 ? currentPrograms.get(pageIds.length) : programs[pageIds.length - 3];
+  if (!program || item.id !== program.id || Object.keys(item).length !== 2
     || !program.pages.every((page, index) => page.id === pageIds[index])) return null;
-  return { version: 1, id: program.id };
+  return { version: program.version, id: program.id };
 }

@@ -15,6 +15,7 @@ import { resolveSiteRefinementStages, resolveSiteRefinementTarget, sitePipelineP
 import { pipelineHash, type SitePipelineStore } from "./siteGenerationPipelineStore";
 import type { SiteBrandIdentity } from "./siteBrandIdentity";
 import { siteBrandIntent } from "./siteBrandIntent";
+import type { SiteProjectRedesign } from "./siteGenerationJournalContracts";
 import type { SiteGeneratedProject, SiteGeneratedPageId, SiteRefinementMode, SiteArtDirection } from "./generationContracts";
 
 export type SiteGeneratedText = Pick<SiteGeneratedProject, "title" | "tagline" | "palette" | "pages"> & {
@@ -34,7 +35,7 @@ function programGuidance(program: SiteCreationProgram, stage: "direction" | "wri
     id: page.id, mission: page.mission, framing: page.framing,
     blocks: page.blocks.map(block => [block.type, block.layout, block.density, block.media]),
   } : { id: page.id, mission: page.mission });
-  return "\nPROGRAMME DE CRÉATION " + program.id + " v1. " + program.mission + " "
+  return "\nPROGRAMME DE CRÉATION " + program.id + " v" + program.version + ". " + program.mission + " "
     + (stage === "direction" ? "Le serveur fixe les blocs dans l’ordre [type, layout, densité, médias], l’ouverture " + program.hero + " et le rythme " + program.rhythm + ". Personnalise la palette, la typographie, les libellés de navigation et l’identité à partir des sources, de l’activité et de la direction choisie. "
       : stage === "writing" ? "Conserve la séquence de blocs de la direction validée, écris pour le purpose de chacun, en utilisant les faits attestés et la langue du brief. "
       : "Adapte les titres et descriptions aux intentions ci-dessous. ")
@@ -134,7 +135,7 @@ function assertDirectionLabels(direction: Direction, authoritative: { brief: Rec
 /** Models receive only public, approved facts and a server-issued brand summary, never contacts, media URLs or secrets. */
 export async function generateSiteWithModels(options: {
   accountId: string; pageIds: readonly SiteGeneratedPageId[]; system: string; briefInput: string; instruction: string;
-  brand: SiteBrandIdentity; source?: SiteGeneratedProject; modelReference?: unknown; mode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; enableCreationProgram?: boolean; store: SitePipelineStore; signal: AbortSignal;
+  brand: SiteBrandIdentity; source?: SiteGeneratedProject; modelReference?: unknown; mode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; enableCreationProgram?: boolean; creationProgramVersion?: 1 | 2; redesign?: SiteProjectRedesign; store: SitePipelineStore; signal: AbortSignal;
   validate(value: unknown): SiteGeneratedText; validateFragments(strings: string[]): void; beforeCall(): Promise<void>;
 }): Promise<SiteModelResult> {
   const sharedMode = options.mode === "news_title" || options.mode === "news_surface" || options.mode === "footer_surface" ? options.mode : null;
@@ -146,13 +147,14 @@ export async function generateSiteWithModels(options: {
   const block = blockTarget && options.source ? siteBlockRefinement(options.source, blockTarget) : null;
   const routing = sharedMode ? resolveSiteRefinementStages("", sharedMode === "news_title" ? "text" : "design")
     : blockTarget ? resolveSiteRefinementStages("", blockTarget.part === "text" ? "text" : "design")
-    : options.source ? resolveSiteRefinementStages(options.instruction, options.mode) : { scope: "fresh" as const, stages: ["direction", "writing", "seo"] as const, recompose: true };
-  if (options.source && (!options.source.artDirection || !options.source.design) && !routing.recompose) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
-  if (!sharedMode && options.source && siteRefinementModeConflicts(options.instruction, options.mode)) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
+    : options.source && !options.redesign ? resolveSiteRefinementStages(options.instruction, options.mode) : { scope: "fresh" as const, stages: ["direction", "writing", "seo"] as const, recompose: true };
+  if (options.source && !block && (!options.source.artDirection || !options.source.design) && !routing.recompose) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
+  if (!sharedMode && !options.redesign && options.source && siteRefinementModeConflicts(options.instruction, options.mode)) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
   const target = options.source && routing.scope === "design" ? resolveSiteRefinementTarget(options.instruction) : null;
   // Never upgrade a legacy renderer or recolour its global palette to imitate a local edit.
   if (target && options.source?.artDirection?.version !== 2) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
-  const plan = sitePipelinePlan(options.pageIds, routing.scope, routing.stages), source = options.source ? initialText(options.source) : null;
+  const newProgramSeo = options.enableCreationProgram === true && options.creationProgramVersion === 2 && (!options.source || options.redesign?.mode === "rebuild");
+  const plan = sitePipelinePlan(options.pageIds, routing.scope, routing.stages, newProgramSeo), source = options.source ? initialText(options.source) : null;
   const reference = options.source ? redact(options.modelReference ?? publicReference(options.source)) : null;
   const brand = { version: 1, colors: [...options.brand.colors], logoVersion: options.brand.logoVersion, hasLogo: options.brand.hasLogo };
   const brandHash = pipelineHash(JSON.stringify(brand));
@@ -166,9 +168,9 @@ export async function generateSiteWithModels(options: {
     + "\nL'ouverture doit avoir une vraie présence : choisis un hero split, fullbleed, panorama ou stacked selon le propos et les visuels prévus, une hiérarchie typographique assumée et une respiration généreuse. Pour une identité expressive, préfère header framed ou split et signature contrast ou expressive ; le minimalisme quiet n'est pertinent que si le brief l'exige. Le vrai logo est posé par le serveur : ne crée aucun faux logo ni monogramme."
     + "\nChaque page a sa composition : varie l'échelle et le rythme entre split, bento, showcase, carousel, statement, steps, inset et les layouts spécialisés accordion/contact. Pour un carrousel photo natif dans une section après l'ouverture hero, choisis explicitement le layout carousel avec media gallery sur la section concernée : il fonctionne indépendamment du concept et du rythme globaux si au moins deux images approuvées sont disponibles. L'ouverture hero est rendue séparément : utilise son choix hero et ne lui affecte pas le layout carousel. Ne compte pas sur showcase ni media gallery seuls pour imposer un carrousel. Pense aussi mosaïque d'images via bento/showcase, grands aplats graphiques et contraste serif/sans quand il sert l'identité. Une carte de zone utilise uniquement les lieux attestés du brief, jamais des positions ou une implantation inventées. Chaque effet doit renforcer la lecture et le propos. Les prestations sont visuelles ; prévois media feature à leur ouverture et dans les sections qui expliquent un savoir-faire, media gallery pour une série de réalisations si elle est pertinente. Répartis les intentions médias dans les pages, sans les concentrer seulement sur home. Ces intentions décrivent des emplacements, jamais la disponibilité effective d'une photo : le serveur insère les médias autorisés et leur légende éventuelle. Une image illustrative n'est pas une réalisation, un client ou une preuve."
     + "\nÉvite les pages clones et les grilles de cartes répétées. Alterne une ouverture forte, des scènes visuelles, une explication structurée et un appel au contact net. Les blancs sont intentionnels ; les sections brief restent courtes pour que la mise en scène respire. Pour une demande visant seulement le header, utilise uniquement artDirection.headerBackground : ne recolore jamais palette.accent, le fond, les boutons, le footer ou les autres sections pour imiter cette retouche locale. Sans demande de couleur du header, préserve sa couleur locale existante. Aligne exactement layouts, density et media sur les sections. En retouche Design seule, réalise cette direction dans les seuls choix artistiques disponibles sans ajouter de section ni modifier les mots ou le SEO.";
-  const program = options.enableCreationProgram && !options.source ? siteCreationProgram(options.pageIds.length) : null;
+  const program = options.enableCreationProgram && (!options.source || options.redesign) ? siteCreationProgram(options.pageIds.length, options.creationProgramVersion) : null;
   if (program && !equal(program.pages.map(page => page.id), options.pageIds)) throw new SiteApiError("SITE_INVALID_REQUEST");
-  const identity = program ? siteDesignIdentityFromDirection(sourceBrief.brief.visualDirection) : undefined;
+  const identity = program ? options.redesign?.designIdentity ?? siteDesignIdentityFromDirection(sourceBrief.brief.visualDirection) : undefined;
   let appliedIdentity: DesignIdentity | undefined;
   let programApplied = false, sharedResult: SiteGeneratedProject["sharedRegions"];
   let latest: SiteGeneratedText | null = source;
@@ -318,7 +320,7 @@ export async function generateSiteWithModels(options: {
         } };
     } });
   if (!latest) return invalid();
-  if (program && programApplied) return { ...latest, creationProgram: { version: 1, id: program.id }, ...(appliedIdentity ? { designIdentity: appliedIdentity } : {}) };
+  if (program && programApplied) return { ...latest, creationProgram: { version: program.version, id: program.id }, ...(appliedIdentity ? { designIdentity: appliedIdentity } : {}) };
   if (sharedResult) {
     const result: SiteModelResult = { ...latest, sharedRegions: sharedResult };
     if (!options.source?.seo) delete result.seo;

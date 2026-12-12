@@ -9,6 +9,7 @@ const direction={version:1,concept:'immersive',hero:'fullbleed',typography:'mode
 function imageRuntime(overrides={}){
  const observed={wallet:0,revalidated:0};
  const load=modules({
+  './siteAccountBase':{assertSiteBaseProject:async()=>{}},
   './creationAccess':{requireSiteCreationAccess:async()=>{observed.revalidated++;return{accountId:ACCOUNT,actorId:ACCOUNT};}},
   './access':{SiteApiError,readSiteBody:r=>r.json(),requireSiteMutation:async()=>null,siteId:v=>v},
   '@/lib/supabaseAdmin':{supabaseAdmin:()=>assert.fail('preparation must not reserve, store or call the provider')},

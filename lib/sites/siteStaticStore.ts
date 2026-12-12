@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { siteAdminDatabase } from "./siteAdminDatabase";
+import { staticActorMatches, staticStorageName } from "./siteProfessionalPublicationPolicy";
 import { parseGeneratedSite } from "./generatedProject";
 import type { SiteAccess } from "./access";
 import { StaticSiteError, staticSiteHash, staticSiteUuid, type StaticSiteRow, type StaticPublicationRow, type StaticPublicationLease, type StaticSite, type StaticPublication } from "./siteStaticContracts";
@@ -17,7 +18,7 @@ export function staticHttpsUrl(v: unknown): v is string {
   try { const u = new URL(v); return u.protocol === "https:" && !u.username && !u.password && !u.port && !u.search && !u.hash && u.pathname.endsWith("/") && u.href === v; } catch { return false; }
 }
 function parseSite(value: unknown, access: SiteAccess): StaticSiteRow {
-  if (!object(value) || !staticSiteUuid(value.id) || value.account_id !== access.accountId || value.actor_id !== access.actorId || value.provider !== "ovh_static"
+  if (!object(value) || !staticSiteUuid(value.id) || value.account_id !== access.accountId || !staticActorMatches(access.accountId, access.actorId, value.actor_id) || value.provider !== "ovh_static"
     || typeof value.host_id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/u.test(value.host_id) || !staticHttpsUrl(value.technical_url) || !integer(value.version) || !Number.isSafeInteger(value.row_version) || Number(value.row_version) < 1
     || !["preparing", "ready", "needs_attention"].includes(String(value.state)) || !["unconfigured", "pending", "live"].includes(String(value.domain_state))
     || value.current_publication_id !== null && !staticSiteUuid(value.current_publication_id) || value.public_domain !== null && typeof value.public_domain !== "string"
@@ -25,7 +26,7 @@ function parseSite(value: unknown, access: SiteAccess): StaticSiteRow {
   return value as unknown as StaticSiteRow;
 }
 function parsePublication(value: unknown, access: SiteAccess, site: StaticSiteRow): StaticPublicationRow {
-  if (!object(value) || !staticSiteUuid(value.id) || value.site_id !== site.id || value.account_id !== access.accountId || value.actor_id !== access.actorId
+  if (!object(value) || !staticSiteUuid(value.id) || value.site_id !== site.id || value.account_id !== access.accountId || !staticActorMatches(access.accountId, access.actorId, value.actor_id)
     || !staticSiteUuid(value.idempotency_key) || !staticSiteHash(value.project_hash) || typeof value.project_serialized !== "string"
     || !integer(value.expected_version) || value.version !== Number(value.expected_version) + 1 || !staticHttpsUrl(value.base_url) || typeof value.indexable !== "boolean"
     || value.domain_launch_id !== null && !staticSiteUuid(value.domain_launch_id) || !["pending", "applied", "needs_attention"].includes(String(value.status))
@@ -38,9 +39,11 @@ function parsePublication(value: unknown, access: SiteAccess, site: StaticSiteRo
   return { ...value, project } as unknown as StaticPublicationRow;
 }
 async function rpc(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
-  const result = await database.rpc(name, args).abortSignal(signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000));
+  if (!staticSiteUuid(args.p_account_id)) return invalid();
+  const result = await database.rpc(staticStorageName(args.p_account_id, name), args).abortSignal(signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000));
   if (result.error) {
     const message = result.error.message;
+    if (message === "SITE_BASE_ALREADY_EXISTS") throw new StaticSiteError("SITE_BASE_ALREADY_EXISTS",409);
     if (["SITE_STATIC_INVALID_REQUEST", "SITE_STATIC_CONFLICT", "SITE_STATIC_RECONCILIATION_REQUIRED", "SITE_STATIC_LEASE_CONFLICT"].includes(message ?? "")) throw new StaticSiteError(message as ConstructorParameters<typeof StaticSiteError>[0]);
     throw new StaticSiteError("SITE_STATIC_UNAVAILABLE", 503);
   }

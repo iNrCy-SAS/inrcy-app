@@ -13,12 +13,12 @@ import type { SiteDraftHandoff } from "./sitePreflightDraftClient";
 
 type Mode = "questionnaire" | "plan";
 export type CreationSaveState = { save: (() => void) | null; canSave: boolean };
-type Props = { accountId: string; storageKey: string | null; enabled: boolean; active: boolean; mode: Mode; onModeChange: (mode: Mode) => void; onInteractionChange: (value: { dirty: boolean; busy: boolean }) => void; onSaveStateChange: (value: CreationSaveState) => void; incomingDraft?: SiteDraftHandoff | null; onIncomingDraftConsumed?: (draftKey: string) => void };
+type Props = { canPublishTechnical?: boolean; canManageDomains?: boolean; accountId: string; storageKey: string | null; enabled: boolean; active: boolean; mode: Mode; onModeChange: (mode: Mode) => void; onInteractionChange: (value: { dirty: boolean; busy: boolean }) => void; onSaveStateChange: (value: CreationSaveState) => void; incomingDraft?: SiteDraftHandoff | null; onIncomingDraftConsumed?: (draftKey: string) => void };
 const subscribe = (notify: () => void) => { window.addEventListener("resize", notify); return () => window.removeEventListener("resize", notify); };
 const getRows = () => window.innerHeight <= 520 ? 1 : window.innerWidth <= 640 ? 3 : 5;
 const serverRows = () => 5;
 
-export default function SiteCreationWorkspace({ accountId, storageKey, enabled, active, mode, onModeChange, onInteractionChange, onSaveStateChange, incomingDraft, onIncomingDraftConsumed }: Props) {
+export default function SiteCreationWorkspace({ canPublishTechnical, canManageDomains, accountId, storageKey, enabled, active, mode, onModeChange, onInteractionChange, onSaveStateChange, incomingDraft, onIncomingDraftConsumed }: Props) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale();
   const rows = useSyncExternalStore(subscribe, getRows, serverRows);
   const [state, setState] = useState<SiteCreationProjectState | null>(null);
@@ -142,7 +142,7 @@ export default function SiteCreationWorkspace({ accountId, storageKey, enabled, 
   return <section ref={workspaceRef} className={css.workspace} hidden={!active} data-site-creation data-dna-review-required={dnaReviewRequired || undefined} data-view={showDetails ? mode : "generation"}>
     {error ? <div className={css.notice} role="alert"><span>{t(error)}</span><button type="button" disabled={busy} onClick={() => dnaReviewRequired ? void read(true) : !state ? void read() : setDetails(error)}>{t(dnaReviewRequired ? "creationRefresh" : !state ? "connectionRetry" : "workspaceDetails")}</button></div> : null}
     {state ? <div className={css.generation} data-creation-generation hidden={showDetails}><SiteGenerationExperience
-      accountId={accountId} preparation={state} answers={answers} storageKey={storageKey}
+      canPublishTechnical={canPublishTechnical} canManageDomains={canManageDomains} accountId={accountId} preparation={state} answers={answers} storageKey={storageKey}
       enabled={enabled && !requestBusy && !dnaReviewRequired} active={active && !showDetails}
       onAnswersChange={replaceAnswers} onConfirmFields={confirmFields} onOpenDetails={edit} onBusyChange={setGenerationBusy}
       incomingDraft={incomingDraft} onIncomingDraftConsumed={onIncomingDraftConsumed}

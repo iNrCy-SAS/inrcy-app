@@ -46,6 +46,8 @@ export default function WordPressConnectionPanel({ accountId, onInteractionChang
   const alive = useRef(true);
   const controller = useRef<AbortController | null>(null);
   const operation = useRef(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const previous = useRef<Snapshot["connection"]>(null);
   const formDirty = formTouched && Boolean(siteUrl || username || applicationPassword);
   const dirty = formDirty || managementInteraction.dirty;
   const connection = snapshot?.connection ?? null;
@@ -61,6 +63,12 @@ export default function WordPressConnectionPanel({ accountId, onInteractionChang
       const result = await requestSiteJson<Snapshot>("/api/sites/wordpress", accountId, request.signal);
       if (!alive.current || request.signal.aborted) return;
       setSnapshot(result);
+      if (result.connection?.status === "needs_attention") setConnectionView(true);
+      if (result.connection?.id !== previous.current?.id || result.connection?.version !== previous.current?.version) {
+        setEditing(false); setSiteUrl(""); setUsername(""); setApplicationPassword(""); setShowPassword(false); setFormTouched(false);
+      }
+      previous.current = result.connection;
+      setUnconfirmed(false);
     } catch (error) {
       if (!alive.current || request.signal.aborted) return;
       setLoadError(siteRequestErrorCode(error));
@@ -73,7 +81,7 @@ export default function WordPressConnectionPanel({ accountId, onInteractionChang
   }, [refresh]);
 
   const mutate = async (action: "connect" | "test" | "disconnect") => {
-    if (operation.current || loading || loadError || !snapshot) return;
+    if (operation.current || loading || loadError || !snapshot || unconfirmed) return;
     if (action === "connect" && (!siteUrl.trim() || !username.trim() || !applicationPassword.trim())) { setErrorCode("SITE_FORM_REQUIRED"); return; }
     if (action === "connect") {
       try { const url = new URL(siteUrl); if (url.protocol !== "https:" || url.username || url.password) throw new Error("invalid"); }
@@ -93,19 +101,23 @@ export default function WordPressConnectionPanel({ accountId, onInteractionChang
         await requestSiteJson<{ ok: true; disconnected: true }>("/api/sites/wordpress", accountId, request.signal, "DELETE", body);
         if (!alive.current || request.signal.aborted) return;
         setSnapshot(current => current ? { ...current, connection: null } : current); setNotice("connectionRemoved");
+        previous.current = null;
       } else {
         const result = await requestSiteJson<SiteWordPressMutationResult>(action === "test" ? "/api/sites/wordpress/test" : "/api/sites/wordpress", accountId, request.signal, "POST", body);
         if (!alive.current || request.signal.aborted) return;
         setSnapshot(current => current ? { ...current, connection: result.connection } : current);
+        previous.current = result.connection;
         setVerificationFailed(false);
         if (result.connection.status === "connected") setNotice(action === "connect" ? "connectionSaved" : "connectionTested");
-        else setErrorCode(result.connection.lastErrorCode || "SITE_VERIFICATION_FAILED");
+        else { setErrorCode(result.connection.lastErrorCode || "SITE_VERIFICATION_FAILED"); setConnectionView(true); }
+        if (action === "connect" && result.connection.status === "connected") setConnectionView(false);
       }
       setEditing(false); setSiteUrl(""); setUsername(""); setFormTouched(false);
-      if (action === "connect") setConnectionView(false);
     } catch (error) {
       if (!alive.current || request.signal.aborted) return;
-      setErrorCode(siteRequestErrorCode(error));
+      const code = siteRequestErrorCode(error);
+      setErrorCode(code);
+      if (["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_CONFLICT", "SITE_CONNECTION_CHANGED"].includes(code)) setUnconfirmed(true);
       if (action === "test") setVerificationFailed(true);
     } finally { operation.current = false; if (alive.current && !request.signal.aborted) setBusy(null); }
   };
@@ -122,7 +134,7 @@ export default function WordPressConnectionPanel({ accountId, onInteractionChang
       const confirmed = await confirmInrcy({ title: t("sensitiveExitTitle"), message: t("sensitiveExitMessage"), confirmLabel: t("sensitiveExitConfirm"), cancelLabel: t("sensitiveExitCancel"), variant: "warning" });
       if (!confirmed) return;
     }
-    if (!next) { setEditing(false); setSiteUrl(""); setUsername(""); setApplicationPassword(""); setFormTouched(false); }
+    if (!next) { setEditing(false); setSiteUrl(""); setUsername(""); setApplicationPassword(""); setShowPassword(false); setFormTouched(false); }
     setConnectionView(next);
   };
 
@@ -130,24 +142,24 @@ export default function WordPressConnectionPanel({ accountId, onInteractionChang
     {connection && !loading && !loadError ? <header className={css.connectionBar}>
       <div className={css.siteIdentity}><h2 id="wordpress-connection-title">{connection.siteName || connection.siteUrl}</h2><a href={connection.siteUrl} target="_blank" rel="noreferrer">{connection.siteUrl}</a></div>
       <span className={css.status} data-status={needsAttention ? "review" : "connected"}>{t(needsAttention ? "connectionStatusReview" : "connectionStatusConnected")}</span>
-      <div className={css.viewActions}><button type="button" className={css.button} aria-pressed={!connectionView} disabled={Boolean(busy) || managementInteraction.busy} onClick={() => void chooseView(false)}>{t("workspaceContent")}</button><button type="button" className={css.button} aria-pressed={connectionView} disabled={Boolean(busy) || managementInteraction.busy} onClick={() => void chooseView(true)}>{t("workspaceConnection")}</button></div>
-    </header> : <header className={css.heading}><span className={css.mark} aria-hidden="true"><b>W</b></span><div><h2 id="wordpress-connection-title">{t("connectionsTitle")}</h2><p>{t("connectionsDescription")}</p></div></header>}
+      <div className={css.viewActions}><button type="button" className={css.button} aria-pressed={!connectionView} disabled={Boolean(busy) || managementInteraction.busy || connection.status !== "connected"} onClick={() => void chooseView(false)}>{t("workspaceContent")}</button><button type="button" className={css.button} aria-pressed={connectionView} disabled={Boolean(busy) || managementInteraction.busy} onClick={() => void chooseView(true)}>{t("workspaceConnection")}</button></div>
+    </header> : <header className={css.heading}><span className={css.mark} aria-hidden="true"><b>W</b></span><div><h2 id="wordpress-connection-title">{t("connectTitle")}</h2><p>{t("connectionsDescription")}</p></div></header>}
     {loading ? <p className={css.empty} role="status">{t("connectionLoading")}</p> : null}
     {loadError ? <div className={css.empty}><p role="alert">{t("connectionLoadError")}</p><button className={css.button} type="button" onClick={() => void refresh()}>{t("connectionRetry")}</button></div> : null}
     {persistenceBlocked ? <div className={css.notice} role="status"><p title={t("connectionErrorStorage")}>{t("connectionErrorStorage")}</p><button type="button" onClick={() => setHelpMessage("connectionErrorStorage")}>{t("workspaceDetails")}</button></div> : null}
-    {displayErrorCode ? <div className={css.notice} data-tone="error" role="alert"><p>{t(displayErrorCode === "SITE_FORM_REQUIRED" ? "connectionRequired" : siteConnectionErrorKey(displayErrorCode))}</p><button type="button" onClick={() => setHelpMessage(displayErrorCode === "SITE_FORM_REQUIRED" ? "connectionRequired" : siteConnectionErrorKey(displayErrorCode))}>{t("workspaceDetails")}</button>{/ACCOUNT|CONFLICT|VERSION|NOT_CONNECTED/.test(displayErrorCode) ? <button type="button" disabled={Boolean(busy)} onClick={() => void refresh()}>{t("connectionRetry")}</button> : null}</div> : null}
+    {displayErrorCode ? <div className={css.notice} data-tone="error" role="alert"><p>{t(unconfirmed ? "wordpressConnectionRecovery" : displayErrorCode === "SITE_FORM_REQUIRED" ? "connectionRequired" : siteConnectionErrorKey(displayErrorCode))}</p><button type="button" onClick={() => setHelpMessage(displayErrorCode === "SITE_FORM_REQUIRED" ? "connectionRequired" : siteConnectionErrorKey(displayErrorCode))}>{t("workspaceDetails")}</button>{unconfirmed || /ACCOUNT|CONFLICT|VERSION|NOT_CONNECTED/.test(displayErrorCode) ? <button type="button" disabled={Boolean(busy)} onClick={() => void refresh()}>{t("connectionRetry")}</button> : null}</div> : null}
     {notice ? <p className={css.success} role="status">{t(notice)}</p> : null}
-    {connection && !loading && !loadError && !connectionView ? <WordPressManagement key={`${connection.id}:${connection.version}`} accountId={accountId} connection={connection} onInteractionChange={setManagementInteraction} /> : null}
+    {connection?.status === "connected" && !loading && !loadError && !connectionView ? <WordPressManagement key={`${connection.id}:${connection.version}`} accountId={accountId} connection={connection} onInteractionChange={setManagementInteraction} /> : null}
     {connection && !loading && !loadError && connectionView && !editing ? <div className={css.accessView}>
       <div className={css.accessIdentity}><span className={css.mark} aria-hidden="true"><b>W</b></span><div><h3>{t("workspaceConnection")}</h3><p>{t("connectUsername")} · {connection.connectedAs}</p><p>{t("connectionLastChecked")} · {checkedAt}</p></div></div>
-      <div className={css.accessActions}><button type="button" className={css.button} disabled={Boolean(busy) || Boolean(persistenceBlocked)} onClick={() => void mutate("test")}><SmallIcon kind="refresh" />{t(busy === "test" ? "connectionRetesting" : "connectionRetest")}</button><button type="button" className={css.button} onClick={() => setDetailsOpen(true)}>{t("workspacePermissionDetails")}</button><button type="button" className={css.button} disabled={Boolean(busy) || Boolean(persistenceBlocked)} onClick={() => { setEditing(true); setSiteUrl(connection.siteUrl); setUsername(""); }}>{t("connectionReplace")}</button><button type="button" className={css.button} data-danger="true" disabled={Boolean(busy)} onClick={() => void mutate("disconnect")}><SmallIcon kind="remove" />{t("connectionDisconnect")}</button></div>
+      <div className={css.accessActions}><button type="button" className={css.button} disabled={Boolean(busy) || Boolean(persistenceBlocked) || unconfirmed} onClick={() => void mutate("test")}><SmallIcon kind="refresh" />{t(busy === "test" ? "connectionRetesting" : "connectionRetest")}</button><button type="button" className={css.button} onClick={() => setDetailsOpen(true)}>{t("workspacePermissionDetails")}</button><button type="button" className={css.button} disabled={Boolean(busy) || Boolean(persistenceBlocked) || unconfirmed} onClick={() => { setEditing(true); setSiteUrl(connection.siteUrl); setUsername(""); }}>{t("connectionReplace")}</button><button type="button" className={css.button} data-danger="true" disabled={Boolean(busy) || unconfirmed} onClick={() => void mutate("disconnect")}><SmallIcon kind="remove" />{t("connectionDisconnect")}</button></div>
     </div> : null}
     {showForm ? <form className={css.form} onSubmit={onSubmit} autoComplete="off">
-      <div className={css.field}><label htmlFor="wordpress-site-url">{t("connectUrl")}</label><input id="wordpress-site-url" className={css.input} type="url" inputMode="url" placeholder="https://" autoComplete="off" required maxLength={2048} value={siteUrl} disabled={Boolean(busy) || Boolean(persistenceBlocked)} onChange={event => { setSiteUrl(event.target.value); setFormTouched(true); }} /></div>
-      <div className={css.field}><label htmlFor="wordpress-username">{t("connectUsername")}</label><input id="wordpress-username" className={css.input} type="text" autoComplete="off" spellCheck={false} required maxLength={150} value={username} disabled={Boolean(busy) || Boolean(persistenceBlocked)} onChange={event => { setUsername(event.target.value); setFormTouched(true); }} /></div>
-      <div className={`${css.field} ${css.fullWidth}`}><label htmlFor="wordpress-application-password">{t("connectPassword")}</label><div className={css.passwordWrap}><input id="wordpress-application-password" className={css.input} type={showPassword ? "text" : "password"} autoComplete="new-password" spellCheck={false} required maxLength={200} value={applicationPassword} disabled={Boolean(busy) || Boolean(persistenceBlocked)} onChange={event => { setApplicationPassword(event.target.value); setFormTouched(true); }} /><button type="button" className={css.passwordToggle} disabled={Boolean(busy)} aria-controls="wordpress-application-password" aria-label={t(showPassword ? "hidePassword" : "showPassword")} onClick={() => setShowPassword(value => !value)}><SmallIcon kind={showPassword ? "hide" : "eye"} /></button></div></div>
+      <div className={css.field}><label htmlFor="wordpress-site-url">{t("connectUrl")}</label><input aria-describedby="wordpress-url-help" id="wordpress-site-url" className={css.input} type="url" inputMode="url" placeholder="https://" autoComplete="off" required maxLength={2048} value={siteUrl} disabled={Boolean(busy) || Boolean(persistenceBlocked) || unconfirmed} onChange={event => { setSiteUrl(event.target.value); setFormTouched(true); }} /><small id="wordpress-url-help" className={css.hint}>{t("connectUrlHint")}</small></div>
+      <div className={css.field}><label htmlFor="wordpress-username">{t("connectUsername")}</label><input id="wordpress-username" className={css.input} type="text" autoComplete="off" spellCheck={false} required maxLength={150} value={username} disabled={Boolean(busy) || Boolean(persistenceBlocked) || unconfirmed} onChange={event => { setUsername(event.target.value); setFormTouched(true); }} /></div>
+      <div className={`${css.field} ${css.fullWidth}`}><label htmlFor="wordpress-application-password">{t("connectPassword")}</label><div className={css.passwordWrap}><input id="wordpress-application-password" className={css.input} type={showPassword ? "text" : "password"} autoComplete="new-password" spellCheck={false} required maxLength={200} value={applicationPassword} disabled={Boolean(busy) || Boolean(persistenceBlocked) || unconfirmed} onChange={event => { setApplicationPassword(event.target.value); setFormTouched(true); }} /><button type="button" className={css.passwordToggle} disabled={Boolean(busy)} aria-controls="wordpress-application-password" aria-pressed={showPassword} aria-label={t(showPassword ? "hidePassword" : "showPassword")} onClick={() => setShowPassword(value => !value)}><SmallIcon kind={showPassword ? "hide" : "eye"} /></button></div></div>
       <div className={css.formHelp}><button type="button" onClick={() => setHelpMessage("connectPasswordHint")}>{t("workspacePasswordHelp")}</button><span>{t("connectReadOnlyHint")}</span></div>
-      <footer className={css.formActions}><p className={css.hint}>{t("connectSecretHint")}</p><button type="submit" className={css.button} data-primary="true" disabled={Boolean(busy) || Boolean(persistenceBlocked)}>{t(busy === "connect" ? "connectBusy" : "connectAction")}</button></footer>
+      <footer className={css.formActions}><p className={css.hint}>{t("connectSecretHint")}</p>{editing ? <button type="button" className={css.button} disabled={Boolean(busy) || unconfirmed} onClick={() => { setEditing(false); setSiteUrl(""); setUsername(""); setApplicationPassword(""); setShowPassword(false); setFormTouched(false); setErrorCode(null); }}>{t("workspaceCancel")}</button> : null}<button type="submit" className={css.button} data-primary="true" disabled={Boolean(busy) || Boolean(persistenceBlocked) || unconfirmed}>{t(busy === "connect" ? "connectBusy" : "connectAction")}</button></footer>
     </form> : null}
     <HelpModal open={detailsOpen} onClose={() => setDetailsOpen(false)} title={t("workspacePermissionDetails")} nativeLayer variant="guide"><div className={css.detailsContent}><p>{t("connectionLastChecked")} · {checkedAt}</p><ul className={css.capabilityList}>{CAPABILITIES.map(capability => <li key={capability} data-available={connection?.capabilities[capability] === true}>{connection?.capabilities[capability] === true ? <SmallIcon kind="check" /> : <span aria-hidden="true">—</span>}{t(CAPABILITY_KEYS[capability])}{connection?.capabilities[capability] === true ? null : <span className={css.srOnly}> · {t("connectionCapabilityUnavailable")}</span>}</li>)}</ul><dl className={css.metrics}>{(["pages", "posts", "media"] as const).map(kind => <div key={kind}><dt>{t(`connectionTotal_${kind}`)}</dt><dd>{connection?.totals[kind] == null ? t("infrastructureUnknown") : new Intl.NumberFormat(locale).format(connection.totals[kind]!)}</dd></div>)}</dl><p>{t("connectionRevokeHint")}</p></div></HelpModal>
     <HelpModal open={Boolean(helpMessage)} onClose={() => setHelpMessage(null)} title={t("workspaceDetails")} nativeLayer variant="guide"><p className={css.detailsContent}>{helpMessage ? t(helpMessage) : null}</p></HelpModal>

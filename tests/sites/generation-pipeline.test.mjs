@@ -80,7 +80,8 @@ test('new creations apply six server programs, write the fixed block sequence, s
     const saved = parse(JSON.parse(JSON.stringify({ ...first, id: 'program-preview', generatedAt: '2026-12-12T00:00:00Z',
       language: 'fr', tone: 'serious', contact: { email:null, phone:null }, publicationAllowed:false })));
     assert.deepEqual(saved?.creationProgram, first.creationProgram);
-    assert.equal(parse({ ...saved, creationProgram:{version:2,id:program.id} }), null);
+    const nextVersion=parse({ ...saved, creationProgram:{version:2,id:program.id} });
+    if(count===8)assert.deepEqual(nextVersion.creationProgram,{version:2,id:"magazine"});else assert.equal(nextVersion,null);
     if (count === 8) {
       const patch = harness({ids,http:()=>({durationMs:100,value:{changes:[{field:'title',value:'Votre question'}]}})});
       const result = await patch.run({ source:saved, instruction:'Rédige un nouveau titre.', blockTarget:{pageId:'faq',sectionIndex:3,part:'text'} });
@@ -168,6 +169,19 @@ test('a block refinement sends a closed patch, preserves siblings and reuses the
   assert.equal(f.h.requests.length, 1);
   assertStrict(f.h.requests[0].body.text.format.schema);
   assert.equal(f.h.requests[0].body.text.format.schema.properties.changes.items.anyOf.some(form => form.properties.field.enum.includes('palette')), false);
+});
+
+test('the v2 SEO model applies to fresh creation and full redesign; extension and old journals keep their model',async()=>{
+ const v2=siteCreationProgram(6,2);
+ for(const mode of ['fresh','extend','rebuild']){
+  const fixture=programHarness(v2),source=artifact(['home','services','about','contact']);
+  const patch={enableCreationProgram:true,creationProgramVersion:2,...(mode==='fresh'?{}:{source,redesign:{mode,pageCount:6,designIdentity:'dynamic'}})};
+  const result=await fixture.run(patch);
+  assert.deepEqual(result.creationProgram,{version:2,id:v2.id});
+  assert.deepEqual(fixture.h.requests.map(req=>req.body.model),['anthropic/claude-opus-5.5','anthropic/claude-opus-5.5',
+   mode==='extend'?'openai/gpt-6.1-sol':'openai/gpt-6.2-sol']);
+  assert.deepEqual(await fixture.run(patch),result);assert.equal(fixture.h.requests.length,3);
+ }
 });
 
 test('block-specific tabs reject cross-tab edits, fabricated photos, global properties and invalid targets', async () => {

@@ -2,6 +2,16 @@ import type { SiteGeneratedPageId } from "./generationContracts";
 
 export const SITE_PAGE_ORDER = ["home", "services", "service2", "service3", "area", "about", "approach", "faq", "contact"] as const;
 export const SITE_LEGACY_PAGE_IDS = ["home", "services", "about", "approach", "faq", "contact"] as const;
+export const SITE_NEW_PAGE_COUNTS = [4, 6, 8] as const;
+export type SiteNewPageCount = typeof SITE_NEW_PAGE_COUNTS[number];
+export function isNewSitePageCount(count: unknown): count is SiteNewPageCount {
+  return SITE_NEW_PAGE_COUNTS.some(size => size === count);
+}
+const NEW_PAGES: Record<SiteNewPageCount, SiteGeneratedPageId[]> = {
+  4: ["home", "services", "about", "contact"],
+  6: ["home", "services", "service2", "service3", "about", "contact"],
+  8: ["home", "services", "service2", "service3", "area", "about", "faq", "contact"],
+};
 const PRESETS: Record<number, readonly SiteGeneratedPageId[]> = {
   3: ["home", "services", "contact"],
   4: ["home", "services", "area", "contact"],
@@ -55,9 +65,17 @@ export function planSitePagesForIds(value: readonly SiteGeneratedPageId[]): Site
       avoid: ["Répéter les paragraphes d’une autre page", "Inventer une offre, une réalisation, un avis ou une modalité commerciale", "Déduire une implantation des zones d’intervention"],
     })) };
 }
-/** A new request's count chooses one deliberate recipe. Historical/refinement IDs use the separate reader above. */
+/** The original six recipes, retained for pre-existing requests and historical fixtures. */
 export function planSitePagesForCount(count: number): SitePagePlan | null {
   return Number.isInteger(count) && count >= 3 && count <= 8 ? planSitePagesForIds(PRESETS[count]) : null;
+}
+/** New creation requests select one of the three subscription formats. */
+export function planNewSitePages(count: number): SitePagePlan | null {
+  if (!isNewSitePageCount(count)) return null;
+  const plan = planSitePagesForIds(NEW_PAGES[count])!;
+  if (count === 4) plan.strategy = "Vitrine en quatre pages : expliquer le métier, présenter les prestations ensemble, montrer le savoir-faire sur des faits approuvés et faciliter le contact.";
+  if (count === 6) plan.strategy = "Parcours en six pages : l’accueil aide à choisir parmi trois offres réellement distinctes. Chaque offre a sa page ; about illustre le métier sur les seules preuves autorisées et contact conclut.";
+  return plan;
 }
 export function sitePageSourceNeed(plan: SitePagePlan, source: { services?: readonly string[]; description?: string | null }) {
   if (plan.servicePages < 3) return null;
