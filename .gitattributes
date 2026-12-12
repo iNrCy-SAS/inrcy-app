@@ -26,3 +26,4 @@ supabase/migrations/20261211114003_site_admin_static_domains.sql text eol=lf
 supabase/migrations/20261211124711_site_admin_included_domain_registration.sql text eol=lf
 supabase/migrations/20261211165900_site_admin_static_pages_eight.sql text eol=lf
 supabase/migrations/20261211173739_site_admin_generation_pipeline_checkpoints.sql text eol=lf
+supabase/migrations/20261211232702_site_admin_generation_art_models.sql text eol=lf

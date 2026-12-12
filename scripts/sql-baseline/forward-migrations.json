@@ -78,6 +78,10 @@
     {
       "name": "20261211173739_site_admin_generation_pipeline_checkpoints.sql",
       "sha256": "50d4802a7a75aa8f9a72111ed1e8a070310bc872c0ce358de15537279cfbaad0"
+    },
+    {
+      "name": "20261211232702_site_admin_generation_art_models.sql",
+      "sha256": "02bbe64337d50cb0d7887a5780b461784a57ce7ea34bfb2f15b3e9ee8681fe84"
     }
   ],
   "gitAttributesAppend": [
@@ -100,6 +104,7 @@
     "supabase/migrations/20261211114003_site_admin_static_domains.sql text eol=lf",
     "supabase/migrations/20261211124711_site_admin_included_domain_registration.sql text eol=lf",
     "supabase/migrations/20261211165900_site_admin_static_pages_eight.sql text eol=lf",
-    "supabase/migrations/20261211173739_site_admin_generation_pipeline_checkpoints.sql text eol=lf"
+    "supabase/migrations/20261211173739_site_admin_generation_pipeline_checkpoints.sql text eol=lf",
+    "supabase/migrations/20261211232702_site_admin_generation_art_models.sql text eol=lf"
   ]
 }
