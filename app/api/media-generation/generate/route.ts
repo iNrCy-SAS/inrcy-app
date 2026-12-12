@@ -160,6 +160,34 @@ async function readRequestBody(request: Request) {
   }
 }
 
+// A signed Sites receipt may be reused on retries. Its body is inspected before
+// choosing a limiter, so bound the actual stream, including requests without Content-Length.
+async function readSiteImageGrantBody(request: Request): Promise<unknown> {
+  const maximum = 48 * 1024; // Includes a 6,000-character prompt even with JSON escapes.
+  const tooLarge = () => new AiMediaRequestValidationError("Demande de média trop volumineuse.");
+  if (Number(request.headers.get("content-length")) > maximum) throw tooLarge();
+  const reader = request.body?.getReader();
+  if (!reader) throw new AiMediaRequestValidationError("Corps JSON invalide.");
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maximum) {
+        void reader.cancel().catch(() => undefined);
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+    return JSON.parse(Buffer.concat(chunks, bytes).toString("utf8"));
+  } catch (issue) {
+    if (issue instanceof AiMediaRequestValidationError) throw issue;
+    throw new AiMediaRequestValidationError("Corps JSON invalide.");
+  } finally { reader.releaseLock(); }
+}
+
 function generationFingerprint(request: AiMediaGenerationRequest) {
   return createAiMediaRequestFingerprint({
     contract: "inrcy-ai-media-generation-v13-structured-studio",
@@ -350,15 +378,29 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
     context.accountId = current.scope.activeUserId;
     context.authUserId = current.scope.authUserId;
     executionSignal.throwIfAborted();
+    const grantHeader = request.headers.get("X-Inrcy-Site-Image-Grant");
+    let preparedBody: unknown;
+    let preparedBodyError: unknown;
+    let siteImage = false;
+    if (grantHeader) {
+      const { verifiedSiteImageGrantHash, siteImageGrantBodyHash } = await import("@/lib/sites/siteImageGrant");
+      const expected = verifiedSiteImageGrantHash(context.accountId, grantHeader);
+      if (expected) {
+        try {
+          preparedBody = await readSiteImageGrantBody(request);
+          siteImage = siteImageGrantBodyHash(preparedBody) === expected;
+        } catch (issue) { preparedBodyError = issue; }
+      }
+    }
     // Ces trois lectures sont indépendantes. Les lancer ensemble supprime deux
     // allers-retours séquentiels avant même l'appel au moteur image ou vidéo.
     const [resolvedAdminUnlimited, rateLimited, edition] = await Promise.all([
       isAdminUserForAi(current.supabase, context.authUserId),
       enforceRateLimit({
-        name: "ai_media_generation",
+        name: siteImage ? "site_image_generation" : "ai_media_generation",
         identifier: context.accountId,
-        limit: 12,
-        fallbackLimit: 4,
+        limit: siteImage ? 40 : 12,
+        fallbackLimit: siteImage ? 32 : 4,
         window: "10 m",
         failClosed: true,
         code: "ai_media_generation_burst",
@@ -369,7 +411,8 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
     accountEdition = edition;
     if (rateLimited) return rateLimited;
 
-    const requestBody = await readRequestBody(request);
+    if (preparedBodyError) throw preparedBodyError;
+    const requestBody = preparedBody === undefined ? await readRequestBody(request) : preparedBody;
     // Le contrat v1 sauvegardait immédiatement le résultat. Le refuser avant
     // toute réservation empêche un ancien onglet de contourner la validation.
     const compatibleRequestBody = assertDraftContractVersion(requestBody);

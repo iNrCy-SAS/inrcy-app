@@ -21,8 +21,9 @@ import { checkpointSiteDraftPreview, checkpointSitePreflight, savedSitePreflight
 import { abandonSiteGenerationRequest, readSiteGenerationJournal, resumeSiteGeneration, siteGenerationReference, type SiteGenerationRequestJournal } from "./siteGenerationRecoveryClient";
 import { readSiteDraftRecovery, siteDraftFromRecovery, siteDraftRecoveryDisposition, type SiteDraftRecovery } from "./siteDraftRecoveryClient";
 import SiteCreateMedia from "./SiteCreateMedia";
-import { enrichSiteProjectMedia, siteCreationImageCredits, parseSiteCreateMediaSelection } from "./siteCreateMediaClient";
+import { enrichSiteProjectMedia, siteCreationImageCredits, siteCreationMediaPlan, siteCreationMediaPolicy, siteCreationMediaPolicyPlan, siteMediaPolicyMatchesSelection, parseSiteCreateMediaSelection } from "./siteCreateMediaClient";
 import SiteFullPreview from "./SiteFullPreview";
+import { SiteImagesRequestError } from "./siteImagesClient";
 import DomainSelection from "./DomainSelection";
 import SiteDomainLaunchStatus from "./SiteDomainLaunchStatus";
 import { isCompletedDomainLaunchIntent, launchSiteDomain, readSiteDomainLaunchState, siteDomainMatchesProject } from "./siteDomainLaunchClient";
@@ -73,6 +74,10 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
   const domainMatchesPreview = Boolean(currentDomainLaunch?.live && result?.project === matchedDomainProject);
   const operationBusy = busy || mediaBusy, recoveryPending = Boolean(recoveryCandidate && !recoveryKeptLocal);
   const generationPending = scopeReady && pendingGeneration(draft.generationJournal);
+  const imagePlan = draft.imagePolicy && siteMediaPolicyMatchesSelection(draft.imagePolicy, draft.media)
+    && (draft.imagePolicy.mode === "legacy" || draft.imagePolicy.targetCount === siteCreationMediaPlan(quickPageCount(draft), draft.media).targetCount) ? siteCreationMediaPolicyPlan(draft.imagePolicy)
+    : generationPending ? siteCreationMediaPolicyPlan(siteCreationMediaPolicy(quickPageCount(draft), draft.media, true)) : siteCreationMediaPlan(quickPageCount(draft), draft.media);
+  const imageCollection = draft.imagePending && "version" in draft.imagePending ? draft.imagePending : null;
   const recoveryLoading = scopeReady && active && recoveryReadKey !== cacheKey, working = operationBusy || recoveryPending || recoveryLoading;
   const resetUnavailable = useRef(true);
   resetUnavailable.current = !active || !enabled || !scopeReady || recoveryLoading || recoveryPending || Boolean(incomingDraft) || mediaBusy;
@@ -180,6 +185,21 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     if (!watching) store(next, strict, serverBacked);
     return next;
   };
+  const changePageCount = (count: number) => {
+    const current = draftRef.current;
+    if (current.imagePending || pendingGeneration(current.generationJournal) || count === quickPageCount(current)) return;
+    const plan = planSitePagesForCount(count);
+    if (plan) update({ pageCount: count, answers: { ...current.answers, pages: plan.pageIds }, imagePolicy: siteCreationMediaPolicy(count, current.media) });
+  };
+  const changeMedia = (selection: unknown) => {
+    const current = draftRef.current;
+    if (current.imagePending || pendingGeneration(current.generationJournal)) return;
+    const media = parseSiteCreateMediaSelection(selection, accountId);
+    if (!media || quickMediaSignature(media) === quickMediaSignature(current.media)) return;
+    const count = current.result?.project.importSource ? current.result.project.pages.length : quickPageCount(current);
+    update({ media, imagePolicy: siteCreationMediaPolicy(count, media),
+      ...(current.result && quickMediaSignature(media) !== current.enrichedMediaSignature ? { enrichmentComplete: false } : {}) });
+  };
   const run = async (task: (signal: AbortSignal, valid: () => boolean) => Promise<void>, serverCheckpointAllowed: boolean | "verify-current" = false, resumeGenerationAllowed = false) => {
     if (!enabled || !scopeReady || locked.current || mediaBusy || recoveryPending || recoveryCheckedKey.current !== cacheKey) return;
     if (pendingGeneration(draftRef.current.generationJournal) && !resumeGenerationAllowed) { setError("generationRecoveryPending"); return; }
@@ -192,8 +212,8 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     }
     catch (issue) {
       if (valid()) {
-        const code = issue instanceof SiteConnectionRequestError ? issue.code : null;
-        setError(code === "SITE_SQL_CAPACITY_UNAVAILABLE" ? siteConnectionErrorKey(code) : code === "SITE_SERVICES_DETAILS_REQUIRED" ? "pageServicesDetailsRequired" : code === "SITE_REFINEMENT_MODE_REQUIRED" ? "refinementModeRequired" : code === "SITE_AI_PIPELINE_RECOVERY_REQUIRED" ? "generationPipelineRecovery" : code === "SITE_CREATION_BRIEF_REQUIRED" ? "quickNeedsDna" : code === "SITE_LOCAL_DRAFT_CHANGED" ? "workspaceErrorChanged" : code === "SITE_CREATE_STORAGE_UNAVAILABLE" ? "quickDraftStorageError" : code === "SITE_GENERATION_RECOVERY_PENDING" ? "generationRecoveryPending" : code === "SITE_GENERATION_ATTEMPT_FAILED" ? "generationRecoveryFailed" : code === "SITE_PUBLISH_RECONCILIATION_REQUIRED" ? "draftRecoveryPublicationPending" : code?.startsWith("SITE_DOMAIN_") ? "domainLaunchError" : code?.startsWith("SITE_STATIC_") ? "directPublishError" : "generationError");
+        const code = issue instanceof SiteConnectionRequestError || issue instanceof SiteImagesRequestError ? issue.code : null;
+        setError(code === "SITE_IMAGE_QUOTA_REACHED" ? "mediaCollectionQuota" : code === "SITE_IMAGE_QUOTE_CHANGED" ? "mediaCollectionPriceChanged" : code === "SITE_IMAGE_PENDING_CONTEXT_CHANGED" ? "mediaCollectionContextChanged" : code?.startsWith("SITE_IMAGE_") ? "mediaCollectionInterrupted" : code === "SITE_SQL_CAPACITY_UNAVAILABLE" ? siteConnectionErrorKey(code) : code === "SITE_SERVICES_DETAILS_REQUIRED" ? "pageServicesDetailsRequired" : code === "SITE_REFINEMENT_MODE_REQUIRED" ? "refinementModeRequired" : code === "SITE_AI_PIPELINE_RECOVERY_REQUIRED" ? "generationPipelineRecovery" : code === "SITE_CREATION_BRIEF_REQUIRED" ? "quickNeedsDna" : code === "SITE_LOCAL_DRAFT_CHANGED" ? "workspaceErrorChanged" : code === "SITE_CREATE_STORAGE_UNAVAILABLE" ? "quickDraftStorageError" : code === "SITE_GENERATION_RECOVERY_PENDING" ? "generationRecoveryPending" : code === "SITE_GENERATION_ATTEMPT_FAILED" ? "generationRecoveryFailed" : code === "SITE_PUBLISH_RECONCILIATION_REQUIRED" ? "draftRecoveryPublicationPending" : code?.startsWith("SITE_DOMAIN_") ? "domainLaunchError" : code?.startsWith("SITE_STATIC_") ? "directPublishError" : "generationError");
         if (code === "SITE_CREATION_BRIEF_REQUIRED" || code === "SITE_SERVICES_DETAILS_REQUIRED") setPhase("form");
       }
     } finally { if (revision === sequence.current && alive.current && scopeRef.current === scopedKey) { setBusy(false); setQueued(false); locked.current = false; } }
@@ -293,10 +313,17 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
       if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); update({ generationJournal: state }, false, true);
     }, onWaiting: () => { if (valid()) setQueued(true); } }, journal, current.result?.project);
     const saved = await savedSitePreflightFromDraft(recovered.draft, accountId); if (!valid()) return;
-    update({ result: recovered.result, pageCount: recovered.result.project.pages.length, answers: { ...current.answers, pages: recovered.result.project.pages.map(page => page.id) }, launchJournal: saved.intent, preflightDraft: saved.checkpoint, generationJournal: recovered.journal, enrichmentComplete: false }, false, true);
-    // A cross-device reference has no local media instruction. Retain the saved project's media without creating any.
     const selected = journal.input && journal.recovery.operation === "generate" ? current.media : projectMediaSelection(recovered.result.project, false);
-    const project = await enrichSiteProjectMedia({ accountId, project: recovered.result.project, selection: selected, signal, pending: journal.input && journal.recovery.operation === "generate" ? current.imagePending : null,
+    const imagePolicy = current.imagePolicy ?? siteCreationMediaPolicy(recovered.result.project.pages.length, selected, true);
+    const generationInput = journal.input && journal.recovery.operation === "generate" ? journal.input : null;
+    const acceptedAnswers = { ...quickPreferenceAnswers(generationInput?.preferences ?? current.answers), pages: recovered.result.project.pages.map(page => page.id) };
+    const generatedInstructions = generationInput?.instruction ?? current.generatedInstructions;
+    update({ result: recovered.result, pageCount: recovered.result.project.pages.length, answers: acceptedAnswers,
+      ...(generationInput ? { generatedInstructions, inputSignature: quickInputSignature(accountId, recovered.result.dnaRevision, acceptedAnswers, generatedInstructions) } : {}),
+      launchJournal: saved.intent, preflightDraft: saved.checkpoint, generationJournal: recovered.journal, imagePolicy, enrichmentComplete: false }, false, true);
+    // A cross-device reference has no local media instruction. Retain the saved project's media without creating any.
+
+    const project = await enrichSiteProjectMedia({ accountId, project: recovered.result.project, selection: selected, signal, policy: imagePolicy, pending: journal.input && journal.recovery.operation === "generate" ? current.imagePending : null,
       expectedImageCredits: siteCreationImageCredits(), onStage: () => { if (valid()) setStage("quickStageImages"); }, persistPending: pending => {
         if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); if (pending) update({ imagePending: pending }, true);
       } });
@@ -350,6 +377,21 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
       void refine(SITE_IMPORTED_COMPOSITION_INSTRUCTION); return;
     }
     return void run(async (signal, valid) => {
+    const accepted = draftRef.current;
+    if (accepted.imagePending) {
+      // Paid visual work belongs to this accepted preview. A newer ADN revision must never replace it.
+      if (!accepted.result || accepted.mediaRecoveryBlocked || pendingGeneration(accepted.generationJournal)) throw new SiteConnectionRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
+      if (unresolvedIntent(accepted.directIntent)) throw new SiteConnectionRequestError("SITE_PUBLISH_RECONCILIATION_REQUIRED");
+      setPhase("generating"); setStage("quickStageImages");
+      const project = await enrichSiteProjectMedia({ accountId, project: accepted.result.project, selection: accepted.media, signal, policy: accepted.imagePolicy, pending: accepted.imagePending,
+        expectedImageCredits: siteCreationImageCredits(), onStage: () => { if (valid()) setStage("quickStageImages"); }, persistPending: pending => {
+          if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); if (pending) update({ imagePending: pending }, true);
+        } });
+      if (!valid()) return; const media = projectMediaSelection(project, accepted.media.useAi);
+      update({ result: { ...accepted.result, project }, media, imagePending: null, enrichmentComplete: true, enrichedMediaSignature: quickMediaSignature(media), mediaRecoveryBlocked: false }, false, true);
+      await savePreviewCopy(project, signal, valid); if (!valid()) return;
+      setQueued(false); setTechnicalUrl(null); setPublicationMatchesPreview(false); setPhase("result"); return;
+    }
     if (pendingGeneration(draftRef.current.generationJournal)) { await resumeGenerated(signal, valid); return; }
     const imported = draftRef.current;
     if (imported.result?.project.importSource) {
@@ -358,10 +400,12 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
         if (!imported.enrichmentComplete || imported.enrichedMediaSignature !== signature) throw new SiteConnectionRequestError("SITE_PUBLISH_RECONCILIATION_REQUIRED");
         setPhase("result"); return;
       }
-      if (imported.mediaRecoveryBlocked && imported.media.useAi && !imported.media.images.length) throw new SiteConnectionRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
+      if (imported.mediaRecoveryBlocked && imported.media.useAi) throw new SiteConnectionRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
+      const imagePolicy = imported.imagePolicy && siteMediaPolicyMatchesSelection(imported.imagePolicy, imported.media) ? imported.imagePolicy : siteCreationMediaPolicy(imported.result.project.pages.length, imported.media);
+      update({ imagePolicy }, false, true);
       setPhase("generating"); setStage("quickStageImages");
       // Imported text, provenance and composition stay intact. Only the existing media pipeline runs.
-      const project = await enrichSiteProjectMedia({ accountId, project: imported.result.project, selection: imported.media, signal, pending: imported.imagePending,
+      const project = await enrichSiteProjectMedia({ accountId, project: imported.result.project, selection: imported.media, signal, policy: imagePolicy, pending: imported.imagePending,
         expectedImageCredits: siteCreationImageCredits(), onStage: () => { if (valid()) setStage("quickStageImages"); }, persistPending: pending => {
           if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); if (pending) update({ imagePending: pending }, true);
         } });
@@ -380,10 +424,10 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     let generated = snapshot.result;
     const reuseText = generated !== null && snapshot.inputSignature === signature && snapshot.generationJournal?.status !== "known_failed";
     if (unresolvedIntent(snapshot.directIntent) && (!reuseText || !snapshot.enrichmentComplete || snapshot.enrichedMediaSignature !== quickMediaSignature(snapshot.media))) throw new SiteConnectionRequestError("SITE_PUBLISH_RECONCILIATION_REQUIRED");
-    if (snapshot.mediaRecoveryBlocked && !snapshot.inputSignature && snapshot.media.useAi && !snapshot.media.images.length) throw new SiteConnectionRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
+    if (snapshot.mediaRecoveryBlocked && !snapshot.inputSignature && snapshot.media.useAi) throw new SiteConnectionRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
     if (!reuseText) {
       const intent = sitePreviewIntent(snapshot.launchJournal, accountId);
-      update({ launchJournal: intent }, false, true);
+      update({ launchJournal: intent, imagePolicy: siteCreationMediaPolicy(quickPageCount(snapshot), snapshot.media) }, false, true);
       const completed = await generatePreview({ accountId, dnaRevision: current.dnaRevision, answers: next, instructions: snapshot.instructions, signal, recovery: { intent, previous: snapshot.generationJournal,
         persist: journal => { if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); update({ generationJournal: journal }, false, true); },
         onWaiting: () => { if (valid()) { setQueued(true); setStage("generationRecoveryPending"); } } } });
@@ -398,9 +442,11 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     await savePreviewCopy(generated.project, signal, valid); if (!valid()) return;
     const selected = draftRef.current.media;
     if (reuseText && snapshot.enrichmentComplete && snapshot.enrichedMediaSignature === quickMediaSignature(selected)) { setPhase("result"); return; }
-    if (draftRef.current.mediaRecoveryBlocked && selected.useAi && !selected.images.length) throw new SiteConnectionRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
+    if (draftRef.current.mediaRecoveryBlocked && selected.useAi) throw new SiteConnectionRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
     const base = generated;
-    const project = await enrichSiteProjectMedia({ accountId, project: base.project, selection: selected, signal, pending: draftRef.current.imagePending,
+    const imagePolicy = draftRef.current.imagePolicy ?? siteCreationMediaPolicy(base.project.pages.length, selected, true);
+    if (!draftRef.current.imagePolicy) update({ imagePolicy }, false, true);
+    const project = await enrichSiteProjectMedia({ accountId, project: base.project, selection: selected, signal, policy: imagePolicy, pending: draftRef.current.imagePending,
       expectedImageCredits: siteCreationImageCredits(), onStage: () => { if (valid()) setStage("quickStageImages"); }, persistPending: pending => {
         if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");
         // Keep the paid image ID durable until its enriched project is saved in the same snapshot.
@@ -504,17 +550,13 @@ export default function SiteQuickCreate({ accountId, preparation, enabled, activ
     {scopeReady && phase === "form" && compositionRequired ? <div className={css.ready}><h2>{t("importComposeTitle")}</h2><p>{t("importComposeLead")}</p>
       <button type="button" className={css.primary} disabled={!enabled || working || generationPending || !draft.enrichmentComplete} onClick={() => void refine(SITE_IMPORTED_COMPOSITION_INSTRUCTION)}>{t("importCompose")} ✦</button><button type="button" className={css.secondary} onClick={() => setPreview(true)} disabled={working}>{t("quickView")}</button>{error ? <p role="alert">{t(error)}</p> : null}</div> : null}
     {scopeReady && phase === "form" && !compositionRequired ? <><header className={css.heading}><span>{t("directProviderLabel")}</span><h2>{t(importedProject ? "importMediaTitle" : "quickTitle")}</h2><p>{t(importedProject ? "importMediaLead" : "quickLead")}</p></header>
-      {!importedProject ? <SitePageCountPicker count={quickPageCount(draft)} disabled={!enabled || working || generationPending || unresolvedIntent(draft.directIntent)} t={t} onChange={count => {
-        const plan = planSitePagesForCount(count); if (plan) update({ pageCount: count, answers: { ...draftRef.current.answers, pages: plan.pageIds } });
-      }} /> : null}
-      <div className={importedProject ? css.personalize : css.formBody}>{!importedProject ? <label className={css.instructions}>{t("quickInstructions")}<textarea value={draft.instructions} maxLength={1200} rows={4} placeholder={t("quickInstructionsHint")} onChange={event => update({ instructions: event.target.value })} disabled={working || generationPending} /></label> : null}
-        <div className={css.personalize}><SiteCreateMedia accountId={accountId} enabled={enabled && !busy && !recoveryLoading && !recoveryPending && !generationPending} selected={draft.media} onChange={selection => {
-          const parsed = parseSiteCreateMediaSelection(selection, accountId); if (parsed) update({ media: parsed, ...(draftRef.current.result && quickMediaSignature(parsed) !== draftRef.current.enrichedMediaSignature ? { enrichmentComplete: false } : {}) });
-        }} onBusyChange={setMediaBusy} businessContext={importedProject && result ? { title: result.project.title, description: result.project.tagline, services: result.project.pages.find(page => page.id === "services")?.sections.flatMap(section => [section.title, ...section.items]).slice(0, 8) ?? [] } : { title: company, description, services }} /></div></div>
-      <footer className={css.footer}><div>{draft.media.useAi && !draft.media.images.length ? <small>{t("quickImageCost", { credits: siteCreationImageCredits() })}</small> : <small>{t("quickNoExtraStep")}</small>}<small className={css.newsNote}>{t("siteNewsAutomatic")}</small>{error ? <p role="alert">{t(error)}</p> : null}</div>
+      {!importedProject ? <SitePageCountPicker count={quickPageCount(draft)} disabled={!enabled || working || generationPending || Boolean(draft.imagePending) || unresolvedIntent(draft.directIntent)} t={t} onChange={changePageCount} /> : null}
+      <div className={importedProject ? css.personalize : css.formBody}>{!importedProject ? <label className={css.instructions}>{t("quickInstructions")}<textarea value={draft.instructions} maxLength={1200} rows={4} placeholder={t("quickInstructionsHint")} onChange={event => update({ instructions: event.target.value })} disabled={working || generationPending || Boolean(draft.imagePending)} /></label> : null}
+        <div className={css.personalize}><SiteCreateMedia accountId={accountId} enabled={enabled && !busy && !recoveryLoading && !recoveryPending && !generationPending && !draft.imagePending} selected={draft.media} onChange={changeMedia} onBusyChange={setMediaBusy} businessContext={importedProject && result ? { title: result.project.title, description: result.project.tagline, services: result.project.pages.find(page => page.id === "services")?.sections.flatMap(section => [section.title, ...section.items]).slice(0, 8) ?? [] } : { title: company, description, services }} /></div></div>
+      <footer className={css.footer}><div>{imagePlan.imageCount ? <small>{t("quickImageCollectionCost", { count: imagePlan.imageCount, credits: imagePlan.totalCredits })}</small> : <small>{t("quickNoExtraStep")}</small>}<small className={css.newsNote}>{t("siteNewsAutomatic")}</small>{error ? <p role="alert">{t(error)}</p> : null}</div>
         <div>{result ? <button type="button" className={css.secondary} onClick={() => { setPhase("result"); setPreview(true); }} disabled={working}>{t("quickView")}</button> : null}
           <button type="button" className={css.primary} disabled={!enabled || working} onClick={generate}>{t(generationPending ? "generationRecoveryResume" : importedProject ? "importMediaApply" : draft.generationJournal?.status === "known_failed" && draft.generationJournal.newAttemptAllowed ? "generationRecoveryNewAttempt" : needsMedia ? "quickResumeMedia" : "quickGenerate")} <span aria-hidden="true">✦</span></button></div></footer></> : null}
-    {scopeReady && (phase === "generating" || phase === "launch") ? <div className={css.progress} aria-live="polite"><div aria-hidden="true" className={css.orbit}>✦</div><h2>{t(phase === "launch" ? "quickPublishing" : "quickGenerating")}</h2><p>{t(stage)}</p>
+    {scopeReady && (phase === "generating" || phase === "launch") ? <div className={css.progress} aria-live="polite"><div aria-hidden="true" className={css.orbit}>✦</div><h2>{t(phase === "launch" ? "quickPublishing" : "quickGenerating")}</h2><p>{stage === "quickStageImages" && imageCollection ? t("quickStageImagesCount", { done: draft.media.images.length + imageCollection.completed.length, total: imageCollection.targetCount }) : t(stage)}</p>
       {queued || phase === "generating" && draft.generationJournal ? <button type="button" className={css.secondary} onClick={()=>{controller.current?.abort();sequence.current+=1;locked.current=false;setBusy(false);setQueued(false);setPhase(draftRef.current.result && draftRef.current.enrichmentComplete ? "result" : "form");}}>{t("generationBack")}</button> : null}
       {error ? <><p role="alert">{t(error)}</p>{phase === "generating" ? <button type="button" className={css.primary} disabled={working} onClick={generate}>{t(needsMedia ? "quickResumeMedia" : "connectionRetry")}</button> : null}
         <button type="button" className={css.secondary} disabled={working} onClick={() => setPhase(result && draft.enrichmentComplete ? "result" : "form")}>{t("generationBack")}</button></> : <div className={css.loading} role="progressbar" aria-label={t(stage)} />}</div> : null}

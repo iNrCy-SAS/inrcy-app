@@ -71,3 +71,16 @@ test('real durable replay returns the accepted historical project without build 
  const result=await runtime('lib/sites/siteGenerationExecution.ts').runDurableSiteGeneration({request:new Request('https://app.example.test/api/sites/generate'),access,recovery:{},canonical:{},assertCurrent:()=>assert.fail('replay does not recreate a generation'),build:()=>assert.fail('accepted result must not be composed again')});
  assert.equal(result.project,original);assert.equal(JSON.stringify(result.project),before);assert.equal(result.project.artDirection.version,1);assert.equal(result.persisted,true);
 });
+
+test('refinement removes a former territory when it is cleared from the authoritative ADN',async()=>{
+ const original=v2();original.serviceAreas=['Lyon'];
+ const response=Object.fromEntries(['title','tagline','design','artDirection','palette','pages','seo'].map(key=>[key,original[key]]));
+ for(const areas of [[],['Nantes']]){
+  const f=runtime(response);f.state.questionnaire.fields.serviceAreas.value=areas;
+  const result=await f.load('lib/sites/siteRefinement.ts').refineSiteProject(new Request('https://app.example.test/api/sites/refine',{method:'POST',body:JSON.stringify({project:original,instruction:'Recomposer la présentation'})}));
+  assert.deepEqual(result.serviceAreas,areas);assert.deepEqual(original.serviceAreas,['Lyon']);
+  const map=f.load('lib/sites/siteAreaPresentation.ts').renderSiteAreaMap(result);
+  assert.ok(!map.includes('Lyon'));if(!areas.length)assert.equal(map,'');else assert.match(map,/Nantes/);
+  assert.equal(f.observed.calls,1);
+ }
+});

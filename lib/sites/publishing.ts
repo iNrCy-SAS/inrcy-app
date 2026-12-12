@@ -200,7 +200,7 @@ async function publishSiteProjectWithExecution(execution: PublicationExecution, 
       if(observed.lastOperation?.id===existing.idempotency_key){const done=await complete(existing,observed);await resolveCompleted(access,done);return dto(done,credentials.siteUrl,liveBinding);}
     }
   }
-  if (project.visuals?.hero || project.visuals?.gallery.length || project.video) {
+  if (project.visuals?.hero || project.visuals?.gallery.length || project.visuals?.logo || project.video) {
     await assertSiteProjectImages(access.accountId, project, { signal });
     await execution.revalidate();
   }

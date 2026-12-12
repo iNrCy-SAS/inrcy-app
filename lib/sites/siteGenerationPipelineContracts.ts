@@ -2,9 +2,9 @@ import type { SiteGeneratedPageId, SiteRefinementMode } from "./generationContra
 import { planSitePagesForIds } from "./sitePagePlanning";
 
 export const SITE_PIPELINE_MODELS = {
-  direction: "anthropic/claude-sonnet-5.5",
+  direction: "anthropic/claude-opus-5.5",
   writing: "anthropic/claude-opus-5.5",
-  seo: "openai/gpt-6.2-sol",
+  seo: "openai/gpt-6.1-sol",
 } as const;
 export type SitePipelineStage = keyof typeof SITE_PIPELINE_MODELS;
 export type SitePipelineScope = "fresh" | "design" | "text" | "seo" | "mixed";
@@ -84,5 +84,5 @@ export function sitePipelinePlan(pageIds: readonly SiteGeneratedPageId[], scope:
     || scope === "design" && (selected.length !== 1 || selected[0] !== "direction") || scope === "text" && (selected.length !== 1 || selected[0] !== "writing")
     || scope === "seo" && (selected.length !== 1 || selected[0] !== "seo")) throw new Error("SITE_INVALID_REQUEST");
   const tokens = [[4000, 10000, 3000], [4500, 12000, 3500], [5000, 14000, 4000], [5500, 16000, 4500], [6000, 17000, 5000], [6500, 18000, 5500]][pageIds.length - 3];
-  return { version: 1, scope, pageIds: [...pageIds], stages: selected.map(stage => ({ stage, model: SITE_PIPELINE_MODELS[stage], maxOutputTokens: tokens[stages.indexOf(stage)], timeoutMs: stage === "direction" ? 45000 : stage === "writing" ? 100000 : 40000 })) };
+  return { version: 1, scope, pageIds: [...pageIds], stages: selected.map(stage => ({ stage, model: SITE_PIPELINE_MODELS[stage], maxOutputTokens: tokens[stages.indexOf(stage)], timeoutMs: stage === "direction" ? 90000 : stage === "writing" ? 100000 : 40000 })) };
 }

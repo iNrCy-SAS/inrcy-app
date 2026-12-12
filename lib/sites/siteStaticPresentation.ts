@@ -34,8 +34,15 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   const heroIndex = page.sections.findIndex(section => section.type === "hero");
   const pool = [...new Map([project.visuals?.hero, ...(project.visuals?.gallery ?? [])].filter((image): image is SiteGeneratedImage => !!image).map(image => [image.id, image])).values()];
   const pageIndex = project.pages.findIndex(item => item.id === pageId);
-  const rotated = pool.length ? [...pool.slice(pageIndex % pool.length), ...pool.slice(0, pageIndex % pool.length)] : [];
-  const heroImage = pageId === "home" ? project.visuals?.hero ?? null : plan.opening === "lead" ? rotated[0] ?? null : null;
+  // A complete collection belongs to the whole site: each page receives its own
+  // contiguous subject group (3–4 photos for a fresh collection), never all 30 on home.
+  // Smaller historical selections retain their previous distribution.
+  const collection = pool.length >= project.pages.length * 3;
+  const base = Math.floor(pool.length / project.pages.length), extra = pool.length % project.pages.length;
+  const start = pageIndex * base + Math.min(pageIndex, extra), count = base + Number(pageIndex < extra);
+  const rotated = collection ? pool.slice(start, start + count)
+    : pool.length ? [...pool.slice(pageIndex % pool.length), ...pool.slice(0, pageIndex % pool.length)] : [];
+  const heroImage = collection ? rotated[0] ?? null : pageId === "home" ? project.visuals?.hero ?? null : plan.opening === "lead" ? rotated[0] ?? null : null;
   const used = new Set(heroImage ? [heroImage.id] : []);
   const sections = page.sections.flatMap((section, index) => {
     if (index === heroIndex) return [];
@@ -46,7 +53,11 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   });
   // Selection may happen after the text model chose media intentions. Preserve approved home assets,
   // placing the unused photographs into one real narrative block rather than creating fake case studies.
-  if (pageId === "home") {
+  if (collection) {
+    const preferred = sections.filter(item => item.section.type !== "cta" && item.section.type !== "contact");
+    const destinations = preferred.length ? preferred : sections;
+    rotated.filter(image => !used.has(image.id)).forEach((image, index) => destinations[index % destinations.length]?.images.push(image));
+  } else if (pageId === "home") {
     const remaining = rotated.filter(image => !used.has(image.id));
     const destination = sections.find(item => !item.images.length && (item.layout === "showcase" || item.section.type === "story"))
       ?? sections.find(item => !item.images.length)

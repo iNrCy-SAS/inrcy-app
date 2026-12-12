@@ -85,6 +85,38 @@ test('pipeline SQL: real RPCs, immutable parent and portable admission guards', 
       return stage(p, name, 'complete', { contextHash: req.contextHash, requestHash: req.requestHash, outputSerialized, outputHash: sha(outputSerialized), ...final });
     };
 
+    await t.test('model update preserves existing rows, hashes, ACLs and triggers; old and new plans remain distinct', async () => {
+      const p=await parent();const opened=await open(p),req=request(p,'direction');
+      await stage(p,'direction','begin',req);await complete(p,'direction',req);
+      const writingReq=request(p,'writing');await stage(p,'writing','begin',writingReq);
+      const beforeParents=await parents(),beforePipeline=await pipeline();
+      const catalog=async()=>({
+        tables:(await db.query("SELECT relname,relrowsecurity,relacl::text FROM pg_class WHERE oid IN('site_admin_pilot.site_generation_pipeline_runs'::regclass,'site_admin_pilot.site_generation_pipeline_steps'::regclass) ORDER BY relname")).rows,
+        functions:(await db.query("SELECT proname,proacl::text,prosecdef,proconfig FROM pg_proc WHERE pronamespace='site_admin_pilot'::regnamespace AND proname LIKE 'site_generation_pipeline_%' ORDER BY proname")).rows,
+        triggers:(await db.query("SELECT tgname,pg_get_triggerdef(oid) AS definition FROM pg_trigger WHERE tgrelid IN('site_admin_pilot.site_generation_pipeline_runs'::regclass,'site_admin_pilot.site_generation_pipeline_steps'::regclass) ORDER BY tgname")).rows,
+      });
+      const beforeCatalog=await catalog();
+      await db.exec(readFileSync(path.join(ROOT,'supabase/migrations/20261211232702_site_admin_generation_art_models.sql'),'utf8'));
+      assert.equal(await parents(),beforeParents);assert.equal(await pipeline(),beforePipeline);assert.deepEqual(await catalog(),beforeCatalog);
+      assert.deepEqual((await stage(p,'direction','read')).stage.model,MODELS.direction);
+      assert.equal((await open(p)).run.planHash,opened.run.planHash);
+      const modern=plan();modern.stages[0].model='anthropic/claude-opus-5.5';modern.stages[2].model='openai/gpt-6.1-sol';
+      const changedSerialized=JSON.stringify(modern);
+      await refused(call('site_generation_pipeline_open',[...p.args,changedSerialized,sha(changedSerialized)]));
+      assert.equal(await pipeline(),beforePipeline);
+      await complete(p,'writing',writingReq);const seoReq=request(p,'seo');await stage(p,'seo','begin',seoReq);await complete(p,'seo',seoReq);
+      assert.equal((await stage(p,'seo','read')).run.calls,3);
+      const next=await parent();await open(next,modern);
+      for(const entry of modern.stages){const nextReq={...request(next,entry.stage),model:entry.model};assert.equal((await stage(next,entry.stage,'begin',nextReq)).dispatchAllowed,true);await complete(next,entry.stage,nextReq);}
+      assert.equal((await stage(next,'seo','read')).run.calls,3);
+      const unknownPlan=plan();unknownPlan.stages[0].model='openai/gpt-6.1-sol';await refused(open(await parent(),unknownPlan));
+      unknownPlan.stages[0].model=MODELS.direction;unknownPlan.stages[2].model='anthropic/claude-opus-5.5';await refused(open(await parent(),unknownPlan));
+      for(const role of ['anon','authenticated']){
+        const permissions=await db.query("SELECT has_table_privilege($1,'site_admin_pilot.site_generation_pipeline_steps','SELECT') AS read,has_function_privilege($1,'site_admin_pilot.site_generation_pipeline_validate_plan(jsonb)','EXECUTE') AS call",[role]);
+        assert.deepEqual(permissions.rows,[{read:false,call:false}]);
+      }
+    });
+
     await t.test('parent operation binds scope before insertion, valid refine scopes replay without writes', async () => {
       for (const [operation, scope, names] of [['generate', 'design', ['direction']], ['generate', 'text', ['writing']], ['generate', 'seo', ['seo']], ['generate', 'mixed', ['direction', 'writing']], ['refine', 'fresh', ['direction', 'writing', 'seo']]]) {
         const p = await parent(operation), before = await pipeline();

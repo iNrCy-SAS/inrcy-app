@@ -10,7 +10,7 @@ export type SiteImageGenerationInput = {
   expectedCredits: number; creditTariffVersion: string; creditQuoteId: string;
 };
 export type SiteImagePreparationResult = {
-  ok: true; accountId: string; request: SiteImageGenerationInput; suggestedAlt: string;
+  ok: true; accountId: string; request: SiteImageGenerationInput; suggestedAlt: string; imageGrant?: string;
   quote: { credits: number; remaining: number; tariffVersion: string; quoteId: string };
 };
 export type SiteImageErrorCode = "SITE_IMAGE_INVALID_REQUEST" | "SITE_IMAGE_NOT_FOUND" | "SITE_IMAGE_INVALID_FILE"

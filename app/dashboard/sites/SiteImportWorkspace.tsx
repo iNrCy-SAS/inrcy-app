@@ -8,6 +8,7 @@ import { parseSitePreflightCheckpoint } from "@/lib/sites/preflightDraftContract
 import { parseSiteLaunchIntent } from "./siteCreateClient";
 import { checkpointSiteDraftWithoutDomain, type SiteDraftHandoff } from "./sitePreflightDraftClient";
 import { uploadSiteCreateMedia } from "./siteCreateMediaClient";
+import { fetchSiteBrandLogoClient } from "./siteImagesClient";
 import { initialSiteImportMapping, requestSiteFileImport, siteImportAssetFile, validateSiteImportFile } from "./siteImportClient";
 import SiteGeneratedPreview from "./SiteGeneratedPreview";
 import css from "./SiteImportWorkspace.module.css";
@@ -30,7 +31,7 @@ function parsePending(value: unknown, accountId: string): PendingDraft | null {
   if (!value || typeof value !== "object") return null; const row = value as PendingDraft;
   const project = parseGeneratedSite(row.project), intent = parseSiteLaunchIntent(row.intent, accountId), checkpoint = parseSitePreflightCheckpoint(row.checkpoint);
   if (row.accountId !== accountId || !project || !project.id.startsWith("import-") || !intent || !checkpoint || typeof row.mediaComplete !== "boolean" || !(row.savedAt === null || typeof row.savedAt === "string" && Number.isFinite(Date.parse(row.savedAt)))) return null;
-  const images = [project.visuals?.hero, ...project.visuals?.gallery || []].filter((v): v is SiteGeneratedImage => !!v);
+  const images = [project.visuals?.hero, ...(project.visuals?.gallery || []), project.visuals?.logo].filter((v): v is SiteGeneratedImage => !!v);
   if (images.some(image => !image.url.includes(`/${accountId}/site-assets/`))) return null;
   return { accountId, project, intent, checkpoint, savedAt: row.savedAt, mediaComplete: row.mediaComplete };
 }
@@ -91,7 +92,9 @@ export default function SiteImportWorkspace({ accountId, storageKey, enabled, on
       }
       images.push(image);
     }
-    const project = parseGeneratedSite({ ...converted.project, ...(images.length ? { visuals: { hero: images[0], gallery: images.slice(1) } } : {}) });
+    const logo = await fetchSiteBrandLogoClient(accountId, signal);
+    if (!valid()) return;
+    const project = parseGeneratedSite({ ...converted.project, ...((images.length || logo) ? { visuals: { hero: images[0] ?? null, gallery: images.slice(1), ...(logo ? { logo } : {}) } } : {}) });
     if (!project || !valid()) return; setStage("fileImportSaving"); await checkpoint(project, signal, valid, true); if (valid()) { setReady(true); setPageId("home"); setSectionIndex(0); }
   });
   const resumeSave = () => void run(async (signal, valid) => { if (!pending.current?.mediaComplete) return; setStage("fileImportSaving"); await checkpoint(pending.current.project, signal, valid, true); if (valid()) setReady(true); });

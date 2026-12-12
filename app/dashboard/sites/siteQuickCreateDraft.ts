@@ -2,7 +2,7 @@ import type { SiteGeneratedProject, SiteGenerationResult } from "@/lib/sites/gen
 import type { CreationAnswers } from "./siteCreationDraft";
 import { parseCreationDraft } from "./siteCreationDraft";
 import { parseSiteGenerationResult } from "./siteGeneratedProject";
-import { parseSiteCreateMediaSelection, parseSiteMediaEnrichmentPending, type SiteCreateMediaSelection, type SiteMediaEnrichmentPending } from "./siteCreateMediaClient";
+import { parseSiteCreateMediaSelection, parseSiteMediaEnrichmentPending, siteMediaPendingMatchesSelection, parseSiteCreationMediaPolicy, siteMediaPolicyMatchesSelection, type SiteCreationMediaPolicy, type SiteCreateMediaSelection, type SiteMediaEnrichmentPending } from "./siteCreateMediaClient";
 import { parseSiteLaunchIntent, type SiteLaunchIntent } from "./siteCreateClient";
 import { parseStoredDomainSelection, type RetainedDomainSelection } from "./domainSelectionClient";
 import { parseSiteDomainLaunchIntent, type SiteDomainLaunchIntent } from "./siteDomainLaunchClient";
@@ -17,14 +17,14 @@ export const QUICK_DRAFT_LIMIT = 2_000_000;
 export type SiteQuickDraft = { version: 2; accountId: string; startedFromDna?: true; instructions: string; media: SiteCreateMediaSelection; pageCount?: number;
   result: SiteGenerationResult | null; answers: CreationAnswers; generatedInstructions: string; inputSignature: string | null;
   enrichedMediaSignature: string | null; enrichmentComplete: boolean; imagePending: SiteMediaEnrichmentPending | null;
-  mediaRecoveryBlocked: boolean; launchJournal: SiteLaunchIntent | null; directIntent?: DirectLaunchIntent | null; domain: RetainedDomainSelection | null; domainLaunchIntent: SiteDomainLaunchIntent | null; preflightDraft?: SitePreflightCheckpoint | null; generationJournal?: SiteGenerationRequestJournal | null };
+  imagePolicy?: SiteCreationMediaPolicy | null; mediaRecoveryBlocked: boolean; launchJournal: SiteLaunchIntent | null; directIntent?: DirectLaunchIntent | null; domain: RetainedDomainSelection | null; domainLaunchIntent: SiteDomainLaunchIntent | null; preflightDraft?: SitePreflightCheckpoint | null; generationJournal?: SiteGenerationRequestJournal | null };
 export const quickDraftKey = (key: string | null) => key ? key + ":quick-create:v2" : null;
 export const legacyQuickDraftKey = (key: string | null) => key ? key + ":quick-create:v1" : null;
 export const emptySiteCreateMedia = (): SiteCreateMediaSelection => ({ images: [], video: null, useAi: true });
 export function emptySiteQuickDraft(accountId: string, acceptedPages?: readonly SiteGeneratedProject["pages"][number]["id"][]): SiteQuickDraft {
   const accepted = acceptedPages ? planSitePagesForIds(acceptedPages) : null;
   return { version: 2, accountId, instructions: "", media: emptySiteCreateMedia(), pageCount: accepted?.pageCount ?? 3, result: null, answers: accepted ? { pages: accepted.pageIds } : {}, generatedInstructions: "", inputSignature: null,
-    enrichedMediaSignature: null, enrichmentComplete: false, imagePending: null, mediaRecoveryBlocked: false, launchJournal: null, directIntent: null, domain: null, domainLaunchIntent: null };
+    enrichedMediaSignature: null, enrichmentComplete: false, imagePending: null, imagePolicy: null, mediaRecoveryBlocked: false, launchJournal: null, directIntent: null, domain: null, domainLaunchIntent: null };
 }
 const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 const instruction = (value: unknown): value is string => typeof value === "string" && value.length <= 1200 && !/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(value);
@@ -71,7 +71,12 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
   const expected = result ? quickInputSignature(accountId, result.dnaRevision, answers, generatedInstructions) : null;
   const inputSignature = legacy ? expected : typeof source.inputSignature === "string" && source.inputSignature === expected ? expected : null;
   const imagePending = result ? parseSiteMediaEnrichmentPending(source.imagePending, accountId, result.project) : null;
-  const mediaRecoveryBlocked = source.mediaRecoveryBlocked === true || source.imagePending !== null && source.imagePending !== undefined && (!imagePending || !inputSignature);
+  const imagePolicy = source.imagePolicy == null ? null : parseSiteCreationMediaPolicy(source.imagePolicy, accountId);
+  const invalidMediaPolicy = source.imagePolicy != null && !imagePolicy || imagePending && "version" in imagePending && (!imagePolicy || !siteMediaPolicyMatchesSelection(imagePolicy, media));
+  // An approved imported project has no ADN-generation signature. Its account/project-bound
+  // collection must instead match the exact validated media selection retained in this draft.
+  const importedCollection = Boolean(result?.project.importSource && imagePending && siteMediaPendingMatchesSelection(imagePending, media));
+  const mediaRecoveryBlocked = source.mediaRecoveryBlocked === true || Boolean(invalidMediaPolicy) || source.imagePending !== null && source.imagePending !== undefined && (!imagePending || !inputSignature && !importedCollection);
   const enrichmentComplete = result !== null && (legacy ? !imagePending && (media.images.length > 0 || !media.useAi) : source.enrichmentComplete === true) && !mediaRecoveryBlocked;
   const directIntent = source.directIntent == null ? null : parseDirectLaunchIntent(source.directIntent, accountId);
   if (source.directIntent != null && !directIntent) return null;
@@ -79,7 +84,7 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
   const pageCount = quickPageCount({ pageCount: source.pageCount as number | undefined, answers, result, generationJournal });
   return { version: 2, accountId, ...(source.startedFromDna === true ? { startedFromDna: true as const } : {}), instructions, media, pageCount, result, answers, generatedInstructions, inputSignature,
     enrichedMediaSignature: enrichmentComplete && source.enrichedMediaSignature === quickMediaSignature(media) ? source.enrichedMediaSignature as string : legacy && enrichmentComplete ? quickMediaSignature(media) : null,
-    enrichmentComplete, imagePending, mediaRecoveryBlocked, launchJournal: parseSiteLaunchIntent(source.launchJournal, accountId), domain: parseStoredDomainSelection(source.domain, accountId),
+    enrichmentComplete, imagePending, imagePolicy, mediaRecoveryBlocked, launchJournal: parseSiteLaunchIntent(source.launchJournal, accountId), domain: parseStoredDomainSelection(source.domain, accountId),
     directIntent, domainLaunchIntent: parseSiteDomainLaunchIntent(source.domainLaunchIntent, accountId), preflightDraft: parseSitePreflightCheckpoint(source.preflightDraft), generationJournal };
 }
 /** A single complete snapshot is authoritative; never write a subset after an async operation. */

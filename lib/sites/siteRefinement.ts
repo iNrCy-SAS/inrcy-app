@@ -53,6 +53,7 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
       const fields = state.questionnaire.fields, publicEmail = fields.publicEmail.value;
       const email = publicEmail && !/[<>"'\r\n]/u.test(publicEmail) ? publicEmail : null;
       const refined = parseGeneratedSite({ ...project, ...generated, language: base.brief.language, tone: base.brief.tone,
+        ...(!imported && (base.brief.serviceAreas.length || project.serviceAreas !== undefined) ? { serviceAreas: [...base.brief.serviceAreas] } : {}),
         contact: imported ? { ...imported.facts.contact } : { email, phone: fields.publicPhone.value },
         ...(project.visuals ? { visuals: project.visuals } : {}), publicationAllowed: false });
       if (!refined) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);

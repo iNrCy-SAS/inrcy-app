@@ -2,21 +2,24 @@ import type { SiteGeneratedImage, SiteGeneratedPageId, SiteGeneratedProject, Sit
 import { generatedAccentText } from "./generatedProject";
 import { staticSiteBaseUrl, staticSiteEscape, staticSitePreviewUrls, staticSiteProject, type StaticSiteUrls } from "./siteStaticRendererV1";
 import { resolveStaticSiteComposition, staticSiteNewsWidgetUrl, type SiteCompositionLayout, type StaticSiteNewsWidget } from "./siteStaticPresentation";
+import { renderSiteAreaMap } from "./siteAreaPresentation";
 
 const language = {
-  fr: ["Accueil", "Services", "À propos", "Notre approche", "Questions fréquentes", "Contact", "Aller au contenu", "Menu", "Parcourir", "Écrivez-nous", "Appelez-nous", "Illustration", "Actualités"],
-  en: ["Home", "Services", "About", "Our approach", "FAQ", "Contact", "Skip to content", "Menu", "Explore", "Email us", "Call us", "Illustration", "News"],
-  de: ["Start", "Leistungen", "Über uns", "Unser Vorgehen", "Fragen & Antworten", "Kontakt", "Zum Inhalt", "Menü", "Entdecken", "Schreiben Sie uns", "Rufen Sie uns an", "Illustration", "Aktuelles"],
-  es: ["Inicio", "Servicios", "Nosotros", "Nuestro enfoque", "Preguntas frecuentes", "Contacto", "Ir al contenido", "Menú", "Explorar", "Escríbenos", "Llámanos", "Ilustración", "Novedades"],
-  it: ["Home", "Servizi", "Chi siamo", "Il nostro metodo", "Domande frequenti", "Contatti", "Vai al contenuto", "Menu", "Esplora", "Scrivici", "Chiamaci", "Illustrazione", "Novità"],
-  nl: ["Home", "Diensten", "Over ons", "Onze aanpak", "Veelgestelde vragen", "Contact", "Naar inhoud", "Menu", "Ontdekken", "Mail ons", "Bel ons", "Illustratie", "Nieuws"],
-  pt: ["Início", "Serviços", "Sobre", "A nossa abordagem", "Perguntas frequentes", "Contacto", "Ir para o conteúdo", "Menu", "Explorar", "Escreva-nos", "Ligue-nos", "Ilustração", "Novidades"],
-  th: ["หน้าหลัก", "บริการ", "เกี่ยวกับเรา", "แนวทางของเรา", "คำถามที่พบบ่อย", "ติดต่อ", "ข้ามไปเนื้อหา", "เมนู", "สำรวจ", "ส่งอีเมลถึงเรา", "โทรหาเรา", "ภาพประกอบ", "ข่าวสาร"],
-  zh: ["首页", "服务", "关于我们", "我们的方法", "常见问题", "联系", "跳转到内容", "菜单", "浏览", "发送邮件", "致电我们", "插图", "动态"],
+  fr: ["Accueil", "Services", "À propos", "Notre approche", "Questions fréquentes", "Contact", "Aller au contenu", "Menu", "Parcourir", "Écrivez-nous", "Appelez-nous", "Illustration", "Actualités", "Images"],
+  en: ["Home", "Services", "About", "Our approach", "FAQ", "Contact", "Skip to content", "Menu", "Explore", "Email us", "Call us", "Illustration", "News", "Images"],
+  de: ["Start", "Leistungen", "Über uns", "Unser Vorgehen", "Fragen & Antworten", "Kontakt", "Zum Inhalt", "Menü", "Entdecken", "Schreiben Sie uns", "Rufen Sie uns an", "Illustration", "Aktuelles", "Bilder"],
+  es: ["Inicio", "Servicios", "Nosotros", "Nuestro enfoque", "Preguntas frecuentes", "Contacto", "Ir al contenido", "Menú", "Explorar", "Escríbenos", "Llámanos", "Ilustración", "Novedades", "Imágenes"],
+  it: ["Home", "Servizi", "Chi siamo", "Il nostro metodo", "Domande frequenti", "Contatti", "Vai al contenuto", "Menu", "Esplora", "Scrivici", "Chiamaci", "Illustrazione", "Novità", "Immagini"],
+  nl: ["Home", "Diensten", "Over ons", "Onze aanpak", "Veelgestelde vragen", "Contact", "Naar inhoud", "Menu", "Ontdekken", "Mail ons", "Bel ons", "Illustratie", "Nieuws", "Afbeeldingen"],
+  pt: ["Início", "Serviços", "Sobre", "A nossa abordagem", "Perguntas frequentes", "Contacto", "Ir para o conteúdo", "Menu", "Explorar", "Escreva-nos", "Ligue-nos", "Ilustração", "Novidades", "Imagens"],
+  th: ["หน้าหลัก", "บริการ", "เกี่ยวกับเรา", "แนวทางของเรา", "คำถามที่พบบ่อย", "ติดต่อ", "ข้ามไปเนื้อหา", "เมนู", "สำรวจ", "ส่งอีเมลถึงเรา", "โทรหาเรา", "ภาพประกอบ", "ข่าวสาร", "รูปภาพ"],
+  zh: ["首页", "服务", "关于我们", "我们的方法", "常见问题", "联系", "跳转到内容", "菜单", "浏览", "发送邮件", "致电我们", "插图", "动态", "图片"],
 } as const;
 const pageKeys = ["home", "services", "about", "approach", "faq", "contact"] as const;
 const arrow = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14" stroke="currentColor" stroke-width="1.5"/></svg>';
 const plus = '<span class="inrcy-site-plus" aria-hidden="true"></span>';
+/** A decorative editorial device, never an invented company logo or a factual badge. */
+const burst = '<svg class="inrcy-site-burst" viewBox="0 0 120 120" fill="none" aria-hidden="true"><path d="m60 0 9 37 33-19-19 33 37 9-37 9 19 33-33-19-9 37-9-37-33 19 19-33L0 60l37-9-19-33 33 19Z" fill="currentColor"/></svg>';
 const e = staticSiteEscape;
 
 function safePageHref(value: string | undefined): string {
@@ -33,8 +36,11 @@ function foreground(background: string, candidate: string): string {
   const a = luminance(background), b = luminance(candidate);
   return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5 ? candidate : generatedAccentText(background);
 }
-function imageMarkup(image: SiteGeneratedImage, illustration: string, hero = false): string {
-  return `<figure class="${hero ? "inrcy-site-art" : "inrcy-section-image"}" data-image-source="${image.source}" data-image-shape="${image.width >= image.height ? "landscape" : "portrait"}"><img src="${e(image.url)}" alt="${e(image.alt)}" width="${image.width}" height="${image.height}" decoding="async"${hero ? ' fetchpriority="high"' : ' loading="lazy"'}>${image.source === "ai" ? `<figcaption>${e(illustration)}</figcaption>` : ""}</figure>`;
+function tint(background: string, accent: string): string {
+  return '#' + [1, 3, 5].map(index => Math.round(Number.parseInt(background.slice(index, index + 2), 16) * .9 + Number.parseInt(accent.slice(index, index + 2), 16) * .1).toString(16).padStart(2, '0')).join('');
+}
+function imageMarkup(image: SiteGeneratedImage, illustration: string, hero = false, target?: string): string {
+  return `<figure class="${hero ? "inrcy-site-art" : "inrcy-section-image"}"${target ? ` id="${e(target)}" tabindex="-1"` : ''} data-image-source="${image.source}" data-image-shape="${image.width >= image.height ? "landscape" : "portrait"}"><img src="${e(image.url)}" alt="${e(image.alt)}" width="${image.width}" height="${image.height}" decoding="async"${hero ? ' fetchpriority="high"' : ' loading="lazy"'}>${image.source === "ai" ? `<figcaption>${e(illustration)}</figcaption>` : ""}</figure>`;
 }
 function contactMarkup(project: SiteGeneratedProject, words: readonly string[], compact = false): string {
   const links: string[] = [];
@@ -68,16 +74,24 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   const anchor = (target: SiteGeneratedPageId, text: string, className = "") => `<a${className ? ` class="${className}"` : ""} href="${e(links[target])}" data-site-page="${target}">${e(text)}${className.includes("cta") ? arrow : ""}</a>`;
   const cta = (section: SiteGeneratedSection | null) => section?.cta ? anchor(section.cta.action === "services" ? "services" : "contact", section.cta.label, "inrcy-site-cta") : "";
   const brand = project.title.split(/\s[–—|]\s/u)[0].trim();
+  const logo = project.visuals?.logo;
+  const brandMarkup = (footer = false) => logo
+    ? `<img class="inrcy-site-logo${footer ? ' inrcy-site-logo--footer' : ''}" src="${e(logo.url)}" alt="${e(brand)}" width="${logo.width}" height="${logo.height}" decoding="async"${footer ? ' loading="lazy"' : ' fetchpriority="high"'}>`
+    : `${footer ? '' : '<span class="inrcy-site-brand-symbol" aria-hidden="true">' + burst + '</span>'}<span>${e(brand)}</span>`;
   const p = project.palette;
-  const style = `--site-bg:${p.background};--site-surface:${p.surface};--site-text:${foreground(p.background, p.text)};--site-card-text:${foreground(p.surface, p.text)};--site-accent:${p.accent};--site-button-text:${generatedAccentText(p.accent)}`;
+  const soft = tint(p.background, p.accent);
+  const style = `--site-bg:${p.background};--site-surface:${p.surface};--site-text:${foreground(p.background, p.text)};--site-card-text:${foreground(p.surface, p.text)};--site-accent:${p.accent};--site-button-text:${generatedAccentText(p.accent)};--site-tint:${soft};--site-tint-text:${foreground(soft, p.text)}`;
   const navigation = (mobile = false) => `<nav class="inrcy-site-nav${mobile ? " inrcy-site-nav--mobile" : " inrcy-site-nav--desktop"}" aria-label="${e(words[8])}"><ul>${project.pages.map(item => `<li><a href="${e(links[item.id])}" data-site-page="${item.id}"${item.id === page.id ? ' aria-current="page"' : ""}>${e(label(item.id))}</a></li>`).join("")}</ul></nav>`;
   let html = `<div class="inrcy-site inrcy-site-v2" data-art-version="2" data-page="${page.id}" data-art-concept="${art.concept}" data-hero-layout="${art.hero}" data-header="${art.header}" data-signature="${art.signature}" data-typography="${art.typography}" data-spacing="${art.spacing}" data-grid="${art.grid}" data-rhythm="${art.rhythm}" data-image-frame="${art.imageFrame}" data-image-position="${art.imagePosition}" data-detail="${art.detail}" lang="${project.language}" style="${e(style)}">`;
   const navMode = project.pages.reduce((sum, item) => sum + Array.from(label(item.id)).length, 0) > 115 ? "menu" : "full";
-  html += `<a class="inrcy-site-skip" href="#inrcy-site-main">${e(words[6])}</a><header class="inrcy-site-header" data-nav-mode="${navMode}"><a class="inrcy-site-brand" href="${e(links.home)}" data-site-page="home">${e(brand)}</a>${navigation()}<details class="inrcy-site-mobile-menu" data-site-menu><summary>${e(words[7])}${plus}</summary>${navigation(true)}</details></header>`;
+  html += `<a class="inrcy-site-skip" href="#inrcy-site-main">${e(words[6])}</a><header class="inrcy-site-header" data-nav-mode="${navMode}"><a class="inrcy-site-brand" href="${e(links.home)}" data-site-page="home" data-has-logo="${Boolean(logo)}">${brandMarkup()}</a>${navigation()}<details class="inrcy-site-mobile-menu" data-site-menu><summary>${e(words[7])}${plus}</summary>${navigation(true)}</details></header>`;
   html += `<main id="inrcy-site-main" tabindex="-1"><div class="inrcy-site-intro" data-opening="${plan.opening}" data-has-image="${Boolean(heroImage)}"${heroIndex >= 0 ? ` data-consumed-section="${heroIndex}"` : ""}><div class="inrcy-site-intro-copy">`;
   html += `<p class="inrcy-site-kicker">${e(hero && hero.title !== page.title ? hero.title : page.id === "home" ? brand : label(page.id))}</p><h1>${e(page.title)}</h1><p class="inrcy-site-lead">${e(hero?.body || project.tagline)}</p>${hero?.items.length ? `<ul class="inrcy-site-intro-points">${hero.items.map(text => `<li>${e(text)}</li>`).join("")}</ul>` : ""}${cta(hero)}</div>`;
   if (heroImage) html += imageMarkup(heroImage, words[11], true);
-  html += '</div><div class="inrcy-site-sections">';
+  html += `${plan.opening === 'lead' && art.signature !== 'quiet' ? '<span class="inrcy-site-hero-signature" aria-hidden="true">' + burst + '</span>' : ''}</div>`;
+  const chapters = page.id === 'home' ? project.pages.filter(item => !['home', 'contact', 'faq', 'about', 'area', 'approach'].includes(item.id)).slice(0, 3) : [];
+  if (chapters.length) html += `<nav class="inrcy-site-chapters" aria-label="${e(words[8])}">${chapters.map((item, index) => `<a href="${e(links[item.id])}" data-site-page="${item.id}"><span class="inrcy-site-chapter-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><span>${e(label(item.id))}</span>${arrow}</a>`).join('')}</nav>`;
+  html += `${page.id === 'area' ? renderSiteAreaMap(project) : ''}<div class="inrcy-site-sections">`;
   let renderedContacts = false, renderedVideo = false, renderedNews = false;
   const finalCtaIndex = sections.reduce((found, item) => item.section.type === "cta" ? item.index : found, -1);
   const newsMarkup = () => {
@@ -95,14 +109,20 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
     if (item.index === finalCtaIndex) html += videoMarkup() + newsMarkup();
     const { section, index, density, images } = item;
     const layout: SiteCompositionLayout = page.id === "faq" ? "accordion" : section.type === "contact" ? "contact" : item.layout;
-    const attrs = `class="inrcy-project-section" id="inrcy-section-${page.id}-${index + 1}" data-section="${section.type}" data-layout="${layout}" data-density="${density}" data-has-media="${images.length > 0}" data-items="${section.items.length}"`;
+    const carousel = images.length > 1 && (layout === 'showcase' && art.concept === 'immersive' || art.rhythm === 'progressive' && index % 2 === 0);
+    const colorBlock = layout === 'accordion' || layout === 'inset' || layout === 'statement' && art.signature === 'contrast' ? 'plain'
+      : index % 3 === 2 && art.signature !== 'quiet' ? 'accent' : index % 3 === 1 ? 'tint' : 'plain';
+    const attrs = `class="inrcy-project-section" id="inrcy-section-${page.id}-${index + 1}" data-section="${section.type}" data-layout="${layout}" data-density="${density}" data-has-media="${images.length > 0}" data-items="${section.items.length}" data-color-block="${colorBlock}" data-photo-flow="${carousel ? 'carousel' : 'mosaic'}"`;
     const body = `<p>${e(section.body)}</p>`;
     const items = section.items.length ? `<${layout === "steps" ? "ol" : "ul"} class="inrcy-section-items">${section.items.map((text, position) => `<li>${layout === "steps" || layout === "bento" ? `<span class="inrcy-section-number" aria-hidden="true">${String(position + 1).padStart(2, "0")}</span>` : ""}<${section.type === "services" && (layout === "cards" || layout === "bento") ? "h3" : "p"}>${e(text)}</${section.type === "services" && (layout === "cards" || layout === "bento") ? "h3" : "p"}></li>`).join("")}</${layout === "steps" ? "ol" : "ul"}>` : "";
-    const media = images.length ? `<div class="inrcy-section-media" data-image-count="${images.length}">${images.map(image => imageMarkup(image, words[11])).join("")}</div>` : "";
+    const target = (position: number) => `inrcy-photo-${page.id}-${index + 1}-${position + 1}`;
+    const photos = images.map((image, position) => imageMarkup(image, words[11], false, carousel ? target(position) : undefined)).join('');
+    const media = images.length ? `<div class="inrcy-section-media${carousel ? ' inrcy-section-media--carousel' : ''}" data-image-count="${images.length}" data-gallery-layout="${carousel ? 'carousel' : images.length > 1 ? 'mosaic' : 'single'}">${carousel ? `<div class="inrcy-section-track" tabindex="0" role="region" aria-label="${e(section.title + ' — ' + words[13])}">${photos}</div><nav class="inrcy-photo-controls" aria-label="${e(words[13])}">${images.map((_, position) => `<a href="#${target(position)}" data-inrcy-unguarded-navigation="true" aria-label="${e(words[13] + ' ' + (position + 1))}">${String(position + 1).padStart(2, '0')}</a>`).join('')}</nav>` : photos}</div>` : "";
     if (layout === "accordion") {
       html += `<section ${attrs}><details class="inrcy-site-answer" name="inrcy-faq-${page.id}"><summary><h2>${e(section.title)}</h2>${plus}</summary><div class="inrcy-site-answer-body">${body}${items}${cta(section)}${media}</div></details></section>`;
     } else if (layout === "showcase") {
-      html += `<section ${attrs}>${media}<div class="inrcy-section-copy"><h2>${e(section.title)}</h2>${body}${items}${cta(section)}</div></section>`;
+      const copy = `<div class="inrcy-section-copy"><h2>${e(section.title)}</h2>${body}${items}${cta(section)}</div>`;
+      html += `<section ${attrs}>${carousel ? copy + media : media + copy}</section>`;
     } else if (layout === "contact") {
       html += `<section ${attrs}><div class="inrcy-section-copy"><h2>${e(section.title)}</h2>${body}${cta(section)}</div>${!renderedContacts ? contactMarkup(project, words) : ""}${items}${media}</section>`;
       renderedContacts = true;
@@ -115,6 +135,6 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   }
   html += videoMarkup() + newsMarkup();
   if (page.id === "contact" && !renderedContacts) html += `<section class="inrcy-project-section" data-layout="contact"><h2>${e(words[5])}</h2>${contactMarkup(project, words)}</section>`;
-  html += `</div></main><footer class="inrcy-site-footer"><div class="inrcy-site-footer-brand">${anchor("home", brand)}<p>${e(project.tagline)}</p></div><div class="inrcy-site-footer-nav"><p class="inrcy-site-kicker">${e(words[8])}</p><ul>${project.pages.map(item => `<li>${anchor(item.id, label(item.id))}</li>`).join("")}</ul></div><div class="inrcy-site-footer-contact">${contactMarkup(project, words, true)}</div><div class="inrcy-site-colophon"><span>${e(brand)}</span><span>iNrCy</span></div></footer></div>`;
+  html += `</div></main><footer class="inrcy-site-footer"><div class="inrcy-site-footer-brand"><a href="${e(links.home)}" data-site-page="home" data-has-logo="${Boolean(logo)}">${brandMarkup(true)}</a><p>${e(project.tagline)}</p></div><div class="inrcy-site-footer-nav"><p class="inrcy-site-kicker">${e(words[8])}</p><ul>${project.pages.map(item => `<li>${anchor(item.id, label(item.id))}</li>`).join("")}</ul></div><div class="inrcy-site-footer-contact">${contactMarkup(project, words, true)}</div><div class="inrcy-site-colophon"><span>${e(brand)}</span><span>iNrCy</span></div></footer></div>`;
   return html;
 }

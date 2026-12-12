@@ -18,7 +18,7 @@ function fixture() {
   enabled: true, scopeReady: true, locked: ref(false), mediaBusy: false, mediaBusyRef: ref(false), recoveryPending: false,
   recoveryCheckedKey: ref('scope'), cacheKey: 'scope', scopeRef: ref('scope'), accountId: ACCOUNT, alive: ref(true),
   sequence: ref(0), domainReadSequence: ref(0), controller: ref(null), draftRef, resetUnavailable: ref(false),
-  t: key => key, SiteConnectionRequestError: RequestError, setError: value => errors.push(value),
+  t: key => key, SiteConnectionRequestError: RequestError, SiteImagesRequestError: load("app/dashboard/sites/siteImagesClient.ts").SiteImagesRequestError, setError: value => errors.push(value),
   setBusy: ignore, setQueued: ignore, setPreview: ignore, setPhase: ignore, setPublicPending: ignore, setTechnicalUrl: ignore,
   setPublicationMatchesPreview: ignore, setDomainLaunch: ignore, setMatchedDomainProject: ignore, setDomainLaunchAllowed: ignore,
   setRecoveryCandidate: ignore, setRecoveryKeptLocal: ignore, setDraft: next => calls.push(['display', next]),

@@ -39,7 +39,7 @@ function generationRuntime(draft) {
   refine: () => assert.fail('NO_REFINEMENT'), resumeGenerated: async () => calls.push(['resume']),
   setPhase: () => {}, setStage: () => {}, accountId: ACCOUNT, locale: 'fr-FR',
   requestSiteJson: async () => { calls.push(['creation-plan']); const field = value => ({ value }); return { dnaRevision: REVISION, questionnaire: { fields: { companyName: field('Entreprise exemple'), description: field('Audit, formation et accompagnement.'), services: field(['Audit','Formation','Accompagnement']), goal: field('present_business'), callToAction: field('contact'), language: field('fr'), tone: field('premium'), visualDirection: field(null) } } }; },
-  quickGenerationPages: drafts.quickGenerationPages, quickPreferenceAnswers: drafts.quickPreferenceAnswers, quickInputSignature: drafts.quickInputSignature, quickMediaSignature: drafts.quickMediaSignature,
+  siteCreationMediaPolicy: load("app/dashboard/sites/siteCreateMediaClient.ts").siteCreationMediaPolicy, quickPageCount: drafts.quickPageCount, quickGenerationPages: drafts.quickGenerationPages, quickPreferenceAnswers: drafts.quickPreferenceAnswers, quickInputSignature: drafts.quickInputSignature, quickMediaSignature: drafts.quickMediaSignature,
   onAnswersChange: answers => calls.push(['answers', answers]), unresolvedIntent: () => false, sitePreviewIntent: () => ({ accountId: ACCOUNT }),
   update: patch => Object.assign(draftRef.current, patch), generatePreview: async options => { calls.push(['generate', options]); throw stop; }, SiteConnectionRequestError: RequestError };
  return { calls, pending, stop, scope };
@@ -50,6 +50,7 @@ test('the actual create action sends the selected recipe once; an unresolved jou
   action('generate', fixture.scope)(); await assert.rejects(fixture.pending[0], error => error === fixture.stop);
   assert.deepEqual(fixture.calls.find(call => call[0] === 'generate')[1].answers.pages, PRESETS[count - 3]);
   assert.equal(fixture.calls.filter(call => call[0] === 'generate').length, 1);
+  assert.equal(fixture.scope.draftRef.current.imagePolicy.targetCount, count * 4 - 2); assert.equal(fixture.scope.draftRef.current.imagePolicy.maxGeneratedImages, count * 4 - 2);
  }
  const old = generationRuntime(drafts.emptySiteQuickDraft(ACCOUNT, LEGACY)); action('generate', old.scope)(); await assert.rejects(old.pending[0], error => error === old.stop); assert.deepEqual(old.calls.find(call => call[0] === 'generate')[1].answers.pages, LEGACY);
  const pending = generationRuntime({ ...drafts.emptySiteQuickDraft(ACCOUNT), generationJournal: { status: 'unknown' } }); action('generate', pending.scope)(); await pending.pending[0]; assert.deepEqual(pending.calls, [['resume']]);

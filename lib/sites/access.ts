@@ -69,12 +69,14 @@ export async function requireSiteAccess(request: Request, adminOnly = false): Pr
   }
   return { accountId, actorId, canManageInfrastructure };
 }
-export async function requireSiteMutation(request: Request, access: SiteAccess): Promise<Response | null> {
+export async function requireSiteMutation(request: Request, access: SiteAccess, scope?: "site_images"): Promise<Response | null> {
   let origin: URL;
   try { origin = new URL(request.headers.get("origin") || ""); } catch { throw new SiteApiError("SITE_ORIGIN_REJECTED", 403); }
   if (origin.origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site") throw new SiteApiError("SITE_ORIGIN_REJECTED", 403);
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new SiteApiError("SITE_INVALID_REQUEST", 415);
-  return enforceRateLimit({ name: "site_connection_mutation", identifier: `${access.actorId}:${access.accountId}`, limit: 8, window: "1 m", fallbackLimit: 4 });
+  const identifier = `${access.actorId}:${access.accountId}`;
+  if (scope === "site_images") return enforceRateLimit({ name: "site_image_mutation", identifier, limit: 100, window: "10 m", fallbackLimit: 80, failClosed: true });
+  return enforceRateLimit({ name: "site_connection_mutation", identifier, limit: 8, window: "1 m", fallbackLimit: 4 });
 }
 export async function readSiteBody(request: Request, maxBytes = 16_384): Promise<Record<string, unknown>> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > SITE_PROJECT_HTTP_MAX_BYTES) throw new SiteApiError("SITE_INVALID_REQUEST");

@@ -25,7 +25,9 @@ export type SiteGeneratedPage = {
 };
 export type SiteGeneratedSeo = { pages: { id: SiteGeneratedPageId; title: string; description: string }[] };
 export type SiteGeneratedImage = { id: string; url: string; width: number; height: number; alt: string; source: "ai" | "upload" };
-export type SiteGeneratedVisuals = { hero: SiteGeneratedImage | null; gallery: SiteGeneratedImage[] };
+export type SiteGeneratedVisuals = { hero: SiteGeneratedImage | null; gallery: SiteGeneratedImage[];
+  /** Current official logo, normalized by the server into its own immutable asset. Never an AI illustration. */
+  logo?: SiteGeneratedImage };
 export type SiteGeneratedVideo = { id: string; url: string; alt: string; width: number; height: number; durationSeconds: number; source: "upload" };
 export type SiteGeneratedDesign = "editorial" | "organic" | "bold" | "precise" | "studio";
 /** Versioned composition choices; never arbitrary model CSS/HTML/fonts. Absent on historical drafts. */
@@ -73,6 +75,8 @@ export type SiteGeneratedProject = {
   pages: SiteGeneratedPage[];
   /** Exact normalized public brief values, injected by the server, never by the model. */
   contact: { email: string | null; phone: string | null };
+  /** Public intervention areas from the approved ADN; never geographic coordinates invented by a model. */
+  serviceAreas?: string[];
   /** Optional for existing drafts; new generations contain one plain-text SEO entry per page. */
   seo?: SiteGeneratedSeo;
   /** Only account-scoped assets validated by the media route; never supplied by the text model. */

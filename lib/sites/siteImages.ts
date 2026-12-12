@@ -1,5 +1,6 @@
 import "server-only";
 import { requireSiteCreationAccess } from "./creationAccess";
+import { createSiteImageGrant } from "./siteImageGrant";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import sharp from "sharp";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -99,7 +100,7 @@ export async function readSiteImageStorage(bucket: string, path: string, maximum
   } catch (error) { void reader.cancel().catch(() => undefined); throw error; }
   finally { reader.releaseLock(); }
 }
-export async function normalizeSiteImage(buffer: Buffer): Promise<{ buffer: Buffer; width: number; height: number }> {
+export async function normalizeSiteImage(buffer: Buffer, options: { lossless?: boolean } = {}): Promise<{ buffer: Buffer; width: number; height: number }> {
   if (!buffer.byteLength || buffer.byteLength > SITE_IMAGE_MAX_BYTES) throw new SiteImageError("SITE_IMAGE_TOO_LARGE", 413);
   try {
     const metadata = await sharp(buffer, { failOn: "error", limitInputPixels: 40_000_000, pages: 1 }).metadata();
@@ -107,7 +108,7 @@ export async function normalizeSiteImage(buffer: Buffer): Promise<{ buffer: Buff
     // Sharp strips EXIF/GPS and other source metadata unless keepMetadata is requested.
     const result = await sharp(buffer, { failOn: "error", limitInputPixels: 40_000_000, pages: 1 }).rotate()
       .resize({ width: SITE_IMAGE_MAX_DIMENSION, height: SITE_IMAGE_MAX_DIMENSION, fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 84, effort: 4 }).toBuffer({ resolveWithObject: true });
+      .webp({ quality: 84, effort: 4, ...(options.lossless ? { lossless: true } : {}) }).toBuffer({ resolveWithObject: true });
     if (!result.data.length || result.data.length > SITE_IMAGE_OUTPUT_MAX_BYTES) throw new SiteImageError("SITE_IMAGE_TOO_LARGE", 413);
     return { buffer: result.data, width: result.info.width, height: result.info.height };
   } catch (error) { if (error instanceof SiteImageError) throw error; throw new SiteImageError("SITE_IMAGE_INVALID_FILE", 422); }
@@ -118,7 +119,8 @@ export async function listSiteImages(request: Request): Promise<SiteImageLibrary
   const offset = Number(offsetText);
   const result = await supabaseAdmin.from("pro_media_library").select("id,title,width,height")
     .eq("user_id", access.accountId).eq("media_type", "image").eq("is_active", true)
-    .neq("source", "ai_media_generation_draft").order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + 4);
+    .neq("source", "ai_media_generation_draft")
+    .or("media_metadata->>site_asset_kind.is.null,media_metadata->>site_asset_kind.neq.brand_logo").order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + 4);
   if (result.error) throw new SiteImageError("SITE_IMAGE_UNAVAILABLE", 503);
   await revalidate(request, access);
   const rows = result.data || [];
@@ -128,7 +130,7 @@ export async function listSiteImages(request: Request): Promise<SiteImageLibrary
     nextOffset: rows.length > 4 && offset + 4 <= 1000 ? offset + 4 : null };
 }
 export async function selectSiteImage(request: Request): Promise<SiteImageSelectionResult | Response> {
-  const access = await requireSiteCreationAccess(request), limited = await requireSiteMutation(request, access);
+  const access = await requireSiteCreationAccess(request), limited = await requireSiteMutation(request, access, "site_images");
   if (limited) return limited;
   const body = await readSiteBody(request, 2048);
   return selectSiteImageWithAccess(request, access, body);
@@ -147,39 +149,71 @@ export async function selectSiteImageWithAccess(request: Request, access: SiteAc
   }
   if (!row.is_active) throw new SiteImageError("SITE_IMAGE_NOT_FOUND", 404);
   const existing = verifiedProof(row, access.accountId);
+  // Official deterministic logos attest themselves as source. Editable library metadata cannot bypass this proof.
+  if (existing && existing.sourceId === existing.id) throw new SiteImageError("SITE_IMAGE_NOT_FOUND", 404);
   if (existing) { await revalidate(request, access); return { ok: true, accountId: access.accountId,
     image: { id: row.id, url: siteImagePublicUrl(access.accountId, row.id), alt, width: existing.width, height: existing.height, source: existing.source } }; }
   // Only an owned, existing library object is readable; never request a URL from a body or metadata.
   if (row.bucket_name !== "inrcy-pro-media" || !row.storage_path.startsWith(`users/${access.accountId}/`)) throw new SiteImageError("SITE_IMAGE_INVALID_FILE", 422);
   if (Number(row.size_bytes) > SITE_IMAGE_MAX_BYTES) throw new SiteImageError("SITE_IMAGE_TOO_LARGE", 413);
-  const bucket = await supabaseAdmin.storage.getBucket(SITE_IMAGE_BUCKET);
-  if (bucket.error || bucket.data?.public !== true) throw new SiteImageError("SITE_IMAGE_UNAVAILABLE", 503);
   const normalized = await normalizeSiteImage(await readSiteImageStorage(row.bucket_name, row.storage_path, SITE_IMAGE_MAX_BYTES, request.signal));
   const generated = await supabaseAdmin.from("ai_media_generation_jobs").select("id").eq("account_id", access.accountId).eq("output_media_id", row.id).eq("status", "completed").limit(1);
   if (generated.error) throw new SiteImageError("SITE_IMAGE_UNAVAILABLE", 503);
   const source = generated.data?.length ? "ai" as const : "upload" as const;
-  const imageId = randomUUID(), path = siteImageStoragePath(access.accountId, imageId);
+  return persistSiteImageAsset(request, access, { normalized, source, sourceId: row.id, alt });
+}
+
+/** Trusted server raster preparation only; never accepts a client URL or an unverified storage path. */
+export async function persistSiteImageAsset(request: Request, access: SiteAccess, input: {
+  normalized: { buffer: Buffer; width: number; height: number }; source: "ai" | "upload"; sourceId: string; alt: string; imageId?: string;
+}): Promise<SiteImageSelectionResult> {
+  const { normalized, source, sourceId, alt } = input, imageId = input.imageId ?? randomUUID();
+  siteId(imageId); siteId(sourceId); siteImageAlt(alt);
+  if (![normalized.width, normalized.height].every(n => Number.isInteger(n) && n > 0 && n <= SITE_IMAGE_MAX_DIMENSION)
+    || !normalized.buffer.length || normalized.buffer.length > SITE_IMAGE_OUTPUT_MAX_BYTES) invalid();
+  await revalidate(request, access);
+  if (input.imageId) {
+    const observed = await supabaseAdmin.from("pro_media_library").select(columns).eq("user_id", access.accountId).eq("id", imageId).maybeSingle();
+    if (observed.error) throw new SiteImageError("SITE_IMAGE_UNAVAILABLE", 503);
+    if (observed.data) {
+      const proof = verifiedProof(observed.data as Row, access.accountId);
+      if (!proof || proof.sourceId !== sourceId || proof.source !== source || proof.sha256 !== hash(normalized.buffer)
+        || proof.width !== normalized.width || proof.height !== normalized.height) throw new SiteImageError("SITE_IMAGE_INVALID_FILE", 422);
+      await revalidate(request, access);
+      return { ok: true, accountId: access.accountId, image: { id: imageId, url: siteImagePublicUrl(access.accountId, imageId), alt, width: proof.width, height: proof.height, source } };
+    }
+  }
+  const bucket = await supabaseAdmin.storage.getBucket(SITE_IMAGE_BUCKET);
+  if (bucket.error || bucket.data?.public !== true) throw new SiteImageError("SITE_IMAGE_UNAVAILABLE", 503);
+  const path = siteImageStoragePath(access.accountId, imageId);
   const proofWithoutSignature: Omit<Proof, "signature"> = { version: 1, id: imageId, accountId: access.accountId,
-    sourceId: row.id, path, source, width: normalized.width, height: normalized.height, bytes: normalized.buffer.byteLength, sha256: hash(normalized.buffer) };
+    sourceId, path, source, width: normalized.width, height: normalized.height, bytes: normalized.buffer.byteLength, sha256: hash(normalized.buffer) };
   const proof = { ...proofWithoutSignature, signature: signature(proofWithoutSignature) };
   await revalidate(request, access);
   const uploaded = await supabaseAdmin.storage.from(SITE_IMAGE_BUCKET).upload(path, normalized.buffer, { contentType: "image/webp", cacheControl: "31536000", upsert: false });
-  if (uploaded.error) throw new SiteImageError("SITE_IMAGE_UNAVAILABLE", 503);
+  if (uploaded.error) {
+    if (!input.imageId) throw new SiteImageError("SITE_IMAGE_UNAVAILABLE", 503);
+    // A deterministic logo may have reached Storage before an acknowledgment/DB write was lost.
+    // Continue only after reading the exact immutable object and proving its bytes; never overwrite it.
+    const observed = await readSiteImageStorage(SITE_IMAGE_BUCKET, path, SITE_IMAGE_OUTPUT_MAX_BYTES, request.signal);
+    if (observed.byteLength !== normalized.buffer.byteLength || hash(observed) !== proof.sha256) throw new SiteImageError("SITE_IMAGE_INVALID_FILE", 422);
+  }
   // Store server-authenticated ownership/provenance independently of editable client metadata.
-  try { await revalidate(request, access); } catch (error) { await supabaseAdmin.storage.from(SITE_IMAGE_BUCKET).remove([path]).catch(() => undefined); throw error; }
+  // Deterministic logo objects may already be referenced by a concurrent resume: never delete them here.
+  try { await revalidate(request, access); } catch (error) { if (!input.imageId) await supabaseAdmin.storage.from(SITE_IMAGE_BUCKET).remove([path]).catch(() => undefined); throw error; }
   const inserted = await supabaseAdmin.from("pro_media_library").insert({ id: imageId, user_id: access.accountId,
     created_by_auth_user_id: access.actorId, bucket_name: SITE_IMAGE_BUCKET, storage_path: path, media_type: "image", mime_type: "image/webp",
-    size_bytes: normalized.buffer.byteLength, title: alt || row.title || "Site image", tags: ["site-web"], source: "site_asset",
+    size_bytes: normalized.buffer.byteLength, title: alt || "Site image", tags: ["site-web"], source: "site_asset",
     width: normalized.width, height: normalized.height, is_active: true, original_file_name: `${imageId}.webp`,
     content_hash_sha256: proof.sha256, upload_protocol: "server_legacy", upload_status: "uploaded", upload_progress: 100,
-    uploaded_at: new Date().toISOString(), pipeline_version: 1, media_metadata: { site_asset: proof } }).select("id").single();
+    uploaded_at: new Date().toISOString(), pipeline_version: 1, media_metadata: { site_asset: proof, ...(input.imageId ? { site_asset_kind: "brand_logo" } : {}) } }).select("id").single();
   if (inserted.error || inserted.data?.id !== imageId) {
     // A lost INSERT response may have committed. Read before deleting the exact
     // newly-created object; preserve it when database outcome remains unknown.
     const reread = await supabaseAdmin.from("pro_media_library").select(columns).eq("user_id", access.accountId).eq("id", imageId).maybeSingle();
     if (reread.error) throw new SiteImageError("SITE_IMAGE_UNAVAILABLE", 503);
     if (!reread.data || !verifiedProof(reread.data as Row, access.accountId)) {
-      if (!reread.data) await supabaseAdmin.storage.from(SITE_IMAGE_BUCKET).remove([path]).catch(() => undefined);
+      if (!reread.data && !input.imageId) await supabaseAdmin.storage.from(SITE_IMAGE_BUCKET).remove([path]).catch(() => undefined);
       throw new SiteImageError("SITE_IMAGE_UNAVAILABLE", 503);
     }
   }
@@ -194,7 +228,7 @@ export async function assertSiteProjectImages(accountId: string, project: SiteGe
   if (project.video) await (await import("./siteVideos")).assertSiteVideo(accountId, project.video, { ...options, signal });
   if (!project.visuals) return;
   if (!Array.isArray(project.visuals.gallery) || project.visuals.gallery.length > SITE_IMAGE_GALLERY_LIMIT) invalid();
-  const images = [project.visuals.hero, ...project.visuals.gallery].filter((image): image is SiteGeneratedImage => image !== null);
+  const images = [project.visuals.hero, ...project.visuals.gallery, ...(project.visuals.logo ? [project.visuals.logo] : [])].filter((image): image is SiteGeneratedImage => image !== null);
   const seen = new Set<string>();
   for (const image of images) {
     if (!image || seen.has(image.id) || !isApprovedSiteImageUrl(image.url, { accountId, imageId: image.id })) invalid();
@@ -237,7 +271,7 @@ L'ADN courant de l'établissement prévaut pour son activité et sa zone. Illust
 Aucun texte, chiffre, logo, marque, enseigne, filigrane ou visage identifiable. Aucune personne réelle inventée, aucun client, badge, diplôme ou témoignage. Aucune fausse réalisation ou photo avant/après. Aucun contenu violent, sexuel, médical explicite ou trompeur. Cette image est une illustration générée, jamais la preuve d'une réalisation de l'entreprise.`;
 }
 export async function prepareSiteImage(request: Request): Promise<SiteImagePreparationResult | Response> {
-  const access = await requireSiteCreationAccess(request), limited = await requireSiteMutation(request, access);
+  const access = await requireSiteCreationAccess(request), limited = await requireSiteMutation(request, access, "site_images");
   if (limited) return limited;
   const body = await readSiteBody(request, SITE_PROJECT_HTTP_MAX_BYTES);
   if (Object.keys(body).some(key => !["project", "requestId", "slot", "direction"].includes(key)) || !["hero", "gallery"].includes(String(body.slot))) invalid();
@@ -253,9 +287,10 @@ export async function prepareSiteImage(request: Request): Promise<SiteImagePrepa
   if (!wallet.creditsReady) throw new SiteImageError("SITE_IMAGE_QUOTA_UNAVAILABLE", 503);
   if (wallet.credits.remaining < quote.totalCredits) throw new SiteImageError("SITE_IMAGE_QUOTA_REACHED", 429);
   await revalidate(request, access);
-  return { ok: true, accountId: access.accountId, request: { requestId, source: "studio", operation: "generate", creationMode: "free", kind: "image",
+  const prepared: SiteImagePreparationResult["request"] = { requestId, source: "studio", operation: "generate", creationMode: "free", kind: "image",
     imageEngine: "flux", format: "landscape", freePrompt: normalized.freePrompt!, useBusinessDna: true, withText: false, logoMode: "none", inspirationImages: [], expectedCredits: quote.totalCredits,
-    creditTariffVersion: quote.tariffVersion, creditQuoteId: quote.quoteId },
+    creditTariffVersion: quote.tariffVersion, creditQuoteId: quote.quoteId };
+  return { ok: true, accountId: access.accountId, request: prepared, imageGrant: createSiteImageGrant(access.accountId, prepared),
     suggestedAlt: suggestedSiteImageAlt(project), quote: { credits: quote.totalCredits, remaining: wallet.credits.remaining,
       tariffVersion: quote.tariffVersion, quoteId: quote.quoteId } };
 }

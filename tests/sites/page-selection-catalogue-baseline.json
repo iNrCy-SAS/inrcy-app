@@ -23,7 +23,16 @@
     "generationPipelineRecovery",
     "newProjectFromDna",
     "newProjectFromDnaConfirm",
-    "creationSaving"
+    "creationSaving",
+    "mediaAiCollection",
+    "quickImageCollectionCost",
+    "quickStageImagesCount",
+    "mediaCollectionQuota",
+    "mediaCollectionPriceChanged",
+    "mediaCollectionContextChanged",
+    "mediaCollectionInterrupted",
+    "imagesCollectionGalleryFull",
+    "imagesCollectionGalleryEmpty"
   ],
   "locales": {
     "fr-FR": "ce450edc0389953c5da8bf32053fb0caa50d352b10a62fb9c6833461a991a050",

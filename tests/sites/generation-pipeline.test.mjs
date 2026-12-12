@@ -14,6 +14,8 @@ function artifact(ids=['home','services','contact']){
 }
 const direction=p=>({design:p.design,artDirection:p.artDirection,palette:p.palette,pages:p.pages.map(page=>({id:page.id,navLabel:page.navLabel,sections:page.sections.map(section=>({type:section.type,purpose:'Présenter les faits attestés utiles au visiteur.'}))}))});
 const writing=p=>({title:p.title,tagline:p.tagline,pages:structuredClone(p.pages).map(page=>{delete page.navLabel;return page;})});
+// Models can be shared by two stages; the durable stage/schema identity remains distinct.
+const stage = request => /^inrcy_sites_(direction|writing|seo)_v1$/u.exec(request.body.text.format.name)?.[1];
 function store(now,{lostComplete=false,unknown=false,lostBegin=false}={}){
  const rows=new Map(),events=[];let run,once=false;
  return {events,rows,get run(){return run;},async open(plan){const planHash=hash(JSON.stringify(plan));run??={planHash,startedAt:new Date(now()).toISOString(),deadlineAt:new Date(now()+240000).toISOString(),calls:0,reservedOutputTokens:0,repairUsed:false};assert.equal(run.planHash,planHash);return{run:{...run},stage:null,dispatchAllowed:false};},async stage(stage,event,payload={}){
@@ -32,7 +34,7 @@ function store(now,{lostComplete=false,unknown=false,lostBegin=false}={}){
 }
 function harness({ids=['home','services','contact'],http,storeOptions}={}){
  const project=artifact(ids),state=structuredClone(STATE);state.questionnaire.fields.services.value=['Conseil','Jardin','Terrasse'];state.questionnaire.fields.description.value='Notre activité de conseil aide à préparer le jardin et la terrasse.';
- const h=runtime({http:(request,index)=>http?.(request,index,project)??{durationMs:1000,value:request.body.model.includes('sonnet')?direction(project):request.body.model.includes('opus')?writing(project):project.seo}});
+ const h=runtime({http:(request,index)=>http?.(request,index,project)??{durationMs:1000,value:stage(request)==='direction'?direction(project):stage(request)==='writing'?writing(project):project.seo}});
  const s=store(h.now,storeOptions),gen=h.load('lib/sites/siteGeneration.ts'),multi=h.load('lib/sites/siteGenerationMultimodel.ts');let before=0;
  const options={accountId:'30000000-0000-4000-8000-000000000003',pageIds:ids,system:gen.siteGenerationPrompt(state,'',ids).system,briefInput:gen.siteGenerationPrompt(state,'',ids).input,instruction:'',brand:BRAND,store:s,signal:new AbortController().signal,beforeCall:async()=>{before++;},validateFragments:strings=>gen.validateSiteTextFragments(strings,state),validate:value=>gen.validateSiteGeneratedText(value,state,ids,undefined,true)};
  return{h,s,project,options,multi,get before(){return before;},run:patch=>multi.generateSiteWithModels({...options,...patch})};
@@ -56,7 +58,7 @@ test('brand overrides require affirmative palette instructions, including agains
   } });
   await assert.rejects(f.run({ instruction: 'Ne change pas les couleurs du logo' }), e => e.code === 'SITE_AI_INVALID_RESPONSE');
   assert.equal(f.h.requests.length, 2);
-  assert.ok(f.h.requests.every(r => r.body.model.includes('sonnet')));
+  assert.ok(f.h.requests.every(r => stage(r)==='direction'));
 });
 
 test('dark, white and negated background phrases are recognized separately from text color', () => {
@@ -86,8 +88,8 @@ test('direction enforces requested and inherited background tone even with a val
     ['Choisis un fond clair', { ...light, text: '#AAAAAA' }, null, false],
   ]) {
     const f = harness({ http(request, _index, p) {
-      const value = request.body.model.includes('sonnet') ? direction(p) : request.body.model.includes('opus') ? writing(p) : p.seo;
-      if (request.body.model.includes('sonnet')) { value.palette = proposed; if (previous) delete value.pages; }
+      const value = stage(request)==='direction' ? direction(p) : stage(request)==='writing' ? writing(p) : p.seo;
+      if (stage(request)==='direction') { value.palette = proposed; if (previous) delete value.pages; }
       return { durationMs: 100, value };
     } });
     const source = previous && { ...f.project, palette: previous, id: 'preview', generatedAt: '2026-12-11T00:00:00Z',
@@ -97,36 +99,36 @@ test('direction enforces requested and inherited background tone even with a val
     else {
       await assert.rejects(attempt, e => e.code === 'SITE_AI_INVALID_RESPONSE', instruction);
       assert.equal(f.h.requests.length, 2);
-      assert.ok(f.h.requests.every(r => r.body.model.includes('sonnet')));
+      assert.ok(f.h.requests.every(r => stage(r)==='direction'));
     }
   }
 });
 
-test('fresh3..8 uses three exact premium models and strict fact/plan schemas with one shared bounded budget',async()=>{
+test('fresh3..8 uses three exact premium model stages and strict fact/plan schemas with one shared bounded budget',async()=>{
  const idsByCount=[['home','services','contact'],['home','services','area','contact'],['home','services','service2','service3','contact'],['home','services','service2','service3','area','contact'],['home','services','service2','service3','area','faq','contact'],['home','services','service2','service3','area','about','faq','contact']];
- for(const ids of idsByCount){const f=harness({ids}),result=await f.run();assert.deepEqual(result.pages.map(p=>p.id),ids);assert.equal(result.artDirection.version,2);assert.equal(f.before,3);assert.equal(f.s.run.calls,3);assert.ok(f.s.run.reservedOutputTokens<=30000);assert.deepEqual(f.h.requests.map(r=>r.body.model),['anthropic/claude-sonnet-5.5','anthropic/claude-opus-5.5','openai/gpt-6.2-sol']);assert.ok(f.h.requests.every(r=>r.timeoutMs<=110000));assert.equal(new Set(f.h.requests.map(r=>r.deadlineAt)).size,1);for(const r of f.h.requests){assertStrict(r.body.text.format.schema);assert.equal(r.body.text.format.strict,true);}}
+ for(const ids of idsByCount){const f=harness({ids}),result=await f.run();assert.deepEqual(result.pages.map(p=>p.id),ids);assert.equal(result.artDirection.version,2);assert.equal(f.before,3);assert.equal(f.s.run.calls,3);assert.deepEqual([...f.s.rows.keys()],['direction','writing','seo']);assert.deepEqual(f.h.requests.map(stage),['direction','writing','seo']);assert.ok(f.s.run.reservedOutputTokens<=30000);assert.deepEqual(f.h.requests.map(r=>r.body.model),['anthropic/claude-opus-5.5','anthropic/claude-opus-5.5','openai/gpt-6.1-sol']);assert.ok(f.h.requests.every(r=>r.timeoutMs<=110000));assert.equal(new Set(f.h.requests.map(r=>r.deadlineAt)).size,1);for(const r of f.h.requests){assertStrict(r.body.text.format.schema);assert.equal(r.body.text.format.strict,true);}}
 });
 test('a completed checkpoint replay validates immutable outputs and sends zero additional provider requests',async()=>{
  const f=harness(),first=await f.run(),calls=f.h.requests.length,events=f.s.events.length,second=await f.run();assert.deepEqual(second,first);assert.equal(f.h.requests.length,calls);assert.ok(f.s.events.slice(events).every(e=>e.event==='read'));
 });
 test('one invalid writing step repairs only Opus, preserving direction and all4 calls under54k',async()=>{
- let writingCalls=0;const f=harness({http:(r,_i,p)=>{if(r.body.model.includes('opus')){const value=writing(p);if(!writingCalls++)value.pages[0].sections[0].body='Une équipe certifiée depuis 1999.';return{durationMs:1000,value};}return{durationMs:1000,value:r.body.model.includes('sonnet')?direction(p):p.seo};}});
- await f.run();assert.equal(f.s.run.calls,4);assert.equal(f.s.run.repairUsed,true);assert.ok(f.s.run.reservedOutputTokens<=54000);assert.deepEqual(f.h.requests.map(r=>r.body.model.split('/')[1]),['claude-sonnet-5.5','claude-opus-5.5','claude-opus-5.5','gpt-6.2-sol']);assert.equal(f.s.rows.get('direction').generation,0);assert.equal(f.s.rows.get('writing').generation,1);
+ let writingCalls=0;const f=harness({http:(r,_i,p)=>{if(stage(r)==='writing'){const value=writing(p);if(!writingCalls++)value.pages[0].sections[0].body='Une équipe certifiée depuis 1999.';return{durationMs:1000,value};}return{durationMs:1000,value:stage(r)==='direction'?direction(p):p.seo};}});
+ await f.run();assert.equal(f.s.run.calls,4);assert.equal(f.s.run.repairUsed,true);assert.ok(f.s.run.reservedOutputTokens<=54000);assert.deepEqual(f.h.requests.map(r=>r.body.model.split('/')[1]),['claude-opus-5.5','claude-opus-5.5','claude-opus-5.5','gpt-6.1-sol']);assert.equal(f.s.rows.get('direction').generation,0);assert.equal(f.s.rows.get('writing').generation,1);
 });
 test('slow stage work and its sole repair share the original240s deadline and reserved output ceiling',async()=>{
  let writingCalls=0;const f=harness({ids:['home','services','service2','service3','area','about','faq','contact'],http:(r,_i,p)=>{
-  if(r.body.model.includes('sonnet'))return{durationMs:44000,value:direction(p)};
-  if(r.body.model.includes('opus')){const value=writing(p),first=!writingCalls++;if(first)value.pages[0].sections[0].body='Une équipe certifiée depuis 1999.';return{durationMs:first?94000:44000,value};}
+  if(stage(r)==='direction')return{durationMs:44000,value:direction(p)};
+  if(stage(r)==='writing'){const value=writing(p),first=!writingCalls++;if(first)value.pages[0].sections[0].body='Une équipe certifiée depuis 1999.';return{durationMs:first?94000:44000,value};}
   return{durationMs:39000,value:p.seo};
  }});await f.run();assert.equal(f.h.elapsed(),221000);assert.equal(f.s.run.calls,4);assert.equal(f.s.run.reservedOutputTokens,48000);assert.equal(new Set(f.h.requests.map(r=>r.deadlineAt)).size,1);assert.ok(f.h.requests.every(r=>r.timeoutMs<=110000));
 });
 test('bad navigation is repaired on direction before writing and no second invalid stage earns another repair',async()=>{
  let directionCalls=0;const f=harness({ids:['home','services','service2','service3','contact'],http:(r,_i,p)=>{
-  const value=r.body.model.includes('sonnet')?direction(p):r.body.model.includes('opus')?writing(p):p.seo;
-  if(r.body.model.includes('sonnet')&&!directionCalls++)value.pages[2].navLabel='Offre inventée';
-  if(r.body.model.includes('opus'))value.pages[0].sections[0].body='Une équipe certifiée depuis 1999.';
+  const value=stage(r)==='direction'?direction(p):stage(r)==='writing'?writing(p):p.seo;
+  if(stage(r)==='direction'&&!directionCalls++)value.pages[2].navLabel='Offre inventée';
+  if(stage(r)==='writing')value.pages[0].sections[0].body='Une équipe certifiée depuis 1999.';
   return{durationMs:1000,value};
- }});await assert.rejects(f.run(),e=>e.code==='SITE_AI_INVALID_RESPONSE');assert.deepEqual(f.h.requests.map(r=>r.body.model.split('/')[1]),['claude-sonnet-5.5','claude-sonnet-5.5','claude-opus-5.5']);assert.equal(f.s.rows.get('direction').generation,1);assert.equal(f.s.rows.get('writing').generation,0);assert.equal(f.s.rows.has('seo'),false);
+ }});await assert.rejects(f.run(),e=>e.code==='SITE_AI_INVALID_RESPONSE');assert.deepEqual(f.h.requests.map(r=>r.body.model.split('/')[1]),['claude-opus-5.5','claude-opus-5.5','claude-opus-5.5']);assert.equal(f.s.rows.get('direction').generation,1);assert.equal(f.s.rows.get('writing').generation,0);assert.equal(f.s.rows.has('seo'),false);
 });
 test('network failures are unknown with0 fallback or retry, and a later read never recalls that stage',async()=>{
  const f=harness({http:()=>({durationMs:1000,status:503})});await assert.rejects(f.run(),e=>e.code==='SITE_AI_PIPELINE_RECOVERY_REQUIRED');assert.equal(f.h.requests.length,1);assert.equal(f.s.rows.get('direction').state,'unknown');await assert.rejects(f.run(),e=>e.code==='SITE_AI_PIPELINE_RECOVERY_REQUIRED');assert.equal(f.h.requests.length,1);
@@ -142,7 +144,7 @@ test('eight-page Design with a preservation list runs only direction and keeps a
  const instruction='Donne au site une direction plus contemporaine et adaptée à une plateforme numérique : typographie sans empattement, compositions aérées et cartes de prestations structurées. Conserve le fond blanc, la palette issue de mon logo, les huit pages et tous les textes.';
  const result=await f.run({source,mode:'design',instruction});
  assert.equal(result.design,'precise');assert.deepEqual(result.pages,source.pages);assert.deepEqual(result.seo,source.seo);
- assert.deepEqual(f.h.requests.map(request=>request.body.model),['anthropic/claude-sonnet-5.5']);
+ assert.deepEqual(f.h.requests.map(request=>request.body.model),['anthropic/claude-opus-5.5']);
  await assert.rejects(f.run({source,mode:'design',instruction:instruction+' Réécris la page de contact.'}),e=>e.code==='SITE_REFINEMENT_MODE_REQUIRED');
  assert.equal(f.h.requests.length,1);
 });
@@ -160,19 +162,19 @@ test('eight-page Design rejects active writing and SEO inside a preservation cla
 });
 test('pure SEO preserves navigation, copy and art exactly; text preserves art and SEO; design preserves every copy byte',async()=>{
  for(const mode of ['seo','text','design']){const f=harness({http:(r,_i,p)=>({durationMs:1000,value:mode==='design'?{design:'precise',palette:p.palette,artDirection:{...p.artDirection,signature:'quiet'}}:mode==='text'?{...writing(p),tagline:'Le conseil pour votre jardin et votre terrasse'}:{pages:p.seo.pages.map(page=>({...page,title:page.title+' — Conseil'}))}})}),source={...f.project,id:'preview',generatedAt:'2026-12-11T00:00:00Z',language:'fr',tone:'serious',contact:{email:'private@example.test',phone:null},publicationAllowed:false};
-  const result=await f.run({source,mode,instruction:mode==='seo'?'Améliorer le SEO':mode==='text'?'Reformuler les textes':'Changer la typographie'});assert.equal(f.h.requests.length,1);assert.equal(f.h.requests[0].body.model,mode==='seo'?'openai/gpt-6.2-sol':mode==='text'?'anthropic/claude-opus-5.5':'anthropic/claude-sonnet-5.5');
+  const result=await f.run({source,mode,instruction:mode==='seo'?'Améliorer le SEO':mode==='text'?'Reformuler les textes':'Changer la typographie'});assert.equal(f.h.requests.length,1);assert.equal(f.h.requests[0].body.model,mode==='seo'?'openai/gpt-6.1-sol':mode==='text'?'anthropic/claude-opus-5.5':'anthropic/claude-opus-5.5');
   if(mode==='seo'){assert.deepEqual(result.pages,source.pages);assert.deepEqual(result.artDirection,source.artDirection);}if(mode==='text'){assert.deepEqual(result.artDirection,source.artDirection);assert.deepEqual(result.seo,source.seo);}if(mode==='design'){assert.deepEqual(result.pages,source.pages);assert.deepEqual(result.seo,source.seo);assert.equal(result.design,'precise');}
   assert.ok(f.h.requests.every(r=>!JSON.stringify(r.body).includes('private@example.test')));
  }
 });
 test('mixed recomposition may add a section on an accepted page but cannot create or rename a page',async()=>{
  const next=artifact();next.pages[1].sections.push({type:'story',title:'Avant de prendre contact',body:'Vous pouvez préciser les questions utiles à votre réflexion lors du contact.',items:[],cta:null});next.artDirection.sections[1].layouts.push('accordion');next.artDirection.sections[1].density.push('brief');next.artDirection.sections[1].media.push('none');
- const f=harness({http:r=>({durationMs:1000,value:r.body.model.includes('sonnet')?direction(next):r.body.model.includes('opus')?writing(next):next.seo})}),source={...f.project,id:'preview',generatedAt:'2026-12-11T00:00:00Z',language:'fr',tone:'serious',contact:{email:null,phone:null},publicationAllowed:false};
+ const f=harness({http:r=>({durationMs:1000,value:stage(r)==='direction'?direction(next):stage(r)==='writing'?writing(next):next.seo})}),source={...f.project,id:'preview',generatedAt:'2026-12-11T00:00:00Z',language:'fr',tone:'serious',contact:{email:null,phone:null},publicationAllowed:false};
  const result=await f.run({source,mode:'auto',instruction:'Ajoute une FAQ dans cette page et améliore le SEO'});assert.equal(f.h.requests.length,3);assert.deepEqual(result.pages.map(p=>p.id),source.pages.map(p=>p.id));assert.equal(result.pages[1].sections.length,5);assert.equal(source.pages[1].sections.length,4);
  await assert.rejects(f.run({source,mode:'design',instruction:'Ajoute une FAQ'}),e=>e.code==='SITE_REFINEMENT_MODE_REQUIRED');assert.equal(f.h.requests.length,3);
 });
 test('read-only design and SEO keep approved imported copy while contacts and URLs never enter model inputs',async()=>{
- for(const mode of ['design','seo']){const f=harness({http:(r,_i,p)=>({durationMs:1000,value:r.body.model.includes('sonnet')?{design:p.design,artDirection:p.artDirection,palette:p.palette}:p.seo})}),source={...f.project,id:'import-local-fixture',generatedAt:'2026-12-11T00:00:00Z',language:'fr',tone:'serious',contact:{email:'private@example.test',phone:'+33 4 11 22 33 44'},publicationAllowed:false};source.pages.at(-1).sections[0].body='Contact privé private@example.test ou +33 4 11 22 33 44 : https://private.example.test/';
+ for(const mode of ['design','seo']){const f=harness({http:(r,_i,p)=>({durationMs:1000,value:stage(r)==='direction'?{design:p.design,artDirection:p.artDirection,palette:p.palette}:p.seo})}),source={...f.project,id:'import-local-fixture',generatedAt:'2026-12-11T00:00:00Z',language:'fr',tone:'serious',contact:{email:'private@example.test',phone:'+33 4 11 22 33 44'},publicationAllowed:false};source.pages.at(-1).sections[0].body='Contact privé private@example.test ou +33 4 11 22 33 44 : https://private.example.test/';
   const result=await f.run({source,mode,instruction:mode==='design'?'Changer la typographie':'Améliorer le SEO'});assert.equal(result.pages.at(-1).sections[0].body,source.pages.at(-1).sections[0].body);assert.doesNotMatch(JSON.stringify(f.h.requests.map(r=>r.body)),/private@example|33 4 11|private\.example/u);assert.equal(f.h.requests.length,1);
  }
 });
@@ -186,22 +188,22 @@ test('text-only V1 refinement calls only Opus and retains exact V1 style navigat
  const result=await f.run({source,mode:'text',instruction:'Reformule les textes',validate:value=>generation.validateSiteGeneratedText(value,STATE,ids)});assert.equal(result.artDirection.version,1);assert.deepEqual(result.artDirection,source.artDirection);assert.deepEqual(result.palette,source.palette);assert.deepEqual(result.seo,source.seo);assert.deepEqual(result.pages.map(p=>p.id),ids);assert.ok(result.pages.every(page=>!Object.hasOwn(page,'navLabel')));assert.equal(JSON.stringify(source),before);assert.equal(f.h.requests.length,1);assert.equal(f.h.requests[0].body.model,'anthropic/claude-opus-5.5');
 });
 test('white default and official palette are enforced before writing; an explicit dark request permits a dark direction',async()=>{
- const f=harness({http:(r,_i,p)=>{const value=r.body.model.includes('sonnet')?direction(p):r.body.model.includes('opus')?writing(p):p.seo;if(r.body.model.includes('sonnet')){value.palette.background='#111111';value.palette.surface='#222222';value.palette.text='#FFFFFF';}return{durationMs:1000,value};}});
- await assert.rejects(f.run(),e=>e.code==='SITE_AI_INVALID_RESPONSE');assert.equal(f.h.requests.length,2);assert.ok(f.h.requests.every(r=>r.body.model.includes('sonnet')));
- const dark=harness({http:(r,_i,p)=>{const value=r.body.model.includes('sonnet')?direction(p):r.body.model.includes('opus')?writing(p):p.seo;if(r.body.model.includes('sonnet'))value.palette={background:'#111111',surface:'#222222',text:'#FFFFFF',accent:'#006050'};return{durationMs:1000,value};}});assert.equal((await dark.run({instruction:'Je souhaite un fond noir'})).palette.background,'#111111');
+ const f=harness({http:(r,_i,p)=>{const value=stage(r)==='direction'?direction(p):stage(r)==='writing'?writing(p):p.seo;if(stage(r)==='direction'){value.palette.background='#111111';value.palette.surface='#222222';value.palette.text='#FFFFFF';}return{durationMs:1000,value};}});
+ await assert.rejects(f.run(),e=>e.code==='SITE_AI_INVALID_RESPONSE');assert.equal(f.h.requests.length,2);assert.ok(f.h.requests.every(r=>stage(r)==='direction'));
+ const dark=harness({http:(r,_i,p)=>{const value=stage(r)==='direction'?direction(p):stage(r)==='writing'?writing(p):p.seo;if(stage(r)==='direction')value.palette={background:'#111111',surface:'#222222',text:'#FFFFFF',accent:'#006050'};return{durationMs:1000,value};}});assert.equal((await dark.run({instruction:'Je souhaite un fond noir'})).palette.background,'#111111');
 });
 test('a monochrome brand stays neutral, no-logo permits a coherent accent and changed requests stay read-only',async()=>{
  const mono={version:1,colors:[],hasLogo:true,logoVersion:'d'.repeat(64)},f=harness();await assert.rejects(f.run({brand:mono}),e=>e.code==='SITE_AI_INVALID_RESPONSE');assert.equal(f.h.requests.length,2);
- const neutral=harness({http:(r,_i,p)=>{const value=r.body.model.includes('sonnet')?direction(p):r.body.model.includes('opus')?writing(p):p.seo;if(r.body.model.includes('sonnet'))value.palette.accent='#333333';return{durationMs:1000,value};}});assert.equal((await neutral.run({brand:mono})).palette.accent,'#333333');const count=neutral.h.requests.length;await assert.rejects(neutral.run({brand:mono,system:neutral.options.system+' Changed instructions'}),e=>e.code==='SITE_AI_PIPELINE_RECOVERY_REQUIRED');assert.equal(neutral.h.requests.length,count);
+ const neutral=harness({http:(r,_i,p)=>{const value=stage(r)==='direction'?direction(p):stage(r)==='writing'?writing(p):p.seo;if(stage(r)==='direction')value.palette.accent='#333333';return{durationMs:1000,value};}});assert.equal((await neutral.run({brand:mono})).palette.accent,'#333333');const count=neutral.h.requests.length;await assert.rejects(neutral.run({brand:mono,system:neutral.options.system+' Changed instructions'}),e=>e.code==='SITE_AI_PIPELINE_RECOVERY_REQUIRED');assert.equal(neutral.h.requests.length,count);
  const noLogo=harness();assert.equal((await noLogo.run({brand:{version:1,colors:[],hasLogo:false,logoVersion:null}})).palette.accent,'#006050');
 });
 test('black text does not authorize a dark background and negated dark backgrounds remain white',async()=>{
- for(const instruction of ['Texte noir sur fond blanc','Pas de fond noir','Sans fond sombre','Avoid black background']){const f=harness({http:(r,_i,p)=>{const value=r.body.model.includes('sonnet')?direction(p):r.body.model.includes('opus')?writing(p):p.seo;if(r.body.model.includes('sonnet'))value.palette={background:'#111111',surface:'#222222',text:'#FFFFFF',accent:'#006050'};return{durationMs:1000,value};}});await assert.rejects(f.run({instruction}),e=>e.code==='SITE_AI_INVALID_RESPONSE');assert.equal(f.h.requests.length,2);}
- const f=harness({http:(r,_i,p)=>{const value=r.body.model.includes('sonnet')?direction(p):r.body.model.includes('opus')?writing(p):p.seo;if(r.body.model.includes('sonnet'))value.palette={background:'#111111',surface:'#222222',text:'#FFFFFF',accent:'#006050'};return{durationMs:1000,value};}});assert.equal((await f.run({instruction:'Please use a dark background'})).palette.background,'#111111');
+ for(const instruction of ['Texte noir sur fond blanc','Pas de fond noir','Sans fond sombre','Avoid black background']){const f=harness({http:(r,_i,p)=>{const value=stage(r)==='direction'?direction(p):stage(r)==='writing'?writing(p):p.seo;if(stage(r)==='direction')value.palette={background:'#111111',surface:'#222222',text:'#FFFFFF',accent:'#006050'};return{durationMs:1000,value};}});await assert.rejects(f.run({instruction}),e=>e.code==='SITE_AI_INVALID_RESPONSE');assert.equal(f.h.requests.length,2);}
+ const f=harness({http:(r,_i,p)=>{const value=stage(r)==='direction'?direction(p):stage(r)==='writing'?writing(p):p.seo;if(stage(r)==='direction')value.palette={background:'#111111',surface:'#222222',text:'#FFFFFF',accent:'#006050'};return{durationMs:1000,value};}});assert.equal((await f.run({instruction:'Please use a dark background'})).palette.background,'#111111');
 });
 test('new premium models stay Sites-only and unspecified auto preserves the exact legacy canonical hash',()=>{
  const f=harness(),policy=f.h.load('lib/aiGatewayPolicy.ts'),contracts=f.h.load('lib/sites/siteGenerationJournalContracts.ts');
- for(const model of ['anthropic/claude-sonnet-5.5','anthropic/claude-opus-5.5','openai/gpt-6.2-sol']){assert.doesNotThrow(()=>policy.assertAllowedAiGatewayModel(model,'','sites.generate'));assert.throws(()=>policy.assertAllowedAiGatewayModel(model,'','agent.publish'));assert.throws(()=>policy.assertAllowedAiGatewayModel(model));}
+ for(const model of ['anthropic/claude-sonnet-5.5','anthropic/claude-opus-5.5','openai/gpt-6.2-sol','openai/gpt-6.1-sol']){assert.doesNotThrow(()=>policy.assertAllowedAiGatewayModel(model,'','sites.generate'));assert.throws(()=>policy.assertAllowedAiGatewayModel(model,'','agent.publish'));assert.throws(()=>policy.assertAllowedAiGatewayModel(model));}
  const input={operation:'refine',accountId:f.options.accountId,dnaRevision:'a'.repeat(64),preferences:{},instruction:'Corriger',sourceProjectHash:'c'.repeat(64)},legacy=contracts.canonicalSiteGenerationInput(input);assert.equal(contracts.canonicalSiteGenerationInput({...input,refinementMode:'auto'}),legacy);assert.notEqual(contracts.canonicalSiteGenerationInput({...input,refinementMode:'seo'}),legacy);assert.throws(()=>contracts.normalizeSiteRefinementMode('paid-model'));
 });
 test('historical/refinement provider schemas use closed V1/V2 page branches rather than optional strict properties',async()=>{

@@ -17,9 +17,9 @@ test('nine catalogues keep all old messages and add the same localized registrat
  const {keys: siteCreationKeys} = JSON.parse(fs.readFileSync(new URL('./page-selection-catalogue-baseline.json', import.meta.url), 'utf8'));
  assert.equal(DOMAIN_REGISTRATION_KEYS.length,55);
  assert.equal(IMPORT_COMPOSITION_KEYS.length,6);
- assert.equal(siteCreationKeys.length,23);
+ assert.equal(siteCreationKeys.length,32);
  const additions = [...DOMAIN_REGISTRATION_KEYS, ...IMPORT_COMPOSITION_KEYS, ...siteCreationKeys];
- assert.equal(new Set(additions).size,84);
+ assert.equal(new Set(additions).size,93);
  for (const [locale,expectedHash] of Object.entries(PRE_DOMAIN_UI_CATALOGUE_HASHES)) {
    const current=JSON.parse(fs.readFileSync(choose(`messages/${locale}/dashboard.json`),'utf8'));
    for (const key of additions) {

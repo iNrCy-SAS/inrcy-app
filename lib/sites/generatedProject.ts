@@ -38,7 +38,9 @@ function parseVisuals(value: unknown): NonNullable<SiteGeneratedProject["visuals
   const hero = raw.hero === null ? null : image(raw.hero); if (raw.hero !== null && !hero) return null;
   const gallery = [];
   for (const rawImage of raw.gallery) { const parsed = image(rawImage); if (!parsed) return null; gallery.push(parsed); }
-  return { hero, gallery };
+  const logo = Object.hasOwn(raw, "logo") ? image(raw.logo) : undefined;
+  if (Object.hasOwn(raw, "logo") && (!logo || logo.source !== "upload")) return null;
+  return { hero, gallery, ...(logo ? { logo } : {}) };
 }
 
 /** Local drafts are untrusted. Return a bounded whitelist; never render remote HTML or code. */
@@ -81,8 +83,13 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   const hasVideo = Object.hasOwn(source, "video"), video = hasVideo && source.video !== null ? parseVideo(source.video) : null;
   if (hasVideo && source.video !== null && !video) return null;
   if (video && visuals) {
-    const photos = [...(visuals.hero ? [visuals.hero] : []), ...visuals.gallery], account = photos.length ? imageUrl.exec(photos[0].url)?.[1] : null;
+    const photos = [...(visuals.hero ? [visuals.hero] : []), ...visuals.gallery, ...(visuals.logo ? [visuals.logo] : [])], account = photos.length ? imageUrl.exec(photos[0].url)?.[1] : null;
     if (photos.some(photo => photo.id === video.id) || account && account !== videoUrl.exec(video.url)?.[1]) return null;
+  }
+  let serviceAreas: string[] | undefined;
+  if (Object.hasOwn(source, "serviceAreas")) {
+    if (!Array.isArray(source.serviceAreas) || source.serviceAreas.length > 12 || !source.serviceAreas.every(area => metaText(area, 160))) return null;
+    serviceAreas = [...new Set(source.serviceAreas.map(area => (area as string).trim()))];
   }
   let seo: SiteGeneratedProject["seo"];
   if (Object.hasOwn(source, "seo")) {
@@ -99,7 +106,7 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   return { id: source.id, generatedAt: source.generatedAt, title: source.title, tagline: source.tagline,
     language: source.language as SiteGeneratedProject["language"], tone: source.tone as SiteGeneratedProject["tone"], ...(source.design ? { design: source.design as SiteGeneratedProject["design"] } : {}), ...(artDirection ? { artDirection } : {}),
     palette: { background: palette.background as string, surface: palette.surface as string, text: palette.text as string, accent: palette.accent as string },
-    pages, contact: { email: contact.email as string | null, phone: contact.phone as string | null }, ...(seo ? { seo } : {}), ...(visuals ? { visuals } : {}), ...(hasVideo ? { video } : {}), ...(importSource ? { importSource } : {}), publicationAllowed: false };
+    pages, contact: { email: contact.email as string | null, phone: contact.phone as string | null }, ...(serviceAreas ? { serviceAreas } : {}), ...(seo ? { seo } : {}), ...(visuals ? { visuals } : {}), ...(hasVideo ? { video } : {}), ...(importSource ? { importSource } : {}), publicationAllowed: false };
 }
 export function parseSiteGenerationResult(value: unknown, accountId: string): SiteGenerationResult | null {
   const source = object(value), project = parseGeneratedSite(source?.project);

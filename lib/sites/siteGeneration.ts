@@ -230,7 +230,7 @@ export async function generateSiteProject(request: Request): Promise<SiteDurable
       const fields = context.state.questionnaire.fields, publicEmail = fields.publicEmail.value;
       const email = publicEmail && !/[<>"'\r\n]/u.test(publicEmail) ? publicEmail : null;
       const project: SiteGeneratedProject = { id: randomUUID(), generatedAt: new Date().toISOString(), ...generated,
-        language: prompt.brief.language, tone: prompt.brief.tone, contact: { email, phone: fields.publicPhone.value }, publicationAllowed: false };
+        language: prompt.brief.language, tone: prompt.brief.tone, ...(brief.serviceAreas.length ? { serviceAreas: [...brief.serviceAreas] } : {}), contact: { email, phone: fields.publicPhone.value }, publicationAllowed: false };
       return project;
     } });
 }
