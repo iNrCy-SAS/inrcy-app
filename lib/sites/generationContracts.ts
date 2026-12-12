@@ -79,6 +79,7 @@ export type SiteArtDirectionV2 = Omit<SiteArtDirectionV1, "version" | "hero" | "
 export type SiteArtDirection = SiteArtDirectionV1 | SiteArtDirectionV2;
 export type SiteSharedRegions = { footer?: { background: string }; news?: { background?: string; title?: string } };
 export type SiteGeneratedProject = {
+  legalProfile?: import("./siteLegalProfile").SiteLegalProfile;
   id: string;
   generatedAt: string;
   title: string;

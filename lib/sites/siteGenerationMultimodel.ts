@@ -4,7 +4,7 @@ import { SiteApiError } from "./access";
 import { SITE_ART_SCHEMA, SITE_ART_V2_PROVIDER_SCHEMA, SITE_ART_V2_PRE_BLOCK_SCHEMA, parseSiteArtDirection } from "./siteArtDirection";
 import { hasUnsupportedSiteCopy } from "./siteGenerationFactualSafety";
 import { siteCompositionIssues } from "./siteCompositionQuality";
-import { repeatsEditorialSentence, repeatsSearchListing } from "./siteEditorialReview";
+import { distinctFromPageHeading, repeatsEditorialSentence, repeatsSearchListing, SITE_PROGRAM_EDITORIAL_GUIDANCE, validProgramHeadingsAndLinks } from "./siteEditorialReview";
 import { executeSitePipeline } from "./siteGenerationPipeline";
 import { siteBlockRefinement } from "./siteBlockRefinement";
 import { siteCreationProgram, type SiteCreationProgram } from "./siteCreationPrograms";
@@ -172,6 +172,7 @@ export async function generateSiteWithModels(options: {
   if (program && !equal(program.pages.map(page => page.id), options.pageIds)) throw new SiteApiError("SITE_INVALID_REQUEST");
   const identity = program ? options.redesign?.designIdentity ?? siteDesignIdentityFromDirection(sourceBrief.brief.visualDirection) : undefined;
   let appliedIdentity: DesignIdentity | undefined;
+  let programCopyApplied = false;
   let programApplied = false, sharedResult: SiteGeneratedProject["sharedRegions"];
   let latest: SiteGeneratedText | null = source;
   await executeSitePipeline({ accountId: options.accountId, plan, store: options.store, signal: options.signal, beforeCall: options.beforeCall,
@@ -235,11 +236,12 @@ export async function generateSiteWithModels(options: {
         return { stage, context: { authoritative, brandHash, source: reference, mode: routing.scope }, schema, input,
           programGuidance: program ? programGuidance(program, stage) : undefined,
           identityGuidance: identity ? designGuidance(identity, stage) : undefined,
+          programCopyGuidance: newProgramSeo ? SITE_PROGRAM_EDITORIAL_GUIDANCE.direction : undefined,
           previousSchema: directionSchema(options.pageIds, routing.recompose, legacyArt, SITE_ART_V2_PRE_BLOCK_SCHEMA),
           guidance: "\nPour placer côte à côte deux photos qui se répondent, choisis diptych avec media gallery. Pour une liste de prestations, index aligne les intitulés en lignes avec une image facultative.",
           system: providerSystem + guidance + brandRule + artisticRule + "\nÉTAPE DIRECTION ARTISTIQUE. Réponds uniquement au schéma de direction, sans rédaction complète ni SEO. Choisis une intention distincte par page, un vrai rythme, des rôles de sections précis et des intentions médias, jamais une image/URL. Les navLabel de services nomment uniquement les prestations attestées. "
             + (routing.recompose ? "Tu peux recomposer deux à six sections par page : conserve exactement les IDs et leur ordre, une seule ouverture hero sur home, jamais de pages clones. purpose décrit un objectif éditorial, pas un fait nouveau. La rédaction suivante matérialisera ce plan." : "DESIGN SEUL : conserve exactement les pages, le nombre et le type des sections existantes. Tu ne peux changer aucun texte, titre, navLabel, SEO ou fait. Aligne artDirection sur ces sections immuables."),
-          validate(value, applyProgram, applyIdentity) {
+          validate(value, applyProgram, applyIdentity, applyProgramCopy) {
             schemaAssert(value, schema); const direction = typed<Direction>(value);
             const pages = routing.recompose ? direction.pages! : source!.pages;
             if (!pages || !equal(pages.map(page => page.id), options.pageIds)) return invalid();
@@ -264,6 +266,7 @@ export async function generateSiteWithModels(options: {
               normalized.pages = program.pages.map((page, index) => ({ id: page.id, navLabel: direction.pages![index].navLabel,
                 sections: page.blocks.map(block => ({ type: block.type, purpose: block.purpose })) }));
               programApplied = true;
+              programCopyApplied = applyProgramCopy;
             }
             if (!routing.recompose) {
               // No copy is returned by this schema. Preserve the accepted copy bytes, including approved imports.
@@ -282,11 +285,13 @@ export async function generateSiteWithModels(options: {
         return { stage, context: { authoritative, brandHash, direction, source: reference, mode: routing.scope }, schema, input,
           programGuidance: program && programApplied ? programGuidance(program, stage) : undefined,
           identityGuidance: appliedIdentity ? designGuidance(appliedIdentity, stage) : undefined,
+          programCopyGuidance: programCopyApplied ? SITE_PROGRAM_EDITORIAL_GUIDANCE.writing : undefined,
           reviewNewCreation(output) { if (repeatsEditorialSentence(typed<Copy>(output).pages)) invalid(); },
           system: providerSystem + guidance + "\nÉTAPE RÉDACTION. Écris uniquement title, tagline et pages du schéma. Applique le plan DA validé sans changer palette, artDirection, IDs, ordre ou types/nombre de sections. N'écris aucun SEO ni navLabel. Chaque page doit apporter un contenu utile propre à son rôle. La demande peut recomposer les sections uniquement si le plan de direction le prévoit. Ne transforme jamais une zone desservie en siège. Aucun fait du projet de référence n'est une preuve supplémentaire.",
-          validate(value) {
+          validate(value, _applyProgram, _applyIdentity, applyProgramCopy) {
             schemaAssert(value, schema); const copy = typed<Copy>(value), planned = routing.recompose ? direction!.pages! : source!.pages;
             if (!equal(copy.pages.map(page => page.id), options.pageIds) || copy.pages.some((page, index) => !equal(page.sections.map(section => section.type), planned[index].sections.map(section => section.type)))) return invalid();
+            if (applyProgramCopy && !validProgramHeadingsAndLinks(copy.pages)) return invalid();
             const pages = copy.pages.map((page, index) => ({ ...page, ...(routing.recompose ? { navLabel: direction!.pages![index].navLabel } : source!.pages[index].navLabel ? { navLabel: source!.pages[index].navLabel } : {}) }));
             const merged = { ...(source ?? {}), ...copy, ...(direction ? { design: direction.design, palette: direction.palette, artDirection: direction.artDirection } : {}), pages,
               seo: validationSeo(pages) };
@@ -309,11 +314,13 @@ export async function generateSiteWithModels(options: {
       return { stage, context: { authoritative, source: latest, mode: routing.scope }, schema, input,
         programGuidance: program && programApplied ? programGuidance(program, stage) : undefined,
         identityGuidance: appliedIdentity ? designGuidance(appliedIdentity, stage) : undefined,
+        programCopyGuidance: programCopyApplied ? SITE_PROGRAM_EDITORIAL_GUIDANCE.seo : undefined,
         reviewNewCreation(output) { if (repeatsSearchListing(typed<SiteGeneratedText["seo"]>(output).pages)) invalid(); },
         system: providerSystem + guidance + "\nÉTAPE SEO UNIQUEMENT. Retourne pages avec id/title/description. Le title est une balise SEO (maximum soixante-dix caractères), la description vise cent trente à cent cinquante caractères sans dépasser cent soixante-dix. Aucun navLabel, texte public, palette, composition, contact ni média ne peut changer. Utilise uniquement les faits attestés ; ni liste de villes inventée ni promesse ajoutée.",
-        validate(value) {
+        validate(value, _applyProgram, _applyIdentity, applyProgramCopy) {
           schemaAssert(value, schema); const seo = typed<SiteGeneratedText["seo"]>(value);
           if (!equal(seo.pages.map(page => page.id), options.pageIds)) return invalid();
+          if (applyProgramCopy && seo.pages.some((page, i) => !distinctFromPageHeading(page.title, latest!.pages[i].title))) return invalid();
           if (seo.pages.some(page => /[\r\n]/u.test(page.title + page.description))) return invalid();
           options.validateFragments(seo.pages.flatMap(page => [page.title, page.description]));
           latest = { ...latest!, seo }; return typed<Record<string, unknown>>(seo);

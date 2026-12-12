@@ -4,6 +4,7 @@ import type { SiteBlockPresentation, SiteSharedRegions } from "./generationContr
 import { parseSiteImportSource } from "./siteImportProvenanceContracts";
 import { parseSiteProgramReference } from "./siteCreationPrograms";
 import { isSiteDesignIdentity } from "./siteDesignIdentity";
+import { parseSiteLegalProfile } from "./siteLegalProfile";
 
 const legacyPageIds = new Set(["home", "services", "about", "approach", "faq", "contact"]);
 const pageIds = new Set([...legacyPageIds, "service2", "service3", "area"]);
@@ -128,6 +129,8 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   const sharedRegions = Object.hasOwn(source, "sharedRegions") ? parseSharedRegions(source.sharedRegions) : undefined;
   if (sharedRegions === null || sharedRegions && !isV2) return null;
   const importSource = Object.hasOwn(source, "importSource") ? parseSiteImportSource(source.importSource) : undefined;
+  const legalProfile = Object.hasOwn(source, "legalProfile") ? parseSiteLegalProfile(source.legalProfile) : undefined;
+  if (legalProfile === null) return null;
   if (importSource === null) return null;
   const visuals = Object.hasOwn(source, "visuals") ? parseVisuals(source.visuals) : undefined;
   if (visuals === null) return null;
@@ -158,7 +161,7 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
     language: source.language as SiteGeneratedProject["language"], tone: source.tone as SiteGeneratedProject["tone"], ...(source.design ? { design: source.design as SiteGeneratedProject["design"] } : {}), ...(artDirection ? { artDirection } : {}),
     ...(creationProgram ? { creationProgram } : {}), ...(isSiteDesignIdentity(designIdentity) ? { designIdentity } : {}),
     ...(sharedRegions ? { sharedRegions } : {}), palette: { background: palette.background as string, surface: palette.surface as string, text: palette.text as string, accent: palette.accent as string },
-    pages, contact: { email: contact.email as string | null, phone: contact.phone as string | null }, ...(serviceAreas ? { serviceAreas } : {}), ...(seo ? { seo } : {}), ...(visuals ? { visuals } : {}), ...(hasVideo ? { video } : {}), ...(importSource ? { importSource } : {}), publicationAllowed: false };
+    pages, contact: { email: contact.email as string | null, phone: contact.phone as string | null }, ...(serviceAreas ? { serviceAreas } : {}), ...(seo ? { seo } : {}), ...(visuals ? { visuals } : {}), ...(hasVideo ? { video } : {}), ...(importSource ? { importSource } : {}), ...(legalProfile ? { legalProfile } : {}), publicationAllowed: false };
 }
 export function parseSiteGenerationResult(value: unknown, accountId: string): SiteGenerationResult | null {
   const source = object(value), project = parseGeneratedSite(source?.project);

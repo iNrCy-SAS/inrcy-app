@@ -1157,6 +1157,17 @@
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
+  "app/dashboard/sites/SiteLegalEditor.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La route Site Web réserve la saisie des mentions du brouillon au studio Premium ou au pilote. Le préremplissage relit les coordonnées publiques du compte autorisé.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "app/dashboard/sites/SiteFullPreview.tsx",
+      "app/api/sites/legal-profile/route.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
   "app/dashboard/sites/SitePageSubscription.tsx": {
     "disposition": "out_of_pack",
     "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran. La confirmation du supplément vérifie aussi le titulaire de la souscription.",
@@ -1178,6 +1189,16 @@
       "app/api/sites/pool/run/route.ts",
       "lib/sites/adminPoolRuntime.ts",
       "lib/sites/commonPoolRefillRuntime.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/SiteWorkspaceOverview.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Les trois choix de création, d’import et de connexion WordPress sont affichés par l’espace Site Web après vérification de l’accès au studio sur la route.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "app/dashboard/sites/SitesClient.tsx"
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },

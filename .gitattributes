@@ -34,3 +34,4 @@ supabase/migrations/20261212165000_site_professional_creation.sql text eol=lf
 supabase/migrations/20261212170000_site_professional_static_publications.sql text eol=lf
 supabase/migrations/20261212170001_site_generation_redesign_pipeline.sql text eol=lf
 supabase/migrations/20261212170002_site_generation_extension_checkpoint.sql text eol=lf
+supabase/migrations/20261212170003_site_generation_progress.sql text eol=lf

@@ -4,6 +4,8 @@ import { staticSiteBaseUrl, staticSiteEscape, staticSitePreviewUrls, staticSiteP
 import { resolveStaticSiteComposition, staticSiteNewsWidgetUrl, type SiteCompositionLayout, type StaticSiteNewsWidget } from "./siteStaticPresentation";
 import { siteSurfaceTint } from "./siteArtDirection";
 import { renderSiteAreaMap } from "./siteAreaPresentation";
+import { siteProgramShell } from "./siteProgramShellStyles";
+import { renderSiteLegalDocuments } from "./siteLegalDocuments";
 
 const language = {
   fr: ["Accueil", "Services", "À propos", "Notre approche", "Questions fréquentes", "Contact", "Aller au contenu", "Menu", "Parcourir", "Écrivez-nous", "Appelez-nous", "Illustration", "Actualités", "Images", "Agrandir l’image"],
@@ -17,6 +19,7 @@ const language = {
   zh: ["首页", "服务", "关于我们", "我们的方法", "常见问题", "联系", "跳转到内容", "菜单", "浏览", "发送邮件", "致电我们", "插图", "动态", "图片", "放大图片"],
 } as const;
 const pageKeys = ["home", "services", "about", "approach", "faq", "contact"] as const;
+const backToTop = { fr: "Haut de page", en: "Back to top", de: "Zum Seitenanfang", es: "Volver arriba", it: "Torna all’inizio", nl: "Terug naar boven", pt: "Voltar ao topo", th: "กลับไปด้านบน", zh: "返回页首" } as const;
 const arrow = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14" stroke="currentColor" stroke-width="1.5"/></svg>';
 const plus = '<span class="inrcy-site-plus" aria-hidden="true"></span>';
 /** A decorative editorial device, never an invented company logo or a factual badge. */
@@ -80,9 +83,11 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   const cta = (section: SiteGeneratedSection | null) => section?.cta ? anchor(section.cta.action === "services" ? "services" : "contact", section.cta.label, "inrcy-site-cta") : "";
   const brand = project.title.split(/\s[–—|]\s/u)[0].trim();
   const logo = project.visuals?.logo;
+  const shell = siteProgramShell(project);
+  const shellAttr = shell ? ` data-site-shell="${shell}"` : "";
   const pairBrandName = Boolean(program && logo && logo.width / logo.height <= 1.3);
   const brandMarkup = (footer = false) => logo
-    ? `<img class="inrcy-site-logo${footer ? ' inrcy-site-logo--footer' : ''}" src="${e(logo.url)}" alt="${pairBrandName && !footer ? "" : e(brand)}" width="${logo.width}" height="${logo.height}" decoding="async"${footer ? ' loading="lazy"' : ' fetchpriority="high"'}>${pairBrandName && !footer ? `<span class="inrcy-brand-name">${e(brand)}</span>` : ""}`
+    ? `<img class="inrcy-site-logo${footer ? ' inrcy-site-logo--footer' : ''}" src="${e(logo.url)}" alt="${pairBrandName && (!footer || shell) ? "" : e(brand)}" width="${logo.width}" height="${logo.height}" decoding="async"${footer ? ' loading="lazy"' : ' fetchpriority="high"'}>${pairBrandName && (!footer || shell) ? `<span class="inrcy-brand-name">${e(brand)}</span>` : ""}`
     : `${footer || program ? '' : '<span class="inrcy-site-brand-symbol" aria-hidden="true">' + burst + '</span>'}<span>${e(brand)}</span>`;
   const p = project.palette;
   const soft = siteSurfaceTint(p.background, p.accent);
@@ -102,7 +107,7 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   const programIdentity = program ? ` data-program="${program.id}" data-program-version="${program.version}"${designIdentity}` : "";
   let html = `<div class="inrcy-site inrcy-site-v2" data-art-version="2"${programIdentity} data-page="${page.id}" data-art-concept="${art.concept}" data-hero-layout="${hero?.presentation?.heroLayout ?? art.hero}" data-header="${art.header}" data-signature="${art.signature}" data-typography="${art.typography}" data-spacing="${art.spacing}" data-grid="${art.grid}" data-rhythm="${art.rhythm}" data-image-frame="${art.imageFrame}" data-image-position="${art.imagePosition}" data-detail="${art.detail}" lang="${project.language}" style="${e(style)}">`;
   const navMode = project.pages.reduce((sum, item) => sum + Array.from(label(item.id)).length, 0) > 115 ? "menu" : "full";
-  html += `<a class="inrcy-site-skip" href="#inrcy-site-main">${e(words[6])}</a><header class="inrcy-site-header" data-nav-mode="${navMode}"${headerStyle}><a class="inrcy-site-brand" href="${e(links.home)}" data-site-page="home" data-has-logo="${Boolean(logo)}"${logoShape}>${brandMarkup()}</a>${navigation()}<details class="inrcy-site-mobile-menu" data-site-menu><summary>${e(words[7])}${plus}</summary>${navigation(true)}</details></header>`;
+  html += `<a class="inrcy-site-skip" href="#inrcy-site-main">${e(words[6])}</a><header class="inrcy-site-header"${shell ? ' id="inrcy-site-header" tabindex="-1"' : ""}${shellAttr} data-nav-mode="${navMode}"${headerStyle}><a class="inrcy-site-brand" href="${e(links.home)}" data-site-page="home" data-has-logo="${Boolean(logo)}"${logoShape}>${brandMarkup()}</a>${navigation()}<details class="inrcy-site-mobile-menu" data-site-menu><summary>${e(words[7])}${plus}</summary>${navigation(true)}</details></header>`;
   const opening = pageOpening ? "program" : program && hero?.presentation?.heroLayout ? "lead" : plan.opening;
   const frame = pageOpening && programPage ? ` data-page-opening="${pageOpening}" data-crop="${programPage.crop}"` : "";
   html += `<main id="inrcy-site-main" tabindex="-1"><div class="inrcy-site-intro"${blockSurface(hero)} data-opening="${opening}"${frame} data-has-image="${Boolean(heroImage)}"${heroIndex >= 0 ? ` id="inrcy-section-${page.id}-${heroIndex + 1}" data-consumed-section="${heroIndex}"` : ""}><div class="inrcy-site-intro-copy">`;
@@ -188,6 +193,11 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   }
   html += videoMarkup() + newsMarkup();
   if (page.id === "contact" && !renderedContacts) html += `<section class="inrcy-project-section" data-layout="contact"><h2>${e(words[5])}</h2>${contactMarkup(project, words)}</section>`;
-  html += `</div></main><footer class="inrcy-site-footer"${surfaceStyle(project.sharedRegions?.footer?.background)}><div class="inrcy-site-footer-brand"><a href="${e(links.home)}" data-site-page="home" data-has-logo="${Boolean(logo)}">${brandMarkup(true)}</a><p>${e(project.tagline)}</p></div><div class="inrcy-site-footer-nav"><p class="inrcy-site-kicker">${e(words[8])}</p><ul>${project.pages.map(item => `<li>${anchor(item.id, label(item.id))}</li>`).join("")}</ul></div><div class="inrcy-site-footer-contact">${contactMarkup(project, words, true)}</div><div class="inrcy-site-colophon"><span>${e(brand)}</span><span>iNrCy</span></div></footer></div>`;
+  const legalLinks = shell || project.legalProfile ? renderSiteLegalDocuments(project, !!newsUrl) : "";
+  const contacts = contactMarkup(project, words, true);
+  const footerUtility = shell
+    ? `<div class="inrcy-site-colophon inrcy-site-footer-utility">${legalLinks}<a href="#inrcy-site-header">${e(backToTop[project.language])}<span aria-hidden="true"> ↑</span></a></div>`
+    : `<div class="inrcy-site-colophon"><span>${e(brand)}</span><span>iNrCy</span>${legalLinks}</div>`;
+  html += `</div></main><footer class="inrcy-site-footer"${shellAttr}${surfaceStyle(project.sharedRegions?.footer?.background)}><div class="inrcy-site-footer-brand"><a href="${e(links.home)}" data-site-page="home" data-has-logo="${Boolean(logo)}">${brandMarkup(true)}</a><p>${e(project.tagline)}</p></div><div class="inrcy-site-footer-nav"><p class="inrcy-site-kicker">${e(words[8])}</p><ul>${project.pages.map(item => `<li>${anchor(item.id, label(item.id))}</li>`).join("")}</ul></div><div class="inrcy-site-footer-contact">${contacts || (shell && page.id !== "contact" ? anchor("contact", label("contact")) : "")}</div>${footerUtility}</footer></div>`;
   return html;
 }

@@ -37,7 +37,7 @@ function generationRuntime(draft) {
  const scope = { draftRef, maxPages: 8, isNewSitePageCount: planning.isNewSitePageCount, pendingGeneration: journal => !!journal && !['completed','known_failed'].includes(journal.status), siteNeedsImportedComposition: () => false,
   run: task => { const promise = task(AbortSignal.timeout(1000), () => true); pending.push(promise); return promise; },
   refine: () => assert.fail('NO_REFINEMENT'), resumeGenerated: async () => calls.push(['resume']),
-  setPhase: () => {}, setStage: () => {}, accountId: ACCOUNT, locale: 'fr-FR',
+  setPhase: () => {}, setStage: () => {}, setConstructionRevision: () => {}, setSavedConstruction: () => {}, accountId: ACCOUNT, locale: 'fr-FR',
   requestSiteJson: async () => { calls.push(['creation-plan']); const field = value => ({ value }); return { dnaRevision: REVISION, questionnaire: { fields: { companyName: field('Entreprise exemple'), description: field('Audit, formation et accompagnement.'), services: field(['Audit','Formation','Accompagnement']), goal: field('present_business'), callToAction: field('contact'), language: field('fr'), tone: field('premium'), visualDirection: field(null) } } }; },
   siteCreationMediaPolicy: load("app/dashboard/sites/siteCreateMediaClient.ts").siteCreationMediaPolicy, quickPageCount: drafts.quickPageCount, quickGenerationDirection: drafts.quickGenerationDirection, quickGenerationPages: drafts.quickGenerationPages, quickPreferenceAnswers: drafts.quickPreferenceAnswers, quickInputSignature: drafts.quickInputSignature, quickMediaSignature: drafts.quickMediaSignature,
   onAnswersChange: answers => calls.push(['answers', answers]), unresolvedIntent: () => false, sitePreviewIntent: () => ({ accountId: ACCOUNT }),
@@ -189,6 +189,10 @@ test('all nine translated catalogues preserve every previous message and price w
  const baseline = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/sites/page-selection-catalogue-baseline.json'), 'utf8'));
  for (const [locale, expected] of Object.entries(baseline.locales)) {
   const data = JSON.parse(fs.readFileSync(choose('messages/' + locale + '/dashboard.json'), 'utf8'));
+  const { legalKeys } = baseline;
+  assert.deepEqual(Object.keys(data.siteLegal).sort(), [...legalKeys].sort(), locale + ' legal editor');
+  for (const key of legalKeys) assert.ok(typeof data.siteLegal[key] === 'string' && data.siteLegal[key].trim());
+  delete data.siteLegal;
   for (const name of baseline.keys) { assert.ok(typeof data.siteWorkspace[name] === 'string' && data.siteWorkspace[name].trim(), locale + ' ' + name); delete data.siteWorkspace[name]; }
   assert.equal(sha(JSON.stringify(data)), expected, locale + ' all pre-existing catalogues and prices must be untouched');
  }

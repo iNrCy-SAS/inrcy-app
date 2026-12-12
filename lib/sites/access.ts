@@ -46,7 +46,7 @@ export function siteError(error: unknown) {
 export type SiteAccess = { accountId: string; actorId: string; canManageInfrastructure: boolean };
 const creationPaths = new Set(["/api/sites/creation-plan","/api/sites/generate","/api/sites/refine","/api/sites/generation-journal",
   "/api/sites/drafts","/api/sites/import","/api/sites/creation/logo","/api/sites/images","/api/sites/images/prepare","/api/sites/media",
-  "/api/sites/page-subscription","/api/sites/direct/news-widget"]);
+  "/api/sites/page-subscription","/api/sites/direct/news-widget","/api/sites/legal-profile"]);
 const publicationPaths = new Set(["/api/sites/direct","/api/sites/direct/resume","/api/sites/direct/verify"]);
 export async function requireSiteAccess(request: Request, adminOnly = false): Promise<SiteAccess> {
   if (!isSiteAdminPilotConfigured() && (adminOnly || !siteProfessionalRolloutEnabled())) throw new SiteApiError("SITE_ACCESS_DENIED", 403);

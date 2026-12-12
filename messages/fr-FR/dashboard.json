@@ -1,4 +1,22 @@
 {
+  "siteLegal": {
+    "title": "Informations légales",
+    "info": "Vérifiez les coordonnées qui apparaîtront dans les mentions légales et la politique de confidentialité de votre site.",
+    "fromProfile": "Préremplir depuis mon compte",
+    "close": "Fermer",
+    "save": "Enregistrer dans le brouillon",
+    "loadError": "Les coordonnées du compte sont indisponibles. Vous pouvez les saisir ici.",
+    "saveError": "La sauvegarde a échoué. Vérifiez les champs et réessayez.",
+    "publisher": "Éditeur ou raison sociale",
+    "form": "Forme juridique",
+    "address": "Adresse professionnelle publique",
+    "registration": "Immatriculation et registre",
+    "capital": "Capital social, devise comprise",
+    "vat": "Numéro de TVA",
+    "director": "Direction de la publication",
+    "privacyContact": "Contact pour les données personnelles",
+    "privacyDetails": "Précisions sur vos traitements de données"
+  },
   "a_configurer_bde8227a": "À configurer",
   "accountTabs": {
     "compte": "Compte",
@@ -1318,6 +1336,10 @@
   "voir_tous_les_canaux_022069d0": "Voir tous les canaux",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Votre écosystème de visibilité. Sélectionnez une bulle pour explorer un canal.",
   "siteWorkspace": {
+    "constructionBrief": "ADN et format",
+    "constructionSave": "Enregistrement",
+    "constructionProgress": "Étapes terminées",
+    "constructionSaved": "Brouillon enregistré",
     "newProjectFromDna": "Faire évoluer mon site",
     "newProjectFromDnaConfirm": "Remplacer l’aperçu actuel par un projet vierge de trois pages basé sur votre ADN ? Une copie de l’aperçu sera enregistrée dans votre compte. Votre site publié restera en ligne.",
     "title": "Site Web",
@@ -2011,6 +2033,8 @@
     "quickView": "Voir mon site",
     "quickModify": "Modifier avec l’IA",
     "quickModifyHint": "Décrivez les modifications souhaitées…",
+    "siteDraftEdit": "Modifier le brouillon",
+    "sitePublishedOpen": "Ouvrir le site publié",
     "quickApply": "Appliquer les modifications",
     "quickApplying": "Modification en cours…",
     "siteEditVerified": "Validé",

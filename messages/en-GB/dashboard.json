@@ -1,4 +1,22 @@
 {
+  "siteLegal": {
+    "title": "Legal information",
+    "info": "Review the details that will appear in your website’s legal notice and privacy policy.",
+    "fromProfile": "Fill from my account",
+    "close": "Close",
+    "save": "Save to draft",
+    "loadError": "Account details are unavailable. You can enter them here.",
+    "saveError": "Could not save. Check the fields and try again.",
+    "publisher": "Publisher or legal name",
+    "form": "Legal form",
+    "address": "Public business address",
+    "registration": "Registration and registry",
+    "capital": "Share capital and currency",
+    "vat": "VAT number",
+    "director": "Publication director",
+    "privacyContact": "Privacy contact",
+    "privacyDetails": "Additional information on data processing"
+  },
   "inrSearchPresentation": {
     "loading": "Loading…",
     "tabsLabel": "Website presentation",
@@ -1318,6 +1336,10 @@
   "voir_tous_les_canaux_022069d0": "View all channels",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Your visibility ecosystem. Select a bubble to explore a channel.",
   "siteWorkspace": {
+    "constructionBrief": "Business DNA and format",
+    "constructionSave": "Saving",
+    "constructionProgress": "Steps completed",
+    "constructionSaved": "Draft saved",
     "newProjectFromDna": "Update my site",
     "newProjectFromDnaConfirm": "Replace the current preview with a blank three-page project based on your DNA? A copy of the preview will be saved to your account. Your published site will stay online.",
     "title": "Website",
@@ -2011,6 +2033,8 @@
     "quickView": "View my site",
     "quickModify": "Edit with AI",
     "quickModifyHint": "Describe the changes you would like…",
+    "siteDraftEdit": "Edit the draft",
+    "sitePublishedOpen": "Open published site",
     "quickApply": "Apply changes",
     "quickApplying": "Applying changes…",
     "siteEditVerified": "Verified",

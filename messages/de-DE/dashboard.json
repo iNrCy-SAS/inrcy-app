@@ -1,4 +1,22 @@
 {
+  "siteLegal": {
+    "title": "Rechtliche Angaben",
+    "info": "Prüfen Sie die Angaben für das Impressum und die Datenschutzerklärung Ihrer Website.",
+    "fromProfile": "Aus meinem Konto übernehmen",
+    "close": "Schließen",
+    "save": "Im Entwurf speichern",
+    "loadError": "Kontodaten sind nicht verfügbar. Sie können sie hier eingeben.",
+    "saveError": "Speichern fehlgeschlagen. Prüfen Sie die Felder und versuchen Sie es erneut.",
+    "publisher": "Herausgeber oder Firmenname",
+    "form": "Rechtsform",
+    "address": "Öffentliche Geschäftsanschrift",
+    "registration": "Registrierung und Register",
+    "capital": "Stammkapital mit Währung",
+    "vat": "Umsatzsteuer-ID",
+    "director": "Verantwortlich für die Veröffentlichung",
+    "privacyContact": "Datenschutzkontakt",
+    "privacyDetails": "Weitere Angaben zur Datenverarbeitung"
+  },
   "inrSearchPresentation": {
     "loading": "Laden…",
     "tabsLabel": "Website-Darstellung",
@@ -1318,6 +1336,10 @@
   "voir_tous_les_canaux_022069d0": "Alle Kanäle anzeigen",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Ihr Sichtbarkeitsnetzwerk. Wählen Sie eine Blase aus, um einen Kanal zu erkunden.",
   "siteWorkspace": {
+    "constructionBrief": "Unternehmens-DNA und Format",
+    "constructionSave": "Speicherung",
+    "constructionProgress": "Abgeschlossene Schritte",
+    "constructionSaved": "Entwurf gespeichert",
     "newProjectFromDna": "Website weiterentwickeln",
     "newProjectFromDnaConfirm": "Die aktuelle Vorschau durch ein leeres Projekt mit drei Seiten auf Basis Ihrer DNA ersetzen? Eine Kopie der Vorschau wird in Ihrem Konto gespeichert. Ihre veröffentlichte Website bleibt online.",
     "title": "Website",
@@ -2011,6 +2033,8 @@
     "quickView": "Meine Website ansehen",
     "quickModify": "Mit KI bearbeiten",
     "quickModifyHint": "Beschreiben Sie die gewünschten Änderungen…",
+    "siteDraftEdit": "Entwurf bearbeiten",
+    "sitePublishedOpen": "Veröffentlichte Website öffnen",
     "quickApply": "Änderungen anwenden",
     "quickApplying": "Änderungen werden angewendet…",
     "siteEditVerified": "Bestätigt",

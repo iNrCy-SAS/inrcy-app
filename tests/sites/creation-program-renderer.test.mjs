@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {compositionProject} from './composition-renderer.fixture.mjs';
 import {ACCOUNT,input,modules,require} from './static-renderer.fixture.mjs';
 
@@ -10,9 +11,9 @@ const {resolveStaticSiteComposition:compose}=load('lib/sites/siteStaticPresentat
 const {chromium,webkit}=require('playwright');
 const identities={luxury:{typography:'serif-sans',spacing:'airy'},dynamic:{typography:'architectural',spacing:'compact'},authentic:{typography:'modern-sans',spacing:'balanced'}};
 const sectionTitles={home:'Un point de vue neuf',services:'Le conseil',service2:'La collection',service3:'Les ateliers',area:'Nos lieux',about:'L’équipe',faq:'Vos questions',contact:'Contact'};
-function example(count,photoCount=12){
-  const project=compositionProject('graphic',false),program=siteCreationProgram(count);
-  project.creationProgram={version:1,id:program.id};
+function example(count,photoCount=12,version=1){
+  const project=compositionProject('graphic',false),program=siteCreationProgram(count,version);
+  project.creationProgram={version,id:program.id};
   project.artDirection.hero=program.hero;
   project.artDirection.rhythm=program.rhythm;
   project.pages=program.pages.map(page=>({id:page.id,title:sectionTitles[page.id],navLabel:sectionTitles[page.id],
@@ -29,6 +30,95 @@ function example(count,photoCount=12){
   project.visuals={hero:photos[0]??null,gallery:photos.slice(1)};
   return project;
 }
+
+test('current headers and footers lay out each identity and keep navigation, contacts and long offer words usable', {timeout:140000},async()=>{
+ assert.equal(createHash('sha256').update(load('lib/sites/siteDesignIdentityStyles.ts').SITE_DESIGN_IDENTITY_CSS).digest('hex'),
+  '5abf19a09686d3325e6bae31e90a901002fc29372d290cf8908ef48a6f5ec5db');
+ for(const [engine,widths] of [[chromium,[320,390,1024,1440]],[webkit,[390,1440]]]){
+  const browser=await engine.launch({headless:true});
+  try{
+   const tab=await browser.newPage();
+   await tab.route(/^https?:\/\//u,route=>route.abort());
+   for(const count of [4,6,8]) for(const identity of Object.keys(identities)){
+    const project=example(count,14,2),pageId=count===4?'services':'service3';
+    project.designIdentity=identity;Object.assign(project.artDirection,identities[identity]);
+    project.title='Maison Exemple';
+    project.contact={email:'contact@example.test',phone:'+33 1 23 45 67 89'};
+    project.pages.find(p=>p.id===pageId).title='Votre communication';
+    const mark=project.visuals.gallery.pop();
+    project.visuals.logo={...mark,width:500,height:500,alt:'Symbole officiel'};
+    const bundle=build(input({project})),url=bundle.pages.find(p=>p.key===pageId);
+    const html=bundle.files.find(f=>f.path===url.path).content;
+    const css=bundle.files.find(f=>f.path==='assets/site.css').content;
+    assert.ok(Buffer.byteLength(css)<262144);
+    await tab.setContent(html.replace(/<link rel="stylesheet"[^>]+>/u,'<style>'+css+'</style>'));
+    for(const width of widths){
+     await tab.setViewportSize({width,height:900});
+     const metrics=await tab.evaluate(async()=>{
+      await document.fonts.ready; await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const header=document.querySelector('header'),footer=document.querySelector('footer');
+      const rect=el=>el.getBoundingClientRect();
+      const desktop=rect(header.querySelector('.inrcy-site-nav--desktop')).height>0;
+      const luminance=color=>{
+       const rgb=color.match(/[\d.]+/gu).slice(0,3).map(n=>Number(n)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+       return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+      };
+      const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+      const topic=document.querySelector('h1').firstChild,r=document.createRange(),word='communication';
+      r.setStart(topic,topic.data.indexOf(word));r.setEnd(topic,topic.data.indexOf(word)+word.length);
+      return{
+       over:document.documentElement.scrollWidth>innerWidth+1,wordLines:new Set([...r.getClientRects()].map(rect=>Math.round(rect.top))).size,
+       desktop,brand:rect(header.querySelector('.inrcy-site-brand')).toJSON(),menu:rect(header.querySelector(desktop?'.inrcy-site-nav--desktop':'summary')).toJSON(),
+       logoNames:[header,footer].map(region=>[region.querySelector('.inrcy-brand-name')?.textContent,region.querySelector('.inrcy-site-logo')?.alt]),
+       contact:footer.querySelector('a[href^="mailto:"]')?.getAttribute('href'),phone:footer.querySelector('a[href^="tel:"]')?.getAttribute('href'),
+       linkWidth:rect(footer.querySelector('a[href^="mailto:"]')).width,utility:footer.querySelector('.inrcy-site-footer-utility')?.innerText,
+       headerContrast:contrast(getComputedStyle(header.querySelector('.inrcy-site-brand')).color,getComputedStyle(header).backgroundColor),
+       footerContrast:contrast(getComputedStyle(footer.querySelector('a[href^="mailto:"] strong')).color,getComputedStyle(footer,'::before').backgroundColor),
+       phoneReachable:rect(footer.querySelector('a[href^="tel:"]')).height>=40,
+       shell:header.dataset.siteShell,footerShell:footer.dataset.siteShell,
+       contactLeft:rect(footer.querySelector('.inrcy-site-footer-contact')).left,navLeft:rect(footer.querySelector('.inrcy-site-footer-nav')).left
+      };
+     });
+     const detail=[engine.name(),count,identity,width].join('/');
+     assert.equal(metrics.over,false,detail); assert.equal(metrics.wordLines,1,detail);
+     assert.equal(metrics.shell,identity);assert.equal(metrics.footerShell,identity);
+     assert.deepEqual(metrics.logoNames,[['Maison Exemple',''],['Maison Exemple','']]);
+     assert.doesNotMatch(metrics.utility,/Maison Exemple/);
+     assert.equal(metrics.contact,'mailto:contact@example.test');assert.equal(metrics.phone,'tel:+33123456789');
+     assert.ok(metrics.headerContrast>=4.5 && metrics.footerContrast>=4.5,detail+' contrast '+metrics.headerContrast+' / '+metrics.footerContrast);
+     assert.ok(metrics.linkWidth>100 && metrics.phoneReachable,detail);
+     if(metrics.desktop && identity==='luxury') assert.ok(metrics.menu.top>=metrics.brand.bottom-1,detail);
+     else assert.ok(metrics.brand.right<=metrics.menu.left+1,detail+' '+JSON.stringify([metrics.brand,metrics.menu,metrics.desktop]));
+     if(width>=1101) assert.equal(metrics.contactLeft<metrics.navLeft,identity==='authentic',detail);
+     if(!metrics.desktop){
+      await tab.locator('header summary').focus();await tab.keyboard.press('Enter');
+      assert.equal(await tab.locator('header details[open] nav a:visible').count(),count,detail);
+      const here=tab.locator('header details nav a[aria-current="page"]');assert.equal(await here.getAttribute('data-site-page'),pageId);
+      await tab.locator('header summary').focus();await tab.keyboard.press('Enter');
+     }
+    }
+    for(const id of ['inrcy-legal-notice','inrcy-privacy']){
+      const box=tab.locator('footer #'+id),summary=box.locator('summary');
+      await summary.focus();await tab.keyboard.press('Enter');
+      assert.equal(await box.evaluate(node=>node.open),true);
+      assert.equal(await box.locator('dd').first().innerText(),'Maison Exemple');
+      assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+    }
+    assert.equal(await tab.locator('footer details[open]').count(),1);
+    await tab.locator('footer a[href="#inrcy-site-header"]').click();
+    assert.equal(await tab.evaluate(()=>document.activeElement?.id),'inrcy-site-header');
+    project.artDirection.headerBackground='#203048';
+    project.sharedRegions={footer:{background:'#203048'}};
+    const customized=build(input({project})).files.find(f=>f.path===url.path).content;
+    await tab.setContent(customized.replace(/<link rel="stylesheet"[^>]+>/u,'<style>'+css+'</style>'));
+    for(const selector of ['header.inrcy-site-header','footer.inrcy-site-footer']){
+     const [bg,fg]=await tab.locator(selector).evaluate(node=>[getComputedStyle(node).backgroundColor,getComputedStyle(node.querySelector('a')).color]);
+     assert.equal(bg,'rgb(32, 48, 72)'); assert.equal(fg,'rgb(255, 255, 255)');
+    }
+   }
+  }finally{await browser.close();}
+ }
+});
 
 test('historical V2 bundles retain their saved HTML, CSS and manifest bytes',()=>{
   assert.equal(build(input({project:compositionProject('graphic',true)})).manifestHash,'93060ee41bc71d87b50af53af82a16fcc2f0cdbd4e0eff3f33f59aa21cffbc8b');

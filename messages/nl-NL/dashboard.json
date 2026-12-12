@@ -1,4 +1,22 @@
 {
+  "siteLegal": {
+    "title": "Juridische gegevens",
+    "info": "Controleer de gegevens die in de juridische kennisgeving en de privacyverklaring van je site verschijnen.",
+    "fromProfile": "Invullen vanuit mijn account",
+    "close": "Sluiten",
+    "save": "Opslaan in concept",
+    "loadError": "Accountgegevens zijn niet beschikbaar. Je kunt ze hier invullen.",
+    "saveError": "Opslaan mislukt. Controleer de velden en probeer het opnieuw.",
+    "publisher": "Uitgever of bedrijfsnaam",
+    "form": "Rechtsvorm",
+    "address": "Openbaar bedrijfsadres",
+    "registration": "Inschrijving en register",
+    "capital": "Maatschappelijk kapitaal en valuta",
+    "vat": "Btw-nummer",
+    "director": "Verantwoordelijke uitgever",
+    "privacyContact": "Privacycontact",
+    "privacyDetails": "Aanvullende informatie over gegevensverwerking"
+  },
   "inrSearchPresentation": {
     "loading": "Laden…",
     "tabsLabel": "Websitepresentatie",
@@ -1318,6 +1336,10 @@
   "voir_tous_les_canaux_022069d0": "Alle kanalen bekijken",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "Je zichtbaarheidsecosysteem. Selecteer een bubbel om een kanaal te verkennen.",
   "siteWorkspace": {
+    "constructionBrief": "Bedrijfs-DNA en formaat",
+    "constructionSave": "Opslaan",
+    "constructionProgress": "Voltooide stappen",
+    "constructionSaved": "Concept opgeslagen",
     "newProjectFromDna": "Mijn site aanpassen",
     "newProjectFromDnaConfirm": "Wil je de huidige voorvertoning vervangen door een leeg project van drie pagina’s op basis van je DNA? Een kopie van de voorvertoning wordt opgeslagen in je account. Je gepubliceerde site blijft online.",
     "title": "Website",
@@ -2011,6 +2033,8 @@
     "quickView": "Mijn site bekijken",
     "quickModify": "Bewerken met AI",
     "quickModifyHint": "Beschrijf de gewenste wijzigingen…",
+    "siteDraftEdit": "Concept bewerken",
+    "sitePublishedOpen": "Gepubliceerde site openen",
     "quickApply": "Wijzigingen toepassen",
     "quickApplying": "Wijzigingen toepassen…",
     "siteEditVerified": "Bevestigd",

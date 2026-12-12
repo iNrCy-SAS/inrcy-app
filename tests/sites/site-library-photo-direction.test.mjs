@@ -52,7 +52,7 @@ test('the creation click materializes only displayed choices before pricing and 
   const initial=drafts.emptySiteQuickDraft(ACCOUNT), choices=[photo(1,'Atelier'),photo(2,'Matière')];
   for(const failure of [false,true]){
     const calls=[],draftRef={current:structuredClone(initial)},pending=[],stop=Error('end at creation-plan');
-    const scope={draftRef,siteNeedsImportedComposition:()=>false,pendingGeneration:()=>false,
+    const scope={draftRef,siteNeedsImportedComposition:()=>false,pendingGeneration:()=>false,setConstructionRevision:()=>{},
       run:task=>pending.push(task(AbortSignal.timeout(1000),()=>true)),setPhase:()=>{},setStage:()=>{},accountId:ACCOUNT,
       selectSiteCreateMedia:async(account,id,title)=>{assert.equal(account,ACCOUNT);calls.push(id);if(failure&&calls.length===2)throw stop;return{kind:'image',image:{id,title,alt:title,source:'upload'}};},
       siteLibraryPhotoAlt:mediaClient.siteLibraryPhotoAlt,t:()=>'',quickPageCount:drafts.quickPageCount,

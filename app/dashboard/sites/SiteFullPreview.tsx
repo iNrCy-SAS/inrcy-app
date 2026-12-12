@@ -10,12 +10,14 @@ import { siteBlockNamesSharedRegion, siteSurfaceTint } from "@/lib/sites/siteArt
 import { staticSiteStylesFor } from "@/lib/sites/siteStaticStyles";
 import { SITE_NEWS_RESIZE_SCRIPT } from "@/lib/sites/siteStaticNewsResizeScript";
 import SiteEditFeedback from "./SiteEditFeedback";
+import SiteLegalEditor from "./SiteLegalEditor";
+import type { SiteLegalProfile } from "@/lib/sites/siteLegalProfile";
 import css from "./SiteFullPreview.module.css";
 
-type Props = {canManageDomains?:boolean;canPublishTechnical?:boolean; accountId?:string;project:SiteGeneratedProject;busy:boolean;domain:string|null;technicalUrl:string|null;error:string|null;publicationMatchesPreview?:boolean;canContinue?:boolean;canRefine?:boolean;compositionRequired?:boolean;onCompose?:()=>Promise<void>;
-  domainLaunch?:SiteDomainLaunch|null;domainMatchesPreview?:boolean;launchAllowed?:boolean;
+type Props = { onSaveLegal?: (profile: SiteLegalProfile) => Promise<boolean>; canManageDomains?:boolean;canPublishTechnical?:boolean; accountId?:string;project:SiteGeneratedProject;busy:boolean;domain:string|null;technicalUrl:string|null;error:string|null;publicationMatchesPreview?:boolean;canContinue?:boolean;canRefine?:boolean;compositionRequired?:boolean;onCompose?:()=>Promise<void>;
+  verifiedPublicUrl?:string|null;domainLaunch?:SiteDomainLaunch|null;domainMatchesPreview?:boolean;launchAllowed?:boolean;
   onClose:()=>void;onRefine:(instruction:string,mode?:SiteRefinementMode,blockTarget?:SiteBlockTarget)=>Promise<boolean | void>;onChooseDomain:()=>void;onPublish:()=>void };
-export default function SiteFullPreview({canManageDomains=true,canPublishTechnical=true,accountId,project,busy,domain,technicalUrl,error,publicationMatchesPreview=false,canContinue=true,canRefine=true,compositionRequired=false,onCompose,domainLaunch=null,domainMatchesPreview=false,launchAllowed=false,onClose,onRefine,onChooseDomain,onPublish}:Props){
+export default function SiteFullPreview({onSaveLegal,canManageDomains=true,canPublishTechnical=true,accountId,project,busy,domain,technicalUrl,error,publicationMatchesPreview=false,canContinue=true,canRefine=true,compositionRequired=false,onCompose,verifiedPublicUrl=null,domainLaunch=null,domainMatchesPreview=false,launchAllowed=false,onClose,onRefine,onChooseDomain,onPublish}:Props){
  const t=useTranslations("dashboard.siteWorkspace"),[pageId,setPageId]=useState<SiteGeneratedPageId>("home"),[editing,setEditing]=useState(false),[instruction,setInstruction]=useState("");
  const [newsWidget,setNewsWidget]=useState<{accountId:string;accent:string;language:string;url:string}|null>(null);
  const [scope,setScope]=useState(project.artDirection?.version === 2 ? "" : "site"), [blockPart,setBlockPart]=useState<SiteBlockTarget["part"]>("auto");
@@ -96,6 +98,7 @@ export default function SiteFullPreview({canManageDomains=true,canPublishTechnic
    if(!container)return;
    if(!editing || !blockScopes.length){
      container.querySelectorAll("[data-preview-edit]").forEach(button=>button.remove());
+     container.querySelectorAll("[data-preview-editable]").forEach(node=>node.removeAttribute("data-preview-editable"));
      container.querySelectorAll<HTMLElement>("[data-preview-anchor]").forEach(node=>{node.removeAttribute("id");delete node.dataset.previewAnchor;});return;
    }
    const add=(node:Element|null,value:string,name:string)=>{
@@ -105,7 +108,7 @@ export default function SiteFullPreview({canManageDomains=true,canPublishTechnic
      const button=document.createElement("button");
      button.type="button";button.dataset.previewEdit=value;button.disabled=busy;
      button.textContent="✎";button.setAttribute("aria-label",t("quickModify")+" — "+name);
-     button.title=t("quickModify")+" — "+name;node.prepend(button);
+     button.title=t("quickModify")+" — "+name;node.setAttribute("data-preview-editable","");node.append(button);
    };
    if(modern){
      add(container.querySelector(".inrcy-site-header"),"header",t("blockHeaderLabel"));
@@ -130,11 +133,11 @@ export default function SiteFullPreview({canManageDomains=true,canPublishTechnic
    if(lastScrolledBlock.current!==selectedElement){node.scrollIntoView({block:"start",behavior:"instant"});lastScrolledBlock.current=selectedElement;}
    return () => { delete node.dataset.editingBlock; };
  });
- const liveUrl=domainLaunch?.live&&domainMatchesPreview?domainLaunch.publicUrl:null;
+ const liveUrl=domainLaunch?.live&&domainMatchesPreview?domainLaunch.publicUrl:(!domain && publicationMatchesPreview ? verifiedPublicUrl : null);
  const includedUrl=technicalUrl&&publicationMatchesPreview&&!domain?technicalUrl:null;
- const recoveredUrl=domainLaunch?.live?(domainMatchesPreview?null:domainLaunch.publicUrl):technicalUrl&&!publicationMatchesPreview?technicalUrl:null;
- return createPortal(<div ref={panel} className={css.screen} role="dialog" aria-modal="true" aria-label={t("quickFullPreview")} data-site-full-preview data-recovered={Boolean(recoveredUrl)||compositionRequired} onKeyDown={keys}>
-  <header className={css.toolbar}><button ref={close} className={css.back} onClick={onClose} disabled={busy}>← <span>{t("generationBack")}</span></button><span className={css.caption}>{t("quickFullPreview")}{domain?<small>{t(!launchAllowed&&!domainLaunch?.live?"domainLaunchUnavailable":domainLaunch?.live?"domainLaunchConnected":"quickDomainPending",{domain})}</small>:null}</span><div>{canRefine&&!compositionRequired?<button ref={modify} onClick={()=>setEditing(value=>!value)} disabled={busy||!canContinue}>{t("quickModify")}</button>:null}{canManageDomains&&!compositionRequired&&!liveUrl&&domainLaunch?.status!=="needs_registration"?<button disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")}</button>:null}{!canPublishTechnical&&!compositionRequired&&!liveUrl&&!includedUrl?<span role="status">{t("publicationDeploymentPending")}</span>:null}{compositionRequired?<button className={css.primary} disabled={busy||!canContinue||!onCompose} onClick={()=>{void onCompose?.();}}>{t(busy?"quickApplying":"importCompose")} ✦</button>:liveUrl||includedUrl?<a className={css.primary} href={liveUrl||includedUrl!} target="_blank" rel="noopener noreferrer">{t(liveUrl?"domainLaunchOpen":"launchOpen")} ↗</a>:domainLaunch?.status==="needs_registration"?<button className={css.primary} disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")} →</button>:<button className={css.primary} disabled={busy||!canContinue||!canPublishTechnical||Boolean(domain&&!launchAllowed)} title={domain&&!launchAllowed?t("domainLaunchUnavailable"):undefined} onClick={onPublish}>{t(domainLaunch&&!domainLaunch.live?"domainLaunchContinue":"quickPublish")} ↗</button>}</div></header>
+ const recoveredUrl=domainLaunch?.live?(domainMatchesPreview?null:domainLaunch.publicUrl):technicalUrl&&!publicationMatchesPreview?(verifiedPublicUrl || technicalUrl):null;
+ return createPortal(<div ref={panel} className={css.screen} role="dialog" aria-modal="true" aria-label={t("quickFullPreview")} data-site-full-preview data-editing={editing && canRefine || undefined} data-recovered={Boolean(recoveredUrl)||compositionRequired} onKeyDown={keys}>
+  <header className={css.toolbar}><button ref={close} className={css.back} onClick={onClose} disabled={busy}>← <span>{t("generationBack")}</span></button><span className={css.caption}>{t("quickFullPreview")}{domain?<small>{t(!launchAllowed&&!domainLaunch?.live?"domainLaunchUnavailable":domainLaunch?.live?"domainLaunchConnected":"quickDomainPending",{domain})}</small>:null}</span><div>{onSaveLegal && accountId && modern && !compositionRequired && <SiteLegalEditor key={accountId + project.id} accountId={accountId} initial={project.legalProfile ?? {}} busy={busy || !canContinue} onSave={onSaveLegal} />}{canRefine&&!compositionRequired?<button ref={modify} onClick={()=>setEditing(value=>!value)} disabled={busy||!canContinue}>{t("quickModify")}</button>:null}{canManageDomains&&!compositionRequired&&!liveUrl&&domainLaunch?.status!=="needs_registration"?<button disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")}</button>:null}{!canPublishTechnical&&!compositionRequired&&!liveUrl&&!includedUrl?<span role="status">{t("publicationDeploymentPending")}</span>:null}{compositionRequired?<button className={css.primary} disabled={busy||!canContinue||!onCompose} onClick={()=>{void onCompose?.();}}>{t(busy?"quickApplying":"importCompose")} ✦</button>:liveUrl||includedUrl?<a className={css.primary} href={liveUrl||includedUrl!} target="_blank" rel="noopener noreferrer">{t(liveUrl?"domainLaunchOpen":"launchOpen")} ↗</a>:domainLaunch?.status==="needs_registration"?<button className={css.primary} disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")} →</button>:<button className={css.primary} disabled={busy||!canContinue||!canPublishTechnical||Boolean(domain&&!launchAllowed)} title={domain&&!launchAllowed?t("domainLaunchUnavailable"):undefined} onClick={onPublish}>{t(domainLaunch&&!domainLaunch.live?"domainLaunchContinue":"quickPublish")} ↗</button>}</div></header>
   {recoveredUrl||compositionRequired?<aside className={css.recovery} role="status"><div><strong>{t(compositionRequired?"importComposeTitle":domainLaunch?.live?"domainLaunchDraftTitle":"quickRecoveredTitle")}</strong><p>{t(compositionRequired?"importComposeLead":domainLaunch?.live?"domainLaunchDraftDiffers":"quickRecoveredHint")}</p>{compositionRequired&&error?<p role="alert">{error}</p>:null}</div>{recoveredUrl?<a href={recoveredUrl} target="_blank" rel="noopener noreferrer">{recoveredUrl} ↗</a>:null}</aside>:null}
   <style>{staticSiteStylesFor(project)}</style>
   {newsWidget && <Script id="inrcy-static-news-resize" strategy="afterInteractive">{SITE_NEWS_RESIZE_SCRIPT}</Script>}
@@ -154,10 +157,11 @@ export default function SiteFullPreview({canManageDomains=true,canPublishTechnic
     const chosen=node && blockScopes.find(item=>node.id===`inrcy-section-${item.pageId}-${item.sectionIndex+1}`);
     if(chosen){setScope(chosen.value);setBlockPart(modern ? "auto" : "text");}
   }} dangerouslySetInnerHTML={websiteContent}/>
-  {editing&&canRefine?<form className={css.editPanel} onChange={()=>setFeedback(null)} onSubmit={event=>{
+  {editing&&canRefine?<form className={css.editPanel} aria-label={t("quickModify")} onChange={()=>setFeedback(null)} onSubmit={event=>{
     event.preventDefault();
     void submitRefinement();
   }}>
+    <button type="button" className={css.dismiss} onClick={dismissEditing} disabled={busy} aria-label={t("close")}>×</button>
     {blockScopes.length>0?<label className={css.refineMode} htmlFor="quick-site-ai-scope">
       <span>{t("blockScopeLabel")}</span><select id="quick-site-ai-scope" disabled={busy} value={scope} onChange={event=>{
         const value=event.target.value, target=blockScopes.find(item=>item.value===value);
@@ -195,11 +199,11 @@ export default function SiteFullPreview({canManageDomains=true,canPublishTechnic
         if(event.target.value)setInstruction(t("blockPhotoUse",{number:Number(event.target.value)}));
       }}><option value="" disabled>{t("blockImagesHint")}</option>{photos.map((photo,index)=><option key={photo.id} value={index+1}>{index+1}. {photo.alt}</option>)}</select>
     </label>:null}
-    {!surfaceSelected && <label htmlFor="quick-site-ai-edit">{t(newsSelected?"blockNewsTitleInstruction":"quickModify")}</label>}
-    <div>{!surfaceSelected && <textarea ref={edit} id="quick-site-ai-edit" rows={2} maxLength={newsSelected?120:1200} value={instruction} placeholder={newsSelected ? (project.sharedRegions?.news?.title ?? t("blockNewsLabel")) : t(selectedBlock && blockPart !== "auto" ? ({design:"blockDesignHint",text:"blockTextHint",images:"blockImagesHint"} as const)[blockPart] : "quickModifyHint")} onChange={event=>setInstruction(event.target.value)} disabled={busy}/>}
-      <button type="submit" className={css.primary} disabled={busy||!canContinue||!hasScope||outsideBlock||(surfaceSelected?headerColor.toLowerCase()===regionBackground(scope).toLowerCase():!instruction.trim())}>{t(busy?"quickApplying":"quickApply")} ✦</button>
-      <button type="button" className={css.dismiss} onClick={dismissEditing} disabled={busy} aria-label={t("generationBack")}>×</button>
-    </div>{outsideBlock?<p role="status">{t("blockRegionUnavailable")}</p>:error?<p role="alert">{error}</p>:feedback?.key===editKey?<SiteEditFeedback status={feedback.status} location="preview"/>:null}
+    {!surfaceSelected && <div className={css.requestField}><label htmlFor="quick-site-ai-edit">{t(newsSelected?"blockNewsTitleInstruction":"workspaceInstruction")}</label>
+      <textarea ref={edit} id="quick-site-ai-edit" rows={2} maxLength={newsSelected?120:1200} value={instruction} placeholder={newsSelected ? (project.sharedRegions?.news?.title ?? t("blockNewsLabel")) : t(selectedBlock && blockPart !== "auto" ? ({design:"blockDesignHint",text:"blockTextHint",images:"blockImagesHint"} as const)[blockPart] : "quickModifyHint")} onChange={event=>setInstruction(event.target.value)} disabled={busy}/>
+    </div>}
+    {outsideBlock?<p className={css.editNotice} role="status">{t("blockRegionUnavailable")}</p>:error?<p className={css.editNotice} role="alert">{error}</p>:feedback?.key===editKey?<SiteEditFeedback status={feedback.status} location="preview"/>:null}
+    <button type="submit" className={css.primary} disabled={busy||!canContinue||!hasScope||outsideBlock||(surfaceSelected?headerColor.toLowerCase()===regionBackground(scope).toLowerCase():!instruction.trim())}>{t(busy?"quickApplying":"quickApply")} <span aria-hidden="true">✦</span></button>
   </form>:null}
  </div>,document.body);
 }

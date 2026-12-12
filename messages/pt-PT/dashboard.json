@@ -1,4 +1,22 @@
 {
+  "siteLegal": {
+    "title": "Informações legais",
+    "info": "Verifique os dados que aparecerão no aviso legal e na política de privacidade do seu site.",
+    "fromProfile": "Preencher a partir da minha conta",
+    "close": "Fechar",
+    "save": "Guardar no rascunho",
+    "loadError": "Os dados da conta estão indisponíveis. Pode introduzi-los aqui.",
+    "saveError": "Não foi possível guardar. Verifique os campos e tente novamente.",
+    "publisher": "Editor ou denominação social",
+    "form": "Forma jurídica",
+    "address": "Morada profissional pública",
+    "registration": "Matrícula e registo",
+    "capital": "Capital social e moeda",
+    "vat": "Número de IVA",
+    "director": "Direção da publicação",
+    "privacyContact": "Contacto de privacidade",
+    "privacyDetails": "Outras informações sobre o tratamento"
+  },
   "inrSearchPresentation": {
     "loading": "A carregar…",
     "tabsLabel": "Apresentação do site",
@@ -1318,6 +1336,10 @@
   "voir_tous_les_canaux_022069d0": "Ver todos os canais",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "O seu ecossistema de visibilidade. Selecione uma bolha para explorar um canal.",
   "siteWorkspace": {
+    "constructionBrief": "ADN e formato",
+    "constructionSave": "Gravação",
+    "constructionProgress": "Etapas concluídas",
+    "constructionSaved": "Rascunho guardado",
     "newProjectFromDna": "Atualizar o meu site",
     "newProjectFromDnaConfirm": "Pretende substituir a pré-visualização atual por um projeto em branco de três páginas baseado no seu ADN? Será guardada uma cópia da pré-visualização na sua conta. O seu site publicado continuará online.",
     "title": "Site Web",
@@ -2011,6 +2033,8 @@
     "quickView": "Ver o meu site",
     "quickModify": "Modificar com IA",
     "quickModifyHint": "Descreva as alterações pretendidas…",
+    "siteDraftEdit": "Editar o rascunho",
+    "sitePublishedOpen": "Abrir o site publicado",
     "quickApply": "Aplicar alterações",
     "quickApplying": "A aplicar alterações…",
     "siteEditVerified": "Validado",

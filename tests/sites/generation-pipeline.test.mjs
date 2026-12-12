@@ -44,20 +44,88 @@ function assertStrict(schema){
  if(schema.type==='object'){assert.equal(schema.additionalProperties,false);assert.deepEqual([...schema.required].sort(),Object.keys(schema.properties).sort());}
  if(schema.properties)Object.values(schema.properties).forEach(assertStrict);if(schema.items)assertStrict(schema.items);schema.anyOf?.forEach(assertStrict);
 }
-function programHarness(program, overrides) {
+function programHarness(program, overrides, editOutput = (_stage, value) => value) {
     const ids=program.pages.map(page=>page.id);
     return harness({ids,overrides,http(request,_i,seed){
       if(stage(request)==='direction')return{durationMs:100,value:direction(seed)};
-      if(stage(request)==='seo')return{durationMs:100,value:seed.seo};
+      const currentCopy=JSON.stringify(request.body).includes('ÉDITION DES PAGES v1');
+      if(stage(request)==='seo'){
+        const seo=structuredClone(seed.seo);
+        if(currentCopy) for(const page of seo.pages) page.title+=' | Conseil';
+        return{durationMs:100,value:editOutput('seo',seo)};
+      }
       const authored=writing(seed);
       authored.pages=authored.pages.map((page,p)=>({...page,sections:program.pages[p].blocks.map((block,i)=>({
         type:block.type,title:page.title+' — '+['Votre demande','Un échange','Les possibilités','Notre approche','La suite'][i],
         body:page.title+'. '+['Votre besoin guide le premier échange.','Nous pouvons préciser votre demande.','Découvrez les possibilités utiles.','Vos questions orientent la discussion.','Prenez contact pour en parler.'][i],items:[],cta:null
       }))}));
-      return{durationMs:100,value:authored};
+      if(currentCopy) for(const page of authored.pages.filter(p=>['services','service2','service3'].includes(p.id))){
+        page.sections.at(-1).cta={action:'contact',label:'Échanger sur '+page.title.toLocaleLowerCase('fr')};
+      }
+      return{durationMs:100,value:editOutput('writing',authored)};
     }});
 }
 const siteCreationProgram=runtime().load('lib/sites/siteCreationPrograms.ts').siteCreationProgram;
+
+test('new V2 programs use short visible headings, separate search titles and an actionable offer block at every size',async()=>{
+ for(const count of [4,6,8]){
+  const fixture=programHarness(siteCreationProgram(count,2));
+  const options={enableCreationProgram:true,creationProgramVersion:2};
+  const result=await fixture.run(options);
+  assert.deepEqual(fixture.h.requests.map(stage),['direction','writing','seo']);
+  assert.ok(fixture.h.requests.every(r=>JSON.stringify(r.body).includes('ÉDITION DES PAGES v1')));
+  const offers=result.pages.filter(p=>['services','service2','service3'].includes(p.id));
+  assert.equal(offers.length,count===4?1:3);
+  for(const page of offers) assert.ok(page.sections.some(s=>s.cta?.action==='contact' && s.cta.label.includes(page.title.toLowerCase())));
+  assert.ok(result.pages.every((page,i)=>page.title.length<=48 && page.title!==result.seo.pages[i].title));
+  assert.deepEqual(await fixture.run(options),result); assert.equal(fixture.h.requests.length,3);
+ }
+});
+
+test('one bounded repair rejects a long H1, an absent or repeated offer CTA, a self link or a search title that repeats the H1',async()=>{
+ for(const problem of ['heading','missing','repeated','self','seo']){
+  let repaired=false;
+  const fixture=programHarness(siteCreationProgram(8,2),{},(stage,value)=>{
+   if(repaired || stage!==(problem==='seo'?'seo':'writing')) return value;
+   repaired=true;
+   if(problem==='heading') value.pages[0].title='Faites circuler vos idées sur plusieurs canaux de communication';
+   if(problem==='seo') value.pages[0].title='Accueil !';
+   if(problem==='missing') value.pages.find(p=>p.id==='service2').sections.at(-1).cta=null;
+   if(problem==='repeated') for(const page of value.pages.filter(p=>['services','service2'].includes(p.id))) page.sections.at(-1).cta.label='Contact';
+   if(problem==='self') value.pages.find(p=>p.id==='services').sections.at(-1).cta.action='services';
+   return value;
+  });
+  const options={enableCreationProgram:true,creationProgramVersion:2};
+  const result=await fixture.run(options);
+  assert.equal(fixture.h.requests.length,4); assert.equal(fixture.s.run.repairUsed,true);
+  assert.deepEqual(await fixture.run(options),result); assert.equal(fixture.h.requests.length,4);
+ }
+});
+
+test('an accepted V2 direction preserves its original editorial rules and request hashes after an interruption',async()=>{
+ const program=siteCreationProgram(8,2),review=runtime().load('lib/sites/siteEditorialReview.ts');
+ const earlier=programHarness(program,{'lib/sites/siteEditorialReview.ts':{...review,SITE_PROGRAM_EDITORIAL_GUIDANCE:{}}});
+ const options={...withVisualDirection(earlier,'[iNrCy design: dynamic]'),creationProgramVersion:2};
+ const first=await earlier.run(options);
+ assert.ok(first.pages.find(page=>page.id==='services').sections.every(s=>s.cta===null));
+ const hashes=[...earlier.s.rows.values()].map(row=>row.requestHash);
+ const current=programHarness(program);
+ assert.deepEqual(await current.run({...options,store:earlier.s}),first); assert.equal(current.h.requests.length,0);
+ earlier.s.rows.delete('writing'); earlier.s.rows.delete('seo'); earlier.s.run.calls=1; earlier.s.run.reservedOutputTokens=4000;
+ assert.deepEqual(await current.run({...options,store:earlier.s}),first);
+ assert.deepEqual(current.h.requests.map(stage),['writing','seo']);
+ assert.deepEqual([...earlier.s.rows.values()].map(row=>row.requestHash),hashes);
+ assert.ok(current.h.requests.every(request=>!JSON.stringify(request.body).includes('ÉDITION DES PAGES v1')));
+});
+
+test('short headings count graphemes and offer actions are independent of language and block type',()=>{
+ const {validProgramHeadingsAndLinks,distinctFromPageHeading}=runtime().load('lib/sites/siteEditorialReview.ts');
+ const check=title=>validProgramHeadingsAndLinks([{id:'services',title,sections:[{type:'story',cta:{action:'contact',label:'詳しく問い合わせる'}}]}]);
+ assert.ok(check('ที่'.repeat(48))); assert.equal(check('ที่'.repeat(49)),false);
+ assert.ok(check('服务项目')); assert.ok(check('e\u0301'.repeat(48)));
+ assert.equal(distinctFromPageHeading('服务项目。','服务项目'),false);
+ assert.ok(distinctFromPageHeading('服务项目｜品牌','服务项目'));
+});
 function withVisualDirection(fixture, visualDirection) {
   const brief = JSON.parse(fixture.options.briefInput);
   brief.brief.visualDirection = visualDirection;

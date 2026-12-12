@@ -20,12 +20,12 @@ test('real standalone pages remain navigable, accessible and contained on mobile
   }finally{await browser.close();}
  }
 });
-function previewRuntime(){
+function previewRuntime(dictionary={}){
  const choose=relative=>{const candidate=path.join(ROOT,relative);return existsSync(candidate)?candidate:path.join(BASE,relative);};
  const sources={};
  for(const [name,file]of [['react','react.production.js'],['react/jsx-runtime','react-jsx-runtime.production.js'],['react-dom','react-dom.production.js'],['react-dom/client','react-dom-client.production.js'],['scheduler','scheduler.production.js']]){const packageName=name.startsWith('react-dom')?'react-dom':name.startsWith('react')?'react':name;sources[name]=readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),'cjs',file),'utf8');}
- for(const file of['lib/sites/generatedProject.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','app/dashboard/sites/SiteEditFeedback.tsx','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
- return `const sources=${JSON.stringify(sources)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:()=>key=>key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
+ for(const file of['lib/sites/generatedProject.ts','lib/sites/siteLegalProfile.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteProgramShellStyles.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','lib/sites/siteLegalDocuments.ts','app/dashboard/sites/SiteEditFeedback.tsx','app/dashboard/sites/SiteLegalEditor.tsx','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+ return `const sources=${JSON.stringify(sources)},dictionary=${JSON.stringify(dictionary)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:namespace=>key=>(namespace==="dashboard.siteLegal"?dictionary.siteLegal?.[key]:dictionary[key])??key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
 }
 test('the modern editor requires scope, highlights the chosen block and sends its exact target on desktop and mobile', {timeout:60000}, async()=>{
  const model=compositionProject('graphic',true);model.artDirection.sections[0].layouts[2]='accordion';
@@ -98,7 +98,7 @@ test('the actual full preview changes page locally with the shared renderer and 
   await page.locator('nav a[data-site-page="contact"]').click();assert.equal(await page.locator('h1').textContent(),'Contactez notre atelier');assert.equal(page.url(),'about:blank');
   await page.locator('nav a[data-site-page="home"]').click();assert.equal(await page.locator('h1').textContent(),'Un savoir-faire à votre service');assert.equal(await page.locator('video').count(),1);
   await page.getByRole('button',{name:'quickModify',exact:true}).click();
-  const mode=page.getByLabel('refineModeLabel'),instruction=page.getByLabel('quickModify',{exact:true});
+  const mode=page.getByLabel('refineModeLabel'),instruction=page.getByLabel('workspaceInstruction',{exact:true});
   for(const value of['design','text','seo','auto']){
    await mode.selectOption(value);await instruction.fill('Instruction '+value);await page.getByRole('button',{name:'quickApply',exact:false}).click();
    const recorded=await page.evaluate(()=>globalThis.previewEvents.refinements.at(-1));assert.deepEqual(recorded,{instruction:'Instruction '+value,mode:value==='auto'?null:value});
@@ -184,5 +184,94 @@ test('a dirty dashboard guards real exits but preview navigation, CTA and mobile
    assert.deepEqual(dialogs,['Conserver vos réponses ?','Conserver vos réponses ?']);assert.equal(page.url(),appUrl);
    assert.deepEqual(documents,[appUrl]);assert.deepEqual(errors,[]);
   }finally{await browser.close();}
+ }
+});
+test('the translated refinement panel keeps the verified receipt and submit action readable beside the real preview', {timeout:90000}, async()=>{
+ const dictionary=JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
+ const model=compositionProject('graphic',true);
+ const css=['SiteFullPreview','SiteEditFeedback'].map(name=>readFileSync(path.join(ROOT,'app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')).join('\n');
+ const code=previewRuntime(dictionary)+`
+ const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+ load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
+   project:${JSON.stringify(model)},busy:false,domain:null,technicalUrl:null,error:null,
+   onClose(){},async onRefine(){return await new Promise(resolve=>window.finishEdit=resolve);},onChooseDomain(){},onPublish(){}
+ }));`;
+ for(const [browserType,width] of [[chromium,1440],[webkit,390]]){
+  const browser=await browserType.launch({headless:true});
+  try {
+   const page=await browser.newPage({viewport:{width,height:width===390?844:900}});
+   await page.route('**/*',route=>route.request().url().endsWith('.webp')?route.fulfill({contentType:'image/png',body:readFileSync(path.join(ROOT,'public/agent/terrasse-preview.png'))}):route.abort());
+   await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;font:15px/1.5 system-ui}</style><main id="root"></main>');
+   await page.addStyleTag({content:css});await page.addScriptTag({content:code});
+   await page.getByRole('button',{name:dictionary.quickModify,exact:true}).click();
+   await page.locator('#quick-site-ai-scope').selectOption('home:0');
+   const form=page.getByRole('form',{name:dictionary.quickModify});
+   await form.locator('textarea').fill('Raccourcis le titre de ce bloc.');
+   await form.getByRole('button',{name:dictionary.quickApply}).click();
+   await form.locator('[data-site-edit-status="working"]').waitFor();await page.evaluate(()=>window.finishEdit(true));
+   await form.getByText(dictionary.siteEditVerified,{exact:true}).waitFor();
+   const metrics=await form.evaluate(el=>{
+    const rect=node=>node.getBoundingClientRect().toJSON(),feedback=el.querySelector('[data-site-edit-status]'),button=el.querySelector('[type=submit]');
+    return {panel:rect(el),submit:rect(button),feedback:rect(feedback),textarea:rect(el.querySelector('textarea')),
+     scope:rect(el.querySelector('select')),preview:rect(document.querySelector('[data-pick-block]')),ink:getComputedStyle(feedback).backgroundColor,
+     overflow:el.scrollWidth>el.clientWidth+1,clipped:el.scrollHeight>el.clientHeight+1,
+     labels:[...el.querySelectorAll('select,textarea')].every(input=>input.labels.length===1)};
+   });
+   assert.ok(metrics.panel.width<=(width===390?390:480));assert.ok(metrics.panel.width>Math.min(width-20,400));
+   assert.ok(metrics.labels&&!metrics.overflow&&!metrics.clipped,JSON.stringify(metrics));
+   assert.ok(metrics.feedback.bottom<=metrics.submit.top);assert.ok(Math.abs(metrics.submit.right-metrics.textarea.right)<2);
+   assert.ok(Math.abs(metrics.textarea.width-metrics.scope.width)<2);assert.equal(metrics.ink,'rgb(18, 57, 46)');
+   if(width===390)assert.ok(metrics.preview.bottom<=metrics.panel.top+1);
+   const pencil=page.locator('[data-preview-edit="home:0"]');
+   const anchors=await pencil.evaluate(el=>({button:el.getBoundingClientRect().toJSON(),block:el.parentElement.getBoundingClientRect().toJSON()}));
+   assert.ok(anchors.block.bottom-anchors.button.bottom<=9 && anchors.block.right-anchors.button.right<=12);
+   if(process.env.INRCY_SITE_RESULT_SCREENSHOTS)await page.screenshot({path:path.join(process.env.INRCY_SITE_RESULT_SCREENSHOTS,'studio-retouche-validee-'+(width===390?'mobile':'ordinateur')+'.png')});
+   await form.getByRole('button',{name:dictionary.close}).click();assert.equal(await form.count(),0);
+  } finally {await browser.close();}
+ }
+});
+test('legal profile prefill, review and saved changes reach the rendered notice within the real preview', {timeout:60000}, async()=>{
+ const catalogue=JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/dashboard.json'),'utf8'));
+ const dictionary={...catalogue.siteWorkspace,siteLegal:catalogue.siteLegal};
+ const model=compositionProject('graphic',false),account='30000000-0000-4000-8000-000000000003';
+ const code=previewRuntime(dictionary)+`
+ const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default,parse=load('lib/sites/generatedProject.ts').parseGeneratedSite;
+ function Studio(){const [project,setProject]=React.useState(${JSON.stringify(model)});return React.createElement(Preview,{
+ accountId:${JSON.stringify(account)},project,busy:false,domain:null,technicalUrl:null,error:null,onClose(){},onRefine(){},onChooseDomain(){},onPublish(){},
+ async onSaveLegal(profile){window.submitted=profile;const next=parse({...project,legalProfile:profile});if(!next)return false;setProject(next);return true;}
+ });};load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Studio));`;
+ for(const [browserType,width] of [[chromium,1280],[webkit,390]]){
+  const browser=await browserType.launch({headless:true});
+  try {
+   const page=await browser.newPage({viewport:{width,height:800}}),reads=[];
+   await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>'});
+    if(url.pathname==='/api/sites/legal-profile'){reads.push([route.request().method(),route.request().headers()['x-inrcy-account-id']]);return route.fulfill({json:{ok:true,accountId:account,profile:{publisher:'Atelier des rives',address:'12 rue des Lilas, Lyon, France'}}});}
+    return route.abort();
+   });
+   await page.goto('https://studio.example.test/');
+   for(const name of ['SiteFullPreview','SiteLegalEditor'])await page.addStyleTag({content:readFileSync(path.join(ROOT,'app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
+   await page.addScriptTag({content:code});page.setDefaultTimeout(5000);
+   const trigger=page.getByRole('button',{name:dictionary.siteLegal.title});await trigger.click();
+   const dialog=page.getByRole('dialog',{name:dictionary.siteLegal.title,exact:true});
+   const publisher=dialog.getByLabel(dictionary.siteLegal.publisher,{exact:true});
+   await page.waitForFunction(()=>[...document.querySelectorAll('dialog input')].some(input=>input.value==='Atelier des rives'));
+   assert.deepEqual(reads,[['GET',account]]);
+   await dialog.getByRole('button',{name:dictionary.siteLegal.fromProfile}).click();
+   await dialog.getByRole('button',{name:dictionary.siteLegal.fromProfile}).waitFor();
+   assert.equal(await dialog.getByLabel(dictionary.siteLegal.address).inputValue(),'12 rue des Lilas, Lyon, France');
+   assert.equal(await dialog.getByLabel(dictionary.siteLegal.vat).inputValue(),'');
+   await publisher.fill('<Atelier>');assert.equal(reads.length,2);await dialog.getByRole('button',{name:dictionary.siteLegal.save}).click();
+   await dialog.getByRole('alert').waitFor();assert.equal(await page.evaluate(()=>window.submitted),undefined);
+   await publisher.fill('Atelier des rives SAS');await dialog.getByLabel(dictionary.siteLegal.privacyContact).fill('donnees@example.test');
+   await dialog.getByRole('button',{name:dictionary.siteLegal.save}).click();await dialog.waitFor({state:'hidden'});
+   assert.equal(await page.evaluate(()=>window.submitted.publisher),'Atelier des rives SAS');
+   const notice=page.locator('#inrcy-legal-notice'),privacy=page.locator('#inrcy-privacy');
+   await notice.locator('summary').click();assert.ok((await notice.innerText()).includes('12 rue des Lilas, Lyon, France'));
+   assert.ok((await notice.innerText()).includes('Atelier des rives SAS'));
+   await privacy.locator('summary').click();assert.ok((await privacy.innerText()).includes('donnees@example.test'));
+   await trigger.click();assert.equal(await publisher.inputValue(),'Atelier des rives SAS');
+  } finally {await browser.close();}
  }
 });

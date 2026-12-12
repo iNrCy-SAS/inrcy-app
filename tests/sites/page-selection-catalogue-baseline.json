@@ -1,6 +1,16 @@
 {
   "version": 1,
+  "legalKeys": [
+    "title", "info", "fromProfile", "close", "save", "loadError", "saveError",
+    "publisher", "form", "address", "registration", "capital", "vat", "director", "privacyContact", "privacyDetails"
+  ],
   "keys": [
+    "siteDraftEdit",
+    "sitePublishedOpen",
+    "constructionBrief",
+    "constructionSave",
+    "constructionProgress",
+    "constructionSaved",
     "pageCountLabel",
     "pageCountIncluded",
     "pageCountOption",

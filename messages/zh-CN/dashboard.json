@@ -1,4 +1,22 @@
 {
+  "siteLegal": {
+    "title": "法律信息",
+    "info": "核对将在网站法律声明和隐私政策中显示的信息。",
+    "fromProfile": "从我的账户填入",
+    "close": "关闭",
+    "save": "保存到草稿",
+    "loadError": "无法获取账户资料，您可以在此手动填写。",
+    "saveError": "保存失败。请检查各项内容并重试。",
+    "publisher": "发布者或企业法定名称",
+    "form": "企业法律形式",
+    "address": "公开的营业地址",
+    "registration": "注册号和登记机构",
+    "capital": "注册资本及币种",
+    "vat": "增值税号",
+    "director": "出版负责人",
+    "privacyContact": "个人信息保护联系方式",
+    "privacyDetails": "其他数据处理说明"
+  },
   "inrSearchPresentation": {
     "loading": "加载中…",
     "tabsLabel": "网站展示",
@@ -1318,6 +1336,10 @@
   "voir_tous_les_canaux_022069d0": "查看所有渠道",
   "votre_ecosysteme_de_visibilite_selectionnez_une_a16599f1": "您的曝光渠道生态。选择一个气泡以探索对应渠道。",
   "siteWorkspace": {
+    "constructionBrief": "企业 DNA 与网站规格",
+    "constructionSave": "保存草稿",
+    "constructionProgress": "已完成步骤",
+    "constructionSaved": "草稿已保存",
     "newProjectFromDna": "更新我的网站",
     "newProjectFromDnaConfirm": "要用基于您的 DNA 的三页空白项目替换当前预览吗？预览的副本将保存到您的账户。已发布的网站将继续在线。",
     "title": "网站",
@@ -2011,6 +2033,8 @@
     "quickView": "查看我的网站",
     "quickModify": "使用 AI 修改",
     "quickModifyHint": "描述您希望进行的修改…",
+    "siteDraftEdit": "编辑草稿",
+    "sitePublishedOpen": "打开已发布的网站",
     "quickApply": "应用修改",
     "quickApplying": "正在修改…",
     "siteEditVerified": "已验证",

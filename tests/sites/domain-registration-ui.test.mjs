@@ -14,12 +14,15 @@ test('safe state binds account, launch, domain, quote contracts and real amounts
 });
 test('nine catalogues keep all old messages and add the same localized registration vocabulary',()=>{
  const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
- const {keys: siteCreationKeys} = JSON.parse(fs.readFileSync(new URL('./page-selection-catalogue-baseline.json', import.meta.url), 'utf8'));
+ const {keys: siteCreationKeys, legalKeys} = JSON.parse(fs.readFileSync(new URL('./page-selection-catalogue-baseline.json', import.meta.url), 'utf8'));
  assert.equal(DOMAIN_REGISTRATION_KEYS.length,55);
  assert.equal(IMPORT_COMPOSITION_KEYS.length,6);
  const additions = new Set([...DOMAIN_REGISTRATION_KEYS, ...IMPORT_COMPOSITION_KEYS, ...siteCreationKeys]);
  for (const [locale,expectedHash] of Object.entries(PRE_DOMAIN_UI_CATALOGUE_HASHES)) {
    const current=JSON.parse(fs.readFileSync(choose(`messages/${locale}/dashboard.json`),'utf8'));
+   assert.deepEqual(Object.keys(current.siteLegal).sort(),[...legalKeys].sort(),locale+' legal catalogue keys');
+   for(const key of legalKeys) assert.ok(typeof current.siteLegal[key]==='string' && current.siteLegal[key].trim(),locale+' siteLegal.'+key);
+   delete current.siteLegal;
    for (const key of additions) {
      assert.ok(typeof current.siteWorkspace[key]==='string' && current.siteWorkspace[key].trim(),locale+' '+key);
      delete current.siteWorkspace[key];
