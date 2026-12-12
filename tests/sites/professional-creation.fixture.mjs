@@ -3,8 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {ACCOUNT,OTHER,require,ROOT} from './import-ai.fixture.mjs';
 const {PGlite}=require('@electric-sql/pglite');
-export async function database(){
- const db=new PGlite();
+export async function database(db=new PGlite()){
  await db.exec("CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS; CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY); CREATE TABLE public.inrcy_accounts(id uuid PRIMARY KEY); CREATE TABLE public.inrcy_account_members(account_id uuid,auth_user_id uuid,role text,is_default boolean); CREATE TABLE public.subscriptions(user_id uuid PRIMARY KEY,plan text,app_edition text,status text,start_date date,end_date date); CREATE TABLE public.inrcy_account_subscriptions(account_id uuid,auth_user_id uuid,plan text,app_edition text,status text,start_date date,end_date date); GRANT USAGE ON SCHEMA public,auth TO service_role,anon,authenticated; GRANT SELECT,UPDATE ON public.inrcy_accounts,public.inrcy_account_members,public.subscriptions,public.inrcy_account_subscriptions TO service_role;");
  await db.exec(fs.readFileSync(path.join(ROOT,'supabase/migrations/20261212165000_site_professional_creation.sql'),'utf8'));
  for(const account of [ACCOUNT,OTHER]){
