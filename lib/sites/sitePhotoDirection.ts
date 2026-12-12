@@ -1,5 +1,6 @@
 import type { SiteGeneratedImage, SiteGeneratedProject } from "./generationContracts";
 import { siteCreationProgram, siteProgramPhotoSlots } from "./siteCreationPrograms";
+import { siteEditorialPhotoSlots } from "./siteEditorialMedia";
 
 type LibraryPhoto = {
   id: string; title: string | null; tags: string[] | null; width: number | null; height: number | null;
@@ -146,12 +147,16 @@ export function siteProgramPhotoOrder(project: SiteGeneratedProject, selected: r
 export function siteCollectionPhotoBrief(project: SiteGeneratedProject, index: number, target: number) {
   const program = project.creationProgram ? siteCreationProgram(project.pages.length, project.creationProgram.version) : null;
   if (program && program.id === project.creationProgram?.id) {
-    const slot = siteProgramPhotoSlots(program, target)[index];
+    const assigned = siteEditorialPhotoSlots(project)?.[index];
+    const programPage = assigned && program.pages.find(page => page.id === assigned.pageId);
+    const slot = assigned && programPage
+      ? { page: programPage, role: assigned.sectionIndex === 0 ? "lead" : "body", turn: assigned.sectionIndex }
+      : siteProgramPhotoSlots(program, target)[index];
     const pageIndex = project.pages.findIndex(page => page.id === slot.page.id);
     const page = project.pages[pageIndex];
     const candidates = page.sections.filter(section => section.type !== "contact" && section.type !== "cta");
-    const turn = slot.role === "lead" ? 0 : slot.role === "companion" ? 1 : 2 + slot.turn;
-    const section = candidates[turn % Math.max(1, candidates.length)] ?? page.sections[0];
+    const turn = assigned?.sectionIndex ?? (slot.role === "lead" ? 0 : slot.role === "companion" ? 1 : 2 + slot.turn);
+    const section = (assigned ? page.sections[assigned.sectionIndex] : candidates[turn % Math.max(1, candidates.length)]) ?? page.sections[0];
     const localFacts = normalize([page.title, section?.title, section?.body, ...(section?.items ?? [])].join(" "));
     const businessFacts = normalize(project.title + " " + project.tagline);
     const subject = (text: string) => software.test(text) ? "software" : craft.test(text) ? "craft" : consulting.test(text) ? "consulting" : null;
@@ -163,10 +168,11 @@ export function siteCollectionPhotoBrief(project: SiteGeneratedProject, index: n
         : "Une seule vue complémentaire de la série, changer d’échelle."
       : slot.page.framing;
     const fact = clean(section?.items[slot.turn % Math.max(1, section.items.length)] ?? section?.body ?? project.tagline).slice(0, 76);
+    const topic = clean(assigned && section ? section.title : page.title).slice(0, 48);
     const safeguard = kind === "software" ? " Aucune interface reconstituée, capture ou marque fictive." : "";
     const lighting = project.designIdentity ? " " + identityLight[project.designIdentity] : "";
     return {
-      direction: `${scene}. ${crop}${lighting}${safeguard} Sujet documenté : ${clean(page.title).slice(0, 48)} — ${fact}. Illustration anonyme.`.slice(0, 400),
+      direction: `${scene}. ${crop}${lighting}${safeguard} Sujet documenté : ${topic} — ${fact}. Illustration anonyme.`.slice(0, 400),
       description: [clean(page.title), clean(section?.title ?? ""), ...(project.language === "fr" ? [scene.split(",")[0]] : [])].filter(Boolean).join(" — ").slice(0, 200),
     };
   }
@@ -199,8 +205,8 @@ export function originalSitePhotoBrief(project: SiteGeneratedProject, index: num
   const visual = "Illustration originale. Aucun écran lisible, capture d’écran, tableau de bord, interface, graphique, texte ni logo simulés. ";
   const photoStyles = { simple: "Cadre épuré, sujet unique.", dynamic: "Diagonale franche, premier plan marqué.", expert: "Vue précise, détail fonctionnel lisible.",
     coulisses: "Regard documentaire, point de vue du geste.", local_humain: "Échelle humaine, lumière quotidienne.", premium: "Composition retenue, lumière latérale douce." };
-  if (!project.photoStyle) return { ...brief, direction: (visual + brief.direction).slice(0, 400) };
+  if (!project.photoStyle && !siteEditorialPhotoSlots(project)) return { ...brief, direction: (visual + brief.direction).slice(0, 400) };
   const [framing, subject] = brief.direction.split(" Sujet documenté : ");
-  const direction = [visual.trim(), photoStyles[project.photoStyle], subject ? "Sujet : " + subject : "", framing].filter(Boolean).join(" ");
+  const direction = [visual.trim(), project.photoStyle && photoStyles[project.photoStyle], subject ? "Sujet : " + subject : "", framing].filter(Boolean).join(" ");
   return { ...brief, direction: direction.slice(0, 400) };
 }

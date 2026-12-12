@@ -2,6 +2,7 @@ import "server-only";
 import { assertAiJsonMatchesSchema } from "@/lib/aiJsonSchemaValidation";
 import { SiteApiError } from "./access";
 import { SITE_ART_V2_CHOICES, SITE_ART_V2_DENSITY, SITE_ART_V2_LAYOUTS } from "./siteArtDirection";
+import { SITE_LONG_FORM_SECTION_LIMITS } from "./siteProjectLimits";
 import type { SiteBlockTarget, SiteBlockPresentation, SiteGeneratedProject, SiteGeneratedSection } from "./generationContracts";
 
 type FieldValue = string | string[] | number[];
@@ -20,7 +21,8 @@ export function siteBlockRefinement(project: SiteGeneratedProject, target: SiteB
   const photos = [...(project.visuals?.hero ? [project.visuals.hero] : []), ...(project.visuals?.gallery ?? [])];
   const fields: Record<string, Record<string, unknown>> = {};
   if (target.part === "auto" || target.part === "text") {
-    Object.assign(fields, { title: textField(120), body: textField(1200), items: { type: "array", items: textField(180), maxItems: 6 } });
+    const limits = project.editorialVolume === "long-form-v1" ? SITE_LONG_FORM_SECTION_LIMITS : { body: 1200, item: 180 };
+    Object.assign(fields, { title: textField(120), body: textField(limits.body), items: { type: "array", items: textField(limits.item), maxItems: 6 } });
     if (hero && modern) fields.heroHeading = textField(120);
     if (section.cta) fields.ctaLabel = textField(60);
   }

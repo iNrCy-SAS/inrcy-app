@@ -25,13 +25,14 @@ const safeError = (error: unknown) => error instanceof SiteApiError ? error
 /** Shared admission for generation and refinement. No model or quota call is allowed before a unique durable claim. */
 export async function runDurableSiteGeneration(options: {
   request: Request; access: SiteAccess; recovery: unknown; canonical: SiteGenerationCanonicalInput;
+  pageWriting?: boolean;
   assertCurrent(): Promise<void>;
   authorizeBeforeDebit?(execution: SiteGenerationJournalExecution): Promise<void>;
   build(beforeCall: () => Promise<void>, execution: SiteGenerationJournalExecution): Promise<SiteGeneratedProject>;
 }): Promise<SiteDurableGenerationResult | Response> {
   const { request, access } = options;
   request.signal.throwIfAborted();
-  const admission = await beginSiteGenerationJournal(access, options.recovery, options.canonical);
+  const admission = await beginSiteGenerationJournal(access, options.recovery, options.canonical, options.pageWriting);
   if (!admission.execution) {
     await assertSameAccess(request, access);
     // A replay only reads an existing result/status. It can never create another credit reservation or provider call.

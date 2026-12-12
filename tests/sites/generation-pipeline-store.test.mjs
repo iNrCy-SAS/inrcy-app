@@ -24,3 +24,25 @@ test('real parent execution reserves one functional quota for three stage calls 
  const load=modules({'@/lib/supabaseAdmin':{supabaseAdmin:{}},'./creationAccess':{requireSiteCreationAccess:async()=>access},'./siteGenerationJournal':{beginSiteGenerationJournal:async()=>({execution,snapshot:{},blockedByOther:false})},'./siteGenerationJournalCredits':{reserveSiteGenerationCredits:async()=>{counts.reserve++;return{receipt,errorResponse:null};},operateSiteGenerationCredits:async(_identity,event)=>{assert.equal(event,'commit');counts.commit++;return{...receipt,state:'committed'};}}});
  const result=await load('lib/sites/siteGenerationExecution.ts').runDurableSiteGeneration({request:new Request('https://app.example.test/api/sites/generate'),access,recovery:{},canonical:{},assertCurrent:async()=>{},build:async(beforeCall,scope)=>{assert.equal(scope,execution);await beforeCall();await beforeCall();await beforeCall();return project;}});assert.equal(result.project,project);assert.deepEqual(counts,{reserve:1,commit:1,external:1,provider:1,stage:1,complete:1});
 });
+test('long-form checkpoint store honors only the exact proposed or historical plan and enforces the corresponding physical limits',async()=>{
+ const seed=fixture();
+ const {sitePipelinePlan,siteLongFormPlan}=seed.load('lib/sites/siteGenerationPipelineContracts.ts');
+ const old=sitePipelinePlan(['home','services','about','contact'],'fresh',undefined,true);
+ const plan=siteLongFormPlan(old), oldPin=hash(JSON.stringify(old)), pin=hash(JSON.stringify(plan)),start=Date.now();
+ for(const returned of [pin,oldPin,'e'.repeat(64)]){
+   const calls=[],historical=returned===oldPin;
+   const result={run:{planHash:returned,startedAt:new Date(start).toISOString(),deadlineAt:new Date(start+(historical?240000:660000)).toISOString(),
+     calls:historical?3:7,reservedOutputTokens:historical?20000:47000,repairUsed:false},stage:null,dispatchAllowed:false};
+   const load=modules({'./siteAdminDatabase':{siteAdminDatabase:{rpc:(_name,args)=>{calls.push(args);return {abortSignal:async()=>({data:result,error:null})};}}}});
+   const storeApi=load('lib/sites/siteGenerationPipelineStore.ts'),store=storeApi.createSitePipelineStore(identity);
+   if(returned!==pin&&!historical){await assert.rejects(store.open(plan,old),e=>e.code==='SITE_AI_PIPELINE_RECOVERY_REQUIRED');continue;}
+   await store.open(plan,old);await store.stage(historical?'writing':'write_home','read');
+   assert.equal(calls[0].p_plan_hash,pin);assert.equal(calls[1].p_plan_hash,returned);assert.equal(calls[1].p_stage,historical?'writing':'write_home');
+   if(!historical){
+     const bounds=()=>structuredClone(result);
+     for(const corrupt of [e=>e.run.calls=12,e=>e.run.reservedOutputTokens=85001,e=>e.run.deadlineAt=new Date(start+660001).toISOString()]){
+       const value=bounds();corrupt(value);assert.throws(()=>storeApi.parseSitePipelineEnvelope(value,pin,2));
+     }
+   }
+ }
+});

@@ -76,6 +76,22 @@ test('an extension retains a nonstandard historic role, while an explicit redesi
  assert.deepEqual(rebuilt.pages,candidate.pages);assert.equal(rebuilt.palette.accent,source.palette.accent);
  for(const key of ['id','contact','visuals','video'])assert.deepEqual(rebuilt[key],source[key]);
 });
+test('a long-form upgrade keeps the existing site and short approved pages, including a historical approach, while accepting the full new offer',()=>{
+ const legacy=site(4);legacy.pages[2].id='approach';legacy.artDirection.sections[2].pageId='approach';legacy.seo.pages[2].id='approach';
+ delete legacy.creationProgram;delete legacy.designIdentity;delete legacy.designSystem;
+ const candidate=site(6,'dynamic');candidate.editorialVolume='long-form-v1';
+ const offer=candidate.pages.find(page=>page.id==='service2');
+ offer.sections[0].body='Préparer les priorités de chaque espace. '.repeat(50).trim();
+ const extend={mode:'extend',pageCount:6,designIdentity:'dynamic'};
+ const merged=parseGeneratedSite(mergeSiteProjectRevision(legacy,extend,candidate));
+ assert.ok(merged);assert.equal(merged.id,legacy.id);assert.equal(merged.designSystem,undefined);
+ assert.equal(merged.editorialVolume,'long-form-v1');
+ for(const p of legacy.pages)assert.deepEqual(merged.pages.find(page=>page.id===p.id),p);
+ assert.equal(merged.pages.find(page=>page.id==='service2').sections[0].body,offer.sections[0].body);
+ assert.equal(parseGeneratedSite(mergeSiteProjectRevision(legacy,{...extend,mode:'rebuild'},candidate)).editorialVolume,'long-form-v1');
+ delete candidate.editorialVolume;
+ assert.equal(parseGeneratedSite(mergeSiteProjectRevision(legacy,extend,candidate)),null);
+});
 test('extending retains the original cover; only a newly signed dynamic rebuild can install it',()=>{
  const legacy=site(4,'dynamic'),immersive={...legacy,coverStyle:'immersive'},generated=site(6,'dynamic');
  const extend={mode:'extend',pageCount:6,designIdentity:'dynamic'};

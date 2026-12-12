@@ -34,10 +34,10 @@ function browserApp() {
   '../_components/DashboardViewerAccessProvider':"exports.useDashboardViewerAccess=()=>({actorUserId:'local-a',activeAccountId:'local-a',paidActionsLocked:false});",
   '../_components/DashboardAssistantScreenContext':"exports.useInrAssistantScreen=()=>{};",
   '../_hooks/useUnsavedExitGuard':"exports.useUnsavedExitGuard=()=>({confirmExit:async()=>true});",
-  '@/lib/inrcyDialog':"exports.confirmInrcy=async()=>true;",
-  './siteConnectionClient':"exports.requestSiteJson=async()=>({accountId:'local-a',allowed:true});",
+  '@/lib/inrcyDialog':"exports.confirmInrcy=async()=>window.confirmReset!==false;",
+  './siteConnectionClient':"exports.requestSiteJson=async(url,account,signal,method,body)=>{if(url==='/api/sites/creation-access')return {accountId:account,allowed:true};if(url!=='/api/sites/workspace-path')throw Error('Unexpected request');const key='server.path.'+account,current=JSON.parse(localStorage.getItem(key))||{accountId:account,path:null,revision:0};if(method!=='POST')return current;if(current.revision!==body.expectedRevision)throw Error('conflict');const next={...current,path:body.action==='reset'?null:body.path,revision:current.revision+1};localStorage.setItem(key,JSON.stringify(next));return next;};",
  };
- for(const name of ['../_components/HelpModal','./DashboardAssistantTrigger','./WordPressConnectionPanel','./SiteImportWorkspace'])fixtures[name]='module.exports=()=>null;';
+ for(const name of ['../_components/HelpModal','./DashboardAssistantTrigger','./WordPressConnectionPanel'])fixtures[name]='module.exports=()=>null;';
  return `const dictionary=${JSON.stringify(dictionary)},sources=${JSON.stringify({...sources,...fixtures})},cache={};const styles=${JSON.stringify(styles)};function load(id){if(id.endsWith('.css'))return {__esModule:true,default:styles[id].classes};if(cache[id])return cache[id].exports;if(!sources[id])throw Error(id);const m=cache[id]={exports:{}};new Function('module','exports','require','process','dictionary',sources[id])(m,m.exports,load,{env:{NODE_ENV:'production'}},dictionary);return m.exports;}load('react-dom/client').createRoot(document.querySelector('#root')).render(load('react').createElement(load('./SitesClient').default));`;
 }
 test('studio path cards, formats and artistic samples remain reachable within a single scrolling surface', {timeout:90000}, async()=>{
@@ -54,17 +54,19 @@ test('studio path cards, formats and artistic samples remain reachable within a 
     requests.push(url.href);return route.abort();
    });
    await page.goto('https://studio.example.test/');await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0;background:#0b142c;font:14px/1.5 system-ui;color:#eff4ff}'+Object.values(styles).map(entry=>entry.css).join('\n')});
+   await page.evaluate(()=>localStorage.setItem('inrcy:site-preparation:v1:local-a:local-a',JSON.stringify({version:1,path:'import',notes:'Ancien fichier du pro'})));
    await page.addScriptTag({content:code});
    const overview=page.locator('[data-site-overview]');await overview.waitFor();
    const cards=overview.locator('[data-site-choice]');
-   assert.deepEqual(await cards.evaluateAll(elements=>elements.map(el=>el.dataset.siteChoice)),['connect','import','create']);
+   assert.deepEqual(await cards.evaluateAll(elements=>elements.map(el=>el.dataset.siteChoice)),['connect','create']);
    const layout=await overview.evaluate(el=>({body:document.documentElement.scrollWidth,frame:el.clientWidth,inner:el.scrollWidth,scrollers:[...el.querySelectorAll('*')].filter(n=>/auto|scroll/u.test(getComputedStyle(n).overflowY)&&n.scrollHeight>n.clientHeight+1).length}));
    assert.ok(layout.body<=width+1&&layout.inner<=layout.frame+1);assert.equal(layout.scrollers,0);
    const screenshot=async suffix=>{if(process.env.INRCY_SITE_RESULT_SCREENSHOTS&&width>=390)await page.screenshot({path:path.join(process.env.INRCY_SITE_RESULT_SCREENSHOTS,'studio-'+suffix+'-'+(width===390?'mobile':'ordinateur')+'.png')});};
    await screenshot('parcours');
-   for(const path of ['connect','import','create']){
+   for(const path of ['connect','create']){
     const option=page.locator('[data-site-choice="'+path+'"]');await option.focus();await page.keyboard.press('Enter');
-    const active=page.getByRole('tab',{selected:true});await active.waitFor().catch(error=>{throw Error(JSON.stringify({name,width,path,errors}),{cause:error});});assert.equal(await active.getAttribute('data-site-path'),path);
+    const active=page.locator('[data-site-path]');await active.waitFor().catch(error=>{throw Error(JSON.stringify({name,width,path,errors}),{cause:error});});assert.equal(await active.getAttribute('data-site-path'),path);
+    assert.equal(await page.locator('[data-site-choice], [role="tablist"]').count(),0);
     if(path==='create') {
      for(const count of [4,6,8]){
        const btn=page.getByRole('button',{name:count+' pages',exact:true});await btn.click();assert.equal(await btn.getAttribute('aria-pressed'),'true');
@@ -75,7 +77,15 @@ test('studio path cards, formats and artistic samples remain reachable within a 
      for(const style of ['Luxury','Dynamic','Authentic']){const radio=page.locator('[data-preset="'+style+'"] input');await radio.check();assert.equal(await radio.isChecked(),true);}
      await page.locator('[data-site-page-picker]').scrollIntoViewIfNeeded();await screenshot('formats');
      await page.locator('[data-site-direction-picker]').scrollIntoViewIfNeeded();await screenshot('themes');
-    } else {await page.getByRole('button',{name:dictionary.overviewNavigation,exact:true}).click();await overview.waitFor();await page.waitForFunction(()=>document.activeElement?.id==='site-overview-title');}
+    } else {
+      await page.reload();await page.addScriptTag({content:code});
+      await page.locator('[data-site-path="connect"]').waitFor();assert.equal(await overview.count(),0);
+      await page.evaluate(()=>{window.confirmReset=false;});await page.locator('[data-reset-site-path]').click();
+      assert.equal(await page.locator('[data-site-path]').getAttribute('data-site-path'),'connect');
+      await page.evaluate(()=>{window.confirmReset=true;});await page.locator('[data-reset-site-path]').click();
+      await overview.waitFor();await page.waitForFunction(()=>document.activeElement?.id==='site-overview-title');
+      await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}'+Object.values(styles).map(entry=>entry.css).join('\n')});
+    }
    }
    assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
   } finally {await browser.close();}

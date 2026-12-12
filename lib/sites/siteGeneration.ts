@@ -15,6 +15,7 @@ import { runDurableSiteGeneration } from "./siteGenerationExecution";
 import { hasUnsupportedSiteCopy, hasUnsupportedSiteEditorialClaim } from "./siteGenerationFactualSafety";
 import { SITE_ART_SCHEMA, SITE_ART_V2_SCHEMA, parseSiteArtDirection } from "./siteArtDirection";
 import { siteCompositionIssues } from "./siteCompositionQuality";
+import { SITE_LONG_FORM_SECTION_LIMITS } from "./siteProjectLimits";
 import { SITE_PAGE_ORDER, SITE_LEGACY_PAGE_IDS, planNewSitePages, planSitePagesForIds, sitePageSourceNeed } from "./sitePagePlanning";
 import type { SiteImportFacts } from "./siteImportProvenanceContracts";
 
@@ -54,13 +55,18 @@ export const SITE_GENERATION_RESPONSE_SCHEMA = {
   },
 };
 /** Creation passes its selected recipe; refinement passes the immutable accepted page IDs. */
-export function siteGenerationResponseSchema(pageIds: readonly SiteGeneratedPageId[] = SITE_LEGACY_PAGE_IDS, requireV2 = false) {
+export function siteGenerationResponseSchema(pageIds: readonly SiteGeneratedPageId[] = SITE_LEGACY_PAGE_IDS, requireV2 = false, longForm = false) {
   if (!planSitePagesForIds(pageIds)) throw new SiteApiError("SITE_INVALID_REQUEST", 400);
   const schema = structuredClone(SITE_GENERATION_RESPONSE_SCHEMA);
   schema.properties.pages.minItems = pageIds.length; schema.properties.pages.maxItems = pageIds.length;
   schema.properties.seo.properties.pages.minItems = pageIds.length; schema.properties.seo.properties.pages.maxItems = pageIds.length;
   // V2 permits concise pages. The V1 generation floor is preserved in validation below.
   schema.properties.pages.items.properties.sections.minItems = 2;
+  if (longForm) {
+    const section = schema.properties.pages.items.properties.sections.items.properties;
+    section.body.maxLength = SITE_LONG_FORM_SECTION_LIMITS.body;
+    section.items.items.maxLength = SITE_LONG_FORM_SECTION_LIMITS.item;
+  }
   if (requireV2) {
     schema.properties.artDirection.anyOf = [SITE_ART_V2_SCHEMA];
     schema.properties.pages.items.required.push("navLabel");
@@ -161,17 +167,18 @@ export function validateSiteTextFragments(strings: string[], state: SiteCreation
     if ((text.match(/\p{N}+(?:[.,]\p{N}+)?%?/gu) ?? []).some(number => !numbers.has(number))) return invalid();
   }
 }
-export function validateSiteGeneratedText(value: unknown, state: SiteCreationProjectState, expectedPageIds: readonly SiteGeneratedPageId[] = SITE_LEGACY_PAGE_IDS, approvedImport?: Omit<SiteImportFacts, "contact">, requireV2 = false, preserveMissingNavigation = false, businessFacts?: Record<string, string | string[]>, nativeForm = businessFacts !== undefined): GeneratedText {
+export function validateSiteGeneratedText(value: unknown, state: SiteCreationProjectState, expectedPageIds: readonly SiteGeneratedPageId[] = SITE_LEGACY_PAGE_IDS, approvedImport?: Omit<SiteImportFacts, "contact">, requireV2 = false, preserveMissingNavigation = false, businessFacts?: Record<string, string | string[]>, nativeForm = businessFacts !== undefined, longForm = false): GeneratedText {
   const invalid = () => { throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502); };
-  try { assertAiJsonMatchesSchema(value, siteGenerationResponseSchema(expectedPageIds)); } catch { return invalid(); }
-  if (JSON.stringify(value).length > 120000) return invalid();
+  try { assertAiJsonMatchesSchema(value, siteGenerationResponseSchema(expectedPageIds, false, longForm)); } catch { return invalid(); }
+  const serialized = JSON.stringify(value);
+  if (longForm ? Buffer.byteLength(serialized, "utf8") > 500000 : serialized.length > 120000) return invalid();
   const generated = value as GeneratedText, brief = briefFor(state, approvedImport, businessFacts);
   const artDirection = parseSiteArtDirection(generated.artDirection, generated.pages);
   if (!artDirection) return invalid();
   if (requireV2 && artDirection.version !== 2) return invalid();
   if (artDirection.version === 2 && generated.pages.some(page => page.navLabel === undefined ? !preserveMissingNavigation : typeof page.navLabel !== "string" || !page.navLabel.trim() || page.navLabel.length > 28)) return invalid();
   if (artDirection.version === 1 && generated.pages.some(page => page.sections.length < (expectedPageIds.length === 6 ? 4 : 3))) return invalid();
-  if (siteCompositionIssues({ pages: generated.pages, artDirection }).length) return invalid();
+  if (siteCompositionIssues({ pages: generated.pages, artDirection, editorialVolume: longForm ? "long-form-v1" : undefined }).length) return invalid();
   const pages = generated.pages.map(page => page.id);
   if (pages.length !== expectedPageIds.length || pages.some((id, index) => id !== expectedPageIds[index]) || new Set(pages).size !== pages.length || pages[0] !== "home" || pages.at(-1) !== "contact" || !pages.includes("services")) return invalid();
   const seoIds = generated.seo.pages.map(page => page.id);
@@ -212,7 +219,7 @@ export async function generateSiteProject(request: Request): Promise<SiteDurable
   request.signal.throwIfAborted();
   const context = await readSiteCreationGenerationContext(request, access, input.answers, input.revision);
   const requested = input.answers.pages, pagePlan = planNewSitePages(Array.isArray(requested) ? requested.length : 4);
-  return runDurableSiteGeneration({ request, access, recovery,
+  return runDurableSiteGeneration({ request, access, recovery, pageWriting: Boolean(pagePlan),
     canonical: { operation: "generate", accountId: access.accountId, dnaRevision: input.revision, preferences: input.answers, instruction: instructions, sourceProjectHash: null },
     assertCurrent: async () => { await readSiteCreationGenerationContext(request, access, input.answers, input.revision); },
     authorizeBeforeDebit: async () => {
@@ -228,10 +235,10 @@ export async function generateSiteProject(request: Request): Promise<SiteDurable
       const prompt = siteGenerationPrompt(context.state, instructions, pagePlan.pageIds, undefined, true, context.editorialDna?.businessFacts);
       const brand = await loadSiteBrandIdentity(access.accountId, request.signal);
       request.signal.throwIfAborted();
-      const generated = await generateSiteWithModels({ accountId: access.accountId, pageIds: pagePlan.pageIds, enableCreationProgram: true, creationProgramVersion:2,
+      const generated = await generateSiteWithModels({ accountId: access.accountId, pageIds: pagePlan.pageIds, enableCreationProgram: true, creationProgramVersion:2, enableLongForm: true,
         system: prompt.system, briefInput: prompt.input, instruction: instructions, brand, editorialDna: context.editorialDna,
         store: createSitePipelineStore(execution.pipelineIdentity(), finish => execution.registerPipelineFinal(finish)), signal: request.signal,
-        validate: (value, editorial) => validateSiteGeneratedText(value, context.state, pagePlan.pageIds, undefined, true, false, editorial ? context.editorialDna?.businessFacts ?? {} : undefined),
+        validate: (value, editorial, longForm) => validateSiteGeneratedText(value, context.state, pagePlan.pageIds, undefined, true, false, editorial ? context.editorialDna?.businessFacts ?? {} : undefined, editorial, longForm),
         validateFragments: (strings, editorial) => validateSiteTextFragments(strings, context.state, undefined, editorial ? context.editorialDna?.businessFacts ?? {} : undefined), beforeCall });
       // Preserve the admitted result using its original authoritative facts BEFORE any browser abort or fresh entitlement/ADN read.
       const fields = context.state.questionnaire.fields, publicEmail = fields.publicEmail.value;

@@ -14,13 +14,17 @@ test('the actual client sends an attested import to the same refinement endpoint
  const result=await client.refinePreview(options);assert.deepEqual(result.project.importSource,p.importSource);assert.equal(calls,1);
  const historical=structuredClone(p);delete historical.importSource;await assert.rejects(client.refinePreview({...options,project:historical}),e=>e.code==='SITE_IMPORT_REFINEMENT_UNAVAILABLE');assert.equal(calls,1);
 });
-test('the real preview refinement attribute admits signed imports, keeps historical imports closed and respects pending work',()=>{
+test('the real preview refinement attribute admits an unsigned historical project only after matching publication proof and respects pending work',()=>{
  const relative='app/dashboard/sites/SiteQuickCreate.tsx',file=[ROOT,BASE].map(root=>path.join(root,relative)).find(fs.existsSync),text=fs.readFileSync(file,'utf8');
  const source=ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let expression;
  function visit(node){if(ts.isJsxAttribute(node)&&node.name.getText(source)==='canRefine')expression=node.initializer.expression.getText(source);ts.forEachChild(node,visit);}visit(source);assert.ok(expression);
- const canRefine=new Function('result','generationPending','return '+expression);
+ const canRefine=new Function('result','generationPending','publishedFileProjectId','return '+expression);
  assert.equal(canRefine({project:{id:'import-'+ 'a'.repeat(32),importSource:{version:1}}},false),true);
  assert.equal(canRefine({project:{id:'import-'+ 'a'.repeat(32)}},false),false);
+ const published='import-'+'b'.repeat(32);
+ assert.equal(canRefine({project:{id:published}},false,published),true);
+ assert.equal(canRefine({project:{id:published}},true,published),false);
+ assert.equal(canRefine({project:{id:published}},false,'other-project'),false);
  assert.equal(canRefine({project:{id:'ordinary'}},false),true);
  assert.equal(canRefine({project:{id:'ordinary'}},true),false);
  assert.equal(canRefine({project:{id:'import-'+ 'a'.repeat(32),importSource:{version:1}}},true),false);

@@ -27,3 +27,4 @@
   .editPanel select { font-size:16px; }
 }
 @media (max-height:520px) and (min-width:701px) { .editPanel { max-height:calc(100% - 74px); } }
+.photoPicker{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 9px;min-width:0}.photoPicker>label,.photoPicker>.blockLibrary{grid-column:1/-1}.photoPicker select{width:100%;min-width:0}.photoPicker button,.photoPicker select{min-height:36px;font:inherit;color:inherit;background:#18273e;border:1px solid #7789a1;border-radius:6px;padding:5px 8px}.photoPicker>label{font-size:.84rem}.blockLibrary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.blockLibrary img{display:block;width:100%;object-fit:cover}.blockLibrary button span{display:block;overflow-wrap:anywhere;font-size:.8rem}.blockLibrary nav{grid-column:1/-1;display:flex;justify-content:space-between}

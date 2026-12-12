@@ -8,9 +8,6 @@ function PathArtwork({ path }: { path: SitePath }) {
     {path === "connect" ? <span className={css.connection}>
       <span className={css.browser}><span className={css.terrace} /></span>
       <span className={css.wordpress} />
-    </span> : path === "import" ? <span className={css.archive}>
-      <span className={css.fileHtml}>HTML</span><span className={css.fileZip}>ZIP</span>
-      <span className={css.folder} />
     </span> : <span className={css.creation}>
       <span className={css.browser}><span className={css.sample} /></span>
       <span className={css.dna} />
@@ -24,7 +21,6 @@ export default function SiteWorkspaceOverview({ headingRef, busy, onSelect }: {
   const t = useTranslations("dashboard.siteWorkspace");
   const content = {
     connect: [t("overviewConnectTitle"), t("overviewConnectDescription"), t("overviewConnectAction")],
-    import: [t("overviewImportTitle"), t("overviewImportDescription"), t("overviewImportAction")],
     create: [t("overviewCreateTitle"), t("overviewCreateDescription"), t("overviewCreateAction")],
   } satisfies Record<SitePath, [string, string, string]>;
   return <section className={css.overview} aria-labelledby="site-overview-title" data-site-overview>

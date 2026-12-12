@@ -26,6 +26,24 @@ const recipes: Record<SiteDesignSystemId, Composition> = {
   "authentique-8": {columns:"1fr .48fr", grid:'"art art" "head text"', mobile:'"art" "head" "text"', measure:"17ch", ratio:"2.9", space:82, layouts:["diptych","inset","index"]},
 };
 
+type ReadingLayout = "left" | "right" | "panorama" | "inset" | "portrait" | "spread";
+const readingSequences: Record<SiteDesignSystemId, readonly ReadingLayout[]> = {
+  "luxe-4": ["portrait","spread","right","panorama","left","inset"],
+  "luxe-6": ["panorama","right","portrait","spread","inset","left"],
+  "luxe-8": ["spread","portrait","panorama","left","inset","right"],
+  "dynamique-4": ["panorama","inset","left","spread","right","portrait"],
+  "dynamique-6": ["right","panorama","spread","inset","portrait","left"],
+  "dynamique-8": ["left","panorama","right","portrait","spread","inset"],
+  "authentique-4": ["left","right","inset","portrait","panorama","spread"],
+  "authentique-6": ["portrait","left","spread","right","panorama","inset"],
+  "authentique-8": ["inset","spread","portrait","panorama","right","left"],
+};
+
+export function readingBlockLayout(system: SiteDesignSystem, pageId: string, index: number) {
+  const offset = ["home","services","about","area","service2","contact","service3","faq","approach"].indexOf(pageId);
+  return readingSequences[system.id][(Math.max(0,offset)+index)%6];
+}
+
 export function systemBlockLayout(system: SiteDesignSystem, index: number, type: SiteGeneratedSection["type"], inherited?: SiteCompositionLayout): SiteCompositionLayout {
   if (type === "hero" || inherited === "accordion") return inherited ?? "split";
   if (type === "contact") return "contact";

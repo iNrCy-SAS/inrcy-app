@@ -15,7 +15,7 @@ import { mentionsSiteContactForm } from "./siteGenerationFactualSafety";
 import { assertSiteProjectImages } from "./siteImages";
 import { parseSitePersonalization, siteGenerationPreferenceAnswers, siteGenerationPrompt, validateSiteTextFragments, validateSiteGeneratedText } from "./siteGeneration";
 import type { SiteBlockTarget, SiteDurableGenerationResult, SiteRefinementMode } from "./generationContracts";
-import { verifySiteImport, siteImportModelFacts, siteImportModelReference } from "./siteImportProvenance";
+import { verifySiteImport, siteImportModelFacts, siteImportModelReference, siteImportProjectFacts } from "./siteImportProvenance";
 export async function refineSiteProject(request: Request): Promise<SiteDurableGenerationResult | Response> {
   const access = await requireSiteCreationAccess(request), limited = await requireSiteMutation(request, access); if (limited) return limited;
   const body = await readSiteBody(request, 524288);
@@ -27,7 +27,14 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
   const parsed = parseSiteCreationProjectRequest({ dnaRevision: body.dnaRevision, answers: body.answers });
   const preparation = { ...parsed, answers: siteGenerationPreferenceAnswers(parsed.answers) };
   if (!project || redesign && (blockTarget || refinementMode || !siteRevisionPages(project, redesign)) || blockTarget && (refinementMode || (project.artDirection?.version !== 2 && blockTarget.part !== "text") || !project.pages.find(page => page.id === blockTarget?.pageId)?.sections[blockTarget.sectionIndex])) throw new SiteApiError("SITE_INVALID_REQUEST");
-  const imported = project.id.startsWith("import-") || project.importSource ? verifySiteImport(project, access.accountId) : null;
+  const publishedImport = !project.importSource && project.id.startsWith("import-")
+    ? await (await import("./sitePublishedImport")).readPublishedSiteImport(access,project.id,request.signal) : null;
+  const imported = project.importSource ? verifySiteImport(project, access.accountId)
+    : publishedImport?.importSource ? verifySiteImport(publishedImport, access.accountId)
+    : publishedImport ? {facts:siteImportProjectFacts(publishedImport)} : null;
+  if (project.id.startsWith("import-") && !imported) throw new SiteApiError("SITE_IMPORT_REFINEMENT_UNAVAILABLE",409);
+  if (imported && (project.contact.email !== imported.facts.contact.email || project.contact.phone !== imported.facts.contact.phone))
+    throw new SiteApiError("SITE_IMPORT_REFINEMENT_UNAVAILABLE",409);
   const importedFacts = imported ? siteImportModelFacts(imported.facts) : undefined;
   const contextAnswers = redesign ? { ...preparation.answers, language: project.language, tone: project.tone } : preparation.answers;
   const pageIds = redesign ? planNewSitePages(redesign.pageCount)!.pageIds : project.pages.map(page => page.id);
@@ -46,7 +53,7 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
   if (system.length + input.length > 96000) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
   if (project.visuals || project.video) await assertSiteProjectImages(access.accountId, project, { signal: request.signal });
   request.signal.throwIfAborted();
-  return runDurableSiteGeneration({ request, access, recovery: body.recovery,
+  return runDurableSiteGeneration({ request, access, recovery: body.recovery, pageWriting: Boolean(redesign),
     canonical: { operation: "refine", accountId: access.accountId, dnaRevision: preparation.revision, preferences: preparation.answers, instruction: instructions,
       sourceProjectHash: createHash("sha256").update(JSON.stringify(project)).digest("hex"), ...(refinementMode ? { refinementMode } : {}), ...(blockTarget ? { blockTarget } : {}), ...(redesign ? { redesign } : {}) },
     assertCurrent: async () => { await readSiteCreationGenerationContext(request, access, contextAnswers, preparation.revision); },
@@ -59,10 +66,10 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
       const brand = await loadSiteBrandIdentity(access.accountId, request.signal);
       request.signal.throwIfAborted();
       const generated = await generateSiteWithModels({ accountId: access.accountId, pageIds, system, briefInput: input,
-        instruction: instructions, brand, source: project, ...(redesign ? { enableCreationProgram: true, creationProgramVersion: 2, redesign, editorialDna } : {}), ...(imported ? { modelReference: siteImportModelReference(project) } : {}), mode: refinementMode, blockTarget,
+        instruction: instructions, brand, source: project, ...(redesign ? { enableCreationProgram: true, creationProgramVersion: 2, enableLongForm: true, redesign, editorialDna } : {}), ...(imported ? { modelReference: siteImportModelReference(project) } : {}), mode: refinementMode, blockTarget,
         store: createSitePipelineStore(execution.pipelineIdentity(), finish => execution.registerPipelineFinal(finish)), signal: request.signal,
-        validate: (value, editorial) => validateSiteGeneratedText(value, state, pageIds, importedFacts, !!redesign || project.artDirection?.version === 2,
-          project.artDirection?.version === 2 && project.pages.some(page => page.navLabel === undefined) && !pageIds.some(id => id === "service2" || id === "service3"), editorial ? editorialDna?.businessFacts ?? {} : undefined, editorial && redesignedForm || acceptedForm),
+        validate: (value, editorial, longForm) => validateSiteGeneratedText(value, state, pageIds, importedFacts, !!redesign || project.artDirection?.version === 2,
+          project.artDirection?.version === 2 && project.pages.some(page => page.navLabel === undefined) && !pageIds.some(id => id === "service2" || id === "service3"), editorial ? editorialDna?.businessFacts ?? {} : undefined, editorial && redesignedForm || acceptedForm, longForm || project.editorialVolume === "long-form-v1"),
         validateFragments: (strings, editorial) => validateSiteTextFragments(strings, state, importedFacts, editorial ? editorialDna?.businessFacts ?? {} : undefined, editorial && redesignedForm || acceptedForm), beforeCall });
       const fields = state.questionnaire.fields, publicEmail = fields.publicEmail.value;
       const email = publicEmail && !/[<>"'\r\n]/u.test(publicEmail) ? publicEmail : null;

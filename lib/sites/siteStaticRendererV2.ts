@@ -4,11 +4,11 @@ import { staticSiteBaseUrl, staticSiteEscape, staticSitePreviewUrls, staticSiteP
 import { resolveStaticSiteComposition, staticSiteNewsWidgetUrl, type SiteCompositionLayout, type StaticSiteNewsWidget } from "./siteStaticPresentation";
 import { siteSurfaceTint } from "./siteArtDirection";
 import { renderSiteAreaMap } from "./siteAreaPresentation";
-import { renderSiteContactForm } from "./siteContactForm";
+import { renderSiteContactForm, siteContactFormHeading } from "./siteContactForm";
 import { siteProgramShell } from "./siteProgramShellStyles";
 import { renderSiteLegalDocuments } from "./siteLegalDocuments";
 import { resolveSiteDesignSystem } from "./siteDesignSystems";
-import { systemBlockLayout } from "./siteSystemComposition";
+import { readingBlockLayout, systemBlockLayout } from "./siteSystemComposition";
 import { immersiveSiteShell } from "./siteImmersiveShell";
 
 const language = {
@@ -29,6 +29,7 @@ const plus = '<span class="inrcy-site-plus" aria-hidden="true"></span>';
 /** A decorative editorial device, never an invented company logo or a factual badge. */
 const burst = '<svg class="inrcy-site-burst" viewBox="0 0 120 120" fill="none" aria-hidden="true"><path d="m60 0 9 37 33-19-19 33 37 9-37 9 19 33-33-19-9 37-9-37-33 19 19-33L0 60l37-9-19-33 33 19Z" fill="currentColor"/></svg>';
 const e = staticSiteEscape;
+const paragraphBreak = /(?:\r?\n[\t ]*){2,}/u;
 
 function safePageHref(value: string | undefined): string {
   if (!value || /[\\\s<>"'\u0000-\u001f\u007f]/u.test(value)) throw new Error("SITE_STATIC_INVALID_URL");
@@ -43,6 +44,9 @@ function foreground(background: string, candidate: string): string {
   };
   const a = luminance(background), b = luminance(candidate);
   return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5 ? candidate : generatedAccentText(background);
+}
+function blendSurface(a: string, b: string, ratio: number) {
+  return "#" + [1,3,5].map(i => Math.round(parseInt(a.slice(i,i+2),16)*(1-ratio)+parseInt(b.slice(i,i+2),16)*ratio).toString(16).padStart(2,"0")).join("");
 }
 function imageMarkup(image: SiteGeneratedImage, illustration: string, hero: boolean | "cover" = false, target?: string, enlargeLabel?: string): string {
   const enlarge = enlargeLabel ? `<a class="inrcy-image-enlarge" href="${e(image.url)}" aria-label="${e(enlargeLabel + " — " + image.alt)}">${e(enlargeLabel)}${arrow}</a>` : "";
@@ -66,6 +70,16 @@ function contactMarkup(project: SiteGeneratedProject, words: readonly string[], 
 export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; pageId: SiteGeneratedPageId; urls?: StaticSiteUrls; newsWidget?: StaticSiteNewsWidget | null; contactAction?: string }): string {
   const project = staticSiteProject(input.project), composition = resolveStaticSiteComposition(project, input.pageId);
   const designSystem = resolveSiteDesignSystem(project);
+  const prose = (value: string, cssClass = "") => {
+    const parts = designSystem || project.editorialVolume ? value.trim().split(paragraphBreak) : [value];
+    if (parts.length < 2) return `<p${cssClass ? ` class="${cssClass}"` : ""}>${e(value)}</p>`;
+    return `<div class="inrcy-reading${cssClass ? " " + cssClass : ""}">${parts.map(part => `<p>${e(part)}</p>`).join("")}</div>`;
+  };
+  const readingParts = (value: string) => {
+    if (!designSystem || project.editorialVolume !== "long-form-v1" || value.length < 640) return [value,""];
+    const [opening,...rest] = value.trim().split(paragraphBreak);
+    return [opening,rest.join("\n\n")];
+  };
   const newsUrl = staticSiteNewsWidgetUrl(input.newsWidget);
   const { art, page, plan, hero, heroIndex, heroImage, sections, program, programPage, pageOpening, companion } = composition;
   const surfaceStyle = (background: string | undefined) => {
@@ -129,9 +143,14 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   const kicker = hero && hero.title !== page.title ? hero.title : page.id === "home" ? brand : label(page.id);
   const headingText = hero?.presentation?.heroHeading ?? page.title;
   const heading = (program && kicker.toLocaleLowerCase() === headingText.toLocaleLowerCase() ? "" : `<p class="inrcy-site-kicker">${e(kicker)}</p>`) + `<h1>${e(headingText)}</h1>`;
-  const lead = hero?.body || (program && page.id !== "home" ? "" : project.tagline);
-  const introduction = (lead || !program ? `<p class="inrcy-site-lead">${e(lead)}</p>` : "") + `${hero?.items.length ? `<ul class="inrcy-site-intro-points">${hero.items.map(text => `<li>${e(text)}</li>`).join("")}</ul>` : ""}${cta(hero)}`;
+  const [lead, openingTail] = readingParts(hero?.body || (program && page.id !== "home" ? "" : project.tagline));
+  const introduction = (lead || !program ? prose(lead, "inrcy-site-lead") : "") + `${hero?.items.length ? `<ul class="inrcy-site-intro-points">${hero.items.map(text => `<li>${e(text)}</li>`).join("")}</ul>` : ""}${cta(hero)}`;
   html += '<main id="inrcy-site-main" tabindex="-1">';
+  const firstSection = sections[0]?.section;
+  const articleOpening = project.editorialVolume === "long-form-v1" && designSystem && page.id !== "home" && !hero
+    && firstSection && !firstSection.presentation?.layout && !firstSection.presentation?.density;
+  const directContact = !articleOpening && pageOpening === "contact" ? contactMarkup(project, words) : "";
+  if (!articleOpening) {
   const systemHome = designSystem && page.id === "home" && !cover && !hero?.presentation?.heroLayout && pageOpening;
   if (systemHome) {
     const id = heroIndex >= 0 ? ` id="inrcy-section-home-${heroIndex + 1}" data-consumed-section="${heroIndex}"` : "";
@@ -141,7 +160,7 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
     html += `<div class="inrcy-system-opening" data-system-opening="${designSystem.opening}" data-has-image="${gallery.length > 0}"${id}${blockSurface(hero)}><div class="inrcy-system-heading">${heading}</div><div class="inrcy-system-text">${text}</div>${plates ? `<div class="inrcy-system-plates">${plates}</div>` : ""}`;
   } else {
     html += `<div class="inrcy-site-intro${cover ? " inrcy-cover" : ""}"${blockSurface(hero)} data-opening="${opening}"${frame} data-has-image="${Boolean(heroImage)}"${heroIndex >= 0 ? ` id="inrcy-section-${page.id}-${heroIndex + 1}" data-consumed-section="${heroIndex}"` : ""}><div class="${cover ? "inrcy-cover-copy" : "inrcy-site-intro-copy"}">`;
-    if (cover) html += heading + (lead ? `<p class="inrcy-cover-lead">${e(lead)}</p>` : "")
+    if (cover) html += heading + (lead ? prose(lead, "inrcy-cover-lead") : "")
       + (cta(hero) || anchor("services", label("services"), "inrcy-site-cta"))
       + (hero?.items.length ? `<ul class="inrcy-site-intro-points">${hero.items.map(text => `<li>${e(text)}</li>`).join("")}</ul>` : "") + "</div>";
     else html += pageOpening ? `<div class="inrcy-program-heading">${heading}</div>${introduction ? `<div class="inrcy-program-deck">${introduction}</div>` : ""}</div>` : heading + introduction + "</div>";
@@ -154,15 +173,18 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
       html += pageOpening ? `<div class="inrcy-program-art" data-paired="${Boolean(companion)}"${widePair ? ' data-wide-pair' : ""}>${picture}${companion ? imageMarkup(companion, words[11], false, undefined, enlarge) : ""}</div>` : picture;
     }
   }
-  const directContact = pageOpening === "contact" ? contactMarkup(project, words) : "";
   html += directContact;
+  if (openingTail) html += `<div class="inrcy-opening-tail">${prose(openingTail)}</div>`;
   html += `${!program && plan.opening === 'lead' && art.signature !== 'quiet' ? '<span class="inrcy-site-hero-signature" aria-hidden="true">' + burst + '</span>' : ''}</div>`;
+  }
   const offerPages = program && page.id === "home" ? project.pages.filter(item => ["services", "service2", "service3"].includes(item.id)) : [];
   const offerSection = offerPages.length === 3 ? sections.find(item => item.section.type === "services") : undefined;
   const showChapters = page.id === "home" && (!program || !offerSection && (program.id === "offer-collection" || program.id === "decision-guide"));
   const chapters = showChapters ? project.pages.filter(item => !['home', 'contact', 'faq', 'about', 'area', 'approach'].includes(item.id)).slice(0, 3) : [];
   if (chapters.length) html += `<nav class="inrcy-site-chapters" aria-label="${e(words[8])}">${chapters.map((item, index) => `<a href="${e(links[item.id])}" data-site-page="${item.id}"><span class="inrcy-site-chapter-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><span>${e(label(item.id))}</span>${arrow}</a>`).join('')}</nav>`;
-  html += `${page.id === 'area' ? renderSiteAreaMap(project) : ''}<div class="inrcy-site-sections">`;
+  const illustrated = project.editorialVolume === "long-form-v1";
+  const territory = page.id === "area" ? renderSiteAreaMap(project) : "";
+  html += `${illustrated ? "" : territory}<div class="inrcy-site-sections">`;
   let renderedContacts = Boolean(directContact), renderedVideo = false, renderedNews = false;
   const finalCtaIndex = sections.reduce((found, item) => item.section.type === "cta" ? item.index : found, -1);
   const newsMarkup = () => {
@@ -180,10 +202,12 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   for (const item of sections) {
     if (item.index === finalCtaIndex) html += videoMarkup() + newsMarkup();
     const { section, index, density, images } = item;
+    const feature = illustrated && designSystem && !section.presentation?.layout && !section.presentation?.density ? readingBlockLayout(designSystem,page.id,index) : null;
+    const drawing = illustrated && page.id === "area" && index === 0 && !section.presentation?.imageIds ? territory : "";
     const layout: SiteCompositionLayout = page.id === "faq" ? "accordion" : section.type === "contact" ? "contact" : item.layout;
     const defaultScene = !designSystem || item.layout === systemBlockLayout(designSystem, index, section.type, item.layout)
       && density === programPage?.blocks[index]?.density;
-    const scene = immersiveEdition && defaultScene && layout !== "accordion" && !section.presentation?.layout && !section.presentation?.density;
+    const scene = !illustrated && immersiveEdition && defaultScene && layout !== "accordion" && !section.presentation?.layout && !section.presentation?.density;
     const automaticCarousel = !section.presentation?.layout && layout !== 'diptych' && layout !== 'index'
       && (layout === 'showcase' && art.concept === 'immersive' || art.rhythm === 'progressive' && index % 2 === 0);
     const carousel = images.length > 1 && !scene && (item.layout === 'carousel' || automaticCarousel);
@@ -191,9 +215,17 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
       : index % 3 === 2 && art.signature !== 'quiet' ? 'accent' : index % 3 === 1 ? 'tint' : 'plain';
     const adjusted = project.designIdentity && (section.presentation?.layout || section.presentation?.density) ? ' data-local-layout="true"' : '';
     const attrs = `class="${scene ? "inrcy-edition-scene" : "inrcy-project-section"}" id="inrcy-section-${page.id}-${index + 1}" data-section="${section.type}" data-layout="${layout}" data-density="${density}"${adjusted} data-has-media="${images.length > 0}" data-items="${section.items.length}" data-color-block="${colorBlock}" data-photo-flow="${carousel ? 'carousel' : 'mosaic'}"${blockSurface(section)}`;
-    const body = `<p>${e(section.body)}</p>`;
-    let items = section.items.length ? `<${layout === "steps" ? "ol" : "ul"} class="inrcy-section-items">${section.items.map((text, position) => `<li>${layout === "steps" || layout === "bento" ? `<span class="inrcy-section-number" aria-hidden="true">${String(position + 1).padStart(2, "0")}</span>` : ""}<${section.type === "services" && (layout === "cards" || layout === "bento") ? "h3" : "p"}>${e(text)}</${section.type === "services" && (layout === "cards" || layout === "bento") ? "h3" : "p"}></li>`).join("")}</${layout === "steps" ? "ol" : "ul"}>` : "";
+    const body = prose(section.body);
+    const cards = section.type === "services" && (layout === "cards" || layout === "bento");
+    let items = section.items.length ? `<${layout === "steps" ? "ol" : "ul"} class="inrcy-section-items">${section.items.map((text, position) => {
+      const number = layout === "steps" || layout === "bento" ? `<span class="inrcy-section-number" aria-hidden="true">${String(position + 1).padStart(2, "0")}</span>` : "";
+      const label = designSystem && cards ? /^([^\n]{3,56}?)(?:\s*:\s+|\s+[—–]\s+|\r?\n+)([\s\S]{24,})$/u.exec(text) : null;
+      const content = label ? `<h3>${e(label[1])}</h3>${prose(label[2])}`
+        : cards && (!designSystem || text.length <= 96) ? `<h3>${e(text)}</h3>` : prose(text);
+      return `<li>${number}${content}</li>`;
+    }).join("")}</${layout === "steps" ? "ol" : "ul"}>` : "";
     const shownInOffers = new Set<string>();
+    const illustratedDirectory = Boolean(feature && item === offerSection && images.length >= offerPages.length);
     if (item === offerSection) {
       const entries = offerPages.map((offer, position) => {
         const name = label(offer.id), text = section.items[position] ?? "";
@@ -210,14 +242,35 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
           const caption = detail || (offer.title !== name ? offer.title : "");
           return `<li><a href="${e(links[offer.id])}" data-site-page="${offer.id}" aria-labelledby="${titleId}">${picture ? imageMarkup(picture, words[11]) : ""}<strong id="${titleId}">${e(name)}${arrow}</strong>${caption ? `<span>${e(caption)}</span>` : ""}</a></li>`;
         }
-        return `<li><a href="${e(links[offer.id])}" data-site-page="${offer.id}"><strong>${e(name)}</strong>${arrow}${detail ? `<span>${e(detail)}</span>` : ""}</a></li>`;
+        const thumb = illustratedDirectory ? imageMarkup(images[position],words[11]) : "";
+        return `<li><a href="${e(links[offer.id])}" data-site-page="${offer.id}">${thumb}<strong>${e(name)}</strong>${arrow}${detail ? `<span>${e(detail)}</span>` : ""}</a></li>`;
       });
       items = `<ul class="${scene ? "inrcy-edition-offers" : "inrcy-section-items inrcy-program-offers"}">${entries.join("")}${section.items.slice(3).map(text => `<li><p>${e(text)}</p></li>`).join("")}</ul>`;
     }
     const target = (position: number) => `inrcy-photo-${page.id}-${index + 1}-${position + 1}`;
     const photos = images.map((image, position) => imageMarkup(image, words[11], false, carousel ? target(position) : undefined)).join('');
-    const media = images.length ? `<div class="inrcy-section-media${carousel ? ' inrcy-section-media--carousel' : ''}" data-image-count="${images.length}" data-gallery-layout="${carousel ? 'carousel' : images.length > 1 ? 'mosaic' : 'single'}">${carousel ? `<div class="inrcy-section-track" tabindex="0" role="region" aria-label="${e(section.title + ' — ' + words[13])}">${photos}</div><nav class="inrcy-photo-controls" aria-label="${e(words[13])}">${images.map((_, position) => `<a href="#${target(position)}" data-inrcy-unguarded-navigation="true" aria-label="${e(words[13] + ' ' + (position + 1))}">${String(position + 1).padStart(2, '0')}</a>`).join('')}</nav>` : photos}</div>` : "";
-    if (scene) {
+    const media = drawing || (images.length ? `<div class="inrcy-section-media${carousel ? ' inrcy-section-media--carousel' : ''}" data-image-count="${images.length}" data-gallery-layout="${carousel ? 'carousel' : images.length > 1 ? 'mosaic' : 'single'}">${carousel ? `<div class="inrcy-section-track" tabindex="0" role="region" aria-label="${e(section.title + ' — ' + words[13])}">${photos}</div><nav class="inrcy-photo-controls" aria-label="${e(words[13])}">${images.map((_, position) => `<a href="#${target(position)}" data-inrcy-unguarded-navigation="true" aria-label="${e(words[13] + ' ' + (position + 1))}">${String(position + 1).padStart(2, '0')}</a>`).join('')}</nav>` : photos}</div>` : "");
+    if (feature) {
+      const shade = { left:blendSurface(p.surface,p.accent,.14),right:blendSurface(p.background,p.accent,.27),
+        portrait:blendSurface(p.text,p.accent,.32),spread:p.surface,panorama:p.accent,inset:blendSurface(p.accent,p.text,.38) }[feature];
+      const surface = section.presentation?.background ?? shade;
+      const [opening,continuation] = readingParts(section.body);
+      const opensPage = Boolean(articleOpening && item === sections[0]);
+      const opensContact = opensPage && page.id === "contact";
+      const hasContact = !opensContact && layout === "contact" && !renderedContacts;
+      const contactIntro = opensContact ? `<a class="inrcy-site-cta" href="#inrcy-contact-title">${e(siteContactFormHeading(project.language))}${arrow}</a>${contacts}` : "";
+      const copy = `<div class="inrcy-article-copy">${contactIntro}${prose(opening)}${opensPage ? cta(section) : ""}</div>`;
+      const tail = continuation || items || section.cta && !opensPage || hasContact ? `<div class="inrcy-article-tail">${continuation ? prose(continuation) : ""}${items}${opensPage ? "" : cta(section)}${hasContact ? contactMarkup(project,words) : ""}</div>` : "";
+      const art = media && !illustratedDirectory ? `<div class="inrcy-article-art">${media}</div>` : "";
+      const position = `data-reading-layout="${feature}" data-illustrated="${Boolean(art)}"${illustratedDirectory ? ' data-offer-directory' : ''}`;
+      const block = `class="inrcy-article${opensPage ? " inrcy-article-opening" : ""}" id="inrcy-section-${page.id}-${index+1}" data-section="${section.type}" data-layout="${layout}"${section.presentation?.background ? ' data-local-surface="true"' : ""} style="--article-bg:${surface};--article-text:${foreground(surface,p.text)}"`;
+      const title = `<h2>${e(section.title)}</h2>`;
+      const opener = opensPage ? `<h1>${e(page.title)}</h1>` : "";
+      html += layout === "accordion" ? `<section ${block}>${opener}<details class="inrcy-site-answer" open><summary>${title}${plus}</summary><div ${position}>${art}${copy}${tail}</div></details></section>`
+        : opensPage ? `<section ${block} ${position}><hgroup>${opener}${section.title === page.title ? "" : title}</hgroup>${art}${copy}${tail}</section>`
+        : `<section ${block} ${position}>${title}${art}${copy}${tail}</section>`;
+      if (hasContact || opensContact) renderedContacts = true;
+    } else if (scene) {
       const closing = section.type === "cta" || section.type === "contact";
       const format = item === offerSection ? "offers" : closing ? "close" : page.id === "service2" ? "gallery" : page.id === "service3" ? "reverse" : "feature";
       const tone = closing ? "brand" : item === offerSection ? "ink" : (index + (page.id === "home" ? 2 : page.id === "service3" ? 1 : 0)) % 3 === 1 ? "ink" : index % 3 === 2 ? "tint" : "paper";
@@ -232,7 +285,9 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
       html += `<section ${attrs} data-scene="${format}" data-tone="${tone}"><div class="inrcy-edition-copy"><h2>${e(section.title)}</h2>${body}${action}</div>${item === offerSection ? list + plate : plate + list}${contact}</section>`;
       if (contact) renderedContacts = true;
     } else if (layout === "accordion") {
-      html += `<section ${attrs}><details class="inrcy-site-answer" name="inrcy-faq-${page.id}"><summary><h2>${e(section.title)}</h2>${plus}</summary><div class="inrcy-site-answer-body">${body}${items}${cta(section)}${media}</div></details></section>`;
+      const rich = project.editorialVolume === "long-form-v1" || designSystem && paragraphBreak.test(section.body);
+      const disclosure = rich ? " open" : ` name="inrcy-faq-${page.id}"`;
+      html += `<section ${attrs}><details class="inrcy-site-answer"${disclosure}><summary><h2>${e(section.title)}</h2>${plus}</summary><div class="inrcy-site-answer-body">${body}${items}${cta(section)}${media}</div></details></section>`;
     } else if (layout === "diptych" || layout === "index") {
       const copy = `<div class="inrcy-section-heading"><h2>${e(section.title)}</h2>${body}${cta(section)}</div>`;
       html += `<section ${attrs}>${copy}${layout === "diptych" ? media + items : items + media}</section>`;

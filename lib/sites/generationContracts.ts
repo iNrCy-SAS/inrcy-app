@@ -43,6 +43,8 @@ export type SiteGeneratedPage = {
 export type SiteGeneratedSeo = { pages: { id: SiteGeneratedPageId; title: string; description: string }[] };
 export type SiteGeneratedImage = { id: string; url: string; width: number; height: number; alt: string; source: "ai" | "upload"; logoSurface?: string };
 export type SiteGeneratedVisuals = { hero: SiteGeneratedImage | null; gallery: SiteGeneratedImage[];
+  /** Photos attached directly to a block remain excluded from automatic composition on other pages. */
+  blockOnlyIds?: string[];
   /** Current official logo, normalized by the server into its own immutable asset. Never an AI illustration. */
   logo?: SiteGeneratedImage };
 export type SiteGeneratedVideo = { id: string; url: string; alt: string; width: number; height: number; durationSeconds: number; source: "upload" };
@@ -97,6 +99,7 @@ export type SiteGeneratedProject = {
   /** The selected visual identity is independent from the number of pages in the program. */
   designIdentity?: SiteDesignIdentity;
   designSystem?: SiteDesignSystemId;
+  editorialVolume?: "long-form-v1";
   photoStyle?: import("../aiGenerationProfile").AiCommunicationStyle;
   coverStyle?: "immersive";
   /** Approved original import facts; optional so historical JSON and hashes stay unchanged. */

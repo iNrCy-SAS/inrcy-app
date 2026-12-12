@@ -9,13 +9,16 @@ import { executeSitePipeline } from "./siteGenerationPipeline";
 import { siteBlockRefinement } from "./siteBlockRefinement";
 import { siteCreationProgram, type SiteCreationProgram } from "./siteCreationPrograms";
 import { siteEditorialPageSources, siteEditorialProgram, SITE_EDITORIAL_CONTENT_GUIDANCE } from "./siteEditorialProgram";
+import { siteInDepthProgram, siteLongFormWritingGuidance, siteLongFormCopyIssue } from "./siteLongFormEditorial";
+import { SITE_LONG_FORM_SECTION_LIMITS } from "./siteProjectLimits";
 import type { SiteEditorialDna } from "./siteEditorialDna";
+import { siteTradeContext } from "./siteTradeContext";
 import { siteDesignIdentityFromDirection } from "./siteDesignIdentity";
 import { systemBlockLayout } from "./siteSystemComposition";
 import { siteDesignSystemFor } from "./siteDesignSystems";
 import { siteBlockNamesSharedRegion } from "./siteArtDirection";
 import type { SiteBlockTarget } from "./generationContracts";
-import { resolveSiteRefinementStages, resolveSiteRefinementTarget, sitePipelinePlan, siteRefinementModeConflicts } from "./siteGenerationPipelineContracts";
+import { resolveSiteRefinementStages, resolveSiteRefinementTarget, sitePipelinePlan, siteLongFormPlan, siteRefinementModeConflicts } from "./siteGenerationPipelineContracts";
 import { pipelineHash, type SitePipelineStore } from "./siteGenerationPipelineStore";
 import type { SiteBrandIdentity } from "./siteBrandIdentity";
 import { siteBrandIntent } from "./siteBrandIntent";
@@ -24,7 +27,7 @@ import type { SiteGeneratedProject, SiteGeneratedPageId, SiteRefinementMode, Sit
 
 export type SiteGeneratedText = Pick<SiteGeneratedProject, "title" | "tagline" | "palette" | "pages"> & {
   design: NonNullable<SiteGeneratedProject["design"]>; artDirection: SiteArtDirection; seo: NonNullable<SiteGeneratedProject["seo"]> };
-export type SiteModelResult = Omit<SiteGeneratedText, "seo"> & Pick<SiteGeneratedProject, "seo" | "sharedRegions" | "creationProgram" | "designIdentity" | "coverStyle" | "designSystem" | "photoStyle">;
+export type SiteModelResult = Omit<SiteGeneratedText, "seo"> & Pick<SiteGeneratedProject, "seo" | "sharedRegions" | "creationProgram" | "designIdentity" | "coverStyle" | "designSystem" | "photoStyle" | "editorialVolume">;
 const objectSchema = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const text = (maxLength: number) => ({ type: "string", minLength: 1, maxLength });
 const array = (items: unknown, minItems: number, maxItems = minItems) => ({ type: "array", items, minItems, maxItems });
@@ -74,8 +77,8 @@ const sectionType = { type: "string", enum: ["hero", "services", "story", "value
 const paletteSchema = objectSchema(Object.fromEntries(["background", "surface", "text", "accent"].map(key => [key, { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" }])));
 const designSchema = { type: "string", enum: ["editorial", "organic", "bold", "precise", "studio"] };
 const ctaSchema = { anyOf: [{ type: "null" }, objectSchema({ label: text(60), action: { type: "string", enum: ["contact", "services", "quote", "booking"] } })] };
-const writingSchema = (ids: readonly string[]) => objectSchema({ title: text(120), tagline: text(240), pages: array(objectSchema({
-  id: { type: "string", enum: ids }, title: text(80), sections: array(objectSchema({ type: sectionType, title: text(120), body: text(1200), items: array(text(180), 0, 6), cta: ctaSchema }), 2, 6),
+const writingSchema = (ids: readonly string[], longForm = false) => objectSchema({ title: text(120), tagline: text(240), pages: array(objectSchema({
+  id: { type: "string", enum: ids }, title: text(80), sections: array(objectSchema({ type: sectionType, title: text(120), body: text(longForm ? SITE_LONG_FORM_SECTION_LIMITS.body : 1200), items: array(text(longForm ? SITE_LONG_FORM_SECTION_LIMITS.item : 180), 0, 6), cta: ctaSchema }), 2, 6),
 }), ids.length) });
 const seoSchema = (ids: readonly string[]) => objectSchema({ pages: array(objectSchema({ id: { type: "string", enum: ids }, title: text(70), description: text(170) }), ids.length) });
 const directionSchema = (ids: readonly string[], recompose: boolean, legacy = false, art = SITE_ART_V2_PROVIDER_SCHEMA) => objectSchema({ design: designSchema, artDirection: legacy ? { anyOf: [SITE_ART_SCHEMA, art] } : art, palette: paletteSchema,
@@ -89,6 +92,16 @@ const redact = (value: unknown): unknown => typeof value === "string" ? value.re
 const publicReference = (project: SiteGeneratedProject) => redact({ title: project.title, tagline: project.tagline, design: project.design,
   artDirection: project.artDirection, palette: project.palette, pages: project.pages, seo: project.seo });
 const clip = (value: string, maximum: number) => Array.from(value.replace(/\s+/gu, " ").trim()).slice(0, maximum).join("");
+/** Keep only public editorial landmarks from the already-redacted, import-aware reference. */
+function referenceOutline(reference: unknown) {
+  if (!reference || typeof reference !== "object" || !("pages" in reference) || !Array.isArray(reference.pages)) return null;
+  const project = reference as Pick<SiteGeneratedProject, "title" | "tagline" | "pages">;
+  return { title: project.title, tagline: project.tagline, pages: project.pages.map(page => ({
+    id: page.id, title: page.title, navLabel: page.navLabel, sections: page.sections.map(section => ({
+      type: section.type, title: section.title, body: clip(section.body, 140),
+    })),
+  })) };
+}
 const validationSeo = (pages: SiteGeneratedText["pages"]): SiteGeneratedText["seo"] => ({
   pages: pages.map(page => ({ id: page.id, title: clip(page.title, 70), description: clip(page.title, 170) })),
 });
@@ -139,9 +152,9 @@ function assertDirectionLabels(direction: Direction, authoritative: { brief: Rec
 
 /** Models receive only public, approved facts and a server-issued brand summary, never contacts, media URLs or secrets. */
 export async function generateSiteWithModels(options: {
-  accountId: string; pageIds: readonly SiteGeneratedPageId[]; system: string; briefInput: string; instruction: string; editorialDna?: SiteEditorialDna;
+  accountId: string; pageIds: readonly SiteGeneratedPageId[]; system: string; briefInput: string; instruction: string; editorialDna?: SiteEditorialDna; enableLongForm?: boolean;
   brand: SiteBrandIdentity; source?: SiteGeneratedProject; modelReference?: unknown; mode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; enableCreationProgram?: boolean; creationProgramVersion?: 1 | 2; redesign?: SiteProjectRedesign; store: SitePipelineStore; signal: AbortSignal;
-  validate(value: unknown, editorial?: boolean): SiteGeneratedText; validateFragments(strings: string[], editorial?: boolean): void; beforeCall(): Promise<void>;
+  validate(value: unknown, editorial?: boolean, longForm?: boolean): SiteGeneratedText; validateFragments(strings: string[], editorial?: boolean): void; beforeCall(): Promise<void>;
 }): Promise<SiteModelResult> {
   const sharedMode = options.mode === "news_title" || options.mode === "news_surface" || options.mode === "footer_surface" ? options.mode : null;
   if (sharedMode === "news_title" && (options.instruction.length > 120 || !options.instruction.trim() || /[<>\r\n]/u.test(options.instruction))) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
@@ -179,11 +192,15 @@ export async function generateSiteWithModels(options: {
   let appliedIdentity: DesignIdentity | undefined;
   const system = program?.version === 2 ? siteDesignSystemFor(program.pageCount, identity) : null;
   const editorialProgram = system && program ? siteEditorialProgram(program) : null;
-  let editorialApplied = false;
-  const editorialRequest = (stage: "direction" | "writing" | "seo", input: string, pages?: Direction["pages"]) => editorialProgram && SITE_PROGRAM_EDITORIAL_GUIDANCE[stage] && (stage === "direction" || editorialApplied) ? {
+  const deepProgram = options.enableLongForm && editorialProgram ? siteInDepthProgram(editorialProgram) : null;
+  const acceptedCopy = new Map<SiteGeneratedPageId, Copy>();
+  const language = typeof authoritative.brief.language === "string" ? authoritative.brief.language : "fr";
+  let editorialApplied = false, deepApplied = false;
+  const editorialRequest = (stage: "direction" | "writing" | "seo", input: string, pages?: Direction["pages"], longForm = false, pageId?: SiteGeneratedPageId) => editorialProgram && SITE_PROGRAM_EDITORIAL_GUIDANCE[stage] && (stage === "direction" || editorialApplied) ? {
     editorialContentGuidance: programGuidance(editorialProgram, stage) + SITE_EDITORIAL_CONTENT_GUIDANCE + SITE_PROGRAM_EDITORIAL_GUIDANCE[stage] + systemGuidance,
     editorialNativeForm: !options.source || options.redesign?.mode === "rebuild" || Boolean(options.source.designSystem),
     editorialInput: JSON.stringify({ ...JSON.parse(input), ...(options.editorialDna ? { professionalDna: redact(options.editorialDna) } : {}),
+      ...(longForm ? { tradeContext: siteTradeContext(options.editorialDna, stage, pageId) } : {}),
       pageSources: siteEditorialPageSources(editorialProgram, authoritative.brief, pages) }),
   } : {};
   const systemGuidance = system ? "\nMAQUETTE " + system.id + ". " + system.brief + " Le serveur compose ouverture, navigation et pied de page. Personnalise tous les exemples, intitulés et contenus avec les faits du professionnel. N’imprime pas les noms internes de la maquette." : undefined;
@@ -192,8 +209,11 @@ export async function generateSiteWithModels(options: {
   let coverApplied = false;
   let programApplied = false, sharedResult: SiteGeneratedProject["sharedRegions"];
   let latest: SiteGeneratedText | null = source;
-  await executeSitePipeline({ accountId: options.accountId, plan, store: options.store, signal: options.signal, beforeCall: options.beforeCall,
-    task(stage, outputs) {
+  await executeSitePipeline({ accountId: options.accountId, plan: deepProgram ? siteLongFormPlan(plan) : plan, historicalPlan: deepProgram ? plan : undefined,
+    store: options.store, signal: options.signal, beforeCall: options.beforeCall,
+    task(stage, outputs, longForm, pageId) {
+      // Rebuilds can start from an entire long-form magazine. Only editorial landmarks are needed alongside the verified business brief.
+      const sourceReference = longForm || options.source?.editorialVolume === "long-form-v1" && routing.scope === "design" ? referenceOutline(reference) : reference;
       if (sharedMode && options.source) {
         const previous = options.source.sharedRegions ?? {}, isTitle = sharedMode === "news_title";
         const region = sharedMode === "footer_surface" ? "footer" : "news";
@@ -249,9 +269,9 @@ export async function generateSiteWithModels(options: {
         }
         const legacyArt = !routing.recompose && source?.artDirection?.version === 1;
         const schema = directionSchema(options.pageIds, routing.recompose, legacyArt);
-        const input = JSON.stringify({ authoritative, brandIdentity: brand, ...(options.source ? { reference } : {}), instruction });
+        const input = JSON.stringify({ authoritative, brandIdentity: brand, ...(options.source ? { reference: sourceReference } : {}), instruction });
         return { stage, context: { authoritative, brandHash, source: reference, mode: routing.scope }, schema, input,
-          ...editorialRequest(stage, input),
+          ...editorialRequest(stage, input, undefined, longForm), ...(longForm && deepProgram ? { editorialContentGuidance: programGuidance(deepProgram, stage) + SITE_EDITORIAL_CONTENT_GUIDANCE + SITE_PROGRAM_EDITORIAL_GUIDANCE[stage] + systemGuidance + "\nÉDITION LONGUE v1. Le plan de cette édition possède un auteur dédié pour chaque page." } : {}),
           programGuidance: program ? programGuidance(program, stage) : undefined,
           identityGuidance: identity ? designGuidance(identity, stage) : undefined,
           programCopyGuidance: newProgramSeo ? SITE_PROGRAM_EDITORIAL_GUIDANCE.direction : undefined,
@@ -282,7 +302,8 @@ export async function generateSiteWithModels(options: {
               }
               const selectedSystem = applyDesignSystem && style ? system : null;
               editorialApplied = Boolean(applyEditorialContent && editorialProgram);
-              const recipe = applyEditorialContent && editorialProgram ? editorialProgram : program;
+              deepApplied = Boolean(longForm && applyEditorialContent && deepProgram);
+              const recipe = deepApplied && deepProgram ? deepProgram : applyEditorialContent && editorialProgram ? editorialProgram : program;
               normalized.artDirection = { ...art, ...(selectedSystem ? { header: "minimal" as const } : {}), ...(style ? { typography: style.typography, spacing: style.spacing } : {}), hero: program.hero, rhythm: program.rhythm,
                 sections: recipe.pages.map(page => ({ pageId: page.id, opening: page.opening,
                   layouts: page.blocks.map((block, index) => selectedSystem ? systemBlockLayout(selectedSystem, index, block.type, block.layout) : block.layout), density: page.blocks.map(block => block.density), media: page.blocks.map(block => block.media) })) };
@@ -297,15 +318,47 @@ export async function generateSiteWithModels(options: {
               // No copy is returned by this schema. Preserve the accepted copy bytes, including approved imports.
               const merged = { ...source!, design: direction.design, palette: direction.palette, artDirection: art };
               // Legacy prose is deliberately immutable in design-only mode. It is not a new factual/model output.
-              if (siteCompositionIssues(merged).some(issue => issue === "density_overflow" || issue === "uniform_layout")) return invalid();
+              if (siteCompositionIssues({ ...merged, editorialVolume: options.source?.editorialVolume }).some(issue => issue === "density_overflow" || issue === "uniform_layout")) return invalid();
               latest = merged;
             }
             return typed<Record<string, unknown>>(normalized);
           } };
       }
       const direction = outputs.direction ? typed<Direction>(outputs.direction) : null;
+      if (stage === "writing" && longForm && pageId && deepProgram && direction?.pages) {
+        const pagePlan = direction.pages.find(page => page.id === pageId)!;
+        const previous = [...acceptedCopy.values()].map(copy => copy.pages[0]);
+        const limits = siteLongFormWritingGuidance(pageId);
+        const input = JSON.stringify({ authoritative, instruction, target: pagePlan, language, ...(sourceReference ? { reference: sourceReference } : {}),
+          otherPages: direction.pages.filter(page => page.id !== pageId).map(page => ({ id: page.id, topic: page.navLabel })),
+          alreadyCovered: previous.map(page => ({ id: page.id, h1: page.title, topics: page.sections.map(section => section.title) })),
+        });
+        const schema = writingSchema([pageId], true);
+        const editorial = editorialRequest(stage, input, direction.pages, true, pageId);
+        return { stage, context: { authoritative, brandHash, pagePlan, pageId, source: sourceReference, editorialVolume: "long-form-v1", previous: previous.map(page => pipelineHash(JSON.stringify(page))) },
+          schema, input, ...editorial, editorialContentGuidance: (editorial.editorialContentGuidance ?? "") + limits,
+          identityGuidance: appliedIdentity ? designGuidance(appliedIdentity, stage) : undefined, system: providerSystem + guidance,
+          validate(value) {
+            schemaAssert(value, schema);
+            const copy = typed<Copy>(value), page = copy.pages[0];
+            if (page.id !== pageId || !equal(page.sections.map(s => s.type), pagePlan.sections.map(s => s.type))
+              || !validProgramHeadingsAndLinks([...previous, page]) || siteLongFormCopyIssue(page, language, previous)) return invalid();
+            const brief = authoritative.brief;
+            if (page.sections.some(section => section.cta?.action === "quote" && brief.callToAction !== "request_quote" && brief.goal !== "request_quotes"
+              || section.cta?.action === "booking" && brief.callToAction !== "book" && brief.goal !== "book_appointments")) return invalid();
+            const fragments = [copy.title, copy.tagline, page.title, ...page.sections.flatMap(section => [section.title, section.body, ...section.items, ...(section.cta ? [section.cta.label] : [])])];
+            options.validateFragments(fragments, true);
+            if (previous.length + 1 === options.pageIds.length) {
+              const pages = [...previous, page].map((p, index) => ({ ...p, navLabel: direction.pages![index].navLabel }));
+              const { title, tagline } = acceptedCopy.get("home")!;
+              latest = options.validate({ title, tagline, pages, design: direction.design, palette: direction.palette, artDirection: direction.artDirection, seo: validationSeo(pages) }, true, true);
+            }
+            acceptedCopy.set(pageId, copy);
+            return typed<Record<string, unknown>>(copy);
+          } };
+      }
       if (stage === "writing") {
-        const schema = writingSchema(options.pageIds), input = JSON.stringify({ authoritative, instruction,
+        const schema = writingSchema(options.pageIds, options.source?.editorialVolume === "long-form-v1"), input = JSON.stringify({ authoritative, instruction,
           direction: direction ?? { design: source!.design, artDirection: source!.artDirection, palette: source!.palette }, ...(options.source ? { reference } : {}) });
         return { stage, context: { authoritative, brandHash, direction, source: reference, mode: routing.scope }, schema, input,
           ...editorialRequest(stage, input, direction?.pages),
@@ -337,9 +390,11 @@ export async function generateSiteWithModels(options: {
       }
       // Reconstruct from validated checkpoints too: task.validate ran on every completed cached predecessor.
       if (!latest) return invalid();
-      const schema = seoSchema(options.pageIds), input = JSON.stringify({ authoritative, pages: redact(latest.pages), title: redact(latest.title), instruction });
+      const seoPages = deepApplied || options.source?.editorialVolume === "long-form-v1"
+        ? latest.pages.map(p => ({ id: p.id, title: p.title, navLabel: p.navLabel, sections: p.sections.map(s => ({ title: s.title, body: clip(s.body, 140) })) })) : latest.pages;
+      const schema = seoSchema(options.pageIds), input = JSON.stringify({ authoritative, pages: redact(seoPages), title: redact(latest.title), instruction });
       return { stage, context: { authoritative, source: latest, mode: routing.scope }, schema, input,
-        ...editorialRequest(stage, input, direction?.pages),
+        ...editorialRequest(stage, input, direction?.pages, longForm),
         programGuidance: program && programApplied ? programGuidance(program, stage) : undefined,
         identityGuidance: appliedIdentity ? designGuidance(appliedIdentity, stage) : undefined,
         programCopyGuidance: programCopyApplied ? SITE_PROGRAM_EDITORIAL_GUIDANCE.seo : undefined,
@@ -357,6 +412,7 @@ export async function generateSiteWithModels(options: {
     } });
   if (!latest) return invalid();
   if (program && programApplied) return { ...latest, creationProgram: { version: program.version, id: program.id }, ...(appliedIdentity ? { designIdentity: appliedIdentity } : {}), ...(coverApplied ? {coverStyle:"immersive"} : {}), ...(systemApplied && system ? { designSystem: system.id } : {}),
+    ...(deepApplied ? { editorialVolume: "long-form-v1" as const } : {}),
     ...(editorialApplied && options.editorialDna?.communication.communicationStyle ? { photoStyle: options.editorialDna.communication.communicationStyle } : {}) };
   if (sharedResult) {
     const result: SiteModelResult = { ...latest, sharedRegions: sharedResult };

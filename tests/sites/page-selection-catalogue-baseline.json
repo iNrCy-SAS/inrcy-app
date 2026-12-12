@@ -5,6 +5,10 @@
     "publisher", "form", "address", "registration", "capital", "vat", "director", "privacyContact", "privacyDetails"
   ],
   "keys": [
+    "sitePathReset",
+    "sitePathResetTitle",
+    "sitePathResetMessage",
+    "sitePathReadError",
     "siteDraftEdit",
     "sitePublishedOpen",
     "constructionBrief",
@@ -54,6 +58,8 @@
     "blockDesignHint",
     "blockTextHint",
     "blockImagesHint",
+    "blockPhotoSelect",
+    "blockPhotoRemove",
     "blockPhotoUse",
     "blockNoChange",
     "refineModeLabel",
@@ -137,14 +143,14 @@
     "wordpressUnsupportedEdit"
   ],
   "locales": {
-    "fr-FR": "9ace0eaeb1444c08ae0ebf2dbbca6fd1703f30010a3390fa4c5a8299f85b922a",
-    "en-GB": "23b57671a010c084b2ed45984874ad8fa3f8bfb5db56e6d720bc15cfd1681104",
-    "de-DE": "da410a0e91af6f74d1e4ddaf4f645ba3568755e21934644d38c75f0941eb3ee4",
-    "es-ES": "62e77041231e779959a13d91d72ca4c14236618872544a8596d870dc71b80967",
-    "it-IT": "60a25a04abd8ec13c4f6d50bd9d9da2b3b7f0f1e55323882d93e0d45ddf8bd06",
-    "nl-NL": "ed088ce9eef09fa35c9621d80628742dcf99f215b7de61a3de90f94139b4e73b",
-    "pt-PT": "588b762cb90169ae5a3d3e92a49ef336cb7ec8508b2775a2e1a6bca7b98a34bc",
-    "th-TH": "e20940903f8ee843366ae6d70aad63e604f0f0804ebc530d65a6361b3139f52f",
-    "zh-CN": "e70739186f92cff3e7c8c13ea9cc0edbb3643d921d8591f5a19ae3c39ca7da07"
+    "fr-FR": "1f426fa22bde3c2081c606349e884286ba3c22e21dd93d60aacaa4ef2d398028",
+    "en-GB": "5c22416aa89a32294fcb4042d4ba6f8f7f62a2cd3d535338dc82e3d3b628c91f",
+    "de-DE": "993fc5d2297d7a0da4eb20579f428130911cb3d655d32ee142ae1a62a408f985",
+    "es-ES": "5b08921c1d71306c09e21c6b6ce66b3d6e69e26a99d4cb2ddcde0dc08df8a410",
+    "it-IT": "b6d3b979c330667fbe97b228c22a018758096151fe09c1ad0daa54b611e41120",
+    "nl-NL": "0e677b848d27e2799e59428a05bb86d3136a7d9b1b64be6d5b4aec1cb85edf56",
+    "pt-PT": "e2561a83a4fa402b06b15759e6b79ea676963f24ed2efbb6c583ef73acef40e5",
+    "th-TH": "4e8390f4edbdbb82ec00b27837a1304c4a9ccded8bf91a6a25c40d581ab825ef",
+    "zh-CN": "5d28f65ed8a5dffb2d3c8b3d358b10bfe2da75fe09cb184df2b10e8f95c67028"
   }
 }

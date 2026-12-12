@@ -29,6 +29,7 @@ export function siteDirectionChoice(preset: SiteDirectionPreset, translatedBrief
 export type SiteQuickDraft = { version: 2; accountId: string; startedFromDna?: true; instructions: string; media: SiteCreateMediaSelection; pageCount?: number;
   manualMedia?: true; reviewPhotos?: SiteCreateMediaSelection["images"]; mediaSelectionEdited?: true;
   directionChoice?: SiteDirectionChoice;
+  creationStep?: "format" | "theme" | "media";
   result: SiteGenerationResult | null; answers: CreationAnswers; generatedInstructions: string; inputSignature: string | null;
   enrichedMediaSignature: string | null; enrichmentComplete: boolean; imagePending: SiteMediaEnrichmentPending | null;
   imagePolicy?: SiteCreationMediaPolicy | null; mediaRecoveryBlocked: boolean; launchJournal: SiteLaunchIntent | null; directIntent?: DirectLaunchIntent | null; domain: RetainedDomainSelection | null; domainLaunchIntent: SiteDomainLaunchIntent | null; preflightDraft?: SitePreflightCheckpoint | null; generationJournal?: SiteGenerationRequestJournal | null };
@@ -117,6 +118,7 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
     ...(source.mediaSelectionEdited === true && result && !enrichmentComplete ? { mediaSelectionEdited: true as const } : {}),
     ...(!historical && reviewPhotos.length ? {reviewPhotos} : {}),
     ...(choice ? { directionChoice: { preset: preset as SiteDirectionPreset, visualDirection: choice.visualDirection as string } } : {}),
+    ...(source.creationStep === "format" || source.creationStep === "theme" || source.creationStep === "media" ? {creationStep:source.creationStep} : {}),
     enrichedMediaSignature: enrichmentComplete && source.enrichedMediaSignature === quickMediaSignature(media) ? source.enrichedMediaSignature as string : legacy && enrichmentComplete ? quickMediaSignature(media) : null,
     enrichmentComplete, imagePending, imagePolicy: reviewOldPhotos ? null : imagePolicy, mediaRecoveryBlocked, launchJournal: parseSiteLaunchIntent(source.launchJournal, accountId), domain: parseStoredDomainSelection(source.domain, accountId),
     directIntent, domainLaunchIntent: parseSiteDomainLaunchIntent(source.domainLaunchIntent, accountId), preflightDraft: parseSitePreflightCheckpoint(source.preflightDraft), generationJournal };

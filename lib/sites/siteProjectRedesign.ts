@@ -43,6 +43,8 @@ export function mergeSiteProjectRevision(source: SiteGeneratedProject, revision:
     if (generated.designSystem) rebuilt.designSystem = generated.designSystem;
     else delete rebuilt.designSystem;
     if (generated.photoStyle) rebuilt.photoStyle = generated.photoStyle;
+    if (generated.editorialVolume) rebuilt.editorialVolume = generated.editorialVolume;
+    else delete rebuilt.editorialVolume;
     if (!rebuilt.designSystem) delete rebuilt.photoStyle;
     return rebuilt;
   }
@@ -53,6 +55,7 @@ export function mergeSiteProjectRevision(source: SiteGeneratedProject, revision:
     ?? { id: page.id, title: page.title.slice(0, 70), description: (page.sections.find(section => section.body)?.body || page.title).slice(0, 170) }
     : generated.seo!.pages.find(entry => entry.id === page.id)!) };
   const result = { ...source, pages, seo, design: source.design ?? generated.design,
+    ...(generated.editorialVolume ? { editorialVolume: generated.editorialVolume } : {}),
     artDirection: { ...(source.artDirection?.version === 2 ? source.artDirection : art), sections } };
   // Some pre-programme sites have an extra role (for example "approach"). Its original content takes priority.
   delete result.creationProgram;

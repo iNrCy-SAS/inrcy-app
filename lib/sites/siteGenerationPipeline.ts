@@ -8,6 +8,7 @@ import { SiteApiError } from "./access";
 import { siteNonDispatchFailure } from "./siteGenerationNonDispatch";
 import { pipelineHash, type SitePipelineStore } from "./siteGenerationPipelineStore";
 import type { SitePipelinePlan, SitePipelineStage } from "./siteGenerationPipelineContracts";
+import type { SiteGeneratedPageId } from "./generationContracts";
 
 export type SitePipelineTask = { stage: SitePipelineStage; context: unknown; system: string; input: string; schema: Record<string, unknown>;
   previousSchema?: Record<string, unknown>; guidance?: string; programGuidance?: string; identityGuidance?: string; programCopyGuidance?: string; coverGuidance?: string;
@@ -21,23 +22,28 @@ const recovery = () => new SiteApiError("SITE_AI_PIPELINE_RECOVERY_REQUIRED", 50
 const repairInstruction = "\nCorrige uniquement cette étape refusée. Repars de ses sources autoritatives et de son schéma strict ; les étapes précédentes validées restent immuables. N'ajoute aucun fait et respecte les limites de champs de cette étape.";
 /** Durable begin BEFORE each paid request. An ambiguous request or marker never opens a second model call. */
 export async function executeSitePipeline(options: {
-  accountId: string; plan: SitePipelinePlan; store: SitePipelineStore; signal: AbortSignal;
-  beforeCall(): Promise<void>; task(stage: SitePipelineStage, outputs: Partial<Record<SitePipelineStage, Record<string, unknown>>>): SitePipelineTask;
+  accountId: string; plan: SitePipelinePlan; historicalPlan?: SitePipelinePlan; store: SitePipelineStore; signal: AbortSignal;
+  beforeCall(): Promise<void>; task(stage: SitePipelineStage, outputs: Partial<Record<SitePipelineStage, Record<string, unknown>>>, longForm: boolean, pageId?: SiteGeneratedPageId): SitePipelineTask;
 }): Promise<Partial<Record<SitePipelineStage, Record<string, unknown>>>> {
-  let envelope = await options.store.open(options.plan);
-  const outputs: Partial<Record<SitePipelineStage, Record<string, unknown>>> = {}, budget = createAiOperationBudget("sites.generate", { maxCalls: 4, maxReservedOutputTokens: 54000, maxDurationMs: 240000 });
+  let envelope = await options.store.open(options.plan, options.historicalPlan);
+  const plan = options.historicalPlan && envelope.run.planHash === pipelineHash(JSON.stringify(options.historicalPlan)) ? options.historicalPlan : options.plan;
+  if (envelope.run.planHash !== pipelineHash(JSON.stringify(plan))) throw recovery();
+  const longForm = plan.version === 2, maxCalls = longForm ? plan.stages.length + 1 : 4;
+  const outputs: Partial<Record<SitePipelineStage, Record<string, unknown>>> = {}, budget = createAiOperationBudget("sites.generate", { maxCalls, maxReservedOutputTokens: longForm ? 85000 : 54000, maxDurationMs: longForm ? 660000 : 240000 });
   budget.startedAt = Date.parse(envelope.run.startedAt);
-  for (const step of options.plan.stages) {
-    const task = options.task(step.stage, outputs), contextHash = pipelineHash(JSON.stringify(task.context));
-    if (task.stage !== step.stage || task.system.length + task.input.length > 96000) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
+  for (const step of plan.stages) {
+    const pageId = plan.pageIds.find(id => step.stage === `write_${id}`);
+    const stage = pageId ? "writing" : step.stage as SitePipelineStage;
+    const task = options.task(stage, outputs, longForm, pageId), contextHash = pipelineHash(JSON.stringify(task.context));
+    if (task.stage !== stage || task.system.length + task.input.length > 96000) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
     envelope = await options.store.stage(step.stage, "read");
     for (;;) {
       const current = envelope.stage;
-      if (current && (current.contextHash !== contextHash || current.model !== step.model)) throw recovery();
+      if (current && (current.stage !== step.stage || current.contextHash !== contextHash || current.model !== step.model)) throw recovery();
       const requestFor = (repair: boolean, version: PromptVersion) => {
-        const fresh = options.plan.scope === "fresh";
+        const fresh = plan.scope === "fresh";
         const previous = version === "legacy";
-        const guidance = previous ? "" : (task.guidance ?? "") + (fresh ? "\n" + SITE_CREATION_EDITORIAL_BRIEF[step.stage] : "");
+        const guidance = previous ? "" : (task.guidance ?? "") + (fresh ? "\n" + SITE_CREATION_EDITORIAL_BRIEF[stage] : "");
         const schema = previous ? task.previousSchema ?? task.schema : task.schema;
         const signed = version === "design-system" || version === "editorial-content";
         const editorial = version === "editorial" || version === "cover" || signed;
@@ -67,7 +73,7 @@ export async function executeSitePipeline(options: {
       const applyIdentity = version === "identity" || applyProgramCopy && Boolean(task.identityGuidance);
       const applyProgram = version === "program" || applyIdentity || applyProgramCopy;
       if (current?.state === "completed") {
-        try { outputs[step.stage] = task.validate(JSON.parse(current.outputSerialized!), applyProgram, applyIdentity, applyProgramCopy, applyCover, applyDesignSystem, applyEditorialContent); } catch { throw recovery(); }
+        try { outputs[stage] = task.validate(JSON.parse(current.outputSerialized!), applyProgram, applyIdentity, applyProgramCopy, applyCover, applyDesignSystem, applyEditorialContent); } catch { throw recovery(); }
         break;
       }
       if (current?.state === "started" || current?.state === "unknown") throw recovery();
@@ -77,18 +83,19 @@ export async function executeSitePipeline(options: {
       if (repair && (current.generation !== 0 || envelope.run.repairUsed)) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
       const { system, input, schema, requestHash } = requestFor(!!repair, version);
       if (system.length + input.length > 96000) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
-      if (options.plan.scope === "fresh") {
-        const allowance = siteCreationBudget(options.plan.pageIds.length);
+      if (plan.scope === "fresh") {
+        const allowance = siteCreationBudget(plan.pageIds.length);
         // Bound by UTF-8 bytes, including structured output instructions and room for transport framing.
         // Reserve the entire output ceiling even if the answer eventually uses fewer tokens.
         const inputTokens = Buffer.byteLength(system) + Buffer.byteLength(input) + Buffer.byteLength(JSON.stringify(schema)) + 1024;
         const reserved = estimateAiGatewayCostMicroUsd(step.model, { inputTokens, outputTokens: step.maxOutputTokens });
-        if (!allowance || !Number.isSafeInteger(reserved) || reserved > allowance.maxModelCallMicroUsd) {
+        // A fixed share per admissible call bounds the sum across all pages, retries and process restarts.
+        if (!allowance || !Number.isSafeInteger(reserved) || reserved > Math.floor(allowance.maxTextMicroUsd / maxCalls)) {
           throw new SiteApiError("SITE_CREATION_BUDGET_EXCEEDED", 422);
         }
       }
       await options.beforeCall(); options.signal.throwIfAborted();
-      const remaining = Date.parse(envelope.run.deadlineAt) - Date.now(), timeoutMs = Math.min(step.timeoutMs, repair ? 45000 : 110000, remaining - 1000);
+      const remaining = Date.parse(envelope.run.deadlineAt) - Date.now(), timeoutMs = Math.min(step.timeoutMs, repair && !longForm ? 45000 : 110000, remaining - 1000);
       if (timeoutMs < 5000) throw new SiteApiError("SITE_TIMEOUT", 408);
       const begin = { contextHash, requestHash, model: step.model, outputTokens: step.maxOutputTokens, timeoutMs, repair };
       try { envelope = await options.store.stage(step.stage, "begin", begin); }
@@ -106,9 +113,9 @@ export async function executeSitePipeline(options: {
         const raw = await aiGenerateJSON<Record<string, unknown>>({ feature: "sites.generate", accountId: options.accountId, model: step.model,
           budget, system, input, maxOutputTokens: step.maxOutputTokens, retries: 0, allowProviderFallback: false,
           timeoutMs, deadlineAt: Date.parse(envelope.run.deadlineAt), returnInvalidOutputToCaller: true,
-          responseSchema: { name: `inrcy_sites_${step.stage}_v1`, strict: true, schema } });
+          responseSchema: { name: `inrcy_sites_${step.stage}_${longForm ? "v2" : "v1"}`, strict: true, schema } });
         output = task.validate(raw, applyProgram, applyIdentity, applyProgramCopy, applyCover, applyDesignSystem, applyEditorialContent);
-        if (version !== "legacy" && options.plan.scope === "fresh") task.reviewNewCreation?.(output);
+        if (version !== "legacy" && plan.scope === "fresh") task.reviewNewCreation?.(output);
       } catch (error) {
         const refusal = getSiteAiNonDispatchReason(error);
         if (refusal) {
@@ -130,11 +137,11 @@ export async function executeSitePipeline(options: {
       }
       const outputSerialized = JSON.stringify(output), outputHash = pipelineHash(outputSerialized);
       const checkpoint = { contextHash, requestHash, outputSerialized, outputHash };
-      if (step === options.plan.stages[options.plan.stages.length - 1] && options.store.deferFinal) {
+      if (step === plan.stages[plan.stages.length - 1] && options.store.deferFinal) {
         // The parent assembles and validates the whole project before settling this last provider intent.
         // SQL saves both results in the same transaction, including if its acknowledgment is lost.
         options.store.deferFinal(step.stage, checkpoint);
-        outputs[step.stage] = output;
+        outputs[stage] = output;
         break;
       }
       try { envelope = await options.store.stage(step.stage, "complete", checkpoint); }
@@ -144,7 +151,7 @@ export async function executeSitePipeline(options: {
         envelope = observed;
       }
       if (envelope.stage?.state !== "completed" || envelope.stage.outputHash !== outputHash) throw recovery();
-      outputs[step.stage] = output; break;
+      outputs[stage] = output; break;
     }
   }
   return outputs;

@@ -1,6 +1,7 @@
 import type { SiteArtDirectionV2, SiteGeneratedImage, SiteGeneratedPageId, SiteGeneratedProject } from "./generationContracts";
 import { siteCreationProgram, siteProgramPhotoSlots } from "./siteCreationPrograms";
 import type { SiteCreationProgram } from "./siteCreationPrograms";
+import { siteEditorialPhotoSlots } from "./siteEditorialMedia";
 
 export type SiteCompositionLayout = SiteArtDirectionV2["sections"][number]["layouts"][number];
 export type SiteCompositionDensity = SiteArtDirectionV2["sections"][number]["density"][number];
@@ -45,7 +46,11 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   const programPage = program?.pages.find(item => item.id === pageId);
   const pageOpening = programPage && program ? pageId === "home" ? program.id : pageId : null;
   const heroIndex = page.sections.findIndex(section => section.type === "hero");
-  const pool = [...new Map([project.visuals?.hero, ...(project.visuals?.gallery ?? [])].filter((image): image is SiteGeneratedImage => !!image).map(image => [image.id, image])).values()];
+  const byId = new Map([project.visuals?.hero, ...(project.visuals?.gallery ?? [])].filter((image): image is SiteGeneratedImage => !!image).map(image => [image.id,image]));
+  const pool = [...byId.values()].filter(image => !project.visuals?.blockOnlyIds?.includes(image.id));
+  const editorialSlots = siteEditorialPhotoSlots(project);
+  const blockPhoto = (sectionIndex: number) => editorialSlots
+    ? pool[editorialSlots.findIndex(slot => slot.pageId === pageId && slot.sectionIndex === sectionIndex)] ?? null : null;
   const pageIndex = project.pages.findIndex(item => item.id === pageId);
   // A complete collection belongs to the whole site: each page receives its own
   // contiguous subject group (3–4 photos for a fresh collection), never all 30 on home.
@@ -58,9 +63,9 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
     : pool.length ? [...pool.slice(pageIndex % pool.length), ...pool.slice(0, pageIndex % pool.length)] : [];
   // On task pages the collection illustrates answers or later blocks. Leave room
   // at the top for verified contact details, real territories and questions.
-  const heroImage = allocation ? allocation.lead : collection ? rotated[0] ?? null
+  const heroImage = editorialSlots ? blockPhoto(heroIndex) : allocation ? allocation.lead : collection ? rotated[0] ?? null
     : pageId === "home" ? project.visuals?.hero ?? null : plan.opening === "lead" ? rotated[0] ?? null : null;
-  const companion = allocation?.second ?? null;
+  const companion = editorialSlots ? null : allocation?.second ?? null;
   const used = new Set([heroImage?.id, companion?.id].filter(Boolean));
   // Reserve a usable pair for each explicit carousel or diptych before an earlier ordinary
   // gallery can consume the page's assets. Exhaustion gives later sections 1/0
@@ -76,6 +81,10 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   const reservedIds = new Set([...reservations.values()].flat().map(image => image.id));
   const sections = page.sections.flatMap((section, index) => {
     if (index === heroIndex) return [];
+    if (editorialSlots) {
+      const photo = blockPhoto(index);
+      return [{ section, index, layout: plan.layouts[index], density: plan.density[index], images: photo ? [photo] : [] }];
+    }
     const available = rotated.filter(image => !used.has(image.id) && !reservedIds.has(image.id));
     const reserved = reservations.get(index);
     // A carousel is itself a gallery intent, independent of an older media flag.
@@ -87,11 +96,11 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   });
   // Selection may happen after the text model chose media intentions. Preserve approved home assets,
   // placing the unused photographs into one real narrative block rather than creating fake case studies.
-  if (collection || allocation) {
+  if (!editorialSlots && (collection || allocation)) {
     const preferred = sections.filter(item => item.section.type !== "cta" && item.section.type !== "contact");
     const destinations = preferred.length ? preferred : sections;
     rotated.filter(image => !used.has(image.id)).forEach((image, index) => destinations[index % destinations.length]?.images.push(image));
-  } else if (pageId === "home") {
+  } else if (!editorialSlots && pageId === "home") {
     const remaining = rotated.filter(image => !used.has(image.id));
     const destination = sections.find(item => !item.images.length && (item.layout === "showcase" || item.section.type === "story"))
       ?? sections.find(item => !item.images.length)
@@ -101,7 +110,6 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   }
   // Apply local choices after the original allocation. A local gallery cannot consume
   // or release a sibling's assets, including after switching to or from a carousel.
-  const byId = new Map(pool.map(image => [image.id, image]));
   const selectedPhotos = (ids: string[]) => ids.flatMap(id => { const photo = byId.get(id); return photo ? [photo] : []; });
   const hero = heroIndex >= 0 ? page.sections[heroIndex] : null;
   const assigned = new Set([heroImage?.id, companion?.id, ...sections.flatMap(item => item.images.map(image => image.id))]);

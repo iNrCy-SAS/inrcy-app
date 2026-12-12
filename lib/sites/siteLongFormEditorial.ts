@@ -1,0 +1,114 @@
+import type { SiteCreationProgram, SiteProgramBlock } from "./siteCreationPrograms";
+import type { SiteGeneratedPage, SiteGeneratedPageId } from "./generationContracts";
+import { isSiteEditorialPillar } from "./siteGenerationPipelineContracts";
+
+type CopyPage = Pick<SiteGeneratedPage, "id" | "sections">;
+type Purpose = [SiteProgramBlock["type"], SiteProgramBlock["layout"], string];
+const additions: Record<string, Purpose[]> = {
+  home: [
+    ["story", "split", "Partir d’une situation concrète propre au métier : ce que le visiteur cherche à faire et ce qui l’empêche de le faire."],
+    ["process", "steps", "Aider à comparer les prestations attestées avec des besoins différents et à préparer un premier choix."],
+    ["values", "index", "Développer une différence documentée et son incidence sur un usage, puis préciser ce qui reste à confirmer."],
+  ],
+  offer: [
+    ["story", "split", "Développer un exemple conditionnel d’usage de cette offre, avec un choix et ses conséquences, sans lui attribuer de réalisation."],
+    ["process", "steps", "Décrire des critères concrets pour comparer deux options ou préparer un échange. Distinguer documents attestés et points à faire préciser."],
+  ],
+  about: [
+    ["process", "steps", "Relier un geste, un choix ou une méthode attestés à leurs implications dans le travail. Sinon, proposer des questions concrètes sur le besoin."],
+    ["story", "split", "Expliquer comment reconnaître si la spécialité correspond à sa demande à partir des offres et publics effectivement cités."],
+  ],
+  area: [
+    ["process", "steps", "Détailler les repères pratiques à transmettre pour situer sa demande sans présumer d’un déplacement ni d’une adresse."],
+    ["story", "split", "Prendre deux situations de lieu à titre conditionnel ; préciser les questions utiles selon l’usage et les seules zones attestées."],
+  ],
+  faq: [["story", "accordion", "Répondre à une hésitation pratique encore distincte des réponses précédentes : périmètre, préparation ou choix entre prestations."]],
+  contact: [
+    ["story", "split", "Aider un visiteur à expliquer sa situation en donnant un exemple conditionnel propre au métier."],
+    ["process", "steps", "Préciser quels renseignements sont utiles selon la prestation demandée, ce qui est facultatif et pourquoi."],
+    ["values", "index", "Faire distinguer préférences, contraintes et questions non résolues pour que le premier message soit exploitable."],
+  ],
+};
+
+/** Install the larger reading surface only on the versioned, per-page production plan. */
+export function siteInDepthProgram(editorial: SiteCreationProgram): SiteCreationProgram {
+  return { ...editorial, pages: editorial.pages.map(page => {
+    const blocks = page.blocks.map(block => ({ ...block }));
+    const extra = additions[page.id] ?? additions.offer;
+    const count = siteEditorialBlockCount(page.id) - blocks.length;
+    const last = blocks.at(-1)?.type;
+    blocks.splice(last === "contact" || last === "cta" ? blocks.length - 1 : blocks.length, 0,
+      ...extra.slice(0, count).map(([type, layout, purpose]): SiteProgramBlock => ({ type, layout, purpose, density: "detailed", media: "none" })));
+    for (const block of blocks) if (!["hero", "cta", "contact"].includes(block.type)) block.density = "detailed";
+    return { ...page, blocks };
+  }) };
+}
+
+export function sitePageWordTarget(id: SiteGeneratedPageId) {
+  return isSiteEditorialPillar(id) ? { min: 1350, target: 1500, max: 1650 } : { min: 800, target: 900, max: 1000 };
+}
+export function siteEditorialBlockCount(id: SiteGeneratedPageId) {
+  return isSiteEditorialPillar(id) ? 6 : id === "faq" ? 5 : 4;
+}
+const segmenters = new Map<string, Intl.Segmenter>();
+function lexemes(text: string, language: string) {
+  let segmenter = segmenters.get(language);
+  if (!segmenter) { segmenter = new Intl.Segmenter(language, { granularity: "word" }); segmenters.set(language, segmenter); }
+  // Compatibility decomposition changes Thai vowel boundaries. Segment the displayed spelling first.
+  return Array.from(segmenter.segment(text.normalize("NFC").toLowerCase())).filter(part => part.isWordLike && /\p{L}/u.test(part.segment)).map(part => part.segment.normalize("NFKC"));
+}
+export function siteVisibleCopyWords(page: CopyPage, language: string): number {
+  return page.sections.reduce((total, section) => total + lexemes([section.body, ...section.items].join(" "), language).length, 0);
+}
+
+/** Compare prose, excluding headings, interface, CTA labels, metadata and illustration captions. */
+export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: readonly CopyPage[] = []): string | null {
+  if (page.sections.length !== siteEditorialBlockCount(page.id)) return "block_count";
+  const { min, max } = sitePageWordTarget(page.id);
+  let total = 0;
+  const headingKey = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const headers = new Set(prior.flatMap(other => other.sections.filter(section => !["contact", "cta"].includes(section.type)).map(section => headingKey(section.title))));
+  const phrases = new Set<string>();
+  const windows = (text: string) => {
+    const words = lexemes(text, language), runs = [];
+    for (let i = 0; i + 10 <= words.length; i++) runs.push(words.slice(i, i + 10).join(" "));
+    return { words, runs };
+  };
+  // Original sentences can share a few consecutive words. Count overlapping repeated runs before accepting an entire block.
+  for (const other of prior) for (const section of other.sections) for (const text of [section.body, ...section.items])
+    for (const run of windows(text).runs) phrases.add(run);
+  for (const section of page.sections) {
+    if (!["contact", "cta"].includes(section.type)) {
+      const key = headingKey(section.title);
+      if (headers.has(key)) return "repeated_heading";
+      headers.add(key);
+    }
+    let count = 0, repeated = 0, samples = 0;
+    for (const text of [section.body, ...section.items]) {
+      const { words, runs } = windows(text);
+      count += words.length;
+      if (words.length >= 24 && new Set(words).size < Math.min(20, words.length / 3)) return "repeated_words";
+      // Thai commonly marks clauses with spaces instead of sentence-final punctuation.
+      // For the other supported languages a long keyword list is not developed prose.
+      if (text === section.body && words.length >= 80 && language !== "th"
+        && (text.match(/[.!?。！？…]+|\n\s*\n/gu)?.length ?? 0) < Math.ceil(words.length / 110)) return "unstructured_prose";
+      for (const run of runs) { if (phrases.has(run)) repeated++; phrases.add(run); }
+      samples += runs.length;
+    }
+    if (samples > 8 && repeated > Math.max(6, samples * .18)) return "recycled_prose";
+    const short = ["hero", "contact", "cta"].includes(section.type);
+    if (count < (short ? 12 : 65)) return "empty_section";
+    total += count;
+  }
+  return total < min ? "short_page" : total > max ? "overlong_page" : null;
+}
+
+export function siteLongFormWritingGuidance(pageId: SiteGeneratedPageId) {
+  const { min, max, target } = sitePageWordTarget(pageId);
+  return "\nRÉDACTION LONGUE PAR PAGE v1. Écris seulement la page " + pageId + ". Objectif " + target + " mots, entre " + min + " et " + max
+    + " mots de texte effectivement destiné au lecteur dans body et items. Les titres, légendes, libellés, coordonnées et formulaire ne comptent pas. Les anciens plafonds de densité ne concernent pas ce contrat. "
+    + "Consacre les développements aux blocs de fond (souvent 180 à 320 mots), en paragraphes courts séparés par un double saut de ligne. L’ouverture et la prise de contact peuvent se lire en quelques phrases. "
+    + "Structure chaque développement autour d’un problème différent : expliquer le besoin, un exemple explicitement hypothétique, des alternatives et leurs implications, ce qu’on peut préparer ou faire préciser. "
+    + "Si les sources sont succinctes, développe des situations conditionnelles et des critères de décision métier. Ne transforme jamais ces exemples en client, livrable inclus, tarif, engagement, lieu d’implantation ou résultat de cette entreprise. "
+    + "Les préférences de concision règlent la longueur des phrases et des paragraphes. La longueur totale de la page reste celle indiquée. Évite les introductions de remplissage, les listes de mots-clés et les phrases recyclées d’un bloc ou d’une page à l’autre.";
+}

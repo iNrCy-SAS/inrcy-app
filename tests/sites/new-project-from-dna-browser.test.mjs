@@ -28,7 +28,7 @@ function workspaceBundle(progressOnly = false, includeEditor = false, includeBil
    aliases[file][id] = target;
    if (target.endsWith('/SitePageSubscription.tsx') && includeBilling) collect(target);
    else if (target.endsWith('/SitePageSubscription.tsx')) sources[target] = 'module.exports = ({onAccessChange}) => {require("react").useEffect(()=>{onAccessChange(window.pageAccess??4);},[onAccessChange]);return null;};';
-   else if (includeEditor && /\/(SiteFullPreview|SiteLegalEditor|SiteEditFeedback)\.tsx$/u.test(target)) collect(target);
+   else if (includeEditor && /\/(SiteFullPreview|SiteLegalEditor|SiteEditFeedback|SiteBlockPhotoPicker)\.tsx$/u.test(target)) collect(target);
    else if (target.endsWith('/SiteCreateMedia.tsx') || target.endsWith('/SiteConstructionProgress.tsx') || target.endsWith('/SiteResultThumbnail.tsx')) collect(target);
    else if (target.endsWith('.tsx')) sources[target] = blank;
    else if (target === 'lib/mediaLibraryUploadClient.ts') sources[target] = 'exports.uploadFileToMediaLibrary = () => { throw Error("Unexpected upload"); };';
@@ -42,7 +42,7 @@ function workspaceBundle(progressOnly = false, includeEditor = false, includeBil
  ]) sources[name] = fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')),'cjs',filename),'utf8');
  sources.css = 'module.exports = {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};';
  sources['next/script']=blank;
- sources['next-intl'] = "module.exports = { useLocale: () => 'fr-FR', useTranslations: ns => (key, values) => ((ns==='dashboard.siteLegal'?dictionary.siteLegal?.[key]:dictionary[key]) || key).replace('{count}', values?.count ?? '') };";
+ sources['next-intl'] = "module.exports = { useLocale: () => 'fr-FR', useTranslations: ns => (key, values) => ((ns==='dashboard.siteLegal'?dictionary.siteLegal?.[key]:dictionary[key]) || key).replace(/\\{(\\w+)\\}/g,(token,name)=>values?.[name]??token) };";
  return `const sources=${JSON.stringify(sources)},aliases=${JSON.stringify(aliases)},cache={},dictionary=${JSON.stringify({...dictionary,siteLegal:JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteLegal})};
  function load(id){if(cache[id])return cache[id].exports;if(!sources[id])throw Error('Missing fixture module '+id);const m=cache[id]={exports:{}};new Function('module','exports','require','process','dictionary',sources[id])(m,m.exports,x=>load(aliases[id]?.[x]??x),{env:{NODE_ENV:'production'}},dictionary);return m.exports;}
  const react=load('react'),root=load('react-dom/client').createRoot(document.querySelector('main'));window.dialogs=[];window.addEventListener('inrcy:dialog-request',event=>dialogs.push(event.detail));
@@ -125,6 +125,8 @@ test('the recovered dashboard title and generation feedback stay separate at des
   published=false; await page.evaluate(()=>localStorage.clear()); await page.reload();
   await page.addStyleTag({content:fs.readFileSync(choose("app/dashboard/sites/SiteQuickCreate.module.css"),"utf8")});
   await page.addScriptTag({content:workspaceBundle()});
+  await page.getByRole('button',{name:dictionary.creationNext}).click();
+  await page.getByRole('button',{name:dictionary.creationNext}).click();
   await page.getByRole('button',{name:dictionary.quickGenerate}).click();
   await page.addStyleTag({content:fs.readFileSync(choose("app/dashboard/sites/SiteConstructionProgress.module.css"),"utf8")});
   const progress=page.locator('[data-site-construction]');await progress.getByRole('progressbar').waitFor();
@@ -185,17 +187,20 @@ test('construction uses only account-bound milestones and confirmed images, with
  }finally{await browser.close();}
 });
 
-test('existing imported site → compare formats, rebuild or extend → cancel keeps the verified snapshot', {timeout: 45000}, async () => {
- const p = project(); p.id = 'import-'+ 'a'.repeat(32);
- const facts = { title:p.title, tagline:p.tagline, language:p.language, contact:p.contact, pages:p.pages.map(({id,title,sections})=>({id,title,sections:sections.map(({title,body,items})=>({title,body,items}))})) };
- p.importSource = {version:1,accountId:ACCOUNT,projectId:p.id,sourceHash:'a'.repeat(64),factsHash:'b'.repeat(64),signature:'c'.repeat(64),approvedAt:'2026-01-01T10:00:00Z',facts};
+test('old device and account file imports do not enter the native creator; native rebuild and extension keep their verified snapshot', {timeout: 45000}, async () => {
+ const p = project();
  const initial = {...drafts.emptySiteQuickDraft(ACCOUNT),result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:false,project:p},enrichmentComplete:true};
  const key = drafts.quickDraftKey('studio'), encoded = drafts.encodeSiteQuickDraft(initial);
- assert.ok(JSON.parse(encoded).result.project.importSource);
+ const retired={...p,id:'import-'+'a'.repeat(32),title:'Le site archivé du fichier'};
+ const facts={title:retired.title,tagline:p.tagline,language:p.language,contact:p.contact,pages:p.pages.map(({id,title,sections})=>({id,title,sections:sections.map(({title,body,items})=>({title,body,items}))}))};
+ retired.importSource={version:1,accountId:ACCOUNT,projectId:retired.id,sourceHash:'a'.repeat(64),factsHash:'b'.repeat(64),signature:'c'.repeat(64),approvedAt:'2026-01-01T10:00:00Z',facts};
+ const retiredBytes=drafts.encodeSiteQuickDraft({...initial,result:{...initial.result,project:retired}});
+ const retiredProject=JSON.parse(retiredBytes).result.project;
  const browser = await require('@playwright/test').chromium.launch({headless:true});
  try {
   const page=await browser.newPage(); page.setDefaultTimeout(5000);
-  const errors=[],writes=[],unexpected=[]; let saved=null;
+  const errors=[],writes=[],unexpected=[]; let approvedFile=false,saved={id:ACCOUNT,draftKey:ACCOUNT,prepareKey:ACCOUNT,version:1,publicationKey:ACCOUNT,publicationExpectedVersion:null,domainContext:null,
+   createdAt:'2026-01-01T10:00:00Z',updatedAt:'2026-01-01T10:00:00Z',project:retiredProject,projectHash:createHash('sha256').update(JSON.stringify(retiredProject)).digest('hex')};
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*', async route=>{
    const {pathname}=new URL(route.request().url()), method=route.request().method();
@@ -205,18 +210,32 @@ test('existing imported site → compare formats, rebuild or extend → cancel k
    if (method==='POST' && pathname==='/api/sites/drafts') {
     const body=route.request().postDataJSON();writes.push(body);
     saved={...body,id:ACCOUNT,version:1,createdAt:'2026-01-01T10:00:00Z',updatedAt:'2026-01-01T10:00:00Z'}; data={draft:saved};
-   } else if (method==='GET' && pathname==='/api/sites/drafts') data={draft:saved};
+   } else if (method==='GET' && pathname==='/api/sites/drafts') data={draft:saved,...(approvedFile?{publishedFileProjectId:retiredProject.id}:{})};
    else if (method==='GET' && pathname==='/api/sites/direct') data={site:null,publication:null};
    else if (method==='GET' && pathname==='/api/sites/direct/domains') data={launch:null,launchAllowed:true};
    else if (method==='GET' && pathname==='/api/sites/generation-journal') data={journal:null};
+   else if (method==='GET' && pathname==='/api/sites/media') data={items:[],nextOffset:null};
    else { unexpected.push([method,pathname]);return route.abort(); }
    return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
   });
   const bundle=workspaceBundle();
   await page.goto('https://studio.example.test/studio');
-  await page.evaluate(([key,encoded])=>localStorage.setItem(key,encoded),[key,encoded]);
+  await page.evaluate(([k,bytes])=>localStorage.setItem(k,bytes),[key,retiredBytes]);
   await page.addScriptTag({content:bundle});
   const button=page.getByRole('button',{name:dictionary.newProjectFromDna,exact:true});
+  await page.getByRole('button',{name:'4 pages',exact:true}).waitFor();
+  await page.locator('.recoveryLoading').waitFor({state:'detached'});
+  assert.equal(await button.count(),0);assert.equal(await page.locator('[data-site-draft-recovery]').count(),0);
+  assert.equal(await page.getByText(retired.title,{exact:true}).count(),0);
+  assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),retiredBytes);
+  approvedFile=true;
+  await page.reload();await page.addScriptTag({content:bundle});
+  await page.getByRole('button',{name:dictionary.draftRecoveryUseAccount,exact:true}).click();
+  await button.waitFor();assert.ok(await button.isEnabled());
+  assert.ok(await page.getByText(retired.title,{exact:true}).first().isVisible());
+  approvedFile=false;
+  await page.evaluate(([k,bytes])=>localStorage.setItem(k,bytes),[key,encoded]);
+  await page.reload();await page.addScriptTag({content:bundle});
   await button.click();
   await page.getByRole('radio',{name:dictionary.createRebuildMode}).check();
   await page.locator('[data-site-direction-picker]').waitFor();
@@ -307,6 +326,76 @@ test('ordering verified media checkpoints the same site, and the next revision s
  }finally{await browser.close();}
 });
 
+test('sixteen selected photos, their controls and both draft choices fit the real media screen', {timeout:90000}, async()=>{
+ const names=['Toitures en lumière','Façade et rythme','Une galerie ouverte','Escalier vert','Lignes de fenêtres','Le musée et son parvis','Volumes en façade','Étude de géométrie','Passage en ville','Détail du hall','Ouverture traversante','Matières en lumière','Niveau du jardin','Plan du séjour','Assemblage en bois','Perspective intérieure'];
+ const photoFiles=['angular-roof','hotel-facade','art-gallery','green-staircase','windows','museum','building-exterior','abstract-geometric-art','tourist-and-building'];
+ const ids=names.map((_,i)=>'55000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
+ const parse=modules()('lib/sites/generatedProject.ts').parseGeneratedSite;
+ const p=project({media:true});p.title='Atelier Silex';delete p.video;
+ const photos=names.map((alt,i)=>({...p.visuals.hero,id:ids[i],alt,url:p.visuals.hero.url.replace(p.visuals.hero.id,ids[i])}));
+ p.visuals.hero=photos[0];p.visuals.gallery=photos.slice(1);
+ const projectCopy=parse(p),cloud=parse({...p,title:'Atelier Silex · Collection précédente'});
+ const key=drafts.quickDraftKey('studio'),media=drafts.projectMediaSelection(projectCopy,false);
+ const encoded=drafts.encodeSiteQuickDraft({...drafts.emptySiteQuickDraft(ACCOUNT),result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:true,project:projectCopy},enrichmentComplete:true,enrichedMediaSignature:drafts.quickMediaSignature(media),media});
+ const date='2026-11-18T12:30:00.000Z',saved={id:ids[1],draftKey:ids[2],prepareKey:ids[3],publicationKey:ids[4],version:2,project:cloud,projectHash:createHash('sha256').update(JSON.stringify(cloud)).digest('hex'),domainContext:null,publicationExpectedVersion:null,createdAt:date,updatedAt:date};
+ const baseCss='*{box-sizing:border-box}html,body{margin:0;background:#0b1528;color:#eef5ff;font:14px/1.5 system-ui,sans-serif}main{height:100dvh;max-width:1180px;margin:auto;padding:16px}@media(max-width:600px){main{padding:5px}}';
+ const css=['SiteQuickCreate','SiteCreateMedia'].map(file=>fs.readFileSync(choose('app/dashboard/sites/'+file+'.module.css'),'utf8')).join('\n');
+ const bundle=workspaceBundle();
+ for(const [engine,width,height]of[['chromium',1440,940],['webkit',390,844]]){
+  const browser=await require('playwright')[engine].launch({headless:true});
+  try{
+   const page=await browser.newPage({viewport:{width,height}}),writes=[],errors=[],unexpected=[];
+   page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(6000);
+   await page.route('**/*',route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(request.method()!=='GET'){writes.push(request.method()+' '+url.pathname);return route.abort();}
+    if(url.pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main></main>'});
+    if(url.pathname.includes('/site-assets/')){
+     const index=ids.indexOf(path.basename(url.pathname,'.webp')),photo=photoFiles[Math.max(0,index)%photoFiles.length];
+     const pathToPhoto=process.env.INRCY_SITE_MEDIA_PHOTOS&&path.join(process.env.INRCY_SITE_MEDIA_PHOTOS,photo+'.webp');
+     return route.fulfill({path:pathToPhoto||choose('public/agent/terrasse-preview.png')});
+    }
+    const data={'/api/sites/drafts':{draft:saved},'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal:null}}[url.pathname];
+    if(!data){unexpected.push(url.pathname);return route.abort();}
+    return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
+   });
+   await page.goto('https://studio.example.test/studio');await page.evaluate(([k,v])=>localStorage.setItem(k,v),[key,encoded]);
+   await page.addStyleTag({content:baseCss+css});await page.addScriptTag({content:bundle});
+   const conflict=page.locator('[data-site-draft-recovery]');await conflict.waitFor();assert.equal(await page.locator('[data-site-create-media]').count(),0);
+   assert.equal(await conflict.getByRole('button').count(),2);assert.ok(await conflict.getByText(cloud.title).isVisible());
+   assert.ok(await conflict.evaluate(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1));
+   if(process.env.INRCY_SITE_MEDIA_DETAILS)await conflict.screenshot({path:path.join(process.env.INRCY_SITE_MEDIA_DETAILS,'conflit-'+width+'.png')});
+   const keep=conflict.getByRole('button',{name:dictionary.draftRecoveryKeepLocal});await keep.click();
+   await page.getByRole('button',{name:dictionary.importMediaTitle,exact:true}).click();
+   const panel=page.locator('[data-site-create-media]'),cards=panel.locator('.thumb');
+   await cards.first().waitFor();await page.waitForFunction(n=>document.querySelectorAll('[data-site-create-media] .thumb').length===n,width===390?4:8);
+   await page.waitForFunction(()=>[...document.querySelectorAll('[data-site-create-media] img')].every(i=>i.complete&&i.naturalWidth>0));
+   await panel.locator('img').evaluateAll(async images=>{await Promise.all(images.map(image=>image.decode()));await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
+   const metrics=await panel.evaluate(el=>{
+    const cards=[...el.querySelectorAll('.thumb')],rect=el=>el.getBoundingClientRect();
+    return {columns:new Set(cards.map(n=>Math.round(rect(n).left))).size, rows:new Set(cards.map(n=>Math.round(rect(n).top))).size,
+     overlap:cards.some(card=>{const [photo,title,tools]=[...card.children].map(rect);return photo.bottom>title.top+1||title.bottom>tools.top+1||tools.bottom>rect(card).bottom+1;}),
+     layers:[...el.closest('[data-site-quick-create]').querySelectorAll('*')].filter(n=>/^(auto|scroll)$/u.test(getComputedStyle(n).overflowY)&&n.scrollHeight>n.clientHeight+1).map(n=>n.className),
+     overflow:document.documentElement.scrollWidth>innerWidth+1||el.scrollWidth>el.clientWidth+1};
+   });
+   assert.deepEqual(metrics,{columns:width===390?2:4,rows:2,overlap:false,layers:[],overflow:false});
+   if(process.env.INRCY_SITE_MEDIA_PROOF&&width===1440)await page.locator('[data-site-quick-create]').screenshot({path:process.env.INRCY_SITE_MEDIA_PROOF});
+   if(process.env.INRCY_SITE_MEDIA_DETAILS&&width===390)await page.screenshot({path:path.join(process.env.INRCY_SITE_MEDIA_DETAILS,'medias-'+width+'.png')});
+   const next=panel.getByRole('button',{name:dictionary.imagesNext}),previous=panel.getByRole('button',{name:dictionary.imagesPrevious});
+   while(await next.isEnabled())await next.click();await cards.getByText(names[15],{exact:true}).waitFor();await previous.click();
+   while(await previous.isEnabled())await previous.click();
+   await cards.first().locator('select').selectOption('1');assert.equal(await cards.first().locator('.caption').innerText(),names[1]);
+   await cards.first().locator('.edit').click();await panel.getByLabel(dictionary.imagesAlt,{exact:true}).fill('Façade sur la rue');
+   await panel.getByRole('button',{name:dictionary.mediaSimpleConfirm}).click();assert.equal(await cards.first().locator('.caption').innerText(),'Façade sur la rue');
+   await cards.first().locator('.remove').click();assert.ok((await panel.locator('.count').innerText()).startsWith('15/50'));
+   assert.equal(await page.getByRole('button',{name:dictionary.importMediaApply}).isEnabled(),true);
+   await page.locator('details.recoveryOption summary').click();await page.getByRole('button',{name:dictionary.draftRecoveryUseAccount}).click();
+   await page.waitForFunction(([k,title])=>JSON.parse(localStorage.getItem(k)).result.project.title===title,[key,cloud.title]);
+   assert.deepEqual(writes,[]);assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+ }
+});
+
 test('extending an existing 4 or 6 page site only offers larger formats and never downgrades a paid option; eight pages can only be redesigned', {timeout:60000}, async()=>{
  const browser=await require('playwright').chromium.launch({headless:true});
  const program=modules()('lib/sites/siteCreationPrograms.ts').siteCreationProgram;
@@ -381,10 +470,17 @@ test('the fresh creator exposes exactly the three prices and gates generation wh
   await page.goto('https://studio.example.test/studio');
   await page.addScriptTag({content:workspaceBundle()});
   const generate=page.getByRole('button',{name:dictionary.quickGenerate});
-  await page.waitForFunction(()=>document.querySelector('[data-site-page-picker]')&&!document.querySelector('footer button:last-child')?.disabled);
-  assert.equal(await generate.isEnabled(),true);
-  for(const size of [6,8]){await page.getByRole('button',{name:size+' pages',exact:true}).click();assert.equal(await generate.isDisabled(),true);}
-  await page.getByRole('button',{name:'4 pages',exact:true}).click();assert.equal(await generate.isEnabled(),true);
+  const next=page.getByRole('button',{name:dictionary.creationNext}),previous=page.getByRole('button',{name:dictionary.creationPrevious});
+  await page.waitForFunction(()=>document.querySelector('[data-site-create-step="format"]')&&!document.querySelector('footer button:last-child')?.disabled);
+  assert.equal(await generate.count(),0);assert.equal(await page.locator('[data-site-create-media]').count(),0);
+  for(const size of [6,8]){await page.getByRole('button',{name:size+' pages',exact:true}).click();assert.equal(await next.isDisabled(),true);}
+  await page.getByRole('button',{name:'4 pages',exact:true}).click();await next.click();
+  const luxury=page.getByRole('radio',{name:dictionary.generationStyleLuxury,exact:true});
+  await luxury.check();await page.locator('.instructions textarea').fill('Des matières naturelles');
+  await previous.click();assert.equal(await page.getByRole('button',{name:'4 pages',exact:true}).getAttribute('aria-pressed'),'true');
+  await next.click();assert.ok(await luxury.isChecked());assert.equal(await generate.count(),0);await next.click();assert.ok(await generate.isEnabled());
+  await page.reload();await page.addScriptTag({content:workspaceBundle()});await page.locator('[data-site-create-step="media"]').waitFor();await previous.click();
+  assert.ok(await luxury.isChecked());assert.equal(await page.locator('.instructions textarea').inputValue(),'Des matières naturelles');await next.click();
   assert.deepEqual(mediaRequests,[],'no fresh creation should even list the library without an explicit request');
   await page.getByRole('button',{name:dictionary.imagesLibrary,exact:true}).click();
   await page.getByText(dictionary.imagesLibraryEmpty,{exact:true}).waitFor();
@@ -431,5 +527,51 @@ test('reviewing the legal identity in the quick studio writes the account draft,
   assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).result.project.legalProfile.publisher,key),'Atelier des rives SAS');
   const notice=page.locator('#inrcy-legal-notice');await notice.locator('summary').click();assert.ok((await notice.innerText()).includes('Atelier des rives SAS'));
   assert.deepEqual(unexpected,[]);
+ }finally{await browser.close();}
+});
+for(const [engine,width] of [['chromium',1440],['webkit',390]])test('the studio saves an exact library photo to an empty block, replaces it and removes it at '+width+'px',{timeout:90000},async()=>{
+ const {compositionProject}=await import('./composition-renderer.fixture.mjs'),parse=modules()('lib/sites/generatedProject.ts').parseGeneratedSite;
+ const raw=compositionProject('graphic',false);delete raw.visuals;
+ const site=parse(raw),key=drafts.quickDraftKey('studio'),saved=drafts.encodeSiteQuickDraft({...drafts.emptySiteQuickDraft(ACCOUNT),enrichmentComplete:true,result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:false,project:site}});
+ const photos=[1,2].map(n=>{const id='40000000-0000-4000-8000-'+String(n).padStart(12,'0');return {id,width:1000,height:800,source:'upload',alt:'Visuel de test '+n,url:'https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/'+ACCOUNT+'/site-assets/'+id+'.webp'};});
+ const browser=await require('playwright')[engine].launch({headless:true}),writes=[],unexpected=[];
+ try{
+  const page=await browser.newPage({viewport:{width,height:860}});page.setDefaultTimeout(7500);
+  await page.route('**/*',route=>{
+   const request=route.request(),pathname=new URL(request.url()).pathname;
+   if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'});
+   const asset=designAsset(route,pathname);if(asset)return asset;
+   if(pathname.endsWith('.webp')||pathname.endsWith('/content'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80"/>'});
+   if(pathname==='/api/sites/media'){
+    assert.equal(request.headers()['x-inrcy-account-id'],ACCOUNT);
+    if(request.method()==='POST'){const {mediaId}=request.postDataJSON();return route.fulfill({json:{ok:true,accountId:ACCOUNT,kind:'image',image:photos.find(p=>p.id===mediaId)}});}
+    return route.fulfill({json:{ok:true,accountId:ACCOUNT,items:photos.map(p=>({id:p.id,kind:'image',title:p.alt,previewUrl:'/api/media-library/items/'+p.id+'/content?token=test'})),nextOffset:null}});
+   }
+   if(pathname==='/api/sites/drafts'&&request.method()==='POST'){
+    assert.equal(request.headers()['x-inrcy-account-id'],ACCOUNT);const body=request.postDataJSON();writes.push(body);
+    return route.fulfill({json:{ok:true,accountId:ACCOUNT,draft:{...body,id:ACCOUNT,version:writes.length,createdAt:'2026-01-01T10:00:00Z',updatedAt:'2026-01-01T10:00:00Z'}}});
+   }
+   const data={'/api/sites/drafts':{draft:null},'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal:null},'/api/sites/direct/news-widget':{widget:null}}[pathname];
+   if(data&&request.method()==='GET')return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
+   unexpected.push([request.method(),pathname]);return route.abort();
+  });
+  await page.goto('https://studio.example.test/studio');await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[key,saved]);
+  for(const name of ['SiteQuickCreate','SiteFullPreview'])await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
+  await page.addScriptTag({content:workspaceBundle(false,true)});await page.getByRole('button',{name:dictionary.siteDraftEdit}).click();
+  await page.getByRole('button',{name:dictionary.quickModify,exact:true}).click();
+  await page.locator('#quick-site-ai-scope').selectOption('home:0');await page.locator('#quick-site-block-mode').selectOption('images');
+  const panel=page.locator('form').filter({has:page.locator('#quick-site-block-photo')});
+  for(const [index,photo] of photos.entries()){
+   await panel.getByRole('button',{name:dictionary.imagesLibrary,exact:true}).click();await panel.locator('.blockLibrary button').filter({hasText:photo.alt}).click();
+   await panel.locator('[type=submit]').click();await page.locator('#inrcy-section-home-1 img[alt="'+photo.alt+'"]').waitFor();
+   assert.equal(writes.length,index+1);const updated=writes.at(-1).project;
+   assert.deepEqual(updated.pages[0].sections[0].presentation.imageIds,[photo.id]);assert.deepEqual(updated.pages[0].sections.slice(1),site.pages[0].sections.slice(1));
+   assert.deepEqual(updated.pages.slice(1),site.pages.slice(1));assert.deepEqual(updated.visuals.blockOnlyIds,[photo.id]);
+   assert.equal(await page.locator('.inrcy-site-sections img[alt="'+photo.alt+'"]').count(),0);
+  }
+  await panel.locator('#quick-site-block-photo').selectOption('remove');await panel.locator('[type=submit]').click();
+  await page.locator('#inrcy-section-home-1 img').waitFor({state:'detached'});
+  assert.equal(writes.length,3);assert.deepEqual(writes.at(-1).project.pages[0].sections[0].presentation.imageIds,[]);
+  assert.equal(writes.at(-1).project.visuals.gallery.length,0);assert.deepEqual(unexpected,[]);
  }finally{await browser.close();}
 });

@@ -1,8 +1,9 @@
-import type { SiteArtDirection, SiteGeneratedPage } from "./generationContracts";
+import type { SiteArtDirection, SiteGeneratedPage, SiteGeneratedProject } from "./generationContracts";
+import { SITE_LONG_FORM_SECTION_LIMITS } from "./siteProjectLimits";
 
 export type SiteCompositionIssue = "duplicate_page" | "duplicate_paragraph" | "duplicate_hero" | "missing_home_hero" | "uniform_layout" | "density_overflow";
 /** Local editorial checks only: no inferred business facts, asset lookup, network or billable operation. */
-export function siteCompositionIssues(project: { pages: SiteGeneratedPage[]; artDirection: SiteArtDirection }): SiteCompositionIssue[] {
+export function siteCompositionIssues(project: { pages: SiteGeneratedPage[]; artDirection: SiteArtDirection; editorialVolume?: SiteGeneratedProject["editorialVolume"] }): SiteCompositionIssue[] {
   if (project.artDirection.version !== 2) return [];
   const issues = new Set<SiteCompositionIssue>(), pages = new Set<string>(), paragraphs = new Set<string>(), layouts = new Set<string>();
   const normalize = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -22,7 +23,8 @@ export function siteCompositionIssues(project: { pages: SiteGeneratedPage[]; art
         if (paragraphs.has(paragraph)) issues.add("duplicate_paragraph");
         paragraphs.add(paragraph);
       }
-      const maximum = plan.density[index] === "brief" ? 280 : plan.density[index] === "balanced" ? 650 : 1200;
+      const maximum = project.editorialVolume === "long-form-v1" ? SITE_LONG_FORM_SECTION_LIMITS.body
+        : plan.density[index] === "brief" ? 280 : plan.density[index] === "balanced" ? 650 : 1200;
       if (section.body.length > maximum) issues.add("density_overflow");
     }
   }

@@ -64,6 +64,7 @@ export function directIntentFromPublication(accountId: string, publication: Stat
 }
 export async function readSavedDirectLaunch(accountId: string, signal: AbortSignal) {
   const current = await readDirectSiteState(accountId, signal);
+  if (current.publication?.status === "applied" && (current.site?.publicationId !== current.publication.id || current.site.version !== current.publication.version)) return null;
   return current.publication ? { project: current.publication.projectSnapshot, directIntent: directIntentFromPublication(accountId, current.publication), publicationRequested: true } : null;
 }
 const wait = (signal: AbortSignal) => new Promise<void>((resolve, reject) => {

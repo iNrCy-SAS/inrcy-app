@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {runtime, STATE, valid, compositionV2} from './generation-pipeline.fixture.mjs';
+import {samplePageCopy} from './long-form-writing.fixture.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const BRAND={version:1,colors:['#006050'],hasLogo:true,logoVersion:'b'.repeat(64)};
 function artifact(ids=['home','services','contact']){
@@ -17,12 +18,16 @@ const writing=p=>({title:p.title,tagline:p.tagline,pages:structuredClone(p.pages
 // Models can be shared by two stages; the durable stage/schema identity remains distinct.
 const stage = request => /^inrcy_sites_(direction|writing|seo)_v1$/u.exec(request.body.text.format.name)?.[1];
 function store(now,{lostComplete=false,unknown=false,lostBegin=false}={}){
- const rows=new Map(),events=[];let run,once=false;
- return {events,rows,get run(){return run;},async open(plan){const planHash=hash(JSON.stringify(plan));run??={planHash,startedAt:new Date(now()).toISOString(),deadlineAt:new Date(now()+240000).toISOString(),calls:0,reservedOutputTokens:0,repairUsed:false};assert.equal(run.planHash,planHash);return{run:{...run},stage:null,dispatchAllowed:false};},async stage(stage,event,payload={}){
+ const rows=new Map(),events=[];let run,once=false,admitted;
+ return {events,rows,get run(){return run;},async open(plan,historical){
+  const planHash=hash(JSON.stringify(plan));admitted??=plan;
+  run??={planHash,startedAt:new Date(now()).toISOString(),deadlineAt:new Date(now()+(admitted.version===2?660000:240000)).toISOString(),calls:0,reservedOutputTokens:0,repairUsed:false};
+  assert.ok(run.planHash===planHash||historical?.version===1&&run.planHash===hash(JSON.stringify(historical)));
+  return{run:{...run},stage:null,dispatchAllowed:false};},async stage(stage,event,payload={}){
   events.push({stage,event,payload});let row=rows.get(stage);let dispatchAllowed=false;
   if(event==='begin'){
    if(row?.state==='started'||row?.state==='unknown'||row?.state==='completed')return{run:{...run},stage:row,dispatchAllowed:false};
-   assert.ok(run.calls<4);assert.ok(run.reservedOutputTokens+payload.outputTokens<=54000);
+   assert.ok(run.calls<(admitted.version===2?admitted.stages.length+1:4));assert.ok(run.reservedOutputTokens+payload.outputTokens<=(admitted.version===2?85000:54000));
    if(payload.repair){assert.equal(row?.state,'invalid');assert.equal(run.repairUsed,false);run.repairUsed=true;}
    run.calls++;run.reservedOutputTokens+=payload.outputTokens;
    row={stage,generation:payload.repair?1:0,state:unknown?'unknown':'started',contextHash:payload.contextHash,requestHash:payload.requestHash,model:payload.model,outputSerialized:null,outputHash:null};rows.set(stage,row);dispatchAllowed=!unknown;
@@ -36,7 +41,7 @@ function harness({ids=['home','services','contact'],http,storeOptions,overrides}
  const project=artifact(ids),state=structuredClone(STATE);state.questionnaire.fields.services.value=['Conseil','Jardin','Terrasse'];state.questionnaire.fields.description.value='Notre activité de conseil aide à préparer le jardin et la terrasse.';
  const h=runtime({overrides,http:(request,index)=>http?.(request,index,project)??{durationMs:1000,value:stage(request)==='direction'?direction(project):stage(request)==='writing'?writing(project):project.seo}});
  const s=store(h.now,storeOptions),gen=h.load('lib/sites/siteGeneration.ts'),multi=h.load('lib/sites/siteGenerationMultimodel.ts');let before=0;
- const options={accountId:'30000000-0000-4000-8000-000000000003',pageIds:ids,system:gen.siteGenerationPrompt(state,'',ids).system,briefInput:gen.siteGenerationPrompt(state,'',ids).input,instruction:'',brand:BRAND,store:s,signal:new AbortController().signal,beforeCall:async()=>{before++;},validateFragments:strings=>gen.validateSiteTextFragments(strings,state),validate:value=>gen.validateSiteGeneratedText(value,state,ids,undefined,true)};
+ const options={accountId:'30000000-0000-4000-8000-000000000003',pageIds:ids,system:gen.siteGenerationPrompt(state,'',ids).system,briefInput:gen.siteGenerationPrompt(state,'',ids).input,instruction:'',brand:BRAND,store:s,signal:new AbortController().signal,beforeCall:async()=>{before++;},validateFragments:strings=>gen.validateSiteTextFragments(strings,state),validate:(value,_editorial,longForm)=>gen.validateSiteGeneratedText(value,state,ids,undefined,true,false,undefined,true,longForm)};
  return{h,s,project,options,multi,get before(){return before;},run:patch=>multi.generateSiteWithModels({...options,...patch})};
 }
 function assertStrict(schema){
@@ -68,6 +73,112 @@ function programHarness(program, overrides, editOutput = (_stage, value) => valu
 }
 const siteCreationProgram=runtime().load('lib/sites/siteCreationPrograms.ts').siteCreationProgram;
 const {siteEditorialProgram}=runtime().load('lib/sites/siteEditorialProgram.ts');
+function longFormHarness(size,edit=(_stage,value)=>value,overrides) {
+ const program=siteCreationProgram(size,2), ids=program.pages.map(p=>p.id);
+ const editorial=runtime().load('lib/sites/siteLongFormEditorial.ts');
+ const recipe=editorial.siteInDepthProgram(siteEditorialProgram(program));
+ const f=harness({ids,overrides,http(req,index,seed){
+   const checkpoint=/^inrcy_sites_(.+)_v2$/u.exec(req.body.text.format.name)?.[1];
+   let value;
+   if(checkpoint==='direction') value=direction(seed);
+   else if(checkpoint==='seo') value={pages:seed.seo.pages.map(p=>({...p,title:p.title+' | Conseil et projets'}))};
+   else {
+     const id=checkpoint?.slice(6),i=ids.indexOf(id);assert.notEqual(i,-1);
+     value={title:seed.title,tagline:seed.tagline,pages:[samplePageCopy(seed.pages[i],recipe.pages[i].blocks,i)]};
+   }
+   return {durationMs:1100,value:edit(checkpoint,value,index)};
+ }});
+ const options={...withVisualDirection(f,'[iNrCy design: luxury]'),creationProgramVersion:2,enableLongForm:true};
+ return {f,ids,options,editorial};
+}
+test('one four-page design adapts its direction, each writing brief, SEO and visual subjects to the profession in Mon entreprise', async()=>{
+  const examples = [
+    { source:'[[SECTOR:metiers_art]] ebeniste', profession:'Ébéniste', sector:'Métiers d’art / Artisanat spécialisé', question:'comparer une matière' },
+    { source:'[[SECTOR:architecture_design]] architecte_interieur', profession:'Architecte d’intérieur', sector:'Architecture / Design intérieur', question:'contraintes changent le choix entre deux implantations' },
+  ];
+  for(const example of examples) {
+    const { f, options } = longFormHarness(4);
+    const business = { sector:example.source };
+    const profile = f.h.load('lib/aiGenerationProfile.ts').buildNormalizedAiGenerationProfile({business});
+    const dna = f.h.load('lib/sites/siteEditorialDna.ts').siteEditorialDna(profile,business);
+    const illustration = f.h.load('lib/aiMediaFreeDnaContext.ts').selectAiMediaFreePublicationDna({profile,prompt:'Photo pour présenter le métier'});
+    assert.equal(illustration.identite.metier,example.profession);
+    assert.equal(illustration.identite.secteur,example.sector);
+    const result = await f.run({...options,editorialDna:dna});
+    assert.equal(result.designSystem,'luxe-4');
+    assert.equal(f.h.requests.length,6);
+    for (const request of f.h.requests) {
+      const body=JSON.stringify(request.body);
+      assert.ok(body.includes(example.profession) && body.includes(example.sector));
+      if(request.body.text.format.name.includes('_write_')) assert.ok(body.includes(example.question));
+    }
+    assert.ok(JSON.stringify(f.h.requests.at(-2).body).includes('exemple de premier message'));
+    assert.ok(JSON.stringify(f.h.requests.at(-1).body).includes('recherche distincte'));
+  }
+});
+test('nine reading languages count lexical words only in actual copy; stuffing and recycled claims cannot reach the editorial minimum',()=>{
+ const {editorial}=longFormHarness(4);
+ for(const [language,body,count] of [
+   ['fr','Planifier le rangement.',3],['en','Prepare the layout.',3],['de','Den Raum planen.',3],
+   ['es','Preparar este espacio.',3],['it','Progettare questo spazio.',3],['nl','Plan deze ruimte.',3],
+   ['pt','Preparar este espaço.',3],['zh','空间设计需要考虑采光。',5],['th','การออกแบบห้องต้องคำนึงถึงแสง',7],
+ ]){
+   const page={id:'contact',title:'ignored',sections:[{title:'ignored',body,items:[body,'123 456'],cta:{label:'ignored'}}]};
+   assert.equal(editorial.siteVisibleCopyWords(page,language),2*count);
+ }
+ const blocks=Array.from({length:6},()=>({type:'story'}));
+ const good=samplePageCopy({id:'home',title:'Le projet'},blocks,0);
+ assert.equal(editorial.siteLongFormCopyIssue(good,'fr'),null);
+ assert.equal(editorial.siteLongFormCopyIssue({...good,sections:good.sections.slice(0,5)},'fr'),'block_count');
+ const altered=structuredClone(good);
+ altered.sections[0].body='Matières '.repeat(280);assert.equal(editorial.siteLongFormCopyIssue(altered,'fr'),'repeated_words');
+ altered.sections[0].body=good.sections[0].body.replace(/[.!?]/gu,',');assert.equal(editorial.siteLongFormCopyIssue(altered,'fr'),'unstructured_prose');
+ const copy=samplePageCopy({id:'services',title:'Le passage'},blocks,1);
+ copy.sections[0].body=good.sections[0].body;assert.equal(editorial.siteLongFormCopyIssue(copy,'fr',[good]),'recycled_prose');
+ copy.sections[0].title=good.sections[0].title;assert.equal(editorial.siteLongFormCopyIssue(copy,'fr',[good]),'repeated_heading');
+});
+test('all admissible per-page calls including a repair fit the scoped dollar ceiling; an excessive estimate is refused before dispatch',async()=>{
+ const {f,options}=longFormHarness(8,undefined,{'lib/aiGatewayEconomics.ts':{estimateAiGatewayCostMicroUsd:()=>2_545_455}});
+ await assert.rejects(f.run(options),error=>error.code==='SITE_CREATION_BUDGET_EXCEEDED');
+ assert.equal(f.h.requests.length,0);assert.equal(f.s.run.calls,0);assert.equal(f.h.accounting.reserved,0);
+});
+test('long-form sites validate each real writer checkpoint, fixed block count, per-role words, bounded budget and free replay for all sizes',async()=>{
+ for(const [size,blocks,tokens] of [[4,20,47000],[6,32,67000],[8,41,81000]]){
+   const {f,ids,options,editorial}=longFormHarness(size);
+   const result=await f.run(options);
+   assert.equal(result.editorialVolume,'long-form-v1');assert.equal(result.designSystem,'luxe-'+size);
+   assert.equal(result.pages.flatMap(p=>p.sections).length,blocks);
+   assert.deepEqual([...f.s.rows.keys()],['direction',...ids.map(id=>'write_'+id),'seo']);
+   assert.equal(f.s.run.calls,size+2);assert.equal(f.s.run.reservedOutputTokens+9000,tokens);
+   assert.ok(f.h.requests.every(r=>r.body.text.format.name.endsWith('_v2')));
+   for(const [i,page] of result.pages.entries()){
+     const n=editorial.siteVisibleCopyWords(page,'fr'),range=editorial.sitePageWordTarget(page.id);
+     assert.ok(n>=range.min&&n<=range.max);assert.equal(page.sections.length,editorial.siteEditorialBlockCount(page.id));
+     assert.ok(JSON.stringify(f.h.requests[i+1].body).includes('RÉDACTION LONGUE PAR PAGE'));
+     assert.equal(f.h.requests[i+1].body.text.format.schema.properties.pages.maxItems,1);
+   }
+   assert.deepEqual(await f.run(options),result);assert.equal(f.s.run.calls,size+2);
+ }
+});
+test('insufficient page uses only its own repair once and never settles the whole site; scopes of earlier paid journals stay immutable',async()=>{
+ const {f,options}=longFormHarness(4,(stage,value)=>{
+   if(stage==='write_services') for(const s of value.pages[0].sections)s.body='Le choix dépend du besoin.';
+   return value;
+ });
+ await assert.rejects(f.run(options),e=>e.code==='SITE_AI_INVALID_RESPONSE');
+ assert.deepEqual(f.h.requests.map(r=>r.body.text.format.name),['direction','write_home','write_services','write_services'].map(s=>'inrcy_sites_'+s+'_v2'));
+ assert.equal(f.s.rows.get('write_home').state,'completed');assert.equal(f.s.rows.get('write_services').state,'invalid');
+ await assert.rejects(f.run(options),e=>e.code==='SITE_AI_INVALID_RESPONSE');assert.equal(f.h.requests.length,4);
+ const old=programHarness(siteCreationProgram(4,2));
+ const settings={...withVisualDirection(old,'[iNrCy design: luxury]'),creationProgramVersion:2};
+ const saved=await old.run(settings),hashes=[...old.s.rows.values()].map(r=>r.requestHash);
+ const now=programHarness(siteCreationProgram(4,2));
+ assert.deepEqual(await now.run({...settings,store:old.s,enableLongForm:true}),saved);
+ assert.deepEqual([...old.s.rows.values()].map(r=>r.requestHash),hashes);assert.equal(now.h.requests.length,0);
+ old.s.rows.delete('seo');old.s.run.calls=2;old.s.run.reservedOutputTokens=16500;
+ assert.deepEqual(await now.run({...settings,store:old.s,enableLongForm:true}),saved);
+ assert.deepEqual(now.h.requests.map(r=>r.body.text.format.name),['inrcy_sites_seo_v1']);assert.equal(old.s.rows.get('seo').requestHash,hashes.at(-1));
+});
 
 test('signed editorial plans progress from a compact grouped offer to five useful blocks per magazine offer without rewriting paid journals',async()=>{
  for(const [size,expected] of [[4,[3,4,3,2]],[6,[3,4,4,4,4,2]],[8,[5,5,5,5,3,4,4,2]]]){

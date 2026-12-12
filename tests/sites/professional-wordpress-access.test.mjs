@@ -15,13 +15,16 @@ test.afterEach(() => {
 function fixture() {
   process.env[flag] = 'true'; delete process.env[creationFlag];
   const state = {
-    actor: member, account: ACCOUNT, memberships: [
+    actor: member, account: ACCOUNT, path: 'connect', memberships: [
       { account_id: ACCOUNT, auth_user_id: owner, role: 'owner', is_default: true },
       { account_id: ACCOUNT, auth_user_id: member, role: 'member', is_default: false },
       { account_id: second, auth_user_id: owner, role: 'owner', is_default: false },
     ], legacy: [{user_id: owner, plan:'premium', status:'active'}], contracts: new Map(), reads: [],
   };
-  const db = { from(table) {
+  const db = { rpc(name,args) {
+    assert.equal(name,'inrcy_site_workspace_path');assert.equal(args.p_account_id,state.account);assert.equal(args.p_actor_id,state.actor);assert.equal(args.p_action,'read');
+    return {abortSignal:async()=>({data:{ok:true,accountId:state.account,path:state.path,revision:1},error:null})};
+  }, from(table) {
     const rows = table === 'inrcy_account_members' ? state.memberships : table === 'subscriptions' ? state.legacy : [];
     const conditions = []; let limit = Infinity;
     const read = single => {
@@ -55,6 +58,9 @@ test('Premium activates only its own account and content routes, without infrast
     await assert.rejects(gate(req(route),true),{code:'SITE_ACCESS_DENIED'});
   }
   await assert.rejects(gate(req('/api/sites/wordpress',second)),{code:'SITE_ACCOUNT_CHANGED'});
+  state.path='create';
+  await assert.rejects(gate(req('/api/sites/wordpress/content')),{code:'SITE_WORKSPACE_PATH_CONFLICT'});
+  state.path='connect';
   for (const route of ['/api/sites/ovh','/api/sites/direct/domains','/api/sites/pool','/api/sites/wordpress-credentials']) {
     await assert.rejects(gate(req(route)),{code:'SITE_ACCESS_DENIED'});
   }

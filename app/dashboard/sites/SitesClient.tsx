@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { hasPremiumDashboardAccess } from "@/lib/dashboardEdition";
@@ -17,10 +17,8 @@ import SiteWorkspaceMark from "./SiteWorkspaceMark";
 import SiteWorkspaceOverview from "./SiteWorkspaceOverview";
 import WordPressConnectionPanel from "./WordPressConnectionPanel";
 import SiteCreationWorkspace, { type CreationSaveState } from "./SiteCreationWorkspace";
-import { EMPTY_SITE_PREPARATION, SITE_PATHS, SITE_PREPARATION_NOTES_LIMIT, parseSitePreparation, sitePreparationStorageKey, type SitePath, type SitePreparation } from "./sitePreparation";
+import { isSitePath, sitePreparationStorageKey, type SitePath } from "./sitePreparation";
 import css from "./sites.module.css";
-import SiteImportWorkspace from "./SiteImportWorkspace";
-import type { SiteDraftHandoff } from "./sitePreflightDraftClient";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
 import { requestSiteJson } from "./siteConnectionClient";
 
@@ -43,150 +41,111 @@ export default function SitesClient() {
   return <SiteWorkspace key={storageKey || "unresolved"} storageKey={storageKey} accountId={activeAccountId} connectionEnabled={Boolean(storageKey) && !paidActionsLocked} />;
 }
 
+type PathState = { accountId: string; path: SitePath | null; revision: number };
+
 function SiteWorkspace({ storageKey, accountId, connectionEnabled }: { storageKey: string | null; accountId: string; connectionEnabled: boolean }) {
-  const t = useTranslations("dashboard.siteWorkspace");
-  const router = useRouter();
-  const [creationAccess, setCreationAccess] = useState<SiteCreationAccessState | null>(null);
-  const [creationAccessFailed, setCreationAccessFailed] = useState(false);
-  const [preparation, setPreparation] = useState<SitePreparation>(EMPTY_SITE_PREPARATION);
-  const [savedSnapshot, setSavedSnapshot] = useState(JSON.stringify(EMPTY_SITE_PREPARATION));
-  const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState(false);
-  const [restored, setRestored] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [overviewOpen, setOverviewOpen] = useState(true);
-  const [preparationView, setPreparationView] = useState<"notes" | "checklist" | "questionnaire" | "plan">("notes");
-  const [wordpressInteraction, setWordpressInteraction] = useState({ dirty: false, busy: false });
-  const [creationInteraction, setCreationInteraction] = useState({ dirty: false, busy: false });
-  const [importInteraction, setImportInteraction] = useState({ dirty: false, busy: false });
-  const [incomingDraft, setIncomingDraft] = useState<SiteDraftHandoff | null>(null);
+  const t = useTranslations("dashboard.siteWorkspace"), router = useRouter();
+  const [selection, setSelection] = useState<PathState | null>(null);
+  const [pathError, setPathError] = useState(false), [changing, setChanging] = useState(false);
+  const [creationAccess, setCreationAccess] = useState<SiteCreationAccessState | null>(null), [accessError, setAccessError] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false), [mode, setMode] = useState<"questionnaire" | "plan">("questionnaire");
+  const [interaction, setInteraction] = useState({ dirty: false, busy: false });
   const [creationSave, setCreationSave] = useState<CreationSaveState>({ save: null, canSave: false });
-  const exitTarget = useRef("/dashboard");
-  const navigationPending = useRef(false);
-  const pathPending = useRef(false);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const overviewTitleRef = useRef<HTMLHeadingElement>(null);
-  const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
-  const activePath = preparation.path ?? "connect";
-  const creationAllowed = connectionEnabled && creationAccess?.allowed === true;
+  const lifetime = useRef<AbortController | null>(null), mutations = useRef(false), channel = useRef<BroadcastChannel | null>(null);
+  const exitTarget = useRef("/dashboard"), navPending = useRef(false), overviewTitle = useRef<HTMLHeadingElement>(null), content = useRef<HTMLDivElement>(null);
+  const activePath = selection?.path ?? null, busy = changing || interaction.busy;
+  const applySelection = useCallback((state: PathState) => {
+    if (state.accountId !== accountId || !(state.path === null || isSitePath(state.path)) || !Number.isSafeInteger(state.revision) || state.revision < 0) throw Error("SITE_INVALID_RESPONSE");
+    setSelection(previous => previous && previous.revision > state.revision ? previous : state);
+    setPathError(false);
+  }, [accountId]);
+  const reload = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!storageKey || !signal || signal.aborted) return;
+    try {
+      const state = await requestSiteJson<PathState>("/api/sites/workspace-path", accountId, signal);
+      if (!signal.aborted) applySelection(state);
+    } catch { if (!signal.aborted) setPathError(true); }
+  }, [accountId, storageKey, applySelection]);
   useEffect(() => {
-    if (!connectionEnabled) return;
-    let alive = true; const controller = new AbortController();
+    const controller = new AbortController(); lifetime.current = controller;
+    const notices = typeof BroadcastChannel === "function" ? new BroadcastChannel("inrcy.site.path." + accountId) : null;
+    channel.current = notices;
+    if (notices) notices.onmessage = () => { void reload(); };
+    void reload(); window.addEventListener("focus", reload);
+    return () => { controller.abort(); notices?.close(); channel.current = null; window.removeEventListener("focus", reload); };
+  }, [accountId, reload]);
+  useEffect(() => {
+    setInteraction({ dirty: false, busy: false }); setCreationSave({ save: null, canSave: false }); setMode("questionnaire");
+    if (activePath) content.current?.focus({ preventScroll: true });
+    else overviewTitle.current?.focus({ preventScroll: true });
+  }, [activePath]);
+  useEffect(() => {
+    if (!connectionEnabled || activePath !== "create") return;
+    const controller = new AbortController();
     const refresh = async () => {
       try {
-        const state = await requestSiteJson<SiteCreationAccessState>("/api/sites/creation-access", accountId, controller.signal);
-        if (state.accountId !== accountId) throw new Error("SITE_ACCOUNT_CHANGED");
-        if (alive) { setCreationAccess(state); setCreationAccessFailed(false); }
-      } catch { if (alive && !controller.signal.aborted) { setCreationAccess(null); setCreationAccessFailed(true); } }
+        const access = await requestSiteJson<SiteCreationAccessState>("/api/sites/creation-access", accountId, controller.signal);
+        if (!controller.signal.aborted && access.accountId === accountId) { setCreationAccess(access); setAccessError(false); }
+      } catch { if (!controller.signal.aborted) { setCreationAccess(null); setAccessError(true); } }
     };
-    void refresh();
-    const onFocus = () => { void refresh(); }; window.addEventListener("focus", onFocus);
-    return () => { alive = false; controller.abort(); window.removeEventListener("focus", onFocus); };
-  }, [accountId, connectionEnabled]);
-  const snapshot = JSON.stringify(preparation);
-  const dirty = snapshot !== savedSnapshot;
-  const sensitiveDirty = wordpressInteraction.dirty;
-  const connectionBusy = wordpressInteraction.busy || creationInteraction.busy || importInteraction.busy;
-  const creationAdvanced = activePath === "create" && (preparationView === "questionnaire" || preparationView === "plan");
-  const displayedPreparationView = activePath === "import" && !["notes", "checklist"].includes(preparationView) ? "notes" : preparationView;
-
-  useEffect(() => {
-    if (!storageKey) return;
-    try {
-      const raw = window.localStorage.getItem(storageKey);
-      const draft = raw && raw.length <= 10000 ? parseSitePreparation(JSON.parse(raw)) : null;
-      if (!draft) return;
-      setPreparation(draft); setSavedSnapshot(JSON.stringify(draft)); setSaved(true); setRestored(true);
-    } catch { /* Local draft failures never block the workspace. */ }
-  }, [storageKey]);
-
-  useInrAssistantScreen({ step: "project", pendingChanges: dirty || sensitiveDirty || creationInteraction.dirty || importInteraction.dirty });
-  const { confirmExit } = useUnsavedExitGuard({ active: true, shouldBlock: dirty || sensitiveDirty || creationInteraction.dirty || importInteraction.dirty || connectionBusy,
-    onBlockedExit: connectionBusy ? async () => false : undefined,
-    onConfirmExit: () => { router.push(exitTarget.current); exitTarget.current = "/dashboard"; },
-    eyebrow: t("title"), title: t(sensitiveDirty ? "sensitiveExitTitle" : creationInteraction.dirty ? "creationExitTitle" : "exitTitle"), message: t(sensitiveDirty ? "sensitiveExitMessage" : creationInteraction.dirty ? "creationExitMessage" : "exitMessage"),
-    confirmLabel: t(sensitiveDirty ? "sensitiveExitConfirm" : creationInteraction.dirty ? "creationExitConfirm" : "exitConfirm"), cancelLabel: t(sensitiveDirty ? "sensitiveExitCancel" : "exitCancel"),
+    void refresh(); window.addEventListener("focus", refresh);
+    return () => { controller.abort(); window.removeEventListener("focus", refresh); };
+  }, [activePath, accountId, connectionEnabled]);
+  useInrAssistantScreen({ step: "project", pendingChanges: interaction.dirty });
+  const { confirmExit } = useUnsavedExitGuard({ active: true, shouldBlock: interaction.dirty || busy,
+    onBlockedExit: busy ? async () => false : undefined, onConfirmExit: () => router.push(exitTarget.current),
+    eyebrow: t("title"), title: t(activePath === "connect" ? "sensitiveExitTitle" : "creationExitTitle"),
+    message: t(activePath === "connect" ? "sensitiveExitMessage" : "creationExitMessage"), confirmLabel: t("exitConfirm"), cancelLabel: t("exitCancel"),
   });
-
-  const navigate = (destination: string) => {
-    if (navigationPending.current) return;
-    navigationPending.current = true; exitTarget.current = destination;
-    void confirmExit().finally(() => { exitTarget.current = "/dashboard"; navigationPending.current = false; });
+  const navigate = (target: string) => {
+    if (navPending.current || busy) return;
+    navPending.current = true; exitTarget.current = target;
+    void confirmExit().finally(() => { navPending.current = false; exitTarget.current = "/dashboard"; });
   };
-  const selectPath = async (path: SitePath, focusTab = false) => {
-    if (connectionBusy || pathPending.current || !overviewOpen && path === activePath && preparation.path !== null) return;
-    pathPending.current = true;
+  const changePath = async (path: SitePath | null) => {
+    const signal = lifetime.current?.signal;
+    if (!selection || !signal || signal.aborted || !connectionEnabled || busy || mutations.current || (path ? activePath !== null : activePath === null)) return;
+    mutations.current = true; setChanging(true);
     try {
-      if (path !== "connect" && activePath === "connect" && sensitiveDirty) {
-        const confirmed = await confirmInrcy({ title: t("connectionFormExitTitle"), message: t("connectionFormExitMessage"), confirmLabel: t("connectionFormExitConfirm"), cancelLabel: t("connectionFormExitCancel"), variant: "warning" });
-        if (!confirmed) return;
+      if (!path) {
+        const confirmed = await confirmInrcy({ title: t("sitePathResetTitle"), message: t("sitePathResetMessage") + (interaction.dirty ? " " + t("creationExitMessage") : ""),
+          confirmLabel: t("sitePathReset"), cancelLabel: t("creationCancel"), variant: "warning" });
+        if (!confirmed || signal.aborted) return;
       }
-      if (path !== "import" && activePath === "import" && importInteraction.dirty) {
-        const confirmed = await confirmInrcy({ title: t("creationExitTitle"), message: t("creationExitMessage"), confirmLabel: t("creationExitConfirm"), cancelLabel: t("creationCancel"), variant: "warning" });
-        if (!confirmed) return;
-      }
-      if (path !== "create" && activePath === "create" && creationInteraction.dirty) {
-        const confirmed = await confirmInrcy({ title: t("creationExitTitle"), message: t("creationExitMessage"), confirmLabel: t("creationExitConfirm"), cancelLabel: t("creationCancel"), variant: "warning" });
-        if (!confirmed) return;
-      }
-      setPreparation(current => ({ ...current, path })); setSaveError(false); setRestored(false); setOverviewOpen(false);
-      if (path === "create") setPreparationView("questionnaire");
-      requestAnimationFrame(() => focusTab ? document.getElementById(`site-tab-${path}`)?.focus({ preventScroll: true }) : contentRef.current?.focus({ preventScroll: true }));
-    } finally { pathPending.current = false; }
+      const state = await requestSiteJson<PathState>("/api/sites/workspace-path", accountId, signal, "POST",
+        path ? { action: "select", path, expectedRevision: selection.revision } : { action: "reset", expectedRevision: selection.revision });
+      if (!signal.aborted) { applySelection(state); channel.current?.postMessage(state.revision); }
+    } catch {
+      if (!signal.aborted) { await reload(); if (!signal.aborted) setPathError(true); }
+    } finally { mutations.current = false; if (!signal.aborted) setChanging(false); }
   };
-  const openOverview = async () => {
-    if (connectionBusy || pathPending.current) return;
-    pathPending.current = true;
-    try {
-      if (sensitiveDirty || creationInteraction.dirty || importInteraction.dirty) {
-        const confirmed = await confirmInrcy({ title: t(sensitiveDirty ? "connectionFormExitTitle" : "creationExitTitle"), message: t(sensitiveDirty ? "connectionFormExitMessage" : "creationExitMessage"), confirmLabel: t(sensitiveDirty ? "connectionFormExitConfirm" : "creationExitConfirm"), cancelLabel: t("creationCancel"), variant: "warning" });
-        if (!confirmed) return;
-      }
-      setOverviewOpen(true); requestAnimationFrame(() => overviewTitleRef.current?.focus({ preventScroll: true }));
-    } finally { pathPending.current = false; }
-  };
-  const onTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const next = event.key === "ArrowRight" ? (index + 1) % 3 : event.key === "ArrowLeft" ? (index + 2) % 3 : event.key === "Home" ? 0 : event.key === "End" ? 2 : null;
-    if (next === null) return;
-    event.preventDefault(); void selectPath(SITE_PATHS[next], true);
-  };
-  const onSwipeStart = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "touch" || !event.isPrimary || (event.target as Element).closest("input,textarea,button,a,select,iframe,[role=dialog]")) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    if (event.clientX - bounds.left < 24 || bounds.right - event.clientX < 24) return;
-    swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
-  };
-  const onSwipeEnd = (event: PointerEvent<HTMLDivElement>) => {
-    const start = swipe.current; swipe.current = null;
-    if (!start || start.id !== event.pointerId) return;
-    const dx = event.clientX - start.x, dy = event.clientY - start.y;
-    if (Math.abs(dx) < 72 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
-    const next = SITE_PATHS.indexOf(activePath) + (dx < 0 ? 1 : -1);
-    if (next >= 0 && next < SITE_PATHS.length) void selectPath(SITE_PATHS[next]);
-  };
-  const savePreparation = useCallback(() => {
-    if (!storageKey || !preparation.path) return;
-    try { window.localStorage.setItem(storageKey, snapshot); setSavedSnapshot(snapshot); setSaveError(false); setSaved(true); setRestored(false); }
-    catch { setSaveError(true); }
-  }, [preparation.path, snapshot, storageKey]);
-
-  return <main className={css.page} data-site-workspace data-overview={overviewOpen || undefined} data-active-path={overviewOpen ? "overview" : activePath}>
+  return <main className={css.page} data-site-workspace data-overview={!activePath || undefined} data-active-path={activePath ?? "overview"}>
     <DashboardWorkspaceHeader logo={<SiteWorkspaceMark />} title={t("title")} mobileTitle={t("title")} subtitle={t("subtitle")} responsiveTwoRow actions={[
       { label: t("help"), onClick: () => setHelpOpen(true), mobileIcon: <Icon kind="help" /> },
-      { label: t("openDna"), onClick: () => navigate("/dashboard/personnalisation?section=company"), disabled: connectionBusy, mobileIcon: <BusinessDnaIcon size={22} /> },
-      { label: t("aiSettings"), onClick: () => navigate("/dashboard/personnalisation?section=communication"), disabled: connectionBusy, mobileIcon: <AiConfigurationIcon size={22} /> },
-      { label: t("save"), onClick: () => { savePreparation(); if (activePath === "create" && creationSave.canSave) creationSave.save?.(); }, disabled: connectionBusy || activePath === "import" || !storageKey || !(preparation.path && dirty || activePath === "create" && creationSave.canSave), tone: "violet", mobileIcon: <Icon kind="save" /> },
-      { label: t("close"), onClick: () => navigate("/dashboard"), disabled: connectionBusy, mobileIcon: <Icon kind="close" /> },
+      { label: t("openDna"), onClick: () => navigate("/dashboard/personnalisation?section=company"), disabled: busy, mobileIcon: <BusinessDnaIcon size={22} /> },
+      { label: t("aiSettings"), onClick: () => navigate("/dashboard/personnalisation?section=communication"), disabled: busy, mobileIcon: <AiConfigurationIcon size={22} /> },
+      ...(activePath === "create" && creationSave.canSave ? [{ label: t("save"), onClick: () => creationSave.save?.(), disabled: busy, mobileIcon: <Icon kind="save" /> }] : []),
+      { label: t("close"), onClick: () => navigate("/dashboard"), disabled: busy, mobileIcon: <Icon kind="close" /> },
     ]} />
-    {overviewOpen ? <SiteWorkspaceOverview headingRef={overviewTitleRef} busy={connectionBusy} onSelect={path => void selectPath(path)} /> : <><div className={css.tabBar}><button type="button" className={css.overviewReturn} aria-label={t("overviewNavigation")} disabled={connectionBusy} onClick={() => void openOverview()}><span aria-hidden="true">‹</span><span>{t("overviewReturn")}</span></button><div role="tablist" aria-label={t("workspacePaths")} className={css.tabs}>{SITE_PATHS.map((path, index) => <button key={path} id={`site-tab-${path}`} type="button" role="tab" aria-selected={activePath === path} aria-controls="site-active-content" tabIndex={activePath === path ? 0 : -1} disabled={connectionBusy} onKeyDown={event => onTabKey(event, index)} onClick={() => void selectPath(path)} data-site-path={path}>{t(`tab_${path}`)}</button>)}</div></div>
-    <div id="site-active-content" ref={contentRef} role="tabpanel" aria-labelledby={`site-tab-${activePath}`} tabIndex={-1} className={css.content} onPointerDown={onSwipeStart} onPointerUp={onSwipeEnd} onPointerCancel={() => { swipe.current = null; }}>
-      {activePath === "connect" ? connectionEnabled ? <WordPressConnectionPanel accountId={accountId} onInteractionChange={setWordpressInteraction} /> : <p className={css.empty}>{t("connectionLoading")}</p> : !creationAllowed ? <section className={css.preparation} data-creation-access="locked"><div className={css.preparationHeading}><div><span className={css.eyebrow}>Premium</span><h2>{t("creationPrestigeRequired")}</h2><p>{t("creationPrestigePrice")}</p></div></div><div className={css.preparationBody}><p role="status">{creationAccessFailed ? t("creationAccessUnavailable") : !creationAccess ? t("creationAccessChecking") : creationAccess.reason === "deployment_pending" ? t("creationDeploymentPending") : t("creationPrestigeDescription")}</p>{creationAccess?.reason === "deployment_pending" ? <button type="button" className={css.primaryButton} onClick={() => void selectPath("connect")}>{t("overviewConnectAction")}</button> : null}</div></section> : activePath === "import" ? <div className={css.importContainer} data-import-integration><SiteImportWorkspace accountId={accountId} storageKey={storageKey} enabled={creationAllowed} onInteractionChange={setImportInteraction} onContinue={draft => { if (draft.accountId !== accountId) return; setIncomingDraft(draft); setPreparation(current => ({ ...current, path: "create" })); setPreparationView("questionnaire"); }} /></div> : <section className={css.preparation} data-preparation-path={activePath} data-advanced={creationAdvanced || undefined}>
-        <div className={css.preparationHeading}><div><span className={css.eyebrow}>{t(`${activePath}Tag`)}</span><h2>{t(`${activePath}Title`)}</h2><p>{t(`${activePath}Description`)}</p></div><span className={css.preparing}>{t("workspaceComingSoon")}</span></div>
-        <div className={css.preparationNav} aria-label={t("draftLabel")}><button type="button" aria-pressed={displayedPreparationView === "notes"} onClick={() => setPreparationView("notes")}>{t("workspaceNotes")}</button><button type="button" aria-pressed={displayedPreparationView === "checklist"} onClick={() => setPreparationView("checklist")}>{t("workspaceChecklist")}</button>{activePath === "create" ? <><button type="button" data-creation-entry aria-pressed={preparationView === "questionnaire"} onClick={() => setPreparationView("questionnaire")}>{t("overviewCreateStudio")}</button><button type="button" aria-pressed={preparationView === "plan"} onClick={() => setPreparationView("plan")}>{t("creationPlan")}</button></> : null}</div>
-        <div className={css.preparationBody}>{displayedPreparationView === "notes" ? <><label htmlFor="site-project-notes" className={css.notesLabel}>{t("notesLabel")}</label><textarea id="site-project-notes" className={css.notes} maxLength={SITE_PREPARATION_NOTES_LIMIT} value={preparation.notes} onChange={event => { setPreparation(current => ({ ...current, path: activePath, notes: event.target.value })); setSaveError(false); setRestored(false); }} placeholder={t("notesPlaceholder")} aria-describedby="site-notes-hint" /><div className={css.notesHint}><small id="site-notes-hint">{t("notesHint")}</small><span>{preparation.notes.length}/{SITE_PREPARATION_NOTES_LIMIT}</span></div></> : displayedPreparationView === "checklist" ? <ol className={css.checklist}>{[1, 2, 3].map(step => <li key={`${activePath}-${step}`}><span aria-hidden="true">{step}</span><p>{t(`${activePath}Step${step}`)}</p></li>)}</ol> : null}{activePath === "create" ? <SiteCreationWorkspace canPublishTechnical={creationAccess?.canPublishTechnical === true || creationAccess?.reason === "internal_admin"} canManageDomains={creationAccess?.canManageDomains === true || creationAccess?.reason === "internal_admin"} incomingDraft={incomingDraft} onIncomingDraftConsumed={draftKey => setIncomingDraft(current => current?.checkpoint.draftKey === draftKey ? null : current)} accountId={accountId} storageKey={storageKey} enabled={creationAllowed} active={creationAdvanced && creationAllowed} mode={preparationView === "plan" ? "plan" : "questionnaire"} onModeChange={setPreparationView} onInteractionChange={setCreationInteraction} onSaveStateChange={setCreationSave} /> : null}</div>
-        {!creationAdvanced ? <footer className={css.preparationFooter}><span className={css.saveStatus} role={saveError ? "alert" : "status"} aria-live="polite" title={saveError ? t("saveError") : undefined}>{saveError ? t("saveError") : restored ? t("draftRestored") : dirty ? t("unsaved") : saved ? t("saved") : t("workspaceLocalPreparation")}</span><button className={css.primaryButton} type="button" onClick={savePreparation} disabled={!storageKey || !dirty || !preparation.path}><Icon kind="save" />{t("savePreparation")}</button></footer> : null}
-      </section>}
-    </div></>}
-    <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} title={t("helpTitle")} nativeLayer variant="guide"><div className={css.helpContent}><p>{t("workspaceHelpIntro")}</p><ol><li>{t("helpConnect")}</li><li>{t("helpImport")}</li><li>{t("helpCreate")}</li></ol><p>{t("helpAvailability")}</p></div></HelpModal>
+    {!selection || !activePath ? <div className={css.pathLanding}>
+      {selection && !activePath && <SiteWorkspaceOverview headingRef={overviewTitle} busy={busy || !connectionEnabled} onSelect={path => void changePath(path)} />}
+      {!selection && !pathError && <p role="status">{t(storageKey ? "connectionLoading" : "creationAccessUnavailable")}</p>}
+      {selection && !connectionEnabled && <p role="status">{t("creationAccessUnavailable")}</p>}
+      {pathError && <p className={css.pathError} role="alert">{t("sitePathReadError")} <button type="button" onClick={() => void reload()}>{t("connectionRetry")}</button></p>}
+    </div> : <>
+      <div className={css.pathBar}><strong id="active-site-path" data-site-path={activePath}>{t(activePath === "connect" ? "overviewConnectTitle" : "overviewCreateTitle")}</strong>
+        <button type="button" data-reset-site-path disabled={busy || !connectionEnabled} onClick={() => void changePath(null)}>{t("sitePathReset")}</button></div>
+      <div ref={content} role="region" aria-labelledby="active-site-path" tabIndex={-1} className={css.content}>
+        {pathError && <p className={css.pathError} role="alert">{t("sitePathReadError")} <button type="button" onClick={() => void reload()}>{t("connectionRetry")}</button></p>}
+        {!connectionEnabled ? <p role="status">{t("creationAccessUnavailable")}</p>
+          : activePath === "connect" ? <WordPressConnectionPanel accountId={accountId} onInteractionChange={setInteraction} />
+          : creationAccess?.allowed && connectionEnabled ? <SiteCreationWorkspace accountId={accountId} storageKey={storageKey} enabled active mode={mode}
+            canPublishTechnical={creationAccess.canPublishTechnical === true || creationAccess.reason === "internal_admin"} canManageDomains={creationAccess.canManageDomains === true || creationAccess.reason === "internal_admin"}
+            onModeChange={setMode} onInteractionChange={setInteraction} onSaveStateChange={setCreationSave} />
+          : <p role="status">{t(accessError ? "creationAccessUnavailable" : !creationAccess ? "creationAccessChecking" : creationAccess.reason === "deployment_pending" ? "creationDeploymentPending" : "creationPrestigeDescription")}</p>}
+      </div>
+    </>}
+    <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} title={t("helpTitle")} nativeLayer variant="guide"><div className={css.helpContent}><p>{t("workspaceHelpIntro")}</p><ul><li>{t("helpConnect")}</li><li>{t("helpCreate")}</li></ul></div></HelpModal>
   </main>;
 }

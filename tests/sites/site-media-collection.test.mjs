@@ -12,6 +12,34 @@ const uuid=n=>`10000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const asset=(n,source='ai')=>({id:uuid(n),url:`https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/${ACCOUNT}/site-assets/${uuid(n)}.webp`,alt:`Image ${n}`,source,width:1600,height:900});
 const project=(count=8)=>{const p=artisticProject('editorial',{media:false}),ids=['home','services','service2','service3','area','about','faq','contact'];p.pages=ids.slice(0,count).map((id,i)=>({...p.pages[0],id,title:`Page ${i+1}`}));return p;};
 const selection=(images=[],useAi=true)=>({images,video:null,useAi});
+test('editorial photo commissions reach their exact blocks and retain those positions during upgrades',()=>{
+ const load=modules(), planning=load('lib/sites/sitePagePlanning.ts'), {siteCreationProgram}=load('lib/sites/siteCreationPrograms.ts');
+ const {resolveStaticSiteComposition:compose}=load('lib/sites/siteStaticPresentation.ts');
+ const {siteEditorialPhotoSlots}=load('lib/sites/siteEditorialMedia.ts'),{originalSitePhotoBrief}=load('lib/sites/sitePhotoDirection.ts');
+ let previous=[];
+ for(const size of [4,6,8]){
+  const p=validProject(8),template=p.pages[0],style=p.artDirection.sections[0],program=siteCreationProgram(size,2);
+  p.pages=planning.planNewSitePages(size).pageIds.map(id=>({...structuredClone(template),id,sections:Array.from({length:6},(_,i)=>({
+   title:'Rubrique '+id+' '+i,body:'Description de cette rubrique',items:[],type:id==='home'&&i===0?'hero':'story',cta:null}))}));
+  p.artDirection.sections=p.pages.map(page=>({...structuredClone(style),pageId:page.id,layouts:page.sections.map(()=>'split'),density:page.sections.map(()=>'balanced'),media:page.sections.map(()=>'feature')}));
+  Object.assign(p,{creationProgram:{version:2,id:program.id},designIdentity:'luxury',designSystem:'luxe-'+size,editorialVolume:'long-form-v1'});
+  const slots=siteEditorialPhotoSlots(p),images=slots.map((_,i)=>asset(i+1));
+  assert.equal(slots.length,4*size-2);assert.deepEqual(slots.slice(0,previous.length),previous);previous=slots;
+  assert.equal(slots.some(s=>s.pageId==='area'&&s.sectionIndex===0||s.pageId==='contact'&&s.sectionIndex===3),false);
+  p.visuals={hero:images[0],gallery:images.slice(1)};
+  const rendered=new Set();
+  for(const [index,slot] of slots.entries()){
+   const page=p.pages.find(page=>page.id===slot.pageId), title=page.sections[slot.sectionIndex].title;
+   const comp=compose(p,slot.pageId), assigned=comp.heroIndex===slot.sectionIndex?[comp.heroImage]:comp.sections.find(s=>s.index===slot.sectionIndex).images;
+   assert.deepEqual(assigned.map(img=>img.id),[images[index].id]);rendered.add(assigned[0].id);
+   const brief=originalSitePhotoBrief(p,index,slots.length);assert.ok(brief.direction.includes(title));assert.ok(brief.description.includes(title));
+  }
+  assert.equal(rendered.size,slots.length);
+  p.pages[0].sections[1].presentation={imageIds:[]};
+  const changed=compose(p,'home');assert.equal(changed.sections.find(s=>s.index===1).images.length,0);
+  assert.equal(changed.sections.find(s=>s.index===2).images[0].id,images[slots.findIndex(s=>s.pageId==='home'&&s.sectionIndex===2)].id);
+ }
+});
 function fixture(options={}){
  const events=[],checkpoints=[],assets=options.ledger?.assets??new Map(),supplier=options.ledger?.supplier??new Map(),generated=options.ledger?.generated??new Map();let sequence=0,balance=options.balance??1000,active=0,peak=0,current=null,logoCalls=0;
  const prepare=async(account,p,slot,direction,_signal,requestId)=>{

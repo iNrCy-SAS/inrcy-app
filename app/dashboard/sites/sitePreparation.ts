@@ -1,4 +1,4 @@
-export const SITE_PATHS = ["connect", "import", "create"] as const;
+export const SITE_PATHS = ["connect", "create"] as const;
 export type SitePath = (typeof SITE_PATHS)[number];
 
 export type SitePreparation = {

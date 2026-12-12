@@ -1,5 +1,6 @@
 import type { SiteGeneratedProject } from "@/lib/sites/generationContracts";
 import { parseGeneratedSite } from "@/lib/sites/generatedProject";
+import { isLegacyFileSite } from "@/lib/sites/siteImportComposition";
 import { normalizeSiteDomain } from "@/lib/sites/domainName";
 import type { SitePreflightCheckpoint } from "@/lib/sites/preflightDraftContracts";
 import type { RetainedDomainSelection } from "./domainSelectionClient";
@@ -9,18 +10,21 @@ import { readSavedSitePreflight } from "./sitePreflightDraftClient";
 import { emptySiteQuickDraft, projectMediaSelection, quickMediaSignature, type SiteQuickDraft } from "./siteQuickCreateDraft";
 import { SiteConnectionRequestError } from "./siteConnectionClient";
 
-export type SiteDraftRecovery = { project: SiteGeneratedProject; intent: SiteLaunchIntent; publicationRequested: boolean;
+export type SiteDraftRecovery = { project: SiteGeneratedProject; intent: SiteLaunchIntent; publicationRequested: boolean; publishedFileProjectId?:string;
   directIntent?: DirectLaunchIntent | null; domain: RetainedDomainSelection | null; checkpoint: SitePreflightCheckpoint | null; savedAt: string | null };
 /** Recover accepted direct snapshots and common preflight drafts without any pool request. */
 export async function readSiteDraftRecovery(accountId: string, signal: AbortSignal): Promise<SiteDraftRecovery | null> {
   let direct: Awaited<ReturnType<typeof readSavedDirectLaunch>> = null;
   try { direct = await readSavedDirectLaunch(accountId, signal); }
   catch (issue) { signal.throwIfAborted(); if (issue instanceof SiteConnectionRequestError && issue.code === "SITE_ACCOUNT_CHANGED") throw issue; }
-  const recoveredDirect = (): SiteDraftRecovery | null => direct ? { ...direct, intent: createSiteLaunchIntent(accountId), domain: null, checkpoint: null, savedAt: null } : null;
+  const publishedFileProjectId = direct?.directIntent.status === "applied" && isLegacyFileSite(direct.project) ? direct.project.id : undefined;
+  const recoveredDirect = (): SiteDraftRecovery | null => direct
+    ? { ...direct, ...(publishedFileProjectId?{publishedFileProjectId}:{}), intent: createSiteLaunchIntent(accountId), domain: null, checkpoint: null, savedAt: null } : null;
   if (direct && direct.directIntent.status !== "applied") return recoveredDirect();
   try {
     const saved = await readSavedSitePreflight(accountId, signal);
-    if (saved) return { ...saved, publicationRequested: false };
+    if (saved && (!isLegacyFileSite(saved.project) || saved.publishedFileProjectId===saved.project.id || publishedFileProjectId===saved.project.id))
+      return { ...saved, ...(isLegacyFileSite(saved.project)?{publishedFileProjectId:saved.project.id}:{}), publicationRequested: false };
   } catch (issue) {
     signal.throwIfAborted();
     if (issue instanceof SiteConnectionRequestError && issue.code === "SITE_ACCOUNT_CHANGED") throw issue;

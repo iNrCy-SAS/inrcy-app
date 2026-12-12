@@ -23,6 +23,9 @@ const privacyText = {
   th:["ชื่อ อีเมล และข้อความของคุณจะถูกส่งถึงผู้ประกอบการผ่าน iNrCy เพื่อให้สามารถตอบกลับได้","นโยบายความเป็นส่วนตัว"],
   zh:["您的姓名、电子邮箱和留言将通过 iNrCy 发送给商家，以便其回复。","隐私政策"]
 } as const;
+export function siteContactFormHeading(language: SiteGeneratedProject["language"]): string {
+  return labels[language][0];
+}
 export function renderSiteContactForm(project: SiteGeneratedProject, action?: string) {
   if (!project.designSystem) return "";
   if (action !== undefined && !/^https:\/\/app\.inrcy\.com\/api\/sites\/contact\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\/c1\.[A-Za-z0-9_-]{43}$/u.test(action)) throw Error("SITE_STATIC_INVALID_CONTACT_ACTION");

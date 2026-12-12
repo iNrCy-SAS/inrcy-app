@@ -7,13 +7,14 @@ export const SITE_PIPELINE_MODELS = {
   seo: "openai/gpt-6.1-sol",
 } as const;
 export type SitePipelineStage = keyof typeof SITE_PIPELINE_MODELS;
+export type SitePipelineCheckpoint = SitePipelineStage | `write_${SiteGeneratedPageId}`;
 export type SitePipelineScope = "fresh" | "design" | "text" | "seo" | "mixed";
-export type SitePipelinePlan = { version: 1; scope: SitePipelineScope; pageIds: SiteGeneratedPageId[];
-  stages: { stage: SitePipelineStage; model: string; maxOutputTokens: number; timeoutMs: number }[] };
+export type SitePipelinePlan = { version: 1 | 2; scope: SitePipelineScope; pageIds: SiteGeneratedPageId[];
+  stages: { stage: SitePipelineCheckpoint; model: string; maxOutputTokens: number; timeoutMs: number }[] };
 export type SitePipelineIdentity = { accountId: string; actorId: string; journalId: string; attempt: number; workerId: string; fence: number; inputHash: string };
 export type SitePipelineEnvelope = {
   run: { planHash: string; startedAt: string; deadlineAt: string; calls: number; reservedOutputTokens: number; repairUsed: boolean };
-  stage: null | { stage: SitePipelineStage; generation: number; state: "started" | "completed" | "invalid" | "unknown";
+  stage: null | { stage: SitePipelineCheckpoint; generation: number; state: "started" | "completed" | "invalid" | "unknown";
     contextHash: string; requestHash: string; model: string; outputSerialized: string | null; outputHash: string | null };
   dispatchAllowed: boolean;
 };
@@ -119,4 +120,15 @@ export function sitePipelinePlan(pageIds: readonly SiteGeneratedPageId[], scope:
     || scope === "seo" && (selected.length !== 1 || selected[0] !== "seo")) throw new Error("SITE_INVALID_REQUEST");
   const tokens = [[4000, 10000, 3000], [4500, 12000, 3500], [5000, 14000, 4000], [5500, 16000, 4500], [6000, 17000, 5000], [6500, 18000, 5500]][pageIds.length - 3];
   return { version: 1, scope, pageIds: [...pageIds], stages: selected.map(stage => ({ stage, model: scope === "fresh" && programSeo && stage === "seo" ? "openai/gpt-6.2-sol" : SITE_PIPELINE_MODELS[stage], maxOutputTokens: tokens[stages.indexOf(stage)], timeoutMs: stage === "direction" ? 90000 : stage === "writing" ? 100000 : 40000 })) };
+}
+export const isSiteEditorialPillar = (id: SiteGeneratedPageId) => ["home", "services", "service2", "service3", "approach"].includes(id);
+
+/** Separate paid/checkpointed writers make the full brief feasible without increasing any one model's output ceiling. */
+export function siteLongFormPlan(previous: SitePipelinePlan): SitePipelinePlan {
+  if (previous.version !== 1 || previous.scope !== "fresh" || ![4, 6, 8].includes(previous.pageIds.length)
+    || previous.stages.map(step => step.stage).join(",") !== "direction,writing,seo") throw new Error("SITE_INVALID_REQUEST");
+  return { ...previous, version: 2, stages: [previous.stages[0], ...previous.pageIds.map(id => ({
+    stage: `write_${id}` as const, model: SITE_PIPELINE_MODELS.writing,
+    maxOutputTokens: isSiteEditorialPillar(id) ? 9000 : 6000, timeoutMs: isSiteEditorialPillar(id) ? 105000 : 90000,
+  })), previous.stages[2]] };
 }

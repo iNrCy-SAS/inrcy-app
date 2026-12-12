@@ -9,6 +9,8 @@ import { siteAdminDatabase as supabaseAdmin } from "./siteAdminDatabase";
 import { siteId, SiteApiError, type SiteAccess } from "./access";
 import { requireSiteCreationAccess } from "./creationAccess";
 import { parseGeneratedSite } from "./generatedProject";
+import { isLegacyFileSite } from "./siteImportComposition";
+import { readPublishedSiteImport } from "./sitePublishedImport";
 import { parseSitePreflightDomainContext, parseSitePreflightDraft, preflightHash, preflightVersion, type SitePreflightDraft } from "./preflightDraftContracts";
 
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
@@ -75,5 +77,13 @@ export async function readSitePreflightDraft(request: Request) {
   dbError(response.error); await revalidate(request, access, false);
   const draft = response.data == null ? null : checked(response.data);
   if (draft && (draftKey !== null && draft.draftKey !== draftKey || prepareKey !== null && draft.prepareKey !== prepareKey)) throw unavailable();
+  if (!draftKey && !prepareKey && draft && isLegacyFileSite(draft.project)) {
+    // Keep an existing live site's subsequent revisions editable. File history
+    // alone cannot establish that this account actually published the project.
+    const published = await readPublishedSiteImport(access,draft.project.id,request.signal);
+    await revalidate(request,access,false);
+    if (!published || published.id !== draft.project.id) return {accountId:access.accountId,draft:null};
+    return {accountId:access.accountId,draft,publishedFileProjectId:published.id};
+  }
   return { accountId: access.accountId, draft };
 }

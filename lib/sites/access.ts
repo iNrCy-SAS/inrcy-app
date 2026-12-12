@@ -45,7 +45,7 @@ export function siteError(error: unknown) {
 }
 export type SiteAccess = { accountId: string; actorId: string; canManageInfrastructure: boolean };
 const creationPaths = new Set(["/api/sites/creation-plan","/api/sites/generate","/api/sites/refine","/api/sites/generation-journal",
-  "/api/sites/drafts","/api/sites/import","/api/sites/creation/logo","/api/sites/images","/api/sites/images/prepare","/api/sites/media",
+  "/api/sites/drafts","/api/sites/creation/logo","/api/sites/images","/api/sites/images/prepare","/api/sites/media",
   "/api/sites/page-subscription","/api/sites/direct/news-widget","/api/sites/legal-profile"]);
 const publicationPaths = new Set(["/api/sites/direct","/api/sites/direct/resume","/api/sites/direct/verify"]);
 export async function requireSiteAccess(request: Request, adminOnly = false): Promise<SiteAccess> {
@@ -54,18 +54,28 @@ export async function requireSiteAccess(request: Request, adminOnly = false): Pr
   if (!current) throw new SiteApiError("SITE_AUTH_REQUIRED", 401);
   const accountId = current.scope.activeAccount.id, actorId = current.user.id;
   if (request.headers.get("X-Inrcy-Account-Id") !== accountId) throw new SiteApiError("SITE_ACCOUNT_CHANGED", 409);
-  if (await isSiteAdminPilotIdentityAllowed(accountId, actorId)) return {accountId, actorId, canManageInfrastructure:true};
   const path = new URL(request.url).pathname;
-  const professionalRoute = path === "/api/sites/creation-access" || path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/")
+  const pilot = await isSiteAdminPilotIdentityAllowed(accountId, actorId);
+  const professionalRoute = path === "/api/sites/workspace-path" || path === "/api/sites/creation-access" || path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/")
     || professionalSiteCreationEnabled() && (creationPaths.has(path) || publicationPaths.has(path) && siteProfessionalPublicationEnabled());
-  if (adminOnly || !professionalRoute || !await siteProfessionalAccess(accountId, actorId, request.signal)) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
-  return {accountId, actorId, canManageInfrastructure:false};
+  if (!pilot && (adminOnly || !professionalRoute || !await siteProfessionalAccess(accountId, actorId, request.signal))) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  const access = {accountId, actorId, canManageInfrastructure:pilot};
+  if (request.method === "GET" && (path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/"))) {
+    await (await import("./siteWorkspacePath")).requireWorkspacePath(access,"connect",request.signal);
+  }
+  return access;
 }
 export async function requireSiteMutation(request: Request, access: SiteAccess, scope?: "site_images"): Promise<Response | null> {
   let origin: URL;
   try { origin = new URL(request.headers.get("origin") || ""); } catch { throw new SiteApiError("SITE_ORIGIN_REJECTED", 403); }
   if (origin.origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site") throw new SiteApiError("SITE_ORIGIN_REJECTED", 403);
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new SiteApiError("SITE_INVALID_REQUEST", 415);
+  const path = new URL(request.url).pathname;
+  // An accepted WordPress change may still need reconciliation after reset.
+  // Check the path at the start of other user writes, before any provider I/O.
+  if ((path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/")) && !path.endsWith("/reconcile")) {
+    await (await import("./siteWorkspacePath")).requireWorkspacePath(access,"connect",request.signal);
+  }
   const identifier = `${access.actorId}:${access.accountId}`;
   if (scope === "site_images") return enforceRateLimit({ name: "site_image_mutation", identifier, limit: 100, window: "10 m", fallbackLimit: 80, failClosed: true });
   return enforceRateLimit({ name: "site_connection_mutation", identifier, limit: 8, window: "1 m", fallbackLimit: 4 });

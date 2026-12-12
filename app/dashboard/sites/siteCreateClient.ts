@@ -27,13 +27,13 @@ export async function generatePreview({ accountId, dnaRevision, answers, instruc
   signal.throwIfAborted(); const parsed = parseSiteGenerationResult(value, accountId);
   if (!parsed) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE"); return parsed;
 }
-export async function refinePreview({ accountId, dnaRevision, answers, project, instructions, refinementMode, blockTarget, redesign, signal, recovery }: {
-  accountId: string; dnaRevision: string; answers: SiteCreationProjectAnswers; project: SiteGeneratedProject; instructions: string; refinementMode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; redesign?: SiteProjectRedesign; signal: AbortSignal; recovery?: SiteGenerationRecoveryOptions;
+export async function refinePreview({ accountId, dnaRevision, answers, project, instructions, refinementMode, blockTarget, redesign, signal, recovery, publishedFileProjectId }: {
+  accountId: string; dnaRevision: string; answers: SiteCreationProjectAnswers; project: SiteGeneratedProject; instructions: string; refinementMode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; redesign?: SiteProjectRedesign; signal: AbortSignal; recovery?: SiteGenerationRecoveryOptions; publishedFileProjectId?:string;
 }): Promise<SiteRecoverableGenerationResult> {
   if (refinementMode !== undefined && !["auto", "design", "text", "seo", "footer_surface", "news_surface", "news_title"].includes(refinementMode)) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
   const mode = { ...(redesign ? { redesign } : {}), ...(refinementMode && refinementMode !== "auto" ? { refinementMode } : {}), ...(blockTarget ? { blockTarget } : {}) };
   const current = parseGeneratedSite(project); if (!current) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
-  if (current.id.startsWith("import-") && !current.importSource) throw new SiteConnectionRequestError("SITE_IMPORT_REFINEMENT_UNAVAILABLE");
+  if (current.id.startsWith("import-") && !current.importSource && current.id!==publishedFileProjectId) throw new SiteConnectionRequestError("SITE_IMPORT_REFINEMENT_UNAVAILABLE");
   const instruction = checkedInstructions(instructions, true);
   if (recovery) {
     const saved = await requestRecoverableSiteGeneration({ accountId, dnaRevision, preferences: answers, instruction, project: current, ...mode, signal, operation: "refine", ...recovery });

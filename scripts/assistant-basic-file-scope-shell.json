@@ -1134,7 +1134,7 @@
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
-  "app/dashboard/sites/SiteImportWorkspace.tsx": {
+  "app/dashboard/sites/SiteBlockPhotoPicker.tsx": {
     "disposition": "out_of_pack",
     "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran.",
     "gateFiles": [

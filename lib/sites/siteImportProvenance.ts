@@ -11,11 +11,14 @@ function signature(source: Omit<SiteImportSource, "signature">): string {
   return createHmac("sha256", secret).update(JSON.stringify(["inrcy-approved-site-import:v1", source.accountId,
     source.sourceHash, source.projectId, source.approvedAt, source.factsHash])).digest("hex");
 }
-/** Called only after server extraction + parseSiteImportMapping has required the exact acknowledgements. */
-export function attestSiteImport(project: SiteGeneratedProject, accountId: string, sourceHash: string): SiteGeneratedProject {
-  const facts: SiteImportFacts = { title: project.title, tagline: project.tagline, language: project.language,
+export function siteImportProjectFacts(project: SiteGeneratedProject): SiteImportFacts {
+  return { title: project.title, tagline: project.tagline, language: project.language,
     pages: project.pages.map(page => ({ id: page.id, title: page.title, sections: page.sections.map(section => ({ title: section.title, body: section.body, items: [...section.items] })) })),
     contact: { ...project.contact } };
+}
+/** Called only after server extraction + parseSiteImportMapping has required the exact acknowledgements. */
+export function attestSiteImport(project: SiteGeneratedProject, accountId: string, sourceHash: string): SiteGeneratedProject {
+  const facts = siteImportProjectFacts(project);
   const source = { version: 1 as const, accountId, sourceHash, projectId: project.id, approvedAt: new Date().toISOString(), facts, factsHash: sha(JSON.stringify(facts)) };
   const proof = parseSiteImportSource({ ...source, signature: signature(source) });
   if (!proof) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);

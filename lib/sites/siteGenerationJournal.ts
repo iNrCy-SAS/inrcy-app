@@ -46,6 +46,8 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<unknown
   if (result.error) {
     const message = result.error.message;
     if (message === "SITE_BASE_ALREADY_EXISTS") throw new SiteApiError("SITE_BASE_ALREADY_EXISTS",409);
+    if (message === "SITE_WORKSPACE_PATH_CONFLICT") throw new SiteApiError("SITE_WORKSPACE_PATH_CONFLICT",409);
+    if (message === "SITE_IMPORT_REFINEMENT_UNAVAILABLE") throw new SiteApiError("SITE_IMPORT_REFINEMENT_UNAVAILABLE",409);
     if (message === "SITE_GENERATION_JOURNAL_ACCESS_DENIED") throw new SiteApiError("SITE_ACCESS_DENIED", 403);
     if (message === "SITE_GENERATION_JOURNAL_CONFLICT") throw new SiteApiError("SITE_CONFLICT", 409);
     if (message === "SITE_GENERATION_JOURNAL_INVALID_REQUEST") throw new SiteApiError("SITE_INVALID_REQUEST", 400);
@@ -142,12 +144,12 @@ export class SiteGenerationJournalExecution {
     return this.bindCredit(receipt);
   }
 }
-export async function beginSiteGenerationJournal(access: SiteAccess, recoveryValue: unknown, input: SiteGenerationCanonicalInput | string): Promise<{ snapshot: SiteGenerationJournalSnapshot; execution: SiteGenerationJournalExecution | null; blockedByOther: boolean }> {
+export async function beginSiteGenerationJournal(access: SiteAccess, recoveryValue: unknown, input: SiteGenerationCanonicalInput | string, pageWriting = false): Promise<{ snapshot: SiteGenerationJournalSnapshot; execution: SiteGenerationJournalExecution | null; blockedByOther: boolean }> {
   let recovery: SiteGenerationRecoveryEnvelope, canonical: string;
   try { recovery = parseSiteGenerationRecoveryEnvelope(recoveryValue); canonical = typeof input === "string" ? input : canonicalSiteGenerationInput(input); }
   catch { throw new SiteApiError("SITE_INVALID_REQUEST"); }
   if (hash(canonical) !== recovery.inputHash) throw new SiteApiError("SITE_CONFLICT", 409);
-  const value = await rpc("site_generation_journal_begin", { p_account_id: access.accountId, p_actor_id: access.actorId, p_recovery: recovery, p_input_serialized: canonical, p_worker_id: randomUUID(), p_lease_seconds: 300 });
+  const value = await rpc("site_generation_journal_begin", { p_account_id: access.accountId, p_actor_id: access.actorId, p_recovery: recovery, p_input_serialized: canonical, p_worker_id: randomUUID(), p_lease_seconds: pageWriting ? 750 : 300 });
   if (!object(value) || typeof value.claimed !== "boolean" || typeof value.blockedByOther !== "boolean") return invalid();
   const snapshot = parseSiteGenerationJournalSnapshot(value.snapshot);
   return { snapshot, execution: value.claimed ? new SiteGenerationJournalExecution(access, leaseValue(value.lease, access.accountId, recovery), snapshot) : null, blockedByOther: value.blockedByOther };

@@ -154,5 +154,15 @@
   .checklist p { font-size: 11px; line-height: 1.5; }
 }
 
-/* File import owns its scroll area and inherits the studio theme variables. */
-.importContainer { min-height: 0; height: 100%; overflow: hidden; }
+
+.pathLanding { min-height:0; display:grid; align-content:start; overflow:auto; }
+.pathLanding > p, .content > p { align-self:center; justify-self:center; margin:clamp(16px,4vh,40px) 12px; }
+.pathBar { display:flex; gap:12px; justify-content:space-between; align-items:center; min-width:0; padding:6px clamp(4px,1vw,18px); }
+.pathBar strong { font-size:clamp(14px,1.3vw,20px); line-height:1.2; }
+.pathBar button, .pathError button { flex-shrink:0; min-height:40px; padding:7px 12px; border:1px solid var(--site-rim); border-radius:10px; background:var(--site-glass); color:var(--site-accent-text); font:inherit; font-size:13px; font-weight:650; cursor:pointer; }
+.pathBar button:disabled { opacity:.55; cursor:default; }
+.pathBar button:focus-visible, .pathError button:focus-visible { outline:3px solid var(--inrcy-theme-focus-ring,#85bdff); outline-offset:2px; }
+.pathError { padding:9px 14px; border:1px solid var(--site-rim); border-radius:10px; color:var(--inrcy-theme-text-primary,#f0f5ff); background:var(--site-glass); }
+.content { display:flex; flex-direction:column; }
+.content > [data-site-creation], .content > section { flex:1; min-height:0; }
+@media (max-width:550px) { .pathBar { padding:0 2px; } .pathBar button { min-height:36px; font-size:12px; } }
