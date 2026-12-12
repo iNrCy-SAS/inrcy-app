@@ -44,13 +44,13 @@ function fixture(options={}){
  const events=[],checkpoints=[],assets=options.ledger?.assets??new Map(),supplier=options.ledger?.supplier??new Map(),generated=options.ledger?.generated??new Map();let sequence=0,balance=options.balance??1000,active=0,peak=0,current=null,logoCalls=0;
  const prepare=async(account,p,slot,direction,_signal,requestId,_index,funding)=>{
   assert.equal(account,ACCOUNT);events.push(['prepare',slot,direction,funding,p]);
-  const internal=options.credits??5,credits=funding==='included'?0:funding==='edits'?1:internal,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
-  return{ok:true,accountId:ACCOUNT,...(funding?{imageGrant:'s2.test.'+'a'.repeat(64)}:{}),suggestedAlt:'A prepared visual',quote:{credits,...(funding?{funding}:{remaining:balance}),tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:'Approved image brief',useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:internal,creditTariffVersion:'v1',creditQuoteId:quoteId}};
+  const internal=options.credits??5,credits=funding==='included'||funding==='edits'&&options.unlimited?0:funding==='edits'?1:internal,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
+  return{ok:true,accountId:ACCOUNT,...(funding?{imageGrant:'s2.test.'+'a'.repeat(64)}:{}),suggestedAlt:'A prepared visual',quote:{credits,...(funding==='edits'&&options.unlimited?{unlimited:true}:{}),...(funding?{funding}:{remaining:balance}),tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:'Approved image brief',useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:internal,creditTariffVersion:'v1',creditQuoteId:quoteId}};
  };
- const generate=async(account,preparation)=>{
-  const id=preparation.request.requestId;events.push(['generate',id]);assert.equal(current?.preparation?.request.requestId,id,'paid intent must be durable first');
+ const generate=async(account,preparation,_signal,requireUnlimited=false)=>{
+  const id=preparation.request.requestId;events.push(['generate',id,requireUnlimited]);assert.equal(current?.preparation?.request.requestId,id,'paid intent must be durable first');
   active++;peak=Math.max(peak,active);await Promise.resolve();active--;
-  if(!generated.has(id)){supplier.set(id,(supplier.get(id)??0)+1);const image=asset(1000+generated.size);assets.set(image.id,image);generated.set(id,image.id);balance-=preparation.quote.credits;}
+  if(!generated.has(id)){supplier.set(id,(supplier.get(id)??0)+1);const image=asset(1000+generated.size);assets.set(image.id,image);generated.set(id,image.id);balance-=requireUnlimited ? 0 : preparation.quote.credits;}
   if(options.loseGenerationAck===generated.size&&!options.ackLost){options.ackLost=true;throw Error('Generation acknowledgment lost');}
   return generated.get(id);
  };
@@ -87,7 +87,7 @@ function actionRuntime(draft,f,options={}){
   quickPreferenceAnswers:api.quickPreferenceAnswers,quickInputSignature:api.quickInputSignature,quickMediaSignature:api.quickMediaSignature,quickGenerationDirection:api.quickGenerationDirection,quickGenerationPages:api.quickGenerationPages,quickPageCount:api.quickPageCount,projectMediaSelection:api.projectMediaSelection,
   enrichSiteProjectMedia:async args=>{events.push(['media',args]);return f.client.enrichSiteProjectMedia(args);},savePreviewCopy:async()=>events.push(['save']),
   update:patch=>{const next={...draftRef.current,...patch};const restored=api.parseSiteQuickDraft(JSON.parse(api.encodeSiteQuickDraft(next)),ACCOUNT);assert.ok(restored);draftRef.current=restored;if(Object.hasOwn(patch,'imagePending'))f.persist(patch.imagePending);events.push(['persist',restored]);return restored;},
-  sitePreviewIntent:()=>intent,requestSiteJson:async()=>{events.push(['new-adn']);throw Error('NEW_ADN_READ_MUST_NOT_OCCUR');},generatePreview:async()=>{events.push(['new-text']);throw Error('NEW_TEXT_MUST_NOT_OCCUR');},refine:()=>assert.fail('NO_REFINE'),
+  unlimited:false,sitePreviewIntent:()=>intent,requestSiteJson:async()=>{events.push(['new-adn']);throw Error('NEW_ADN_READ_MUST_NOT_OCCUR');},generatePreview:async()=>{events.push(['new-text']);throw Error('NEW_TEXT_MUST_NOT_OCCUR');},refine:()=>assert.fail('NO_REFINE'),
   savedSitePreflightFromDraft:async()=>({intent,checkpoint:null}),resumeSiteGeneration:async()=>{events.push(['resume-text']);return options.recovered;},
  };
  scope.resumeGenerated=action('resumeGenerated',scope);return{scope,events,pending,draftRef,api};
@@ -125,6 +125,23 @@ test('3 to 8 page collections have 10 to 30 images and exact credits after chose
  const{client}=fixture();assert.equal(client.siteCreationImageCredits(),5);
  for(let pages=3;pages<=8;pages++){const target=pages*4-2,empty=client.siteCreationMediaPlan(pages,selection());assert.equal(empty.targetCount,target);assert.equal(empty.imageCount,target);assert.equal(empty.totalCredits,target*5);const chosen=client.siteCreationMediaPlan(pages,selection([asset(1,'upload'),asset(2,'upload')]));assert.equal(chosen.totalCredits,(target-2)*5);assert.equal(client.siteCreationMediaPlan(pages,selection([],false)).totalCredits,0);}
  assert.equal(client.siteCreationMediaPlan(8,selection(Array.from({length:40},(_,i)=>asset(i+1,'upload')))).imageCount,0);
+});
+test('a partially spent collection resumes the same paid request, then uses verified free quotes, and never raises a free price',async()=>{
+ const options={loseGenerationAck:2},f=fixture(options),p=validProject(4),chosen=selection();
+ const run=(unlimited,pending)=>f.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection:chosen,
+  signal:AbortSignal.timeout(10000),persistPending:f.persist,pending,photoFunding:'edits',unlimited});
+ await assert.rejects(run(false),/acknowledgment lost/);
+ const saved=structuredClone(f.current),original=saved.preparation.request.requestId;
+ assert.equal(saved.completed.length,1);assert.equal(saved.unitCredits,1);
+ options.unlimited=true;
+ await run(true,saved);
+ assert.equal(f.current.unitCredits,0);assert.equal(f.current.completed.length,14);
+ assert.equal(f.supplier.get(original),1);
+ assert.deepEqual(f.events.filter(([event,id])=>event==='generate'&&id===original).map(row=>row[2]),[false,true]);
+ const free=f.checkpoints.find(cp=>cp?.preparation?.quote?.unlimited===true);
+ assert.equal(free.unitCredits,0);const before=f.events.length;
+ await assert.rejects(run(false,structuredClone(free)),e=>e.code==='SITE_IMAGE_QUOTE_CHANGED');
+ assert.equal(f.events.length,before);
 });
 test('the eight page flow creates thirty distinct images sequentially in balanced page groups',async()=>{
  const f=fixture(),p=project(),original=structuredClone(p),result=await f.run(p);assert.deepEqual(p,original);assert.equal(result.visuals.gallery.length,29);assert.equal(f.generated.size,30);assert.equal(f.peak,1);assert.equal(f.current.completed.length,30);assert.equal(f.current.preparation,null);assert.ok(f.checkpoints.every(Boolean),'only the parent may clear the durable checkpoint');

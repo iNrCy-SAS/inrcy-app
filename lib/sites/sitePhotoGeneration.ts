@@ -23,8 +23,10 @@ export async function generateSitePhoto(request: Request) {
   const normalized = normalizeAiMediaGenerationRequest(body);
   const [current,edition] = await Promise.all([getCurrentInrcyAccountScope(),getDashboardEditionForAccountId(access.accountId,{strict:true})]);
   if (current?.scope.activeUserId !== access.accountId || current.scope.authUserId !== access.actorId) return siteJson({ok:false,code:"SITE_ACCOUNT_CHANGED"},409);
+  // A previously accepted paid quote may be resumed by an administrator only on the free admission path.
+  const requireUnlimited = grant.unlimited === true || grant.slot === null && request.headers.get("X-Inrcy-Site-Photo-Unlimited") === "1";
   const transition = async (event: "reserve"|"dispatch"|"release") => {
-    const result = await supabaseAdmin.rpc("inrcy_site_workspace_photo_job",{
+    const result = await supabaseAdmin.rpc(requireUnlimited ? "inrcy_site_workspace_photo_job_unlimited" : "inrcy_site_workspace_photo_job",{
       p_account_id:access.accountId,p_actor_id:access.actorId,p_request_id:normalized.requestId,p_input_hash:grant.bodyHash,
       p_project_id:grant.projectId,p_project_hash:grant.projectHash,p_slot:grant.slot,p_edition:edition,p_event:event,
     }).abortSignal(AbortSignal.timeout(12000));
@@ -32,7 +34,7 @@ export async function generateSitePhoto(request: Request) {
       const code=result.error.message;
       if (code==="SITE_AI_EDITS_EXHAUSTED") throw new PhotoJobError(code,429);
       if (code==="SITE_CREATION_SLOT_UNAVAILABLE"||code==="SITE_EDIT_WINDOW_CONFLICT"||code==="SITE_WORKSPACE_PATH_CONFLICT") throw new PhotoJobError(code,409);
-      if (code==="SITE_ACCESS_DENIED") throw new PhotoJobError(code,403);
+      if (code==="SITE_ACCESS_DENIED" || code==="SITE_ADMIN_PILOT_SCOPE_DENIED") throw new PhotoJobError(code,403);
       throw new PhotoJobError("SITE_IMAGE_UNAVAILABLE",503);
     }
     const job=result.data;

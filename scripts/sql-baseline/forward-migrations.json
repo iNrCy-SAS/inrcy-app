@@ -130,6 +130,10 @@
     {
       "name": "20261212204016_site_workspace_photo_jobs.sql",
       "sha256": "fb2d1f90a816b28eb6af828281eb82a642e1da4f68f648984f622f084929dc3b"
+    },
+    {
+      "name": "20261212211042_site_verified_admin_unlimited.sql",
+      "sha256": "5f605e00cc901c08de925ba976c0cab5ace72c870df3779228c0273af15e2a84"
     }
   ],
   "gitAttributesAppend": [
@@ -165,6 +169,7 @@
     "supabase/migrations/20261212190000_site_editorial_page_checkpoints.sql text eol=lf",
     "supabase/migrations/20261212193419_site_workspace_path.sql text eol=lf",
     "supabase/migrations/20261212202830_site_generation_window.sql text eol=lf",
-    "supabase/migrations/20261212204016_site_workspace_photo_jobs.sql text eol=lf"
+    "supabase/migrations/20261212204016_site_workspace_photo_jobs.sql text eol=lf",
+    "supabase/migrations/20261212211042_site_verified_admin_unlimited.sql text eol=lf"
   ]
 }

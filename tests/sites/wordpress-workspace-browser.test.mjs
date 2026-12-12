@@ -176,6 +176,25 @@ test('exhausted AI edits leave the native WordPress editor and saved proposal ac
   } finally {await browser.close();}
 });
 
+test('the verified unlimited account prepares a WordPress proposal without a countdown or a credit charge', async () => {
+  const browser = await chromium.launch();
+  try {
+    const {page,requests,errors} = await openFixture(browser,site,async()=>undefined,
+      {unlimited:true,limit:50,remaining:0,nextEligibleAt:'2030-01-30T10:00:00Z'});
+    await page.getByRole('button',{name:/Accueil/}).click();
+    await page.getByText(words.siteCreditsUnlimited,{exact:true}).waitFor();
+    await page.getByRole('button',{name:words.workspaceAi,exact:true}).click();
+    assert.equal(await page.getByText(words.siteEditCreditCost,{exact:true}).count(),0);
+    assert.doesNotMatch(await page.locator('main').innerText(),/0\/50|2030/);
+    await page.getByLabel(words.workspaceInstruction).fill('Préciser le titre.');
+    await page.getByRole('button',{name:words.workspaceGenerate}).click();
+    await page.getByLabel(words.workspaceReviewed).waitFor();
+    await page.getByText(words.siteCreditsUnlimited,{exact:true}).waitFor();
+    assert.equal(requests.filter(req=>req.path.endsWith('/proposals')).length,1);
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+});
+
 test('a concurrent last edit returning 429 immediately locks both AI submit buttons and refreshes the account balance', async () => {
   const browser = await chromium.launch();
   try {

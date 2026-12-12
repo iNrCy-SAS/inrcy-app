@@ -61,9 +61,10 @@ export async function readSiteCreationAccessState(request: Request): Promise<Sit
   const [timing,aiEdits] = await Promise.all([allowed ? readGenerationWindow(current,request.signal) : null,readSiteEditAllowance(current,request.signal)]);
   let generationWindow: SiteGenerationWindow | null = null;
   if (timing && aiEdits) {
-    const reason = timing.pending ? "pending" : !timing.available ? "cooldown" : aiEdits.remaining < SITE_GLOBAL_CREDITS ? "insufficient_credits" : null;
-    const dates = [timing.nextEligibleAt,aiEdits.remaining < SITE_GLOBAL_CREDITS ? aiEdits.nextEligibleAt : null].filter((date):date is string=>date!==null);
-    generationWindow = {available:reason === null,reason,pending:timing.pending,nextEligibleAt:timing.pending ? null : dates.sort().at(-1) ?? null};
+    const insufficient = !aiEdits.unlimited && aiEdits.remaining < SITE_GLOBAL_CREDITS;
+    const reason = timing.pending ? "pending" : !aiEdits.unlimited && !timing.available ? "cooldown" : insufficient ? "insufficient_credits" : null;
+    const dates = [timing.nextEligibleAt,insufficient ? aiEdits.nextEligibleAt : null].filter((date):date is string=>date!==null);
+    generationWindow = {available:reason === null,reason,pending:timing.pending,nextEligibleAt:timing.pending || aiEdits.unlimited ? null : dates.sort().at(-1) ?? null};
   }
   return { ok: true, accountId: current.accountId, entitled: true, allowed, generationWindow, aiEdits, canPublishTechnical: current.canManageInfrastructure || allowed && siteProfessionalPublicationEnabled(), canManageDomains: current.canManageInfrastructure,
     reason: current.canManageInfrastructure ? "internal_admin" : allowed ? "premium" : "deployment_pending", requiredPlan: "premium", offer: SITE_CREATION_OFFER };

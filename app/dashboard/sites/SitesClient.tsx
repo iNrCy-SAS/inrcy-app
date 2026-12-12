@@ -98,6 +98,7 @@ function SiteWorkspace({ storageKey, accountId, connectionEnabled }: { storageKe
     return () => window.removeEventListener("focus", refreshAccess);
   }, [refreshAccess]);
   useEffect(() => {
+    if (creationAccess?.aiEdits?.unlimited === true) return;
     const now = Date.now();
     const deadlines = [creationAccess?.generationWindow?.nextEligibleAt, creationAccess?.aiEdits?.nextEligibleAt]
       .flatMap(value => value && Date.parse(value) > now ? [Date.parse(value)] : []);

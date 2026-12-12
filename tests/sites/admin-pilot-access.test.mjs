@@ -13,7 +13,7 @@ function fixture(){
  Object.assign(process.env,{INRCY_SITE_ADMIN_PILOT_ENABLED:'true',INRCY_SITE_ADMIN_PILOT_ACTOR_ID:ADMIN,INRCY_SITE_ADMIN_PILOT_ACCOUNT_ID:ADMIN});
  const state={scope:{user:{id:ADMIN,user_metadata:{role:'admin'}},scope:{activeAccount:{id:ADMIN,role:'owner',isDefault:true}}},roles:new Map([[ADMIN,'admin'],[OTHER,'admin']]),members:[{account_id:ADMIN,auth_user_id:ADMIN,role:'owner',is_default:true}],profileError:false,scopeError:false,queries:[],rpcCalls:[],scopeReads:0,subscriptionReads:0,rendered:0};
  function from(table){const eq=[],inside=[];let maximum=Infinity;const run=single=>{state.queries.push({table,eq:[...eq]});let data;if(table==='profiles')data=[...state.roles].map(([user_id,role])=>({user_id,role}));else if(table==='inrcy_account_members')data=state.members;else throw Error('UNEXPECTED_PRIVATE_SITE_TABLE');data=data.filter(row=>eq.every(([k,v])=>row[k]===v)&&inside.every(([k,vs])=>vs.includes(row[k]))).slice(0,maximum);return{data:single?data[0]??null:data,error:table==='profiles'&&state.profileError?{message:'PRIVATE_DATABASE_ERROR'}:null};};const query={select(){return query;},eq(k,v){eq.push([k,v]);return query;},in(k,vs){inside.push([k,vs]);return query;},limit(n){maximum=n;return query;},abortSignal(){return query;},maybeSingle:async()=>run(true),then(resolve,reject){return Promise.resolve().then(()=>run(false)).then(resolve,reject);}};return query;}
- const client={from,schema(name){assert.equal(name,'site_admin_pilot');return client;},rpc:async(name,args)=>{state.rpcCalls.push({name,args});throw Error('UNEXPECTED_PRIVATE_SITE_RPC');}};
+ const client={from,schema(name){assert.equal(name,'site_admin_pilot');return client;},rpc(name,args){state.rpcCalls.push({name,args});if(state.windows && Object.hasOwn(state.windows,name))return{abortSignal:async()=>({data:state.windows[name],error:null})};throw Error('UNEXPECTED_PRIVATE_SITE_RPC');}};
  class FixtureError extends Error{}
  const Client=()=>null,stubs={
   'server-only':{},'@/lib/supabaseAdmin':{supabaseAdmin:client},
@@ -35,6 +35,28 @@ function fixture(){
  return{state,load,request,helper:load('lib/sites/adminPilotAccess.ts'),access:()=>load('lib/sites/access.ts'),creation:()=>load('lib/sites/creationAccess.ts')};
 }
 const denied=error=>error?.code==='SITE_ACCESS_DENIED'&&error.status===403;
+test('only the verified internal account and owner can receive unlimited Sites credit, zero cost and no cooldown; an in-flight journal still locks generation',async()=>{
+ const h=fixture(),request=h.request(),now='2027-01-11T09:00:00.000Z';
+ const generation={accountId:ADMIN,available:false,pending:false,nextEligibleAt:now};
+ const wallet={accountId:ADMIN,limit:50,remaining:0,unlimited:true,resetsAt:null};
+ h.state.windows={inrcy_site_workspace_generation_window:generation,inrcy_site_workspace_edit_window:wallet};
+ const read=()=>h.creation().readSiteCreationAccessState(request);
+ const ready=await read();
+ assert.deepEqual(ready.aiEdits,{unlimited:true,limit:50,remaining:0,nextEligibleAt:null,generationCost:0,editCost:0});
+ assert.deepEqual(ready.generationWindow,{available:true,pending:false,nextEligibleAt:null,reason:null});
+ generation.pending=true;generation.nextEligibleAt=null;
+ assert.deepEqual((await read()).generationWindow,{available:false,pending:true,nextEligibleAt:null,reason:'pending'});
+ const allowance=h.load('lib/sites/siteEditAllowance.ts').readSiteEditAllowance;
+ assert.equal(await allowance({accountId:ADMIN,actorId:OTHER,canManageInfrastructure:false},request.signal),null);
+ // A client establishment owned by the same human keeps its own wallet.
+ wallet.accountId=OTHER;
+ assert.equal(await allowance({accountId:OTHER,actorId:ADMIN,canManageInfrastructure:false},request.signal),null);
+ wallet.unlimited=false;wallet.resetsAt=now;
+ const client=await allowance({accountId:OTHER,actorId:ADMIN,canManageInfrastructure:false},request.signal);
+ assert.deepEqual(client,{unlimited:false,limit:50,remaining:0,nextEligibleAt:now,generationCost:40,editCost:1});
+ h.state.roles.set(ADMIN,'user');
+ await assert.rejects(read(),denied);
+});
 test('flag absent/false or an incomplete/wrong approved tuple fails closed before DB access',async()=>{for(const patch of[{INRCY_SITE_ADMIN_PILOT_ENABLED:undefined},{INRCY_SITE_ADMIN_PILOT_ENABLED:'false'},{INRCY_SITE_ADMIN_PILOT_ACCOUNT_ID:undefined},{INRCY_SITE_ADMIN_PILOT_ACTOR_ID:'invalid'},{INRCY_SITE_ADMIN_PILOT_ACTOR_ID:OTHER,INRCY_SITE_ADMIN_PILOT_ACCOUNT_ID:OTHER}]){const h=fixture();for(const[k,v]of Object.entries(patch))if(v===undefined)delete process.env[k];else process.env[k]=v;assert.equal(h.helper.isSiteAdminPilotConfigured(),false);await assert.rejects(h.access().requireSiteAccess(h.request()),denied);assert.equal(h.state.scopeReads,0);assert.equal(h.state.queries.length,0);}});
 test('the exact configured administrator and main owner/default account can use the server and recovery gates',async()=>{const h=fixture();assert.equal(await h.helper.canUsePilot(),true);assert.deepEqual(await h.access().requireSiteAccess(h.request()),{actorId:ADMIN,accountId:ADMIN,canManageInfrastructure:true});assert.equal((await h.creation().requireSiteCreationRecoveryAccess(ADMIN,ADMIN)).canManageInfrastructure,true);assert.equal(h.state.subscriptionReads,0);assert.equal(h.state.rpcCalls.length,0);});
 for(const role of['user','staff','reviewer'])test(`stored ${role} cannot gain access from hard-admin fallback, metadata or headers`,async()=>{const h=fixture();h.state.roles.set(ADMIN,role);const req=h.request(ADMIN,{'X-Role':'admin','X-Account-Role':'admin'});const response=await h.load('app/api/sites/creation-access/route.ts').GET(req);assert.equal(response.status,403);assert.equal(h.state.rpcCalls.length,0);assert.equal(h.state.subscriptionReads,0);assert.equal(await h.helper.canUsePilot(),false);});

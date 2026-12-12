@@ -71,7 +71,8 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   const [direct, setDirect] = useState(false);
   const [quotaUpdate, setQuotaUpdate] = useState<{ snapshot: Props["aiEdits"]; remaining: number } | null>(null);
   const remaining = quotaUpdate && aiEdits === quotaUpdate.snapshot ? quotaUpdate.remaining : aiEdits?.remaining;
-  const canGenerate = typeof remaining === "number" && remaining > 0;
+  const unlimited = aiEdits?.unlimited === true;
+  const canGenerate = unlimited || typeof remaining === "number" && remaining > 0;
   const alive = useRef(true), controller = useRef<AbortController | null>(null), sequence = useRef(0), mutating = useRef(false), approvalPending = useRef(false);
   const dirty = screen === "proposal" && Boolean(instruction.trim()), busy = ["proposal", "apply", "restore", "reconcile"].includes(pending || "") || confirming;
   const context = useMemo(() => ({ connectionId: connection.id, connectionVersion: connection.version }), [connection.id, connection.version]);
@@ -135,7 +136,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     setDirect(applyImmediately);
     try {
       const prepared = await perform<SiteChangeResult>("/api/sites/wordpress/proposals", "proposal", result => { setChange(result.change); setPreviewField(result.change.changedFields.includes("content") ? "content" : result.change.changedFields[0] || "title"); setInstruction(""); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false); setAfter(true); setScreen("review"); }, { ...context, kind, contentId: document.id, revision: document.revision, mode: "ai", instruction: instruction.trim(), locale }, recoverHistory);
-      if (alive.current && prepared && remaining !== undefined) setQuotaUpdate({ snapshot: aiEdits, remaining: Math.max(0, remaining - 1) });
+      if (alive.current && prepared && !unlimited && remaining !== undefined) setQuotaUpdate({ snapshot: aiEdits, remaining: Math.max(0, remaining - 1) });
       if (alive.current) onAiEditsRefresh();
       if (alive.current && applyImmediately && prepared) await apply(false, prepared.change);
     } finally { if (alive.current) setDirect(false); }
@@ -192,7 +193,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   const visibleFindings = audit?.findings.slice(auditPage * rows, (auditPage + 1) * rows) || [];
   const displayedList = list?.page === page && list.kind === kind && list.perPage === listRows ? list : null;
   const historyItems = history?.items.slice(historyOffset, historyOffset + listRows) || [];
-  const errorKey = errorCode === "SITE_AI_EDITS_EXHAUSTED" ? "siteEditsExhausted" : errorCode ? siteConnectionErrorKey(errorCode) : null;
+  const errorKey = errorCode === "SITE_AI_EDITS_EXHAUSTED" ? (unlimited ? "workspaceErrorQuota" : "siteEditsExhausted") : errorCode ? siteConnectionErrorKey(errorCode) : null;
   const date = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(locale, { dateStyle: "short" }).format(new Date(value)) : "—";
   const status = (value: string) => t(({ publish: "workspacePublished", draft: "workspaceDraft", private: "workspacePrivate", pending: "workspacePending", future: "workspaceScheduled" } as Record<string, string>)[value] || "workspaceOtherStatus");
   const manualHref = document && screen !== "list" ? manualEditorLink(connection, document.id) : null;
@@ -201,7 +202,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     <header className={css.toolbar}>{screen === "list" ? <div className={css.kindTabs}>{(["pages", "posts"] as const).map(item => <button key={item} type="button" aria-pressed={kind === item} disabled={busy} onClick={() => item !== kind && void guard(() => { setKind(item); setPage(1); setList(null); })}>{t(`workspace_${item}`)}</button>)}</div> : <><button type="button" className={css.back} aria-label={t("workspaceBack")} disabled={busy} onClick={() => openScreen("list")}>← <span>{t("workspaceBack")}</span></button><h3 title={documentTitle}>{documentTitle || t("workspaceLoading")}</h3><select aria-label={t("workspaceView")} value={screen === "review" ? "review" : screen} disabled={busy || !document} onChange={event => openScreen(event.target.value as Screen)}><option value="detail">{t("workspaceDetail")}</option><option value="audit">{t("workspaceAudit")}</option><option value="proposal" disabled={!canImprove || !canGenerate}>{t("workspaceAi")}</option>{change ? <option value="review">{t("workspaceReview")}</option> : null}<option value="history">{t("workspaceHistory")}</option></select></>}</header>
     <div className={css.editAccess}>
       <div role="status">
-        {aiEdits && remaining !== undefined ? <>
+        {unlimited ? <strong>{t("siteCreditsUnlimited")}</strong> : aiEdits && remaining !== undefined ? <>
           <strong>{t("siteEditsRemaining", { remaining, total: aiEdits.limit })}</strong>
           {aiEdits.nextEligibleAt ? <span>{t("siteEditsRecharge", { date: date(aiEdits.nextEligibleAt) })}</span> : null}
           {remaining === 0 && !errorKey ? <span>{t("siteEditsExhausted")}</span> : null}
@@ -217,7 +218,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     {document && screen === "detail" ? <div className={css.previewView}><div className={css.documentMeta}><span>{document.editor.kind === "classic" ? t("workspaceClassic") : document.editor.kind === "unknown" ? t("workspaceUnknownEditor") : document.editor.kind === "elementor" ? "Elementor" : "Gutenberg"}</span><span>{status(document.status)}</span><button type="button" disabled={!canImprove || !canGenerate || busy} aria-describedby="wordpress-capabilities" onClick={() => openScreen("proposal")}>{t("workspaceAi")}</button></div>{capabilityHint}<iframe title={t("workspacePreviewCurrent")} sandbox="" referrerPolicy="no-referrer" srcDoc={iframe} /><p className={css.compactHint}>{t("workspacePreviewHint")}</p></div> : null}
     {document && screen === "proposal" ? <div className={css.proposalView}>
       <label htmlFor="wordpress-ai-instruction">{t("workspaceInstruction")}</label>
-      <p className={css.compactHint}>{t("siteEditCreditCost")}</p>
+      {!unlimited && <p className={css.compactHint}>{t("siteEditCreditCost")}</p>}
       {capabilityHint}
       <textarea id="wordpress-ai-instruction" aria-describedby="wordpress-capabilities wordpress-request-help" value={instruction}
         maxLength={2000} onChange={event => setInstruction(event.target.value)} placeholder={t("workspaceInstructionPlaceholder")} disabled={busy || !canImprove} />

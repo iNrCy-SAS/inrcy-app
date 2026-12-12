@@ -108,10 +108,11 @@ export async function uploadSiteImageClient(accountId: string, file: File, alt: 
 export function parseSiteImagePreparation(value: unknown, accountId: string): SiteImagePreparationResult | null {
   const body = object(value), request = object(body?.request), quote = object(body?.quote);
   const funded = quote?.funding === "included" || quote?.funding === "edits";
-  const validPrice = funded ? quote!.credits === (quote!.funding === "included" ? 0 : 1)
+  const validPrice = funded ? (quote!.unlimited === undefined || quote!.unlimited === true && quote!.funding === "edits")
+    && quote!.credits === (quote!.funding === "included" || quote!.unlimited === true ? 0 : 1)
     && typeof body?.imageGrant === "string" && /^s2\.[A-Za-z0-9_-]{1,950}\.[a-f0-9]{64}$/.test(body.imageGrant)
     && Number.isSafeInteger(request?.expectedCredits) && Number(request?.expectedCredits) > 0 && Number(request?.expectedCredits) <= 1000
-    : quote?.funding === undefined && (body?.imageGrant === undefined || typeof body.imageGrant === "string" && /^s1\.[a-f0-9]{64}\.[a-f0-9]{64}$/.test(body.imageGrant))
+    : quote?.funding === undefined && quote?.unlimited === undefined && (body?.imageGrant === undefined || typeof body.imageGrant === "string" && /^s1\.[a-f0-9]{64}\.[a-f0-9]{64}$/.test(body.imageGrant))
     && Number.isSafeInteger(quote?.credits) && Number(quote?.credits) >= 1 && Number(quote?.credits) <= 1000
     && Number.isSafeInteger(quote?.remaining) && Number(quote?.remaining) >= Number(quote?.credits) && request?.expectedCredits === quote?.credits;
   if (!body || body.ok !== true || body.accountId !== accountId || !request || !quote || !imageAlt(body.suggestedAlt)
@@ -135,9 +136,9 @@ export async function prepareSiteImageClient(accountId: string, project: SiteGen
   const parsed = parseSiteImagePreparation(result, accountId); if (!parsed) failure(null); return parsed;
 }
 /** Same immutable Studio request ID on a retry: the existing server owns quota and replay. */
-export async function generateSiteImageClient(accountId: string, preparation: SiteImagePreparationResult, signal: AbortSignal): Promise<string> {
+export async function generateSiteImageClient(accountId: string, preparation: SiteImagePreparationResult, signal: AbortSignal, requireUnlimited = false): Promise<string> {
   const response = await siteImageFetch(preparation.quote.funding ? "/api/sites/images/generate" : "/api/media-generation/generate", { method: "POST", credentials: "include", cache: "no-store", signal,
-    headers: { ...headers(accountId), Accept: "application/json", ...(!preparation.quote.funding ? { "X-Inrcy-Site-Image-Recovery": "1" } : {}), ...(preparation.imageGrant ? { "X-Inrcy-Site-Image-Grant": preparation.imageGrant } : {}) }, body: JSON.stringify({ ...preparation.request, contractVersion: 4 }) },signal,"ai_media_generation_burst");
+    headers: { ...headers(accountId), Accept: "application/json", ...(requireUnlimited && preparation.quote.funding === "edits" ? { "X-Inrcy-Site-Photo-Unlimited": "1" } : {}), ...(!preparation.quote.funding ? { "X-Inrcy-Site-Image-Recovery": "1" } : {}), ...(preparation.imageGrant ? { "X-Inrcy-Site-Image-Grant": preparation.imageGrant } : {}) }, body: JSON.stringify({ ...preparation.request, contractVersion: 4 }) },signal,"ai_media_generation_burst");
   const result = await readAiMediaGenerationResponse(response, () => undefined), body = object(result.payload), item = object(body?.item);
   if (!result.ok || body?.ok !== true) failure(result.payload);
   if (!item || item.media_type !== "image" || typeof item.id !== "string" || !SITE_IMAGE_UUID.test(item.id)) failure(null);

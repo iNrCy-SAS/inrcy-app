@@ -24,7 +24,8 @@ export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSa
  const t=useTranslations("dashboard.siteWorkspace"),[pageId,setPageId]=useState<SiteGeneratedPageId>("home"),[editing,setEditing]=useState(initialEditing),[instruction,setInstruction]=useState("");
  const [method,setMethod]=useState<"manual"|"ai">(onManualSave?"manual":"ai");
  const manual=Boolean(onManualSave && method==="manual");
- const noEdits=aiEdits?.remaining===0;
+ const unlimited=aiEdits?.unlimited===true;
+ const noEdits=!unlimited && aiEdits?.remaining===0;
  const [newsWidget,setNewsWidget]=useState<{accountId:string;accent:string;language:string;url:string}|null>(null);
  const [scope,setScope]=useState(initialEditing && onManualSave ? project.pages[0].id+":0" : project.artDirection?.version === 2 ? "" : "site"), [blockPart,setBlockPart]=useState<SiteBlockTarget["part"]>(initialEditing && onManualSave ? "text" : "auto");
  const blockScopes = project.pages.flatMap(page => page.sections.map((section, sectionIndex) => ({
@@ -198,7 +199,7 @@ export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSa
       <button type="button" aria-pressed={manual} disabled={busy} onClick={()=>switchMethod("manual")}>{t("siteEditManual")}</button>
       <button type="button" aria-pressed={!manual} disabled={busy} onClick={()=>switchMethod("ai")}>{t("siteEditAi")}</button>
     </div>}
-    {!manual && aiEdits && <p className={css.creditStatus} role="status">{t("siteEditsRemaining",{remaining:aiEdits.remaining,total:aiEdits.limit})}{noEdits ? <> · {t("siteEditsExhausted")}</> : <> · {t("siteEditCreditCost")}</>}</p>}
+    {!manual && aiEdits && <p className={css.creditStatus} role="status">{unlimited ? t("siteCreditsUnlimited") : <>{t("siteEditsRemaining",{remaining:aiEdits.remaining,total:aiEdits.limit})} · {t(noEdits ? "siteEditsExhausted" : "siteEditCreditCost")}</>}</p>}
     {blockScopes.length>0?<label className={css.refineMode} htmlFor="quick-site-ai-scope">
       <span>{t("blockScopeLabel")}</span><select id="quick-site-ai-scope" disabled={busy} value={scope} onChange={event=>{
         const value=event.target.value, target=blockScopes.find(item=>item.value===value);

@@ -1,8 +1,10 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { AI_QUOTA_PERIODS, getAiQuotaLimits, getRedis, isAdminUserForAi, quotaKeys } from "@/lib/aiUsageQuota";
+import { AI_QUOTA_PERIODS, getAiQuotaLimits, getRedis, quotaKeys } from "@/lib/aiUsageQuota";
+import type { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { shouldBypassUpstashInCurrentEnv } from "@/lib/upstashMode";
+import { isSiteAdminPilotIdentityAllowed } from "./adminPilotAccess";
 import { SITE_GENERATION_CREDIT_LUA, SITE_GENERATION_CREDIT_RECEIPT_SECONDS } from "./siteGenerationJournalCreditLua";
 import { siteGenerationJournalUuid } from "./siteGenerationJournalContracts";
 import { SiteApiError } from "./access";
@@ -33,7 +35,7 @@ export async function operateSiteGenerationCredits(identity: SiteGenerationCredi
   return executeSiteGenerationCreditLua(getRedis() as unknown as RedisExecutor, [...keys.used, ...keys.reserved, keys.marker, `inrcy_aiq:v2:site-generation-receipt:${identity.accountId}:${identity.journalId}:${identity.attempt}`, ...keys.epochs],
     [1, 15 * 60, limits.week, limits.month, AI_QUOTA_PERIODS.week, AI_QUOTA_PERIODS.month, SITE_GENERATION_CREDIT_RECEIPT_SECONDS, reference, command, 3600], reference);
 }
-export async function reserveSiteGenerationCredits(identity: SiteGenerationCreditIdentity, supabase: Parameters<typeof isAdminUserForAi>[0], actorId: string, beforeWallet: () => void): Promise<{ receipt: SiteGenerationCreditReceipt; errorResponse: Response | null }> {
+export async function reserveSiteGenerationCredits(identity: SiteGenerationCreditIdentity, supabase: Pick<typeof supabaseAdmin,"rpc">, actorId: string, beforeWallet: () => void): Promise<{ receipt: SiteGenerationCreditReceipt; errorResponse: Response | null }> {
   const reference = siteGenerationCreditReference(identity);
   const {data:included,error} = await supabase.rpc("inrcy_site_workspace_generation_included",{
     p_account_id:identity.accountId,p_actor_id:actorId,p_journal_id:identity.journalId,p_attempt:identity.attempt,
@@ -43,7 +45,7 @@ export async function reserveSiteGenerationCredits(identity: SiteGenerationCredi
     const raw = {version:1,reference,credits:1,state:"not_required",reason:"site_plan_allowance"};
     return {receipt:receiptProof(raw,reference),errorResponse:null};
   }
-  if (await isAdminUserForAi(supabase, identity.accountId) || shouldBypassUpstashInCurrentEnv() && process.env.NODE_ENV !== "production") {
+  if (await isSiteAdminPilotIdentityAllowed(identity.accountId,actorId) || shouldBypassUpstashInCurrentEnv() && process.env.NODE_ENV !== "production") {
     const raw = { version: 1, reference, credits: 1, state: "not_required", reason: "server_quota_exemption" };
     return { receipt: receiptProof(raw, reference), errorResponse: null };
   }

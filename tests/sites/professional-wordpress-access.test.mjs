@@ -58,7 +58,7 @@ test('Premium activates only its own account and content routes, without infrast
   assert.equal(current.entitled,true);assert.equal(current.requiredPlan,'premium');assert.equal(current.offer.includedPages,4);
   assert.equal(current.reason,'deployment_pending');assert.equal(current.canPublishTechnical,false);assert.equal(current.canManageDomains,false);
   assert.equal(current.generationWindow,null);
-  assert.deepEqual(current.aiEdits,{limit:50,remaining:6,nextEligibleAt:'2027-01-11T09:00:00.000Z',generationCost:40,editCost:1});
+  assert.deepEqual(current.aiEdits,{unlimited:false,limit:50,remaining:6,nextEligibleAt:'2027-01-11T09:00:00.000Z',generationCost:40,editCost:1});
   for (const route of ['/api/sites/wordpress','/api/sites/wordpress/changes/test/reconcile']) {
     assert.deepEqual(await gate(req(route)),{accountId:ACCOUNT,actorId:member,canManageInfrastructure:false});
     await assert.rejects(gate(req(route),true),{code:'SITE_ACCESS_DENIED'});
@@ -76,6 +76,18 @@ test('Premium activates only its own account and content routes, without infrast
   assert.equal(await rights.readCurrentSiteWorkspaceIdentity(),null);
   state.account = pilot;
   assert.equal(await rights.siteProfessionalAccess(pilot,member),false);
+});
+
+test('the internal account owner opening a separate Premium establishment receives only its ordinary Sites wallet and WordPress access',async()=>{
+  const {state,gate,req,load}=fixture();
+  state.actor=pilot;state.account=second;
+  state.memberships=[{account_id:second,auth_user_id:pilot,role:'owner',is_default:false}];
+  state.contracts.set(second+':'+pilot,{plan:'premium',status:'active'});
+  const current=await load('lib/sites/creationAccess.ts').readSiteCreationAccessState(req('/api/sites/creation-access'));
+  assert.equal(current.accountId,second);assert.equal(current.canManageDomains,false);
+  assert.equal(current.aiEdits.unlimited,false);assert.equal(current.aiEdits.remaining,6);
+  assert.equal(current.aiEdits.generationCost,40);assert.equal(current.aiEdits.editCost,1);
+  assert.deepEqual(await gate(req('/api/sites/wordpress')),{actorId:pilot,accountId:second,canManageInfrastructure:false});
 });
 
 test('a separate establishment needs its scoped active contract; an inactive or lower edition cannot inherit its payer’s Premium', async () => {

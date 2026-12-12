@@ -6,15 +6,9 @@ import {installRedesignDatabase} from './redesign-pipeline-admission.fixture.mjs
 import {ACCOUNT,OTHER,ROOT} from './import-ai.fixture.mjs';
 import {project,sha} from './static-backend-fixture.mjs';
 
-export async function verifyPhotoJobs(existingDatabase) {
+export async function installPhotoJobs(existingDatabase) {
  const db=await installRedesignDatabase(existingDatabase);
  const migration=name=>fs.readFileSync(path.join(ROOT,'supabase/migrations',name+'.sql'),'utf8');
- const call=async(name,args,role='service_role')=>db.transaction(async tx=>{
-  assert.ok(['service_role','anon','authenticated'].includes(role));
-  await tx.exec('SET LOCAL ROLE '+role);
-  return (await tx.query('select public.inrcy_site_workspace_'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args)).rows[0].result;
- });
- try {
   for(const name of ['20261212132531_site_premium_wordpress','20261212170000_site_professional_static_publications',
     '20261212193419_site_workspace_path','20261212202830_site_generation_window']) await db.exec(migration(name));
   await db.exec(`create table public.ai_media_generation_jobs(id uuid primary key,account_id uuid,actor_auth_user_id uuid,request_key text,request_fingerprint text,
@@ -28,6 +22,17 @@ export async function verifyPhotoJobs(existingDatabase) {
   await db.exec(legacy.slice(legacy.indexOf('create or replace function public.ai_media_complete_temporary_draft_quota()'),
     legacy.indexOf('comment on column public.ai_media_monthly_usage.rollover_cap',legacy.indexOf('create or replace function public.ai_media_complete_temporary_draft_quota()'))));
   await db.exec(migration('20261212204016_site_workspace_photo_jobs'));
+ return db;
+}
+
+export async function verifyPhotoJobs(existingDatabase) {
+ const db=await installPhotoJobs(existingDatabase);
+ const call=async(name,args,role='service_role')=>db.transaction(async tx=>{
+  assert.ok(['service_role','anon','authenticated'].includes(role));
+  await tx.exec('SET LOCAL ROLE '+role);
+  return (await tx.query('select public.inrcy_site_workspace_'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args)).rows[0].result;
+ });
+ try {
   await call('path',[ACCOUNT,ACCOUNT,'select','create',0]);
   const key=randomUUID(), data=[ACCOUNT,ACCOUNT,key,'a'.repeat(64),'site-native','b'.repeat(64),null,'premium'];
   const edit=(event,params=data,role)=>call('photo_job',[...params,event],role);

@@ -1,21 +1,27 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { SiteApiError, type SiteAccess } from "./access";
+import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
 
 type Actor = Pick<SiteAccess,"accountId"|"actorId">;
 export const SITE_GLOBAL_CREDITS = 40;
 export const SITE_EDIT_CREDITS = 1;
-export type SiteAiEditWindow = { limit:number; remaining:number; nextEligibleAt:string|null; generationCost:number; editCost:number };
-export async function readSiteEditAllowance(access: Actor, signal: AbortSignal): Promise<SiteAiEditWindow|null> {
+export type SiteAiEditWindow = { unlimited?:boolean; limit:number; remaining:number; nextEligibleAt:string|null; generationCost:number; editCost:number };
+export async function readSiteEditAllowance(access: SiteAccess, signal: AbortSignal): Promise<SiteAiEditWindow|null> {
   const {data:row,error} = await supabaseAdmin.rpc("inrcy_site_workspace_edit_window",{
     p_account_id:access.accountId,p_actor_id:access.actorId,
   }).abortSignal(AbortSignal.any([signal,AbortSignal.timeout(8000)]));
   signal.throwIfAborted();
   if (error?.message === "SITE_ACCESS_DENIED" || error?.message === "SITE_ADMIN_PILOT_SCOPE_DENIED") throw new SiteApiError("SITE_ACCESS_DENIED",403);
-  if (error || !row || row.accountId !== access.accountId || !Number.isSafeInteger(row.limit) || row.limit < 1
+  if (error || !row || row.accountId !== access.accountId || row.unlimited !== undefined && typeof row.unlimited !== "boolean" || !Number.isSafeInteger(row.limit) || row.limit < 1
     || !Number.isSafeInteger(row.remaining) || row.remaining < 0 || row.remaining > row.limit
     || (row.resetsAt !== null && (typeof row.resetsAt !== "string" || !Number.isFinite(Date.parse(row.resetsAt))))) return null;
-  return {limit:row.limit,remaining:row.remaining,nextEligibleAt:row.resetsAt === null ? null : new Date(row.resetsAt).toISOString(),generationCost:SITE_GLOBAL_CREDITS,editCost:SITE_EDIT_CREDITS};
+  if (row.unlimited === true) {
+    // Both the freshly verified server identity and the account-scoped ledger must agree.
+    if (!access.canManageInfrastructure || !isSiteAdminPilotAccount(access.accountId) || access.actorId !== access.accountId) return null;
+    return {unlimited:true,limit:row.limit,remaining:row.remaining,nextEligibleAt:null,generationCost:0,editCost:0};
+  }
+  return {unlimited:false,limit:row.limit,remaining:row.remaining,nextEligibleAt:row.resetsAt === null ? null : new Date(row.resetsAt).toISOString(),generationCost:SITE_GLOBAL_CREDITS,editCost:SITE_EDIT_CREDITS};
 }
 
 export async function siteEditOperation(access: Actor, key: string, inputHash: string, event: "reserve"|"release"|"complete") {

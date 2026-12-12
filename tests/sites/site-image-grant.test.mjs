@@ -140,7 +140,9 @@ test("a reused signed receipt cannot force a large stream to be buffered before 
 test("a funded preparation signs the exact account, project, slot and supplier quote without charging Studio", async t => {
   useTestSecret(t);
   const stages = [];
+  let unlimited=false;
   const real = serverModules({
+    "./siteEditAllowance": {readSiteEditAllowance:async()=>({unlimited})},
     "./siteAccountBase": {assertSiteBaseProject:async()=>{}},
     "./creationAccess": { requireSiteCreationAccess: async () => ({ accountId: ACCOUNT, actorId: ACCOUNT }) },
     "./access": { SiteApiError, siteId: id => id, readSiteBody: input => input.json(),
@@ -165,6 +167,13 @@ test("a funded preparation signs the exact account, project, slot and supplier q
   const included=grant.createFundedSiteImageGrant(ACCOUNT,preparation.request,{projectId:permission.projectId,projectHash:permission.projectHash,slot:3});
   assert.equal(grant.verifyFundedSiteImageGrant(ACCOUNT,included,body).slot,3);
   assert.notEqual(included,preparation.imageGrant);
+  unlimited=true;
+  const admin=await real("lib/sites/siteImages.ts").prepareSiteImage(new Request("https://example.test/api/sites/images/prepare",{
+    method:"POST",body:JSON.stringify({project:project({count:3}),requestId:request.requestId,direction:"Lumière",slot:"hero"})}));
+  assert.equal(admin.quote.unlimited,true);assert.equal(admin.quote.funding,"edits");assert.equal(admin.quote.credits,0);
+  assert.equal(admin.request.expectedCredits,5);
+  assert.equal(grant.verifyFundedSiteImageGrant(ACCOUNT,admin.imageGrant,body)?.unlimited,true);
+  assert.notEqual(preparation.imageGrant,admin.imageGrant);
   assert.deepEqual(stages,[]);
 });
 
@@ -173,7 +182,7 @@ test("the Sites handler dispatches its signed photo once, then replays its saved
   const stages=[],jobId="40000000-0000-4000-8000-000000000004",item={id:jobId,media_type:"image"};
   const funding={projectId:"my-site",projectHash:"a".repeat(64),slot:2};
   const receipt=grant.createFundedSiteImageGrant(ACCOUNT,request,funding);
-  let state="reserved",refuse=false;
+  let state="reserved",refuse=false,expectedRpc="inrcy_site_workspace_photo_job",expectedSlot=2;
   const photo=loadWithStubs("lib/sites/sitePhotoGeneration.ts",{
     "./access":{readSiteBody:r=>r.json(),requireSiteMutation:async()=>null,siteJson:(v,status=200)=>Response.json(v,{status})},
     "./creationAccess":{requireSiteCreationAccess:async()=>({accountId:ACCOUNT,actorId:ACCOUNT})},
@@ -181,8 +190,8 @@ test("the Sites handler dispatches its signed photo once, then replays its saved
     "@/lib/aiMediaGenerationContracts":{normalizeAiMediaGenerationRequest:v=>v},
     "@/lib/multicompte/server":{getCurrentInrcyAccountScope:async()=>({scope:{activeUserId:ACCOUNT,authUserId:ACCOUNT},supabase:{}})},
     "@/lib/dashboardEditionServer":{getDashboardEditionForAccountId:async()=>"premium"},
-    "@/lib/supabaseAdmin":{supabaseAdmin:{rpc(name,args){assert.equal(name,"inrcy_site_workspace_photo_job");
-      assert.equal(args.p_slot,2);assert.equal(args.p_project_hash,funding.projectHash);assert.equal(args.p_actor_id,ACCOUNT);
+    "@/lib/supabaseAdmin":{supabaseAdmin:{rpc(name,args){assert.equal(name,expectedRpc);
+      assert.equal(args.p_slot,expectedSlot);assert.equal(args.p_project_hash,funding.projectHash);assert.equal(args.p_actor_id,ACCOUNT);
       stages.push(args.p_event);if(args.p_event==="dispatch")state="dispatched";
       return {abortSignal:async()=>refuse?{error:{message:"SITE_AI_EDITS_EXHAUSTED"}}:{data:{jobId,claimed:true,state}}};
     }}},
@@ -191,11 +200,17 @@ test("the Sites handler dispatches its signed photo once, then replays its saved
       assert.equal(args.jobId,jobId);await args.onBillableWorkStarted();stages.push("supplier");state="completed";return {item};
     }},
   });
-  const send=(token=receipt)=>photo.generateSitePhoto(new Request("https://example.test/api/sites/images/generate",{method:"POST",
-    headers:{"X-Inrcy-Site-Image-Grant":token},body:JSON.stringify(submitted)}));
+  const send=(token=receipt,extra={})=>photo.generateSitePhoto(new Request("https://example.test/api/sites/images/generate",{method:"POST",
+    headers:{"X-Inrcy-Site-Image-Grant":token,...extra},body:JSON.stringify(submitted)}));
   assert.equal((await send("s2.invalid")).status,400);assert.deepEqual(stages,[]);
   assert.equal((await (await send()).json()).item.id,jobId);assert.deepEqual(stages,["reserve","dispatch","supplier"]);
   assert.equal((await (await send()).json()).replayed,true);assert.deepEqual(stages,["reserve","dispatch","supplier","reserve"]);
+  expectedRpc="inrcy_site_workspace_photo_job_unlimited";expectedSlot=null;
+  const admin=grant.createFundedSiteImageGrant(ACCOUNT,request,{...funding,slot:null,unlimited:true});
+  assert.equal((await (await send(admin)).json()).replayed,true);
+  const oldEdit=grant.createFundedSiteImageGrant(ACCOUNT,request,{...funding,slot:null});
+  assert.equal((await (await send(oldEdit,{"X-Inrcy-Site-Photo-Unlimited":"1"})).json()).replayed,true);
+  expectedRpc="inrcy_site_workspace_photo_job";expectedSlot=2;
   state="dispatched";assert.equal((await send()).status,409);
   refuse=true;assert.equal((await send()).status,429);assert.equal(stages.filter(x=>x==="supplier").length,1);
 });

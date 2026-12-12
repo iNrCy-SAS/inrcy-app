@@ -17,12 +17,26 @@ test('a proved included journal receives a durable exempt receipt without touchi
   let answer=true, queries=0;
   const client={rpc(name,args){assert.equal(name,'inrcy_site_workspace_generation_included');assert.deepEqual(args,expected);queries++;
     return {abortSignal:async()=>({data:answer,error:null})};}};
-  const load=modules({'@/lib/aiUsageQuota':{isAdminUserForAi:fail,getRedis:fail},'@/lib/upstashMode':{},'next/server':{}});
+  const load=modules({'@/lib/aiUsageQuota':{getRedis:fail},'./adminPilotAccess':{isSiteAdminPilotIdentityAllowed:fail},'@/lib/upstashMode':{},'next/server':{}});
   const reserve=load('lib/sites/siteGenerationJournalCredits.ts').reserveSiteGenerationCredits;
   const result=await reserve(identity,client,OTHER,fail);
   assert.equal(result.errorResponse,null);assert.equal(result.receipt.state,'not_required');assert.equal(result.receipt.reason,'site_plan_allowance');
   assert.equal(result.receipt.reference,'site-generation:'+identity.journalId+':2');assert.match(result.receipt.proofHash,/^[a-f0-9]{64}$/u);
   answer=null;await assert.rejects(reserve(identity,client,OTHER,fail),{code:'SITE_STORAGE_UNAVAILABLE'});assert.equal(queries,2);
+});
+
+test('the legacy Sites wallet fallback checks the exact account and actor, including an admin working for a client',async()=>{
+ const admin='636340f6-2017-4b1c-b698-49b3e1c7c482',checks=[],attempts=[];
+ const load=modules({'./adminPilotAccess':{isSiteAdminPilotIdentityAllowed:async(account,actor)=>{checks.push([account,actor]);return account===admin&&actor===admin;}},
+   '@/lib/aiUsageQuota':{getAiQuotaLimits:()=>{throw Error('Fixture wallet unavailable');}},'@/lib/upstashMode':{shouldBypassUpstashInCurrentEnv:()=>false},'next/server':{NextResponse:Response}});
+ const client={rpc:()=>({abortSignal:async()=>({data:false,error:null})})},reserve=load('lib/sites/siteGenerationJournalCredits.ts').reserveSiteGenerationCredits;
+ const own=await reserve({accountId:admin,journalId:randomUUID(),attempt:1},client,admin,fail);
+ assert.equal(own.receipt.reason,'server_quota_exemption');
+ for(const [account,actor] of [[ACCOUNT,admin],[admin,OTHER]]){
+   const result=await reserve({accountId:account,journalId:randomUUID(),attempt:1},client,actor,()=>attempts.push([account,actor]));
+   assert.equal(result.errorResponse.status,503);assert.equal(result.receipt.state,'unknown');
+ }
+ assert.deepEqual(checks,[[admin,admin],[ACCOUNT,admin],[admin,OTHER]]);assert.deepEqual(attempts,checks.slice(1));
 });
 
 test('the studio reads both windows for the authenticated account and normalizes dates; WordPress remains accessible during a global wait',async()=>{
@@ -33,7 +47,7 @@ test('the studio reads both windows for the authenticated account and normalizes
     '@/lib/supabaseAdmin':{supabaseAdmin:{rpc(name,args){assert.deepEqual(args,{p_account_id:ACCOUNT,p_actor_id:OTHER});return {abortSignal:async()=>({data:rows[name],error:null})};}}}});
   const read=load('lib/sites/creationAccess.ts').readSiteCreationAccessState;
   let state=await read(request);assert.equal(state.allowed,true);
-  assert.deepEqual(state.generationWindow,{available:false,reason:'cooldown',nextEligibleAt:now,pending:false});assert.deepEqual(state.aiEdits,{limit:50,remaining:2,nextEligibleAt:now,generationCost:40,editCost:1});
+  assert.deepEqual(state.generationWindow,{available:false,reason:'cooldown',nextEligibleAt:now,pending:false});assert.deepEqual(state.aiEdits,{unlimited:false,limit:50,remaining:2,nextEligibleAt:now,generationCost:40,editCost:1});
   rows.inrcy_site_workspace_generation_window={accountId:ACCOUNT,available:true,nextEligibleAt:null,pending:false};
   assert.equal((await read(request)).generationWindow.reason,'insufficient_credits');
   rows.inrcy_site_workspace_edit_window.remaining=40;assert.equal((await read(request)).generationWindow.available,true);

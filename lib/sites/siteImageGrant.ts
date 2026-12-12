@@ -47,7 +47,7 @@ export function verifiedSiteImageGrantHash(accountId: string, header: string): s
   return expected && timingSafeEqual(expected, Buffer.from(match[2], "hex")) ? match[1] : null;
 }
 
-export type SitePhotoFunding = { projectId: string; projectHash: string; slot: number | null };
+export type SitePhotoFunding = { projectId: string; projectHash: string; slot: number | null; unlimited?: true };
 
 function fundingSignature(accountId: string, encoded: string, bodyHash: string) {
   const secret = process.env.INRCY_CREDENTIALS_SECRET;
@@ -68,6 +68,7 @@ export function verifyFundedSiteImageGrant(accountId: string, header: string, bo
   if (!match || !bodyHash || !timingSafeEqual(fundingSignature(accountId,match[1],bodyHash),Buffer.from(match[2],"hex"))) return null;
   const funding: SitePhotoFunding = JSON.parse(Buffer.from(match[1],"base64url").toString("utf8"));
   if (!funding || typeof funding.projectId !== "string" || !funding.projectId || funding.projectId.length > 100
+    || funding.unlimited !== undefined && (funding.unlimited !== true || funding.slot !== null)
     || !/^[a-f0-9]{64}$/.test(funding.projectHash) || funding.slot !== null && (!Number.isInteger(funding.slot) || funding.slot < 0 || funding.slot >= 30)) return null;
   return { ...funding, bodyHash };
 }

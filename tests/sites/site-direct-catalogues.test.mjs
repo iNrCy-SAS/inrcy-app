@@ -9,7 +9,7 @@ const baseline = process.env.INRCY_TEST_REPO ?? root;
 const locales = ['fr-FR', 'en-GB', 'de-DE', 'es-ES', 'it-IT', 'nl-NL', 'pt-PT', 'th-TH', 'zh-CN'];
 const generation = ['Ready', 'Next', 'Pending', 'Loading', 'Unavailable', 'Period'].map(state => 'siteGlobalGeneration' + state);
 const media = ['Title', 'Lead', 'Apply'].map(action => 'siteMedia' + action);
-const editControls = ['siteEditsRemaining', 'siteEditsRecharge', 'siteEditsExhausted', 'siteEditManual',
+const editControls = ['siteCreditsUnlimited', 'siteGlobalUnlimitedReady', 'siteUnlimitedRebuildMode', 'siteImagePrepare', 'siteEditsRemaining', 'siteEditsRecharge', 'siteEditsExhausted', 'siteEditManual',
  'siteManualItems', 'siteManualActionLabel', 'siteManualActionLink', 'siteEditAi', 'siteGlobalInsufficientCredits', 'siteEditCreditCost'];
 const retired = /^(?:fileImport|overviewImport|import(?:Media|Compose|Step|Tag$|Title$|Description$)|helpImport$|tab_import$|quickStageWordPress$|quickWordPressReady$)/;
 const changed = new Set([

@@ -48,7 +48,7 @@ function workspaceBundle(progressOnly = false, includeEditor = false, includeBil
  const react=load('react'),root=load('react-dom/client').createRoot(document.querySelector('main'));window.dialogs=[];window.addEventListener('inrcy:dialog-request',event=>dialogs.push(event.detail));
  ${progressOnly ? "window.showConstruction=props=>root.render(react.createElement(load('app/dashboard/sites/SiteConstructionProgress.tsx').default,props));" : `
  const fields={companyName:{value:'Exemple'},description:{value:'Atelier'},services:{value:[]},pages:{source:'answer',value:['home','services','contact']}};
- root.render(react.createElement(load(${JSON.stringify(entry)}).default,{accountId:${JSON.stringify(ACCOUNT)},aiEdits:window.siteAllowance,enabled:true,active:true,storageKey:'studio',preparation:{dnaRevision:${JSON.stringify(REVISION)},questionnaire:{fields}},onAnswersChange:()=>{},onBusyChange:()=>{}}));`}`;
+ root.render(react.createElement(load(${JSON.stringify(entry)}).default,{accountId:${JSON.stringify(ACCOUNT)},aiEdits:window.siteAllowance,generationWindow:window.siteGenerationWindow,enabled:true,active:true,storageKey:'studio',preparation:{dnaRevision:${JSON.stringify(REVISION)},questionnaire:{fields}},onAnswersChange:()=>{},onBusyChange:()=>{}}));`}`;
 }
 test('the recovered dashboard title and generation feedback stay separate at desktop, mobile and 200% zoom', {timeout:90000}, async()=>{
  const previous=modules()('lib/sites/generatedProject.ts').parseGeneratedSite(project({media:true}));
@@ -493,6 +493,22 @@ test('the fresh creator exposes exactly the three prices and gates generation wh
    await page.locator('[data-site-create-step="media"]').waitFor();
    assert.ok((await generate.textContent()).includes(dictionary.siteGlobalCreditCost));
    assert.equal(await generate.isEnabled(),remaining===40);
+  }
+  for(const pending of [false,true]){
+   await page.reload();
+   await page.evaluate(pending=>{
+    const date='2030-01-30T12:00:00Z';
+    window.siteAllowance={unlimited:true,limit:50,remaining:0,nextEligibleAt:date,generationCost:40,editCost:1};
+    window.siteGenerationWindow={available:false,pending,nextEligibleAt:date};
+   },pending);
+   await page.addScriptTag({content:bundle});
+   await page.locator('[data-site-create-step="media"]').waitFor();
+   await page.getByText(dictionary.siteCreditsUnlimited,{exact:true}).waitFor();
+   await page.getByText(pending?dictionary.siteGlobalGenerationPending:dictionary.siteGlobalUnlimitedReady,{exact:true}).waitFor();
+   assert.equal(await generate.isEnabled(),!pending);
+   const text=await page.locator('main').innerText();
+   assert.ok(!text.includes(dictionary.siteGlobalCreditCost));
+   assert.doesNotMatch(await page.locator("[data-site-usage]").innerText(),/0\/50|2030/);
   }
  }finally{await browser.close();}
 });
