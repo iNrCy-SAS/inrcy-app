@@ -33,3 +33,25 @@ test('map searches use only explicit public areas, encode query text and never i
  assert.match(html,/loading="lazy"/);assert.match(html,/referrerpolicy="no-referrer"/);assert.ok(!html.includes(p.contact.email));assert.ok(!/latitude|longitude|API_KEY|api_key/.test(html));
  p.serviceAreas=['Paris &output=javascript:alert(1)'];assert.ok(!area.renderSiteAreaMap(p).includes('q=Paris &output='));
 });
+
+test('nationwide coverage searches for France while preserving the original label and other place names',()=>{
+ const project=collection();
+ for(const [label,query] of [
+  ['France entière','France'],
+  ['Toute la France','France'],
+  ['FRANCE ENTIERE','France'],
+  ['France entie\u0300re','France'],
+  ['Lyon','Lyon'],
+  ['France métropolitaine','France métropolitaine'],
+  ['France entière hors Corse','France entière hors Corse'],
+  ['Paris &q=Rome#centre "nord"','Paris &q=Rome#centre "nord"'],
+ ]){
+  const html=area.renderSiteAreaMap({...project,serviceAreas:[label]});
+  const visible=label.replaceAll('&','&amp;').replaceAll('"','&quot;');
+  const url='https://www.google.com/maps?q='+encodeURIComponent(query);
+  assert.ok(html.includes('</span>'+visible+'<span'),label);
+  assert.ok(html.includes('title="'+visible+' — Google Maps"'),label);
+  assert.ok(html.includes('<iframe src="'+url+'&amp;output=embed"'),label);
+  assert.ok(html.includes('<a href="'+url+'"'),label);
+ }
+});

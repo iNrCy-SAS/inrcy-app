@@ -52,7 +52,7 @@ export type SiteArtDirectionV2 = Omit<SiteArtDirectionV1, "version" | "hero" | "
   signature: "quiet" | "contrast" | "expressive";
   sections: {
     pageId: SiteGeneratedPageId;
-    layouts: ("split" | "cards" | "statement" | "steps" | "inset" | "bento" | "showcase" | "accordion" | "contact")[];
+    layouts: ("split" | "cards" | "statement" | "steps" | "inset" | "bento" | "showcase" | "carousel" | "accordion" | "contact")[];
     opening: "lead" | "compact";
     density: ("brief" | "balanced" | "detailed")[];
     media: ("none" | "feature" | "gallery")[];

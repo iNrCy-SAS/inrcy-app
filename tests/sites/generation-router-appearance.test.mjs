@@ -11,6 +11,38 @@ test('French text colour refers to appearance and never requests writing or a fa
 test('French plural colours alone choose one direction stage',()=>{
  for(const instruction of ['Change les couleurs','Change la couleur','Adapte les couleurs de la palette'])appearance(instruction);
 });
+test('a visual request can preserve an entire asset list and still specify a carousel or a colour field',()=>{
+ for(const instruction of [
+  'Conserve exactement les textes, les coordonnées, le logo et les 30 photos. Renforce le rythme de la page Accueil : compose le bloc « Trois outils au cœur de la plateforme » en carrousel photo natif, avec une vraie respiration et un aplat orange affirmé. Garde la toile blanche, le contraste lisible et la navigation des huit pages.',
+  'Sur la page Accueil, transforme le bloc « Trois outils au cœur de la plateforme » en carrousel de galerie photo natif. Donne à ce bloc un aplat orange affirmé et davantage de respiration.',
+  'Applique un aplat orange sur la page Accueil.',
+  'Conserve exactement les textes, les coordonnées, les 30 photos et les titres. Utilise un carrousel.',
+ ]) appearance(instruction);
+});
+test('editing the word for an artwork or its caption remains editorial',()=>{
+ for(const instruction of [
+  'Remplace le mot carrousel par galerie.',
+  'Change le mot galerie en carrousel.',
+  'Remplace le terme « en carrousel » par « avec un aplat ».',
+  'Changez le terme « aplat » en « fond ».',
+  'Réécris la légende du carrousel.',
+ ]) {
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction),{scope:'text',stages:['writing'],recompose:false},instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'design'),true,instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'text'),false,instruction);
+ }
+});
+test('an active edit following an exact preservation clause still contributes its stage',()=>{
+ for(const [instruction,expected] of [
+  ['Conserve exactement les textes, compose ce bloc en carrousel puis réécris son titre.', ['direction','writing']],
+  ['Conserve exactement les textes tout en améliorant le référencement. Crée un aplat orange.', ['direction','seo']],
+  ['Remplace le mot carrousel par galerie et utilise un aplat orange.', ['direction','writing']],
+  ['Conserve exactement les textes et remplace le mot « photo » par « galerie ». Compose un bloc en carrousel.', ['direction','writing']],
+ ]) {
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction).stages,expected,instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'design'),true,instruction);
+ }
+});
 test('English text color/colour singular and plural are appearance',()=>{
  for(const instruction of ['Change the text color','Change text colors','Change the text colour','Change text colours','Change the color of the text','Change colours of text','Use black text','Change the heading color'])appearance(instruction);
 });

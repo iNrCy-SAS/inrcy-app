@@ -1173,14 +1173,14 @@
         "app/dashboard/sites/siteDirectClient.ts": "c708357792af1ad50b5f2176021ea2220545978fd875ac4c9b06708399c6570b",
         "app/embed/actus/_lib/i18n.ts": "318340d7ac85caf66da6eda6118f469c94eb22b7410b3636ee7c10dc1e4ad1b6",
         "lib/sites/adminPilotAccess.ts": "9e53661488e1f94a48aaeffcf4fa1d87cce1e2dcfa319ee73811b18040acabf6",
-        "lib/sites/siteAreaPresentation.ts": "af5076b82f3925abe531872373ef58209ae9b0e48de7360bcd19c66ed5e40192",
+        "lib/sites/siteAreaPresentation.ts": "4b9f1ef4a996f8a15d046836a29f9008fe07fc9ea5084f5ee3c32c46cb85a8c4",
         "lib/sites/siteBrandIdentity.ts": "0444c7e9133791889486b7261ee21c9dd2873354d5c83de5d25e95ff7b4fb1c2",
         "lib/sites/siteBrandLogo.ts": "20297a86275b31f3e602c6ca8032f3be4511c3ef5a4d57a0fbdf907e5d207f6e",
-        "lib/sites/siteGenerationPipelineContracts.ts": "29a736c9234f3756e3ca5e07a8ae380acca9cc653400a21fc9856d319defd262",
+        "lib/sites/siteGenerationPipelineContracts.ts": "b425b2946d0a9302c6260069a862758cde73f2da36f77b69d80473fd32f65ac1",
         "lib/sites/sitePagePlanning.ts": "ecdd4ee7c886b405e6437b7e5e09c325c01a296e02fc83bcda51312d5be4c9c5",
         "lib/sites/siteStaticNews.ts": "9e7aa3baf26e6fdeb79ecdfcfb36ba89f462dee902889d101eb15d209fafd9e7",
         "lib/sites/siteStaticPublishing.ts": "1a6dcb9a7905782303f8879138b156558de5b95d5ade02b2954f3efb4a1c8d2f",
-        "lib/sites/siteStaticRendererV2.ts": "f5a89284a38f171b892e4f902cfbae9ecb07af09509671a1aa85771bfe32ed1a"
+        "lib/sites/siteStaticRendererV2.ts": "1307ea4e8a7d1d55e9d0a3126d2d6183ed113adcb9299afdff63d5c026f56865"
       }
     },
     "site-domain-included": {

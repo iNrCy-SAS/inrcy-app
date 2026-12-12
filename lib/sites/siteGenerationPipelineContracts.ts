@@ -21,19 +21,21 @@ const stages: SitePipelineStage[] = ["direction", "writing", "seo"];
 // Object-only continuations can share the previous verb: "keep the palette, all pages and the copy".
 // A new predicate such as "the text needs rewriting" must still be classified.
 const listDeterminer = "tous|tout|toutes?|all|of|le|la|les|a|au|aux|mon|ma|mes|nos|notre|the|this|these|my|our|your|existing|original|current|white|trois|quatre|cinq|six|sept|huit|three|four|five|seven|eight|\\d+";
-const listObject = "fond|background|palette|logo|pages?|textes?|text|copy|wording|contenus?|content|seo|referencement|balises?|meta(?:donnees|data)?|descriptions?|titres?|titles?|headings?|colou?rs?|couleurs?|typographie|typography|polices?|fonts?|layout|design|mise en page";
+const listObject = "fond|background|palette|logo|coordonnees|photos?|pages?|textes?|text|copy|wording|contenus?|content|seo|referencement|balises?|meta(?:donnees|data)?|descriptions?|titres?|titles?|headings?|colou?rs?|couleurs?|typographie|typography|polices?|fonts?|layout|design|mise en page";
 const listQualifier = "blanc|white|actuels?|actuelles?|existants?|existantes?|existing|current|original|unchanged|alone|intacte?s?|tels?|quels?|as|is|issues?|de|du|des|mon|ma|mes|from|my|the|logo|seo|pages?|titles?|descriptions?";
 const objectPhrase = "(?:(?:" + listDeterminer + ")\\s+)*(?:l')?(?:" + listObject + ")\\b(?:\\s+(?:" + listQualifier + ")\\b)*";
 const retainedObject = new RegExp("^" + objectPhrase + "$", "u");
 const retainVerb = "(?:gard|conserv|preserv)(?:e|er|ez|ant)|keep(?:ing)?|retain(?:ing)?|preserving|leave";
 const negated = /\b(?:ne\s+|n').{0,35}\b(?:pas|jamais)\b|\b(?:do not|don't|without|sans(?![- ](?:serifs?|empattements?)\b))\b/u;
-const retainedInstruction = new RegExp("\\b(?:" + retainVerb + ")\\s+" + objectPhrase, "gu");
+const retainedInstruction = new RegExp("\\b(?:" + retainVerb + ")\\s+(?:exactement\\s+)?" + objectPhrase, "gu");
 const explicitListIntro = new RegExp("\\b(" + retainVerb + ")\\s+(?:les elements suivants|the following(?: items| elements)?)\\s*:\\s*", "gu");
+const wordOperand = "(?:«[^»]+»|“[^”]+”|\"[^\"]+\"|'[^']+'|[\\p{L}\\p{N}-]+)";
+const wordEdit = new RegExp("\\b(?:remplac|chang)(?:e|er|ez)\\s+le\\s+(?:mot|terme)\\s+" + wordOperand + "(?:\\s+(?:par|en)\\s+" + wordOperand + ")?", "gu");
 /** The same bounded local analysis governs auto routing and explicit-mode conflicts.
  * Appearance phrases consume their text/title nouns before editorial detection. */
 function analyzeSiteRefinementInstruction(instruction: string) {
   const normalized = instruction.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("’", "'").toLowerCase();
-  const positive = normalized.replace(explicitListIntro, "$1 ").split(/[:;.!?\n]|\b(?:mais|but|puis|then|seulement|only)\b/u).map(sentence => {
+  const positive = normalized.replace(wordEdit, " reecris ").replace(explicitListIntro, "$1 ").split(/[:;.!?\n]|\b(?:mais|but|puis|then|seulement|only)\b/u).map(sentence => {
     let preserving = false;
     return sentence.split(/,|\b(?:et|and|ni|nor|ou|or)\b|\b(?:(?:tout\s+)?en\s+(?=\w+ant\b)|(?:while|by)\s+(?=\w+ing\b))/u).map(part => {
       const clause = part.trim();
@@ -53,7 +55,8 @@ function analyzeSiteRefinementInstruction(instruction: string) {
     .replace(/\b(?:couleurs?|colou?rs?|teintes?|typographie|typography|police|fonts?|taille|size|epaisseur|graisse|weight|alignement|alignment|espacement|spacing|style)\s+(?:(?:du|de|des|la|le|l'|pour|sur|au|aux|of|the|for)\s+)*(?:textes?|text|titres?|headings?|titles?|paragraphes?|paragraphs?|lettres|copy)\b/gu, " apparencedesign ")
     .replace(/\b(?:text|headings?|titles?|paragraphs?|copy)\s+(?:colou?rs?|typography|fonts?|size|weight|alignment|spacing|style)\b/gu, " apparencedesign ")
     .replace(/\b(?:textes?|titres?)\s+(?:en\s+)?(?:noirs?|blancs?|rouges?|bleus?|verts?|gras|italique|grand|petit)\b|\b(?:black|white|bold|italic|large|small)\s+(?:text|headings?|titles?)\b/gu, " apparencedesign ");
-  const design = /\b(apparencedesign|design|layout|font|fonts|colour|colours|color|colors|couleur|couleurs|palette|charte|visuel|visuelle|typographie|typography|police|mise en page|composition|recompose|recomposer|reorganise|reorganiser|section|sections|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance);
+  const design = /\b(apparencedesign|design|layout|font|fonts|colour|colours|color|colors|couleur|couleurs|palette|charte|visuel|visuelle|typographie|typography|police|mise en page|composition|recompose|recomposer|reorganise|reorganiser|section|sections|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
+    || /\b(?:en carrousel|(?:avec|cree|utilise|applique) (?:un|des) (?:carrousels?|aplats?))\b/u.test(appearance);
   const seo = /\b(seo|referencement|meta|metadescription|metadonnees|metadata|moteurs de recherche|search)\b/u.test(appearance);
   const writing = /\b(text|rewrite|rewriting|rephrase|rephrasing|rewording|copy|copywriting|grammar|texte|textes|redige|rediger|redigeant|reecris|reecrire|reecrivant|reformule|reformuler|reformulant|orthographe|phrase|phrases|ton|contenu|contenus|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
     || !seo && /\b(description|titre|titres)\b/u.test(appearance) || /\b(reorganise|reorganiser|recompose|recomposer)\b/u.test(appearance);

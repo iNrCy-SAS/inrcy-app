@@ -44,10 +44,25 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
     : pool.length ? [...pool.slice(pageIndex % pool.length), ...pool.slice(0, pageIndex % pool.length)] : [];
   const heroImage = collection ? rotated[0] ?? null : pageId === "home" ? project.visuals?.hero ?? null : plan.opening === "lead" ? rotated[0] ?? null : null;
   const used = new Set(heroImage ? [heroImage.id] : []);
+  // Reserve a usable pair for each explicit carousel before an earlier ordinary
+  // gallery can consume the page's assets. Exhaustion gives later sections 1/0
+  // photos deterministically; no asset is fetched, invented, or used twice.
+  const reservations = new Map<number, SiteGeneratedImage[]>();
+  const reservePool = rotated.filter(image => !used.has(image.id));
+  let reserveIndex = 0;
+  for (const [index] of page.sections.entries()) {
+    if (index === heroIndex || plan.layouts[index] !== "carousel") continue;
+    reservations.set(index, reservePool.slice(reserveIndex, reserveIndex + 2));
+    reserveIndex += 2;
+  }
+  const reservedIds = new Set([...reservations.values()].flat().map(image => image.id));
   const sections = page.sections.flatMap((section, index) => {
     if (index === heroIndex) return [];
-    const available = rotated.filter(image => !used.has(image.id));
-    const images = plan.media[index] === "gallery" ? available.slice(0, 3) : plan.media[index] === "feature" ? available.slice(0, 1) : [];
+    const available = rotated.filter(image => !used.has(image.id) && !reservedIds.has(image.id));
+    const reserved = reservations.get(index);
+    // A carousel is itself a gallery intent, independent of an older media flag.
+    const images = reserved ? [...reserved, ...available.slice(0, 3 - reserved.length)]
+      : plan.media[index] === "gallery" ? available.slice(0, 3) : plan.media[index] === "feature" ? available.slice(0, 1) : [];
     for (const image of images) used.add(image.id);
     return [{ section, index, layout: plan.layouts[index], density: plan.density[index], images }];
   });

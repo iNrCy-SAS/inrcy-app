@@ -30,7 +30,7 @@ export const SITE_ART_V2_CHOICES = {
   header: ["minimal", "framed", "split"],
   signature: ["quiet", "contrast", "expressive"],
 } as const;
-export const SITE_ART_V2_LAYOUTS = [...SITE_ART_LAYOUTS, "bento", "showcase", "accordion", "contact"] as const;
+export const SITE_ART_V2_LAYOUTS = [...SITE_ART_LAYOUTS, "bento", "showcase", "carousel", "accordion", "contact"] as const;
 export const SITE_ART_V2_DENSITY = ["brief", "balanced", "detailed"] as const;
 export const SITE_ART_V2_MEDIA = ["none", "feature", "gallery"] as const;
 export const SITE_ART_V2_SCHEMA = {

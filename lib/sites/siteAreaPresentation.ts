@@ -21,7 +21,8 @@ export function renderSiteAreaMap(project: SiteGeneratedProject): string {
   const labels = words[project.language];
   return '<section class="inrcy-site-area-map" aria-labelledby="inrcy-area-map-title"><header class="inrcy-area-map-heading"><p class="inrcy-site-kicker">' + e(labels[1]) + '</p><h2 id="inrcy-area-map-title">' + e(labels[0]) + '</h2></header><div class="inrcy-area-map-list">'
     + areas.map((area, index) => {
-      const query = encodeURIComponent(area), url = "https://www.google.com/maps?q=" + query;
+      const place = /^(?:france\s+enti[èe]re|toute\s+la\s+france)$/iu.test(area.normalize("NFC")) ? "France" : area;
+      const url = "https://www.google.com/maps?q=" + encodeURIComponent(place);
       return '<details name="inrcy-site-area"><summary><span aria-hidden="true">' + String(index + 1).padStart(2, "0") + '</span>' + e(area) + '<span aria-hidden="true">↗</span></summary><div class="inrcy-area-map-panel"><iframe src="' + e(url + "&output=embed") + '" title="' + e(area + " — Google Maps") + '" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups" width="1200" height="480"></iframe><a href="' + e(url) + '" target="_blank" rel="noopener noreferrer">' + e(labels[2]) + ' ↗</a></div></details>';
     }).join("") + '</div></section>';
 }

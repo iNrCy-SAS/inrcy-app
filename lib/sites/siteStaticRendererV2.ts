@@ -109,7 +109,7 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
     if (item.index === finalCtaIndex) html += videoMarkup() + newsMarkup();
     const { section, index, density, images } = item;
     const layout: SiteCompositionLayout = page.id === "faq" ? "accordion" : section.type === "contact" ? "contact" : item.layout;
-    const carousel = images.length > 1 && (layout === 'showcase' && art.concept === 'immersive' || art.rhythm === 'progressive' && index % 2 === 0);
+    const carousel = images.length > 1 && (item.layout === 'carousel' || layout === 'showcase' && art.concept === 'immersive' || art.rhythm === 'progressive' && index % 2 === 0);
     const colorBlock = layout === 'accordion' || layout === 'inset' || layout === 'statement' && art.signature === 'contrast' ? 'plain'
       : index % 3 === 2 && art.signature !== 'quiet' ? 'accent' : index % 3 === 1 ? 'tint' : 'plain';
     const attrs = `class="inrcy-project-section" id="inrcy-section-${page.id}-${index + 1}" data-section="${section.type}" data-layout="${layout}" data-density="${density}" data-has-media="${images.length > 0}" data-items="${section.items.length}" data-color-block="${colorBlock}" data-photo-flow="${carousel ? 'carousel' : 'mosaic'}"`;
@@ -120,7 +120,7 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
     const media = images.length ? `<div class="inrcy-section-media${carousel ? ' inrcy-section-media--carousel' : ''}" data-image-count="${images.length}" data-gallery-layout="${carousel ? 'carousel' : images.length > 1 ? 'mosaic' : 'single'}">${carousel ? `<div class="inrcy-section-track" tabindex="0" role="region" aria-label="${e(section.title + ' — ' + words[13])}">${photos}</div><nav class="inrcy-photo-controls" aria-label="${e(words[13])}">${images.map((_, position) => `<a href="#${target(position)}" data-inrcy-unguarded-navigation="true" aria-label="${e(words[13] + ' ' + (position + 1))}">${String(position + 1).padStart(2, '0')}</a>`).join('')}</nav>` : photos}</div>` : "";
     if (layout === "accordion") {
       html += `<section ${attrs}><details class="inrcy-site-answer" name="inrcy-faq-${page.id}"><summary><h2>${e(section.title)}</h2>${plus}</summary><div class="inrcy-site-answer-body">${body}${items}${cta(section)}${media}</div></details></section>`;
-    } else if (layout === "showcase") {
+    } else if (layout === "showcase" || layout === "carousel") {
       const copy = `<div class="inrcy-section-copy"><h2>${e(section.title)}</h2>${body}${items}${cta(section)}</div>`;
       html += `<section ${attrs}>${carousel ? copy + media : media + copy}</section>`;
     } else if (layout === "contact") {
@@ -131,7 +131,7 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
     } else {
       html += `<section ${attrs}><div class="inrcy-section-heading"><h2>${e(section.title)}</h2>${body}${cta(section)}</div>${media}${items}</section>`;
     }
-    if (layout === "showcase" || section.type === "story") html += videoMarkup();
+    if (layout === "showcase" || layout === "carousel" || section.type === "story") html += videoMarkup();
   }
   html += videoMarkup() + newsMarkup();
   if (page.id === "contact" && !renderedContacts) html += `<section class="inrcy-project-section" data-layout="contact"><h2>${e(words[5])}</h2>${contactMarkup(project, words)}</section>`;
