@@ -3,6 +3,7 @@ import { aiGenerateJSON } from "@/lib/aiGatewayClient";
 import { createAiOperationBudget, getAiFeaturePolicy } from "@/lib/aiGatewayPolicy";
 import type { AiPreferredEngine } from "@/lib/aiEnginePreference";
 import { SiteApiError } from "./access";
+import { SITE_ART_V2_PROVIDER_SCHEMA } from "./siteArtDirection";
 
 const invalidOutput = (error: unknown) => !!error && typeof error === "object" && "code" in error
   && (error.code === "SITE_AI_INVALID_RESPONSE" || error.code === "ai_gateway_invalid_output");
@@ -10,6 +11,12 @@ const invalidOutput = (error: unknown) => !!error && typeof error === "object" &
  * receive two closed page objects instead of an optional object property. */
 export function siteGenerationProviderSchema(schema: Record<string, unknown>): Record<string, unknown> {
   const result = structuredClone(schema), properties = result.properties as Record<string, unknown> | undefined;
+  const art = properties?.artDirection as Record<string, unknown> | undefined;
+  if (Array.isArray(art?.anyOf)) art.anyOf = art.anyOf.map(value => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    const node = value as Record<string, unknown>, fields = node.properties as Record<string, unknown> | undefined;
+    return fields?.headerBackground ? structuredClone(SITE_ART_V2_PROVIDER_SCHEMA) : value;
+  });
   const pages = properties?.pages as Record<string, unknown> | undefined, item = pages?.items as Record<string, unknown> | undefined;
   const fields = item?.properties as Record<string, unknown> | undefined, required = item?.required;
   if (pages && item && fields?.navLabel && Array.isArray(required) && !required.includes("navLabel")) {

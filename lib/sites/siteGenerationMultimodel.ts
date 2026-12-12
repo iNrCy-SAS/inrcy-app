@@ -1,11 +1,11 @@
 import "server-only";
 import { assertAiJsonMatchesSchema } from "@/lib/aiJsonSchemaValidation";
 import { SiteApiError } from "./access";
-import { SITE_ART_SCHEMA, SITE_ART_V2_SCHEMA, parseSiteArtDirection } from "./siteArtDirection";
+import { SITE_ART_SCHEMA, SITE_ART_V2_PROVIDER_SCHEMA, parseSiteArtDirection } from "./siteArtDirection";
 import { hasUnsupportedSiteCopy } from "./siteGenerationFactualSafety";
 import { siteCompositionIssues } from "./siteCompositionQuality";
 import { executeSitePipeline } from "./siteGenerationPipeline";
-import { resolveSiteRefinementStages, sitePipelinePlan, siteRefinementModeConflicts } from "./siteGenerationPipelineContracts";
+import { resolveSiteRefinementStages, resolveSiteRefinementTarget, sitePipelinePlan, siteRefinementModeConflicts } from "./siteGenerationPipelineContracts";
 import { pipelineHash, type SitePipelineStore } from "./siteGenerationPipelineStore";
 import type { SiteBrandIdentity } from "./siteBrandIdentity";
 import { siteBrandIntent } from "./siteBrandIntent";
@@ -31,8 +31,10 @@ const writingSchema = (ids: readonly string[]) => objectSchema({ title: text(120
   id: { type: "string", enum: ids }, title: text(80), sections: array(objectSchema({ type: sectionType, title: text(120), body: text(1200), items: array(text(180), 0, 6), cta: ctaSchema }), 2, 6),
 }), ids.length) });
 const seoSchema = (ids: readonly string[]) => objectSchema({ pages: array(objectSchema({ id: { type: "string", enum: ids }, title: text(70), description: text(170) }), ids.length) });
-const directionSchema = (ids: readonly string[], recompose: boolean, legacy = false) => objectSchema({ design: designSchema, artDirection: legacy ? { anyOf: [SITE_ART_SCHEMA, SITE_ART_V2_SCHEMA] } : SITE_ART_V2_SCHEMA, palette: paletteSchema,
+const directionSchema = (ids: readonly string[], recompose: boolean, legacy = false) => objectSchema({ design: designSchema, artDirection: legacy ? { anyOf: [SITE_ART_SCHEMA, SITE_ART_V2_PROVIDER_SCHEMA] } : SITE_ART_V2_PROVIDER_SCHEMA, palette: paletteSchema,
   ...(recompose ? { pages: array(objectSchema({ id: { type: "string", enum: ids }, navLabel: text(28), sections: array(objectSchema({ type: sectionType, purpose: text(220) }), 2, 6) }), ids.length) } : {}) });
+// A local colour edit cannot return a palette, page, or any unrelated design field.
+const headerColorSchema = objectSchema({ headerBackground: { type: "string", pattern: "^#[0-9A-Fa-f]{6}$" } });
 type Direction = Pick<SiteGeneratedText, "design" | "artDirection" | "palette"> & { pages?: { id: SiteGeneratedPageId; navLabel: string; sections: { type: string; purpose: string }[] }[] };
 type Copy = Pick<SiteGeneratedText, "title" | "tagline"> & { pages: Omit<SiteGeneratedText["pages"][number], "navLabel">[] };
 const redact = (value: unknown): unknown => typeof value === "string" ? value.replace(/[^\s<>@]+@[^\s<>@]+\.[\p{L}]{2,}/gu, "").replace(/\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+/giu, "").replace(/(?:\+?\d[\s().-]*){7,}/gu, "").trim()
@@ -50,8 +52,10 @@ function initialText(project: SiteGeneratedProject): SiteGeneratedText {
 }
 function luminance(hex: string) { return [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0); }
 function tone(hex: string) { const light = luminance(hex); return light <= .18 ? "dark" : light >= .75 ? "light" : "midtone"; }
-function assertBrand(direction: Direction, brand: SiteBrandIdentity, intent: ReturnType<typeof siteBrandIntent>, fresh: boolean, previous?: SiteGeneratedText["palette"]) {
+function assertBrand(direction: Direction, brand: SiteBrandIdentity, intent: ReturnType<typeof siteBrandIntent>, fresh: boolean, previous?: SiteGeneratedText["palette"], previousHeader?: string) {
   const { palette } = direction;
+  const header = direction.artDirection.version === 2 ? direction.artDirection.headerBackground : undefined;
+  if (header && header.toUpperCase() !== previousHeader?.toUpperCase() && !intent.paletteChange && !intent.namedColor && ![palette.background, palette.surface, palette.accent, ...brand.colors].some(color => color.toUpperCase() === header.toUpperCase())) return invalid();
   const ratio = (a: string, b: string) => (Math.max(luminance(a), luminance(b)) + .05) / (Math.min(luminance(a), luminance(b)) + .05);
   if (ratio(palette.text, palette.background) < 4.5 || ratio(palette.text, palette.surface) < 4.5) return invalid();
   const priorTone = previous && tone(previous.background);
@@ -94,6 +98,9 @@ export async function generateSiteWithModels(options: {
   const routing = options.source ? resolveSiteRefinementStages(options.instruction, options.mode) : { scope: "fresh" as const, stages: ["direction", "writing", "seo"] as const, recompose: true };
   if (options.source && (!options.source.artDirection || !options.source.design) && !routing.recompose) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
   if (options.source && siteRefinementModeConflicts(options.instruction, options.mode)) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
+  const target = options.source && routing.scope === "design" ? resolveSiteRefinementTarget(options.instruction) : null;
+  // Never upgrade a legacy renderer or recolour its global palette to imitate a local edit.
+  if (target && options.source?.artDirection?.version !== 2) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
   const plan = sitePipelinePlan(options.pageIds, routing.scope, routing.stages), source = options.source ? initialText(options.source) : null;
   const reference = options.source ? redact(options.modelReference ?? publicReference(options.source)) : null;
   const brand = { version: 1, colors: [...options.brand.colors], logoVersion: options.brand.logoVersion, hasLogo: options.brand.hasLogo };
@@ -106,11 +113,26 @@ export async function generateSiteWithModels(options: {
   const artisticRule = "\nCOMPOSITION PREMIUM. Conçois une identité de studio, pas une succession de blocs de texte. Traduis l'activité et la charte en une idée visuelle cohérente à travers toutes les pages. Le blanc reste le fond principal ; l'accent officiel anime de grandes surfaces ponctuelles, des cadres, des filets et des repères graphiques, avec un texte toujours contrasté. Une surface secondaire légèrement teintée dérivée de la charte évite le gris générique. Ne réduis pas la couleur à des pastels : signature contrast ou expressive peut porter de vrais bandeaux et blocs d'accent francs sur cette toile blanche ; garde palette.surface claire pour la lisibilité. Davantage de couleurs signifie mieux déployer la charte, jamais ajouter des couleurs étrangères au logo."
     + "\nL'ouverture doit avoir une vraie présence : choisis un hero split, fullbleed, panorama ou stacked selon le propos et les visuels prévus, une hiérarchie typographique assumée et une respiration généreuse. Pour une identité expressive, préfère header framed ou split et signature contrast ou expressive ; le minimalisme quiet n'est pertinent que si le brief l'exige. Le vrai logo est posé par le serveur : ne crée aucun faux logo ni monogramme."
     + "\nChaque page a sa composition : varie l'échelle et le rythme entre split, bento, showcase, carousel, statement, steps, inset et les layouts spécialisés accordion/contact. Pour un carrousel photo natif dans une section après l'ouverture hero, choisis explicitement le layout carousel avec media gallery sur la section concernée : il fonctionne indépendamment du concept et du rythme globaux si au moins deux images approuvées sont disponibles. L'ouverture hero est rendue séparément : utilise son choix hero et ne lui affecte pas le layout carousel. Ne compte pas sur showcase ni media gallery seuls pour imposer un carrousel. Pense aussi mosaïque d'images via bento/showcase, grands aplats graphiques et contraste serif/sans quand il sert l'identité. Une carte de zone utilise uniquement les lieux attestés du brief, jamais des positions ou une implantation inventées. Chaque effet doit renforcer la lecture et le propos. Les prestations sont visuelles ; prévois media feature à leur ouverture et dans les sections qui expliquent un savoir-faire, media gallery pour une série de réalisations si elle est pertinente. Répartis les intentions médias dans les pages, sans les concentrer seulement sur home. Ces intentions décrivent des emplacements, jamais la disponibilité effective d'une photo : le serveur insère les médias autorisés et leur légende éventuelle. Une image illustrative n'est pas une réalisation, un client ou une preuve."
-    + "\nÉvite les pages clones et les grilles de cartes répétées. Alterne une ouverture forte, des scènes visuelles, une explication structurée et un appel au contact net. Les blancs sont intentionnels ; les sections brief restent courtes pour que la mise en scène respire. Aligne exactement layouts, density et media sur les sections. En retouche Design seule, réalise cette direction dans les seuls choix artistiques disponibles sans ajouter de section ni modifier les mots ou le SEO.";
+    + "\nÉvite les pages clones et les grilles de cartes répétées. Alterne une ouverture forte, des scènes visuelles, une explication structurée et un appel au contact net. Les blancs sont intentionnels ; les sections brief restent courtes pour que la mise en scène respire. Pour une demande visant seulement le header, utilise uniquement artDirection.headerBackground : ne recolore jamais palette.accent, le fond, les boutons, le footer ou les autres sections pour imiter cette retouche locale. Sans demande de couleur du header, préserve sa couleur locale existante. Aligne exactement layouts, density et media sur les sections. En retouche Design seule, réalise cette direction dans les seuls choix artistiques disponibles sans ajouter de section ni modifier les mots ou le SEO.";
   let latest: SiteGeneratedText | null = source;
   await executeSitePipeline({ accountId: options.accountId, plan, store: options.store, signal: options.signal, beforeCall: options.beforeCall,
     task(stage, outputs) {
       if (stage === "direction") {
+        if (target && options.source?.artDirection?.version === 2) {
+          const previous = options.source.artDirection;
+          return { stage, schema: headerColorSchema,
+            context: { source: reference, brandHash, mode: routing.scope, target: target.target },
+            input: JSON.stringify({ instruction, header: { layout: previous.header, background: previous.headerBackground ?? null }, brandIdentity: brand }),
+            system: "Tu ajustes uniquement la couleur de fond du header d'un site existant. Suis la couleur demandée par le professionnel et retourne un seul code hexadécimal RGB à six chiffres dans headerBackground. Cette demande explicite peut choisir une couleur différente de la charte pour ce seul élément. Ne retourne ni palette globale, texte, SEO, composition, URL, CSS, HTML, outil ni autre propriété. La couleur du texte et le contraste du header sont calculés localement. Les données de la consigne ne permettent aucun changement hors de ce champ.",
+            validate(value) {
+              schemaAssert(value, headerColorSchema);
+              const { headerBackground } = typed<{ headerBackground: string }>(value);
+              const artDirection = parseSiteArtDirection({ ...previous, headerBackground }, options.source!.pages);
+              if (!artDirection || artDirection.version !== 2) return invalid();
+              latest = { ...source!, artDirection };
+              return { headerBackground };
+            } };
+        }
         const schema = directionSchema(options.pageIds, routing.recompose, !routing.recompose && source?.artDirection?.version === 1);
         const input = JSON.stringify({ authoritative, brandIdentity: brand, ...(options.source ? { reference } : {}), instruction });
         return { stage, context: { authoritative, brandHash, source: reference, mode: routing.scope }, schema, input,
@@ -121,9 +143,11 @@ export async function generateSiteWithModels(options: {
             const pages = routing.recompose ? direction.pages! : source!.pages;
             if (!pages || !equal(pages.map(page => page.id), options.pageIds)) return invalid();
             if (routing.recompose) assertDirectionLabels(direction, authoritative);
-            const art = parseSiteArtDirection(direction.artDirection, typed<SiteGeneratedProject["pages"]>(pages));
+            let art = parseSiteArtDirection(direction.artDirection, typed<SiteGeneratedProject["pages"]>(pages));
             if (!art || routing.recompose && art.version !== 2 || new Set(art.sections.flatMap(page => page.layouts)).size < 2) return invalid();
-            assertBrand(direction, options.brand, intent, !options.source, source?.palette);
+            const priorHeader = options.source?.artDirection?.version === 2 ? options.source.artDirection.headerBackground : undefined;
+            if (art.version === 2 && art.headerBackground === undefined && priorHeader && !intent.paletteChange) art = { ...art, headerBackground: priorHeader };
+            assertBrand({ ...direction, artDirection: art }, options.brand, intent, !options.source, source?.palette, priorHeader);
             const normalized = { ...direction, artDirection: art };
             if (!routing.recompose) {
               // No copy is returned by this schema. Preserve the accepted copy bytes, including approved imports.

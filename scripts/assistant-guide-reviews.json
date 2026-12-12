@@ -1176,11 +1176,11 @@
         "lib/sites/siteAreaPresentation.ts": "4b9f1ef4a996f8a15d046836a29f9008fe07fc9ea5084f5ee3c32c46cb85a8c4",
         "lib/sites/siteBrandIdentity.ts": "0444c7e9133791889486b7261ee21c9dd2873354d5c83de5d25e95ff7b4fb1c2",
         "lib/sites/siteBrandLogo.ts": "20297a86275b31f3e602c6ca8032f3be4511c3ef5a4d57a0fbdf907e5d207f6e",
-        "lib/sites/siteGenerationPipelineContracts.ts": "b425b2946d0a9302c6260069a862758cde73f2da36f77b69d80473fd32f65ac1",
+        "lib/sites/siteGenerationPipelineContracts.ts": "ef2d8b293ab8d1f5413828e138aa9324fd5d52626ae394016bdfb382d987b4e9",
         "lib/sites/sitePagePlanning.ts": "ecdd4ee7c886b405e6437b7e5e09c325c01a296e02fc83bcda51312d5be4c9c5",
         "lib/sites/siteStaticNews.ts": "9e7aa3baf26e6fdeb79ecdfcfb36ba89f462dee902889d101eb15d209fafd9e7",
         "lib/sites/siteStaticPublishing.ts": "1a6dcb9a7905782303f8879138b156558de5b95d5ade02b2954f3efb4a1c8d2f",
-        "lib/sites/siteStaticRendererV2.ts": "1307ea4e8a7d1d55e9d0a3126d2d6183ed113adcb9299afdff63d5c026f56865"
+        "lib/sites/siteStaticRendererV2.ts": "06a7cdd21a221b3c434729c99aa79682d5c4d812a74f6a2d00b5f7509e9a3086"
       }
     },
     "site-domain-included": {

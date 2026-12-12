@@ -186,7 +186,13 @@ test('the real single design stage advertises and accepts carousel, then renders
   assert.equal(beforeCall, 1);
   assert.equal(h.requests[0].body.model, 'anthropic/claude-opus-5.5');
   const request = h.requests[0].body;
-  assert.ok(request.text.format.schema.properties.artDirection.properties.sections.items.properties.layouts.items.enum.includes('carousel'));
+  const artBranches = request.text.format.schema.properties.artDirection.anyOf;
+  assert.equal(artBranches.length, 2);
+  for (const branch of artBranches) {
+    assert.ok(branch.properties.sections.items.properties.layouts.items.enum.includes('carousel'));
+    assert.deepEqual([...branch.required].sort(), Object.keys(branch.properties).sort());
+    assert.equal(branch.additionalProperties, false);
+  }
   assert.match(JSON.stringify(request), /choisis explicitement le layout carousel avec media gallery/u);
   assert.match(JSON.stringify(request), /section après l'ouverture hero/u);
   assert.match(JSON.stringify(request), /Ne compte pas sur showcase ni media gallery seuls pour imposer un carrousel/u);

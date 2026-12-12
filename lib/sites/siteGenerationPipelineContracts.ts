@@ -20,9 +20,17 @@ export type SitePipelineEnvelope = {
 const stages: SitePipelineStage[] = ["direction", "writing", "seo"];
 // Object-only continuations can share the previous verb: "keep the palette, all pages and the copy".
 // A new predicate such as "the text needs rewriting" must still be classified.
+// Header nouns alone carry no design intent; only active colour requests do.
+const headerObject = "headers?|en[- ]?tetes?|bandeaux?";
+const headerColour = "bleu(?:e)?s?|blanc(?:he)?s?|rouges?|vert(?:e)?s?|noir(?:e)?s?|oranges?|jaunes?|roses?|violet(?:te)?s?|gris(?:e)?s?|beiges?|marrons?|turquoises?|#[a-f0-9]{6}";
+const headerTarget = "(?:l')?(?:" + headerObject + ")(?:\\s+(?:principal|du site|d'accueil))?";
+// A coloured header can identify the object of an editorial edit. Text colour requires explicit "en".
+const headerColourTarget = "(?:(?<surface>" + headerTarget + "\\s+(?:en\\s+)?(?:" + headerColour + "))|(?<text>(?:textes?|text)\\s+(?:du|de)\\s+" + headerTarget + "\\s+en\\s+(?:" + headerColour + ")))";
+const activeHeaderColour = new RegExp("\\b(?:fais|faites|faire|cree|creez|creer|mets|mettez|mettre|rends|rendez|rendre|passe|passez|passer|change|changez|changer|modifie|modifiez|modifier|colore|colorez|colorer|veux|voudrais|souhaite)[- ]+(?:(?:moi|nous)\\s+)?(?:(?:un|une|le|la|les|ce|cette|mon|ma|notre)\\s+)?" + headerColourTarget + "\\b", "gu");
+const shortHeaderColour = new RegExp("^\\s*(?:(?:un|une|le|la|mon|ma|notre)\\s+)?" + headerColourTarget + "\\s*$", "u");
 const listDeterminer = "tous|tout|toutes?|all|of|le|la|les|a|au|aux|mon|ma|mes|nos|notre|the|this|these|my|our|your|existing|original|current|white|trois|quatre|cinq|six|sept|huit|three|four|five|seven|eight|\\d+";
-const listObject = "fond|background|palette|logo|coordonnees|photos?|pages?|textes?|text|copy|wording|contenus?|content|seo|referencement|balises?|meta(?:donnees|data)?|descriptions?|titres?|titles?|headings?|colou?rs?|couleurs?|typographie|typography|polices?|fonts?|layout|design|mise en page";
-const listQualifier = "blanc|white|actuels?|actuelles?|existants?|existantes?|existing|current|original|unchanged|alone|intacte?s?|tels?|quels?|as|is|issues?|de|du|des|mon|ma|mes|from|my|the|logo|seo|pages?|titles?|descriptions?";
+const listObject = headerObject + "|fond|background|palette|logo|coordonnees|photos?|pages?|textes?|text|copy|wording|contenus?|content|seo|referencement|balises?|meta(?:donnees|data)?|descriptions?|titres?|titles?|headings?|colou?rs?|couleurs?|typographie|typography|polices?|fonts?|layout|design|mise en page";
+const listQualifier = headerColour + "|blanc|white|actuels?|actuelles?|existants?|existantes?|existing|current|original|unchanged|alone|intacte?s?|tels?|quels?|as|is|issues?|de|du|des|mon|ma|mes|from|my|the|logo|seo|pages?|titles?|descriptions?";
 const objectPhrase = "(?:(?:" + listDeterminer + ")\\s+)*(?:l')?(?:" + listObject + ")\\b(?:\\s+(?:" + listQualifier + ")\\b)*";
 const retainedObject = new RegExp("^" + objectPhrase + "$", "u");
 const retainVerb = "(?:gard|conserv|preserv)(?:e|er|ez|ant)|keep(?:ing)?|retain(?:ing)?|preserving|leave";
@@ -31,11 +39,21 @@ const retainedInstruction = new RegExp("\\b(?:" + retainVerb + ")\\s+(?:exacteme
 const explicitListIntro = new RegExp("\\b(" + retainVerb + ")\\s+(?:les elements suivants|the following(?: items| elements)?)\\s*:\\s*", "gu");
 const wordOperand = "(?:«[^»]+»|“[^”]+”|\"[^\"]+\"|'[^']+'|[\\p{L}\\p{N}-]+)";
 const wordEdit = new RegExp("\\b(?:remplac|chang)(?:e|er|ez)\\s+le\\s+(?:mot|terme)\\s+" + wordOperand + "(?:\\s+(?:par|en)\\s+" + wordOperand + ")?", "gu");
+const quotedHeaderSegments = /«[^»]*»|“[^”]*”|"[^"]*"|(?<![\p{L}\p{N}])'(?:[^']|'(?=\p{L}))*?'(?![\p{L}\p{N}])/gu;
+const quotedHeaderObject = new RegExp("\\b(?:" + headerObject + ")\\b", "gu");
 /** The same bounded local analysis governs auto routing and explicit-mode conflicts.
  * Appearance phrases consume their text/title nouns before editorial detection. */
 function analyzeSiteRefinementInstruction(instruction: string) {
   const normalized = instruction.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("’", "'").toLowerCase();
-  const positive = normalized.replace(wordEdit, " reecris ").replace(explicitListIntro, "$1 ").split(/[:;.!?\n]|\b(?:mais|but|puis|then|seulement|only)\b/u).map(sentence => {
+  // Hide only header nouns inside citations while the new header-colour cues run.
+  // Restoring them before the historical classifiers preserves their existing handling of quoted copy.
+  const quotedNames: string[] = [];
+  let quotedPrefix = "quotedheaderliteral";
+  while (normalized.includes(quotedPrefix)) quotedPrefix += "q";
+  const headerMarker = quotedPrefix + "surface", headerTextMarker = quotedPrefix + "text";
+  const colourMarker = (_match: string, surface: string | undefined) => " " + (surface ? headerMarker : headerTextMarker) + " ";
+  const headerSafe = normalized.replace(wordEdit, " reecris ").replace(quotedHeaderSegments, quote => quote.replace(quotedHeaderObject, name => quotedPrefix + (quotedNames.push(name) - 1) + "q"));
+  const positive = headerSafe.replace(explicitListIntro, "$1 ").split(/[:;.!?\n]|\b(?:mais|but|puis|then|seulement|only)\b/u).map(sentence => {
     let preserving = false;
     return sentence.split(/,|\b(?:et|and|ni|nor|ou|or)\b|\b(?:(?:tout\s+)?en\s+(?=\w+ant\b)|(?:while|by)\s+(?=\w+ing\b))/u).map(part => {
       const clause = part.trim();
@@ -45,13 +63,17 @@ function analyzeSiteRefinementInstruction(instruction: string) {
       preserving = Boolean(negative);
       const active = negative ? clause.slice(0, negative.index) : clause;
       // Remove only the protected object; an active request can follow it in the same clause.
-      return active.replace(retainedInstruction, (match: string, offset: number) => {
+      const request = active.replace(retainedInstruction, (match: string, offset: number) => {
         preserving = Boolean(negative) || offset + match.length === clause.length;
         return " ";
       });
+      // A short colour fragment must fill its own clause, never an editorial reference.
+      return request.replace(activeHeaderColour, colourMarker).replace(shortHeaderColour, colourMarker);
     }).join(" ");
   }).join(" ");
   const appearance = positive
+    .replaceAll(headerMarker, " apparencedesign ").replaceAll(headerTextMarker, " apparencedesign ")
+    .replace(new RegExp(quotedPrefix + "(\\d+)q", "gu"), (match, index: string) => quotedNames[Number(index)] ?? match)
     .replace(/\b(?:couleurs?|colou?rs?|teintes?|typographie|typography|police|fonts?|taille|size|epaisseur|graisse|weight|alignement|alignment|espacement|spacing|style)\s+(?:(?:du|de|des|la|le|l'|pour|sur|au|aux|of|the|for)\s+)*(?:textes?|text|titres?|headings?|titles?|paragraphes?|paragraphs?|lettres|copy)\b/gu, " apparencedesign ")
     .replace(/\b(?:text|headings?|titles?|paragraphs?|copy)\s+(?:colou?rs?|typography|fonts?|size|weight|alignment|spacing|style)\b/gu, " apparencedesign ")
     .replace(/\b(?:textes?|titres?)\s+(?:en\s+)?(?:noirs?|blancs?|rouges?|bleus?|verts?|gras|italique|grand|petit)\b|\b(?:black|white|bold|italic|large|small)\s+(?:text|headings?|titles?)\b/gu, " apparencedesign ");
@@ -61,7 +83,15 @@ function analyzeSiteRefinementInstruction(instruction: string) {
   const writing = /\b(text|rewrite|rewriting|rephrase|rephrasing|rewording|copy|copywriting|grammar|texte|textes|redige|rediger|redigeant|reecris|reecrire|reecrivant|reformule|reformuler|reformulant|orthographe|phrase|phrases|ton|contenu|contenus|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
     || !seo && /\b(description|titre|titres)\b/u.test(appearance) || /\b(reorganise|reorganiser|recompose|recomposer)\b/u.test(appearance);
   const structural = /\b(ajoute|ajouter|supprime|supprimer|retire|reorganise|reorganiser|recompose|recomposer)\b.{0,80}\b(section|sections|page|pages|faq|composition)\b/u.test(appearance);
-  return { design, writing, seo, structural };
+  // Narrow target: do not infer missing intent or accept a second active instruction.
+  const headerRemainder = positive.replaceAll(headerMarker, " ")
+    .replace(/\b(?:s'il (?:te|vous) plait|peux[- ]tu|pouvez[- ]vous|tu peux|vous pouvez|stp|svp|please|merci|je|me)\b/gu, " ").trim();
+  const headerOnly = positive.includes(headerMarker) && !writing && !seo && !structural && !headerRemainder;
+  return { design, writing, seo, structural, headerOnly };
+}
+/** An exclusive colour request for the header surface, never its text or a global palette edit. */
+export function resolveSiteRefinementTarget(instruction: string): { target: "header-color" } | null {
+  return analyzeSiteRefinementInstruction(instruction).headerOnly ? { target: "header-color" } : null;
 }
 /** Local intent classification never spends a model call and never accepts a model ID from a client. */
 export function resolveSiteRefinementStages(instruction: string, mode: SiteRefinementMode = "auto"): { scope: SitePipelineScope; stages: SitePipelineStage[]; recompose: boolean } {

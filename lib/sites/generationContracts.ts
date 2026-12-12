@@ -49,6 +49,8 @@ export type SiteArtDirectionV2 = Omit<SiteArtDirectionV1, "version" | "hero" | "
   version: 2;
   hero: SiteArtDirectionV1["hero"] | "panorama" | "stacked";
   header: "minimal" | "framed" | "split";
+  /** Optional, header-only surface. Text contrast is derived locally; never changes the site palette. */
+  headerBackground?: string;
   signature: "quiet" | "contrast" | "expressive";
   sections: {
     pageId: SiteGeneratedPageId;

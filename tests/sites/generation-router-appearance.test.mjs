@@ -143,3 +143,145 @@ test('structural edits still recompose, ambiguity keeps three stages, and model/
  assert.deepEqual(router.resolveSiteRefinementStages('Améliore cet aperçu'),{scope:'mixed',stages:['direction','writing','seo'],recompose:true});
  for(let count=3;count<=8;count++){const ids=planning.planSitePagesForCount(count).pageIds,plan=router.sitePipelinePlan(ids,'fresh');assert.deepEqual(plan.pageIds,ids);assert.deepEqual(plan.stages.map(stage=>stage.model),['anthropic/claude-opus-5.5','anthropic/claude-opus-5.5','openai/gpt-6.1-sol']);assert.deepEqual(plan.stages.map(stage=>stage.timeoutMs),[90000,100000,40000]);assert.ok(plan.stages.reduce((sum,stage)=>sum+stage.maxOutputTokens,0)+Math.max(...plan.stages.map(stage=>stage.maxOutputTokens))<=54000);}
 });
+
+
+test('active header, en-tete and bandeau colour requests select only direction in Auto',()=>{
+ for(const instruction of [
+  'fais moi un header bleu',
+  'mets le header en bleu',
+  'change la couleur du header',
+  'conserve les textes, fais un header bleu',
+  'Fais-moi un en-tête bleu',
+  'Mets l’en-tête en bleu',
+  'Crée un bandeau bleu',
+  'Rends le bandeau orange',
+  'header bleu', 'en-tête bleu', 'bandeau bleu',
+  'Mets le texte du header en bleu',
+  'Change le texte du header en bleu',
+  'Texte du header en bleu',
+  'Mets le header en #2244AA',
+  'Garde le titre « Bonjour » et mets le header en bleu',
+ ]) {
+  appearance(instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'seo'),true,instruction);
+ }
+});
+
+test('header nouns and editorial references never become a visual request on their own',()=>{
+ for(const instruction of [
+  'réécris le texte du header',
+  'Réécris le texte du header bleu',
+  'Change le texte du header bleu',
+  'Modifie le texte du bandeau orange',
+  'Modifie le texte de l’en-tête bleu',
+  'Reformule les textes du bandeau',
+  'remplace le mot header par bandeau',
+  'Remplace le mot «header bleu» par «bandeau orange»',
+  'Change le titre du header bleu',
+ ]) {
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction),{scope:'text',stages:['writing'],recompose:false},instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'design'),true,instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'text'),false,instruction);
+ }
+ for(const instruction of ['modifie le titre SEO du header','améliore le titre SEO du header bleu','Optimise le référencement de l’en-tête','Améliore la metaDescription du bandeau bleu']) {
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction),{scope:'seo',stages:['seo'],recompose:false},instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'design'),true,instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'seo'),false,instruction);
+ }
+ for(const instruction of ['header','en-tête','bandeau','footer']) assert.deepEqual(router.resolveSiteRefinementStages(instruction).stages,['direction','writing','seo'],instruction);
+});
+
+test('preserved and negated header colours do not mask the real editorial or SEO request',()=>{
+ for(const [instruction,stage] of [
+  ['Conserve le header bleu, réécris le texte','writing'],
+  ['garde le header bleu, réécris le texte','writing'],
+  ['ne change pas le header bleu, corrige les textes','writing'],
+  ['Garde l’en-tête bleu et le logo. Modifie le titre SEO du header','seo'],
+  ['Ne change pas le header bleu ; réécris le texte','writing'],
+  ['Réécris le texte sans changer le bandeau bleu','writing'],
+  ['Conserve le header bleu, la palette et le logo puis optimise le SEO','seo'],
+ ]) {
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction).stages,[stage],instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'design'),true,instruction);
+ }
+});
+
+test('active header colour combined with writing or SEO retains every requested stage',()=>{
+ for(const [instruction,expected,recompose] of [
+  ['Mets le header en bleu et réécris le texte',['direction','writing'],true],
+  ['mets le header en bleu et réécris les textes',['direction','writing'],true],
+  ['Header bleu, réécris les textes',['direction','writing'],true],
+  ['Remplace le titre par « Une nouvelle énergie » et mets le header en bleu',['direction','writing'],true],
+  ['Change le texte du header bleu et mets le bandeau en orange',['direction','writing'],true],
+  ['Change le texte du header bleu et améliore le titre SEO',['writing','seo'],false],
+  ['Bandeau bleu ; améliore le titre SEO',['direction','seo'],false],
+  ['Crée un bandeau bleu puis remplace le mot «plateforme» par «application»',['direction','writing'],true],
+  ['Mets l’en-tête en bleu et améliore le SEO',['direction','seo'],false],
+  ['Conserve le logo et les textes. Fais un header bleu et optimise le référencement',['direction','seo'],false],
+ ]) {
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction),{scope:'mixed',stages:expected,recompose},instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'design'),true,instruction);
+ }
+});
+
+
+test('quoted header colour commands are editorial operands, even across internal clause punctuation',()=>{
+ for(const instruction of [
+  'Remplace le titre par « fais moi un header bleu »',
+  'Écris « Mets le header en bleu » dans le titre',
+  'Remplace le titre par "fais moi un header bleu"',
+  "Écris 'Mets l’en-tête en bleu' dans le titre",
+  'Écris « Mets le header en bleu, puis respire » dans le titre',
+  'Écris "Mets le header en bleu ; fais un bandeau orange" dans le titre',
+ ]) {
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction),{scope:'text',stages:['writing'],recompose:false},instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'design'),true,instruction);
+  assert.equal(router.siteRefinementModeConflicts(instruction,'text'),false,instruction);
+ }
+});
+
+
+test('header-colour targeting reuses positive colour cues and permits only conservation or politeness alongside',()=>{
+ for(const instruction of [
+  'fais moi un header bleu',
+  'Mets le header en bleu',
+  'Fais-moi un en-tête bleu',
+  'Crée un bandeau orange',
+  'header bleu',
+  'Conserve exactement les textes, les coordonnées, le logo et les 30 photos. Mets le header en bleu.',
+  'Garde le fond blanc, mets le header en bleu',
+  'Ne change pas les textes, mets le header en bleu',
+  'Mets le header en bleu et garde les textes',
+  'Peux-tu me faire un header bleu, s’il te plaît ?',
+  'Je voudrais un header bleu, merci.',
+ ]) {
+  assert.deepEqual(router.resolveSiteRefinementTarget(instruction),{target:'header-color'},instruction);
+  assert.deepEqual(router.resolveSiteRefinementStages(instruction),{scope:'design',stages:['direction'],recompose:false},instruction);
+ }
+});
+
+test('header-colour targeting excludes text colour, quoted operands, mixed requests and every unhandled active remainder',()=>{
+ for(const instruction of [
+  'réécris le texte du header',
+  'Change le texte du header bleu',
+  'Modifie le texte du bandeau orange',
+  'Mets le texte du header en bleu',
+  'Texte du header en bleu',
+  'améliore le titre SEO du header bleu',
+  'garde le header bleu, réécris le texte',
+  'ne change pas le header bleu, corrige les textes',
+  'Remplace le titre par « fais moi un header bleu »',
+  'Écris « Mets le header en bleu » dans le titre',
+  'Mets le header en bleu et réécris les textes',
+  'Mets le header en bleu et améliore le SEO',
+  'Mets le header en bleu et ajoute une page',
+  'Mets le header en bleu et crée un bouton rouge',
+  'Mets le header en bleu, change le footer',
+  'Mets le header en bleu et rends la page plus aérée',
+  'Mets le header en bleu et change la couleur du texte',
+  'Change la couleur du header',
+  'Conserve le header bleu',
+  'Ne change pas le header bleu',
+  'header', 'footer', 'Améliore cet aperçu',
+ ]) assert.equal(router.resolveSiteRefinementTarget(instruction),null,instruction);
+});

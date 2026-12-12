@@ -235,3 +235,68 @@ test('text refinement of a valid V1 without SEO preserves metadata absence and a
  assert.equal(f.h.requests.length,1);assert.equal(Object.hasOwn(result,'seo'),false);
  const normalized=parser.parseGeneratedSite({...source,...result});assert.ok(normalized);assert.equal(Object.hasOwn(normalized,'seo'),false);assert.equal(normalized.pages[0].title,source.pages[0].title);
 });
+
+
+test('exclusive header colour uses one minimal direction call and preserves every other approved field',async()=>{
+ for(const instruction of ['fais moi un header bleu','Mets le header en bleu','Conserve les textes, fais un header bleu']){
+  const f=harness({http:()=>({durationMs:100,value:{headerBackground:'#2244AA'}})});
+  const source={...structuredClone(f.project),id:'header-local',generatedAt:'2026-12-12T00:00:00Z',language:'fr',tone:'serious',contact:{email:'private@example.invalid',phone:'+33 4 11 22 33 44'},visuals:{hero:{id:'approved-photo',url:'https://private.example.invalid/approved-photo'},gallery:[]},publicationAllowed:false};
+  source.pages[0].sections[0].body='Approved-copy-marker must stay on the server.';
+  const before=JSON.stringify(source), result=await f.run({source,instruction});
+  assert.equal(f.h.requests.length,1);assert.deepEqual(f.h.requests.map(stage),['direction']);
+  assert.equal(f.h.requests[0].body.model,'anthropic/claude-opus-5.5');
+  const schema=f.h.requests[0].body.text.format.schema;assertStrict(schema);
+  assert.deepEqual(Object.keys(schema.properties),['headerBackground']);
+  assert.doesNotMatch(JSON.stringify(f.h.requests[0].body),/Approved-copy-marker|private@example|private\.example|33 4 11/u);
+  assert.equal(result.artDirection.headerBackground,'#2244AA');
+  const combined={...source,...result}, expected=structuredClone(source);expected.artDirection.headerBackground='#2244AA';
+  assert.deepEqual(combined,expected);assert.equal(JSON.stringify(source),before);
+ }
+});
+
+test('local header checkpoint replays and a lost completion ACK never dispatches another call',async()=>{
+ const f=harness({storeOptions:{lostComplete:true},http:()=>({durationMs:100,value:{headerBackground:'#2244AA'}})});
+ const source={...f.project,id:'header-resume',generatedAt:'2026-12-12T00:00:00Z',language:'fr',tone:'serious',contact:{email:null,phone:null},publicationAllowed:false};
+ const first=await f.run({source,instruction:'Mets le header en bleu'}),second=await f.run({source,instruction:'Mets le header en bleu'});
+ assert.deepEqual(first,second);assert.equal(f.h.requests.length,1);assert.equal(f.s.run.calls,1);assert.equal(f.h.accounting.committed,1);
+ assert.deepEqual(JSON.parse(f.s.rows.get('direction').outputSerialized),{headerBackground:'#2244AA'});
+});
+
+test('a header response cannot smuggle a global palette or any unrelated property',async()=>{
+ for(const extra of [{palette:{accent:'#2244AA'}},{pages:[]},{css:'body{background:blue}'},{headerForeground:'#FFFFFF'}]){
+  const f=harness({http:()=>({durationMs:100,value:{headerBackground:'#2244AA',...extra}})});
+  const source={...f.project,id:'header-injection',generatedAt:'2026-12-12T00:00:00Z'},before=JSON.stringify(source);
+  await assert.rejects(f.run({source,instruction:'Fais moi un header bleu'}),error=>error.code==='SITE_AI_INVALID_RESPONSE');
+  assert.equal(f.h.requests.length,2);assert.ok(f.h.requests.every(request=>stage(request)==='direction'));
+  assert.equal(JSON.stringify(source),before);assert.equal(f.s.run.repairUsed,true);
+ }
+});
+
+test('later text or SEO edits preserve an accepted local header colour',async()=>{
+ for(const mode of ['text','seo']){
+  const f=harness();const source={...structuredClone(f.project),id:'header-following-edit',generatedAt:'2026-12-12T00:00:00Z'};
+  source.artDirection.headerBackground='#2244AA';
+  const result=await f.run({source,mode,instruction:mode==='text'?'Reformule les textes':'Améliore le SEO'});
+  assert.equal(result.artDirection.headerBackground,'#2244AA');assert.deepEqual(result.artDirection,source.artDirection);assert.deepEqual(result.palette,source.palette);
+  assert.equal(f.h.requests.length,1);
+ }
+});
+
+test('legacy header colour is refused before dispatch instead of recolouring its whole palette',async()=>{
+ const f=harness(),source={...valid(),id:'legacy-header',generatedAt:'2026-12-12T00:00:00Z'};
+ await assert.rejects(f.run({source,instruction:'Fais un header bleu'}),error=>error.code==='SITE_REFINEMENT_MODE_REQUIRED');
+ assert.equal(f.h.requests.length,0);assert.equal(f.before,0);assert.equal(source.artDirection.version,1);
+});
+
+
+test('a later general DA edit accepts and preserves a previously approved local header colour',async()=>{
+ for(const explicit of [false,true]){
+  const f=harness({http(_request,_index,p){const value=direction(p);delete value.pages;if(explicit)value.artDirection.headerBackground='#2244AA';return{durationMs:100,value};}});
+  const source={...structuredClone(f.project),id:'header-next-da',generatedAt:'2026-12-12T00:00:00Z'};source.artDirection.headerBackground='#2244AA';
+  const result=await f.run({source,instruction:'Change la typographie'});
+  assert.equal(result.artDirection.headerBackground,'#2244AA');assert.deepEqual(result.palette,source.palette);assert.deepEqual(result.pages,source.pages);assert.deepEqual(result.seo,source.seo);assert.equal(f.h.requests.length,1);
+ }
+ const f=harness({http(_request,_index,p){const value=direction(p);delete value.pages;value.artDirection.headerBackground='#FF00FF';return{durationMs:100,value};}});
+ const source={...structuredClone(f.project),id:'header-next-da-invalid',generatedAt:'2026-12-12T00:00:00Z'};source.artDirection.headerBackground='#2244AA';
+ await assert.rejects(f.run({source,instruction:'Change la typographie'}),error=>error.code==='SITE_AI_INVALID_RESPONSE');assert.equal(f.h.requests.length,2);
+});
