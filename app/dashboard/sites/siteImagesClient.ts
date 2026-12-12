@@ -39,14 +39,45 @@ export function parseSiteImage(value: unknown, accountId: string): SiteGenerated
   if (!data || typeof data.id !== "string" || !SITE_IMAGE_UUID.test(data.id) || !isApprovedSiteImageUrl(data.url, { accountId, imageId: data.id })
     || !imageAlt(data.alt) || !["ai", "upload"].includes(String(data.source))
     || ![data.width, data.height].every(dimension => Number.isSafeInteger(dimension) && Number(dimension) >= 1 && Number(dimension) <= 1920)) return null;
-  return { id: data.id, url: data.url, alt: data.alt.trim(), width: Number(data.width), height: Number(data.height), source: data.source as "ai" | "upload" };
+  if (data.logoSurface !== undefined && (data.source !== "upload" || typeof data.logoSurface !== "string" || !/^#[a-f0-9]{6}$/iu.test(data.logoSurface))) return null;
+  return { id: data.id, url: data.url, alt: data.alt.trim(), width: Number(data.width), height: Number(data.height), source: data.source as "ai" | "upload",
+    ...(typeof data.logoSurface === "string" ? { logoSurface: data.logoSurface } : {}) };
 }
 export function replaceSiteImage(project: SiteGeneratedProject, image: SiteGeneratedImage, slot: SiteImageSlot): SiteGeneratedProject {
   const hero = project.visuals?.hero ?? null, gallery = project.visuals?.gallery ?? [];
-  if (slot === "hero") return { ...project, visuals: { ...project.visuals, hero: image, gallery: gallery.filter(item => item.id !== image.id) } };
+  if (slot === "hero") {
+    const updated = hero && hero.id !== image.id ? remapSiteBlockImage(project, hero.id, image.id) : project;
+    return { ...updated, visuals: { ...project.visuals, hero: image, gallery: gallery.filter(item => item.id !== image.id) } };
+  }
   const next = gallery.filter(item => item.id !== image.id);
   if (next.length >= 49) throw new SiteImagesRequestError("SITE_IMAGE_GALLERY_FULL");
   return { ...project, visuals: { ...project.visuals, hero: hero?.id === image.id ? null : hero, gallery: [...next, image] } };
+}
+function remapSiteBlockImage(project: SiteGeneratedProject, previous: string, replacement?: string): SiteGeneratedProject {
+  const pages = project.pages.map(page => {
+    if (!page.sections.some(section => section.presentation?.imageIds?.includes(previous))) return page;
+    return { ...page, sections: page.sections.map(section => {
+      const ids = section.presentation?.imageIds;
+      if (!ids?.includes(previous)) return section;
+      const imageIds = [...new Set(ids.flatMap(id => id !== previous ? [id] : replacement ? [replacement] : []))];
+      return { ...section, presentation: { ...section.presentation, imageIds } };
+    }) };
+  });
+  return { ...project, pages };
+}
+export function removeSiteImage(project: SiteGeneratedProject, imageId: string): SiteGeneratedProject {
+  const visuals = project.visuals;
+  if (!visuals) return project;
+  return { ...remapSiteBlockImage(project,imageId), visuals: {
+    ...visuals, hero: visuals.hero?.id === imageId ? null : visuals.hero, gallery: visuals.gallery.filter(image => image.id !== imageId),
+  } };
+}
+/** Changing the opening photo keeps both photos available and leaves all explicit block choices intact. */
+export function promoteSiteGalleryImage(project: SiteGeneratedProject, imageId: string): SiteGeneratedProject {
+  const visuals = project.visuals, image = visuals?.gallery.find(item => item.id === imageId);
+  if (!visuals || !image) return project;
+  const gallery = visuals.gallery.flatMap(item => item.id !== imageId ? [item] : visuals.hero ? [visuals.hero] : []);
+  return { ...project, visuals: { ...visuals, hero: image, gallery } };
 }
 function headers(accountId: string) { return { "Content-Type": "application/json", "X-Inrcy-Account-Id": accountId }; }
 async function json(response: Response) { const result: unknown = await response.json().catch(() => null); if (!response.ok || object(result)?.ok !== true) failure(result); return object(result)!; }
@@ -92,10 +123,10 @@ export function parseSiteImagePreparation(value: unknown, accountId: string): Si
       freePrompt: request.freePrompt, useBusinessDna: true, withText: false, logoMode: "none", inspirationImages: [],
       expectedCredits: Number(quote.credits), creditTariffVersion: quote.tariffVersion, creditQuoteId: quote.quoteId } as SiteImagePreparationResult["request"] };
 }
-export async function prepareSiteImageClient(accountId: string, project: SiteGeneratedProject, slot: SiteImageSlot, direction: string, signal: AbortSignal, requestId?:string): Promise<SiteImagePreparationResult> {
+export async function prepareSiteImageClient(accountId: string, project: SiteGeneratedProject, slot: SiteImageSlot, direction: string, signal: AbortSignal, requestId?:string, collectionIndex?:number): Promise<SiteImagePreparationResult> {
   if(requestId!==undefined&&!SITE_IMAGE_UUID.test(requestId))failure(null);
   const result = await json(await siteImageFetch("/api/sites/images/prepare", { method: "POST", credentials: "include", cache: "no-store", headers: headers(accountId), signal,
-    body: JSON.stringify({ project, slot, direction, requestId: requestId??crypto.randomUUID() }) },signal,"rate_limit_burst"));
+    body: JSON.stringify({ project, slot, direction, requestId: requestId??crypto.randomUUID(), collectionIndex }) },signal,"rate_limit_burst"));
   const parsed = parseSiteImagePreparation(result, accountId); if (!parsed) failure(null); return parsed;
 }
 /** Same immutable Studio request ID on a retry: the existing server owns quota and replay. */

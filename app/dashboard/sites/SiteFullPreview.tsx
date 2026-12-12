@@ -1,23 +1,44 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import Script from "next/script";
 import { useTranslations } from "next-intl";
-import type { SiteGeneratedPageId, SiteGeneratedProject, SiteRefinementMode } from "@/lib/sites/generationContracts";
+import type { SiteBlockTarget, SiteGeneratedPageId, SiteGeneratedProject, SiteRefinementMode } from "@/lib/sites/generationContracts";
 import type { SiteDomainLaunch } from "@/lib/sites/domainLaunchContracts";
 import { renderStaticSiteBody, staticSitePreviewUrls } from "@/lib/sites/siteStaticRenderer";
+import { siteBlockNamesSharedRegion, siteSurfaceTint } from "@/lib/sites/siteArtDirection";
 import { staticSiteStylesFor } from "@/lib/sites/siteStaticStyles";
+import { SITE_NEWS_RESIZE_SCRIPT } from "@/lib/sites/siteStaticNewsResizeScript";
 import css from "./SiteFullPreview.module.css";
 
 type Props = { accountId?:string;project:SiteGeneratedProject;busy:boolean;domain:string|null;technicalUrl:string|null;error:string|null;publicationMatchesPreview?:boolean;canContinue?:boolean;canRefine?:boolean;compositionRequired?:boolean;onCompose?:()=>Promise<void>;
   domainLaunch?:SiteDomainLaunch|null;domainMatchesPreview?:boolean;launchAllowed?:boolean;
-  onClose:()=>void;onRefine:(instruction:string,mode?:SiteRefinementMode)=>Promise<void>;onChooseDomain:()=>void;onPublish:()=>void };
+  onClose:()=>void;onRefine:(instruction:string,mode?:SiteRefinementMode,blockTarget?:SiteBlockTarget)=>Promise<void>;onChooseDomain:()=>void;onPublish:()=>void };
 export default function SiteFullPreview({accountId,project,busy,domain,technicalUrl,error,publicationMatchesPreview=false,canContinue=true,canRefine=true,compositionRequired=false,onCompose,domainLaunch=null,domainMatchesPreview=false,launchAllowed=false,onClose,onRefine,onChooseDomain,onPublish}:Props){
  const t=useTranslations("dashboard.siteWorkspace"),[pageId,setPageId]=useState<SiteGeneratedPageId>("home"),[editing,setEditing]=useState(false),[instruction,setInstruction]=useState("");
  const [newsWidget,setNewsWidget]=useState<{accountId:string;accent:string;language:string;url:string}|null>(null);
+ const [scope,setScope]=useState(""), [blockPart,setBlockPart]=useState<SiteBlockTarget["part"]>("auto");
+ const blockScopes = project.artDirection?.version === 2 ? project.pages.flatMap(page => page.sections.map((section, sectionIndex) => ({
+   value: `${page.id}:${sectionIndex}`, pageId: page.id, sectionIndex, title: section.title,
+ }))) : [];
+ const selectedBlock = blockScopes.find(item => item.value === scope);
+ const modern = project.artDirection?.version === 2;
+ const headerSelected = scope === "header" && modern, footerSelected = scope === "footer" && modern, newsSelected = scope === "news" && modern;
+ const [newsPart,setNewsPart] = useState<"surface"|"title">("surface");
+ const surfaceSelected = headerSelected || footerSelected || newsSelected && newsPart === "surface";
+ const headerBackground = project.artDirection?.version === 2 ? project.artDirection.headerBackground ?? project.palette.background : project.palette.background;
+ const regionBackground = (value:string) => value==="footer" ? project.sharedRegions?.footer?.background ?? siteSurfaceTint(project.palette.background,project.palette.accent) : value==="news" ? project.sharedRegions?.news?.background ?? project.palette.background : headerBackground;
+ const [headerColor,setHeaderColor] = useState(headerBackground);
+ const hasScope = !blockScopes.length || scope === "site" || headerSelected || footerSelected || newsSelected || Boolean(selectedBlock);
+ const outsideBlock = Boolean(selectedBlock && siteBlockNamesSharedRegion(instruction));
+ const photos = [...(project.visuals?.hero ? [project.visuals.hero] : []), ...(project.visuals?.gallery ?? [])];
+ const hasPhotos = photos.length > 0;
+ const selectedElement = selectedBlock ? `#inrcy-section-${selectedBlock.pageId}-${selectedBlock.sectionIndex + 1}` : headerSelected ? ".inrcy-site-header" : footerSelected ? ".inrcy-site-footer" : newsSelected ? ".inrcy-site-news" : null;
  const [refinementMode,setRefinementMode]=useState<SiteRefinementMode>("auto");
  const panel=useRef<HTMLDivElement>(null),content=useRef<HTMLDivElement>(null),close=useRef<HTMLButtonElement>(null),edit=useRef<HTMLTextAreaElement>(null),modify=useRef<HTMLButtonElement>(null),wasEditing=useRef(false),previousPage=useRef(pageId);
  const urls=staticSitePreviewUrls(project);
  const websiteHtml=renderStaticSiteBody({project,pageId,urls,newsWidget:newsWidget&&newsWidget.accountId===accountId&&newsWidget.accent===project.palette.accent&&newsWidget.language===project.language?{url:newsWidget.url}:null});
+ const websiteContent=useMemo(()=>({__html:websiteHtml}),[websiteHtml]);
  const destinationOf=(link: HTMLAnchorElement | null)=>link && project.pages.find(page=>page.id===link.dataset.sitePage && urls[page.id]===link.getAttribute("href"))?.id;
  // innerHTML can replace the anchors on any commit. Mark local controls before the document's capture listener can receive a user click.
  useLayoutEffect(()=>{
@@ -52,7 +73,38 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
  const closeMenu=()=>{content.current?.querySelectorAll('details[data-site-menu][open]').forEach(menu=>menu.removeAttribute("open"));};
  const dismissEditing=()=>{setEditing(false);modify.current?.focus({preventScroll:true});};
  const navigate=(id:SiteGeneratedPageId)=>{closeMenu();setPageId(id);content.current?.scrollTo({top:0,behavior:"instant"});};
- const keys=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy){event.preventDefault();const menu=content.current?.querySelector<HTMLDetailsElement>('details[data-site-menu][open]');if(menu){closeMenu();menu.querySelector<HTMLElement>("summary")?.focus();return;}if(editing)dismissEditing();else onClose();}if(event.key!=="Tab")return;const nodes=[...(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],summary,select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')||[])].filter(item=>item.offsetParent!==null);if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}};
+ const keys=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy){event.preventDefault();const menu=content.current?.querySelector<HTMLDetailsElement>('details[data-site-menu][open]');if(menu){closeMenu();menu.querySelector<HTMLElement>("summary")?.focus();return;}if(editing)dismissEditing();else onClose();}if(event.key!=="Tab")return;const nodes=[...(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],summary,input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')||[])].filter(item=>item.offsetParent!==null);if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}};
+ useLayoutEffect(() => {
+   const container=content.current;
+   if(!container)return;
+   if(!editing || !blockScopes.length){
+     container.querySelectorAll("[data-preview-edit]").forEach(button=>button.remove());return;
+   }
+   const add=(node:Element|null,value:string,name:string)=>{
+     if(!node)return;
+     const existing=node.querySelector<HTMLButtonElement>(":scope > [data-preview-edit]");
+     if(existing){existing.disabled=busy;return;}
+     const button=document.createElement("button");
+     button.type="button";button.dataset.previewEdit=value;button.disabled=busy;
+     button.textContent="✎";button.setAttribute("aria-label",t("quickModify")+" — "+name);
+     button.title=t("quickModify")+" — "+name;node.prepend(button);
+   };
+   add(container.querySelector(".inrcy-site-header"),"header",t("blockHeaderLabel"));
+   add(container.querySelector(".inrcy-site-footer"),"footer",t("blockFooterLabel"));
+   add(container.querySelector(".inrcy-site-news"),"news",t("blockNewsLabel"));
+   for(const block of blockScopes.filter(item=>item.pageId===pageId)){
+     add(container.querySelector(`#inrcy-section-${block.pageId}-${block.sectionIndex+1}`),block.value,block.title);
+   }
+ });
+ const lastScrolledBlock = useRef<string|null>(null);
+ useLayoutEffect(() => {
+   if (!selectedElement || !editing) { lastScrolledBlock.current=null; return; }
+   const node = content.current?.querySelector<HTMLElement>(selectedElement);
+   if (!node) return;
+   node.dataset.editingBlock="true";
+   if(lastScrolledBlock.current!==selectedElement){node.scrollIntoView({block:"start",behavior:"instant"});lastScrolledBlock.current=selectedElement;}
+   return () => { delete node.dataset.editingBlock; };
+ });
  const liveUrl=domainLaunch?.live&&domainMatchesPreview?domainLaunch.publicUrl:null;
  const includedUrl=technicalUrl&&publicationMatchesPreview&&!domain?technicalUrl:null;
  const recoveredUrl=domainLaunch?.live?(domainMatchesPreview?null:domainLaunch.publicUrl):technicalUrl&&!publicationMatchesPreview?technicalUrl:null;
@@ -60,13 +112,54 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
   <header className={css.toolbar}><button ref={close} className={css.back} onClick={onClose} disabled={busy}>← <span>{t("generationBack")}</span></button><span className={css.caption}>{t("quickFullPreview")}{domain?<small>{t(!launchAllowed&&!domainLaunch?.live?"domainLaunchUnavailable":domainLaunch?.live?"domainLaunchConnected":"quickDomainPending",{domain})}</small>:null}</span><div>{canRefine&&!compositionRequired?<button ref={modify} onClick={()=>setEditing(value=>!value)} disabled={busy||!canContinue}>{t("quickModify")}</button>:null}{!compositionRequired&&!liveUrl&&domainLaunch?.status!=="needs_registration"?<button disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")}</button>:null}{compositionRequired?<button className={css.primary} disabled={busy||!canContinue||!onCompose} onClick={()=>{void onCompose?.();}}>{t(busy?"quickApplying":"importCompose")} ✦</button>:liveUrl||includedUrl?<a className={css.primary} href={liveUrl||includedUrl!} target="_blank" rel="noopener noreferrer">{t(liveUrl?"domainLaunchOpen":"launchOpen")} ↗</a>:domainLaunch?.status==="needs_registration"?<button className={css.primary} disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")} →</button>:<button className={css.primary} disabled={busy||!canContinue||Boolean(domain&&!launchAllowed)} title={domain&&!launchAllowed?t("domainLaunchUnavailable"):undefined} onClick={onPublish}>{t(domainLaunch&&!domainLaunch.live?"domainLaunchContinue":"quickPublish")} ↗</button>}</div></header>
   {recoveredUrl||compositionRequired?<aside className={css.recovery} role="status"><div><strong>{t(compositionRequired?"importComposeTitle":domainLaunch?.live?"domainLaunchDraftTitle":"quickRecoveredTitle")}</strong><p>{t(compositionRequired?"importComposeLead":domainLaunch?.live?"domainLaunchDraftDiffers":"quickRecoveredHint")}</p>{compositionRequired&&error?<p role="alert">{error}</p>:null}</div>{recoveredUrl?<a href={recoveredUrl} target="_blank" rel="noopener noreferrer">{recoveredUrl} ↗</a>:null}</aside>:null}
   <style>{staticSiteStylesFor(project)}</style>
+  {newsWidget && <Script id="inrcy-static-news-resize" strategy="afterInteractive">{SITE_NEWS_RESIZE_SCRIPT}</Script>}
   {/* Only the validated, escaping application renderer can supply this HTML. */}
-  <div ref={content} className={css.website} aria-busy={busy} onClick={event=>{const link=event.target instanceof Element?event.target.closest<HTMLAnchorElement>("a[data-site-page]"):null;const destination=destinationOf(link);if(destination){event.preventDefault();navigate(destination);}}} dangerouslySetInnerHTML={{__html:websiteHtml}}/>
+  <div ref={content} className={css.website} aria-busy={busy} data-pick-block={editing && blockScopes.length>0 || undefined} onClick={event=>{
+    if (!(event.target instanceof Element)) return;
+    const button=event.target.closest<HTMLButtonElement>("[data-preview-edit]");
+    if(button && editing && !busy){
+      const value=button.dataset.previewEdit!;setScope(value);setBlockPart("auto");
+      if(["header","footer","news"].includes(value)){setHeaderColor(regionBackground(value));setNewsPart("surface");}
+      requestAnimationFrame(()=>{if(["header","footer","news"].includes(value))panel.current?.querySelector<HTMLInputElement>("#quick-site-header-color")?.focus({preventScroll:true});else edit.current?.focus({preventScroll:true});});return;
+    }
+    const destination=destinationOf(event.target.closest<HTMLAnchorElement>("a[data-site-page]"));
+    if(destination){event.preventDefault();if(selectedBlock && selectedBlock.pageId !== destination)setScope("");navigate(destination);return;}
+    if (!editing || busy || event.target.closest("a,button,summary,input,iframe,video")) return;
+    const node=event.target.closest<HTMLElement>('[id^="inrcy-section-"]');
+    const chosen=node && blockScopes.find(item=>node.id===`inrcy-section-${item.pageId}-${item.sectionIndex+1}`);
+    if(chosen){setScope(chosen.value);setBlockPart("auto");}
+  }} dangerouslySetInnerHTML={websiteContent}/>
   {editing&&canRefine?<form className={css.editPanel} onSubmit={event=>{
     event.preventDefault();
-    if(instruction.trim()&&!busy&&canContinue&&canRefine)void onRefine(instruction.trim(),refinementMode==="auto"?undefined:refinementMode);
+    if(busy||!canContinue||!canRefine||!hasScope||outsideBlock)return;
+    if(surfaceSelected){if(headerSelected)void onRefine(`Mets le header en ${headerColor}`,"design");else void onRefine(headerColor,footerSelected?"footer_surface":"news_surface");return;}
+    if(newsSelected && instruction.trim()){void onRefine(instruction.trim(),"news_title");return;}
+    if(instruction.trim()) {
+      if(selectedBlock) void onRefine(instruction.trim(),undefined,{pageId:selectedBlock.pageId,sectionIndex:selectedBlock.sectionIndex,part:blockPart});
+      else void onRefine(instruction.trim(),refinementMode==="auto"?undefined:refinementMode);
+    }
   }}>
-    <label className={css.refineMode} htmlFor="quick-site-ai-mode">
+    {blockScopes.length>0?<label className={css.refineMode} htmlFor="quick-site-ai-scope">
+      <span>{t("blockScopeLabel")}</span><select id="quick-site-ai-scope" disabled={busy} value={scope} onChange={event=>{
+        const value=event.target.value, target=blockScopes.find(item=>item.value===value);
+        setScope(value);setBlockPart("auto");if(["header","footer","news"].includes(value)){setHeaderColor(regionBackground(value));setNewsPart("surface");}if(value==="news")navigate("home");if(target)navigate(target.pageId);
+      }}>
+        <option value="" disabled>{t("blockScopeChoose")}</option><option value="header">{t("blockHeaderLabel")}</option><option value="footer">{t("blockFooterLabel")}</option><option value="news">{t("blockNewsLabel")}</option><option value="site">{t("blockScopeGlobal")}</option>
+        {project.pages.map(page=><optgroup key={page.id} label={page.navLabel||page.title}>{blockScopes.filter(item=>item.pageId===page.id).map(item=><option key={item.value} value={item.value}>{item.sectionIndex+1}. {item.title}</option>)}</optgroup>)}
+      </select>
+    </label>:null}
+    {newsSelected?<label className={css.refineMode} htmlFor="quick-site-news-part"><span>{t("refineModeLabel")}</span>
+      <select value={newsPart} disabled={busy} id="quick-site-news-part" onChange={event=>{const part=event.target.value==="title"?"title":"surface";setNewsPart(part);if(part==="title")setInstruction(project.sharedRegions?.news?.title ?? content.current?.querySelector("#inrcy-site-news-title")?.textContent ?? "");}}>
+        <option value="surface">{t("blockSurfaceLabel")}</option><option value="title">{t("blockNewsTitle")}</option>
+      </select></label>:null}
+    {surfaceSelected?<label className={css.refineMode} htmlFor="quick-site-header-color"><span>{t(headerSelected?"blockHeaderColor":"blockSurfaceLabel")}</span>
+      <input id="quick-site-header-color" type="color" value={headerColor} disabled={busy} onChange={event=>setHeaderColor(event.target.value)} />
+    </label>:newsSelected?null:selectedBlock?<label className={css.refineMode} htmlFor="quick-site-block-mode">
+      <span>{t("refineModeLabel")}</span><select id="quick-site-block-mode" value={blockPart} disabled={busy} onChange={event=>setBlockPart(event.target.value as SiteBlockTarget["part"])}>
+        <option value="auto">{t("refineModeAuto")}</option><option value="design">{t("refineModeDesign")}</option>
+        <option value="text">{t("refineModeText")}</option><option value="images" disabled={!hasPhotos}>{t("imagesOpen")}</option>
+      </select>
+    </label>:<label className={css.refineMode} htmlFor="quick-site-ai-mode">
       <span>{t("refineModeLabel")}</span>
       <select id="quick-site-ai-mode" value={refinementMode} disabled={busy} onChange={event=>{
         const mode=event.target.value;
@@ -77,12 +170,17 @@ export default function SiteFullPreview({accountId,project,busy,domain,technical
         <option value="text">{t("refineModeText")}</option>
         <option value="seo">{t("refineModeSeo")}</option>
       </select>
-    </label>
-    <label htmlFor="quick-site-ai-edit">{t("quickModify")}</label>
-    <div><textarea ref={edit} id="quick-site-ai-edit" rows={2} maxLength={1200} value={instruction} placeholder={t("quickModifyHint")} onChange={event=>setInstruction(event.target.value)} disabled={busy}/>
-      <button type="submit" className={css.primary} disabled={busy||!canContinue||!instruction.trim()}>{t(busy?"quickApplying":"quickApply")} ✦</button>
+    </label>}
+    {selectedBlock && blockPart === "images" && hasPhotos ? <label className={css.refineMode} htmlFor="quick-site-block-photo">
+      <span>{t("imagesOpen")}</span><select id="quick-site-block-photo" disabled={busy} value="" onChange={event=>{
+        if(event.target.value)setInstruction(t("blockPhotoUse",{number:Number(event.target.value)}));
+      }}><option value="" disabled>{t("blockImagesHint")}</option>{photos.map((photo,index)=><option key={photo.id} value={index+1}>{index+1}. {photo.alt}</option>)}</select>
+    </label>:null}
+    {!surfaceSelected && <label htmlFor="quick-site-ai-edit">{t(newsSelected?"blockNewsTitleInstruction":"quickModify")}</label>}
+    <div>{!surfaceSelected && <textarea ref={edit} id="quick-site-ai-edit" rows={2} maxLength={newsSelected?120:1200} value={instruction} placeholder={newsSelected ? (project.sharedRegions?.news?.title ?? t("blockNewsLabel")) : t(selectedBlock && blockPart !== "auto" ? ({design:"blockDesignHint",text:"blockTextHint",images:"blockImagesHint"} as const)[blockPart] : "quickModifyHint")} onChange={event=>setInstruction(event.target.value)} disabled={busy}/>}
+      <button type="submit" className={css.primary} disabled={busy||!canContinue||!hasScope||outsideBlock||(surfaceSelected?headerColor.toLowerCase()===regionBackground(scope).toLowerCase():!instruction.trim())}>{t(busy?"quickApplying":"quickApply")} ✦</button>
       <button type="button" className={css.dismiss} onClick={dismissEditing} disabled={busy} aria-label={t("generationBack")}>×</button>
-    </div>{error?<p role="alert">{error}</p>:null}
+    </div>{outsideBlock?<p role="status">{t("blockRegionUnavailable")}</p>:error?<p role="alert">{error}</p>:null}
   </form>:null}
  </div>,document.body);
 }

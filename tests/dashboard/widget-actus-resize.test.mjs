@@ -5,14 +5,14 @@ import { once } from "node:events";
 import { resolve } from "node:path";
 import test from "node:test";
 import vm from "node:vm";
-import { chromium } from "@playwright/test";
+import { chromium, webkit } from "@playwright/test";
 import ts from "typescript";
 
 const root = resolve(import.meta.dirname, "../..");
 const renderSource = readFileSync(resolve(root, "app/embed/actus/_lib/render.ts"), "utf8");
 const snippetSource = readFileSync(resolve(root, "app/dashboard/_components/SiteActusWidgetCode.tsx"), "utf8");
 
-function renderEmbedHtml() {
+function renderEmbedHtml(options = {}) {
   const exports = {};
   const i18nExports = {};
   vm.runInNewContext(ts.transpileModule(readFileSync(resolve(root, "app/embed/actus/_lib/i18n.ts"), "utf8"), {
@@ -61,8 +61,61 @@ function renderEmbedHtml() {
       { title: "Une actualité courte", content: "Quelques nouvelles du salon.", images: [image] },
       { title: "Une grande photo", content: "Une photo verticale du salon.", images: [portraitImage] },
     ],
+    ...options,
   });
 }
+
+for (const engine of [chromium, webkit]) test(`the published sandbox grows and shrinks with the live feed on desktop and mobile in ${engine.name()}`, { timeout: 90000 }, async () => {
+  const { compositionProject } = await import("../sites/composition-renderer.fixture.mjs");
+  const { modules, input, SITE, ACCOUNT } = await import("../sites/static-renderer.fixture.mjs");
+  const load = modules();
+  const { buildStaticSiteBundle } = load("lib/sites/siteStaticBundle.ts");
+  const url = load("lib/sites/siteStaticNewsToken.ts").staticNewsWidgetUrl({ siteId: SITE, accountId: ACCOUNT }, "local-fixture-signing-key-only");
+  const bundle = buildStaticSiteBundle(input({ project: compositionProject("editorial", false), newsWidget: { url } }));
+  const asset = file => bundle.files.find(entry => entry.path === file).content;
+  const widget = renderEmbedHtml({ frameId: "inrcy-site-news", integrated: true });
+  const browser = await engine.launch({ headless: true });
+  try {
+    for (const width of [390, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      await page.route("**/*", route => {
+        const request = route.request().url();
+        if (request === url) return route.fulfill({ contentType: "text/html", body: widget });
+        if (request === "https://atelier.example.test/") return route.fulfill({ contentType: "text/html", body: asset("index.html") });
+        if (request.endsWith("/site.css")) return route.fulfill({ contentType: "text/css", body: asset("assets/site.css") });
+        return route.abort();
+      });
+      await page.goto("https://atelier.example.test/");
+      const iframe = page.locator("#inrcy-site-news");
+      await iframe.scrollIntoViewIfNeeded();
+      const frame = page.frameLocator("#inrcy-site-news");
+      await frame.locator(".newsMore").first().waitFor();
+      await page.waitForFunction(() => document.querySelector("iframe").style.height.endsWith("px"));
+      assert.equal(await frame.locator(".header").count(), 0, "heading displayed once by the parent");
+      const height = () => iframe.evaluate(el => el.getBoundingClientRect().height);
+      const before = await height();
+      await frame.locator(".newsMore").first().focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(h => document.querySelector("iframe").offsetHeight > h + 400, before);
+      const expanded = await height();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(h => document.querySelector("iframe").offsetHeight < h - 400, expanded);
+      await frame.locator("[data-next]").focus();
+      await page.keyboard.press("Enter");
+      await frame.locator('[data-slide][inert]').first().waitFor({ state: "attached" });
+      assert.equal(await frame.locator("[data-slide]").first().evaluate(el => el.inert), true);
+      await frame.locator("[data-next]").click();
+      await frame.locator("#root").evaluate(() => new Promise(resolve => setTimeout(resolve, 1750)));
+      const fit = await frame.locator("#root").evaluate(el => ({
+        fallback: el.classList.contains("host-unavailable"), documentHeight: document.documentElement.scrollHeight,
+        viewport: innerHeight, rootWidth: el.scrollWidth, viewportWidth: innerWidth
+      }));
+      assert.equal(fit.fallback, false);
+      assert.ok(fit.documentHeight <= fit.viewport + 2 && fit.rootWidth <= fit.viewportWidth + 1, JSON.stringify(fit));
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
 
 function generatedSnippet(origin) {
   const start = snippetSource.indexOf("  return `<iframe id=");

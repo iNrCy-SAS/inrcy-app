@@ -137,7 +137,23 @@ test('a replaced current logo gets a new immutable asset without overwriting the
   const f = await fixture(), first = await f.run();
   f.setLogo(await sharp({ create: { width: 128, height: 64, channels: 4, background: '#0066DD' } }).png().toBuffer());
   const next = await f.run();
+  assert.equal(next.logo.logoSurface, '#0066dd', 'the masthead can continue the opaque source background');
   assert.notEqual(next.logo.id, first.logo.id); assert.equal(f.observed.uploads, 2); assert.equal(f.rows.size, 2); assert.equal(f.objects.size, 2); assert.deepEqual(f.observed.removals, []);
+});
+
+test('transparent light and dark marks get a contrasting masthead without recoloring their pixels', async () => {
+  const f = await fixture();
+  for (const [ink, surface] of [[255, '#1c1c1c'], [0, '#ffffff']]) {
+    const data = Buffer.alloc(100 * 100 * 4);
+    for (let y = 30; y < 70; y++) for (let x = 25; x < 75; x++) {
+      const start = (y * 100 + x) * 4;
+      data.fill(ink, start, start + 3);
+      data[start + 3] = 255;
+    }
+    f.setLogo(await sharp(data, { raw: { width: 100, height: 100, channels: 4 } }).png().toBuffer());
+    const { logo } = await f.run();
+    assert.equal(logo.logoSurface, surface);
+  }
 });
 
 test('missing official logo is empty, while bad ownership, database and unreadable bytes fail without storage', async () => {
@@ -169,6 +185,7 @@ test('publication verifies the logo-only asset bytes and rejects foreign, AI, al
   const foreign = structuredClone(p); foreign.visuals.logo.url = logo.url.replace(ACCOUNT, OTHER);
   await assert.rejects(f.load('lib/sites/siteImages.ts').assertSiteProjectImages(ACCOUNT, foreign));
   assert.equal(parse({ ...p, visuals: { ...p.visuals, logo: { ...logo, source: 'ai' } } }), null);
+  assert.equal(parse({ ...p, visuals: { ...p.visuals, logo: { ...logo, logoSurface: '#fff;background:red' } } }), null);
   assert.equal(parse({ ...p, visuals: { ...p.visuals, gallery: [logo] } }), null);
   const storedPath = [...f.objects.keys()][0]; f.objects.set(storedPath, Buffer.from('altered'));
   await assert.rejects(f.load('lib/sites/siteImages.ts').assertSiteProjectImages(ACCOUNT, p), error => error.code === 'SITE_IMAGE_INVALID_FILE');

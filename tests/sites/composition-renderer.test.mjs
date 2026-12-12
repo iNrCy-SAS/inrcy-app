@@ -66,6 +66,34 @@ test('approved media remains scoped, is distributed through the narrative and is
   assert.deepEqual(parsed.visuals, project.visuals);
 });
 
+test('a saved mosaic overrides progressive carousel styling and a newly requested gallery retains sibling allocations', () => {
+  const project = compositionProject('graphic'), photo = project.visuals.gallery[0];
+  const extraId = '70000000-0000-4000-8000-000000000007';
+  project.visuals.gallery.push({ ...photo, id: extraId, url: photo.url.replace(photo.id, extraId) });
+  const parse = load('lib/sites/generatedProject.ts').parseGeneratedSite;
+  const resolve = load('lib/sites/siteStaticPresentation.ts').resolveStaticSiteComposition;
+  project.pages[0].sections[2].presentation = { layout: 'bento', imageIds: [photo.id, extraId] };
+  project.artDirection.sections[1].media[1] = 'none';
+  const before = resolve(project, 'services');
+  assert.equal(before.sections.find(item => item.index === 1).images.length, 0);
+  project.pages[1].sections[1].presentation = { layout: 'carousel' };
+  const saved = parse(JSON.parse(JSON.stringify(project)));
+  const home = renderer.renderStaticSiteBody({ project: saved, pageId: 'home' });
+  assert.match(home, /id="inrcy-section-home-3"[^>]+data-layout="bento"[^>]+data-photo-flow="mosaic"/u);
+  const services = renderer.renderStaticSiteBody({ project: saved, pageId: 'services' });
+  assert.match(services, /id="inrcy-section-services-2"[^>]+data-layout="carousel"[^>]+data-photo-flow="carousel"/u);
+  const after = resolve(saved, 'services');
+  const ids = after.sections.find(item => item.index === 1).images.map(image => image.id);
+  assert.equal(new Set(ids).size, 2);
+  assert.ok(ids.every(id => [project.visuals.hero, ...project.visuals.gallery].some(image => image.id === id)));
+  assert.deepEqual(after.heroImage, before.heroImage);
+  assert.deepEqual(after.sections.filter(item => item.index !== 1), before.sections.filter(item => item.index !== 1));
+  for (const imageIds of [[], [photo.id]]) {
+    saved.pages[1].sections[1].presentation.imageIds = imageIds;
+    assert.deepEqual(resolve(saved, 'services').sections.find(item => item.index === 1).images.map(image => image.id), imageIds);
+  }
+});
+
 test('media added after generation is retained even when the previous art intentions had none', () => {
   const project = compositionProject();
   project.artDirection.sections.forEach(page => page.media.fill('none'));

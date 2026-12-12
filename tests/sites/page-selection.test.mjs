@@ -44,6 +44,36 @@ function generationRuntime(draft) {
   update: patch => Object.assign(draftRef.current, patch), generatePreview: async options => { calls.push(['generate', options]); throw stop; }, SiteConnectionRequestError: RequestError };
  return { calls, pending, stop, scope };
 }
+test('the chosen composition survives reload and reaches the actual visual brief and input signature', async () => {
+ const dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
+ const seen=new Set();
+ for(const preset of ['Dna',...drafts.SITE_DIRECTION_PRESETS]){
+  const runtime=generationRuntime(drafts.emptySiteQuickDraft(ACCOUNT));
+  const scope={...runtime.scope,pendingDraftWork:()=>false,siteDirectionChoice:drafts.siteDirectionChoice,t:key=>dictionary[key]};
+  action('changeDirection',scope)(preset);
+  const restored=drafts.parseSiteQuickDraft(JSON.parse(drafts.encodeSiteQuickDraft(runtime.scope.draftRef.current)),ACCOUNT);
+  const resumed=generationRuntime(restored);
+  action('generate',resumed.scope)();await assert.rejects(resumed.pending[0],error=>error===resumed.stop);
+  const answers=resumed.calls.find(call=>call[0]==='generate')[1].answers;
+  assert.equal(answers.visualDirection,restored.directionChoice?.visualDirection);
+  if(preset!=='Dna'){
+   assert.equal(restored.directionChoice.preset,preset);
+   assert.ok(answers.visualDirection.startsWith(dictionary['generationStylePrompt'+preset]));
+   assert.match(answers.visualDirection,/Composition :/u);
+  }
+  seen.add(drafts.quickInputSignature(ACCOUNT,REVISION,answers,''));
+ }
+ assert.equal(seen.size,4);
+});
+test('pending generation and unfinished visuals keep their original art direction', () => {
+ const stored=drafts.siteDirectionChoice('Elegant','Élégant');
+ for(const [pending,result] of [[true,null],[false,{project:{}}]]){
+  const runtime=generationRuntime({...drafts.emptySiteQuickDraft(ACCOUNT),result,directionChoice:stored});
+  const scope={...runtime.scope,pendingDraftWork:()=>pending,t:()=>assert.fail('NO_NEW_STYLE'),siteDirectionChoice:drafts.siteDirectionChoice};
+  action('changeDirection',scope)('Bold');action('changeDirection',scope)('Dna');
+  assert.deepEqual(runtime.scope.draftRef.current.directionChoice,stored);
+ }
+});
 test('the actual create action sends the selected recipe once; an unresolved journal resumes before any ADN or model request', async () => {
  for (let count = 3; count <= 8; count++) {
   const fixture = generationRuntime({ ...drafts.emptySiteQuickDraft(ACCOUNT), pageCount: count, answers: { pages: PRESETS[count - 3] } });
@@ -87,6 +117,49 @@ test('real refinement HTTP clients omit automatic mode entirely and reject malfo
 });
 
 function processing(recovery) { return { status: 'processing', recovery, version: 1, resultAvailable: false, projectHash: null, draft: null, stagedProject: null, errorCode: null, retryAllowed: false, newAttemptAllowed: false, reconcileAllowed: false, abandonAllowed: false, leaseExpiresAt: '2026-12-11T00:01:00.000Z', creditState: 'reserved' }; }
+test('a lost refinement response restores its exact completed media through the workspace, including old partially restored drafts', async () => {
+ const calls=[],saved=[],source=load('lib/sites/generatedProject.ts').parseGeneratedSite(project({count:3,media:true}));
+ const target=structuredClone(source);target.pages[0].sections[0].title='Une ouverture pour les professionnels';
+ const mediaClient=load('app/dashboard/sites/siteCreateMediaClient.ts');
+ const projectHash=sha(JSON.stringify(target));
+ let completed,visible=false;
+ const actual=modules({'./siteConnectionClient':{SiteConnectionRequestError:RequestError,requestSiteJson:async(url,accountId,signal,method='GET',body)=>{
+  assert.equal(accountId,ACCOUNT);calls.push([method,url]);
+  if(method==='GET')return{accountId:ACCOUNT,journal:visible?completed:null};
+  assert.equal(url,'/api/sites/refine');assert.equal(completed,undefined,'at most one provider request');
+  const recovery=body.recovery;
+  completed={...processing(recovery),status:'completed',version:2,resultAvailable:true,projectHash,leaseExpiresAt:null,creditState:'committed',
+   draft:{id:'40000000-0000-4000-8000-000000000004',draftKey:recovery.draftKey,prepareKey:recovery.prepareKey,publicationKey:recovery.publicationKey,
+    publicationExpectedVersion:null,version:1,project:target,projectHash,domainContext:null,createdAt:'2026-12-11T00:00:00.000Z',updatedAt:'2026-12-11T00:00:01.000Z'}};
+  throw new TypeError('Connection lost after the server committed the edit');
+ }}});
+ const recoveryClient=actual('app/dashboard/sites/siteGenerationRecoveryClient.ts'),intent={version:1,accountId:ACCOUNT,
+  prepareKey:'10000000-0000-4000-8000-000000000001',publicationKey:'20000000-0000-4000-8000-000000000002',publicationExpectedVersion:null,preparation:null,publication:null};
+ await assert.rejects(recoveryClient.requestRecoverableSiteGeneration({accountId:ACCOUNT,dnaRevision:REVISION,preferences:{},instruction:'Retravailler le titre',
+  project:source,refinementMode:'text',operation:'refine',intent,signal:AbortSignal.timeout(2000),persist:value=>saved.push(value),maxPolls:0}),error=>error.code==='SITE_GENERATION_RECOVERY_PENDING');
+ visible=true;
+ for(const variant of ['local','cross-device','old-completed']){
+  const journal=structuredClone(saved.at(-1));if(variant==='cross-device')journal.input=null;if(variant==='old-completed')journal.status='completed';
+  const baseline=drafts.emptySiteQuickDraft(ACCOUNT);
+  const current={...baseline,generationJournal:journal,media:drafts.projectMediaSelection(source,true),result:{...result(),project:variant==='old-completed'?target:source},
+   enrichmentComplete:variant!=='old-completed',imagePolicy:mediaClient.siteCreationMediaPolicy(3,baseline.media)};
+  const runtime=generationRuntime(current),before=calls.length;
+  const scope={...runtime.scope,projectMediaSelection:drafts.projectMediaSelection,quickMediaSignature:drafts.quickMediaSignature,
+   setPhase:()=>{},setQueued:()=>{},setTechnicalUrl:()=>{},setPublicationMatchesPreview:()=>{},
+   update:patch=>{const next={...runtime.scope.draftRef.current,...patch};runtime.scope.draftRef.current=drafts.parseSiteQuickDraft(JSON.parse(drafts.encodeSiteQuickDraft(next)),ACCOUNT);},
+   resumeSiteGeneration:recoveryClient.resumeSiteGeneration,savedSitePreflightFromDraft:actual('app/dashboard/sites/sitePreflightDraftClient.ts').savedSitePreflightFromDraft,
+   enrichSiteProjectMedia:()=>assert.fail('A refinement cannot start image enrichment'),savePreviewCopy:()=>assert.fail('The server has already saved this exact draft')};
+  scope.resumeGenerated=action('resumeGenerated',scope);
+  action('generate',scope)();await Promise.all(runtime.pending);
+  const restored=scope.draftRef.current;
+  assert.deepEqual(restored.result.project,target,variant);assert.equal(restored.enrichmentComplete,true);
+  assert.equal(restored.imagePolicy,null);assert.equal(restored.imagePending,null);assert.equal(restored.generationJournal.status,'completed');
+  assert.deepEqual(restored.media.images,[target.visuals.hero,...target.visuals.gallery]);assert.deepEqual(restored.media.video,target.video);
+  assert.equal(restored.enrichedMediaSignature,drafts.quickMediaSignature(restored.media));
+  assert.ok(calls.slice(before).length);assert.ok(calls.slice(before).every(([method])=>method==='GET'));
+ }
+ assert.equal(calls.filter(([method])=>method==='POST').length,1);
+});
 test('non-auto mode persists in the real canonical journal and survives a GET-only completed resume; tampering cannot change its request', async () => {
  const saved = [], calls = [], source = result().project; let completed = null;
  const actual = modules({ './siteConnectionClient': { SiteConnectionRequestError: RequestError, requestSiteJson: async (url, accountId, signal, method = 'GET', body) => {

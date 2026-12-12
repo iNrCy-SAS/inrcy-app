@@ -1,5 +1,17 @@
 import type { SiteArtDirection, SiteArtDirectionV1, SiteArtDirectionV2, SiteGeneratedPage } from "./generationContracts";
 
+/** These generated regions are outside the writable fields of an editorial block. */
+export function siteBlockNamesSharedRegion(instruction: string): boolean {
+  const active = instruction.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/«[^»]*»|“[^”]*”|"[^"]*"/gu, "")
+    .replace(/\b(?:sans (?:changer|modifier|toucher a)|(?:ne (?:change|modifie) pas)|garde|conserve|preserve|keep|without (?:changing|editing)|leave|without touching)\s+(?:(?:au|le|la|les|the|my|mon|ce|cette)\s+)*(?:pied[- ]de[- ]page|footer|widget|header|en[- ]?tete)(?:\s+intact)?/gu, "");
+  return /\b(?:headers?|en[- ]?tete|kopftzeile|kopfzeile|cabecera|cabecalho|intestazione|koptekst|footer|pied[- ]de[- ]page|widgets?|module (?:d.)?actualites|fusszeile|pie de pagina|pie di pagina|voettekst|rodape)\b|页眉|页脚|小组件|ส่วนท้าย|ส่วนหัว|วิดเจ็ต/u.test(active);
+}
+
+export function siteSurfaceTint(background: string, accent: string): string {
+  return "#" + [1, 3, 5].map(index => Math.round(Number.parseInt(background.slice(index, index + 2), 16) * .9 + Number.parseInt(accent.slice(index, index + 2), 16) * .1).toString(16).padStart(2, "0")).join("");
+}
+
 /** A finite art vocabulary: no CSS, HTML, external fonts, URLs, scripts, or model-built attributes. */
 export const SITE_ART_CHOICES = {
   concept: ["editorial", "immersive", "graphic"],
@@ -30,10 +42,10 @@ export const SITE_ART_V2_CHOICES = {
   header: ["minimal", "framed", "split"],
   signature: ["quiet", "contrast", "expressive"],
 } as const;
-export const SITE_ART_V2_LAYOUTS = [...SITE_ART_LAYOUTS, "bento", "showcase", "carousel", "accordion", "contact"] as const;
+export const SITE_ART_V2_LAYOUTS = [...SITE_ART_LAYOUTS, "bento", "showcase", "carousel", "diptych", "index", "accordion", "contact"] as const;
 export const SITE_ART_V2_DENSITY = ["brief", "balanced", "detailed"] as const;
 export const SITE_ART_V2_MEDIA = ["none", "feature", "gallery"] as const;
-export const SITE_ART_V2_SCHEMA = {
+const artV2Schema = (layouts: readonly string[]) => ({
   type: "object", additionalProperties: false,
   required: ["version", ...Object.keys(SITE_ART_V2_CHOICES), "sections"],
   properties: { version: { type: "integer", enum: [2] },
@@ -42,21 +54,25 @@ export const SITE_ART_V2_SCHEMA = {
     sections: { type: "array", minItems: 3, maxItems: 8, items: { type: "object", additionalProperties: false,
       required: ["pageId", "layouts", "opening", "density", "media"], properties: {
         pageId: { type: "string", enum: ["home", "services", "service2", "service3", "area", "about", "approach", "faq", "contact"] },
-        layouts: { type: "array", minItems: 2, maxItems: 6, items: { type: "string", enum: [...SITE_ART_V2_LAYOUTS] } },
+        layouts: { type: "array", minItems: 2, maxItems: 6, items: { type: "string", enum: [...layouts] } },
         opening: { type: "string", enum: ["lead", "compact"] },
         density: { type: "array", minItems: 2, maxItems: 6, items: { type: "string", enum: [...SITE_ART_V2_DENSITY] } },
         media: { type: "array", minItems: 2, maxItems: 6, items: { type: "string", enum: [...SITE_ART_V2_MEDIA] } },
       } } },
   },
-};
+});
+export const SITE_ART_V2_SCHEMA = artV2Schema(SITE_ART_V2_LAYOUTS);
 /** Provider strict mode requires every property in each object branch.
  * Storage remains optional: absent is the historical branch, present is explicit. */
-export const SITE_ART_V2_PROVIDER_SCHEMA = {
+const strictArtSchema = (art: typeof SITE_ART_V2_SCHEMA) => ({
   anyOf: [
-    { ...SITE_ART_V2_SCHEMA, properties: Object.fromEntries(Object.entries(SITE_ART_V2_SCHEMA.properties).filter(([key]) => key !== "headerBackground")) },
-    { ...SITE_ART_V2_SCHEMA, required: [...SITE_ART_V2_SCHEMA.required, "headerBackground"] },
+    { ...art, properties: Object.fromEntries(Object.entries(art.properties).filter(([key]) => key !== "headerBackground")) },
+    { ...art, required: [...art.required, "headerBackground"] },
   ],
-};
+});
+export const SITE_ART_V2_PROVIDER_SCHEMA = strictArtSchema(SITE_ART_V2_SCHEMA);
+/** Retained only to reproduce previously journaled provider request signatures. */
+export const SITE_ART_V2_PRE_BLOCK_SCHEMA = strictArtSchema(artV2Schema([...SITE_ART_LAYOUTS, "bento", "showcase", "carousel", "accordion", "contact"]));
 /** Missing means legacy, never inject a default into an immutable historical project's hash. */
 function parseSiteArtDirectionV1(value: unknown, pages: Pick<SiteGeneratedPage, "id" | "sections">[]): SiteArtDirectionV1 | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;

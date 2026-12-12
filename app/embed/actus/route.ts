@@ -125,7 +125,7 @@ export async function GET(req: Request) {
     // Static sites share OVH technical hostnames: never use that hostname to
     // resolve an account. This explicit mode cannot fall back to legacy tokens.
     if (searchParams.has("site")) {
-      const empty = (status: number) => htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId, language }), status);
+      const empty = (status: number) => htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId, language, integrated: true }), status);
       const siteId = searchParams.get("site") || "";
       if (searchParams.getAll("site").length !== 1 || searchParams.getAll("token").length !== 1 || searchParams.getAll("source").length !== 1
         || searchParams.has("domain") || searchParams.get("source") !== "site_web"
@@ -140,7 +140,7 @@ export async function GET(req: Request) {
       if (!url || !key) return empty(503);
       const supabase = createClient(url, key, { auth: { persistSession: false } });
       const articles = await loadSiteWebWidgetArticles(supabase, accountId, limit);
-      return htmlResponse(renderEmbedHtml({ title, articles, layout, font, design, theme, accent, frameId, language }));
+      return htmlResponse(renderEmbedHtml({ title, articles, layout, font, design, theme, accent, frameId, language, integrated: true }));
     }
 
     if (!domain) return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId }), 400, domain);

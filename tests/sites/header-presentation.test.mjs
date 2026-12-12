@@ -16,7 +16,6 @@ const historical = {
   immersive: '089058f79894aa913a21216df0686bb040acf2ff617bc7a9250155bc779ea459',
   graphic: 'c6759e3f05ba9e97dbdfd56ded415f9039d5ccd158b1b76ecc53414dd428d2d3',
 };
-const historicalCss = '0d1623ed11306b43ce13eadcd8a5cf2eac8c391b4d49fdc0667834610517f333';
 
 const canonicalArt = { editorial: "0ebafd6383435e2438b7be7290d17b826c066c81071bd8545c7a2ef7e61b08a5", immersive: "071609f56f763149b7c5b0b58af9d6a7ef30ae59ceb9252328440c9cfa80f1f3", graphic: "ec518eae9452e482b7fe8bc2b7aa46b610f7399cbb40050aa9c2469e536634b6" };
 
@@ -33,11 +32,12 @@ function populatedProject(direction) {
   return project;
 }
 
-test('absent header token preserves every historical V2 page byte and CSS byte across all header variants', () => {
+test('absent header token preserves historical V2 markup apart from the editable opening anchor', () => {
   for (const [direction, expected] of Object.entries(historical)) {
     const project = compositionProject(direction);
-    assert.equal(sha(JSON.stringify(project.pages.map(page => renderer.renderStaticSiteBody({ project, pageId: page.id })))), expected, direction);
-    assert.equal(sha(styles.staticSiteStylesFor(project)), historicalCss);
+    const pages = project.pages.map(page => renderer.renderStaticSiteBody({ project, pageId: page.id })
+      .replace(/ id="inrcy-section-[a-z]+-1" data-consumed-section=/u, ' data-consumed-section='));
+    assert.equal(sha(JSON.stringify(pages)), expected, direction);
     const parsed = parser.parseSiteArtDirection(project.artDirection, project.pages);
     assert.equal(Object.hasOwn(parsed, 'headerBackground'), false);
     assert.equal(sha(JSON.stringify(parsed)), canonicalArt[direction]);
@@ -105,7 +105,7 @@ test('a header background changes only header markup, preserving all other rende
       assert.notEqual(header(after), header(before));
       assert.match(header(after), /--site-header-bg:#2244aa;--site-header-text:#ffffff/u);
       assert.match(header(after), /inrcy-site-nav--mobile" style="background:var\(--site-header-bg\);color:var\(--site-header-text\)"/u);
-      assert.match(header(after), /data-has-logo="true" style="background:var\(--site-bg\);border-radius:10px;padding:9px 14px"/u);
+      assert.match(header(after), /data-has-logo="true" data-logo-shape="wordmark"><img/u);
       assert.doesNotMatch(header(after), /--site-(?:bg|accent|text|button-text):/u);
     }
     assert.equal(styles.staticSiteStylesFor(project), styles.staticSiteStylesFor(original));

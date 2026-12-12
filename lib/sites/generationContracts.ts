@@ -4,8 +4,10 @@ import type { SiteGenerationJournalSnapshot, SiteGenerationRecoveryEnvelope } fr
 
 /** Local, unpublished preview only. All generated strings are plain text. */
 export type SiteGenerationRequest = SiteCreationProjectRequest & { instructions?: string; recovery: SiteGenerationRecoveryEnvelope };
-export type SiteRefinementMode = "auto" | "design" | "text" | "seo";
-export type SiteRefinementRequest = SiteCreationProjectRequest & { project: SiteGeneratedProject; instruction: string; refinementMode?: SiteRefinementMode; recovery: SiteGenerationRecoveryEnvelope };
+export type SiteRefinementMode = "auto" | "design" | "text" | "seo" | "footer_surface" | "news_surface" | "news_title";
+/** Position on the exact immutable sourceProjectHash included in the refinement journal. */
+export type SiteBlockTarget = { pageId: SiteGeneratedPageId; sectionIndex: number; part: "auto" | "design" | "text" | "images" };
+export type SiteRefinementRequest = SiteCreationProjectRequest & { project: SiteGeneratedProject; instruction: string; refinementMode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; recovery: SiteGenerationRecoveryEnvelope };
 export type SiteGeneratedPageId = "home" | "services" | "service2" | "service3" | "area" | "about" | "approach" | "faq" | "contact";
 export type SiteGeneratedSectionType = "hero" | "services" | "story" | "values" | "process" | "contact" | "cta";
 export type SiteGeneratedCtaAction = "contact" | "services" | "quote" | "booking";
@@ -15,6 +17,17 @@ export type SiteGeneratedSection = {
   body: string;
   items: string[];
   cta: { label: string; action: SiteGeneratedCtaAction } | null;
+  presentation?: SiteBlockPresentation;
+};
+/** Explicit local overrides. Omitted on historical drafts to preserve their serialization. */
+export type SiteBlockPresentation = {
+  background?: string;
+  layout?: SiteArtDirectionV2["sections"][number]["layouts"][number];
+  heroLayout?: SiteArtDirectionV2["hero"];
+  /** Visible H1 of this opening only. Navigation and SEO use the page records. */
+  heroHeading?: string;
+  density?: SiteArtDirectionV2["sections"][number]["density"][number];
+  imageIds?: string[];
 };
 export type SiteGeneratedPage = {
   id: SiteGeneratedPageId;
@@ -24,7 +37,7 @@ export type SiteGeneratedPage = {
   sections: SiteGeneratedSection[];
 };
 export type SiteGeneratedSeo = { pages: { id: SiteGeneratedPageId; title: string; description: string }[] };
-export type SiteGeneratedImage = { id: string; url: string; width: number; height: number; alt: string; source: "ai" | "upload" };
+export type SiteGeneratedImage = { id: string; url: string; width: number; height: number; alt: string; source: "ai" | "upload"; logoSurface?: string };
 export type SiteGeneratedVisuals = { hero: SiteGeneratedImage | null; gallery: SiteGeneratedImage[];
   /** Current official logo, normalized by the server into its own immutable asset. Never an AI illustration. */
   logo?: SiteGeneratedImage };
@@ -54,13 +67,14 @@ export type SiteArtDirectionV2 = Omit<SiteArtDirectionV1, "version" | "hero" | "
   signature: "quiet" | "contrast" | "expressive";
   sections: {
     pageId: SiteGeneratedPageId;
-    layouts: ("split" | "cards" | "statement" | "steps" | "inset" | "bento" | "showcase" | "carousel" | "accordion" | "contact")[];
+    layouts: ("split" | "cards" | "statement" | "steps" | "inset" | "bento" | "showcase" | "carousel" | "diptych" | "index" | "accordion" | "contact")[];
     opening: "lead" | "compact";
     density: ("brief" | "balanced" | "detailed")[];
     media: ("none" | "feature" | "gallery")[];
   }[];
 };
 export type SiteArtDirection = SiteArtDirectionV1 | SiteArtDirectionV2;
+export type SiteSharedRegions = { footer?: { background: string }; news?: { background?: string; title?: string } };
 export type SiteGeneratedProject = {
   id: string;
   generatedAt: string;
@@ -71,6 +85,8 @@ export type SiteGeneratedProject = {
   /** Visual composition, independent from the editorial tone. Optional for older drafts. */
   design?: SiteGeneratedDesign;
   artDirection?: SiteArtDirection;
+  /** Optional chrome of this generated site. Never a source of account widget configuration. */
+  sharedRegions?: SiteSharedRegions;
   /** Approved original import facts; optional so historical JSON and hashes stay unchanged. */
   importSource?: SiteImportSource;
   palette: { background: string; surface: string; text: string; accent: string };

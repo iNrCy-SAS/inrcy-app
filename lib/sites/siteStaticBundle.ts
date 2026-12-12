@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { SiteGeneratedProject } from "./generationContracts";
 import { renderStaticSiteBody, staticSiteBaseUrl, staticSiteEscape, staticSiteMetadata, staticSitePages, staticSiteProject } from "./siteStaticRenderer";
 import { staticSiteStylesFor } from "./siteStaticStyles";
+import { SITE_NEWS_RESIZE_SCRIPT } from "./siteStaticNewsResizeScript";
 import { SITE_PROJECT_MAX_BYTES } from "./siteProjectLimits";
 
 export type StaticSiteFile = { path: string; content: string };
@@ -43,7 +44,9 @@ export function buildStaticSiteBundle(input: { project: SiteGeneratedProject; ba
     const content = `<!doctype html>\n<html lang="${project.language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${e(meta.title)}</title><meta name="description" content="${e(meta.description)}"><meta name="robots" content="${robots}"><link rel="canonical" href="${e(page.url)}"><link rel="stylesheet" href="${e(assetsBaseUrl + "site.css")}">`
       + Object.entries(tags).map(([name, value]) => `<meta name="${name}" content="${e(value)}">`).join("")
       + Object.entries({ "og:type": "website", "og:title": meta.title, "og:description": meta.description, "og:url": page.url, "og:site_name": project.title, ...(hero ? { "og:image": hero.url, "og:image:alt": hero.alt, "og:image:width": String(hero.width), "og:image:height": String(hero.height) } : {}) }).map(([name, value]) => `<meta property="${name}" content="${e(value)}">`).join("")
-      + `<script type="application/ld+json">${json(schema)}</script></head><body>${renderStaticSiteBody({ project, pageId: page.key, urls, newsWidget: input.newsWidget })}</body></html>\n`;
+      + `<script type="application/ld+json">${json(schema)}</script>`
+      + (page.key === "home" && input.newsWidget && project.artDirection?.version === 2 ? `<script>${SITE_NEWS_RESIZE_SCRIPT}</script>` : "")
+      + `</head><body>${renderStaticSiteBody({ project, pageId: page.key, urls, newsWidget: input.newsWidget })}</body></html>\n`;
     return { path: page.path, content };
   });
   files.push({ path: "assets/site.css", content: "html{color-scheme:light}body{margin:0}\n" + staticSiteStylesFor(project) });

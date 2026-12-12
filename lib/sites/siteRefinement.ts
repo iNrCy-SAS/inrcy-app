@@ -3,7 +3,7 @@ import { requireSiteCreationAccess } from "./creationAccess";
 import { generateSiteWithModels } from "./siteGenerationMultimodel";
 import { createSitePipelineStore } from "./siteGenerationPipelineStore";
 import { loadSiteBrandIdentity } from "./siteBrandIdentity";
-import { normalizeSiteRefinementMode } from "./siteGenerationJournalContracts";
+import { normalizeSiteRefinementMode, normalizeSiteBlockTarget } from "./siteGenerationJournalContracts";
 import { createHash } from "node:crypto";
 import { runDurableSiteGeneration } from "./siteGenerationExecution";
 import { SiteApiError, readSiteBody, requireSiteMutation } from "./access";
@@ -11,18 +11,18 @@ import { parseSiteCreationProjectRequest, readSiteCreationGenerationContext } fr
 import { parseGeneratedSite } from "./generatedProject";
 import { assertSiteProjectImages } from "./siteImages";
 import { parseSitePersonalization, siteGenerationPreferenceAnswers, siteGenerationPrompt, validateSiteTextFragments, validateSiteGeneratedText } from "./siteGeneration";
-import type { SiteDurableGenerationResult } from "./generationContracts";
+import type { SiteBlockTarget, SiteDurableGenerationResult, SiteRefinementMode } from "./generationContracts";
 import { verifySiteImport, siteImportModelFacts, siteImportModelReference } from "./siteImportProvenance";
 export async function refineSiteProject(request: Request): Promise<SiteDurableGenerationResult | Response> {
   const access = await requireSiteCreationAccess(request), limited = await requireSiteMutation(request, access); if (limited) return limited;
   const body = await readSiteBody(request, 524288);
-  if (Object.keys(body).some(key => !["dnaRevision", "answers", "project", "instruction", "refinementMode", "recovery"].includes(key))) throw new SiteApiError("SITE_INVALID_REQUEST");
-  let refinementMode;
-  try { refinementMode = normalizeSiteRefinementMode(body.refinementMode); } catch { throw new SiteApiError("SITE_INVALID_REQUEST"); }
+  if (Object.keys(body).some(key => !["dnaRevision", "answers", "project", "instruction", "refinementMode", "blockTarget", "recovery"].includes(key))) throw new SiteApiError("SITE_INVALID_REQUEST");
+  let refinementMode: SiteRefinementMode | undefined, blockTarget: SiteBlockTarget | undefined;
+  try { refinementMode = normalizeSiteRefinementMode(body.refinementMode); if (body.blockTarget !== undefined) blockTarget = normalizeSiteBlockTarget(body.blockTarget); } catch { throw new SiteApiError("SITE_INVALID_REQUEST"); }
   const project = parseGeneratedSite(body.project), instructions = parseSitePersonalization(body.instruction, true);
   const parsed = parseSiteCreationProjectRequest({ dnaRevision: body.dnaRevision, answers: body.answers });
   const preparation = { ...parsed, answers: siteGenerationPreferenceAnswers(parsed.answers) };
-  if (!project) throw new SiteApiError("SITE_INVALID_REQUEST");
+  if (!project || blockTarget && (refinementMode || project.artDirection?.version !== 2 || !project.pages.find(page => page.id === blockTarget?.pageId)?.sections[blockTarget.sectionIndex])) throw new SiteApiError("SITE_INVALID_REQUEST");
   const imported = project.id.startsWith("import-") || project.importSource ? verifySiteImport(project, access.accountId) : null;
   const importedFacts = imported ? siteImportModelFacts(imported.facts) : undefined;
   const pageIds = project.pages.map(page => page.id);
@@ -39,20 +39,22 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
   request.signal.throwIfAborted();
   return runDurableSiteGeneration({ request, access, recovery: body.recovery,
     canonical: { operation: "refine", accountId: access.accountId, dnaRevision: preparation.revision, preferences: preparation.answers, instruction: instructions,
-      sourceProjectHash: createHash("sha256").update(JSON.stringify(project)).digest("hex"), ...(refinementMode ? { refinementMode } : {}) },
+      sourceProjectHash: createHash("sha256").update(JSON.stringify(project)).digest("hex"), ...(refinementMode ? { refinementMode } : {}), ...(blockTarget ? { blockTarget } : {}) },
     assertCurrent: async () => { await readSiteCreationGenerationContext(request, access, preparation.answers, preparation.revision); },
     build: async (beforeCall, execution) => {
       const brand = await loadSiteBrandIdentity(access.accountId, request.signal);
       request.signal.throwIfAborted();
       const generated = await generateSiteWithModels({ accountId: access.accountId, pageIds, system, briefInput: input,
-        instruction: instructions, brand, source: project, ...(imported ? { modelReference: siteImportModelReference(project) } : {}), mode: refinementMode,
+        instruction: instructions, brand, source: project, ...(imported ? { modelReference: siteImportModelReference(project) } : {}), mode: refinementMode, blockTarget,
         store: createSitePipelineStore(execution.pipelineIdentity(), finish => execution.registerPipelineFinal(finish)), signal: request.signal,
         validate: value => validateSiteGeneratedText(value, state, pageIds, importedFacts, project.artDirection?.version === 2,
           project.artDirection?.version === 2 && project.pages.some(page => page.navLabel === undefined) && !pageIds.some(id => id === "service2" || id === "service3")),
         validateFragments: strings => validateSiteTextFragments(strings, state, importedFacts), beforeCall });
       const fields = state.questionnaire.fields, publicEmail = fields.publicEmail.value;
       const email = publicEmail && !/[<>"'\r\n]/u.test(publicEmail) ? publicEmail : null;
-      const refined = parseGeneratedSite({ ...project, ...generated, language: base.brief.language, tone: base.brief.tone,
+      const sharedRegionEdit = refinementMode === "footer_surface" || refinementMode === "news_surface" || refinementMode === "news_title";
+      const refined = sharedRegionEdit ? parseGeneratedSite({ ...project, sharedRegions: generated.sharedRegions })
+        : blockTarget ? parseGeneratedSite({ ...project, pages: generated.pages }) : parseGeneratedSite({ ...project, ...generated, language: base.brief.language, tone: base.brief.tone,
         ...(!imported && (base.brief.serviceAreas.length || project.serviceAreas !== undefined) ? { serviceAreas: [...base.brief.serviceAreas] } : {}),
         contact: imported ? { ...imported.facts.contact } : { email, phone: fields.publicPhone.value },
         ...(project.visuals ? { visuals: project.visuals } : {}), publicationAllowed: false });

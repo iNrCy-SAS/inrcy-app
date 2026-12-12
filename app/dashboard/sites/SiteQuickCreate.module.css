@@ -38,3 +38,33 @@
 .pagePicker>div{display:flex;flex-wrap:wrap;gap:8px}.pagePicker button{min-height:40px;padding:8px 14px;font-size:12px}.pagePicker button[aria-pressed=true]{border-color:#b9daf4;background:var(--site-accent,#246aa2);color:#fff;box-shadow:inset 0 0 0 1px #b9daf4}
 .pagePicker>p{margin:10px 24px 0 0;max-width:90ch;font-size:11px;line-height:1.55;color:var(--inrcy-theme-text-muted,#b1c0da)}.pagePicker>details{position:absolute;right:13px;top:15px}.pagePicker summary{cursor:pointer;list-style:none;padding:2px 6px;font-size:16px}.pagePicker summary::-webkit-details-marker{display:none}.pagePicker details[open]{position:static;margin-top:8px}.pagePicker details p{max-width:80ch;font-size:11px;line-height:1.6}.newsNote{display:block;margin-top:4px;max-width:65ch}
 @media(max-width:600px){.pagePicker{padding:10px 12px}.pagePicker>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.pagePicker button{padding:8px 6px;font-size:11px}.pagePicker legend small{display:block;margin:3px 0 0}.pagePicker>details{right:7px;top:10px}.pagePicker>p{font-size:10px}}
+
+.directedBrief{display:flex;flex-direction:column;gap:12px;min-width:0}
+.directedBrief .instructions{flex:1;min-height:84px;height:auto}
+.directionPicker{min-width:0;margin:0;padding:0;border:0}
+.directionPicker legend{margin-bottom:7px;padding:0;font-size:12px;font-weight:650}
+.directionPicker>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.directionPicker label{position:relative;display:grid;grid-template-columns:1fr;gap:5px;align-content:center;min-height:58px;min-width:0;padding:6px;border:1px solid var(--site-rim,#85afd158);border-radius:8px;color:inherit;background:var(--site-field,#101c31);font-size:11px;line-height:1.2;cursor:pointer}
+.directionPicker label:has(input:checked){outline:2px solid currentColor;outline-offset:-2px}
+.directionPicker label:has(input:focus-visible){outline:3px solid var(--site-accent-text,#b9d8fa);outline-offset:2px}
+.directionPicker:disabled label{cursor:default;opacity:.65}
+.directionPicker input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.compositionSample{position:relative;display:block;width:100%;height:24px;overflow:hidden;border-radius:3px;background:#e7e4dc}
+.compositionSample i{position:absolute;display:block}
+.directionPicker [data-preset=Dna] .compositionSample{background:#e2e8e4}
+.directionPicker [data-preset=Dna] i:nth-child(1){left:10%;top:5px;width:62%;height:3px;background:#445d56}
+.directionPicker [data-preset=Dna] i:nth-child(2){left:10%;top:11px;width:35%;height:7px;background:#9baea5}
+.directionPicker [data-preset=Dna] i:nth-child(3){right:10%;top:11px;width:38%;height:7px;background:#718b7f}
+.directionPicker [data-preset=Light] .compositionSample{background:#f9f8f2}
+.directionPicker [data-preset=Light] i:nth-child(1){left:8%;top:8px;width:28%;height:2px;background:#333}
+.directionPicker [data-preset=Light] i:nth-child(2){left:8%;top:13px;width:20%;height:1px;background:#888}
+.directionPicker [data-preset=Light] i:nth-child(3){right:8%;top:4px;width:40%;height:16px;background:#c7c7bb}
+.directionPicker [data-preset=Elegant] .compositionSample{background:#e5d8c6}
+.directionPicker [data-preset=Elegant] i:nth-child(1){left:12%;top:3px;width:33%;height:19px;background:#a48768}
+.directionPicker [data-preset=Elegant] i:nth-child(2){right:10%;top:7px;width:38%;height:5px;border-block:1px solid #625146}
+.directionPicker [data-preset=Elegant] i:nth-child(3){right:17%;top:16px;width:30%;height:1px;background:#625146}
+.directionPicker [data-preset=Bold] .compositionSample{background:#293454}
+.directionPicker [data-preset=Bold] i:nth-child(1){inset:-10% 5% -10% auto;width:36%;transform:skewX(-18deg);background:#e26f48}
+.directionPicker [data-preset=Bold] i:nth-child(2){left:9%;top:6px;width:49%;height:5px;background:#fff2df}
+.directionPicker [data-preset=Bold] i:nth-child(3){left:9%;top:14px;width:35%;height:5px;background:#fff2df}
+@media(max-width:440px){.directionPicker>div{grid-template-columns:repeat(2,minmax(0,1fr))}.directionPicker label{grid-template-columns:44px 1fr;align-items:center;gap:8px;min-height:44px;padding:6px}}

@@ -10,11 +10,25 @@ import { parseSitePreflightCheckpoint, type SitePreflightCheckpoint } from "@/li
 import { parseSiteGenerationRequestJournal, type SiteGenerationRequestJournal } from "./siteGenerationRecoveryClient";
 import { parseDirectLaunchIntent, type DirectLaunchIntent } from "./siteDirectClient";
 import { planSitePagesForCount, planSitePagesForIds } from "@/lib/sites/sitePagePlanning";
+import { SITE_IMAGE_UUID } from "@/lib/sites/siteImagePolicy";
 
 // The browser journal can contain result, preparation and publication snapshots.
 // This local character bound is separate from the server's UTF-8 project limit.
 export const QUICK_DRAFT_LIMIT = 2_000_000;
+export const SITE_DIRECTION_PRESETS = ["Light", "Elegant", "Bold"] as const;
+export type SiteDirectionPreset = typeof SITE_DIRECTION_PRESETS[number];
+export type SiteDirectionChoice = { preset: SiteDirectionPreset; visualDirection: string };
+const compositionBriefs: Record<SiteDirectionPreset, string> = {
+  Light: "Composition : ouverture aérée en deux colonnes, photographie cadrée, grille régulière, espaces généreux et repères fins.",
+  Elegant: "Composition : ouverture de revue avec photographie verticale décentrée, grands titres serif, alternance de récits et doubles pages asymétriques.",
+  Bold: "Composition : ouverture photographique pleine largeur, titre puissant, blocs graphiques contrastés et rythme de sections décalées.",
+};
+export function siteDirectionChoice(preset: SiteDirectionPreset, translatedBrief: string): SiteDirectionChoice {
+  return { preset, visualDirection: [translatedBrief, compositionBriefs[preset]].join(" ") };
+}
 export type SiteQuickDraft = { version: 2; accountId: string; startedFromDna?: true; instructions: string; media: SiteCreateMediaSelection; pageCount?: number;
+  excludedLibraryPhotoIds?: string[];
+  directionChoice?: SiteDirectionChoice;
   result: SiteGenerationResult | null; answers: CreationAnswers; generatedInstructions: string; inputSignature: string | null;
   enrichedMediaSignature: string | null; enrichmentComplete: boolean; imagePending: SiteMediaEnrichmentPending | null;
   imagePolicy?: SiteCreationMediaPolicy | null; mediaRecoveryBlocked: boolean; launchJournal: SiteLaunchIntent | null; directIntent?: DirectLaunchIntent | null; domain: RetainedDomainSelection | null; domainLaunchIntent: SiteDomainLaunchIntent | null; preflightDraft?: SitePreflightCheckpoint | null; generationJournal?: SiteGenerationRequestJournal | null };
@@ -82,7 +96,13 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
   if (source.directIntent != null && !directIntent) return null;
   const generationJournal = parseSiteGenerationRequestJournal(source.generationJournal, accountId);
   const pageCount = quickPageCount({ pageCount: source.pageCount as number | undefined, answers, result, generationJournal });
+  const excluded = source.excludedLibraryPhotoIds;
+  if (excluded !== undefined && (!Array.isArray(excluded) || excluded.length > 128 || excluded.some(id => typeof id !== "string" || !SITE_IMAGE_UUID.test(id)))) return null;
+  const choice = object(source.directionChoice);
+  if (source.directionChoice !== undefined && (!choice || !SITE_DIRECTION_PRESETS.includes(choice.preset as SiteDirectionPreset) || !instruction(choice.visualDirection) || !choice.visualDirection.trim())) return null;
   return { version: 2, accountId, ...(source.startedFromDna === true ? { startedFromDna: true as const } : {}), instructions, media, pageCount, result, answers, generatedInstructions, inputSignature,
+    ...(Array.isArray(excluded) ? { excludedLibraryPhotoIds: [...new Set<string>(excluded)] } : {}),
+    ...(choice ? { directionChoice: { preset: choice.preset as SiteDirectionPreset, visualDirection: choice.visualDirection as string } } : {}),
     enrichedMediaSignature: enrichmentComplete && source.enrichedMediaSignature === quickMediaSignature(media) ? source.enrichedMediaSignature as string : legacy && enrichmentComplete ? quickMediaSignature(media) : null,
     enrichmentComplete, imagePending, imagePolicy, mediaRecoveryBlocked, launchJournal: parseSiteLaunchIntent(source.launchJournal, accountId), domain: parseStoredDomainSelection(source.domain, accountId),
     directIntent, domainLaunchIntent: parseSiteDomainLaunchIntent(source.domainLaunchIntent, accountId), preflightDraft: parseSitePreflightCheckpoint(source.preflightDraft), generationJournal };

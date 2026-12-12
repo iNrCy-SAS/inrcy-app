@@ -8,6 +8,8 @@ import {selectSiteVideo} from "./siteVideos";
 import type {SiteMediaLibraryResult,SiteMediaSelectionResult} from "./mediaContracts";
 import {enforceRateLimit} from "@/lib/rateLimit";
 import type {SiteAccess} from "./access";
+import {shortlistSitePhotos} from "./sitePhotoDirection";
+import {SITE_IMAGE_MAX_BYTES} from "./siteImagePolicy";
 async function mediaMutation(request:Request,access:SiteAccess):Promise<Response|null>{
  let origin:URL;try{origin=new URL(request.headers.get("origin")||"");}catch{throw new SiteApiError("SITE_ORIGIN_REJECTED",403);}
  if(origin.origin!==new URL(request.url).origin||request.headers.get("sec-fetch-site")==="cross-site")throw new SiteApiError("SITE_ORIGIN_REJECTED",403);
@@ -16,6 +18,20 @@ async function mediaMutation(request:Request,access:SiteAccess):Promise<Response
 }
 export async function listSiteMedia(request:Request):Promise<SiteMediaLibraryResult>{
  const access=await requireSiteCreationAccess(request),offsetText=new URL(request.url).searchParams.get("offset")||"0";
+ if(new URL(request.url).searchParams.get("selection")==="photos"){
+  const result=await supabaseAdmin.from("pro_media_library")
+   .select("id,title,tags,width,height,original_file_name,content_hash_sha256")
+   .eq("user_id",access.accountId).eq("is_active",true).eq("bucket_name","inrcy-pro-media").eq("media_type","image")
+   .in("source",["mediatheque","site_upload","mediatheque_optimization"]).in("mime_type",["image/jpeg","image/png","image/webp","image/avif"])
+   .gt("size_bytes",0).lte("size_bytes",SITE_IMAGE_MAX_BYTES).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(80);
+  if(result.error)throw new SiteImageError("SITE_IMAGE_UNAVAILABLE",503);
+  const current=await requireSiteCreationAccess(request);
+  if(current.accountId!==access.accountId||current.actorId!==access.actorId)throw new SiteApiError("SITE_ACCOUNT_CHANGED",409);
+  return{ok:true,accountId:access.accountId,nextOffset:null,items:shortlistSitePhotos(result.data??[],8).map(row=>({
+   id:row.id,kind:"image",title:(row.title??"").slice(0,180),width:row.width,height:row.height,
+   previewUrl:buildMediaLibraryContentUrl(row.id)||"",
+  }))};
+ }
  if(!/^\d{1,4}$/u.test(offsetText)||Number(offsetText)>1000)throw new SiteImageError("SITE_IMAGE_INVALID_REQUEST");const offset=Number(offsetText);
  const result=await supabaseAdmin.from("pro_media_library").select("id,media_type,title,width,height").eq("user_id",access.accountId).in("media_type",["image","video"]).eq("is_active",true).neq("source","ai_media_generation_draft").or("media_metadata->>site_asset_kind.is.null,media_metadata->>site_asset_kind.neq.brand_logo").order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+4);
  if(result.error)throw new SiteImageError("SITE_IMAGE_UNAVAILABLE",503);const current=await requireSiteCreationAccess(request);if(current.accountId!==access.accountId||current.actorId!==access.actorId)throw new SiteApiError("SITE_ACCOUNT_CHANGED",409);

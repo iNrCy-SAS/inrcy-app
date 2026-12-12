@@ -41,6 +41,7 @@ export function siteError(error: unknown) {
     : new SiteApiError("SITE_UNAVAILABLE", 503);
   return siteJson({ ok: false, code: known.code, error: known.code === "SITE_SERVICES_DETAILS_REQUIRED"
     ? "Précisez les trois prestations distinctes à présenter dans l’ADN ou dans la description de votre activité."
+    : known.code === "SITE_CREATION_BUDGET_EXCEEDED" ? "Cette étape dépasserait le budget de création prévu pour ce nombre de pages."
     : known.code === "SITE_REFINEMENT_MODE_REQUIRED" ? "Choisissez le mode automatique pour réorganiser les sections ou modifier leur contenu."
     : known.code === "SITE_AI_PIPELINE_RECOVERY_REQUIRED" ? "Cette étape IA attend une vérification de son résultat. Reprenez la demande conservée sans la relancer."
     : "Cette opération Site Web n’a pas pu être effectuée." }, known.status);

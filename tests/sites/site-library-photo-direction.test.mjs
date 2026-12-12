@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { modules, ACCOUNT, OTHER } from './import-ai.fixture.mjs';
+import { action } from './page-selection.fixture.mjs';
+
+const uuid = n => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const photo = (n, title, width = 1600, height = 900) => ({
+  id: uuid(n), title, tags: [], width, height, original_file_name: title + '.jpeg', content_hash_sha256: String(n),
+});
+const load = modules();
+const { shortlistSitePhotos, siteCollectionPhotoBrief } = load('lib/sites/sitePhotoDirection.ts');
+
+test('the library shortlist opens wide, removes duplicate bytes and favors different subjects and formats', () => {
+  const rows = [photo(1,'Outils atelier',800,1200),photo(2,'Atelier bois 01'),photo(3,'Atelier bois 02'),
+    {...photo(4,'Projet renommé'),content_hash_sha256:'2'},photo(5,'Portrait décoratrice',700,700)];
+  const items = shortlistSitePhotos(rows,3);
+  assert.equal(items[0].id,uuid(2));
+  assert.ok(items.some(item=>item.id===uuid(5)));
+  assert.ok(!items.some(item=>[uuid(3),uuid(4)].includes(item.id)));
+  assert.deepEqual(shortlistSitePhotos(rows,3),items);
+  assert.equal(shortlistSitePhotos([photo(2,'Atelier bois 01'),photo(3,'Atelier bois 02')],8).length,1);
+  assert.deepEqual(shortlistSitePhotos([],8),[]);
+});
+
+test('the actual suggestions read stays in the account, limits originals, rechecks identity and only returns previews', async () => {
+  const calls = [], row = photo(1,'Atelier');
+  const query = { async limit(n) { calls.push(['limit',n]); return {data:[row],error:null}; } };
+  for (const method of ['select','eq','in','gt','lte','order']) query[method]=(...args)=>{calls.push([method,...args]);return query;};
+  let accessCount=0, change=false;
+  const service=modules({
+    './creationAccess':{requireSiteCreationAccess:async()=>({accountId:change&&++accessCount===2?OTHER:ACCOUNT,actorId:ACCOUNT})},
+    '@/lib/supabaseAdmin':{supabaseAdmin:{from(name){assert.equal(name,'pro_media_library');return query;}}},
+    '@/lib/mediaLibraryContentUrl':{buildMediaLibraryContentUrl:id=>'/private-preview/'+id},
+    './siteImages':{SiteImageError:Error},'./siteVideos':{},'@/lib/rateLimit':{},
+  })('lib/sites/siteMedia.ts');
+  const request = new Request('https://app.example.test/api/sites/media?selection=photos&accountId='+OTHER);
+  const result=await service.listSiteMedia(request);
+  assert.equal(result.accountId,ACCOUNT);
+  assert.deepEqual(result.items[0],{id:row.id,kind:'image',title:'Atelier',width:1600,height:900,previewUrl:'/private-preview/'+row.id});
+  for(const [key,value] of [['user_id',ACCOUNT],['is_active',true],['media_type','image'],['bucket_name','inrcy-pro-media']]){
+    assert.ok(calls.some(args=>args[0]==='eq'&&args[1]===key&&args[2]===value));
+  }
+  assert.ok(calls.some(args=>args[0]==='limit'&&args[1]===80));
+  assert.ok(!calls.find(args=>args[0]==='in'&&args[1]==='source')[2].includes('site_asset'));
+  change=true; await assert.rejects(service.listSiteMedia(request),error=>error.code==='SITE_ACCOUNT_CHANGED');
+});
+
+test('the creation click materializes only displayed choices before pricing and no paid request follows a failed selection', async () => {
+  const mediaClient=load('app/dashboard/sites/siteCreateMediaClient.ts');
+  const drafts=load('app/dashboard/sites/siteQuickCreateDraft.ts');
+  const initial=drafts.emptySiteQuickDraft(ACCOUNT), choices=[photo(1,'Atelier'),photo(2,'Matière')];
+  for(const failure of [false,true]){
+    const calls=[],draftRef={current:structuredClone(initial)},pending=[],stop=Error('end at creation-plan');
+    const scope={draftRef,siteNeedsImportedComposition:()=>false,pendingGeneration:()=>false,
+      run:task=>pending.push(task(AbortSignal.timeout(1000),()=>true)),setPhase:()=>{},setStage:()=>{},accountId:ACCOUNT,
+      selectSiteCreateMedia:async(account,id,title)=>{assert.equal(account,ACCOUNT);calls.push(id);if(failure&&calls.length===2)throw stop;return{kind:'image',image:{id,title,alt:title,source:'upload'}};},
+      siteLibraryPhotoAlt:mediaClient.siteLibraryPhotoAlt,t:()=>'',quickPageCount:drafts.quickPageCount,
+      siteCreationMediaPolicy:mediaClient.siteCreationMediaPolicy,update:patch=>Object.assign(draftRef.current,patch),
+      requestSiteJson:async()=>{calls.push('creation-plan');throw stop;},
+    };
+    action('generate',scope)(choices);
+    await assert.rejects(pending[0],error=>error===stop);
+    assert.deepEqual(calls,failure?choices.map(item=>item.id):[...choices.map(item=>item.id),'creation-plan']);
+    if(failure)assert.equal(draftRef.current.imagePolicy,null);
+    else assert.equal(draftRef.current.imagePolicy.maxGeneratedImages,8);
+  }
+});
+
+test('eight photographs use eight distinct shot types and section-specific subjects with stable retries', () => {
+  const section=n=>({type:n?'services':'hero',title:'Bloc '+n,body:'Description de '+n,items:['Objet '+n],cta:null});
+  const project={title:'Atelier',pages:[0,1,2].map(n=>({title:'Page '+n,sections:[0,1,2,3].map(section)}))};
+  const briefs=Array.from({length:8},(_,index)=>siteCollectionPhotoBrief(project,index,10));
+  assert.equal(new Set(briefs.map(brief=>brief.description.split(' — ').at(-1))).size,8);
+  assert.match(briefs[1].direction,/Bloc 1.+Objet 1/u);
+  assert.deepEqual(briefs[5],siteCollectionPhotoBrief(project,5,10));
+});
+
+test('photo suppression, replacement and swap preserve or update explicit block references correctly', () => {
+  const {removeSiteImage,replaceSiteImage,promoteSiteGalleryImage}=load('app/dashboard/sites/siteImagesClient.ts');
+  const p={pages:[{sections:[{presentation:{imageIds:['a','b'],background:'#fff'}},{title:'Unchanged'}]}],
+    visuals:{hero:{id:'a'},gallery:[{id:'b'},{id:'c'}],logo:{id:'logo'}}};
+  const swapped=promoteSiteGalleryImage(p,'b');assert.deepEqual(swapped.pages,p.pages);assert.deepEqual(swapped.visuals.gallery.map(item=>item.id),['a','c']);
+  const replaced=replaceSiteImage(p,{id:'b'},'hero');assert.deepEqual(replaced.pages[0].sections[0].presentation.imageIds,['b']);
+  const removed=removeSiteImage(replaced,'b');assert.deepEqual(removed.pages[0].sections[0].presentation,{imageIds:[],background:'#fff'});
+  assert.deepEqual(removed.pages[0].sections[1],p.pages[0].sections[1]);assert.deepEqual(removed.visuals.logo,p.visuals.logo);
+});

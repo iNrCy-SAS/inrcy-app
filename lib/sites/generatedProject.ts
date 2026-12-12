@@ -1,5 +1,6 @@
 import type { SiteGeneratedProject, SiteGeneratedPage, SiteGeneratedSection, SiteGenerationResult } from "@/lib/sites/generationContracts";
-import { parseSiteArtDirection } from "./siteArtDirection";
+import { parseSiteArtDirection, SITE_ART_V2_CHOICES, SITE_ART_V2_DENSITY, SITE_ART_V2_LAYOUTS } from "./siteArtDirection";
+import type { SiteBlockPresentation, SiteSharedRegions } from "./generationContracts";
 import { parseSiteImportSource } from "./siteImportProvenanceContracts";
 
 const legacyPageIds = new Set(["home", "services", "about", "approach", "faq", "contact"]);
@@ -40,7 +41,46 @@ function parseVisuals(value: unknown): NonNullable<SiteGeneratedProject["visuals
   for (const rawImage of raw.gallery) { const parsed = image(rawImage); if (!parsed) return null; gallery.push(parsed); }
   const logo = Object.hasOwn(raw, "logo") ? image(raw.logo) : undefined;
   if (Object.hasOwn(raw, "logo") && (!logo || logo.source !== "upload")) return null;
+  const surface = object(raw.logo)?.logoSurface;
+  if (surface !== undefined) {
+    if (!logo || typeof surface !== "string" || !/^#[a-f0-9]{6}$/iu.test(surface)) return null;
+    logo.logoSurface = surface;
+  }
   return { hero, gallery, ...(logo ? { logo } : {}) };
+}
+
+function parseSharedRegions(value: unknown): SiteSharedRegions | null {
+  const regions = object(value);
+  if (!regions || !Object.keys(regions).length || Object.keys(regions).some(key => key !== "footer" && key !== "news")) return null;
+  const result: SiteSharedRegions = {};
+  const hex = (color: unknown): color is string => typeof color === "string" && /^#[a-f0-9]{6}$/iu.test(color);
+  if (Object.hasOwn(regions, "footer")) {
+    const footer = object(regions.footer);
+    if (!footer || Object.keys(footer).length !== 1 || !hex(footer.background)) return null;
+    result.footer = { background: footer.background };
+  }
+  if (Object.hasOwn(regions, "news")) {
+    const news = object(regions.news);
+    if (!news || !Object.keys(news).length || Object.keys(news).some(key => key !== "background" && key !== "title")
+      || Object.hasOwn(news, "background") && !hex(news.background) || Object.hasOwn(news, "title") && !metaText(news.title, 120)) return null;
+    result.news = { ...(news.background ? { background: news.background as string } : {}), ...(news.title ? { title: news.title as string } : {}) };
+  }
+  return result;
+}
+function parseBlockPresentation(value: unknown, hero: boolean): SiteBlockPresentation | null {
+  const raw = object(value);
+  if (!raw || !Object.keys(raw).length || Object.keys(raw).some(key => !["background", ...(hero ? ["heroLayout", "heroHeading"] : ["layout"]), "density", "imageIds"].includes(key))) return null;
+  const { background, layout, heroLayout, heroHeading, density, imageIds } = raw;
+  if (background !== undefined && (typeof background !== "string" || !/^#[a-f0-9]{6}$/iu.test(background))
+    || layout !== undefined && !(SITE_ART_V2_LAYOUTS as readonly unknown[]).includes(layout)
+    || heroHeading !== undefined && !metaText(heroHeading, 120)
+    || heroLayout !== undefined && !(SITE_ART_V2_CHOICES.hero as readonly unknown[]).includes(heroLayout)
+    || density !== undefined && !(SITE_ART_V2_DENSITY as readonly unknown[]).includes(density)
+    || imageIds !== undefined && (!Array.isArray(imageIds) || imageIds.length > (hero ? 1 : 6) || new Set(imageIds).size !== imageIds.length
+      || imageIds.some(id => typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id)))) return null;
+  return { ...(background !== undefined ? { background } : {}), ...(layout !== undefined ? { layout } : {}),
+    ...(heroLayout !== undefined ? { heroLayout } : {}), ...(heroHeading !== undefined ? { heroHeading } : {}), ...(density !== undefined ? { density } : {}),
+    ...(imageIds !== undefined ? { imageIds: [...imageIds as string[]] } : {}) } as SiteBlockPresentation;
 }
 
 /** Local drafts are untrusted. Return a bounded whitelist; never render remote HTML or code. */
@@ -66,8 +106,11 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
       if (!section || !sectionTypes.has(String(section.type)) || !text(section.title, 120, 1) || !text(section.body, 1200)
         || !Array.isArray(section.items) || section.items.length > 6 || !section.items.every(item => text(item, 180))
         || (section.cta !== null && (!cta || !text(cta.label, 60, 1) || !actions.has(String(cta.action))))) return null;
+      const presentation = Object.hasOwn(section, "presentation") ? parseBlockPresentation(section.presentation, section.type === "hero") : undefined;
+      if (presentation === null || presentation && !isV2) return null;
       sections.push({ type: section.type as SiteGeneratedSection["type"], title: section.title, body: section.body,
-        items: [...section.items] as string[], cta: cta ? { label: cta.label as string, action: cta.action as NonNullable<SiteGeneratedSection["cta"]>["action"] } : null });
+        items: [...section.items] as string[], cta: cta ? { label: cta.label as string, action: cta.action as NonNullable<SiteGeneratedSection["cta"]>["action"] } : null,
+        ...(presentation ? { presentation } : {}) });
     }
     pages.push({ id: page.id as SiteGeneratedPage["id"], title: page.title,
       ...(isV2 && Object.hasOwn(page, "navLabel") ? { navLabel: page.navLabel as string } : {}), sections });
@@ -76,6 +119,8 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   if (Object.hasOwn(source, "design") && (typeof source.design !== "string" || !designs.has(source.design))) return null;
   const artDirection = Object.hasOwn(source, "artDirection") ? parseSiteArtDirection(source.artDirection, pages) : undefined;
   if (artDirection === null) return null;
+  const sharedRegions = Object.hasOwn(source, "sharedRegions") ? parseSharedRegions(source.sharedRegions) : undefined;
+  if (sharedRegions === null || sharedRegions && !isV2) return null;
   const importSource = Object.hasOwn(source, "importSource") ? parseSiteImportSource(source.importSource) : undefined;
   if (importSource === null) return null;
   const visuals = Object.hasOwn(source, "visuals") ? parseVisuals(source.visuals) : undefined;
@@ -105,7 +150,7 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   }
   return { id: source.id, generatedAt: source.generatedAt, title: source.title, tagline: source.tagline,
     language: source.language as SiteGeneratedProject["language"], tone: source.tone as SiteGeneratedProject["tone"], ...(source.design ? { design: source.design as SiteGeneratedProject["design"] } : {}), ...(artDirection ? { artDirection } : {}),
-    palette: { background: palette.background as string, surface: palette.surface as string, text: palette.text as string, accent: palette.accent as string },
+    ...(sharedRegions ? { sharedRegions } : {}), palette: { background: palette.background as string, surface: palette.surface as string, text: palette.text as string, accent: palette.accent as string },
     pages, contact: { email: contact.email as string | null, phone: contact.phone as string | null }, ...(serviceAreas ? { serviceAreas } : {}), ...(seo ? { seo } : {}), ...(visuals ? { visuals } : {}), ...(hasVideo ? { video } : {}), ...(importSource ? { importSource } : {}), publicationAllowed: false };
 }
 export function parseSiteGenerationResult(value: unknown, accountId: string): SiteGenerationResult | null {

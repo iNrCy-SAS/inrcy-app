@@ -6,7 +6,7 @@ before(()=>{process.env.INRCY_CREDENTIALS_SECRET='local-test-only-import-provena
 after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
 
 const direction={version:1,concept:'immersive',hero:'fullbleed',typography:'modern-sans',spacing:'airy',grid:'stacked',rhythm:'consistent',imageFrame:'square',imagePosition:'top',detail:'minimal'};
-function imageRuntime(){
+function imageRuntime(overrides={}){
  const observed={wallet:0,revalidated:0};
  const load=modules({
   './creationAccess':{requireSiteCreationAccess:async()=>{observed.revalidated++;return{accountId:ACCOUNT,actorId:ACCOUNT};}},
@@ -15,9 +15,25 @@ function imageRuntime(){
   '@/lib/aiGeneratedMediaRegistry':{acceptGeneratedAiMediaDraft:()=>assert.fail('no generated draft accepted during preparation')},
   '@/lib/dashboardEditionServer':{getDashboardEditionForAccountId:async()=> 'basic'},
   '@/lib/aiMediaGenerationQuota':{getAiMediaQuotaSnapshot:async()=>{observed.wallet++;return{creditsReady:true,credits:{remaining:37}};}},
+  ...overrides,
  });
  return{load,observed};
 }
+test('a creation photo above its supplier allowance is refused before a wallet read or an image grant',async()=>{
+ const terms=modules()('lib/aiMediaCreditsPricing.ts');
+ const f=imageRuntime({'@/lib/aiMediaCreditsPricing':{...terms,estimateAiMediaImageSupplierCostMicroUsd:()=>5_000_000}});
+ const project=(await convertApproved(f.load)).converted.project;
+ const api=f.load('lib/sites/siteImages.ts');
+ const prepare=(index,slot)=>api.prepareSiteImage(new Request('https://app.example.test/api/sites/images/prepare',{method:'POST',
+  body:JSON.stringify({project,requestId:'50000000-0000-4000-8000-000000000005',slot,collectionIndex:index})}));
+ await assert.rejects(prepare(0,'hero'),error=>error.code==='SITE_CREATION_BUDGET_EXCEEDED');
+ await assert.rejects(prepare(99,'gallery'),error=>error.code==='SITE_IMAGE_INVALID_REQUEST');
+ await assert.rejects(prepare(1,'hero'),error=>error.code==='SITE_IMAGE_INVALID_REQUEST');
+ assert.equal(f.observed.wallet,0);
+ const manual=await prepare(undefined,'gallery');
+ assert.equal(manual.quote.credits,5);
+ assert.equal(f.observed.wallet,1);
+});
 test('art direction changes the actual image brief and safe crop while all shared billable terms stay landscape FLUX',async()=>{
  const f=imageRuntime(),project=(await convertApproved(f.load)).converted.project;
  project.artDirection={...direction,sections:project.pages.map(p=>({pageId:p.id,layouts:p.sections.map(()=> 'split')}))};

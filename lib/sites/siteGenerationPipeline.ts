@@ -1,12 +1,17 @@
 import "server-only";
 import { aiGenerateJSON, getSiteAiNonDispatchReason } from "@/lib/aiGatewayClient";
 import { createAiOperationBudget } from "@/lib/aiGatewayPolicy";
+import { estimateAiGatewayCostMicroUsd } from "@/lib/aiGatewayEconomics";
+import { siteCreationBudget } from "./siteCreationBudget";
+import { SITE_CREATION_EDITORIAL_BRIEF } from "./siteEditorialReview";
 import { SiteApiError } from "./access";
 import { siteNonDispatchFailure } from "./siteGenerationNonDispatch";
 import { pipelineHash, type SitePipelineStore } from "./siteGenerationPipelineStore";
 import type { SitePipelinePlan, SitePipelineStage } from "./siteGenerationPipelineContracts";
 
 export type SitePipelineTask = { stage: SitePipelineStage; context: unknown; system: string; input: string; schema: Record<string, unknown>;
+  previousSchema?: Record<string, unknown>; guidance?: string;
+  reviewNewCreation?(output: Record<string, unknown>): void;
   validate(value: unknown): Record<string, unknown> };
 const invalidOutput = (error: unknown) => !!error && typeof error === "object" && "code" in error
   && (error.code === "SITE_AI_INVALID_RESPONSE" || error.code === "ai_gateway_invalid_output");
@@ -27,11 +32,19 @@ export async function executeSitePipeline(options: {
     for (;;) {
       const current = envelope.stage;
       if (current && (current.contextHash !== contextHash || current.model !== step.model)) throw recovery();
-      const requestFor = (repair: boolean) => {
-        const system = task.system + (repair ? repairInstruction : "");
-        return { system, requestHash: pipelineHash(JSON.stringify({ system, input: task.input, schema: task.schema, model: step.model, maxOutputTokens: step.maxOutputTokens })) };
+      const requestFor = (repair: boolean, previous: boolean) => {
+        const fresh = options.plan.scope === "fresh";
+        const guidance = previous ? "" : (task.guidance ?? "") + (fresh ? "\n" + SITE_CREATION_EDITORIAL_BRIEF[step.stage] : "");
+        const schema = previous ? task.previousSchema ?? task.schema : task.schema;
+        const system = task.system + guidance + (repair ? repairInstruction : "");
+        return { system, schema, requestHash: pipelineHash(JSON.stringify({ system, input: task.input, schema, model: step.model, maxOutputTokens: step.maxOutputTokens })) };
       };
-      if (current && current.requestHash !== requestFor(current.generation === 1).requestHash) throw recovery();
+      let previous = false;
+      if (current && current.requestHash !== requestFor(current.generation === 1, false).requestHash) {
+        // A pre-upgrade stage can resume its exact accepted request, including its single repair.
+        if (current.requestHash !== requestFor(current.generation === 1, true).requestHash) throw recovery();
+        previous = true;
+      }
       if (current?.state === "completed") {
         try { outputs[step.stage] = task.validate(JSON.parse(current.outputSerialized!)); } catch { throw recovery(); }
         break;
@@ -41,10 +54,20 @@ export async function executeSitePipeline(options: {
       // A transport refusal is terminal for this attempt. Only an invalid provider output can use the repair budget.
       if (repair && (!("errorCode" in current) || current.errorCode !== "SITE_AI_INVALID_RESPONSE")) throw recovery();
       if (repair && (current.generation !== 0 || envelope.run.repairUsed)) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
+      const { system, schema, requestHash } = requestFor(!!repair, previous);
+      if (options.plan.scope === "fresh") {
+        const allowance = siteCreationBudget(options.plan.pageIds.length);
+        // Bound by UTF-8 bytes, including structured output instructions and room for transport framing.
+        // Reserve the entire output ceiling even if the answer eventually uses fewer tokens.
+        const inputTokens = Buffer.byteLength(system) + Buffer.byteLength(task.input) + Buffer.byteLength(JSON.stringify(schema)) + 1024;
+        const reserved = estimateAiGatewayCostMicroUsd(step.model, { inputTokens, outputTokens: step.maxOutputTokens });
+        if (!allowance || !Number.isSafeInteger(reserved) || reserved > allowance.maxModelCallMicroUsd) {
+          throw new SiteApiError("SITE_CREATION_BUDGET_EXCEEDED", 422);
+        }
+      }
       await options.beforeCall(); options.signal.throwIfAborted();
       const remaining = Date.parse(envelope.run.deadlineAt) - Date.now(), timeoutMs = Math.min(step.timeoutMs, repair ? 45000 : 110000, remaining - 1000);
       if (timeoutMs < 5000) throw new SiteApiError("SITE_TIMEOUT", 408);
-      const { system, requestHash } = requestFor(!!repair);
       const begin = { contextHash, requestHash, model: step.model, outputTokens: step.maxOutputTokens, timeoutMs, repair };
       try { envelope = await options.store.stage(step.stage, "begin", begin); }
       catch { // A lost begin ACK is read-only: even an empty read cannot authorize a paid re-dispatch here.
@@ -61,8 +84,9 @@ export async function executeSitePipeline(options: {
         const raw = await aiGenerateJSON<Record<string, unknown>>({ feature: "sites.generate", accountId: options.accountId, model: step.model,
           budget, system, input: task.input, maxOutputTokens: step.maxOutputTokens, retries: 0, allowProviderFallback: false,
           timeoutMs, deadlineAt: Date.parse(envelope.run.deadlineAt), returnInvalidOutputToCaller: true,
-          responseSchema: { name: `inrcy_sites_${step.stage}_v1`, strict: true, schema: task.schema } });
+          responseSchema: { name: `inrcy_sites_${step.stage}_v1`, strict: true, schema } });
         output = task.validate(raw);
+        if (!previous && options.plan.scope === "fresh") task.reviewNewCreation?.(output);
       } catch (error) {
         const refusal = getSiteAiNonDispatchReason(error);
         if (refusal) {

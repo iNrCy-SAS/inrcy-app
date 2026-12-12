@@ -8,6 +8,11 @@ const { project } = await import(pathToFileURL(path.join(BASE, 'tests/sites/stat
 const entry = 'app/dashboard/sites/SiteQuickCreate.tsx';
 const dictionary = JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'), 'utf8')).siteWorkspace;
 const drafts = modules()('app/dashboard/sites/siteQuickCreateDraft.ts');
+function isLibraryShortlist(request) {
+ const url = new URL(request.url());
+ return request.method() === 'GET' && url.pathname === '/api/sites/media' && url.search === '?selection=photos'
+  && request.headers()['x-inrcy-account-id'] === ACCOUNT;
+}
 
 // Bundle the real workspace, parsers, recovery clients and dialog event. Unused sibling panels are inert.
 function workspaceBundle() {
@@ -32,7 +37,7 @@ function workspaceBundle() {
   ['react','react','react.production.js'],['react/jsx-runtime','react','react-jsx-runtime.production.js'],
   ['react-dom','react-dom','react-dom.production.js'],['react-dom/client','react-dom','react-dom-client.production.js'],['scheduler','scheduler','scheduler.production.js'],
  ]) sources[name] = fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')),'cjs',filename),'utf8');
- sources.css = 'module.exports = {};';
+ sources.css = 'module.exports = {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};';
  sources['next-intl'] = "module.exports = { useLocale: () => 'fr-FR', useTranslations: () => (key, values) => (dictionary[key] || key).replace('{count}', values?.count ?? '') };";
  return `const sources=${JSON.stringify(sources)},aliases=${JSON.stringify(aliases)},cache={},dictionary=${JSON.stringify(dictionary)};
  function load(id){if(cache[id])return cache[id].exports;if(!sources[id])throw Error('Missing fixture module '+id);const m=cache[id]={exports:{}};new Function('module','exports','require','process','dictionary',sources[id])(m,m.exports,x=>load(aliases[id]?.[x]??x),{env:{NODE_ENV:'production'}},dictionary);return m.exports;}
@@ -63,6 +68,7 @@ test('imported preview → confirm → three-page form → reload offers the sav
    else if (method==='GET' && pathname==='/api/sites/direct') data={site:null,publication:null};
    else if (method==='GET' && pathname==='/api/sites/direct/domains') data={launch:null,launchAllowed:true};
    else if (method==='GET' && pathname==='/api/sites/generation-journal') data={journal:null};
+   else if (isLibraryShortlist(route.request())) data={items:[],nextOffset:null};
    else { unexpected.push([method,pathname]);return route.abort(); }
    return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
   });
@@ -79,8 +85,19 @@ test('imported preview → confirm → three-page form → reload offers the sav
   await page.locator('[data-site-page-picker]').waitFor().catch(async error=>{throw new Error(JSON.stringify({errors,unexpected,writes:writes.length,ui:await page.locator('main').innerText()}),{cause:error});});
   assert.equal(writes.length,1); assert.deepEqual(writes[0].project,JSON.parse(encoded).result.project);
   assert.equal(await page.getByRole('button',{name:'3 pages',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.setViewportSize({width:390,height:844});
+  await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/SiteQuickCreate.module.css'),'utf8')});
+  const picker=page.locator('[data-site-direction-picker]');
+  assert.ok(await picker.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+  const layouts=await picker.locator('label:not([data-preset=Dna]) .compositionSample i:first-child').evaluateAll(nodes=>nodes.map(node=>{
+    const box=node.getBoundingClientRect(),style=getComputedStyle(node);return [Math.round(box.width),Math.round(box.height),style.transform].join('/');
+  }));
+  assert.equal(new Set(layouts).size,3);
+  assert.ok(await page.getByRole('radio',{name:dictionary.generationStyleDna,exact:true}).isChecked());
+  await page.getByRole('radio',{name:dictionary.generationStyleElegant,exact:true}).check();
   await page.reload();await page.addScriptTag({content:bundle});await page.locator('[data-site-draft-recovery]').waitFor();
   assert.equal(await page.locator('[data-site-page-picker]').isVisible(),true);assert.equal(await button.count(),0);
+  assert.ok(await page.getByRole('radio',{name:dictionary.generationStyleElegant,exact:true}).isChecked());
   await page.getByRole('button',{name:dictionary.draftRecoveryKeepLocal}).click();
   await page.getByRole('button',{name:'8 pages',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:'8 pages',exact:true}).getAttribute('aria-pressed'),'true');
@@ -114,6 +131,7 @@ test('a stale tab never restores its old preview over another tab on cancel, ver
    }else if(method==='GET' && pathname==='/api/sites/drafts')data={draft:null};
    else if(method==='GET' && pathname==='/api/sites/direct')data={site:null,publication:null};
    else if(method==='GET' && pathname==='/api/sites/direct/domains')data={launch:null,launchAllowed:true};
+   else if(isLibraryShortlist(route.request()))data={items:[],nextOffset:null};
    else{unexpected.push([method,pathname]);return route.abort();}
    return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
   });

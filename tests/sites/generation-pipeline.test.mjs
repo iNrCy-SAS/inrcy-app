@@ -32,9 +32,9 @@ function store(now,{lostComplete=false,unknown=false,lostBegin=false}={}){
   return{run:{...run},stage:row??null,dispatchAllowed};
  }};
 }
-function harness({ids=['home','services','contact'],http,storeOptions}={}){
+function harness({ids=['home','services','contact'],http,storeOptions,overrides}={}){
  const project=artifact(ids),state=structuredClone(STATE);state.questionnaire.fields.services.value=['Conseil','Jardin','Terrasse'];state.questionnaire.fields.description.value='Notre activité de conseil aide à préparer le jardin et la terrasse.';
- const h=runtime({http:(request,index)=>http?.(request,index,project)??{durationMs:1000,value:stage(request)==='direction'?direction(project):stage(request)==='writing'?writing(project):project.seo}});
+ const h=runtime({overrides,http:(request,index)=>http?.(request,index,project)??{durationMs:1000,value:stage(request)==='direction'?direction(project):stage(request)==='writing'?writing(project):project.seo}});
  const s=store(h.now,storeOptions),gen=h.load('lib/sites/siteGeneration.ts'),multi=h.load('lib/sites/siteGenerationMultimodel.ts');let before=0;
  const options={accountId:'30000000-0000-4000-8000-000000000003',pageIds:ids,system:gen.siteGenerationPrompt(state,'',ids).system,briefInput:gen.siteGenerationPrompt(state,'',ids).input,instruction:'',brand:BRAND,store:s,signal:new AbortController().signal,beforeCall:async()=>{before++;},validateFragments:strings=>gen.validateSiteTextFragments(strings,state),validate:value=>gen.validateSiteGeneratedText(value,state,ids,undefined,true)};
  return{h,s,project,options,multi,get before(){return before;},run:patch=>multi.generateSiteWithModels({...options,...patch})};
@@ -44,6 +44,134 @@ function assertStrict(schema){
  if(schema.type==='object'){assert.equal(schema.additionalProperties,false);assert.deepEqual([...schema.required].sort(),Object.keys(schema.properties).sort());}
  if(schema.properties)Object.values(schema.properties).forEach(assertStrict);if(schema.items)assertStrict(schema.items);schema.anyOf?.forEach(assertStrict);
 }
+test('a block refinement sends a closed patch, preserves siblings and reuses the saved checkpoint', async () => {
+  const changes = [{ field: 'title', value: 'Le conseil pour votre projet' }, { field: 'background', value: '#162a54' }];
+  const f = harness({ http: () => ({ durationMs: 200, value: { changes } }) });
+  const source = structuredClone(f.project), expected = structuredClone(source);
+  expected.pages[1].sections[1].title = changes[0].value;
+  expected.pages[1].sections[1].presentation = { background: changes[1].value };
+  const request = { source, blockTarget: {pageId:'services',sectionIndex:1,part:'auto'}, instruction:'Rédige un titre plus court et applique un fond bleu.' };
+  assert.deepEqual(await f.run(request), expected);
+  assert.deepEqual(await f.run(request), expected);
+  assert.deepEqual(source, f.project);
+  assert.equal(f.h.requests.length, 1);
+  assertStrict(f.h.requests[0].body.text.format.schema);
+  assert.equal(f.h.requests[0].body.text.format.schema.properties.changes.items.anyOf.some(form => form.properties.field.enum.includes('palette')), false);
+});
+
+test('block-specific tabs reject cross-tab edits, fabricated photos, global properties and invalid targets', async () => {
+  for (const [part, changes] of [['design',[{field:'body',value:'Un texte'}]], ['text',[{field:'palette',value:'#ffffff'}]],
+    ['text',[{field:'title',value:'Titre',pageId:'contact'}]], ['auto',[{field:'photos',value:[900]}]]]) {
+    const f=harness({http:()=>({durationMs:100,value:{changes}})}), source=structuredClone(f.project);
+    await assert.rejects(f.run({source,blockTarget:{pageId:'home',sectionIndex:1,part},instruction:'Modifie ce bloc'}),error=>error.code==='SITE_AI_INVALID_RESPONSE');
+    assert.deepEqual(source,f.project);
+  }
+  const f=harness();
+  for (const blockTarget of [{pageId:'home',sectionIndex:5,part:'text'},{pageId:'home',sectionIndex:1,part:'images'}]) {
+    await assert.rejects(f.run({source:f.project,blockTarget,instruction:'Modifier'}));
+  }
+  for (const instruction of ['Colore le pied de page','Rends le widget bleu','Change le header']) {
+    await assert.rejects(f.run({source:f.project,blockTarget:{pageId:'home',sectionIndex:1,part:'design'},instruction}),e=>e.code==='SITE_REFINEMENT_MODE_REQUIRED');
+  }
+  assert.equal(f.h.requests.length,0);
+});
+test('shared surfaces and news heading use one scoped stage, restore the same result and preserve other regions',async()=>{
+  for(const [mode,instruction,output,expected] of [
+    ['footer_surface','#112233',{background:'#112233'},{footer:{background:'#112233'},news:{title:'Actualités'}}],
+    ['news_surface','#668899',{background:'#668899'},{footer:{background:'#ddeeff'},news:{title:'Actualités',background:'#668899'}}],
+    ['news_title','Conseils du studio',{title:'Conseils du studio'},{footer:{background:'#ddeeff'},news:{title:'Conseils du studio'}}]
+  ]){
+    const f=harness({http:()=>({durationMs:100,value:output})}),source=structuredClone(f.project);
+    source.sharedRegions={footer:{background:'#ddeeff'},news:{title:'Actualités'}};
+    const request={source,mode,instruction},first=await f.run(request),again=await f.run(request);
+    assert.deepEqual({...source,...first},{...source,sharedRegions:expected});
+    assert.deepEqual(again,first);assert.equal(f.h.requests.length,1);
+    assert.deepEqual(Object.keys(f.h.requests[0].body.text.format.schema.properties),Object.keys(output));
+    assert.deepEqual(source.sharedRegions,{footer:{background:'#ddeeff'},news:{title:'Actualités'}});
+  }
+  for(const [mode,instruction,value] of [['news_title','Infos',{title:'Autre'}],['news_surface','#334455',{background:'#445566'}],['footer_surface','#336699',{background:'#336699',url:'https://example.test/'}]]){
+    const f=harness({http:()=>({durationMs:100,value})});await assert.rejects(f.run({source:f.project,mode,instruction}),e=>e.code==='SITE_AI_INVALID_RESPONSE');
+  }
+});
+test('the header colour picker reaches the isolated historical route and enforces the exact chosen RGB',async()=>{
+  for (const returned of ['#112255','#556622']) {
+    const f=harness({http:()=>({durationMs:100,value:{headerBackground:returned}})});
+    const request={source:f.project,instruction:'Mets le header en #112255',mode:'design'};
+    if(returned==='#112255') {
+      const result=await f.run(request);assert.equal(result.artDirection.headerBackground,returned);
+      assert.deepEqual(result.pages,f.project.pages);assert.deepEqual(result.palette,f.project.palette);
+    } else await assert.rejects(f.run(request),e=>e.code==='SITE_AI_INVALID_RESPONSE');
+    assert.ok(f.h.requests.every(r=>Object.keys(r.body.text.format.schema.properties).join()==='headerBackground'));
+  }
+});
+test('a saved project keeps its scoped presentation and logo through global writing, SEO and rendering', async () => {
+  const { project: makeProject } = await import('./static-renderer.fixture.mjs');
+  const f = harness(), seo = harness(), source = { ...makeProject({ media: true, count: 3 }), ...structuredClone(f.project) };
+  const parse = f.h.load('lib/sites/generatedProject.ts').parseGeneratedSite;
+  const render = f.h.load('lib/sites/siteStaticRenderer.ts').renderStaticSiteBody;
+  const logoId = '70000000-0000-4000-8000-000000000007', photo = source.visuals.gallery[0];
+  source.visuals.logo = { ...photo, id: logoId, url: photo.url.replace(photo.id, logoId), logoSurface: '#ffffff' };
+  source.pages[0].sections[0].presentation = { heroHeading: 'Le conseil pour votre projet', heroLayout: 'stacked', imageIds: [] };
+  source.pages[0].sections[1].presentation = { background: '#442211', layout: 'carousel', density: 'detailed', imageIds: [photo.id, source.visuals.hero.id] };
+  const saved = parse(JSON.parse(JSON.stringify(source)));
+  const text = await f.run({ source: saved, instruction: 'Reformule les textes', mode: 'text' });
+  const rewritten = parse(JSON.parse(JSON.stringify({ ...saved, ...text })));
+  const metadata = await seo.run({ source: rewritten, instruction: 'Optimise le référencement', mode: 'seo' });
+  const final = parse(JSON.parse(JSON.stringify({ ...rewritten, ...metadata })));
+  for (const project of [rewritten, final]) {
+    assert.deepEqual(project.pages[0].sections.map(s => s.presentation), saved.pages[0].sections.map(s => s.presentation));
+    assert.deepEqual(project.visuals, saved.visuals);
+    const body = render({ project, pageId: 'home' });
+    assert.match(body, /<h1>Le conseil pour votre projet<\/h1>/u);
+    assert.match(body, /id="inrcy-section-home-2"[^>]+data-photo-flow="carousel"[^>]+--block-bg:#442211/u);
+    assert.ok(body.includes(saved.visuals.logo.url));
+  }
+  assert.deepEqual(final.pages, rewritten.pages, 'SEO may not change public copy or block overrides');
+});
+test('creation costs include each photo slot, all three models and one possible repair for each site size', async () => {
+  const { siteCreationBudget } = runtime().load('lib/sites/siteCreationBudget.ts');
+  for (const [index, amount] of [10, 15, 20, 25, 30, 35].entries()) {
+    const plan = siteCreationBudget(index + 3);
+    assert.equal(plan.totalMicroUsd, amount * 1_000_000);
+    assert.equal(plan.imageSlots, 4 * (index + 3) - 2);
+    assert.ok(4 * plan.maxModelCallMicroUsd + plan.imageSlots * plan.maxImageMicroUsd <= plan.totalMicroUsd);
+  }
+  for (const count of [2, 9, 3.5, NaN]) assert.equal(siteCreationBudget(count), null);
+  const f = harness({overrides:{'lib/aiGatewayEconomics.ts':{estimateAiGatewayCostMicroUsd:()=>2_000_001}}});
+  await assert.rejects(f.run(), error => error.code === 'SITE_CREATION_BUDGET_EXCEEDED');
+  assert.equal(f.h.requests.length, 0);
+  assert.equal(f.before, 0);
+  assert.equal(f.s.run.calls, 0);
+});
+
+test('only the writing stage retries when different pages recycle a long sentence inside distinct paragraphs', async () => {
+  const boilerplate = 'Avant de préparer votre projet de conseil, découvrez les différentes possibilités présentées et les informations nécessaires pour préciser votre demande.';
+  let writingAttempts = 0;
+  const f = harness({http(request, _index, project) {
+    if (stage(request) !== 'writing') return;
+    const output = writing(project);
+    if (++writingAttempts === 1) {
+      for (const page of output.pages.slice(0, 2)) page.sections[1].body += ' ' + boilerplate;
+    }
+    return {durationMs:100, value:output};
+  }});
+  const result = await f.run();
+  assert.deepEqual(f.h.requests.map(stage), ['direction','writing','writing','seo']);
+  assert.ok(result.pages.every(page => page.sections.every(section => !section.body.includes(boilerplate))));
+});
+
+test('a duplicated search result retries SEO alone and retains design and copy', async () => {
+  let attempts = 0;
+  const f = harness({http(request, _index, project) {
+    if (stage(request) !== 'seo') return;
+    const seo = structuredClone(project.seo);
+    if (++attempts === 1) seo.pages[1] = {...seo.pages[0], id:seo.pages[1].id};
+    return {durationMs:100, value:seo};
+  }});
+  const result = await f.run();
+  assert.deepEqual(f.h.requests.map(stage), ['direction','writing','seo','seo']);
+  assert.deepEqual(result.seo, f.project.seo);
+});
 test('brand overrides require affirmative palette instructions, including against a stored preference', async () => {
   const { siteBrandIntent } = runtime().load('lib/sites/siteBrandIntent.ts');
   for (const instruction of ['Ne change pas les couleurs du logo', 'Do not change the brand palette', 'Garde la charte']) {
@@ -110,6 +238,23 @@ test('fresh3..8 uses three exact premium model stages and strict fact/plan schem
 });
 test('a completed checkpoint replay validates immutable outputs and sends zero additional provider requests',async()=>{
  const f=harness(),first=await f.run(),calls=f.h.requests.length,events=f.s.events.length,second=await f.run();assert.deepEqual(second,first);assert.equal(f.h.requests.length,calls);assert.ok(f.s.events.slice(events).every(e=>e.event==='read'));
+});
+
+test('completed stages from the previous release replay with their original prompt and schema fingerprints', async () => {
+  const f = harness();
+  const expected = await f.run();
+  // Captured from the same three-page fixture at e3c53d8 before adding block compositions.
+  const prior = {
+    direction:'c3fb10bf3a1fa50e47a532e10efe3e0aa41f97afbceec6b37ee38640bc439667',
+    writing:'504ea823f64fd0e5253af4362c8b33ea2c7d84e5bf29ad4701db0f7d94f80cdc',
+    seo:'823c296587ca3c3c7b4904ed126a6d341dcf179d0aeca3591e3ffccec21d88ef',
+  };
+  for (const [name, digest] of Object.entries(prior)) f.s.rows.get(name).requestHash = digest;
+  assert.deepEqual(await f.run(), expected);
+  assert.equal(f.h.requests.length, 3);
+  f.s.rows.get('direction').requestHash = '0'.repeat(64);
+  await assert.rejects(f.run(), error => error.code === 'SITE_AI_PIPELINE_RECOVERY_REQUIRED');
+  assert.equal(f.h.requests.length, 3);
 });
 test('one invalid writing step repairs only Opus, preserving direction and all4 calls under54k',async()=>{
  let writingCalls=0;const f=harness({http:(r,_i,p)=>{if(stage(r)==='writing'){const value=writing(p);if(!writingCalls++)value.pages[0].sections[0].body='Une équipe certifiée depuis 1999.';return{durationMs:1000,value};}return{durationMs:1000,value:stage(r)==='direction'?direction(p):p.seo};}});

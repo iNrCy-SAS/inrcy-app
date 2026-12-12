@@ -1,4 +1,4 @@
-import type { SiteGeneratedProject, SiteGenerationResult, SiteRefinementMode } from "@/lib/sites/generationContracts";
+import type { SiteBlockTarget, SiteGeneratedProject, SiteGenerationResult, SiteRefinementMode } from "@/lib/sites/generationContracts";
 import type { SiteCreationProjectAnswers } from "@/lib/sites/step4Contracts";
 import { parseGeneratedSite, parseSiteGenerationResult } from "@/lib/sites/generatedProject";
 import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
@@ -26,11 +26,11 @@ export async function generatePreview({ accountId, dnaRevision, answers, instruc
   signal.throwIfAborted(); const parsed = parseSiteGenerationResult(value, accountId);
   if (!parsed) throw new SiteConnectionRequestError("SITE_INVALID_RESPONSE"); return parsed;
 }
-export async function refinePreview({ accountId, dnaRevision, answers, project, instructions, refinementMode, signal, recovery }: {
-  accountId: string; dnaRevision: string; answers: SiteCreationProjectAnswers; project: SiteGeneratedProject; instructions: string; refinementMode?: SiteRefinementMode; signal: AbortSignal; recovery?: SiteGenerationRecoveryOptions;
+export async function refinePreview({ accountId, dnaRevision, answers, project, instructions, refinementMode, blockTarget, signal, recovery }: {
+  accountId: string; dnaRevision: string; answers: SiteCreationProjectAnswers; project: SiteGeneratedProject; instructions: string; refinementMode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; signal: AbortSignal; recovery?: SiteGenerationRecoveryOptions;
 }): Promise<SiteRecoverableGenerationResult> {
-  if (refinementMode !== undefined && !["auto", "design", "text", "seo"].includes(refinementMode)) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
-  const mode = refinementMode && refinementMode !== "auto" ? { refinementMode } : {};
+  if (refinementMode !== undefined && !["auto", "design", "text", "seo", "footer_surface", "news_surface", "news_title"].includes(refinementMode)) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
+  const mode = { ...(refinementMode && refinementMode !== "auto" ? { refinementMode } : {}), ...(blockTarget ? { blockTarget } : {}) };
   const current = parseGeneratedSite(project); if (!current) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
   if (current.id.startsWith("import-") && !current.importSource) throw new SiteConnectionRequestError("SITE_IMPORT_REFINEMENT_UNAVAILABLE");
   const instruction = checkedInstructions(instructions, true);

@@ -130,6 +130,27 @@ test('colored panels, official mark and native photo carousel remain readable an
       await page.goto(origin);
       assert.equal(await page.locator('[data-gallery-layout="mosaic"]').count(), 1);
       assert.equal(await page.locator('.inrcy-section-track').count(), 0);
+      project.artDirection.sections[0].layouts[1] = 'diptych';
+      project.artDirection.sections[0].layouts[2] = 'index';
+      project.palette.accent = '#f08546';
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 }); await page.goto(origin);
+        const diptych = page.locator('[data-layout="diptych"]'), index = page.locator('[data-layout="index"]');
+        assert.equal(await diptych.locator('.inrcy-section-image').count(), 2);
+        assert.equal(await diptych.locator('.inrcy-section-track').count(), 0);
+        const boxes = await diptych.locator('.inrcy-section-image').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+        assert.ok(boxes[1].left >= boxes[0].right && boxes.every(box => box.width >= 120));
+        assert.ok(boxes[0].height > boxes[1].height * 1.2, 'the double spread preserves two complementary crops');
+        assert.equal(await index.locator('.inrcy-section-items li').count(), 3);
+        assert.equal(await index.evaluate(node => getComputedStyle(node).display), width === 390 ? 'block' : 'grid');
+        assert.equal(await page.locator('header .inrcy-site-brand').evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+        if (output && engine === chromium) {
+          await page.locator('header.inrcy-site-header').screenshot({ path: path.join(output, 'masthead-' + width + '.png') });
+          await diptych.screenshot({ path: path.join(output, 'diptych-' + width + '.png') });
+          await index.screenshot({ path: path.join(output, 'index-' + width + '.png') });
+        }
+      }
       project.serviceAreas = ['France métropolitaine', 'Paris']; pageId = 'area';
       await page.setViewportSize({ width: 390, height: 900 }); await page.goto(origin);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));

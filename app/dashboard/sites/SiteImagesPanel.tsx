@@ -5,7 +5,7 @@ import type { SiteGeneratedImage, SiteGeneratedProject } from "@/lib/sites/gener
 import type { SiteImageLibraryResult, SiteImagePreparationResult, SiteImageSlot } from "@/lib/sites/imageContracts";
 import { SITE_CREATE_MEDIA_IMAGES_LIMIT, SITE_IMAGE_GALLERY_LIMIT, suggestedSiteImageAlt } from "@/lib/sites/siteImagePolicy";
 import { fetchSiteImageLibrary, generateSiteImageClient, parseSiteImagePreparation, prepareSiteImageClient,
-  replaceSiteImage, selectSiteImageClient, siteImagePendingKey, SiteImagesRequestError, uploadSiteImageClient } from "./siteImagesClient";
+  promoteSiteGalleryImage, removeSiteImage, replaceSiteImage, selectSiteImageClient, siteImagePendingKey, SiteImagesRequestError, uploadSiteImageClient } from "./siteImagesClient";
 import css from "./SiteImagesPanel.module.css";
 
 export type SiteImagesPanelProps = { accountId: string; project: SiteGeneratedProject; enabled: boolean; onClose: () => void;
@@ -82,7 +82,7 @@ export default function SiteImagesPanel({ accountId, project, enabled, onClose, 
     const image = await selectSiteImageClient(accountId, imageId, description, signal, true);
     if (valid()) { attach(image, pending.slot); savePending(null); }
   }); };
-  const remove = (image: SiteGeneratedImage) => { if (!canAct) return; onProjectChange({ ...project, visuals: { ...project.visuals, hero: hero?.id === image.id ? null : hero, gallery: gallery.filter(item => item.id !== image.id) } }); };
+  const remove = (image: SiteGeneratedImage) => { if (canAct) onProjectChange(removeSiteImage(project, image.id)); };
   const commitAlt = (image: SiteGeneratedImage) => {
     const value = (edits[image.id] ?? image.alt).trim();
     if (!value || value.length > 200 || /[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(value)) { setError("imagesErrorAlt"); setEdits(previous => ({ ...previous, [image.id]: image.alt })); return; }
@@ -94,6 +94,7 @@ export default function SiteImagesPanel({ accountId, project, enabled, onClose, 
     <figcaption><span>{image.source === "ai" ? t("imagesSourceAi") : t("imagesSourceUpload")}</span><button type="button" onClick={() => remove(image)} disabled={!canAct} aria-label={t("imagesRemoveNamed", { name: image.alt })}>×</button></figcaption>
     <input aria-label={t("imagesAlt")} maxLength={200} disabled={!canAct} value={edits[image.id] ?? image.alt}
       onChange={event => setEdits(previous => ({ ...previous, [image.id]: event.target.value }))} onBlur={() => commitAlt(image)} />
+    {!main && <button type="button" className={css.promote} disabled={!canAct} aria-label={t("mediaSimpleMakeHero",{name:image.alt})} onClick={() => onProjectChange(promoteSiteGalleryImage(project,image.id))}>{t("mediaGridSetHero")}</button>}
   </figure>;
   return <section className={css.panel} aria-labelledby={headingId} aria-busy={busy}>
     <header className={css.header}><div><span className={css.eyebrow}>iNrCy · Images</span><h2 id={headingId}>{t("imagesTitle")}</h2><p>{t("imagesIntro")}</p></div><button type="button" className={css.close} onClick={onClose} disabled={busy}>{t("imagesDone")} <span aria-hidden="true">↗</span></button></header>

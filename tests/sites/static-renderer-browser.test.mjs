@@ -24,9 +24,67 @@ function previewRuntime(){
  const choose=relative=>{const candidate=path.join(ROOT,relative);return existsSync(candidate)?candidate:path.join(BASE,relative);};
  const sources={};
  for(const [name,file]of [['react','react.production.js'],['react/jsx-runtime','react-jsx-runtime.production.js'],['react-dom','react-dom.production.js'],['react-dom/client','react-dom-client.production.js'],['scheduler','scheduler.production.js']]){const packageName=name.startsWith('react-dom')?'react-dom':name.startsWith('react')?'react':name;sources[name]=readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),'cjs',file),'utf8');}
- for(const file of['lib/sites/generatedProject.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteTypographyV2Fonts.ts','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
- return `const sources=${JSON.stringify(sources)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next-intl')return{useTranslations:()=>key=>key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
+ for(const file of['lib/sites/generatedProject.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteTypographyV2Fonts.ts','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+ return `const sources=${JSON.stringify(sources)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:()=>key=>key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
 }
+test('the modern editor requires scope, highlights the chosen block and sends its exact target on desktop and mobile', {timeout:60000}, async()=>{
+ const model=compositionProject('graphic',true);model.artDirection.sections[0].layouts[2]='accordion';
+ const accountId='30000000-0000-4000-8000-000000000003';
+ const newsUrl='https://app.inrcy.com/embed/actus?' + new URLSearchParams({site:'10000000-0000-4000-8000-000000000001',token:'s2.'+'A'.repeat(43),source:'site_web',layout:'carousel',design:'elegant',theme:'custom',accent:model.palette.accent,limit:'3',frameId:'inrcy-site-news'});
+ const code=`${previewRuntime()}
+ const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+ window.fetch=async input=>{
+   if(!String(input).startsWith('/api/sites/direct/news-widget?'))throw new Error('Unexpected request');
+   return Response.json({ok:true,accountId:${JSON.stringify(accountId)},widget:{url:${JSON.stringify(newsUrl)}}});
+ };
+ globalThis.edits=[];
+ load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
+   accountId:${JSON.stringify(accountId)},project:${JSON.stringify(model)},busy:false,domain:null,technicalUrl:null,error:null,
+   onClose(){},async onRefine(...args){globalThis.edits.push(args);},onChooseDomain(){},onPublish(){}
+ }));`;
+ for(const [browserType,width] of [[chromium,1280],[webkit,390]]){
+  const browser=await browserType.launch({headless:true});
+  try{
+   const page=await browser.newPage({viewport:{width,height:800}});
+   await page.route('**/*',route=>route.abort());await page.setContent('<div id="root"></div>');await page.addScriptTag({content:code});
+   await page.locator('#inrcy-site-news').waitFor({state:'attached'});
+   await page.locator('.inrcy-site-answer').first().evaluate(details=>{
+     details.open=true;globalThis.savedPreviewDetails=details;globalThis.savedPreviewFrame=document.querySelector('#inrcy-site-news');
+   });
+   await page.getByRole('button',{name:'quickModify',exact:true}).click();
+   const instruction=page.locator('#quick-site-ai-edit'),scope=page.locator('#quick-site-ai-scope'),apply=page.getByRole('button',{name:/quickApply/});
+   await instruction.fill('Raccourcis ce texte');assert.equal(await apply.isDisabled(),true);
+   assert.equal(await page.evaluate(()=>globalThis.savedPreviewDetails===document.querySelector('.inrcy-site-answer') &&
+     globalThis.savedPreviewDetails.open && globalThis.savedPreviewFrame===document.querySelector('#inrcy-site-news')),true,
+     'opening the editor and typing must preserve expanded FAQ and the existing iframe');
+   const shortcut=page.locator('[data-preview-edit="home:1"]');await shortcut.focus();await shortcut.press('Enter');
+   assert.equal(await scope.inputValue(),'home:1');await instruction.fill('Rends le footer rouge');
+   assert.equal(await apply.isDisabled(),true);assert.equal(await page.getByText('blockRegionUnavailable').count(),1);
+   await page.locator('[data-preview-edit="header"]').click();await page.locator('#quick-site-header-color').fill('#112255');
+   await apply.click();assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['Mets le header en #112255','design']);
+   await page.locator('[data-preview-edit="footer"]').focus();await page.keyboard.press('Enter');
+   assert.equal(await scope.inputValue(),'footer');await page.locator('#quick-site-header-color').fill('#ccddaa');await apply.click();
+   assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['#ccddaa','footer_surface']);
+   await page.locator('[data-preview-edit="news"]').focus();await page.keyboard.press('Enter');
+   await page.locator('#quick-site-header-color').fill('#558811');await apply.click();
+   assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['#558811','news_surface']);
+   await page.locator('#quick-site-news-part').selectOption('title');
+   assert.equal(await instruction.inputValue(),'Actualités');await instruction.fill('Carnet du studio');await apply.click();
+   assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['Carnet du studio','news_title']);
+   assert.equal(await page.locator('#inrcy-site-news').getAttribute('src'),newsUrl);
+   await scope.selectOption('home:1');await instruction.fill('Raccourcis ce texte');
+   await scope.selectOption('services:1');await page.locator('#quick-site-block-mode').selectOption('text');
+   await page.locator('#inrcy-section-services-2[data-editing-block=true]').waitFor();
+   await apply.click();assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['Raccourcis ce texte',undefined,{pageId:'services',sectionIndex:1,part:'text'}]);
+   await page.locator('#quick-site-block-mode').selectOption('images');await page.locator('#quick-site-block-photo').selectOption('2');
+   assert.equal(await instruction.inputValue(),'blockPhotoUse');
+   await scope.selectOption('site');await page.locator('#quick-site-ai-mode').selectOption('seo');
+   await instruction.fill('Améliore le SEO');await apply.click();
+   assert.deepEqual(await page.evaluate(()=>globalThis.edits.at(-1)),['Améliore le SEO','seo']);
+   assert.equal(await page.locator('[data-editing-block=true]').count(),0);
+  }finally{await browser.close();}
+ }
+});
 test('the actual full preview changes page locally with the shared renderer and preserves dialogue keyboard handling',{timeout:60000},async()=>{
  const browserCode=`${previewRuntime()}const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;globalThis.previewEvents={close:0,publish:0,refinements:[]};load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{project:${JSON.stringify(project({media:true}))},busy:false,domain:'atelier.test',technicalUrl:null,error:null,launchAllowed:true,onClose(){previewEvents.close++},async onRefine(instruction,mode){previewEvents.refinements.push({instruction,mode:mode??null})},onChooseDomain(){},onPublish(){previewEvents.publish++}}));`;
  const previewCss=readFileSync(path.join(BASE,'app/dashboard/sites/SiteFullPreview.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1');

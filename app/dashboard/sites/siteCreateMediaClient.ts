@@ -1,9 +1,11 @@
 "use client";
 import { quoteAiMediaCredits } from "@/lib/aiMediaCreditsPricing";
+import { siteCreationBudget } from "@/lib/sites/siteCreationBudget";
 import { uploadFileToMediaLibrary } from "@/lib/mediaLibraryUploadClient";
 import type { SiteGeneratedImage, SiteGeneratedProject, SiteGeneratedVideo } from "@/lib/sites/generationContracts";
 import type { SiteCreateMediaSelection, SiteCreateMediaContext, SiteMediaLibraryResult } from "@/lib/sites/mediaContracts";
 import type { SiteImagePreparationResult } from "@/lib/sites/imageContracts";
+import { siteCollectionPhotoBrief } from "@/lib/sites/sitePhotoDirection";
 import { isApprovedSiteVideoUrl, SITE_IMAGE_UUID, SITE_VIDEO_MAX_BYTES, SITE_VIDEO_MAX_SECONDS } from "@/lib/sites/siteImagePolicy";
 import { fetchSiteBrandLogoClient, generateSiteImageClient, parseSiteImage, parseSiteImagePreparation, prepareSiteImageClient, selectSiteImageClient, SiteImagesRequestError } from "./siteImagesClient";
 export type { SiteCreateMediaSelection, SiteCreateMediaContext } from "@/lib/sites/mediaContracts";
@@ -19,7 +21,7 @@ function failure(body:unknown):never{const code=object(body)?.code;throw new Sit
 export function siteCreationImageCredits():number{return quoteAiMediaCredits({kind:"image",operation:"generate",creationMode:"free",imageEngine:"flux",format:"landscape",inspirationImagesCount:0}).totalCredits;}
 /** More pages receive a larger visual collection. Chosen photographs always count first. */
 export function siteCreationMediaPlan(pageCount:number,selection:Pick<SiteCreateMediaSelection,"images"|"useAi">){
- const targetCount=Number.isInteger(pageCount)&&pageCount>=3&&pageCount<=8?4*pageCount-2:1;
+ const targetCount=siteCreationBudget(pageCount)?.imageSlots??1;
  const imageCount=selection.useAi?Math.max(0,targetCount-selection.images.length):0,unitCredits=siteCreationImageCredits();
  return{targetCount,imageCount,unitCredits,totalCredits:imageCount*unitCredits};
 }
@@ -51,21 +53,13 @@ export async function siteCollectionImageRequestId(accountId:string,project:Site
 export function siteMediaPendingMatchesSelection(pending:SiteMediaEnrichmentPending,selection:SiteCreateMediaSelection):boolean{
  return "version"in pending&&pending.selectionSignature===mediaSelectionSignature(selection);
 }
-const safeVisualText=(value:string)=>value.replace(/[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu," ").replace(/\s+/gu," ").trim();
-function collectionVisualBrief(project:SiteGeneratedProject,index:number){
- const count=project.pages.length,target=siteCreationMediaPlan(count,{images:[],useAi:true}).targetCount;
- const base=Math.floor(target/count),extra=target%count;let position=index,pageIndex=0;
- // Match publication's contiguous, balanced page groups: four images on the first pages, three on the last.
- for(;pageIndex<count-1;pageIndex++){const size=base+(pageIndex<extra?1:0);if(position<size)break;position-=size;}
- const page=project.pages[pageIndex]??project.pages[0];
- const subjects=["Ouverture éditoriale ample et lumineuse", "Gros plan du geste, des matières et du savoir-faire", "Scène d’usage du service, angle immersif", "Composition graphique de marque, lumière et textures"];
- const topic=safeVisualText(page?.title??project.title).slice(0,100),detail=safeVisualText(page?.sections.find(section=>section.type!=="hero")?.title??"").slice(0,65),subject=subjects[position%subjects.length];
- return{direction:(subject+'. Thème : '+topic+'; '+detail+'. Visuel distinct, palette de marque. Illustration éditoriale : jamais de réalisation client, équipe, lieu ou résultat présenté comme réel.').slice(0,400),
-  description:(topic+' — '+safeVisualText(project.title)+' · '+(position+1)).slice(0,200)};
-}
 export function defaultSiteMediaAlt(context?:SiteCreateMediaContext):string{
  const clean=(value:string)=>value.replace(/[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu," ").replace(/\s+/gu," ").trim();
  const first=clean(context?.services?.[0]||""),title=clean(context?.title||"");const chars=Array.from(first&&title&&first!==title?`${first} — ${title}`:first||title).slice(0,200);while(chars.join("").length>200)chars.pop();return chars.join("").trim();
+}
+export function siteLibraryPhotoAlt(title: string, fallback: string) {
+ const trimmed = title.replace(/[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu," ").replace(/\s+/gu," ").trim();
+ return (trimmed || fallback).slice(0,200);
 }
 export function parseSiteVideo(value:unknown,accountId:string):SiteGeneratedVideo|null{
  const row=object(value);if(!row||typeof row.id!=="string"||!SITE_IMAGE_UUID.test(row.id)||!isApprovedSiteVideoUrl(row.url,{accountId,videoId:row.id})||!alt(row.alt)||row.source!=="upload"
@@ -100,9 +94,10 @@ export function parseSiteMediaEnrichmentPending(value:unknown,accountId:string,p
  const preparation=parseSiteImagePreparation(row.preparation,accountId);if(!preparation)return null;
  return{accountId,projectId:project.id,generatedAt:project.generatedAt,preparation,...(row.brandLoaded===true?{brandLoaded:true as const,brandLogo}:{}),...(row.imageId?{imageId:row.imageId as string}:{})};
 }
-export async function fetchSiteCreateMediaLibrary(accountId:string,offset:number,signal:AbortSignal):Promise<SiteMediaLibraryResult>{
- const response=await fetch(`/api/sites/media?offset=${offset}`,{credentials:"include",cache:"no-store",headers:headers(accountId),signal});const raw:unknown=await response.json().catch(()=>null),body=object(raw);
- if(!response.ok||body?.ok!==true||body.accountId!==accountId||!Array.isArray(body.items)||body.items.length>4||!(body.nextOffset===null||Number.isSafeInteger(body.nextOffset)))failure(body);
+export async function fetchSiteCreateMediaLibrary(accountId:string,offset:number,signal:AbortSignal,shortlist=false):Promise<SiteMediaLibraryResult>{
+ const query=shortlist?"selection=photos":`offset=${offset}`;
+ const response=await fetch(`/api/sites/media?${query}`,{credentials:"include",cache:"no-store",headers:headers(accountId),signal});const raw:unknown=await response.json().catch(()=>null),body=object(raw);
+ if(!response.ok||body?.ok!==true||body.accountId!==accountId||!Array.isArray(body.items)||body.items.length>(shortlist?8:4)||!(body.nextOffset===null||Number.isSafeInteger(body.nextOffset)))failure(body);
  for(const rawItem of body.items){const item=object(rawItem);if(!item||typeof item.id!=="string"||!SITE_IMAGE_UUID.test(item.id)||!["image","video"].includes(String(item.kind))||typeof item.title!=="string"||item.title.length>180||typeof item.previewUrl!=="string"||!new RegExp(`^/api/media-library/items/${item.id}/content\\?token=[A-Za-z0-9_-]+$`,"u").test(item.previewUrl))failure(null);}
  return body as unknown as SiteMediaLibraryResult;
 }
@@ -158,10 +153,10 @@ export async function enrichSiteProjectMedia(args:{accountId:string;project:Site
    images=[...selection.images,...pending.completed];
    while(images.length<pending.targetCount){
     args.signal.throwIfAborted();
-    const brief=collectionVisualBrief(args.project,images.length);
+    const brief=siteCollectionPhotoBrief(args.project,images.length,pending.targetCount);
     if(!pending.preparation){
      const requestId=await siteCollectionImageRequestId(args.accountId,args.project,selection,images.length);args.signal.throwIfAborted();
-     const preparation=await prepareSiteImageClient(args.accountId,args.project,images.length?"gallery":"hero",brief.direction,args.signal,requestId);
+     const preparation=await prepareSiteImageClient(args.accountId,args.project,images.length?"gallery":"hero",brief.direction,args.signal,requestId,images.length);
      if(preparation.quote.credits!==pending.unitCredits)throw new SiteImagesRequestError("SITE_IMAGE_QUOTE_CHANGED");
      // Admit the whole remaining collection before its first paid call. Other concurrent use still goes through the server wallet.
      if(preparation.quote.remaining<(pending.targetCount-images.length)*pending.unitCredits)throw new SiteImagesRequestError("SITE_IMAGE_QUOTA_REACHED");

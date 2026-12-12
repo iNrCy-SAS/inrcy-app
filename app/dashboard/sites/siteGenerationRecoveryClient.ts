@@ -1,12 +1,12 @@
-import type { SiteGeneratedProject, SiteGenerationResult, SiteRefinementMode } from "@/lib/sites/generationContracts";
+import type { SiteBlockTarget, SiteGeneratedProject, SiteGenerationResult, SiteRefinementMode } from "@/lib/sites/generationContracts";
 import { parseGeneratedSite } from "@/lib/sites/generatedProject";
 import { parseSitePreflightDraft, type SitePreflightDraft } from "@/lib/sites/preflightDraftContracts";
-import { canonicalSiteGenerationInput, normalizeSiteGenerationPreferences, parseSiteGenerationRecoveryEnvelope, siteGenerationJournalHash,
+import { normalizeSiteBlockTarget, canonicalSiteGenerationInput, normalizeSiteGenerationPreferences, parseSiteGenerationRecoveryEnvelope, siteGenerationJournalHash,
   type SiteGenerationOperation, type SiteGenerationPreferences, type SiteGenerationRecoveryEnvelope, type SiteGenerationJournalSnapshot } from "@/lib/sites/siteGenerationJournalContracts";
 import type { SiteLaunchIntent } from "./siteCreateClient";
 import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
 
-type Input = { preferences: SiteGenerationPreferences; instruction: string; sourceProjectHash: string | null; refinementMode?: SiteRefinementMode };
+type Input = { preferences: SiteGenerationPreferences; instruction: string; sourceProjectHash: string | null; refinementMode?: SiteRefinementMode; blockTarget?: SiteBlockTarget };
 export type SiteGenerationRequestJournal = {
   version: 1; accountId: string; recovery: SiteGenerationRecoveryEnvelope; input: Input | null;
   status: "prepared" | "submitted" | SiteGenerationJournalSnapshot["status"]; newAttemptAllowed: boolean;
@@ -25,7 +25,7 @@ export class SiteGenerationPendingError extends SiteConnectionRequestError {
 }
 /** Only these finite preparation errors are safe and useful outside the canonical failed journal. */
 function knownFailureCode(current: SiteGenerationJournalSnapshot): string {
-  return current.errorCode === "SITE_SERVICES_DETAILS_REQUIRED" || current.errorCode === "SITE_REFINEMENT_MODE_REQUIRED"
+  return current.errorCode === "SITE_SERVICES_DETAILS_REQUIRED" || current.errorCode === "SITE_REFINEMENT_MODE_REQUIRED" || current.errorCode === "SITE_CREATION_BUDGET_EXCEEDED"
     ? current.errorCode : "SITE_GENERATION_ATTEMPT_FAILED";
 }
 /** Local state is a resume reference, never proof that another AI call is safe. */
@@ -36,10 +36,10 @@ export function parseSiteGenerationRequestJournal(value: unknown, accountId: str
     let input: Input | null = null;
     if (value.input !== null) {
       if (!object(value.input) || typeof value.input.instruction !== "string") return null;
-      const refinementMode = value.input.refinementMode;
-      if (refinementMode !== undefined && !["auto", "design", "text", "seo"].includes(String(refinementMode)) || recovery.operation !== "refine" && refinementMode !== undefined) return null;
+      const refinementMode = value.input.refinementMode, blockTarget = normalizeSiteBlockTarget(value.input.blockTarget);
+      if (refinementMode !== undefined && !["auto", "design", "text", "seo", "footer_surface", "news_surface", "news_title"].includes(String(refinementMode)) || recovery.operation !== "refine" && refinementMode !== undefined) return null;
       input = { preferences: normalizeSiteGenerationPreferences(value.input.preferences), instruction: value.input.instruction.trim(), sourceProjectHash: value.input.sourceProjectHash as string | null,
-        ...(refinementMode && refinementMode !== "auto" ? { refinementMode: refinementMode as SiteRefinementMode } : {}) };
+        ...(refinementMode && refinementMode !== "auto" ? { refinementMode: refinementMode as SiteRefinementMode } : {}), ...(blockTarget ? { blockTarget } : {}) };
       canonicalSiteGenerationInput({ operation: recovery.operation, accountId, dnaRevision: recovery.dnaRevision, ...input });
     }
     return { version: 1, accountId, recovery, input, status: value.status as SiteGenerationRequestJournal["status"], newAttemptAllowed: value.newAttemptAllowed, abandonAllowed: value.abandonAllowed === true };
@@ -99,20 +99,21 @@ async function wait(signal: AbortSignal) {
     signal.addEventListener("abort", aborted, { once: true }); if (signal.aborted) aborted();
   });
 }
-async function prepared(input: { operation: SiteGenerationOperation; dnaRevision: string; preferences: unknown; instruction: string; project?: SiteGeneratedProject; refinementMode?: SiteRefinementMode; intent: SiteLaunchIntent }, accountId: string): Promise<SiteGenerationRequestJournal> {
+async function prepared(input: { operation: SiteGenerationOperation; dnaRevision: string; preferences: unknown; instruction: string; project?: SiteGeneratedProject; refinementMode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; intent: SiteLaunchIntent }, accountId: string): Promise<SiteGenerationRequestJournal> {
   if (input.intent.accountId !== accountId || !input.intent.publicationKey) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");
   const source = input.operation === "refine" ? parseGeneratedSite(input.project) : null;
   if (input.operation === "refine" && !source) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
   const sourceProjectHash = source ? await hash(JSON.stringify(source)) : null;
-  if (input.refinementMode !== undefined && !["auto", "design", "text", "seo"].includes(input.refinementMode) || input.operation !== "refine" && input.refinementMode !== undefined) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
-  const mode = input.refinementMode && input.refinementMode !== "auto" ? { refinementMode: input.refinementMode } : {};
+  if (input.refinementMode !== undefined && !["auto", "design", "text", "seo", "footer_surface", "news_surface", "news_title"].includes(input.refinementMode) || input.operation !== "refine" && input.refinementMode !== undefined) throw new SiteConnectionRequestError("SITE_INVALID_REQUEST");
+  const blockTarget = normalizeSiteBlockTarget(input.blockTarget);
+  const mode = { ...(input.refinementMode && input.refinementMode !== "auto" ? { refinementMode: input.refinementMode } : {}), ...(blockTarget ? { blockTarget } : {}) };
   const preferences = normalizeSiteGenerationPreferences(input.preferences), canonical = canonicalSiteGenerationInput({ operation: input.operation, accountId, dnaRevision: input.dnaRevision, preferences, instruction: input.instruction, sourceProjectHash, ...mode });
   return { version: 1, accountId, recovery: parseSiteGenerationRecoveryEnvelope({ version: 1, operation: input.operation, draftKey: input.intent.prepareKey, prepareKey: input.intent.prepareKey,
     publicationKey: input.intent.publicationKey, expectedDraftVersion: 0, inputHash: await hash(canonical), dnaRevision: input.dnaRevision, publicationExpectedVersion: input.intent.publicationExpectedVersion ?? null }),
     input: { preferences, instruction: input.instruction.trim(), sourceProjectHash, ...mode }, status: "prepared", newAttemptAllowed: false };
 }
 /** An explicit new request may replace a terminal journal only after a fresh server decision. */
-export async function requestRecoverableSiteGeneration(options: Common & { operation: SiteGenerationOperation; dnaRevision: string; preferences: unknown; instruction: string; project?: SiteGeneratedProject; refinementMode?: SiteRefinementMode;
+export async function requestRecoverableSiteGeneration(options: Common & { operation: SiteGenerationOperation; dnaRevision: string; preferences: unknown; instruction: string; project?: SiteGeneratedProject; refinementMode?: SiteRefinementMode; blockTarget?: SiteBlockTarget;
   intent: SiteLaunchIntent; previous?: SiteGenerationRequestJournal | null }): Promise<SiteRecoveredGeneration> {
   const { accountId, signal } = options;
   let journal = await prepared(options, accountId), allocateKey = true; signal.throwIfAborted();
@@ -158,7 +159,7 @@ export async function resumeSiteGeneration(options: Common, saved: SiteGeneratio
     await remember({ ...journal!, status: "submitted", newAttemptAllowed: false });
     const { recovery, input } = journal!;
     const body = { dnaRevision: recovery.dnaRevision, answers: input!.preferences, recovery,
-      ...(recovery.operation === "generate" ? { instructions: input!.instruction } : { project: sourceProject, instruction: input!.instruction,
+      ...(recovery.operation === "generate" ? { instructions: input!.instruction } : { project: sourceProject, instruction: input!.instruction, ...(input!.blockTarget ? { blockTarget: input!.blockTarget } : {}),
         ...(input!.refinementMode && input!.refinementMode !== "auto" ? { refinementMode: input!.refinementMode } : {}) }) };
     const response = await requestSiteJson<{ accountId: string; recovery?: unknown; journal?: unknown; project?: unknown; blockedByOther?: boolean }>(recovery.operation === "generate" ? "/api/sites/generate" : "/api/sites/refine", accountId, signal, "POST", body);
     signal.throwIfAborted(); if (response.accountId !== accountId) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");

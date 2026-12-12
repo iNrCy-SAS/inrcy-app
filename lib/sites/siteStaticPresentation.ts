@@ -44,14 +44,14 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
     : pool.length ? [...pool.slice(pageIndex % pool.length), ...pool.slice(0, pageIndex % pool.length)] : [];
   const heroImage = collection ? rotated[0] ?? null : pageId === "home" ? project.visuals?.hero ?? null : plan.opening === "lead" ? rotated[0] ?? null : null;
   const used = new Set(heroImage ? [heroImage.id] : []);
-  // Reserve a usable pair for each explicit carousel before an earlier ordinary
+  // Reserve a usable pair for each explicit carousel or diptych before an earlier ordinary
   // gallery can consume the page's assets. Exhaustion gives later sections 1/0
   // photos deterministically; no asset is fetched, invented, or used twice.
   const reservations = new Map<number, SiteGeneratedImage[]>();
   const reservePool = rotated.filter(image => !used.has(image.id));
   let reserveIndex = 0;
   for (const [index] of page.sections.entries()) {
-    if (index === heroIndex || plan.layouts[index] !== "carousel") continue;
+    if (index === heroIndex || !["carousel", "diptych"].includes(plan.layouts[index])) continue;
     reservations.set(index, reservePool.slice(reserveIndex, reserveIndex + 2));
     reserveIndex += 2;
   }
@@ -61,8 +61,9 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
     const available = rotated.filter(image => !used.has(image.id) && !reservedIds.has(image.id));
     const reserved = reservations.get(index);
     // A carousel is itself a gallery intent, independent of an older media flag.
-    const images = reserved ? [...reserved, ...available.slice(0, 3 - reserved.length)]
+    const images = reserved ? [...reserved]
       : plan.media[index] === "gallery" ? available.slice(0, 3) : plan.media[index] === "feature" ? available.slice(0, 1) : [];
+    if (reserved && plan.layouts[index] === "carousel") images.push(...available.slice(0, 3 - reserved.length));
     for (const image of images) used.add(image.id);
     return [{ section, index, layout: plan.layouts[index], density: plan.density[index], images }];
   });
@@ -80,5 +81,27 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
       ?? sections[0];
     if (destination) destination.images.push(...remaining);
   }
-  return { art, page, plan, heroIndex, hero: heroIndex >= 0 ? page.sections[heroIndex] : null, heroImage, sections };
+  // Apply local choices after the original allocation. A local gallery cannot consume
+  // or release a sibling's assets, including after switching to or from a carousel.
+  const byId = new Map(pool.map(image => [image.id, image]));
+  const selectedPhotos = (ids: string[]) => ids.flatMap(id => { const photo = byId.get(id); return photo ? [photo] : []; });
+  const hero = heroIndex >= 0 ? page.sections[heroIndex] : null;
+  const assigned = new Set([heroImage?.id, ...sections.flatMap(item => item.images.map(image => image.id))]);
+  for (const item of sections) {
+    const overrides = item.section.presentation;
+    if (!overrides) continue;
+    item.layout = overrides.layout ?? item.layout;
+    item.density = overrides.density ?? item.density;
+    if (overrides.imageIds) {
+      item.images = selectedPhotos(overrides.imageIds);
+    } else if ((overrides.layout === "carousel" || overrides.layout === "diptych") && item.images.length < 2) {
+      // The local composition needs a pair. Prefer unused approved photos and retain
+      // the original allocations of every other block, even on a later refinement.
+      const candidates = [...new Set([...rotated, ...pool])].filter(photo => !item.images.includes(photo));
+      candidates.sort((a, b) => Number(assigned.has(a.id)) - Number(assigned.has(b.id))
+        || Number(a.id === heroImage?.id) - Number(b.id === heroImage?.id));
+      item.images = [...item.images, ...candidates.slice(0, 2 - item.images.length)];
+    }
+  }
+  return { art, page, plan, heroIndex, hero, heroImage: hero?.presentation?.imageIds ? selectedPhotos(hero.presentation.imageIds)[0] ?? null : heroImage, sections };
 }
