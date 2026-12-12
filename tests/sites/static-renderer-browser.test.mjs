@@ -24,7 +24,7 @@ function previewRuntime(dictionary={}){
  const choose=relative=>{const candidate=path.join(ROOT,relative);return existsSync(candidate)?candidate:path.join(BASE,relative);};
  const sources={};
  for(const [name,file]of [['react','react.production.js'],['react/jsx-runtime','react-jsx-runtime.production.js'],['react-dom','react-dom.production.js'],['react-dom/client','react-dom-client.production.js'],['scheduler','scheduler.production.js']]){const packageName=name.startsWith('react-dom')?'react-dom':name.startsWith('react')?'react':name;sources[name]=readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),'cjs',file),'utf8');}
- for(const file of['lib/sites/generatedProject.ts','lib/sites/siteProjectLimits.ts','lib/sites/siteLegalProfile.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteDesignSystems.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteEditorialMedia.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteContactForm.ts','lib/sites/siteFranceContours.generated.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteProgramShellStyles.ts','lib/sites/siteImmersiveShell.ts','lib/sites/siteImmersiveSectionsStyles.ts','lib/sites/siteSystemComposition.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','lib/sites/siteLegalDocuments.ts','app/dashboard/sites/SiteEditFeedback.tsx','app/dashboard/sites/SiteLegalEditor.tsx','app/dashboard/sites/SiteBlockPhotoPicker.tsx','app/dashboard/sites/SiteManualBlockEditor.tsx','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+ for(const file of['lib/sites/generatedProject.ts','lib/sites/siteProjectLimits.ts','lib/sites/siteLegalProfile.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteDesignSystems.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteEditorialSpreads.ts','lib/sites/sitePageArchitecture.ts','lib/sites/siteEditorialMedia.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteContactForm.ts','lib/sites/siteFranceContours.generated.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteProgramShellStyles.ts','lib/sites/siteImmersiveShell.ts','lib/sites/siteImmersiveSectionsStyles.ts','lib/sites/siteSystemComposition.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','lib/sites/siteLegalDocuments.ts','app/dashboard/sites/SiteEditFeedback.tsx','app/dashboard/sites/SiteLegalEditor.tsx','app/dashboard/sites/SiteBlockPhotoPicker.tsx','app/dashboard/sites/SiteManualBlockEditor.tsx','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  return `const sources=${JSON.stringify(sources)},dictionary=${JSON.stringify(dictionary)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:namespace=>key=>(namespace==="dashboard.siteLegal"?dictionary.siteLegal?.[key]:dictionary[key])??key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
 }
 test('exhausting Site Web credits leaves manual block editing and publishing available', {timeout:60000}, async()=>{
@@ -60,6 +60,33 @@ test('exhausting Site Web credits leaves manual block editing and publishing ava
   await page.getByRole('button',{name:'quickPublish ↗',exact:true}).click();
   assert.equal(await page.evaluate(()=>globalThis.calls.published),1);
  } finally {await browser.close();}
+});
+test('zooming another chapter in the actual preview preserves a manual edit until save', {timeout:60000},async()=>{
+ const model=compositionProject('graphic',true),program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
+ model.creationProgram={version:2,id:program.id};model.designIdentity='dynamic';model.designSystem='dynamique-4';model.editorialVolume='long-form-v1';
+ model.pages=program.pages.map(({id})=>({...structuredClone(model.pages.find(page=>page.id===id)??model.pages[1]),id}));
+ model.artDirection.sections=program.pages.map(({id})=>({...structuredClone(model.artDirection.sections.find(plan=>plan.pageId===id)??model.artDirection.sections[1]),pageId:id}));
+ const other=model.pages[0].sections[1];other.type='story';other.presentation={imageIds:[model.visuals.gallery[0].id]};
+ const runtime=previewRuntime()+`const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+  load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
+   project:${JSON.stringify(model)},busy:false,domain:null,technicalUrl:null,error:null,onClose(){},onRefine(){},onChooseDomain(){},onPublish(){},
+   async onManualSave(source,target,fields){window.saved={target,body:fields.body};return true;}
+  }));`;
+ for(const [engine,width] of [[chromium,1440],[webkit,390]]){
+  const browser=await engine.launch();try{
+   const page=await browser.newPage({viewport:{width,height:900}});await page.route('**/*',route=>route.abort());
+   await page.setContent('<div id="root"></div>');await page.addScriptTag({content:runtime});
+   await page.getByRole('button',{name:'siteDraftEdit',exact:true}).click();
+   const scope=page.locator('#quick-site-ai-scope'),body=page.getByRole('textbox',{name:'workspaceField_content',exact:true});
+   await body.fill('Ma rédaction en cours.');assert.equal(await scope.inputValue(),'home:0');
+   const zoom=page.locator('#inrcy-section-home-2 .inrcy-detail-view');
+   await zoom.locator('label span').click();assert.equal(await zoom.locator('input').isChecked(),true);
+   assert.equal(await scope.inputValue(),'home:0');assert.equal(await body.inputValue(),'Ma rédaction en cours.');
+   await zoom.locator('input').focus();await page.keyboard.press('Space');assert.equal(await zoom.locator('input').isChecked(),false);
+   await page.getByRole('button',{name:'save',exact:true}).click();
+   assert.deepEqual(await page.evaluate(()=>window.saved),{target:{pageId:'home',sectionIndex:0,part:'text'},body:'Ma rédaction en cours.'});
+  }finally{await browser.close();}
+ }
 });
 test('the modern editor requires scope, highlights the chosen block and sends its exact target on desktop and mobile', {timeout:60000}, async()=>{
  const model=compositionProject('graphic',true);model.artDirection.sections[0].layouts[2]='accordion';

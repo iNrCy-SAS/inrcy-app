@@ -185,7 +185,7 @@ export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSa
     }
     const destination=destinationOf(event.target.closest<HTMLAnchorElement>("a[data-site-page]"));
     if(destination){event.preventDefault();if(selectedBlock && selectedBlock.pageId !== destination)setScope("");navigate(destination);return;}
-    if (!editing || busy || event.target.closest("a,button,summary,input,iframe,video")) return;
+    if (!editing || busy || event.target.closest("a,button,summary,input,label,iframe,video")) return;
     const node=event.target.closest<HTMLElement>('[id^="inrcy-section-"]');
     const chosen=node && blockScopes.find(item=>node.id===`inrcy-section-${item.pageId}-${item.sectionIndex+1}`);
     if(chosen){setScope(chosen.value);setBlockPart(!manual && modern ? "auto" : "text");}

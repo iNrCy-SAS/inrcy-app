@@ -110,11 +110,26 @@ test('one four-page design adapts its direction, each writing brief, SEO and vis
     for (const request of f.h.requests) {
       const body=JSON.stringify(request.body);
       assert.ok(body.includes(example.profession) && body.includes(example.sector));
-      if(request.body.text.format.name.includes('_write_')) assert.ok(body.includes(example.question));
+      if(request.body.text.format.name.includes('_write_')) {
+        assert.ok(body.includes(example.question));
+        assert.ok(body.includes('COMPOSITION DES RUBRIQUES'));
+        assert.ok(body.includes('Intitulé bref : explication concrète') && body.includes('Sans méthode attestée, garde items vide'));
+        assert.ok(body.includes('Ne décris aucun visuel supposé'));
+      } else assert.equal(body.includes('COMPOSITION DES RUBRIQUES'),false);
     }
     assert.ok(JSON.stringify(f.h.requests.at(-2).body).includes('exemple de premier message'));
     assert.ok(JSON.stringify(f.h.requests.at(-1).body).includes('recherche distincte'));
   }
+});
+test('a paid long-form writing checkpoint keeps its original prompt and exact native copy after new component instructions',async()=>{
+ const previousModule=runtime().load('lib/sites/siteLongFormEditorial.ts');
+ const old=longFormHarness(4,undefined,{'lib/sites/siteLongFormEditorial.ts':{...previousModule,siteNativeBlockWritingGuidance:()=>''}});
+ const published=await old.f.run(old.options),fingerprints=[...old.f.s.rows.values()].map(row=>row.requestHash);
+ assert.ok(old.f.h.requests.every(request=>!JSON.stringify(request.body).includes('COMPOSITION DES RUBRIQUES')));
+ const resumed=longFormHarness(4);
+ assert.deepEqual(await resumed.f.run({...resumed.options,store:old.f.s}),published);
+ assert.deepEqual([...old.f.s.rows.values()].map(row=>row.requestHash),fingerprints);
+ assert.equal(resumed.f.h.requests.length,0);
 });
 test('nine reading languages count lexical words only in actual copy; stuffing and recycled claims cannot reach the editorial minimum',()=>{
  const {editorial}=longFormHarness(4);

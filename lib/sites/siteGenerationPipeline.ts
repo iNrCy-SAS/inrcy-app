@@ -12,10 +12,10 @@ import type { SiteGeneratedPageId } from "./generationContracts";
 
 export type SitePipelineTask = { stage: SitePipelineStage; context: unknown; system: string; input: string; schema: Record<string, unknown>;
   previousSchema?: Record<string, unknown>; guidance?: string; programGuidance?: string; identityGuidance?: string; programCopyGuidance?: string; coverGuidance?: string;
-  designSystemGuidance?: string; editorialContentGuidance?: string; editorialInput?: string; editorialNativeForm?: boolean;
+  designSystemGuidance?: string; editorialContentGuidance?: string; editorialInput?: string; editorialNativeForm?: boolean; nativeBlockWriting?: string;
   reviewNewCreation?(output: Record<string, unknown>): void;
   validate(value: unknown, applyProgram: boolean, applyIdentity: boolean, applyProgramCopy: boolean, applyCover: boolean, applyDesignSystem: boolean, applyEditorialContent: boolean): Record<string, unknown> };
-type PromptVersion = "editorial-content" | "design-system" | "cover" | "editorial" | "identity" | "program" | "release" | "legacy";
+type PromptVersion = "native-blocks" | "editorial-content" | "design-system" | "cover" | "editorial" | "identity" | "program" | "release" | "legacy";
 const invalidOutput = (error: unknown) => !!error && typeof error === "object" && "code" in error
   && (error.code === "SITE_AI_INVALID_RESPONSE" || error.code === "ai_gateway_invalid_output");
 const recovery = () => new SiteApiError("SITE_AI_PIPELINE_RECOVERY_REQUIRED", 503);
@@ -40,7 +40,8 @@ export async function executeSitePipeline(options: {
     for (;;) {
       const current = envelope.stage;
       if (current && (current.stage !== step.stage || current.contextHash !== contextHash || current.model !== step.model)) throw recovery();
-      const requestFor = (repair: boolean, version: PromptVersion) => {
+      const requestFor = (repair: boolean, candidate: PromptVersion) => {
+        const version = candidate === "native-blocks" ? "editorial-content" : candidate;
         const fresh = plan.scope === "fresh";
         const previous = version === "legacy";
         const guidance = previous ? "" : (task.guidance ?? "") + (fresh ? "\n" + SITE_CREATION_EDITORIAL_BRIEF[stage] : "");
@@ -52,7 +53,8 @@ export async function executeSitePipeline(options: {
         const baseSystem = version === "editorial-content" && task.editorialNativeForm ? sitePromptWithContactForm(task.system) : task.system;
         const system = baseSystem + guidance + program + identity + (editorial && version !== "editorial-content" ? task.programCopyGuidance ?? "" : "")
           + (version === "cover" ? task.coverGuidance ?? "" : "")
-          + (version === "design-system" ? task.designSystemGuidance ?? "" : "") + (repair ? repairInstruction : "");
+          + (version === "design-system" ? task.designSystemGuidance ?? "" : "")
+          + (candidate === "native-blocks" ? task.nativeBlockWriting : "") + (repair ? repairInstruction : "");
         const input = version === "editorial-content" ? task.editorialInput ?? task.input : task.input;
         return { system, input, schema, requestHash: pipelineHash(JSON.stringify({ system, input, schema, model: step.model, maxOutputTokens: step.maxOutputTokens })) };
       };
@@ -63,11 +65,12 @@ export async function executeSitePipeline(options: {
       if (task.programCopyGuidance && task.coverGuidance) versions.unshift("cover");
       if (task.programCopyGuidance && task.designSystemGuidance) versions.unshift("design-system");
       if (task.editorialContentGuidance) versions.unshift("editorial-content");
+      if (task.editorialContentGuidance && task.nativeBlockWriting) versions.unshift("native-blocks");
       // The exact stored fingerprint governs validation and retries. A historical
       // direction checkpoint never acquires the new composition or its marker.
       const version = current ? versions.find(item => requestFor(current.generation === 1, item).requestHash === current.requestHash) : versions[0];
       if (!version) throw recovery();
-      const applyEditorialContent = version === "editorial-content", applyDesignSystem = version === "design-system" || applyEditorialContent;
+      const applyEditorialContent = version === "editorial-content" || version === "native-blocks", applyDesignSystem = version === "design-system" || applyEditorialContent;
       const applyCover = version === "cover" || applyDesignSystem && Boolean(task.coverGuidance);
       const applyProgramCopy = version === "editorial" || applyCover || applyDesignSystem;
       const applyIdentity = version === "identity" || applyProgramCopy && Boolean(task.identityGuidance);

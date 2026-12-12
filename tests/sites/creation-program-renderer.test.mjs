@@ -33,7 +33,9 @@ test('immersive masthead and colophon use one brand link, a keyboard menu, local
     assert.equal(await end.evaluate(el=>getComputedStyle(el).backgroundColor),custom?'rgb(37, 72, 99)':'rgb(16, 16, 24)');
     assert.equal(await end.locator('a[href^="mailto:"]').count(),1);assert.equal(await end.locator('a[href^="tel:"]').count(),1);
     const wordmark=await end.locator('.inrcy-brand-name').evaluate(el=>[getComputedStyle(el).fontSize,getComputedStyle(el.parentElement).fontSize]);
-    assert.equal(wordmark[0],wordmark[1]);assert.ok(parseFloat(wordmark[0])>=(width<651?38:76),JSON.stringify({width,wordmark,custom}));
+    assert.equal(wordmark[0],wordmark[1]);assert.ok(parseFloat(wordmark[0])>=20 && parseFloat(wordmark[0])<=32,JSON.stringify({width,wordmark,custom}));
+    const logoBox=await end.locator(".inrcy-site-logo").boundingBox();assert.ok(logoBox.width<=46 && logoBox.height<=46);
+    assert.equal(await end.locator(".inrcy-site-logo").getAttribute("height"),"46");
     assert.equal(await end.locator('details > summary').count(),2);
     const button=mast.getByRole('link',{name:'Contact',exact:true});const logo=await mast.locator('.inrcy-mast-brand').boundingBox(),contact=await button.boundingBox();
     assert.ok(logo.x+logo.width<=contact.x && contact.x+contact.width<=width);
@@ -687,6 +689,165 @@ function longFormExample(system) {
  return project;
 }
 
+test('nine signed systems align section edges, service triptychs and Contact from phone to ultrawide', {timeout:140000}, async()=>{
+ const systems=load('lib/sites/siteDesignSystems.ts').SITE_DESIGN_SYSTEMS;
+ const browser=await chromium.launch();
+ try {
+  const tab=await browser.newPage({reducedMotion:'reduce'});await tab.route(/^https?:\/\//u,r=>r.abort());
+  for(const system of systems){
+   const project=longFormExample(system);project.artDirection.rhythm='progressive';
+   // The long-copy fixture repeats a story to exercise all six text slots.
+   // Here use the actual programme's services section to exercise the directory.
+   const directoryIndex=siteCreationProgram(system.pages,2).pages[0].blocks.findIndex(block=>block.type==='services');
+   const directory=project.pages[0].sections[directoryIndex];directory.type='services';delete directory.presentation;
+   const bundle=build(input({project})),files=new Map(bundle.files.map(f=>[f.path,f.content]));
+   for(const id of ['home',system.pages===4?'services':'service2','contact']){
+    const raw=files.get(id==='home'?'index.html':id+'/index.html');
+    await tab.setContent(raw.replace(/<link rel="stylesheet"[^>]+>/u,()=>'<style>'+files.get('assets/site.css')+'</style>'),{waitUntil:'domcontentloaded'});
+    for(const width of [320,768,1440,2560]){
+     await tab.setViewportSize({width,height:900});
+     const metrics=await tab.evaluate(()=>{
+      const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width};};
+      const main=rect(document.querySelector('main')),sections=document.querySelector('.inrcy-site-sections');
+      const boxes=[...sections.children].filter(e=>e.matches('section,article,.inrcy-visual-index,.inrcy-editorial-pair')).map(rect);
+      const cards=[...sections.querySelectorAll('a.inrcy-offer-card')];
+      return {main,boxes,total:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,
+       cards:cards.map(a=>({box:rect(a),cta:rect(a.querySelector('.inrcy-offer-link')),background:getComputedStyle(a).backgroundColor,href:a.dataset.sitePage})),
+       form:sections.querySelector('form')&&rect(sections.querySelector('form'))};
+     });
+     const msg=system.id+'/'+id+' at '+width;
+     assert.ok(metrics.boxes.length>0,msg);assert.ok(metrics.total<=width+1,msg+' overflow');
+     assert.ok(metrics.main.left>=14&&metrics.main.left<=49,msg+' main gutter '+metrics.main.left);
+     assert.ok(Math.abs(metrics.main.left-(metrics.viewport-metrics.main.right))<=1,msg+' asymmetric gutter');
+     for(const box of metrics.boxes)assert.ok(Math.abs(metrics.main.left-box.left)<=1&&Math.abs(metrics.main.right-box.right)<=1,msg+' inset '+JSON.stringify(box));
+     if(id==='home'&&system.pages>4){
+      assert.deepEqual(metrics.cards.map(c=>c.href),['services','service2','service3'],msg);
+      assert.equal(new Set(metrics.cards.map(c=>c.background)).size,3,msg+' three offer tones');
+      const first=metrics.cards[0];
+      for(const [i,card] of metrics.cards.entries()){
+       if(width>740){
+        assert.ok(Math.abs(card.box.top-first.box.top)<1&&Math.abs(card.box.bottom-first.box.bottom)<1,msg+' equal card height');
+        assert.ok(Math.abs(card.cta.bottom-first.cta.bottom)<1,msg+' CTA baseline');
+        assert.ok(Math.abs(card.box.width-first.box.width)<=1,msg+' card columns');
+       }else if(i>0)assert.ok(card.box.top>metrics.cards[i-1].box.bottom&&Math.abs(card.box.left-first.box.left)<=1,msg+' stacked cards');
+      }
+     }
+     if(id==='contact'){assert.ok(metrics.form.width<=921,msg+' width of fields');assert.ok(metrics.form.left>=metrics.main.left,msg);}
+    }
+   }
+  }
+ }finally{await browser.close();}
+});
+
+test('editorial portraits share the page with real copy and reflow in a narrow article, with and without a photograph',{timeout:60000},async()=>{
+ const system=load('lib/sites/siteDesignSystems.ts').siteDesignSystemFor(8,'dynamic');
+ const project=longFormExample(system),about=project.pages.find(page=>page.id==='about');
+ // Local choices on adjacent blocks leave the automatic article at its natural full width.
+ for(const index of [0,2])about.sections[index].presentation.density='brief';
+ const portrait=project.visuals.gallery.find(image=>image.id===about.sections[1].presentation.imageIds[0]);
+ Object.assign(portrait,{width:1024,height:1536,alt:'Une céramiste présente une pièce en grès bleu'});
+ const phrase='La lumière de la vitrine permet de distinguer la matière et le geste de la céramiste. ';
+ const paragraphs=Array.from({length:5},(_,i)=>'Lecture '+(i+1)+'. '+phrase.repeat(4).trim());
+ Object.assign(about.sections[1],{title:'Une pièce en vitrine, deux lecteurs',body:paragraphs.join('\n\n'),items:[],cta:{action:'contact',label:'Parler de la vitrine'}});
+ about.sections[3].presentation={imageIds:[]};
+ Object.assign(about.sections[3],{body:'Relire la description du vase.',items:[]});
+ const files=new Map(build(input({project})).files.map(file=>[file.path,file.content]));
+ const html=files.get('about/index.html').replace(/<link rel="stylesheet"[^>]+>/u,()=>'<style>'+files.get('assets/site.css')+'</style>');
+ for(const [engine,width] of [[chromium,1440],[webkit,390]]){
+  const browser=await engine.launch({headless:true});
+  try{
+   const tab=await browser.newPage({viewport:{width,height:860}});await tab.route(/^https?:\/\//u,route=>route.abort());await tab.setContent(html);
+   const article=tab.locator('#inrcy-section-about-2'),grid=article.locator('.inrcy-article-grid');
+   assert.equal(await grid.getAttribute('data-frame'),'portrait');
+   assert.equal(await article.locator('img').getAttribute('alt'),portrait.alt);
+   assert.deepEqual(await article.locator('p').allTextContents(),paragraphs);
+   const noPhoto=tab.locator('#inrcy-section-about-4');
+   assert.equal(await noPhoto.locator('[data-frame=text][data-copy-length=short]').count(),1);
+   assert.equal(await noPhoto.locator('.inrcy-article-art').count(),0);
+   const coordinates=()=>article.evaluate(section=>{
+    const box=n=>{const b=n.getBoundingClientRect();return {x:b.x,right:b.right,y:b.y,bottom:b.bottom,width:b.width,height:b.height};};
+    return {heading:box(section.querySelector('h2')),photo:box(section.querySelector('.inrcy-article-art figure')),
+     text:[...section.querySelectorAll('p')].map(box),mode:getComputedStyle(section.querySelector('.inrcy-article-grid')).display};
+   });
+   if(width===1440){
+    const {heading,photo,text,mode}=await coordinates();
+    assert.equal(mode,'grid');assert.ok(heading.bottom<=text[0].y+1 && text[0].y-heading.bottom<52);
+    for(const paragraph of text.slice(0,2)){
+     assert.ok(paragraph.y<photo.bottom && paragraph.bottom>photo.y);
+     assert.ok(paragraph.right<=photo.x || paragraph.x>=photo.right);
+    }
+    // A neighbouring feature or the studio preview can narrow this block on a wide screen.
+    await article.evaluate(section=>section.style.inlineSize='530px');
+   }
+   const {photo,text,mode}=await coordinates();assert.equal(mode,'block');
+   assert.ok(text[0].bottom<=photo.y+1 && photo.bottom<=text[1].y+1);
+   assert.ok(photo.height>=photo.width*.75 && photo.height<=353);
+   const action=article.getByRole('link',{name:'Parler de la vitrine'});await action.focus();
+   assert.equal(await action.evaluate(el=>el===document.activeElement),true);
+   assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+   const singleSentence=structuredClone(project),longBlock=singleSentence.pages.find(page=>page.id==='about').sections[1];
+   longBlock.body='Les détails visibles dans la vitrine '.repeat(60).trim()+'.';
+   const body=load('lib/sites/siteStaticRenderer.ts').renderStaticSiteBody({project:singleSentence,pageId:'about'});
+   await tab.setContent('<style>'+files.get('assets/site.css')+'</style>'+body);
+   const wrapped=tab.locator('#inrcy-section-about-2 [data-wrap-art]');
+   assert.equal(await wrapped.locator('p').textContent(),longBlock.body);
+   assert.equal(await wrapped.locator('img').count(),1);
+   assert.ok(await wrapped.evaluate(element=>element.querySelector('p').getBoundingClientRect().bottom>=element.querySelector('figure').getBoundingClientRect().bottom));
+  }finally{await browser.close();}
+ }
+});
+
+test('a progressive short service page keeps its third coloured statement on the same edges in Safari', {timeout:80000}, async()=>{
+ const system=load('lib/sites/siteDesignSystems.ts').siteDesignSystemFor(8,'dynamic');
+ const project=longFormExample(system);delete project.editorialVolume;project.artDirection.rhythm='progressive';
+ const service=project.pages.find(item=>item.id==='service2');
+ for(const section of service.sections){
+  section.body='Une présentation du service et de ses conditions.';
+  section.presentation={layout:'statement',background:'#c5ffe5'};
+ }
+ service.sections[1].presentation={layout:'split'};
+ const browser=await webkit.launch();
+ try {
+  const tab=await browser.newPage();await tab.route(/^https?:\/\//u,r=>r.abort());
+  for(const signed of [true,false]){
+   const site=structuredClone(project);if(!signed)delete site.designSystem;
+   const files=new Map(build(input({project:site})).files.map(f=>[f.path,f.content]));
+   await tab.setContent(files.get('service2/index.html').replace(/<link rel="stylesheet"[^>]+>/u,()=>'<style>'+files.get('assets/site.css')+'</style>'),{waitUntil:'domcontentloaded'});
+   const statement=tab.locator('.inrcy-site-sections>[data-layout="statement"]:nth-child(3n)').first();assert.equal(await statement.count(),1);
+   for(const width of [390,1440]){
+    await tab.setViewportSize({width,height:900});
+    const frame=await tab.locator('.inrcy-site-sections').boundingBox(),rect=await statement.boundingBox();
+    assert.ok(Math.abs(rect.width-frame.width*(signed||width===390?1:.9))<1);
+    assert.ok(Math.abs(rect.x-frame.x-(signed||width===390?0:frame.width*.1))<1);
+    if(signed){
+     const painted=tab.locator('.inrcy-project-section[data-color-block=tint]').first();
+     assert.deepEqual(await painted.evaluate(el=>{const style=getComputedStyle(el,'::before');return [style.left,style.right];}),['0px','0px']);
+    }
+   }
+  }
+ }finally{await browser.close();}
+});
+
+test('all nine signed stylesheets keep room for editorial modules and retain local hero styles on different pages',()=>{
+ const {SITE_DESIGN_SYSTEMS}=load('lib/sites/siteDesignSystems.ts');
+ const {staticSiteStylesFor}=load('lib/sites/siteStaticStyles.ts');
+ const layouts=['split','fullbleed','editorial','panorama','stacked'];
+ for(const system of SITE_DESIGN_SYSTEMS){
+  const project=longFormExample(system),base=staticSiteStylesFor(project);
+  assert.ok(Buffer.byteLength(base)<=262144-2500,system.id+' base '+Buffer.byteLength(base));
+  for(const [index,page] of project.pages.entries()){
+   page.sections[0].type='hero';
+   page.sections[0].presentation={heroLayout:layouts[index%layouts.length]};
+  }
+  const custom=staticSiteStylesFor(project);
+  assert.ok(Buffer.byteLength(custom)<=262144,system.id+' overrides '+Buffer.byteLength(custom));
+  for(const layout of layouts.slice(0,system.pages)){
+   const selector='[data-hero-layout="'+layout+'"]';
+   if(load('lib/sites/siteStaticStylesV2.ts').SITE_STATIC_V2_CSS.includes(selector))assert.ok(custom.includes(selector),system.id+'/'+layout);
+  }
+ }
+});
+
 test('long editorial volume strictly follows a signed system, survives targeted edits, and retains historical limits',()=>{
  const system=load('lib/sites/siteDesignSystems.ts').siteDesignSystemFor(8,'luxury');
  const parse=load('lib/sites/generatedProject.ts').parseGeneratedSite,refine=modules({'./access':{SiteApiError:Error}})('lib/sites/siteBlockRefinement.ts').siteBlockRefinement;
@@ -730,7 +891,8 @@ for(const [engine,width] of [[chromium,1440],[webkit,390]])test('all nine signed
      }
      const media=[...main.querySelectorAll('[id^="inrcy-section-"]')].map(el=>el.querySelectorAll('img,.inrcy-territory-art').length);
      if(innerWidth>=781)for(const article of main.querySelectorAll('.inrcy-article[data-illustrated=true]:is([data-reading-layout=portrait],[data-reading-layout=inset],.inrcy-article-opening)')){
-      const heading=article.querySelector(':scope>hgroup,:scope>h2'),copy=article.querySelector(':scope>.inrcy-article-copy');
+      const heading=article.querySelector('.inrcy-article-copy>:is(hgroup,h2)'),copy=article.querySelector('.inrcy-article-copy>p,.inrcy-article-copy>.inrcy-reading>p');
+      if(heading?.closest('.inrcy-article-opening')?.querySelector('a[href="#inrcy-contact-title"]'))continue;
       if(heading&&copy&&copy.getBoundingClientRect().top-heading.getBoundingClientRect().bottom>52)fail.push('gap after heading '+article.id);
      }
      return {fail,media,words:main.innerText.split(/\s+/u).length,overflow:document.documentElement.scrollWidth>innerWidth+1,paras:main.querySelectorAll('.inrcy-reading>p,.inrcy-article-copy>p,.inrcy-article-tail>p').length,closed:main.querySelectorAll('details.inrcy-site-answer:not([open])').length};

@@ -9,7 +9,7 @@ import { executeSitePipeline } from "./siteGenerationPipeline";
 import { siteBlockRefinement } from "./siteBlockRefinement";
 import { siteCreationProgram, type SiteCreationProgram } from "./siteCreationPrograms";
 import { siteEditorialPageSources, siteEditorialProgram, SITE_EDITORIAL_CONTENT_GUIDANCE } from "./siteEditorialProgram";
-import { siteInDepthProgram, siteLongFormWritingGuidance, siteLongFormCopyIssue } from "./siteLongFormEditorial";
+import { siteInDepthProgram, siteLongFormWritingGuidance, siteLongFormCopyIssue, siteNativeBlockWritingGuidance } from "./siteLongFormEditorial";
 import { SITE_LONG_FORM_SECTION_LIMITS } from "./siteProjectLimits";
 import type { SiteEditorialDna } from "./siteEditorialDna";
 import { siteTradeContext } from "./siteTradeContext";
@@ -337,6 +337,7 @@ export async function generateSiteWithModels(options: {
         const editorial = editorialRequest(stage, input, direction.pages, true, pageId);
         return { stage, context: { authoritative, brandHash, pagePlan, pageId, source: sourceReference, editorialVolume: "long-form-v1", previous: previous.map(page => pipelineHash(JSON.stringify(page))) },
           schema, input, ...editorial, editorialContentGuidance: (editorial.editorialContentGuidance ?? "") + limits,
+          nativeBlockWriting: siteNativeBlockWritingGuidance(pageId),
           identityGuidance: appliedIdentity ? designGuidance(appliedIdentity, stage) : undefined, system: providerSystem + guidance,
           validate(value) {
             schemaAssert(value, schema);

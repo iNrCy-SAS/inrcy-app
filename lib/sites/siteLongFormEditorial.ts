@@ -112,3 +112,20 @@ export function siteLongFormWritingGuidance(pageId: SiteGeneratedPageId) {
     + "Si les sources sont succinctes, développe des situations conditionnelles et des critères de décision métier. Ne transforme jamais ces exemples en client, livrable inclus, tarif, engagement, lieu d’implantation ou résultat de cette entreprise. "
     + "Les préférences de concision règlent la longueur des phrases et des paragraphes. La longueur totale de la page reste celle indiquée. Évite les introductions de remplissage, les listes de mots-clés et les phrases recyclées d’un bloc ou d’une page à l’autre.";
 }
+
+const blockAssignments: Partial<Record<SiteGeneratedPageId,string>> = {
+  home: "Sur l’accueil, les entrées de l’annuaire suivent les offres et les intitulés des pages du plan. Explique pour quelle demande chacune est pertinente.",
+  faq: "Chaque title pose une question que le public de ce métier pourrait se poser. Commence le body par la réponse utile, puis précise un cas ou la question à poser au professionnel.",
+  contact: "Dans le bloc de préparation du message, propose des renseignements pertinents pour la prestation (usage, support ou contraintes, selon le métier). Les canaux viennent du site.",
+  about: "Relie un choix de pratique documenté à son utilité pour le client. Sans parcours personnel attesté, parle de l’activité déclarée.",
+  area: "Distingue où se situe le besoin, ce que le visiteur doit préciser et les seules zones déclarées. Une illustration ne démontre aucune couverture.",
+};
+/** Sent only for new page-writing requests. All fields are part of the native public block. */
+export function siteNativeBlockWritingGuidance(pageId: SiteGeneratedPageId): string {
+  const assignment = blockAssignments[pageId] ?? "Pour cette prestation, explique le choix propre au métier : un objet à examiner, une situation à comparer, ou une décision à préparer. Développe seulement des usages cohérents avec l’offre déclarée.";
+  return "\nCOMPOSITION DES RUBRIQUES. " + assignment
+    + " Pars du métier et des offres de professionalDna et du brief. Quand tradeContext fournit une question, adapte-la au besoin de cette page. "
+    + "Dans un bloc services à plusieurs sujets attestés, écris dans items une entrée par sujet sous la forme « Intitulé bref : explication concrète », dans la langue du site. "
+    + "Dans un bloc process, utilise les items pour des étapes établies dans leur ordre réel. Sans méthode attestée, garde items vide et propose dans body les questions que le lecteur peut préparer. Dans un récit, conserve les paragraphes dans body et laisse items vide si aucune liste n’aide. "
+    + "Les photos sont choisies par le professionnel ou le système média. Ne décris aucun visuel supposé, ne crée aucun témoignage, chantier réalisé, comparaison chiffrée ou prestation pour remplir un composant.";
+}
