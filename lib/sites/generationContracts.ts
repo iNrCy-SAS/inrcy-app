@@ -32,6 +32,8 @@ export type SiteBlockPresentation = {
   heroHeading?: string;
   density?: SiteArtDirectionV2["sections"][number]["density"][number];
   imageIds?: string[];
+  /** The owner removed this block's action in the manual editor. */
+  hideDefaultCta?: true;
 };
 export type SiteGeneratedPage = {
   id: SiteGeneratedPageId;

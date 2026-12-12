@@ -20,6 +20,7 @@ test('nine editorial recipes admit only their ordered pages, enforce one global 
     const routines=()=>db.query("SELECT n.nspname,p.proname,p.oid,p.proowner,p.prosecdef,p.proconfig,p.proacl::text FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('site_admin_pilot','site_pro_creation') AND p.proname IN ('site_generation_pipeline_open','site_generation_pipeline_validate_plan') ORDER BY 1,2");
     const before=(await routines()).rows;
     await db.exec(readFileSync(path.join(ROOT,'supabase/migrations/20261212222400_site_concise_editorial_contract.sql'),'utf8'));
+    await db.exec(readFileSync(path.join(ROOT,'supabase/migrations/20261212231537_site_light_editorial_contract.sql'),'utf8'));
     assert.equal(before.length,4);assert.deepEqual((await routines()).rows,before);
     for(const [ns,account] of [['site_admin_pilot',ADMIN],['site_pro_creation',ACCOUNT]]){
       const call=async(name,args)=>db.transaction(async tx=>{
@@ -31,6 +32,7 @@ test('nine editorial recipes admit only their ordered pages, enforce one global 
         const plan=siteLongFormPlan(legacy);
         await call('site_generation_pipeline_validate_plan',[plan]);
         await call('site_generation_pipeline_validate_plan',[siteLongFormPlan(legacy,'concise-v2')]);
+        await call('site_generation_pipeline_validate_plan',[siteLongFormPlan(legacy,'light-v3')]);
         for(const value of [null,'concise-v3',false])await assert.rejects(call('site_generation_pipeline_validate_plan',[{...plan,copyEdition:value}]),/INVALID_REQUEST/);
         const malformed=structuredClone(plan);malformed.stages[1]=malformed.stages[2];
         await assert.rejects(call('site_generation_pipeline_validate_plan',[malformed]),/INVALID_REQUEST/);
@@ -56,6 +58,7 @@ test('nine editorial recipes admit only their ordered pages, enforce one global 
         const sql='SELECT '+ns+'.site_generation_pipeline_open($1,$2,$3,$4,$5,$6,$7,$8,$9) AS value';
         const openHere=async p=>(await tx.query(sql,[...identity,...serialize(p)])).rows[0].value;
         const first=await openHere(current);
+        assert.deepEqual(await openHere(siteLongFormPlan(previous,'light-v3')),first);
         assert.equal(first.run.planHash,serialize(current)[1]);assert.equal(first.run.calls,0);assert.equal(first.stage,null);
         assert.deepEqual(await openHere(current),first);
         await assert.rejects(openHere(plan),/CONFLICT/);

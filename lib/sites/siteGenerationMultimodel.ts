@@ -209,7 +209,7 @@ export async function generateSiteWithModels(options: {
   let coverApplied = false;
   let programApplied = false, sharedResult: SiteGeneratedProject["sharedRegions"];
   let latest: SiteGeneratedText | null = source;
-  await executeSitePipeline({ accountId: options.accountId, plan: deepProgram ? siteLongFormPlan(plan, "concise-v2") : plan, historicalPlan: deepProgram ? plan : undefined,
+  await executeSitePipeline({ accountId: options.accountId, plan: deepProgram ? siteLongFormPlan(plan, "light-v3") : plan, historicalPlan: deepProgram ? plan : undefined,
     store: options.store, signal: options.signal, beforeCall: options.beforeCall,
     task(stage, outputs, longForm, pageId, copyEdition) {
       // Rebuilds can start from an entire long-form magazine. Only editorial landmarks are needed alongside the verified business brief.
@@ -270,7 +270,9 @@ export async function generateSiteWithModels(options: {
         const legacyArt = !routing.recompose && source?.artDirection?.version === 1;
         const schema = directionSchema(options.pageIds, routing.recompose, legacyArt);
         const input = JSON.stringify({ authoritative, brandIdentity: brand, ...(options.source ? { reference: sourceReference } : {}), instruction });
-        const copyGuidance = copyEdition === "concise-v2"
+        const copyGuidance = copyEdition === "light-v3"
+          ? "\nÉDITION ÉDITORIALE v3. Vise 750 mots pour l’accueil et chaque prestation, 330 pour les autres pages. Concentre chaque rubrique sur une question utile au visiteur. Fais suivre les explications par l’action pertinente."
+          : copyEdition === "concise-v2"
           ? "\nÉDITION ÉDITORIALE v2. Prévois environ mille mots pour l’accueil et chaque prestation, quatre cent cinquante pour les autres pages, y compris l’approche. Donne à chaque rubrique une question métier distincte. Prévois une courte entrée en matière et une action concrète reliée à une destination disponible."
           : "\nÉDITION LONGUE v1. Le plan de cette édition possède un auteur dédié pour chaque page.";
         return { stage, context: { authoritative, brandHash, source: reference, mode: routing.scope }, schema, input,
@@ -338,7 +340,7 @@ export async function generateSiteWithModels(options: {
         });
         const schema = writingSchema([pageId], true);
         const editorial = editorialRequest(stage, input, direction.pages, true, pageId);
-        return { stage, context: { authoritative, brandHash, pagePlan, pageId, source: sourceReference, editorialVolume: "long-form-v1", previous: previous.map(page => pipelineHash(JSON.stringify(page))), ...(copyEdition === "concise-v2" ? { copyEdition } : {}) },
+        return { stage, context: { authoritative, brandHash, pagePlan, pageId, source: sourceReference, editorialVolume: "long-form-v1", previous: previous.map(page => pipelineHash(JSON.stringify(page))), ...(copyEdition !== "legacy" ? { copyEdition } : {}) },
           schema, input, ...editorial, editorialContentGuidance: (editorial.editorialContentGuidance ?? "") + limits,
           nativeBlockWriting: siteNativeBlockWritingGuidance(pageId),
           identityGuidance: appliedIdentity ? designGuidance(appliedIdentity, stage) : undefined, system: providerSystem + guidance,

@@ -94,18 +94,19 @@ function parseSharedRegions(value: unknown): SiteSharedRegions | null {
 }
 function parseBlockPresentation(value: unknown, hero: boolean): SiteBlockPresentation | null {
   const raw = object(value);
-  if (!raw || !Object.keys(raw).length || Object.keys(raw).some(key => !["background", ...(hero ? ["heroLayout", "heroHeading"] : ["layout"]), "density", "imageIds"].includes(key))) return null;
-  const { background, layout, heroLayout, heroHeading, density, imageIds } = raw;
+  if (!raw || !Object.keys(raw).length || Object.keys(raw).some(key => !["background", ...(hero ? ["heroLayout", "heroHeading"] : ["layout"]), "density", "imageIds", "hideDefaultCta"].includes(key))) return null;
+  const { background, layout, heroLayout, heroHeading, density, imageIds, hideDefaultCta } = raw;
   if (background !== undefined && (typeof background !== "string" || !/^#[a-f0-9]{6}$/iu.test(background))
     || layout !== undefined && !(SITE_ART_V2_LAYOUTS as readonly unknown[]).includes(layout)
     || heroHeading !== undefined && !metaText(heroHeading, 120)
     || heroLayout !== undefined && !(SITE_ART_V2_CHOICES.hero as readonly unknown[]).includes(heroLayout)
     || density !== undefined && !(SITE_ART_V2_DENSITY as readonly unknown[]).includes(density)
+    || hideDefaultCta !== undefined && hideDefaultCta !== true
     || imageIds !== undefined && (!Array.isArray(imageIds) || imageIds.length > (hero ? 1 : 6) || new Set(imageIds).size !== imageIds.length
       || imageIds.some(id => typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id)))) return null;
   return { ...(background !== undefined ? { background } : {}), ...(layout !== undefined ? { layout } : {}),
     ...(heroLayout !== undefined ? { heroLayout } : {}), ...(heroHeading !== undefined ? { heroHeading } : {}), ...(density !== undefined ? { density } : {}),
-    ...(imageIds !== undefined ? { imageIds: [...imageIds as string[]] } : {}) } as SiteBlockPresentation;
+    ...(imageIds !== undefined ? { imageIds: [...imageIds as string[]] } : {}), ...(hideDefaultCta === true ? {hideDefaultCta} : {}) } as SiteBlockPresentation;
 }
 
 /** Local drafts are untrusted. Return a bounded whitelist; never render remote HTML or code. */

@@ -138,6 +138,10 @@
     {
       "name": "20261212222400_site_concise_editorial_contract.sql",
       "sha256": "b08d1d755674b3dfa3c30b6c631986527674691713e5b4d77e83c0444615ef2a"
+    },
+    {
+      "name": "20261212231537_site_light_editorial_contract.sql",
+      "sha256": "c2ab62c4f224963bade1654ac0b2a60543416a26028dac4c7f8e753c1509a238"
     }
   ],
   "gitAttributesAppend": [
@@ -175,6 +179,7 @@
     "supabase/migrations/20261212202830_site_generation_window.sql text eol=lf",
     "supabase/migrations/20261212204016_site_workspace_photo_jobs.sql text eol=lf",
     "supabase/migrations/20261212211042_site_verified_admin_unlimited.sql text eol=lf",
-    "supabase/migrations/20261212222400_site_concise_editorial_contract.sql text eol=lf"
+    "supabase/migrations/20261212222400_site_concise_editorial_contract.sql text eol=lf",
+    "supabase/migrations/20261212231537_site_light_editorial_contract.sql text eol=lf"
   ]
 }

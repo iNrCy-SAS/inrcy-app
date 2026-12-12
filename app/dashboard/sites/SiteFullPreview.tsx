@@ -20,7 +20,7 @@ import css from "./SiteFullPreview.module.css";
 
 type Props = Pick<SiteUsageProps,"aiEdits"> & { initialEditing?:boolean; onManualSave?: (source:SiteGeneratedProject,target:SiteBlockTarget,fields:Pick<SiteGeneratedSection,"title"|"body"|"items"|"cta">)=>Promise<boolean>; onManualProject?: (source:SiteGeneratedProject,next:SiteGeneratedProject)=>Promise<boolean>; onBlockPhoto?: (source:SiteGeneratedProject,target:SiteBlockTarget,choice:BlockPhotoChoice)=>Promise<boolean>;readBlockLibrary?:ReadBlockLibrary;onSaveLegal?: (profile: SiteLegalProfile) => Promise<boolean>; canManageDomains?:boolean;canPublishTechnical?:boolean; accountId?:string;project:SiteGeneratedProject;busy:boolean;domain:string|null;technicalUrl:string|null;error:string|null;publicationMatchesPreview?:boolean;canContinue?:boolean;canRefine?:boolean;
   verifiedPublicUrl?:string|null;domainLaunch?:SiteDomainLaunch|null;domainMatchesPreview?:boolean;launchAllowed?:boolean;
-  onClose:()=>void;onRefine:(instruction:string,mode?:SiteRefinementMode,blockTarget?:SiteBlockTarget)=>Promise<boolean | void>;onChooseDomain:()=>void;onPublish:()=>void };
+  onClose:()=>void;onRefine:(instruction:string,mode?:SiteRefinementMode,blockTarget?:SiteBlockTarget)=>Promise<boolean | void>;onChooseDomain:()=>void;onPublish:(refreshPublicationId?:string)=>void };
 export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSave,onManualProject,onBlockPhoto,readBlockLibrary,onSaveLegal,canManageDomains=true,canPublishTechnical=true,accountId,project,busy,domain,technicalUrl,error,publicationMatchesPreview=false,canContinue=true,canRefine=true,verifiedPublicUrl=null,domainLaunch=null,domainMatchesPreview=false,launchAllowed=false,onClose,onRefine,onChooseDomain,onPublish}:Props){
  const t=useTranslations("dashboard.siteWorkspace"),[pageId,setPageId]=useState<SiteGeneratedPageId>("home"),[editing,setEditing]=useState(initialEditing),[instruction,setInstruction]=useState("");
  const [method,setMethod]=useState<"manual"|"ai">(onManualSave?"manual":"ai");
@@ -28,7 +28,7 @@ export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSa
  const unlimited=aiEdits?.unlimited===true;
  const noEdits=!unlimited && aiEdits?.remaining===0;
  const [newsWidget,setNewsWidget]=useState<{accountId:string;accent:string;language:string;url:string}|null>(null);
- const [profiles,setProfiles]=useState<{accountId:string;projectId:string;links:SiteSocialLink[]}|null>(null);
+ const [profiles,setProfiles]=useState<{accountId:string;projectId:string;links:SiteSocialLink[];refreshPublicationId:string|null}|null>(null);
  const [scope,setScope]=useState(initialEditing && onManualSave ? project.pages[0].id+":0" : project.artDirection?.version === 2 ? "" : "site"), [blockPart,setBlockPart]=useState<SiteBlockTarget["part"]>(initialEditing && onManualSave ? "text" : "auto");
  const blockScopes = project.pages.flatMap(page => page.sections.map((section, sectionIndex) => ({
    value: `${page.id}:${sectionIndex}`, pageId: page.id, sectionIndex, title: section.title,
@@ -107,17 +107,25 @@ export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSa
  });
  useEffect(()=>{
   if(!accountId)return;
-  const controller=new AbortController(),accent=project.palette.accent,language=project.language;
-  const params=new URLSearchParams({accent,lang:language});
-  void fetch("/api/sites/direct/news-widget?"+params,{headers:{"X-Inrcy-Account-Id":accountId},credentials:"same-origin",cache:"no-store",signal:controller.signal})
-   .then(response=>response.ok?response.json():null)
-   .then(data=>{
-     if(controller.signal.aborted || !data?.ok || data.accountId!==accountId)return;
-     setProfiles({accountId,projectId:project.id,links:siteSocialLinks(data.socialLinks)});
-     setNewsWidget(project.artDirection?.version===2 && typeof data.widget?.url==="string" ? {accountId,accent,language,url:data.widget.url} : null);
-   })
-   .catch(()=>undefined);
-  return()=>controller.abort();
+  const accent=project.palette.accent,language=project.language;
+  const params=new URLSearchParams({accent,lang:language,profiles:"compare"});
+  let pending:AbortController|null=null;
+  const refresh=async()=>{
+    pending?.abort();
+    const request=new AbortController();pending=request;
+    try {
+      const response=await fetch("/api/sites/direct/news-widget?"+params,{headers:{"X-Inrcy-Account-Id":accountId},credentials:"same-origin",cache:"no-store",signal:request.signal});
+      const data=response.ok?await response.json():null;
+      if(request.signal.aborted)return;
+      if(!data?.ok||data.accountId!==accountId){setProfiles(null);setNewsWidget(null);return;}
+      setProfiles({accountId,projectId:project.id,links:siteSocialLinks(data.socialLinks),refreshPublicationId:typeof data.refreshPublicationId==="string"?data.refreshPublicationId:null});
+      setNewsWidget(project.artDirection?.version===2 && typeof data.widget?.url==="string" ? {accountId,accent,language,url:data.widget.url} : null);
+    } catch { if(!request.signal.aborted){setProfiles(null);setNewsWidget(null);} }
+  };
+  void refresh();
+  const onReturn=()=>{if(document.visibilityState==="visible")void refresh();};
+  window.addEventListener("focus",onReturn);
+  return()=>{pending?.abort();window.removeEventListener("focus",onReturn);};
  },[accountId,project.id,project.artDirection?.version,project.palette.accent,project.language]);
  useEffect(()=>{const previous=document.activeElement,overflow=document.body.style.overflow;document.body.style.overflow="hidden";close.current?.focus({preventScroll:true});return()=>{document.body.style.overflow=overflow;if(previous instanceof HTMLElement)previous.focus({preventScroll:true});};},[]);
  useEffect(()=>{if(editing)edit.current?.focus({preventScroll:true});else if(wasEditing.current)modify.current?.focus({preventScroll:true});wasEditing.current=editing;},[editing]);
@@ -177,11 +185,12 @@ export default function SiteFullPreview({initialEditing=false,aiEdits,onManualSa
    if(lastScrolledBlock.current!==selectedElement){node.scrollIntoView({block:"start",behavior:"instant"});lastScrolledBlock.current=selectedElement;}
    return () => { delete node.dataset.editingBlock; };
  });
- const liveUrl=domainLaunch?.live&&domainMatchesPreview?domainLaunch.publicUrl:(!domain && publicationMatchesPreview ? verifiedPublicUrl : null);
- const includedUrl=technicalUrl&&publicationMatchesPreview&&!domain?technicalUrl:null;
+ const refreshPublicationId=profiles?.accountId===accountId && profiles?.projectId===project.id ? profiles.refreshPublicationId : null;
+ const liveUrl=refreshPublicationId?null:domainLaunch?.live&&domainMatchesPreview?domainLaunch.publicUrl:(!domain && publicationMatchesPreview ? verifiedPublicUrl : null);
+ const includedUrl=!refreshPublicationId&&technicalUrl&&publicationMatchesPreview&&!domain?technicalUrl:null;
  const recoveredUrl=domainLaunch?.live?(domainMatchesPreview?null:domainLaunch.publicUrl):technicalUrl&&!publicationMatchesPreview?(verifiedPublicUrl || technicalUrl):null;
  return createPortal(<div ref={panel} className={css.screen} role="dialog" aria-modal="true" aria-label={t("quickFullPreview")} data-site-full-preview data-editing={editing && canRefine || undefined} data-recovered={Boolean(recoveredUrl)} onKeyDown={keys}>
-  <header className={css.toolbar}><button ref={close} className={css.back} onClick={onClose} disabled={busy}>← <span>{t("generationBack")}</span></button><span className={css.caption}>{t("quickFullPreview")}{domain?<small>{t(!launchAllowed&&!domainLaunch?.live?"domainLaunchUnavailable":domainLaunch?.live?"domainLaunchConnected":"quickDomainPending",{domain})}</small>:null}</span><div>{onSaveLegal && accountId && modern && <SiteLegalEditor key={accountId + project.id} accountId={accountId} initial={project.legalProfile ?? {}} busy={busy || !canContinue} onSave={onSaveLegal} />}{canRefine?<button ref={modify} onClick={openEditor} aria-pressed={editing} disabled={busy||!canContinue}>{t(onManualSave?"siteDraftEdit":"quickModify")}</button>:null}{canManageDomains&&!liveUrl&&domainLaunch?.status!=="needs_registration"?<button disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")}</button>:null}{!canPublishTechnical&&!liveUrl&&!includedUrl?<span role="status">{t("publicationDeploymentPending")}</span>:null}{liveUrl||includedUrl?<a className={css.primary} href={liveUrl||includedUrl!} target="_blank" rel="noopener noreferrer">{t(liveUrl?"domainLaunchOpen":"launchOpen")} ↗</a>:domainLaunch?.status==="needs_registration"?<button className={css.primary} disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")} →</button>:<button className={css.primary} disabled={busy||!canContinue||!canPublishTechnical||Boolean(domain&&!launchAllowed)} title={domain&&!launchAllowed?t("domainLaunchUnavailable"):undefined} onClick={onPublish}>{t(domainLaunch&&!domainLaunch.live?"domainLaunchContinue":"quickPublish")} ↗</button>}</div></header>
+  <header className={css.toolbar}><button ref={close} className={css.back} onClick={onClose} disabled={busy}>← <span>{t("generationBack")}</span></button><span className={css.caption}>{t("quickFullPreview")}{domain?<small>{t(!launchAllowed&&!domainLaunch?.live?"domainLaunchUnavailable":domainLaunch?.live?"domainLaunchConnected":"quickDomainPending",{domain})}</small>:null}</span><div>{onSaveLegal && accountId && modern && <SiteLegalEditor key={accountId + project.id} accountId={accountId} initial={project.legalProfile ?? {}} busy={busy || !canContinue} onSave={onSaveLegal} />}{canRefine?<button ref={modify} onClick={openEditor} aria-pressed={editing} disabled={busy||!canContinue}>{t(onManualSave?"siteDraftEdit":"quickModify")}</button>:null}{canManageDomains&&!liveUrl&&domainLaunch?.status!=="needs_registration"?<button disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")}</button>:null}{!canPublishTechnical&&!liveUrl&&!includedUrl?<span role="status">{t("publicationDeploymentPending")}</span>:null}{liveUrl||includedUrl?<a className={css.primary} href={liveUrl||includedUrl!} target="_blank" rel="noopener noreferrer">{t(liveUrl?"domainLaunchOpen":"launchOpen")} ↗</a>:domainLaunch?.status==="needs_registration"?<button className={css.primary} disabled={busy||!canContinue} onClick={onChooseDomain}>{t("domainOpen")} →</button>:<button className={css.primary} disabled={busy||!canContinue||!canPublishTechnical||Boolean(domain&&!domainLaunch?.live&&!launchAllowed)} title={domain&&!launchAllowed?t("domainLaunchUnavailable"):undefined} onClick={()=>onPublish(refreshPublicationId ?? undefined)}>{t(domainLaunch&&!domainLaunch.live?"domainLaunchContinue":"quickPublish")} ↗</button>}</div></header>
   {recoveredUrl?<aside className={css.recovery} role="status"><div><strong>{t(domainLaunch?.live?"domainLaunchDraftTitle":"quickRecoveredTitle")}</strong><p>{t(domainLaunch?.live?"domainLaunchDraftDiffers":"quickRecoveredHint")}</p></div><a href={recoveredUrl} target="_blank" rel="noopener noreferrer">{recoveredUrl} ↗</a></aside>:null}
   <style>{websiteStyles}</style>
   {newsWidget && <Script id="inrcy-static-news-resize" strategy="afterInteractive">{SITE_NEWS_RESIZE_SCRIPT}</Script>}

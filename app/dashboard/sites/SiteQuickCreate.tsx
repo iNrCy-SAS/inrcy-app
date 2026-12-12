@@ -638,8 +638,10 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
       if (index !== target.sectionIndex) return section;
       const isHero = section.type === "hero" && source.artDirection?.version === 2;
       const heading = isHero ? section.presentation?.heroHeading ?? page.title : section.title;
+      const hideDefaultCta = source.designSystem && section.cta && !fields.cta;
+      const localHeading = isHero && heading !== fields.title;
       return {...section, ...fields, title: isHero && heading === fields.title ? section.title : fields.title,
-        ...(isHero && heading !== fields.title ? {presentation:{...section.presentation,heroHeading:fields.title}} : {})};
+        ...(localHeading || hideDefaultCta ? {presentation:{...section.presentation,...(localHeading ? {heroHeading:fields.title} : {}),...(hideDefaultCta ? {hideDefaultCta:true as const} : {})}} : {})};
     })});
     return saveManualProject(source, {...source,pages});
   };
@@ -706,7 +708,7 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
     onAiEditsRefresh?.();
     return verified;
   };
-  const publish = () => void run(async (signal, valid) => {
+  const publish = (refreshPublicationId?:string) => void run(async (signal, valid) => {
     if (!canPublishTechnical) return;
     const current = canManageDomains ? draftRef.current : { ...draftRef.current, domain: null, domainLaunchIntent: null }; if (!current.result || !current.enrichmentComplete) return;
     if (isLegacyFileSite(current.result.project) && current.result.project.id !== publishedFileProjectId) return;
@@ -741,7 +743,7 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
         intent: current.domainLaunchIntent, persistIntent: persistDomainIntent, onState: remember });
       if (valid()) setPhase("result"); return;
     }
-    const launched = await launchDirectSite({ accountId, project: current.result.project, signal, intent: current.directIntent,
+    const launched = await launchDirectSite({ accountId, project: current.result.project, signal, intent: current.directIntent, refreshPublicationId,
       persistIntent: async journal => { if (!valid()) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED"); const next={...draftRef.current,directIntent:journal};draftRef.current=next;setDraft(next);return store(next,false,true); },
       onStage: launchStage => { if (valid()) {setQueued(launchStage==="queued");setStage(launchStage==="queued"?"launchQueued":"directStagePublishing");} } });
     if (!valid()) return; setTechnicalUrl(launched.technicalUrl); setPublicationMatchesPreview(launched.projectMatchesPublication); setPhase("result");
@@ -795,7 +797,7 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
       {retiredPublication ? <button type="button" className={css.secondary} disabled={!enabled || working} onClick={resumeRetiredPublication}>{t("generationRecoveryResume")}</button>
         : generationPending ? <button type="button" className={css.secondary} disabled={!enabled || working} onClick={resumeGeneration}>{t("generationRecoveryResume")}</button>
         : draft.imagePending && !draft.mediaRecoveryBlocked ? <button type="button" className={css.secondary} disabled={!enabled || working} onClick={generate}>{t("quickResumeMedia")}</button>
-        : unresolvedIntent(draft.directIntent) || draft.domainLaunchIntent?.id ? <button type="button" className={css.secondary} disabled={!enabled || working} onClick={publish}>{t("generationRecoveryResume")}</button>
+        : unresolvedIntent(draft.directIntent) || draft.domainLaunchIntent?.id ? <button type="button" className={css.secondary} disabled={!enabled || working} onClick={()=>publish()}>{t("generationRecoveryResume")}</button>
         : null}
       {technicalUrl ? <a href={publishedUrl || technicalUrl} target="_blank" rel="noopener noreferrer">{t("quickOpenPublishedSite")}</a> : null}
       {error ? <p role="alert">{t(error)}</p> : null}
@@ -900,7 +902,7 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
       canRefine={Boolean(editableProject) && !generationPending}
       domainLaunch={currentDomainLaunch} domainMatchesPreview={domainMatchesPreview}
       launchAllowed={domainLaunchAllowed || !currentDomainLaunch}
-      canContinue={draft.enrichmentComplete && !generationPending} onClose={() => setPreview(false)} onRefine={refine} onChooseDomain={chooseDomain} onPublish={() => { setPreview(false); publish(); }} error={error ? t(error) : null} /> : null}
+      canContinue={draft.enrichmentComplete && !generationPending} onClose={() => setPreview(false)} onRefine={refine} onChooseDomain={chooseDomain} onPublish={refreshPublicationId => { setPreview(false); publish(refreshPublicationId); }} error={error ? t(error) : null} /> : null}
     </>}
   </section>;
 }

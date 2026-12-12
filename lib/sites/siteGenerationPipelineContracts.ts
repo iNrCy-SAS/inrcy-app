@@ -9,8 +9,8 @@ export const SITE_PIPELINE_MODELS = {
 export type SitePipelineStage = keyof typeof SITE_PIPELINE_MODELS;
 export type SitePipelineCheckpoint = SitePipelineStage | `write_${SiteGeneratedPageId}`;
 export type SitePipelineScope = "fresh" | "design" | "text" | "seo" | "mixed";
-export type SiteCopyEdition = "legacy" | "concise-v2";
-export type SitePipelinePlan = { version: 1 | 2; scope: SitePipelineScope; pageIds: SiteGeneratedPageId[]; copyEdition?: "concise-v2";
+export type SiteCopyEdition = "legacy" | "concise-v2" | "light-v3";
+export type SitePipelinePlan = { version: 1 | 2; scope: SitePipelineScope; pageIds: SiteGeneratedPageId[]; copyEdition?: Exclude<SiteCopyEdition, "legacy">;
   stages: { stage: SitePipelineCheckpoint; model: string; maxOutputTokens: number; timeoutMs: number }[] };
 export type SitePipelineIdentity = { accountId: string; actorId: string; journalId: string; attempt: number; workerId: string; fence: number; inputHash: string };
 export type SitePipelineEnvelope = {
@@ -125,7 +125,7 @@ export function sitePipelinePlan(pageIds: readonly SiteGeneratedPageId[], scope:
 export const isSiteEditorialPillar = (id: SiteGeneratedPageId) => ["home", "services", "service2", "service3", "approach"].includes(id);
 
 /** Separate paid/checkpointed writers make the full brief feasible without increasing any one model's output ceiling. */
-export function siteLongFormPlan(previous: SitePipelinePlan, copyEdition?: "concise-v2"): SitePipelinePlan {
+export function siteLongFormPlan(previous: SitePipelinePlan, copyEdition?: SitePipelinePlan["copyEdition"]): SitePipelinePlan {
   if (previous.version !== 1 || previous.scope !== "fresh" || ![4, 6, 8].includes(previous.pageIds.length)
     || previous.stages.map(step => step.stage).join(",") !== "direction,writing,seo") throw new Error("SITE_INVALID_REQUEST");
   return { ...previous, version: 2, stages: [previous.stages[0], ...previous.pageIds.map(id => ({
@@ -138,7 +138,8 @@ export function siteLongFormPlan(previous: SitePipelinePlan, copyEdition?: "conc
 export function sitePipelineCandidates(plan: SitePipelinePlan, historical?: SitePipelinePlan): SitePipelinePlan[] {
   const candidates = [plan];
   if (plan.version !== 2) return candidates;
-  if (plan.copyEdition === "concise-v2") {
+  if (plan.copyEdition === "light-v3") candidates.push({ ...plan, copyEdition: "concise-v2" });
+  if (plan.copyEdition) {
     const previous = {...plan};
     delete previous.copyEdition;
     candidates.push(previous);

@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import test from 'node:test';
 import { compositionProject } from './composition-renderer.fixture.mjs';
 import { modules, require } from './static-renderer.fixture.mjs';
@@ -100,7 +104,10 @@ test('nine signed systems provide real, localized editorial links without repeat
         for (const [,url,id,text] of found) {
           assert.ok(id!==page.id && urls[id]===url && text.trim(),system.id+'/'+page.id+' → '+id);
         }
-        if (['home','services','service2','service3','area','approach'].includes(page.id)) assert.ok(related.includes('class="inrcy-site-cta"'));
+        if (['home','services','service2','service3','area','approach'].includes(page.id)) {
+          const main=html.slice(html.indexOf('<main'),html.indexOf('</main>'));
+          assert.equal((main.match(/class="inrcy-site-cta" href="[^"]+" data-site-page="contact"/gu)||[]).length,1,system.id+'/'+page.id);
+        }
         if (page.id==='contact') assert.ok(html.indexOf('name="name"')<html.indexOf(related));
       }
     }
@@ -131,6 +138,86 @@ test('a contact hero retains its authored heading, image and local layout beneat
   assert.ok(main.slice(start).includes(project.visuals.hero.url));
   assert.ok(main.slice(start).includes(block.body));
   assert.match(main,/class="inrcy-site-intro".*?data-local-surface="true".*?data-opening="lead"/su);
+});
+
+test('reading actions follow the actual service directory, word volume, local choices and available routes in all nine native designs', () => {
+  const {parse} = require('next/dist/compiled/node-html-parser');
+  for (const system of SITE_DESIGN_SYSTEMS) {
+    const project = edition(system);
+    for (const page of project.pages) {
+      const count = ['contact','faq'].includes(page.id) ? 4 : 6;
+      const plan = project.artDirection.sections.find(plan=>plan.pageId===page.id);
+      while (page.sections.length<count) {
+        page.sections.push({type:'story',title:'Un autre aspect',body:'',items:[],cta:null});
+        plan.layouts.push('split'); plan.density.push('balanced'); plan.media.push('none');
+      }
+      for (const section of page.sections) section.body='Comparer les détails et préparer les questions de la prochaine rencontre. '.repeat(9).trim();
+    }
+    const offer=project.pages.find(page=>page.id==='services');
+    const hero=project.pages[0].sections.find(section=>section.type==='hero');
+    hero.items=['Première précision du professionnel','Deuxième précision du professionnel'];
+    const render=id=>parse(renderStaticSiteBody({project,pageId:id})).querySelector('main');
+    const written={action:'quote',label:'Discuter de mes dimensions'};
+    offer.sections.at(-1).cta=written;
+    for (const locale of ['fr','en','de','es','it','nl','pt','th','zh']) {
+      project.language=locale;
+      const main=render('services');
+      const links=main.querySelectorAll('a.inrcy-site-cta');
+      assert.equal(links.length,3,system.id+'/'+locale);
+      assert.deepEqual(links.map(a=>a.getAttribute('data-site-page')),['contact',system.pages===8?'faq':'about','contact']);
+      assert.ok(main.querySelector('#inrcy-section-services-3 a.inrcy-site-cta'));
+      assert.equal(links.at(-1).text,written.label);
+      assert.ok(links[0].text.trim()&&links[0].text!==links.at(-1).text);
+      const contact=render('contact');
+      assert.equal(contact.querySelectorAll('a.inrcy-site-cta[href="#inrcy-contact-title"]').length,1);
+      assert.ok(!contact.querySelector('a.inrcy-site-cta[data-site-page="contact"]'));
+      const home=render('home');
+      const entry=home.querySelector('a.inrcy-site-cta');
+      assert.ok(home.toString().indexOf(entry.toString())<home.toString().indexOf('Première précision du professionnel'));
+      if (system.pages===4) assert.equal(entry.getAttribute('data-site-page'),'services');
+      else {
+        const directory=home.querySelector(entry.getAttribute('href'));
+        assert.deepEqual(directory.querySelectorAll('a.inrcy-offer-card').map(a=>a.getAttribute('href')),['/services/','/service2/','/service3/']);
+        assert.ok(directory.querySelectorAll('.inrcy-offer-link').every(link=>link.text.trim()));
+      }
+    }
+    offer.sections[1].cta={label:'Ma destination approuvée',action:'services'};
+    const manual=render('services');
+    const chosen=manual.querySelector('#inrcy-section-services-2 a.inrcy-site-cta');
+    assert.ok(chosen.getAttribute('href').startsWith('#inrcy-section-services-'));
+    assert.ok(manual.querySelector(chosen.getAttribute('href')));
+    assert.equal(manual.querySelectorAll('#inrcy-section-services-3 a.inrcy-site-cta').length,0);
+    offer.sections.at(-1).cta=null;
+    offer.sections.at(-1).presentation={hideDefaultCta:true};
+    assert.equal(render('services').querySelectorAll('section').at(-1).querySelectorAll('a.inrcy-site-cta').length,0);
+  }
+});
+
+test('offline directory and contact actions move keyboard focus to the real destination on mobile WebKit', {timeout:30000}, async()=>{
+  const project=edition(SITE_DESIGN_SYSTEMS.find(system=>system.id==='dynamique-8'));
+  const contact=project.pages.find(page=>page.id==='contact');
+  contact.sections.at(-1).cta={action:'quote',label:'Présenter ma demande'};
+  const directory=await mkdtemp(path.join(os.tmpdir(),'inrcy-reading-actions-'));
+  const browser=await require('playwright').webkit.launch();
+  try {
+    const tab=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+    await tab.route(/^https?:\/\//u,route=>route.abort());
+    for (const id of ['home','contact']) {
+      const file=path.join(directory,id+'.html');
+      await writeFile(file,'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+staticSiteStylesFor(project)+'</style>'+renderStaticSiteBody({project,pageId:id}));
+      await tab.goto(pathToFileURL(file).href);
+      const entry=tab.locator(id==='home'?'main a.inrcy-site-cta':'main a[href="#inrcy-contact-title"]').first();
+      const target=await entry.getAttribute('href');
+      assert.ok(target.startsWith('#'));
+      await entry.focus();await tab.keyboard.press('Enter');
+      assert.ok(await tab.locator(target).evaluate(el=>document.activeElement===el));
+      assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      if (id==='contact') {
+        await tab.keyboard.press('Tab');
+        assert.equal(await tab.locator('input[name=name]').evaluate(el=>el===document.activeElement),true);
+      }
+    }
+  } finally {await browser.close();await rm(directory,{recursive:true,force:true});}
 });
 
 test('every page links to Contact and the first field is usable immediately across the nine designs', {timeout: 90000}, async () => {

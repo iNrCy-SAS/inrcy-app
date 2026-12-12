@@ -749,7 +749,7 @@ test('nine signed systems align section edges, service triptychs and Contact fro
       const boxes=[...sections.children].filter(e=>e.matches('section,article,.inrcy-visual-index,.inrcy-editorial-pair')).map(rect);
       const cards=[...sections.querySelectorAll('a.inrcy-offer-card')];
       return {main,boxes,total:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,
-       cards:cards.map(a=>({box:rect(a),cta:rect(a.querySelector('.inrcy-offer-link')),background:getComputedStyle(a).backgroundColor,href:a.dataset.sitePage})),
+       cards:cards.map(a=>({box:rect(a),cta:rect(a.querySelector('.inrcy-offer-link')),rule:getComputedStyle(a).borderTopColor,href:a.dataset.sitePage})),
        form:document.querySelector('.inrcy-contact-opening form')&&rect(document.querySelector('.inrcy-contact-opening form'))};
      });
      const msg=system.id+'/'+id+' at '+width;
@@ -759,7 +759,7 @@ test('nine signed systems align section edges, service triptychs and Contact fro
      for(const box of metrics.boxes)assert.ok(Math.abs(metrics.main.left-box.left)<=1&&Math.abs(metrics.main.right-box.right)<=1,msg+' inset '+JSON.stringify(box));
      if(id==='home'&&system.pages>4){
       assert.deepEqual(metrics.cards.map(c=>c.href),['services','service2','service3'],msg);
-      assert.equal(new Set(metrics.cards.map(c=>c.background)).size,3,msg+' three offer tones');
+      assert.equal(new Set(metrics.cards.map(c=>c.rule)).size,3,msg+' three tonal rules above open offer links');
       const first=metrics.cards[0];
       for(const [i,card] of metrics.cards.entries()){
        if(width>740){

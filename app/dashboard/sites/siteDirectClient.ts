@@ -74,7 +74,7 @@ const wait = (signal: AbortSignal) => new Promise<void>((resolve, reject) => {
 export class DirectLaunchClientError extends SiteConnectionRequestError {
   constructor(code: string, readonly intent: DirectLaunchIntent | null) { super(code); }
 }
-export async function launchDirectSite(input: { accountId: string; project: SiteGeneratedProject; intent?: DirectLaunchIntent | null; signal: AbortSignal;
+export async function launchDirectSite(input: { accountId: string; project: SiteGeneratedProject; intent?: DirectLaunchIntent | null; signal: AbortSignal; refreshPublicationId?: string;
   persistIntent(intent: DirectLaunchIntent): void | boolean | Promise<void | boolean>; onStage?(stage: "publishing" | "queued" | "ready"): void;
   onState?(state: StaticSiteResponse): void;
   waitForPublication?: (signal: AbortSignal) => Promise<void>; waitForPublicVerification?: (signal: AbortSignal) => Promise<void> }) {
@@ -98,7 +98,7 @@ export async function launchDirectSite(input: { accountId: string; project: Site
     let current = await readDirectSiteState(accountId, signal);
     if (current.publication && current.publication.status !== "applied") { resumed = true; await accept(current); }
     else if (intent && intent.status !== "applied" && intent.publicationId) { resumed = true; current = await readDirectSiteState(accountId, signal, intent.publicationId); await accept(current, true); if (current.publication?.status === "applied") return finish(current); }
-    else if (current.publication?.status === "applied" && current.publication.projectHash === projectHash) { resumed = true; intent = directIntentFromPublication(accountId, current.publication); return finish(current); }
+    else if (current.publication?.status === "applied" && current.publication.projectHash === projectHash && current.publication.id !== input.refreshPublicationId) { resumed = true; intent = directIntentFromPublication(accountId, current.publication); return finish(current); }
     if (!intent || intent.status === "applied") { intent = { version: 1, accountId, key: crypto.randomUUID(), hash: projectHash, expectedVersion: current.site?.version ?? 0, publicationId: null, status: "prepared", projectSnapshot: copy(project) }; await remember(); }
     input.onStage?.("publishing");
     if (intent.publicationId) current = await response(await requestSiteJson<unknown>("/api/sites/direct/resume", accountId, signal, "POST", { publicationId: intent.publicationId }), accountId);

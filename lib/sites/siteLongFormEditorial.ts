@@ -44,9 +44,11 @@ export function siteInDepthProgram(editorial: SiteCreationProgram): SiteCreation
   }) };
 }
 
-export function sitePageWordTarget(id: SiteGeneratedPageId, edition: SiteCopyEdition = "concise-v2") {
+export function sitePageWordTarget(id: SiteGeneratedPageId, edition: SiteCopyEdition = "light-v3") {
   if (edition === "legacy") return isSiteEditorialPillar(id) ? { min: 1350, target: 1500, max: 1650 } : { min: 800, target: 900, max: 1000 };
-  return ["home","services","service2","service3"].includes(id) ? { min: 900, target: 1000, max: 1100 } : { min: 400, target: 450, max: 500 };
+  const primary = ["home", "services", "service2", "service3"].includes(id);
+  if (edition === "concise-v2") return primary ? { min: 900, target: 1000, max: 1100 } : { min: 400, target: 450, max: 500 };
+  return primary ? { min: 650, target: 750, max: 850 } : { min: 260, target: 330, max: 385 };
 }
 export function siteEditorialBlockCount(id: SiteGeneratedPageId) {
   return isSiteEditorialPillar(id) ? 6 : id === "faq" ? 5 : 4;
@@ -63,10 +65,10 @@ export function siteVisibleCopyWords(page: CopyPage, language: string): number {
 }
 
 /** Compare prose, excluding headings, interface, CTA labels, metadata and illustration captions. */
-export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: readonly CopyPage[] = [], edition: SiteCopyEdition = "concise-v2"): string | null {
+export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: readonly CopyPage[] = [], edition: SiteCopyEdition = "light-v3"): string | null {
   if (page.sections.length !== siteEditorialBlockCount(page.id)) return "block_count";
   const { min, max } = sitePageWordTarget(page.id,edition);
-  if (edition === "concise-v2" && page.title && lexemes(page.title,language).length > 14) return "long_heading";
+  if (edition !== "legacy" && page.title && lexemes(page.title,language).length > 14) return "long_heading";
   let total = 0;
   const headingKey = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const headers = new Set(prior.flatMap(other => other.sections.filter(section => !["contact", "cta"].includes(section.type)).map(section => headingKey(section.title))));
@@ -99,7 +101,7 @@ export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: r
     }
     if (samples > 8 && repeated > Math.max(6, samples * .18)) return "recycled_prose";
     const short = ["hero", "contact", "cta"].includes(section.type);
-    if (edition === "concise-v2") {
+    if (edition !== "legacy") {
       if (section.cta && lexemes(section.cta.label,language).length > 8) return "long_action";
       if (short && count > 75) return "long_opening_or_action";
       const paragraphs = section.body.split(/\r?\n[\t \r]*\n/u).map(paragraph => lexemes(paragraph,language).length);
@@ -112,8 +114,14 @@ export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: r
   return total < min ? "short_page" : total > max ? "overlong_page" : null;
 }
 
-export function siteLongFormWritingGuidance(pageId: SiteGeneratedPageId, edition: SiteCopyEdition = "concise-v2") {
+export function siteLongFormWritingGuidance(pageId: SiteGeneratedPageId, edition: SiteCopyEdition = "light-v3") {
   const { min, max, target } = sitePageWordTarget(pageId,edition);
+  if (edition === "light-v3") return "\nRÉDACTION LONGUE PAR PAGE v3. Écris seulement la page " + pageId + ". Objectif " + target + " mots de copie dans body et items, entre " + min + " et " + max
+    + ". Donne le point essentiel dès la première phrase. Ouvre avec un H1 spécifique de quatorze mots maximum et un chapeau de deux phrases. "
+    + "Réserve un exemple à la décision qu’il éclaire. Alterne texte courant, une courte liste si elle facilite un choix et un paragraphe de transition lorsqu’il suffit. "
+    + "Privilégie des paragraphes de 25 à 55 mots, séparés par un double saut de ligne. Garde body et items réunis sous 75 mots pour hero, cta et contact. "
+    + "Nomme l’action et sa destination dans chaque bouton en huit mots maximum. Les titres, légendes, coordonnées, boutons et champs du formulaire sont exclus du décompte. "
+    + "Garde seulement les informations métier attestées et les exemples conditionnels utiles. Évite de répéter dans le corps une offre déjà expliquée dans les liens ou les items.";
   if (edition === "concise-v2") return "\nRÉDACTION LONGUE PAR PAGE v2. Écris seulement la page " + pageId + ". Objectif " + target + " mots, entre " + min + " et " + max
     + " mots de copie visible dans body et items. Les titres, légendes, coordonnées, boutons et champs du formulaire ne comptent pas. "
     + "Écris un H1 spécifique de quatorze mots maximum. L’introduction donne le sujet en deux ou trois phrases et au maximum soixante-quinze mots. Dans chaque bloc hero, cta ou contact, garde body et items réunis sous soixante-quinze mots. "

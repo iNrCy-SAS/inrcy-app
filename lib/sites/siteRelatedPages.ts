@@ -22,6 +22,52 @@ const next: Record<SiteGeneratedPageId, readonly SiteGeneratedPageId[]> = {
 };
 const actionPages: ReadonlySet<SiteGeneratedPageId> = new Set(["home","services","service2","service3","area","approach"]);
 
+// Each verb describes the actual destination. In particular a contact form
+// cannot promise an appointment, a quote, or availability on the spot.
+const actions = {
+  fr: ["Voir les prestations", "Parler de mon projet", "Consulter les questions fréquentes", "Accéder au formulaire", "Voir la prestation"],
+  en: ["Explore our services", "Discuss my project", "Read the FAQs", "Go to the contact form", "Explore this service"],
+  de: ["Leistungen ansehen", "Mein Vorhaben besprechen", "Häufige Fragen lesen", "Zum Kontaktformular", "Leistung ansehen"],
+  es: ["Ver los servicios", "Hablar de mi proyecto", "Consultar las preguntas frecuentes", "Ir al formulario de contacto", "Ver el servicio"],
+  it: ["Scopri i servizi", "Parliamo del mio progetto", "Leggi le domande frequenti", "Vai al modulo di contatto", "Scopri il servizio"],
+  nl: ["Bekijk de diensten", "Bespreek mijn project", "Lees de veelgestelde vragen", "Naar het contactformulier", "Bekijk deze dienst"],
+  pt: ["Ver os serviços", "Falar sobre o meu projeto", "Consultar as perguntas frequentes", "Ir para o formulário de contacto", "Ver este serviço"],
+  th: ["ดูบริการของเรา", "พูดคุยเกี่ยวกับโครงการ", "อ่านคำถามที่พบบ่อย", "ไปที่แบบฟอร์มติดต่อ", "ดูรายละเอียดบริการ"],
+  zh: ["查看服务", "沟通我的项目", "查看常见问题", "前往联系表单", "了解这项服务"],
+} as const;
+
+type ReadingAction = { target: SiteGeneratedPageId | "directory" | "form"; label: string };
+export function siteReadingActions(project: SiteGeneratedProject, page: SiteGeneratedPage, directoryIndex?: number) {
+  const [services, discuss, faq, form, card] = actions[project.language];
+  const sectionActions = new Map<number, ReadingAction>();
+  const first = page.sections[0], last = page.sections.length - 1;
+  const contact: ReadingAction = page.id === "contact" ? {target:"form",label:form} : {target:"contact",label:discuss};
+  const opening: ReadingAction | null = page.id === "home"
+    ? {target:directoryIndex === undefined ? "services" : "directory",label:services}
+    : ["contact","faq"].includes(page.id) ? null : contact;
+  const copy = page.sections.map(section => [section.body,...section.items].join(" ")).join(" ");
+  // Only test until the threshold is met. Thai and Chinese need proper word boundaries.
+  let wordCount = 0;
+  for (const word of new Intl.Segmenter(project.language,{granularity:"word"}).segment(copy)) {
+    if (word.isWordLike && ++wordCount >= 420) break;
+  }
+  if (wordCount >= 420 && last >= 4 && !["contact","faq"].includes(page.id)) {
+    const middle = Math.floor(last / 2);
+    const nearby = page.sections.slice(middle - 1, middle + 2).some(section => section.cta);
+    if (!nearby && (directoryIndex === undefined || Math.abs(directoryIndex-middle)>1) && !page.sections[middle].presentation?.hideDefaultCta) {
+      const hasFaq = project.pages.some(other => other.id === "faq");
+      const about = project.pages.find(other => other.id === "about");
+      if (hasFaq) sectionActions.set(middle,{target:"faq",label:faq});
+      else if (about && page.id !== "about" && page.id !== "home") sectionActions.set(middle,{target:"about",label:about.navLabel || about.title});
+      else if (page.id === "home") sectionActions.set(middle,contact);
+    }
+  }
+  if (wordCount >= 160 && last >= 2 && !page.sections.slice(-2).some(section=>section.cta) && !page.sections[last].presentation?.hideDefaultCta) {
+    sectionActions.set(last,page.id === "contact" ? contact : {target:"contact",label:words[project.language][1]});
+  }
+  return {opening:first?.presentation?.hideDefaultCta ? null : opening, sectionActions, card};
+}
+
 // Use the renderer’s already-validated destinations and escaping for the visible
 // anchor. Navigation labels can carry the trade name while titles explain its use.
 export function renderSiteRelatedPages(
@@ -29,10 +75,11 @@ export function renderSiteRelatedPages(
   page: SiteGeneratedPage,
   anchor: (id: SiteGeneratedPageId, text: string, className?: string) => string,
   hasOfferNavigation: boolean,
+  renderedTargets: ReadonlySet<SiteGeneratedPageId> = new Set(),
 ): string {
   const [heading, contact] = words[project.language];
   const present = new Map(project.pages.map(item => [item.id,item]));
-  const linked = new Set<SiteGeneratedPageId>([page.id]);
+  const linked = new Set<SiteGeneratedPageId>([page.id,...renderedTargets]);
   if (hasOfferNavigation) linked.add("services");
   for (const section of page.sections) {
     if (section.cta) linked.add(section.cta.action === "services" ? "services" : "contact");

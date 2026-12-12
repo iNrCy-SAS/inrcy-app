@@ -6,6 +6,7 @@ import { SITE_DESIGN_IDENTITY_CSS, siteDesignIdentityStylesFor } from "./siteDes
 import { siteProgramShellStyles } from "./siteProgramShellStyles";
 import { resolveSiteDesignSystem } from "./siteDesignSystems";
 import { sitePageArchitectureStyles } from "./sitePageArchitecture";
+import { siteEditionPaletteStyles } from "./siteEditionPalette";
 import { systemCompositionStyles } from "./siteSystemComposition";
 import { SITE_IMMERSIVE_SHELL_CSS, siteDesignSystemShellStyles } from "./siteImmersiveShell";
 import { SITE_IMMERSIVE_SECTIONS_CSS } from "./siteImmersiveSectionsStyles";
@@ -146,7 +147,7 @@ const signedFrame = `
 @media(max-width:740px){.inrcy-contact-opening{grid-template:"heading" auto "form" auto "channels" auto / minmax(0,1fr);padding:16px;gap:16px}.inrcy-contact-heading h1{font-size:clamp(1.7rem,6.6vw,2.8rem)}}
 #inrcy-site-main :is(.inrcy-program-offers,.inrcy-edition-offers):has(.inrcy-offer-card){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.8vw,32px);width:100%;list-style:none;padding:0}
 #inrcy-site-main li:has(>.inrcy-offer-card){display:flex;min-width:0;padding:0;border:0;background:none}
-#inrcy-site-main a.inrcy-offer-card{display:flex;flex-direction:column;align-items:stretch;justify-content:start;flex:1;gap:12px;padding:clamp(18px,2.1vw,36px);background:var(--offer-bg);color:var(--offer-ink);text-decoration:none;text-align:start}
+#inrcy-site-main a.inrcy-offer-card{display:flex;flex-direction:column;align-items:stretch;justify-content:start;flex:1;gap:12px;padding:clamp(8px,1vw,18px) 0 0;background:none;color:inherit;border:0;border-top:3px solid var(--offer-rule);border-radius:0;text-decoration:none;text-align:start}
 #inrcy-site-main .inrcy-offer-card h3{margin:0}
 #inrcy-site-main .inrcy-offer-card strong{display:block;color:inherit;line-height:1.13;border:0;padding:0}
 #inrcy-site-main .inrcy-offer-card figure{position:relative;width:100%;aspect-ratio:1.9;height:auto;max-height:none;overflow:hidden;margin:0 0 6px}
@@ -225,7 +226,7 @@ export function staticSiteStylesFor(project: SiteGeneratedProject, embeddedFonts
     const reading = project.pages.some(page => page.sections.some(block => /\n[\t \r]*\n/u.test(block.body) || block.items.some(item => /\n[\t \r]*\n/u.test(item))));
     // Whitespace between rule boundaries is optional. Retain the host's raw byte budget even for the illustrated edition.
     const interior = sitePageArchitectureStyles(system) + editorialCollectionStyles(system.style);
-    const styles = sheet + (longForm || reading ? readingStyles : "") + (longForm ? articleStyles + SITE_EDITORIAL_SPREAD_CSS : "") + interior;
+    const styles = sheet + (longForm || reading ? readingStyles : "") + (longForm ? articleStyles + SITE_EDITORIAL_SPREAD_CSS : "") + interior + siteEditionPaletteStyles(system.style);
     // Both names belong to the same signed root. Compact only the emitted CSS:
     // specificity, external editor hooks, embedded fonts and their notices survive.
     const layout = styles.replace(/\.inrcy-site-v2(?![\w-])/gu,".isv2").replace(/\}\r?\n[ \t]*/gu,"}");

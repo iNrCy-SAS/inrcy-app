@@ -514,7 +514,13 @@ test('the fresh creator exposes exactly the three prices and gates generation wh
 });
 test('a concurrent final-credit spend returns HTTP 429 and the same mobile studio immediately saves a manual block edit', {timeout:60000}, async()=>{
  const {compositionProject}=await import('./composition-renderer.fixture.mjs');
- const site=modules()('lib/sites/generatedProject.ts').parseGeneratedSite(compositionProject('graphic',false)),key=drafts.quickDraftKey('studio');
+ const source=compositionProject('graphic',false),key=drafts.quickDraftKey('studio');
+ const load=modules(),program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
+ const ids=new Set(program.pages.map(page=>page.id));
+ source.pages=source.pages.filter(page=>ids.has(page.id));
+ source.artDirection.sections=source.artDirection.sections.filter(page=>ids.has(page.pageId));
+ Object.assign(source,{creationProgram:{version:2,id:program.id},designIdentity:'dynamic',designSystem:'dynamique-4'});
+ const site=load('lib/sites/generatedProject.ts').parseGeneratedSite(source);
  const saved=drafts.encodeSiteQuickDraft({...drafts.emptySiteQuickDraft(ACCOUNT),enrichmentComplete:true,
   result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:false,project:site}});
  const browser=await require('playwright').chromium.launch(),writes=[],paid=[],unexpected=[];
@@ -547,10 +553,15 @@ test('a concurrent final-credit spend returns HTTP 429 and the same mobile studi
   assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).generationJournal??null,key),null);
   await preview.getByRole('button',{name:dictionary.siteEditManual}).click();
   await preview.getByLabel(dictionary.workspaceField_content,{exact:true}).fill('Texte saisi à la main après le refus.');
+  await preview.locator('summary').filter({hasText:dictionary.siteManualActionLabel}).click();
+  await preview.getByLabel(dictionary.siteManualActionLabel,{exact:true}).fill('');
   await preview.getByRole('button',{name:dictionary.save,exact:true}).click();
   await preview.locator('[data-site-edit-status="verified"]').waitFor();
   assert.equal(writes.length,1);assert.equal(paid.length,1);assert.deepEqual(unexpected,[]);
   assert.equal(writes[0].project.pages[0].sections[0].body,'Texte saisi à la main après le refus.');
+  assert.equal(writes[0].project.pages[0].sections[0].presentation.hideDefaultCta,true);
+  assert.equal(writes[0].project.pages[0].sections[0].cta,null);
+  assert.equal(await preview.locator('#inrcy-section-home-1 a.inrcy-site-cta').count(),0);
   assert.deepEqual(writes[0].project.pages.slice(1),site.pages.slice(1));
  }finally{await browser.close();}
 });

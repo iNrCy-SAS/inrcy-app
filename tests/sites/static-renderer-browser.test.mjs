@@ -24,9 +24,68 @@ function previewRuntime(dictionary={}){
  const choose=relative=>{const candidate=path.join(ROOT,relative);return existsSync(candidate)?candidate:path.join(BASE,relative);};
  const sources={};
  for(const [name,file]of [['react','react.production.js'],['react/jsx-runtime','react-jsx-runtime.production.js'],['react-dom','react-dom.production.js'],['react-dom/client','react-dom-client.production.js'],['scheduler','scheduler.production.js']]){const packageName=name.startsWith('react-dom')?'react-dom':name.startsWith('react')?'react':name;sources[name]=readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),'cjs',file),'utf8');}
- for(const file of['lib/sites/generatedProject.ts','lib/sites/siteProjectLimits.ts','lib/sites/siteLegalProfile.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteDesignSystems.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteSocialLinks.ts','lib/channelPublicUrl.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteEditorialSpreads.ts','lib/sites/siteRelatedPages.ts','lib/sites/sitePageArchitecture.ts','lib/sites/siteEditionArtStyles.ts','lib/sites/siteLuxeMotion.ts','lib/sites/siteDynamiqueMotion.ts','lib/sites/siteAuthentiqueMotion.ts','lib/sites/siteEditorialMedia.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteContactForm.ts','lib/sites/siteFranceContours.generated.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteProgramShellStyles.ts','lib/sites/siteImmersiveShell.ts','lib/sites/siteImmersiveSectionsStyles.ts','lib/sites/siteSystemComposition.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','lib/sites/siteTypography/cormorantgaramond-latin-ext.ts','lib/sites/siteTypography/cormorantgaramond-latin.ts','lib/sites/siteTypography/dmsans-latin-ext.ts','lib/sites/siteTypography/dmsans-latin.ts','lib/sites/siteTypography/notice.ts','lib/sites/siteLegalDocuments.ts','app/dashboard/sites/SiteEditFeedback.tsx','app/dashboard/sites/SiteLegalEditor.tsx','app/dashboard/sites/SiteBlockPhotoPicker.tsx','app/dashboard/sites/SiteManualBlockEditor.tsx','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+ for(const file of['lib/sites/generatedProject.ts','lib/sites/siteProjectLimits.ts','lib/sites/siteLegalProfile.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteDesignSystems.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteSocialLinks.ts','lib/channelPublicUrl.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteEditorialSpreads.ts','lib/sites/siteRelatedPages.ts','lib/sites/sitePageArchitecture.ts','lib/sites/siteEditionArtStyles.ts','lib/sites/siteEditionPalette.ts','lib/sites/siteLuxeMotion.ts','lib/sites/siteDynamiqueMotion.ts','lib/sites/siteAuthentiqueMotion.ts','lib/sites/siteEditorialMedia.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteContactForm.ts','lib/sites/siteFranceContours.generated.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteProgramShellStyles.ts','lib/sites/siteImmersiveShell.ts','lib/sites/siteImmersiveSectionsStyles.ts','lib/sites/siteSystemComposition.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','lib/sites/siteTypography/cormorantgaramond-latin-ext.ts','lib/sites/siteTypography/cormorantgaramond-latin.ts','lib/sites/siteTypography/dmsans-latin-ext.ts','lib/sites/siteTypography/dmsans-latin.ts','lib/sites/siteTypography/notice.ts','lib/sites/siteLegalDocuments.ts','app/dashboard/sites/SiteEditFeedback.tsx','app/dashboard/sites/SiteLegalEditor.tsx','app/dashboard/sites/SiteBlockPhotoPicker.tsx','app/dashboard/sites/SiteManualBlockEditor.tsx','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  return `const sources=${JSON.stringify(sources)},dictionary=${JSON.stringify(dictionary)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:namespace=>key=>(namespace==="dashboard.siteLegal"?dictionary.siteLegal?.[key]:dictionary[key])??key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
 }
+test('social profiles are visible in the actual preview and editor, follow Canaux on return and stay isolated across accounts', {timeout:120000},async()=>{
+ const legacy=project(),signed=compositionProject('graphic',true);
+ const recipe=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
+ signed.pages=recipe.pages.map(pg=>signed.pages.find(item=>item.id===pg.id));
+ signed.artDirection.sections=recipe.pages.map(pg=>signed.artDirection.sections.find(item=>item.pageId===pg.id));
+ signed.designIdentity='luxury';signed.designSystem='luxe-4';signed.creationProgram={version:2,id:recipe.id};
+ const browser=await chromium.launch();
+ try {
+  const runtime=previewRuntime();
+  for(const [model,width,editing] of [[legacy,1280,false],[signed,390,true]]){
+   const page=await browser.newPage({viewport:{width,height:800}});
+   await page.route('**/*',route=>route.abort());
+   await page.setContent('<div id="root"></div>');
+   await page.addScriptTag({content:runtime});
+   await page.evaluate(({model,editing})=>{
+    const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+    const root=load('react-dom/client').createRoot(document.querySelector('#root'));
+    window.reads=[];
+    window.fetch=(url,options)=>new Promise(resolve=>window.reads.push({url,options,resolve}));
+    window.show=accountId=>root.render(React.createElement(Preview,{
+     accountId,project:model,initialEditing:editing,busy:false,domain:null,technicalUrl:'https://demo.example',error:null,
+     publicationMatchesPreview:true,onChooseDomain(){},onRefine(){},onClose(){},onPublish:id=>{window.published=id;},
+    }));
+    window.reply=(index,channel,accountId,refreshPublicationId=null)=>window.reads[index].resolve(Response.json({
+     ok:true,widget:null,accountId,refreshPublicationId,socialLinks:channel?[{channel:'instagram',url:'https://www.instagram.com/'+channel}]:[],
+    }));
+    window.show('first');
+   },{model,editing});
+   const request=index=>page.waitForFunction(i=>window.reads.length>i,index);
+   const nav=page.locator('footer #inrcy-social'),link=nav.getByRole('link',{name:'Instagram',exact:true});
+   await request(0);
+   assert.match(await page.evaluate(()=>window.reads[0].url),/profiles=compare/u);
+   await page.evaluate(()=>window.reply(0,'first','first'));
+   await nav.waitFor();
+   assert.equal(await link.getAttribute('href'),'https://www.instagram.com/first');
+   assert.equal(await link.locator('svg').getAttribute('aria-hidden'),'true');
+   const bounds=await link.boundingBox();
+   assert.ok(bounds.width>=44&&bounds.height>=44);
+   await link.focus();
+   assert.equal(await link.evaluate(el=>document.activeElement===el),true);
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await request(1);
+   await page.evaluate(()=>window.show('second'));
+   await request(2);
+   await nav.waitFor({state:'detached'});
+   await page.evaluate(()=>{window.reply(2,'second','second');window.reply(1,'old','first');});
+   await link.waitFor();
+   assert.equal(await link.getAttribute('href'),'https://www.instagram.com/second');
+   assert.equal(await page.evaluate(()=>window.reads[1].options.signal.aborted),true);
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await request(3);
+   await page.evaluate(()=>window.reply(3,null,'second','saved-edition'));
+   await nav.waitFor({state:'detached'});
+   await page.getByRole('button',{name:'quickPublish ↗',exact:true}).click();
+   assert.equal(await page.evaluate(()=>window.published),'saved-edition');
+   await page.close();
+  }
+ } finally {await browser.close();}
+});
 test('exhausting Site Web credits leaves manual block editing and publishing available', {timeout:60000}, async()=>{
  const model=compositionProject('graphic',true);
  const browser=await chromium.launch();

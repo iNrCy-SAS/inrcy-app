@@ -85,7 +85,8 @@ function longFormHarness(size,edit=(_stage,value)=>value,overrides) {
    else if(checkpoint==='seo') value={pages:seed.seo.pages.map(p=>({...p,title:p.title+' | Conseil et projets'}))};
    else {
      const id=checkpoint?.slice(6),i=ids.indexOf(id);assert.notEqual(i,-1);
-     const edition=JSON.stringify(req.body).includes('RÉDACTION LONGUE PAR PAGE v2')?'concise-v2':'legacy';
+     const version=JSON.stringify(req.body).match(/RÉDACTION LONGUE PAR PAGE v(\d)/u)?.[1];
+     const edition=version==='3'?'light-v3':version==='2'?'concise-v2':'legacy';
      value={title:seed.title,tagline:seed.tagline,pages:[samplePageCopy(seed.pages[i],recipe.pages[i].blocks,i,edition)]};
    }
    return {durationMs:1100,value:edit(checkpoint,value,index)};
@@ -157,8 +158,9 @@ test('nine reading languages count lexical words only in actual copy; stuffing a
 test('new page budgets are inclusive; headings, actions and introductions leave space for the actual sections',()=>{
  const {editorial}=longFormHarness(4);
  for(const id of ['home','services','service2','service3','about','approach','faq','area','contact']){
-  const primary=['home','services','service2','service3'].includes(id),min=primary?900:400,max=primary?1100:500;
-  assert.deepEqual(editorial.sitePageWordTarget(id),{min,target:primary?1000:450,max});
+  const primary=['home','services','service2','service3'].includes(id),min=primary?650:260,max=primary?850:385;
+  assert.deepEqual(editorial.sitePageWordTarget(id),{min,target:primary?750:330,max});
+  assert.deepEqual(editorial.sitePageWordTarget(id,'concise-v2'),primary?{min:900,target:1000,max:1100}:{min:400,target:450,max:500});
   for(const [words,issue] of [[min-1,'short_page'],[min,null],[max,null],[max+1,'overlong_page']]){
    const count=editorial.siteEditorialBlockCount(id);
    const sections=Array.from({length:count},(_,i)=>{
@@ -196,6 +198,20 @@ test('a previously admitted editorial plan resumes its original length even befo
  const resumed=longFormHarness(4);assert.deepEqual(await resumed.f.run({...resumed.options,store:f.s}),result);
  assert.equal(resumed.f.h.requests.length,0);assert.deepEqual([...f.s.rows.values()].map(row=>row.requestHash),pins);
 });
+test('a started concise-v2 generation keeps its own copy contract across a light-v3 rollout',async()=>{
+ const {f,options,ids,editorial}=longFormHarness(4);
+ const plan=siteLongFormPlan(sitePipelinePlan(ids,'fresh',undefined,true),'concise-v2');
+ await f.s.open(plan);
+ const site=await f.run(options);
+ assert.match(JSON.stringify(f.h.requests[0].body),/ÉDITION ÉDITORIALE v2/u);
+ for(const page of site.pages){
+   assert.equal(editorial.siteLongFormCopyIssue(page,'fr',[],'concise-v2'),null);
+   assert.ok(editorial.siteVisibleCopyWords(page,'fr')>editorial.sitePageWordTarget(page.id).max);
+ }
+ const resumed=longFormHarness(4);
+ assert.deepEqual(await resumed.f.run({...resumed.options,store:f.s}),site);
+ assert.equal(resumed.f.h.requests.length,0);
+});
 test('all admissible per-page calls including a repair fit the scoped dollar ceiling; an excessive estimate is refused before dispatch',async()=>{
  const {f,options}=longFormHarness(8,undefined,{'lib/aiGatewayEconomics.ts':{estimateAiGatewayCostMicroUsd:()=>2_545_455}});
  await assert.rejects(f.run(options),error=>error.code==='SITE_CREATION_BUDGET_EXCEEDED');
@@ -208,7 +224,7 @@ test('long-form sites validate each real writer checkpoint, fixed block count, p
    assert.equal(result.editorialVolume,'long-form-v1');assert.equal(result.designSystem,'luxe-'+size);
    assert.equal(result.pages.flatMap(p=>p.sections).length,blocks);
    assert.deepEqual([...f.s.rows.keys()],['direction',...ids.map(id=>'write_'+id),'seo']);
-   assert.match(JSON.stringify(f.h.requests[0].body),/ÉDITION ÉDITORIALE v2/u);
+   assert.match(JSON.stringify(f.h.requests[0].body),/ÉDITION ÉDITORIALE v3/u);
    assert.equal(f.s.run.calls,size+2);assert.equal(f.s.run.reservedOutputTokens+9000,tokens);
    assert.ok(f.h.requests.every(r=>r.body.text.format.name.endsWith('_v2')));
    for(const [i,page] of result.pages.entries()){

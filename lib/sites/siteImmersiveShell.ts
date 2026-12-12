@@ -9,7 +9,7 @@ const arrow = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="
 export function immersiveSiteShell(input: {
   links: Link[]; current: SiteGeneratedPageId; brand: string; headerBrand: string; footerBrand: string;
   menuLabel: string; navigationLabel: string; backToTop: string; logoShape: string;
-  headerStyle: string; footerStyle: string; logoSurface?: string; contacts: string; legal: string;
+  headerStyle: string; footerStyle: string; logoSurface?: string; contacts: string; social?: string; legal: string;
   system: SiteDesignSystem | null; offerLabel: string; headerLayout: "minimal" | "framed" | "split";
 }) {
   const { links, current } = input;
@@ -58,11 +58,11 @@ export function immersiveSiteShell(input: {
       correspondance:()=>mark+contactDetails+index("offers")+index("other"),
       repertoire:()=>index("grouped")+contactDetails+mark,
     };
-    const footer=`<footer class="inrcy-site-footer" data-system-shell="${system.footer}"${input.footerStyle}>${footers[system.footer]()}${utility}</footer>`;
+    const footer=`<footer class="inrcy-site-footer" data-system-shell="${system.footer}"${input.footerStyle}>${footers[system.footer]()}${input.social ?? ""}${utility}</footer>`;
     return {header,footer};
   }
   const header = `<header class="inrcy-site-header" data-shell-immersive data-nav-mode="${compact ? "menu" : "full"}" id="inrcy-site-header" tabindex="-1"${input.headerStyle}>${brandLink(false)}${nav(false)}<details class="inrcy-mast-menu" data-site-menu><summary>${escape(input.menuLabel)}<i aria-hidden="true"></i></summary>${nav(true)}</details>${pageLink(contact,true)}</header>`;
-  const footer = `<footer class="inrcy-site-footer" data-shell-immersive${input.footerStyle}><div class="inrcy-end-signature">${brandLink(true)}</div><div class="inrcy-end-contact">${pageLink(contact)}${input.contacts}</div><nav class="inrcy-end-links" aria-label="${navLabel}"><ul>${menu}</ul></nav><div class="inrcy-end-utility">${input.legal}<a href="#inrcy-site-header">${escape(input.backToTop)}<span aria-hidden="true"> ↑</span></a></div></footer>`;
+  const footer = `<footer class="inrcy-site-footer" data-shell-immersive${input.footerStyle}><div class="inrcy-end-signature">${brandLink(true)}</div><div class="inrcy-end-contact">${pageLink(contact)}${input.contacts}</div><nav class="inrcy-end-links" aria-label="${navLabel}"><ul>${menu}</ul></nav>${input.social ?? ""}<div class="inrcy-end-utility">${input.legal}<a href="#inrcy-site-header">${escape(input.backToTop)}<span aria-hidden="true"> ↑</span></a></div></footer>`;
   return { header, footer };
 }
 

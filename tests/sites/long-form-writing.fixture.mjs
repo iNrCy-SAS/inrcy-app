@@ -5,13 +5,13 @@ const objects = ['plateau', 'panneau', 'rebord', 'pied', 'cadre', 'support', 'jo
 const qualities = ['texture', 'profondeur', 'forme', 'couleur', 'surface', 'largeur', 'place', 'hauteur', 'stabilité', 'finition', 'lumière', 'souplesse'];
 const positions = ['près du mur', 'contre la porte', 'au fond', 'sur le côté', 'devant la fenêtre', 'à proximité', 'dans le passage', 'près du seuil'];
 const subjects = ['observez', 'décrivez', 'précisez', 'comparez', 'examinez', 'notez', 'explorez', 'considérez'];
-export function samplePageCopy(page, blocks, pageIndex, edition='concise-v2') {
+export function samplePageCopy(page, blocks, pageIndex, edition='light-v3') {
   let state = 3983 + pageIndex * 131;
   const pick = array => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return array[Math.floor(state / 4294967296 * array.length)]; };
   const primary=page.id==='home' || /^service/u.test(page.id);
   const isShort=type=>['hero','cta','contact'].includes(type);
   const shortBlocks=blocks.filter(block=>isShort(block.type)).length;
-  const target=primary?1000:450;
+  const target=edition==='concise-v2' ? (primary?1000:450) : (primary?750:330);
   const wordsFor=type=>edition==='legacy'?(primary?1480:890)/blocks.length:isShort(type)?35:(target-35*shortBlocks)/Math.max(1,blocks.length-shortBlocks);
   const makeBody = type => {
     const sentences = [];

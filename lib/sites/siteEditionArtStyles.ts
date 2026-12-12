@@ -39,7 +39,7 @@ const edition: Record<SiteDesignSystemId,string> = {
   `,
   "dynamique-6": `
     ${opening}{isolation:isolate;padding-inline:clamp(14px,3vw,48px)}
-    @media(min-width:741px){${opening}[data-has-image=true]:not([data-local-surface]){background:linear-gradient(112deg,var(--site-bg) 57%,var(--site-accent) 57%)}}
+    @media(min-width:741px){${opening}[data-has-image=true]:not([data-local-surface]) ${plate}{background:var(--site-accent);padding:.35rem .7rem .35rem .35rem;clip-path:polygon(0 .2rem,100% 0,100% 100%,0 calc(100% - .2rem))}}
     ${plate}{align-self:center;gap:4px;padding-block:0}
     ${opening} ${title} h1{max-width:12ch;font-weight:720}
     @media(max-width:740px){${opening}:not([data-local-surface]) ${plate}{background:var(--site-accent);padding:.35rem}}
