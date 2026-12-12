@@ -623,7 +623,7 @@
       }
     },
     "channel-site-web": {
-      "guideDigest": "15f9089b32bf99510fdc9f75f926923a4acf555bc489042a6af9fc3bc3b4aaf6",
+      "guideDigest": "4b4e39737a104cf247171c9da15437953447c448842bb5932ca3b6e3499bf9ec",
       "sources": {
         "app/dashboard/_components/DashboardChannelWorkspace.tsx": "48fb826a8ce4b4b814aa215a4710353455507d6fcc6a84ccbdc1fd0a939b758d",
         "app/dashboard/_components/DashboardChannelsModal.tsx": "0ef7470d8dd5f5f4971ec5779af75daff09f4c8f657f96c80e9336f278d6c7c3",
@@ -631,7 +631,9 @@
         "app/dashboard/_components/EditableChannelUrlField.tsx": "07a264aed86ed0df953659fc691ea2b67f52885e6f82ef2e551e57c3a783bbb6",
         "app/dashboard/_components/SiteWebBubbleControls.tsx": "a45b1b33682dc99c0413501ac23c7592850bffe3adc1fb75ca8220c9652d0f39",
         "app/dashboard/_components/SiteWebWidgetSettings.tsx": "566bc2285e0a59bcbcb36d5193826bb75460a60d80b388705ac71240d66fbeba",
+        "app/dashboard/sites/page.tsx": "daec751c8a8a6b6c4576ed7c30901751e8dfb46bb8b0779cb702af2176cbd9f7",
         "lib/productNavigation.ts": "107358f0279c560e876c3ff3294e253c311f3a5bc54efdf041447728dfe1058a",
+        "lib/sites/professionalAccess.ts": "288b9dc149824941261272c58fdc96842f488952cdcf0058b1ef30a984a0d4ce",
         "messages/fr-FR/dashboard.json": "759afca155be49c47fe4d53ba05a27aaa09b67b35af8849d4917e9bfe4c0e1f7"
       }
     },

@@ -16,7 +16,8 @@ import { ACTIVITY_PROFESSION_COMPLEMENTS } from "../../lib/activityCatalogComple
 import { getAssistantInternalDestination } from "../../lib/inrAssistantNavigation.ts";
 import * as assistantNavigation from "../../lib/inrAssistantNavigation.ts";
 import * as snapshotWindow from "../../lib/stats/snapshotWindow.ts";
-import { getInrAssistantNavigation } from "../../lib/inrAssistantUiCommands.ts";
+import { getInrAssistantNavigation, INR_ASSISTANT_NAVIGATION } from "../../lib/inrAssistantUiCommands.ts";
+import { modules as siteModules } from "../sites/static-renderer.fixture.mjs";
 import * as editionPolicy from "../../lib/dashboardEdition.ts";
 import { assistantModelInputBudget } from "../../lib/inrAssistantAttachments.ts";
 import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
@@ -492,7 +493,49 @@ test("partial CTA results retain applied, blocked and unconfirmed channels after
   assert.ok(new TextEncoder().encode(reply.message).byteLength <= 7_000);
 });
 
-test("every professional page and legacy alias has a reviewed guide and public in-app navigation name", async () => {
+test("Sites opens for the approved pilot or a member of an active Premium establishment, while assistant navigation keeps its public channel destination", async t => {
+  const { SITE_ADMIN_PILOT_ACCOUNT_ID: pilot } = siteModules()("lib/sites/siteAdminPilotPrincipal.ts") as typeof import("../../lib/sites/siteAdminPilotPrincipal.ts");
+  const flags = {
+    INRCY_SITE_PREMIUM_ENABLED: "true", INRCY_SITE_ADMIN_PILOT_ENABLED: "true",
+    INRCY_SITE_ADMIN_PILOT_ACCOUNT_ID: pilot, INRCY_SITE_ADMIN_PILOT_ACTOR_ID: pilot,
+  };
+  const original = Object.keys(flags).map(key => [key, process.env[key]] as const);
+  t.after(() => { for (const [key, prior] of original) { if (prior === undefined) delete process.env[key]; else process.env[key] = prior; } });
+  Object.assign(process.env, flags);
+
+  const memberships = [ACCOUNT, pilot].map(accountId => ({ account_id: accountId, auth_user_id: accountId === ACCOUNT ? ACTOR : pilot, role: "owner", is_default: true }));
+  const tables: Record<string, Row[]> = { inrcy_account_members: memberships, profiles: [{ user_id: pilot, role: "admin" }] };
+  let accountId = ACCOUNT, actorId = ACTOR, subscription = { plan: "premium", status: "active" };
+  const SitesClient = () => null;
+  const load = siteModules({
+    "./SitesClient": SitesClient, "next/navigation": { notFound: () => { throw new Error("NOT_FOUND"); } },
+    "@/lib/multicompte/server": { getCurrentInrcyAccountScope: async () => ({ user: { id: actorId }, scope: { activeAccount: { id: accountId } } }) },
+    "@/lib/accountBillingSubscriptionServer": { getApprovedAccountSubscription: async (account: string, payer: string) => {
+      assert.equal(account, ACCOUNT); assert.equal(payer, ACTOR); return subscription;
+    } },
+    "@/lib/supabaseAdmin": { supabaseAdmin: { from(table: string) {
+      assert.ok(Object.hasOwn(tables, table));
+      let rows = tables[table];
+      return { select() { return this; }, eq(key: string, value: string) { rows = rows.filter(row => row[key] === value); return this; },
+        limit(n: number) { rows = rows.slice(0, n); return this; },
+        abortSignal() { return { data: rows, maybeSingle: async () => ({ data: rows.length === 1 ? rows[0] : null }) }; } };
+    } } },
+  });
+  const { default: page } = load("app/dashboard/sites/page.tsx") as typeof import("../../app/dashboard/sites/page.tsx");
+  assert.equal((await page()).type, SitesClient);
+  subscription = { plan: "basic", status: "active" }; await assert.rejects(page(), /NOT_FOUND/);
+  subscription = { plan: "premium", status: "canceled" }; await assert.rejects(page(), /NOT_FOUND/);
+  subscription.status = "active"; actorId = randomUUID(); await assert.rejects(page(), /NOT_FOUND/);
+  actorId = ACTOR; process.env.INRCY_SITE_PREMIUM_ENABLED = "false"; await assert.rejects(page(), /NOT_FOUND/);
+  accountId = pilot; actorId = pilot; assert.equal((await page()).type, SitesClient);
+  actorId = ACTOR; await assert.rejects(page(), /NOT_FOUND/);
+
+  assert.equal(getInrAssistantNavigation("website")?.href, "/dashboard?panel=site_web");
+  assert.equal(getAssistantInternalDestination("/dashboard/sites"), undefined);
+  assert.ok(Object.values(INR_ASSISTANT_NAVIGATION).every(href => new URL(href, "https://app.inrcy.com").pathname !== "/dashboard/sites"));
+});
+
+test("every professional page and legacy alias has a reviewed guide or an account-gated navigation exception", async () => {
   const h = harness();
   const registry: Record<string, string> = {
     "/dashboard": "dashboard-navigation", "/dashboard/adn-entreprise": "business-dna", "/dashboard/ads": "ads",
@@ -507,12 +550,8 @@ test("every professional page and legacy alias has a reviewed guide and public i
     "/dashboard/settings/contact": "help", "/dashboard/settings/ia": "ai-configuration",
     "/dashboard/settings/preferences": "account-preferences-privacy", "/dashboard/settings/profil": "business-dna", "/dashboard/stats": "stats",
   };
-  // Sites remains a private admin pilot, outside public assistant navigation.
-  // This is an exact reviewed exception, so a new page still fails the inventory.
-  const privatePages = ["/dashboard/sites"];
-  const sitesPage = readFileSync(resolve(ROOT, "app/dashboard/sites/page.tsx"), "utf8");
-  assert.match(sitesPage, /if \(!await readCurrentSiteAdminPilotIdentity\(\)\) notFound\(\)/);
-  assert.equal(getAssistantInternalDestination(privatePages[0]), undefined);
+  const gatedPages = ["/dashboard/sites"];
+  assert.ok(h.guides.INR_ASSISTANT_APP_GUIDES.some(guide => guide.id === "site-direct-creation"));
   const pages: string[] = [];
   const visit = (directory: string, route: string) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -521,7 +560,7 @@ test("every professional page and legacy alias has a reviewed guide and public i
     }
   };
   visit(resolve(ROOT, "app/dashboard"), "/dashboard");
-  assert.deepEqual(pages.sort(), [...Object.keys(registry), ...privatePages].sort(), "A new pro page must receive a reviewed guide and visible navigation label");
+  assert.deepEqual(pages.sort(), [...Object.keys(registry), ...gatedPages].sort(), "Review the guide and navigation rights for each new pro page");
   const readGuide = h.guides.createInrAssistantAppGuideTool();
   for (const [route, guideId] of Object.entries(registry)) {
     const destination = getAssistantInternalDestination(route);
