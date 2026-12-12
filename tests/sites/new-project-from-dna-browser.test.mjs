@@ -77,7 +77,7 @@ test('the recovered dashboard title and generation feedback stay separate at des
   await page.addStyleTag({content:'html,body{margin:0;background:#101b31;font:14px/1.5 system-ui,sans-serif}main{height:var(--panel-height);max-width:100%}'+fs.readFileSync(choose('app/dashboard/sites/SiteQuickCreate.module.css'),'utf8')});
   await page.addScriptTag({content:workspaceBundle()});
   const geometry=async (panel,capture=false)=>{
-   for(const [width,height,zoom] of [[1280,720,1],[390,844,1],[650,520,2]]){
+   for(const [width,height,zoom] of [[1280,720,1],[1440,900,1],[390,844,1],[650,520,2]]){
     await page.setViewportSize({width,height});
     await page.evaluate(({height,zoom})=>{document.body.style.zoom=zoom;document.documentElement.style.setProperty('--panel-height',Math.floor((height-110)/zoom)+'px');},{height,zoom});
     const report=await panel.evaluate(el=>{
@@ -94,7 +94,7 @@ test('the recovered dashboard title and generation feedback stay separate at des
     assert.equal(report.overflows,false,JSON.stringify({width,height,zoom,report}));
     assert.equal(report.clippedFirst,false,JSON.stringify(report));
     for(let i=1;i<report.rectangles.length;i++)assert.ok(report.rectangles[i].top>=report.rectangles[i-1].bottom-1,JSON.stringify({width,height,zoom,report}));
-    if(capture && zoom===1 && process.env.INRCY_SITE_RESULT_SCREENSHOTS)await panel.screenshot({
+    if(capture && (width===1440 || width===390) && process.env.INRCY_SITE_RESULT_SCREENSHOTS)await panel.screenshot({
      path:path.join(process.env.INRCY_SITE_RESULT_SCREENSHOTS,'inrcy-studio-resultat-'+(width===390?'mobile':'ordinateur')+'.png')});
    }
   };
