@@ -15,16 +15,17 @@ import { SITE_IMAGE_UUID } from "@/lib/sites/siteImagePolicy";
 // The browser journal can contain result, preparation and publication snapshots.
 // This local character bound is separate from the server's UTF-8 project limit.
 export const QUICK_DRAFT_LIMIT = 2_000_000;
-export const SITE_DIRECTION_PRESETS = ["Light", "Elegant", "Bold"] as const;
+export const SITE_DIRECTION_PRESETS = ["Luxury", "Dynamic", "Authentic"] as const;
 export type SiteDirectionPreset = typeof SITE_DIRECTION_PRESETS[number];
 export type SiteDirectionChoice = { preset: SiteDirectionPreset; visualDirection: string };
 const compositionBriefs: Record<SiteDirectionPreset, string> = {
-  Light: "Composition : ouverture aérée en deux colonnes, photographie cadrée, grille régulière, espaces généreux et repères fins.",
-  Elegant: "Composition : ouverture de revue avec photographie verticale décentrée, grands titres serif, alternance de récits et doubles pages asymétriques.",
-  Bold: "Composition : ouverture photographique pleine largeur, titre puissant, blocs graphiques contrastés et rythme de sections décalées.",
+  Luxury: "Composition : typographie à empattements, espace généreux, cadrages précis et détails de matière. Conserver les couleurs officielles.",
+  Dynamic: "Composition : titres courts, caractères affirmés, ruptures d’échelle, séquences et vues larges. Conserver les couleurs officielles.",
+  Authentic: "Composition : lecture chaleureuse, reportage à hauteur humaine, gestes et photographies réelles de la médiathèque. Conserver les couleurs officielles.",
 };
 export function siteDirectionChoice(preset: SiteDirectionPreset, translatedBrief: string): SiteDirectionChoice {
-  return { preset, visualDirection: [translatedBrief, compositionBriefs[preset]].join(" ") };
+  const brief = [translatedBrief.trim(), compositionBriefs[preset]].filter(Boolean).join(" ");
+  return { preset, visualDirection: brief + "\n[iNrCy design: " + preset.toLowerCase() + "]" };
 }
 export type SiteQuickDraft = { version: 2; accountId: string; startedFromDna?: true; instructions: string; media: SiteCreateMediaSelection; pageCount?: number;
   excludedLibraryPhotoIds?: string[];
@@ -35,9 +36,9 @@ export type SiteQuickDraft = { version: 2; accountId: string; startedFromDna?: t
 export const quickDraftKey = (key: string | null) => key ? key + ":quick-create:v2" : null;
 export const legacyQuickDraftKey = (key: string | null) => key ? key + ":quick-create:v1" : null;
 export const emptySiteCreateMedia = (): SiteCreateMediaSelection => ({ images: [], video: null, useAi: true });
-export function emptySiteQuickDraft(accountId: string, acceptedPages?: readonly SiteGeneratedProject["pages"][number]["id"][]): SiteQuickDraft {
+export function emptySiteQuickDraft(accountId: string, acceptedPages?: readonly SiteGeneratedProject["pages"][number]["id"][], initialDesign?: SiteDirectionPreset): SiteQuickDraft {
   const accepted = acceptedPages ? planSitePagesForIds(acceptedPages) : null;
-  return { version: 2, accountId, instructions: "", media: emptySiteCreateMedia(), pageCount: accepted?.pageCount ?? 3, result: null, answers: accepted ? { pages: accepted.pageIds } : {}, generatedInstructions: "", inputSignature: null,
+  return { version: 2, accountId, instructions: "", media: emptySiteCreateMedia(), ...(initialDesign ? { directionChoice: siteDirectionChoice(initialDesign, "") } : {}), pageCount: accepted?.pageCount ?? 3, result: null, answers: accepted ? { pages: accepted.pageIds } : {}, generatedInstructions: "", inputSignature: null,
     enrichedMediaSignature: null, enrichmentComplete: false, imagePending: null, imagePolicy: null, mediaRecoveryBlocked: false, launchJournal: null, directIntent: null, domain: null, domainLaunchIntent: null };
 }
 const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -99,10 +100,11 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
   const excluded = source.excludedLibraryPhotoIds;
   if (excluded !== undefined && (!Array.isArray(excluded) || excluded.length > 128 || excluded.some(id => typeof id !== "string" || !SITE_IMAGE_UUID.test(id)))) return null;
   const choice = object(source.directionChoice);
-  if (source.directionChoice !== undefined && (!choice || !SITE_DIRECTION_PRESETS.includes(choice.preset as SiteDirectionPreset) || !instruction(choice.visualDirection) || !choice.visualDirection.trim())) return null;
+  const preset = choice?.preset === "Light" ? "Authentic" : choice?.preset === "Bold" ? "Dynamic" : choice?.preset === "Elegant" ? "Luxury" : choice?.preset;
+  if (source.directionChoice !== undefined && (!choice || !SITE_DIRECTION_PRESETS.includes(preset as SiteDirectionPreset) || !instruction(choice.visualDirection) || !choice.visualDirection.trim())) return null;
   return { version: 2, accountId, ...(source.startedFromDna === true ? { startedFromDna: true as const } : {}), instructions, media, pageCount, result, answers, generatedInstructions, inputSignature,
     ...(Array.isArray(excluded) ? { excludedLibraryPhotoIds: [...new Set<string>(excluded)] } : {}),
-    ...(choice ? { directionChoice: { preset: choice.preset as SiteDirectionPreset, visualDirection: choice.visualDirection as string } } : {}),
+    ...(choice ? { directionChoice: { preset: preset as SiteDirectionPreset, visualDirection: choice.visualDirection as string } } : {}),
     enrichedMediaSignature: enrichmentComplete && source.enrichedMediaSignature === quickMediaSignature(media) ? source.enrichedMediaSignature as string : legacy && enrichmentComplete ? quickMediaSignature(media) : null,
     enrichmentComplete, imagePending, imagePolicy, mediaRecoveryBlocked, launchJournal: parseSiteLaunchIntent(source.launchJournal, accountId), domain: parseStoredDomainSelection(source.domain, accountId),
     directIntent, domainLaunchIntent: parseSiteDomainLaunchIntent(source.domainLaunchIntent, accountId), preflightDraft: parseSitePreflightCheckpoint(source.preflightDraft), generationJournal };

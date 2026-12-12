@@ -47,7 +47,7 @@ function generationRuntime(draft) {
 test('the chosen composition survives reload and reaches the actual visual brief and input signature', async () => {
  const dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
  const seen=new Set();
- for(const preset of ['Dna',...drafts.SITE_DIRECTION_PRESETS]){
+ for(const preset of drafts.SITE_DIRECTION_PRESETS){
   const runtime=generationRuntime(drafts.emptySiteQuickDraft(ACCOUNT));
   const scope={...runtime.scope,pendingDraftWork:()=>false,siteDirectionChoice:drafts.siteDirectionChoice,t:key=>dictionary[key]};
   action('changeDirection',scope)(preset);
@@ -56,21 +56,23 @@ test('the chosen composition survives reload and reaches the actual visual brief
   action('generate',resumed.scope)();await assert.rejects(resumed.pending[0],error=>error===resumed.stop);
   const answers=resumed.calls.find(call=>call[0]==='generate')[1].answers;
   assert.equal(answers.visualDirection,restored.directionChoice?.visualDirection);
-  if(preset!=='Dna'){
-   assert.equal(restored.directionChoice.preset,preset);
-   assert.ok(answers.visualDirection.startsWith(dictionary['generationStylePrompt'+preset]));
-   assert.match(answers.visualDirection,/Composition :/u);
-  }
+  assert.equal(restored.directionChoice.preset,preset);
+  assert.ok(answers.visualDirection.startsWith(dictionary['generationStylePrompt'+preset]));
+  assert.ok(answers.visualDirection.endsWith('\n[iNrCy design: '+preset.toLowerCase()+']'));
   seen.add(drafts.quickInputSignature(ACCOUNT,REVISION,answers,''));
  }
- assert.equal(seen.size,4);
+ assert.equal(seen.size,3);
+ const old={...drafts.emptySiteQuickDraft(ACCOUNT),directionChoice:{preset:'Elegant',visualDirection:'Ancien brief accepté.'}};
+ const recovered=drafts.parseSiteQuickDraft(old,ACCOUNT);
+ assert.equal(recovered.directionChoice.visualDirection,old.directionChoice.visualDirection);
+ assert.equal(recovered.directionChoice.preset,'Luxury');
 });
 test('pending generation and unfinished visuals keep their original art direction', () => {
- const stored=drafts.siteDirectionChoice('Elegant','Élégant');
+ const stored=drafts.siteDirectionChoice('Luxury','Luxe');
  for(const [pending,result] of [[true,null],[false,{project:{}}]]){
   const runtime=generationRuntime({...drafts.emptySiteQuickDraft(ACCOUNT),result,directionChoice:stored});
   const scope={...runtime.scope,pendingDraftWork:()=>pending,t:()=>assert.fail('NO_NEW_STYLE'),siteDirectionChoice:drafts.siteDirectionChoice};
-  action('changeDirection',scope)('Bold');action('changeDirection',scope)('Dna');
+  action('changeDirection',scope)('Dynamic');action('changeDirection',scope)('Authentic');
   assert.deepEqual(runtime.scope.draftRef.current.directionChoice,stored);
  }
 });

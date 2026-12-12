@@ -71,6 +71,27 @@ test('chosen photographs remain first and reduce both image calls and the credit
  const f=fixture(),chosen=[asset(1,'upload'),asset(2,'upload')],p=project();p.visuals={hero:null,gallery:[],logo:{id:'official-logo-marker'}};
  const result=await f.run(p,selection(chosen));assert.equal(f.generated.size,28);assert.deepEqual(result.visuals.hero,chosen[0]);assert.deepEqual(result.visuals.gallery[0],chosen[1]);assert.deepEqual(result.visuals.logo,p.visuals.logo);assert.ok(f.events.filter(row=>row[0]==='prepare').every(row=>row[1]==='gallery'));
 });
+test('a selected authentic capture illustrates its named software page while the chosen hero and the retry budget survive a lost response',async()=>{
+ const f=fixture({loseGenerationAck:2}),p=validProject(8);
+ p.creationProgram={version:1,id:'magazine'};p.title='Logiciel de publication';p.tagline='Programmation et retouche';
+ for(const [i,page] of p.pages.entries()){
+  page.title=['Accueil','Publication Booster','Retouche Studio','Assistant Agent','Zone','Équipe','Questions','Contact'][i];
+  page.navLabel=page.title;
+  for(const section of page.sections){section.title=page.title;section.body=p.tagline;section.items=[p.tagline];}
+ }
+ const hero={...asset(1,'upload'),alt:'Photo choisie pour l’accueil'};
+ const capture={...asset(2,'upload'),alt:'Capture d’écran Studio'};
+ const selected=selection([hero,capture]);
+ await assert.rejects(f.run(p,selected),/acknowledgment lost/);
+ const firstIntent=f.current.preparation.request.requestId;
+ const result=await f.run(p,selected,structuredClone(f.current));
+ assert.equal(result.visuals.hero.id,hero.id);assert.equal(result.visuals.gallery[1].id,capture.id);
+ assert.equal(f.supplier.get(firstIntent),1);assert.equal(f.generated.size,28);
+ const actual=modules()('lib/sites/siteStaticPresentation.ts').resolveStaticSiteComposition;
+ assert.equal(actual(result,'service2').heroImage.id,capture.id);
+ assert.ok(f.events.filter(row=>row[0]==='prepare').every(row=>row[2].includes('Aucune interface reconstituée')));
+ assert.equal(f.events.filter(row=>row[0]==='prepare').length,28);
+});
 test('lost paid-generation ACK resumes its exact request without regenerating completed photographs',async()=>{
  const f=fixture({loseGenerationAck:3}),p=project(),s=selection();await assert.rejects(f.run(p,s),/acknowledgment lost/);const checkpoint=structuredClone(f.current);assert.equal(checkpoint.completed.length,2);assert.ok(checkpoint.preparation);assert.equal(checkpoint.imageId,undefined);const requestId=checkpoint.preparation.request.requestId;
  const result=await f.run(p,s,checkpoint);assert.equal(f.generated.size,30);assert.ok([...f.supplier.values()].every(count=>count===1));assert.equal(f.events.filter(row=>row[0]==='generate'&&row[1]===requestId).length,2);assert.equal(result.visuals.gallery.length,29);assert.equal(f.logoCalls,1);
@@ -143,6 +164,21 @@ test('the actual editable page-count handler updates 3 to 8 page image costs bef
 });
 test('the actual media handler allows IA off after a wallet refusal with completed text, updates displayed cost to zero and preserves the accepted copy',async()=>{
  const f=fixture(),runtime=editableBrief(f),oldProject=structuredClone(runtime.draftRef.current.result.project);action('changeMedia',runtime.scope)(selection([],false));assert.equal(runtime.draftRef.current.media.useAi,false);assert.equal(runtime.draftRef.current.imagePolicy.maxGeneratedImages,0);assert.equal(displayedPlan(runtime,f).totalCredits,0);assert.deepEqual(runtime.draftRef.current.result.project,oldProject);runtime.scope.requestSiteJson=async()=>creationPlan();action('generate',runtime.scope)();await Promise.all(runtime.pending);assert.equal(f.generated.size,0);for(const field of['id','pages','palette','artDirection','seo'])assert.deepEqual(runtime.draftRef.current.result.project[field],oldProject[field]);assert.equal(runtime.draftRef.current.enrichmentComplete,true);
+});
+test('a recovered first media pass retains the journal’s old or absent style despite newer picker and ADN values',async()=>{
+ for(const acceptedDirection of [undefined,'Direction originale approuvée']){
+  const f=fixture(),runtime=editableBrief(f),draft=runtime.draftRef.current;
+  if(acceptedDirection)draft.answers.visualDirection=acceptedDirection;
+  draft.generationJournal.input.preferences={...draft.answers};
+  draft.inputSignature=runtime.api.quickInputSignature(ACCOUNT,draft.result.dnaRevision,draft.answers,draft.generatedInstructions);
+  draft.directionChoice=runtime.api.siteDirectionChoice('Authentic','Nouveau texte du sélecteur');
+  action('changeMedia',runtime.scope)(selection([],false));
+  const currentPlan=creationPlan();currentPlan.questionnaire.fields.visualDirection.value='Direction actuelle de l’ADN';
+  runtime.scope.requestSiteJson=async()=>currentPlan;
+  action('generate',runtime.scope)();await Promise.all(runtime.pending);
+  assert.equal(runtime.draftRef.current.answers.visualDirection,acceptedDirection);
+  assert.equal(runtime.draftRef.current.enrichmentComplete,true);assert.equal(f.generated.size,0);
+ }
 });
 test('explicit photo edits recalculate missing images while no paid image intent exists',()=>{
  const f=fixture(),runtime=editableBrief(f),oldProject=structuredClone(runtime.draftRef.current.result.project);action('changeMedia',runtime.scope)(selection([asset(50,'upload'),asset(51,'upload')]));assert.equal(runtime.draftRef.current.imagePolicy.maxGeneratedImages,8);assert.equal(displayedPlan(runtime,f).totalCredits,40);assert.deepEqual(runtime.draftRef.current.result.project,oldProject);assert.equal(f.generated.size,0);

@@ -2,6 +2,8 @@ import type { SiteGeneratedProject, SiteGeneratedPage, SiteGeneratedSection, Sit
 import { parseSiteArtDirection, SITE_ART_V2_CHOICES, SITE_ART_V2_DENSITY, SITE_ART_V2_LAYOUTS } from "./siteArtDirection";
 import type { SiteBlockPresentation, SiteSharedRegions } from "./generationContracts";
 import { parseSiteImportSource } from "./siteImportProvenanceContracts";
+import { parseSiteProgramReference } from "./siteCreationPrograms";
+import { isSiteDesignIdentity } from "./siteDesignIdentity";
 
 const legacyPageIds = new Set(["home", "services", "about", "approach", "faq", "contact"]);
 const pageIds = new Set([...legacyPageIds, "service2", "service3", "area"]);
@@ -119,6 +121,10 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   if (Object.hasOwn(source, "design") && (typeof source.design !== "string" || !designs.has(source.design))) return null;
   const artDirection = Object.hasOwn(source, "artDirection") ? parseSiteArtDirection(source.artDirection, pages) : undefined;
   if (artDirection === null) return null;
+  const creationProgram = Object.hasOwn(source, "creationProgram") ? parseSiteProgramReference(source.creationProgram, pages.map(page => page.id)) : undefined;
+  if (creationProgram === null || creationProgram && !isV2) return null;
+  const designIdentity = source.designIdentity;
+  if (Object.hasOwn(source, "designIdentity") && (!creationProgram || !isSiteDesignIdentity(designIdentity))) return null;
   const sharedRegions = Object.hasOwn(source, "sharedRegions") ? parseSharedRegions(source.sharedRegions) : undefined;
   if (sharedRegions === null || sharedRegions && !isV2) return null;
   const importSource = Object.hasOwn(source, "importSource") ? parseSiteImportSource(source.importSource) : undefined;
@@ -150,6 +156,7 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   }
   return { id: source.id, generatedAt: source.generatedAt, title: source.title, tagline: source.tagline,
     language: source.language as SiteGeneratedProject["language"], tone: source.tone as SiteGeneratedProject["tone"], ...(source.design ? { design: source.design as SiteGeneratedProject["design"] } : {}), ...(artDirection ? { artDirection } : {}),
+    ...(creationProgram ? { creationProgram } : {}), ...(isSiteDesignIdentity(designIdentity) ? { designIdentity } : {}),
     ...(sharedRegions ? { sharedRegions } : {}), palette: { background: palette.background as string, surface: palette.surface as string, text: palette.text as string, accent: palette.accent as string },
     pages, contact: { email: contact.email as string | null, phone: contact.phone as string | null }, ...(serviceAreas ? { serviceAreas } : {}), ...(seo ? { seo } : {}), ...(visuals ? { visuals } : {}), ...(hasVideo ? { video } : {}), ...(importSource ? { importSource } : {}), publicationAllowed: false };
 }

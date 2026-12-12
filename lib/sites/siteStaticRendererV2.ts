@@ -58,7 +58,7 @@ function contactMarkup(project: SiteGeneratedProject, words: readonly string[], 
 export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; pageId: SiteGeneratedPageId; urls?: StaticSiteUrls; newsWidget?: StaticSiteNewsWidget | null }): string {
   const project = staticSiteProject(input.project), composition = resolveStaticSiteComposition(project, input.pageId);
   const newsUrl = staticSiteNewsWidgetUrl(input.newsWidget);
-  const { art, page, plan, hero, heroIndex, heroImage, sections } = composition;
+  const { art, page, plan, hero, heroIndex, heroImage, sections, program, programPage, pageOpening, companion } = composition;
   const surfaceStyle = (background: string | undefined) => {
     if (!background) return "";
     const text = foreground(background, project.palette.text);
@@ -79,9 +79,10 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   const cta = (section: SiteGeneratedSection | null) => section?.cta ? anchor(section.cta.action === "services" ? "services" : "contact", section.cta.label, "inrcy-site-cta") : "";
   const brand = project.title.split(/\s[–—|]\s/u)[0].trim();
   const logo = project.visuals?.logo;
+  const pairBrandName = Boolean(program && logo && logo.width / logo.height <= 1.3);
   const brandMarkup = (footer = false) => logo
-    ? `<img class="inrcy-site-logo${footer ? ' inrcy-site-logo--footer' : ''}" src="${e(logo.url)}" alt="${e(brand)}" width="${logo.width}" height="${logo.height}" decoding="async"${footer ? ' loading="lazy"' : ' fetchpriority="high"'}>`
-    : `${footer ? '' : '<span class="inrcy-site-brand-symbol" aria-hidden="true">' + burst + '</span>'}<span>${e(brand)}</span>`;
+    ? `<img class="inrcy-site-logo${footer ? ' inrcy-site-logo--footer' : ''}" src="${e(logo.url)}" alt="${pairBrandName && !footer ? "" : e(brand)}" width="${logo.width}" height="${logo.height}" decoding="async"${footer ? ' loading="lazy"' : ' fetchpriority="high"'}>${pairBrandName && !footer ? `<span class="inrcy-brand-name">${e(brand)}</span>` : ""}`
+    : `${footer || program ? '' : '<span class="inrcy-site-brand-symbol" aria-hidden="true">' + burst + '</span>'}<span>${e(brand)}</span>`;
   const p = project.palette;
   const soft = siteSurfaceTint(p.background, p.accent);
   const style = `--site-bg:${p.background};--site-surface:${p.surface};--site-text:${foreground(p.background, p.text)};--site-card-text:${foreground(p.surface, p.text)};--site-accent:${p.accent};--site-button-text:${generatedAccentText(p.accent)};--site-tint:${soft};--site-tint-text:${foreground(soft, p.text)}`;
@@ -96,17 +97,34 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   const logoShape = logo ? ` data-logo-shape="${logoRatio >= 2.8 ? 'wordmark' : logoRatio <= .8 ? 'portrait' : logoRatio <= 1.3 ? 'symbol' : 'signature'}"` : "";
   const mobileHeaderStyle = headerBackground ? ' style="background:var(--site-header-bg);color:var(--site-header-text)"' : "";
   const navigation = (mobile = false) => `<nav class="inrcy-site-nav${mobile ? " inrcy-site-nav--mobile" : " inrcy-site-nav--desktop"}"${mobile ? mobileHeaderStyle : ""} aria-label="${e(words[8])}"><ul>${project.pages.map(item => `<li><a href="${e(links[item.id])}" data-site-page="${item.id}"${item.id === page.id ? ' aria-current="page"' : ""}>${e(label(item.id))}</a></li>`).join("")}</ul></nav>`;
-  let html = `<div class="inrcy-site inrcy-site-v2" data-art-version="2" data-page="${page.id}" data-art-concept="${art.concept}" data-hero-layout="${hero?.presentation?.heroLayout ?? art.hero}" data-header="${art.header}" data-signature="${art.signature}" data-typography="${art.typography}" data-spacing="${art.spacing}" data-grid="${art.grid}" data-rhythm="${art.rhythm}" data-image-frame="${art.imageFrame}" data-image-position="${art.imagePosition}" data-detail="${art.detail}" lang="${project.language}" style="${e(style)}">`;
+  const designIdentity = project.designIdentity ? ` data-design-identity="${project.designIdentity}"` : "";
+  const programIdentity = program ? ` data-program="${program.id}" data-program-version="${program.version}"${designIdentity}` : "";
+  let html = `<div class="inrcy-site inrcy-site-v2" data-art-version="2"${programIdentity} data-page="${page.id}" data-art-concept="${art.concept}" data-hero-layout="${hero?.presentation?.heroLayout ?? art.hero}" data-header="${art.header}" data-signature="${art.signature}" data-typography="${art.typography}" data-spacing="${art.spacing}" data-grid="${art.grid}" data-rhythm="${art.rhythm}" data-image-frame="${art.imageFrame}" data-image-position="${art.imagePosition}" data-detail="${art.detail}" lang="${project.language}" style="${e(style)}">`;
   const navMode = project.pages.reduce((sum, item) => sum + Array.from(label(item.id)).length, 0) > 115 ? "menu" : "full";
   html += `<a class="inrcy-site-skip" href="#inrcy-site-main">${e(words[6])}</a><header class="inrcy-site-header" data-nav-mode="${navMode}"${headerStyle}><a class="inrcy-site-brand" href="${e(links.home)}" data-site-page="home" data-has-logo="${Boolean(logo)}"${logoShape}>${brandMarkup()}</a>${navigation()}<details class="inrcy-site-mobile-menu" data-site-menu><summary>${e(words[7])}${plus}</summary>${navigation(true)}</details></header>`;
-  html += `<main id="inrcy-site-main" tabindex="-1"><div class="inrcy-site-intro"${blockSurface(hero)} data-opening="${plan.opening}" data-has-image="${Boolean(heroImage)}"${heroIndex >= 0 ? ` id="inrcy-section-${page.id}-${heroIndex + 1}" data-consumed-section="${heroIndex}"` : ""}><div class="inrcy-site-intro-copy">`;
-  html += `<p class="inrcy-site-kicker">${e(hero && hero.title !== page.title ? hero.title : page.id === "home" ? brand : label(page.id))}</p><h1>${e(hero?.presentation?.heroHeading ?? page.title)}</h1><p class="inrcy-site-lead">${e(hero?.body || project.tagline)}</p>${hero?.items.length ? `<ul class="inrcy-site-intro-points">${hero.items.map(text => `<li>${e(text)}</li>`).join("")}</ul>` : ""}${cta(hero)}</div>`;
-  if (heroImage) html += imageMarkup(heroImage, words[11], true);
-  html += `${plan.opening === 'lead' && art.signature !== 'quiet' ? '<span class="inrcy-site-hero-signature" aria-hidden="true">' + burst + '</span>' : ''}</div>`;
-  const chapters = page.id === 'home' ? project.pages.filter(item => !['home', 'contact', 'faq', 'about', 'area', 'approach'].includes(item.id)).slice(0, 3) : [];
+  const opening = pageOpening ? "program" : program && hero?.presentation?.heroLayout ? "lead" : plan.opening;
+  const frame = pageOpening && programPage ? ` data-page-opening="${pageOpening}" data-crop="${programPage.crop}"` : "";
+  html += `<main id="inrcy-site-main" tabindex="-1"><div class="inrcy-site-intro"${blockSurface(hero)} data-opening="${opening}"${frame} data-has-image="${Boolean(heroImage)}"${heroIndex >= 0 ? ` id="inrcy-section-${page.id}-${heroIndex + 1}" data-consumed-section="${heroIndex}"` : ""}><div class="inrcy-site-intro-copy">`;
+  const kicker = hero && hero.title !== page.title ? hero.title : page.id === "home" ? brand : label(page.id);
+  const headingText = hero?.presentation?.heroHeading ?? page.title;
+  const heading = (program && kicker.toLocaleLowerCase() === headingText.toLocaleLowerCase() ? "" : `<p class="inrcy-site-kicker">${e(kicker)}</p>`) + `<h1>${e(headingText)}</h1>`;
+  const lead = hero?.body || (program && page.id !== "home" ? "" : project.tagline);
+  const introduction = (lead || !program ? `<p class="inrcy-site-lead">${e(lead)}</p>` : "") + `${hero?.items.length ? `<ul class="inrcy-site-intro-points">${hero.items.map(text => `<li>${e(text)}</li>`).join("")}</ul>` : ""}${cta(hero)}`;
+  html += pageOpening ? `<div class="inrcy-program-heading">${heading}</div>${introduction ? `<div class="inrcy-program-deck">${introduction}</div>` : ""}</div>` : heading + introduction + "</div>";
+  if (heroImage) {
+    const picture = imageMarkup(heroImage, words[11], true);
+    html += pageOpening ? `<div class="inrcy-program-art" data-paired="${Boolean(companion)}">${picture}${companion ? imageMarkup(companion, words[11]) : ""}</div>` : picture;
+  }
+  const directContact = pageOpening === "contact" ? contactMarkup(project, words) : "";
+  html += directContact;
+  html += `${!program && plan.opening === 'lead' && art.signature !== 'quiet' ? '<span class="inrcy-site-hero-signature" aria-hidden="true">' + burst + '</span>' : ''}</div>`;
+  const offerPages = program && page.id === "home" ? project.pages.filter(item => ["services", "service2", "service3"].includes(item.id)) : [];
+  const offerSection = offerPages.length === 3 ? sections.find(item => item.section.type === "services") : undefined;
+  const showChapters = page.id === "home" && (!program || !offerSection && (program.id === "offer-collection" || program.id === "decision-guide"));
+  const chapters = showChapters ? project.pages.filter(item => !['home', 'contact', 'faq', 'about', 'area', 'approach'].includes(item.id)).slice(0, 3) : [];
   if (chapters.length) html += `<nav class="inrcy-site-chapters" aria-label="${e(words[8])}">${chapters.map((item, index) => `<a href="${e(links[item.id])}" data-site-page="${item.id}"><span class="inrcy-site-chapter-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><span>${e(label(item.id))}</span>${arrow}</a>`).join('')}</nav>`;
   html += `${page.id === 'area' ? renderSiteAreaMap(project) : ''}<div class="inrcy-site-sections">`;
-  let renderedContacts = false, renderedVideo = false, renderedNews = false;
+  let renderedContacts = Boolean(directContact), renderedVideo = false, renderedNews = false;
   const finalCtaIndex = sections.reduce((found, item) => item.section.type === "cta" ? item.index : found, -1);
   const newsMarkup = () => {
     if (renderedNews || page.id !== "home" || !newsUrl) return "";
@@ -129,9 +147,20 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
     const carousel = images.length > 1 && (item.layout === 'carousel' || automaticCarousel);
     const colorBlock = section.presentation?.background ? 'local' : layout === 'accordion' || layout === 'inset' || layout === 'statement' && art.signature === 'contrast' ? 'plain'
       : index % 3 === 2 && art.signature !== 'quiet' ? 'accent' : index % 3 === 1 ? 'tint' : 'plain';
-    const attrs = `class="inrcy-project-section" id="inrcy-section-${page.id}-${index + 1}" data-section="${section.type}" data-layout="${layout}" data-density="${density}" data-has-media="${images.length > 0}" data-items="${section.items.length}" data-color-block="${colorBlock}" data-photo-flow="${carousel ? 'carousel' : 'mosaic'}"${blockSurface(section)}`;
+    const adjusted = project.designIdentity && (section.presentation?.layout || section.presentation?.density) ? ' data-local-layout="true"' : '';
+    const attrs = `class="inrcy-project-section" id="inrcy-section-${page.id}-${index + 1}" data-section="${section.type}" data-layout="${layout}" data-density="${density}"${adjusted} data-has-media="${images.length > 0}" data-items="${section.items.length}" data-color-block="${colorBlock}" data-photo-flow="${carousel ? 'carousel' : 'mosaic'}"${blockSurface(section)}`;
     const body = `<p>${e(section.body)}</p>`;
-    const items = section.items.length ? `<${layout === "steps" ? "ol" : "ul"} class="inrcy-section-items">${section.items.map((text, position) => `<li>${layout === "steps" || layout === "bento" ? `<span class="inrcy-section-number" aria-hidden="true">${String(position + 1).padStart(2, "0")}</span>` : ""}<${section.type === "services" && (layout === "cards" || layout === "bento") ? "h3" : "p"}>${e(text)}</${section.type === "services" && (layout === "cards" || layout === "bento") ? "h3" : "p"}></li>`).join("")}</${layout === "steps" ? "ol" : "ul"}>` : "";
+    let items = section.items.length ? `<${layout === "steps" ? "ol" : "ul"} class="inrcy-section-items">${section.items.map((text, position) => `<li>${layout === "steps" || layout === "bento" ? `<span class="inrcy-section-number" aria-hidden="true">${String(position + 1).padStart(2, "0")}</span>` : ""}<${section.type === "services" && (layout === "cards" || layout === "bento") ? "h3" : "p"}>${e(text)}</${section.type === "services" && (layout === "cards" || layout === "bento") ? "h3" : "p"}></li>`).join("")}</${layout === "steps" ? "ol" : "ul"}>` : "";
+    if (item === offerSection) {
+      const entries = offerPages.map((offer, position) => {
+        const name = label(offer.id), text = section.items[position] ?? "";
+        const rest = text.slice(name.length);
+        const hasLabel = text.toLowerCase().startsWith(name.toLowerCase()) && (!rest || /^\s*[:–—-]\s*/u.test(rest));
+        const detail = hasLabel ? rest.replace(/^\s*[:–—-]\s*/u, "") : text;
+        return `<li><a href="${e(links[offer.id])}" data-site-page="${offer.id}"><strong>${e(name)}</strong>${arrow}${detail ? `<span>${e(detail)}</span>` : ""}</a></li>`;
+      });
+      items = `<ul class="inrcy-section-items inrcy-program-offers">${entries.join("")}${section.items.slice(3).map(text => `<li><p>${e(text)}</p></li>`).join("")}</ul>`;
+    }
     const target = (position: number) => `inrcy-photo-${page.id}-${index + 1}-${position + 1}`;
     const photos = images.map((image, position) => imageMarkup(image, words[11], false, carousel ? target(position) : undefined)).join('');
     const media = images.length ? `<div class="inrcy-section-media${carousel ? ' inrcy-section-media--carousel' : ''}" data-image-count="${images.length}" data-gallery-layout="${carousel ? 'carousel' : images.length > 1 ? 'mosaic' : 'single'}">${carousel ? `<div class="inrcy-section-track" tabindex="0" role="region" aria-label="${e(section.title + ' — ' + words[13])}">${photos}</div><nav class="inrcy-photo-controls" aria-label="${e(words[13])}">${images.map((_, position) => `<a href="#${target(position)}" data-inrcy-unguarded-navigation="true" aria-label="${e(words[13] + ' ' + (position + 1))}">${String(position + 1).padStart(2, '0')}</a>`).join('')}</nav>` : photos}</div>` : "";

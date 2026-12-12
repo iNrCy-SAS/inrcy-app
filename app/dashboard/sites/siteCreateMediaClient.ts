@@ -5,7 +5,7 @@ import { uploadFileToMediaLibrary } from "@/lib/mediaLibraryUploadClient";
 import type { SiteGeneratedImage, SiteGeneratedProject, SiteGeneratedVideo } from "@/lib/sites/generationContracts";
 import type { SiteCreateMediaSelection, SiteCreateMediaContext, SiteMediaLibraryResult } from "@/lib/sites/mediaContracts";
 import type { SiteImagePreparationResult } from "@/lib/sites/imageContracts";
-import { siteCollectionPhotoBrief } from "@/lib/sites/sitePhotoDirection";
+import { siteCollectionPhotoBrief, siteProgramPhotoOrder } from "@/lib/sites/sitePhotoDirection";
 import { isApprovedSiteVideoUrl, SITE_IMAGE_UUID, SITE_VIDEO_MAX_BYTES, SITE_VIDEO_MAX_SECONDS } from "@/lib/sites/siteImagePolicy";
 import { fetchSiteBrandLogoClient, generateSiteImageClient, parseSiteImage, parseSiteImagePreparation, prepareSiteImageClient, selectSiteImageClient, SiteImagesRequestError } from "./siteImagesClient";
 export type { SiteCreateMediaSelection, SiteCreateMediaContext } from "@/lib/sites/mediaContracts";
@@ -143,6 +143,7 @@ export async function enrichSiteProjectMedia(args:{accountId:string;project:Site
   }
  }else{
   const plan=policy?siteCreationMediaPolicyPlan(policy):siteCreationMediaPlan(args.project.pages.length,selection),signature=mediaSelectionSignature(selection);
+  const photoOrder=siteProgramPhotoOrder(args.project,selection.images,saved?.targetCount??(plan.imageCount?plan.targetCount:selection.images.length));
   if(policy?.mode==="collection"&&plan.targetCount!==siteCreationMediaPlan(args.project.pages.length,selection).targetCount)throw new SiteImagesRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
   if(saved&&saved.selectionSignature!==signature)throw new SiteImagesRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
   if(saved||plan.imageCount){
@@ -153,7 +154,7 @@ export async function enrichSiteProjectMedia(args:{accountId:string;project:Site
    images=[...selection.images,...pending.completed];
    while(images.length<pending.targetCount){
     args.signal.throwIfAborted();
-    const brief=siteCollectionPhotoBrief(args.project,images.length,pending.targetCount);
+    const brief=siteCollectionPhotoBrief(args.project,photoOrder?.indexOf(images.length)??images.length,pending.targetCount);
     if(!pending.preparation){
      const requestId=await siteCollectionImageRequestId(args.accountId,args.project,selection,images.length);args.signal.throwIfAborted();
      const preparation=await prepareSiteImageClient(args.accountId,args.project,images.length?"gallery":"hero",brief.direction,args.signal,requestId,images.length);
@@ -177,6 +178,7 @@ export async function enrichSiteProjectMedia(args:{accountId:string;project:Site
    // The terminal collection remains durable. Only the parent atomically saves
    // the enriched result, enrichmentComplete=true and imagePending=null together.
   }
+  if(photoOrder)images=photoOrder.map(index=>images[index]);
  }
  args.signal.throwIfAborted();return{...args.project,visuals:{...args.project.visuals,...(logo?{logo}:{}),hero:images[0]??null,gallery:images.slice(1)},video:selection.video};
 }

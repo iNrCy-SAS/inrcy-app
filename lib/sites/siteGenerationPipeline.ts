@@ -10,9 +10,10 @@ import { pipelineHash, type SitePipelineStore } from "./siteGenerationPipelineSt
 import type { SitePipelinePlan, SitePipelineStage } from "./siteGenerationPipelineContracts";
 
 export type SitePipelineTask = { stage: SitePipelineStage; context: unknown; system: string; input: string; schema: Record<string, unknown>;
-  previousSchema?: Record<string, unknown>; guidance?: string;
+  previousSchema?: Record<string, unknown>; guidance?: string; programGuidance?: string; identityGuidance?: string;
   reviewNewCreation?(output: Record<string, unknown>): void;
-  validate(value: unknown): Record<string, unknown> };
+  validate(value: unknown, applyProgram: boolean, applyIdentity: boolean): Record<string, unknown> };
+type PromptVersion = "identity" | "program" | "release" | "legacy";
 const invalidOutput = (error: unknown) => !!error && typeof error === "object" && "code" in error
   && (error.code === "SITE_AI_INVALID_RESPONSE" || error.code === "ai_gateway_invalid_output");
 const recovery = () => new SiteApiError("SITE_AI_PIPELINE_RECOVERY_REQUIRED", 503);
@@ -32,21 +33,26 @@ export async function executeSitePipeline(options: {
     for (;;) {
       const current = envelope.stage;
       if (current && (current.contextHash !== contextHash || current.model !== step.model)) throw recovery();
-      const requestFor = (repair: boolean, previous: boolean) => {
+      const requestFor = (repair: boolean, version: PromptVersion) => {
         const fresh = options.plan.scope === "fresh";
+        const previous = version === "legacy";
         const guidance = previous ? "" : (task.guidance ?? "") + (fresh ? "\n" + SITE_CREATION_EDITORIAL_BRIEF[step.stage] : "");
         const schema = previous ? task.previousSchema ?? task.schema : task.schema;
-        const system = task.system + guidance + (repair ? repairInstruction : "");
+        const program = version === "program" || version === "identity" ? task.programGuidance ?? "" : "";
+        const identity = version === "identity" ? task.identityGuidance ?? "" : "";
+        const system = task.system + guidance + program + identity + (repair ? repairInstruction : "");
         return { system, schema, requestHash: pipelineHash(JSON.stringify({ system, input: task.input, schema, model: step.model, maxOutputTokens: step.maxOutputTokens })) };
       };
-      let previous = false;
-      if (current && current.requestHash !== requestFor(current.generation === 1, false).requestHash) {
-        // A pre-upgrade stage can resume its exact accepted request, including its single repair.
-        if (current.requestHash !== requestFor(current.generation === 1, true).requestHash) throw recovery();
-        previous = true;
-      }
+      const versions: PromptVersion[] = ["release", "legacy"];
+      if (task.programGuidance) versions.unshift("program");
+      if (task.identityGuidance) versions.unshift("identity");
+      // The exact stored fingerprint governs validation and retries. A historical
+      // direction checkpoint never acquires the new composition or its marker.
+      const version = current ? versions.find(item => requestFor(current.generation === 1, item).requestHash === current.requestHash) : versions[0];
+      if (!version) throw recovery();
+      const applyIdentity = version === "identity", applyProgram = version === "program" || applyIdentity;
       if (current?.state === "completed") {
-        try { outputs[step.stage] = task.validate(JSON.parse(current.outputSerialized!)); } catch { throw recovery(); }
+        try { outputs[step.stage] = task.validate(JSON.parse(current.outputSerialized!), applyProgram, applyIdentity); } catch { throw recovery(); }
         break;
       }
       if (current?.state === "started" || current?.state === "unknown") throw recovery();
@@ -54,7 +60,8 @@ export async function executeSitePipeline(options: {
       // A transport refusal is terminal for this attempt. Only an invalid provider output can use the repair budget.
       if (repair && (!("errorCode" in current) || current.errorCode !== "SITE_AI_INVALID_RESPONSE")) throw recovery();
       if (repair && (current.generation !== 0 || envelope.run.repairUsed)) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
-      const { system, schema, requestHash } = requestFor(!!repair, previous);
+      const { system, schema, requestHash } = requestFor(!!repair, version);
+      if (system.length + task.input.length > 96000) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
       if (options.plan.scope === "fresh") {
         const allowance = siteCreationBudget(options.plan.pageIds.length);
         // Bound by UTF-8 bytes, including structured output instructions and room for transport framing.
@@ -85,8 +92,8 @@ export async function executeSitePipeline(options: {
           budget, system, input: task.input, maxOutputTokens: step.maxOutputTokens, retries: 0, allowProviderFallback: false,
           timeoutMs, deadlineAt: Date.parse(envelope.run.deadlineAt), returnInvalidOutputToCaller: true,
           responseSchema: { name: `inrcy_sites_${step.stage}_v1`, strict: true, schema } });
-        output = task.validate(raw);
-        if (!previous && options.plan.scope === "fresh") task.reviewNewCreation?.(output);
+        output = task.validate(raw, applyProgram, applyIdentity);
+        if (version !== "legacy" && options.plan.scope === "fresh") task.reviewNewCreation?.(output);
       } catch (error) {
         const refusal = getSiteAiNonDispatchReason(error);
         if (refusal) {

@@ -44,6 +44,117 @@ function assertStrict(schema){
  if(schema.type==='object'){assert.equal(schema.additionalProperties,false);assert.deepEqual([...schema.required].sort(),Object.keys(schema.properties).sort());}
  if(schema.properties)Object.values(schema.properties).forEach(assertStrict);if(schema.items)assertStrict(schema.items);schema.anyOf?.forEach(assertStrict);
 }
+function programHarness(program, overrides) {
+    const ids=program.pages.map(page=>page.id);
+    return harness({ids,overrides,http(request,_i,seed){
+      if(stage(request)==='direction')return{durationMs:100,value:direction(seed)};
+      if(stage(request)==='seo')return{durationMs:100,value:seed.seo};
+      const authored=writing(seed);
+      authored.pages=authored.pages.map((page,p)=>({...page,sections:program.pages[p].blocks.map((block,i)=>({
+        type:block.type,title:page.title+' — '+['Votre demande','Un échange','Les possibilités','Notre approche','La suite'][i],
+        body:page.title+'. '+['Votre besoin guide le premier échange.','Nous pouvons préciser votre demande.','Découvrez les possibilités utiles.','Vos questions orientent la discussion.','Prenez contact pour en parler.'][i],items:[],cta:null
+      }))}));
+      return{durationMs:100,value:authored};
+    }});
+}
+const siteCreationProgram=runtime().load('lib/sites/siteCreationPrograms.ts').siteCreationProgram;
+function withVisualDirection(fixture, visualDirection) {
+  const brief = JSON.parse(fixture.options.briefInput);
+  brief.brief.visualDirection = visualDirection;
+  return {enableCreationProgram:true,briefInput:JSON.stringify(brief)};
+}
+test('new creations apply six server programs, write the fixed block sequence, send distinct stage briefs, and replay immutably',async()=>{
+  for(const count of [3,4,5,6,7,8]){
+    const program=siteCreationProgram(count),ids=program.pages.map(page=>page.id),f=programHarness(program);
+    const first=await f.run({enableCreationProgram:true});
+    assert.deepEqual(first.creationProgram,{version:1,id:program.id});
+    assert.equal(first.artDirection.hero,program.hero);assert.equal(first.artDirection.rhythm,program.rhythm);
+    assert.deepEqual(first.pages.map(page=>page.sections.map(s=>s.type)),program.pages.map(page=>page.blocks.map(b=>b.type)));
+    assert.deepEqual(first.artDirection.sections.map(page=>page.layouts),program.pages.map(page=>page.blocks.map(b=>b.layout)));
+    assert.deepEqual(f.h.requests.map(stage),['direction','writing','seo']);assert.equal(f.s.run.repairUsed,false);
+    for (const req of f.h.requests) assert.ok(JSON.stringify(req.body).includes('PROGRAMME DE CRÉATION '+program.id+' v1'));
+    assert.ok(JSON.stringify(f.h.requests[0].body).includes(program.pages[0].framing));
+    assert.ok(JSON.stringify(f.h.requests[1].body).includes(program.pages[0].blocks[0].purpose));
+    assert.deepEqual(await f.run({enableCreationProgram:true}),first);assert.equal(f.h.requests.length,3);
+    const parse = f.h.load('lib/sites/generatedProject.ts').parseGeneratedSite;
+    const saved = parse(JSON.parse(JSON.stringify({ ...first, id: 'program-preview', generatedAt: '2026-12-12T00:00:00Z',
+      language: 'fr', tone: 'serious', contact: { email:null, phone:null }, publicationAllowed:false })));
+    assert.deepEqual(saved?.creationProgram, first.creationProgram);
+    assert.equal(parse({ ...saved, creationProgram:{version:2,id:program.id} }), null);
+    if (count === 8) {
+      const patch = harness({ids,http:()=>({durationMs:100,value:{changes:[{field:'title',value:'Votre question'}]}})});
+      const result = await patch.run({ source:saved, instruction:'Rédige un nouveau titre.', blockTarget:{pageId:'faq',sectionIndex:3,part:'text'} });
+      const refined = parse({...saved,pages:result.pages});
+      assert.deepEqual(refined.creationProgram, saved.creationProgram);
+      assert.deepEqual(refined.artDirection, saved.artDirection);
+      const wanted = structuredClone(saved.pages);
+      wanted.find(page=>page.id==='faq').sections[3].title = 'Votre question';
+      assert.deepEqual(refined.pages, wanted);
+      assert.equal(patch.h.requests.length, 1);
+    }
+  }
+});
+test('all eighteen size and identity pairs preserve the commissioned family and brand, guide all three stages, and replay exactly', async () => {
+  const profiles = {
+    luxury: ['editorial','serif-sans','airy'],
+    dynamic: ['bold','architectural','compact'],
+    authentic: ['organic','modern-sans','balanced'],
+  };
+  for (let count = 3; count <= 8; count++) {
+    const program = siteCreationProgram(count);
+    for (const [identity, expected] of Object.entries(profiles)) {
+      const fixture = programHarness(program);
+      const options = withVisualDirection(fixture, 'Une présentation fidèle à la marque.\n[iNrCy design: ' + identity + ']');
+      const result = await fixture.run(options);
+      assert.equal(result.designIdentity, identity);
+      assert.deepEqual([result.design,result.artDirection.typography,result.artDirection.spacing], expected);
+      assert.equal(result.artDirection.hero, program.hero);
+      assert.equal(result.artDirection.rhythm, program.rhythm);
+      assert.deepEqual(result.artDirection.sections.map(page => page.layouts), program.pages.map(page => page.blocks.map(block => block.layout)));
+      assert.deepEqual(result.palette, fixture.project.palette);
+      const parse = fixture.h.load('lib/sites/generatedProject.ts').parseGeneratedSite;
+      const saved = parse({...result,id:'created-design',generatedAt:'2026-12-12T00:00:00Z',language:'fr',
+        tone:'serious',contact:{email:null,phone:null},publicationAllowed:false});
+      assert.equal(saved?.designIdentity, identity);
+      assert.equal(parse({...saved,designIdentity:'invented'}), null);
+      if (count === 8) {
+        const editor = harness({ids:saved.pages.map(page=>page.id),http:()=>({durationMs:100,value:{changes:[{field:'title',value:'Votre question'}]}})});
+        const result = await editor.run({source:saved,instruction:'Modifier le titre.',blockTarget:{pageId:'faq',sectionIndex:3,part:'text'}});
+        assert.equal(parse({...saved,pages:result.pages}).designIdentity, identity);
+        assert.deepEqual(result.artDirection, saved.artDirection);
+        assert.equal(editor.h.requests.length,1);
+      }
+      assert.deepEqual(fixture.h.requests.map(stage), ['direction','writing','seo']);
+      for (const request of fixture.h.requests) assert.ok(JSON.stringify(request.body).includes('IDENTITÉ DE DESIGN ' + identity + ' v1'));
+      assert.deepEqual(await fixture.run(options), result);
+      assert.equal(fixture.h.requests.length,3);
+    }
+  }
+});
+test('free prose does not select an identity and historical program fingerprints cannot acquire one during an unfinished run', async () => {
+  const program = siteCreationProgram(3), prose = programHarness(program);
+  const plain = await prose.run(withVisualDirection(prose,'Une direction luxe, dynamique et authentique.'));
+  assert.equal(Object.hasOwn(plain,'designIdentity'), false);
+  const original = programHarness(program,{'lib/sites/siteDesignIdentity.ts':{siteDesignIdentityFromDirection:()=>undefined}});
+  const options = withVisualDirection(original,'Projet ancien.\n[iNrCy design: luxury]');
+  const accepted = await original.run(options);
+  assert.equal(Object.hasOwn(accepted,'designIdentity'), false);
+  original.s.rows.delete('writing'); original.s.rows.delete('seo');
+  original.s.run.calls=1; original.s.run.reservedOutputTokens=4000;
+  const current = programHarness(program);
+  assert.deepEqual(await current.run({...options,store:original.s}), accepted);
+  assert.deepEqual(current.h.requests.map(stage), ['writing','seo']);
+  assert.ok(current.h.requests.every(request => !JSON.stringify(request.body).includes('IDENTITÉ DE DESIGN')));
+});
+test('an accepted pre-program direction keeps its real skeleton on resume, including when writing and SEO still need to run',async()=>{
+ const f=harness(),original=await f.run({});
+ assert.equal(Object.hasOwn(original,'creationProgram'),false);assert.equal(f.h.requests.length,3);
+ assert.deepEqual(await f.run({enableCreationProgram:true}),original);assert.equal(f.h.requests.length,3);
+ f.s.rows.delete('writing');f.s.rows.delete('seo');f.s.run.calls=1;f.s.run.reservedOutputTokens=4000;
+ const resumed=await f.run({enableCreationProgram:true});
+ assert.deepEqual(resumed,original);assert.equal(f.h.requests.length,5);assert.deepEqual(f.h.requests.slice(-2).map(stage),['writing','seo']);
+ assert.ok(f.h.requests.slice(-2).every(req=>!JSON.stringify(req.body).includes('PROGRAMME DE CRÉATION')));
+});
 test('a block refinement sends a closed patch, preserves siblings and reuses the saved checkpoint', async () => {
   const changes = [{ field: 'title', value: 'Le conseil pour votre projet' }, { field: 'background', value: '#162a54' }];
   const f = harness({ http: () => ({ durationMs: 200, value: { changes } }) });

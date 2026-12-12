@@ -1,4 +1,5 @@
-import type { SiteGeneratedProject } from "./generationContracts";
+import type { SiteGeneratedImage, SiteGeneratedProject } from "./generationContracts";
+import { siteCreationProgram, siteProgramPhotoSlots } from "./siteCreationPrograms";
 
 type LibraryPhoto = {
   id: string; title: string | null; tags: string[] | null; width: number | null; height: number | null;
@@ -59,7 +60,116 @@ const shots = [
 
 const clean = (value: string) => value.replace(/[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, " ").replace(/\s+/gu, " ").trim();
 
+const normalize = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+const software = /\b(?:logiciels?|software|saas|application (?:web|mobile)|applicazione|aplicacion (?:web|movil)|aplicativo|tableau de bord|dashboard|user interface|interface (?:utilisateur|de gestion))\b|软件|軟體|ซอฟต์แวร์/u;
+const craft = /\b(?:artisan\w*|ebenist\w*|menuis\w*|cerami\w*|potter\w*|carpenter\w*|woodwork\w*|tischler\w*|handwerk\w*|carpinter\w*|falegnam\w*|marcen\w*|bois massif|massief hout)\b|木工|手工艺|ช่างไม้/u;
+const consulting = /\b(?:conseil|accompagnement|consult\w*|beratung|advies|asesor\w*|coaching|audit)\b|咨询|諮詢|ที่ปรึกษา/u;
+const screenshot = /\b(?:capture (?:d['’ ]?ecran|de pantalla)|screenshot|screen capture|screen shot|bildschirmfoto|schermafbeelding|schermata|captura de (?:tela|pantalla)|dashboard|tableau de bord|interface)\b|截图|截圖|ภาพหน้าจอ/u;
+const usageShots = {
+  software: [
+    "Contexte d’utilisation du service, appareil vu de profil, écran hors champ",
+    "Nature morte du sujet traité par le logiciel, sans appareil si possible",
+    "Vue rapprochée d’un support de travail lié à la fonction décrite",
+    "Plan en profondeur du contexte en amont de l’usage, sans personne identifiable",
+    "Détail d’un usage en aval, cadré sur un seul support physique pertinent",
+  ],
+  craft: [
+    "Aspect de la matière mentionnée avant sa transformation, lumière latérale",
+    "Point de contact entre outil et matière, gros plan sur la trace",
+    "Vue verticale de pièces ou matériaux avant assemblage, sans ouvrage achevé",
+    "Détail de texture ou de finition, lumière rasante et arrière-plan neutre",
+    "Vue d’ensemble de l’espace de travail générique, outil au repos",
+  ],
+  consulting: [
+    "Préparation d’un échange, supports de réflexion disposés sur une table",
+    "Vue de dessus de deux pistes matérialisées par des cartes vierges",
+    "Lieu neutre avant la rencontre, deux places vides en profondeur",
+    "Détail du classement de notes vierges, cadrage serré et lumière latérale",
+    "Choix entre plusieurs priorités figuré par la disposition de repères anonymes",
+  ],
+  other: [
+    "Situer l’usage décrit dans son environnement générique",
+    "Isoler un objet pertinent pour le besoin cité, lumière latérale",
+    "Montrer un détail concret de l’activité mentionnée, à courte distance",
+    "Changer de point de vue pour montrer le contexte avant l’usage",
+    "Observer une étape documentée, cadrée sur un seul élément",
+  ],
+} as const;
+const bodyViews = [
+  "Une vue à hauteur du sujet, fond dégagé.",
+  "Plan serré oblique, lumière latérale.",
+  "Vue de dessus, composition ouverte sur le côté.",
+  "Présenter deux profondeurs dans une seule photographie.",
+  "Détail isolé dans un cadre vertical recadrable.",
+  "Vue d’ensemble depuis le seuil, sans lieu identifiable.",
+  "Faire ressortir la silhouette de l’objet en contre-jour doux.",
+  "Point de vue bas et latéral, avec une seule zone de netteté.",
+] as const;
+const identityLight = {
+  luxury: "Éclairage doux, reflets maîtrisés.",
+  dynamic: "Lumière franche, contraste net.",
+  authentic: "Lumière disponible, tons naturels.",
+} as const;
+
+/** Match only explicitly identified, uploaded screenshots to a named product page. Index 0 is the user's hero. */
+export function siteProgramPhotoOrder(project: SiteGeneratedProject, selected: readonly SiteGeneratedImage[], target: number) {
+  if (!project.creationProgram || selected.length < 2) return null;
+  const program = siteCreationProgram(project.pages.length);
+  if (!program || program.id !== project.creationProgram.id) return null;
+  const captions = selected.map(image => normalize(image.alt));
+  const slots = siteProgramPhotoSlots(program, Math.max(target, selected.length));
+  const order = Array.from({ length: slots.length }, (_, index) => index);
+  const reserved = new Set([0]);
+  for (const [source, image] of selected.entries()) {
+    if (source === 0 || image.source !== "upload" || !screenshot.test(captions[source])) continue;
+    const terms = new Set(words(image.alt).filter(word => word.length > 3 && !screenshot.test(word)
+      && !["capture", "ecran", "tela", "pantalla", "screen", "shot", "bord", "tableau", "application", "logiciel", "outil"].includes(word)));
+    let destination = -1, best = 0, tied = false;
+    for (const [index, slot] of slots.entries()) {
+      if (reserved.has(index) || slot.role !== "lead" || !["services", "service2", "service3"].includes(slot.page.id)) continue;
+      const page = project.pages.find(item => item.id === slot.page.id);
+      if (!page) continue;
+      const title = words(page.title + " " + (page.navLabel ?? ""));
+      const copy = words(page.sections.map(section => section.title + " " + section.body + " " + section.items.join(" ")).join(" "));
+      const score = [...terms].reduce((sum, term) => sum + (title.includes(term) ? 3 : copy.includes(term) ? 1 : 0), 0);
+      if (score > best) { destination = index; best = score; tied = false; }
+      else if (score === best) tied = true;
+    }
+    if (destination < 0 || tied) continue;
+    const previous = order.indexOf(source);
+    [order[previous], order[destination]] = [order[destination], order[previous]];
+    reserved.add(destination);
+  }
+  return order;
+}
+
 export function siteCollectionPhotoBrief(project: SiteGeneratedProject, index: number, target: number) {
+  const program = project.creationProgram ? siteCreationProgram(project.pages.length) : null;
+  if (program && program.id === project.creationProgram?.id) {
+    const slot = siteProgramPhotoSlots(program, target)[index];
+    const pageIndex = project.pages.findIndex(page => page.id === slot.page.id);
+    const page = project.pages[pageIndex];
+    const candidates = page.sections.filter(section => section.type !== "contact" && section.type !== "cta");
+    const turn = slot.role === "lead" ? 0 : slot.role === "companion" ? 1 : 2 + slot.turn;
+    const section = candidates[turn % Math.max(1, candidates.length)] ?? page.sections[0];
+    const localFacts = normalize([page.title, section?.title, section?.body, ...(section?.items ?? [])].join(" "));
+    const businessFacts = normalize(project.title + " " + project.tagline);
+    const subject = (text: string) => software.test(text) ? "software" : craft.test(text) ? "craft" : consulting.test(text) ? "consulting" : null;
+    const kind = subject(localFacts) ?? subject(businessFacts) ?? "other";
+    const shots = usageShots[kind], scene = shots[(turn + pageIndex) % shots.length];
+    const crop = slot.role === "body" ? bodyViews[slot.turn % bodyViews.length]
+      : slot.page.crop === "pair" || slot.page.crop === "sequence"
+      ? slot.role === "lead" ? "Une seule vue de contexte, première image de la série."
+        : "Une seule vue complémentaire de la série, changer d’échelle."
+      : slot.page.framing;
+    const fact = clean(section?.items[slot.turn % Math.max(1, section.items.length)] ?? section?.body ?? project.tagline).slice(0, 76);
+    const safeguard = kind === "software" ? " Aucune interface reconstituée, capture ou marque fictive." : "";
+    const lighting = project.designIdentity ? " " + identityLight[project.designIdentity] : "";
+    return {
+      direction: `${scene}. ${crop}${lighting}${safeguard} Sujet documenté : ${clean(page.title).slice(0, 48)} — ${fact}. Illustration anonyme.`.slice(0, 400),
+      description: [clean(page.title), clean(section?.title ?? ""), ...(project.language === "fr" ? [scene.split(",")[0]] : [])].filter(Boolean).join(" — ").slice(0, 200),
+    };
+  }
   const pages = project.pages, base = Math.floor(target / pages.length), extra = target % pages.length;
   let pageIndex = 0, position = index;
   for (; pageIndex < pages.length - 1; pageIndex++) {

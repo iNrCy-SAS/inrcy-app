@@ -25,6 +25,21 @@ test('the actual 3–8 page picker is translated, readable on mobile and keyboar
    await page.addScriptTag({ content: code }); await page.locator('[data-site-page-picker]').waitFor();
    assert.equal(await page.getByRole('button', { name: '3 pages', exact: true }).getAttribute('aria-pressed'), 'true');
    assert.equal(await page.getByText(dictionary.pageCountIncluded, { exact: true }).isVisible(), true);
+   const names = new Set(), descriptions = new Set();
+   for (let count = 3; count <= 8; count++) {
+    const option = page.getByRole('button', {name: count + ' pages', exact:true});
+    const name = dictionary['siteProgramName' + count], description = dictionary['pagePlan' + count];
+    assert.ok(name && description);
+    assert.equal(await option.getByText(name, {exact:true}).isVisible(), true);
+    const accessibleDescription = await option.evaluate(button => document.getElementById(button.getAttribute('aria-describedby'))?.textContent);
+    assert.equal(accessibleDescription, name);
+    await option.click();
+    assert.equal(await option.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByRole('status').innerText(), description);
+    names.add(name); descriptions.add(description);
+   }
+   assert.equal(names.size, 6); assert.equal(descriptions.size, 6);
+   assert.deepEqual(await page.evaluate(() => events), [3,4,5,6,7,8]);
    for (const width of [320,390,768,1440]) {
     await page.setViewportSize({ width, height: 900 });
     const sizes = await page.locator('[data-site-page-picker] button').evaluateAll(elements => elements.map(element => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, scroll: element.scrollWidth, inner: element.clientWidth })));
@@ -33,7 +48,7 @@ test('the actual 3–8 page picker is translated, readable on mobile and keyboar
    }
    await page.getByRole('button', { name: '8 pages', exact: true }).focus(); await page.keyboard.press('Space');
    assert.equal(await page.getByRole('button', { name: '8 pages', exact: true }).getAttribute('aria-pressed'), 'true');
-   assert.equal(await page.getByText(dictionary.pagePlan8, { exact: true }).isVisible(), true); assert.deepEqual(await page.evaluate(() => events), [8]);
+   assert.equal(await page.getByText(dictionary.pagePlan8, { exact: true }).isVisible(), true); assert.deepEqual(await page.evaluate(() => events), [3,4,5,6,7,8,8]);
    await page.getByRole('button', { name: '5 pages', exact: true }).click(); assert.equal(await page.getByText(dictionary.pagePlan5, { exact: true }).isVisible(), true);
    await page.getByLabel(dictionary.siteCompositionHelpTitle).focus(); await page.keyboard.press('Enter'); assert.equal(await page.getByText(dictionary.siteCompositionHelp, { exact: true }).isVisible(), true);
    await page.evaluate(() => renderPicker(6, true)); await page.waitForFunction(() => document.querySelector('fieldset').disabled);

@@ -1,8 +1,18 @@
 import type { SiteArtDirectionV2, SiteGeneratedImage, SiteGeneratedPageId, SiteGeneratedProject } from "./generationContracts";
+import { siteCreationProgram, siteProgramPhotoSlots } from "./siteCreationPrograms";
+import type { SiteCreationProgram } from "./siteCreationPrograms";
 
 export type SiteCompositionLayout = SiteArtDirectionV2["sections"][number]["layouts"][number];
 export type SiteCompositionDensity = SiteArtDirectionV2["sections"][number]["density"][number];
 export type StaticSiteNewsWidget = { url: string };
+
+/** Each approved image gets one automatic destination, even when a collection is
+ * incomplete. The ordering is independent of edits to individual blocks. */
+function programPhotos(program: SiteCreationProgram, pool: SiteGeneratedImage[], pageId: SiteGeneratedPageId) {
+  const slots = siteProgramPhotoSlots(program, pool.length);
+  const at = (role: "lead" | "companion") => pool[slots.findIndex(slot => slot.page.id === pageId && slot.role === role)] ?? null;
+  return { lead: at("lead"), second: at("companion"), images: pool.filter((_, index) => slots[index].page.id === pageId) };
+}
 
 /** This argument is supplied by the scoped server factory, never by model/project JSON.
  * Renderer validation is a second URL-shape check; account/site authorization remains server-owned. */
@@ -31,6 +41,9 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   const art = project.artDirection, page = project.pages.find(item => item.id === pageId);
   const plan = art.sections.find(item => item.pageId === pageId);
   if (!page || !plan) throw new Error("SITE_STATIC_INVALID_PAGE");
+  const program = project.creationProgram ? siteCreationProgram(project.pages.length) : null;
+  const programPage = program?.pages.find(item => item.id === pageId);
+  const pageOpening = programPage && program ? pageId === "home" ? program.id : pageId : null;
   const heroIndex = page.sections.findIndex(section => section.type === "hero");
   const pool = [...new Map([project.visuals?.hero, ...(project.visuals?.gallery ?? [])].filter((image): image is SiteGeneratedImage => !!image).map(image => [image.id, image])).values()];
   const pageIndex = project.pages.findIndex(item => item.id === pageId);
@@ -40,10 +53,15 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   const collection = pool.length >= project.pages.length * 3;
   const base = Math.floor(pool.length / project.pages.length), extra = pool.length % project.pages.length;
   const start = pageIndex * base + Math.min(pageIndex, extra), count = base + Number(pageIndex < extra);
-  const rotated = collection ? pool.slice(start, start + count)
+  const allocation = program ? programPhotos(program, pool, pageId) : null;
+  const rotated = allocation ? allocation.images : collection ? pool.slice(start, start + count)
     : pool.length ? [...pool.slice(pageIndex % pool.length), ...pool.slice(0, pageIndex % pool.length)] : [];
-  const heroImage = collection ? rotated[0] ?? null : pageId === "home" ? project.visuals?.hero ?? null : plan.opening === "lead" ? rotated[0] ?? null : null;
-  const used = new Set(heroImage ? [heroImage.id] : []);
+  // On task pages the collection illustrates answers or later blocks. Leave room
+  // at the top for verified contact details, real territories and questions.
+  const heroImage = allocation ? allocation.lead : collection ? rotated[0] ?? null
+    : pageId === "home" ? project.visuals?.hero ?? null : plan.opening === "lead" ? rotated[0] ?? null : null;
+  const companion = allocation?.second ?? null;
+  const used = new Set([heroImage?.id, companion?.id].filter(Boolean));
   // Reserve a usable pair for each explicit carousel or diptych before an earlier ordinary
   // gallery can consume the page's assets. Exhaustion gives later sections 1/0
   // photos deterministically; no asset is fetched, invented, or used twice.
@@ -69,7 +87,7 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   });
   // Selection may happen after the text model chose media intentions. Preserve approved home assets,
   // placing the unused photographs into one real narrative block rather than creating fake case studies.
-  if (collection) {
+  if (collection || allocation) {
     const preferred = sections.filter(item => item.section.type !== "cta" && item.section.type !== "contact");
     const destinations = preferred.length ? preferred : sections;
     rotated.filter(image => !used.has(image.id)).forEach((image, index) => destinations[index % destinations.length]?.images.push(image));
@@ -86,7 +104,7 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
   const byId = new Map(pool.map(image => [image.id, image]));
   const selectedPhotos = (ids: string[]) => ids.flatMap(id => { const photo = byId.get(id); return photo ? [photo] : []; });
   const hero = heroIndex >= 0 ? page.sections[heroIndex] : null;
-  const assigned = new Set([heroImage?.id, ...sections.flatMap(item => item.images.map(image => image.id))]);
+  const assigned = new Set([heroImage?.id, companion?.id, ...sections.flatMap(item => item.images.map(image => image.id))]);
   for (const item of sections) {
     const overrides = item.section.presentation;
     if (!overrides) continue;
@@ -103,5 +121,9 @@ export function resolveStaticSiteComposition(project: SiteGeneratedProject, page
       item.images = [...item.images, ...candidates.slice(0, 2 - item.images.length)];
     }
   }
-  return { art, page, plan, heroIndex, hero, heroImage: hero?.presentation?.imageIds ? selectedPhotos(hero.presentation.imageIds)[0] ?? null : heroImage, sections };
+  const chosenHero = hero?.presentation?.imageIds;
+  const customHero = Boolean(hero?.presentation?.heroLayout || program && pageId === "home" && art.hero !== program.hero);
+  return { art, page, plan, heroIndex, hero, heroImage: chosenHero ? selectedPhotos(chosenHero)[0] ?? null : heroImage, sections,
+    program, programPage, pageOpening: customHero ? null : pageOpening,
+    companion: chosenHero || customHero ? null : companion };
 }

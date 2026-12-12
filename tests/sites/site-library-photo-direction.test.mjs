@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { modules, ACCOUNT, OTHER } from './import-ai.fixture.mjs';
 import { action } from './page-selection.fixture.mjs';
 
@@ -73,6 +74,36 @@ test('eight photographs use eight distinct shot types and section-specific subje
   assert.equal(new Set(briefs.map(brief=>brief.description.split(' — ').at(-1))).size,8);
   assert.match(briefs[1].direction,/Bloc 1.+Objet 1/u);
   assert.deepEqual(briefs[5],siteCollectionPhotoBrief(project,5,10));
+  assert.equal(createHash('sha256').update(JSON.stringify(Array.from({length:10},(_,i)=>siteCollectionPhotoBrief(project,i,10)))).digest('hex'),
+    '609e4c360148a7e5ac45e036481c77982905c6d6a3ba5546dddd6afba0ca3380');
+});
+
+test('three-page craft and eight-page software programs photograph their actual subjects in the published slot order', () => {
+  const {siteCreationProgram,siteProgramPhotoSlots}=load('lib/sites/siteCreationPrograms.ts');
+  for(const [size,title,body,expected,irrelevant] of [
+    [3,'Menuiserie','Assemblages en chêne massif',/matière|outil|pièces|texture|travail/iu,/logiciel|interface|cartes vierges/iu],
+    [8,'Logiciel de publication','Retouche et programmation des visuels',/logiciel|support|usage|service|contexte/iu,/assemblage|outil et matière/iu],
+    [6,'Conseil en stratégie','Audit et préparation des décisions',/échange|pistes|rencontre|priorités|classement/iu,/assemblage|interface/iu],
+  ]){
+    const program=siteCreationProgram(size),target=size*4-2;
+    const project={title,tagline:body,language:'fr',creationProgram:{version:1,id:program.id},pages:program.pages.map(page=>({
+      id:page.id,title:title+' '+page.id,sections:[{type:'story',title,body,items:[body]}],
+    }))};
+    const slots=siteProgramPhotoSlots(program,target);
+    const briefs=slots.map((slot,i)=>siteCollectionPhotoBrief(project,i,target));
+    for (const [i,brief] of briefs.entries()) {
+      assert.match(brief.direction,expected); assert.doesNotMatch(brief.direction,irrelevant);
+      assert.ok(brief.direction.includes(project.pages.find(page=>page.id===slots[i].page.id).title));
+      assert.ok(brief.direction.includes(body)); assert.ok(brief.direction.length<=400);
+      if(size===8)assert.match(brief.direction,/Aucune interface reconstituée/u);
+    }
+    assert.equal(new Set(briefs.map(brief=>brief.direction)).size,target);
+    assert.ok(briefs[0].direction.includes(program.pages[0].framing));
+    assert.deepEqual(briefs,slots.map((_,i)=>siteCollectionPhotoBrief(project,i,target)));
+    const lights=['luxury','dynamic','authentic'].map(designIdentity=>siteCollectionPhotoBrief({...project,designIdentity},0,target));
+    assert.equal(new Set(lights.map(brief=>brief.direction)).size,3);
+    assert.ok(lights.every(brief=>brief.description===briefs[0].description && brief.direction.includes(body)));
+  }
 });
 
 test('photo suppression, replacement and swap preserve or update explicit block references correctly', () => {

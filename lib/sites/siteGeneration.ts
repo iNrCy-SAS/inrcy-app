@@ -221,7 +221,7 @@ export async function generateSiteProject(request: Request): Promise<SiteDurable
       const prompt = siteGenerationPrompt(context.state, instructions, pagePlan.pageIds);
       const brand = await loadSiteBrandIdentity(access.accountId, request.signal);
       request.signal.throwIfAborted();
-      const generated = await generateSiteWithModels({ accountId: access.accountId, pageIds: pagePlan.pageIds,
+      const generated = await generateSiteWithModels({ accountId: access.accountId, pageIds: pagePlan.pageIds, enableCreationProgram: true,
         system: prompt.system, briefInput: prompt.input, instruction: instructions, brand,
         store: createSitePipelineStore(execution.pipelineIdentity(), finish => execution.registerPipelineFinal(finish)), signal: request.signal,
         validate: value => validateSiteGeneratedText(value, context.state, pagePlan.pageIds, undefined, true),
