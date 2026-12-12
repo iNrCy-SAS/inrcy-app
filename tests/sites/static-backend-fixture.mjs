@@ -11,10 +11,10 @@ export function modules(stubs={}) {
       .find(entry=>fs.existsSync(entry.file)&&fs.statSync(entry.file).isFile());
     if(!file) throw Error('Missing publication test module: '+name);
     if(cache.has(file.key)) return cache.get(file.key).exports;
-    const module={exports:{}};
-    cache.set(file.key,module);
+    const loadedModule={exports:{}};
+    cache.set(file.key,loadedModule);
     const source=fs.readFileSync(file.file,'utf8');
-    if(file.key.endsWith('.json')) { module.exports=JSON.parse(source); return module.exports; }
+    if(file.key.endsWith('.json')) { loadedModule.exports=JSON.parse(source); return loadedModule.exports; }
     const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
     const resolve=id=>{
       if(Object.hasOwn(stubs,id))return stubs[id];
@@ -23,8 +23,8 @@ export function modules(stubs={}) {
       if(id.startsWith('.'))return load(path.posix.join(path.posix.dirname(file.key),id));
       return require(id);
     };
-    new Function('module','exports','require',compiled)(module,module.exports,resolve);
-    return module.exports;
+    new Function('module','exports','require',compiled)(loadedModule,loadedModule.exports,resolve);
+    return loadedModule.exports;
   }
   return load;
 }
