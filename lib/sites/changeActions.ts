@@ -2,7 +2,7 @@ import "server-only";
 import { SiteApiError, readSiteBody, requireSiteAccess, requireSiteMutation, siteId, siteVersion } from "./access";
 import { claimSiteChange, decryptSiteChangePayload, finishSiteChange, insertSiteChange, readSiteChange, siteChangeDto, type SiteChangeRow } from "./changeStore";
 import { revalidateWorkspaceContext, resolveWorkspaceConnection, siteRevision, workspaceErrorCode, workspaceTarget, type SiteWorkspaceContext } from "./workspaceAccess";
-import { WordPressContentError, readWordPressContent, updateWordPressContent, type WordPressContentDocument } from "./wordpressContent";
+import { WordPressContentError, readWordPressContent, updateWordPressContent, wordPressAlignmentVerified, type WordPressContentDocument } from "./wordpressContent";
 import { WordPressConnectorError } from "./wordpress";
 import type { SiteApplyResult, SiteReconcileResult, SiteWordPressPatch } from "./workspaceContracts";
 
@@ -64,7 +64,7 @@ async function appliedReplay(request: Request, context: SiteWorkspaceContext, ro
   // A repeated request may carry its original version. Already-applied changes never write again.
   const payload = decryptSiteChangePayload(row);
   const document = await currentDocument(request, context, row);
-  if (!patchPresent(document, row, payload.patch)) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
+  if (!patchPresent(document, row, payload.patch) || payload.alignment && (document.revision !== row.after_revision || !wordPressAlignmentVerified(document, payload.alignment))) throw new SiteApiError("SITE_CONTENT_CHANGED", 409);
   await finishRestoredOriginal(context, row);
   await revalidateWorkspaceContext(request, context);
   return result(context, row, document);
@@ -94,7 +94,7 @@ async function applyPreparedChange(request: Request, context: SiteWorkspaceConte
     const updated = await updateWordPressContent(context.credentials, {
       kind: claimed.content_kind, id: claimed.content_id, expectedRevision: claimed.base_revision,
       patch: payload.patch, allowPublishedUpdate: confirmPublished,
-    }, { signal, beforeWrite: async () => {
+    }, { signal, alignment: payload.alignment, beforeWrite: async () => {
       assertActive();
       await revalidateWorkspaceContext(request, context);
       assertActive();
@@ -145,7 +145,8 @@ export async function restoreSiteWordPressChange(request: Request, id: unknown):
   if (original.status !== "applied" || original.after_revision !== document.revision) throw new SiteApiError("SITE_CHANGE_STATE_CONFLICT", 409);
   await revalidateWorkspaceContext(request, context);
   // A restoration is a new encrypted, reviewable proposal with its own before snapshot and CAS claim.
-  const inverse = await insertSiteChange(context, document, payload.before, "restore", `Restauration : ${row.content_title}`, row.id);
+  const inverse = await insertSiteChange(context, document, payload.before, "restore", `Restauration : ${row.content_title}`, row.id,
+    payload.alignment && { operation: payload.alignment.operation, reverse: !payload.alignment.reverse });
   return applyPreparedChange(request, context, inverse, inverse.version, confirmPublished);
 }
 
@@ -165,7 +166,7 @@ export async function reconcileSiteWordPressChange(request: Request, id: unknown
   const payload = decryptSiteChangePayload(row);
   const document = await currentDocument(request, context, row);
   let reconciled = row;
-  if (patchPresent(document, row, payload.patch)) {
+  if (patchPresent(document, row, payload.patch) && (!payload.alignment || wordPressAlignmentVerified(document, payload.alignment))) {
     await finishRestoredOriginal(context, row);
     reconciled = await finishSiteChange(context, row, "applied", document.revision);
   } else if (acceptedRevision !== null) {

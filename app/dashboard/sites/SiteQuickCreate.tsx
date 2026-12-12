@@ -45,29 +45,44 @@ const pendingGeneration = (journal: SiteGenerationRequestJournal | null | undefi
 const pendingDraftWork = (draft: SiteQuickDraft) => Boolean(draft.imagePending || draft.mediaRecoveryBlocked || pendingGeneration(draft.generationJournal)
   || unresolvedIntent(draft.directIntent) || (draft.launchJournal?.publication ? draft.launchJournal.publication.status !== "applied" : draft.launchJournal?.preparation?.requestId));
 export function SitePageCountPicker({ count, disabled, onChange, t }: { count: number; disabled: boolean; onChange: (count: number) => void; t: (key: string, values?: { count: number }) => string }) {
+  const offers = {
+    4: { name: t("siteProgramName4"), price: t("createPagePrice4"), seo: t("createSeo4") },
+    6: { name: t("siteProgramName6"), price: t("createPagePrice6"), seo: t("createSeo6") },
+    8: { name: t("siteProgramName8"), price: t("createPagePrice8"), seo: t("createSeo8") },
+  } satisfies Record<(typeof SITE_NEW_PAGE_COUNTS)[number], { name: string; price: string; seo: string }>;
+  // Recovered drafts can display the plan of a former three-, five- or seven-page format.
+  const plans: Partial<Record<number, string>> = {
+    3: t("pagePlan3"), 4: t("pagePlan4"), 5: t("pagePlan5"),
+    6: t("pagePlan6"), 7: t("pagePlan7"), 8: t("pagePlan8"),
+  };
   return <fieldset className={css.pagePicker} disabled={disabled} data-site-page-picker>
     <legend>{t("pageCountLabel")} <small>{t("pageCountIncluded")}</small></legend>
     <div>{SITE_NEW_PAGE_COUNTS.map(value => {
-      const size = t("pageCountOption", { count: value }), name = t("siteProgramName" + value);
+      const size = t("pageCountOption", { count: value }), offer = offers[value];
       return <button key={value} type="button" className={css.secondary} aria-label={size} aria-describedby={`site-program-description-${value} site-program-seo-${value}`} aria-pressed={count === value} onClick={() => onChange(value)}>
-        <span>{size}</span><strong id={`site-program-description-${value}`}>{name}<small>{t("createPagePrice" + value)}</small></strong>
-        <small id={`site-program-seo-${value}`} className={css.seoCoverage}><span>{t("createSeoCoverage")}</span>{t("createSeo" + value)}</small>
+        <span>{size}</span><strong id={`site-program-description-${value}`}>{offer.name}<small>{offer.price}</small></strong>
+        <small id={`site-program-seo-${value}`} className={css.seoCoverage}><span>{t("createSeoCoverage")}</span>{offer.seo}</small>
       </button>;
     })}</div>
-    <p role="status">{t("pagePlan" + count)}</p>
+    <p role="status">{plans[count]}</p>
     <p>{t("createSeoNote")}</p>
     <details><summary aria-label={t("siteCompositionHelpTitle")}>ⓘ</summary><p>{t("siteCompositionHelp")}</p></details>
   </fieldset>;
 }
 function SiteDirectionPicker({ choice, disabled, t, onChange }: { choice?: SiteDesignIdentity; disabled: boolean; t: (key: string) => string; onChange: (value: SiteDirectionPreset) => void }) {
   const group = useId();
+  const styles = {
+    Luxury: { name: t("generationStyleLuxury"), description: t("createThemeDescriptionLuxury") },
+    Dynamic: { name: t("generationStyleDynamic"), description: t("createThemeDescriptionDynamic") },
+    Authentic: { name: t("generationStyleAuthentic"), description: t("createThemeDescriptionAuthentic") },
+  } satisfies Record<SiteDirectionPreset, { name: string; description: string }>;
   return <fieldset className={css.directionPicker} disabled={disabled} aria-describedby={group + "-hint"} data-site-direction-picker>
     <legend>{t("generationStyleLabel")}</legend>
     <p className={css.directionHint} id={group + "-hint"}>{t("createThemeBrandHint")}</p>
     <div>{SITE_DIRECTION_PRESETS.map(value => <label key={value} data-preset={value}>
       <span className={css.compositionSample} aria-hidden="true" />
-      <strong id={group + value + "-name"}>{t("generationStyle" + value)}</strong>
-      <small id={group + value}>{t("createThemeDescription" + value)}</small>
+      <strong id={group + value + "-name"}>{styles[value].name}</strong>
+      <small id={group + value}>{styles[value].description}</small>
       <input type="radio" name={group} value={value} checked={value.toLowerCase() === choice} aria-labelledby={group + value + "-name"} aria-describedby={group + value} onChange={() => onChange(value)} />
     </label>)}</div>
   </fieldset>;
@@ -235,7 +250,12 @@ export default function SiteQuickCreate({ canPublishTechnical = true, canManageD
   const changeDirection = (preset: SiteDirectionPreset) => {
     const current = draftRef.current;
     if (pendingDraftWork(current) || (current.result && !current.enrichmentComplete) || current.result?.project.importSource) return;
-    update({ directionChoice: siteDirectionChoice(preset, t("generationStylePrompt" + preset)) });
+    const prompts = {
+      Luxury: t("generationStylePromptLuxury"),
+      Dynamic: t("generationStylePromptDynamic"),
+      Authentic: t("generationStylePromptAuthentic"),
+    } satisfies Record<SiteDirectionPreset, string>;
+    update({ directionChoice: siteDirectionChoice(preset, prompts[preset]) });
   };
   const changeMedia = (selection: unknown) => {
     const current = draftRef.current;

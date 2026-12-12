@@ -21,13 +21,13 @@ for (const [name, file] of [['react','react.production.js'], ['react/jsx-runtime
   bundle[name] = fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')), 'cjs', file), 'utf8');
 }
 for (const file of ['app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
-  'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/sitePreview.ts','lib/inrcyDialog.ts']) {
+  'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/sitePreview.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/inrcyDialog.ts']) {
   bundle[path.parse(file).name] = ts.transpileModule(fs.readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{
     jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
 }
 const code = `const sources=${JSON.stringify(bundle)}, words=${JSON.stringify(words)}, cache={};
 function load(key){
-  if(key==='next-intl') return {useLocale:()=> 'fr-FR',useTranslations:()=> k=>words[k]??k};
+  if(key==='next-intl') return {useLocale:()=> 'fr-FR',useTranslations:()=> (k,values={})=>Object.entries(values).reduce((text,[key,value])=>text.replace('{'+key+'}',String(value)),words[k]??k)};
   if(key.endsWith('.css')) return {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};
   if(key.endsWith('HelpModal')) return ()=>null;
   if(key.startsWith('.') || key.startsWith('@/')) key=key.split('/').pop();
@@ -166,4 +166,86 @@ test('a draft can be edited directly but a differing readback never gets a verif
     assert.equal(await page.evaluate(()=>dialogs.length),0);
     assert.equal(await page.locator('[data-site-edit-status=verified]').count(),0);
   } finally {await browser.close();}
+});
+
+test('AI availability reflects protected editors and editable source length before any proposal request', async () => {
+  const cases = [
+    {editor:'classic', status:'draft', fields:['title','excerpt','content'], excerpt:4000, content:12000, expected:['title','excerpt','content']},
+    {editor:'classic', fields:['title','excerpt','content'], excerpt:4001, content:12001, expected:['title']},
+    {editor:'elementor', fields:['title','excerpt'], excerpt:120, content:240, expected:['title','excerpt']},
+    {editor:'unknown', fields:['excerpt'], excerpt:4001, content:240, expected:[]},
+    {editor:'gutenberg', fields:['content'], excerpt:0, content:12001, expected:[]},
+  ];
+  const browser = await chromium.launch();
+  try {
+    for (const example of cases) {
+      const current = {...doc, editor:{kind:example.editor}, status:example.status || 'publish',
+        editableFields:example.fields, excerpt:field('x'.repeat(example.excerpt)), content:field('a'.repeat(example.content))};
+      const {page,requests,errors} = await openFixture(browser,site,async req => req.path.endsWith('/pages/12')
+        ? {ok:true,accountId:ACCOUNT,document:current} : undefined);
+      try {
+        await page.getByRole('button',{name:/Accueil/}).click();
+        const fields = new Intl.ListFormat('fr-FR').format(example.expected.map(key => words['workspaceField_'+key]));
+        const expected = fields ? words.wordpressAvailableFields.replace('{fields}',fields) : words.wordpressNoFields;
+        const hint = page.locator('#wordpress-capabilities');
+        await hint.waitFor();
+        assert.ok((await hint.innerText()).includes(expected),example.editor+' '+expected);
+        assert.ok((await hint.innerText()).includes(words.wordpressFieldLimits));
+        assert.equal((await hint.innerText()).includes(words.wordpressProtectedBody),['unknown','elementor'].includes(example.editor));
+        const open = page.getByRole('button',{name:words.workspaceAi,exact:true});
+        assert.equal(await open.isDisabled(),!fields);
+        assert.equal(await page.locator('option[value="proposal"]').isDisabled(),!fields);
+        if (fields) {
+          await open.click();
+          const instruction = page.getByLabel(words.workspaceInstruction);
+          assert.equal(await instruction.getAttribute('maxlength'),'2000');
+          assert.ok((await instruction.getAttribute('aria-describedby')).includes('wordpress-capabilities'));
+          await page.getByText(current.status === 'draft' ? words.wordpressDraftFlow : words.wordpressConfirmedFlow).waitFor();
+          assert.equal(await page.getByText(words.wordpressGutenbergAlign).count(),0);
+        }
+        assert.equal(requests.filter(req => req.method !== 'GET').length,0);
+        assert.deepEqual(errors,[]);
+      } finally { await page.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('preparing a Gutenberg alignment previews left, centre and right in the real sandbox without applying the proposal', async () => {
+  const command = 'Centre le titre « Nos services »';
+  const heading = direction => '<!-- wp:heading {"textAlign":"'+direction+'"} --><h2 class="wp-block-heading has-text-align-'+direction+'">Nos services</h2><!-- /wp:heading -->';
+  const sibling = '<!-- wp:paragraph {"align":"left"} --><p class="has-text-align-left">Notre équipe</p><!-- /wp:paragraph -->';
+  const before = heading('right') + sibling, after = heading('center') + sibling;
+  const browser = await chromium.launch();
+  try {
+    const {page,requests,errors} = await openFixture(browser,site,async req => {
+      if (req.path.endsWith('/pages/12')) return {ok:true,accountId:ACCOUNT,document:{...doc,editor:{kind:'gutenberg'},content:field(before)}};
+      if (req.path.endsWith('/proposals')) {
+        assert.equal(req.body.instruction,command);
+        return {ok:true,accountId:ACCOUNT,change:{...proposal,changedFields:['content'],before:{content:before},patch:{content:after}}};
+      }
+    });
+    await page.getByRole('button',{name:/Accueil/}).click();
+    await page.getByRole('button',{name:words.workspaceAi,exact:true}).click();
+    await page.getByText(words.wordpressGutenbergAlign,{exact:false}).waitFor();
+    await page.getByLabel(words.workspaceInstruction).fill(command);
+    await page.getByRole('button',{name:words.workspaceGenerate}).click();
+    const alignments = async (label,direction) => {
+      const iframe = page.locator('iframe[title="'+label+'"]');
+      await iframe.waitFor();
+      assert.equal(await iframe.getAttribute('sandbox'),'');
+      const target = iframe.contentFrame().locator('h2.has-text-align-'+direction);
+      await target.waitFor();
+      assert.equal(await target.evaluate(node => getComputedStyle(node).textAlign),direction);
+      assert.equal(await iframe.contentFrame().locator('p').evaluate(node => getComputedStyle(node).textAlign),'left');
+    };
+    await alignments(words.workspacePreviewAfter,'center');
+    await page.getByRole('button',{name:words.workspaceBefore,exact:true}).click();
+    await alignments(words.workspacePreviewBefore,'right');
+    await page.getByRole('button',{name:words.workspaceAfter,exact:true}).click();
+    await alignments(words.workspacePreviewAfter,'center');
+    assert.equal(requests.filter(req=>req.path.endsWith('/proposals')).length,1);
+    assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,0);
+    assert.equal(await page.evaluate(()=>dialogs.length),0);
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
 });

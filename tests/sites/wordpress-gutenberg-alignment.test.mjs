@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { modules } from './page-selection.fixture.mjs';
+
+const intro = '<!-- wp:paragraph -->\n<p>Commencez ici.</p>\n<!-- /wp:paragraph -->\n\n';
+const heading = '<!-- wp:heading {"level":3} -->\n<h3 class="wp-block-heading" id="services">Nos <em>services</em></h3>\n<!-- /wp:heading -->';
+const last = '\n\n<!-- wp:paragraph -->\n<p>Contactez <a href="/contact">notre atelier</a>.</p>\n<!-- /wp:paragraph -->';
+const before = intro + heading + last;
+const alignedHeading = heading.replace('{"level":3}', '{"level":3,"style":{"typography":{"textAlign":"center"}}}').replace('wp-block-heading"', 'wp-block-heading has-text-align-center"');
+const after = intro + alignedHeading + last;
+const request = {block:'heading',text:'Nos services',direction:'center'};
+const alignment = {operation:{...request,version:1,format:'typography'},reverse:false};
+const empty = {title:null,excerpt:null,content:null};
+const target = {id:21,kind:'pages'};
+const area = {accountId:'owned-account',actorId:'member',connection:{id:'wp'},credentials:{},siteUrl:'https://owned.example'};
+const field = value => ({raw:value,rendered:value});
+class SiteApiError extends Error {constructor(code,status=400){super(code);this.code=code;this.status=status;}}
+class WordPressConnectorError extends Error {}
+
+function fixture(raw=before) {
+  const rows = new Map(), writes = [], reads = [];
+  const stored = {id:21,type:'page',status:'publish',slug:'accueil',title:field('Accueil'),excerpt:field(''),content:field(raw),meta:{}};
+  const state = {format:'typography',normalize:false,answer:{outcome:'align',alignment:request,summary:'Centrer le titre Nos services.',patch:empty}};
+  const session = {siteUrl:area.siteUrl,capabilities:{editPages:true,publishPages:true},redact:v=>v,containsSecret:()=>false,
+    async get(path){
+      reads.push(path);
+      if (path.startsWith('wp/v2/block-types/core/')) {
+        const block=path.split('/').pop();
+        return {status:200,data:{name:'core/'+block,...(state.format==='typography'?{supports:{typography:{textAlign:true}}}:state.format==='legacy'?{attributes:{[block==='heading'?'textAlign':'align']:{type:'string'}}}:{})}};
+      }
+      assert.equal(path,'wp/v2/pages/21');return {status:200,data:structuredClone(stored)};
+    },
+    async post(path,body) {assert.equal(path,'wp/v2/pages/21');assert.deepEqual(Object.keys(body),['content']);writes.push(body.content);
+      const saved=state.normalize?body.content.replace('has-text-align-center',''):body.content;
+      stored.content={raw:saved,rendered:saved.replace(/<!--[\s\S]*?-->/gu,'')};
+      if(state.stripRendered)stored.content.rendered=stored.content.rendered.replace('has-text-align-center','');
+      return {status:200,data:{id:21}};}};
+  function table(){
+    let payload, id, update=false;
+    return {insert(data){payload=data;return this;},update(data){payload=data;update=true;return this;},select(){return this;},in(){return this;},order(){return this;},
+      range(){return {data:[],error:null};},eq(key,value){if(key==='id')id=value;return this;},
+      single(){const row=update?Object.assign({},rows.get(id),payload):{version:1,restored_from_id:null,after_revision:null,updated_at:new Date().toISOString(),...payload};rows.set(row.id,row);return {data:row};},
+      maybeSingle(){return update?this.single():{data:rows.get(id)};}};
+  }
+  const profile={select(){return this;},eq(){return this;},order(){return this;},limit(){return this;},maybeSingle(){return {data:{},error:null};}};
+  const workspace={revalidateWorkspaceContext:async()=>{},resolveWorkspaceConnection:async()=>area,siteContentKind:v=>v,siteContentId:v=>v,siteRevision:v=>v,workspaceTarget:()=>({}),workspaceError:e=>Response.json({error:e.code},{status:e.status||422}),workspaceErrorCode:e=>e.code==='WP_CONTENT_REVISION_CONFLICT'?'SITE_CONTENT_CHANGED':e.code};
+  const access={SiteApiError,requireSiteAccess:async()=>area,requireSiteMutation:async()=>null,readSiteBody:req=>req.json(),siteId:v=>v,siteVersion:v=>v,siteJson:v=>Response.json(v)};
+  const connector={WordPressConnectorError,withWordPressRestSession:(_credentials,_opts,fn)=>fn(session)};
+  const load=modules({'./access':access,'@/lib/sites/access':access,'./workspaceAccess':workspace,'@/lib/sites/workspaceAccess':workspace,'./wordpress':connector,'@/lib/sites/wordpress':connector,
+    './siteWordPressStorage':{siteWordPressTable:table},'@/lib/aiUsageQuota':{reserveAiCredits:async()=>({reservation:{}}),commitAiCredits:async()=>{},rollbackAiCredits:async()=>{}},
+    '@/lib/supabaseAdmin':{supabaseAdmin:{from:()=>profile}},'@/lib/aiGatewayPolicy':{createAiOperationBudget:()=>({}),getAiFeaturePolicy:()=>({maxOutputTokens:1280})},
+    '@/lib/aiGatewayClient':{aiGenerateJSON:async options=>{assert.ok(options.responseSchema.schema.required.includes('alignment'));return state.answer;}},
+    './wordpressSeo':{auditWordPressSeo:()=>({findings:[]})}});
+  const api=load('app/api/sites/wordpress/proposals/route.ts'),content=load('lib/sites/wordpressContent.ts'), actions=load('lib/sites/changeActions.ts'),store=load('lib/sites/changeStore.ts');
+  const body=data=>new Request('https://app.example/api/sites/wordpress',{method:'POST',body:JSON.stringify(data)});
+  async function propose(custom={}) {
+    const doc=await content.readWordPressContent({},target);
+    const response=await api.POST(body({kind:'pages',contentId:21,revision:doc.revision,mode:'ai',instruction:'Centre le titre « Nos services »',locale:'fr',...custom}));
+    return response.json();
+  }
+  return {state,stored,rows,writes,reads,propose,content,actions,store,body,load};
+}
+
+test('the normal proposal, apply and restore routes retain adjacent Gutenberg blocks byte-for-byte, across encrypted history',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;
+  process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const f=fixture(), {change}=await f.propose();
+  assert.deepEqual(change.patch,{content:after});assert.deepEqual(change.before,{content:before});assert.equal(change.alignment,undefined);
+  assert.deepEqual(f.store.decryptSiteChangePayload(f.rows.get(change.id)).alignment,alignment);
+  const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
+  await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1,confirmPublished:false}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
+  const applied=await f.actions.applySiteWordPressChange(confirm(),change.id);
+  assert.equal(applied.document.content.raw,after);assert.equal(applied.document.revision,applied.change.afterRevision);
+  assert.deepEqual(f.reads.slice(-3),['wp/v2/pages/21','wp/v2/block-types/core/heading','wp/v2/pages/21']);
+  await f.actions.applySiteWordPressChange(confirm(),change.id);assert.deepEqual(f.writes,[after]);
+  f.stored.title=field('Nouvelle révision');
+  await assert.rejects(f.actions.applySiteWordPressChange(confirm(),change.id),{code:'SITE_CONTENT_CHANGED'});
+  await assert.rejects(f.actions.restoreSiteWordPressChange(confirm(),change.id),{code:'SITE_CONTENT_CHANGED'});
+  f.stored.title=field('Accueil');
+  f.stored.content.rendered=f.stored.content.rendered.replace('has-text-align-center','');
+  await assert.rejects(f.actions.applySiteWordPressChange(confirm(),change.id),{code:'SITE_CONTENT_CHANGED'});
+  const restored=await f.actions.restoreSiteWordPressChange(confirm(),change.id);
+  assert.equal(restored.document.content.raw,before);assert.equal(f.rows.get(change.id).status,'reverted');assert.deepEqual(f.writes,[after,before]);
+});
+
+test('the typed adapter supports legacy blocks, a modern block with a width, and native headings inside groups',()=>{
+  const {load}=fixture(), {alignWordPressBlock}=load('lib/sites/wordpressBlockAlignment.ts');
+  const paragraph='<!-- wp:paragraph {"align":"right"} -->\n<p class="has-text-align-right">A &amp; B</p>\n<!-- /wp:paragraph -->';
+  const operation={version:1,format:'legacy',block:'paragraph',text:'A & B',direction:'left'};
+  assert.equal(alignWordPressBlock(paragraph,operation),paragraph.replaceAll('right','left'));
+  const wide='<!-- wp:paragraph {"align":"wide"} --><p class="alignwide">A &amp; B</p><!-- /wp:paragraph -->';
+  assert.equal(alignWordPressBlock(wide,{...operation,format:'typography'}),wide.replace('"wide"}','"wide","style":{"typography":{"textAlign":"left"}}}').replace('alignwide"','alignwide has-text-align-left"'));
+  const group='<!-- wp:group --><div class="wp-block-group">'+before+'</div><!-- /wp:group -->';
+  assert.equal(alignWordPressBlock(group,alignment.operation),group.replace(heading,alignedHeading));
+});
+
+test('ambiguous targets, external builders, locked or bound blocks, absent registration and untrusted markup cannot prepare a design write',async()=>{
+  for(const [raw,code] of [[before+heading,'SITE_WORDPRESS_REQUEST_UNCLEAR'],[before.replace('Nos <em>services','Nos autres <em>services'),'SITE_WORDPRESS_REQUEST_UNCLEAR'],
+    ['<!-- wp:group {"templateLock":"contentOnly"} --><div>'+before+'</div><!-- /wp:group -->','SITE_WORDPRESS_REQUEST_UNSUPPORTED'],
+    [before.replace('"level":3','"level":3,"metadata":{"bindings":{"content":{"source":"core/post-meta"}}}'),'SITE_WORDPRESS_REQUEST_UNSUPPORTED'],
+    ['<!-- wp:vendor/card --><div>'+heading+'</div><!-- /wp:vendor/card -->','SITE_WORDPRESS_REQUEST_UNSUPPORTED'],
+    ['<div class="elementor-element">Nos services</div>','SITE_WORDPRESS_REQUEST_UNSUPPORTED'],
+    ['[et_pb_section]Nos services[/et_pb_section]','SITE_WORDPRESS_REQUEST_UNSUPPORTED'],
+    [alignedHeading,'SITE_NOTHING_TO_APPLY']]){
+    const f=fixture(raw);assert.equal((await f.propose()).error,code);assert.deepEqual(f.writes,[]);assert.equal(f.rows.size,0);
+  }
+  const f=fixture();f.state.format=null;assert.equal((await f.propose()).error,'SITE_WORDPRESS_REQUEST_UNSUPPORTED');
+  f.state.format='typography';f.state.answer.patch={...empty,content:after};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
+  f.state.answer.patch=empty;f.state.answer.alignment={...request,direction:'justify'};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
+  f.state.answer.alignment={...request,direction:'right'};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
+  f.state.answer={outcome:'ready',summary:'Texte',patch:{...empty,title:'Autre'}};assert.equal((await f.propose()).error,'SITE_AI_INVALID_RESPONSE');
+  f.state.answer={outcome:'align',summary:'Titre',patch:empty};
+  f.state.answer.alignment=request;assert.equal((await f.propose({instruction:'Centre le titre'})).error,'SITE_WORDPRESS_REQUEST_UNCLEAR');
+  const doc=await f.content.readWordPressContent({},target);
+  assert.throws(()=>f.content.validateWordPressContentPatch(doc,{content:after}),{code:'WP_CONTENT_MARKUP_CHANGE_REFUSED'});
+  assert.throws(()=>f.content.validateWordPressContentPatch(doc,{content:after.replace('Commencez','Autre')},alignment),{code:'WP_CONTENT_MARKUP_CHANGE_REFUSED'});
+  assert.throws(()=>f.content.validateWordPressContentPatch(doc,{content:after,title:'Autre'},alignment),{code:'WP_CONTENT_EDITOR_UNSUPPORTED'});
+});
+
+test('a concurrent content change, changed block registration or a provider rewrite never confirms an alignment',async()=>{
+  const f=fixture(), initial=await f.content.readWordPressContent({},target);
+  const update=()=>f.content.updateWordPressContent({},{...target,expectedRevision:initial.revision,patch:{content:after},allowPublishedUpdate:true},{alignment});
+  f.stored.content=field(before+' ');await assert.rejects(update(),{code:'WP_CONTENT_REVISION_CONFLICT'});
+  f.stored.content=field(before);f.state.format='legacy';await assert.rejects(update(),{code:'WP_CONTENT_EDITOR_UNSUPPORTED'});assert.deepEqual(f.writes,[]);
+  f.state.format='typography';f.state.normalize=true;await assert.rejects(update(),{code:'WP_CONTENT_VERIFICATION_FAILED',outcome:'applied-unverified'});
+  assert.deepEqual(f.writes,[after]);
+});
+
+test('a provider filter that strips the class in rendered HTML prevents verification even when the saved source matches',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;
+  process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const f=fixture(),{change}=await f.propose();f.state.stripRendered=true;
+  const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
+  await assert.rejects(f.actions.applySiteWordPressChange(confirm(),change.id),{code:'SITE_RECONCILIATION_REQUIRED'});
+  const pending=await f.actions.reconcileSiteWordPressChange(confirm(),change.id);
+  assert.equal(pending.document.content.raw,after);assert.equal(pending.change.status,'reconcile_required');
+  f.stored.content.rendered=after.replace(/<!--[\s\S]*?-->/gu,'');
+  const verified=await f.actions.reconcileSiteWordPressChange(confirm(),change.id);
+  assert.equal(verified.change.status,'applied');assert.deepEqual(f.writes,[after]);
+});
