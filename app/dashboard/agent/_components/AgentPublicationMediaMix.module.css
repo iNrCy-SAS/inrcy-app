@@ -1,0 +1,71 @@
+.formats {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(44px, 30%) 4.2em;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid #879dcb50;
+  border-radius: 7px;
+  background: #101b32;
+  color: #e6edff;
+}
+
+.row[data-selected="true"] { border-color: #9c8ce1; background: #2a2548; }
+.formats .row .choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 34px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.formats .choice input {
+  flex: none;
+  appearance: auto;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #b6a4ff;
+}
+.formats .choice:has(input:disabled) { cursor: default; }
+.formats .choice > span { color: inherit; overflow-wrap: anywhere; }
+.formats .row .slider {
+  grid-column: 2;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  appearance: auto;
+  background: transparent;
+  accent-color: #b6a4ff;
+  cursor: pointer;
+}
+.percent { grid-column: 3; text-align: end; color: #d3cbf7; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.formats input:focus-visible { outline: 2px solid #d5ccff; outline-offset: 2px; }
+@media (max-width: 760px), (pointer: coarse) {
+  .formats .row .choice, .formats .row .slider { min-height: 44px; }
+}

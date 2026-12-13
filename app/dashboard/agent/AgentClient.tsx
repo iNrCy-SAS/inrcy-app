@@ -13,6 +13,8 @@ import AgentWorkspaceMessages from "./_components/AgentWorkspaceMessages";
 import AgentCampaignAccess from "./_components/AgentCampaignAccess";
 import { INR_AGENT_WORKSPACES, isAutomationInAgentWorkspace, filterAgentWorkspaceSchedule, type InrAgentWorkspace } from "@/lib/inrAgentWorkspaces";
 import AgentPublicationChannelList from "./_components/AgentPublicationChannelList";
+import AgentPublicationMediaMix from "./_components/AgentPublicationMediaMix";
+import { initialInrAgentPublicationMediaMix } from "@/lib/inrAgentPublicationMediaMix";
 import AgentMediaReferences from "./_components/AgentMediaReferences";
 import AgentMediaImage from "./_components/AgentMediaImage";
 import { recoverAgentMediaPreviewUrl } from "./_lib/agent.media-preview-recovery";
@@ -151,14 +153,10 @@ import {
 import { normalizeAiChannelCtaMap } from "@/lib/aiChannelCtaPreferences";
 import { buildCtaTextForChannel, getCtaPhone } from "@/lib/boosterCta";
 import {
-  INR_AGENT_STUDIO_MEDIA_PREFERENCE_DEFAULT,
-  INR_AGENT_STUDIO_MEDIA_PREFERENCE_STEPS,
   INR_AGENT_PUBLICATION_IDEA_INITIAL_ITEMS,
   INR_AGENT_PUBLICATION_IDEA_MAX_LENGTH,
   inrAgentPublicationIdeaFieldCount,
   normalizeInrAgentPublicationIdeas,
-  normalizeInrAgentStudioMediaPreferencePercent,
-  normalizeInrAgentPublicationMediaTypes,
 } from "@/lib/inrAgentSettings";
 import {
   createInrAgentTiktokValidationSession,
@@ -419,28 +417,6 @@ const AGENT_VIDEO_OPTIMIZER_ACCEPT = [
   ...UNIVERSAL_MEDIA_VIDEO_MIME_TYPES,
   ...UNIVERSAL_MEDIA_VIDEO_EXTENSIONS.map((extension) => `.${extension}`),
 ].join(",");
-
-type StudioMediaPreferenceStep =
-  (typeof INR_AGENT_STUDIO_MEDIA_PREFERENCE_STEPS)[number];
-
-const STUDIO_MEDIA_PREFERENCE_DESCRIPTION_KEYS: Record<
-  StudioMediaPreferenceStep,
-  string
-> = {
-  0: "studio_media_preference_description_0",
-  20: "studio_media_preference_description_20",
-  40: "studio_media_preference_description_40",
-  60: "studio_media_preference_description_60",
-  80: "studio_media_preference_description_80",
-  100: "studio_media_preference_description_100",
-};
-
-function studioMediaPreferenceStep(value: number): StudioMediaPreferenceStep {
-  return normalizeInrAgentStudioMediaPreferencePercent(
-    value,
-    INR_AGENT_STUDIO_MEDIA_PREFERENCE_DEFAULT
-  ) as StudioMediaPreferenceStep;
-}
 
 function publicationFailureMessage(action: AgentPreparedAction | null, locale: string, translate?: (key: string) => string) {
   if (!action || (action.status !== "failed" && !["failed", "retry", "scheduling_retry"].includes(inrAgentEditorialPreparationState(action) || ""))) return null;
@@ -1239,12 +1215,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     [agentConnectedChannels, selected]
   );
   const settingsConfig = settingsAutomation ? configs[settingsAutomation.key] : null;
-  const settingsPublicationMediaTypes = normalizeInrAgentPublicationMediaTypes(
-    settingsConfig?.publicationMediaTypes,
-  );
-  const settingsSingleImagePercent = 100
-    - (settingsPublicationMediaTypes.video ? 10 : 0)
-    - (settingsPublicationMediaTypes.carousel ? 20 : 0);
+  const settingsPublicationMediaMix = initialInrAgentPublicationMediaMix(settingsConfig ?? {});
+  const settingsVideoEnabled = settingsConfig?.publicationMediaMix
+    ? settingsPublicationMediaMix.video8s > 0
+    : Boolean(settingsConfig?.publicationMediaTypes.video);
   const settingsPublicationIdeaFieldCount = publicationIdeasOpen
     ? inrAgentPublicationIdeaFieldCount(publicationIdeasDraft)
     : 0;
@@ -1331,9 +1305,6 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       setPublicationIdeasSaveState("idle");
     }
   }
-  const settingsStudioMediaPreferenceStep = settingsConfig
-    ? studioMediaPreferenceStep(settingsConfig.studioMediaPreferencePercent)
-    : INR_AGENT_STUDIO_MEDIA_PREFERENCE_DEFAULT;
   const settingsMonthlyDateCount = settingsConfig
     ? inrAgentMonthlyDateCount(settingsConfig.frequency)
     : 0;
@@ -8333,107 +8304,18 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   }}
                 />
               </section>
-              {settingsAutomation.key === "publish" && (
-                <div
-                  className={`${styles.modalSection} ${styles.settingsPreferredMediaFullWidth}`}
-                 
-                >
-                  <div className={styles.settingsCardHeading}>
-                    <span className={`${styles.campaignInfoIcon} ${styles.settingsBlockIcon}`} aria-hidden="true"><SparkSettingsIcon /></span>
-                    <h3 className={styles.settingsSectionHeading}>{i18nT("preferred_media_title")}</h3>
-                  </div>
-                  <p className={styles.modalHint}>
-                    {i18nT("preferred_media_hint")}
-                  </p>
-                  <div className={styles.settingsMediaPreferencesRow}>
-                    <div className={styles.choiceGrid}>
-                      {([
-                        ["media_library", "preferred_media_library"],
-                        ["image_bank", "preferred_media_bank"],
-                        ["ai_generation", "preferred_media_ai"],
-                      ] as const).map(([value, label]) => (
-                        <button
-                          type="button"
-                          key={value}
-                          aria-pressed={settingsConfig.preferredMediaSource === value}
-                          className={settingsConfig.preferredMediaSource === value ? styles.choiceActive : ""}
-                          onClick={() => updateConfig("publish", { preferredMediaSource: value })}
-                        >{i18nT(label)}</button>
-                      ))}
-                    </div>
-                    {settingsConfig.preferredMediaSource === "ai_generation" ? (
-                      <div className={styles.studioMediaCompactRow}>
-                        <div
-                          className={styles.studioMediaPercentStepper}
-                          role="group"
-                          aria-label={i18nT("studio_media_preference_title")}
-                          aria-describedby="agent-studio-media-percent-hint"
-                          title={i18nT("studio_media_preference_title")}
-                        >
-                          <button
-                            type="button"
-                            aria-label={`${i18nT("studio_media_preference_title")} : ${Math.max(0, settingsStudioMediaPreferenceStep - 20)} %`}
-                            disabled={saveState === "saving" || settingsStudioMediaPreferenceStep === 0}
-                            onClick={() => updateConfig("publish", {
-                              studioMediaPreferencePercent: Math.max(0, settingsStudioMediaPreferenceStep - 20),
-                            })}
-                          >−</button>
-                          <output aria-live="off">{settingsStudioMediaPreferenceStep} %</output>
-                          <button
-                            type="button"
-                            aria-label={`${i18nT("studio_media_preference_title")} : ${Math.min(100, settingsStudioMediaPreferenceStep + 20)} %`}
-                            disabled={saveState === "saving" || settingsStudioMediaPreferenceStep === 100}
-                            onClick={() => updateConfig("publish", {
-                              studioMediaPreferencePercent: Math.min(100, settingsStudioMediaPreferenceStep + 20),
-                            })}
-                          >+</button>
-                        </div>
-                        <p id="agent-studio-media-percent-hint" className={styles.studioMediaCompactHint} aria-live="polite"
-                          title={i18nT("studio_media_preference_hint")}>
-                          {i18nT(STUDIO_MEDIA_PREFERENCE_DESCRIPTION_KEYS[settingsStudioMediaPreferenceStep]).replace(/^\d+\s*%\s*[—–-]\s*/u, "")}
-                        </p>
-                      </div>
-                    ) : null}
-                    <fieldset className={styles.publicationMediaTypes}>
-                      <legend>{i18nT("publication_media_types")}</legend>
-                      <label data-selected="true" data-required="true">
-                        <input type="checkbox" checked disabled />
-                        <span>{i18nT("publication_media_single_image")}</span>
-                        <small>{settingsSingleImagePercent} %</small>
-                      </label>
-                      <label data-selected={settingsPublicationMediaTypes.video || undefined}>
-                        <input
-                          type="checkbox"
-                          checked={settingsPublicationMediaTypes.video}
-                          onChange={(event) => updateConfig("publish", {
-                            publicationMediaTypes: {
-                              ...settingsPublicationMediaTypes,
-                              video: event.target.checked,
-                            },
-                          })}
-                        />
-                        <span>{i18nT("publication_media_video")}</span>
-                        <small>10 %</small>
-                      </label>
-                      <label data-selected={settingsPublicationMediaTypes.carousel || undefined}>
-                        <input
-                          type="checkbox"
-                          checked={settingsPublicationMediaTypes.carousel}
-                          onChange={(event) => updateConfig("publish", {
-                            publicationMediaTypes: {
-                              ...settingsPublicationMediaTypes,
-                              carousel: event.target.checked,
-                            },
-                          })}
-                        />
-                        <span>{i18nT("publication_media_carousel")}</span>
-                        <small>20 %</small>
-                      </label>
-                    </fieldset>
-                  </div>
-
+              <section className={`${styles.modalSection} ${styles.settingsPreferredMediaFullWidth}`}>
+                <div className={styles.settingsCardHeading}>
+                  <span className={`${styles.campaignInfoIcon} ${styles.settingsBlockIcon}`} aria-hidden="true"><SparkSettingsIcon /></span>
+                  <h3 id="agent-media-mix-title" className={styles.settingsSectionHeading}>{i18nT("preferred_media_title")}</h3>
                 </div>
-              )}
+                <p id="agent-media-mix-hint" className={styles.modalHint}>{i18nT("preferred_media_hint")}</p>
+                <AgentPublicationMediaMix
+                  value={settingsPublicationMediaMix}
+                  disabled={saveState === "saving"}
+                  onChange={publicationMediaMix => updateConfig("publish", { publicationMediaMix })}
+                />
+              </section>
 
               <div className={styles.settingsContentColumn}>
                 <section className={`${styles.modalSection} ${styles.settingsOptionCard} ${styles.settingsChannelsCard}`}>
@@ -8473,7 +8355,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 <AgentMediaReferences
                   value={settingsConfig.mediaReferences}
                   disabled={saveState === "saving"}
-                  videoEnabled={settingsPublicationMediaTypes.video}
+                  videoEnabled={settingsVideoEnabled}
                   onChange={(mediaReferences) => updateConfig("publish", { mediaReferences })}
                   onBusyChange={setAgentReferenceBusy}
                 />
@@ -9106,7 +8988,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                     (!publicationIdeasOpen && settingsAutomation.key === "publish" && (
                       agentReferenceBusy || Boolean(settingsConfig.mediaReferences?.items.length && !settingsConfig.mediaReferences.authorized) ||
                       (settingsConfig.mediaReferences?.items.filter((item) => item.role === "character" && item.usage === "required").length || 0) > 3 ||
-                      Boolean(settingsPublicationMediaTypes.video &&
+                      Boolean(settingsVideoEnabled &&
                         (settingsConfig.mediaReferences?.items.filter((item) => item.role === "character" && item.usage === "required").length || 0) > 1 &&
                         !isInrAgentAnimationProviderConsent(settingsConfig.mediaReferences?.animationProviderConsent))
                     ))
