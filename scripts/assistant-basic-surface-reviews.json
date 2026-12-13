@@ -1,6 +1,6 @@
 {
   "formatVersion": 3,
-  "fragmentsDigest": "8a5a81d6cc45e95f22585844bcf2fc16eb54965c5e7a62eeb685b1ab63e68680",
+  "fragmentsDigest": "13349b89a8c5edb6a000a7d3adf1da1a777b5740bfb6d0b522e37a54eb48aa79",
   "evidenceDigests": {
     "app/_components/AppAppearanceThemeBridge.tsx": "5228069f0705822520d98d528d851a7cf3c65daad0c5fab496fd4f9f8d6cb385",
     "app/_components/CookieConsentBanner.tsx": "4cc770134c68460e184b9b3275c18af250e8cca9135cf5cd2d73c8f964e2f5cf",
@@ -233,7 +233,7 @@
     "app/dashboard/_components/DashboardToolHeading.module.css": "15382765e7e70dd039574a658d4e3cd38abc76426d94df3a189dea5f593fad9f",
     "app/dashboard/_components/DashboardToolHeading.tsx": "c610ab83c7f0c2fbc932806860840d204ba2902eee3a75aa9d77fe0fd186bb4f",
     "app/dashboard/_components/DashboardToolWarmup.tsx": "9bf80b11af3ce7166fc8cc4b7e16493a37c70c1b053710c4b66959c9bf728cb9",
-    "app/dashboard/_components/DashboardTopbar.tsx": "98747cf58d6e412de7a0b68b262cfeaf10a132ef471c944da485a2b98b3be259",
+    "app/dashboard/_components/DashboardTopbar.tsx": "02f955b05ab07f7925aa6a9deffc9d2735f44bc97f5876dc9e0e88152e97490f",
     "app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx": "ecb3124d4670ce517e9ab69006451ddeccde8448e1db127dca7395831325ac5d",
     "app/dashboard/_components/DashboardUsageGuide.module.css": "acd210b7470972c743d5651f6e6e49d6dbf0d1b049b25c9ac32e08ca0c337a9f",
     "app/dashboard/_components/DashboardUsageGuide.tsx": "67ebcda61ac0c1312b8f0922db2ebf3e40edce80d2caca8601f843d27aca469d",
@@ -1354,7 +1354,7 @@
     "lib/inrAssistantClientContext.ts": "c10dddeaae52d8ae631a188868abd7e78aee20fa81ee515db65c7b578e91a5b1",
     "lib/inrAssistantClientStream.ts": "90482c1589bbb4cc072878fc841b19a8d29a23b354904e269911ca9aec92880d",
     "lib/inrAssistantClock.ts": "821d5394814c09b0481815d6db958036842ca54e84a6ef8c45761e7db5201065",
-    "lib/inrAssistantCodeIndex.generated.ts": "982f40868d042f6a94d4f028aa7e8833a77606eee8ad8efe91bacb58ad41b00b",
+    "lib/inrAssistantCodeIndex.generated.ts": "289ba4f32dbc1a7b7a26479e1a8e0d398e28ae37ea601d01a1d3b0686540cbbb",
     "lib/inrAssistantCommandRegistry.ts": "977519362eeaa8bd09a4f95718dab9949d0f0ec6fe41bc20d811513fecdf1713",
     "lib/inrAssistantCommercialTools.ts": "adf43e53336059c901c489d72ec6ae431ca32acd388183fe7c9812aec1649c3b",
     "lib/inrAssistantCommunicationIntent.ts": "1fa38fc900c244ce8fc5fc1f2a0be6686ee52dd533aacb37ae0cffaf8d06aad5",
@@ -3202,12 +3202,12 @@
           "gateAnchor": "isAdmin &&"
         }
       },
-      "sourceDigest": "98747cf58d6e412de7a0b68b262cfeaf10a132ef471c944da485a2b98b3be259",
+      "sourceDigest": "02f955b05ab07f7925aa6a9deffc9d2735f44bc97f5876dc9e0e88152e97490f",
       "controlIds": [
         "app/dashboard/_components/DashboardTopbar.tsx#button:93dd567f035e515e:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:4a4ca1b29113af81:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:0655a0592c26c681:1",
-        "app/dashboard/_components/DashboardTopbar.tsx#button:dc3b03779753bc83:1",
+        "app/dashboard/_components/DashboardTopbar.tsx#button:c4bf1ba0981f1147:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:0840f8524c1eb84f:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:9a24e094f5b3e9f7:1",
         "app/dashboard/_components/DashboardTopbar.tsx#button:0a3414b334406ab4:1",

@@ -2671,12 +2671,12 @@
   },
   {
     "id": "shell-dashboard-contacts-manual",
-    "label": "Ouvrir le carnet Contacts manuellement",
+    "label": "Ouvrir le carnet Contacts pro manuellement",
     "domain": "navigation",
     "sourceFiles": [
       "app/dashboard/_components/DashboardTopbar.tsx"
     ],
-    "sourceAnchor": "<button type=\"button\" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}\n        aria-label={contactsT(\"contacts_b0dd615c\")} title={contactsT(\"contacts_b0dd615c\")}\n        d",
+    "sourceAnchor": "aria-label={topbarT(\"professionalContacts\")} title={topbarT(\"professionalContacts\")}\n        data-dashboard-prefetch=\"/dashboard/crm\" data-testid=\"dashboard-contacts-open\"",
     "capabilityId": "navigation.screen",
     "toolNames": [
       "navigateApplication"
@@ -2687,7 +2687,7 @@
     ],
     "testAnchor": "Contacts page and exact manual API are available with real commercial edition resolution",
     "controlIds": [
-      "app/dashboard/_components/DashboardTopbar.tsx#button:dc3b03779753bc83:1"
+      "app/dashboard/_components/DashboardTopbar.tsx#button:c4bf1ba0981f1147:1"
     ],
     "status": "native_only",
     "coverageStatus": "human_required",
