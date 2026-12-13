@@ -874,26 +874,8 @@ async function processDueScheduledActions(args: { origin: string; maxRows: numbe
     for (const row of rows) {
       if (Date.now() >= deadline - 5_000 || executions >= args.maxRows) break pages;
 
-    const edition = editionsByAccount.get(row.user_id);
-    const eligibilityReason = edition === "basic" && !isManualBoosterPublicationSchedule(row)
-      ? "standard_required"
-      : !activeAccountIds.has(row.user_id)
-        ? "subscription_inactive"
-        : edition === "standard" && !isStandardAgentActionDescriptor(row)
-          ? "premium_required" : null;
-    if (eligibilityReason) {
-      try {
-        const parked = args.dryRun || await parkIneligibleScheduledAction(row, eligibilityReason);
-        results.push({ ok: true, status: "skipped", scheduledActionId: row.id,
-          targetTool: String(row.target_tool || "agent"),
-          detail: parked ? eligibilityReason + (args.dryRun ? "_dry_run" : "") : "revision_changed" });
-      } catch (parkingError) {
-        results.push({ ok: false, status: "failed", scheduledActionId: row.id,
-          targetTool: String(row.target_tool || "agent"),
-          error: parkingError instanceof Error ? parkingError.message : "Suspension de la programmation impossible.", retriable: true });
-      }
-      continue;
-    }
+    // An automatic publication that lost consent or plan rights must leave the
+    // scheduled state. Even a suspension marker on that state requires live authorization.
     try {
       const stillAuthorized = await automaticPublicationStillAuthorized(row);
       if (!stillAuthorized) {
@@ -929,6 +911,26 @@ async function processDueScheduledActions(args: { origin: string; maxRows: numbe
             : "Vérification du mode automatique impossible.",
         retriable: true,
       });
+      continue;
+    }
+    const edition = editionsByAccount.get(row.user_id);
+    const eligibilityReason = edition === "basic" && !isManualBoosterPublicationSchedule(row)
+      ? "standard_required"
+      : !activeAccountIds.has(row.user_id)
+        ? "subscription_inactive"
+        : edition === "standard" && !isStandardAgentActionDescriptor(row)
+          ? "premium_required" : null;
+    if (eligibilityReason) {
+      try {
+        const parked = args.dryRun || await parkIneligibleScheduledAction(row, eligibilityReason);
+        results.push({ ok: true, status: "skipped", scheduledActionId: row.id,
+          targetTool: String(row.target_tool || "agent"),
+          detail: parked ? eligibilityReason + (args.dryRun ? "_dry_run" : "") : "revision_changed" });
+      } catch (parkingError) {
+        results.push({ ok: false, status: "failed", scheduledActionId: row.id,
+          targetTool: String(row.target_tool || "agent"),
+          error: parkingError instanceof Error ? parkingError.message : "Suspension de la programmation impossible.", retriable: true });
+      }
       continue;
     }
     if (args.dryRun) {

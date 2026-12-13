@@ -263,6 +263,30 @@ for (const revoke of ['before-selection', 'after-claim', 'none'] as const) test(
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('a lapsed plan cancels its automatic schedule once and preserves the content for manual review', async () => {
+  const db = database('basic');
+  db.tables.profiles.forEach(row => { row.role = 'user'; });
+  const route = modules(db, {
+    '@/lib/accountSubscriptionAccess': { getActiveSubscriptionAccountIds: async () => new Set() },
+  })<typeof import('../../app/api/cron/inr-agent-scheduled-actions/route.ts')>('app/api/cron/inr-agent-scheduled-actions/route.ts');
+  const request = (suffix = '') => route.POST(new Request('http://isolated.test/api/cron/inr-agent-scheduled-actions' + suffix));
+  const publishedContent = structuredClone(db.tables.inr_agent_scheduled_actions[0].payload.publishPayload);
+
+  const dryRun = await (await request('?dryRun=1')).json();
+  assert.equal(dryRun.results[0].detail, 'automatic_authorization_revoked_dry_run');
+  assert.equal(db.writes.length, 0);
+
+  const first = await (await request()).json();
+  assert.equal(first.results[0].detail, 'automatic_authorization_revoked');
+  const job = db.tables.inr_agent_scheduled_actions[0];
+  assert.equal(job.status, 'cancelled');
+  assert.equal(job.attempt_count, 0);
+  assert.deepEqual(job.payload.publishPayload, publishedContent);
+  assert.equal(db.tables.inr_agent_actions[0].status, 'pending_validation');
+  assert.equal(db.tables.inr_agent_actions[0].validation_required, true);
+  assert.deepEqual((await (await request()).json()).results, []);
+});
+
 function settingsRoute(db: ReturnType<typeof database>, options: { impact?: boolean; connectionFailure?: boolean; referenceStorage?: boolean; edition?: 'basic' | 'premium' | 'standard' | 'founder' } = {}) {
   const connectionStates = Object.fromEntries(['site_web', 'gmb', 'facebook', 'instagram', 'linkedin', 'x', 'tiktok', 'youtube_shorts', 'pinterest', 'mails'].map(key => [key, { connected: true, requiresUpdate: false }]));
   return modules(db, {
