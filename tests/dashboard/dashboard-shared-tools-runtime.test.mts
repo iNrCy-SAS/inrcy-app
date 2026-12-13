@@ -612,18 +612,20 @@ test("planning shortcuts open a scoped read-only plan and keep Standard campaign
   }
 });
 
-test("available Ads opens for Premium and Founder while Standard keeps its subscription and server gates", () => {
-  for (const variant of variants) {
-    const unavailable = harness(variant);
+test("available Ads opens for Premium and Founder while Standard stays locked, including for a Sites pilot", () => {
+  for (const variant of variants) for (const sitesPilot of [false, true]) {
+    const onOpenSites = sitesPilot ? () => assert.fail("Ads must not dispatch the Sites action") : undefined;
+    const unavailable = harness({ ...variant, props: { onOpenSites } });
     const coming = action(unavailable.render().tree, "adsCard");
     assert.equal(coming.props.disabled, true);
+    assert.equal(coming.props.onClick, undefined);
     assert.equal(coming.props["data-dashboard-prefetch"], undefined);
     assert.match(content(coming), /À venir/);
-    const available = harness({ ...variant, props: { adsPilotEnabled: true } });
+    const available = harness({ ...variant, props: { adsPilotEnabled: true, onOpenSites } });
     const button = action(available.render().tree, "adsCard");
     const standard = variant.edition === "standard";
-    if (standard) assert.equal(button.props.disabled, true);
-    else click(button);
+    assert.equal(button.props.disabled, standard);
+    if (!standard) click(button);
     assert.deepEqual(available.calls.routes, standard ? [] : ["/dashboard/ads"]);
     assert.deepEqual(available.calls.panels, []);
     assert.equal(button.props["data-dashboard-prefetch"], standard ? undefined : "/dashboard/ads");
