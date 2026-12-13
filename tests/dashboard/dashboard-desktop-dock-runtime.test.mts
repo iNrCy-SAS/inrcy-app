@@ -9,7 +9,7 @@ import * as editionPolicy from "../../lib/dashboardEdition.ts";
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const require = createRequire(import.meta.url);
 const dashboard = JSON.parse(read("messages/fr-FR/dashboard.json"));
-const messages = { dashboard, shell: JSON.parse(read("messages/fr-FR/shell.json")), crm: JSON.parse(read("messages/fr-FR/crm.json")) };
+const messages = { dashboard, shell: JSON.parse(read("messages/fr-FR/shell.json")) };
 const compiled = new Map(["DashboardTopbar", "DashboardGeneratorHub", "DashboardGeneratorOrb"].map((name) => [name, ts.transpileModule(read(`app/dashboard/_components/${name}.tsx`), {
   fileName: `${name}.tsx`,
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
@@ -164,7 +164,8 @@ for (const edition of ["basic", "standard", "premium", "founder"] as const) {
         click(shop);
         assert.equal(view.calls.panels.at(-1), "boutique");
         const contacts = find(right, node => node.props["data-testid"] === "dashboard-contacts-open");
-        assert.equal(contacts.props["aria-label"], messages.crm.contacts_b0dd615c);
+        assert.equal(contacts.props["aria-label"], dashboard.topbar.professionalContacts);
+        assert.equal(contacts.props.title, dashboard.topbar.professionalContacts);
         assert.equal(contacts.props["data-dashboard-prefetch"], "/dashboard/crm");
         click(contacts);
         assert.equal(view.calls.routes.at(-1), "/dashboard/crm");

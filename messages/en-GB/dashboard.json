@@ -103,6 +103,7 @@
     "factures": "Invoices"
   },
   "topbar": {
+    "professionalContacts": "Business contacts",
     "myAccount": "My account",
     "brandTag": "Visibility generator",
     "admin": "Admin",
