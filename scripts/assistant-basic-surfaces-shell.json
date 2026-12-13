@@ -1060,10 +1060,10 @@
     ],
     "testAnchor": "Basic keeps publication, Stats, Studio, media library and Send history usable through either renderer",
     "controlIds": [
-      "app/dashboard/_components/DashboardModulesCard.tsx#button:d58d87fdc2660a6b:1"
+      "app/dashboard/_components/DashboardModulesCard.tsx#button:f4b499c0fe3f6edf:1"
     ],
     "status": "implemented",
-    "notes": "Le template de carte comprend des variantes payantes : seuls Stats/Studio/iNrSend-publications/Booster et planning manuel sont activés en Basique. Les autres variants restent désactivés ; aucune activation d’agent ni publication n’est déduite de cette navigation.",
+    "notes": "Les cartes Basic ouvrent Stats, Studio, iNrSend, Booster et le planning manuel. La carte Site Web affiche À venir dans Outils Premium, avec une commande désactivée hors pilote admin.",
     "verification": {
       "mapping": "source_bound",
       "contract": "named_regression_reference",
@@ -2702,7 +2702,7 @@
     "additionalProofs": [
       {
         "file": "tests/dashboard/crm-google-shortcuts.test.mjs",
-        "testAnchor": "the Contacts page heading uses its translated name while the dashboard CRM card retains its brand"
+        "testAnchor": "the Contacts page heading uses its translated name"
       }
     ]
   },
