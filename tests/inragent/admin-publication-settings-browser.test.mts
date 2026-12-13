@@ -297,11 +297,22 @@ test("the five publication choices save their own shares and reopen with the sam
       await expect(boxes.nth(index)).toHaveAccessibleName(title);
       if (!await boxes.nth(index).isChecked()) await boxes.nth(index).check();
     }
-    const slider = group.getByRole("slider", { name: /5 images/ });
-    await slider.focus();
-    await slider.press("End");
-    await expect(slider).toHaveValue("96");
+    const share = group.getByRole("spinbutton", { name: /5 images/ });
+    const plus = group.getByRole("button", { name: "Augmenter la part pour 5 images" });
+    const minus = group.getByRole("button", { name: "Diminuer la part pour 5 images" });
     const values = () => group.locator('[id^="agent-media-share-"]').allTextContents().then(text => text.map(value => parseInt(value, 10)));
+    const initial = (await values())[2];
+    await plus.tap();
+    await expect(share).toHaveAttribute("aria-valuenow", String(initial + 1));
+    await minus.tap();
+    await expect(share).toHaveAttribute("aria-valuenow", String(initial));
+    await share.press("Home");
+    await expect(minus).toBeDisabled();
+    await share.press("PageUp");
+    await expect(share).toHaveAttribute("aria-valuenow", "11");
+    await share.press("End");
+    await expect(plus).toBeDisabled();
+    await expect(share).toHaveAttribute("aria-valuenow", "96");
     assert.deepEqual(await values(), [1, 1, 96, 1, 1]);
     await boxes.nth(1).uncheck();
     const ratios = await values();
@@ -314,12 +325,43 @@ test("the five publication choices save their own shares and reopen with the sam
     assert.deepEqual(mix, { singleImage: ratios[0], carousel3: 0, carousel5: ratios[2], video8s: ratios[3], imageBank: ratios[4] });
     await page.evaluate("window.adminSettings.remount()");
     await expect(boxes.nth(1)).not.toBeChecked();
-    await expect(slider).toHaveValue(String(ratios[2]));
+    await expect(share).toHaveAttribute("aria-valuenow", String(ratios[2]));
     assert.deepEqual(await values(), ratios);
     await boxes.nth(0).uncheck(); await boxes.nth(2).uncheck(); await boxes.nth(3).uncheck();
     await expect(boxes.nth(4)).toBeChecked();
     await expect(boxes.nth(4)).toBeDisabled();
+    await expect(group.getByRole("button", { disabled: true })).toHaveCount(10);
     assert.deepEqual(await values(), [0, 0, 0, 0, 100]);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("the five shares stay aligned with Planning and stop repeating on pointer release", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const { errors } = await mount(page, { complete: true, edition: "premium" });
+    const media = page.locator(`.${agentStyles.settingsPreferredMediaFullWidth}`);
+    const planning = page.locator(`.${agentStyles.settingsScheduleGrid}`);
+    const frame = (await media.boundingBox())!;
+    assert.ok(frame.height <= 205, `The media card should fit next to Planning, height=${frame.height}`);
+    assert.equal(frame.height, (await planning.boundingBox())!.height);
+    for (const box of await media.getByRole("checkbox").all()) if (!await box.isChecked()) await box.check();
+    const plus = media.getByRole("button", { name: "Augmenter la part pour 3 images" });
+    const share = media.getByRole("spinbutton", { name: /3 images/ });
+    const current = async () => Number(await share.getAttribute("aria-valuenow"));
+    const before = await current();
+    await plus.hover();
+    await page.mouse.down();
+    await expect.poll(current).toBeGreaterThan(before + 1);
+    await page.mouse.up();
+    const after = await current();
+    await page.waitForTimeout(225);
+    assert.equal(await current(), after);
+    await plus.press("Enter");
+    await expect(share).toHaveAttribute("aria-valuenow", String(after + 1));
+    assert.equal((await media.boundingBox())!.height, frame.height);
+    assert.deepEqual((await snapshot(page)).writes, []);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -334,6 +376,7 @@ test("pending settings persistence disables the complete form and cannot submit 
     await page.evaluate("window.adminSettings.deferSave=true");
     await page.getByRole("button", { name: t("fr-FR", "enregistrer_les_reglages_a47974c5"), exact: true }).click();
     await expect(video).toBeDisabled();
+    await expect(page.getByRole("group", { name: "Contenu privilégié", exact: true }).getByRole("button", { disabled: true })).toHaveCount(10);
     await expect(page.getByRole("button", { name: t("fr-FR", "fermer_5ab4ec64"), exact: true })).toBeDisabled();
     await page.evaluate("void window.adminSettings.save()");
     assert.equal((await snapshot(page)).writes.length, 1);
@@ -433,12 +476,13 @@ test("complete publication settings modal keeps its cards, text, popup selection
           const hitArea = fiveImages.locator("..");
           await expectHitTarget(hitArea, width <= 400 ? 44 : 32);
           await fiveImages.check();
-          const share = mediaGroup.getByRole("slider", { name: /5 images/ });
-          await expectHitTarget(share, width <= 400 ? 44 : 32);
-          const before = Number(await share.inputValue());
+          const share = mediaGroup.getByRole("spinbutton", { name: /5 images/ });
+          const increase = mediaGroup.getByRole("button", { name: "Augmenter la part pour 5 images" });
+          await expectHitTarget(increase, width <= 400 ? 44 : 32);
+          const before = Number(await share.getAttribute("aria-valuenow"));
           await share.focus();
           await share.press("ArrowRight");
-          await expect(share).toHaveValue(String(before + 1));
+          await expect(share).toHaveAttribute("aria-valuenow", String(before + 1));
           const informationLabel = JSON.parse(read("messages/fr-FR/media.json")).ai_generator_reference_information;
           const referenceHelp = cards[4].getByRole("button", { name: informationLabel, exact: true });
           await expect(referenceHelp).toHaveCount(2);

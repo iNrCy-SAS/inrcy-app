@@ -29,7 +29,7 @@ function workspaceBundle(progressOnly = false, includeEditor = false, includeBil
    if (target.endsWith('/SitePageSubscription.tsx') && includeBilling) collect(target);
    else if (target.endsWith('/SitePageSubscription.tsx')) sources[target] = 'module.exports = ({onAccessChange}) => {require("react").useEffect(()=>{onAccessChange(window.pageAccess??4);},[onAccessChange]);return null;};';
    else if (includeEditor && /\/(SiteFullPreview|SiteLegalEditor|SiteEditFeedback|SiteBlockPhotoPicker|SiteManualBlockEditor)\.tsx$/u.test(target)) collect(target);
-   else if (target.endsWith('/SiteCreateMedia.tsx') || target.endsWith('/SiteConstructionProgress.tsx') || target.endsWith('/SiteResultThumbnail.tsx')) collect(target);
+   else if (target.endsWith('/SiteCreateMedia.tsx') || target.endsWith('/SiteConstructionProgress.tsx') || target.endsWith('/SiteResultThumbnail.tsx') || target.endsWith('/SiteModelGallery.tsx')) collect(target);
    else if (target.endsWith('.tsx')) sources[target] = blank;
    else if (target === 'lib/mediaLibraryUploadClient.ts') sources[target] = 'exports.uploadFileToMediaLibrary = () => { throw Error("Unexpected upload"); };';
    else if (target !== 'css') collect(target);
@@ -453,6 +453,99 @@ test('extending an existing 4 or 6 page site only offers larger formats and neve
   }
  }finally{await browser.close();}
 });
+test('all nine templates can be compared before purchase, with explicit local selection and no paid action', {timeout:90000}, async()=>{
+ const {chromium,webkit,expect}=require('@playwright/test');
+ const bundle=workspaceBundle(false,false,true);
+ const sheets=['SiteQuickCreate','SiteModelGallery','SitePageSubscription','SiteCreateMedia']
+   .map(name=>fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')).join('\n');
+ for(const [engine,width,height] of [[chromium,1440,900],[webkit,390,844],[chromium,320,568]]){
+  const browser=await engine.launch({headless:true});
+  try{
+   const page=await browser.newPage({viewport:{width,height}}),unexpected=[],errors=[];
+   page.setDefaultTimeout(6000);
+   page.on('pageerror',error=>errors.push(error.message));
+   await page.route('**/*',async route=>{
+    const request=route.request(),pathname=new URL(request.url()).pathname;
+    if(request.method()==='GET'){
+     if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main></main>'});
+     const asset=designAsset(route,pathname);if(asset)return asset;
+     const data={'/api/sites/drafts':{draft:null},'/api/sites/generation-journal':{journal:null},
+       '/api/sites/page-subscription':{maxPages:4,paidPages:4,canManage:true,pending:null,invoice:null},
+       '/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true}}[pathname];
+     if(data)return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
+    }
+    unexpected.push([request.method(),pathname]);return route.abort();
+   });
+   const mount=async()=>{
+    await page.goto('https://studio.example.test/studio');
+    await page.addStyleTag({content:'*{box-sizing:border-box}html,body{margin:0;background:#101b31;color:#eef4ff;font:14px/1.5 system-ui,sans-serif}main{height:100dvh;max-width:100%}'+sheets});
+    await page.evaluate(()=>{window.siteAllowance={limit:50,remaining:50,nextEligibleAt:null,generationCost:40,editCost:1};window.siteGenerationWindow={available:true,pending:false,nextEligibleAt:null};});
+    await page.addScriptTag({content:bundle});
+   };
+   const capture=async name=>{
+    if(process.env.INRCY_SITE_RESULT_SCREENSHOTS)await page.screenshot({path:path.join(process.env.INRCY_SITE_RESULT_SCREENSHOTS,'studio-'+name+'-'+width+'.png')});
+   };
+   await mount();
+   const open=page.locator('[data-site-model-gallery]'),dialog=page.locator('[data-site-model-dialog]');
+   const next=page.getByRole('button',{name:dictionary.creationNext});
+   await expect(next).toBeEnabled();
+   const readDraft=()=>page.evaluate(key=>localStorage.getItem(key),drafts.quickDraftKey('studio'));
+   const original=await readDraft();
+   await capture('format');
+   await open.focus();await open.press('Enter');await expect(dialog).toBeVisible();
+   const seen=new Set();
+   for(const count of [4,6,8]){
+    await dialog.getByRole('button',{name:count+' pages',exact:true}).click();
+    await expect(dialog.locator('footer')).toContainText(dictionary['createPagePrice'+count]);
+    await expect(dialog.locator('footer')).toContainText(count===4?dictionary.siteModelAvailable:dictionary.siteModelUpgrade);
+    for(const id of ['luxe','authentique','dynamique']){
+     const model=id+'-'+count;
+     await dialog.locator('[data-model-option="'+model+'"]').click();
+     const image=dialog.locator('img');
+     await expect(image).toHaveAttribute('src','/sites/design/'+model+'.webp');
+     await image.evaluate(el=>el.decode());
+     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+     assert.ok(await page.locator('[data-site-quick-create]').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+     seen.add(model);
+    }
+   }
+   assert.equal(seen.size,9);
+   await dialog.evaluate(el=>el.scrollTop=0);await capture('modeles');
+   const zoom=dialog.getByRole('button',{name:dictionary.siteModelZoom});
+   await zoom.click();await expect(zoom).toHaveAttribute('aria-pressed','true');
+   assert.ok(await dialog.getByRole('region').evaluate(el=>el.scrollWidth>el.clientWidth));
+   await page.keyboard.press('Escape');await expect(dialog).toBeHidden();await expect(open).toBeFocused();
+   assert.equal(await readDraft(),original);
+   await open.click();await expect(dialog.locator('img')).toHaveAttribute('src','/sites/design/authentique-4.webp');
+   await dialog.getByRole('button',{name:'8 pages',exact:true}).click();
+   await dialog.locator('[data-model-option="dynamique-8"]').click();
+   const apply=dialog.getByRole('button',{name:dictionary.siteModelUse});
+   await apply.click();await expect(next).toBeDisabled();
+   await expect(page.getByRole('button',{name:dictionary.siteOptionReview})).toBeVisible();
+   assert.equal(JSON.parse(await readDraft()).directionChoice.preset,'Dynamic');
+   await open.click();await dialog.getByRole('button',{name:'4 pages',exact:true}).click();await apply.click();
+   await next.click();await expect(page.getByRole('radio',{name:dictionary.generationStyleDynamic,exact:true})).toBeChecked();
+   await capture('style');
+   await page.locator('.instructions textarea').fill('Des couleurs naturelles');await next.click();
+   await expect(open).toContainText('Impulsion');
+   await mount();await expect(open).toContainText('Impulsion');
+   await open.click();await dialog.getByRole('button',{name:'6 pages',exact:true}).click();
+   await dialog.locator('[data-model-option="luxe-6"]').click();await apply.click();
+   await expect(page.locator('[data-site-create-step="format"]')).toBeVisible();await expect(next).toBeDisabled();
+   const state=JSON.parse(await readDraft());
+   assert.equal(state.instructions,'Des couleurs naturelles');assert.equal(state.directionChoice.preset,'Luxury');
+   assert.equal(state.pageCount,6);assert.equal(state.answers.pages.length,6);
+   // A previous entitlement may have expired since a six-page draft reached the media step.
+   await page.evaluate(([key,draft])=>localStorage.setItem(key,JSON.stringify({...draft,creationStep:'media'})),[drafts.quickDraftKey('studio'),state]);
+   await mount();
+   await page.getByRole('button',{name:new RegExp(dictionary.siteModelUpgrade)}).click();
+   await expect(page.locator('[data-site-create-step="format"]')).toBeVisible();
+   await expect(page.getByRole('button',{name:dictionary.siteOptionReview})).toBeVisible();
+   await expect(next).toBeDisabled();
+   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+  }finally{await browser.close();}
+ }
+});
 test('the fresh creator exposes exactly the three prices and gates generation while the eight-page option is unowned',async()=>{
  const {chromium,expect}=require('@playwright/test');
  const browser=await chromium.launch({headless:true});
@@ -532,7 +625,7 @@ test('the fresh creator exposes exactly the three prices and gates generation wh
   assert.deepEqual(unexpected,[],'checking offers and generation access must not purchase an option or spend credits');
  }finally{await browser.close();}
 });
-test('a concurrent final-credit spend returns HTTP 429 and the same mobile studio immediately saves a manual block edit', {timeout:60000}, async()=>{
+async function openStudioBlockEdit(page, {exhausted = false} = {}) {
  const {compositionProject}=await import('./composition-renderer.fixture.mjs');
  const source=compositionProject('graphic',false),key=drafts.quickDraftKey('studio');
  const load=modules(),program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
@@ -543,32 +636,101 @@ test('a concurrent final-credit spend returns HTTP 429 and the same mobile studi
  const site=load('lib/sites/generatedProject.ts').parseGeneratedSite(source);
  const saved=drafts.encodeSiteQuickDraft({...drafts.emptySiteQuickDraft(ACCOUNT),enrichmentComplete:true,
   result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:false,project:site}});
- const browser=await require('playwright').chromium.launch(),writes=[],paid=[],unexpected=[];
- try{
-  const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(7500);
+ const writes=[],paid=[],unexpected=[];
+ const after=structuredClone(site);
+ after.pages[0].sections[0].body='Une nouvelle présentation de notre atelier.';
+ const projectHash=createHash('sha256').update(JSON.stringify(after)).digest('hex');
+ const dates={createdAt:'2026-01-01T10:00:00Z',updatedAt:'2026-01-01T10:00:01Z'};
+ let journal=null;
+ page.setDefaultTimeout(7500);
   await page.route('**/*',route=>{
    const request=route.request(),pathname=new URL(request.url()).pathname;
    if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'});
    const asset=designAsset(route,pathname);if(asset)return asset;
    if(pathname==='/api/sites/refine'&&request.method()==='POST'){
-    paid.push(request.postDataJSON());return route.fulfill({status:429,json:{ok:false,code:'SITE_AI_EDITS_EXHAUSTED'}});
+    const body=request.postDataJSON();paid.push(body);
+    if(exhausted)return route.fulfill({status:429,json:{ok:false,code:'SITE_AI_EDITS_EXHAUSTED'}});
+    const {recovery}=body;
+    const draft={id:ACCOUNT,draftKey:recovery.draftKey,prepareKey:recovery.prepareKey,publicationKey:recovery.publicationKey,
+      publicationExpectedVersion:null,domainContext:null,version:1,project:after,projectHash,...dates};
+    journal={recovery,version:2,status:'completed',resultAvailable:true,projectHash,draft,stagedProject:null,errorCode:null,
+      retryAllowed:false,newAttemptAllowed:false,reconcileAllowed:false,abandonAllowed:false,leaseExpiresAt:null,creditState:'committed'};
+    return route.fulfill({json:{ok:true,accountId:ACCOUNT,recovery:journal}});
    }
    if(pathname==='/api/sites/drafts'&&request.method()==='POST'){
     const body=request.postDataJSON();writes.push(body);
-    return route.fulfill({json:{ok:true,accountId:ACCOUNT,draft:{...body,id:ACCOUNT,version:writes.length,createdAt:'2026-01-01T10:00:00Z',updatedAt:'2026-01-01T10:00:00Z'}}});
+    return route.fulfill({json:{ok:true,accountId:ACCOUNT,draft:{...body,id:ACCOUNT,version:body.expectedDraftVersion+1,...dates}}});
    }
-   const data={'/api/sites/drafts':{draft:null},'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal:null},'/api/sites/direct/news-widget':{widget:null},'/api/sites/media':{items:[],nextOffset:null}}[pathname];
+   const data={'/api/sites/drafts':{draft:null},'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/generation-journal':{journal},'/api/sites/direct/news-widget':{widget:null},'/api/sites/media':{items:[],nextOffset:null}}[pathname];
    if(data&&request.method()==='GET')return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
    unexpected.push([request.method(),pathname]);return route.abort();
   });
   await page.goto('https://studio.example.test/studio');await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[key,saved]);
+  for(const name of ['SiteQuickCreate','SiteFullPreview'])await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
   await page.addScriptTag({content:workspaceBundle(false,true)});
   await page.getByRole('button',{name:dictionary.siteDraftEdit}).click();
   await page.locator('#quick-site-ai-scope').selectOption('home:0');
   await page.getByRole('button',{name:dictionary.siteEditAi}).click();
   await page.locator('#quick-site-ai-edit').fill('Reformuler le premier bloc.');
   await page.getByRole('button',{name:dictionary.quickApply,exact:true}).click();
-  const preview=page.locator('[data-site-full-preview]');
+  return {key,site,after,writes,paid,unexpected,preview:page.locator('[data-site-full-preview]')};
+}
+
+test('before and after preview, undo and redo reuse one successful AI edit and persist only the chosen revision', {timeout:60000}, async()=>{
+ const {chromium,expect}=require('@playwright/test'),browser=await chromium.launch();
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  const {key,site,after,writes,paid,unexpected,preview}=await openStudioBlockEdit(page);
+  const comparison=preview.locator('[data-site-comparison]');
+  const control=name=>comparison.getByRole('button',{name:dictionary[name],exact:true});
+  const block=preview.locator('#inrcy-section-home-1');
+  const localProject=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).result.project,key);
+  async function checkView(shown,saved) {
+   await expect(control('siteEditBefore')).toHaveAttribute('aria-pressed',String(shown===site));
+   await expect(control('siteEditAfter')).toHaveAttribute('aria-pressed',String(shown===after));
+   await expect(block).toContainText(shown.pages[0].sections[0].body);
+   assert.deepEqual(await localProject(),saved);
+   assert.deepEqual(writes.at(-1).project,saved);
+   assert.equal(paid.length,1);
+   assert.deepEqual(unexpected,[]);
+  }
+  await checkView(after,after);
+  await expect(preview.locator("#quick-site-ai-edit")).toHaveCount(0);
+  await expect(preview.locator("[data-preview-edit]")).toHaveCount(0);
+  const initialWrites=writes.length;
+  await control('siteEditBefore').click();
+  await checkView(site,after);
+  await expect(preview.locator('header > div[inert]')).toHaveCount(1);
+  await expect(preview.locator('#quick-site-ai-edit')).toHaveCount(0);
+  await control('siteEditAfter').click();
+  await checkView(after,after);
+  assert.equal(writes.length,initialWrites);
+  await control('siteEditUndo').click();
+  await expect(control('siteEditRedo')).toBeVisible();
+  await expect(comparison.getByText(dictionary.siteEditRestoreDone)).toBeVisible();
+  await checkView(site,site);
+  assert.equal(writes.length,initialWrites+1);
+  await control('siteEditAfter').click();
+  await checkView(after,site);
+  assert.equal(writes.length,initialWrites+1);
+  await control('siteEditRedo').click();
+  await expect(control('siteEditUndo')).toBeVisible();
+  await expect(comparison.getByText(dictionary.siteEditRestoreDone)).toBeVisible();
+  await checkView(after,after);
+  await expect(preview.locator('header > div[inert]')).toHaveCount(0);
+  assert.equal(writes.length,initialWrites+2);
+  await comparison.getByRole("button",{name:dictionary.quickModify}).click();
+  await expect(preview.locator("#quick-site-ai-edit")).toHaveValue("");
+  await expect(preview.locator("[data-preview-edit]").first()).toBeVisible();
+  assert.equal(paid.length,1);
+ }finally{await browser.close();}
+});
+
+test('a concurrent final-credit spend returns HTTP 429 and the same mobile studio immediately saves a manual block edit', {timeout:60000}, async()=>{
+ const browser=await require('playwright').chromium.launch();
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  const {key,site,writes,paid,unexpected,preview}=await openStudioBlockEdit(page,{exhausted:true});
   await preview.getByText(dictionary.siteEditsExhausted,{exact:true}).first().waitFor();
   assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).generationJournal??null,key),null);
   await preview.getByRole('button',{name:dictionary.siteEditManual}).click();

@@ -28,7 +28,7 @@ export function renderSiteContactForm(project: SiteGeneratedProject, action?: st
   if (action !== undefined && !/^https:\/\/app\.inrcy\.com\/api\/sites\/contact\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\/c1\.[A-Za-z0-9_-]{43}$/u.test(action)) throw Error("SITE_STATIC_INVALID_CONTACT_ACTION");
   const [heading,name,email,message,send,preview]=labels[project.language];
   const [notice,privacy]=privacyText[project.language];
-  const grid="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:18px 24px";
+  const grid="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,198px),1fr));gap:18px 24px";
   const label="display:grid;gap:6px;min-width:0;font:600 1rem/1.45 var(--site-font-body)";
   const input="box-sizing:border-box;width:100%;min-height:44px;padding:.72em .85em;border:1px solid currentColor;border-radius:4px;background:var(--site-bg);color:var(--site-text);font:400 1rem/1.45 var(--site-font-body)";
   return '<section class="inrcy-site-contact-form" style="padding:clamp(20px,4vw,56px);background:var(--site-surface);color:var(--site-card-text)">'

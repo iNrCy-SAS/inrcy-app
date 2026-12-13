@@ -1026,3 +1026,35 @@ test('a signed cover or header arrangement uses a single design pass while a pur
   assert.deepEqual(resolveSiteRefinementTarget('Mets le header en #515151'),{target:'header-color'});
   assert.equal(resolveSiteRefinementStages('Modifier l’agencement du header').scope,'mixed');
 });
+
+test('the accepted block patch keeps only requested fields on first run and replay', async () => {
+  const title={field:'title',value:'Un conseil pour votre projet'};
+  const background={field:'background',value:'#ffffff'};
+  const body={field:'body',value:'Un conseil pour votre projet.'};
+  for (const [instruction,expected] of [
+    ['Choisis un fond #162A54 sans modifier le texte.',{presentation:{background:'#162a54'}}],
+    ['Change uniquement le titre, conserve le fond.',{title:title.value}],
+    ['Garde le titre et raccourcis le paragraphe.',{body:body.value}],
+    ['Shorten the paragraph without changing the title.',{body:body.value}],
+    ['Réécris le titre et le paragraphe.',{title:title.value,body:body.value}],
+  ]) {
+    const f=harness({http:()=>({durationMs:200,value:{changes:[title,body,background]}})});
+    const source=structuredClone(f.project),saved=structuredClone(source);
+    Object.assign(saved.pages[1].sections[1],expected);
+    const request={source,blockTarget:{pageId:'services',sectionIndex:1,part:'auto'},instruction};
+    assert.deepEqual(await f.run(request),saved,instruction);
+    assert.deepEqual(await f.run(request),saved);
+    assert.deepEqual(source,f.project);
+    assert.equal(f.h.requests.length,1);
+  }
+});
+
+test('the visible hero title never replaces its eyebrow and returning only unrelated fields cannot succeed',async()=>{
+  const title={field:'title',value:'Votre projet'},heroHeading={field:'heroHeading',value:'Un conseil pour votre projet'};
+  const f=harness({http:()=>({durationMs:200,value:{changes:[title,heroHeading]}})});
+  const source=structuredClone(f.project),blockTarget={pageId:'home',sectionIndex:0,part:'text'};
+  const result=await f.run({source,blockTarget,instruction:'Raccourcis le titre.'});
+  assert.deepEqual(result.pages[0].sections[0],{...source.pages[0].sections[0],presentation:{heroHeading:heroHeading.value}});
+  const bad=harness({http:()=>({durationMs:200,value:{changes:[title]}})});
+  await assert.rejects(bad.run({source,blockTarget,instruction:'Réécris le paragraphe.'}),e=>e.code==='SITE_AI_INVALID_RESPONSE');
+});

@@ -2,6 +2,7 @@ import type { SiteDesignSystem } from "./siteDesignSystems";
 import { authentiqueColourPrint } from "./siteAuthentiqueColourPrint";
 import { dynamiqueColourPrint } from "./siteDynamiqueColourPrint";
 import { luxeColourPrint } from "./siteLuxeColourPrint";
+import { editionCoverStyles } from "./siteEditionCovers";
 
 const canvas = `
 #inrcy-site-main[data-print-edition]{
@@ -16,5 +17,5 @@ export function siteColourPrintStyles(system: SiteDesignSystem, illustrated: boo
 #inrcy-site-main>.inrcy-cover:not([data-local-surface]){--block-bg:var(--print-dark);--block-text:var(--print-dark-ink)}
 `;
   const styles = {luxe:luxeColourPrint, dynamique:dynamiqueColourPrint, authentique:authentiqueColourPrint};
-  return canvas + styles[system.style](system);
+  return canvas + styles[system.style](system) + editionCoverStyles(system.id);
 }

@@ -4,6 +4,7 @@ import { createAiOperationBudget } from "@/lib/aiGatewayPolicy";
 import { estimateAiGatewayCostMicroUsd } from "@/lib/aiGatewayEconomics";
 import { siteCreationBudget } from "./siteCreationBudget";
 import { SITE_CREATION_EDITORIAL_BRIEF, sitePromptWithContactForm } from "./siteEditorialReview";
+import { siteTradeCopyV1 } from "./siteTradeCopy";
 import { SiteApiError } from "./access";
 import { siteNonDispatchFailure } from "./siteGenerationNonDispatch";
 import { pipelineHash, type SitePipelineStore } from "./siteGenerationPipelineStore";
@@ -13,9 +14,10 @@ import type { SiteGeneratedPageId } from "./generationContracts";
 export type SitePipelineTask = { stage: SitePipelineStage; context: unknown; system: string; input: string; schema: Record<string, unknown>;
   previousSchema?: Record<string, unknown>; guidance?: string; programGuidance?: string; identityGuidance?: string; programCopyGuidance?: string; coverGuidance?: string;
   designSystemGuidance?: string; editorialContentGuidance?: string; editorialInput?: string; editorialNativeForm?: boolean; nativeBlockWriting?: string; readingListWriting?: string;
+  limitBlockChange?(raw: Record<string, unknown>): Record<string, unknown>;
   reviewNewCreation?(output: Record<string, unknown>): void;
   validate(value: unknown, applyProgram: boolean, applyIdentity: boolean, applyProgramCopy: boolean, applyCover: boolean, applyDesignSystem: boolean, applyEditorialContent: boolean): Record<string, unknown> };
-type PromptVersion = "reading-lists" | "native-blocks" | "editorial-content" | "design-system" | "cover" | "editorial" | "identity" | "program" | "release" | "legacy";
+type PromptVersion = "trade-copy-v1" | "reading-lists" | "native-blocks" | "editorial-content" | "design-system" | "cover" | "editorial" | "identity" | "program" | "release" | "legacy";
 const invalidOutput = (error: unknown) => !!error && typeof error === "object" && "code" in error
   && (error.code === "SITE_AI_INVALID_RESPONSE" || error.code === "ai_gateway_invalid_output");
 const recovery = () => new SiteApiError("SITE_AI_PIPELINE_RECOVERY_REQUIRED", 503);
@@ -36,13 +38,18 @@ export async function executeSitePipeline(options: {
     const stage = pageId ? "writing" : step.stage as SitePipelineStage;
     const task = options.task(stage, outputs, longForm, pageId, plan.copyEdition ?? "legacy"), contextHash = pipelineHash(JSON.stringify(task.context));
     if (task.stage !== stage || task.system.length + task.input.length > 96000) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
+    const tradeCopy = plan.scope === "fresh" && longForm && plan.copyEdition === "brief-v4"
+      && task.editorialContentGuidance && task.editorialInput && (stage !== "writing" || task.nativeBlockWriting && task.readingListWriting)
+      ? siteTradeCopyV1(stage, pageId, plan.pageIds.length, task.editorialInput) : "";
     envelope = await options.store.stage(step.stage, "read");
     for (;;) {
       const current = envelope.stage;
       if (current && (current.stage !== step.stage || current.contextHash !== contextHash || current.model !== step.model)) throw recovery();
       const requestFor = (repair: boolean, candidate: PromptVersion) => {
-        const nativeWriting = candidate === "reading-lists" || candidate === "native-blocks";
-        const version = nativeWriting ? "editorial-content" : candidate;
+        const trade = candidate === "trade-copy-v1";
+        const reading = candidate === "reading-lists" || trade && stage === "writing";
+        const nativeWriting = reading || candidate === "native-blocks";
+        const version = nativeWriting || trade ? "editorial-content" : candidate;
         const fresh = plan.scope === "fresh";
         const previous = version === "legacy";
         const guidance = previous ? "" : (task.guidance ?? "") + (fresh ? "\n" + SITE_CREATION_EDITORIAL_BRIEF[stage] : "");
@@ -55,7 +62,8 @@ export async function executeSitePipeline(options: {
         const system = baseSystem + guidance + program + identity + (editorial && version !== "editorial-content" ? task.programCopyGuidance ?? "" : "")
           + (version === "cover" ? task.coverGuidance ?? "" : "")
           + (version === "design-system" ? task.designSystemGuidance ?? "" : "")
-          + (nativeWriting ? task.nativeBlockWriting : "") + (candidate === "reading-lists" ? task.readingListWriting : "") + (repair ? repairInstruction : "");
+          + (nativeWriting ? task.nativeBlockWriting : "") + (reading ? task.readingListWriting : "")
+          + (trade ? tradeCopy : "") + (repair ? repairInstruction : "");
         const input = version === "editorial-content" ? task.editorialInput ?? task.input : task.input;
         return { system, input, schema, requestHash: pipelineHash(JSON.stringify({ system, input, schema, model: step.model, maxOutputTokens: step.maxOutputTokens })) };
       };
@@ -70,11 +78,18 @@ export async function executeSitePipeline(options: {
         versions.unshift("native-blocks");
         if (task.readingListWriting) versions.unshift("reading-lists");
       }
+      if (tradeCopy) {
+        // Leave room for the one permitted repair. Near the input ceiling the
+        // prior editorial brief remains usable without trimming approved facts.
+        const longest = current ? null : requestFor(true, "trade-copy-v1");
+        if (!longest || longest.system.length + longest.input.length <= 96000) versions.unshift("trade-copy-v1");
+      }
       // The exact stored fingerprint governs validation and retries. A historical
       // direction checkpoint never acquires the new composition or its marker.
       const version = current ? versions.find(item => requestFor(current.generation === 1, item).requestHash === current.requestHash) : versions[0];
       if (!version) throw recovery();
-      const applyEditorialContent = version === "editorial-content" || version === "native-blocks" || version === "reading-lists", applyDesignSystem = version === "design-system" || applyEditorialContent;
+      const applyEditorialContent = version === "editorial-content" || version === "native-blocks" || version === "reading-lists" || version === "trade-copy-v1";
+      const applyDesignSystem = version === "design-system" || applyEditorialContent;
       const applyCover = version === "cover" || applyDesignSystem && Boolean(task.coverGuidance);
       const applyProgramCopy = version === "editorial" || applyCover || applyDesignSystem;
       const applyIdentity = version === "identity" || applyProgramCopy && Boolean(task.identityGuidance);
@@ -121,7 +136,8 @@ export async function executeSitePipeline(options: {
           budget, system, input, maxOutputTokens: step.maxOutputTokens, retries: 0, allowProviderFallback: false,
           timeoutMs, deadlineAt: Date.parse(envelope.run.deadlineAt), returnInvalidOutputToCaller: true,
           responseSchema: { name: `inrcy_sites_${step.stage}_${longForm ? "v2" : "v1"}`, strict: true, schema } });
-        output = task.validate(raw, applyProgram, applyIdentity, applyProgramCopy, applyCover, applyDesignSystem, applyEditorialContent);
+        // The journal stores the exact accepted patch. Completed checkpoints above replay it verbatim.
+        output = task.validate(task.limitBlockChange?.(raw) ?? raw, applyProgram, applyIdentity, applyProgramCopy, applyCover, applyDesignSystem, applyEditorialContent);
         if (version !== "legacy" && plan.scope === "fresh") task.reviewNewCreation?.(output);
       } catch (error) {
         const refusal = getSiteAiNonDispatchReason(error);

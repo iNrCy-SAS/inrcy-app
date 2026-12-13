@@ -116,11 +116,11 @@ test('missing three-service facts produce a finite useful message and return to 
 test('the actual refinement action forwards a chosen mode and saves before exposing the new preview', async () => {
  for (const mode of [undefined, 'auto', 'design', 'text', 'seo']) {
   const draftRef = { current: { ...drafts.emptySiteQuickDraft(ACCOUNT), result: result(), enrichmentComplete: true } }, events = [];
-  const scope = { draftRef, accountId: ACCOUNT, unresolvedIntent: () => false, run: task => task(AbortSignal.timeout(1000), () => true), sitePreviewIntent: () => ({ accountId: ACCOUNT }), update: patch => { draftRef.current = { ...draftRef.current, ...patch }; },
+  const scope = { draftRef, accountId: ACCOUNT, setLastEdit: edit => events.push(['comparison', edit.current]), unresolvedIntent: () => false, run: task => task(AbortSignal.timeout(1000), () => true), sitePreviewIntent: () => ({ accountId: ACCOUNT }), update: patch => { draftRef.current = { ...draftRef.current, ...patch }; },
    refinePreview: async options => { events.push(['request', options]); return {...draftRef.current.result,project:{...draftRef.current.result.project,tagline:'Une nouvelle accroche'}}; }, savedSitePreflightFromDraft: () => assert.fail('NO_FAKE_CLOUD'), savePreviewCopy: async () => events.push(['save']), setPublicationMatchesPreview: () => events.push(['updated']) };
   await action('refine', scope)('Ajuster le site', mode);
   const options = events[0][1]; if (mode === undefined || mode === 'auto') assert.equal(Object.hasOwn(options, 'refinementMode'), false); else assert.equal(options.refinementMode, mode);
-  assert.deepEqual(events.slice(1), [['save'], ['updated']]);
+  assert.deepEqual(events.slice(1), [['save'], ['comparison', draftRef.current.result.project], ['updated']]);
  }
 });
 

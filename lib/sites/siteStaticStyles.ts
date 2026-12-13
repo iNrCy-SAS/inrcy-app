@@ -1,3 +1,4 @@
+import { correspondenceStyles } from "./siteCorrespondence";
 import type { SiteGeneratedProject } from "./generationContracts";
 import { SITE_STATIC_CSS } from "./siteStaticStylesV1";
 import { SITE_STATIC_V2_CSS, SITE_STATIC_V2_LAYOUT_CSS, SITE_PROGRAM_V1_CSS } from "./siteStaticStylesV2";
@@ -231,7 +232,7 @@ export function staticSiteStylesFor(project: SiteGeneratedProject, embeddedFonts
     // Whitespace between rule boundaries is optional. Retain the host's raw byte budget even for the illustrated edition.
     const hasIllustratedChapters = longForm && (project.visuals?.gallery.length ?? 0) > 0;
     const interior = sitePageArchitectureStyles(system, hasIllustratedChapters) + editorialCollectionStyles(system.style) + siteDecisionLinkStyles(system.style);
-    const styles = sheet + (longForm || reading ? readingStyles : "") + (longForm ? articleStyles + SITE_EDITORIAL_SPREAD_CSS + offerDirectoryStyles(system) : "") + interior + siteEditionPaletteStyles(system.style) + siteReadingCompositionStyles(system,longForm) + siteColourPrintStyles(system,longForm);
+    const styles = sheet + (longForm || reading ? readingStyles : "") + (longForm ? articleStyles + SITE_EDITORIAL_SPREAD_CSS + offerDirectoryStyles(system) : "") + interior + siteEditionPaletteStyles(system.style) + siteReadingCompositionStyles(system,longForm) + siteColourPrintStyles(system,longForm) + (longForm ? correspondenceStyles : "");
     // Both names belong to the same signed root. Compact only the emitted CSS:
     // specificity, external editor hooks, embedded fonts and their notices survive.
     const layout = styles.replace(/\.inrcy-site-v2(?![\w-])/gu,".isv2").replace(/\}\r?\n[ \t]*/gu,"}");

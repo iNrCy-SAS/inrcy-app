@@ -2,6 +2,7 @@ import type { SiteGeneratedImage, SiteGeneratedProject } from "./generationContr
 import { siteCreationProgram, siteProgramPhotoSlots } from "./siteCreationPrograms";
 import { siteEditorialPhotoSlots } from "./siteEditorialMedia";
 import { sitePrintCommission } from "./sitePrintCommission";
+import { siteEditorialPhotoBrief, type SitePhotoBriefVersion } from "./siteEditorialPhotoBrief";
 import type { SiteImagePrintVersion } from "./imageContracts";
 
 type LibraryPhoto = {
@@ -202,14 +203,18 @@ export function siteCollectionPhotoBrief(project: SiteGeneratedProject, index: n
 }
 
 /** New collections commission illustrations. Product screenshots and brand marks can only be supplied by the professional. */
-export function originalSitePhotoBrief(project: SiteGeneratedProject, index: number, target: number, printVersion?: SiteImagePrintVersion) {
-  const brief = siteCollectionPhotoBrief(project, index, target);
+export function originalSitePhotoBrief(project: SiteGeneratedProject, index: number, target: number, printVersion?: SiteImagePrintVersion, photoBrief?: SitePhotoBriefVersion) {
   const art = printVersion && sitePrintCommission(project,index,target);
   if (art) return {
     direction: [art.technique, "Sujet documenté : "+clean(art.section)+" — "+clean(art.subject).slice(0,110)+".", art.crop].join(" ").slice(0,400),
     description: [clean(art.page),clean(art.section)].filter(Boolean).join(" — ").slice(0,200),
   };
   const visual = "Illustration originale. Aucun écran lisible, capture d’écran, tableau de bord, interface, graphique, texte ni logo simulés. ";
+  if (printVersion === 2 && photoBrief === "subject-v1") {
+    const editorial = siteEditorialPhotoBrief(project, index, visual);
+    if (editorial) return editorial;
+  }
+  const brief = siteCollectionPhotoBrief(project, index, target);
   const photoStyles = { simple: "Cadre épuré, sujet unique.", dynamic: "Diagonale franche, premier plan marqué.", expert: "Vue précise, détail fonctionnel lisible.",
     coulisses: "Regard documentaire, point de vue du geste.", local_humain: "Échelle humaine, lumière quotidienne.", premium: "Composition retenue, lumière latérale douce." };
   if (!project.photoStyle && !siteEditorialPhotoSlots(project)) return { ...brief, direction: (visual + brief.direction).slice(0, 400) };

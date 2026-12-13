@@ -35,6 +35,8 @@ test('the real refinement client restores a completed journal twice through GET 
 });
 test('the actual refinement action saves the composed snapshot before opening it and preserves the previous journal',async()=>{
  const{raw,composed}=projects(),f=runtime(raw),cloud=completedFixture(raw,composed),previous={...cloud.previous,status:'completed'};f.draftRef.current.generationJournal=previous;
+ f.scope.setLastEdit=edit=>f.events.push(['comparison',edit]);
  f.scope.sitePreviewIntent=()=>cloud.intent;f.scope.refinePreview=async options=>{assert.equal(options.instructions,INSTRUCTION);assert.equal(options.recovery.previous,previous);return{...f.draftRef.current.result,project:composed,recoveryDraft:cloud.snapshot.draft,generationJournal:previous};};f.scope.savedSitePreflightFromDraft=async()=>({intent:cloud.intent,checkpoint:{draftKey:cloud.previous.recovery.draftKey,version:1}});
  assert.equal(await action('refine',f.scope)(INSTRUCTION),true);assert.deepEqual(f.draftRef.current.result.project,composed);assert.ok(f.events.some(e=>e[0]==='saved'));assert.equal(f.draftRef.current.generationJournal,previous);
+ assert.deepEqual(f.events.at(-1),['comparison',{accountId:ACCOUNT,before:raw,after:composed,current:composed,restored:false}]);
 });

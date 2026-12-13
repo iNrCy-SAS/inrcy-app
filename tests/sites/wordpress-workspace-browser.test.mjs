@@ -141,6 +141,78 @@ test('a cancelled live change stays a proposal and a lost application response o
   } finally {await browser.close();}
 });
 
+const failedEdit = {...proposal, version:3, source:'ai', status:'failed', baseRevision:doc.revision, afterRevision:null,
+  restoredFromId:null, lastErrorCode:'SITE_NETWORK_UNAVAILABLE'};
+
+test('a saved AI edit that failed before sending can be reviewed and retried once without regenerating or spending a credit', async () => {
+  const browser = await chromium.launch();
+  try {
+    const {page,requests,errors} = await openFixture(browser,site,async req => {
+      if (req.path.endsWith('/history')) return {ok:true,accountId:ACCOUNT,items:[failedEdit],page:1,hasMore:false};
+      if (req.path.endsWith('/changes/change')) return {ok:true,accountId:ACCOUNT,change:failedEdit};
+      if (req.path.endsWith('/apply')) return {ok:true,accountId:ACCOUNT,change:{...failedEdit,version:5,status:'applied'},document:{...doc,title:field('Bienvenue')}};
+    }, {limit:50,remaining:0,nextEligibleAt:null});
+    await page.getByRole('button',{name:/Accueil/}).click();
+    await page.getByLabel(words.workspaceView).selectOption('history');
+    await page.getByRole('button',{name:/Titre d’accueil/}).click();
+    const apply = page.getByRole('button',{name:words.workspaceApply,exact:true});
+    assert.equal(await apply.isDisabled(),true);
+    await page.getByLabel(words.workspaceReviewed).check();
+    await apply.evaluate(button=>{button.click();button.click();});
+    await page.waitForFunction(()=>dialogs.length===1);
+    assert.equal(requests.filter(req=>req.method==='POST').length,0);
+    assert.equal(await page.locator('[data-site-edit-status=verified]').count(),0);
+    await page.evaluate(()=>dialogs.shift().resolve(true));
+    await page.locator('[data-site-edit-status=verified]').waitFor();
+    const writes = requests.filter(req=>req.method==='POST');
+    assert.deepEqual(writes.map(req=>req.path),['/api/sites/wordpress/changes/change/apply']);
+    assert.deepEqual(writes[0].body,{connectionId:site.id,connectionVersion:site.version,version:failedEdit.version,confirmPublished:true});
+    assert.equal(await page.evaluate(()=>refreshCount),0);
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+});
+
+test('a deduplicated failed proposal does not run automatically in direct mode or reduce the displayed balance', async () => {
+  const browser = await chromium.launch();
+  try {
+    const {page,requests,errors} = await openFixture(browser,site,async req => {
+      if (req.path.endsWith('/pages/12')) return {ok:true,accountId:ACCOUNT,document:{...doc,status:'draft'}};
+      if (req.path.endsWith('/proposals')) return {ok:true,accountId:ACCOUNT,change:{...failedEdit,requiresPublishedConfirmation:false}};
+    });
+    await page.getByRole('button',{name:/Accueil/}).click();
+    await page.getByRole('button',{name:words.workspaceAi,exact:true}).click();
+    await page.getByLabel(words.workspaceInstruction).fill('Raccourcis le titre.');
+    await page.getByRole('button',{name:words.wordpressApplyRequest}).click();
+    assert.equal(await page.getByLabel(words.workspaceReviewed).isChecked(),false);
+    await page.getByText(words.siteEditsRemaining.replace('{remaining}','50').replace('{total}','50')).waitFor();
+    assert.deepEqual(requests.filter(req=>req.method==='POST').map(req=>req.path),['/api/sites/wordpress/proposals']);
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+});
+
+test('stale, ambiguous, conflicting and restoration history entries never offer a retry', async () => {
+  const browser = await chromium.launch();
+  try {
+    const items = [{baseRevision:'2'.repeat(64)},{status:'applying'},{status:'reconcile_required'},{status:'conflict'},
+      {source:'restore',restoredFromId:'prior'},{lastErrorCode:'SITE_RECONCILIATION_REQUIRED'}]
+      .map((item,i)=>({...failedEdit,...item,id:'edit-'+i,summary:'Retouche '+i}));
+    const {page,requests,errors} = await openFixture(browser,site,async req => {
+      if (req.path.endsWith('/history')) return {ok:true,accountId:ACCOUNT,items,page:1,hasMore:false};
+      if (req.path.includes('/changes/')) return {ok:true,accountId:ACCOUNT,change:items.find(item=>req.path.endsWith('/'+item.id))};
+    });
+    await page.getByRole('button',{name:/Accueil/}).click();
+    for (const item of items) {
+      await page.getByLabel(words.workspaceView).selectOption('history');
+      await page.getByRole('button',{name:new RegExp(item.summary)}).click();
+      await page.locator('[data-wordpress-management][data-view=review]').waitFor();
+      assert.equal(await page.getByRole('button',{name:words.workspaceApply,exact:true}).count(),0);
+      assert.equal(await page.getByRole('button',{name:words.workspaceVerify,exact:true}).count(),['applying','reconcile_required'].includes(item.status)?1:0);
+    }
+    assert.equal(requests.filter(req=>req.method==='POST').length,0);
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+});
+
 test('exhausted AI edits leave the native WordPress editor and saved proposal actions available', async () => {
   const browser = await chromium.launch();
   try {

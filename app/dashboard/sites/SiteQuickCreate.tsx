@@ -9,6 +9,7 @@ import { isNewSitePageCount, planNewSitePages, SITE_NEW_PAGE_COUNTS } from "@/li
 import type { SiteProjectRedesign } from "@/lib/sites/siteGenerationJournalContracts";
 import type { SiteLegalProfile } from "@/lib/sites/siteLegalProfile";
 import SitePageSubscription from "./SitePageSubscription";
+import SiteModelGallery from "./SiteModelGallery";
 import SiteConstructionProgress from "./SiteConstructionProgress";
 import { siteDesignIdentityFromDirection, type SiteDesignIdentity } from "@/lib/sites/siteDesignIdentity";
 import { siteDesignSystemFor } from "@/lib/sites/siteDesignSystems";
@@ -55,7 +56,15 @@ const sitePhotoFunding = (draft:SiteQuickDraft): "included" | "edits" | undefine
 };
 const pendingDraftWork = (draft: SiteQuickDraft) => Boolean(draft.imagePending || draft.mediaRecoveryBlocked || pendingGeneration(draft.generationJournal)
   || unresolvedIntent(draft.directIntent) || (draft.launchJournal?.publication ? draft.launchJournal.publication.status !== "applied" : draft.launchJournal?.preparation?.requestId));
-export function SitePageCountPicker({ count, available = SITE_NEW_PAGE_COUNTS, disabled, onChange, t }: { count: number; available?: readonly (typeof SITE_NEW_PAGE_COUNTS)[number][]; disabled: boolean; onChange: (count: number) => void; t: (key: string, values?: { count: number }) => string }) {
+export function SitePageCountPicker({ count, available = SITE_NEW_PAGE_COUNTS, sampleStyle, maxPages, disabled, onChange, t }: {
+  count: number;
+  available?: readonly (typeof SITE_NEW_PAGE_COUNTS)[number][];
+  sampleStyle?: SiteDesignIdentity;
+  maxPages?: number | null;
+  disabled: boolean;
+  onChange: (count: number) => void;
+  t: (key: string, values?: { count: number }) => string;
+}) {
   const offers = {
     4: { name: t("siteProgramName4"), price: t("createPagePrice4"), seo: t("createSeo4") },
     6: { name: t("siteProgramName6"), price: t("createPagePrice6"), seo: t("createSeo6") },
@@ -70,8 +79,13 @@ export function SitePageCountPicker({ count, available = SITE_NEW_PAGE_COUNTS, d
     <legend>{t("pageCountLabel")} <small>{t("pageCountIncluded")}</small></legend>
     <div>{available.map(value => {
       const size = t("pageCountOption", { count: value }), offer = offers[value];
+      const sample = sampleStyle && siteDesignSystemFor(value, sampleStyle);
       return <button key={value} type="button" className={css.secondary} data-page-format={value} aria-label={size} aria-describedby={`site-program-description-${value} site-program-seo-${value}`} aria-pressed={count === value} onClick={() => onChange(value)}>
-        <span className={css.formatCount}>{size}</span><strong id={`site-program-description-${value}`}>{offer.name}<small>{offer.price}</small></strong>
+        <span className={css.formatCount}>{size}</span>
+        {sample && <span className={css.formatPreview} aria-hidden="true" style={{ backgroundImage: "url('/sites/design/" + sample.id + ".webp')" }} />}
+        <strong id={`site-program-description-${value}`}><span className={css.formatName}>{offer.name}</span><small>{offer.price}</small>
+          {maxPages != null && <span className={css.formatAccess} data-available={value <= maxPages}>{t(value <= maxPages ? "siteModelAvailable" : "siteModelUpgrade")}</span>}
+        </strong>
         <small id={`site-program-seo-${value}`} className={css.seoCoverage}><span>{t("createSeoCoverage")}</span>{offer.seo}</small>
       </button>;
     })}</div>
@@ -115,6 +129,8 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
   const [constructionRevision, setConstructionRevision] = useState<SiteProjectRedesign | null>(null);
   const [savedConstruction, setSavedConstruction] = useState<SiteGeneratedProject | null>(null);
   const [stage, setStage] = useState("quickStageSite"), [busy, setBusy] = useState(false), [mediaBusy, setMediaBusy] = useState(false);
+  // One reversible AI change, scoped to the exact saved draft and account. Never persisted as another generation.
+  const [lastEdit,setLastEdit] = useState<{accountId:string;before:SiteGeneratedProject;after:SiteGeneratedProject;current:SiteGeneratedProject;restored:boolean}|null>(null);
   const [preview, setPreview] = useState<boolean | "edit">(false), [error, setError] = useState<string | null>(null);
   const [queued,setQueued] = useState(false);
   const [publicPending, setPublicPending] = useState(false);
@@ -619,7 +635,7 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
     },"verify-current");
     return saved;
   };
-  const saveManualProject = async (source:SiteGeneratedProject, next:SiteGeneratedProject) => {
+  const saveManualProject = async (source:SiteGeneratedProject, next:SiteGeneratedProject, restore?:boolean) => {
     let saved = false;
     await run(async (signal, valid) => {
       const current = draftRef.current, result = current.result;
@@ -629,6 +645,7 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
       await savePreviewCopy(project,signal,valid,assertCurrentDraft);
       if (!valid()) return;
       update({result:{...result,project}},false,true);
+      if (restore !== undefined) setLastEdit(edit => edit?.current === source && edit.accountId === accountId ? {...edit,current:project,restored:restore} : null);
       setPublicationMatchesPreview(false); setMatchedDomainProject(null); saved = true;
     }, "verify-current");
     return saved;
@@ -640,7 +657,7 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
       const heading = isHero ? section.presentation?.heroHeading ?? page.title : section.title;
       const hideDefaultCta = source.designSystem && section.cta && !fields.cta;
       const localHeading = isHero && heading !== fields.title;
-      return {...section, ...fields, title: isHero && heading === fields.title ? section.title : fields.title,
+      return {...section, ...fields, title: isHero ? section.title : fields.title,
         ...(localHeading || hideDefaultCta ? {presentation:{...section.presentation,...(localHeading ? {heroHeading:fields.title} : {}),...(hideDefaultCta ? {hideDefaultCta:true as const} : {})}} : {})};
     })});
     return saveManualProject(source, {...source,pages});
@@ -701,6 +718,7 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
         const previous = current.result.project;
         const changed = blockTarget ? JSON.stringify(previous.pages) !== JSON.stringify(next.project.pages)
           : JSON.stringify({ ...previous, id: next.project.id, generatedAt: next.project.generatedAt }) !== JSON.stringify(next.project);
+        if (changed && !redesign) setLastEdit({accountId,before:{...previous,id:next.project.id,generatedAt:next.project.generatedAt},after:next.project,current:next.project,restored:false});
         if (changed) { verified = true; setPublicationMatchesPreview(false); if (redesign) { setPhase("result"); setPreview(true); } }
         else { setError(blockTarget ? "blockNoChange" : "siteEditNoChange"); if (redesign) setPhase("revision"); }
       }
@@ -781,6 +799,8 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
   };
   const firstCreation = !result && !draft.generationJournal && !draft.imagePending && !unresolvedIntent(draft.directIntent);
   const step = firstCreation ? draft.creationStep ?? "format" : "media";
+  const selectedPages = quickPageCount(draft);
+  const selectedStyle = siteDesignIdentityFromDirection(quickGenerationDirection(draft, preparation.questionnaire.fields.visualDirection?.value));
   const moveCreationStep = (next:NonNullable<SiteQuickDraft["creationStep"]>) => {
     update({creationStep:next});
     requestAnimationFrame(()=>stepProgress.current?.focus());
@@ -829,6 +849,9 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
         {t(mode === "extend" ? "createExtendMode" : "createRebuildMode")}</label>)}</div>
       <SitePageCountPicker count={revision.pageCount} available={revisionSizes} disabled={working} t={t} onChange={count => { if (isNewSitePageCount(count) && revisionSizes.includes(count)) setRevision(previous => ({ ...previous, pageCount: count })); }} />
       <SitePageSubscription accountId={accountId} selectedPages={revision.pageCount} upgradeOnly={revision.mode === "extend"} onAccessChange={onPageAccessChange} active={active && enabled && revisionSizes.includes(revision.pageCount)} />
+      {revision.mode === "rebuild" && active && isNewSitePageCount(revision.pageCount) &&
+        <SiteModelGallery count={revision.pageCount} choice={revision.designIdentity} maxPages={maxPages} disabled={!enabled || working}
+          onChoose={(pageCount, preset) => setRevision(previous => ({ ...previous, pageCount, designIdentity: preset.toLowerCase() as SiteDesignIdentity }))} />}
       {revision.mode === "rebuild" ? <SiteDirectionPicker count={revision.pageCount} choice={revision.designIdentity} disabled={working} t={t} onChange={preset => setRevision(previous => ({ ...previous, designIdentity: preset.toLowerCase() as SiteDesignIdentity }))} /> : null}
       <label className={css.instructions}>{t("quickInstructions")}<textarea value={revisionNotes} onChange={event => setRevisionNotes(event.target.value)} maxLength={1200} rows={3} disabled={working} /></label>
       {revision.mode === "rebuild" ? <div className={css.personalize}>
@@ -842,17 +865,33 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
           onClick={() => void refine(revisionNotes.trim() || t(revision.mode === "extend" ? "createExtendMode" : "createRebuildMode"), undefined, undefined, revision)}>{t("createRevisionApply")}{revision.mode === "rebuild" && !unlimited && <> · {t("siteGlobalCreditCost")}</>}</button></div>
       {error ? <p role="alert">{t(error)}</p> : null}
     </div> : null}
-    {scopeReady && phase === "form" ? <><header className={css.heading}>{!result&&<span>{t("directProviderLabel")}</span>}<h2>{t(result ? "siteMediaTitle" : "quickTitle")}</h2><p>{t(result ? "siteMediaLead" : "quickLead")}</p></header>
+    {scopeReady && phase === "form" ? <><header className={css.heading}>
+      {!result&&<span>{t("directProviderLabel")}</span>}
+      <h2>{t(result ? "siteMediaTitle" : "quickTitle")}</h2>
+      <p>{t(result ? "siteMediaLead" : firstCreation ? "siteModelLead" : "quickLead")}</p>
+      {active && firstCreation && isNewSitePageCount(selectedPages) && selectedStyle &&
+        <SiteModelGallery count={selectedPages} choice={selectedStyle} maxPages={maxPages}
+          disabled={!enabled || working || pendingDraftWork(draft)} onChoose={(pages, preset) => {
+            if (working || pendingDraftWork(draftRef.current)) return;
+            if (pages !== selectedPages) changePageCount(pages);
+            if (preset.toLowerCase() !== selectedStyle) changeDirection(preset);
+            if (step !== "format" && (pages !== selectedPages || maxPages !== null && pages > maxPages)) moveCreationStep("format");
+          }} />}
+    </header>
       {firstCreation && (step === "format" || unlimited && step === "media") && usageStatus}
       {firstCreation&&<ol className={css.steps} ref={stepProgress} tabIndex={-1} aria-label={t("creationSteps")} data-site-create-step={step}>
         <li aria-current={step==="format"?"step":undefined}>{t("pageCountLabel")}</li>
         <li aria-current={step==="theme"?"step":undefined}>{t("generationStyleLabel")}</li>
         <li aria-current={step==="media"?"step":undefined}>{t("siteMediaTitle")}</li>
       </ol>}
-      {!result ? <div className={css.formatStep} hidden={firstCreation && step!=="format"}><SitePageCountPicker count={quickPageCount(draft)} disabled={!enabled || working || generationPending || Boolean(draft.imagePending) || unresolvedIntent(draft.directIntent)} t={t} onChange={changePageCount} />
+      {firstCreation && step !== "format" && maxPages !== null && selectedPages > maxPages &&
+        <button type="button" className={css.secondary} disabled={working} onClick={() => moveCreationStep("format")}>
+          {t("pageCountOption", { count: selectedPages })} · {t("siteModelUpgrade")} — {t("pageCountLabel")} →
+        </button>}
+      {!result ? <div className={css.formatStep} hidden={firstCreation && step!=="format"}><SitePageCountPicker count={selectedPages} sampleStyle={firstCreation ? selectedStyle : undefined} maxPages={maxPages} disabled={!enabled || working || generationPending || Boolean(draft.imagePending) || unresolvedIntent(draft.directIntent)} t={t} onChange={changePageCount} />
         <SitePageSubscription accountId={accountId} selectedPages={quickPageCount(draft)} active={active && enabled} onAccessChange={onPageAccessChange} /></div> : null}
       {!result&&(!firstCreation||step==="theme") ? <div className={css.directedBrief}>
-        <SiteDirectionPicker count={quickPageCount(draft)} choice={siteDesignIdentityFromDirection(quickGenerationDirection(draft, preparation.questionnaire.fields.visualDirection?.value))} disabled={!enabled || working || pendingDraftWork(draft) || Boolean(result && !draft.enrichmentComplete)} onChange={changeDirection} t={t} />
+        <SiteDirectionPicker count={selectedPages} choice={selectedStyle} disabled={!enabled || working || pendingDraftWork(draft) || Boolean(result && !draft.enrichmentComplete)} onChange={changeDirection} t={t} />
         <label className={css.instructions}>{t("quickInstructions")}<textarea value={draft.instructions} maxLength={1200} rows={4} placeholder={t("quickInstructionsHint")} onChange={event => update({ instructions: event.target.value })} disabled={working || generationPending || Boolean(draft.imagePending)} /></label>
       </div> : null}
       {step==="media"&&<div className={css.personalize}><SiteCreateMedia accountId={accountId} enabled={enabled && !busy && !recoveryLoading && !recoveryPending && !generationPending && !draft.imagePending} selected={draft.media} reviewPhotos={!result && !draft.generationJournal ? draft.reviewPhotos : undefined} onChange={changeMedia} onBusyChange={setMediaBusy} businessContext={result && isLegacyFileSite(editableProject) ? { title: result.project.title, description: result.project.tagline, services: result.project.pages.find(page => page.id === "services")?.sections.flatMap(section => [section.title, ...section.items]).slice(0, 8) ?? [] } : { title: company, description, services }} /></div>}
@@ -898,7 +937,12 @@ export default function SiteQuickCreate({ generationWindow, aiEdits, onAiEditsRe
       initialDomain={domain?.domain || ""} initialMode={domain?.mode || "choose"} onClose={() => { setPhase("result"); setPreview(true); }} onSelect={selection => {
         const parsed = parseStoredDomainSelection(selection, accountId); if (!parsed) return; update({ domain: parsed }); domainReadSequence.current += 1; setDomainLaunch(null); setMatchedDomainProject(null); setPhase("result"); setPreview(true);
       }} onBusyChange={setMediaBusy} /> : null}
-    {scopeReady && preview && result ? <SiteFullPreview initialEditing={preview==="edit"} aiEdits={aiEdits} onManualSave={saveManualBlock} onManualProject={saveManualProject} onBlockPhoto={saveBlockPhoto} readBlockLibrary={readBlockLibrary} onSaveLegal={saveLegal} verifiedPublicUrl={publishedDomain?.publicUrl ?? null} canPublishTechnical={canPublishTechnical} canManageDomains={canManageDomains} accountId={accountId} project={result.project} busy={working} domain={domain?.domain || null} technicalUrl={technicalUrl} publicationMatchesPreview={publicationMatchesPreview}
+    {scopeReady && preview && result ? <SiteFullPreview initialEditing={preview==="edit"}
+      comparison={lastEdit && lastEdit.accountId===accountId && lastEdit.current===result.project ? {
+        alternate:lastEdit.restored ? lastEdit.after : lastEdit.before, restored:lastEdit.restored,
+        onRestore:()=>saveManualProject(lastEdit.current,lastEdit.restored ? lastEdit.after : lastEdit.before,!lastEdit.restored),
+      } : undefined}
+      aiEdits={aiEdits} onManualSave={saveManualBlock} onManualProject={saveManualProject} onBlockPhoto={saveBlockPhoto} readBlockLibrary={readBlockLibrary} onSaveLegal={saveLegal} verifiedPublicUrl={publishedDomain?.publicUrl ?? null} canPublishTechnical={canPublishTechnical} canManageDomains={canManageDomains} accountId={accountId} project={result.project} busy={working} domain={domain?.domain || null} technicalUrl={technicalUrl} publicationMatchesPreview={publicationMatchesPreview}
       canRefine={Boolean(editableProject) && !generationPending}
       domainLaunch={currentDomainLaunch} domainMatchesPreview={domainMatchesPreview}
       launchAllowed={domainLaunchAllowed || !currentDomainLaunch}

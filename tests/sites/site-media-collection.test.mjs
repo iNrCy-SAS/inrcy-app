@@ -74,13 +74,51 @@ test('new collections preserve explicit positions, fill only missing slots with 
  const prior={...plan};delete prior.placement;assert.equal(f.client.parseSiteCreationMediaPolicy(prior,ACCOUNT).placement,undefined);
  assert.equal(f.client.parseSiteCreationMediaPolicy({...plan,placement:'automatic'},ACCOUNT),null);
 });
+test('new photo briefs keep the business, exact topic, camera angle, author style and crop inside the endpoint limit',()=>{
+ const load=modules(),{originalSitePhotoBrief}=load('lib/sites/sitePhotoDirection.ts');
+ const {siteEditorialPhotoSlots}=load('lib/sites/siteEditorialMedia.ts');
+ const plan=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(8,2);
+ const project=validProject(8);
+ Object.assign(project,{title:'Le Volume',tagline:'Architecture intérieure et conseil matières.',creationProgram:{version:2,id:plan.id},
+  designSystem:'luxe-8',designIdentity:'luxury',editorialVolume:'long-form-v1',photoStyle:'expert'});
+ project.artDirection.imagePosition='top';
+ for(const page of project.pages){
+  page.sections=Array.from({length:6},(_,n)=>({type:'story',title:'Banquette '+n,items:[],
+   body:'La bibliothèque et le banc. '+('Le conseil du jour. '.repeat(30)),cta:null}));
+ }
+ const slots=siteEditorialPhotoSlots(project);
+ const photo=(id,n)=>originalSitePhotoBrief(project,slots.findIndex(s=>s.pageId===id&&s.sectionIndex===n),slots.length,2,'subject-v1');
+ const leads=['services','service2','service3'].map(id=>photo(id,0));
+ for(const brief of leads){
+  assert.ok(brief.direction.length<=400);
+  assert.match(brief.direction,/Banquette 0 — La bibliothèque et le banc/u);
+  assert.match(brief.direction,/Volumes, matières/u);
+  assert.match(brief.direction,/Vue précise, détail fonctionnel lisible/u);
+  assert.match(brief.direction,/Silhouette lisible en vignette, point fort en haut\.$/u);
+  assert.doesNotMatch(brief.direction,/échange|notes vierges|repères anonymes|cartes vierges/u);
+  assert.ok(brief.description.includes('Banquette 0'));
+  assert.doesNotMatch(brief.description,/Silhouette|Vue précise/u);
+ }
+ assert.equal(new Set(leads.map(b=>b.direction)).size,3);
+ project.pages.find(page=>page.id==='services').sections[2].body='🪵'.repeat(250);
+ project.pages.find(page=>page.id==='services').sections[2].title='木材🪵'.repeat(150);
+ project.tagline='Logiciel de gestion pour les architectes.';
+ const technical=photo('services',2);
+ assert.ok(technical.direction.length<=400&&technical.direction.isWellFormed());
+ assert.ok(technical.description.length<=200&&technical.description.isWellFormed());
+ assert.match(technical.direction,/écran hors champ/u);
+ assert.match(technical.direction,/point fort en haut\.$/u);
+ project.tagline='Pâtisserie et levain.';
+ assert.match(photo('services',0).direction,/Texture du produit/u);
+});
 test('new signed commissions keep the trade, design inks, source media and idempotent supplier slots across all nine editions',async()=>{
  const load=modules({'@/lib/supabaseAdmin':{},'@/lib/aiGeneratedMediaRegistry':{},'./creationAccess':{},'./sitePublishedProjectGuard':{},'@/lib/aiMediaCreditQuoteServer':{}});
  const {siteImagePrompt}=load('lib/sites/siteImages.ts'),{SITE_DESIGN_SYSTEMS}=load('lib/sites/siteDesignSystems.ts');
  const trades=['Réglage des montres mécaniques','Levain de seigle et fournées','Traduction de notices techniques'];
  const techniques=new Set();
  for(const [i,system] of SITE_DESIGN_SYSTEMS.entries()){
-  const p=validProject(system.pages),program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(system.pages,2);
+  const p=validProject(system.pages),base=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(system.pages,2);
+  const program=load('lib/sites/siteLongFormEditorial.ts').siteInDepthProgram(load('lib/sites/siteEditorialProgram.ts').siteEditorialProgram(base));
   const subject=trades[(i+Math.floor(i/3))%trades.length],source=structuredClone(p.pages[0]);
   Object.assign(p,{title:subject,tagline:subject,creationProgram:{version:2,id:program.id},designIdentity:{luxe:'luxury',dynamique:'dynamic',authentique:'authentic'}[system.style],designSystem:system.id,editorialVolume:'long-form-v1'});
   p.palette.accent=['#bd4354','#3289ce','#8b8b8b'][i%3];
@@ -104,6 +142,14 @@ test('new signed commissions keep the trade, design inks, source media and idemp
   techniques.add(drawings[0].match(/Technique : ([^\n]+)/u)[1]);
   const final=structuredClone(f.current);
   assert.equal(final.printVersion,2);
+  assert.equal(final.photoBrief,'subject-v1');
+  const photos=f.events.filter(e=>e[0]==='prepare'&&e[2].startsWith('Illustration originale.'));
+  assert.equal(photos.length,requests.length-2);
+  for(const [,slot,direction] of photos){
+   assert.equal(slot,'gallery');
+   assert.ok(direction.includes(subject)&&direction.length<=400);
+   assert.match(direction,/point fort (?:au centre|en haut|en bas)\.$/u);
+  }
   await execute(chosen,policy,final);
   assert.equal(f.generated.size,requests.length);
   if(i===0){
@@ -119,6 +165,22 @@ test('new signed commissions keep the trade, design inks, source media and idemp
    assert.equal(recovery.current.printVersion,1);
    assert.ok(recovery.events.filter(e=>e[0]==='prepare').every(e=>e[5]===1));
    assert.ok([...recovery.supplier.values()].every(count=>count===1));
+   // Early printVersion 2 collections still use the old photo recipe even when
+   // a newer policy is offered at resume. Nothing already prepared is replaced.
+   const previous={...policy};delete previous.photoBrief;
+   const old=fixture({prompt:siteImagePrompt,loseGenerationAck:2});
+   const runOld=(policy,pending)=>old.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection:chosen,policy,pending,
+    signal:AbortSignal.timeout(10000),persistPending:old.persist});
+   await assert.rejects(runOld(previous),/acknowledgment lost/i);
+   const checkpoint=structuredClone(old.current);
+   assert.equal(checkpoint.printVersion,2);assert.equal(checkpoint.photoBrief,undefined);
+   await runOld(policy,checkpoint);
+   assert.equal(old.current.photoBrief,undefined);
+   const oldPrompts=old.events.filter(e=>e[0]==='prepare').map(e=>e[2]);
+   assert.deepEqual(oldPrompts,oldPrompts.map((_,n)=>load('lib/sites/sitePhotoDirection.ts').originalSitePhotoBrief(p,n,oldPrompts.length,2).direction));
+   assert.ok([...old.supplier.values()].every(count=>count===1));
+   assert.equal(old.client.parseSiteCreationMediaPolicy({...policy,photoBrief:'unknown'},ACCOUNT),null);
+   assert.equal(old.client.parseSiteMediaEnrichmentPending({...checkpoint,photoBrief:'unknown'},ACCOUNT,p),null);
    // A previous release had no print marker. Remaining requests on its checkpoint keep their photographic direction.
    const snapshot=structuredClone(f.checkpoints.find(q=>q?.completed.length===1 && q.preparation===null));
    delete snapshot.printVersion;

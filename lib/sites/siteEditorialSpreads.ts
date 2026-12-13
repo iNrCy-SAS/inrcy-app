@@ -5,10 +5,10 @@ import { staticSiteEscape as escape } from "./siteStaticRendererV1";
 
 type Chapter = ReturnType<typeof resolveStaticSiteComposition>["sections"][number];
 const labels = {
-  fr: ["Dans cette page", "Voir le détail"], en: ["On this page", "Show detail"],
-  de: ["Auf dieser Seite", "Detailansicht"], es: ["En esta página", "Ver detalle"],
-  it: ["In questa pagina", "Mostra dettaglio"], nl: ["Op deze pagina", "Detail bekijken"],
-  pt: ["Nesta página", "Ver detalhe"], th: ["ในหน้านี้", "ดูรายละเอียด"], zh: ["本页导览", "查看细节"],
+  fr: ["Dans cette page", "Voir le détail", "Vue entière"], en: ["On this page", "Show detail", "Full image"],
+  de: ["Auf dieser Seite", "Detailansicht", "Ganzes Bild"], es: ["En esta página", "Ver detalle", "Imagen completa"],
+  it: ["In questa pagina", "Mostra dettaglio", "Immagine intera"], nl: ["Op deze pagina", "Detail bekijken", "Hele afbeelding"],
+  pt: ["Nesta página", "Ver detalhe", "Imagem completa"], th: ["ในหน้านี้", "ดูรายละเอียด", "ดูภาพเต็ม"], zh: ["本页导览", "查看细节", "查看全图"],
 } as const;
 type Language = SiteGeneratedProject["language"];
 
@@ -49,8 +49,9 @@ export function facingChapters(page: SiteGeneratedPageId, chapters: Chapter[]): 
 }
 
 export function detailView(figure: string, language: Language, id: string, title: string): string {
-  const action = labels[language][1];
-  return `<div class="inrcy-detail-view"><input type="checkbox" id="${id}" aria-label="${escape(action + ' — ' + title)}"><label for="${id}"><span aria-hidden="true">⌕</span> ${action}</label>${figure}</div>`;
+  const [, action, full] = labels[language];
+  const glass = '<svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6"/><path d="M10 7v6"/></svg>';
+  return `<div class="inrcy-detail-view"><input type="checkbox" id="${id}" aria-label="${escape(action + ' — ' + title)}"><label for="${id}">${glass}<span>${action}</span><small>${full}</small></label>${figure}</div>`;
 }
 
 /** Some sites put several services on a single page. Keep their supplied names and descriptions together. */
@@ -114,10 +115,13 @@ export const SITE_EDITORIAL_SPREAD_CSS = `
 .inrcy-detail-view{position:relative;isolation:isolate}
 .inrcy-detail-view>input{position:absolute;right:18px;top:18px;width:1px;height:1px;opacity:0}
 .inrcy-detail-view>label{display:flex;align-items:center;gap:5px;position:absolute;right:12px;top:12px;z-index:2;min-height:44px;padding:8px 14px;border:1px solid currentColor;border-radius:30px;background:var(--edition-ink);color:var(--edition-reversed);cursor:pointer;font:550 14px/1.2 var(--site-font-body)}
-.inrcy-detail-view>label span{font-size:22px}
+.inrcy-detail-view>label small{font:inherit}
+.inrcy-detail-view input:not(:checked)+label small,.inrcy-detail-view input:checked+label :is(span,svg path:last-child){display:none}
 .inrcy-detail-view input:focus-visible+label,.inrcy-visual-index a:focus-visible{outline:3px solid white;outline-offset:-5px;box-shadow:0 0 0 2px #171725}
 .inrcy-detail-view input:checked+label{background:var(--site-bg);color:var(--site-text);border-color:currentColor}
-.inrcy-site-v2 .inrcy-detail-view input:checked~figure img{transform:scale(1.65);transform-origin:56% 51%}
+.inrcy-site-v2 .inrcy-detail-view input:checked~figure img{transform:scale(1.65);transform-origin:50% var(--detail-origin,50%)}
+.inrcy-site-v2[data-image-position=top] .inrcy-detail-view{--detail-origin:20%}
+.inrcy-site-v2[data-image-position=bottom] .inrcy-detail-view{--detail-origin:80%}
 @media(prefers-reduced-motion:no-preference){.inrcy-detail-view img,.inrcy-visual-index a img{transition:transform .38s cubic-bezier(.2,.7,.2,1)}.inrcy-visual-index a:is(:hover,:focus-visible) img{transform:scale(1.055)}
 @supports(animation-timeline:view()){.inrcy-visual-index>a,.inrcy-visual-index>div>a{animation:inrcy-photo-entry linear both;animation-timeline:view();animation-range:entry 0% entry 80%}@keyframes inrcy-photo-entry{from{translate:0 12px}to{translate:0 0}}}}
 @media(max-width:580px){.inrcy-visual-index>div{display:grid;grid-template-columns:1fr 1fr}.inrcy-visual-index a{min-height:144px;gap:4px;padding:12px}.inrcy-visual-index a:only-child,.inrcy-visual-index a:first-child:nth-last-child(3){grid-column:1/-1}.inrcy-visual-index b{font-size:15px}}
