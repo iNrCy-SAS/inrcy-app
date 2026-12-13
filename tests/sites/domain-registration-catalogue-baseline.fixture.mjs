@@ -1,4 +1,12 @@
+import assert from 'node:assert/strict';
+
 /* Canonical full catalogues before the NDD/composition UI lots. No runtime work/git dependency. */
+export function dashboardCatalogueBeforeProfessionalContacts(catalogue, locale) {
+  const { professionalContacts, ...topbar } = catalogue.topbar;
+  assert.ok(typeof professionalContacts === 'string' && professionalContacts.trim(), locale + ' topbar.professionalContacts');
+  return { ...catalogue, topbar };
+}
+
 export const DOMAIN_REGISTRATION_KEYS=[
   "registrationAcceptContracts",
   "registrationAccuracy",

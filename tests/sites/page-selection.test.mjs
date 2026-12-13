@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { dashboardCatalogueBeforeProfessionalContacts } from './domain-registration-catalogue-baseline.fixture.mjs';
 import { modules, action, choose, ROOT, BASE, ACCOUNT, REVISION, RequestError, LEGACY } from './page-selection.fixture.mjs';
 const { project } = await import(pathToFileURL(path.join(BASE, 'tests/sites/static-renderer.fixture.mjs')).href);
 const load = modules(), drafts = load('app/dashboard/sites/siteQuickCreateDraft.ts'), planning = load('lib/sites/sitePagePlanning.ts');
@@ -210,6 +211,7 @@ test('all nine translated catalogues preserve every previous message and price w
   for (const key of legalKeys) assert.ok(typeof data.siteLegal[key] === 'string' && data.siteLegal[key].trim());
   delete data.siteLegal;
   for (const name of baseline.keys) { assert.ok(typeof data.siteWorkspace[name] === 'string' && data.siteWorkspace[name].trim(), locale + ' ' + name); delete data.siteWorkspace[name]; }
-  assert.equal(sha(JSON.stringify(data)), expected, locale + ' all pre-existing catalogues and prices must be untouched');
+  const previous = dashboardCatalogueBeforeProfessionalContacts(data, locale);
+  assert.equal(sha(JSON.stringify(previous)), expected, locale + ' all pre-existing catalogues and prices must be untouched');
  }
 });
