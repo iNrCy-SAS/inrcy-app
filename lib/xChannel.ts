@@ -1,8 +1,9 @@
 import twitterText from "twitter-text";
+import { X_POST_MAX_IMAGES } from "./mediaRules.ts";
+export { X_POST_MAX_IMAGES };
 
 export const X_CHANNEL_KEY = "x" as const;
 export const X_POST_WEIGHTED_LENGTH_MAX = 280;
-export const X_POST_MAX_IMAGES = 4;
 export const X_FORBIDDEN_URL_ERROR =
   "Ce format de lien n’est pas pris en charge sur X. Utilisez un lien HTTP ou HTTPS.";
 
