@@ -121,7 +121,7 @@
     },
     {
       "name": "20261212193419_site_workspace_path.sql",
-      "sha256": "e3b7b8a466cd536fb0468e57fcecb9cf932701d889e435c7bcb099bf510fe773"
+      "sha256": "f5057d5c47fea69fd040ad80191be7558068e71c0e6a05c25b7699730b4234db"
     },
     {
       "name": "20261212202830_site_generation_window.sql",
@@ -129,7 +129,7 @@
     },
     {
       "name": "20261212204016_site_workspace_photo_jobs.sql",
-      "sha256": "fb2d1f90a816b28eb6af828281eb82a642e1da4f68f648984f622f084929dc3b"
+      "sha256": "054e7676159327d16d33c5a5d91015175a1a65db5b27098924b639090c243ebb"
     },
     {
       "name": "20261212211042_site_verified_admin_unlimited.sql",
