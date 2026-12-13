@@ -454,55 +454,74 @@ test('extending an existing 4 or 6 page site only offers larger formats and neve
  }finally{await browser.close();}
 });
 test('the fresh creator exposes exactly the three prices and gates generation while the eight-page option is unowned',async()=>{
- const browser=await require('@playwright/test').chromium.launch({headless:true});
+ const {chromium,expect}=require('@playwright/test');
+ const browser=await chromium.launch({headless:true});
  try {
   const page=await browser.newPage({viewport:{width:390,height:844}});
-  const mediaRequests=[];
-  await page.route('**/*',route=>{
+  const mediaRequests=[],unexpected=[];
+  let recoveryRead;
+  const bundle=workspaceBundle(false,false,true);
+  await page.route('**/*',async route=>{
    const pathname=new URL(route.request().url()).pathname;
+   if(route.request().method()!=='GET'){unexpected.push([route.request().method(),pathname]);return route.abort();}
    if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<main></main>'});
    const asset=designAsset(route,pathname);if(asset)return asset;
    if(pathname==='/api/sites/media')mediaRequests.push([route.request().method(),new URL(route.request().url()).search]);
-   const data={'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/drafts':{draft:null},'/api/sites/generation-journal':{journal:null},'/api/sites/media':{items:[],nextOffset:null}}[pathname];
-   if(!data)throw Error('Unexpected request '+pathname);
+   if(pathname==='/api/sites/generation-journal')await recoveryRead;
+   const data={'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true},'/api/sites/drafts':{draft:null},'/api/sites/generation-journal':{journal:null},'/api/sites/media':{items:[],nextOffset:null},
+    '/api/sites/page-subscription':{maxPages:4,paidPages:4,canManage:true,pending:null,invoice:null}}[pathname];
+   if(!data){unexpected.push(['GET',pathname]);return route.abort();}
    return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
   });
   await page.goto('https://studio.example.test/studio');
-  await page.addScriptTag({content:workspaceBundle()});
+  await page.addScriptTag({content:bundle});
   const generate=page.getByRole('button',{name:dictionary.quickGenerate});
   const next=page.getByRole('button',{name:dictionary.creationNext}),previous=page.getByRole('button',{name:dictionary.creationPrevious});
   await page.waitForFunction(()=>document.querySelector('[data-site-create-step="format"]')&&!document.querySelector('footer button:last-child')?.disabled);
   assert.equal(await generate.count(),0);assert.equal(await page.locator('[data-site-create-media]').count(),0);
-  for(const size of [6,8]){await page.getByRole('button',{name:size+' pages',exact:true}).click();assert.equal(await next.isDisabled(),true);}
+  assert.deepEqual(await page.locator('[data-page-format] strong small').allTextContents(),['Inclus dans Premium','+20 € HT / mois','+30 € HT / mois']);
+  for(const size of [6,8]){
+   await page.getByRole('button',{name:size+' pages',exact:true}).click();
+   await expect(next).toBeDisabled();
+   await expect(page.getByRole('button',{name:dictionary.siteOptionReview})).toBeVisible();
+  }
   await page.getByRole('button',{name:'4 pages',exact:true}).click();await next.click();
   const luxury=page.getByRole('radio',{name:dictionary.generationStyleLuxury,exact:true});
   await luxury.check();await page.locator('.instructions textarea').fill('Des matières naturelles');
   await previous.click();assert.equal(await page.getByRole('button',{name:'4 pages',exact:true}).getAttribute('aria-pressed'),'true');
   await next.click();assert.ok(await luxury.isChecked());assert.equal(await generate.count(),0);await next.click();assert.ok(await generate.isEnabled());
-  await page.reload();await page.addScriptTag({content:workspaceBundle()});await page.locator('[data-site-create-step="media"]').waitFor();await previous.click();
+  await page.reload();await page.addScriptTag({content:bundle});await page.locator('[data-site-create-step="media"]').waitFor();await previous.click();
   assert.ok(await luxury.isChecked());assert.equal(await page.locator('.instructions textarea').inputValue(),'Des matières naturelles');await next.click();
   assert.deepEqual(mediaRequests,[],'no fresh creation should even list the library without an explicit request');
   await page.getByRole('button',{name:dictionary.imagesLibrary,exact:true}).click();
   await page.getByText(dictionary.imagesLibraryEmpty,{exact:true}).waitFor();
   assert.deepEqual(mediaRequests,[['GET','?offset=0']]);
-  const bundle=workspaceBundle();
+  async function restoreMediaStep(allowance, generationWindow) {
+   let releaseRecovery;
+   recoveryRead=new Promise(resolve=>{releaseRecovery=resolve;});
+   try {
+    await page.reload();
+    await page.evaluate(([credits,windowState])=>{window.siteAllowance=credits;window.siteGenerationWindow=windowState;},[allowance,generationWindow]);
+    const subscription=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/sites/page-subscription');
+    const journal=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/sites/generation-journal');
+    await page.addScriptTag({content:bundle});
+    await page.locator('[data-site-create-step="media"]').waitFor();
+    await Promise.all([subscription,journal]);
+    await page.getByText(dictionary.siteOptionChecking,{exact:true}).waitFor({state:'detached'});
+    await expect(generate).toBeDisabled();
+   } finally {releaseRecovery();recoveryRead=undefined;}
+   // Previous depends on recovery, not on the number of credits or a pending generation.
+   await expect(previous).toBeEnabled();
+  }
   for(const remaining of [39,40]){
-   await page.reload();
-   await page.evaluate(value=>{window.siteAllowance={limit:50,remaining:value,nextEligibleAt:null,generationCost:40,editCost:1};},remaining);
-   await page.addScriptTag({content:bundle});
-   await page.locator('[data-site-create-step="media"]').waitFor();
+   await restoreMediaStep({limit:50,remaining,nextEligibleAt:null,generationCost:40,editCost:1});
    assert.ok((await generate.textContent()).includes(dictionary.siteGlobalCreditCost));
    assert.equal(await generate.isEnabled(),remaining===40);
   }
   for(const pending of [false,true]){
-   await page.reload();
-   await page.evaluate(pending=>{
-    const date='2030-01-30T12:00:00Z';
-    window.siteAllowance={unlimited:true,limit:50,remaining:0,nextEligibleAt:date,generationCost:40,editCost:1};
-    window.siteGenerationWindow={available:false,pending,nextEligibleAt:date};
-   },pending);
-   await page.addScriptTag({content:bundle});
-   await page.locator('[data-site-create-step="media"]').waitFor();
+   const date='2030-01-30T12:00:00Z';
+   await restoreMediaStep({unlimited:true,limit:50,remaining:0,nextEligibleAt:date,generationCost:40,editCost:1},
+    {available:false,pending,nextEligibleAt:date});
    await page.getByText(dictionary.siteCreditsUnlimited,{exact:true}).waitFor();
    await page.getByText(pending?dictionary.siteGlobalGenerationPending:dictionary.siteGlobalUnlimitedReady,{exact:true}).waitFor();
    assert.equal(await generate.isEnabled(),!pending);
@@ -510,6 +529,7 @@ test('the fresh creator exposes exactly the three prices and gates generation wh
    assert.ok(!text.includes(dictionary.siteGlobalCreditCost));
    assert.doesNotMatch(await page.locator("[data-site-usage]").innerText(),/0\/50|2030/);
   }
+  assert.deepEqual(unexpected,[],'checking offers and generation access must not purchase an option or spend credits');
  }finally{await browser.close();}
 });
 test('a concurrent final-credit spend returns HTTP 429 and the same mobile studio immediately saves a manual block edit', {timeout:60000}, async()=>{
