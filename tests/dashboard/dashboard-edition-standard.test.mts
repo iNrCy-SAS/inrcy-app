@@ -412,7 +412,7 @@ test("les blocs inférieurs Standard conservent Stats, Publications, Booster, iN
 test("Standard garde le socle à gauche et un niveau Studio lié à son abonnement", () => {
   assert.match(sharedModulesSource, /data-dashboard-standard-secondary-tools=\{standardMode \? "true" : undefined\}/);
   assert.match(sharedModulesSource, /pilotTools\.map\(renderSignatureTool\)/);
-  assert.match(sharedModulesSource, /const premiumTools = \["adsCard", "campaignCard", "calendarCard", "crmCard"\]/);
+  assert.match(sharedModulesSource, /basicMode \? \["siteCard"\] : \["adsCard", "campaignCard", "calendarCard", "siteCard"\]/);
   assert.match(sharedModulesSource, /tone: "studioCard"[^\n]*action: copy\.open/);
   assert.match(sharedModulesSource, /const studioEdition = useDashboardSubscriptionEdition\(\)/);
 });
@@ -489,10 +489,10 @@ test("le CTA Booster Standard reste accessible quel que soit l'état du profil",
 
 test("Standard affiche un cadenas de section et des actions Premium normales désactivées", () => {
   assert.match(sharedModulesSource, /path: "\/dashboard\/agenda"[^\n]*premiumOnly: true/);
-  assert.match(sharedModulesSource, /path: "\/dashboard\/crm"[^\n]*premiumOnly: true/);
-  assert.match(sharedModulesSource, /<fieldset disabled=\{standardMode && !siteTool\}/);
+  assert.match(sharedModulesSource, /path: "\/dashboard\/sites"[^\n]*unavailable: !onOpenSites/);
+  assert.match(sharedModulesSource, /<fieldset disabled=\{standardMode && !onOpenSites\}/);
   assert.match(sharedModulesSource, /disabled=\{Boolean\(standardMode && tool\.premiumOnly\)/);
-  assert.match(sharedModulesSource, /standardMode \? <button type="button" className=\{signatureStyles\.premiumGateLock\}[^>]*onClick=\{\(\) => startPanelOpening\("abonnement"\)\}/);
+  assert.match(sharedModulesSource, /standardMode && !basicMode \? <button type="button" className=\{signatureStyles\.premiumGateLock\}[^>]*onClick=\{\(\) => startPanelOpening\("abonnement"\)\}/);
   assert.equal((sharedModulesSource.match(/<DashboardPremiumLockIcon variant="luxury" \/>/g) || []).length, 1);
   assert.match(sharedModulesSource, /enabled=\{inrAgentEnabled && !locked\}/);
   assert.match(sharedModulesSource, /disabled=\{locked\}/);

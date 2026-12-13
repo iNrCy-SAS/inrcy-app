@@ -213,7 +213,10 @@
 .pilotPanel { border-color: #9971c08c; background: radial-gradient(ellipse at 0% 0%, #0868d63b, transparent 60%), radial-gradient(ellipse at 100% 100%, #762e993d, transparent 65%), linear-gradient(120deg, #0a2048ed, #171b45ed 64%, #291746ed); }
 
 .signatureGrid { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(200px, auto) minmax(164px, 1fr); gap: 10px; min-width: 0; }
-.adminSitesRow { flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+.basicPremiumPanel { grid-column: 1 / -1; grid-row: pilot-end / span 1; margin-block-start: 16px; }
+.basicPremiumPanel .signatureGrid.premiumGrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+.signatureGrid .siteCard .signatureCopy h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+.comingSoonBadge { display: inline-block; padding: 3px 7px; border: 1px solid #78ccd494; border-radius: 99px; color: #c8f6ff; background: #102b46; font-size: 11px; font-weight: 650; line-height: 1.15; white-space: nowrap; }
 .signatureCard { --tool-accent: #3aacff; position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: 42px minmax(0, 1fr); align-content: stretch; align-items: start; gap: 0 10px; min-width: 0; min-height: 164px; padding: 14px; border: 1px solid #1d9cecac; border-radius: 14px; background: linear-gradient(120deg, #06417ec2, #0b2356c7 57%, #081e4ebd); }
 .signatureLogo { display: grid; place-items: center; grid-row: 1; width: 42px; height: 42px; border-radius: 50%; color: var(--tool-accent); filter: drop-shadow(0 0 9px #028bef3b); }
 .signatureLogo img { width: 100%; height: 100%; object-fit: contain; }
@@ -234,8 +237,8 @@
 .statsCard .toolButton { background: linear-gradient(110deg, #6c28bd, #6620aa); border-color: #b86ef5c7; }
 .calendarCard { --tool-accent: #e6a442; border-color: #bf905f94; background: linear-gradient(120deg, #41323dde, #202a3ad9 57%, #4f383da6); }
 .calendarCard .toolButton { background: linear-gradient(110deg, #86613e, #624233); border-color: #e7ac5acc; }
-.crmCard { --tool-accent: #20d5e9; border-color: #24b6e1c2; background: linear-gradient(120deg, #004368d4, #0d2b59c7 57%, #122869de); }
-.crmCard .toolButton { background: linear-gradient(110deg, #0082a9, #066ac1); border-color: #5ddcffc2; }
+.siteCard { --tool-accent: #20d5e9; border-color: #24b6e1c2; background: linear-gradient(120deg, #004368d4, #0d2b59c7 57%, #122869de); }
+.siteCard .toolButton { background: linear-gradient(110deg, #0082a9, #066ac1); border-color: #5ddcffc2; }
 
 .relationshipCard { position: relative; isolation: isolate; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 84px; min-width: 0; overflow: hidden; padding: 14px 18px; border: 1px solid #d14d9ba6; border-radius: 14px; }
 .relationshipLogo { display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid #ed939bb0; border-radius: 50%; color: #ffd0bc; background: radial-gradient(circle at 30% 20%, #d776616e, #ad335248); box-shadow: inset 0 1px 5px #ffc9b827, 0 0 15px #f9686330; }
@@ -620,7 +623,7 @@
   --control-start: #865b35;
   --control-end: #604329;
 }
-.crmCard {
+.siteCard {
   --control-border: #80d5e7;
   --control-icon: #ddfaff;
   --control-start: #24738a;

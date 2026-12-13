@@ -52,17 +52,17 @@ test("le socle réunit Stats puis Send et Studio, et Premium regroupe quatre out
   const pilotTools = modules.slice(modules.indexOf("const pilotTools"), modules.indexOf("const premiumTools"));
   assertOrdered(pilotTools, "const pilotTools", 'tool.tone === "statsCard"', 'tool.tone === "sendCard"', 'tool.tone === "studioCard"');
   assert.doesNotMatch(pilotTools, /reputationCard/);
-  assert.match(modules, /const premiumTools = \["adsCard", "campaignCard", "calendarCard", "crmCard"\]/);
+  assert.match(modules, /basicMode \? \["siteCard"\] : \["adsCard", "campaignCard", "calendarCard", "siteCard"\]/);
   assert.match(toolsCss, /grid-template-areas: "cockpit booster" "generator generator" "create pilot"/);
   assert.match(toolsCss, /\.signatureGrid\.premiumGrid\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(toolsCss, /\.statsCard\s*\{[^}]*grid-column: 1 \/ -1/);
 });
 test("les cartes Premium partagent le rendu, les agents et le verrouillage de section", () => {
   assert.match(modules, /const renderSignatureTool/);
-  assert.match(modules, /const siteTool:[^\n]*= onOpenSites \?/);
+  assert.match(modules, /glyph: "website"[^\n]*unavailable: !onOpenSites, onOpen: onOpenSites/);
   assert.match(modules, /disabled=\{Boolean\(standardMode && tool\.premiumOnly\)/);
   assert.match(modules, /tone: "campaignCard"[^\n]*premiumOnly: true[^\n]*onOpen: openCampaignModal/);
-  assert.match(modules, /<fieldset disabled=\{standardMode && !siteTool\}[^>]*data-dashboard-premium-tools="true"/);
+  assert.match(modules, /<fieldset disabled=\{standardMode && !onOpenSites\}[^>]*data-dashboard-premium-tools="true"/);
   assert.match(modules, /tool\.tone === "campaignCard" \? agentControls\("campaigns",/);
   assert.match(modules, /tool\.tone === "campaignCard" \? planningControl\("campaigns"\)/);
   assert.match(modules, /!standardMode && campaignModalOpen \?/);

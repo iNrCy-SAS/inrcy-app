@@ -191,7 +191,7 @@ function harness(options: HarnessOptions = {}) {
 const variants = [{ adapter: true, edition: "standard" as const }, { edition: "premium" as const }, { edition: "founder" as const }];
 const basicVariants = [{ edition: "basic" as const }, { adapter: true, edition: "basic" as const }];
 
-test("Basic dedicates its lower sections to Stats and vertical Studio/Send cards without rendering Premium tools", () => {
+test("Basic dedicates its lower sections to Stats and vertical Studio/Send cards and places the Sites preview in its own Premium panel", () => {
   for (const variant of basicVariants) {
     const { tree, html } = harness({ ...variant, props: {
       cockpit: createElement("section", { "data-slot": "cockpit" }, "Cockpit conservé"),
@@ -202,8 +202,8 @@ test("Basic dedicates its lower sections to Stats and vertical Studio/Send cards
     assert.equal(layout.props["data-dashboard-basic-lower-blocks"], "true");
     const slots = elements(layout).filter((node) => node.props["data-slot"]);
     assert.deepEqual(slots.map((node) => node.props["data-slot"]), ["cockpit", "generator"]);
-    const toolNames = ["boosterCard", "statsCard", "studioCard", "sendCard", "adsCard", "campaignCard", "calendarCard", "crmCard"];
-    assert.deepEqual(elements(layout).flatMap((node) => toolNames.filter((name) => hasClass(node, name))), ["boosterCard", "statsCard", "studioCard", "sendCard"]);
+    const toolNames = ["boosterCard", "statsCard", "studioCard", "sendCard", "adsCard", "campaignCard", "calendarCard", "siteCard"];
+    assert.deepEqual(elements(layout).flatMap((node) => toolNames.filter((name) => hasClass(node, name))), ["boosterCard", "statsCard", "studioCard", "sendCard", "siteCard"]);
 
     const stats = find(tree, (node) => node.props["data-dashboard-relationship-tools"] === "true");
     assert.ok(hasClass(stats, "basicStatsGrid"));
@@ -211,9 +211,10 @@ test("Basic dedicates its lower sections to Stats and vertical Studio/Send cards
     const media = find(tree, (node) => node.props["data-dashboard-basic-media-tools"] === "true");
     assert.ok(hasClass(media, "basicMediaGrid"));
     assert.deepEqual(elements(media).filter((node) => node.type === "article").map((node) => toolNames.find((name) => hasClass(node, name))), ["studioCard", "sendCard"]);
-    assert.equal(elements(tree).some((node) => node.props["data-dashboard-premium-tools"] === "true"), false);
+    const premium = find(tree, node => node.props["data-dashboard-premium-tools"] === "true");
+    assert.deepEqual(elements(premium).filter(node => node.type === "article").map(node => node.props.className), ["signatureCard siteCard"]);
     assert.equal(elements(tree).some((node) => node.props["data-testid"] === "dashboard-premium-unlock"), false);
-    assert.equal(elements(tree).some((node) => node.props.id === "dashboard-premium-title"), false);
+    assert.equal(elements(tree).some((node) => node.props.id === "dashboard-premium-title"), true);
     assert.doesNotMatch(html, /undefined/);
 
     const overview = card(tree, "statsOverview");
@@ -303,7 +304,7 @@ test("Basic previews the two Standard agents disabled while keeping manual publi
 });
 
 test("Standard, Premium and Founder render the same signature cards, hierarchy and shared CSS", () => {
-  const expected = ["boosterCard", "statsCard", "sendCard", "studioCard", "adsCard", "campaignCard", "calendarCard", "crmCard"];
+  const expected = ["boosterCard", "statsCard", "sendCard", "studioCard", "adsCard", "campaignCard", "calendarCard", "siteCard"];
   for (const variant of variants) {
     const { tree, html } = harness(variant).render();
     const cards = elements(tree).flatMap((node) => expected.filter((name) => hasClass(node, name)));
@@ -313,7 +314,7 @@ test("Standard, Premium and Founder render the same signature cards, hierarchy a
     assert.deepEqual(elements(toolsGrid).filter((node) => node.type === "article").map((node) => expected.find((name) => hasClass(node, name))), ["statsCard", "sendCard", "studioCard"]);
     assert.equal(elements(tree).some(node => hasClass(node, "reputationCard")), false);
     const premiumGrid = find(tree, (node) => node.props["data-dashboard-premium-tools"] === "true");
-    assert.deepEqual(elements(premiumGrid).filter((node) => node.type === "article").map((node) => expected.find((name) => hasClass(node, name))), ["adsCard", "campaignCard", "calendarCard", "crmCard"]);
+    assert.deepEqual(elements(premiumGrid).filter((node) => node.type === "article").map((node) => expected.find((name) => hasClass(node, name))), ["adsCard", "campaignCard", "calendarCard", "siteCard"]);
     assert.equal(elements(premiumGrid).filter((node) => hasClass(node, "boosterCard")).length, 0);
     assert.ok(html.includes(dashboardMessages.signatureTools.premiumTitle));
     assert.ok(html.includes(dashboardMessages.signatureTools.pilotTitle));
@@ -395,7 +396,7 @@ test("the shared visual copy and Ads channel information are translated in all n
       const expected = translated[key];
       assert.ok(typeof expected === "string" && basicContent.includes(expected), `${locale} Basic rendered ${key}`);
     }
-    assert.ok(!basicContent.includes(String(translated.premiumTitle)), `${locale} Basic must not promote Premium`);
+    assert.ok(basicContent.includes(String(translated.premiumTitle)), `${locale} Basic shows the Sites preview under Premium tools`);
   }
 });
 
@@ -436,7 +437,7 @@ test("Standard Send opens publication history only without any settings control 
 });
 
 test("Standard Premium tools stay disabled and the section lock opens subscriptions without warming a forbidden route", () => {
-  for (const name of ["calendarCard", "crmCard", "campaignCard"]) {
+  for (const name of ["calendarCard", "siteCard", "campaignCard"]) {
     const standard = harness(variants[0]);
     const button = action(standard.render().tree, name);
     assert.equal(button.props.disabled, true);
@@ -452,7 +453,7 @@ test("Standard Premium tools stay disabled and the section lock opens subscripti
   const calendarSettings = elements(card(tree, "calendarCard")).filter((node) => hasClass(node, "settingsButton"));
   assert.equal(calendarSettings.length, 1);
   assert.equal(calendarSettings[0].props.disabled, true);
-  assert.equal(elements(card(tree, "crmCard")).filter((node) => hasClass(node, "settingsButton")).length, 0, "CRM must not gain a top settings lock");
+  assert.equal(elements(card(tree, "siteCard")).filter((node) => hasClass(node, "settingsButton")).length, 0, "Sites must not gain a top settings lock");
   const unlock = find(tree, (node) => node.props["data-testid"] === "dashboard-premium-unlock");
   assert.equal(unlock.props["aria-label"], dashboardMessages.helpCenter.viewOffers);
   click(unlock);
@@ -461,7 +462,7 @@ test("Standard Premium tools stay disabled and the section lock opens subscripti
 
 test("Premium and Founder retain direct tool routes, settings panels and the real campaign chooser", () => {
   for (const edition of ["premium", "founder"] as const) {
-    for (const [name, path] of [["sendCard", "/dashboard/mails"], ["calendarCard", "/dashboard/agenda"], ["crmCard", "/dashboard/crm"]]) {
+    for (const [name, path] of [["sendCard", "/dashboard/mails"], ["calendarCard", "/dashboard/agenda"]]) {
       const unlocked = harness({ edition });
       click(action(unlocked.render().tree, name));
       assert.deepEqual(unlocked.calls.routes, [path]);
@@ -635,7 +636,7 @@ test("the provider remains fail-closed when Standard is rendered directly or ove
   for (const options of [{ edition: "standard" as const, props: { standardMode: false } }, { edition: "founder" as const, adapter: true }]) {
     const view = harness(options);
     const tree = view.render().tree;
-    assert.equal(action(tree, "crmCard").props.disabled, true);
+    assert.equal(action(tree, "siteCard").props.disabled, true);
     click(find(tree, (node) => node.props["data-testid"] === "dashboard-premium-unlock"));
     assert.deepEqual(view.calls.panels, ["abonnement"]);
     assert.deepEqual(view.calls.routes, []);

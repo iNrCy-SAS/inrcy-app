@@ -56,19 +56,29 @@ test('notification host is between helper and refresh in the generator row',()=>
  const list=nodes(fixture('app/dashboard/_components/DashboardGeneratorHub.tsx').render()).map(v=>v.node),host=list.find(n=>n.props['data-dashboard-notifications-host']==='true'),buttons=list.filter(n=>n.type==='button');
  assert.ok(host);assert.equal(buttons.length,2);assert.ok(list.indexOf(buttons[0])<list.indexOf(host));assert.ok(list.indexOf(host)<list.indexOf(buttons[1]));
 });
-for(const edition of['standard','premium','founder'])test(`${edition}: the pilot replaces only the fourth CRM tile with Sites and keeps four Premium tiles`,()=>{
- let opened=0;
- const view=fixture('app/dashboard/_components/DashboardModulesCard.tsx',{edition,props:{onOpenSites(){opened++;}}}),list=nodes(view.render()),premium=list.find(v=>v.node.type==='fieldset'&&v.node.props['data-dashboard-premium-tools']==='true');
- const cards=nodes(premium.node).filter(v=>v.node.type==='article');assert.equal(cards.length,4);assert.deepEqual(cards.map(v=>v.node.key),['/dashboard/ads','/dashboard?action=campaigns','/dashboard/agenda','/dashboard/sites']);
- assert.equal(list.some(v=>v.node.type==='article'&&v.node.key==='/dashboard/crm'),false);
- assert.equal(list.some(v=>v.node.props['data-dashboard-admin-sites']==='true'),false);
- const sites=list.find(v=>v.node.props['data-testid']==='dashboard-sites-open');assert.ok(sites);assert.equal(sites.parents.some(n=>n.type==='fieldset'&&n.props.disabled),false);sites.node.props.onClick();assert.equal(opened,1);
- if(edition==='standard')for(const card of cards.slice(0,3)){const cta=nodes(card.node).find(v=>v.node.type==='button'&&v.node.props.className==='toolButton');assert.equal(cta.node.props.disabled,true);}
- const ordinary=nodes(fixture('app/dashboard/_components/DashboardModulesCard.tsx',{edition}).render()).find(v=>v.node.type==='fieldset'&&v.node.props['data-dashboard-premium-tools']==='true'),ordinaryCards=nodes(ordinary.node).filter(v=>v.node.type==='article');assert.equal(ordinaryCards.length,4);assert.equal(ordinaryCards[3].node.key,'/dashboard/crm');assert.equal(ordinary.node.props.disabled,edition==='standard');
-});
-test('without the server-approved callback no Sites card is rendered',()=>{
- for(const edition of['basic','standard','premium','founder'])assert.equal(nodes(fixture('app/dashboard/_components/DashboardModulesCard.tsx',{edition}).render()).some(v=>v.node.props['data-testid']==='dashboard-sites-open'),false);
-});
+for (const edition of ['basic', 'standard', 'premium', 'founder']) {
+ for (const admin of [false, true]) test(edition + ': Sites preview and permission, admin=' + admin, () => {
+  let opened = 0;
+  const props = admin ? { onOpenSites() { opened++; } } : {};
+  const list = nodes(fixture('app/dashboard/_components/DashboardModulesCard.tsx', {edition, props}).render());
+  const premium = list.find(v => v.node.type === 'fieldset' && v.node.props['data-dashboard-premium-tools'] === 'true');
+  const cards = nodes(premium.node).filter(v => v.node.type === 'article');
+  assert.deepEqual(cards.map(v => v.node.key), edition === 'basic' ? ['/dashboard/sites'] : ['/dashboard/ads', '/dashboard?action=campaigns', '/dashboard/agenda', '/dashboard/sites']);
+  const siteCard = nodes(cards.at(-1).node);
+  const button = siteCard.find(v => v.node.props['data-testid'] === 'dashboard-sites-open').node;
+  assert.ok(siteCard.some(v => v.node.props.className === 'comingSoonBadge' && v.node.props.children === dashboard.signatureTools.comingSoon));
+  assert.equal(button.props.disabled, !admin);
+  assert.equal(button.props['data-dashboard-prefetch'], undefined);
+  if (admin) {
+   assert.equal(premium.node.props.disabled, false);
+   button.props.onClick();
+   assert.equal(opened, 1);
+  } else assert.equal(button.props.onClick, undefined);
+  if (edition === 'standard') for (const card of cards.slice(0, 3)) {
+   assert.equal(nodes(card.node).find(v => v.node.type === 'button' && v.node.props.className === 'toolButton').node.props.disabled, true);
+  }
+ });
+}
 test('direct review overlay uses real empty/loading inputs and local Suspense without channel settings',()=>{
  const view=fixture('app/dashboard/_components/DashboardGoogleReviewsOverlay.tsx',{props:{gmb:{gmbConfigured:true,gmbLocationName:'locations/a',gmbLocationLabel:'Atelier'}}}),list=nodes(view.render()),review=list.find(v=>v.node.type==='lazy-reviews');
  assert.ok(review.parents.some(n=>n.type==='Suspense'));assert.deepEqual(review.node.props.reviews,[]);assert.equal(review.node.props.reviewsReady,false);assert.equal(review.node.props.reviewsError,null);assert.equal(review.node.props.gmbReady,true);assert.equal(review.node.props.locationName,'locations/a');assert.equal(list.some(v=>String(v.node.type).includes('DashboardChannelWorkspace')),false);
@@ -83,9 +93,9 @@ test('mobile offers the direct Google reviews entry for every edition without a 
  const model=await import(pathToFileURL(path.join(root,'app/dashboard/_components/dashboardMobileMenuModel.ts')));
  for(const edition of['basic','standard','premium','founder']){const tools=model.getDashboardMobileMenu(edition).flatMap(group=>group.tools);assert.equal(tools.find(tool=>tool.id==='reputation')?.href,'/dashboard?googleReviews=1&googleReviewsFrom=dashboard');assert.equal(tools.some(tool=>tool.href==='/dashboard/sites'),false);}
 });
-test('the Contacts page heading uses its translated name while the dashboard CRM card retains its brand',()=>{
- const heading=nodes(fixture('app/dashboard/crm/_components/CRMHeader.tsx').render()).find(value=>value.node.type==='h1');assert.equal(heading.node.props.children,messages.crm.contacts_b0dd615c);
- const view=nodes(fixture('app/dashboard/_components/DashboardModulesCard.tsx').render()),crm=view.find(value=>value.node.type==='article'&&value.node.key==='/dashboard/crm');assert.ok(crm);const title=nodes(crm.node).find(value=>value.node.type==='h4');assert.match(JSON.stringify(title.node.props.children),/CRM/u);
+test('the Contacts page heading uses its translated name', () => {
+ const heading = nodes(fixture('app/dashboard/crm/_components/CRMHeader.tsx').render()).find(value => value.node.type === 'h1');
+ assert.equal(heading.node.props.children, messages.crm.contacts_b0dd615c);
 });
 test('direct review URL leaves the old Google channel URL intact and removes only its own query flags',()=>{
  const source=ts.createSourceFile('DashboardClient.tsx',fs.readFileSync(path.join(root,'app/dashboard/DashboardClient.tsx'),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),expressions={};let key;
