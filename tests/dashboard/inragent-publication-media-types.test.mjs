@@ -36,7 +36,6 @@ function loadTs(relativeFile) {
 
 const settingsModule = loadTs("lib/inrAgentSettings.ts");
 const adapters = loadTs("app/dashboard/agent/_lib/agent.settings.ts");
-const configModule = loadTs("app/dashboard/agent/_lib/agent.config.ts");
 const mixModule = loadTs("lib/inrAgentPublicationMediaMix.ts");
 const source = readFileSync(path.join(root, "app/dashboard/agent/_components/AgentPublicationMediaMix.tsx"), "utf8");
 const css = readFileSync(path.join(root, "app/dashboard/agent/_components/AgentPublicationMediaMix.module.css"), "utf8");
