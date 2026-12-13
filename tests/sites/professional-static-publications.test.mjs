@@ -9,11 +9,13 @@ import { database } from './professional-creation.fixture.mjs';
 
 const member=randomUUID(), outsider=randomUUID();
 const flags=['INRCY_SITE_PREMIUM_ENABLED','INRCY_SITE_PREMIUM_CREATION_ENABLED','INRCY_SITE_PREMIUM_PUBLICATION_ENABLED'];
-const saved=flags.map(name=>process.env[name]);
-test.afterEach(()=>flags.forEach((name,i)=>saved[i]===undefined?delete process.env[name]:process.env[name]=saved[i]));
+const flagNames = [...flags, 'INRCY_SITE_RELEASE_AUDIENCE'];
+const saved=flagNames.map(name=>process.env[name]);
+test.afterEach(()=>flagNames.forEach((name,i)=>saved[i]===undefined?delete process.env[name]:process.env[name]=saved[i]));
 
 test('two Premium establishments publish separate projects, another member can verify, and recovery resumes the original actor without a second write', async()=>{
   const {db,call}=await database();
+  process.env.INRCY_SITE_RELEASE_AUDIENCE = 'professional';
   for(const name of flags)process.env[name]='true';
   const sites=new Map(), operations=new Map(), prepares=new Map(), publishes=new Map(), headers=new Map();
   const signal=new AbortController().signal;

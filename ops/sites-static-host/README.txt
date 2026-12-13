@@ -124,9 +124,12 @@ migration 20261212170000 in order. The existing WordPress connector uses the
 separate migration 20261212132531. Configure an existing verified static host
 and its signing secret using the procedure above.
 
-Enable INRCY_SITE_PREMIUM_ENABLED for establishment access and the WordPress
-connector. INRCY_SITE_PREMIUM_CREATION_ENABLED enables eligible creation and
-import. INRCY_SITE_PREMIUM_PUBLICATION_ENABLED enables publication at the
+During the admin pilot, keep INRCY_SITE_RELEASE_AUDIENCE unset and the three
+Premium flags false. The invitation on the dashboard uses the verified pilot
+identity. A future professional release requires setting INRCY_SITE_RELEASE_AUDIENCE
+to professional as well as INRCY_SITE_PREMIUM_ENABLED for establishment access
+and the WordPress connector. INRCY_SITE_PREMIUM_CREATION_ENABLED enables
+eligible creation. INRCY_SITE_PREMIUM_PUBLICATION_ENABLED enables publication at the
 technical HTTPS address and recovery of previously accepted technical releases.
 All three flags take the literal value true. The active Premium or Founder
 contract must belong to the selected establishment. A separate establishment

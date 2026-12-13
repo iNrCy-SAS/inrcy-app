@@ -7,12 +7,13 @@ import { ACCOUNT, choose, modules, require } from './page-selection.fixture.mjs'
 const pilot = '636340f6-2017-4b1c-b698-49b3e1c7c482';
 const owner = randomUUID(), member = randomUUID(), second = randomUUID();
 const flag = 'INRCY_SITE_PREMIUM_ENABLED', creationFlag = 'INRCY_SITE_PREMIUM_CREATION_ENABLED';
-const original = new Map([flag,creationFlag].map(key=>[key,process.env[key]]));
+const original = new Map([flag,creationFlag,"INRCY_SITE_RELEASE_AUDIENCE"].map(key=>[key,process.env[key]]));
 test.afterEach(() => {
   for (const [key,value] of original) { if (value === undefined) delete process.env[key]; else process.env[key]=value; }
 });
 
 function fixture() {
+  process.env.INRCY_SITE_RELEASE_AUDIENCE = "professional";
   process.env[flag] = 'true'; delete process.env[creationFlag];
   const state = {
     actor: member, account: ACCOUNT, path: 'connect', memberships: [
@@ -51,7 +52,20 @@ function fixture() {
   return {state,load,req,rights:load('lib/sites/professionalAccess.ts'), gate:load('lib/sites/access.ts').requireSiteAccess};
 }
 
-test('Premium activates only its own account and content routes, without infrastructure or session-independent recovery', async () => {
+test('a Premium contract and legacy release flags cannot open the Sites pilot or start a deferred operation', async () => {
+  const {state, rights, gate, req, load} = fixture();
+  delete process.env.INRCY_SITE_RELEASE_AUDIENCE;
+  process.env[creationFlag] = 'true';
+  assert.equal(await rights.canOpenSiteWorkspace(ACCOUNT, member), false);
+  assert.equal(await rights.readCurrentSiteWorkspaceIdentity(), null);
+  for (const route of ['/api/sites/wordpress', '/api/sites/generate', '/api/sites/direct']) {
+    await assert.rejects(gate(req(route)), {code:'SITE_ACCESS_DENIED'});
+  }
+  await assert.rejects(load('lib/sites/creationAccess.ts').requireSiteCreationRecoveryAccess(ACCOUNT, member, {professionalCreation:true}), {code:'SITE_ACCESS_DENIED'});
+  assert.deepEqual(state.reads, []);
+});
+
+test('Premium activates only its own account and content routes after a professional rollout, without infrastructure or session-independent recovery', async () => {
   const {state,rights,gate,req,load} = fixture();
   assert.deepEqual(await rights.readCurrentSiteWorkspaceIdentity(),{accountId:ACCOUNT,actorId:member});
   const current = await load('lib/sites/creationAccess.ts').readSiteCreationAccessState(req('/api/sites/creation-access'));
