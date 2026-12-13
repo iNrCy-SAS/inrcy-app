@@ -1,4 +1,5 @@
 import "server-only";
+import { isInrAgentPublicationMediaChoice } from "@/lib/inrAgentPublicationMediaMix";
 
 import { type BoosterChannels, type BoosterRecentPublication, type BoosterTheme } from "@/lib/boosterPrompt";
 import { decodeBusinessSector } from "@/lib/activitySectors";
@@ -221,7 +222,8 @@ export function normalizeEditorialPlan(
     theme,
     tone: normalizeAgentTone(record.tone),
     mediaKind,
-    imageCount: mediaKind === "image" ? (record.imageCount === 3 ? 3 : INR_AGENT_IMAGES_PER_PUBLICATION) : 0,
+    ...(isInrAgentPublicationMediaChoice(record.mediaChoice) ? { mediaChoice: record.mediaChoice } : {}),
+    imageCount: mediaKind === "image" ? (record.mediaChoice === "carousel5" ? 5 : record.imageCount === 3 ? 3 : INR_AGENT_IMAGES_PER_PUBLICATION) : 0,
     ...(record.videoDurationSeconds === 8 ? { videoDurationSeconds: 8 as const } : {}),
     channels,
     scheduleSignature: cleanText(record.scheduleSignature, 2_000),

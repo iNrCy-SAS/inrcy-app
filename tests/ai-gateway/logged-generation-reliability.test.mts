@@ -378,13 +378,19 @@ test("a short existing operation deadline is never extended by Booster recovery"
   assert.equal(budget.calls, 1);
 });
 
-test("another feature keeps its original provider timeout and fallback order", async () => {
-  const h = runtime({ direct: true });
+for (const direct of [true, false]) test(`Agent preserves a writing fallback after a Mistral timeout with direct transport ${direct}`, async () => {
+  const h = runtime({ direct, http: (_request, index) => index === 0
+    ? { durationMs: 64_000 } : { durationMs: 17_000 } });
   const gateway = h.load("lib/aiGatewayClient.ts") as typeof import("../../lib/aiGatewayClient.ts");
-  await gateway.aiGenerateJSON({ feature: "agent.publish", engine: "anthropic", system: "JSON", input: "Projet", timeoutMs: 64_000 });
-  assert.equal(h.requests[0].timeoutMs, 64_000);
+  const policy = h.load("lib/aiGatewayPolicy.ts") as typeof import("../../lib/aiGatewayPolicy.ts");
+  const budget = policy.createAiOperationBudget("agent.publish", { maxDurationMs: 28_000 });
+  await gateway.aiGenerateJSON({ feature: "agent.publish", engine: "mistral", system: "JSON", input: "Projet", images: FIVE_IMAGES, timeoutMs: 64_000, budget });
+  assert.match(h.requests[0].model, /mistral/i);
   assert.equal(h.requests.length, 2);
-  assert.ok(h.requests.every(request => request.url.startsWith("https://gateway.invalid/")));
+  assert.ok(h.requests[1].timeoutMs >= 17_000);
+  assert.ok(h.elapsed() < 28_000);
+  assert.equal(budget.calls, 1);
+  assert.deepEqual(h.accounting, { reserved: 2, committed: 1, rolledBack: 1 });
 });
 
 function repairFailureScenario(options: { unsafe?: "missing" | "meta" | "language"; errorCode?: string; errorMessage?: string } = {}) {

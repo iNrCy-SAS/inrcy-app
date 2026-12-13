@@ -6,6 +6,8 @@ import ts from "typescript";
 import * as sectors from "../../lib/activitySectors.ts";
 import * as catalog from "../../lib/activityCatalog.ts";
 import * as settings from "../../lib/inrAgentSettings.ts";
+import * as mediaMix from "../../lib/inrAgentPublicationMediaMix.ts";
+import * as mediaUnderstanding from "../../lib/inrAgentMediaUnderstandingError.ts";
 import * as planning from "../../lib/inrAgentEditorialPlanning.ts";
 import * as variation from "../../lib/inrAgentEditorialVariation.ts";
 import * as focusMode from "../../lib/inrAgentInstantFocusMode.ts";
@@ -18,7 +20,7 @@ function loadServices(overrides: Record<string, unknown> = {}) {
   const dependencies: Record<string, unknown> = {
     "server-only": {}, "node:crypto": { ...crypto, randomInt: () => 0, randomUUID: () => "11111111-1111-4111-8111-111111111111" },
     "@/lib/activitySectors": sectors, "@/lib/activityCatalog": catalog,
-    "@/lib/inrAgentSettings": settings, "@/lib/inrAgentEditorialPlanning": planning,
+    "@/lib/inrAgentSettings": settings, "@/lib/inrAgentPublicationMediaMix": mediaMix, "@/lib/inrAgentMediaUnderstandingError": mediaUnderstanding, "@/lib/inrAgentEditorialPlanning": planning,
     "@/lib/inrAgentEditorialVariation": variation, "@/lib/inrAgentInstantFocusMode": focusMode,
     "@/lib/inrAgentPublicationIdeaSelection": ideaSelection, "@/lib/inrAgentPublicationIdeaReuse": ideaReuse,
     "@/lib/storageContentUrl": { buildStorageContentUrl: (bucket: string, path: string) => `/storage/${bucket}/${path}` },
@@ -85,13 +87,13 @@ test("existing-media preparation never reserves an unrelated planned idea", asyn
   assert.equal(h.calls.filter(call => call.name === "claimInrAgentPublicationIdea").length, 0);
 });
 
-function mediaHarness(options: { source?: "media_library" | "image_bank" | "ai_generation"; unknownSector?: boolean; ghost?: boolean } = {}) {
+function mediaHarness(options: { source?: "media_library" | "image_bank" | "ai_generation"; mediaChoice?: mediaMix.InrAgentPublicationMediaChoice; unknownSector?: boolean; ghost?: boolean } = {}) {
   const calls: Array<{ table: string; filters: Record<string, unknown> }> = [];
   const pro = [1, 2, 3, 4].map(index => ({ id: `pro-${index}`, storage_path: `tenant-a/${index}.jpg`, media_type: "image", bucket_name: "private-pro", title: `Photo ${index}` }));
   const admin = { from(table: string) {
     const filters: Record<string, unknown> = {};
     return {
-      select() { return this; }, eq(key: string, value: unknown) { filters[key] = value; return this; }, gte() { return this; }, order() { return this; }, or() { return this; },
+      select() { return this; }, eq(key: string, value: unknown) { filters[key] = value; return this; }, in(key: string, values: string[]) { filters[key] = values; return this; }, gte() { return this; }, order() { return this; }, or() { return this; },
       async limit() {
         calls.push({ table, filters });
         if (["pro_media_library", "inr_agent_actions"].includes(table)) assert.equal(filters.user_id, context.accountId);
@@ -104,8 +106,28 @@ function mediaHarness(options: { source?: "media_library" | "image_bank" | "ai_g
   } };
   const service = loadServices({ "@/lib/supabaseAdmin": { supabaseAdmin: admin } })("inrAgentPublicationMediaSelection") as typeof import("../../lib/inrAgentPublicationMediaSelection.ts");
   const automation = settings.sanitizeInrAgentAutomationSettings("publish", { enabled: true, preferredMediaSource: options.source || "media_library", useImageBank: true });
-  return { calls, run: () => service.selectInrAgentPublicationMedia({ context, business: { sector: sectors.encodeBusinessSector(options.unknownSector ? "autre" : "artisan_btp", "") }, automation, agentTheme: "services", ghostOnlyPublication: !!options.ghost, automaticMediaKind: "image", requestedImageCount: 3 }) };
+  return { calls, run: () => service.selectInrAgentPublicationMedia({ context, business: { sector: sectors.encodeBusinessSector(options.unknownSector ? "autre" : "artisan_btp", "") }, automation, agentTheme: "services", ghostOnlyPublication: !!options.ghost, automaticMediaKind: "image", requestedImageCount: options.mediaChoice ? 1 : 3, mediaChoice: options.mediaChoice }) };
 }
+
+test("the five explicit outcomes isolate fresh generations and select licensed originals only from the active business bank", async () => {
+  for (const mediaChoice of mediaMix.INR_AGENT_PUBLICATION_MEDIA_CHOICES) {
+    const h = mediaHarness({ mediaChoice, source: "media_library" });
+    const result = await h.run();
+    assert.ok(h.calls.every(call => call.table !== "pro_media_library"));
+    if (mediaChoice === "imageBank") {
+      assert.equal(result.fallbackAssets[0].librarySource, "inrcy_image_bank");
+      for (const call of h.calls.filter(call => call.table === "inrcy_image_bank")) {
+        assert.deepEqual(call.filters.source, ["freepik", "magnific"]);
+        assert.equal(call.filters.is_active, true);
+      }
+    } else {
+      assert.deepEqual(result.fallbackAssets, []);
+      assert.ok(h.calls.every(call => call.table !== "inrcy_image_bank"));
+    }
+  }
+  const unavailable = mediaHarness({ mediaChoice: "imageBank", unknownSector: true });
+  assert.deepEqual((await unavailable.run()).fallbackAssets, []);
+});
 
 test("media selection excludes recent originals and builds three distinct account-owned images", async () => {
   const h = mediaHarness(); const result = await h.run();

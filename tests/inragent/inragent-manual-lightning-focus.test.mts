@@ -47,6 +47,7 @@ for (const source of ["media_library", "image_bank"]) {
       const code = ts.transpileModule(`async function run(){${body};return runtimeFocus;}`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
       const forbidden = () => { throw new Error("An existing file must not claim or require a preplanned idea"); };
       const scope = {
+        args: { mediaChoice: undefined },
         automation: { useImageBank: true, preferredMediaSource: source },
         editorialTarget: planned ? { plan: { focus: { source: "professional_idea", subject: "Massage des pieds" } } } : null,
         instantActionId: planned ? null : "instant", isCron: true,

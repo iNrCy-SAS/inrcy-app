@@ -17,7 +17,7 @@ import { generateInrAgentMedia } from "@/lib/inrAgentMediaGeneration";
 import { classifyAiMediaGenerationError, getAiMediaGenerationPublicError } from "@/lib/aiMediaGenerationPublicErrors";
 import { getAiMediaQuotaSnapshot } from "@/lib/aiMediaGenerationQuota";
 import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
-import { inrAgentManualCreditAvailability, inrAgentManualPublishCreditBudget } from "@/lib/inrAgentManualCreditPolicy";
+import { inrAgentManualCreditAvailability, inrAgentManualMediaUnitBudget, inrAgentManualPublishCreditBudget } from "@/lib/inrAgentManualCreditPolicy";
 import { buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants, type InrAgentMediaFormatPlan } from "@/lib/inrAgentMediaFormats";
 import { loadInrAgentStudioMediaPreferences } from "@/lib/inrAgentMediaPreferencesServer";
 import { blocksInrAgentReferenceFallback } from "@/lib/inrAgentMediaReferences";
@@ -27,6 +27,7 @@ import { fitConfiguredGeneratedThreadsPost } from "@/lib/threadsGeneratedCaption
 import { loadBoosterCtaDefaults } from "@/lib/boosterCtaDefaultsServer";
 import { releaseInrAgentPublicationIdea } from "@/lib/inrAgentPublicationIdeaLifecycle";
 import { loadInstantMediaMixState } from "@/lib/inrAgentInstantMediaState";
+import { readInrAgentFrozenMediaSettings } from "@/lib/inrAgentFrozenMediaSettings";
 import { createHash, randomUUID } from "node:crypto";
 import { inrAgentChannelToBoosterPublishChannel } from "@/lib/inrAgentPublishChannels";
 import { type EditorialPreparationTarget, type ImageBankAsset, type InrAgentPublicationPreparationContext } from "@/lib/inrAgentPublicationPreparationTypes";
@@ -39,7 +40,7 @@ import { generateBoosterPosts, prepareInrAgentEditorialIdea } from "@/lib/inrAge
 import { canUseInrAgentPublicationSettings, type InrAgentPublicationOptionClient } from "@/lib/inrAgentPublicationOptionAccessServer";
 import { INR_AGENT_ADMIN_PUBLISH_MODE, inrAgentPublishUsesRestrictedOptions, readInrAgentAdminPublishOptIn, type InrAgentAdminAutomaticPublish } from "@/lib/inrAgentAdminPublishPolicy";
 import { isInrAgentAdminAutomaticPublicationAuthorized, parkInrAgentAdminAutomaticPublications } from "@/lib/inrAgentAdminPublishServer";
-import { INR_AGENT_EDITORIAL_SLOT_CHANGED } from "@/lib/inrAgentEditorialRetryPolicy";
+import { INR_AGENT_BANK_UNAVAILABLE_MESSAGE, INR_AGENT_EDITORIAL_SLOT_CHANGED, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout } from "@/lib/inrAgentEditorialRetryPolicy";
 
 export const maxDuration = 800;
 export const runtime = "nodejs";
@@ -103,14 +104,19 @@ export async function POST(request: Request) {
     if (rl) return rl;
   }
 
-  const [automation, storedAgentTone] = await Promise.all([
+  const [currentAutomation, storedAgentTone] = await Promise.all([
     loadPublishAutomationSettings(userId),
     loadInrAgentTone(userId),
   ]);
-  if (!await canUseInrAgentPublicationSettings(supabaseAdmin as unknown as InrAgentPublicationOptionClient, { accountId: userId, actorAuthUserId: authUserId, isCron }, automation)) {
+  if (!await canUseInrAgentPublicationSettings(supabaseAdmin as unknown as InrAgentPublicationOptionClient, { accountId: userId, actorAuthUserId: authUserId, isCron }, currentAutomation)) {
     if (isCron) await parkInrAgentAdminAutomaticPublications({ supabase: supabaseAdmin, accountId: userId });
     return NextResponse.json({ error: "L’offre du compte ne permet plus ces réglages de publication.", code: "INR_AGENT_ADMIN_OPTIONS_FORBIDDEN" }, { status: 403 });
   }
+  const frozen = currentAutomation.publicationMediaMix && editorialTarget && !editorialTarget.plan.mediaChoice
+    ? readInrAgentFrozenMediaSettings(asRecord(editorialTarget.metadata.editorialMediaGeneration).signature, editorialTarget.plan.criteriaSignature)
+    : null;
+  const automation = frozen ? { ...currentAutomation, preferredMediaSource: frozen.preferredMediaSource, studioMediaPreferencePercent: frozen.studioMediaPreferencePercent }
+    : currentAutomation;
   const adminOptIn = readInrAgentAdminPublishOptIn(automation.metadata.adminPublishOptIn);
   if (automation.validationMode === INR_AGENT_ADMIN_PUBLISH_MODE && !adminOptIn) {
     return NextResponse.json({ error: "Confirmez à nouveau le mode de publication automatique dans les réglages.", code: "INR_AGENT_ADMIN_OPT_IN_REQUIRED" }, { status: 409 });
@@ -151,7 +157,7 @@ export async function POST(request: Request) {
       })
     : Promise.resolve([] as string[]);
   const studioMediaPreferencesPromise =
-    automation.preferredMediaSource === "ai_generation" &&
+    (automation.publicationMediaMix || editorialTarget?.plan.mediaChoice || automation.preferredMediaSource === "ai_generation") &&
     automation.studioMediaPreferencePercent > 0
       ? loadInrAgentStudioMediaPreferences({
           supabase: supabaseAdmin,
@@ -160,7 +166,7 @@ export async function POST(request: Request) {
       : Promise.resolve(null);
   const instantMediaMixPromise = editorialTarget
     ? Promise.resolve(null)
-    : loadInstantMediaMixState(supabaseAdmin, userId, automation.publicationMediaTypes);
+    : loadInstantMediaMixState(supabaseAdmin, userId, automation.publicationMediaTypes, automation.publicationMediaMix);
 
   const [
     availableChannels,
@@ -189,17 +195,19 @@ export async function POST(request: Request) {
   const threadsPublicationSettings = availableChannels.includes("threads") ? { mode: threadsPreferences.defaultMode } : null;
   const ghostOnlyPublication = availableChannels.length === 1 && availableChannels[0] === "threads" && threadsPublicationSettings?.mode === "ghost";
   const plannedMediaKind = editorialTarget?.plan.mediaKind;
+  const mediaChoice = editorialTarget ? editorialTarget.plan.mediaChoice : instantMediaMix?.mediaChoice;
   const publicationMediaTypes = normalizeInrAgentPublicationMediaTypes(automation.publicationMediaTypes);
-  const automaticMediaKind =
+  const automaticMediaKind = frozen?.kind ?? (mediaChoice ? (mediaChoice === "video8s" ? "video" : "image") :
     plannedMediaKind === "video"
       ? (publicationMediaTypes.video ? "video" : "image")
       : plannedMediaKind === "image" ? "image"
-      : instantMediaMix?.mediaKind || "image";
+      : instantMediaMix?.mediaKind || "image");
   const requestedImageCount = !ghostOnlyPublication && automaticMediaKind === "image"
-    ? (publicationMediaTypes.carousel && (editorialTarget?.plan.imageCount === 3 || instantMediaMix?.imageCount === 3) ? 3 : 1)
+    ? frozen?.count ?? (mediaChoice ? (mediaChoice === "carousel5" ? 5 : mediaChoice === "carousel3" ? 3 : 1)
+      : publicationMediaTypes.carousel && (editorialTarget?.plan.imageCount === 3 || instantMediaMix?.imageCount === 3) ? 3 : 1)
     : 0;
   const videoDurationSeconds = automaticMediaKind === "video"
-    ? (editorialTarget ? editorialTarget.plan.videoDurationSeconds : 8)
+    ? (mediaChoice === "video8s" ? 8 : editorialTarget ? editorialTarget.plan.videoDurationSeconds : 8)
     : undefined;
   // Les canaux actifs sauvegardés au moment de la préparation sont la source
   // de vérité. Le plan éditorial fige la date, le thème et le type de média,
@@ -236,7 +244,7 @@ export async function POST(request: Request) {
 
   // A manual flash needs the complete media budget before any paid text or
   // image/video generation. Automatic claimed calendar slots may borrow.
-  if (!isCron) {
+  if (!isCron && mediaChoice !== "imageBank") {
     const edition = await getDashboardEditionForAccountId(userId);
     const wallet = await getAiMediaQuotaSnapshot({accountId:userId,actorAuthUserId:actorUserId,edition});
     const required = inrAgentManualPublishCreditBudget({kind:automaticMediaKind,imageCount:requestedImageCount,channels});
@@ -249,7 +257,7 @@ export async function POST(request: Request) {
   }
 
   const { profile, business, recentPublications } = generationContext;
-  const editorialIdea = await prepareInrAgentEditorialIdea({ context: preparationContext, editorialTarget, automation, storedAgentTone, business, profile, recentPublications, earlierEditorialAngles });
+  const editorialIdea = await prepareInrAgentEditorialIdea({ context: preparationContext, editorialTarget, automation, mediaChoice, storedAgentTone, business, profile, recentPublications, earlierEditorialAngles });
   if (!editorialIdea.ok) {
     return NextResponse.json(
       { error: "Cette idée n’est plus disponible pour ce créneau. Le planning va la remplacer.", code: editorialIdea.code },
@@ -281,16 +289,20 @@ export async function POST(request: Request) {
   }
   try {
   const mediaSelectionStartedAt = Date.now();
-  const { recentMediaUsage, diversifiedMediaSelection, fallbackAssets } = await selectInrAgentPublicationMedia({ context: preparationContext, business, automation, agentTheme, ghostOnlyPublication, automaticMediaKind, requestedImageCount, videoDurationSeconds });
   const generatedKind = automaticMediaKind;
   const desiredMediaCount = ghostOnlyPublication ? 0 : requestedImageCount || 1;
-  let existingMediaAssets = automation.preferredMediaSource === "ai_generation" ? [] : fallbackAssets;
-  const mediaSnapshotSignature = createHash("sha256").update(JSON.stringify([
+  const mediaSnapshotSignature = createHash("sha256").update(JSON.stringify(mediaChoice
+    ? [editorialTarget?.plan.criteriaSignature, mediaChoice, desiredMediaCount] : [
     editorialTarget?.plan.criteriaSignature, automaticMediaKind, desiredMediaCount,
     automation.preferredMediaSource, automation.studioMediaPreferencePercent,
   ])).digest("hex");
   const savedMediaSnapshot = asRecord(editorialTarget?.metadata.editorialMediaGeneration);
   const reuseMediaSnapshot = savedMediaSnapshot.signature === mediaSnapshotSignature && typeof savedMediaSnapshot.idea === "string";
+  const { recentMediaUsage, diversifiedMediaSelection, fallbackAssets } = await selectInrAgentPublicationMedia({
+    context: preparationContext, business, automation, agentTheme, ghostOnlyPublication, automaticMediaKind, requestedImageCount, videoDurationSeconds, mediaChoice,
+    reuseSelection: mediaChoice === "imageBank" && reuseMediaSnapshot && Array.isArray(savedMediaSnapshot.existingAssets) && savedMediaSnapshot.existingAssets.length > 0,
+  });
+  let existingMediaAssets = mediaChoice === "imageBank" ? fallbackAssets : automation.preferredMediaSource === "ai_generation" ? [] : fallbackAssets;
   const generationIdea = reuseMediaSnapshot ? String(savedMediaSnapshot.idea) : idea;
   const generationTheme = reuseMediaSnapshot && typeof savedMediaSnapshot.theme === "string"
     ? savedMediaSnapshot.theme as InrAgentTheme : agentTheme;
@@ -299,6 +311,9 @@ export async function POST(request: Request) {
     : studioMediaPreferences;
   if (!ghostOnlyPublication && reuseMediaSnapshot && Array.isArray(savedMediaSnapshot.existingAssets)) {
     existingMediaAssets = savedMediaSnapshot.existingAssets as ImageBankAsset[];
+  }
+  if (mediaChoice === "imageBank" && !ghostOnlyPublication && !existingMediaAssets.length) {
+    return NextResponse.json({ error: INR_AGENT_BANK_UNAVAILABLE_MESSAGE, code: "inr_agent_image_bank_unavailable", retryable: false }, { status: 422 });
   }
   // A retry of a historical snapshot keeps its historical requests. New
   // preparations freeze the format plan before the first billable call.
@@ -322,6 +337,7 @@ export async function POST(request: Request) {
     existingAssets: existingMediaAssets,
     formatPlan: generationFormatPlan,
     enginePolicyVersion: 2,
+    ...(mediaChoice ? { mediaChoice, studioMediaPreferencePercent: automation.studioMediaPreferencePercent } : {}),
   };
   if (editorialTarget && !reuseMediaSnapshot) {
     await saveMediaSnapshot(editorialTarget, mediaSnapshot);
@@ -336,7 +352,7 @@ export async function POST(request: Request) {
   if (mustReadExistingImages) {
     // Replace only an all-library selection with no paid generation to replay.
     const canReplaceExistingImages = existingMediaAssets.length === desiredMediaCount &&
-      automation.useImageBank && automation.preferredMediaSource !== "ai_generation" &&
+      (mediaChoice === "imageBank" || automation.useImageBank && automation.preferredMediaSource !== "ai_generation") &&
       (!reuseMediaSnapshot || savedMediaSnapshot.formatPlan === null);
     const imageStartedAt = Date.now();
     preparedExistingImages = await prepareInrAgentExistingPublicationImages(
@@ -346,6 +362,7 @@ export async function POST(request: Request) {
         business,
         agentTheme,
         preferredSource: automation.preferredMediaSource,
+        bankOnly: mediaChoice === "imageBank",
         recentMediaUsage,
         excluded,
       }) : Promise.resolve(null),
@@ -379,24 +396,27 @@ export async function POST(request: Request) {
   const generatePart = (kind: "image" | "video", outputFormat: InrAgentMediaFormatPlan["defaultFormat"] | undefined, index: number, imageFallback = false) => {
     const requestFormat = imageFallback ? originalGenerationFormatPlan?.defaultFormat : outputFormat;
     const baseRequestId = `${mediaRequestScope}${requestFormat ? `:format:${requestFormat}` : ""}:part:${index}`;
+    const maximumCredits = mediaChoice && !isCron && !isAdmin && outputFormat ? inrAgentManualMediaUnitBudget(kind, outputFormat)
+      : imageFallback ? imagePartLimit : partLimit;
     return generateInrAgentMedia({
       supabase: supabaseAdmin, accountId: userId, actorAuthUserId: actorUserId,
-      idea: requestedImageCount === 3
-        ? `${generationIdea}\n\nCARROUSEL COHÉRENT DE 3 IMAGES — visuel ${index + 1}/3. Même sujet et identité visuelle, cadrage et détail complémentaires aux autres visuels. Aucun fait, résultat client ou chantier inventé.`
+      idea: requestedImageCount > 1
+        ? `${generationIdea}\n\nCARROUSEL COHÉRENT DE ${requestedImageCount} IMAGES — visuel ${index + 1}/${requestedImageCount}. Même sujet et identité visuelle, cadrage et détail complémentaires aux autres visuels. Aucun fait, résultat client ou chantier inventé.`
         : generationIdea,
       theme: generationTheme, kind, adminUnlimited: isAdmin,
-      studioMediaPreferencePercent: automation.studioMediaPreferencePercent,
+      studioMediaPreferencePercent: mediaChoice && typeof mediaSnapshot.studioMediaPreferencePercent === "number"
+        ? mediaSnapshot.studioMediaPreferencePercent : automation.studioMediaPreferencePercent,
       studioPreferences: generationStudioPreferences,
       variantSeed: `${mediaRequestScope}:${index}`,
       generationRequestId: imageFallback
         ? `${baseRequestId}:image-fallback${outputFormat && outputFormat !== requestFormat ? `:format:${outputFormat}` : ""}` : baseRequestId,
       videoDurationSeconds: kind === "video" ? videoDurationSeconds : undefined,
       outputFormat, automaticEditorialActionId: isCron ? editorialTarget?.id : undefined,
-      maximumCredits: imageFallback ? imagePartLimit : partLimit, fallbackImageCreditLimit: imagePartLimit,
+      maximumCredits, fallbackImageCreditLimit: imagePartLimit,
       enginePolicyVersion: mediaSnapshot.enginePolicyVersion === 2 ? 2 : undefined,
       legacyFrozenRequest: reuseMediaSnapshot && mediaSnapshot.enginePolicyVersion !== 2,
       engineSeed: mediaRequestScope,
-      allowImageFallback: channels.some((channel) => channel !== "youtube_shorts"),
+      allowImageFallback: !mediaChoice && channels.some((channel) => channel !== "youtube_shorts"),
       imageFallbackFormat: fallbackImagePlan?.defaultFormat,
     });
   };
@@ -411,7 +431,7 @@ export async function POST(request: Request) {
       generatedMediaResults.push(result);
       if (result.kind === "image" && result.fallback?.outputFormat) actualFormat = result.fallback.outputFormat;
       if (result.item) formatAssets.push(generatedPickerItemToAgentMedia({ item: result.item, business }));
-      if (result.outcome === "content_rejected") break;
+      if (result.outcome === "content_rejected" || mediaChoice && !result.item) break;
     }
     generatedAssetsByFormat[actualFormat] = formatAssets;
   }));
@@ -495,8 +515,8 @@ export async function POST(request: Request) {
       {
         error: primaryOutcome === "quota_reached"
           ? "Le quota de médias est insuffisant pour terminer cette publication. Les médias déjà préparés sont conservés pour la reprise."
-          : desiredMediaCount === 3
-          ? "Le carrousel doit contenir ses trois images avant validation. La préparation sera reprise sans regénérer les images déjà obtenues."
+          : desiredMediaCount > 1
+          ? `Le carrousel doit contenir ses ${desiredMediaCount === 5 ? "cinq" : "trois"} images avant validation. La préparation sera reprise sans regénérer les images déjà obtenues.`
           : "Le média de cette publication n’a pas pu être préparé. Réessayez dans quelques instants.",
         code: "editorial_media_required_unavailable",
         retryable: true,
@@ -543,7 +563,8 @@ export async function POST(request: Request) {
       : ""
     : "";
   const mediaSelectionTrace = {
-    policyVersion: "media_selection_v8_shared_editorial_instant_mix",
+    policyVersion: mediaChoice ? "explicit_publication_media_mix_v1" : "media_selection_v8_shared_editorial_instant_mix",
+    ...(mediaChoice ? { mediaChoice } : {}),
     editorialPlan: editorialTarget?.plan || null,
     editorialFocus: publicationFocus,
     mediaSubjectSource,
@@ -557,15 +578,15 @@ export async function POST(request: Request) {
       : null,
     triedSources: [
       ...(shouldGenerateMedia ? ["ai_media_generation"] : []),
-      ...(automation.useImageBank
+      ...(mediaChoice ? (mediaChoice === "imageBank" && !ghostOnlyPublication ? ["inrcy_image_bank"] : []) : automation.useImageBank
         ? ["pro_media_library", "inrcy_image_bank"]
         : []),
     ],
     sourcePolicy: {
-      proMediaLibrary: "owned_media_allowed_with_recent_reuse_exclusion",
+      proMediaLibrary: mediaChoice ? "not_selected" : "owned_media_allowed_with_recent_reuse_exclusion",
       imageBank: "job_exact_then_generic_sector_only",
       imageBankGlobalFallbackAllowed: false,
-      imageBankDiversificationRate: IMAGE_BANK_DIVERSIFICATION_RATE,
+      imageBankDiversificationRate: mediaChoice ? 0 : IMAGE_BANK_DIVERSIFICATION_RATE,
     },
     classification: {
       sector: businessProfession.sector,
@@ -722,6 +743,10 @@ export async function POST(request: Request) {
     variants: { version: 1, kind: imageFallbackUsed ? "image" : generatedKind,
       ...(imageFallbackUsed ? { fallbackFromVideo: true as const } : {}),
       defaultFormat: generationFormatPlan.defaultFormat, byFormat: generatedAssetsByFormat }, channels,
+  }) : mediaChoice === "imageBank" && media ? bindInrAgentMediaFormatVariants<ImageBankAsset>({
+    // Both placements use the licensed original. Server image preparation
+    // fits it into each channel's canvas without generating a second asset.
+    variants: { version: 1, kind: "image", defaultFormat: "portrait", byFormat: { portrait: images, story: images } }, channels,
   }) : null;
   const channelSelectedMedia = (channel: string) => channel === "threads" && threadsPublicationSettings?.mode === "ghost" ? null
     : mediaFormatBindings ? mediaFormatBindings.imagesByChannel[channel]?.[0] || mediaFormatBindings.videoByChannel[channel] || null : media;
@@ -771,6 +796,9 @@ export async function POST(request: Request) {
       if (!channels.some((channel) => hasUsefulContent(versions[channel]))) {
         throw new Error("inr_agent_publication_generation_empty");
       }
+    } catch (error) {
+      if (!isInrAgentPublicationWriterTimeout(error)) throw error;
+      return NextResponse.json({ error: INR_AGENT_WRITER_TIMEOUT_MESSAGE, code: INR_AGENT_WRITER_TIMEOUT, retryable: true }, { status: 504 });
     } finally {
       aiGenerationMs = Date.now() - aiGenerationStartedAt;
     }
@@ -831,6 +859,7 @@ export async function POST(request: Request) {
       media,
       mediaAsset: media,
       mediaAssets,
+      ...(mediaChoice ? { mediaChoice } : {}),
       ...(mediaFormatBindings || {}),
       mediaSelectionTrace,
       ...(mediaSnapshot.enginePolicyVersion === 2 ? { mediaEnginePolicyVersion: 2 } : {}),

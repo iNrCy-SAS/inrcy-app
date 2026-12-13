@@ -4,6 +4,8 @@ import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { buildStorageContentUrl } from "@/lib/storageContentUrl";
 import { type InrAgentAutomationSettings, type InrAgentPreferredMediaSource, type InrAgentTheme } from "@/lib/inrAgentSettings";
+import type { InrAgentPublicationMediaChoice } from "@/lib/inrAgentPublicationMediaMix";
+import { InrAgentMediaUnderstandingError } from "@/lib/inrAgentMediaUnderstandingError";
 import { type JsonRecord, type ImageBankAsset, type RecentMediaUsage, type MediaSelectionAttempt, type InrAgentPublicationPreparationContext } from "@/lib/inrAgentPublicationPreparationTypes";
 import { cleanList, cleanText, asRecord, normalizeCatalogSlug, getBusinessProfession } from "@/lib/inrAgentPublicationPreparationPolicy";
 
@@ -383,6 +385,7 @@ async function pickImageFromBank(args: {
   theme: InrAgentTheme;
   recentMediaUsage: RecentMediaUsage;
   attempts?: MediaSelectionAttempt[];
+  magnificOnly?: boolean;
 }): Promise<ImageBankAsset | null> {
   const { sector, profession } = getBusinessProfession(args.business);
 
@@ -420,20 +423,23 @@ async function pickImageFromBank(args: {
   try {
     const select =
       "id,storage_path,title,sector,job,tags,orientation,source,usage_count,created_at";
+    const activeBank = () => {
+      const query = supabaseAdmin.from("inrcy_image_bank").select(select).eq("is_active", true);
+      // The bank importer records Freepik / Magnific as "freepik".
+      return args.magnificOnly ? query.in("source", ["freepik", "magnific"]) : query;
+    };
 
     // Sécurité métier stricte : la banque iNrCy ne doit jamais fournir une image
     // d'un autre métier au hasard. On accepte uniquement le métier exact. Le
     // fallback secteur est réservé aux médias explicitement génériques.
     if (sector && sector !== "autre" && profession) {
-      const { data } = await supabaseAdmin
-        .from("inrcy_image_bank")
-        .select(select)
-        .eq("is_active", true)
+      const { data, error } = await activeBank()
         .eq("sector", sector)
         .eq("job", profession)
         .order("usage_count", { ascending: true })
         .order("created_at", { ascending: false })
         .limit(40);
+      if (error && args.magnificOnly) throw error;
 
       const originalRows = Array.isArray(data) ? data : [];
       const rows = filterRecentlyUsedRows(
@@ -456,14 +462,12 @@ async function pickImageFromBank(args: {
     }
 
     if (sector && sector !== "autre") {
-      const { data } = await supabaseAdmin
-        .from("inrcy_image_bank")
-        .select(select)
-        .eq("is_active", true)
+      const { data, error } = await activeBank()
         .eq("sector", sector)
         .order("usage_count", { ascending: true })
         .order("created_at", { ascending: false })
         .limit(50);
+      if (error && args.magnificOnly) throw error;
 
       const originalRows = Array.isArray(data) ? data : [];
       const genericRows = originalRows.filter(isGenericImageBankJob);
@@ -492,7 +496,8 @@ async function pickImageFromBank(args: {
     }
 
     return null;
-  } catch {
+  } catch (error) {
+    if (args.magnificOnly) throw new InrAgentMediaUnderstandingError("storage", error);
     return null;
   }
 }
@@ -577,6 +582,7 @@ async function pickDiversifiedMedia(args: {
   videoDurationSeconds?: 8;
   preferredSource: InrAgentPreferredMediaSource;
   recentMediaUsage: RecentMediaUsage;
+  bankOnly?: boolean;
 }): Promise<{
   media: ImageBankAsset | null;
   diversificationTrace: MediaDiversificationTrace;
@@ -584,12 +590,13 @@ async function pickDiversifiedMedia(args: {
   imageBankCandidate: ReturnType<typeof getCandidateSummary>;
 }> {
   const attempts: MediaSelectionAttempt[] = [];
-  const proMedia = await pickMediaFromProLibrary({ ...args, attempts });
+  const proMedia = args.bankOnly ? null : await pickMediaFromProLibrary({ ...args, attempts });
   const imageBankMedia = args.preferredTypes.includes("image") ? await pickImageFromBank({
     business: args.business,
     theme: args.theme,
     recentMediaUsage: args.recentMediaUsage,
     attempts,
+    magnificOnly: args.bankOnly,
   }) : null;
 
   let selected: ImageBankAsset | null = null;
@@ -643,20 +650,25 @@ export async function selectInrAgentPublicationMedia(args: {
   ghostOnlyPublication: boolean;
   automaticMediaKind: "image" | "video";
   requestedImageCount: number;
+  mediaChoice?: InrAgentPublicationMediaChoice;
+  reuseSelection?: boolean;
   videoDurationSeconds?: 8;
 }) {
   const { business, automation, agentTheme, ghostOnlyPublication, automaticMediaKind, requestedImageCount, videoDurationSeconds } = args;
   const userId = args.context.accountId;
   const prefersExistingVideo = automaticMediaKind === "video";
   const recentMediaUsage = await loadRecentMediaUsage(userId);
-  const diversifiedMediaSelection = !ghostOnlyPublication && automation.useImageBank
+  const bankOnly = args.mediaChoice === "imageBank";
+  const preferredSource = bankOnly ? "image_bank" : automation.preferredMediaSource;
+  const useExisting = args.mediaChoice ? bankOnly : automation.useImageBank;
+  const diversifiedMediaSelection = !ghostOnlyPublication && useExisting && !args.reuseSelection
     ? await pickDiversifiedMedia({
         userId,
         business,
         theme: agentTheme,
         preferredTypes: prefersExistingVideo ? ["video"] : ["image"],
         videoDurationSeconds,
-        preferredSource: automation.preferredMediaSource,
+        preferredSource, bankOnly,
         recentMediaUsage,
       })
     : {
@@ -666,8 +678,8 @@ export async function selectInrAgentPublicationMedia(args: {
           imageBankMedia: null,
           selected: null,
           roll: null,
-          decisionReason: "image_bank_disabled_in_automation_settings",
-          preferredSource: automation.preferredMediaSource,
+          decisionReason: args.mediaChoice && !bankOnly ? "fresh_ai_generation_required" : "image_bank_disabled_in_automation_settings",
+          preferredSource: args.mediaChoice && !bankOnly ? "ai_generation" : preferredSource,
         }),
         proCandidate: null,
         imageBankCandidate: null,
@@ -684,7 +696,7 @@ export async function selectInrAgentPublicationMedia(args: {
     storageKeys: new Set(recentMediaUsage.storageKeys),
   };
   // Les trois visuels sont distincts, même lorsque la médiathèque est prioritaire.
-  while (automation.useImageBank && automaticMediaKind === "image" &&
+  while (useExisting && automaticMediaKind === "image" &&
     fallbackAssets.length > 0 && fallbackAssets.length < requestedImageCount) {
     for (const asset of fallbackAssets) {
       if (asset.librarySource === "pro_media_library") carouselSelectionUsage.proMediaIds.add(asset.id);
@@ -693,7 +705,7 @@ export async function selectInrAgentPublicationMedia(args: {
     }
     const next = await pickDiversifiedMedia({
       userId, business, theme: agentTheme, preferredTypes: ["image"],
-      preferredSource: automation.preferredMediaSource, recentMediaUsage: carouselSelectionUsage,
+      preferredSource, bankOnly, recentMediaUsage: carouselSelectionUsage,
     });
     if (!next.media || fallbackAssets.some((asset) => asset.id === next.media?.id || asset.storagePath === next.media?.storagePath)) break;
     fallbackAssets.push(next.media);
@@ -708,6 +720,7 @@ export async function selectInrAgentReplacementImage(args: {
   preferredSource: InrAgentPreferredMediaSource;
   recentMediaUsage: RecentMediaUsage;
   excluded: ImageBankAsset[];
+  bankOnly?: boolean;
 }) {
   const recentMediaUsage = {
     ...args.recentMediaUsage,
@@ -726,7 +739,8 @@ export async function selectInrAgentReplacementImage(args: {
     business: args.business,
     theme: args.agentTheme,
     preferredTypes: ["image"],
-    preferredSource: args.preferredSource,
+    preferredSource: args.bankOnly ? "image_bank" : args.preferredSource,
+    bankOnly: args.bankOnly,
     recentMediaUsage,
   });
   return media;

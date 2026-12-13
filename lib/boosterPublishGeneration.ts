@@ -250,7 +250,7 @@ function canRetainSafeVersionsOnRepairTimeout(args: {
   versions: Partial<Record<BoosterChannels, ChannelPost>>;
   languageCode: string;
 }) {
-  if (args.aiFeature !== "booster.publish") return false;
+  if (args.aiFeature !== "booster.publish" && args.aiFeature !== "agent.publish") return false;
   const code = args.error && typeof args.error === "object" && "code" in args.error
     ? String((args.error as { code?: unknown }).code || "")
     : "";
@@ -1783,12 +1783,10 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
   // critique ni diminuer la qualité des canaux Approfondi.
   const rawVersions: Partial<Record<BoosterChannels, Partial<ChannelPost>>> = {};
   const primaryGenerationStartedAt = Date.now();
-  const primaryDeadlineAt = aiFeature === "booster.publish"
-    ? operationDeadlineAt - Math.min(
+  const primaryDeadlineAt = operationDeadlineAt - Math.min(
         BOOSTER_QUALITY_REPAIR_RESERVE_MS,
         Math.max(0, operationDeadlineAt - Date.now() - 6_000),
-      )
-    : operationDeadlineAt;
+      );
   try {
     const primaryResults = await Promise.allSettled(
       primaryBatches.map((batch) =>
@@ -1907,7 +1905,7 @@ export async function generateSharedBoosterPosts(args: GenerateSharedBoosterPost
     const repairStartedAt = Date.now();
     // Do not return to an unavailable selected model after another provider has
     // already recovered the content. Keep its successful transport for repair.
-    const repairFallback = aiFeature === "booster.publish" ? aiFallback : undefined;
+    const repairFallback = aiFallback;
     const repairProfile = repairFallback
       ? { ...generationProfile, preferences: { ...generationProfile.preferences, engine: repairFallback.finalEngine } }
       : generationProfile;

@@ -186,7 +186,7 @@ test("la préparation transmet les médias choisis jusqu'à Booster et à l'agen
   assert.match(client, /selectedPreparedAction\.scheduledFor/);
   assert.match(regenerate, /INR_AGENT_IMAGES_PER_PUBLICATION/);
   assert.doesNotMatch(regenerate, /seconde image complémentaire/);
-  assert.match(server, /lostImages \+= Number\(plan\.imageCount\) === 3 \? 3 : INR_AGENT_IMAGES_PER_PUBLICATION/);
+  assert.match(server, /lostImages \+= plan\.mediaChoice === "carousel5" \? 5 : Number\(plan\.imageCount\) === 3 \? 3 : INR_AGENT_IMAGES_PER_PUBLICATION/);
   assert.match(server, /requiredImages \+= slot\.imageCount/);
   assert.match(server, /requiredVideoSeconds \+= slot\.videoDurationSeconds \|\| 24/);
   assert.match(messages, /en conservant leur format et le nombre d’images/);
@@ -245,7 +245,7 @@ test("le direct applique le mix partagé et bannit YouTube d'une image", () => {
 
   assert.match(prepare, /loadInstantMediaMixState/);
   const instantMix = read("lib/inrAgentInstantMediaState.ts");
-  assert.match(instantMix, /inrAgentPublicationMediaAt\(preparedPublications\s*\+\s*1,\s*mediaTypes\)/);
+  assert.match(instantMix, /inrAgentPublicationMediaAt\(preparedPublications\s*\+\s*1,\s*mediaTypes,\s*undefined,\s*mix\)/);
   assert.match(instantMix, /preparedManually:\s*true/);
   assert.match(instantMix, /editorialPlan:\s*false/);
   assert.match(instantMix, /contains\("payload",\s*\{mediaType:"video"\}\)/);
