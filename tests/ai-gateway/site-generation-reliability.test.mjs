@@ -74,11 +74,27 @@ test('all provider timeouts stop before the original operation deadline and neve
  const h=runtime({http:()=>({durationMs:500000})});await assert.rejects(h.reviewed(),e=>e.code==='SITE_AI_UNAVAILABLE');
  assert.deepEqual(h.requests.map(r=>r.timeoutMs),[110000,70000,55000]);assert.equal(h.elapsed(),235000);assert.equal(h.requests.length,3);assert.ok(h.requests.every(r=>r.deadlineAt===h.requests[0].deadlineAt));
 });
-test('other features retain their generic fallback timeouts and routing',async()=>{
- const h=runtime({http:(_r,i)=>i<2?{durationMs:1000,status:503}:{durationMs:1000,value:{ok:true}}}),client=h.load('lib/aiGatewayClient.ts');
- await client.aiGenerateJSON({feature:'agent.publish',engine:'mistral',system:'JSON only',input:'Synthetic input',maxOutputTokens:128});
- assert.equal(h.requests[1].timeoutMs,30000);assert.equal(h.requests[2].timeoutMs,28000);
-});
+for (const [feature, directTimeoutMs] of [
+ ['agent.campaign', 28_000],
+ ['mails.generate', 28_000],
+ ['agent.publish', 45_000],
+]) {
+ test(`${feature} retains its own fallback timeouts and provider route`, async () => {
+  const h = runtime({http: (_request, index) => index < 2
+   ? {durationMs: 1000, status: 503}
+   : {durationMs: 1000, value: {ok: true}}});
+  const client = h.load('lib/aiGatewayClient.ts');
+  await client.aiGenerateJSON({feature, engine: 'mistral', system: 'JSON only', input: 'Synthetic input', maxOutputTokens: 128});
+
+  assert.deepEqual(h.requests.map(r => new URL(r.url).hostname), ['gateway.invalid', 'gateway.invalid', 'api.openai.com']);
+  const [primary, gatewayFallback, directFallback] = h.requests;
+  assert.match(primary.body.model, /^mistral\//);
+  assert.match(gatewayFallback.body.model, /^openai\//);
+  assert.equal(directFallback.body.model, gatewayFallback.body.model.slice('openai/'.length));
+  assert.equal(gatewayFallback.timeoutMs, 30_000);
+  assert.equal(directFallback.timeoutMs, directTimeoutMs);
+ });
+}
 test('a short inherited deadline is never extended by Sites timings',async()=>{
  const h=runtime(),client=h.load('lib/aiGatewayClient.ts'),deadlineAt=h.now()+12000;
  await client.aiGenerateJSON({feature:'sites.generate',engine:'mistral',system:'JSON only',input:'Synthetic input',maxOutputTokens:128,deadlineAt});
