@@ -12,6 +12,7 @@ const clay = `
   &>${opening}{
     background:var(--print-solid);color:var(--print-solid-ink);padding:clamp(22px,3.8vw,64px);
     border-radius:.3rem clamp(36px,7vw,125px) .3rem .3rem;isolation:isolate;
+    & a.inrcy-site-cta{background:var(--site-accent);color:var(--site-button-text)}
     &::before{content:"";position:absolute;inset:auto 0 0;height:12px;z-index:-1;background:radial-gradient(ellipse at 50% 100%,var(--print-paper) 49%,transparent 55%) center bottom / 30px 11px repeat-x}
     & .inrcy-system-heading h1{font-style:italic;max-width:14ch;line-height:.98}
     & .inrcy-system-plates{position:relative;padding:.45rem 0 1.15rem;isolation:isolate;border:0}
@@ -24,7 +25,7 @@ const clay = `
   }
   & ${chapter}:nth-child(3n+1){padding:clamp(22px,3vw,52px);background:var(--print-light);color:var(--print-light-ink);border-radius:.3rem 3.5rem .3rem .3rem}
   & ${interior},& ${contact}{background:var(--print-pop);color:var(--print-pop-ink);padding:clamp(18px,3.2vw,58px);border:0;border-radius:clamp(22px,3vw,52px) .3rem .3rem .3rem}
-  & ${interior} .inrcy-visual-index{border-color:currentColor}
+  & ${interior} .inrcy-visual-index{color:inherit;border-color:currentColor}
   & ${contact} .inrcy-contact-heading{border-top:0}
   & ${contact} .inrcy-contact-heading h1{font-style:italic}
   & .inrcy-site-sections [data-edition-surface] .inrcy-reading-list[data-compact]>li{border-radius:1.75em 1.4em 1.7em 1.2em / 1.1em 1.3em 1.2em 1.4em;padding:.45em 1.15em;background:var(--print-pop);color:var(--print-pop-ink);border:1px solid currentColor}

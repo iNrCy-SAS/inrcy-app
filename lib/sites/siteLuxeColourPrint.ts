@@ -99,7 +99,7 @@ ${opening} .inrcy-system-heading::before{content:"";display:block;width:clamp(48
   background:repeating-linear-gradient(124deg,var(--print-solid) 0 8px,transparent 8px 13px)}
 ${opening} .inrcy-system-heading h1{font-size:clamp(49px,7vw,120px);line-height:.91;max-width:13ch;font-weight:600;letter-spacing:-.065em}
 ${opening} .inrcy-system-text{align-self:start;margin:0;border:0;max-width:54ch;padding:1.35rem ${space} clamp(24px,3.2vw,54px)}
-${opening} .inrcy-system-text .inrcy-site-cta{background:var(--print-solid);color:var(--print-solid-ink);padding:.66em 1.05em;border:0;border-radius:0}
+${opening} .inrcy-system-text .inrcy-site-cta{background:var(--site-accent);color:var(--site-button-text);padding:.66em 1.05em;border:0;border-radius:0}
 ${opening} .inrcy-system-plates{align-self:stretch;display:grid;align-content:stretch;gap:0;max-height:none;isolation:isolate;
   padding:0 clamp(8px,1vw,20px) clamp(8px,1vw,20px) 0;border:0;background:var(--print-pop)}
 ${opening} .inrcy-system-plates figure{align-self:stretch;width:100%;height:auto;min-height:0;max-height:none;aspect-ratio:auto}

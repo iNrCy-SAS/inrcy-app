@@ -1,5 +1,6 @@
 import {project as nativeProject} from './static-backend-fixture.mjs';
 import {compositionProject} from './composition-renderer.fixture.mjs';
+import {createHash} from 'node:crypto';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {modules,ACCOUNT,SiteApiError} from './import-ai.fixture.mjs';
@@ -71,8 +72,18 @@ test('only an opted-in automatic slot receives an illustrated FLUX request from 
  assert.match(drawing.request.freePrompt,/Sérigraphie/u);
  assert.match(drawing.request.freePrompt,/Accordage de pianos/u);
  assert.equal(drawing.request.useBusinessDna,true);assert.equal(drawing.request.imageEngine,'flux');assert.equal(drawing.quote.credits,0);
+ assert.equal(createHash('sha256').update(drawing.request.freePrompt).digest('hex'),'f403ce685f8578d4dc1667286a8cef74bdd3d40ed0285d2e9fe6a20a1214a863','approved version-one prompt is byte-stable');
+ const current=await prepare({collectionIndex:0,photoFunding:'included',printVersion:2});
+ const line=current.request.freePrompt.split('\n').find(row=>row.startsWith('Tirage limité'));
+ assert.ok(line.includes('couleur exacte de la charte '+p.palette.accent));
+ assert.equal(line.match(/#[0-9a-f]{6}/igu).length,3);
+ assert.match(line,/sans teinte complémentaire ni couleur ajoutée/u);
+ assert.equal(current.request.requestId,drawing.request.requestId);
+ const gallery={collectionIndex:1,slot:'gallery',photoFunding:'included'};
+ assert.equal((await prepare({...gallery,printVersion:2})).request.freePrompt,(await prepare({...gallery,printVersion:1})).request.freePrompt);
  const old=await prepare({collectionIndex:0,photoFunding:'included'}),manual=await prepare({});
  for(const other of [old,manual]) assert.match(other.request.freePrompt,/Crée une seule photographie/u);
  assert.equal(old.request.requestId,drawing.request.requestId);
  await assert.rejects(prepare({printVersion:1}),error=>error.code==='SITE_IMAGE_INVALID_REQUEST');
+ await assert.rejects(prepare({collectionIndex:0,printVersion:3}),error=>error.code==='SITE_IMAGE_INVALID_REQUEST');
 });

@@ -2,33 +2,33 @@ import { generatedAccentText } from "./generatedProject";
 import type { SiteGeneratedProject } from "./generationContracts";
 import type { SiteDesignSystem } from "./siteDesignSystems";
 
-function luminance(hex: string) {
+export function siteColourLuminance(hex: string) {
   const [r,g,b] = [1,3,5].map(i=>Number.parseInt(hex.slice(i,i+2),16)/255)
     .map(v=>v<=.04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
   return .2126*r + .7152*g + .0722*b;
 }
 
 export function readableSiteInk(background: string, candidate: string): string {
-  const a = luminance(background), b = luminance(candidate);
+  const a = siteColourLuminance(background), b = siteColourLuminance(candidate);
   return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5 ? candidate : generatedAccentText(background);
 }
 
-function mix(a: string, b: string, weight: number) {
+export function mixSiteColours(a: string, b: string, weight: number) {
   return "#" + [1,3,5].map(i=>Math.round(Number.parseInt(a.slice(i,i+2),16)*(1-weight)
     + Number.parseInt(b.slice(i,i+2),16)*weight).toString(16).padStart(2,"0")).join("");
 }
 
 export function siteEditionPalette(p: SiteGeneratedProject["palette"], style: SiteDesignSystem["style"]) {
-  const darkest = luminance(p.text)<luminance(p.background) ? p.text : p.background;
-  const ink = generatedAccentText(darkest)==="#ffffff" ? darkest : mix("#171717",p.accent,.06);
-  const wash = mix(p.background,p.accent,style==="luxe" ? .055 : .09);
+  const darkest = siteColourLuminance(p.text)<siteColourLuminance(p.background) ? p.text : p.background;
+  const ink = generatedAccentText(darkest)==="#ffffff" ? darkest : mixSiteColours("#171717",p.accent,.06);
+  const wash = mixSiteColours(p.background,p.accent,style==="luxe" ? .055 : .09);
   const band = style==="dynamique" ? ink : wash;
   const bandText = readableSiteInk(band,style==="dynamique" ? p.background : p.text);
-  const texture = mix(band,bandText,.07);
+  const texture = mixSiteColours(band,bandText,.07);
   return {
     ink, reversed:readableSiteInk(ink,p.background), wash, band,
     bandText, bandTexture:readableSiteInk(texture,bandText) === bandText ? texture : band,
-    marks:[p.accent,mix(p.accent,p.background,.37),ink],
+    marks:[p.accent,mixSiteColours(p.accent,p.background,.37),ink],
   };
 }
 

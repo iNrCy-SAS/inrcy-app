@@ -1,6 +1,11 @@
 import type { SiteGeneratedImage } from "./generationContracts";
 
 export type SiteImageSlot = "hero" | "gallery";
+/** Version of the illustration brief captured before automatic generation. */
+export type SiteImagePrintVersion = 1 | 2;
+export function isSiteImagePrintVersion(value: unknown): value is SiteImagePrintVersion {
+  return value === 1 || value === 2;
+}
 export type SiteImageLibraryItem = { id: string; title: string; previewUrl: string; width: number | null; height: number | null };
 export type SiteImageLibraryResult = { ok: true; accountId: string; items: SiteImageLibraryItem[]; nextOffset: number | null };
 export type SiteImageSelectionResult = { ok: true; accountId: string; image: SiteGeneratedImage };

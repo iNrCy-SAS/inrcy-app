@@ -45,11 +45,11 @@ function fixture(options={}){
  const prepare=async(account,p,slot,direction,_signal,requestId,index,funding,printVersion)=>{
   assert.equal(account,ACCOUNT);events.push(['prepare',slot,direction,funding,p,printVersion,index]);
   const internal=options.credits??5,credits=funding==='included'||funding==='edits'&&options.unlimited?0:funding==='edits'?1:internal,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
-  const prompt=options.prompt?options.prompt(p,slot,direction,printVersion===1?index:undefined):'Approved image brief';
+  const prompt=options.prompt?options.prompt(p,slot,direction,printVersion?index:undefined,printVersion):'Approved image brief';
   return{ok:true,accountId:ACCOUNT,...(funding?{imageGrant:'s2.test.'+'a'.repeat(64)}:{}),suggestedAlt:'A prepared visual',quote:{credits,...(funding==='edits'&&options.unlimited?{unlimited:true}:{}),...(funding?{funding}:{remaining:balance}),tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:prompt,useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:internal,creditTariffVersion:'v1',creditQuoteId:quoteId}};
  };
  const generate=async(account,preparation,_signal,requireUnlimited=false)=>{
-  const id=preparation.request.requestId;events.push(['generate',id,requireUnlimited]);assert.equal(current?.preparation?.request.requestId,id,'paid intent must be durable first');
+  const id=preparation.request.requestId;events.push(['generate',id,requireUnlimited,preparation.request.freePrompt]);assert.equal(current?.preparation?.request.requestId,id,'paid intent must be durable first');
   active++;peak=Math.max(peak,active);await Promise.resolve();active--;
   if(!generated.has(id)){supplier.set(id,(supplier.get(id)??0)+1);const image=asset(1000+generated.size);assets.set(image.id,image);generated.set(id,image.id);balance-=requireUnlimited ? 0 : preparation.quote.credits;}
   if(options.loseGenerationAck===generated.size&&!options.ackLost){options.ackLost=true;throw Error('Generation acknowledgment lost');}
@@ -83,6 +83,7 @@ test('new signed commissions keep the trade, design inks, source media and idemp
   const p=validProject(system.pages),program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(system.pages,2);
   const subject=trades[(i+Math.floor(i/3))%trades.length],source=structuredClone(p.pages[0]);
   Object.assign(p,{title:subject,tagline:subject,creationProgram:{version:2,id:program.id},designIdentity:{luxe:'luxury',dynamique:'dynamic',authentique:'authentic'}[system.style],designSystem:system.id,editorialVolume:'long-form-v1'});
+  p.palette.accent=['#bd4354','#3289ce','#8b8b8b'][i%3];
   p.pages=program.pages.map(page=>({...structuredClone(source),id:page.id,title:subject,sections:page.blocks.map((block,n)=>({type:block.type,title:subject+' '+n,body:'Description de '+subject,items:[],cta:null}))}));
   const inks=load('lib/sites/sitePrintPalette.ts').sitePrintPalette(p.palette,system);
   const requests=[],options={prompt:(...args)=>{const text=siteImagePrompt(...args);requests.push(text);return text;}};
@@ -94,16 +95,30 @@ test('new signed commissions keep the trade, design inks, source media and idemp
   assert.equal(requests.length,4*system.pages-2);
   assert.equal(requests.filter(text=>text.startsWith('Crée une seule photographie')).length,requests.length-2);
   for(const prompt of drawings){
-   assert.ok(prompt.includes(subject)&&prompt.includes(inks.solid)&&prompt.includes(inks.pop));
+   const line=prompt.split('\n').find(row=>row.startsWith('Tirage limité'));
+   assert.ok(prompt.includes(subject));
+   assert.deepEqual(line.match(/#[0-9a-f]{6}/igu),[inks.paper,inks.paperInk,p.palette.accent]);
    assert.doesNotMatch(prompt,/Atelier Silex|architecture intérieure/iu);
    assert.match(prompt,/recadrage mobile/u);
   }
   techniques.add(drawings[0].match(/Technique : ([^\n]+)/u)[1]);
   const final=structuredClone(f.current);
-  assert.equal(final.printVersion,1);
+  assert.equal(final.printVersion,2);
   await execute(chosen,policy,final);
   assert.equal(f.generated.size,requests.length);
   if(i===0){
+   const recovery=fixture({prompt:siteImagePrompt,loseGenerationAck:1});
+   const resume=(policy,pending)=>recovery.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection:chosen,policy,pending,
+    signal:AbortSignal.timeout(10000),persistPending:recovery.persist});
+   await assert.rejects(resume({...policy,printVersion:1}),/acknowledgment lost/i);
+   const first=structuredClone(recovery.current);
+   assert.match(first.preparation.request.freePrompt,/Encres du site/u);
+   await resume(policy,first);
+   const retries=recovery.events.filter(e=>e[0]==='generate'&&e[1]===first.preparation.request.requestId);
+   assert.deepEqual(retries.map(e=>e[3]),[first.preparation.request.freePrompt,first.preparation.request.freePrompt]);
+   assert.equal(recovery.current.printVersion,1);
+   assert.ok(recovery.events.filter(e=>e[0]==='prepare').every(e=>e[5]===1));
+   assert.ok([...recovery.supplier.values()].every(count=>count===1));
    // A previous release had no print marker. Remaining requests on its checkpoint keep their photographic direction.
    const snapshot=structuredClone(f.checkpoints.find(q=>q?.completed.length===1 && q.preparation===null));
    delete snapshot.printVersion;

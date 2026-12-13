@@ -54,6 +54,22 @@ test('nine print palettes adapt to the brand, keep neutral accents neutral and p
   assert.equal(solids.size,9);
 });
 
+test('a single blue ink never introduces a second hue, and the same print follows a new paper stock',()=>{
+  const blue={background:'#ffffff',surface:'#e6e6e6',text:'#222222',accent:'#2626cc'};
+  for(const system of SITE_DESIGN_SYSTEMS){
+    const print=sitePrintPalette(blue,system);
+    for(const role of ['solid','light','dark','pop','paper']){
+      const [r,g,b]=print[role].slice(1).match(/../gu).map(c=>parseInt(c,16));
+      assert.equal(r,g,system.id+' '+role);
+      assert.ok(b>=g,system.id+' '+role);
+    }
+    const next=sitePrintPalette({...blue,surface:'#cbcbe8'},system);
+    assert.notEqual(print.paper,next.paper);
+    assert.notEqual(print.light,next.light);
+    if(system.id==='dynamique-6')assert.equal(print.solid,blue.accent);
+  }
+});
+
 test('each signed programme leaves prose on the page and reserves exact local retouches',()=>{
   for(const system of SITE_DESIGN_SYSTEMS){
     const project=compositionProject('editorial',true),program=siteCreationProgram(system.pages,2);

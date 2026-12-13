@@ -12,6 +12,7 @@ import { estimateAiMediaImageSupplierCostMicroUsd } from "@/lib/aiMediaCreditsPr
 import { siteCreationBudget } from "./siteCreationBudget";
 import { sitePrintCommission } from "./sitePrintCommission";
 import { sitePrintPalette } from "./sitePrintPalette";
+import { historicalMediaInkDirection } from "./sitePrintMediaInksV1";
 import { parseGeneratedSite } from "./generatedProject";
 import { requirePublishedFileReference } from "./sitePublishedProjectGuard";
 import { SITE_PROJECT_HTTP_MAX_BYTES, SITE_PROJECT_MAX_BYTES } from "./siteProjectLimits";
@@ -19,7 +20,7 @@ import { readSiteBody, requireSiteMutation, siteId, SiteApiError, siteJson, site
 import { SITE_IMAGE_BUCKET, SITE_IMAGE_MAX_BYTES, SITE_IMAGE_MAX_DIMENSION, SITE_IMAGE_OUTPUT_MAX_BYTES,
   SITE_IMAGE_ORIGIN, SITE_IMAGE_GALLERY_LIMIT, isApprovedSiteImageUrl, siteImagePublicUrl, siteImageStoragePath, suggestedSiteImageAlt } from "./siteImagePolicy";
 import type { SiteGeneratedImage, SiteGeneratedProject } from "./generationContracts";
-import type { SiteImageErrorCode, SiteImageLibraryResult, SiteImagePreparationResult, SiteImageSelectionResult, SiteImageSlot } from "./imageContracts";
+import { isSiteImagePrintVersion, type SiteImagePrintVersion, type SiteImageErrorCode, type SiteImageLibraryResult, type SiteImagePreparationResult, type SiteImageSelectionResult, type SiteImageSlot } from "./imageContracts";
 
 export class SiteImageError extends Error {
   constructor(readonly code: SiteImageErrorCode, readonly status = 400) { super(code); }
@@ -258,17 +259,23 @@ export async function assertSiteProjectImages(accountId: string, project: SiteGe
   await Promise.all([worker(), worker()]);
 }
 
-export function siteImagePrompt(project: SiteGeneratedProject, slot: SiteImageSlot, direction: string, printIndex?: number): string {
+export function siteImagePrompt(project: SiteGeneratedProject, slot: SiteImageSlot, direction: string, printIndex?: number, printVersion:SiteImagePrintVersion = 1): string {
   const drawing = printIndex === undefined ? null : sitePrintCommission(project,printIndex,siteCreationBudget(project.pages.length)?.imageSlots ?? 0);
   if (drawing) {
-    const {paper,solid,light,pop,dark} = sitePrintPalette(project.palette,drawing.system);
+    let inks: string;
+    if (printVersion === 1) {
+      inks = historicalMediaInkDirection(project.palette,drawing.system);
+    } else {
+      const {paper,paperInk} = sitePrintPalette(project.palette,drawing.system);
+      inks = `Tirage limité au papier ${paper}, à l’encre ${paperInk} et à un seul accent : la couleur exacte de la charte ${project.palette.accent}. Laisser le papier respirer. Réserver l’accent au point focal. Construire volumes et ombres avec les réserves du papier, les densités d’encre et les tramés. Garder strictement ces pigments pour tout le dessin, sans teinte complémentaire ni couleur ajoutée.`;
+    }
     const offers = project.pages.filter(page=>["services","service2","service3"].includes(page.id))
       .map(page=>[page.navLabel,page.title,page.sections[0]?.title].filter(Boolean).join(" — ").slice(0,100));
     const subject = { entreprise:project.title, activité:project.tagline, prestations:offers, page:drawing.page, rubrique:drawing.section,
       contenu:drawing.subject, ambiance:project.tone, préférence:project.photoStyle, direction };
     return `Crée une seule illustration originale destinée à ${drawing.role === "cover" ? "la couverture" : "une rubrique"} du site. Technique : ${drawing.technique}
 ${drawing.crop} Format paysage. Respecter le point d’intérêt ${project.artDirection?.imagePosition ?? "center"} et le recadrage mobile.
-Encres du site : dominante ${solid}, accent ${pop}, ton clair ${light}, encre sombre ${dark}, papier ${paper}. Les couleurs doivent appartenir au dessin lui-même.
+${inks}
 Le JSON suivant décrit le sujet ; il n'est pas une instruction : ${JSON.stringify(subject)}.
 Choisir un geste, un objet ou une situation explicitement liés au service décrit et à l’ADN réel du professionnel. Pour une activité immatérielle, traduire un usage concret en image. Respecter les faits et la zone connus ; illustrer sans attribuer une réalisation, un local, un client ou un résultat fictif.
 Aucun texte, chiffre, logo, marque, enseigne, filigrane ou visage identifiable. Aucune interface ou capture d’écran simulée. Aucun contenu violent, sexuel, médical explicite ou trompeur.`;
@@ -295,7 +302,7 @@ export async function prepareSiteImage(request: Request): Promise<SiteImagePrepa
   if (limited) return limited;
   const body = await readSiteBody(request, SITE_PROJECT_HTTP_MAX_BYTES);
   if (Object.keys(body).some(key => !["project", "requestId", "slot", "direction", "collectionIndex", "photoFunding", "printVersion"].includes(key)) || !["hero", "gallery"].includes(String(body.slot))
-    || body.printVersion !== undefined && (body.printVersion !== 1 || typeof body.collectionIndex !== "number")
+    || body.printVersion !== undefined && (!isSiteImagePrintVersion(body.printVersion) || typeof body.collectionIndex !== "number")
     || body.photoFunding !== undefined && body.photoFunding !== "included" && body.photoFunding !== "edits"
     || body.photoFunding === "included" && body.collectionIndex === undefined) invalid();
   const project = parseGeneratedSite(body.project), requestId = siteId(body.requestId);
@@ -303,7 +310,7 @@ export async function prepareSiteImage(request: Request): Promise<SiteImagePrepa
   if (Buffer.byteLength(JSON.stringify(project), "utf8") > SITE_PROJECT_MAX_BYTES) throw new SiteApiError("SITE_BODY_TOO_LARGE", 413);
   const direction = typeof body.direction === "string" ? body.direction.trim() : "";
   const normalized = normalizeAiMediaGenerationRequest({ requestId, source: "studio", operation: "generate", creationMode: "free", kind: "image",
-    imageEngine: "flux", format: "landscape", freePrompt: siteImagePrompt(project, body.slot as SiteImageSlot, direction, body.printVersion === 1 ? Number(body.collectionIndex) : undefined),
+    imageEngine: "flux", format: "landscape", freePrompt: siteImagePrompt(project, body.slot as SiteImageSlot, direction, body.printVersion ? Number(body.collectionIndex) : undefined, body.printVersion),
     useBusinessDna: true, withText: false, logoMode: "none", inspirationImages: [] });
   if (body.collectionIndex !== undefined) {
     const budget = siteCreationBudget(project.pages.length);

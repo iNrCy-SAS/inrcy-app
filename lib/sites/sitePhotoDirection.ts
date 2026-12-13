@@ -2,6 +2,7 @@ import type { SiteGeneratedImage, SiteGeneratedProject } from "./generationContr
 import { siteCreationProgram, siteProgramPhotoSlots } from "./siteCreationPrograms";
 import { siteEditorialPhotoSlots } from "./siteEditorialMedia";
 import { sitePrintCommission } from "./sitePrintCommission";
+import type { SiteImagePrintVersion } from "./imageContracts";
 
 type LibraryPhoto = {
   id: string; title: string | null; tags: string[] | null; width: number | null; height: number | null;
@@ -201,7 +202,7 @@ export function siteCollectionPhotoBrief(project: SiteGeneratedProject, index: n
 }
 
 /** New collections commission illustrations. Product screenshots and brand marks can only be supplied by the professional. */
-export function originalSitePhotoBrief(project: SiteGeneratedProject, index: number, target: number, printVersion?: 1) {
+export function originalSitePhotoBrief(project: SiteGeneratedProject, index: number, target: number, printVersion?: SiteImagePrintVersion) {
   const brief = siteCollectionPhotoBrief(project, index, target);
   const art = printVersion && sitePrintCommission(project,index,target);
   if (art) return {
