@@ -29,8 +29,7 @@ const sharedSource = [
   'import {getBoosterImageDisplayPlan,getBoosterImageSafetyBackgroundMode} from "@/lib/boosterImageDecision";',
   'import {mergeBoosterChannelImageSelection} from "@/lib/boosterChannelImageSelection";',
   'import {computeImageCanvasLayout} from "@/lib/imageTransformGeometry";',
-  'import {INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT} from "@/lib/mediaRules";',
-  declarations("lib/xChannel.ts", ["X_POST_MAX_IMAGES"]),
+  'import {INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT, X_POST_MAX_IMAGES} from "@/lib/mediaRules";',
   declarations(sharedFile, [
     "BOOSTER_CHANNEL_ORDER", "CHANNEL_LABELS", "CHANNEL_PRESETS", "BOOSTER_MAX_IMAGE_COUNT",
     "channelSupportsImages", "getBoosterMaxImageCountForChannel", "makeImageKey", "clamp",

@@ -6,7 +6,7 @@ import { runtimeModules } from "./runtime-module-loader.mts";
 const load = runtimeModules();
 const { extractPublishMediaPreview } = load<typeof import("../../app/dashboard/agent/_lib/agent.publish-preview.ts")>("app/dashboard/agent/_lib/agent.publish-preview.ts");
 const { updateScheduledEditPublishMedia } = load<typeof import("../../app/dashboard/agent/_lib/agent.schedule.ts")>("app/dashboard/agent/_lib/agent.schedule.ts");
-const images = [1, 2, 3].map(index => ({ id: `image-${index}`, kind: "image", mediaType: "image", name: `Image ${index}`, url: `https://media.test/image-${index}.jpg` }));
+const images = [1, 2, 3, 4, 5].map(index => ({ id: `image-${index}`, kind: "image", mediaType: "image", name: `Image ${index}`, url: `https://media.test/image-${index}.jpg` }));
 const action = {
   id: "publication", automationKey: "publish", actionType: "publication", targetTool: "booster",
   title: "Publication", summary: "Sujet", previewText: "Sujet", targetChannels: ["facebook", "instagram"],
@@ -18,12 +18,12 @@ const action = {
   scheduledFor: "2030-11-11T17:00:00.000Z", preparedAt: null, createdAt: null,
 } satisfies Parameters<typeof extractPublishMediaPreview>[0];
 
-test("le carrousel consulte chacune des trois images du canal sans toucher à la publication", () => {
+test("le carrousel consulte chacune des cinq images du canal sans toucher à la publication", () => {
   const before = structuredClone(action);
   for (let index = 0; index < images.length; index += 1) {
     const preview = extractPublishMediaPreview(action, "facebook", index);
     assert.equal(preview.activeIndex, index);
-    assert.equal(preview.count, 3);
+    assert.equal(preview.count, 5);
     assert.equal(preview.url, images[index].url);
   }
   assert.deepEqual(action, before);
@@ -37,8 +37,25 @@ test("modifier ou supprimer l’image affichée conserve les autres images et le
   assert.equal(extractPublishMediaPreview(replaced, "facebook", 2).url, images[2].url);
   assert.equal(extractPublishMediaPreview(replaced, "instagram", 1).url, images[1].url);
   const removed = updateScheduledEditPublishMedia(action, "facebook", null, 1, "remove");
-  assert.deepEqual(extractPublishMediaPreview(removed, "facebook").items.map(item => item.url), [images[0].url, images[2].url]);
-  assert.equal(extractPublishMediaPreview(removed, "instagram").count, 3);
+  assert.deepEqual(extractPublishMediaPreview(removed, "facebook").items.map(item => item.url), [images[0].url, images[2].url, images[3].url, images[4].url]);
+  assert.equal(extractPublishMediaPreview(removed, "instagram").count, 5);
+});
+
+test("les galeries héritées et les révisions conservent cinq images et respectent chaque destination", () => {
+  const legacy = { ...action, targetChannels: ["facebook", "x", "gmb", "youtube"], payload: { images } };
+  const fifth = { ...images[4], id: "replacement", url: "https://media.test/new-fifth.jpg" };
+  const edited = updateScheduledEditPublishMedia(legacy, "facebook", fifth, 4, "replace");
+  assert.deepEqual(extractPublishMediaPreview(edited, "facebook").items.map(item => item.url), [...images.slice(0, 4), fifth].map(i => i.url));
+  assert.deepEqual(extractPublishMediaPreview(edited, "x").items.map(item => item.url), images.slice(0, 4).map(i => i.url));
+  assert.equal(extractPublishMediaPreview(edited, "gmb").count, 1);
+  assert.equal(extractPublishMediaPreview(edited, "youtube").count, 0);
+  assert.equal(extractPublishMediaPreview(edited, "youtube").statusTone, "blocked");
+  assert.equal(updateScheduledEditPublishMedia(edited, "x", fifth, 3, "append"), edited);
+  assert.equal(updateScheduledEditPublishMedia(edited, "gmb", fifth, 0, "append"), edited);
+  const editedGoogle = updateScheduledEditPublishMedia(edited, "gmb", fifth, 4, "replace");
+  assert.equal(extractPublishMediaPreview(editedGoogle, "gmb").url, fifth.url);
+  assert.equal(extractPublishMediaPreview(editedGoogle, "facebook", 4).url, fifth.url);
+  assert.equal(extractPublishMediaPreview(editedGoogle, "facebook", 0).url, images[0].url);
 });
 
 test("la modale garde un aperçu entier et ferme avant le dialogue commun de régénération", () => {

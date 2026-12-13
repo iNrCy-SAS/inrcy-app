@@ -63,10 +63,13 @@ test('four pages are included, an option needs an owner quote then actual Stripe
   const {state,api}=fixture();
   await api.requireSitePageEntitlement(access.accountId,4);
   await assert.rejects(api.requireSitePageEntitlement(access.accountId,6),/OPTION_REQUIRED/);
+  await assert.rejects(api.requireSitePageEntitlement(access.accountId,8),/OPTION_REQUIRED/);
   await assert.rejects(api.quoteSitePages({...access,actorId:'member'},8),/ACCESS_DENIED/);
   const q=await api.quoteSitePages(access,6);
   assert.equal(q.amountDue,1230);assert.equal(state.writes,0);
   assert.equal((await api.confirmSitePages(access,q.quoteId)).paidPages,6);
+  await api.requireSitePageEntitlement(access.accountId,6);
+  await assert.rejects(api.requireSitePageEntitlement(access.accountId,8),/OPTION_REQUIRED/);
   await api.requireSitePageEntitlement(access.accountId,5);
   await assert.rejects(api.requireSitePageEntitlement(access.accountId,7),/OPTION_REQUIRED/);
   const q8=await api.quoteSitePages(access,8);state.due++;

@@ -25,13 +25,14 @@ const safeError = (error: unknown) => error instanceof SiteApiError ? error
 /** Shared admission for generation and refinement. No model or quota call is allowed before a unique durable claim. */
 export async function runDurableSiteGeneration(options: {
   request: Request; access: SiteAccess; recovery: unknown; canonical: SiteGenerationCanonicalInput;
+  pageWriting?: boolean;
   assertCurrent(): Promise<void>;
-  authorizeBeforeDebit?(execution: SiteGenerationJournalExecution): Promise<void>;
+  authorizeBeforeDebit?(execution: SiteGenerationJournalExecution, newCharge: boolean): Promise<void>;
   build(beforeCall: () => Promise<void>, execution: SiteGenerationJournalExecution): Promise<SiteGeneratedProject>;
 }): Promise<SiteDurableGenerationResult | Response> {
   const { request, access } = options;
   request.signal.throwIfAborted();
-  const admission = await beginSiteGenerationJournal(access, options.recovery, options.canonical);
+  const admission = await beginSiteGenerationJournal(access, options.recovery, options.canonical, options.pageWriting);
   if (!admission.execution) {
     await assertSameAccess(request, access);
     // A replay only reads an existing result/status. It can never create another credit reservation or provider call.
@@ -63,11 +64,11 @@ export async function runDurableSiteGeneration(options: {
   };
   try {
     request.signal.throwIfAborted(); await options.assertCurrent();
-    await options.authorizeBeforeDebit?.(execution);
+    await options.authorizeBeforeDebit?.(execution, admission.snapshot.creditState === "not_started");
     // This durable barrier precedes ALL external effects, including Redis.
     await execution.markExternal();
-    quotaAttempted = true;
-    const quota = await reserveSiteGenerationCredits(execution.identity, supabaseAdmin);
+    const quota = await reserveSiteGenerationCredits(execution.identity, supabaseAdmin,access.actorId,() => { quotaAttempted = true; });
+    quotaAttempted = quota.receipt.state !== "not_required";
     receipt = quota.receipt; await execution.bindCredit(receipt);
     if (quota.errorResponse) {
       const error = new SiteApiError(quota.errorResponse.status === 429 ? "SITE_AI_QUOTA_EXCEEDED" : "SITE_AI_UNAVAILABLE", quota.errorResponse.status);

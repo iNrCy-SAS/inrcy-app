@@ -1,4 +1,5 @@
 import type { NormalizedAiGenerationProfile } from "../aiGenerationProfile";
+import type { SiteEditorialDna } from "./siteEditorialDna";
 import type { OvhDiskInventory, OvhHostingInventory, OvhInfrastructureInventory, OvhQuantity, OvhSqlInventory } from "./ovhInfrastructure";
 import { SITE_CREATION_PAGE_IDS } from "./step4Contracts.ts";
 
@@ -38,6 +39,7 @@ export type SiteCreationDna = {
   business?: Partial<Pick<NormalizedAiGenerationProfile["business"], "companyName" | "description" | "services" | "customerTypologies" | "interventionZones" | "strengths" | "email" | "phone">>;
   memory?: Partial<Pick<NormalizedAiGenerationProfile["memory"], "detailedDescription" | "targetAudiences" | "mission" | "differentiators" | "values" | "brandPersonality" | "preferredVocabulary" | "forbiddenVocabulary">>;
   preferences?: Partial<Pick<NormalizedAiGenerationProfile["preferences"], "language" | "tone">>;
+  editorialDna?: Pick<SiteEditorialDna, "communication">;
 };
 export type SiteCreationField<T> = { value: T | null; source: "answer" | "dna" | "suggested" | "missing"; confirmed: boolean };
 
@@ -78,16 +80,40 @@ function field<T>(id: SiteCreationFieldId, answers: Record<string, unknown>, fal
   return { value, source: value === null ? "missing" : answered ? "answer" : fallbackSource, confirmed: value !== null && (answered || reviewed) };
 }
 
-export function buildSiteCreationQuestionnaire(input: { dna?: SiteCreationDna | null; answers?: SiteCreationAnswers | null } = {}) {
+type SiteGoal = typeof GOALS[number];
+type SiteCta = typeof CALLS_TO_ACTION[number];
+const COMMUNICATION_ACTIONS: ReadonlyMap<string, { goal: SiteGoal; callToAction?: SiteCta }> = new Map([
+  ["devis", { goal: "request_quotes", callToAction: "request_quote" }],
+  ["appeler", { goal: "generate_contacts", callToAction: "call" }],
+  ["reserver", { goal: "book_appointments", callToAction: "book" }],
+  ["message", { goal: "generate_contacts", callToAction: "contact" }],
+  ["whatsapp", { goal: "generate_contacts", callToAction: "contact" }],
+  ["site", { goal: "present_business" }],
+  ["acheter", { goal: "sell_online" }],
+  ["commander", { goal: "sell_online" }],
+]);
+
+function siteCommunicationDefaults(communication?: SiteEditorialDna["communication"]) {
+  const channel = communication?.websiteAction;
+  const action = COMMUNICATION_ACTIONS.get(channel ?? communication?.preferredCta ?? "");
+  const declaredGoal = communication?.mainGoal;
+  const generalGoal = declaredGoal === "contacts" ? "generate_contacts" : declaredGoal ? "present_business" : undefined;
+  const goal = channel && action ? action.goal : generalGoal === "generate_contacts" && action?.goal === "request_quotes"
+    ? "request_quotes" : generalGoal ?? action?.goal;
+  return { goal, callToAction: action?.callToAction };
+}
+
+export function buildSiteCreationQuestionnaire(input: { dna?: SiteCreationDna | null; answers?: SiteCreationAnswers | null; useCommunicationDefaults?: boolean } = {}) {
   const dna = record(input.dna), business = record(dna.business), memory = record(dna.memory), preferences = record(dna.preferences), answers = record(input.answers);
+  const contact = siteCommunicationDefaults(input.useCommunicationDefaults === false ? undefined : input.dna?.editorialDna?.communication);
   const fields = {
     companyName: field("companyName", answers, business.companyName, value => text(value, 160)),
     description: field("description", answers, text(memory.detailedDescription, 2400) || business.description, value => text(value, 2400)),
     services: field("services", answers, business.services, value => list(value)),
     audiences: field("audiences", answers, list(memory.targetAudiences) || business.customerTypologies, value => list(value)),
     serviceAreas: field("serviceAreas", answers, business.interventionZones, value => list(value)),
-    goal: field("goal", answers, null, value => choice(GOALS, value)),
-    callToAction: field("callToAction", answers, null, value => choice(CALLS_TO_ACTION, value)),
+    goal: field("goal", answers, contact.goal, value => choice(GOALS, value)),
+    callToAction: field("callToAction", answers, contact.callToAction, value => choice(CALLS_TO_ACTION, value)),
     pages: field("pages", answers, [...LEGACY_DEFAULT_PAGES], value => {
       const entries = list(value, 12);
       return entries && entries.length <= 8 && entries.every(entry => choice(PAGES, entry)) ? entries as (typeof PAGES[number])[] : null;

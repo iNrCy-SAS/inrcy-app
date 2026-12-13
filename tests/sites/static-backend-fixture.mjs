@@ -1,7 +1,33 @@
 import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {createRequire} from 'node:module';import {createHash,randomUUID} from 'node:crypto';
 export const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),BASE=process.env.INRCY_TEST_REPO??ROOT,ADMIN='636340f6-2017-4b1c-b698-49b3e1c7c482',OTHER='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const require=createRequire(path.join(BASE,'package.json')),ts=require('typescript');export const sha=v=>createHash('sha256').update(v).digest('hex');
-export function modules(stubs={}){const cache=new Map();function load(relative){let key=relative.replaceAll('\\','/');if(!path.extname(key))key+='.ts';if(cache.has(key))return cache.get(key).exports;const f=[ROOT,process.env.INRCY_TEST_BACKEND,process.env.INRCY_TEST_RENDERER,BASE].filter(Boolean).map(root=>path.join(root,key)).find(file=>fs.existsSync(file)),m={exports:{}};cache.set(key,m);new Function('module','exports','require',ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText)(m,m.exports,id=>{if(Object.hasOwn(stubs,id))return stubs[id];if(id==='server-only')return{};if(id.startsWith('@/'))return load(id.slice(2));if(id.startsWith('.'))return load(path.posix.normalize(path.posix.join(path.posix.dirname(key),id)));return require(id);});return m.exports;}return load;}
+export function modules(stubs={}) {
+  const cache = new Map();
+  const roots = [ROOT,process.env.INRCY_TEST_BACKEND,process.env.INRCY_TEST_RENDERER,BASE].filter(Boolean);
+  function load(relative) {
+    const name=relative.replaceAll('\\','/');
+    const candidates=[name,name+'.ts',name+'.tsx',name+'/index.ts'];
+    const file=roots.flatMap(root=>candidates.map(key=>({key,file:path.join(root,key)})))
+      .find(entry=>fs.existsSync(entry.file)&&fs.statSync(entry.file).isFile());
+    if(!file) throw Error('Missing publication test module: '+name);
+    if(cache.has(file.key)) return cache.get(file.key).exports;
+    const loadedModule={exports:{}};
+    cache.set(file.key,loadedModule);
+    const source=fs.readFileSync(file.file,'utf8');
+    if(file.key.endsWith('.json')) { loadedModule.exports=JSON.parse(source); return loadedModule.exports; }
+    const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
+    const resolve=id=>{
+      if(Object.hasOwn(stubs,id))return stubs[id];
+      if(id==='server-only')return {};
+      if(id.startsWith('@/'))return load(id.slice(2));
+      if(id.startsWith('.'))return load(path.posix.join(path.posix.dirname(file.key),id));
+      return require(id);
+    };
+    new Function('module','exports','require',compiled)(loadedModule,loadedModule.exports,resolve);
+    return loadedModule.exports;
+  }
+  return load;
+}
 export function project(){return modules()('lib/sites/generatedProject.ts').parseGeneratedSite({id:'local-preview',generatedAt:'2026-12-11T11:00:00Z',title:'Atelier',tagline:'Notre travail',language:'fr',tone:'warm',palette:{background:'#ffffff',surface:'#ffffff',text:'#222222',accent:'#334455'},pages:['home','services','contact'].map(id=>({id,title:id,sections:['hero','story','contact'].map(type=>({type,title:'Titre',body:'Texte local.',items:[],cta:null}))})),contact:{email:null,phone:null},publicationAllowed:false});}
 export const access={accountId:ADMIN,actorId:ADMIN,canManageInfrastructure:true};
 export async function database(){const {PGlite}=require('@electric-sql/pglite'),db=new PGlite();await db.exec(`CREATE ROLE anon NOLOGIN;CREATE ROLE authenticated NOLOGIN;CREATE ROLE service_role NOLOGIN BYPASSRLS;CREATE SCHEMA auth;CREATE TABLE auth.users(id uuid PRIMARY KEY);CREATE TABLE public.inrcy_accounts(id uuid PRIMARY KEY);CREATE TABLE public.inrcy_account_members(account_id uuid,auth_user_id uuid,role text,is_default boolean);CREATE TABLE public.profiles(user_id uuid PRIMARY KEY,role text);GRANT USAGE ON SCHEMA public,auth TO service_role,anon,authenticated;GRANT SELECT,UPDATE ON public.inrcy_accounts,public.inrcy_account_members,public.profiles TO service_role;`);

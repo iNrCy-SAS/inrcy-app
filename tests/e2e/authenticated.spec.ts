@@ -1,9 +1,16 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { login } from './helpers/auth';
 import { attachRuntimeErrorTracking } from './helpers/runtime';
 
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
+
+async function expectContactsShortcut(page: Page) {
+  const shortcut = page.getByRole('button', { name: 'Contacts pro', exact: true })
+    .and(page.getByTestId('dashboard-contacts-open'));
+  await expect(shortcut).toBeVisible({ timeout: 15_000 });
+  await expect(shortcut).toBeEnabled();
+}
 
 test.describe('authenticated flows', () => {
   test.skip(!email || !password, 'E2E_EMAIL et E2E_PASSWORD sont requis');
@@ -35,7 +42,7 @@ test.describe('authenticated flows', () => {
       page.getByText(/Votre cockpit iNrCy|Le Générateur est lancé|Générateur/i).first()
     ).toBeVisible({ timeout: 30_000 });
 
-    await expect(page.getByText(/CRM/i).first()).toBeVisible({ timeout: 15_000 });
+    await expectContactsShortcut(page);
 
     await runtime.expectNoErrors();
   });
@@ -55,14 +62,21 @@ test.describe('authenticated flows', () => {
     ).toBeVisible({ timeout: 30_000 });
 
     await expect(page.getByText(/STATS/i).first()).toBeVisible({ timeout: 15_000 });
+    await expectContactsShortcut(page);
+
+    const sites = page.getByRole('group', { name: /^Outils Premium/ }).getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: /^Site Web\b/ }) });
+    await expect(sites.getByText('À venir', { exact: true })).toBeVisible();
+    const openSites = sites.getByRole('button', { name: 'Ouvrir — Site Web', exact: true });
+    await expect(openSites).toBeVisible();
+    await expect(openSites).not.toHaveAttribute('data-dashboard-prefetch', /.+/);
 
     if (await standardModules.isVisible()) {
       await expect(page.getByTestId('standard-booster-publish')).toBeVisible();
-      await expect(page.getByTestId('standard-agent-pilotage')).toBeVisible();
+      await expect(standardModules.getByRole('button', { name: /^Ouvrir l’agent Stats\b/ })).toBeVisible();
       await expect(page.getByTestId('standard-studio-open')).toBeVisible();
     } else {
       await expect(premiumModules).toBeVisible();
-      await expect(page.getByText(/CRM/i).first()).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText(/AGENDA|CALENDAR/i).first()).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId('premium-booster-publish')).toBeVisible();
       await expect(page.getByTestId('premium-studio-open')).toBeVisible();

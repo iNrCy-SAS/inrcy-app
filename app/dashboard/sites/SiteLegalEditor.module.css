@@ -1,0 +1,10 @@
+.dialog{box-sizing:border-box;width:min(38rem,calc(100vw - 1.5rem));max-height:85dvh;margin:auto;padding:clamp(1rem,3vw,2rem);background:#121c34;color:#f5f7ff;border:1px solid #54658d;border-radius:20px;box-shadow:0 24px 80px #060c25aa;overflow:auto;text-align:left;color-scheme:dark;font:normal 1rem/1.5 var(--font-body,system-ui)}
+.dialog::backdrop{background:#040919b8}
+.dialog form,.dialog label{display:grid;gap:.45rem}
+.dialog header,.dialog footer{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.dialog h2,.dialog p{margin:0}.dialog p{color:#c9d6ee;margin-bottom:.6rem;font-weight:400}
+.dialog button{width:fit-content;justify-self:start}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem 1rem;border:0;margin:.65rem 0;padding:0;min-width:0}
+.dialog label{font-size:.875rem;min-width:0;font-weight:600}.dialog input,.dialog textarea{width:100%;box-sizing:border-box;padding:.6rem .75rem;border-radius:8px;color:#f2f7ff;background:#0b1528;border:1px solid #536481;font:inherit}.wide{grid-column:1/-1}
+.dialog footer{justify-content:flex-end}.dialog footer button{background:#364d9c;color:white}
+@media(max-width:510px){.fields{grid-template-columns:1fr}}

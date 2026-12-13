@@ -9,6 +9,14 @@ export const INR_MEDIA_VIDEO_TOO_LARGE_MESSAGE =
   `Cette vidéo dépasse ${INR_MEDIA_VIDEO_SOURCE_MAX_MB_LABEL}. iNrCy vous propose de créer une copie optimisée avant de poursuivre.`;
 
 export const INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT = 5;
+export const X_POST_MAX_IMAGES = 4;
+
+export function getPublicationMaxImageCountForChannel(channel?: string | null): number {
+  if (channel === "youtube" || channel === "youtube_shorts") return 0;
+  if (channel === "gmb" || channel === "google_business") return 1;
+  return channel === "x" ? X_POST_MAX_IMAGES : INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT;
+}
+
 export const INR_MEDIA_PUBLICATION_IMAGE_COUNT_LABEL = "5 images";
 export const INR_MEDIA_PUBLICATION_IMAGES_TOTAL_MAX_BYTES = 150 * 1024 * 1024;
 export const INR_MEDIA_PUBLICATION_IMAGES_TOTAL_MAX_MB_LABEL = "150 Mo";

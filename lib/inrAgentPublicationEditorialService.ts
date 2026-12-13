@@ -1,6 +1,7 @@
 import "server-only";
 
 import { type AiMediaSubjectSource } from "@/lib/aiMediaSubject";
+import type { InrAgentPublicationMediaChoice } from "@/lib/inrAgentPublicationMediaMix";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { type BoosterChannels, type BoosterRecentPublication, type BoosterTheme } from "@/lib/boosterPrompt";
 import { normalizeInrAgentPublicationIdeas, type InrAgentAutomationSettings, type InrAgentTone } from "@/lib/inrAgentSettings";
@@ -73,6 +74,7 @@ Préserve la voix native du moteur IA choisi par l'établissement. Le titre et l
 export async function prepareInrAgentEditorialIdea(args: {
   context: InrAgentPublicationPreparationContext;
   editorialTarget: EditorialPreparationTarget | null;
+  mediaChoice?: InrAgentPublicationMediaChoice;
   automation: InrAgentAutomationSettings;
   storedAgentTone: InrAgentTone;
   business: JsonRecord | null;
@@ -131,7 +133,8 @@ export async function prepareInrAgentEditorialIdea(args: {
       historicalSubjects,
       seed: `${userId}:inr-agent-instant`,
     })[0]?.focus || null;
-  const prefersExistingMedia = automation.useImageBank && automation.preferredMediaSource !== "ai_generation";
+  const prefersExistingMedia = args.mediaChoice ? args.mediaChoice === "imageBank"
+    : automation.useImageBank && automation.preferredMediaSource !== "ai_generation";
   let runtimeFocus = prefersExistingMedia ? null : editorialTarget?.plan.focus || null;
   if (editorialTarget && runtimeFocus?.source === "professional_idea") {
     const ideaRow = matchingInrAgentPublicationIdeaRow(ideaRows, runtimeFocus.subject);

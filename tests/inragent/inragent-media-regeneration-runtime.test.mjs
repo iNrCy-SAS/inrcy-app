@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import { buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants } from "../../lib/inrAgentMediaFormats.ts";
+import { getPublicationMaxImageCountForChannel } from "../../lib/mediaRules.ts";
 
 const source = readFileSync(new URL("../../app/api/agent/actions/regenerate-channel/route.ts", import.meta.url), "utf8");
 const parsed = ts.createSourceFile("route.ts", source, ts.ScriptTarget.Latest, true);
@@ -45,6 +46,7 @@ function harness({ failAt = 0, duplicate = false, wrongKind = false, wrongDurati
     readInrAgentThreadsPublicationSettings: () => ({ mode: "classic" }),
     INR_AGENT_IMAGES_PER_PUBLICATION: 1,
     INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT: 5,
+    getPublicationMaxImageCountForChannel,
     NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) },
     supabaseAdmin: {},
     isAdminUserForAi: async () => false,
@@ -90,6 +92,22 @@ test("régénérer un carrousel crée trois parties différentes et remplace tou
   assert.equal(saved.previewText, original.previewText);
   assert.equal(saved.payload.scheduledFor, original.payload.scheduledFor);
   assert.equal(original.imageAssets[0].id, "old-1");
+});
+
+test("une régénération ciblée conserve les cinq médias du canal voisin et respecte le plafond local", async () => {
+  const originals = Array.from({ length: 5 }, (_, i) => image("original-" + i));
+  for (const [channel, count] of [["instagram",5],["x",4],["gmb",1]]) {
+    const original = action(originals);
+    original.payload.imagesByChannel[channel] = originals;
+    original.payload.mediaModeByChannel[channel] = "images";
+    const h = harness();
+    const response = await h.run(original, "channel", channel, ["facebook", channel]);
+    assert.equal(response.status, 200);
+    assert.equal(h.calls.length, count);
+    const saved = h.writes[0].payload;
+    assert.equal(saved.imagesByChannel[channel].length, count);
+    assert.deepEqual(saved.imagesByChannel.facebook, originals);
+  }
 });
 
 test("quota ou série incomplète conservent les originaux et les identifiants de reprise", async () => {

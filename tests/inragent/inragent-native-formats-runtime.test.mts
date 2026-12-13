@@ -182,8 +182,8 @@ function formatGeneration(failAt = 0) {
     payload, channels: ["facebook", "instagram"], rebindChannels, allowGeneration });
   return { run, calls, jobs };
 }
-const basePayload = () => {
-  const portrait = [0, 1, 2].map((index) => ({ id: `original-${index}`, width: 480, height: 600, storagePath: `users/${account}/ai-generated/image/${index}.jpg`, kind: "image", source: "ai_media_generation" }));
+const basePayload = (count = 3) => {
+  const portrait = Array.from({length: count}, (_, index) => ({ id: `original-${index}`, width: 480, height: 600, storagePath: `users/${account}/ai-generated/image/${index}.jpg`, kind: "image", source: "ai_media_generation" }));
   return { idea: "Montrer les détails d’une cuisine", theme: "realisations", images: portrait, mediaAssets: portrait, mediaType: "image",
     facebookPublicationSettings: { primaryPlacement: "classic", includeStory: true },
     ...bindInrAgentMediaFormatVariants({ variants: { version: 1, kind: "image", defaultFormat: "portrait", byFormat: { portrait } }, channels: ["facebook", "instagram"] }) };
@@ -211,6 +211,28 @@ test("a partially failed additional format retains old selections and replays th
   assert.deepEqual(retry.createdFormats, ["story"]);
   assert.equal(h.jobs.size, 3);
   assert.equal(h.calls.length, 4, "One failed call plus three successes; the first paid success is never generated twice");
+});
+
+test("a five-image feed keeps all original parts across Story conversion, retry and delivery", async () => {
+  const h = formatGeneration(4), original = basePayload(5);
+  await assert.rejects(h.run(original), /Crédits média insuffisants/);
+  assert.equal(h.jobs.size, 3);
+  const retry = await h.run(original);
+  assert.equal(h.jobs.size, 5);
+  const images = (retry.payload.imagesByPlacement as Record<string, Record<string, Media[]>>).facebook;
+  assert.deepEqual(images.classic.map(item => item.id), original.images.map(item => item.id));
+  assert.equal(images.story.length, 5);
+  assert.equal(new Set(images.story.map(item => item.id)).size, 5);
+  assert.deepEqual((await h.run(retry.payload, undefined, false)).createdFormats, []);
+  const channelMap = bindInrAgentMediaFormatVariants({
+    variants: { version: 1, kind: "image", defaultFormat: "portrait", byFormat: { portrait: original.images } },
+    channels: ["facebook", "x", "gmb", "youtube_shorts"],
+  });
+  assert.equal(channelMap.mediaFormatVariants.byFormat.portrait?.length, 5);
+  assert.equal(channelMap.imagesByChannel.facebook.length, 5);
+  assert.equal(channelMap.imagesByChannel.x.length, 4);
+  assert.equal(channelMap.imagesByChannel.gmb.length, 1);
+  assert.equal(channelMap.imagesByChannel.youtube_shorts, undefined);
 });
 
 test("validation and scheduling never buy an unseen format, while a cached format can be reused without a provider call", async () => {

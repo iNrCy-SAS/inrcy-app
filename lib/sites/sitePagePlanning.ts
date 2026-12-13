@@ -1,4 +1,5 @@
 import type { SiteGeneratedPageId } from "./generationContracts";
+import { siteOfferEvidence } from "./siteOfferEvidence";
 
 export const SITE_PAGE_ORDER = ["home", "services", "service2", "service3", "area", "about", "approach", "faq", "contact"] as const;
 export const SITE_LEGACY_PAGE_IDS = ["home", "services", "about", "approach", "faq", "contact"] as const;
@@ -77,11 +78,11 @@ export function planNewSitePages(count: number): SitePagePlan | null {
   if (count === 6) plan.strategy = "Parcours en six pages : l’accueil aide à choisir parmi trois offres réellement distinctes. Chaque offre a sa page ; about illustre le métier sur les seules preuves autorisées et contact conclut.";
   return plan;
 }
-export function sitePageSourceNeed(plan: SitePagePlan, source: { services?: readonly string[]; description?: string | null }) {
+export function sitePageSourceNeed(plan: SitePagePlan, source: { services?: readonly string[]; description?: string | null }, offerNotes?: string, requireDistinct = true) {
   if (plan.servicePages < 3) return null;
   const names = new Set((source.services ?? []).map(name => name.trim().toLowerCase()).filter(Boolean));
-  // A rich description may contain all three services; its absence is the only definitive local insufficiency here.
-  return names.size >= 3 || source.description?.trim() ? null : {
+  const sufficient = requireDistinct ? siteOfferEvidence({ ...source, offerNotes }).length >= 3 : names.size >= 3 || !!source.description?.trim();
+  return sufficient ? null : {
     code: "three_attested_services_needed" as const,
     field: "services" as const,
     message: "Précisez les trois prestations distinctes à présenter dans l’ADN ou dans la description de votre activité.",

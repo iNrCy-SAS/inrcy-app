@@ -67,7 +67,7 @@ test("le cockpit validé conserve Booster distinct, les outils quotidiens et les
   const signatures = source.indexOf("{pilotTools.map");
   const relationships = source.indexOf('data-dashboard-relationship-tools="true"');
   const premium = source.indexOf('id="dashboard-premium-title"');
-  const premiumGate = source.indexOf('<fieldset disabled={standardMode && !siteTool}');
+  const premiumGate = source.indexOf('<fieldset disabled={standardMode && !onOpenSites}');
   const premiumTools = source.indexOf("{premiumTools.map");
 
   assert.ok(booster >= 0 && booster < pilot);
@@ -76,19 +76,19 @@ test("le cockpit validé conserve Booster distinct, les outils quotidiens et les
   assert.doesNotMatch(source, /signatureStyles\.dnaCard/);
 
   // Assert the approved arrangement while preserving destinations and rights.
-  const signatureDefinitions = source.slice(source.indexOf("const signatureTools:"), source.indexOf("const siteTool:"));
+  const signatureDefinitions = source.slice(source.indexOf("const signatureTools:"), source.indexOf("const agentControls"));
   const signatureNames = Array.from(
     signatureDefinitions.matchAll(/tone: "([^"]+)"/g),
     (match) => match[1],
   );
-  assert.deepEqual(signatureNames, ["sendCard", "studioCard", "statsCard", "calendarCard", "crmCard", "adsCard", "campaignCard"]);
+  assert.deepEqual(signatureNames, ["sendCard", "studioCard", "statsCard", "calendarCard", "adsCard", "campaignCard", "siteCard"]);
   assert.match(signatureDefinitions, /path: standardMode \? "\/dashboard\/mails\?folder=publications&boxView=sent" : "\/dashboard\/mails"/);
-  assert.deepEqual([...signatureDefinitions.matchAll(/\{ path: "(\/dashboard[^\"]+)"/g)].map((match) => match[1]), ["/dashboard/stats", "/dashboard/agenda", "/dashboard/crm", "/dashboard/ads", "/dashboard?action=campaigns"]);
+  assert.deepEqual([...signatureDefinitions.matchAll(/\{ path: "(\/dashboard[^\"]+)"/g)].map((match) => match[1]), ["/dashboard/stats", "/dashboard/agenda", "/dashboard/ads", "/dashboard?action=campaigns", "/dashboard/sites"]);
   assert.match(source, /className=\{`\$\{signatureStyles\.signatureGrid\}\$\{basicMode \? ` \$\{signatureStyles\.basicStatsGrid\}` : ""\}`\}/);
   assert.match(source, /const basicMode = dashboardEdition === "basic"/);
-  assert.match(source, /\{basicMode \? \([\s\S]*?aria-labelledby="dashboard-basic-media-title"[\s\S]*?signatureStyles\.basicMediaGrid[\s\S]*?basicMediaTools\.map\(renderSignatureTool\)[\s\S]*?\) : \([\s\S]*?aria-labelledby="dashboard-premium-title"/);
+  assert.match(source, /\{basicMode \? \([\s\S]*?aria-labelledby="dashboard-basic-media-title"[\s\S]*?signatureStyles\.basicMediaGrid[\s\S]*?basicMediaTools\.map\(renderSignatureTool\)[\s\S]*?\) : null\}[\s\S]*?aria-labelledby="dashboard-premium-title"/);
   assert.doesNotMatch(signatureDefinitions, /tone: "reputationCard"/);
-  assert.match(source, /const premiumTools = \["adsCard", "campaignCard", "calendarCard", "crmCard"\]/);
+  assert.match(source, /basicMode \? \["siteCard"\] : \["adsCard", "campaignCard", "calendarCard", "siteCard"\]/);
   assert.match(styles, /\.lowerRow\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\)/);
   assert.match(styles, /\.creationGrid\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(styles, /\.signatureGrid\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
@@ -107,7 +107,7 @@ test("le cockpit validé conserve Booster distinct, les outils quotidiens et les
   assert.match(source, /accountingEnabled && cashModalOpen/);
   assert.match(signatureDefinitions, /tone: "adsCard"[^\n]*premiumOnly: true, unavailable: !adsPilotEnabled/);
   assert.match(source, /disabled=\{Boolean\(standardMode && tool\.premiumOnly\) \|\| tool\.unavailable/);
-  assert.match(source, /onClick=\{standardMode && tool\.premiumOnly \? \(\) => startPanelOpening\("abonnement"\)/);
+  assert.match(source, /standardMode && tool\.premiumOnly \? \(\) => startPanelOpening\("abonnement"\)/);
   assert.match(source, /if \(onOpenBoosterPublish\) onOpenBoosterPublish\(\)/);
   assert.match(source, /if \(onOpenBoosterStats\) onOpenBoosterStats\(\)/);
   assert.match(source, /testId: standardMode \? "standard-studio-open" : "premium-studio-open"/);
@@ -115,9 +115,8 @@ test("le cockpit validé conserve Booster distinct, les outils quotidiens et les
   assert.match(source, /const studioPath = "\/dashboard\/generer-media"/);
   assert.match(source, /const standardMode = standardModeOverride \|\| isStandardDashboardEdition\(dashboardEdition\)/);
   assert.match(source, /mobile-shortcuts\/inrcalendar-bubble\.png/);
-  assert.match(source, /mobile-shortcuts\/inrcrm-bubble\.png/);
+  assert.match(source, /glyph: "website", action: dashboardT\("siteWorkspace\.cardAction"\)/);
   assert.match(source, /const calendarLabel = i18nT\("inr_calendar_a9473176"\)\.replace/);
-  assert.match(source, /const crmLabel = i18nT\("inr_crm_aa43648a"\)\.replace/);
   assert.match(source, /const sendLabel = i18nT\("inr_send_fd44a9fa"\)\.replace/);
   assert.match(source, /const statsLabel = i18nT\("inr_stats_881d9239"\)\.replace/);
 });

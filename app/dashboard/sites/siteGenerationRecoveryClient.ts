@@ -25,7 +25,8 @@ export class SiteGenerationPendingError extends SiteConnectionRequestError {
 }
 /** Only these finite preparation errors are safe and useful outside the canonical failed journal. */
 function knownFailureCode(current: SiteGenerationJournalSnapshot): string {
-  return current.errorCode === "SITE_BASE_ALREADY_EXISTS" || current.errorCode === "SITE_PAGE_OPTION_REQUIRED" || current.errorCode === "SITE_SERVICES_DETAILS_REQUIRED" || current.errorCode === "SITE_REFINEMENT_MODE_REQUIRED" || current.errorCode === "SITE_CREATION_BUDGET_EXCEEDED"
+  return current.errorCode === "SITE_REBUILD_MODE_REQUIRED" || current.errorCode === "SITE_GENERATION_WINDOW_ACTIVE" || current.errorCode === "SITE_GENERATION_CREDITS_INSUFFICIENT" || current.errorCode === "SITE_AI_EDITS_EXHAUSTED"
+    || current.errorCode === "SITE_BASE_ALREADY_EXISTS" || current.errorCode === "SITE_PAGE_OPTION_REQUIRED" || current.errorCode === "SITE_SERVICES_DETAILS_REQUIRED" || current.errorCode === "SITE_REFINEMENT_MODE_REQUIRED" || current.errorCode === "SITE_CREATION_BUDGET_EXCEEDED"
     ? current.errorCode : "SITE_GENERATION_ATTEMPT_FAILED";
 }
 /** Local state is a resume reference, never proof that another AI call is safe. */
@@ -79,7 +80,7 @@ export async function readSiteGenerationJournal(accountId: string, signal: Abort
   signal.throwIfAborted(); if (response.accountId !== accountId) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");
   return response.journal == null ? null : checkedSnapshot(response.journal, recovery);
 }
-type Common = { accountId: string; signal: AbortSignal; persist: (journal: SiteGenerationRequestJournal) => void | Promise<void>;
+type Common = { accountId: string; signal: AbortSignal; persist: (journal: SiteGenerationRequestJournal | null) => void | Promise<void>;
   onWaiting?: () => void; wait?: (signal: AbortSignal) => Promise<void>; maxPolls?: number };
 /** Close only a server-proven expired attempt after a separate explicit confirmation. Never starts another request. */
 export async function abandonSiteGenerationRequest(options: Common & { acknowledged: true }, saved: SiteGenerationRequestJournal): Promise<SiteGenerationRequestJournal> {
@@ -140,7 +141,8 @@ export async function requestRecoverableSiteGeneration(options: Common & { opera
   }
   if (allocateKey) journal.recovery.draftKey = crypto.randomUUID();
   const source = options.project ? parseGeneratedSite(options.project) : null;
-  return resumeSiteGeneration(options, journal, source ?? undefined);
+  const prior = previous?.status === "completed" && previous.recovery.draftKey !== journal.recovery.draftKey ? previous : null;
+  return resumeSiteGeneration({...options, persist: value => options.persist(value ?? prior)}, journal, source ?? undefined);
 }
 /** GET polling and an identical POST replay use the original journal; an unknown outcome never makes a new key. */
 export async function resumeSiteGeneration(options: Common, saved: SiteGenerationRequestJournal, sourceProject?: SiteGeneratedProject): Promise<SiteRecoveredGeneration> {
@@ -182,7 +184,14 @@ export async function resumeSiteGeneration(options: Common, saved: SiteGeneratio
   if (!current && journal.input) {
     try { current = await post(); }
     catch (issue) {
-      signal.throwIfAborted(); if (issue instanceof SiteConnectionRequestError && ["SITE_ACCOUNT_CHANGED", "SITE_INVALID_RESPONSE", "SITE_PRESTIGE_REQUIRED", "SITE_ACCESS_DENIED", "SITE_BASE_ALREADY_EXISTS", "SITE_PAGE_OPTION_REQUIRED", "SITE_GENERATION_RECOVERY_PENDING"].includes(issue.code)) throw issue;
+      signal.throwIfAborted();
+      // These admissions roll back atomically before a journal or provider call exists.
+      // An authoritative refusal must leave the approved draft open for manual editing.
+      if (issue instanceof SiteConnectionRequestError && ["SITE_AI_EDITS_EXHAUSTED","SITE_GENERATION_CREDITS_INSUFFICIENT","SITE_GENERATION_WINDOW_ACTIVE"].includes(issue.code)) {
+        await options.persist(null);
+        throw issue;
+      }
+      if (issue instanceof SiteConnectionRequestError && ["SITE_ACCOUNT_CHANGED", "SITE_INVALID_RESPONSE", "SITE_PRESTIGE_REQUIRED", "SITE_ACCESS_DENIED", "SITE_BASE_ALREADY_EXISTS", "SITE_PAGE_OPTION_REQUIRED", "SITE_GENERATION_RECOVERY_PENDING"].includes(issue.code)) throw issue;
       try { current = await readSiteGenerationJournal(accountId, signal, journal.recovery); } catch { signal.throwIfAborted(); }
     }
   }

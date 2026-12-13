@@ -44,6 +44,7 @@ type EditorialSlotLike = {
   slotKey: string;
   sequence: number;
   theme: string;
+  mediaChoice?: string;
 };
 
 function asRecord(value: unknown): JsonRecord {
@@ -571,7 +572,7 @@ export function buildInrAgentEditorialFocusPlan<T extends EditorialSlotLike>(arg
     const focusSeed = `${args.seed || "inr-agent-editorial"}:${slot.slotKey}:${slot.theme}:${slot.sequence}`;
     // Les idees enregistrees forment une file visible dans les reglages.
     // Seul le sujet ADN continue de varier aleatoirement entre generations.
-    const manualIdea = usableManualIdeas.find(
+    const manualIdea = slot.mediaChoice === "imageBank" ? undefined : usableManualIdeas.find(
       (idea) => !alreadyAssignedManualIdeas.has(normalizedKey(idea)),
     );
     const angle = chooseLeastUsed(

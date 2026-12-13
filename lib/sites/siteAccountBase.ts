@@ -21,17 +21,6 @@ export async function assertSiteBaseProject(access: SiteAccess, project: SiteGen
   if (verified !== true) throw new SiteApiError("SITE_STORAGE_UNAVAILABLE",503);
 }
 
-export async function claimImportedSiteBase(access: SiteAccess, project: SiteGeneratedProject, sourceHash: string, signal: AbortSignal) {
-  const args = {p_source_hash:sourceHash,p_candidate_id:project.id,p_pages:project.pages.length};
-  let projectId = await baseRpc("site_base_import_claim",access,{...args,p_existing_only:true},signal);
-  if (projectId === null) {
-    await (await import("./sitePageSubscription")).requireSitePageEntitlement(access.accountId,project.pages.length);
-    projectId = await baseRpc("site_base_import_claim",access,{...args,p_existing_only:false},signal);
-  }
-  if (typeof projectId !== "string" || !/^import-[a-f0-9]{32}$/u.test(projectId)) throw new SiteApiError("SITE_STORAGE_UNAVAILABLE",503);
-  return projectId;
-}
-
 export async function authorizeSiteBaseRevision(access: SiteAccess, project: SiteGeneratedProject, pages: number, journalId: string, signal: AbortSignal) {
   await assertSiteBaseProject(access,project,signal);
   if (pages > project.pages.length) await (await import("./sitePageSubscription")).requireSitePageEntitlement(access.accountId,pages);

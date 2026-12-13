@@ -42,7 +42,7 @@ import { loadInrAgentStudioMediaPreferences } from "@/lib/inrAgentMediaPreferenc
 import { INR_AGENT_IMAGES_PER_PUBLICATION } from "@/lib/inrAgentEditorialPlanning";
 import type { InrAgentTheme } from "@/lib/inrAgentSettings";
 import { buildMediaLibraryContentUrl } from "@/lib/mediaLibraryContentUrl";
-import { INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT } from "@/lib/mediaRules";
+import { getPublicationMaxImageCountForChannel, INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT } from "@/lib/mediaRules";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { selectedInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
 import { preparedAgentChannelUsingExistingMedia } from "@/lib/inrAgentNewPublicationChannel";
@@ -524,7 +524,7 @@ export async function POST(request: Request) {
       cleanPublishMedia(readPublishChannelValue(videoByChannel, targetChannel))?.kind === "video",
   );
   const mediaKind: "image" | "video" =
-    requestedScope === "channel" && currentMode === "images" ? "image" :
+    requestedScope === "channel" && currentMode === "images" && getPublicationMaxImageCountForChannel(channel) > 0 ? "image" :
     mediaTargetChannels.includes("youtube_shorts") ||
     currentMode === "video" ||
     currentVideo?.kind === "video" ||
@@ -534,13 +534,16 @@ export async function POST(request: Request) {
     hasChannelVideo
       ? "video"
       : "image";
-  const expectedCount =
+  const seriesCount =
     mediaKind === "image" ? currentPublicationImageCount(action, requestedScope === "channel" ? channel : undefined) : 1;
-  if (expectedCount > INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT) {
+  if (seriesCount > INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT) {
     return NextResponse.json({
       error: "Cette série contient trop d’images pour être régénérée. Les médias existants ont été conservés.",
     }, { status: 409 });
   }
+  const expectedCount = mediaKind === "image" && requestedScope === "channel"
+    ? Math.min(seriesCount, getPublicationMaxImageCountForChannel(channel))
+    : seriesCount;
   const editorialPlan = asRecord(payload.editorialPlan) || {};
   const videoDurationSeconds = mediaKind === "video" && (
     editorialPlan.videoDurationSeconds === 8 ||

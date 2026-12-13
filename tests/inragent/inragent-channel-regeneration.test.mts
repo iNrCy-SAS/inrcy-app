@@ -62,8 +62,9 @@ test("media regeneration is atomic and shares each required format across its co
   assert.match(route, /const actionChannels = currentChannelsForAction\(action\)/);
   assert.match(
     route,
-    /const expectedCount =\s*mediaKind === "image" \? currentPublicationImageCount\(action, requestedScope === "channel" \? channel : undefined\) : 1/,
+    /const seriesCount =\s*mediaKind === "image" \? currentPublicationImageCount\(action, requestedScope === "channel" \? channel : undefined\) : 1/,
   );
+  assert.match(route, /Math\.min\(seriesCount, getPublicationMaxImageCountForChannel\(channel\)\)/);
   assert.match(route, /for \(let index = 0; index < expectedCount; index \+= 1\)/);
   assert.match(route, /variantSeed: `\$\{actionId\}:\$\{mediaScopeKey\}:\$\{mediaKind\}/);
   assert.match(route, /if \(generatedMedia\.length !== expectedCount/);

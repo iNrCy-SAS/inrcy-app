@@ -1,6 +1,10 @@
 .workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 10px; overflow: hidden; color: var(--connection-text, var(--inrcy-theme-text-primary, #f1f5ff)); --management-muted: var(--inrcy-theme-text-muted, #aeb8d4); --management-border: var(--inrcy-theme-border, #b8b5ff24); }
 .workspace button, .workspace select { font: inherit; font-size: 11px; color: inherit; }
 .workspace button { cursor: pointer; }
+.editAccess { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; column-gap: 12px; row-gap: 4px; font-size: 12px; line-height: 1.4; }
+.editAccess > div { display: flex; flex-wrap: wrap; column-gap: 8px; color: var(--management-muted); }
+.editAccess a { color: inherit; text-decoration: underline; text-underline-offset: .2em; }
+.editAccess a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .workspace button:disabled, .workspace select:disabled { opacity: .48; cursor: default; }
 .workspace button:focus-visible, .workspace select:focus-visible, .workspace input:focus-visible { outline: 3px solid var(--inrcy-theme-focus-ring, #a9adff66); outline-offset: 2px; }
 .toolbar { display: flex; align-items: center; flex: 0 0 auto; gap: 12px; min-height: 35px; min-width: 0; }

@@ -8,8 +8,8 @@ import css from "./SitePageSubscription.module.css";
 type State = {accountId:string;maxPages:number;paidPages:number;canManage:boolean;pending:string|null;invoice:string|null;billingUnavailable?:boolean};
 type Quote = {accountId:string;quoteId:string;target:number;amountDue:number};
 const endpoint="/api/sites/page-subscription";
-export default function SitePageSubscription({accountId,selectedPages,active,onAccessChange}:{
-  accountId:string;selectedPages:number;active:boolean;onAccessChange:(pages:number|null)=>void;
+export default function SitePageSubscription({accountId,selectedPages,active,onAccessChange,upgradeOnly=false}:{
+  accountId:string;selectedPages:number;active:boolean;onAccessChange:(pages:number|null)=>void;upgradeOnly?:boolean;
 }) {
   const t=useTranslations("dashboard.siteWorkspace"),locale=useLocale();
   const [state,setState]=useState<State|null>(null),[quote,setQuote]=useState<Quote|null>(null);
@@ -28,6 +28,7 @@ export default function SitePageSubscription({accountId,selectedPages,active,onA
   useEffect(()=>{setQuote(null);},[selectedPages]);
   const act=async(action:"quote"|"confirm")=>{
     if(operation.current||!state||state.accountId!==accountId)return;
+    if(upgradeOnly&&selectedPages<=state.paidPages)return;
     if(action==="confirm"&&(!quote||quote.target!==selectedPages||quote.accountId!==accountId||state.pending))return;
     const controller=new AbortController();operation.current=controller;setBusy(true);setError(false);
     try {
@@ -44,7 +45,7 @@ export default function SitePageSubscription({accountId,selectedPages,active,onA
   if(!active)return null;
   const fmt=(cents:number)=>new Intl.NumberFormat(locale,{style:"currency",currency:"EUR"}).format(cents/100);
   const visibleQuote=quote?.target===selectedPages&&quote.accountId===accountId?quote:null;
-  const needsOption=!!state&&(selectedPages>state.maxPages||selectedPages<state.paidPages);
+  const needsOption=!!state&&(selectedPages>state.maxPages||!upgradeOnly&&selectedPages<state.paidPages);
   if(state&&!needsOption&&!state.pending&&!error)return null;
   return <aside className={css.option} aria-busy={busy}>
     {error||state?.billingUnavailable?<><p role="alert">{t("siteOptionError")}</p><button type="button" disabled={busy} onClick={()=>setRefresh(value=>value+1)}>{t("connectionRetry")}</button></>

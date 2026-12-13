@@ -7,6 +7,17 @@ import {
 import { INR_AGENT_MEDIA_UNREADABLE, isPermanentlyUnreadableInrAgentMedia } from "./inrAgentMediaUnderstandingError.ts";
 
 export const INR_AGENT_EDITORIAL_SLOT_CHANGED = "INR_AGENT_EDITORIAL_SLOT_CHANGED";
+export const INR_AGENT_WRITER_TIMEOUT = "INR_AGENT_PUBLICATION_WRITER_TIMEOUT";
+export const INR_AGENT_WRITER_TIMEOUT_MESSAGE = "La rédaction de la publication a dépassé le délai. Les médias déjà créés sont conservés.";
+export const INR_AGENT_BANK_UNAVAILABLE_MESSAGE = "La banque iNrCy ne contient actuellement aucune image Magnific disponible pour ce métier.";
+
+export function isInrAgentPublicationWriterTimeout(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const { code, status, name, message } = error as Record<string, unknown>;
+  if (code === "fetch_timeout" || code === "ai_operation_deadline_exceeded" || status === 408 || status === 504) return true;
+  if (code && code !== "ai_gateway_unavailable") return false;
+  return name === "TimeoutError" || /\b(?:timed out|timeout|deadline exceeded)\b/i.test(String(message || ""));
+}
 
 export const INR_AGENT_EDITORIAL_MAX_TRANSIENT_ATTEMPTS = 8;
 export const INR_AGENT_EDITORIAL_MAX_QUOTA_ATTEMPTS = 12;
@@ -87,6 +98,8 @@ export function inrAgentEditorialPreparationError(body: Record<string, unknown>,
 
 export function inrAgentEditorialPublicErrorMessage(error: unknown) {
   const code = inrAgentEditorialErrorCode(error);
+  if (code === INR_AGENT_WRITER_TIMEOUT) return INR_AGENT_WRITER_TIMEOUT_MESSAGE;
+  if (code === "INR_AGENT_IMAGE_BANK_UNAVAILABLE") return INR_AGENT_BANK_UNAVAILABLE_MESSAGE;
   if (code === "INR_AGENT_AI_MEDIA_CREDIT_RECONCILIATION_REQUIRED") {
     return "Le média déjà créé est conservé. Sa reprise nécessite une vérification par l’assistance.";
   }

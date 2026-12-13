@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { dashboardCatalogueBeforeProfessionalContacts } from './domain-registration-catalogue-baseline.fixture.mjs';
 import { modules, action, choose, ROOT, BASE, ACCOUNT, REVISION, RequestError, LEGACY } from './page-selection.fixture.mjs';
 const { project } = await import(pathToFileURL(path.join(BASE, 'tests/sites/static-renderer.fixture.mjs')).href);
 const load = modules(), drafts = load('app/dashboard/sites/siteQuickCreateDraft.ts'), planning = load('lib/sites/sitePagePlanning.ts');
@@ -34,16 +35,32 @@ test('each new subscription selection survives the browser journal and uses exac
 
 function generationRuntime(draft) {
  const calls = [], pending = [], draftRef = { current: draft }, stop = new Error('STOP_BEFORE_MODEL');
- const scope = { draftRef, maxPages: 8, isNewSitePageCount: planning.isNewSitePageCount, pendingGeneration: journal => !!journal && !['completed','known_failed'].includes(journal.status), siteNeedsImportedComposition: () => false,
-  run: task => { const promise = task(AbortSignal.timeout(1000), () => true); pending.push(promise); return promise; },
+ const scope = { draftRef, siteAnswers: {}, maxPages: 8, isNewSitePageCount: planning.isNewSitePageCount, pendingGeneration: journal => !!journal && !['completed','known_failed'].includes(journal.status),
+  run: task => { const promise = task(AbortSignal.timeout(1000), () => true); pending.push(promise); return promise.catch(()=>{}); },
   refine: () => assert.fail('NO_REFINEMENT'), resumeGenerated: async () => calls.push(['resume']),
-  setPhase: () => {}, setStage: () => {}, accountId: ACCOUNT, locale: 'fr-FR',
+  setPhase: () => {}, setStage: () => {}, setConstructionRevision: () => {}, setSavedConstruction: () => {}, accountId: ACCOUNT, locale: 'fr-FR',
   requestSiteJson: async () => { calls.push(['creation-plan']); const field = value => ({ value }); return { dnaRevision: REVISION, questionnaire: { fields: { companyName: field('Entreprise exemple'), description: field('Audit, formation et accompagnement.'), services: field(['Audit','Formation','Accompagnement']), goal: field('present_business'), callToAction: field('contact'), language: field('fr'), tone: field('premium'), visualDirection: field(null) } } }; },
   siteCreationMediaPolicy: load("app/dashboard/sites/siteCreateMediaClient.ts").siteCreationMediaPolicy, quickPageCount: drafts.quickPageCount, quickGenerationDirection: drafts.quickGenerationDirection, quickGenerationPages: drafts.quickGenerationPages, quickPreferenceAnswers: drafts.quickPreferenceAnswers, quickInputSignature: drafts.quickInputSignature, quickMediaSignature: drafts.quickMediaSignature,
   onAnswersChange: answers => calls.push(['answers', answers]), unresolvedIntent: () => false, sitePreviewIntent: () => ({ accountId: ACCOUNT }),
   update: patch => Object.assign(draftRef.current, patch), generatePreview: async options => { calls.push(['generate', options]); throw stop; }, SiteConnectionRequestError: RequestError };
  return { calls, pending, stop, scope };
 }
+test('the first create action preserves explicit site choices ahead of communication defaults and their generic fallback', async () => {
+ for (const [siteAnswers, stored, expected] of [
+  [{}, {}, ['request_quotes','request_quote']],
+  [{goal:'present_business',callToAction:'call'}, {callToAction:'book'}, ['present_business','call']],
+  [{}, {callToAction:'book'}, ['request_quotes','book']],
+ ]) {
+  const draft = drafts.emptySiteQuickDraft(ACCOUNT);
+  Object.assign(draft.answers,stored);
+  const f = generationRuntime(draft), original = f.scope.requestSiteJson;
+  f.scope.siteAnswers=siteAnswers;
+  f.scope.requestSiteJson=async()=>{const state=await original();state.questionnaire.fields.goal.value='request_quotes';state.questionnaire.fields.callToAction.value='request_quote';return state;};
+  action('generate',f.scope)();await assert.rejects(f.pending[0],error=>error===f.stop);
+  const answers=f.calls.find(call=>call[0]==='generate')[1].answers;
+  assert.deepEqual([answers.goal,answers.callToAction],expected);
+ }
+});
 test('the chosen composition survives reload and reaches the actual visual brief and input signature', async () => {
  const dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
  const seen=new Set();
@@ -100,7 +117,7 @@ test('the actual refinement action forwards a chosen mode and saves before expos
  for (const mode of [undefined, 'auto', 'design', 'text', 'seo']) {
   const draftRef = { current: { ...drafts.emptySiteQuickDraft(ACCOUNT), result: result(), enrichmentComplete: true } }, events = [];
   const scope = { draftRef, accountId: ACCOUNT, unresolvedIntent: () => false, run: task => task(AbortSignal.timeout(1000), () => true), sitePreviewIntent: () => ({ accountId: ACCOUNT }), update: patch => { draftRef.current = { ...draftRef.current, ...patch }; },
-   refinePreview: async options => { events.push(['request', options]); return {...draftRef.current.result,project:{...draftRef.current.result.project,tagline:'Une nouvelle accroche'}}; }, savedSitePreflightFromDraft: () => assert.fail('NO_FAKE_CLOUD'), savePreviewCopy: async () => events.push(['save']), setPublicationMatchesPreview: () => events.push(['updated']), siteNeedsImportedComposition: () => false };
+   refinePreview: async options => { events.push(['request', options]); return {...draftRef.current.result,project:{...draftRef.current.result.project,tagline:'Une nouvelle accroche'}}; }, savedSitePreflightFromDraft: () => assert.fail('NO_FAKE_CLOUD'), savePreviewCopy: async () => events.push(['save']), setPublicationMatchesPreview: () => events.push(['updated']) };
   await action('refine', scope)('Ajuster le site', mode);
   const options = events[0][1]; if (mode === undefined || mode === 'auto') assert.equal(Object.hasOwn(options, 'refinementMode'), false); else assert.equal(options.refinementMode, mode);
   assert.deepEqual(events.slice(1), [['save'], ['updated']]);
@@ -189,7 +206,12 @@ test('all nine translated catalogues preserve every previous message and price w
  const baseline = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/sites/page-selection-catalogue-baseline.json'), 'utf8'));
  for (const [locale, expected] of Object.entries(baseline.locales)) {
   const data = JSON.parse(fs.readFileSync(choose('messages/' + locale + '/dashboard.json'), 'utf8'));
+  const { legalKeys } = baseline;
+  assert.deepEqual(Object.keys(data.siteLegal).sort(), [...legalKeys].sort(), locale + ' legal editor');
+  for (const key of legalKeys) assert.ok(typeof data.siteLegal[key] === 'string' && data.siteLegal[key].trim());
+  delete data.siteLegal;
   for (const name of baseline.keys) { assert.ok(typeof data.siteWorkspace[name] === 'string' && data.siteWorkspace[name].trim(), locale + ' ' + name); delete data.siteWorkspace[name]; }
-  assert.equal(sha(JSON.stringify(data)), expected, locale + ' all pre-existing catalogues and prices must be untouched');
+  const previous = dashboardCatalogueBeforeProfessionalContacts(data, locale);
+  assert.equal(sha(JSON.stringify(previous)), expected, locale + ' all pre-existing catalogues and prices must be untouched');
  }
 });

@@ -114,7 +114,6 @@ export default function DashboardTopbar({
 }: DashboardTopbarProps) {
   const i18nT = useTranslations("shell");
   const topbarT = useTranslations("dashboard.topbar");
-  const contactsT = useTranslations("crm");
   const menuT = useTranslations("dashboard.mobileMenu");
   const helpT = useTranslations("dashboard.helpCenter");
   const { toggleAssistant, assistantOpen, assistantLabel, assistantBadgeState, assistantPending } = useDashboardAssistant();
@@ -242,18 +241,22 @@ export default function DashboardTopbar({
   );
   const desktopRightActions = (
     <div className={dockStyles.centralGroup} data-dashboard-desktop-dock="right" {...backgroundHeaderProps}>
-
-
+      <button type="button" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}
+        aria-label={topbarT("professionalContacts")} title={topbarT("professionalContacts")}
+        data-dashboard-prefetch="/dashboard/crm" data-testid="dashboard-contacts-open"
+        onClick={() => { setUserMenuOpen(false); setNotificationMenuOpen(false); onNavigateCta("/dashboard/crm"); }}>
+        <span aria-hidden="true"><DashboardNavigationIcon kind="contacts" className={dockStyles.navigationIcon} /></span>
+      </button>
+      <button type="button" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}
+        aria-label={menuT("reputation")} title={menuT("reputation")} aria-haspopup="dialog"
+        data-dashboard-action="google-reviews" data-testid="dashboard-google-reviews-open"
+        onClick={() => { setUserMenuOpen(false); setNotificationMenuOpen(false); onNavigateCta("/dashboard?googleReviews=1&googleReviewsFrom=dashboard"); }}>
+        <span aria-hidden="true"><DashboardNavigationIcon kind="reviews" className={dockStyles.navigationIcon} /></span>
+      </button>
       <button type="button" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}
         aria-label={t.userMenu.shop} title={t.userMenu.shop} data-dashboard-panel="boutique"
         onClick={() => { setUserMenuOpen(false); openPanel("boutique"); }}>
         <span aria-hidden="true"><DashboardNavigationIcon kind="shop" className={dockStyles.navigationIcon} /></span>
-      </button>
-      <button type="button" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}
-        aria-label={contactsT("contacts_b0dd615c")} title={contactsT("contacts_b0dd615c")}
-        data-dashboard-prefetch="/dashboard/crm" data-testid="dashboard-contacts-open"
-        onClick={() => { setUserMenuOpen(false); setNotificationMenuOpen(false); onNavigateCta("/dashboard/crm"); }}>
-        <span aria-hidden="true"><DashboardNavigationIcon kind="contacts" className={dockStyles.navigationIcon} /></span>
       </button>
       <button
         type="button"
@@ -264,13 +267,6 @@ export default function DashboardTopbar({
       >
         <span className={styles.contactTopbarIcon} aria-hidden="true"><DashboardNavigationIcon kind="contact" className={dockStyles.navigationIcon} /></span>
         {t.topbar.contact}
-      </button>
-
-      <button type="button" className={`${styles.ghostBtn} ${dockStyles.iconButton}`}
-        aria-label={menuT("reputation")} title={menuT("reputation")} aria-haspopup="dialog"
-        data-dashboard-action="google-reviews" data-testid="dashboard-google-reviews-open"
-        onClick={() => { setUserMenuOpen(false); setNotificationMenuOpen(false); onNavigateCta("/dashboard?googleReviews=1&googleReviewsFrom=dashboard"); }}>
-        <span aria-hidden="true"><DashboardNavigationIcon kind="reviews" className={dockStyles.navigationIcon} /></span>
       </button>
 
       {accountingEnabled ? (

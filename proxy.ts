@@ -682,6 +682,15 @@ export async function proxy(req: NextRequest) {
     return response;
   }
 
+  // A visitor can be signed in to a different iNrCy account, including one
+  // with an expired session. The published form authenticates its own site and
+  // resolves only that site's recipient; dashboard cookies have no role here.
+  if (req.method === "POST" && /^\/api\/sites\/contact\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\/c1\.[A-Za-z0-9_-]{43}$/u.test(pathname)) {
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    response.headers.set("x-request-id", requestId);
+    return response;
+  }
+
   // TikTok downloads photos anonymously from this signed public endpoint.
   // Do not run session refresh, subscription checks or rate limiting on the
   // media transfer itself: any 401/403/429 or rewritten cache header leaves

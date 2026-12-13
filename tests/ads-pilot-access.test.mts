@@ -21,12 +21,11 @@ const adsCallbackSource = readFileSync(
   "utf8",
 );
 
-test("iNr’ADS ouvre Meta, Google, Pinterest et ChatGPT Ads aux professionnels Premium et conserve le verrou pilote des autres canaux", () => {
+test("iNr’ADS ouvre Meta, Google, LinkedIn, Pinterest et ChatGPT Ads aux professionnels Premium et conserve le verrou pilote des autres canaux", () => {
   assert.match(dashboardClientSource, /isAdmin=\{isAdmin\}/);
   assert.match(channelsSource, /adsPilotEnabled inrAgentEnabled/);
   assert.match(modulesSource, /path: "\/dashboard\/ads"[^\n]*premiumOnly: true, unavailable: !adsPilotEnabled/);
   assert.match(modulesSource, /disabled=\{Boolean\(standardMode && tool\.premiumOnly\) \|\| tool\.unavailable/);
-  assert.match(modulesSource, /onClick=\{standardMode && tool\.premiumOnly \? \(\) => startPanelOpening\("abonnement"\)/);
   assert.match(adsServerSource, /isAdsPilotAdmin/);
   assert.match(adsServerSource, /getDashboardEditionForAccountId\(activeUserId\)/);
   assert.match(adsServerSource, /isAdsChannelUserAllowed/);

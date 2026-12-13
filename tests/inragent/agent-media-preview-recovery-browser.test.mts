@@ -16,6 +16,7 @@ const sources = {
   image: compile("app/dashboard/agent/_components/AgentMediaImage.tsx"),
   recovery: compile("app/dashboard/agent/_lib/agent.media-preview-recovery.ts"),
   "./agent.publish-preview": compile("app/dashboard/agent/_lib/agent.publish-preview.ts"),
+  "@/lib/mediaRules": compile("lib/mediaRules.ts"),
   "./agent.utils": compile("app/dashboard/agent/_lib/agent.utils.ts"),
   "../../_hooks/useInrAssistantLocalInterface": compile("app/dashboard/_hooks/useInrAssistantLocalInterface.ts"),
   "@/lib/inrAssistantLocalInterface": compile("lib/inrAssistantLocalInterface.ts"),

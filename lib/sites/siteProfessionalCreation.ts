@@ -1,9 +1,10 @@
 import "server-only";
+import { siteProfessionalRolloutEnabled } from "./siteProfessionalRollout";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
 
 export const professionalSiteCreationEnabled = () =>
-  process.env.INRCY_SITE_PREMIUM_ENABLED === "true" && process.env.INRCY_SITE_PREMIUM_CREATION_ENABLED === "true";
+  siteProfessionalRolloutEnabled() && process.env.INRCY_SITE_PREMIUM_CREATION_ENABLED === "true";
 
 /** Deployed private schema, membership and active commercial contract are verified before paid work. */
 export async function professionalSiteCreationReady(accountId: string, actorId: string, signal?: AbortSignal): Promise<boolean> {

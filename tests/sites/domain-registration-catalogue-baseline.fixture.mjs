@@ -1,4 +1,12 @@
+import assert from 'node:assert/strict';
+
 /* Canonical full catalogues before the NDD/composition UI lots. No runtime work/git dependency. */
+export function dashboardCatalogueBeforeProfessionalContacts(catalogue, locale) {
+  const { professionalContacts, ...topbar } = catalogue.topbar;
+  assert.ok(typeof professionalContacts === 'string' && professionalContacts.trim(), locale + ' topbar.professionalContacts');
+  return { ...catalogue, topbar };
+}
+
 export const DOMAIN_REGISTRATION_KEYS=[
   "registrationAcceptContracts",
   "registrationAccuracy",
@@ -56,22 +64,19 @@ export const DOMAIN_REGISTRATION_KEYS=[
   "registrationWaiver",
   "registrationZip"
 ];
-export const IMPORT_COMPOSITION_KEYS=[
-  "importCompose",
-  "importComposeTitle",
-  "importComposeLead",
-  "importMediaTitle",
-  "importMediaLead",
-  "importMediaApply"
+export const SITE_MEDIA_KEYS=[
+  "siteMediaTitle",
+  "siteMediaLead",
+  "siteMediaApply"
 ];
 export const PRE_DOMAIN_UI_CATALOGUE_HASHES={
-  "fr-FR": "3ffd2b3c74517175e1540daf501c4fe645ba4b9ec1920e27f87a3437e152ef39",
-  "en-GB": "3aff1a992708b7237d6b502aa9706c1dee893467580fedf2e4573d7cfd7f96ba",
-  "de-DE": "b639f6b77af0cf818ac784c06d9d1b9c4b1da0c7c4172bdc61c156ade11b9eac",
-  "es-ES": "b98a9a543916e89c26600a19ff870a6950254b2f9601f506d1b37e463a16d717",
-  "it-IT": "0af9d51d2b8c4aacf72a860df22c3124a96f5387eff223e0512f6e5412818e6b",
-  "nl-NL": "ec156f8e149dbaf21a65e75e791ed76e4a363443c1fe49b15ac8e95201a28b34",
-  "pt-PT": "d375dad6f347c2ab54549cdc11764ab68245856a4a8df3d227d27c535bb93bef",
-  "th-TH": "9962ddff5f3c5452e2cb7c78c8a111b69c5d7f3fc269b31c9627b374dd85d51c",
-  "zh-CN": "ee858005c66826a25f4ed554ecc4c373277065a525146fbfd2f51226976f66dd"
+  "fr-FR": "fa622dd484407480d3f73ee7ee64158000695079cd554a03bf4e66b4b0151787",
+  "en-GB": "52c4f0a8eb1b4a87a61fb211cdeebd91fa707e768c0380409098bc239576eb21",
+  "de-DE": "f395af0d9737c507018cdabf2ad0530a0a3e567b5ce2d19a6ee5b1fc4364c3b5",
+  "es-ES": "f2812f5966bc12cf139d15837f3141e49d7095dd08a8b606f56bb8667af14906",
+  "it-IT": "4a5360ce29eaa0b4634c58aa61c663b74ca83fb1541bd8608f01faf537022b70",
+  "nl-NL": "224df67775eb69db4fbecd1f619be943544604e40a7672ced47c3bb65718560b",
+  "pt-PT": "1a5f9f8e209ab931b3dd085f75a259203aeec0864bc85a5784a6897267612e5e",
+  "th-TH": "63aa60da5d8d70e64e17c67e7a4e8f38c90352aad9d23e98775bca38fa196fa2",
+  "zh-CN": "dcd2a6e0b78173969d16394f4a6c980e54f4ae64a5b143f9f5fb1b25e7288505"
 };

@@ -12,17 +12,46 @@ const uuid=n=>`10000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const asset=(n,source='ai')=>({id:uuid(n),url:`https://jksufvtiyoexnouzlpdp.supabase.co/storage/v1/object/public/booster/${ACCOUNT}/site-assets/${uuid(n)}.webp`,alt:`Image ${n}`,source,width:1600,height:900});
 const project=(count=8)=>{const p=artisticProject('editorial',{media:false}),ids=['home','services','service2','service3','area','about','faq','contact'];p.pages=ids.slice(0,count).map((id,i)=>({...p.pages[0],id,title:`Page ${i+1}`}));return p;};
 const selection=(images=[],useAi=true)=>({images,video:null,useAi});
+test('editorial photo commissions reach their exact blocks and retain those positions during upgrades',()=>{
+ const load=modules(), planning=load('lib/sites/sitePagePlanning.ts'), {siteCreationProgram}=load('lib/sites/siteCreationPrograms.ts');
+ const {resolveStaticSiteComposition:compose}=load('lib/sites/siteStaticPresentation.ts');
+ const {siteEditorialPhotoSlots}=load('lib/sites/siteEditorialMedia.ts'),{originalSitePhotoBrief}=load('lib/sites/sitePhotoDirection.ts');
+ let previous=[];
+ for(const size of [4,6,8]){
+  const p=validProject(8),template=p.pages[0],style=p.artDirection.sections[0],program=siteCreationProgram(size,2);
+  p.pages=planning.planNewSitePages(size).pageIds.map(id=>({...structuredClone(template),id,sections:Array.from({length:6},(_,i)=>({
+   title:'Rubrique '+id+' '+i,body:'Description de cette rubrique',items:[],type:id==='home'&&i===0?'hero':'story',cta:null}))}));
+  p.artDirection.sections=p.pages.map(page=>({...structuredClone(style),pageId:page.id,layouts:page.sections.map(()=>'split'),density:page.sections.map(()=>'balanced'),media:page.sections.map(()=>'feature')}));
+  Object.assign(p,{creationProgram:{version:2,id:program.id},designIdentity:'luxury',designSystem:'luxe-'+size,editorialVolume:'long-form-v1'});
+  const slots=siteEditorialPhotoSlots(p),images=slots.map((_,i)=>asset(i+1));
+  assert.equal(slots.length,4*size-2);assert.deepEqual(slots.slice(0,previous.length),previous);previous=slots;
+  assert.equal(slots.some(s=>s.pageId==='area'&&s.sectionIndex===0||s.pageId==='contact'&&s.sectionIndex===3),false);
+  p.visuals={hero:images[0],gallery:images.slice(1)};
+  const rendered=new Set();
+  for(const [index,slot] of slots.entries()){
+   const page=p.pages.find(page=>page.id===slot.pageId), title=page.sections[slot.sectionIndex].title;
+   const comp=compose(p,slot.pageId), assigned=comp.heroIndex===slot.sectionIndex?[comp.heroImage]:comp.sections.find(s=>s.index===slot.sectionIndex).images;
+   assert.deepEqual(assigned.map(img=>img.id),[images[index].id]);rendered.add(assigned[0].id);
+   const brief=originalSitePhotoBrief(p,index,slots.length);assert.ok(brief.direction.includes(title));assert.ok(brief.description.includes(title));
+  }
+  assert.equal(rendered.size,slots.length);
+  p.pages[0].sections[1].presentation={imageIds:[]};
+  const changed=compose(p,'home');assert.equal(changed.sections.find(s=>s.index===1).images.length,0);
+  assert.equal(changed.sections.find(s=>s.index===2).images[0].id,images[slots.findIndex(s=>s.pageId==='home'&&s.sectionIndex===2)].id);
+ }
+});
 function fixture(options={}){
  const events=[],checkpoints=[],assets=options.ledger?.assets??new Map(),supplier=options.ledger?.supplier??new Map(),generated=options.ledger?.generated??new Map();let sequence=0,balance=options.balance??1000,active=0,peak=0,current=null,logoCalls=0;
- const prepare=async(account,p,slot,direction,_signal,requestId)=>{
-  assert.equal(account,ACCOUNT);events.push(['prepare',slot,direction]);
-  const credits=options.credits??5,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
-  return{ok:true,accountId:ACCOUNT,suggestedAlt:'A prepared visual',quote:{credits,remaining:balance,tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:'Approved image brief',useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:credits,creditTariffVersion:'v1',creditQuoteId:quoteId}};
+ const prepare=async(account,p,slot,direction,_signal,requestId,index,funding,printVersion)=>{
+  assert.equal(account,ACCOUNT);events.push(['prepare',slot,direction,funding,p,printVersion,index]);
+  const internal=options.credits??5,credits=funding==='included'||funding==='edits'&&options.unlimited?0:funding==='edits'?1:internal,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
+  const prompt=options.prompt?options.prompt(p,slot,direction,printVersion?index:undefined,printVersion):'Approved image brief';
+  return{ok:true,accountId:ACCOUNT,...(funding?{imageGrant:'s2.test.'+'a'.repeat(64)}:{}),suggestedAlt:'A prepared visual',quote:{credits,...(funding==='edits'&&options.unlimited?{unlimited:true}:{}),...(funding?{funding}:{remaining:balance}),tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:prompt,useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:internal,creditTariffVersion:'v1',creditQuoteId:quoteId}};
  };
- const generate=async(account,preparation)=>{
-  const id=preparation.request.requestId;events.push(['generate',id]);assert.equal(current?.preparation?.request.requestId,id,'paid intent must be durable first');
+ const generate=async(account,preparation,_signal,requireUnlimited=false)=>{
+  const id=preparation.request.requestId;events.push(['generate',id,requireUnlimited,preparation.request.freePrompt]);assert.equal(current?.preparation?.request.requestId,id,'paid intent must be durable first');
   active++;peak=Math.max(peak,active);await Promise.resolve();active--;
-  if(!generated.has(id)){supplier.set(id,(supplier.get(id)??0)+1);const image=asset(1000+generated.size);assets.set(image.id,image);generated.set(id,image.id);balance-=preparation.quote.credits;}
+  if(!generated.has(id)){supplier.set(id,(supplier.get(id)??0)+1);const image=asset(1000+generated.size);assets.set(image.id,image);generated.set(id,image.id);balance-=requireUnlimited ? 0 : preparation.quote.credits;}
   if(options.loseGenerationAck===generated.size&&!options.ackLost){options.ackLost=true;throw Error('Generation acknowledgment lost');}
   return generated.get(id);
  };
@@ -34,6 +63,79 @@ function fixture(options={}){
  return{client,events,checkpoints,supplier,generated,ledger:{assets,supplier,generated},get logoCalls(){return logoCalls;},get peak(){return peak;},get current(){return current;},set current(value){current=value;},run,persist};
 }
 function validProject(count=8){const load=modules(),p=compositionV2(artisticProject('editorial',{media:false})),template=p.pages[0],art=p.artDirection.sections[0],ids=load('lib/sites/sitePagePlanning.ts').planSitePagesForCount(count).pageIds;p.pages=ids.map((id,index)=>({...structuredClone(template),id,title:`Page ${index+1}`,navLabel:`Page ${index+1}`}));p.artDirection.sections=ids.map(id=>({...structuredClone(art),pageId:id}));p.seo.pages=ids.map((id,index)=>({...p.seo.pages[0],id,title:`Page ${index+1}`}));assert.ok(load('lib/sites/generatedProject.ts').parseGeneratedSite(p));return p;}
+test('new collections preserve explicit positions, fill only missing slots with originals and retain a legacy quote on replay',async()=>{
+ const f=fixture(),p=validProject(8),screens=selection([asset(1,'upload'),{...asset(3,'upload'),alt:'Capture écran du module Jardin'},asset(2,'upload')]);
+ p.creationProgram={version:2,id:'magazine'};p.title='Logiciel de gestion';p.tagline='Tableaux de bord pour les métiers du jardin.';
+ const plan=f.client.siteCreationMediaPolicy(8,screens);
+ const execute=(policy,pending)=>f.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection:screens,policy,pending,signal:AbortSignal.timeout(10000),persistPending:f.persist});
+ const generated=await execute(plan);assert.deepEqual([generated.visuals.hero,...generated.visuals.gallery].slice(0,3),screens.images);
+ assert.equal(f.generated.size,27);assert.ok(f.events.filter(event=>event[0]==='prepare').every(event=>/Aucun écran lisible, capture d’écran, tableau de bord, interface, graphique, texte ni logo simulés/u.test(event[2])));
+ const checkpoint=structuredClone(f.current);await execute(plan,checkpoint);assert.equal(f.generated.size,27);
+ const prior={...plan};delete prior.placement;assert.equal(f.client.parseSiteCreationMediaPolicy(prior,ACCOUNT).placement,undefined);
+ assert.equal(f.client.parseSiteCreationMediaPolicy({...plan,placement:'automatic'},ACCOUNT),null);
+});
+test('new signed commissions keep the trade, design inks, source media and idempotent supplier slots across all nine editions',async()=>{
+ const load=modules({'@/lib/supabaseAdmin':{},'@/lib/aiGeneratedMediaRegistry':{},'./creationAccess':{},'./sitePublishedProjectGuard':{},'@/lib/aiMediaCreditQuoteServer':{}});
+ const {siteImagePrompt}=load('lib/sites/siteImages.ts'),{SITE_DESIGN_SYSTEMS}=load('lib/sites/siteDesignSystems.ts');
+ const trades=['Réglage des montres mécaniques','Levain de seigle et fournées','Traduction de notices techniques'];
+ const techniques=new Set();
+ for(const [i,system] of SITE_DESIGN_SYSTEMS.entries()){
+  const p=validProject(system.pages),program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(system.pages,2);
+  const subject=trades[(i+Math.floor(i/3))%trades.length],source=structuredClone(p.pages[0]);
+  Object.assign(p,{title:subject,tagline:subject,creationProgram:{version:2,id:program.id},designIdentity:{luxe:'luxury',dynamique:'dynamic',authentique:'authentic'}[system.style],designSystem:system.id,editorialVolume:'long-form-v1'});
+  p.palette.accent=['#bd4354','#3289ce','#8b8b8b'][i%3];
+  p.pages=program.pages.map(page=>({...structuredClone(source),id:page.id,title:subject,sections:page.blocks.map((block,n)=>({type:block.type,title:subject+' '+n,body:'Description de '+subject,items:[],cta:null}))}));
+  const inks=load('lib/sites/sitePrintPalette.ts').sitePrintPalette(p.palette,system);
+  const requests=[],options={prompt:(...args)=>{const text=siteImagePrompt(...args);requests.push(text);return text;}};
+  const f=fixture(options),chosen=selection(),policy=f.client.siteCreationMediaPolicy(system.pages,chosen);
+  const execute=(selection,policy,pending)=>f.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection,policy,pending,signal:AbortSignal.timeout(10000),persistPending:f.persist});
+  await execute(chosen,policy);
+  const drawings=requests.filter(text=>text.startsWith('Crée une seule illustration'));
+  assert.equal(drawings.length,2,system.id);
+  assert.equal(requests.length,4*system.pages-2);
+  assert.equal(requests.filter(text=>text.startsWith('Crée une seule photographie')).length,requests.length-2);
+  for(const prompt of drawings){
+   const line=prompt.split('\n').find(row=>row.startsWith('Tirage limité'));
+   assert.ok(prompt.includes(subject));
+   assert.deepEqual(line.match(/#[0-9a-f]{6}/igu),[inks.paper,inks.paperInk,p.palette.accent]);
+   assert.doesNotMatch(prompt,/Atelier Silex|architecture intérieure/iu);
+   assert.match(prompt,/recadrage mobile/u);
+  }
+  techniques.add(drawings[0].match(/Technique : ([^\n]+)/u)[1]);
+  const final=structuredClone(f.current);
+  assert.equal(final.printVersion,2);
+  await execute(chosen,policy,final);
+  assert.equal(f.generated.size,requests.length);
+  if(i===0){
+   const recovery=fixture({prompt:siteImagePrompt,loseGenerationAck:1});
+   const resume=(policy,pending)=>recovery.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection:chosen,policy,pending,
+    signal:AbortSignal.timeout(10000),persistPending:recovery.persist});
+   await assert.rejects(resume({...policy,printVersion:1}),/acknowledgment lost/i);
+   const first=structuredClone(recovery.current);
+   assert.match(first.preparation.request.freePrompt,/Encres du site/u);
+   await resume(policy,first);
+   const retries=recovery.events.filter(e=>e[0]==='generate'&&e[1]===first.preparation.request.requestId);
+   assert.deepEqual(retries.map(e=>e[3]),[first.preparation.request.freePrompt,first.preparation.request.freePrompt]);
+   assert.equal(recovery.current.printVersion,1);
+   assert.ok(recovery.events.filter(e=>e[0]==='prepare').every(e=>e[5]===1));
+   assert.ok([...recovery.supplier.values()].every(count=>count===1));
+   // A previous release had no print marker. Remaining requests on its checkpoint keep their photographic direction.
+   const snapshot=structuredClone(f.checkpoints.find(q=>q?.completed.length===1 && q.preparation===null));
+   delete snapshot.printVersion;
+   const before=requests.length;
+   await execute(chosen,policy,snapshot);
+   assert.ok(requests.slice(before).every(text=>text.startsWith('Crée une seule photographie')));
+   assert.ok([...f.supplier.values()].every(count=>count===1));
+   const original=asset(70,'upload'),selected=selection([original]),newPolicy=f.client.siteCreationMediaPolicy(system.pages,selected);
+   const start=requests.length;
+   const result=await execute(selected,newPolicy);
+   assert.deepEqual(result.visuals.hero,original);
+   assert.equal(requests.slice(start).filter(text=>text.startsWith('Crée une seule illustration')).length,1);
+  }
+ }
+ assert.equal(techniques.size,9);
+});
+
 function textJournal(p,status='unknown'){
  const contracts=modules()('lib/sites/siteGenerationJournalContracts.ts'),preferences=contracts.normalizeSiteGenerationPreferences({pages:p.pages.map(page=>page.id)}),input={preferences,instruction:'Une composition artistique',sourceProjectHash:null};
  const recovery={version:1,operation:'generate',draftKey:uuid(800),prepareKey:uuid(800),publicationKey:uuid(801),expectedDraftVersion:0,inputHash:createHash('sha256').update(contracts.canonicalSiteGenerationInput({operation:'generate',accountId:ACCOUNT,dnaRevision:'a'.repeat(64),...input})).digest('hex'),dnaRevision:'a'.repeat(64),publicationExpectedVersion:null};return{version:1,accountId:ACCOUNT,recovery,input,status,newAttemptAllowed:false};
@@ -41,25 +143,68 @@ function textJournal(p,status='unknown'){
 function actionRuntime(draft,f,options={}){
  const load=modules(),api=load('app/dashboard/sites/siteQuickCreateDraft.ts'),pending=[],events=[],draftRef={current:draft},signal=options.controller?.signal??AbortSignal.timeout(10000),valid=()=>!signal.aborted;
  const intent={version:1,accountId:ACCOUNT,prepareKey:uuid(800),publicationKey:uuid(801),publicationExpectedVersion:null,preparation:null,publication:null};
- const scope={draftRef,accountId:ACCOUNT,locale:'fr-FR',SiteConnectionRequestError:load('app/dashboard/sites/siteConnectionClient.ts').SiteConnectionRequestError,
-  pendingGeneration:action('pendingGeneration',{}),unresolvedIntent:()=>false,siteNeedsImportedComposition:load('lib/sites/siteImportComposition.ts').siteNeedsImportedComposition,
-  run:task=>{const promise=task(signal,valid);pending.push(promise);return promise;},setPhase:value=>events.push(['phase',value]),setStage:()=>{},setPreview:()=>{},setQueued:()=>{},setTechnicalUrl:()=>{},setPublicationMatchesPreview:()=>{},onAnswersChange:()=>{},
+ const scope={draftRef,sitePhotoFunding:action('sitePhotoFunding',{}),siteAnswers:{},accountId:ACCOUNT,locale:'fr-FR',SiteConnectionRequestError:load('app/dashboard/sites/siteConnectionClient.ts').SiteConnectionRequestError,
+  pendingGeneration:action('pendingGeneration',{}),unresolvedIntent:()=>false,
+  run:task=>{const promise=task(signal,valid);pending.push(promise);return promise;},setPhase:value=>events.push(['phase',value]),setStage:()=>{},setConstructionRevision:()=>{},setSavedConstruction:()=>{},setPreview:()=>{},setQueued:()=>{},setTechnicalUrl:()=>{},setPublicationMatchesPreview:()=>{},onAnswersChange:()=>{},
   siteCreationImageCredits:f.client.siteCreationImageCredits,siteCreationMediaPolicy:f.client.siteCreationMediaPolicy,siteMediaPolicyMatchesSelection:f.client.siteMediaPolicyMatchesSelection,
   quickPreferenceAnswers:api.quickPreferenceAnswers,quickInputSignature:api.quickInputSignature,quickMediaSignature:api.quickMediaSignature,quickGenerationDirection:api.quickGenerationDirection,quickGenerationPages:api.quickGenerationPages,quickPageCount:api.quickPageCount,projectMediaSelection:api.projectMediaSelection,
   enrichSiteProjectMedia:async args=>{events.push(['media',args]);return f.client.enrichSiteProjectMedia(args);},savePreviewCopy:async()=>events.push(['save']),
   update:patch=>{const next={...draftRef.current,...patch};const restored=api.parseSiteQuickDraft(JSON.parse(api.encodeSiteQuickDraft(next)),ACCOUNT);assert.ok(restored);draftRef.current=restored;if(Object.hasOwn(patch,'imagePending'))f.persist(patch.imagePending);events.push(['persist',restored]);return restored;},
-  sitePreviewIntent:()=>intent,requestSiteJson:async()=>{events.push(['new-adn']);throw Error('NEW_ADN_READ_MUST_NOT_OCCUR');},generatePreview:async()=>{events.push(['new-text']);throw Error('NEW_TEXT_MUST_NOT_OCCUR');},refine:()=>assert.fail('NO_REFINE'),
+  unlimited:false,sitePreviewIntent:()=>intent,requestSiteJson:async()=>{events.push(['new-adn']);throw Error('NEW_ADN_READ_MUST_NOT_OCCUR');},generatePreview:async()=>{events.push(['new-text']);throw Error('NEW_TEXT_MUST_NOT_OCCUR');},refine:()=>assert.fail('NO_REFINE'),
   savedSitePreflightFromDraft:async()=>({intent,checkpoint:null}),resumeSiteGeneration:async()=>{events.push(['resume-text']);return options.recovered;},
  };
  scope.resumeGenerated=action('resumeGenerated',scope);return{scope,events,pending,draftRef,api};
 }
 function editableBrief(f,photos=[]){const p=validProject(3),api=modules()('app/dashboard/sites/siteQuickCreateDraft.ts'),draft=api.emptySiteQuickDraft(ACCOUNT),journal=textJournal(p,'completed');draft.pageCount=3;draft.answers=api.quickPreferenceAnswers({pages:p.pages.map(page=>page.id),goal:'present_business',callToAction:'contact',language:'fr',tone:'warm'});draft.instructions=journal.input.instruction;draft.generatedInstructions=journal.input.instruction;draft.result={ok:true,accountId:ACCOUNT,version:1,dnaRevision:'a'.repeat(64),persisted:true,project:p};draft.generationJournal=journal;draft.media=selection(photos);draft.inputSignature=api.quickInputSignature(ACCOUNT,draft.result.dnaRevision,draft.answers,draft.generatedInstructions);draft.imagePolicy=f.client.siteCreationMediaPolicy(3,draft.media);const runtime=actionRuntime(draft,f);Object.assign(runtime.scope,{planSitePagesForCount:modules()('lib/sites/sitePagePlanning.ts').planSitePagesForCount,parseSiteCreateMediaSelection:f.client.parseSiteCreateMediaSelection});return runtime;}
+test('a verified eight-page rebuild keeps three voluntary photos, resumes 27 included slots on the same canonical project and closes its funding',async()=>{
+ const chosen=selection([asset(1,'upload'),asset(2,'upload'),asset(3,'upload')]),options={abortAtCompleted:5,controller:new AbortController()},f=fixture(options),api=modules()('app/dashboard/sites/siteQuickCreateDraft.ts');
+ const source=validProject(),prior=asset(70,'upload');source.visuals={hero:prior,gallery:[]};
+ const base=api.emptySiteQuickDraft(ACCOUNT);base.result={ok:true,accountId:ACCOUNT,version:1,dnaRevision:'a'.repeat(64),persisted:true,project:source};base.enrichmentComplete=true;base.media=selection([prior],false);
+ const canonical={...source,tagline:'Une nouvelle présentation validée'},result={...base.result,project:canonical};
+ const mode={mode:'rebuild',pageCount:8,designIdentity:'dynamic'},journal=textJournal(source,'prepared');journal.recovery.operation='refine';
+ journal.input={...journal.input,redesign:mode,sourceProjectHash:createHash('sha256').update(JSON.stringify(source)).digest('hex')};
+ const contracts=modules()('lib/sites/siteGenerationJournalContracts.ts');journal.recovery.inputHash=createHash('sha256').update(contracts.canonicalSiteGenerationInput({accountId:ACCOUNT,operation:'refine',dnaRevision:result.dnaRevision,...journal.input})).digest('hex');
+ const completed={...journal,status:'completed'},runtime=actionRuntime(base,f,{controller:options.controller});
+ let textCalls=0;
+ Object.assign(runtime.scope,{revisionMedia:chosen,maxPages:8,assertCurrentDraft(){},requestSiteJson:async()=>({dnaRevision:result.dnaRevision}),refinePreview:async input=>{
+  textCalls++;await input.recovery.persist(journal);await input.recovery.persist(completed);
+  return {...result,recoveryDraft:{},generationJournal:completed};
+ }});
+ const refine=action('refine',runtime.scope);
+ await assert.rejects(refine('Refaire le site',undefined,undefined,mode),e=>e.name==='AbortError');
+ const saved=api.parseSiteQuickDraft(JSON.parse(api.encodeSiteQuickDraft(runtime.draftRef.current)),ACCOUNT);
+ assert.equal(saved.imagePending.photoFunding,'included');assert.equal(saved.imagePending.completed.length,5);assert.equal(saved.mediaRecoveryBlocked,false);
+ assert.deepEqual(saved.media.images.map(p=>p.id),chosen.images.map(p=>p.id));assert.equal(saved.result.project.tagline,canonical.tagline);
+ options.controller=undefined;const next=actionRuntime(saved,f);action('generate',next.scope)();await Promise.all(next.pending);
+ assert.equal(textCalls,1);assert.equal(f.generated.size,27);assert.ok([...f.supplier.values()].every(count=>count===1));
+ const calls=f.events.filter(e=>e[0]==='prepare');assert.equal(calls.length,27);assert.ok(calls.every(e=>e[3]==='included'&&e[4].tagline===canonical.tagline));
+ const finished=next.draftRef.current;assert.equal(finished.rebuildPhotoJournal,undefined);assert.equal(finished.imagePending,null);
+ assert.deepEqual([finished.result.project.visuals.hero,...finished.result.project.visuals.gallery].slice(0,3).map(p=>p.id),chosen.images.map(p=>p.id));
+ assert.equal(finished.media.images.some(p=>p.id===prior.id),false);assert.equal(next.scope.sitePhotoFunding(finished),'edits');
+});
 function displayedPlan(runtime,f){return action('imagePlan',{draft:runtime.draftRef.current,generationPending:false,siteMediaPolicyMatchesSelection:f.client.siteMediaPolicyMatchesSelection,siteCreationMediaPolicyPlan:f.client.siteCreationMediaPolicyPlan,siteCreationMediaPlan:f.client.siteCreationMediaPlan,siteCreationMediaPolicy:f.client.siteCreationMediaPolicy,quickPageCount:runtime.api.quickPageCount});}
 function creationPlan(){const field=value=>({value});return{dnaRevision:'a'.repeat(64),questionnaire:{fields:{companyName:field('Entreprise exemple'),description:field('Audit, formation et accompagnement.'),services:field(['Audit','Formation','Accompagnement']),goal:field('present_business'),callToAction:field('contact'),language:field('fr'),tone:field('warm'),visualDirection:field(null)}}};}
 test('3 to 8 page collections have 10 to 30 images and exact credits after chosen photographs',()=>{
  const{client}=fixture();assert.equal(client.siteCreationImageCredits(),5);
  for(let pages=3;pages<=8;pages++){const target=pages*4-2,empty=client.siteCreationMediaPlan(pages,selection());assert.equal(empty.targetCount,target);assert.equal(empty.imageCount,target);assert.equal(empty.totalCredits,target*5);const chosen=client.siteCreationMediaPlan(pages,selection([asset(1,'upload'),asset(2,'upload')]));assert.equal(chosen.totalCredits,(target-2)*5);assert.equal(client.siteCreationMediaPlan(pages,selection([],false)).totalCredits,0);}
  assert.equal(client.siteCreationMediaPlan(8,selection(Array.from({length:40},(_,i)=>asset(i+1,'upload')))).imageCount,0);
+});
+test('a partially spent collection resumes the same paid request, then uses verified free quotes, and never raises a free price',async()=>{
+ const options={loseGenerationAck:2},f=fixture(options),p=validProject(4),chosen=selection();
+ const run=(unlimited,pending)=>f.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection:chosen,
+  signal:AbortSignal.timeout(10000),persistPending:f.persist,pending,photoFunding:'edits',unlimited});
+ await assert.rejects(run(false),/acknowledgment lost/);
+ const saved=structuredClone(f.current),original=saved.preparation.request.requestId;
+ assert.equal(saved.completed.length,1);assert.equal(saved.unitCredits,1);
+ options.unlimited=true;
+ await run(true,saved);
+ assert.equal(f.current.unitCredits,0);assert.equal(f.current.completed.length,14);
+ assert.equal(f.supplier.get(original),1);
+ assert.deepEqual(f.events.filter(([event,id])=>event==='generate'&&id===original).map(row=>row[2]),[false,true]);
+ const free=f.checkpoints.find(cp=>cp?.preparation?.quote?.unlimited===true);
+ assert.equal(free.unitCredits,0);const before=f.events.length;
+ await assert.rejects(run(false,structuredClone(free)),e=>e.code==='SITE_IMAGE_QUOTE_CHANGED');
+ assert.equal(f.events.length,before);
 });
 test('the eight page flow creates thirty distinct images sequentially in balanced page groups',async()=>{
  const f=fixture(),p=project(),original=structuredClone(p),result=await f.run(p);assert.deepEqual(p,original);assert.equal(result.visuals.gallery.length,29);assert.equal(f.generated.size,30);assert.equal(f.peak,1);assert.equal(f.current.completed.length,30);assert.equal(f.current.preparation,null);assert.ok(f.checkpoints.every(Boolean),'only the parent may clear the durable checkpoint');
@@ -146,11 +291,6 @@ test('the real create action resumes five paid visuals before any changed ADN or
 });
 test('real text-result resume restores the accepted signature before five media checkpoints and reload',async()=>{
  const options={abortAtCompleted:5,controller:new AbortController()},f=fixture(options),p=validProject(),api=modules()('app/dashboard/sites/siteQuickCreateDraft.ts'),draft=api.emptySiteQuickDraft(ACCOUNT),journal=textJournal(p);draft.pageCount=8;draft.answers={pages:p.pages.map(page=>page.id)};draft.generationJournal=journal;draft.imagePolicy=f.client.siteCreationMediaPolicy(8,draft.media);const result={ok:true,accountId:ACCOUNT,version:1,dnaRevision:'a'.repeat(64),persisted:true,project:p},runtime=actionRuntime(draft,f,{controller:options.controller,recovered:{result,draft:{},journal:{...journal,status:'completed'}}});await assert.rejects(runtime.scope.resumeGenerated(options.controller.signal,()=>!options.controller.signal.aborted),error=>error.name==='AbortError');const restored=api.parseSiteQuickDraft(JSON.parse(api.encodeSiteQuickDraft(runtime.draftRef.current)),ACCOUNT);assert.equal(restored.mediaRecoveryBlocked,false);assert.equal(restored.imagePending.completed.length,5);assert.equal(restored.generatedInstructions,journal.input.instruction);assert.equal(restored.inputSignature,api.quickInputSignature(ACCOUNT,result.dnaRevision,restored.answers,journal.input.instruction));options.controller=undefined;const resumed=actionRuntime(restored,f);action('generate',resumed.scope)();await Promise.all(resumed.pending);assert.equal(resumed.events.filter(row=>['new-adn','new-text','resume-text'].includes(row[0])).length,0);assert.equal(f.generated.size,30);
-});
-test('an adopted approved import can complete IA visuals after reload without an ADN generation signature',async()=>{
- const previous=process.env.INRCY_CREDENTIALS_SECRET;process.env.INRCY_CREDENTIALS_SECRET='synthetic-media-import-recovery-secret';let p;try{const raw={...validProject(3),id:'import-'+'1'.repeat(32)};p=modules()('lib/sites/siteImportProvenance.ts').attestSiteImport(raw,ACCOUNT,'a'.repeat(64));}finally{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;}
- const options={abortAtCompleted:5,controller:new AbortController()},f=fixture(options),load=modules(),api=load('app/dashboard/sites/siteQuickCreateDraft.ts'),intent={version:1,accountId:ACCOUNT,prepareKey:uuid(800),publicationKey:uuid(801),publicationExpectedVersion:null,preparation:null,publication:null},draft=load('app/dashboard/sites/siteDraftRecoveryClient.ts').siteDraftFromRecovery(ACCOUNT,'a'.repeat(64),{intent,project:p,domain:null});draft.media.useAi=true;draft.enrichmentComplete=false;const runtime=actionRuntime(draft,f,{controller:options.controller});action('generate',runtime.scope)();await assert.rejects(runtime.pending[0],error=>error.name==='AbortError');const restored=api.parseSiteQuickDraft(JSON.parse(api.encodeSiteQuickDraft(runtime.draftRef.current)),ACCOUNT);assert.equal(restored.inputSignature,null);assert.equal(restored.mediaRecoveryBlocked,false);assert.equal(restored.imagePending.completed.length,5);
- const changed=api.parseSiteQuickDraft({...restored,media:selection([asset(10,'upload')])},ACCOUNT);assert.equal(changed.mediaRecoveryBlocked,true,'selection mismatch remains blocked');options.controller=undefined;const resumed=actionRuntime(restored,f);action('generate',resumed.scope)();await Promise.all(resumed.pending);assert.equal(resumed.events.filter(row=>['new-adn','new-text','resume-text'].includes(row[0])).length,0);assert.equal(f.generated.size,10);assert.ok([...f.supplier.values()].every(count=>count===1));assert.deepEqual(resumed.draftRef.current.result.project.importSource,p.importSource);
 });
 test('old submitted text keeps its original zero or one-image budget, while a marked new submission keeps its larger ceiling',async()=>{
  for(const [photos,marked,expected]of[[[],false,1],[[asset(1,'upload'),asset(2,'upload')],false,0],[[],true,30]]){

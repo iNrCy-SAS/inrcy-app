@@ -8,7 +8,7 @@ import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
 
 /** Only previously accepted technical publications can enter this worker. */
 export async function recoverProfessionalStaticPublications(parentSignal: AbortSignal) {
-  if (!siteProfessionalPublicationEnabled() || process.env.INRCY_SITE_PREMIUM_ENABLED !== "true"
+  if (!siteProfessionalPublicationEnabled()
     || process.env.INRCY_SITE_PREMIUM_CREATION_ENABLED !== "true" || !readStaticHosts().length) return { publications: 0, retryPending: 0 };
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(105000)]);
   const candidates = await siteAdminDatabase.rpc("inrcy_pro_site_static_pending").abortSignal(signal);

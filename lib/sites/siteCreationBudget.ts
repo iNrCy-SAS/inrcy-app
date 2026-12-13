@@ -4,10 +4,12 @@ export function siteCreationBudget(pageCount: number) {
   const totalMicroUsd = (10 + 5 * (pageCount - 3)) * 1_000_000;
   const imageSlots = 4 * pageCount - 2;
   // Keep the windows independent across browser resumes and changes to supplier rates.
-  // The text journal admits three stages and one repair. Every photographic slot has a stable request ID.
+  // Every photographic slot has a stable request ID. The admitted text plan
+  // divides its independent allowance across its own stages and one repair.
   const imageReserve = totalMicroUsd / 5;
   return {
     totalMicroUsd,
+    maxTextMicroUsd: totalMicroUsd - imageReserve,
     imageSlots,
     maxImageMicroUsd: Math.floor(imageReserve / imageSlots),
     maxModelCallMicroUsd: Math.floor((totalMicroUsd - imageReserve) / 4),

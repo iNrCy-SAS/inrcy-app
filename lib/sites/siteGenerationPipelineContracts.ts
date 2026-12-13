@@ -7,13 +7,15 @@ export const SITE_PIPELINE_MODELS = {
   seo: "openai/gpt-6.1-sol",
 } as const;
 export type SitePipelineStage = keyof typeof SITE_PIPELINE_MODELS;
+export type SitePipelineCheckpoint = SitePipelineStage | `write_${SiteGeneratedPageId}`;
 export type SitePipelineScope = "fresh" | "design" | "text" | "seo" | "mixed";
-export type SitePipelinePlan = { version: 1; scope: SitePipelineScope; pageIds: SiteGeneratedPageId[];
-  stages: { stage: SitePipelineStage; model: string; maxOutputTokens: number; timeoutMs: number }[] };
+export type SiteCopyEdition = "legacy" | "concise-v2" | "light-v3" | "brief-v4";
+export type SitePipelinePlan = { version: 1 | 2; scope: SitePipelineScope; pageIds: SiteGeneratedPageId[]; copyEdition?: Exclude<SiteCopyEdition, "legacy">;
+  stages: { stage: SitePipelineCheckpoint; model: string; maxOutputTokens: number; timeoutMs: number }[] };
 export type SitePipelineIdentity = { accountId: string; actorId: string; journalId: string; attempt: number; workerId: string; fence: number; inputHash: string };
 export type SitePipelineEnvelope = {
   run: { planHash: string; startedAt: string; deadlineAt: string; calls: number; reservedOutputTokens: number; repairUsed: boolean };
-  stage: null | { stage: SitePipelineStage; generation: number; state: "started" | "completed" | "invalid" | "unknown";
+  stage: null | { stage: SitePipelineCheckpoint; generation: number; state: "started" | "completed" | "invalid" | "unknown";
     contextHash: string; requestHash: string; model: string; outputSerialized: string | null; outputHash: string | null };
   dispatchAllowed: boolean;
 };
@@ -43,7 +45,7 @@ const quotedHeaderSegments = /«[^»]*»|“[^”]*”|"[^"]*"|(?<![\p{L}\p{N}])
 const quotedHeaderObject = new RegExp("\\b(?:" + headerObject + ")\\b", "gu");
 /** The same bounded local analysis governs auto routing and explicit-mode conflicts.
  * Appearance phrases consume their text/title nouns before editorial detection. */
-function analyzeSiteRefinementInstruction(instruction: string) {
+function analyzeSiteRefinementInstruction(instruction: string, signedSystem = false) {
   const normalized = instruction.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("’", "'").toLowerCase();
   // Hide only header nouns inside citations while the new header-colour cues run.
   // Restoring them before the historical classifiers preserves their existing handling of quoted copy.
@@ -77,7 +79,8 @@ function analyzeSiteRefinementInstruction(instruction: string) {
     .replace(/\b(?:couleurs?|colou?rs?|teintes?|typographie|typography|police|fonts?|taille|size|epaisseur|graisse|weight|alignement|alignment|espacement|spacing|style)\s+(?:(?:du|de|des|la|le|l'|pour|sur|au|aux|of|the|for)\s+)*(?:textes?|text|titres?|headings?|titles?|paragraphes?|paragraphs?|lettres|copy)\b/gu, " apparencedesign ")
     .replace(/\b(?:text|headings?|titles?|paragraphs?|copy)\s+(?:colou?rs?|typography|fonts?|size|weight|alignment|spacing|style)\b/gu, " apparencedesign ")
     .replace(/\b(?:textes?|titres?)\s+(?:en\s+)?(?:noirs?|blancs?|rouges?|bleus?|verts?|gras|italique|grand|petit)\b|\b(?:black|white|bold|italic|large|small)\s+(?:text|headings?|titles?)\b/gu, " apparencedesign ");
-  const design = /\b(apparencedesign|design|layout|font|fonts|colour|colours|color|colors|couleur|couleurs|palette|charte|visuel|visuelle|typographie|typography|police|mise en page|composition|recompose|recomposer|reorganise|reorganiser|section|sections|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
+  const shellArrangement = signedSystem && /\b(?:agencement|disposition|arrangement|alignement|alignment)\b.{0,42}\b(?:header|en[- ]?tete|couverture|cover|hero|masthead)\b|\b(?:header|cover|hero|masthead)\b.{0,32}\b(?:arrangement|layout|alignment)\b/u.test(appearance.replace(quotedHeaderSegments, " "));
+  const design = shellArrangement || /\b(apparencedesign|design|layout|font|fonts|colour|colours|color|colors|couleur|couleurs|palette|charte|visuel|visuelle|typographie|typography|police|mise en page|composition|recompose|recomposer|reorganise|reorganiser|section|sections|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
     || /\b(?:en carrousel|(?:avec|cree|utilise|applique) (?:un|des) (?:carrousels?|aplats?))\b/u.test(appearance);
   const seo = /\b(seo|referencement|meta|metadescription|metadonnees|metadata|moteurs de recherche|search)\b/u.test(appearance);
   const writing = /\b(text|rewrite|rewriting|rephrase|rephrasing|rewording|copy|copywriting|grammar|texte|textes|redige|rediger|redigeant|reecris|reecrire|reecrivant|reformule|reformuler|reformulant|orthographe|phrase|phrases|ton|contenu|contenus|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
@@ -94,11 +97,11 @@ export function resolveSiteRefinementTarget(instruction: string): { target: "hea
   return analyzeSiteRefinementInstruction(instruction).headerOnly ? { target: "header-color" } : null;
 }
 /** Local intent classification never spends a model call and never accepts a model ID from a client. */
-export function resolveSiteRefinementStages(instruction: string, mode: SiteRefinementMode = "auto"): { scope: SitePipelineScope; stages: SitePipelineStage[]; recompose: boolean } {
+export function resolveSiteRefinementStages(instruction: string, mode: SiteRefinementMode = "auto", signedSystem = false): { scope: SitePipelineScope; stages: SitePipelineStage[]; recompose: boolean } {
   if (mode === "design") return { scope: "design", stages: ["direction"], recompose: false };
   if (mode === "text") return { scope: "text", stages: ["writing"], recompose: false };
   if (mode === "seo") return { scope: "seo", stages: ["seo"], recompose: false };
-  const { design, writing, seo } = analyzeSiteRefinementInstruction(instruction);
+  const { design, writing, seo } = analyzeSiteRefinementInstruction(instruction, signedSystem);
   const picked = stages.filter(stage => stage === "direction" ? design : stage === "writing" ? writing : seo);
   if (!picked.length) return { scope: "mixed", stages: [...stages], recompose: true };
   const scope = picked.length === 1 ? ({ direction: "design", writing: "text", seo: "seo" } as const)[picked[0]] : "mixed";
@@ -118,4 +121,30 @@ export function sitePipelinePlan(pageIds: readonly SiteGeneratedPageId[], scope:
     || scope === "seo" && (selected.length !== 1 || selected[0] !== "seo")) throw new Error("SITE_INVALID_REQUEST");
   const tokens = [[4000, 10000, 3000], [4500, 12000, 3500], [5000, 14000, 4000], [5500, 16000, 4500], [6000, 17000, 5000], [6500, 18000, 5500]][pageIds.length - 3];
   return { version: 1, scope, pageIds: [...pageIds], stages: selected.map(stage => ({ stage, model: scope === "fresh" && programSeo && stage === "seo" ? "openai/gpt-6.2-sol" : SITE_PIPELINE_MODELS[stage], maxOutputTokens: tokens[stages.indexOf(stage)], timeoutMs: stage === "direction" ? 90000 : stage === "writing" ? 100000 : 40000 })) };
+}
+export const isSiteEditorialPillar = (id: SiteGeneratedPageId) => ["home", "services", "service2", "service3", "approach"].includes(id);
+
+/** Separate paid/checkpointed writers make the full brief feasible without increasing any one model's output ceiling. */
+export function siteLongFormPlan(previous: SitePipelinePlan, copyEdition?: SitePipelinePlan["copyEdition"]): SitePipelinePlan {
+  if (previous.version !== 1 || previous.scope !== "fresh" || ![4, 6, 8].includes(previous.pageIds.length)
+    || previous.stages.map(step => step.stage).join(",") !== "direction,writing,seo") throw new Error("SITE_INVALID_REQUEST");
+  return { ...previous, version: 2, stages: [previous.stages[0], ...previous.pageIds.map(id => ({
+    stage: `write_${id}` as const, model: SITE_PIPELINE_MODELS.writing,
+    maxOutputTokens: isSiteEditorialPillar(id) ? 9000 : 6000, timeoutMs: isSiteEditorialPillar(id) ? 105000 : 90000,
+  })), previous.stages[2]], ...(copyEdition ? { copyEdition } : {}) };
+}
+
+/** Reconstruct only the exact old plans this edition supersedes, even if no stage was started. */
+export function sitePipelineCandidates(plan: SitePipelinePlan, historical?: SitePipelinePlan): SitePipelinePlan[] {
+  const candidates = [plan];
+  if (plan.version !== 2) return candidates;
+  if (plan.copyEdition === "brief-v4") candidates.push({ ...plan, copyEdition: "light-v3" });
+  if (plan.copyEdition === "brief-v4" || plan.copyEdition === "light-v3") candidates.push({ ...plan, copyEdition: "concise-v2" });
+  if (plan.copyEdition) {
+    const previous = {...plan};
+    delete previous.copyEdition;
+    candidates.push(previous);
+  }
+  if (historical?.version === 1) candidates.push(historical);
+  return candidates;
 }

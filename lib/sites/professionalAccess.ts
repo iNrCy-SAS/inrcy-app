@@ -1,4 +1,5 @@
 import "server-only";
+import { siteProfessionalRolloutEnabled } from "./siteProfessionalRollout";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getApprovedAccountSubscription } from "@/lib/accountBillingSubscriptionServer";
 import { getCurrentInrcyAccountScope } from "@/lib/multicompte/server";
@@ -7,7 +8,7 @@ import { isSiteAdminPilotConfigured, isSiteAdminPilotIdentityAllowed } from "./a
 import { evaluateSiteCreationAccess } from "./creationAccessPolicy";
 
 const uuid = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(value);
-export const siteProfessionalRolloutEnabled = () => process.env.INRCY_SITE_PREMIUM_ENABLED === "true";
+export { siteProfessionalRolloutEnabled } from "./siteProfessionalRollout";
 
 /** Re-read the current establishment's membership and exact payer contract, including on behalf of deferred work. */
 export async function siteProfessionalAccess(accountId: string, actorId: string, signal?: AbortSignal): Promise<boolean> {

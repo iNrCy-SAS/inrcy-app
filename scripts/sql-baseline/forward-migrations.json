@@ -102,6 +102,50 @@
     {
       "name": "20261212170000_site_professional_static_publications.sql",
       "sha256": "fbea2c0e6ef0dec309070fe33c6d0d581e98b67a37f26f171b75554b92dbbd77"
+    },
+    {
+      "name": "20261212170001_site_generation_redesign_pipeline.sql",
+      "sha256": "ce620932f39582d44d46c2b4f9af42099dd3b75420529b8afca0843b677ca99c"
+    },
+    {
+      "name": "20261212170002_site_generation_extension_checkpoint.sql",
+      "sha256": "fe5a1ffd8dbd5318fc9897f84594660a170feb7139a63457609aef78eb916da8"
+    },
+    {
+      "name": "20261212170003_site_generation_progress.sql",
+      "sha256": "e86458db81318804e97d5fca446d7ec225528588f2abcce89592249c4eba542e"
+    },
+    {
+      "name": "20261212190000_site_editorial_page_checkpoints.sql",
+      "sha256": "9bb863a5ed6806f5da55062c6f1fd6e8b4612fa8d8e38592032eca6f93f4cf29"
+    },
+    {
+      "name": "20261212193419_site_workspace_path.sql",
+      "sha256": "f5057d5c47fea69fd040ad80191be7558068e71c0e6a05c25b7699730b4234db"
+    },
+    {
+      "name": "20261212202830_site_generation_window.sql",
+      "sha256": "09380e0310d4e86d708968fef335a0532658a639779a964519eb757ff03c553c"
+    },
+    {
+      "name": "20261212204016_site_workspace_photo_jobs.sql",
+      "sha256": "054e7676159327d16d33c5a5d91015175a1a65db5b27098924b639090c243ebb"
+    },
+    {
+      "name": "20261212211042_site_verified_admin_unlimited.sql",
+      "sha256": "5f605e00cc901c08de925ba976c0cab5ace72c870df3779228c0273af15e2a84"
+    },
+    {
+      "name": "20261212222400_site_concise_editorial_contract.sql",
+      "sha256": "b08d1d755674b3dfa3c30b6c631986527674691713e5b4d77e83c0444615ef2a"
+    },
+    {
+      "name": "20261212231537_site_light_editorial_contract.sql",
+      "sha256": "c2ab62c4f224963bade1654ac0b2a60543416a26028dac4c7f8e753c1509a238"
+    },
+    {
+      "name": "20261213103000_site_brief_editorial_contract.sql",
+      "sha256": "205e91453f765f5dd7724cf4a938e65c289070d8aa689a630c8a3c048dbc97ba"
     }
   ],
   "gitAttributesAppend": [
@@ -130,6 +174,17 @@
     "supabase/migrations/20261212134500_site_page_subscription_options.sql text eol=lf",
     "supabase/migrations/20261212163000_site_admin_account_base.sql text eol=lf",
     "supabase/migrations/20261212165000_site_professional_creation.sql text eol=lf",
-    "supabase/migrations/20261212170000_site_professional_static_publications.sql text eol=lf"
+    "supabase/migrations/20261212170000_site_professional_static_publications.sql text eol=lf",
+    "supabase/migrations/20261212170001_site_generation_redesign_pipeline.sql text eol=lf",
+    "supabase/migrations/20261212170002_site_generation_extension_checkpoint.sql text eol=lf",
+    "supabase/migrations/20261212170003_site_generation_progress.sql text eol=lf",
+    "supabase/migrations/20261212190000_site_editorial_page_checkpoints.sql text eol=lf",
+    "supabase/migrations/20261212193419_site_workspace_path.sql text eol=lf",
+    "supabase/migrations/20261212202830_site_generation_window.sql text eol=lf",
+    "supabase/migrations/20261212204016_site_workspace_photo_jobs.sql text eol=lf",
+    "supabase/migrations/20261212211042_site_verified_admin_unlimited.sql text eol=lf",
+    "supabase/migrations/20261212222400_site_concise_editorial_contract.sql text eol=lf",
+    "supabase/migrations/20261212231537_site_light_editorial_contract.sql text eol=lf",
+    "supabase/migrations/20261213103000_site_brief_editorial_contract.sql text eol=lf"
   ]
 }

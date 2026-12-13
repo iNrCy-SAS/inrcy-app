@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import {modules as appModules} from './static-renderer.fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const BASE = process.env.INRCY_TEST_REPO ?? ROOT;
@@ -27,7 +28,7 @@ function fixture({ manual = '', privateError = false, foreign = false } = {}) {
     const query = { schema, table, filters: [], single: false, columns: null };
     calls.queries.push(query);
     function response() {
-      if (schema === 'site_admin_pilot') return { data: privateError ? null : [table === 'site_static_sites' ? site : publication], error: privateError ? { code: '42P01' } : null };
+      if (schema === 'public' && ['inrcy_pro_site_static_sites','inrcy_pro_site_static_publications'].includes(table)) return { data: privateError ? null : [table === 'inrcy_pro_site_static_sites' ? site : publication], error: privateError ? { code: '42P01' } : null };
       if (table === 'pro_tools_configs') return { data: { settings }, error: null };
       if (table === 'integrations') return { data: integrations, error: null };
       if (table === 'profiles' && query.single) return { data: { company_legal_name: 'Local fixture', contact_email: 'local@example.invalid' }, error: null };
@@ -48,7 +49,7 @@ function fixture({ manual = '', privateError = false, foreign = false } = {}) {
     const proxy = new Proxy(builder, { get(target, key) { return Object.hasOwn(target, key) ? target[key] : forbidden; } });
     return proxy;
   }
-  const database = { from, rpc: forbidden, schema(name) { assert.equal(name, 'site_admin_pilot'); calls.schemas.push(name); return { from: table => from(table, name), rpc: forbidden }; } };
+  const database = { from, rpc: forbidden, schema(name) { assert.equal(name, 'public'); calls.schemas.push(name); return { from: table => from(table, name), rpc: forbidden }; } };
   const cache = new Map();
   function load(relative) {
     const file = [ROOT, BASE].map(root => path.join(root, relative)).find(value => fs.existsSync(value));
@@ -105,7 +106,7 @@ test('real LIVE static fallback connects presence only and cannot adopt old GA4/
   assert.equal(f.state.site_web.ga4, false); assert.equal(f.state.site_web.gsc, false); assert.equal(f.state.site_web.statsConnected, false); assert.equal(f.state.site_web.score, 1);
   assert.equal(f.row.status, 'connected'); assert.equal(f.row.resource_id, URL); assert.equal(f.row.meta.score, 1); assert.equal(f.row.meta.ga4, false); assert.equal(f.row.meta.gsc, false);
   assert.ok(f.calls.modules.includes('lib/sites/siteStaticPublicUrl.ts'));
-  const privateReads = f.calls.queries.filter(query => query.schema === 'site_admin_pilot');
+  const privateReads = f.calls.queries.filter(query => query.schema === 'public' && query.table.startsWith('inrcy_pro_site_static_'));
   assert.equal(privateReads.length, 4);
   assert.ok(privateReads.every(query => query.filters.some(([name, value]) => name === 'account_id' && value === ACCOUNT)));
 });
@@ -116,5 +117,22 @@ test('private table failure or a foreign static site returns no presence and nev
     assert.equal(f.state.site_web.accountId, ACCOUNT); assert.equal(f.state.site_web.urlSource, null);
     assert.equal(f.state.site_web.url, null); assert.equal(f.state.site_web.connected, false); assert.equal(f.state.site_web.statsConnected, false); assert.equal(f.state.site_web.ga4, false); assert.equal(f.state.site_web.gsc, false); assert.equal(f.state.site_web.score, 0);
     assert.equal(f.row.resource_id, null); assert.equal(f.row.status, 'disconnected'); assert.equal(f.row.meta.score, 0); assert.equal(f.row.meta.ga4, false); assert.equal(f.row.meta.gsc, false);
+  }
+});
+
+test('the public iNrSearch contact card renders a crawlable website link only when visible',async()=>{
+  const {state}=await evaluate({});
+  const load=appModules({'next-intl':{useTranslations:()=>key=>key},'./InrSearchLogo':()=>null,'./InrSearchLeadForm':()=>null});
+  const applyVisibility=load('lib/inrSearchDisplaySettings.ts').applyInrSearchPublicDisplaySettings;
+  const Card=load('app/entreprises/[slug]/InrSearchContactOrbit.tsx').default;
+  const React=require('react'), {renderToStaticMarkup}=require('react-dom/server');
+  const props={slug:'atelier',companyName:'Atelier',logoUrl:'',profession:'',city:'',phone:'',phoneHref:'',email:'',emailHref:'',addressLine:'',directionsUrl:''};
+  const projection={websiteUrl:state.site_web.url,socialLinks:[{key:'website',label:'Site internet',url:state.site_web.url}]};
+  for(const visible of [true,false]){
+    const data=applyVisibility(projection,{display:{website:visible}});
+    const html=renderToStaticMarkup(React.createElement(Card,{...props,websiteUrl:data.websiteUrl}));
+    const link=html.match(/<a\b[^>]*\bdata-inrsearch-action="website"[^>]*>/u)?.[0];
+    if(visible){assert.ok(link?.includes('href="'+URL+'"'));assert.doesNotMatch(link,/\brole=/u);assert.match(html,/Visiter le site/u);}
+    else {assert.equal(link,undefined);assert.equal(html.includes(URL),false);assert.equal(data.socialLinks.length,0);}
   }
 });

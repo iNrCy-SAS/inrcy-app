@@ -8,14 +8,19 @@ sources.json. Fonts were obtained from the official Google Fonts endpoints.
 The OFL notices are UTF-8 text. The builder converts CRLF to LF and checks the
 complete text against oflLfSha256, including its final newline. It then restores
 the downloaded line endings recorded in oflSourceLineEnding and verifies those
-bytes against the original oflSha256. The immutable CSS embeds these verified
-download bytes on every platform. Font binaries are checked byte for byte.
+bytes against the original oflSha256. The generated notice includes these
+verified download bytes on every platform. Font binaries are checked byte for byte.
 
-The website's immutable stylesheet embeds Latin and Latin Extended WOFF2 subsets
-as data URLs. It makes no Google Fonts request, sets no font-related cookie, and
-has no runtime dependency on an app asset host or server filesystem. Thai and
+The immutable font rules embed Latin and Latin Extended WOFF2 subsets
+as data URLs. They make no Google Fonts request, set no font-related cookie, and
+have no runtime dependency on an app asset host or server filesystem. Thai and
 Chinese use the configured local system fallbacks. font-display:swap keeps the
 content visible while the browser decodes the font.
+
+The generator writes four face modules and the complete notice under
+lib/sites/siteTypography/. The public siteTypographyV2Fonts.ts module exports
+SITE_TYPOGRAPHY_FACES and SITE_TYPOGRAPHY_NOTICE for individually served styles,
+plus SITE_TYPOGRAPHY_V2_CSS, whose UTF-8 bytes match cssSha256 in sources.json.
 
 No package installation or font download is needed to build/deploy:
   node ops/sites-typography/build-font-css.mjs --check

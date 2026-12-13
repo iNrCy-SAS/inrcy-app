@@ -30,6 +30,19 @@ test('unknown provider codes remain generic, malformed snapshots are rejected, a
  const unsafe=fixture('SITE_SERVICES_DETAILS_REQUIRED',true);unsafe.snapshot.creditState='unknown';await assert.rejects(unsafe.client.resumeSiteGeneration(unsafe.options,unsafe.saved),error=>error.code==='SITE_INVALID_RESPONSE');assert.ok(unsafe.persisted.every(item=>item.newAttemptAllowed===false));assert.equal(unsafe.calls.length,1);
 });
 
+test('a direct allowance refusal before journal admission clears only the local submission and never polls or reposts',async()=>{
+ for(const code of ['SITE_AI_EDITS_EXHAUSTED','SITE_GENERATION_CREDITS_INSUFFICIENT','SITE_GENERATION_WINDOW_ACTIVE']){
+  const {saved,options,persisted}=fixture(null),methods=[];
+  const client=modules({'./siteConnectionClient':{SiteConnectionRequestError:RequestError,requestSiteJson:async(url,account,signal,method='GET')=>{
+   assert.equal(account,ACCOUNT);methods.push(method);
+   if(method==='POST')throw new RequestError(code);
+   return {accountId:ACCOUNT,journal:null};
+  }}})('app/dashboard/sites/siteGenerationRecoveryClient.ts');
+  await assert.rejects(client.resumeSiteGeneration({...options,wait:()=>assert.fail('explicit denial cannot require polling')},saved),error=>error.code===code);
+  assert.deepEqual(methods,['GET','POST']);assert.equal(persisted.at(-1),null);
+ }
+});
+
 test('a different requested input cannot bypass a server refusal to replace the previous failed journal',async()=>{
  for(const code of['SITE_SERVICES_DETAILS_REQUIRED','SITE_REFINEMENT_MODE_REQUIRED','SITE_PROVIDER_ARBITRARY']){
   const f=fixture(code,false);await assert.rejects(f.client.requestRecoverableSiteGeneration({...f.options,operation:'generate',dnaRevision:REVISION,preferences:{pages:['home','services','contact']},instruction:'Une autre demande',intent:{version:1,accountId:ACCOUNT,prepareKey:f.saved.recovery.prepareKey,publicationKey:f.saved.recovery.publicationKey,publicationExpectedVersion:null,preparation:null,publication:null},previous:f.saved}),error=>error.code===(code==='SITE_PROVIDER_ARBITRARY'?'SITE_GENERATION_ATTEMPT_FAILED':code));

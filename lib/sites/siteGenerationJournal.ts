@@ -6,6 +6,7 @@ import { requireSiteCreationAccess } from "./creationAccess";
 import { requireSiteDraftReadAccess } from "./preflightDrafts";
 import { parseSitePreflightDraft } from "./preflightDraftContracts";
 import { parseGeneratedSite } from "./generatedProject";
+import { publishedFileReference, requirePublishedFileReference } from "./sitePublishedProjectGuard";
 import type { SitePipelineFinalWrite } from "./siteGenerationPipelineStore";
 import { SITE_PROJECT_MAX_BYTES } from "./siteProjectLimits";
 import { canonicalSiteGenerationInput, parseSiteGenerationRecoveryEnvelope, siteGenerationJournalHash, siteGenerationJournalUuid, type SiteGenerationCanonicalInput, type SiteGenerationJournalSnapshot, type SiteGenerationRecoveryEnvelope } from "./siteGenerationJournalContracts";
@@ -46,6 +47,11 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<unknown
   if (result.error) {
     const message = result.error.message;
     if (message === "SITE_BASE_ALREADY_EXISTS") throw new SiteApiError("SITE_BASE_ALREADY_EXISTS",409);
+    if (message === "SITE_WORKSPACE_PATH_CONFLICT") throw new SiteApiError("SITE_WORKSPACE_PATH_CONFLICT",409);
+    if (message === "SITE_GENERATION_WINDOW_ACTIVE") throw new SiteApiError("SITE_GENERATION_WINDOW_ACTIVE",409);
+    if (message === "SITE_GENERATION_CREDITS_INSUFFICIENT") throw new SiteApiError("SITE_GENERATION_CREDITS_INSUFFICIENT",429);
+    if (message === "SITE_EDIT_WINDOW_EXHAUSTED") throw new SiteApiError("SITE_AI_EDITS_EXHAUSTED",429);
+    if (message === "SITE_IMPORT_REFINEMENT_UNAVAILABLE") throw new SiteApiError("SITE_IMPORT_REFINEMENT_UNAVAILABLE",409);
     if (message === "SITE_GENERATION_JOURNAL_ACCESS_DENIED") throw new SiteApiError("SITE_ACCESS_DENIED", 403);
     if (message === "SITE_GENERATION_JOURNAL_CONFLICT") throw new SiteApiError("SITE_CONFLICT", 409);
     if (message === "SITE_GENERATION_JOURNAL_INVALID_REQUEST") throw new SiteApiError("SITE_INVALID_REQUEST", 400);
@@ -53,9 +59,11 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<unknown
   }
   return result.data;
 }
-async function readFor(access: Pick<SiteAccess, "accountId" | "actorId">, draftKey: string | null): Promise<SiteGenerationJournalSnapshot | null> {
+async function readFor(access: Pick<SiteAccess, "accountId" | "actorId">, draftKey: string | null, signal: AbortSignal): Promise<SiteGenerationJournalSnapshot | null> {
   const value = await rpc("site_generation_journal_read", { p_account_id: access.accountId, p_actor_id: access.actorId, p_draft_key: draftKey });
-  return value === null ? null : parseSiteGenerationJournalSnapshot(value);
+  if (value === null) return null;
+  const journal = parseSiteGenerationJournalSnapshot(value), project = journal.draft?.project ?? journal.stagedProject;
+  return project && await publishedFileReference(access,project,signal) === null ? null : journal;
 }
 export class SiteGenerationJournalExecution {
   readonly identity: SiteGenerationCreditIdentity;
@@ -142,24 +150,26 @@ export class SiteGenerationJournalExecution {
     return this.bindCredit(receipt);
   }
 }
-export async function beginSiteGenerationJournal(access: SiteAccess, recoveryValue: unknown, input: SiteGenerationCanonicalInput | string): Promise<{ snapshot: SiteGenerationJournalSnapshot; execution: SiteGenerationJournalExecution | null; blockedByOther: boolean }> {
+export async function beginSiteGenerationJournal(access: SiteAccess, recoveryValue: unknown, input: SiteGenerationCanonicalInput | string, pageWriting = false): Promise<{ snapshot: SiteGenerationJournalSnapshot; execution: SiteGenerationJournalExecution | null; blockedByOther: boolean }> {
   let recovery: SiteGenerationRecoveryEnvelope, canonical: string;
   try { recovery = parseSiteGenerationRecoveryEnvelope(recoveryValue); canonical = typeof input === "string" ? input : canonicalSiteGenerationInput(input); }
   catch { throw new SiteApiError("SITE_INVALID_REQUEST"); }
   if (hash(canonical) !== recovery.inputHash) throw new SiteApiError("SITE_CONFLICT", 409);
-  const value = await rpc("site_generation_journal_begin", { p_account_id: access.accountId, p_actor_id: access.actorId, p_recovery: recovery, p_input_serialized: canonical, p_worker_id: randomUUID(), p_lease_seconds: 300 });
+  const value = await rpc("site_generation_journal_begin", { p_account_id: access.accountId, p_actor_id: access.actorId, p_recovery: recovery, p_input_serialized: canonical, p_worker_id: randomUUID(), p_lease_seconds: pageWriting ? 750 : 300 });
   if (!object(value) || typeof value.claimed !== "boolean" || typeof value.blockedByOther !== "boolean") return invalid();
   const snapshot = parseSiteGenerationJournalSnapshot(value.snapshot);
+  const result = snapshot.draft?.project ?? snapshot.stagedProject;
+  if (result) await requirePublishedFileReference(access,result,AbortSignal.timeout(10000));
   return { snapshot, execution: value.claimed ? new SiteGenerationJournalExecution(access, leaseValue(value.lease, access.accountId, recovery), snapshot) : null, blockedByOther: value.blockedByOther };
 }
 export async function readSiteGenerationJournal(request: Request) {
   const access = await requireSiteDraftReadAccess(request), params = new URL(request.url).searchParams;
-  const draftKey = params.has("draftKey") ? siteId(params.get("draftKey")) : null, journal = await readFor(access, draftKey);
+  const draftKey = params.has("draftKey") ? siteId(params.get("draftKey")) : null, journal = await readFor(access, draftKey, request.signal);
   const current = await requireSiteDraftReadAccess(request); if (current.accountId !== access.accountId || current.actorId !== access.actorId) throw new SiteApiError("SITE_ACCOUNT_CHANGED", 409);
   return { ok: true as const, accountId: access.accountId, journal };
 }
 export async function reconcileSiteGenerationJournal(request: Request, draftKeyValue: unknown) {
-  const access = await requireSiteCreationAccess(request), draftKey = siteId(draftKeyValue), journal = await readFor(access, draftKey);
+  const access = await requireSiteCreationAccess(request), draftKey = siteId(draftKeyValue), journal = await readFor(access, draftKey, request.signal);
   if (!journal || !journal.reconcileAllowed) return { ok: true as const, accountId: access.accountId, journal };
   const execution = await executionFor(access, journal);
   await execution.settleExistingCredit();
@@ -173,7 +183,7 @@ async function executionFor(access: SiteAccess, journal: SiteGenerationJournalSn
   return new SiteGenerationJournalExecution(access, leaseValue({ journalId: row.data.id, accountId: row.data.account_id, draftKey: row.data.draft_key, workerId: row.data.worker_id, fence: row.data.fence, version: row.data.version, attempt: row.data.attempt }, access.accountId, journal.recovery), journal);
 }
 export async function abandonSiteGenerationJournal(request: Request, draftKeyValue: unknown) {
-  const access = await requireSiteCreationAccess(request), draftKey = siteId(draftKeyValue), journal = await readFor(access, draftKey);
+  const access = await requireSiteCreationAccess(request), draftKey = siteId(draftKeyValue), journal = await readFor(access, draftKey, request.signal);
   if (!journal || journal.status === "known_failed" || journal.status === "completed") return { ok: true as const, accountId: access.accountId, journal };
   if (!journal.abandonAllowed) throw new SiteApiError("SITE_CONFLICT", 409);
   const claimed = await rpc("site_generation_journal_abandon_claim", { p_account_id: access.accountId, p_actor_id: access.actorId, p_draft_key: draftKey, p_expected_version: journal.version });

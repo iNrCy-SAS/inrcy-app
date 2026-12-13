@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runtimeModules } from "./runtime-module-loader.mts";
 import test from "node:test";
 import ts from "typescript";
 import { applyInrAgentThreadsPublicationSettings, readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "../../lib/inrAgentThreadsPublication.ts";
@@ -62,13 +63,13 @@ test("Ghost outgoing media are disabled only for Threads; scheduled workers reta
 });
 
 test("Agent Ghost preview never falls back to shared images while Instagram keeps them", () => {
-  const getRecords = functionRuntime("app/dashboard/agent/_lib/agent.publish-preview.ts", "getPublishMediaRecords", {
-    readInrAgentThreadsPublicationSettings,
-    publishChannelMediaMode: () => "images", publishChannelImages: () => [{ id: "image" }], publishChannelVideo: () => null,
-  }) as (action: RecordLike, channel: string) => unknown[];
-  const action = { payload: { threadsPublicationSettings: { mode: "ghost" } } };
+  const { getPublishMediaRecords: getRecords } = runtimeModules()<{
+    getPublishMediaRecords: (action: RecordLike, channel: string) => unknown[]
+  }>("app/dashboard/agent/_lib/agent.publish-preview.ts");
+  const image = { id: "image", kind: "image", url: "https://media.test/image.jpg" };
+  const action = { imageAssets: [image], payload: { threadsPublicationSettings: { mode: "ghost" } } };
   assert.deepEqual(getRecords(action, "threads"), []);
-  assert.deepEqual(getRecords(action, "instagram"), [{ id: "image" }]);
+  assert.deepEqual(getRecords(action, "instagram"), [image]);
 });
 
 test("editing a scheduled action keeps an explicit Ghost choice and projects its media before dispatch", () => {

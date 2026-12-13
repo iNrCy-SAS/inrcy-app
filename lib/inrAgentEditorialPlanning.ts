@@ -23,6 +23,7 @@ import {
   normalizeInrAgentPublicationMediaRotation,
 } from "./inrAgentEditorialMediaPolicy.ts";
 import type { InrAgentEditorialFocus } from "@/lib/inrAgentEditorialVariation";
+import type { InrAgentPublicationMediaChoice } from "./inrAgentPublicationMediaMix.ts";
 
 export const INR_AGENT_EDITORIAL_HORIZON_DAYS = 15;
 export const INR_AGENT_EDITORIAL_PLAN_VERSION = 1;
@@ -38,7 +39,8 @@ export type InrAgentEditorialSlot = {
   theme: InrAgentTheme;
   tone: InrAgentTone;
   mediaKind: InrAgentEditorialMediaKind;
-  imageCount: 0 | 1 | 3;
+  imageCount: 0 | 1 | 3 | 5;
+  mediaChoice?: InrAgentPublicationMediaChoice;
   videoDurationSeconds?: 8;
   channels: InrAgentChannel[];
   scheduleSignature: string;
@@ -313,7 +315,7 @@ export function getInrAgentEditorialPlanSignatures(args: {
       timezone,
     ]),
     // Preserve existing draft signatures on rollout when both options are off.
-    criteriaSignature: mediaRotation
+    criteriaSignature: args.automation.publicationMediaMix ? `${baseCriteriaSignature}|media-mix:${JSON.stringify(args.automation.publicationMediaMix)}` : mediaRotation
       ? `${mediaCriteriaSignature}|${mediaRotation}`
       : mediaCriteriaSignature,
   };
@@ -412,7 +414,7 @@ export function buildInrAgentEditorialPlan(args: {
     const theme = plannedTheme(automation.allowedThemes, planSeed, index);
     const media = inrAgentPublicationMediaAt(publicationOrdinal({
       scheduledFor, timezone, frequency, scheduleSlots, monthDays,
-    }), mediaTypes, asRecord(automation.metadata).publicationMediaRotation);
+    }), mediaTypes, asRecord(automation.metadata).publicationMediaRotation, automation.publicationMediaMix);
     let channels = [...baseChannels];
 
     if (media.mediaKind === "image") {

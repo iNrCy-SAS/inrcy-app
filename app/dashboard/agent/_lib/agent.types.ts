@@ -1,6 +1,7 @@
 import type { BoosterCtaMode } from "../../booster/publier/publishModal.shared";
 import type { ImageInteractions } from "@/lib/imageInteractions";
 import type { InrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
+import type { InrAgentPublicationMediaMix } from "@/lib/inrAgentPublicationMediaMix";
 import type {
   InrAgentFrequency,
   InrAgentPreferredMediaSource,
@@ -47,6 +48,8 @@ export type AutomationConfig = {
   signatureAutomatic: boolean;
   preferredMediaSource: InrAgentPreferredMediaSource;
   publicationMediaTypes: InrAgentPublicationMediaTypes;
+  publicationMediaMix?: InrAgentPublicationMediaMix;
+  publicationMediaRotation?: "alternating";
   studioMediaPreferencePercent: number;
   mediaReferences?: InrAgentMediaReferences;
   planningHorizonDays: InrAgentPlanningHorizonDays;

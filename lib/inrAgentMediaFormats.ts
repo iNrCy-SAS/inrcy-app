@@ -1,5 +1,6 @@
 import type { AiMediaGenerationRequest } from "./aiMediaGenerationContracts.ts";
 import { readInrAgentPublicationSelection } from "./inrAgentPublicationPlacement.ts";
+import { getPublicationMaxImageCountForChannel, INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT } from "./mediaRules.ts";
 
 export type InrAgentMediaFormat = AiMediaGenerationRequest["format"];
 export type InrAgentMediaFormatPlan = {
@@ -55,7 +56,7 @@ export function readInrAgentMediaFormatVariants<T = Record<string, unknown>>(
   if (raw.version !== 1 || (raw.kind !== "image" && raw.kind !== "video") || !FORMATS.includes(raw.defaultFormat as InrAgentMediaFormat)) return null;
   const byFormat = Object.fromEntries(FORMATS.flatMap((format) => {
     const values = record(raw.byFormat)[format];
-    return Array.isArray(values) && values.length ? [[format, values.slice(0, raw.kind === "video" ? 1 : 3)]] : [];
+    return Array.isArray(values) && values.length ? [[format, values.slice(0, raw.kind === "video" ? 1 : INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT)]] : [];
   })) as InrAgentMediaFormatVariants<T>["byFormat"];
   if (!byFormat[raw.defaultFormat as InrAgentMediaFormat]?.length) return null;
   return { version: 1, kind: raw.kind, defaultFormat: raw.defaultFormat as InrAgentMediaFormat, byFormat,
@@ -76,7 +77,8 @@ export function bindInrAgentMediaFormatVariants<T>(args: {
     if (args.variants.kind === "image" && channel === "youtube_shorts") continue;
     const values = args.variants.byFormat[plan.byChannel[channel]] || [];
     if (args.variants.kind === "image") {
-      imagesByChannel[channel] = values;
+      const maximum = getPublicationMaxImageCountForChannel(channel);
+      imagesByChannel[channel] = values.length > maximum ? values.slice(0, maximum) : values;
       if (channel === "facebook" || channel === "instagram") {
         imagesByPlacement[channel] = {
           ...(args.variants.byFormat.portrait ? { classic: args.variants.byFormat.portrait } : {}),

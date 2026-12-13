@@ -41,6 +41,7 @@ import {
 } from "@/lib/standardAgentPolicy";
 import { getAppOriginFromRequest } from "@/lib/cronAuth";
 import { INR_AGENT_MEDIA_REFERENCES_KEY, isInrAgentAnimationProviderConsent, parseInrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
+import { initialInrAgentPublicationMediaMix, parseInrAgentPublicationMediaMix } from "@/lib/inrAgentPublicationMediaMix";
 import { downloadInrAgentReferences } from "@/lib/inrAgentMediaReferencesServer";
 import {
   analyzeInrAgentEditorialPlanChange,
@@ -528,7 +529,7 @@ function rowsToSettings(
         key,
         sanitizeInrAgentAutomationSettings(
           key,
-          rowToAutomation(
+          key === "publish" && !globalRow && !automationRows.length ? { publicationMediaMix: initialInrAgentPublicationMediaMix({}) } : rowToAutomation(
             row,
             preferPendingEditorialSettings && key === "publish",
           ),
@@ -635,6 +636,12 @@ async function saveAgentSettingsHandler(request: Request) {
     settings?: Partial<InrAgentSettings>;
     editorialPlanApplyMode?: EditorialPlanApplyMode;
   } | null;
+  const publishInput = requestBody?.settings?.automations?.publish;
+  const mixValues = [publishInput?.publicationMediaMix, publishInput?.metadata?.publicationMediaMix].filter(value => value !== undefined);
+  const submittedMix = parseInrAgentPublicationMediaMix(mixValues[0]);
+  if (mixValues.length && (!submittedMix || mixValues.some(value => JSON.stringify(parseInrAgentPublicationMediaMix(value)) !== JSON.stringify(submittedMix)))) {
+    return NextResponse.json({ code: "inr_agent_publication_media_mix_invalid", error: "Répartissez 100 % entre les formats de publication sélectionnés." }, { status: 400 });
+  }
   const requestedAdminOptions = requestedInrAgentAdminOptions(requestBody?.settings);
   const access = await resolveInrAgentPublicationOptionAccess(supabaseAdmin as unknown as InrAgentPublicationOptionClient, { accountId: activeUserId, actorAuthUserId: authUserId });
   if (requestedAdminOptions.highFrequency && !access.highFrequency) {
@@ -704,6 +711,13 @@ async function saveAgentSettingsHandler(request: Request) {
     existingGlobalResult.data as DbAgentGlobalSettingsRow | null,
     existingRows,
   );
+  // Older clients can update unrelated settings after an account has opted in.
+  // Preserve the saved choice, including the deferred next-cycle version.
+  if (!submittedMix) {
+    const savedMix = sanitizeInrAgentAutomationSettings("publish", rowToAutomation(existingByKey.get("publish"), true)).publicationMediaMix
+      ?? currentSettings.automations.publish.publicationMediaMix;
+    if (savedMix) settings.automations.publish = sanitizeInrAgentAutomationSettings("publish", { ...settings.automations.publish, publicationMediaMix: savedMix });
+  }
   const requestedPublish = settings.automations.publish;
   const adminMetadata = { ...requestedPublish.metadata };
   delete adminMetadata.adminPublishOptIn;
@@ -723,7 +737,8 @@ async function saveAgentSettingsHandler(request: Request) {
     if (references.items.length && !references.authorized) {
       return NextResponse.json({ error: "Confirmez l’utilisation de ces médias pour les générations automatiques d’iNrAgent.", code: "inr_agent_reference_authorization_required" }, { status: 400 });
     }
-    if (settings.automations.publish.publicationMediaTypes?.video &&
+    const videoEnabled = requestedPublish.publicationMediaMix ? requestedPublish.publicationMediaMix.video8s > 0 : requestedPublish.publicationMediaTypes?.video;
+    if (videoEnabled &&
       references.items.filter((item) => item.role === "character" && item.usage === "required").length > 1 &&
       !isInrAgentAnimationProviderConsent(references.animationProviderConsent)) {
       return NextResponse.json({ error: "Confirmez l’animation de ces personnages pour les vidéos automatiques d’iNrAgent.", code: "inr_agent_reference_animation_consent_required" }, { status: 400 });

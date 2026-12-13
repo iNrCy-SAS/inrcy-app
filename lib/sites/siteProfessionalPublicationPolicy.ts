@@ -1,7 +1,9 @@
 import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
+import { siteProfessionalRolloutEnabled } from "./siteProfessionalRollout";
 
 /** Rolling back dispatch leaves existing sites, immutable receipts and pending leases intact. */
-export const siteProfessionalPublicationEnabled = () => process.env.INRCY_SITE_PREMIUM_PUBLICATION_ENABLED === "true";
+export const siteProfessionalPublicationEnabled = () =>
+  siteProfessionalRolloutEnabled() && process.env.INRCY_SITE_PREMIUM_PUBLICATION_ENABLED === "true";
 
 export function staticStorageName(accountId: string, name: string) {
   return isSiteAdminPilotAccount(accountId) ? name : "inrcy_pro_" + name;

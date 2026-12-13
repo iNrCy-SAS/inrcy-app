@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { Children, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { chromium } from "@playwright/test";
+import { chromium, webkit } from "@playwright/test";
 import ts from "typescript";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -36,96 +36,50 @@ function loadTs(relativeFile) {
 
 const settingsModule = loadTs("lib/inrAgentSettings.ts");
 const adapters = loadTs("app/dashboard/agent/_lib/agent.settings.ts");
-const configModule = loadTs("app/dashboard/agent/_lib/agent.config.ts");
-const source = readFileSync(path.join(root, "app/dashboard/agent/AgentClient.tsx"), "utf8");
-const css = readFileSync(path.join(root, "app/dashboard/agent/agent.module.css"), "utf8");
-const parsed = ts.createSourceFile("AgentClient.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-let mediaRow;
-let preferenceStepFunction;
-const declarations = new Map();
-function inspect(node) {
-  if (ts.isJsxElement(node)
-    && node.openingElement.attributes.getText(parsed) === "className={styles.settingsMediaPreferencesRow}") {
-    mediaRow = node;
-  }
-  if (ts.isVariableDeclaration(node)
-    && ["settingsPublicationMediaTypes", "settingsSingleImagePercent", "settingsStudioMediaPreferenceStep", "STUDIO_MEDIA_PREFERENCE_DESCRIPTION_KEYS"].includes(node.name.getText(parsed))) {
-    declarations.set(node.name.getText(parsed), node.getText(parsed));
-  }
-  if (ts.isFunctionDeclaration(node) && node.name?.text === "studioMediaPreferenceStep") preferenceStepFunction = node.getText(parsed);
-  ts.forEachChild(node, inspect);
-}
-inspect(parsed);
-assert.ok(mediaRow, "La vraie ligne de préférences média doit être rendue");
-assert.equal(declarations.size, 4);
-assert.ok(preferenceStepFunction, "Le vrai normaliseur du pourcentage iNrStudio doit être utilisé");
-const fixtureSource = `
-const { normalizeInrAgentPublicationMediaTypes, normalizeInrAgentStudioMediaPreferencePercent, INR_AGENT_STUDIO_MEDIA_PREFERENCE_DEFAULT } = require("settings");
-const styles = new Proxy({}, {get: (_, key) => String(key)});
-${preferenceStepFunction}
-export function MediaPreferences({settingsConfig, updateConfig, messages}) {
-  const settingsAutomation = {key:"publish"};
-  const saveState = "idle";
-  const i18nT = (key) => messages[key] || key;
-  ${[...declarations.values()].map((declaration) => `const ${declaration};`).join("\n")}
-  return ${mediaRow.getText(parsed)};
-}`;
-const fixtureCompiled = ts.transpileModule(fixtureSource, {
+const mixModule = loadTs("lib/inrAgentPublicationMediaMix.ts");
+const source = readFileSync(path.join(root, "app/dashboard/agent/_components/AgentPublicationMediaMix.tsx"), "utf8");
+const css = readFileSync(path.join(root, "app/dashboard/agent/_components/AgentPublicationMediaMix.module.css"), "utf8");
+const compiled = ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
-const fixtureExports = {};
-new Function("exports", "require", fixtureCompiled)(fixtureExports, (specifier) => specifier === "settings" ? settingsModule : require(specifier));
-const messages = JSON.parse(readFileSync(path.join(root, "messages/fr-FR/agent.json"), "utf8"));
-
-function descendants(element, predicate) {
-  return Children.toArray(element?.props?.children).flatMap((child) => [
-    ...(predicate(child) ? [child] : []),
-    ...descendants(child, predicate),
-  ]);
+function component(locale) {
+  const messages = JSON.parse(readFileSync(path.join(root, `messages/${locale}/agent.json`), "utf8"));
+  const target = {};
+  const translate = (key, values = {}) => messages[key].replace("{format}", values.format || "");
+  const deps = name => {
+    if (name === "next-intl") return { useTranslations: () => translate, useLocale: () => locale };
+    if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => String(key) }) };
+    if (name.endsWith("inrAgentPublicationMediaMix")) return mixModule;
+    return require(name);
+  };
+  new Function("exports", "require", compiled)(target, deps);
+  return target.default;
 }
 
-test("les choix de formats se cumulent et gardent toujours l’image de base", () => {
-  let config = structuredClone(configModule.defaultConfigs.publish);
-  const updateConfig = (key, changes) => {
-    assert.equal(key, "publish");
-    config = { ...config, ...changes };
-  };
-  const render = () => fixtureExports.MediaPreferences({ settingsConfig: config, updateConfig, messages });
-  const inputs = () => descendants(render(), (element) => element.type === "input");
-  const imageShare = () => descendants(render(), (element) => element.type === "small")[0].props.children[0];
+function descendants(element, predicate) {
+  return Children.toArray(element?.props?.children).flatMap(child =>
+    [...(predicate(child) ? [child] : []), ...descendants(child, predicate)]);
+}
 
-  assert.equal(inputs().length, 3);
-  assert.equal(inputs()[0].props.checked, true);
-  assert.equal(inputs()[0].props.disabled, true);
-  assert.equal(inputs()[0].props.onChange, undefined);
-  assert.equal(imageShare(), 100);
-
-  inputs()[1].props.onChange({ target: { checked: true } });
-  assert.equal(imageShare(), 90);
-  inputs()[2].props.onChange({ target: { checked: true } });
-  assert.equal(imageShare(), 70);
-  assert.deepEqual(config.publicationMediaTypes, { singleImage: true, video: true, carousel: true });
-  inputs()[1].props.onChange({ target: { checked: false } });
-  assert.equal(imageShare(), 80);
-  assert.equal(config.publicationMediaTypes.carousel, true);
-
-  const aiButton = descendants(render(), (element) => element.type === "button")[2];
-  aiButton.props.onClick();
-  assert.equal(config.preferredMediaSource, "ai_generation");
-  assert.deepEqual(config.publicationMediaTypes, { singleImage: true, video: false, carousel: true });
-  const stepper = () => descendants(render(), element => element.type === "button" && ["−", "+"].includes(element.props.children));
-  assert.equal(stepper().length, 2);
-  for (let index = 0; index < 5; index++) stepper()[0].props.onClick();
-  assert.equal(config.studioMediaPreferencePercent, 0);
-  assert.equal(stepper()[0].props.disabled, true);
-  assert.equal(stepper()[1].props.disabled, false);
-  for (let index = 0; index < 5; index++) stepper()[1].props.onClick();
-  assert.equal(config.studioMediaPreferencePercent, 100);
-  assert.equal(stepper()[0].props.disabled, false);
-  assert.equal(stepper()[1].props.disabled, true);
-  assert.deepEqual(config.publicationMediaTypes, { singleImage: true, video: false, carousel: true }, "Le pourcentage iNrStudio ne modifie pas les formats");
-  inputs()[2].props.onChange({ target: { checked: false } });
-  assert.equal(imageShare(), 100);
+test("les cinq choix se combinent, ajustent leur part et préservent un dernier format actif", () => {
+  const Panel = component("fr-FR");
+  let value = { singleImage: 100, carousel3: 0, carousel5: 0, video8s: 0, imageBank: 0 };
+  const onChange = next => { value = next; };
+  const inputs = type => descendants(Panel({ value, onChange, disabled: false }),
+    el => el.type === "input" && el.props.type === type);
+  assert.equal(inputs("checkbox").length, 5);
+  assert.equal(inputs("checkbox")[0].props.disabled, true);
+  assert.equal(inputs("range").length, 0);
+  for (let index = 1; index < 5; index++) {
+    inputs("checkbox")[index].props.onChange({ currentTarget: { checked: true } });
+  }
+  assert.equal(inputs("range").length, 5);
+  inputs("range")[2].props.onChange({ currentTarget: { valueAsNumber: 63 } });
+  assert.equal(value.carousel5, 63);
+  assert.equal(Object.values(value).reduce((sum, share) => sum + share, 0), 100);
+  for (let index = 0; index < 4; index++) inputs("checkbox")[index].props.onChange({ currentTarget: { checked: false } });
+  assert.equal(value.imageBank, 100);
+  assert.equal(inputs("checkbox")[4].props.disabled, true);
 });
 
 test("enregistrer puis rouvrir les quatre combinaisons conserve les autres réglages", () => {
@@ -178,65 +132,36 @@ test("les anciens réglages restent à une image et les autres automations garde
   }
 });
 
-function fixture(locale = "fr-FR") {
-  const translated = JSON.parse(readFileSync(path.join(root, `messages/${locale}/agent.json`), "utf8"));
-  const markup = renderToStaticMarkup(createElement(fixtureExports.MediaPreferences, {
-    settingsConfig: { ...configModule.defaultConfigs.publish, publicationMediaTypes: { singleImage: true, video: true, carousel: true } },
-    updateConfig: () => {}, messages: translated,
+function fixture(locale) {
+  const markup = renderToStaticMarkup(createElement(component(locale), {
+    value: { singleImage: 30, carousel3: 20, carousel5: 20, video8s: 15, imageBank: 15 },
+    onChange: () => {}, disabled: false,
   }));
   return `<!doctype html><html lang="${locale}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-    *,*::before,*::after{box-sizing:border-box}html,body{margin:0;font-family:Arial,sans-serif;background:#0b1636}
-    ${css.replace(/:global\(([^)]+)\)/g, "$1")}
-    body{display:grid;place-items:center;min-height:100dvh;padding:12px}
-    </style></head><body><section class="settingsModal automationSettingsModal" data-automation="publish" role="dialog">
-      <div class="settingsModalLayout"><div class="modalSection settingsPreferredMediaFullWidth">
-        <span>${translated.preferred_media_title}</span><p class="modalHint">${translated.preferred_media_hint}</p>${markup}
-      </div></div></section></body></html>`;
+    *,*::before,*::after{box-sizing:border-box}body{margin:0;padding:16px;background:#0b1636;color:white;font:16px Arial;max-width:440px}${css}
+    </style></head><body><h3 id="agent-media-mix-title">Formats</h3>${markup}</body></html>`;
 }
 
-test("les sources et formats tiennent sur une ligne desktop et restent intégralement accessibles en responsive", async () => {
-  const browser = await chromium.launch({ headless: true });
+for (const engine of [chromium, webkit]) test(`${engine.name()}: checkboxes, sliders and percentages stay accessible in every locale`, async () => {
+  const browser = await engine.launch();
   try {
-    for (const [width, height] of [[320, 568], [375, 667], [768, 1024], [1024, 768], [1366, 768], [1707, 842]]) {
-      const page = await browser.newPage({ viewport: { width, height } });
-      try {
-        await page.setContent(fixture());
-        assert.equal(await page.getByRole("checkbox").count(), 3);
-        assert.equal(await page.getByRole("group", { name: "Types de médias" }).count(), 1);
-        assert.equal(await page.getByRole("checkbox", { name: "1 image 70 %" }).isDisabled(), true);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width}: débordement horizontal`);
-        const layout = await page.locator(".settingsMediaPreferencesRow").evaluate((row) => {
-          const sourceBounds = row.querySelector(".choiceGrid").getBoundingClientRect();
-          const formatsBounds = row.querySelector("fieldset").getBoundingClientRect();
-          return {
-            fits: row.scrollWidth <= row.clientWidth && row.scrollHeight <= row.clientHeight,
-            oneLine: Math.abs((sourceBounds.y + sourceBounds.height / 2) - (formatsBounds.y + formatsBounds.height / 2)) < 2,
-          };
-        });
-        assert.equal(layout.fits, true, `${width}: ligne coupée`);
-        if (width >= 1024) assert.equal(layout.oneLine, true, `${width}: sources et formats doivent partager la ligne`);
-        for (const control of await page.locator(".settingsMediaPreferencesRow button, .publicationMediaTypes label").all()) {
-          await control.scrollIntoViewIfNeeded();
-          const accessible = await control.evaluate((element) => {
-            const bounds = element.getBoundingClientRect();
-            const visible = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-            return bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight
-              && element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1
-              && (element === visible || element.contains(visible));
-          });
-          assert.equal(accessible, true, `${width}: contrôle masqué ou texte coupé`);
-        }
-        await page.getByRole("checkbox", { name: "Vidéo 8 s 10 %" }).focus();
-        assert.equal(await page.getByRole("checkbox", { name: "Vidéo 8 s 10 %" }).evaluate((element) => element === document.activeElement), true);
-      } finally { await page.close(); }
-    }
-    for (const locale of ["en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
-      const page = await browser.newPage({ viewport: { width: 320, height: 667 } });
-      try {
-        await page.setContent(fixture(locale));
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${locale}: débordement horizontal mobile`);
-        assert.equal(await page.locator(".publicationMediaTypes").evaluate((element) => element.scrollWidth <= element.clientWidth), true, `${locale}: options coupées`);
-      } finally { await page.close(); }
+    const page = await browser.newPage();
+    const locales = ["fr-FR", "en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
+    for (const width of [320, 375, 768, 1024, 1366]) for (const locale of locales) {
+      await page.setViewportSize({ width, height: 768 });
+      await page.setContent(fixture(locale));
+      const group = page.getByRole("group", { name: "Formats" });
+      assert.equal(await group.getByRole("checkbox").count(), 5);
+      assert.equal(await group.getByRole("slider").count(), 5);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, locale);
+      const offscreen = await group.locator("label,input[type=range],.percent").evaluateAll(els => els.filter(el => {
+        const bounds = el.getBoundingClientRect();
+        return bounds.left < 0 || bounds.right > innerWidth || el.scrollWidth > el.clientWidth + 1;
+      }).map(el => el.textContent || el.type));
+      assert.deepEqual(offscreen, [], `${locale} at ${width}px`);
+      await group.getByRole("checkbox").first().focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await group.getByRole("slider").first().evaluate(el => el === document.activeElement), true);
     }
   } finally { await browser.close(); }
 });

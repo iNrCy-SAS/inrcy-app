@@ -17,7 +17,7 @@ async function checked(value: unknown): Promise<SitePreflightDraft> {
   return parsed;
 }
 export type SiteDraftHandoff = { accountId: string; project: SiteGeneratedProject; intent: SiteLaunchIntent; checkpoint: SitePreflightCheckpoint; savedAt: string };
-export type SavedSitePreflight = Omit<SiteDraftHandoff, "accountId"> & { domain: RetainedDomainSelection | null };
+export type SavedSitePreflight = Omit<SiteDraftHandoff, "accountId"> & { domain: RetainedDomainSelection | null; publishedFileProjectId?: string };
 /** An import handoff is a confirmed nameless copy, never permission to publish. */
 export async function validateSiteDraftHandoff(value: SiteDraftHandoff, accountId: string): Promise<SavedSitePreflight> {
   const project = parseGeneratedSite(value.project), intent = parseSiteLaunchIntent(value.intent, accountId), checkpoint = parseSitePreflightCheckpoint(value.checkpoint);
@@ -39,10 +39,12 @@ export async function savedSitePreflightFromDraft(value: unknown, accountId: str
 }
 /** A read only restores data. It cannot authorize or resume publication. */
 export async function readSavedSitePreflight(accountId: string, signal: AbortSignal): Promise<SavedSitePreflight | null> {
-  const response = await requestSiteJson<{ accountId: string; draft: unknown }>("/api/sites/drafts", accountId, signal);
+  const response = await requestSiteJson<{ accountId: string; draft: unknown; publishedFileProjectId?:string }>("/api/sites/drafts", accountId, signal);
   signal.throwIfAborted();
   if (response.accountId !== accountId) throw new SiteConnectionRequestError("SITE_ACCOUNT_CHANGED");
-  return response.draft == null ? null : restored(await checked(response.draft), accountId);
+  if (response.draft == null) return null;
+  const saved=await restored(await checked(response.draft), accountId);
+  return response.publishedFileProjectId===saved.project.id ? {...saved,publishedFileProjectId:saved.project.id} : saved;
 }
 type SiteDraftCheckpointInput = {
   accountId: string; project: SiteGeneratedProject; intent?: SiteLaunchIntent | null;

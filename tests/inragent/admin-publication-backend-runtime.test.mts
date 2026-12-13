@@ -263,6 +263,30 @@ for (const revoke of ['before-selection', 'after-claim', 'none'] as const) test(
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('a lapsed plan cancels its automatic schedule once and preserves the content for manual review', async () => {
+  const db = database('basic');
+  db.tables.profiles.forEach(row => { row.role = 'user'; });
+  const route = modules(db, {
+    '@/lib/accountSubscriptionAccess': { getActiveSubscriptionAccountIds: async () => new Set() },
+  })<typeof import('../../app/api/cron/inr-agent-scheduled-actions/route.ts')>('app/api/cron/inr-agent-scheduled-actions/route.ts');
+  const request = (suffix = '') => route.POST(new Request('http://isolated.test/api/cron/inr-agent-scheduled-actions' + suffix));
+  const publishedContent = structuredClone(db.tables.inr_agent_scheduled_actions[0].payload.publishPayload);
+
+  const dryRun = await (await request('?dryRun=1')).json();
+  assert.equal(dryRun.results[0].detail, 'automatic_authorization_revoked_dry_run');
+  assert.equal(db.writes.length, 0);
+
+  const first = await (await request()).json();
+  assert.equal(first.results[0].detail, 'automatic_authorization_revoked');
+  const job = db.tables.inr_agent_scheduled_actions[0];
+  assert.equal(job.status, 'cancelled');
+  assert.equal(job.attempt_count, 0);
+  assert.deepEqual(job.payload.publishPayload, publishedContent);
+  assert.equal(db.tables.inr_agent_actions[0].status, 'pending_validation');
+  assert.equal(db.tables.inr_agent_actions[0].validation_required, true);
+  assert.deepEqual((await (await request()).json()).results, []);
+});
+
 function settingsRoute(db: ReturnType<typeof database>, options: { impact?: boolean; connectionFailure?: boolean; referenceStorage?: boolean; edition?: 'basic' | 'premium' | 'standard' | 'founder' } = {}) {
   const connectionStates = Object.fromEntries(['site_web', 'gmb', 'facebook', 'instagram', 'linkedin', 'x', 'tiktok', 'youtube_shorts', 'pinterest', 'mails'].map(key => [key, { connected: true, requiresUpdate: false }]));
   return modules(db, {
@@ -287,6 +311,36 @@ function settingsRoute(db: ReturnType<typeof database>, options: { impact?: bool
 const save = (route: ReturnType<typeof settingsRoute>, settings: unknown, extra = {}) => route.POST(new Request('http://isolated.test/api/agent/settings', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings, ...extra }),
 }));
+
+test('publication media weights survive the settings UI, API read/write, and an unrelated save from an old client', async () => {
+  const db=database(), route=settingsRoute(db);
+  const read=async()=> (await (await route.GET(new Request('http://isolated.test/api/agent/settings'))).json()).settings;
+  const legacy=await read();
+  assert.equal(legacy.automations.publish.publicationMediaMix,undefined);
+  const ui=runtimeModules()<typeof import('../../app/dashboard/agent/_lib/agent.settings.ts')>('app/dashboard/agent/_lib/agent.settings.ts');
+  const configs=ui.settingsToConfigs(legacy);
+  const mix={singleImage:10,carousel3:20,carousel5:25,video8s:15,imageBank:30};
+  configs.publish.publicationMediaMix=mix;
+  const response=await save(route,ui.configsToSettings(legacy,configs));
+  assert.equal(response.status,200,JSON.stringify(await response.clone().json()));
+  const saved=await read();
+  assert.deepEqual(ui.settingsToConfigs(saved).publish.publicationMediaMix,mix);
+  assert.deepEqual(db.tables.inr_agent_automation_settings.find(r=>r.automation_key==='publish')!.metadata.publicationMediaMix,mix);
+  const oldClient=structuredClone(saved);
+  delete oldClient.automations.publish.publicationMediaMix;
+  delete oldClient.automations.publish.metadata.publicationMediaMix;
+  assert.equal((await save(route,oldClient)).status,200);
+  assert.deepEqual((await read()).automations.publish.publicationMediaMix,mix);
+  const writes=db.writes.length;
+  for(const partial of [{...mix,singleImage:9},{...mix,video8s:15.5},null,{}]){
+    const invalid=structuredClone(oldClient);
+    invalid.automations.publish.publicationMediaMix=partial;
+    const result=await save(route,invalid);
+    assert.equal(result.status,400);
+    assert.equal((await result.json()).code,'inr_agent_publication_media_mix_invalid');
+  }
+  assert.equal(db.writes.length,writes);
+});
 
 for (const scenario of [
   { count: 1, consent: null, engine: 'veo-lite' },

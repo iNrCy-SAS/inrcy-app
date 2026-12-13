@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { generateInrAgentMedia } from "@/lib/inrAgentMediaGeneration";
 import { buildMediaLibraryContentUrl } from "@/lib/mediaLibraryContentUrl";
+import { INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT } from "@/lib/mediaRules";
 import { INR_AGENT_THEMES, type InrAgentTheme } from "@/lib/inrAgentSettings";
 import { buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants, readInrAgentMediaFormatVariants, type InrAgentMediaFormatVariants } from "@/lib/inrAgentMediaFormats";
 
@@ -69,7 +70,7 @@ export async function ensureInrAgentMediaFormats(args: {
     ? [payload.video || payload.videoAsset || media]
     : (Array.isArray(payload.images) && payload.images.length ? payload.images
       : Array.isArray(payload.mediaAssets) && payload.mediaAssets.length ? payload.mediaAssets : args.fallbackAssets || [media]);
-  const baseAssets = candidates.map((item) => ({ ...record(item) })).filter((item) => item.id || item.storagePath || item.url).slice(0, kind === "video" ? 1 : 3);
+  const baseAssets = candidates.map((item) => ({ ...record(item) })).filter((item) => item.id || item.storagePath || item.url).slice(0, kind === "video" ? 1 : INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT);
   if (!baseAssets.length && !variants) return { payload, createdFormats: [] as string[] };
   if (!variants) {
     const first = baseAssets[0];

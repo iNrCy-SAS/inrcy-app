@@ -39,14 +39,18 @@ export function siteError(error: unknown) {
   return siteJson({ ok: false, code: known.code, error: known.code === "SITE_SERVICES_DETAILS_REQUIRED"
     ? "Précisez les trois prestations distinctes à présenter dans l’ADN ou dans la description de votre activité."
     : known.code === "SITE_CREATION_BUDGET_EXCEEDED" ? "Cette étape dépasserait le budget de création prévu pour ce nombre de pages."
+    : known.code === "SITE_GENERATION_WINDOW_ACTIVE" ? "Une création ou une refonte complète est disponible tous les 30 jours pour cet établissement."
+    : known.code === "SITE_GENERATION_CREDITS_INSUFFICIENT" ? "Une création ou une refonte complète demande 40 crédits Site Web."
+    : known.code === "SITE_AI_EDITS_EXHAUSTED" ? "Cette retouche demande un crédit Site Web. Les modifications manuelles restent disponibles."
+    : known.code === "SITE_REBUILD_MODE_REQUIRED" ? "Utilisez l’option de refonte complète pour recréer le site."
     : known.code === "SITE_REFINEMENT_MODE_REQUIRED" ? "Choisissez le mode automatique pour réorganiser les sections ou modifier leur contenu."
     : known.code === "SITE_AI_PIPELINE_RECOVERY_REQUIRED" ? "Cette étape IA attend une vérification de son résultat. Reprenez la demande conservée sans la relancer."
     : "Cette opération Site Web n’a pas pu être effectuée." }, known.status);
 }
 export type SiteAccess = { accountId: string; actorId: string; canManageInfrastructure: boolean };
 const creationPaths = new Set(["/api/sites/creation-plan","/api/sites/generate","/api/sites/refine","/api/sites/generation-journal",
-  "/api/sites/drafts","/api/sites/import","/api/sites/creation/logo","/api/sites/images","/api/sites/images/prepare","/api/sites/media",
-  "/api/sites/page-subscription","/api/sites/direct/news-widget"]);
+  "/api/sites/drafts","/api/sites/creation/logo","/api/sites/images","/api/sites/images/prepare","/api/sites/media",
+  "/api/sites/page-subscription","/api/sites/direct/news-widget","/api/sites/legal-profile"]);
 const publicationPaths = new Set(["/api/sites/direct","/api/sites/direct/resume","/api/sites/direct/verify"]);
 export async function requireSiteAccess(request: Request, adminOnly = false): Promise<SiteAccess> {
   if (!isSiteAdminPilotConfigured() && (adminOnly || !siteProfessionalRolloutEnabled())) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
@@ -54,18 +58,28 @@ export async function requireSiteAccess(request: Request, adminOnly = false): Pr
   if (!current) throw new SiteApiError("SITE_AUTH_REQUIRED", 401);
   const accountId = current.scope.activeAccount.id, actorId = current.user.id;
   if (request.headers.get("X-Inrcy-Account-Id") !== accountId) throw new SiteApiError("SITE_ACCOUNT_CHANGED", 409);
-  if (await isSiteAdminPilotIdentityAllowed(accountId, actorId)) return {accountId, actorId, canManageInfrastructure:true};
   const path = new URL(request.url).pathname;
-  const professionalRoute = path === "/api/sites/creation-access" || path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/")
+  const pilot = await isSiteAdminPilotIdentityAllowed(accountId, actorId);
+  const professionalRoute = path === "/api/sites/workspace-path" || path === "/api/sites/creation-access" || path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/")
     || professionalSiteCreationEnabled() && (creationPaths.has(path) || publicationPaths.has(path) && siteProfessionalPublicationEnabled());
-  if (adminOnly || !professionalRoute || !await siteProfessionalAccess(accountId, actorId, request.signal)) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
-  return {accountId, actorId, canManageInfrastructure:false};
+  if (!pilot && (adminOnly || !professionalRoute || !await siteProfessionalAccess(accountId, actorId, request.signal))) throw new SiteApiError("SITE_ACCESS_DENIED", 403);
+  const access = {accountId, actorId, canManageInfrastructure:pilot};
+  if (request.method === "GET" && (path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/"))) {
+    await (await import("./siteWorkspacePath")).requireWorkspacePath(access,"connect",request.signal);
+  }
+  return access;
 }
 export async function requireSiteMutation(request: Request, access: SiteAccess, scope?: "site_images"): Promise<Response | null> {
   let origin: URL;
   try { origin = new URL(request.headers.get("origin") || ""); } catch { throw new SiteApiError("SITE_ORIGIN_REJECTED", 403); }
   if (origin.origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site") throw new SiteApiError("SITE_ORIGIN_REJECTED", 403);
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new SiteApiError("SITE_INVALID_REQUEST", 415);
+  const path = new URL(request.url).pathname;
+  // An accepted WordPress change may still need reconciliation after reset.
+  // Check the path at the start of other user writes, before any provider I/O.
+  if ((path === "/api/sites/wordpress" || path.startsWith("/api/sites/wordpress/")) && !path.endsWith("/reconcile")) {
+    await (await import("./siteWorkspacePath")).requireWorkspacePath(access,"connect",request.signal);
+  }
   const identifier = `${access.actorId}:${access.accountId}`;
   if (scope === "site_images") return enforceRateLimit({ name: "site_image_mutation", identifier, limit: 100, window: "10 m", fallbackLimit: 80, failClosed: true });
   return enforceRateLimit({ name: "site_connection_mutation", identifier, limit: 8, window: "1 m", fallbackLimit: 4 });

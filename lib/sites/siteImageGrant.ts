@@ -46,3 +46,29 @@ export function verifiedSiteImageGrantHash(accountId: string, header: string): s
   const expected = signature(accountId, match[1]);
   return expected && timingSafeEqual(expected, Buffer.from(match[2], "hex")) ? match[1] : null;
 }
+
+export type SitePhotoFunding = { projectId: string; projectHash: string; slot: number | null; unlimited?: true };
+
+function fundingSignature(accountId: string, encoded: string, bodyHash: string) {
+  const secret = process.env.INRCY_CREDENTIALS_SECRET;
+  if (!secret || secret.length < 24) throw new Error("site_photo_signature_unavailable");
+  return createHmac("sha256", secret).update(JSON.stringify(["inrcy.site-photo.v2", accountId, encoded, bodyHash])).digest();
+}
+
+export function createFundedSiteImageGrant(accountId: string, request: SiteImageGenerationInput, funding: SitePhotoFunding): string {
+  const bodyHash = siteImageGrantBodyHash({ ...request, contractVersion: 4 });
+  if (!bodyHash) throw new Error("site_photo_request_invalid");
+  const encoded = Buffer.from(JSON.stringify(funding)).toString("base64url");
+  return `s2.${encoded}.${fundingSignature(accountId,encoded,bodyHash).toString("hex")}`;
+}
+
+export function verifyFundedSiteImageGrant(accountId: string, header: string, body: unknown) {
+  const match = /^s2\.([A-Za-z0-9_-]{1,950})\.([a-f0-9]{64})$/.exec(header);
+  const bodyHash = siteImageGrantBodyHash(body);
+  if (!match || !bodyHash || !timingSafeEqual(fundingSignature(accountId,match[1],bodyHash),Buffer.from(match[2],"hex"))) return null;
+  const funding: SitePhotoFunding = JSON.parse(Buffer.from(match[1],"base64url").toString("utf8"));
+  if (!funding || typeof funding.projectId !== "string" || !funding.projectId || funding.projectId.length > 100
+    || funding.unlimited !== undefined && (funding.unlimited !== true || funding.slot !== null)
+    || !/^[a-f0-9]{64}$/.test(funding.projectHash) || funding.slot !== null && (!Number.isInteger(funding.slot) || funding.slot < 0 || funding.slot >= 30)) return null;
+  return { ...funding, bodyHash };
+}

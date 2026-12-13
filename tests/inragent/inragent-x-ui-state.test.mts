@@ -155,7 +155,7 @@ test("prepared editorial publications self-detect a missing X version", () => {
 });
 
 test("the iNrAgent media editor enforces X's four-image limit", () => {
-  assert.match(agentClient, /getBoosterMaxImageCountForChannel\(publishBoosterChannel\)/);
+  assert.match(agentClient, /getPublicationMaxImageCountForChannel\(publishBoosterChannel\)/);
   assert.match(agentClient, /publishImageCount\s*>=\s*publishImageMaxCount/);
 });
 

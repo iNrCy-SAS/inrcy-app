@@ -8,10 +8,10 @@ import { fetchSiteImageLibrary, generateSiteImageClient, parseSiteImagePreparati
   promoteSiteGalleryImage, removeSiteImage, replaceSiteImage, selectSiteImageClient, siteImagePendingKey, SiteImagesRequestError, uploadSiteImageClient } from "./siteImagesClient";
 import css from "./SiteImagesPanel.module.css";
 
-export type SiteImagesPanelProps = { accountId: string; project: SiteGeneratedProject; enabled: boolean; onClose: () => void;
+export type SiteImagesPanelProps = { accountId: string; project: SiteGeneratedProject; enabled: boolean; unlimited?: boolean; onClose: () => void;
   onProjectChange: (project: SiteGeneratedProject) => void; onBusyChange: (busy: boolean) => void };
 type Pending = { preparation: SiteImagePreparationResult; slot: SiteImageSlot; generatedAt: string; imageId?: string };
-export default function SiteImagesPanel({ accountId, project, enabled, onClose, onProjectChange, onBusyChange }: SiteImagesPanelProps) {
+export default function SiteImagesPanel({ accountId, project, enabled, unlimited = false, onClose, onProjectChange, onBusyChange }: SiteImagesPanelProps) {
   const t = useTranslations("dashboard.siteWorkspace"), headingId = useId(), inputId = useId();
   const [tab, setTab] = useState<"photos" | "ai">("photos"), [slot, setSlot] = useState<SiteImageSlot>("hero");
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [notice, setNotice] = useState<string | null>(null);
@@ -44,6 +44,7 @@ export default function SiteImagesPanel({ accountId, project, enabled, onClose, 
   const savePending = (value: Pending | null) => { setPending(value); try { if (value) localStorage.setItem(pendingKey, JSON.stringify(value)); else localStorage.removeItem(pendingKey); } catch { /* Server idempotency still owns this mounted attempt. */ } };
   const messageFor = (cause: unknown) => {
     const code = cause instanceof SiteImagesRequestError ? cause.code : "SITE_IMAGE_UNAVAILABLE";
+    if (code === "SITE_AI_EDITS_EXHAUSTED") return unlimited ? "imagesError" : "siteEditsExhausted";
     if (/QUOTA_REACHED|quota_exceeded|insufficient.*credit/iu.test(code)) return "imagesErrorCredits";
     if (/TOO_LARGE/iu.test(code)) return "imagesErrorSize";
     if (/INVALID_FILE/iu.test(code)) return "imagesErrorFormat";
@@ -76,7 +77,7 @@ export default function SiteImagesPanel({ accountId, project, enabled, onClose, 
   });
   const generate = () => { if (!pending) return; void run(async (signal, valid) => {
     // Keep the accepted quote/request ID on every uncertain response and across reloads.
-    const imageId = pending.imageId || await generateSiteImageClient(accountId, pending.preparation, signal);
+    const imageId = pending.imageId || await generateSiteImageClient(accountId, pending.preparation, signal, unlimited);
     if (!valid()) return;
     const next = { ...pending, imageId }; savePending(next);
     const image = await selectSiteImageClient(accountId, imageId, description, signal, true);
@@ -89,6 +90,9 @@ export default function SiteImagesPanel({ accountId, project, enabled, onClose, 
     onProjectChange({ ...project, visuals: { ...project.visuals, hero: hero?.id === image.id ? { ...hero, alt: value } : hero,
       gallery: gallery.map(item => item.id === image.id ? { ...item, alt: value } : item) } });
   };
+  const quote = pending?.preparation.quote;
+  const freeEdit = quote?.funding === "edits" && (quote.unlimited === true || unlimited);
+  const recoveryOnly = unlimited && pending && !quote?.funding;
   const photo = (image: SiteGeneratedImage, main = false) => <figure key={image.id} className={main ? css.heroPhoto : css.galleryPhoto}>
     <img src={image.url} alt={image.alt} width={image.width} height={image.height} />
     <figcaption><span>{image.source === "ai" ? t("imagesSourceAi") : t("imagesSourceUpload")}</span><button type="button" onClick={() => remove(image)} disabled={!canAct} aria-label={t("imagesRemoveNamed", { name: image.alt })}>×</button></figcaption>
@@ -105,7 +109,7 @@ export default function SiteImagesPanel({ accountId, project, enabled, onClose, 
       <div id={`${inputId}-content`} role="tabpanel" aria-labelledby={`${inputId}-${tab}`} className={css.content}>
         {tab === "photos" ? <><div className={css.actions}><button type="button" className={css.primary} onClick={() => input.current?.click()} disabled={!canAct || galleryFull || !description.trim()}>{t("imagesUpload")}</button><button type="button" onClick={() => loadLibrary(0)} disabled={!canAct}>{t("imagesLibrary")}</button><input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) upload(file); }} /></div><p className={css.hint}>{t("imagesUploadHint")}</p>
           {library && <div className={css.library}><div className={css.libraryGrid}>{library.items.map(item => <button key={item.id} type="button" onClick={() => chooseLibrary(item.id)} disabled={!canAct || galleryFull || !description.trim()} aria-label={t("imagesUseNamed", { name: item.title || description })}><img src={item.previewUrl} width={160} height={100} alt={item.title || ""} /><span>{item.title || t("imagesPhoto")}</span></button>)}</div>{!library.items.length && <p>{t("imagesLibraryEmpty")}</p>}<nav aria-label={t("imagesLibraryPages")} className={css.pages}><button type="button" disabled={!canAct || offset === 0} onClick={() => loadLibrary(Math.max(0, offset - 4))}>← {t("imagesPrevious")}</button><button type="button" disabled={!canAct || library.nextOffset === null} onClick={() => loadLibrary(library.nextOffset ?? 0)}>{t("imagesNext")} →</button></nav></div>}</>
-          : <><label className={css.field}>{t("imagesDirection")}<textarea value={direction} maxLength={400} rows={2} disabled={!canAct || Boolean(pending)} onChange={event => setDirection(event.target.value)} placeholder={t("imagesDirectionPlaceholder")} /></label><p className={css.hint}>{t("imagesAiHint")}</p><div className={css.actions}>{pending ? <><button type="button" className={css.primary} onClick={generate} disabled={!canAct || pending.slot === "gallery" && gallery.length >= SITE_IMAGE_GALLERY_LIMIT || !description.trim()}>{t(pending.imageId ? "imagesFinish" : "imagesGenerate", { credits: pending.preparation.quote.credits })}</button><button type="button" onClick={() => savePending(null)} disabled={!canAct}>{t("imagesNewIdea")}</button></> : <button type="button" className={css.primary} onClick={prepare} disabled={!canAct || galleryFull || !description.trim()}>{t("imagesPrepare")}</button>}</div>{pending && <p className={css.hint}>{t("imagesCreditQuote", { credits: pending.preparation.quote.credits, remaining: pending.preparation.quote.remaining })}</p>}</>}
+          : <><label className={css.field}>{t("imagesDirection")}<textarea value={direction} maxLength={400} rows={2} disabled={!canAct || Boolean(pending)} onChange={event => setDirection(event.target.value)} placeholder={t("imagesDirectionPlaceholder")} /></label><p className={css.hint}>{t("imagesAiHint")}</p><div className={css.actions}>{pending ? <><button type="button" className={css.primary} onClick={generate} disabled={!canAct || pending.slot === "gallery" && gallery.length >= SITE_IMAGE_GALLERY_LIMIT || !description.trim()}>{t(pending.imageId ? "imagesFinish" : recoveryOnly ? "generationRecoveryResume" : freeEdit ? "imagesCreateAi" : pending.preparation.quote.funding === "edits" ? "siteImageEditAction" : "imagesGenerate", { credits: pending.preparation.quote.credits })}</button><button type="button" onClick={() => savePending(null)} disabled={!canAct}>{t("imagesNewIdea")}</button></> : <button type="button" className={css.primary} onClick={prepare} disabled={!canAct || galleryFull || !description.trim()}>{t(unlimited ? "siteImagePrepare" : "imagesPrepare")}</button>}</div>{pending && !recoveryOnly && <p className={css.hint}>{freeEdit ? t("siteCreditsUnlimited") : pending.preparation.quote.funding ? t("siteImageEditCost") : t("imagesCreditQuote", { credits: pending.preparation.quote.credits, remaining: pending.preparation.quote.remaining ?? 0 })}</p>}</>}
       </div>
       <div className={css.feedback} role="status" aria-live="polite">{busy ? <span className={css.busy}><span aria-hidden="true" />{t("imagesWorking")}</span> : error ? <span className={css.error}>{t(error)}</span> : galleryFull ? t("imagesCollectionGalleryFull", { max: SITE_IMAGE_GALLERY_LIMIT }) : notice ? t(notice) : t("imagesDurable")}</div>
     </div><aside className={css.selection} aria-label={t("imagesSelected")}><div className={css.selectionTitle}><h3>{t("imagesSelected")}</h3><span>{(hero ? 1 : 0) + gallery.length}/{SITE_CREATE_MEDIA_IMAGES_LIMIT}</span></div>{hero ? photo(hero, true) : <div className={css.emptyHero}><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="3" y="3" width="58" height="42" rx="8" /><circle cx="45" cy="15" r="5" /><path d="m9 37 15-17 12 13 8-8 12 12" /></svg><span>{t("imagesHeroEmpty")}</span></div>}<div className={css.gallery}>{gallery.map(image => photo(image))}{!gallery.length && <p>{t("imagesCollectionGalleryEmpty", { max: SITE_IMAGE_GALLERY_LIMIT })}</p>}</div></aside></div>

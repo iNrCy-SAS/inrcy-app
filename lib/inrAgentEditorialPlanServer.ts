@@ -204,6 +204,7 @@ function editorialPlanPayload(
     tone: slot.tone,
     mediaKind: slot.mediaKind,
     imageCount: slot.imageCount,
+    ...(slot.mediaChoice ? { mediaChoice: slot.mediaChoice } : {}),
     ...(slot.videoDurationSeconds ? { videoDurationSeconds: slot.videoDurationSeconds } : {}),
     channels: slot.channels,
     timezone,
@@ -582,8 +583,8 @@ export async function analyzeInrAgentEditorialPlanChange(args: {
     if (!isGeneratedEditorialRow(row)) continue;
     generatedPublications += 1;
     if (plan.mediaKind === "video") lostVideos += 1;
-    if (plan.mediaKind === "image") {
-      lostImages += Number(plan.imageCount) === 3 ? 3 : INR_AGENT_IMAGES_PER_PUBLICATION;
+    if (plan.mediaKind === "image" && plan.mediaChoice !== "imageBank") {
+      lostImages += plan.mediaChoice === "carousel5" ? 5 : Number(plan.imageCount) === 3 ? 3 : INR_AGENT_IMAGES_PER_PUBLICATION;
     }
   }
 
@@ -596,7 +597,7 @@ export async function analyzeInrAgentEditorialPlanChange(args: {
       // Les nouveaux formats figent 8 s ; préserver l’estimation des anciens plans.
       requiredVideoSeconds += slot.videoDurationSeconds || 24;
     }
-    if (slot.mediaKind === "image") requiredImages += slot.imageCount;
+    if (slot.mediaKind === "image" && slot.mediaChoice !== "imageBank") requiredImages += slot.imageCount;
   }
 
   const lastScheduledAt = rows.reduce(

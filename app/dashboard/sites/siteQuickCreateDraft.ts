@@ -10,7 +10,6 @@ import { parseSitePreflightCheckpoint, type SitePreflightCheckpoint } from "@/li
 import { parseSiteGenerationRequestJournal, type SiteGenerationRequestJournal } from "./siteGenerationRecoveryClient";
 import { parseDirectLaunchIntent, type DirectLaunchIntent } from "./siteDirectClient";
 import { isNewSitePageCount, planNewSitePages, planSitePagesForCount, planSitePagesForIds } from "@/lib/sites/sitePagePlanning";
-import { SITE_IMAGE_UUID } from "@/lib/sites/siteImagePolicy";
 
 // The browser journal can contain result, preparation and publication snapshots.
 // This local character bound is separate from the server's UTF-8 project limit.
@@ -21,15 +20,17 @@ export type SiteDirectionChoice = { preset: SiteDirectionPreset; visualDirection
 const compositionBriefs: Record<SiteDirectionPreset, string> = {
   Luxury: "Composition : typographie à empattements, espace généreux, cadrages précis et détails de matière. Conserver les couleurs officielles.",
   Dynamic: "Composition : titres courts, caractères affirmés, ruptures d’échelle, séquences et vues larges. Conserver les couleurs officielles.",
-  Authentic: "Composition : lecture chaleureuse, reportage à hauteur humaine, gestes et photographies réelles de la médiathèque. Conserver les couleurs officielles.",
+  Authentic: "Composition : lecture chaleureuse, reportage à hauteur humaine, gestes et visuels choisis pour le site. Conserver les couleurs officielles.",
 };
 export function siteDirectionChoice(preset: SiteDirectionPreset, translatedBrief: string): SiteDirectionChoice {
   const brief = [translatedBrief.trim(), compositionBriefs[preset]].filter(Boolean).join(" ");
   return { preset, visualDirection: brief + "\n[iNrCy design: " + preset.toLowerCase() + "]" };
 }
 export type SiteQuickDraft = { version: 2; accountId: string; startedFromDna?: true; instructions: string; media: SiteCreateMediaSelection; pageCount?: number;
-  excludedLibraryPhotoIds?: string[]; mediaSelectionEdited?: true;
+  manualMedia?: true; reviewPhotos?: SiteCreateMediaSelection["images"]; mediaSelectionEdited?: true;
+  rebuildPhotoJournal?: string;
   directionChoice?: SiteDirectionChoice;
+  creationStep?: "format" | "theme" | "media";
   result: SiteGenerationResult | null; answers: CreationAnswers; generatedInstructions: string; inputSignature: string | null;
   enrichedMediaSignature: string | null; enrichmentComplete: boolean; imagePending: SiteMediaEnrichmentPending | null;
   imagePolicy?: SiteCreationMediaPolicy | null; mediaRecoveryBlocked: boolean; launchJournal: SiteLaunchIntent | null; directIntent?: DirectLaunchIntent | null; domain: RetainedDomainSelection | null; domainLaunchIntent: SiteDomainLaunchIntent | null; preflightDraft?: SitePreflightCheckpoint | null; generationJournal?: SiteGenerationRequestJournal | null };
@@ -43,7 +44,7 @@ export function quickGenerationDirection(draft: SiteQuickDraft, prepared: Creati
 }
 export function emptySiteQuickDraft(accountId: string, acceptedPages?: readonly SiteGeneratedProject["pages"][number]["id"][], initialDesign?: SiteDirectionPreset): SiteQuickDraft {
   const accepted = acceptedPages ? (initialDesign ? planNewSitePages(acceptedPages.length) ?? planNewSitePages(4) : planSitePagesForIds(acceptedPages)) : null;
-  return { version: 2, accountId, instructions: "", media: emptySiteCreateMedia(), ...(initialDesign ? { directionChoice: siteDirectionChoice(initialDesign, "") } : {}), pageCount: accepted?.pageCount ?? 4, result: null, answers: accepted ? { pages: accepted.pageIds } : {}, generatedInstructions: "", inputSignature: null,
+  return { version: 2, accountId, instructions: "", media: emptySiteCreateMedia(), manualMedia:true, ...(initialDesign ? { directionChoice: siteDirectionChoice(initialDesign, "") } : {}), pageCount: accepted?.pageCount ?? 4, result: null, answers: accepted ? { pages: accepted.pageIds } : {}, generatedInstructions: "", inputSignature: null,
     enrichedMediaSignature: null, enrichmentComplete: false, imagePending: null, imagePolicy: null, mediaRecoveryBlocked: false, launchJournal: null, directIntent: null, domain: null, domainLaunchIntent: null };
 }
 const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -92,30 +93,41 @@ export function parseSiteQuickDraft(value: unknown, accountId: string): SiteQuic
   const inputSignature = legacy ? expected : typeof source.inputSignature === "string" && source.inputSignature === expected ? expected : null;
   const imagePending = result ? parseSiteMediaEnrichmentPending(source.imagePending, accountId, result.project) : null;
   const imagePolicy = source.imagePolicy == null ? null : parseSiteCreationMediaPolicy(source.imagePolicy, accountId);
+  const generationJournal = parseSiteGenerationRequestJournal(source.generationJournal, accountId);
+  const rebuildPhotoJournal = generationJournal?.recovery.operation === "refine" && generationJournal.input?.redesign?.mode === "rebuild"
+    && source.rebuildPhotoJournal === generationJournal.recovery.draftKey + "/" + generationJournal.recovery.inputHash
+    ? source.rebuildPhotoJournal as string : undefined;
   const invalidMediaPolicy = source.imagePolicy != null && !imagePolicy || imagePending && "version" in imagePending && (!imagePolicy || !siteMediaPolicyMatchesSelection(imagePolicy, media));
   // An approved imported project has no ADN-generation signature. Its account/project-bound
   // collection must instead match the exact validated media selection retained in this draft.
   const importedCollection = Boolean(result?.project.importSource && imagePending && siteMediaPendingMatchesSelection(imagePending, media));
-  const mediaRecoveryBlocked = source.mediaRecoveryBlocked === true || Boolean(invalidMediaPolicy) || source.imagePending !== null && source.imagePending !== undefined && (!imagePending || !inputSignature && !importedCollection);
+  const verifiedRebuildCollection = rebuildPhotoJournal && imagePending && "version" in imagePending && imagePending.photoFunding === "included" && siteMediaPendingMatchesSelection(imagePending,media);
+  const verifiedEditCollection = source.mediaSelectionEdited === true && imagePending && "version" in imagePending && imagePending.photoFunding === "edits" && siteMediaPendingMatchesSelection(imagePending,media);
+  const mediaRecoveryBlocked = source.mediaRecoveryBlocked === true || Boolean(invalidMediaPolicy) || source.imagePending !== null && source.imagePending !== undefined && (!imagePending || !inputSignature && !importedCollection && !verifiedRebuildCollection && !verifiedEditCollection);
   const enrichmentComplete = result !== null && (legacy ? !imagePending && (media.images.length > 0 || !media.useAi) : source.enrichmentComplete === true) && !mediaRecoveryBlocked;
   const directIntent = source.directIntent == null ? null : parseDirectLaunchIntent(source.directIntent, accountId);
   if (source.directIntent != null && !directIntent) return null;
-  const generationJournal = parseSiteGenerationRequestJournal(source.generationJournal, accountId);
   const savedCount = quickPageCount({ pageCount: source.pageCount as number | undefined, answers, result, generationJournal });
   const historical = Boolean(result || generationJournal);
   const pageCount = historical || isNewSitePageCount(savedCount) ? savedCount : 4;
   if (!historical && answers.pages) answers.pages = planNewSitePages(pageCount)!.pageIds;
-  const excluded = source.excludedLibraryPhotoIds;
-  if (excluded !== undefined && (!Array.isArray(excluded) || excluded.length > 128 || excluded.some(id => typeof id !== "string" || !SITE_IMAGE_UUID.test(id)))) return null;
+  // Before an old job was admitted, its draft could already contain automatically copied library photos.
+  // Offer those exact bytes for individual confirmation. A paid or accepted job keeps its original selection.
+  const reviewOldPhotos = !historical && !source.imagePending && source.manualMedia !== true && media.images.length > 0;
+  const savedReview = source.reviewPhotos === undefined ? [] : parseSiteCreateMediaSelection({images:source.reviewPhotos,video:null,useAi:false},accountId)?.images;
+  if (!savedReview) return null;
+  const reviewPhotos = reviewOldPhotos ? media.images : savedReview;
   const choice = object(source.directionChoice);
   const preset = choice?.preset === "Light" ? "Authentic" : choice?.preset === "Bold" ? "Dynamic" : choice?.preset === "Elegant" ? "Luxury" : choice?.preset;
   if (source.directionChoice !== undefined && (!choice || !SITE_DIRECTION_PRESETS.includes(preset as SiteDirectionPreset) || !instruction(choice.visualDirection) || !choice.visualDirection.trim())) return null;
-  return { version: 2, accountId, ...(source.startedFromDna === true ? { startedFromDna: true as const } : {}), instructions, media, pageCount, result, answers, generatedInstructions, inputSignature,
+  return { version: 2, accountId, ...(source.startedFromDna === true ? { startedFromDna: true as const } : {}), instructions, media: reviewOldPhotos ? {...media,images:[]} : media, manualMedia:true, pageCount, result, answers, generatedInstructions, inputSignature,
     ...(source.mediaSelectionEdited === true && result && !enrichmentComplete ? { mediaSelectionEdited: true as const } : {}),
-    ...(Array.isArray(excluded) ? { excludedLibraryPhotoIds: [...new Set<string>(excluded)] } : {}),
+    ...(rebuildPhotoJournal ? {rebuildPhotoJournal} : {}),
+    ...(!historical && reviewPhotos.length ? {reviewPhotos} : {}),
     ...(choice ? { directionChoice: { preset: preset as SiteDirectionPreset, visualDirection: choice.visualDirection as string } } : {}),
+    ...(source.creationStep === "format" || source.creationStep === "theme" || source.creationStep === "media" ? {creationStep:source.creationStep} : {}),
     enrichedMediaSignature: enrichmentComplete && source.enrichedMediaSignature === quickMediaSignature(media) ? source.enrichedMediaSignature as string : legacy && enrichmentComplete ? quickMediaSignature(media) : null,
-    enrichmentComplete, imagePending, imagePolicy, mediaRecoveryBlocked, launchJournal: parseSiteLaunchIntent(source.launchJournal, accountId), domain: parseStoredDomainSelection(source.domain, accountId),
+    enrichmentComplete, imagePending, imagePolicy: reviewOldPhotos ? null : imagePolicy, mediaRecoveryBlocked, launchJournal: parseSiteLaunchIntent(source.launchJournal, accountId), domain: parseStoredDomainSelection(source.domain, accountId),
     directIntent, domainLaunchIntent: parseSiteDomainLaunchIntent(source.domainLaunchIntent, accountId), preflightDraft: parseSitePreflightCheckpoint(source.preflightDraft), generationJournal };
 }
 /** A single complete snapshot is authoritative; never write a subset after an async operation. */

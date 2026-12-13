@@ -1,12 +1,38 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {existsSync,mkdirSync,readFileSync} from 'node:fs';import path from 'node:path';
+import { browserPreviewSources } from './browser-preview-sources.fixture.mjs';
+import { createServer } from 'node:http';
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdirSync,readFileSync} from 'node:fs';import path from 'node:path';
 import {compositionProject} from './composition-renderer.fixture.mjs';
-import {modules,project,input,ROOT,BASE,require} from './static-renderer.fixture.mjs';
-const {chromium,webkit}=require('@playwright/test'),ts=require('typescript'),load=modules(),{buildStaticSiteBundle}=load('lib/sites/siteStaticBundle.ts');
+import {modules,project,input,newOfflineSitePage,ROOT,BASE,require} from './static-renderer.fixture.mjs';
+const {chromium,webkit}=require('@playwright/test'),load=modules(),{buildStaticSiteBundle}=load('lib/sites/siteStaticBundle.ts');
 const output=process.env.INRCY_STATIC_RENDERER_OUTPUT;if(output)mkdirSync(output,{recursive:true});
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL6WQAAAABJRU5ErkJggg==','base64');
+test('renderer media tests cannot reach storage from the preview or another page in its context', async () => {
+ const received = [];
+ const storage = createServer((request, response) => { received.push(request.url); response.end(); });
+ await new Promise((resolve, reject) => storage.once('error', reject).listen(0, '127.0.0.1', resolve));
+ const origin = 'http://127.0.0.1:' + storage.address().port;
+ const model = project({media:true});
+ const paths = [model.visuals.hero, ...model.visuals.gallery, model.video].map(asset => new URL(asset.url).pathname);
+ try {
+  for (const engine of [chromium, webkit]) {
+   const browser = await engine.launch();
+   try {
+    const preview = await newOfflineSitePage(browser);
+    for (const page of [preview, await preview.context().newPage()]) {
+     await page.route(origin+'/', route => route.fulfill({ contentType:'text/html', body:'<!doctype html><title>Local fixture</title>' }));
+     await page.goto(origin+'/');
+     assert.deepEqual(await page.evaluate(async paths => Promise.all(paths.map(async path => {
+      try { await fetch(path); return true; } catch { return false; }
+     })), paths), [false,false,false]);
+    }
+   } finally { await browser.close(); }
+  }
+  assert.deepEqual(received, [], 'No fixture image or video was requested from the storage server');
+ } finally { await new Promise(resolve => storage.close(resolve)); }
+});
 test('real standalone pages remain navigable, accessible and contained on mobile/tablet/desktop in Chromium and WebKit',{timeout:120000},async()=>{
  for(const browserType of[chromium,webkit]){const browser=await browserType.launch({headless:true});
-  try{const page=await browser.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));let files=new Map();
+  try{const page=await newOfflineSitePage(browser);const errors=[];page.on('pageerror',error=>errors.push(error.message));let files=new Map();
    await page.route('**/*',route=>{const url=new URL(route.request().url());if(url.origin==='https://atelier.example.test'){const file=url.pathname.startsWith('/direct/assets/')?'assets/site.css':url.pathname==='/'?'index.html':url.pathname.endsWith('/')?url.pathname.slice(1)+'index.html':url.pathname.slice(1);const content=files.get(file);return content===undefined?route.fulfill({status:404,body:''}):route.fulfill({status:200,body:content,contentType:file.endsWith('.css')?'text/css':file.endsWith('.html')?'text/html':file.endsWith('.xml')?'application/xml':'text/plain'});}
     if(url.hostname==='jksufvtiyoexnouzlpdp.supabase.co'&&url.pathname.endsWith('.webp'))return route.fulfill({status:200,contentType:'image/png',body:pixel});return route.abort();});
    for(const design of['editorial','organic','bold','precise','studio'])for(const width of[320,390,768,1440]){
@@ -20,13 +46,134 @@ test('real standalone pages remain navigable, accessible and contained on mobile
   }finally{await browser.close();}
  }
 });
-function previewRuntime(){
- const choose=relative=>{const candidate=path.join(ROOT,relative);return existsSync(candidate)?candidate:path.join(BASE,relative);};
+function previewRuntime(dictionary={}){
  const sources={};
  for(const [name,file]of [['react','react.production.js'],['react/jsx-runtime','react-jsx-runtime.production.js'],['react-dom','react-dom.production.js'],['react-dom/client','react-dom-client.production.js'],['scheduler','scheduler.production.js']]){const packageName=name.startsWith('react-dom')?'react-dom':name.startsWith('react')?'react':name;sources[name]=readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),'cjs',file),'utf8');}
- for(const file of['lib/sites/generatedProject.ts','lib/sites/siteCreationPrograms.ts','lib/sites/siteDesignIdentity.ts','lib/sites/siteImportProvenanceContracts.ts','lib/sites/siteArtDirection.ts','lib/sites/siteStaticRenderer.ts','lib/sites/siteStaticRendererV1.ts','lib/sites/siteStaticRendererV2.ts','lib/sites/siteStaticPresentation.ts','lib/sites/siteStaticNewsResizeScript.ts','lib/sites/siteAreaPresentation.ts','lib/sites/siteStaticStyles.ts','lib/sites/siteStaticStylesV1.ts','lib/sites/siteStaticStylesV2.ts','lib/sites/siteDesignIdentityStyles.ts','lib/sites/siteTypographyV2Fonts.ts','app/dashboard/sites/SiteEditFeedback.tsx','app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'])sources[file]=ts.transpileModule(readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
- return `const sources=${JSON.stringify(sources)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:()=>key=>key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
+ Object.assign(sources,browserPreviewSources('app/dashboard/sites/SiteFullPreview.tsx','app/dashboard/_components/DashboardUnsavedNavigationProvider.tsx'));
+ return `const sources=${JSON.stringify(sources)},dictionary=${JSON.stringify(dictionary)},cache={};function load(name,from=''){if(name==='next/navigation')return{useRouter:()=>globalThis.previewRouter};if(name==='next/script')return{__esModule:true,default:()=>null};if(name==='next-intl')return{useTranslations:namespace=>key=>(namespace==="dashboard.siteLegal"?dictionary.siteLegal?.[key]:dictionary[key])??key};if(name.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(name.startsWith('@/'))name=name.slice(2)+'.ts';else if(name.startsWith('.')){const parts=(from.slice(0,from.lastIndexOf('/')+1)+name).split('/'),normalized=[];for(const part of parts){if(part==='..')normalized.pop();else if(part!=='.')normalized.push(part)}name=normalized.join('/')+'.ts'}if(!sources[name]&&sources[name+'x'])name+='x';if(cache[name])return cache[name].exports;if(!sources[name])throw Error('Unexpected browser dependency '+name);const record=cache[name]={exports:{}};new Function('require','module','exports','process',sources[name])(id=>load(id,name),record,record.exports,{env:{NODE_ENV:'production'}});return record.exports;}`;
 }
+test('social profiles are visible in the actual preview and editor, follow Canaux on return and stay isolated across accounts', {timeout:120000},async()=>{
+ const legacy=project(),signed=compositionProject('graphic',true);
+ const recipe=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
+ signed.pages=recipe.pages.map(pg=>signed.pages.find(item=>item.id===pg.id));
+ signed.artDirection.sections=recipe.pages.map(pg=>signed.artDirection.sections.find(item=>item.pageId===pg.id));
+ signed.designIdentity='luxury';signed.designSystem='luxe-4';signed.creationProgram={version:2,id:recipe.id};
+ const browser=await chromium.launch();
+ try {
+  const runtime=previewRuntime();
+  for(const [model,width,editing] of [[legacy,1280,false],[signed,390,true]]){
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:800}});
+   await page.setContent('<div id="root"></div>');
+   await page.addScriptTag({content:runtime});
+   await page.evaluate(({model,editing})=>{
+    const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+    const root=load('react-dom/client').createRoot(document.querySelector('#root'));
+    window.reads=[];
+    window.fetch=(url,options)=>new Promise(resolve=>window.reads.push({url,options,resolve}));
+    window.show=accountId=>root.render(React.createElement(Preview,{
+     accountId,project:model,initialEditing:editing,busy:false,domain:null,technicalUrl:'https://demo.example',error:null,
+     publicationMatchesPreview:true,onChooseDomain(){},onRefine(){},onClose(){},onPublish:id=>{window.published=id;},
+    }));
+    window.reply=(index,channel,accountId,refreshPublicationId=null)=>window.reads[index].resolve(Response.json({
+     ok:true,widget:null,accountId,refreshPublicationId,socialLinks:channel?[{channel:'instagram',url:'https://www.instagram.com/'+channel}]:[],
+    }));
+    window.show('first');
+   },{model,editing});
+   const request=index=>page.waitForFunction(i=>window.reads.length>i,index);
+   const nav=page.locator('footer #inrcy-social'),link=nav.getByRole('link',{name:'Instagram',exact:true});
+   await request(0);
+   assert.match(await page.evaluate(()=>window.reads[0].url),/profiles=compare/u);
+   await page.evaluate(()=>window.reply(0,'first','first'));
+   await nav.waitFor();
+   assert.equal(await link.getAttribute('href'),'https://www.instagram.com/first');
+   assert.equal(await link.locator('svg').getAttribute('aria-hidden'),'true');
+   const bounds=await link.boundingBox();
+   assert.ok(bounds.width>=44&&bounds.height>=44);
+   await link.focus();
+   assert.equal(await link.evaluate(el=>document.activeElement===el),true);
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await request(1);
+   await page.evaluate(()=>window.show('second'));
+   await request(2);
+   await nav.waitFor({state:'detached'});
+   await page.evaluate(()=>{window.reply(2,'second','second');window.reply(1,'old','first');});
+   await link.waitFor();
+   assert.equal(await link.getAttribute('href'),'https://www.instagram.com/second');
+   assert.equal(await page.evaluate(()=>window.reads[1].options.signal.aborted),true);
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await request(3);
+   await page.evaluate(()=>window.reply(3,null,'second','saved-edition'));
+   await nav.waitFor({state:'detached'});
+   await page.getByRole('button',{name:'quickPublish ↗',exact:true}).click();
+   assert.equal(await page.evaluate(()=>window.published),'saved-edition');
+   await page.close();
+  }
+ } finally {await browser.close();}
+});
+test('exhausting Site Web credits leaves manual block editing and publishing available', {timeout:60000}, async()=>{
+ const model=compositionProject('graphic',true);
+ const browser=await chromium.launch();
+ try {
+  const page=await newOfflineSitePage(browser,{viewport:{width:390,height:844}});
+  for (const image of [model.visuals.hero, ...model.visuals.gallery]) {
+   await page.route(image.url, route => route.fulfill({ contentType:'image/png', body:pixel }));
+  }
+  await page.setContent('<div id="root"></div>');
+  await page.addScriptTag({content:`${previewRuntime()}
+    const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+    globalThis.calls={paid:0,saved:[],published:0};
+    load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
+      project:${JSON.stringify(model)},aiEdits:{remaining:0,limit:50,generationCost:40,editCost:1},busy:false,domain:null,technicalUrl:null,error:null,
+      onManualSave:async(source,target,fields)=>{calls.saved.push({target,fields});return true},
+      onRefine:()=>{calls.paid++;throw Error('AI should be disabled')},onPublish:()=>calls.published++,onClose(){},onChooseDomain(){}
+    }));`});
+  await page.getByRole('button',{name:'siteDraftEdit',exact:true}).click();
+  await page.locator('#quick-site-ai-scope').selectOption('services:1');
+  await page.getByRole('button',{name:'siteEditAi'}).click();
+  await page.locator('#quick-site-ai-edit').fill('Reformuler ce texte');
+  assert.equal(await page.getByRole('button',{name:'quickApply',exact:true}).isDisabled(),true);
+  await page.getByRole('button',{name:'siteEditManual'}).click();
+  await page.getByLabel('workspaceField_title',{exact:true}).fill('Un nouveau titre');
+  await page.getByLabel('workspaceField_content',{exact:true}).fill('Mon propre texte.');
+  await page.getByRole('button',{name:'save',exact:true}).click();
+  await page.locator('[data-site-edit-status="verified"]').waitFor();
+  const saved=await page.evaluate(()=>globalThis.calls);
+  assert.equal(saved.paid,0);
+  assert.equal(saved.saved.length,1);
+  assert.equal(saved.saved[0].fields.body,'Mon propre texte.');
+  assert.deepEqual(saved.saved[0].target,{pageId:'services',sectionIndex:1,part:'text'});
+  await page.getByRole('button',{name:'close',exact:true}).click();
+  await page.getByRole('button',{name:'quickPublish ↗',exact:true}).click();
+  assert.equal(await page.evaluate(()=>globalThis.calls.published),1);
+ } finally {await browser.close();}
+});
+test('zooming another chapter in the actual preview preserves a manual edit until save', {timeout:60000},async()=>{
+ const model=compositionProject('graphic',true),program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
+ model.creationProgram={version:2,id:program.id};model.designIdentity='dynamic';model.designSystem='dynamique-4';model.editorialVolume='long-form-v1';
+ model.pages=program.pages.map(({id})=>({...structuredClone(model.pages.find(page=>page.id===id)??model.pages[1]),id}));
+ model.artDirection.sections=program.pages.map(({id})=>({...structuredClone(model.artDirection.sections.find(plan=>plan.pageId===id)??model.artDirection.sections[1]),pageId:id}));
+ const other=model.pages[0].sections[1];other.type='story';other.presentation={imageIds:[model.visuals.gallery[0].id]};
+ const runtime=previewRuntime()+`const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+  load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
+   project:${JSON.stringify(model)},busy:false,domain:null,technicalUrl:null,error:null,onClose(){},onRefine(){},onChooseDomain(){},onPublish(){},
+   async onManualSave(source,target,fields){window.saved={target,body:fields.body};return true;}
+  }));`;
+ for(const [engine,width] of [[chromium,1440],[webkit,390]]){
+  const browser=await engine.launch();try{
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:900}});
+   await page.setContent('<div id="root"></div>');await page.addScriptTag({content:runtime});
+   await page.getByRole('button',{name:'siteDraftEdit',exact:true}).click();
+   const scope=page.locator('#quick-site-ai-scope'),body=page.getByRole('textbox',{name:'workspaceField_content',exact:true});
+   await body.fill('Ma rédaction en cours.');assert.equal(await scope.inputValue(),'home:0');
+   const zoom=page.locator('#inrcy-section-home-2 .inrcy-detail-view');
+   await zoom.locator('label span').click();assert.equal(await zoom.locator('input').isChecked(),true);
+   assert.equal(await scope.inputValue(),'home:0');assert.equal(await body.inputValue(),'Ma rédaction en cours.');
+   await zoom.locator('input').focus();await page.keyboard.press('Space');assert.equal(await zoom.locator('input').isChecked(),false);
+   await page.getByRole('button',{name:'save',exact:true}).click();
+   assert.deepEqual(await page.evaluate(()=>window.saved),{target:{pageId:'home',sectionIndex:0,part:'text'},body:'Ma rédaction en cours.'});
+  }finally{await browser.close();}
+ }
+});
 test('the modern editor requires scope, highlights the chosen block and sends its exact target on desktop and mobile', {timeout:60000}, async()=>{
  const model=compositionProject('graphic',true);model.artDirection.sections[0].layouts[2]='accordion';
  const accountId='30000000-0000-4000-8000-000000000003';
@@ -45,8 +192,8 @@ test('the modern editor requires scope, highlights the chosen block and sends it
  for(const [browserType,width] of [[chromium,1280],[webkit,390]]){
   const browser=await browserType.launch({headless:true});
   try{
-   const page=await browser.newPage({viewport:{width,height:800}});
-   await page.route('**/*',route=>route.abort());await page.setContent('<div id="root"></div>');await page.addScriptTag({content:code});
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:800}});
+   await page.setContent('<div id="root"></div>');await page.addScriptTag({content:code});
    await page.locator('#inrcy-site-news').waitFor({state:'attached'});
    await page.locator('.inrcy-site-answer').first().evaluate(details=>{
      details.open=true;globalThis.savedPreviewDetails=details;globalThis.savedPreviewFrame=document.querySelector('#inrcy-site-news');
@@ -94,11 +241,11 @@ test('the modern editor requires scope, highlights the chosen block and sends it
 test('the actual full preview changes page locally with the shared renderer and preserves dialogue keyboard handling',{timeout:60000},async()=>{
  const browserCode=`${previewRuntime()}const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;globalThis.previewEvents={close:0,publish:0,refinements:[]};load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{project:${JSON.stringify(project({media:true}))},busy:false,domain:'atelier.test',technicalUrl:null,error:null,launchAllowed:true,onClose(){previewEvents.close++},async onRefine(instruction,mode){previewEvents.refinements.push({instruction,mode:mode??null})},onChooseDomain(){},onPublish(){previewEvents.publish++}}));`;
  const previewCss=readFileSync(path.join(BASE,'app/dashboard/sites/SiteFullPreview.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1');
- for(const browserType of[chromium,webkit]){const browser=await browserType.launch({headless:true});try{const page=await browser.newPage({viewport:{width:390,height:844}});const requests=[];await page.route('**/*',route=>{requests.push(route.request().url());return route.abort();});await page.setContent('<!doctype html><html><head><style>'+previewCss+'</style></head><body><div id="root"></div></body></html>');await page.addScriptTag({content:browserCode});await page.locator('[data-site-full-preview]').waitFor();
+ for(const browserType of[chromium,webkit]){const browser=await browserType.launch({headless:true});try{const page=await newOfflineSitePage(browser,{viewport:{width:390,height:844}});const requests=[];await page.route('**/*',route=>{requests.push(route.request().url());return route.abort();});await page.setContent('<!doctype html><html><head><style>'+previewCss+'</style></head><body><div id="root"></div></body></html>');await page.addScriptTag({content:browserCode});await page.locator('[data-site-full-preview]').waitFor();
   await page.locator('nav a[data-site-page="contact"]').click();assert.equal(await page.locator('h1').textContent(),'Contactez notre atelier');assert.equal(page.url(),'about:blank');
   await page.locator('nav a[data-site-page="home"]').click();assert.equal(await page.locator('h1').textContent(),'Un savoir-faire à votre service');assert.equal(await page.locator('video').count(),1);
   await page.getByRole('button',{name:'quickModify',exact:true}).click();
-  const mode=page.getByLabel('refineModeLabel'),instruction=page.getByLabel('quickModify',{exact:true});
+  const mode=page.getByLabel('refineModeLabel'),instruction=page.getByLabel('workspaceInstruction',{exact:true});
   for(const value of['design','text','seo','auto']){
    await mode.selectOption(value);await instruction.fill('Instruction '+value);await page.getByRole('button',{name:'quickApply',exact:false}).click();
    const recorded=await page.evaluate(()=>globalThis.previewEvents.refinements.at(-1));assert.deepEqual(recorded,{instruction:'Instruction '+value,mode:value==='auto'?null:value});
@@ -118,8 +265,8 @@ test('legacy section text can be selected in the editor without changing exporte
  assert.doesNotMatch(bundle.files.find(f=>f.path==='index.html').content,/data-preview-anchor|id="inrcy-section-home-1"/);
  const browser=await chromium.launch();
  try {
-  const page=await browser.newPage({viewport:{width:390,height:844}});
-  await page.route('**/*',route=>route.abort());await page.setContent('<div id="root"></div>');
+  const page=await newOfflineSitePage(browser,{viewport:{width:390,height:844}});
+  await page.setContent('<div id="root"></div>');
   await page.addScriptTag({content:previewRuntime()+`const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
    globalThis.edits=[];load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
     project:${JSON.stringify(model)},busy:false,domain:null,technicalUrl:null,error:null,onClose(){},async onRefine(...args){edits.push(args);return true;},onChooseDomain(){},onPublish(){}}));`});
@@ -159,7 +306,7 @@ test('a dirty dashboard guards real exits but preview navigation, CTA and mobile
  for(const browserType of [chromium,webkit]){
   const browser=await browserType.launch({headless:true});
   try{
-   const page=await browser.newPage({viewport:{width:1440,height:900}}),dialogs=[],documents=[],errors=[];page.setDefaultTimeout(5000);
+   const page=await newOfflineSitePage(browser,{viewport:{width:1440,height:900}}),dialogs=[],documents=[],errors=[];page.setDefaultTimeout(5000);
    page.on('pageerror',error=>errors.push(error.message));page.on('dialog',async dialog=>{dialogs.push(dialog.message());await dialog.dismiss();});
    await page.route('**/*',route=>{
     if(route.request().isNavigationRequest())documents.push(route.request().url());
@@ -184,5 +331,94 @@ test('a dirty dashboard guards real exits but preview navigation, CTA and mobile
    assert.deepEqual(dialogs,['Conserver vos réponses ?','Conserver vos réponses ?']);assert.equal(page.url(),appUrl);
    assert.deepEqual(documents,[appUrl]);assert.deepEqual(errors,[]);
   }finally{await browser.close();}
+ }
+});
+test('the translated refinement panel keeps the verified receipt and submit action readable beside the real preview', {timeout:90000}, async()=>{
+ const dictionary=JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
+ const model=compositionProject('graphic',true);
+ const css=['SiteFullPreview','SiteEditFeedback'].map(name=>readFileSync(path.join(ROOT,'app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')).join('\n');
+ const code=previewRuntime(dictionary)+`
+ const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
+ load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
+   project:${JSON.stringify(model)},busy:false,domain:null,technicalUrl:null,error:null,
+   onClose(){},async onRefine(){return await new Promise(resolve=>window.finishEdit=resolve);},onChooseDomain(){},onPublish(){}
+ }));`;
+ for(const [browserType,width] of [[chromium,1440],[webkit,390]]){
+  const browser=await browserType.launch({headless:true});
+  try {
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:width===390?844:900}});
+   await page.route('**/*',route=>route.request().url().endsWith('.webp')?route.fulfill({contentType:'image/png',body:readFileSync(path.join(ROOT,'public/agent/terrasse-preview.png'))}):route.abort());
+   await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;font:15px/1.5 system-ui}</style><main id="root"></main>');
+   await page.addStyleTag({content:css});await page.addScriptTag({content:code});
+   await page.getByRole('button',{name:dictionary.quickModify,exact:true}).click();
+   await page.locator('#quick-site-ai-scope').selectOption('home:0');
+   const form=page.getByRole('form',{name:dictionary.quickModify});
+   await form.locator('textarea').fill('Raccourcis le titre de ce bloc.');
+   await form.getByRole('button',{name:dictionary.quickApply}).click();
+   await form.locator('[data-site-edit-status="working"]').waitFor();await page.evaluate(()=>window.finishEdit(true));
+   await form.getByText(dictionary.siteEditVerified,{exact:true}).waitFor();
+   const metrics=await form.evaluate(el=>{
+    const rect=node=>node.getBoundingClientRect().toJSON(),feedback=el.querySelector('[data-site-edit-status]'),button=el.querySelector('[type=submit]');
+    return {panel:rect(el),submit:rect(button),feedback:rect(feedback),textarea:rect(el.querySelector('textarea')),
+     scope:rect(el.querySelector('select')),preview:rect(document.querySelector('[data-pick-block]')),ink:getComputedStyle(feedback).backgroundColor,
+     overflow:el.scrollWidth>el.clientWidth+1,clipped:el.scrollHeight>el.clientHeight+1,
+     labels:[...el.querySelectorAll('select,textarea')].every(input=>input.labels.length===1)};
+   });
+   assert.ok(metrics.panel.width<=(width===390?390:480));assert.ok(metrics.panel.width>Math.min(width-20,400));
+   assert.ok(metrics.labels&&!metrics.overflow&&!metrics.clipped,JSON.stringify(metrics));
+   assert.ok(metrics.feedback.bottom<=metrics.submit.top);assert.ok(Math.abs(metrics.submit.right-metrics.textarea.right)<2);
+   assert.ok(Math.abs(metrics.textarea.width-metrics.scope.width)<2);assert.equal(metrics.ink,'rgb(18, 57, 46)');
+   if(width===390)assert.ok(metrics.preview.bottom<=metrics.panel.top+1);
+   const pencil=page.locator('[data-preview-edit="home:0"]');
+   const anchors=await pencil.evaluate(el=>({button:el.getBoundingClientRect().toJSON(),block:el.parentElement.getBoundingClientRect().toJSON()}));
+   assert.ok(anchors.block.bottom-anchors.button.bottom<=9 && anchors.block.right-anchors.button.right<=12);
+   if(process.env.INRCY_SITE_RESULT_SCREENSHOTS)await page.screenshot({path:path.join(process.env.INRCY_SITE_RESULT_SCREENSHOTS,'studio-retouche-validee-'+(width===390?'mobile':'ordinateur')+'.png')});
+   await form.getByRole('button',{name:dictionary.close}).click();assert.equal(await form.count(),0);
+  } finally {await browser.close();}
+ }
+});
+test('legal profile prefill, review and saved changes reach the rendered notice within the real preview', {timeout:60000}, async()=>{
+ const catalogue=JSON.parse(readFileSync(path.join(ROOT,'messages/fr-FR/dashboard.json'),'utf8'));
+ const dictionary={...catalogue.siteWorkspace,siteLegal:catalogue.siteLegal};
+ const model=compositionProject('graphic',false),account='30000000-0000-4000-8000-000000000003';
+ const code=previewRuntime(dictionary)+`
+ const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default,parse=load('lib/sites/generatedProject.ts').parseGeneratedSite;
+ function Studio(){const [project,setProject]=React.useState(${JSON.stringify(model)});return React.createElement(Preview,{
+ accountId:${JSON.stringify(account)},project,busy:false,domain:null,technicalUrl:null,error:null,onClose(){},onRefine(){},onChooseDomain(){},onPublish(){},
+ async onSaveLegal(profile){window.submitted=profile;const next=parse({...project,legalProfile:profile});if(!next)return false;setProject(next);return true;}
+ });};load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Studio));`;
+ for(const [browserType,width] of [[chromium,1280],[webkit,390]]){
+  const browser=await browserType.launch({headless:true});
+  try {
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:800}}),reads=[];
+   await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>'});
+    if(url.pathname==='/api/sites/legal-profile'){reads.push([route.request().method(),route.request().headers()['x-inrcy-account-id']]);return route.fulfill({json:{ok:true,accountId:account,profile:{publisher:'Atelier des rives',address:'12 rue des Lilas, Lyon, France'}}});}
+    return route.abort();
+   });
+   await page.goto('https://studio.example.test/');
+   for(const name of ['SiteFullPreview','SiteLegalEditor'])await page.addStyleTag({content:readFileSync(path.join(ROOT,'app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
+   await page.addScriptTag({content:code});page.setDefaultTimeout(5000);
+   const trigger=page.getByRole('button',{name:dictionary.siteLegal.title});await trigger.click();
+   const dialog=page.getByRole('dialog',{name:dictionary.siteLegal.title,exact:true});
+   const publisher=dialog.getByLabel(dictionary.siteLegal.publisher,{exact:true});
+   await page.waitForFunction(()=>[...document.querySelectorAll('dialog input')].some(input=>input.value==='Atelier des rives'));
+   assert.deepEqual(reads,[['GET',account]]);
+   await dialog.getByRole('button',{name:dictionary.siteLegal.fromProfile}).click();
+   await dialog.getByRole('button',{name:dictionary.siteLegal.fromProfile}).waitFor();
+   assert.equal(await dialog.getByLabel(dictionary.siteLegal.address).inputValue(),'12 rue des Lilas, Lyon, France');
+   assert.equal(await dialog.getByLabel(dictionary.siteLegal.vat).inputValue(),'');
+   await publisher.fill('<Atelier>');assert.equal(reads.length,2);await dialog.getByRole('button',{name:dictionary.siteLegal.save}).click();
+   await dialog.getByRole('alert').waitFor();assert.equal(await page.evaluate(()=>window.submitted),undefined);
+   await publisher.fill('Atelier des rives SAS');await dialog.getByLabel(dictionary.siteLegal.privacyContact).fill('donnees@example.test');
+   await dialog.getByRole('button',{name:dictionary.siteLegal.save}).click();await dialog.waitFor({state:'hidden'});
+   assert.equal(await page.evaluate(()=>window.submitted.publisher),'Atelier des rives SAS');
+   const notice=page.locator('#inrcy-legal-notice'),privacy=page.locator('#inrcy-privacy');
+   await notice.locator('summary').click();assert.ok((await notice.innerText()).includes('12 rue des Lilas, Lyon, France'));
+   assert.ok((await notice.innerText()).includes('Atelier des rives SAS'));
+   await privacy.locator('summary').click();assert.ok((await privacy.innerText()).includes('donnees@example.test'));
+   await trigger.click();assert.equal(await publisher.inputValue(),'Atelier des rives SAS');
+  } finally {await browser.close();}
  }
 });

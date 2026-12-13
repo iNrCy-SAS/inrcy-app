@@ -1,11 +1,13 @@
 import { normalizeInrAgentPublicationMediaTypes } from "./inrAgentSettings.ts";
+import { inrAgentWeightedPublicationChoice, type InrAgentPublicationMediaChoice, type InrAgentPublicationMediaMix } from "./inrAgentPublicationMediaMix.ts";
 
 export const INR_AGENT_EDITORIAL_VIDEO_RATIO = 0.1;
 export const INR_AGENT_EDITORIAL_MIN_SLOTS_FOR_VIDEO = 8;
 
 export type InrAgentPublicationMedia = {
   mediaKind: "image" | "video";
-  imageCount: 0 | 1 | 3;
+  imageCount: 0 | 1 | 3 | 5;
+  mediaChoice?: InrAgentPublicationMediaChoice;
   videoDurationSeconds?: 8;
 };
 
@@ -19,7 +21,13 @@ export function inrAgentPublicationMediaAt(
   sequence: number,
   mediaTypes: unknown,
   rotation?: unknown,
+  mix?: InrAgentPublicationMediaMix,
 ): InrAgentPublicationMedia {
+  if (mix) {
+    const mediaChoice = inrAgentWeightedPublicationChoice(sequence, mix);
+    if (mediaChoice === "video8s") return { mediaChoice, mediaKind: "video", imageCount: 0, videoDurationSeconds: 8 };
+    return { mediaChoice, mediaKind: "image", imageCount: mediaChoice === "carousel5" ? 5 : mediaChoice === "carousel3" ? 3 : 1 };
+  }
   const ordinal = Number.isFinite(sequence) ? Math.max(1, Math.floor(sequence)) : 1;
   const position = (ordinal - 1) % 10;
   const selected = normalizeInrAgentPublicationMediaTypes(mediaTypes);

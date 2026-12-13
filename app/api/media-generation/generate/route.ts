@@ -420,6 +420,24 @@ async function executeGenerate(request: Request, options: GenerationExecutionOpt
       compatibleRequestBody,
     );
     context.requestId = normalizedRequest.requestId;
+    if (grantHeader || request.headers.get("X-Inrcy-Site-Image-Recovery") === "1") {
+      // Older Sites preparations have already disclosed a Studio price. Only a
+      // matching wallet job proves that price was accepted before the switch.
+      if (grantHeader && !siteImage) return jsonError({status:400,code:"SITE_INVALID_REQUEST",message:"Préparation d’image invalide."});
+      const {supabaseAdmin}=await import("@/lib/supabaseAdmin");
+      const old=await supabaseAdmin.from("ai_media_generation_jobs")
+        .select("id,status,request_fingerprint,media_kind,surface,quota_unit,quota_amount")
+        .eq("account_id",context.accountId).eq("request_key",normalizedRequest.requestId).maybeSingle();
+      if (old.error) return jsonError({status:503,code:"AI_MEDIA_STATUS_UNAVAILABLE",message:"L’état de la demande est indisponible."});
+      const prior=old.data;
+      if (!prior || prior.request_fingerprint!==generationFingerprint(normalizedRequest) || prior.media_kind!=="image"
+        || prior.surface!=="studio" || prior.quota_unit!=="credit" || prior.quota_amount!==normalizedRequest.expectedCredits)
+        return jsonError({status:409,code:"SITE_IMAGE_QUOTE_CHANGED",message:"Préparez cette image avec le forfait Site Web actuel."});
+      const result=await getExistingGeneratedAiMediaContext({accountId:context.accountId,jobId:prior.id});
+      if (prior.status==="completed" && result) return NextResponse.json({ok:true,...result,replayed:true},{headers:NO_STORE_HEADERS});
+      const closed=["completed","failed","expired"].includes(prior.status);
+      return jsonError({status:409,code:closed?"AI_MEDIA_REQUEST_ALREADY_CLOSED":"AI_MEDIA_GENERATION_IN_PROGRESS",message:closed?"Cette tentative est terminée.":"La demande existante est en cours."});
+    }
     const newGenerationIssue = getAiMediaNewGenerationIssue(normalizedRequest);
     if (newGenerationIssue) {
       // The old engine can identify an existing attempt, but cannot create one.

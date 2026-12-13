@@ -835,13 +835,15 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
   const gatewayFallbackAvailable = opts.allowProviderFallback !== false &&
     Boolean(gatewayCredential && resolveGatewayFallbackRouting(primaryModel));
   const directFallbackAvailable = opts.allowProviderFallback !== false && Boolean(directCredential);
-  const boosterContinuation = opts.feature === "booster.publish" && opts.allowProviderFallback !== false
+  const publicationWriter = opts.feature === "booster.publish" || opts.feature === "agent.publish";
+  const boosterContinuation = publicationWriter && opts.allowProviderFallback !== false
     ? opts.fallbackContinuation
     : undefined;
   const boosterStageTimeout = (stage: AiGenerationAttemptStage) => {
     const timeout = resolveBoosterStageTimeoutMs({
       stage, hardDeadlineAt, requestedTimeoutMs,
-      preserveDirectFallback: directFallbackAvailable && !boosterContinuation,
+      preserveDirectFallback: !boosterContinuation && (directFallbackAvailable ||
+        stage === "primary" && opts.feature === "agent.publish" && gatewayFallbackAvailable),
     });
     if (!timeout) throw new AiOperationDeadlineExceededError();
     return timeout;
@@ -882,7 +884,7 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
       ? siteStageTimeout("primary")
       : opts.feature === "business-dna.analyze"
       ? dnaStageTimeout("primary")
-      : opts.feature === "booster.publish" && directFallbackAvailable
+      : publicationWriter && (directFallbackAvailable || opts.feature === "agent.publish" && gatewayFallbackAvailable)
       ? boosterStageTimeout("primary")
       : opts.feature === "ads.generate"
       ? resolveAdsStageTimeoutMs({
@@ -935,7 +937,7 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
       if (!classification.eligible) throw error;
       fallbackReason = classification.reason;
 
-      const boosterGatewayTimeoutMs = opts.feature === "booster.publish" && directFallbackAvailable
+      const boosterGatewayTimeoutMs = publicationWriter && directFallbackAvailable
         ? resolveBoosterStageTimeoutMs({
             stage: "gateway_model", hardDeadlineAt, requestedTimeoutMs,
             preserveDirectFallback: !boosterContinuation,
@@ -1036,7 +1038,7 @@ export async function aiGenerateJSON<T extends AiResponseJSON>(opts: AiGenerateJ
       ? siteStageTimeout("openai_direct")
       : opts.feature === "business-dna.analyze"
       ? dnaStageTimeout("openai_direct")
-      : opts.feature === "booster.publish" && gatewayCredential
+      : publicationWriter && (gatewayCredential || opts.feature === "agent.publish")
       ? boosterStageTimeout("openai_direct")
       : opts.feature === "ads.generate"
       ? resolveAdsStageTimeoutMs({

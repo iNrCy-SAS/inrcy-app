@@ -5,7 +5,7 @@ import test from "node:test";
 import ts from "typescript";
 import sharp from "sharp";
 import { normalizeAiMediaGeneratorPreferences } from "../../lib/aiMediaGenerationPreferences.ts";
-import { INR_AGENT_EDITORIAL_SLOT_CHANGED, inrAgentEditorialErrorCode, inrAgentEditorialPreparationError, inrAgentEditorialPublicErrorMessage, inrAgentEditorialRetryDecision, inrAgentEditorialRetryReason } from "../../lib/inrAgentEditorialRetryPolicy.ts";
+import { INR_AGENT_BANK_UNAVAILABLE_MESSAGE, INR_AGENT_EDITORIAL_SLOT_CHANGED, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout, inrAgentEditorialErrorCode, inrAgentEditorialPreparationError, inrAgentEditorialPublicErrorMessage, inrAgentEditorialRetryDecision, inrAgentEditorialRetryReason } from "../../lib/inrAgentEditorialRetryPolicy.ts";
 import { classifyAiMediaGenerationError, getAiMediaGenerationPublicError, isAiMediaContentPolicyRejection } from "../../lib/aiMediaGenerationPublicErrors.ts";
 import { buildInrAgentMediaFormatPlan, bindInrAgentMediaFormatVariants } from "../../lib/inrAgentMediaFormats.ts";
 import { MEDIA_FIRST_PUBLICATION_IDEA } from "../../lib/aiMediaSubject.ts";
@@ -45,7 +45,7 @@ const services = [
 }).join("\n");
 const compiled = ts.transpileModule(`${services}\nasync function run(){${body}}`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
-function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?: boolean; refusedCredits?: boolean; failedSnapshot?: boolean; failedPart?: number; mediaFailureOutcome?: string; mediaFailureCode?: string; failedText?: boolean; failedPersistence?: boolean; lostEditorialWrite?: boolean; existingAssets?: Media[]; alternativeAssets?: Media[]; imageCount?: 1 | 3; unreadableImages?: Set<string>; temporaryStorageError?: boolean } = {}) {
+function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?: boolean; refusedCredits?: boolean; failedSnapshot?: boolean; failedPart?: number; mediaFailureOutcome?: string; mediaFailureCode?: string; failedText?: boolean; failedPersistence?: boolean; lostEditorialWrite?: boolean; existingAssets?: Media[]; alternativeAssets?: Media[]; imageCount?: 1 | 3 | 5; unreadableImages?: Set<string>; temporaryStorageError?: boolean } = {}) {
   const accountId = options.accountId || "account";
   const events: string[] = [];
   const generated = new Map<string, { item: Media; request: string }>();
@@ -108,9 +108,10 @@ function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?
       createHash, randomUUID, normalizeAiMediaGeneratorPreferences, MEDIA_FIRST_PUBLICATION_IDEA, blocksInrAgentReferenceFallback,
       InrAgentMediaUnderstandingError, isPermanentlyUnreadableInrAgentMedia,
       classifyAiMediaGenerationError, getAiMediaGenerationPublicError, INR_AGENT_EDITORIAL_SLOT_CHANGED,
+      INR_AGENT_BANK_UNAVAILABLE_MESSAGE, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout,
       preparationContext: { accountId, actorAuthUserId: "actor", isCron: true },
       supabase, supabaseAdmin: supabase, userId: accountId, quotaAccountId: accountId, actorUserId: "actor", authUserId: "actor",
-      adminAutomaticPublish: null, effectiveValidationMode: "notify_before_validation",
+      adminAutomaticPublish: null, effectiveValidationMode: "notify_before_validation", mediaChoice: undefined,
       isInrAgentAdminAutomaticPublicationAuthorized: () => { throw new Error("The manual media flow must never request an automatic admin grant"); },
       isAdmin: false, isCron: true, ghostOnlyPublication: options.ghostOnly === true, threadsPublicationSettings: options.ghostOnly || options.ghostMixed ? { mode: "ghost" } : null, automaticMediaKind: options.existingAssets?.[0]?.mediaType || "image", requestedImageCount: options.ghostOnly || options.existingAssets?.[0]?.mediaType === "video" ? 0 : options.imageCount || 3, videoDurationSeconds: undefined,
       automation: { useImageBank: fallbackAssets.length > 0, preferredMediaSource: fallbackAssets.length ? "media_library" : "ai_generation", studioMediaPreferencePercent: 100, planningHorizonDays: 15, validationMode: "manual", frequency: "weekly", imageRequired: true },
@@ -240,6 +241,80 @@ test("le flux réel réserve les crédits avant les médias et analyse/persiste 
   assert.ok(h.events.indexOf("commit") > h.events.indexOf("persist"));
   assert.equal(h.textCalls[0].mediaSubjectSource, "idea");
   assert.equal(h.textCalls[0].idea, String(h.mediaCalls[0].idea).split("\n\nCARROUSEL")[0]);
+});
+
+test("a five-image carousel resumes its five stable parts and preserves each image in every stored form", async () => {
+  const h = harness({ imageCount: 5, failedPart: 2 });
+  assert.equal((await h.run({ mediaChoice: "carousel5" })).status, 503);
+  assert.equal(h.generated.size, 2);
+  assert.equal(h.storedAction, null);
+  assert.equal((await h.run({ mediaChoice: "carousel5", studioMediaPreferences: null })).status, 200);
+  assert.equal(h.generated.size, 5);
+  const payload = h.storedAction!.payload as RecordValue;
+  const ids = (rows: unknown) => (rows as Media[]).map(item => item.id);
+  const expected = ids(h.storedAction!.image_assets);
+  assert.equal(new Set(expected).size, 5);
+  assert.deepEqual(ids(payload.mediaAssets), expected);
+  assert.deepEqual(ids((payload.imagesByChannel as RecordValue).facebook), expected);
+  assert.equal(payload.mediaChoice, "carousel5");
+  assert.equal((h.textCalls[0].imagesForAI as unknown[]).length, 5);
+  assert.ok(h.mediaCalls.every(call => /CARROUSEL COHÉRENT DE 5 IMAGES.*visuel [1-5]\/5/.test(String(call.idea))));
+});
+
+test("explicit stock goes to both Meta placements without a generated substitute, even when the bank is empty", async () => {
+  const asset: Media = { id: "bank", kind: "image", mediaType: "image", source: "freepik", librarySource: "inrcy_image_bank", storagePath: "poissonnerie/1.jpg" };
+  const success = harness({ imageCount: 1, existingAssets: [asset] });
+  assert.equal((await success.run({ mediaChoice: "imageBank" })).status, 200);
+  const payload = success.storedAction!.payload as RecordValue;
+  const placements = (payload.imagesByPlacement as Record<string, RecordValue>).facebook;
+  assert.deepEqual(placements.classic, [asset]);
+  assert.deepEqual(placements.story, [asset]);
+  assert.equal(success.mediaCalls.length, 0);
+  assert.equal(success.textCalls[0].mediaSubjectSource, "media");
+  const empty = harness({ imageCount: 1 });
+  assert.equal((await empty.run({ mediaChoice: "imageBank" })).body.code, "inr_agent_image_bank_unavailable");
+  assert.equal(empty.mediaCalls.length, 0);
+  assert.equal(empty.textCalls.length, 0);
+  assert.equal(empty.credits.rolledBack, 1);
+});
+
+test("a writer timeout after six native media jobs preserves their IDs and retries only the unfinished copy", async () => {
+  const h = harness();
+  const options = { channels: ["facebook", "tiktok"], mediaChoice: "carousel3" };
+  const timeout = Object.assign(new Error("Request timed out after 7940 ms"), { code: "fetch_timeout" });
+  const response = await h.run({ ...options, generateBoosterPosts: async () => { throw timeout; } });
+  assert.equal(response.status, 504);
+  assert.equal(response.body.code, INR_AGENT_WRITER_TIMEOUT);
+  assert.equal(h.generated.size, 6);
+  assert.equal(h.credits.rolledBack, 1);
+  assert.equal(h.storedAction, null);
+  assert.equal(inrAgentEditorialPublicErrorMessage(inrAgentEditorialPreparationError(response.body, 504)), INR_AGENT_WRITER_TIMEOUT_MESSAGE);
+  const keys = [...h.generated.keys()];
+  assert.equal((await h.run(options)).status, 200);
+  assert.deepEqual([...h.generated.keys()], keys);
+  assert.equal(h.events.filter(event => event === "media-generated").length, 6);
+  assert.equal(h.events.filter(event => event === "media-replayed").length, 6);
+});
+
+test("the explicit eight-second video runs the generator and keeps video-only destinations", async () => {
+  const personalVideo: Media = { id: "personal", kind: "video", mediaType: "video", source: "pro_media_library", librarySource: "pro_media_library", storagePath: "account/private.mp4" };
+  const h = harness({ existingAssets: [personalVideo] });
+  const calls: RecordValue[] = [];
+  const result = await h.run({ mediaChoice: "video8s", videoDurationSeconds: 8, channels: ["facebook", "youtube_shorts"],
+    generateInrAgentMedia: async (args: RecordValue) => {
+      calls.push(args);
+      return { item: { ...personalVideo, id: "generated-video", source: "ai_media_generation" }, kind: "video", outcome: "generated" };
+    },
+    getOrPrepareInrAgentVideoForAi: async () => ({ status: "ready", warnings: [], frames: [], transcript: "", cache: { source: "database" } }),
+    getVideoGenerationContextMode: () => "metadata_only", buildVideoAiContextReference: () => ({}), INR_AGENT_VIDEO_AI_PREPARATION_VERSION: 1,
+  });
+  assert.equal(result.status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].videoDurationSeconds, 8);
+  assert.equal(calls[0].allowImageFallback, false);
+  const payload = h.storedAction!.payload as RecordValue;
+  assert.equal((payload.videoByChannel as Record<string, Media>).youtube_shorts.id, "generated-video");
+  assert.equal((payload.mediaAssets as Media[])[0].id, "generated-video");
 });
 
 for (const authorized of [true, false]) test(`automatic preparation ${authorized ? "keeps a fresh admin grant" : "returns paid media to manual review when the grant is revoked"}`, async () => {

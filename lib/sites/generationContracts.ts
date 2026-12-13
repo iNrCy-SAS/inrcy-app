@@ -2,6 +2,7 @@ import type { SiteCreationProjectRequest } from "./step4Contracts";
 import type { SiteDesignIdentity } from "./siteDesignIdentity";
 export type { SiteDesignIdentity } from "./siteDesignIdentity";
 import type { SiteProgramReference } from "./siteCreationPrograms";
+import type { SiteDesignSystemId } from "./siteDesignSystems";
 import type { SiteImportSource } from "./siteImportProvenanceContracts";
 import type { SiteGenerationJournalSnapshot, SiteGenerationRecoveryEnvelope } from "./siteGenerationJournalContracts";
 
@@ -31,6 +32,8 @@ export type SiteBlockPresentation = {
   heroHeading?: string;
   density?: SiteArtDirectionV2["sections"][number]["density"][number];
   imageIds?: string[];
+  /** The owner removed this block's action in the manual editor. */
+  hideDefaultCta?: true;
 };
 export type SiteGeneratedPage = {
   id: SiteGeneratedPageId;
@@ -42,6 +45,8 @@ export type SiteGeneratedPage = {
 export type SiteGeneratedSeo = { pages: { id: SiteGeneratedPageId; title: string; description: string }[] };
 export type SiteGeneratedImage = { id: string; url: string; width: number; height: number; alt: string; source: "ai" | "upload"; logoSurface?: string };
 export type SiteGeneratedVisuals = { hero: SiteGeneratedImage | null; gallery: SiteGeneratedImage[];
+  /** Photos attached directly to a block remain excluded from automatic composition on other pages. */
+  blockOnlyIds?: string[];
   /** Current official logo, normalized by the server into its own immutable asset. Never an AI illustration. */
   logo?: SiteGeneratedImage };
 export type SiteGeneratedVideo = { id: string; url: string; alt: string; width: number; height: number; durationSeconds: number; source: "upload" };
@@ -79,6 +84,7 @@ export type SiteArtDirectionV2 = Omit<SiteArtDirectionV1, "version" | "hero" | "
 export type SiteArtDirection = SiteArtDirectionV1 | SiteArtDirectionV2;
 export type SiteSharedRegions = { footer?: { background: string }; news?: { background?: string; title?: string } };
 export type SiteGeneratedProject = {
+  legalProfile?: import("./siteLegalProfile").SiteLegalProfile;
   id: string;
   generatedAt: string;
   title: string;
@@ -94,6 +100,10 @@ export type SiteGeneratedProject = {
   creationProgram?: SiteProgramReference;
   /** The selected visual identity is independent from the number of pages in the program. */
   designIdentity?: SiteDesignIdentity;
+  designSystem?: SiteDesignSystemId;
+  editorialVolume?: "long-form-v1";
+  photoStyle?: import("../aiGenerationProfile").AiCommunicationStyle;
+  coverStyle?: "immersive";
   /** Approved original import facts; optional so historical JSON and hashes stay unchanged. */
   importSource?: SiteImportSource;
   palette: { background: string; surface: string; text: string; accent: string };

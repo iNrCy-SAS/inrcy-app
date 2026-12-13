@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
+import {modules} from './static-renderer.fixture.mjs';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const REPO=process.env.INRCY_TEST_REPO?path.resolve(process.env.INRCY_TEST_REPO):ROOT;
@@ -14,15 +15,20 @@ const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 test('reviewed typography rebuilds byte-identically from complete local OFL assets and rejects a tampered font or license',async()=>{
  const {buildWebsiteTypography}=await import(pathToFileURL(path.join(directory,'build-font-css.mjs')).href);
  const provenance=JSON.parse(await fs.readFile(path.join(directory,'sources.json'),'utf8'));
- const generated=await fs.readFile(path.join(REPO,'lib/sites/siteTypographyV2Fonts.ts'),'utf8');
- assert.equal(await buildWebsiteTypography(directory),generated);
- const match=generated.match(/^export const SITE_TYPOGRAPHY_V2_CSS = (.+);$/mu);assert.ok(match);
- const css=JSON.parse(match[1]),rules=css.replace(/\/\*[\s\S]*?\*\//gu,'');
+ const generated=await buildWebsiteTypography(directory);
+ assert.equal(generated.size,6);
+ for(const [name,source] of generated){
+  const file=await fs.readFile(path.join(REPO,'lib/sites',name),'utf8');
+  assert.equal(file.replaceAll('\r\n','\n'),source,name);
+ }
+ const {SITE_TYPOGRAPHY_FACES:faces,SITE_TYPOGRAPHY_NOTICE:notice,SITE_TYPOGRAPHY_V2_CSS:css}=modules()('lib/sites/siteTypographyV2Fonts.ts');
+ const rules=faces.join('\n');
+ assert.equal(faces.length,4);assert.match(notice,/^\/\*[\s\S]*\*\/$/u);assert.ok(faces.every(rule=>/^@font-face\{[^}]+\}$/u.test(rule)));
+ assert.equal(css,notice+'\n'+rules+'\n');
  assert.equal(Buffer.byteLength(css),provenance.cssBytes);assert.equal(sha(css),provenance.cssSha256);
  assert.ok(Buffer.byteLength(css)<262144,'the embedded typography must fit the host per-file ceiling; combined renderer CSS still needs its own bound');
  assert.ok(Buffer.byteLength(css)<1048576,'fonts must not consume the whole bundle ceiling');
  assert.doesNotMatch(rules,/@import|https?:|url\(\s*["']?(?!data:)/iu);
- assert.doesNotMatch(generated,/^import\s/mu);
  assert.equal((rules.match(/@font-face\{/gu)??[]).length,4);
  assert.deepEqual(provenance.records.map(row=>row.file).sort(),['cormorantgaramond-latin-ext.woff2','cormorantgaramond-latin.woff2','dmsans-latin-ext.woff2','dmsans-latin.woff2']);
  const embedded=[...rules.matchAll(/src:url\(data:font\/woff2;base64,([A-Za-z0-9+/=]+)\)/gu)].map(row=>Buffer.from(row[1],'base64'));
@@ -40,7 +46,7 @@ test('reviewed typography rebuilds byte-identically from complete local OFL asse
   assert.equal(sha(lf),row.oflLfSha256);
   const original=row.oflSourceLineEnding==='CRLF'?lf.replaceAll('\n','\r\n'):lf;
   assert.equal(sha(original),row.oflSha256);assert.match(original,/SIL OPEN FONT LICENSE Version 1\.1/u);
-  assert.ok(css.includes(original),'the entire downloaded notice and license must reach the immutable stylesheet');
+  assert.ok(notice.includes(original),'the entire downloaded notice and license must reach the immutable stylesheet');
   sourceFiles.add('assets/'+row.file);sourceFiles.add('assets/'+licenseFile);
  }
  const temporary=await fs.mkdtemp(path.join(os.tmpdir(),'inrcy-typography-test-'));
@@ -53,7 +59,7 @@ test('reviewed typography rebuilds byte-identically from complete local OFL asse
     const text=await fs.readFile(path.join(directory,file),'utf8');
     await fs.writeFile(path.join(temporary,file),text.replaceAll('\r\n','\n').replaceAll('\n',newline));
    }
-   assert.equal(await buildWebsiteTypography(temporary),generated);
+   assert.deepEqual(await buildWebsiteTypography(temporary),generated);
   }
   const altered=path.join(temporary,'assets',provenance.records[0].file),original=await fs.readFile(altered),changed=Buffer.from(original);changed[changed.length-1]^=1;await fs.writeFile(altered,changed);
   // Keep the real provenance/hash/byte-count metadata unchanged. Only the source binary is corrupt.

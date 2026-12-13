@@ -81,7 +81,8 @@ const controls = compile(`export default function Controls(){
     const {agentAutomationSettingsTitle,agentSourceLabel,agentChannelLabel,agentThemeLabel}=require("app/dashboard/agent/_lib/agent.i18n.ts");
     const {toggleItem}=require("app/dashboard/agent/_lib/agent.utils.ts");
     const {toggleChannelItem}=require("app/dashboard/agent/_lib/agent.settings.ts");
-    const {normalizeInrAgentPublicationMediaTypes,normalizeInrAgentStudioMediaPreferencePercent:studioMediaPreferenceStep,INR_AGENT_STUDIO_MEDIA_PREFERENCE_DEFAULT}=require("lib/inrAgentSettings.ts");
+    const {initialInrAgentPublicationMediaMix}=require("lib/inrAgentPublicationMediaMix.ts");
+    const AgentPublicationMediaMix=require("app/dashboard/agent/_components/AgentPublicationMediaMix.tsx").default;
     const AgentSettingsMultiSelect=require("app/dashboard/agent/_components/AgentSettingsMultiSelect.tsx").default;
     const AgentMediaReferences=require("app/dashboard/agent/_components/AgentMediaReferences.tsx").default;
     const {isInrAgentAnimationProviderConsent}=require("lib/inrAgentMediaReferences.ts");
@@ -90,7 +91,8 @@ const controls = compile(`export default function Controls(){
     const connectedChannelsLoadState="ready",settingsConnectedChannelMessage=null,settingsNoConnectedChannelBlock=false;
     const publicationIdeasOpen=false,setPublicationIdeasOpen=noOp,settingsPublicationIdeaVoiceBusy=false,publicationIdeasSaveState="idle",testNowKey=null;
     const agentReferenceBusy=false,setAgentReferenceBusy=noOp;
-    ${["STUDIO_MEDIA_PREFERENCE_DESCRIPTION_KEYS","settingsStudioMediaPreferenceStep","settingsPublicationMediaTypes","settingsSingleImagePercent"].map(declaration).join("\n")}
+    ${declaration("settingsPublicationMediaMix")}
+    ${declaration("settingsVideoEnabled")}
     return open ? <main className={styles.agentPage+" "+styles.agentWorkspace} data-agent-workspace="publications">${settingsOverlay.getText(agent)}</main> : null;
   }
   return automationKey==='publish' ? (<>${planning.getText(agent)}${validation.getText(agent)}</>) : (${legacyPlanning.getText(agent)});
@@ -115,7 +117,7 @@ function addSource(base: string): string {
   const local = relative(repo, file);
   assert.ok(!isAbsolute(local) && local !== ".." && !local.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`));
   const id = local.replaceAll("\\", "/"); if (sources[id]) return id;
-  assert.ok(id.startsWith("lib/") || id.startsWith("app/dashboard/agent/_lib/") || /^app\/dashboard\/agent\/_components\/Agent(PremiumFrequencySelect|SchedulePopover|SettingsPopover|SettingsMultiSelect|MediaReferences|Visuals)\./.test(id) || /^app\/dashboard\/_components\/(DashboardPremiumCrown|DashboardEditionProvider|DashboardViewerAccessProvider|MediaReferenceInputs|MediaLibraryPickerModal|MediaGenerator|CompatiblePopover)\./.test(id), `Unexpected fixture surface ${id}`);
+  assert.ok(id.startsWith("lib/") || id.startsWith("app/dashboard/agent/_lib/") || /^app\/dashboard\/agent\/_components\/Agent(PremiumFrequencySelect|SchedulePopover|SettingsPopover|SettingsMultiSelect|MediaReferences|PublicationMediaMix|Visuals)\./.test(id) || /^app\/dashboard\/_components\/(DashboardPremiumCrown|DashboardEditionProvider|DashboardViewerAccessProvider|MediaReferenceInputs|MediaLibraryPickerModal|MediaGenerator|CompatiblePopover)\./.test(id), `Unexpected fixture surface ${id}`);
   sources[id] = id.endsWith(".css") ? `module.exports={__esModule:true,default:${JSON.stringify(scopedStylesheet(id))}};` : compile(readFileSync(file, "utf8")); links[id] = {};
   for (const match of sources[id].matchAll(/require\("([^"]+)"\)/g)) {
     const name = match[1]; if (mocks.has(name)) continue;
@@ -133,7 +135,7 @@ const defaultsId = addSource(resolve(repo, "lib/inrAgentSettings.ts"));
 const providerId = addSource(resolve(repo, "app/dashboard/_components/DashboardViewerAccessProvider.tsx"));
 const editionProviderId = addSource(resolve(repo, "app/dashboard/_components/DashboardEditionProvider.tsx"));
 addSource(resolve(repo, "lib/inrAgentAdminPublishPolicy.ts"));
-for (const name of ["AgentPremiumFrequencySelect", "AgentSchedulePopover", "AgentSettingsMultiSelect", "AgentMediaReferences", "AgentVisuals"]) addSource(resolve(repo, `app/dashboard/agent/_components/${name}.tsx`));
+for (const name of ["AgentPremiumFrequencySelect", "AgentSchedulePopover", "AgentSettingsMultiSelect", "AgentMediaReferences", "AgentPublicationMediaMix", "AgentVisuals"]) addSource(resolve(repo, `app/dashboard/agent/_components/${name}.tsx`));
 addSource(resolve(repo, "app/dashboard/agent/_lib/agent.utils.ts"));
 for (const [name, file] of [["react", "react.development.js"], ["react/jsx-runtime", "react-jsx-runtime.development.js"], ["react-dom", "react-dom.development.js"], ["react-dom/client", "react-dom-client.development.js"], ["scheduler", "scheduler.development.js"]]) {
   const pkg = name === "react/jsx-runtime" ? "react" : name === "react-dom/client" ? "react-dom" : name;
@@ -283,6 +285,45 @@ for (const count of [2, 3]) test(`${count} reference people preserve Google cons
   } finally { await browser.close(); }
 });
 
+test("the five publication choices save their own shares and reopen with the same selection", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const { errors } = await mount(page, { complete: true, edition: "premium" });
+    const group = page.getByRole("group", { name: "Contenu privilégié", exact: true });
+    const boxes = group.getByRole("checkbox");
+    const titles = ["1 image", "3 images", "5 images", "Vidéo 8 s", "Banque iNrCy"];
+    for (const [index, title] of titles.entries()) {
+      await expect(boxes.nth(index)).toHaveAccessibleName(title);
+      if (!await boxes.nth(index).isChecked()) await boxes.nth(index).check();
+    }
+    const slider = group.getByRole("slider", { name: /5 images/ });
+    await slider.focus();
+    await slider.press("End");
+    await expect(slider).toHaveValue("96");
+    const values = () => group.locator('[id^="agent-media-share-"]').allTextContents().then(text => text.map(value => parseInt(value, 10)));
+    assert.deepEqual(await values(), [1, 1, 96, 1, 1]);
+    await boxes.nth(1).uncheck();
+    const ratios = await values();
+    assert.equal(ratios[1], 0);
+    assert.equal(ratios.reduce((sum, n) => sum + n, 0), 100);
+    assert.deepEqual((await snapshot(page)).writes, []);
+    await page.getByRole("button", { name: "Enregistrer les réglages", exact: true }).click();
+    await expect.poll(async () => (await snapshot(page)).saveState).toBe("saved");
+    const mix = (await snapshot(page)).saved.automations.publish.metadata.publicationMediaMix;
+    assert.deepEqual(mix, { singleImage: ratios[0], carousel3: 0, carousel5: ratios[2], video8s: ratios[3], imageBank: ratios[4] });
+    await page.evaluate("window.adminSettings.remount()");
+    await expect(boxes.nth(1)).not.toBeChecked();
+    await expect(slider).toHaveValue(String(ratios[2]));
+    assert.deepEqual(await values(), ratios);
+    await boxes.nth(0).uncheck(); await boxes.nth(2).uncheck(); await boxes.nth(3).uncheck();
+    await expect(boxes.nth(4)).toBeChecked();
+    await expect(boxes.nth(4)).toBeDisabled();
+    assert.deepEqual(await values(), [0, 0, 0, 0, 100]);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("pending settings persistence disables the complete form and cannot submit a second save", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -386,17 +427,18 @@ test("complete publication settings modal keeps its cards, text, popup selection
             await expect(trigger).toHaveAttribute("aria-expanded", "false");
             await expect(trigger).toBeFocused();
           }
-          const generation = cards[1].getByRole("button", { name: "Génération IA", exact: true });
-          await expectHitTarget(generation, width <= 400 ? 40 : 32);
-          await generation.click();
-          const stepper = cards[1].getByRole("group", { name: t("fr-FR", "studio_media_preference_title") });
-          const before = await stepper.locator("output").innerText();
-          if (width <= 400) for (const button of await stepper.getByRole("button").all()) {
-            const box = (await button.boundingBox())!;
-            assert.ok(box.width + 0.01 >= 44 && box.height + 0.01 >= 44, "both percentage buttons have a 44 px touch target");
-          }
-          await stepper.locator("button:enabled").first().click();
-          await expect(stepper.locator("output")).not.toHaveText(before);
+          const mediaGroup = cards[1].getByRole("group", { name: t("fr-FR", "preferred_media_title"), exact: true });
+          await expect(mediaGroup.getByRole("checkbox")).toHaveCount(5);
+          const fiveImages = mediaGroup.getByRole("checkbox", { name: t("fr-FR", "publication_media_five_images"), exact: true });
+          const hitArea = fiveImages.locator("..");
+          await expectHitTarget(hitArea, width <= 400 ? 44 : 32);
+          await fiveImages.check();
+          const share = mediaGroup.getByRole("slider", { name: /5 images/ });
+          await expectHitTarget(share, width <= 400 ? 44 : 32);
+          const before = Number(await share.inputValue());
+          await share.focus();
+          await share.press("ArrowRight");
+          await expect(share).toHaveValue(String(before + 1));
           const informationLabel = JSON.parse(read("messages/fr-FR/media.json")).ai_generator_reference_information;
           const referenceHelp = cards[4].getByRole("button", { name: informationLabel, exact: true });
           await expect(referenceHelp).toHaveCount(2);
@@ -442,6 +484,31 @@ test("complete publication settings modal keeps its cards, text, popup selection
           assert.deepEqual(errors, []);
         } finally { await page.close(); }
       });
+    }
+  } finally { await browser.close(); }
+});
+
+test("the Planning card follows the same column edges as its neighbours with the schedule opened and closed", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await mount(page, { complete: true });
+    const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
+    const planning = dialog.locator(`.${agentStyles.settingsScheduleGrid}`);
+    const references = dialog.locator(`.${agentStyles.settingsReferenceCard}`);
+    const generation = dialog.locator(`.${agentStyles.settingsPreferredMediaFullWidth}`);
+    const toggle = planning.getByRole("button", { name: "Planning", exact: true });
+    for (const [width, height] of [[320, 568], [390, 844], [700, 820], [759, 900], [760, 900], [761, 900], [1024, 768], [1240, 900], [1241, 819], [1440, 900], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      for (const expanded of [false, true]) {
+        await expect(toggle).toHaveAttribute("aria-expanded", String(expanded));
+        const [card, sameColumn, sibling] = await Promise.all([planning.boundingBox(), references.boundingBox(), generation.boundingBox()]);
+        assert.ok(card && sameColumn && sibling);
+        assert.ok(Math.abs(card.x - sameColumn.x) <= 1 && Math.abs(card.width - sameColumn.width) <= 1 && Math.abs(card.width - sibling.width) <= 1,
+          `${width} × ${height} expanded=${expanded}: planning ${card.x}/${card.width}, references ${sameColumn.x}/${sameColumn.width}, generation ${sibling.x}/${sibling.width}`);
+        if (!expanded) await toggle.click();
+      }
+      await page.keyboard.press("Escape");
     }
   } finally { await browser.close(); }
 });

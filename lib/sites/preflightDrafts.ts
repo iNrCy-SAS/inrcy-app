@@ -9,6 +9,7 @@ import { siteAdminDatabase as supabaseAdmin } from "./siteAdminDatabase";
 import { siteId, SiteApiError, type SiteAccess } from "./access";
 import { requireSiteCreationAccess } from "./creationAccess";
 import { parseGeneratedSite } from "./generatedProject";
+import { publishedFileReference, requirePublishedFileReference } from "./sitePublishedProjectGuard";
 import { parseSitePreflightDomainContext, parseSitePreflightDraft, preflightHash, preflightVersion, type SitePreflightDraft } from "./preflightDraftContracts";
 
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
@@ -42,7 +43,7 @@ function checked(value: unknown): SitePreflightDraft {
   if (!draft || sha(JSON.stringify(draft.project)) !== draft.projectHash) throw unavailable();
   return draft;
 }
-/** Copy only, including generation/import before domain choice. This RPC cannot allocate a reserve, create a demand/job, generate media or publish. */
+/** Saves the editable copy, including native generation before domain choice. */
 export async function saveSitePreflightDraft(request: Request, body: Record<string, unknown>) {
   const access = await requireSiteCreationAccess(request), draftKey = siteId(body.draftKey), prepareKey = siteId(body.prepareKey), publicationKey = siteId(body.publicationKey);
   const project = parseGeneratedSite(body.project), domainContext = body.domainContext === null ? null : parseSitePreflightDomainContext(body.domainContext);
@@ -52,6 +53,7 @@ export async function saveSitePreflightDraft(request: Request, body: Record<stri
     || expectedVersion !== null && !preflightVersion(expectedVersion)) throw new SiteApiError("SITE_INVALID_REQUEST", 400);
   const serialized = JSON.stringify(project);
   if (Buffer.byteLength(serialized) > SITE_PROJECT_MAX_BYTES || sha(serialized) !== body.projectHash) throw new SiteApiError("SITE_INVALID_REQUEST", 400);
+  await requirePublishedFileReference(access,project,request.signal);
   await revalidate(request, access, true);
   const response = await supabaseAdmin.rpc("site_creation_draft_save", {
     p_account_id: access.accountId, p_actor_id: access.actorId, p_draft_key: draftKey, p_prepare_key: prepareKey,
@@ -75,5 +77,12 @@ export async function readSitePreflightDraft(request: Request) {
   dbError(response.error); await revalidate(request, access, false);
   const draft = response.data == null ? null : checked(response.data);
   if (draft && (draftKey !== null && draft.draftKey !== draftKey || prepareKey !== null && draft.prepareKey !== prepareKey)) throw unavailable();
+  if (draft) {
+    const published = await publishedFileReference(access,draft.project,request.signal);
+    if (published === undefined) return {accountId:access.accountId,draft};
+    await revalidate(request,access,false);
+    if (!published) return {accountId:access.accountId,draft:null};
+    return {accountId:access.accountId,draft,publishedFileProjectId:published.id};
+  }
   return { accountId: access.accountId, draft };
 }

@@ -15,10 +15,11 @@ function valueFor(ids){
  seed.seo={pages:ids.map(id=>({id,title:LABEL[id]+' — Marque exemple',description:'Découvrez notre activité de conseil et prenez contact pour préciser les besoins de votre projet.'}))};return seed;
 }
 const textOnly=project=>Object.fromEntries(['title','tagline','design','artDirection','palette','pages','seo'].map(key=>[key,project[key]]));
-function runtime({source={services:['Audit','Formation','Accompagnement'],description:'Audit, formation et accompagnement pour préparer votre projet.'},oldResult=null,alter}={}){
+function runtime({source={services:['Audit','Formation','Accompagnement'],description:'Audit, formation et accompagnement pour préparer votre projet.'},oldResult=null,alter,preDebit=false}={}){
  const observed={modelCalls:0,builds:0},field=value=>({value}),state={questionnaire:{invalidFields:[],dnaContext:{},fields:{companyName:field('Marque exemple'),description:field(source.description),services:field(source.services),audiences:field([]),serviceAreas:field([]),goal:field('present_business'),callToAction:field('contact'),language:field('fr'),tone:field('warm'),visualDirection:field('editorial'),pages:field(LEGACY),publicEmail:field('contact@example.test'),publicPhone:field(null)}}};
  const stubs={'./access':{SiteApiError,requireSiteMutation:async()=>null,readSiteBody:r=>r.json()},'./creationAccess':{requireSiteCreationAccess:async()=>({accountId:ACCOUNT,actorId:ACCOUNT})},'./siteCreationProject':{parseSiteCreationProjectRequest:body=>({revision:'a'.repeat(64),answers:body.answers??{}}),readSiteCreationGenerationContext:async()=>({state,engine:'mistral'})},'./siteGenerationMultimodel':{generateSiteWithModels:async options=>{observed.modelCalls++;observed.input=JSON.parse(options.briefInput);observed.pageIds=options.pageIds;await options.beforeCall();const p=valueFor(observed.input.brief.requestedPages);alter?.(p);return options.validate(textOnly(p));}},'./siteGenerationPipelineStore':{createSitePipelineStore:()=>({})},'./siteBrandIdentity':{loadSiteBrandIdentity:async()=>({version:1,colors:[],hasLogo:false,logoVersion:null})},'./siteImages':{assertSiteProjectImages:()=>assert.fail('no media in these requests')}};
- if(!oldResult)stubs['./siteGenerationExecution']={runDurableSiteGeneration:async options=>{observed.canonical=options.canonical;observed.builds++;return options.build(async()=>{},{pipelineIdentity:()=>({})});}};
+ if(preDebit)stubs['./sitePageSubscription']={requireSitePageEntitlement:async()=>{}};
+ if(!oldResult)stubs['./siteGenerationExecution']={runDurableSiteGeneration:async options=>{observed.canonical=options.canonical;if(preDebit)await options.authorizeBeforeDebit({},true);observed.builds++;return options.build(async()=>{},{pipelineIdentity:()=>({})});}};
  else Object.assign(stubs,{'@/lib/supabaseAdmin':{supabaseAdmin:{}},'./siteGenerationJournal':{beginSiteGenerationJournal:async(_access,_recovery,canonical)=>{observed.canonical=canonical;return{execution:null,blockedByOther:false,snapshot:{status:'completed',draft:{project:oldResult},recovery:{dnaRevision:'a'.repeat(64)}}};}},'./siteGenerationJournalCredits':{reserveSiteGenerationCredits:()=>assert.fail('no reservation on replay'),operateSiteGenerationCredits:()=>assert.fail('no credit operation on replay')}});
  return{load:modules(stubs),observed,state};
 }
@@ -56,6 +57,34 @@ test('navLabel is V2-only plain bounded data and generated labels cannot fabrica
 test('rich descriptions may attest three services without a three-item array; genuinely absent facts stop before the model',async()=>{
  const rich=runtime({source:{services:[],description:'Notre activité propose audit, formation et accompagnement.'}});const request=()=>new Request('https://app.example.test/api/sites/generate',{method:'POST',body:JSON.stringify({answers:{pages:planning.planNewSitePages(6).pageIds}})});const result=await rich.load('lib/sites/siteGeneration.ts').generateSiteProject(request());assert.equal(result.pages.length,6);assert.equal(rich.observed.modelCalls,1);
  const bare=runtime({source:{services:['Audit'],description:null}});await assert.rejects(bare.load('lib/sites/siteGeneration.ts').generateSiteProject(request()),e=>e.code==='SITE_SERVICES_DETAILS_REQUIRED'&&e.status===422);assert.equal(bare.observed.modelCalls,0);assert.match(planning.sitePageSourceNeed(planning.planSitePagesForCount(5),{services:['Audit'],description:null}).message,/trois prestations distinctes/u);
+});
+
+test('one or two actual offers cannot become three billable pages just because their brief contains prose or cities',async()=>{
+ const evidence=load('lib/sites/siteOfferEvidence.ts');
+ const incomplete=[
+   {services:[],description:'Électricien à Tours.'},
+   {services:['Peinture et décoration'],description:'Nous proposons peinture et décoration.'},
+   {services:['Peinture et décoration','Papier peint'],description:'Nous proposons une prestation de peinture et décoration.'},
+   {services:['Peinture et décoration'],description:'À Paris, Lyon et Lille.'},
+   {services:['Peinture et décoration'],description:'Nos services à Paris, Lyon et Lille.'},
+   {services:['Diagnostic','Ateliers collectifs'],description:'Consultant à Lille.'},
+   {services:['Installation','Installation','Installation'],description:'Électricien à Tours.'},
+ ];
+ for(const source of incomplete)for(const count of [6,8]){
+   const f=runtime({source,preDebit:true}),pages=planning.planNewSitePages(count).pageIds;
+   await assert.rejects(f.load('lib/sites/siteGeneration.ts').generateSiteProject(new Request('https://app.example.test/api/sites/generate',{method:'POST',body:JSON.stringify({answers:{pages}})})),e=>e.code==='SITE_SERVICES_DETAILS_REQUIRED'&&e.status===422);
+   assert.equal(f.observed.builds,0);assert.equal(f.observed.modelCalls,0);
+   assert.equal(planning.sitePageSourceNeed(planning.planNewSitePages(4),source),null);
+ }
+ const named=['Peinture et décoration','Revêtements de sol','Papier peint'];
+ const slots=evidence.siteOfferEvidence({services:named,description:'Nous proposons peinture et décoration, revêtements de sol et papier peint.'});
+ assert.equal(evidence.distinctSiteOfferLabels(named,slots),true);
+ assert.equal(evidence.distinctSiteOfferLabels(named,evidence.siteOfferEvidence({services:named.slice(0,2),description:named.join(', ')})),true);
+ assert.equal(evidence.distinctSiteOfferLabels(['Peinture','Décoration','Papier peint'],slots),false);
+ assert.equal(evidence.distinctSiteOfferLabels(['Craft','Lighting','Mural design'],evidence.siteOfferEvidence({description:'We offer craft, lighting and mural design.'})),true);
+ assert.equal(evidence.distinctSiteOfferLabels(['审计','培训','咨询'],evidence.siteOfferEvidence({description:'提供审计、培训和咨询。'})),true);
+ assert.equal(evidence.distinctSiteOfferLabels(['Conseil','Jardin','Terrasse'],evidence.siteOfferEvidence({services:[],description:'Entreprise à Tours.',offerNotes:'Conseil, Jardin et Terrasse.'})),true);
+ assert.deepEqual(evidence.siteOfferEvidence({serviceAreas:['Paris','Lyon','Lille'],description:'Paris, Lyon et Lille.'}),[]);
 });
 
 test('completed historical six-page generation replays through the real execution path without new planning model or credits',async()=>{

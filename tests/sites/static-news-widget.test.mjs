@@ -22,6 +22,33 @@ test('immutable news capabilities are bound to site AND account, never the share
 function db(rows){const calls=[];return{calls,from(table){const call={table,columns:'',filters:[]};calls.push(call);return{select(columns){call.columns=columns;return this;},eq(key,value){call.filters.push([key,value]);return this;},abortSignal(signal){assert.ok(signal instanceof AbortSignal);return this;},async maybeSingle(){return rows[table]??{data:null,error:null};}};}};}
 const site=()=>({id:SITE,account_id:ACCOUNT,actor_id:ACCOUNT,provider:'ovh_static',state:'ready',current_publication_id:PUB});
 const publication=()=>({id:PUB,site_id:SITE,account_id:ACCOUNT,status:'applied',phase:'applied'});
+test('the preview compares its own applied footer and keeps account profiles when the widget or archive is unavailable',async()=>{
+ const database=db({inrcy_pro_site_static_sites:{data:site(),error:null}});
+ const links=[{channel:'instagram',url:'https://www.instagram.com/atelier'}];
+ let archive=publication(), comparisons=0;
+ const get=modules({
+  '@/lib/sites/creationAccess':{requireSiteCreationAccess:async()=>({accountId:ACCOUNT,actorId:ACCOUNT})},
+  '@/lib/sites/siteAdminDatabase':{siteAdminDatabase:database},
+  '@/lib/sites/access':{SiteApiError:class SiteApiError extends Error{}},
+  '@/lib/sites/siteSocialChannels':{readSiteSocialChannels:async id=>{assert.equal(id,ACCOUNT);return links;},
+   siteFooterChannelsChanged(files,current){assert.deepEqual(current,links);comparisons++;return files==null;}},
+  '@/lib/sites/siteStaticStore':{async readStaticState(access,_signal,id){
+   assert.equal(access.accountId,ACCOUNT);assert.equal(id,PUB);if(!archive)throw Error('archive unavailable');return {publication:archive};
+  }},
+ })('app/api/sites/direct/news-widget/route.ts').GET;
+ const saved=process.env.INRCY_WIDGETS_SIGNING_SECRET;
+ delete process.env.INRCY_WIDGETS_SIGNING_SECRET;
+ try {
+  for(const [record,expected] of [[publication(),PUB],[{...publication(),bundle_files:[]},null],
+   [{...publication(),account_id:OTHER},null],[{...publication(),status:'pending'},null],[null,null]]){
+   archive=record;
+   const response=await get(new Request('https://app.example/api/sites/direct/news-widget?profiles=compare'));
+   assert.equal(response.status,200);
+   assert.deepEqual(await response.json(),{ok:true,accountId:ACCOUNT,widget:null,socialLinks:links,refreshPublicationId:expected});
+  }
+  assert.equal(comparisons,2);
+ } finally {if(saved!==undefined)process.env.INRCY_WIDGETS_SIGNING_SECRET=saved;}
+});
 test('the real resolver requires the exact current applied publication and denies disabled, foreign or unpublished sites',()=>secretRun(async()=>{
  const token=tokenApi.staticNewsToken(SITE,ACCOUNT,SECRET);
  for(const [row,pub,expected]of [[site(),publication(),ACCOUNT],[{...site(),state:'needs_attention'},publication(),null],[{...site(),account_id:OTHER},publication(),null],[{...site(),current_publication_id:null},publication(),null],[site(),{...publication(),account_id:OTHER},null],[site(),{...publication(),phase:'unknown',status:'pending'},null],[null,null,null]]){
@@ -69,6 +96,7 @@ test('private preview requires fresh matching access, takes no arbitrary site/ac
   '@/lib/sites/creationAccess':{requireSiteCreationAccess:async()=>{checks++;return{accountId:checks===2?OTHER:ACCOUNT,actorId:ACCOUNT};}},
   '@/lib/sites/siteAdminDatabase':{siteAdminDatabase:database},
   '@/lib/sites/access':{SiteApiError:class SiteApiError extends Error{}},
+  '@/lib/sites/siteSocialChannels':{readSiteSocialChannels:async id=>{assert.equal(id,ACCOUNT);return [{channel:'instagram',url:'https://www.instagram.com/studio'}];}},
  })('app/api/sites/direct/news-widget/route.ts').GET;
  const denied=await load()(new Request('https://app.inrcy.com/api/sites/direct/news-widget'));assert.equal(denied.status,403);assert.equal(database.calls.length,1);
  const arbitrary=await load()(new Request('https://app.inrcy.com/api/sites/direct/news-widget?site='+OTHER));assert.equal(arbitrary.status,400);

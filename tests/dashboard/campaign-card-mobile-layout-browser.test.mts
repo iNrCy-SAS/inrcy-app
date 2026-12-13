@@ -22,7 +22,8 @@ for (const name of ["DashboardModulesCard", "DashboardAgentLogoButton", "Dashboa
 type Props = Record<string, unknown>;
 
 /** Real tool/agent markup and styles; only routing, entitlement and account hooks are isolated. */
-function markup(locale: string, standard: boolean, sites = false) {
+function markup(locale: string, standard: boolean, sites = false, basic = false) {
+  const edition = basic ? "basic" : standard ? "standard" : "premium";
   const messages = Object.fromEntries(["dashboard", "shell", "agent"].map(name => [name, JSON.parse(read(`messages/${locale}/${name}.json`))]));
   const cache = new Map<string, { exports: { default?: ComponentType<Props> } }>();
   const noOp = () => {};
@@ -41,7 +42,7 @@ function markup(locale: string, standard: boolean, sites = false) {
       if (id === "../_hooks/useDashboardI18n") return { useDashboardI18n: () => ({ ...messages.dashboard, locale }) };
       if (id === "../_hooks/useInrAgentPendingCount") return { useInrAgentPendingCount: () => 0 };
       if (id === "./DashboardViewerAccessProvider") return { useDashboardViewerAccess: () => ({ paidActionsLocked: false }) };
-      if (id === "./DashboardEditionProvider") return { useDashboardEdition: () => standard ? "standard" : "premium", useDashboardSubscriptionEdition: () => standard ? "standard" : "premium" };
+      if (id === "./DashboardEditionProvider") return { useDashboardEdition: () => edition, useDashboardSubscriptionEdition: () => edition };
       if (id === "./DashboardToolWarmup") return { requestDashboardToolWarmup: noOp };
       if (id === "@/hooks/useDelayedPendingAction") return { useDelayedPendingAction: () => ({ pendingKey: null, beginAction: () => true, completeAction: noOp, isVisible: () => false }) };
       if (id === "@/lib/inrAgentWorkspaces") return workspacePolicy;
@@ -62,15 +63,28 @@ test("the Site Web card keeps its browser illustration separate from the copy an
   try{
     const page=await browser.newPage();
     await page.route("**/*",route=>route.abort());
-    await page.setContent(`<style>*{box-sizing:border-box}body{background:#10182b;color:white;font:14px Arial}${css}</style>${markup("fr-FR",false,true)}`);
-    const card=page.locator(".signatureCard").filter({has:page.getByTestId("dashboard-sites-open")});
-    for(const width of [1440,390,320]){
+    for (const edition of ["basic", "standard", "premium"]) for (const admin of [false, true]) {
+     await page.setContent(`<style>*{box-sizing:border-box}body{background:#10182b;color:white;font:14px Arial}${css}</style>${markup("fr-FR", edition === "standard", admin, edition === "basic")}`);
+     const panel = page.getByRole("region", {name: "Outils Premium"});
+     const card = panel.locator("article").filter({has:page.getByTestId("dashboard-sites-open")});
+     const open = card.getByRole("button", {name: "Ouvrir — Site Web"});
+     assert.equal(await open.isEnabled(), admin);
+     assert.equal(await open.getAttribute("data-dashboard-prefetch"), null);
+     for(const width of [1440,768,390,320]){
       await page.setViewportSize({width,height:900});
+      assert.equal(await card.getByText("À venir", {exact:true}).isVisible(), true);
+      assert.match(await open.innerText(), /Ouvrir/);
       const art=await card.locator("svg.pilotArtwork").boundingBox(),button=await card.getByTestId("dashboard-sites-open").boundingBox(),copy=await card.locator(".signatureCopy p").boundingBox();
+      if (edition === "basic") {
+        const media = await page.locator("[data-dashboard-basic-media-tools]").boundingBox();
+        const premium = await panel.boundingBox();
+        assert.ok(media && premium && premium.y >= media.y + media.height, "Basic keeps both media cards above the Sites panel");
+      }
       assert.ok(art&&copy&&button&&art.width>0&&art.height>0,JSON.stringify({width,art,button,copy}));
       assert.ok(art.y>=copy.y+copy.height-1,`illustration below description at ${width}`);
       assert.ok(art.x+art.width<=button.x+1||art.y+art.height<=button.y+1,`separate CTA at ${width}`);
-      if(process.env.INRCY_SITE_RESULT_SCREENSHOTS&&width!==320)await card.screenshot({path:process.env.INRCY_SITE_RESULT_SCREENSHOTS+"/inrcy-tuile-"+(width===1440?"ordinateur":"mobile")+".png"});
+      if(process.env.INRCY_SITE_RESULT_SCREENSHOTS && edition === "premium" && !admin && [1440,390].includes(width)) await card.screenshot({path:process.env.INRCY_SITE_RESULT_SCREENSHOTS+"/inrcy-tuile-"+(width===1440?"ordinateur":"mobile")+".png"});
+     }
     }
   }finally{await browser.close();}
 });

@@ -161,9 +161,9 @@ export default function InrSearchContactOrbit({
           <button type="button" onClick={(event) => openForm(event.currentTarget)}>{i18nT("presenter_mon_besoin_7ee41902")}{" "}<span aria-hidden="true">↗</span></button>
         </div>
 
-        <div className={styles.contactSignals} role="list" aria-label={i18nT("moyens_de_contacter_l_entreprise_cd56744a")}>
+        <div className={styles.contactSignals} role="group" aria-label={i18nT("moyens_de_contacter_l_entreprise_cd56744a")}>
           {signals.map((signal, index) => signal.key === "phone" && phoneNumbers.length > 1 ? (
-            <div className={styles.contactSignal} data-signal-index={index} key={signal.key} role="listitem"
+            <div className={styles.contactSignal} data-signal-index={index} key={signal.key}
               onMouseEnter={() => setActiveSignal(index)} onFocus={() => setActiveSignal(index)} onBlur={() => setActiveSignal(null)}>
               <span aria-hidden="true">{signal.glyph}</span>
               <small>{signal.label}</small>
@@ -183,7 +183,6 @@ export default function InrSearchContactOrbit({
               rel={signal.href.startsWith("http") ? "noopener noreferrer" : undefined}
               data-inrsearch-action={signal.action || undefined}
               data-inrsearch-target={signal.href}
-              role="listitem"
               onMouseEnter={() => setActiveSignal(index)}
               onFocus={() => setActiveSignal(index)}
               onBlur={() => setActiveSignal(null)}

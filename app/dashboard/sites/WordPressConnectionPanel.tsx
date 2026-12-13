@@ -4,13 +4,14 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useLocale, useTranslations } from "next-intl";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import type { SiteWordPressState as Snapshot, SiteWordPressMutationResult } from "@/lib/sites/contracts";
+import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
 import { requestSiteJson, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
 import HelpModal from "../_components/HelpModal";
 import WordPressManagement from "./WordPressManagement";
 import css from "./SiteConnections.module.css";
 
 type Interaction = { dirty: boolean; busy: boolean };
-type Props = { accountId: string; onInteractionChange: (value: Interaction) => void };
+type Props = { accountId: string; aiEdits: SiteCreationAccessState["aiEdits"]; onAiEditsRefresh: () => void; onInteractionChange: (value: Interaction) => void };
 const CAPABILITIES = ["readPages", "editPages", "publishPages", "uploadMedia", "manageOptions"] as const;
 const CAPABILITY_KEYS = { readPages: "connectionCapabilityPages", editPages: "connectionCapabilityEdit", publishPages: "connectionCapabilityPublish", uploadMedia: "connectionCapabilityUpload", manageOptions: "connectionCapabilitySettings" };
 
@@ -23,7 +24,7 @@ function SmallIcon({ kind }: { kind: "refresh" | "eye" | "hide" | "check" | "rem
   </svg>;
 }
 
-export default function WordPressConnectionPanel({ accountId, onInteractionChange }: Props) {
+export default function WordPressConnectionPanel({ accountId, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
   const t = useTranslations("dashboard.siteWorkspace");
   const locale = useLocale();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -149,7 +150,7 @@ export default function WordPressConnectionPanel({ accountId, onInteractionChang
     {persistenceBlocked ? <div className={css.notice} role="status"><p title={t("connectionErrorStorage")}>{t("connectionErrorStorage")}</p><button type="button" onClick={() => setHelpMessage("connectionErrorStorage")}>{t("workspaceDetails")}</button></div> : null}
     {displayErrorCode ? <div className={css.notice} data-tone="error" role="alert"><p>{t(unconfirmed ? "wordpressConnectionRecovery" : displayErrorCode === "SITE_FORM_REQUIRED" ? "connectionRequired" : siteConnectionErrorKey(displayErrorCode))}</p><button type="button" onClick={() => setHelpMessage(displayErrorCode === "SITE_FORM_REQUIRED" ? "connectionRequired" : siteConnectionErrorKey(displayErrorCode))}>{t("workspaceDetails")}</button>{unconfirmed || /ACCOUNT|CONFLICT|VERSION|NOT_CONNECTED/.test(displayErrorCode) ? <button type="button" disabled={Boolean(busy)} onClick={() => void refresh()}>{t("connectionRetry")}</button> : null}</div> : null}
     {notice ? <p className={css.success} role="status">{t(notice)}</p> : null}
-    {connection?.status === "connected" && !loading && !loadError && !connectionView ? <WordPressManagement key={`${connection.id}:${connection.version}`} accountId={accountId} connection={connection} onInteractionChange={setManagementInteraction} /> : null}
+    {connection?.status === "connected" && !loading && !loadError && !connectionView ? <WordPressManagement key={`${connection.id}:${connection.version}`} accountId={accountId} connection={connection} aiEdits={aiEdits} onAiEditsRefresh={onAiEditsRefresh} onInteractionChange={setManagementInteraction} /> : null}
     {connection && !loading && !loadError && connectionView && !editing ? <div className={css.accessView}>
       <div className={css.accessIdentity}><span className={css.mark} aria-hidden="true"><b>W</b></span><div><h3>{t("workspaceConnection")}</h3><p>{t("connectUsername")} · {connection.connectedAs}</p><p>{t("connectionLastChecked")} · {checkedAt}</p></div></div>
       <div className={css.accessActions}><button type="button" className={css.button} disabled={Boolean(busy) || Boolean(persistenceBlocked) || unconfirmed} onClick={() => void mutate("test")}><SmallIcon kind="refresh" />{t(busy === "test" ? "connectionRetesting" : "connectionRetest")}</button><button type="button" className={css.button} onClick={() => setDetailsOpen(true)}>{t("workspacePermissionDetails")}</button><button type="button" className={css.button} disabled={Boolean(busy) || Boolean(persistenceBlocked) || unconfirmed} onClick={() => { setEditing(true); setSiteUrl(connection.siteUrl); setUsername(""); }}>{t("connectionReplace")}</button><button type="button" className={css.button} data-danger="true" disabled={Boolean(busy) || unconfirmed} onClick={() => void mutate("disconnect")}><SmallIcon kind="remove" />{t("connectionDisconnect")}</button></div>

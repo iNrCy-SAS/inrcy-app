@@ -1,4 +1,5 @@
 import { readInrAgentThreadsPublicationSettings } from "@/lib/inrAgentThreadsPublication";
+import { getPublicationMaxImageCountForChannel } from "@/lib/mediaRules";
 import type { ChannelKey as BoosterChannelKey } from "../../booster/publier/publishModal.shared";
 import { channelPayloadKeys } from "./agent.config";
 import type {
@@ -465,7 +466,7 @@ export function publishChannelVideo(
   };
 }
 
-export function getPublishMediaRecords(
+function readPublishMediaRecords(
   action: AgentPreparedAction | null,
   channelKey: ChannelKey | null,
 ): Record<string, unknown>[] {
@@ -558,6 +559,12 @@ export function getPublishMediaRecords(
   const fallback = extractImageAsset(action);
   const fallbackRecord = publishMediaRecord(fallback);
   return fallbackRecord ? [fallbackRecord] : [];
+}
+
+export function getPublishMediaRecords(action: AgentPreparedAction | null, channelKey: ChannelKey | null) {
+  const media = readPublishMediaRecords(action, channelKey);
+  if (!media.length || publishMediaItemFromRecord(media[0])?.kind !== "image") return media;
+  return media.slice(0, getPublicationMaxImageCountForChannel(channelKey));
 }
 
 export function extractPublishMediaPreview(

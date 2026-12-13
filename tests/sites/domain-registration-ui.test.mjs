@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createHash} from 'node:crypto';
-import {DOMAIN_REGISTRATION_KEYS,IMPORT_COMPOSITION_KEYS,PRE_DOMAIN_UI_CATALOGUE_HASHES} from './domain-registration-catalogue-baseline.fixture.mjs';
+import {DOMAIN_REGISTRATION_KEYS,SITE_MEDIA_KEYS,PRE_DOMAIN_UI_CATALOGUE_HASHES,dashboardCatalogueBeforeProfessionalContacts} from './domain-registration-catalogue-baseline.fixture.mjs';
 import {modules,choose,ACCOUNT,OTHER,LAUNCH,DOMAIN,state,browserCode,require} from './domain-registration-ui.fixture.mjs';
 const client=modules()('app/dashboard/sites/domainRegistrationClient.ts');
 test('included-domain entry is limited to the exact retained choose/AI selection, before verification and LIVE',()=>{
@@ -14,17 +14,21 @@ test('safe state binds account, launch, domain, quote contracts and real amounts
 });
 test('nine catalogues keep all old messages and add the same localized registration vocabulary',()=>{
  const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
- const {keys: siteCreationKeys} = JSON.parse(fs.readFileSync(new URL('./page-selection-catalogue-baseline.json', import.meta.url), 'utf8'));
+ const {keys: siteCreationKeys, legalKeys} = JSON.parse(fs.readFileSync(new URL('./page-selection-catalogue-baseline.json', import.meta.url), 'utf8'));
  assert.equal(DOMAIN_REGISTRATION_KEYS.length,55);
- assert.equal(IMPORT_COMPOSITION_KEYS.length,6);
- const additions = new Set([...DOMAIN_REGISTRATION_KEYS, ...IMPORT_COMPOSITION_KEYS, ...siteCreationKeys]);
+ assert.equal(SITE_MEDIA_KEYS.length,3);
+ const additions = new Set([...DOMAIN_REGISTRATION_KEYS, ...SITE_MEDIA_KEYS, ...siteCreationKeys]);
  for (const [locale,expectedHash] of Object.entries(PRE_DOMAIN_UI_CATALOGUE_HASHES)) {
    const current=JSON.parse(fs.readFileSync(choose(`messages/${locale}/dashboard.json`),'utf8'));
+   assert.deepEqual(Object.keys(current.siteLegal).sort(),[...legalKeys].sort(),locale+' legal catalogue keys');
+   for(const key of legalKeys) assert.ok(typeof current.siteLegal[key]==='string' && current.siteLegal[key].trim(),locale+' siteLegal.'+key);
+   delete current.siteLegal;
    for (const key of additions) {
      assert.ok(typeof current.siteWorkspace[key]==='string' && current.siteWorkspace[key].trim(),locale+' '+key);
      delete current.siteWorkspace[key];
    }
-   assert.equal(createHash('sha256').update(JSON.stringify(canonical(current))).digest('hex'),expectedHash,locale+' entire original catalogue must be preserved');
+   const previous = dashboardCatalogueBeforeProfessionalContacts(current, locale);
+   assert.equal(createHash('sha256').update(JSON.stringify(canonical(previous))).digest('hex'),expectedHash,locale+' entire original catalogue must be preserved');
  }
 });
 async function browser(initial,action){const{chromium}=require('@playwright/test'),b=await chromium.launch({headless:true});try{const p=await b.newPage({viewport:{width:390,height:844}}),errors=[];p.on('pageerror',e=>errors.push(e.message));const css=fs.readFileSync(choose('app/dashboard/sites/DomainRegistrationPanel.module.css'),'utf8');await p.route('**/*',route=>route.request().url()==='https://ui.example.test/'?route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html><head><style>'+css+'</style></head><body style="margin:0"><div id="root"></div></body></html>'}):route.abort());await p.goto('https://ui.example.test/');await p.addScriptTag({content:browserCode(initial)});await p.locator('[data-domain-registration]').waitFor();await p.getByRole('button',{name:'registrationReadState',exact:true}).waitFor();await action(p);assert.deepEqual(errors,[]);}finally{await b.close();}}

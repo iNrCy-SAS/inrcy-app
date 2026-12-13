@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {runtime, STATE, valid, compositionV2} from './generation-pipeline.fixture.mjs';
+import {samplePageCopy} from './long-form-writing.fixture.mjs';
+import {verifyTradeDesignMatrix} from './trade-design-matrix.fixture.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const BRAND={version:1,colors:['#006050'],hasLogo:true,logoVersion:'b'.repeat(64)};
 function artifact(ids=['home','services','contact']){
@@ -17,12 +19,16 @@ const writing=p=>({title:p.title,tagline:p.tagline,pages:structuredClone(p.pages
 // Models can be shared by two stages; the durable stage/schema identity remains distinct.
 const stage = request => /^inrcy_sites_(direction|writing|seo)_v1$/u.exec(request.body.text.format.name)?.[1];
 function store(now,{lostComplete=false,unknown=false,lostBegin=false}={}){
- const rows=new Map(),events=[];let run,once=false;
- return {events,rows,get run(){return run;},async open(plan){const planHash=hash(JSON.stringify(plan));run??={planHash,startedAt:new Date(now()).toISOString(),deadlineAt:new Date(now()+240000).toISOString(),calls:0,reservedOutputTokens:0,repairUsed:false};assert.equal(run.planHash,planHash);return{run:{...run},stage:null,dispatchAllowed:false};},async stage(stage,event,payload={}){
+ const rows=new Map(),events=[];let run,once=false,admitted;
+ return {events,rows,get run(){return run;},async open(plan,historical){
+  const planHash=hash(JSON.stringify(plan));admitted??=plan;
+  run??={planHash,startedAt:new Date(now()).toISOString(),deadlineAt:new Date(now()+(admitted.version===2?660000:240000)).toISOString(),calls:0,reservedOutputTokens:0,repairUsed:false};
+  assert.ok(sitePipelineCandidates(plan,historical).some(candidate=>run.planHash===hash(JSON.stringify(candidate))));
+  return{run:{...run},stage:null,dispatchAllowed:false};},async stage(stage,event,payload={}){
   events.push({stage,event,payload});let row=rows.get(stage);let dispatchAllowed=false;
   if(event==='begin'){
    if(row?.state==='started'||row?.state==='unknown'||row?.state==='completed')return{run:{...run},stage:row,dispatchAllowed:false};
-   assert.ok(run.calls<4);assert.ok(run.reservedOutputTokens+payload.outputTokens<=54000);
+   assert.ok(run.calls<(admitted.version===2?admitted.stages.length+1:4));assert.ok(run.reservedOutputTokens+payload.outputTokens<=(admitted.version===2?85000:54000));
    if(payload.repair){assert.equal(row?.state,'invalid');assert.equal(run.repairUsed,false);run.repairUsed=true;}
    run.calls++;run.reservedOutputTokens+=payload.outputTokens;
    row={stage,generation:payload.repair?1:0,state:unknown?'unknown':'started',contextHash:payload.contextHash,requestHash:payload.requestHash,model:payload.model,outputSerialized:null,outputHash:null};rows.set(stage,row);dispatchAllowed=!unknown;
@@ -36,7 +42,7 @@ function harness({ids=['home','services','contact'],http,storeOptions,overrides}
  const project=artifact(ids),state=structuredClone(STATE);state.questionnaire.fields.services.value=['Conseil','Jardin','Terrasse'];state.questionnaire.fields.description.value='Notre activité de conseil aide à préparer le jardin et la terrasse.';
  const h=runtime({overrides,http:(request,index)=>http?.(request,index,project)??{durationMs:1000,value:stage(request)==='direction'?direction(project):stage(request)==='writing'?writing(project):project.seo}});
  const s=store(h.now,storeOptions),gen=h.load('lib/sites/siteGeneration.ts'),multi=h.load('lib/sites/siteGenerationMultimodel.ts');let before=0;
- const options={accountId:'30000000-0000-4000-8000-000000000003',pageIds:ids,system:gen.siteGenerationPrompt(state,'',ids).system,briefInput:gen.siteGenerationPrompt(state,'',ids).input,instruction:'',brand:BRAND,store:s,signal:new AbortController().signal,beforeCall:async()=>{before++;},validateFragments:strings=>gen.validateSiteTextFragments(strings,state),validate:value=>gen.validateSiteGeneratedText(value,state,ids,undefined,true)};
+ const options={accountId:'30000000-0000-4000-8000-000000000003',pageIds:ids,system:gen.siteGenerationPrompt(state,'',ids).system,briefInput:gen.siteGenerationPrompt(state,'',ids).input,instruction:'',brand:BRAND,store:s,signal:new AbortController().signal,beforeCall:async()=>{before++;},validateFragments:strings=>gen.validateSiteTextFragments(strings,state),validate:(value,_editorial,longForm)=>gen.validateSiteGeneratedText(value,state,ids,undefined,true,false,undefined,true,longForm)};
  return{h,s,project,options,multi,get before(){return before;},run:patch=>multi.generateSiteWithModels({...options,...patch})};
 }
 function assertStrict(schema){
@@ -44,20 +50,460 @@ function assertStrict(schema){
  if(schema.type==='object'){assert.equal(schema.additionalProperties,false);assert.deepEqual([...schema.required].sort(),Object.keys(schema.properties).sort());}
  if(schema.properties)Object.values(schema.properties).forEach(assertStrict);if(schema.items)assertStrict(schema.items);schema.anyOf?.forEach(assertStrict);
 }
-function programHarness(program, overrides) {
+function programHarness(program, overrides, editOutput = (_stage, value) => value) {
     const ids=program.pages.map(page=>page.id);
     return harness({ids,overrides,http(request,_i,seed){
-      if(stage(request)==='direction')return{durationMs:100,value:direction(seed)};
-      if(stage(request)==='seo')return{durationMs:100,value:seed.seo};
+      if(stage(request)==='direction')return{durationMs:100,value:editOutput('direction',direction(seed))};
+      const currentCopy=JSON.stringify(request.body).includes('ÉDITION DES PAGES v1');
+      if(stage(request)==='seo'){
+        const seo=structuredClone(seed.seo);
+        if(currentCopy) for(const page of seo.pages) page.title+=' | Conseil';
+        return{durationMs:100,value:editOutput('seo',seo)};
+      }
       const authored=writing(seed);
-      authored.pages=authored.pages.map((page,p)=>({...page,sections:program.pages[p].blocks.map((block,i)=>({
+      const recipe=JSON.stringify(request.body).includes('PARCOURS ÉDITORIAL v1')?siteEditorialProgram(program):program;
+      authored.pages=authored.pages.map((page,p)=>({...page,sections:recipe.pages[p].blocks.map((block,i)=>({
         type:block.type,title:page.title+' — '+['Votre demande','Un échange','Les possibilités','Notre approche','La suite'][i],
         body:page.title+'. '+['Votre besoin guide le premier échange.','Nous pouvons préciser votre demande.','Découvrez les possibilités utiles.','Vos questions orientent la discussion.','Prenez contact pour en parler.'][i],items:[],cta:null
       }))}));
-      return{durationMs:100,value:authored};
+      if(currentCopy) for(const page of authored.pages.filter(p=>['services','service2','service3'].includes(p.id))){
+        page.sections.at(-1).cta={action:'contact',label:'Échanger sur '+page.title.toLocaleLowerCase('fr')};
+      }
+      return{durationMs:100,value:editOutput('writing',authored)};
     }});
 }
 const siteCreationProgram=runtime().load('lib/sites/siteCreationPrograms.ts').siteCreationProgram;
+const {sitePipelinePlan,siteLongFormPlan,sitePipelineCandidates}=runtime().load('lib/sites/siteGenerationPipelineContracts.ts');
+const {siteEditorialProgram}=runtime().load('lib/sites/siteEditorialProgram.ts');
+function longFormHarness(size,edit=(_stage,value)=>value,overrides) {
+ const program=siteCreationProgram(size,2), ids=program.pages.map(p=>p.id);
+ const editorial=runtime().load('lib/sites/siteLongFormEditorial.ts');
+ const recipe=editorial.siteInDepthProgram(siteEditorialProgram(program));
+ const f=harness({ids,overrides,http(req,index,seed){
+   const checkpoint=/^inrcy_sites_(.+)_v2$/u.exec(req.body.text.format.name)?.[1];
+   let value;
+   if(checkpoint==='direction') value=direction(seed);
+   else if(checkpoint==='seo') value={pages:seed.seo.pages.map(p=>({...p,title:p.title+' | Conseil et projets'}))};
+   else {
+     const id=checkpoint?.slice(6),i=ids.indexOf(id);assert.notEqual(i,-1);
+     const version=JSON.stringify(req.body).match(/RÉDACTION LONGUE PAR PAGE v(\d)/u)?.[1];
+     const edition=version==='4'?'brief-v4':version==='3'?'light-v3':version==='2'?'concise-v2':'legacy';
+     value={title:seed.title,tagline:seed.tagline,pages:[samplePageCopy(seed.pages[i],recipe.pages[i].blocks,i,edition)]};
+   }
+   return {durationMs:1100,value:edit(checkpoint,value,index)};
+ }});
+ const options={...withVisualDirection(f,'[iNrCy design: luxury]'),creationProgramVersion:2,enableLongForm:true};
+ return {f,ids,options,editorial};
+}
+test('nine signed site recipes carry three different businesses from their writing briefs through all published pages', {timeout:120000}, async()=>{
+ await verifyTradeDesignMatrix(longFormHarness);
+});
+test('the current direction cannot split one named service to fill three offer pages',async()=>{
+ const state=structuredClone(STATE);
+ state.questionnaire.fields.services.value=['Peinture et décoration','Papier peint','Revêtements de sol'];
+ state.questionnaire.fields.visualDirection.value='[iNrCy design: luxury]';
+ state.questionnaire.fields.description.value='Nous proposons peinture et décoration, papier peint et revêtements de sol.';
+ const {f,ids,options}=longFormHarness(6,(stage,value)=>{
+   if(stage==='direction')for(const [i,label] of ['Peinture','Décoration','Papier peint'].entries())value.pages[i+1].navLabel=label;
+   return value;
+ });
+ const gen=f.h.load('lib/sites/siteGeneration.ts'),prompt=gen.siteGenerationPrompt(state,'',ids,undefined,true);
+ await assert.rejects(f.run({...options,system:prompt.system,briefInput:prompt.input}),e=>e.code==='SITE_AI_INVALID_RESPONSE');
+ assert.deepEqual(f.h.requests.map(r=>r.body.text.format.name),Array(2).fill('inrcy_sites_direction_v2'));
+});
+test('one four-page design adapts its direction, each writing brief, SEO and visual subjects to the profession in Mon entreprise', async()=>{
+  const examples = [
+    { source:'[[SECTOR:metiers_art]] ebeniste', profession:'Ébéniste', sector:'Métiers d’art / Artisanat spécialisé', question:'comparer une matière' },
+    { source:'[[SECTOR:architecture_design]] architecte_interieur', profession:'Architecte d’intérieur', sector:'Architecture / Design intérieur', question:'contraintes changent le choix entre deux implantations' },
+  ];
+  for(const example of examples) {
+    const { f, options } = longFormHarness(4);
+    const business = { sector:example.source };
+    const profile = f.h.load('lib/aiGenerationProfile.ts').buildNormalizedAiGenerationProfile({business});
+    const dna = f.h.load('lib/sites/siteEditorialDna.ts').siteEditorialDna(profile,business);
+    const illustration = f.h.load('lib/aiMediaFreeDnaContext.ts').selectAiMediaFreePublicationDna({profile,prompt:'Photo pour présenter le métier'});
+    assert.equal(illustration.identite.metier,example.profession);
+    assert.equal(illustration.identite.secteur,example.sector);
+    const result = await f.run({...options,editorialDna:dna});
+    assert.equal(result.designSystem,'luxe-4');
+    assert.equal(f.h.requests.length,6);
+    for (const request of f.h.requests) {
+      const body=JSON.stringify(request.body);
+      assert.ok(body.includes(example.profession) && body.includes(example.sector));
+      if(request.body.text.format.name.includes('_write_')) {
+        assert.ok(body.includes(example.question));
+        assert.ok(body.includes('COMPOSITION DES RUBRIQUES'));
+        assert.ok(body.includes('LECTURE PAR ÉDITION') && body.includes('une phrase courte par puce'));
+        assert.ok(body.includes('Intitulé bref : explication concrète') && body.includes('Sans méthode attestée, garde items vide'));
+        assert.ok(body.includes('Ne décris aucun visuel supposé'));
+      } else assert.equal(body.includes('COMPOSITION DES RUBRIQUES'),false);
+    }
+    assert.ok(JSON.stringify(f.h.requests.at(-2).body).includes('exemple de premier message'));
+    assert.ok(JSON.stringify(f.h.requests.at(-1).body).includes('recherche distincte'));
+  }
+});
+test('a paid long-form writing checkpoint keeps its original prompt and exact native copy after new component instructions',async()=>{
+ const previousModule=runtime().load('lib/sites/siteLongFormEditorial.ts');
+ const old=longFormHarness(4,undefined,{'lib/sites/siteLongFormEditorial.ts':{...previousModule,siteNativeBlockWritingGuidance:()=>''}});
+ const published=await old.f.run(old.options),fingerprints=[...old.f.s.rows.values()].map(row=>row.requestHash);
+ assert.ok(old.f.h.requests.every(request=>!JSON.stringify(request.body).includes('COMPOSITION DES RUBRIQUES')));
+ const resumed=longFormHarness(4);
+ assert.deepEqual(await resumed.f.run({...resumed.options,store:old.f.s}),published);
+ assert.deepEqual([...old.f.s.rows.values()].map(row=>row.requestHash),fingerprints);
+ assert.equal(resumed.f.h.requests.length,0);
+});
+test('paid native blocks replay at their original fingerprint across the editorial list release',async()=>{
+ const previousModule=runtime().load('lib/sites/siteLongFormEditorial.ts');
+ const old=longFormHarness(4,undefined,{'lib/sites/siteLongFormEditorial.ts':{...previousModule,siteReadingListWritingGuidance:()=>''}});
+ await old.f.s.open(siteLongFormPlan(sitePipelinePlan(old.ids,'fresh',undefined,true),'light-v3'));
+ const published=await old.f.run(old.options),fingerprints=[...old.f.s.rows.values()].map(row=>row.requestHash);
+ const writing=old.f.h.requests.filter(request=>request.body.text.format.name.includes('_write_'));
+ assert.ok(writing.length>0 && writing.every(request=>JSON.stringify(request.body).includes('COMPOSITION DES RUBRIQUES') && !JSON.stringify(request.body).includes('LECTURE PAR ÉDITION')));
+ const resumed=longFormHarness(4);
+ assert.deepEqual(await resumed.f.run({...resumed.options,store:old.f.s}),published);
+ assert.deepEqual([...old.f.s.rows.values()].map(row=>row.requestHash),fingerprints);
+ assert.equal(resumed.f.h.requests.length,0);
+});
+test('nine reading languages count lexical words only in actual copy; stuffing and recycled claims cannot reach the editorial minimum',()=>{
+ const {editorial}=longFormHarness(4);
+ for(const [language,body,count] of [
+   ['fr','Planifier le rangement.',3],['en','Prepare the layout.',3],['de','Den Raum planen.',3],
+   ['es','Preparar este espacio.',3],['it','Progettare questo spazio.',3],['nl','Plan deze ruimte.',3],
+   ['pt','Preparar este espaço.',3],['zh','空间设计需要考虑采光。',5],['th','การออกแบบห้องต้องคำนึงถึงแสง',7],
+ ]){
+   const page={id:'contact',title:'ignored',sections:[{title:'ignored',body,items:[body,'123 456'],cta:{label:'ignored'}}]};
+   assert.equal(editorial.siteVisibleCopyWords(page,language),2*count);
+ }
+ const blocks=Array.from({length:6},()=>({type:'story'}));
+ const good=samplePageCopy({id:'home',title:'Le projet'},blocks,0);
+ assert.equal(editorial.siteLongFormCopyIssue(good,'fr'),null);
+ assert.equal(editorial.siteLongFormCopyIssue({...good,sections:good.sections.slice(0,5)},'fr'),'block_count');
+ const altered=structuredClone(good);
+ altered.sections[0].body='Matières '.repeat(280);assert.equal(editorial.siteLongFormCopyIssue(altered,'fr'),'repeated_words');
+ altered.sections[0].body=Array.from({length:110},(_,i)=>'terme'+i).join(', ');assert.equal(editorial.siteLongFormCopyIssue(altered,'fr'),'unstructured_prose');
+ const copy=samplePageCopy({id:'services',title:'Le passage'},blocks,1);
+ copy.sections[0].body=good.sections[0].body;assert.equal(editorial.siteLongFormCopyIssue(copy,'fr',[good]),'recycled_prose');
+ copy.sections[0].title=good.sections[0].title;assert.equal(editorial.siteLongFormCopyIssue(copy,'fr',[good]),'repeated_heading');
+});
+test('new page budgets are inclusive; headings, actions and introductions leave space for the actual sections',()=>{
+ const {editorial}=longFormHarness(4);
+ for(const id of ['home','services','service2','service3','about','approach','faq','area','contact']){
+  const primary=['home','services','service2','service3'].includes(id),min=primary?340:id==='contact'?80:140,max=primary?560:id==='contact'?170:290;
+  assert.deepEqual(editorial.sitePageWordTarget(id),{min,target:primary?460:id==='contact'?125:215,max});
+  assert.deepEqual(editorial.sitePageWordTarget(id,'light-v3'),primary?{min:650,target:750,max:850}:{min:260,target:330,max:385});
+  assert.deepEqual(editorial.sitePageWordTarget(id,'concise-v2'),primary?{min:900,target:1000,max:1100}:{min:400,target:450,max:500});
+  for(const [words,issue] of [[min-1,'short_page'],[min,null],[max,null],[max+1,'overlong_page']]){
+   const count=editorial.siteEditorialBlockCount(id);
+   const sections=Array.from({length:count},(_,i)=>{
+    const n=Math.floor(words/count)+(i<words%count?1:0);
+    const body=Array.from({length:n},(_,j)=>'sujet'+i+'x'+j+(j%15===14?'.':'')+(j%45===44?'\n\n':' ')).join('').trim();
+    return {type:'story',title:'Question '+i,body,items:[],cta:null};
+   });
+   const page={id,title:'Choisir la finition du bois',sections};
+   assert.equal(editorial.siteVisibleCopyWords(page,'fr'),words);
+   assert.equal(editorial.siteLongFormCopyIssue(page,'fr'),issue,id+' '+words);
+   if(issue || id!=='home')continue;
+   const withField=patch=>({...page,sections:[{...sections[0],...patch},...sections.slice(1)]});
+   assert.equal(editorial.siteLongFormCopyIssue({...page,title:'titre '.repeat(15)},'fr'),'long_heading');
+   assert.equal(editorial.siteLongFormCopyIssue(withField({type:'hero'}),'fr'),'long_opening_or_action');
+   assert.equal(editorial.siteLongFormCopyIssue(withField({cta:{label:'mot '.repeat(9),action:'contact'}}),'fr'),'long_action');
+   assert.equal(editorial.siteLongFormCopyIssue(withField({body:sections[0].body.replaceAll('\n\n',' ')}),'fr'),'long_introduction');
+   const longInterior=structuredClone(page);longInterior.sections[1].body=longInterior.sections[1].body.replaceAll('\n\n',' ');
+   if(Math.floor(words/count)>65)assert.equal(editorial.siteLongFormCopyIssue(longInterior,'fr'),'long_paragraph');
+  }
+ }
+});
+test('brief-v4 measures list entries separately from body paragraphs, including pasted bullets',()=>{
+ const {editorial}=longFormHarness(4);
+ const words=(stem,n)=>Array.from({length:n},(_,i)=>stem+i).join(' ');
+ const sections=Array.from({length:6},(_,i)=>({type:'story',title:'Question '+i,
+   body:words('debut'+i+'x',34)+'.\n\n'+words('suite'+i+'x',35)+'.',items:[],cta:null}));
+ const page={id:'home',title:'Choisir la finition du bois',sections};
+ const check=patch=>editorial.siteLongFormCopyIssue({...page,sections:[sections[0],{...sections[1],...patch},...sections.slice(2)]},'fr');
+ const entries=[words('pin',37),words('stylo',33),words('terre',20)];
+ assert.equal(check({body:'Trois points à vérifier.',items:entries}),null);
+ assert.equal(check({body:'Trois points à vérifier.\n'+entries.map(text=>'• '+text).join('\n')}),null);
+ assert.equal(check({body:words('lettre',65)}),null);
+ assert.equal(check({body:words('lettre',66)}),'long_paragraph');
+ assert.equal(check({body:words('nom',15),items:[words('lettre',66)]}),'long_paragraph');
+ const withButton=label=>check({cta:{action:'contact',label}});
+ assert.equal(withButton('Échanger avec notre équipe de création'),null);
+ assert.equal(withButton('Échanger avec notre équipe de création artisanale'),'long_action');
+});
+test('a previously admitted editorial plan resumes its original length even before the first direction checkpoint',async()=>{
+ const {f,options,ids,editorial}=longFormHarness(4);
+ const old=siteLongFormPlan(sitePipelinePlan(ids,'fresh',undefined,true)),before=await f.s.open(old);
+ assert.equal(before.stage,null);assert.equal(before.run.calls,0);
+ const result=await f.run(options);
+ assert.match(JSON.stringify(f.h.requests[0].body),/ÉDITION LONGUE v1/u);
+ for(const page of result.pages){
+  const length=editorial.siteVisibleCopyWords(page,'fr'),previous=editorial.sitePageWordTarget(page.id,'legacy');
+  assert.ok(length>=previous.min&&length<=previous.max);
+  assert.ok(length>editorial.sitePageWordTarget(page.id).max);
+ }
+ const pins=[...f.s.rows.values()].map(row=>row.requestHash);
+ assert.ok(f.h.requests.filter(r=>r.body.text.format.name.includes('_write_')).every(r=>JSON.stringify(r.body).includes('RÉDACTION LONGUE PAR PAGE v1')));
+ const resumed=longFormHarness(4);assert.deepEqual(await resumed.f.run({...resumed.options,store:f.s}),result);
+ assert.equal(resumed.f.h.requests.length,0);assert.deepEqual([...f.s.rows.values()].map(row=>row.requestHash),pins);
+});
+for(const [edition,version] of [['concise-v2',2],['light-v3',3]])test('a started '+edition+' generation keeps its exact paid stages across a brief-v4 rollout',async()=>{
+ const {f,options,ids,editorial}=longFormHarness(4);
+ const plan=siteLongFormPlan(sitePipelinePlan(ids,'fresh',undefined,true),edition);
+ await f.s.open(plan);
+ const site=await f.run(options);
+ assert.ok(JSON.stringify(f.h.requests[0].body).includes('ÉDITION ÉDITORIALE v'+version));
+ for(const page of site.pages){
+   assert.equal(editorial.siteLongFormCopyIssue(page,'fr',[],edition),null);
+   assert.ok(editorial.siteVisibleCopyWords(page,'fr')>editorial.sitePageWordTarget(page.id).max);
+ }
+ const resumed=longFormHarness(4);
+ assert.deepEqual(await resumed.f.run({...resumed.options,store:f.s}),site);
+ assert.equal(resumed.f.h.requests.length,0);
+});
+test('all admissible per-page calls including a repair fit the scoped dollar ceiling; an excessive estimate is refused before dispatch',async()=>{
+ const {f,options}=longFormHarness(8,undefined,{'lib/aiGatewayEconomics.ts':{estimateAiGatewayCostMicroUsd:()=>2_545_455}});
+ await assert.rejects(f.run(options),error=>error.code==='SITE_CREATION_BUDGET_EXCEEDED');
+ assert.equal(f.h.requests.length,0);assert.equal(f.s.run.calls,0);assert.equal(f.h.accounting.reserved,0);
+});
+test('long-form sites validate each real writer checkpoint, fixed block count, per-role words, bounded budget and free replay for all sizes',async()=>{
+ for(const [size,blocks,tokens] of [[4,20,47000],[6,32,67000],[8,41,81000]]){
+   const {f,ids,options,editorial}=longFormHarness(size);
+   const result=await f.run(options);
+   assert.equal(result.editorialVolume,'long-form-v1');assert.equal(result.designSystem,'luxe-'+size);
+   assert.equal(result.pages.flatMap(p=>p.sections).length,blocks);
+   assert.deepEqual([...f.s.rows.keys()],['direction',...ids.map(id=>'write_'+id),'seo']);
+   assert.match(JSON.stringify(f.h.requests[0].body),/ÉDITION ÉDITORIALE v4/u);
+   assert.equal(f.s.run.calls,size+2);assert.equal(f.s.run.reservedOutputTokens+9000,tokens);
+   assert.ok(f.h.requests.every(r=>r.body.text.format.name.endsWith('_v2')));
+   for(const [i,page] of result.pages.entries()){
+     const n=editorial.siteVisibleCopyWords(page,'fr'),range=editorial.sitePageWordTarget(page.id);
+     assert.ok(n>=range.min&&n<=range.max);assert.equal(page.sections.length,editorial.siteEditorialBlockCount(page.id));
+     assert.ok(JSON.stringify(f.h.requests[i+1].body).includes('RÉDACTION LONGUE PAR PAGE'));
+     assert.equal(f.h.requests[i+1].body.text.format.schema.properties.pages.maxItems,1);
+   }
+   assert.deepEqual(await f.run(options),result);assert.equal(f.s.run.calls,size+2);
+ }
+});
+test('insufficient page uses only its own repair once and never settles the whole site; scopes of earlier paid journals stay immutable',async()=>{
+ const {f,options}=longFormHarness(4,(stage,value)=>{
+   if(stage==='write_services') for(const s of value.pages[0].sections)s.body='Le choix dépend du besoin.';
+   return value;
+ });
+ await assert.rejects(f.run(options),e=>e.code==='SITE_AI_INVALID_RESPONSE');
+ assert.deepEqual(f.h.requests.map(r=>r.body.text.format.name),['direction','write_home','write_services','write_services'].map(s=>'inrcy_sites_'+s+'_v2'));
+ assert.equal(f.s.rows.get('write_home').state,'completed');assert.equal(f.s.rows.get('write_services').state,'invalid');
+ await assert.rejects(f.run(options),e=>e.code==='SITE_AI_INVALID_RESPONSE');assert.equal(f.h.requests.length,4);
+ const old=programHarness(siteCreationProgram(4,2));
+ const settings={...withVisualDirection(old,'[iNrCy design: luxury]'),creationProgramVersion:2};
+ const saved=await old.run(settings),hashes=[...old.s.rows.values()].map(r=>r.requestHash);
+ const now=programHarness(siteCreationProgram(4,2));
+ assert.deepEqual(await now.run({...settings,store:old.s,enableLongForm:true}),saved);
+ assert.deepEqual([...old.s.rows.values()].map(r=>r.requestHash),hashes);assert.equal(now.h.requests.length,0);
+ old.s.rows.delete('seo');old.s.run.calls=2;old.s.run.reservedOutputTokens=16500;
+ assert.deepEqual(await now.run({...settings,store:old.s,enableLongForm:true}),saved);
+ assert.deepEqual(now.h.requests.map(r=>r.body.text.format.name),['inrcy_sites_seo_v1']);assert.equal(old.s.rows.get('seo').requestHash,hashes.at(-1));
+});
+
+test('signed editorial plans progress from a compact grouped offer to five useful blocks per magazine offer without rewriting paid journals',async()=>{
+ for(const [size,expected] of [[4,[3,4,3,2]],[6,[3,4,4,4,4,2]],[8,[5,5,5,5,3,4,4,2]]]){
+  const program=siteCreationProgram(size,2),rich=programHarness(program),options={...withVisualDirection(rich,'[iNrCy design: authentic]'),creationProgramVersion:2};
+  const result=await rich.run(options);
+  assert.deepEqual(result.pages.map(p=>p.sections.length),expected);
+  assert.ok(result.pages.filter(p=>/^services?$|^service[23]$/u.test(p.id)).every(p=>p.sections.at(-1).cta.action==='contact'));
+  assert.equal(rich.h.requests.length,3); assert.ok(rich.h.requests.every(r=>JSON.stringify(r.body).includes('PARCOURS ÉDITORIAL v1')));
+  const stored=[...rich.s.rows.values()].map(row=>row.requestHash);
+  assert.deepEqual(await rich.run(options),result);assert.equal(rich.h.requests.length,3);
+  assert.deepEqual([...rich.s.rows.values()].map(row=>row.requestHash),stored);
+ }
+ const program=siteCreationProgram(6,2),old=programHarness(program,{'lib/sites/siteEditorialProgram.ts':{siteEditorialProgram:()=>null}});
+ const options={...withVisualDirection(old,'[iNrCy design: luxury]'),creationProgramVersion:2};
+ const accepted=await old.run(options),hashes=[...old.s.rows.values()].map(r=>r.requestHash);
+ assert.ok(old.h.requests.every(r=>JSON.stringify(r.body).includes('Le site produit ne possède aucun formulaire')));
+ const resumed=programHarness(program);
+ assert.deepEqual(await resumed.run({...options,store:old.s}),accepted); assert.equal(resumed.h.requests.length,0);
+ old.s.rows.delete('writing');old.s.rows.delete('seo');old.s.run.calls=1;old.s.run.reservedOutputTokens=4000;
+ assert.deepEqual(await resumed.run({...options,store:old.s}),accepted);
+ assert.deepEqual([...old.s.rows.values()].map(r=>r.requestHash),hashes);
+ assert.ok(resumed.h.requests.every(r=>!JSON.stringify(r.body).includes('PARCOURS ÉDITORIAL v1')));
+});
+
+test('two account-scoped professional and communication profiles reach the right page plans, public copy and photographic briefs',async()=>{
+ const examples=[
+  {name:'Atelier Fougère',service:'Ébénisterie',zone:'Anjou',strength:'Assemblages démontables',need:'Aménager une alcôve',style:'coulisses',voice:'je',address:'tu',action:'reserver',palette:'regard documentaire',account:'10000000-0000-4000-8000-000000000001'},
+  {name:'Studio Méridien',service:'Conseil éditorial',zone:'Alsace',strength:'Lexiques métier',need:'Harmoniser les publications',style:'expert',voice:'nous',address:'vous',action:'devis',palette:'détail fonctionnel',account:'20000000-0000-4000-8000-000000000002'}];
+ for(const e of examples){
+  const privateMarker='MARQUEUR_INTERNE_CONFIDENTIEL';
+  const rows={business_profiles:{company_name:e.name,business_description:e.service+' pour les professionnels.',services:[e.service],intervention_zones:[e.zone],strengths:[e.strength],
+    customer_typologies:['Professionnels'],communication_style:e.style,ai_voice:e.voice,ai_language:'fr',tone:'warm',ai_preferred_angle:'quality',
+    address_mode:e.address,ai_liked_example:privateMarker,ai_custom_instructions:privateMarker,ai_channel_ctas:{site_web:{choice:e.action,url:'https://confidentiel.invalid',phone:'0123456789'}}},
+   profiles:{},business_ai_memories:{memory:{specialties:[e.service],customerNeeds:[e.need],commitments:[e.strength],forbiddenVocabulary:['Miracle'],
+     referenceDocuments:[{name:privateMarker}],campaignCalendar:privateMarker}}};
+  const access={actorId:e.account,accountId:e.account};
+  const fixture=runtime({overrides:{'lib/sites/creationAccess.ts':{requireSiteCreationAccess:async()=>access},'lib/supabaseAdmin.ts':{supabaseAdmin:{
+    from(table){return{select(){return this},eq(column,account){assert.equal(account,e.account);assert.equal(column,table==='business_ai_memories'?'account_id':'user_id');return this},
+      order(){return this},limit(){return this},async maybeSingle(){return{data:rows[table],error:null}}}}}}}});
+  const read=fixture.load('./lib/sites/siteCreationProject.ts').readSiteCreationGenerationContext;
+  const answers={pages:['home','services','about','contact'],visualDirection:'[iNrCy design: authentic]'};
+  const current=await read(new Request('https://local.test'),access,answers);
+  const {state,editorialDna}=current;
+  assert.deepEqual(editorialDna.businessFacts.customerNeeds,[e.need]);assert.deepEqual(editorialDna.businessFacts.commitments,[e.strength]);
+  assert.equal(editorialDna.communication.voice,e.voice);assert.equal(editorialDna.communication.websiteAction,e.action);assert.equal(editorialDna.communication.addressMode,e.address);
+  assert.deepEqual(state.questionnaire.fields.serviceAreas.value,[e.zone]);assert.deepEqual(state.questionnaire.dnaContext.strengths,[e.strength]);
+  const program=siteCreationProgram(4,2),g=programHarness(program,{},(stage,value)=>{
+    if(stage==='direction')value.pages[1].navLabel=e.service;
+    if(stage==='writing'){value.pages[1].title=e.service;value.pages[1].sections[1].body=e.address==='tu'?'Tu souhaites '+e.need.toLowerCase()+' ? Explique-moi ton usage.':'Vous souhaitez '+e.need.toLowerCase()+' ? Décrivez-nous votre besoin.';
+      value.pages[2].sections[0].body=e.strength+' caractérisent notre activité en '+e.zone+'.';}
+    return value;
+  });
+  const gen=g.h.load('lib/sites/siteGeneration.ts'),ids=program.pages.map(p=>p.id),prompt=gen.siteGenerationPrompt(state,'',ids,undefined,true);
+  const result=await g.run({enableCreationProgram:true,creationProgramVersion:2,system:prompt.system,briefInput:prompt.input,editorialDna,
+    validate:(value,rich)=>gen.validateSiteGeneratedText(value,state,ids,undefined,true,false,rich?editorialDna.businessFacts:undefined),
+    validateFragments:(strings,rich)=>gen.validateSiteTextFragments(strings,state,undefined,rich?editorialDna.businessFacts:undefined)});
+  assert.equal(g.h.requests.length,3);assert.equal(result.photoStyle,e.style);const json=JSON.stringify(result);
+  assert.ok(json.includes(e.need.toLowerCase())&&json.includes(e.strength)&&json.includes(e.zone));
+  assert.ok(!json.includes(privateMarker)&&!json.includes('pageSources')&&!json.includes('websiteAction'));
+  const other=examples.find(x=>x!==e);assert.ok(!json.includes(other.zone)&&!json.includes(other.strength));
+  for(const request of g.h.requests){
+    const raw=JSON.stringify(request.body);for(const literal of [e.service,e.zone,e.strength,e.need,e.style,'businessFacts.customerNeeds','brand.strengths','formulaire de contact sur la page Contact'])assert.ok(raw.includes(literal),literal);
+    for(const literal of [other.strength,other.zone,privateMarker,'confidentiel.invalid','0123456789','Le site produit ne possède aucun formulaire'])assert.ok(!raw.includes(literal),literal);
+  }
+  const photo=g.h.load('lib/sites/sitePhotoDirection.ts').originalSitePhotoBrief({...result,language:'fr'},0,14);
+  assert.ok(photo.direction.toLowerCase().includes(e.palette));assert.ok(!photo.direction.includes(privateMarker));
+  const forbidden='Livraison gratuite sous 48 heures.';assert.throws(()=>gen.validateSiteTextFragments([forbidden],state,undefined,editorialDna.businessFacts));
+  const prior=state.dnaRevision; rows.business_profiles.ai_voice=e.voice==='nous'?'je':'nous';
+  await assert.rejects(read(new Request('https://local.test'),access,answers,prior),err=>err.code==='SITE_CONFLICT');
+ }
+});
+
+test('a communication angle, forbidden word or unrelated figure cannot serve as proof of a commercial claim',()=>{
+ const h=runtime(),gen=h.load('lib/sites/siteGeneration.ts'),state=structuredClone(STATE);
+ state.questionnaire.dnaContext={forbiddenVocabulary:['gratuit','99 €','notre équipe'],brandPersonality:['rapide']};
+ const facts={offersAndArguments:'L’offre comprend 99 couleurs. L’étude coûte 49 euros. Sa durée est de 2 jours.'};
+ for(const copy of ['Le service est gratuit.','Notre équipe vous accompagne.','Découvrez nos avis clients.','Nous proposons des projets déjà livrés.','Tarif de 99 €','Delivered in 99 days.']){
+   assert.throws(()=>gen.validateSiteTextFragments([copy],state,undefined,facts),error=>error.code==='SITE_AI_INVALID_RESPONSE',copy);
+ }
+ for(const copy of ['L’étude coûte 49 €.','Allow 2 days.','Quel usage souhaitez-vous privilégier ?'])
+   assert.doesNotThrow(()=>gen.validateSiteTextFragments([copy],state,undefined,facts));
+ const contact='Remplissez le formulaire de contact pour décrire votre demande.';
+ assert.doesNotThrow(()=>gen.validateSiteTextFragments([contact],state,undefined,{}));
+ assert.throws(()=>gen.validateSiteTextFragments([contact],state),error=>error.code==='SITE_AI_INVALID_RESPONSE');
+});
+
+test('paid size changes write the new DNA-led recipe for added pages while retaining every approved source page',async()=>{
+ const create=programHarness(siteCreationProgram(4,2));
+ const initial=await create.run({...withVisualDirection(create,'[iNrCy design: authentic]'),creationProgramVersion:2});
+ let source={...create.project,...initial,language:'fr',tone:'warm'};
+ const editorialDna={businessFacts:{customerNeeds:['Choisir les essences']},communication:{communicationStyle:'coulisses'}};
+ for(const [size,mode] of [[6,'extend'],[8,'extend'],[8,'rebuild']]){
+   const recipe=siteCreationProgram(size,2),f=programHarness(recipe),redesign={mode,pageCount:size,designIdentity:'authentic'};
+   const model=await f.run({enableCreationProgram:true,creationProgramVersion:2,source,redesign,editorialDna});
+   assert.equal(f.h.requests.length,3);assert.ok(f.h.requests.every(r=>JSON.stringify(r.body).includes('Choisir les essences')));
+   const {mergeSiteProjectRevision}=f.h.load('lib/sites/siteProjectRedesign.ts'),merged=mergeSiteProjectRevision(source,redesign,model);
+   assert.equal(merged.photoStyle,'coulisses'); assert.equal(merged.designSystem,'authentique-'+size);
+   const expected=siteEditorialProgram(recipe);
+   for(const page of merged.pages){
+     const old=mode==='extend'?source.pages.find(p=>p.id===page.id):null;
+     if(old) assert.deepEqual(page,old);
+     else assert.deepEqual(page.sections.map(s=>s.type),expected.pages.find(p=>p.id===page.id).blocks.map(b=>b.type));
+   }
+   source=merged;
+ }
+});
+
+test('three offers named only in the approved professional offer notes can open their own pages',async()=>{
+ const fixture=programHarness(siteCreationProgram(6,2)),state=structuredClone(STATE),gen=fixture.h.load('lib/sites/siteGeneration.ts');
+ const ids=fixture.options.pageIds,editorialDna={businessFacts:{offersAndArguments:'Trois prestations sont proposées : Conseil, Jardin et Terrasse.'},communication:{}};
+ state.questionnaire.fields.services.value=[];state.questionnaire.fields.description.value=null;state.questionnaire.fields.visualDirection.value='[iNrCy design: dynamic]';
+ assert.throws(()=>gen.siteGenerationPrompt(state,'',ids),e=>e.code==='SITE_INVALID_REQUEST');
+ const prompt=gen.siteGenerationPrompt(state,'',ids,undefined,true,editorialDna.businessFacts);
+ const result=await fixture.run({enableCreationProgram:true,creationProgramVersion:2,editorialDna,system:prompt.system,briefInput:prompt.input,
+   validate:(value,rich)=>gen.validateSiteGeneratedText(value,state,ids,undefined,true,false,rich?editorialDna.businessFacts:undefined),
+   validateFragments:(strings,rich)=>gen.validateSiteTextFragments(strings,state,undefined,rich?editorialDna.businessFacts:undefined)});
+ assert.deepEqual(result.pages.slice(1,4).map(page=>page.navLabel),['Conseil','Jardin','Terrasse']); assert.equal(fixture.h.requests.length,3);
+ assert.ok(fixture.h.requests.every(r=>JSON.stringify(r.body).includes('Jardin et Terrasse')));
+});
+
+test('new V2 programs use short visible headings, separate search titles and an actionable offer block at every size',async()=>{
+ for(const count of [4,6,8]){
+  const fixture=programHarness(siteCreationProgram(count,2));
+  const options={enableCreationProgram:true,creationProgramVersion:2};
+  const result=await fixture.run(options);
+  assert.deepEqual(fixture.h.requests.map(stage),['direction','writing','seo']);
+  assert.ok(fixture.h.requests.every(r=>JSON.stringify(r.body).includes('ÉDITION DES PAGES v1')));
+  const offers=result.pages.filter(p=>['services','service2','service3'].includes(p.id));
+  assert.equal(offers.length,count===4?1:3);
+  for(const page of offers) assert.ok(page.sections.some(s=>s.cta?.action==='contact' && s.cta.label.includes(page.title.toLowerCase())));
+  assert.ok(result.pages.every((page,i)=>page.title.length<=48 && page.title!==result.seo.pages[i].title));
+  assert.deepEqual(await fixture.run(options),result); assert.equal(fixture.h.requests.length,3);
+ }
+});
+
+test('one bounded repair rejects a long H1, an absent or repeated offer CTA, a self link or a search title that repeats the H1',async()=>{
+ for(const problem of ['heading','missing','repeated','self','seo']){
+  let repaired=false;
+  const fixture=programHarness(siteCreationProgram(8,2),{},(stage,value)=>{
+   if(repaired || stage!==(problem==='seo'?'seo':'writing')) return value;
+   repaired=true;
+   if(problem==='heading') value.pages[0].title='Faites circuler vos idées sur plusieurs canaux de communication';
+   if(problem==='seo') value.pages[0].title='Accueil !';
+   if(problem==='missing') value.pages.find(p=>p.id==='service2').sections.at(-1).cta=null;
+   if(problem==='repeated') for(const page of value.pages.filter(p=>['services','service2'].includes(p.id))) page.sections.at(-1).cta.label='Contact';
+   if(problem==='self') value.pages.find(p=>p.id==='services').sections.at(-1).cta.action='services';
+   return value;
+  });
+  const options={enableCreationProgram:true,creationProgramVersion:2};
+  const result=await fixture.run(options);
+  assert.equal(fixture.h.requests.length,4); assert.equal(fixture.s.run.repairUsed,true);
+  assert.deepEqual(await fixture.run(options),result); assert.equal(fixture.h.requests.length,4);
+ }
+});
+
+test('six-page systems select their own opening and preserve completed or interrupted historical direction fingerprints',async()=>{
+ const program=siteCreationProgram(6,2), review=runtime().load('lib/sites/siteEditorialReview.ts');
+ const old=programHarness(program,{'lib/sites/siteEditorialReview.ts':{...review,SITE_IMMERSIVE_COVER_GUIDANCE:''},'lib/sites/siteDesignSystems.ts':{siteDesignSystemFor:()=>null}});
+ const options={...withVisualDirection(old,'[iNrCy design: dynamic]'),creationProgramVersion:2};
+ const accepted=await old.run(options);
+ assert.equal(accepted.designIdentity,'dynamic');assert.equal(accepted.coverStyle,undefined);assert.equal(accepted.designSystem,undefined);
+ const after=programHarness(program);
+ assert.deepEqual(await after.run({...options,store:old.s}),accepted);assert.equal(after.h.requests.length,0);
+ old.s.rows.delete('writing');old.s.rows.delete('seo');old.s.run.calls=1;old.s.run.reservedOutputTokens=4000;
+ assert.deepEqual(await after.run({...options,store:old.s}),accepted);assert.deepEqual(after.h.requests.map(stage),['writing','seo']);
+ for(const identity of ['luxury','dynamic','authentic']){
+  const fresh=programHarness(program),start={...withVisualDirection(fresh,'[iNrCy design: '+identity+']'),creationProgramVersion:2};
+  const result=await fresh.run(start);assert.equal(result.coverStyle,undefined);
+  const system=fresh.h.load('lib/sites/siteDesignSystems.ts').siteDesignSystemFor(6,identity);
+  const {systemBlockLayout}=fresh.h.load('lib/sites/siteSystemComposition.ts');
+  assert.equal(result.artDirection.header,'minimal');
+  for(const [p,plan] of result.artDirection.sections.entries()) assert.deepEqual(plan.layouts,siteEditorialProgram(program).pages[p].blocks.map((b,i)=>systemBlockLayout(system,i,b.type,b.layout)));
+  assert.equal(result.designSystem,({luxury:'luxe-6',dynamic:'dynamique-6',authentic:'authentique-6'})[identity]);
+  assert.deepEqual(await fresh.run(start),result);assert.equal(fresh.h.requests.length,3);
+ }
+});
+
+test('an accepted V2 direction preserves its original editorial rules and request hashes after an interruption',async()=>{
+ const program=siteCreationProgram(8,2),review=runtime().load('lib/sites/siteEditorialReview.ts');
+ const earlier=programHarness(program,{'lib/sites/siteEditorialReview.ts':{...review,SITE_PROGRAM_EDITORIAL_GUIDANCE:{}}});
+ const options={...withVisualDirection(earlier,'[iNrCy design: dynamic]'),creationProgramVersion:2};
+ const first=await earlier.run(options);
+ assert.ok(first.pages.find(page=>page.id==='services').sections.every(s=>s.cta===null));
+ const hashes=[...earlier.s.rows.values()].map(row=>row.requestHash);
+ const current=programHarness(program);
+ assert.deepEqual(await current.run({...options,store:earlier.s}),first); assert.equal(current.h.requests.length,0);
+ earlier.s.rows.delete('writing'); earlier.s.rows.delete('seo'); earlier.s.run.calls=1; earlier.s.run.reservedOutputTokens=4000;
+ assert.deepEqual(await current.run({...options,store:earlier.s}),first);
+ assert.deepEqual(current.h.requests.map(stage),['writing','seo']);
+ assert.deepEqual([...earlier.s.rows.values()].map(row=>row.requestHash),hashes);
+ assert.ok(current.h.requests.every(request=>!JSON.stringify(request.body).includes('ÉDITION DES PAGES v1')));
+});
+
+test('short headings count graphemes and offer actions are independent of language and block type',()=>{
+ const {validProgramHeadingsAndLinks,distinctFromPageHeading}=runtime().load('lib/sites/siteEditorialReview.ts');
+ const check=title=>validProgramHeadingsAndLinks([{id:'services',title,sections:[{type:'story',cta:{action:'contact',label:'詳しく問い合わせる'}}]}]);
+ assert.ok(check('ที่'.repeat(48))); assert.equal(check('ที่'.repeat(49)),false);
+ assert.ok(check('服务项目')); assert.ok(check('e\u0301'.repeat(48)));
+ assert.equal(distinctFromPageHeading('服务项目。','服务项目'),false);
+ assert.ok(distinctFromPageHeading('服务项目｜品牌','服务项目'));
+});
 function withVisualDirection(fixture, visualDirection) {
   const brief = JSON.parse(fixture.options.briefInput);
   brief.brief.visualDirection = visualDirection;
@@ -178,6 +624,7 @@ test('the v2 SEO model applies to fresh creation and full redesign; extension an
   const patch={enableCreationProgram:true,creationProgramVersion:2,...(mode==='fresh'?{}:{source,redesign:{mode,pageCount:6,designIdentity:'dynamic'}})};
   const result=await fixture.run(patch);
   assert.deepEqual(result.creationProgram,{version:2,id:v2.id});
+  assert.equal(result.coverStyle,undefined);
   assert.deepEqual(fixture.h.requests.map(req=>req.body.model),['anthropic/claude-opus-5.5','anthropic/claude-opus-5.5',
    mode==='extend'?'openai/gpt-6.1-sol':'openai/gpt-6.2-sol']);
   assert.deepEqual(await fixture.run(patch),result);assert.equal(fixture.h.requests.length,3);
@@ -569,4 +1016,13 @@ test('a later general DA edit accepts and preserves a previously approved local 
  const f=harness({http(_request,_index,p){const value=direction(p);delete value.pages;value.artDirection.headerBackground='#FF00FF';return{durationMs:100,value};}});
  const source={...structuredClone(f.project),id:'header-next-da-invalid',generatedAt:'2026-12-12T00:00:00Z'};source.artDirection.headerBackground='#2244AA';
  await assert.rejects(f.run({source,instruction:'Change la typographie'}),error=>error.code==='SITE_AI_INVALID_RESPONSE');assert.equal(f.h.requests.length,2);
+});
+test('a signed cover or header arrangement uses a single design pass while a pure header colour keeps its strict target',()=>{
+  const {resolveSiteRefinementStages,resolveSiteRefinementTarget}=runtime().load('lib/sites/siteGenerationPipelineContracts.ts');
+  for(const request of ['Modifier l’agencement du header','Modifier la disposition de la couverture','Change the hero arrangement']) {
+    assert.deepEqual(resolveSiteRefinementStages(request,'auto',true),{scope:'design',stages:['direction'],recompose:false});
+    assert.equal(resolveSiteRefinementTarget(request),null);
+  }
+  assert.deepEqual(resolveSiteRefinementTarget('Mets le header en #515151'),{target:'header-color'});
+  assert.equal(resolveSiteRefinementStages('Modifier l’agencement du header').scope,'mixed');
 });
