@@ -18,6 +18,8 @@ export async function POST(request: Request) {
     if (limited) return limited;
     const body = await readSiteBody(request, 262144);
     if (body.mode !== "manual" && body.mode !== "ai") throw new SiteApiError("SITE_INVALID_REQUEST");
+    if (body.objective !== undefined && (body.mode !== "ai" || body.objective !== "seo")) throw new SiteApiError("SITE_INVALID_REQUEST");
+    const seo = body.objective === "seo";
     const ref = { kind: siteContentKind(body.kind), id: siteContentId(body.contentId) };
     const revision = siteRevision(body.revision);
     const context = await resolveWorkspaceConnection(access, workspaceTarget(body));
@@ -25,7 +27,7 @@ export async function POST(request: Request) {
     await listSiteChanges(context, ref.kind, ref.id, 1, 1);
     const instruction = typeof body.instruction === "string" && body.instruction.trim() ? body.instruction.trim().slice(0,2000) : "Améliore la clarté et la précision des textes, sans changer les faits ni la structure.";
     const locale = typeof body.locale === "string" ? body.locale.slice(0,12) : undefined;
-    const inputHash = createHash("sha256").update(JSON.stringify(["wp-proposal-v1",access.accountId,context.connection.id,context.connection.version,context.siteUrl,ref.kind,ref.id,revision,locale,instruction])).digest("hex");
+    const inputHash = createHash("sha256").update(JSON.stringify([seo ? "wp-proposal-seo-v1" : "wp-proposal-v1",access.accountId,context.connection.id,context.connection.version,context.siteUrl,ref.kind,ref.id,revision,locale,instruction])).digest("hex");
     // The same reviewed request gets one proposal id across tabs and lost HTTP responses.
     const proposalId = [inputHash.slice(0,8),inputHash.slice(8,12),"8"+inputHash.slice(13,16),"8"+inputHash.slice(17,20),inputHash.slice(20,32)].join("-");
     if (body.mode === "ai") {
@@ -57,7 +59,7 @@ export async function POST(request: Request) {
             await siteEditOperation(access,proposalId,inputHash,"release");
             request.signal.throwIfAborted();
           }
-        });
+        },seo ? "seo" : undefined);
       patch = generated.patch; summary = generated.summary; alignment = generated.alignment;
     } else patch = normalizeSitePatch(body.patch);
     // A disconnected tab can still retrieve its paid proposal. Saving this

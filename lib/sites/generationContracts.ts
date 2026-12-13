@@ -24,7 +24,7 @@ export type SiteGeneratedSection = {
   presentation?: SiteBlockPresentation;
 };
 /** Explicit local overrides. Omitted on historical drafts to preserve their serialization. */
-export type SiteBlockPresentation = {
+export type SiteBlockPresentation = import("./siteBlockAppearance").SiteBlockAppearance & {
   background?: string;
   layout?: SiteArtDirectionV2["sections"][number]["layouts"][number];
   heroLayout?: SiteArtDirectionV2["hero"];

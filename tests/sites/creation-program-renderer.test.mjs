@@ -996,3 +996,41 @@ for(const [engine,width] of [[chromium,1440],[webkit,390]])test('all nine signed
   }
  }finally{await browser.close();}
 });
+
+test('AI alignments, local colours and media placement survive validation, preview and publication for each design', {timeout:110000},async()=>{
+ const {SITE_DESIGN_SYSTEMS}=load('lib/sites/siteDesignSystems.ts');
+ const {renderStaticSiteBody}=load('lib/sites/siteStaticRenderer.ts');
+ const {staticSiteStylesFor}=load('lib/sites/siteStaticStyles.ts');
+ const {parseGeneratedSite}=load('lib/sites/generatedProject.ts');
+ const browser=await chromium.launch({headless:true});
+ try {
+  const tab=await browser.newPage({reducedMotion:'reduce'});
+  await tab.route('**/*',route=>route.abort());
+  for(const system of SITE_DESIGN_SYSTEMS) {
+   const project=longFormExample(system),page=project.pages[0],hero=page.sections[0];
+   hero.items=[];hero.body='Une visite aide à repérer les pierres à remplacer et les joints à préserver.';
+   hero.cta={label:'Choisir une prestation',action:'services'};
+   hero.presentation={headingColor:'#135380',bodyColor:'#416041',ctaColor:'#01266f',headingAlign:'center',bodyAlign:'right',ctaAlign:'center',headingSize:'medium',mediaSide:'left'};
+   const parsed=parseGeneratedSite(project);
+   assert.deepEqual(parsed?.pages[0].sections[0].presentation,hero.presentation,system.id);
+   const files=new Map(build(input({project})).files.map(f=>[f.path,f.content]));
+   assert.ok(Buffer.byteLength(files.get('assets/site.css'))<=262144);
+   assert.ok(!files.get('services/index.html')?.includes('#135380'));
+   for(const width of [1440,390]) {
+    await tab.setViewportSize({width,height:844});
+    const markup=width===1440?files.get('index.html').replace(/<link rel="stylesheet"[^>]+>/u,()=>'<style>'+files.get('assets/site.css')+'</style>'):
+      '<!DOCTYPE html><style>body{margin:0}'+staticSiteStylesFor(project)+'</style>'+renderStaticSiteBody({project,pageId:'home'});
+    await tab.setContent(markup,{waitUntil:'domcontentloaded'});
+    const result=await tab.locator('#inrcy-section-home-1').evaluate(el=>{
+     const h=el.querySelector('h1'),b=el.querySelector('.inrcy-site-cta'),p=el.querySelector('p:not(.inrcy-site-kicker)'),a=el.querySelector('figure');
+     return {title:getComputedStyle(h).color,align:getComputedStyle(h).textAlign,body:getComputedStyle(p).textAlign,
+      action:getComputedStyle(b).backgroundColor,ink:getComputedStyle(b).color,overflow:document.documentElement.scrollWidth>innerWidth+1,
+      imageBefore:innerWidth<920||a.getBoundingClientRect().right<=h.getBoundingClientRect().left+2};
+    });
+    assert.deepEqual(result,{title:'rgb(19, 83, 128)',align:'center',body:'right',action:'rgb(1, 38, 111)',ink:'rgb(255, 255, 255)',overflow:false,imageBefore:true},system.id+' '+width);
+   }
+   hero.presentation.headingColor='red;}html{';
+   assert.equal(parseGeneratedSite(project),null);
+  }
+ }finally{await browser.close();}
+});

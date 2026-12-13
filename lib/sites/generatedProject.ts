@@ -1,3 +1,4 @@
+import { BLOCK_STYLE_KEYS, readBlockAppearance } from "./siteBlockAppearance";
 import type { SiteGeneratedProject, SiteGeneratedPage, SiteGeneratedSection, SiteGenerationResult, SiteGeneratedImage, SiteBlockTarget } from "@/lib/sites/generationContracts";
 import { parseSiteArtDirection, SITE_ART_V2_CHOICES, SITE_ART_V2_DENSITY, SITE_ART_V2_LAYOUTS } from "./siteArtDirection";
 import type { SiteBlockPresentation, SiteSharedRegions } from "./generationContracts";
@@ -94,7 +95,9 @@ function parseSharedRegions(value: unknown): SiteSharedRegions | null {
 }
 function parseBlockPresentation(value: unknown, hero: boolean): SiteBlockPresentation | null {
   const raw = object(value);
-  if (!raw || !Object.keys(raw).length || Object.keys(raw).some(key => !["background", ...(hero ? ["heroLayout", "heroHeading"] : ["layout"]), "density", "imageIds", "hideDefaultCta"].includes(key))) return null;
+  if (!raw || !Object.keys(raw).length || Object.keys(raw).some(key => ![...BLOCK_STYLE_KEYS, "background", ...(hero ? ["heroLayout", "heroHeading"] : ["layout"]), "density", "imageIds", "hideDefaultCta"].includes(key))) return null;
+  const appearance = readBlockAppearance(raw);
+  if (!appearance) return null;
   const { background, layout, heroLayout, heroHeading, density, imageIds, hideDefaultCta } = raw;
   if (background !== undefined && (typeof background !== "string" || !/^#[a-f0-9]{6}$/iu.test(background))
     || layout !== undefined && !(SITE_ART_V2_LAYOUTS as readonly unknown[]).includes(layout)
@@ -106,7 +109,7 @@ function parseBlockPresentation(value: unknown, hero: boolean): SiteBlockPresent
       || imageIds.some(id => typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id)))) return null;
   return { ...(background !== undefined ? { background } : {}), ...(layout !== undefined ? { layout } : {}),
     ...(heroLayout !== undefined ? { heroLayout } : {}), ...(heroHeading !== undefined ? { heroHeading } : {}), ...(density !== undefined ? { density } : {}),
-    ...(imageIds !== undefined ? { imageIds: [...imageIds as string[]] } : {}), ...(hideDefaultCta === true ? {hideDefaultCta} : {}) } as SiteBlockPresentation;
+    ...(imageIds !== undefined ? { imageIds: [...imageIds as string[]] } : {}), ...(hideDefaultCta === true ? {hideDefaultCta} : {}), ...appearance } as SiteBlockPresentation;
 }
 
 /** Local drafts are untrusted. Return a bounded whitelist; never render remote HTML or code. */

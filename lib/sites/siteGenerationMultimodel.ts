@@ -250,8 +250,13 @@ export async function generateSiteWithModels(options: {
         const context = { target: blockTarget, block: redact(block.context), authoritative, brandHash };
         return { stage, schema: block.schema, context, input: JSON.stringify({ ...context, instruction }),
           system: "Tu modifies le seul bloc de site sélectionné. Réponds avec la liste minimale des champs à modifier, une fois chacun. Les champs omis gardent leur valeur exacte. Suis la langue et les faits du brief approuvé. Si la consigne est incompatible avec le bloc, ambiguë, ou demande une autre page ou tout le site, retourne une liste vide. Les images se choisissent par numéro dans la liste des photos autorisées ; respecte leur légende et ne les présente pas comme preuve. Ne change jamais les images pour une simple retouche de texte ou de couleur. Dans une ouverture hero, son titre principal visible est heroHeading, son surtitre est title. Une couleur de fond vise background, une mosaïque vise layout bento, un carrousel vise layout carousel. Conserve les mots sauf demande éditoriale. " + guidance,
+          visualEdit: block.visual ? {
+            schema:block.visual.schema,
+            input: JSON.stringify({...context, instruction, appearance:block.visual.current}),
+            guidance:"\nDans le bloc choisi, sépare les mots du style. Pour le titre, le corps et le bouton, utilise respectivement headingAlign, bodyAlign, ctaAlign (left/center/right) pour les placer, headingColor, bodyColor, ctaColor pour la couleur. ctaColor définit le fond du bouton, le contraste de son texte est automatique. background ne vise que le fond du bloc. Utilise la valeur hexadécimale exacte à six chiffres si fournie. Pour la taille du titre, headingSize (small/medium/large). Pour mettre le visuel à gauche ou à droite du texte, mediaSide. Ne réécris aucun mot pour une demande de style. Préserve tous les autres réglages.",
+          } : undefined,
           limitBlockChange(raw) {
-            schemaAssert(raw, block.schema);
+            schemaAssert(raw, block.visual?.schema ?? block.schema);
             const {changes}=typed<{changes:Parameters<typeof requestedBlockChanges>[2]}>(raw);
             if(new Set(changes.map(item=>item.field)).size!==changes.length)return invalid();
             const accepted=requestedBlockChanges(options.instruction, block.context.heroHeading!==undefined, changes);

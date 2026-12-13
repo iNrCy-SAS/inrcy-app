@@ -312,15 +312,15 @@ const save = (route: ReturnType<typeof settingsRoute>, settings: unknown, extra 
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings, ...extra }),
 }));
 
-test('publication media weights survive the settings UI, API read/write, and an unrelated save from an old client', async () => {
+test('new publication selections receive the automatic preset on the server and survive unrelated saves', async () => {
   const db=database(), route=settingsRoute(db);
   const read=async()=> (await (await route.GET(new Request('http://isolated.test/api/agent/settings'))).json()).settings;
   const legacy=await read();
   assert.equal(legacy.automations.publish.publicationMediaMix,undefined);
   const ui=runtimeModules()<typeof import('../../app/dashboard/agent/_lib/agent.settings.ts')>('app/dashboard/agent/_lib/agent.settings.ts');
   const configs=ui.settingsToConfigs(legacy);
-  const mix={singleImage:10,carousel3:20,carousel5:25,video8s:15,imageBank:30};
-  configs.publish.publicationMediaMix=mix;
+  const mix={singleImage:30,carousel3:20,carousel5:10,video8s:10,imageBank:30};
+  configs.publish.publicationMediaMix={singleImage:10,carousel3:20,carousel5:25,video8s:15,imageBank:30};
   const response=await save(route,ui.configsToSettings(legacy,configs));
   assert.equal(response.status,200,JSON.stringify(await response.clone().json()));
   const saved=await read();
@@ -331,6 +331,17 @@ test('publication media weights survive the settings UI, API read/write, and an 
   delete oldClient.automations.publish.metadata.publicationMediaMix;
   assert.equal((await save(route,oldClient)).status,200);
   assert.deepEqual((await read()).automations.publish.publicationMediaMix,mix);
+  const legacyMix={singleImage:40,carousel3:30,carousel5:0,video8s:30,imageBank:0};
+  db.tables.inr_agent_automation_settings.find(r=>r.automation_key==='publish')!.metadata.publicationMediaMix=legacyMix;
+  const unchanged=await read();
+  assert.deepEqual(unchanged.automations.publish.publicationMediaMix,legacyMix);
+  assert.equal((await save(route,unchanged)).status,200);
+  assert.deepEqual((await read()).automations.publish.publicationMediaMix,legacyMix);
+  const edited=structuredClone(unchanged);
+  const custom={...legacyMix,singleImage:35,video8s:35};
+  edited.automations.publish.publicationMediaMix=edited.automations.publish.metadata.publicationMediaMix=custom;
+  assert.equal((await save(route,edited)).status,200);
+  assert.deepEqual((await read()).automations.publish.publicationMediaMix,{...legacyMix,singleImage:70,carousel3:20,video8s:10});
   const writes=db.writes.length;
   for(const partial of [{...mix,singleImage:9},{...mix,video8s:15.5},null,{}]){
     const invalid=structuredClone(oldClient);

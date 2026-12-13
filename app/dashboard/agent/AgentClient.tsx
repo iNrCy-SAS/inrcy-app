@@ -969,7 +969,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     updateConfigMonthDay,
     updateConfigMonthScheduleSlot,
     persistSettings,
-    saveSettings,
+    saveSettings: saveAutomationSettings,
     setAutomationEnabled,
     confirmEditorialPlanSettings,
     testAutomationNow,
@@ -1216,6 +1216,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   );
   const settingsConfig = settingsAutomation ? configs[settingsAutomation.key] : null;
   const settingsPublicationMediaMix = initialInrAgentPublicationMediaMix(settingsConfig ?? {});
+  const saveSettings = () => saveAutomationSettings(
+    settingsAutomation?.key === "publish" && settingsConfig?.publicationMediaMix ? settingsPublicationMediaMix : undefined,
+  );
   const settingsVideoEnabled = settingsConfig?.publicationMediaMix
     ? settingsPublicationMediaMix.video8s > 0
     : Boolean(settingsConfig?.publicationMediaTypes.video);

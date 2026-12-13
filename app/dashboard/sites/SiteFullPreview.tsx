@@ -58,8 +58,11 @@ export default function SiteFullPreview({comparison,initialEditing=false,aiEdits
  const photoChoice=directPhotos && selectedPhoto?.project===project && selectedPhoto.scope===scope ? selectedPhoto.choice : null;
  const selectedElement = selectedBlock ? `#inrcy-section-${selectedBlock.pageId}-${selectedBlock.sectionIndex + 1}` : headerSelected ? ".inrcy-site-header" : footerSelected ? ".inrcy-site-footer" : newsSelected ? ".inrcy-site-news" : null;
  const [refinementMode,setRefinementMode]=useState<SiteRefinementMode>("auto");
+ const [blockHasAction,setBlockHasAction]=useState(false);
  const [feedback,setFeedback]=useState<{key:string;status:"working"|"verified"}|null>(null);
  const submitting=useRef(false);
+ const lastScrolledBlock=useRef<string|null>(null);
+ const [pickedExample,setPickedExample]=useState<string|null>(null);
  // Allow a typed request to be retargeted until it succeeds. Region text and photo references are local.
  const resumeEditor=()=>{
    setExpandedEdit(project);
@@ -69,7 +72,7 @@ export default function SiteFullPreview({comparison,initialEditing=false,aiEdits
  const chooseScope=(value:string)=>{
    if(collapsed)resumeEditor();
    if(value!==scope){
-     if(feedback?.status==="verified" || newsSelected || blockPart==="images")setInstruction("");
+     if(feedback?.status==="verified" || newsSelected || blockPart==="images" || instruction===pickedExample)setInstruction("");
      setFeedback(null);setRestoredVersion(null);
    }
    setScope(value);
@@ -106,9 +109,14 @@ export default function SiteFullPreview({comparison,initialEditing=false,aiEdits
    setEditing(value=>!value);
  };
  const switchMethod=(next:"manual"|"ai")=>{
+   if(next===method)return;
    setMethod(next);setFeedback(null);setInstruction("");
    if(next==="manual" && scope==="site")setScope(blockScopes.find(item=>item.pageId===pageId)?.value ?? "");
    if(next==="manual")setBlockPart("text");
+   else if(modern && selectedBlock){
+     setBlockPart("auto");
+     lastScrolledBlock.current=null;
+   }
  };
  const urls=useMemo(()=>staticSitePreviewUrls(visibleProject),[visibleProject]);
  const websiteStyles=useMemo(()=>staticSiteStylesFor(visibleProject),[visibleProject]);
@@ -118,6 +126,25 @@ export default function SiteFullPreview({comparison,initialEditing=false,aiEdits
    newsWidget:newsWidget && newsWidget.accountId===accountId && newsWidget.accent===project.palette.accent && newsWidget.language===project.language ? {url:newsWidget.url} : null,
  }),[project,visibleProject,pageId,urls,accountId,profiles,newsWidget]);
  const websiteContent=useMemo(()=>({__html:websiteHtml}),[websiteHtml]);
+ // The renderer can supply an action even if the section has no explicit CTA.
+ useLayoutEffect(()=>{
+   const block=editing && modern && selectedElement ? content.current?.querySelector(selectedElement) : null;
+   setBlockHasAction(Boolean(block?.querySelector(".inrcy-site-cta, .inrcy-decision-link")));
+ },[editing,modern,selectedElement,websiteContent]);
+ const suggestions:string[]=[];
+ if(!manual && modern && selectedBlock){
+   if(blockPart==="auto" || blockPart==="design"){
+     suggestions.push(t("siteEditCenterTitle"));
+     if(blockHasAction)suggestions.push(t("siteEditBlueButton"));
+   }
+   if(blockPart==="auto" || blockPart==="text")suggestions.push(t("siteEditShortenText"));
+ }
+ // Keep a custom request intact when adding an example. Untouched examples can be swapped.
+ const exampleValue=(example:string)=>{
+   const value=instruction.trim();
+   if(!value || instruction===pickedExample)return example;
+   return value.split("\n").includes(example) ? instruction : instruction.trimEnd()+"\n"+example;
+ };
  const destinationOf=(link: HTMLAnchorElement | null)=>link && project.pages.find(page=>page.id===link.dataset.sitePage && urls[page.id]===link.getAttribute("href"))?.id;
  // innerHTML can replace the anchors on any commit. Mark local controls before the document's capture listener can receive a user click.
  useLayoutEffect(()=>{
@@ -196,7 +223,6 @@ export default function SiteFullPreview({comparison,initialEditing=false,aiEdits
      add(container.querySelector(`#inrcy-section-${block.pageId}-${block.sectionIndex+1}`),block.value,block.title);
    }
  });
- const lastScrolledBlock = useRef<string|null>(null);
  useLayoutEffect(() => {
    if (!selectedElement || !editing) { lastScrolledBlock.current=null; return; }
    const node = content.current?.querySelector<HTMLElement>(selectedElement);
@@ -281,7 +307,7 @@ export default function SiteFullPreview({comparison,initialEditing=false,aiEdits
     {surfaceSelected?<label className={css.refineMode} htmlFor="quick-site-header-color"><span>{t(headerSelected?"blockHeaderColor":"blockSurfaceLabel")}</span>
       <input id="quick-site-header-color" type="color" value={headerColor} disabled={busy} onChange={event=>setHeaderColor(event.target.value)} />
     </label>:newsSelected?null:selectedBlock?<label className={css.refineMode} htmlFor="quick-site-block-mode">
-      <span>{t("refineModeLabel")}</span><select id="quick-site-block-mode" value={modern ? blockPart : "text"} disabled={busy || !modern} onChange={event=>{setBlockPart(event.target.value as SiteBlockTarget["part"]);if(feedback?.status==="verified"||blockPart==="images")setInstruction("");}}>
+      <span>{t("refineModeLabel")}</span><select id="quick-site-block-mode" value={modern ? blockPart : "text"} disabled={busy || !modern} onChange={event=>{setBlockPart(event.target.value as SiteBlockTarget["part"]);if(feedback?.status==="verified"||blockPart==="images"||instruction===pickedExample)setInstruction("");}}>
         {modern ? <>{!manual && <><option value="auto">{t("refineModeAuto")}</option><option value="design">{t("refineModeDesign")}</option></>}<option value="images" disabled={!hasPhotos&&!onBlockPhoto}>{t("imagesOpen")}</option></>:null}
         <option value="text">{t("refineModeText")}</option>
       </select>
@@ -314,7 +340,18 @@ export default function SiteFullPreview({comparison,initialEditing=false,aiEdits
           } catch { setFeedback(null); return false; }
         }}/>}
     {(!manual || newsSelected) && !surfaceSelected && !photoChoice && <div className={css.requestField}><label htmlFor="quick-site-ai-edit">{t(newsSelected?"blockNewsTitleInstruction":"workspaceInstruction")}</label>
-      <textarea ref={edit} id="quick-site-ai-edit" rows={2} maxLength={newsSelected?120:1200} value={instruction} placeholder={newsSelected ? (project.sharedRegions?.news?.title ?? t("blockNewsLabel")) : t(selectedBlock && blockPart !== "auto" ? ({design:"blockDesignHint",text:"blockTextHint",images:"blockImagesHint"} as const)[blockPart] : "quickModifyHint")} onChange={event=>setInstruction(event.target.value)} disabled={busy}/>
+      {suggestions.length>0 && <div className={css.examples} role="group" aria-label={t("siteEditExamples")} data-site-edit-examples>
+        {suggestions.map(example=>{
+          const value=exampleValue(example);
+          return <button key={example} type="button" aria-controls="quick-site-ai-edit" disabled={busy || value.length>1200}
+            onClick={()=>{
+              setPickedExample(value===example ? example : null);
+              setFeedback(null);setRestoredVersion(null);setInstruction(value);
+              edit.current?.focus({preventScroll:true});
+            }}>{example}</button>;
+        })}
+      </div>}
+      <textarea ref={edit} id="quick-site-ai-edit" rows={2} maxLength={newsSelected?120:1200} value={instruction} placeholder={newsSelected ? (project.sharedRegions?.news?.title ?? t("blockNewsLabel")) : t(selectedBlock && blockPart !== "auto" ? ({design:"blockDesignHint",text:"blockTextHint",images:"blockImagesHint"} as const)[blockPart] : "quickModifyHint")} onChange={event=>{setPickedExample(null);setInstruction(event.target.value);}} disabled={busy}/>
     </div>}
     {outsideBlock?<p className={css.editNotice} role="status">{t("blockRegionUnavailable")}</p>:error?<p className={css.editNotice} role="alert">{error}</p>:feedback?.key===editKey?<SiteEditFeedback status={feedback.status} location="preview"/>:null}
     {(!manual || manualRegion || directPhotos) && <button type="submit" className={css.primary} disabled={busy||!canContinue||!hasScope||outsideBlock||(aiRequest&&(manual||noEdits))||(surfaceSelected?headerColor.toLowerCase()===regionBackground(scope).toLowerCase():!instruction.trim()&&!photoChoice)}>{t(busy?"quickApplying":manual?"save":"quickApply")}{!manual && <span aria-hidden="true"> ✦</span>}</button>}

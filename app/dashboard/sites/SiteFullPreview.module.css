@@ -14,6 +14,28 @@
 .editPanel select:focus-visible,.editPanel input:focus-visible { outline:3px solid #a6d7ff; outline-offset:2px; }
 .editPanel input[type=color] { width:100%; height:38px; padding:2px; border:1px solid #597087; border-radius:8px; background:#0c1a2a; cursor:pointer; }
 .editPanel textarea { min-height:66px; resize:vertical; }
+.examples { display:flex; gap:5px; min-width:0; }
+.examples button {
+  flex:1 1 auto;
+  min-width:0;
+  min-height:34px;
+  padding:5px 7px;
+  border-color:#527496;
+  background:#1b324d;
+  color:#cee7ff;
+  font:600 12px/1.3 system-ui,sans-serif;
+  text-wrap:balance;
+  overflow-wrap:anywhere;
+}
+.examples button:only-child { flex:none; padding-inline:12px; }
+.examples button:enabled:hover, .examples button:enabled:focus-visible { background:#294b70; border-color:#93caff; color:#fff; }
+.editPanel:has(.examples) { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); }
+.editPanel:has(.examples) > :not(.refineMode) { grid-column:1/-1; }
+.editPanel:has(.examples) .refineMode { grid-template-rows:1fr auto; }
+.editPanel:has(.examples) .dismiss { width:34px; height:34px; inset-inline-end:5px; }
+.editPanel:has(.examples) .editMethods { padding-inline-end:36px; }
+.screen:has(.examples) .website :global([data-editing-block=true]) { scroll-margin-block-start:0; }
+.editPanel:has(.editMethods) > label:first-of-type > span { padding-inline-end:0; }
 .editPanel .dismiss { position:absolute; inset-inline-end:9px; top:6px; min-width:34px; min-height:34px; padding:0; border:0; background:transparent; color:#d5e0ef; font:24px/1 system-ui; }
 .editPanel .primary { justify-self:end; min-height:42px; max-width:100%; text-align:start; background:linear-gradient(110deg,#126797,#46499b); }
 .editPanel .editNotice { margin:0; color:#fbd3a9; font-size:13px; line-height:1.45; }
@@ -35,6 +57,17 @@
   .editPanel .dismiss { top:3px; }
   .editPanel textarea { font-size:16px; }
   .editPanel select { font-size:16px; }
+  .examples button { min-height:42px; padding:4px; }
+}
+@media (max-width:700px) and (max-height:680px) {
+  .editPanel:has(.examples) { max-height:55dvh; gap:4px 8px; padding:8px 12px max(8px,env(safe-area-inset-bottom)); }
+  .editPanel:has(.examples) .editMethods button { flex:1 1 0; min-width:0; padding:4px; font-size:11px; }
+  .editPanel:has(.examples) :is(.refineMode,.requestField) { gap:3px; font-size:12px; }
+  .editPanel:has(.examples) .creditStatus { font:500 11px/1.3 system-ui,sans-serif; }
+  .editPanel:has(.examples) select { padding:5px 6px; }
+  .editPanel:has(.examples) textarea { min-height:50px; padding:3px 8px; line-height:1.3; }
+  .editPanel:has(.examples) .primary { min-height:37px; padding:6px 10px; }
+  .examples button { min-height:38px; font-size:11px; }
 }
 @media (max-height:520px) and (min-width:701px) { .editPanel { max-height:calc(100% - 74px); } }
 .photoPicker{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 9px;min-width:0}.photoPicker>label,.photoPicker>.blockLibrary{grid-column:1/-1}.photoPicker select{width:100%;min-width:0}.photoPicker button,.photoPicker select{min-height:36px;font:inherit;color:inherit;background:#18273e;border:1px solid #7789a1;border-radius:6px;padding:5px 8px}.photoPicker>label{font-size:.84rem}.blockLibrary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.blockLibrary img{display:block;width:100%;object-fit:cover}.blockLibrary button span{display:block;overflow-wrap:anywhere;font-size:.8rem}.blockLibrary nav{grid-column:1/-1;display:flex;justify-content:space-between}

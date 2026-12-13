@@ -360,14 +360,20 @@ test('the translated refinement panel keeps the verified receipt and submit acti
    const metrics=await form.evaluate(el=>{
     const rect=node=>node.getBoundingClientRect().toJSON(),feedback=el.querySelector('[data-site-edit-status]'),button=el.querySelector('[type=submit]');
     return {panel:rect(el),submit:rect(button),feedback:rect(feedback),textarea:rect(el.querySelector('textarea')),
-     scope:rect(el.querySelector('select')),preview:rect(document.querySelector('[data-pick-block]')),ink:getComputedStyle(feedback).backgroundColor,
+     scope:rect(el.querySelector('#quick-site-ai-scope')),mode:rect(el.querySelector('#quick-site-block-mode')),
+     examples:rect(el.querySelector('[data-site-edit-examples]')),preview:rect(document.querySelector('[data-pick-block]')),ink:getComputedStyle(feedback).backgroundColor,
      overflow:el.scrollWidth>el.clientWidth+1,clipped:el.scrollHeight>el.clientHeight+1,
      labels:[...el.querySelectorAll('select,textarea')].every(input=>input.labels.length===1)};
    });
    assert.ok(metrics.panel.width<=(width===390?390:480));assert.ok(metrics.panel.width>Math.min(width-20,400));
    assert.ok(metrics.labels&&!metrics.overflow&&!metrics.clipped,JSON.stringify(metrics));
    assert.ok(metrics.feedback.bottom<=metrics.submit.top);assert.ok(Math.abs(metrics.submit.right-metrics.textarea.right)<2);
-   assert.ok(Math.abs(metrics.textarea.width-metrics.scope.width)<2);assert.equal(metrics.ink,'rgb(18, 57, 46)');
+   // The block and part pickers share a row above the full-width prompt.
+   assert.ok(metrics.scope.right<metrics.mode.left && Math.abs(metrics.scope.bottom-metrics.mode.bottom)<2,JSON.stringify(metrics));
+   for(const full of [metrics.examples,metrics.textarea]){
+    assert.ok(Math.abs(full.left-metrics.scope.left)<2 && Math.abs(full.right-metrics.mode.right)<2,JSON.stringify(metrics));
+   }
+   assert.equal(metrics.ink,'rgb(18, 57, 46)');
    if(width===390)assert.ok(metrics.preview.bottom<=metrics.panel.top+1);
    const pencil=page.locator('[data-preview-edit="home:0"]');
    const anchors=await pencil.evaluate(el=>({button:el.getBoundingClientRect().toJSON(),block:el.parentElement.getBoundingClientRect().toJSON()}));

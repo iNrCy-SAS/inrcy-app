@@ -14,10 +14,11 @@ import type { SiteGeneratedPageId } from "./generationContracts";
 export type SitePipelineTask = { stage: SitePipelineStage; context: unknown; system: string; input: string; schema: Record<string, unknown>;
   previousSchema?: Record<string, unknown>; guidance?: string; programGuidance?: string; identityGuidance?: string; programCopyGuidance?: string; coverGuidance?: string;
   designSystemGuidance?: string; editorialContentGuidance?: string; editorialInput?: string; editorialNativeForm?: boolean; nativeBlockWriting?: string; readingListWriting?: string;
+  visualEdit?: {schema:Record<string,unknown>; guidance:string; input:string};
   limitBlockChange?(raw: Record<string, unknown>): Record<string, unknown>;
   reviewNewCreation?(output: Record<string, unknown>): void;
   validate(value: unknown, applyProgram: boolean, applyIdentity: boolean, applyProgramCopy: boolean, applyCover: boolean, applyDesignSystem: boolean, applyEditorialContent: boolean): Record<string, unknown> };
-type PromptVersion = "trade-copy-v1" | "reading-lists" | "native-blocks" | "editorial-content" | "design-system" | "cover" | "editorial" | "identity" | "program" | "release" | "legacy";
+type PromptVersion = "visual-edit-v1" | "trade-copy-v1" | "reading-lists" | "native-blocks" | "editorial-content" | "design-system" | "cover" | "editorial" | "identity" | "program" | "release" | "legacy";
 const invalidOutput = (error: unknown) => !!error && typeof error === "object" && "code" in error
   && (error.code === "SITE_AI_INVALID_RESPONSE" || error.code === "ai_gateway_invalid_output");
 const recovery = () => new SiteApiError("SITE_AI_PIPELINE_RECOVERY_REQUIRED", 503);
@@ -53,7 +54,8 @@ export async function executeSitePipeline(options: {
         const fresh = plan.scope === "fresh";
         const previous = version === "legacy";
         const guidance = previous ? "" : (task.guidance ?? "") + (fresh ? "\n" + SITE_CREATION_EDITORIAL_BRIEF[stage] : "");
-        const schema = previous ? task.previousSchema ?? task.schema : task.schema;
+        const visual = candidate === "visual-edit-v1" ? task.visualEdit : undefined;
+        const schema = visual?.schema ?? (previous ? task.previousSchema ?? task.schema : task.schema);
         const signed = version === "design-system" || version === "editorial-content";
         const editorial = version === "editorial" || version === "cover" || signed;
         const program = version === "editorial-content" ? task.editorialContentGuidance ?? "" : version === "program" || version === "identity" || editorial ? task.programGuidance ?? "" : "";
@@ -63,8 +65,8 @@ export async function executeSitePipeline(options: {
           + (version === "cover" ? task.coverGuidance ?? "" : "")
           + (version === "design-system" ? task.designSystemGuidance ?? "" : "")
           + (nativeWriting ? task.nativeBlockWriting : "") + (reading ? task.readingListWriting : "")
-          + (trade ? tradeCopy : "") + (repair ? repairInstruction : "");
-        const input = version === "editorial-content" ? task.editorialInput ?? task.input : task.input;
+          + (trade ? tradeCopy : "") + (visual?.guidance ?? "") + (repair ? repairInstruction : "");
+        const input = visual?.input ?? (version === "editorial-content" ? task.editorialInput ?? task.input : task.input);
         return { system, input, schema, requestHash: pipelineHash(JSON.stringify({ system, input, schema, model: step.model, maxOutputTokens: step.maxOutputTokens })) };
       };
       const versions: PromptVersion[] = ["release", "legacy"];
@@ -84,6 +86,7 @@ export async function executeSitePipeline(options: {
         const longest = current ? null : requestFor(true, "trade-copy-v1");
         if (!longest || longest.system.length + longest.input.length <= 96000) versions.unshift("trade-copy-v1");
       }
+      if (task.visualEdit) versions.unshift("visual-edit-v1");
       // The exact stored fingerprint governs validation and retries. A historical
       // direction checkpoint never acquires the new composition or its marker.
       const version = current ? versions.find(item => requestFor(current.generation === 1, item).requestHash === current.requestHash) : versions[0];

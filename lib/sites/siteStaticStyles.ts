@@ -1,3 +1,5 @@
+import { generatedAccentText } from "./generatedProject";
+import { blockAppearanceStyles } from "./siteBlockAppearance";
 import { correspondenceStyles } from "./siteCorrespondence";
 import type { SiteGeneratedProject } from "./generationContracts";
 import { SITE_STATIC_CSS } from "./siteStaticStylesV1";
@@ -214,6 +216,11 @@ const articleStyles = `
 `;
 
 export function staticSiteStylesFor(project: SiteGeneratedProject, embeddedFonts = true): string {
+  const base = baseSiteStyles(project, embeddedFonts);
+  return project.artDirection?.version === 2 ? base + blockAppearanceStyles(project, generatedAccentText) : base;
+}
+
+export function baseSiteStyles(project: SiteGeneratedProject, embeddedFonts = true): string {
   if (project.artDirection?.version !== 2) return SITE_STATIC_CSS;
   const legal = project.creationProgram?.version === 2 || project.legalProfile ? legalStyles : "";
   if (!project.creationProgram) return SITE_STATIC_V2_CSS + legal;

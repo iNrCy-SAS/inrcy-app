@@ -1,4 +1,5 @@
 import "server-only";
+import { BLOCK_ALIGNMENT, BLOCK_COLORS, BLOCK_STYLE_KEYS, readBlockAppearance } from "./siteBlockAppearance";
 import { assertAiJsonMatchesSchema } from "@/lib/aiJsonSchemaValidation";
 import { SiteApiError } from "./access";
 import { SITE_ART_V2_CHOICES, SITE_ART_V2_DENSITY, SITE_ART_V2_LAYOUTS } from "./siteArtDirection";
@@ -37,11 +38,22 @@ export function siteBlockRefinement(project: SiteGeneratedProject, target: SiteB
     fields.photos = { type: "array", items: { type: "integer", enum: photos.map((_, index) => index + 1) }, maxItems: hero ? 1 : Math.min(6, photos.length) };
   }
   if (!Object.keys(fields).length) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
-  const schema = { type: "object", additionalProperties: false, required: ["changes"], properties: { changes: {
+  const patchSchema = (fields: Record<string, Record<string, unknown>>) => ({ type: "object", additionalProperties: false, required: ["changes"], properties: { changes: {
     type: "array", minItems: 0, maxItems: Object.keys(fields).length, items: { anyOf: Object.entries(fields).map(([field, value]) => ({
       type: "object", additionalProperties: false, required: ["field", "value"], properties: { field: enumeration([field]), value },
     })) },
-  } } };
+  } } });
+  // Keep the historical schema for exact checkpoint reconstruction.
+  const schema = patchSchema(fields);
+  let visual: {schema:ReturnType<typeof patchSchema>; current:ReturnType<typeof readBlockAppearance>} | undefined;
+  if (modern && (target.part === "design" || target.part === "auto")) {
+    const extended = {...fields};
+    for (const key of BLOCK_COLORS) extended[key] = fields.background;
+    for (const key of BLOCK_ALIGNMENT) extended[key] = enumeration(["left","center","right"]);
+    extended.headingSize = enumeration(["small","medium","large"]);
+    if (photos.length && presentation?.imageIds?.length !== 0) extended.mediaSide = enumeration(["left","right"]);
+    visual = {schema:patchSchema(extended), current:readBlockAppearance(presentation ?? {})};
+  }
   const { title, body, items, cta } = section;
   const context = { page: page.title, ...(hero && modern ? { heroHeading: presentation?.heroHeading ?? page.title } : {}), section: { type: section.type, title, body, items, ctaLabel: cta?.label ?? null },
     layout: hero ? presentation?.heroLayout ?? art?.hero : presentation?.layout ?? plan?.layouts[target.sectionIndex],
@@ -49,11 +61,17 @@ export function siteBlockRefinement(project: SiteGeneratedProject, target: SiteB
     photos: fields.photos ? photos.map((photo, index) => ({ number: index + 1, alt: photo.alt, source: photo.source, width: photo.width, height: photo.height })) : [],
     selectedPhotos: presentation?.imageIds?.flatMap(id => { const index = photos.findIndex(photo => photo.id === id); return index < 0 ? [] : [index + 1]; }) };
   function apply(value: unknown, validateFragments: (strings: string[]) => void): SiteGeneratedSection {
-    try { assertAiJsonMatchesSchema(value, schema); } catch { return invalid(); }
+    try { assertAiJsonMatchesSchema(value, visual?.schema ?? schema); } catch { return invalid(); }
     const changes = (value as { changes: { field: string; value: FieldValue }[] }).changes;
     if (new Set(changes.map(change => change.field)).size !== changes.length) return invalid();
     const next = { ...section! }, style: SiteBlockPresentation = { ...presentation };
     for (const change of changes) {
+      if (BLOCK_STYLE_KEYS.some(key=>key===change.field)) {
+        const local=readBlockAppearance({[change.field]:change.value});
+        if (!local) return invalid();
+        Object.assign(style,local);
+        continue;
+      }
       switch (change.field) {
         case "title": case "body":
           validateFragments([change.value as string]); next[change.field] = change.value as string; break;
@@ -77,5 +95,5 @@ export function siteBlockRefinement(project: SiteGeneratedProject, target: SiteB
     if (Object.keys(style).length) next.presentation = style;
     return next;
   }
-  return { schema, context, apply };
+  return { schema, context, visual, apply };
 }

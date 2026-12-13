@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { INR_AGENT_PUBLICATION_MEDIA_CHOICES as choices, initialInrAgentPublicationMediaMix as initial, parseInrAgentPublicationMediaMix as parse,
-  setInrAgentPublicationMediaPercent as percent, toggleInrAgentPublicationMediaChoice as toggle, type InrAgentPublicationMediaMix } from "../../lib/inrAgentPublicationMediaMix.ts";
+  automaticInrAgentPublicationMediaMix as automatic, toggleInrAgentPublicationMediaChoice as toggle, type InrAgentPublicationMediaMix } from "../../lib/inrAgentPublicationMediaMix.ts";
 import { inrAgentPublicationMediaAt } from "../../lib/inrAgentEditorialMediaPolicy.ts";
 import { buildInrAgentEditorialPlan, getInrAgentEditorialPlanSignatures } from "../../lib/inrAgentEditorialPlanning.ts";
 import { sanitizeInrAgentAutomationSettings, automationSettingsToDbRow } from "../../lib/inrAgentSettings.ts";
@@ -11,25 +11,42 @@ import { sanitizeInrAgentAutomationSettings, automationSettingsToDbRow } from ".
 const weights: InrAgentPublicationMediaMix = {singleImage: 32, carousel3: 16, carousel5: 7, video8s: 11, imageBank: 34};
 const zero: InrAgentPublicationMediaMix = {singleImage: 0, carousel3: 0, carousel5: 0, video8s: 0, imageBank: 0};
 
-test("percentages require five whole shares totalling one hundred and keep checked formats active while editing", () => {
+test("only valid saved mixes are accepted, including historical custom weights", () => {
   for (const invalid of [null, {}, zero, {...weights, singleImage: 32.5}, {...weights, video8s: -1}, {...weights, imageBank:"34"}, {...weights, other: 0}]) assert.equal(parse(invalid), undefined);
   assert.deepEqual(parse(weights), weights);
-  for (const choice of choices) {
-    const solo = {...zero, [choice]:100};
-    assert.deepEqual(toggle(solo, choice, false), solo);
-    for (const other of choices.filter(key => key !== choice)) {
-      const pair = toggle(solo, other, true);
-      assert.equal(pair[choice], 50); assert.equal(pair[other], 50);
-      for (const value of [-12, 0, 1, 21, 33, 99, 100, 102]) {
-        const adjusted = percent(pair, choice, value);
-        assert.deepEqual(parse(adjusted), adjusted);
-        assert.ok(adjusted[choice] >= 1 && adjusted[other] >= 1);
-        assert.deepEqual(toggle(adjusted, other, false), solo);
-      }
+  assert.deepEqual(initial({publicationMediaMix:weights}),{singleImage:30,carousel3:20,carousel5:10,video8s:10,imageBank:30});
+  assert.deepEqual(initial({publicationMediaMix:{...zero,singleImage:40,carousel3:30,video8s:30}}),{...zero,singleImage:70,carousel3:20,video8s:10});
+  assert.deepEqual(automatic({...zero,carousel3:50,carousel5:50}),{...zero,carousel3:70,carousel5:30});
+  assert.deepEqual(automatic({...zero,video8s:99,imageBank:1}),{...zero,video8s:10,imageBank:90});
+});
+
+test("all 31 selections are deterministic, rotate exactly and cap videos whenever another format is checked", () => {
+  for (let mask=1;mask<2**choices.length;mask++) {
+    const active=choices.filter((_,index)=>mask & (1<<index));
+    const selected={...zero};
+    for (const key of active) selected[key]=weights[key];
+    const expected=automatic(selected);
+    assert.deepEqual(parse(expected),expected);
+    assert.deepEqual(automatic(expected),expected);
+    assert.deepEqual(choices.filter(key=>expected[key]>0),active);
+    if(expected.video8s) assert.equal(expected.video8s,active.length===1?100:10);
+    for(const key of ["singleImage","imageBank"] as const) {
+      if(expected[key]) assert.ok(expected[key]>expected.carousel3 && expected[key]>expected.carousel5);
     }
-    const removed = toggle(weights, choice, false);
-    assert.equal(removed[choice], 0);
-    assert.deepEqual(parse(removed), removed);
+    for (const order of [active,active.slice().reverse()]) {
+      let mix={...zero,[order[0]]:100};
+      for (const key of order.slice(1)) mix=toggle(mix,key,true);
+      assert.deepEqual(mix,expected);
+    }
+    for(const choice of choices){
+      const on=active.includes(choice);
+      const next=toggle(expected,choice,!on);
+      assert.deepEqual(next,on&&active.length===1?expected:automatic({...selected,[choice]:on?0:1}));
+      assert.deepEqual(toggle(next,choice,on),expected);
+    }
+    const seen={...zero};
+    for(let i=37;i<137;i++)seen[inrAgentPublicationMediaAt(i,{},undefined,expected).mediaChoice!]++;
+    assert.deepEqual(seen,expected);
   }
 });
 

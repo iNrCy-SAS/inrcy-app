@@ -407,7 +407,7 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
       const size = section.body.length < 430 ? "short" : section.body.length > 800 ? "long" : "medium";
       // If the author provided one very long sentence, let it flow around the
       // image rather than break their sentence or reserve a whole empty column.
-      const wrapArt = Boolean(art && first.length > 1000);
+      const wrapArt = Boolean(art && first.length > 1000 && !section.presentation?.mediaSide);
       const firstText = section.type === "cta" ? renderSiteQuotedLead(first, sectionProse) : sectionProse(first);
       const copy = `<div class="inrcy-article-copy">${heading}${wrapArt ? art : ""}${first ? firstText : ""}${opensPage ? cta(section,"opening") : ""}</div>`;
       const more = alongside.length ? `<div class="inrcy-article-more">${sectionProse(alongside.join("\n\n"))}${byCopy}</div>`
