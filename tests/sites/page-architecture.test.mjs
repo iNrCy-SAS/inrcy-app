@@ -193,6 +193,42 @@ test('reading actions follow the actual service directory, word volume, local ch
   }
 });
 
+test('decision links use the named offer, respect local actions and distinguish an offer from its directory', () => {
+  const {parse} = require('next/dist/compiled/node-html-parser');
+  for (const system of SITE_DESIGN_SYSTEMS) {
+    const project = edition(system);
+    const services = project.pages.find(page => page.id === 'services');
+    const other = project.pages.find(page => page.id === 'service2');
+    const render = id => parse(renderStaticSiteBody({project,pageId:id})).querySelector('main');
+    const page = project.pages.find(item => item.id === 'about');
+    const section = page.sections[1];
+    section.type = 'values';
+    const source = other || services;
+    for (const [locale,name] of [['fr','Conseil matières'],['en','Material advice'],['zh','材料咨询']]) {
+      project.language = locale;
+      source.navLabel = name;
+      section.body = (name+' — des conseils pour comparer les produits disponibles dans votre atelier. ').repeat(14).trim();
+      const link = render('about').querySelector('.inrcy-decision-link');
+      assert.equal(link.getAttribute('href'),'/'+source.id+'/');
+      assert.equal(link.querySelector('strong').text, name);
+    }
+    for (const entry of page.sections) entry.presentation = {hideDefaultCta:true};
+    assert.equal(render('about').querySelector('.inrcy-decision-link'),null);
+    project.language = 'fr';
+    const home = project.pages[0];
+    const hero = home.sections.find(entry => entry.type === 'hero');
+    services.navLabel = 'Dessin des volumes';
+    hero.cta = {action:'services',label:'Découvrir les prestations'};
+    const href = render('home').querySelector('.inrcy-site-cta').getAttribute('href');
+    if (system.pages === 4) assert.equal(href,'/services/');
+    else {
+      assert.equal(render('home').querySelector(href).querySelectorAll('a.inrcy-offer-card').length,3);
+      hero.cta.label = 'Explorer le dessin des volumes';
+      assert.equal(render('home').querySelector('.inrcy-site-cta').getAttribute('href'),'/services/');
+    }
+  }
+});
+
 test('offline directory and contact actions move keyboard focus to the real destination on mobile WebKit', {timeout:30000}, async()=>{
   const project=edition(SITE_DESIGN_SYSTEMS.find(system=>system.id==='dynamique-8'));
   const contact=project.pages.find(page=>page.id==='contact');

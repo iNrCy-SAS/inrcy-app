@@ -2,6 +2,7 @@ import type { SiteDesignSystem, SiteDesignSystemId } from "./siteDesignSystems";
 import { luxeEditionMotion } from "./siteLuxeMotion";
 import { dynamiqueEditionMotion } from "./siteDynamiqueMotion";
 import { authentiqueEditionMotion } from "./siteAuthentiqueMotion";
+import { editionOpeningStyles } from "./siteEditionOpening";
 
 // Each palette comes from the professional. The pair of colours used for a
 // scene and its actions is already contrast-checked by the renderer.
@@ -90,7 +91,7 @@ const actions = {
 .inrcy-chapter-opening .inrcy-visual-index a:hover span{text-decoration:underline;text-underline-offset:.2em}`,
 };
 
-export function siteEditionArtStyles(system: SiteDesignSystem): string {
+export function siteEditionArtStyles(system: SiteDesignSystem, hasIllustratedChapters: boolean): string {
   const motion = { luxe: luxeEditionMotion, dynamique: dynamiqueEditionMotion, authentique: authentiqueEditionMotion };
-  return edition[system.id] + actions[system.style] + motion[system.style](system.id);
+  return edition[system.id] + actions[system.style] + motion[system.style](system.id) + editionOpeningStyles(system, hasIllustratedChapters);
 }

@@ -6,7 +6,10 @@ import { SITE_DESIGN_IDENTITY_CSS, siteDesignIdentityStylesFor } from "./siteDes
 import { siteProgramShellStyles } from "./siteProgramShellStyles";
 import { resolveSiteDesignSystem } from "./siteDesignSystems";
 import { sitePageArchitectureStyles } from "./sitePageArchitecture";
+import { offerDirectoryStyles } from "./siteOfferDirectory";
 import { siteEditionPaletteStyles } from "./siteEditionPalette";
+import { siteReadingCompositionStyles } from "./siteReadingComposition";
+import { siteDecisionLinkStyles } from "./siteDecisionLink";
 import { systemCompositionStyles } from "./siteSystemComposition";
 import { SITE_IMMERSIVE_SHELL_CSS, siteDesignSystemShellStyles } from "./siteImmersiveShell";
 import { SITE_IMMERSIVE_SECTIONS_CSS } from "./siteImmersiveSectionsStyles";
@@ -225,8 +228,9 @@ export function staticSiteStylesFor(project: SiteGeneratedProject, embeddedFonts
     const sheet = signedBaseFor(project) + signedProgramStyles(project) + identityStyles + SITE_PROGRAM_V2_MEDIA_CSS + shell + composition + territory + legal + signedFrame;
     const reading = project.pages.some(page => page.sections.some(block => /\n[\t \r]*\n/u.test(block.body) || block.items.some(item => /\n[\t \r]*\n/u.test(item))));
     // Whitespace between rule boundaries is optional. Retain the host's raw byte budget even for the illustrated edition.
-    const interior = sitePageArchitectureStyles(system) + editorialCollectionStyles(system.style);
-    const styles = sheet + (longForm || reading ? readingStyles : "") + (longForm ? articleStyles + SITE_EDITORIAL_SPREAD_CSS : "") + interior + siteEditionPaletteStyles(system.style);
+    const hasIllustratedChapters = longForm && (project.visuals?.gallery.length ?? 0) > 0;
+    const interior = sitePageArchitectureStyles(system, hasIllustratedChapters) + editorialCollectionStyles(system.style) + siteDecisionLinkStyles(system.style);
+    const styles = sheet + (longForm || reading ? readingStyles : "") + (longForm ? articleStyles + SITE_EDITORIAL_SPREAD_CSS + offerDirectoryStyles(system) : "") + interior + siteEditionPaletteStyles(system.style) + siteReadingCompositionStyles(system,longForm);
     // Both names belong to the same signed root. Compact only the emitted CSS:
     // specificity, external editor hooks, embedded fonts and their notices survive.
     const layout = styles.replace(/\.inrcy-site-v2(?![\w-])/gu,".isv2").replace(/\}\r?\n[ \t]*/gu,"}");

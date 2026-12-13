@@ -5,14 +5,15 @@ const objects = ['plateau', 'panneau', 'rebord', 'pied', 'cadre', 'support', 'jo
 const qualities = ['texture', 'profondeur', 'forme', 'couleur', 'surface', 'largeur', 'place', 'hauteur', 'stabilité', 'finition', 'lumière', 'souplesse'];
 const positions = ['près du mur', 'contre la porte', 'au fond', 'sur le côté', 'devant la fenêtre', 'à proximité', 'dans le passage', 'près du seuil'];
 const subjects = ['observez', 'décrivez', 'précisez', 'comparez', 'examinez', 'notez', 'explorez', 'considérez'];
-export function samplePageCopy(page, blocks, pageIndex, edition='light-v3') {
+export function samplePageCopy(page, blocks, pageIndex, edition='brief-v4') {
   let state = 3983 + pageIndex * 131;
   const pick = array => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return array[Math.floor(state / 4294967296 * array.length)]; };
   const primary=page.id==='home' || /^service/u.test(page.id);
   const isShort=type=>['hero','cta','contact'].includes(type);
   const shortBlocks=blocks.filter(block=>isShort(block.type)).length;
-  const target=edition==='concise-v2' ? (primary?1000:450) : (primary?750:330);
-  const wordsFor=type=>edition==='legacy'?(primary?1480:890)/blocks.length:isShort(type)?35:(target-35*shortBlocks)/Math.max(1,blocks.length-shortBlocks);
+  const target=edition==='brief-v4' ? (primary?460:page.id==='contact'?125:215) : edition==='concise-v2' ? (primary?1000:450) : (primary?750:330);
+  const shortWords=edition==='brief-v4'?20:35;
+  const wordsFor=type=>edition==='legacy'?(primary?1480:890)/blocks.length:isShort(type)?shortWords:(target-shortWords*shortBlocks)/Math.max(1,blocks.length-shortBlocks);
   const makeBody = type => {
     const sentences = [];
     let count = 0;
@@ -24,7 +25,8 @@ export function samplePageCopy(page, blocks, pageIndex, edition='light-v3') {
     }
     if(edition==='legacy')return sentences.join(' ');
     const paragraphs=[];
-    for(let i=0;i<sentences.length;i+=3)paragraphs.push(sentences.slice(i,i+3).join(' '));
+    const perParagraph=edition==='brief-v4'?2:3;
+    for(let i=0;i<sentences.length;i+=perParagraph)paragraphs.push(sentences.slice(i,i+perParagraph).join(' '));
     return paragraphs.join('\n\n');
   };
   const details=['Lire le besoin','Décider des priorités','Comparer les usages','Préparer les repères','Préciser les limites','Soumettre son projet'];

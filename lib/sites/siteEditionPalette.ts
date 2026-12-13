@@ -23,9 +23,11 @@ export function siteEditionPalette(p: SiteGeneratedProject["palette"], style: Si
   const ink = generatedAccentText(darkest)==="#ffffff" ? darkest : mix("#171717",p.accent,.06);
   const wash = mix(p.background,p.accent,style==="luxe" ? .055 : .09);
   const band = style==="dynamique" ? ink : wash;
+  const bandText = readableSiteInk(band,style==="dynamique" ? p.background : p.text);
+  const texture = mix(band,bandText,.07);
   return {
     ink, reversed:readableSiteInk(ink,p.background), wash, band,
-    bandText:readableSiteInk(band,style==="dynamique" ? p.background : p.text),
+    bandText, bandTexture:readableSiteInk(texture,bandText) === bandText ? texture : band,
     marks:[p.accent,mix(p.accent,p.background,.37),ink],
   };
 }

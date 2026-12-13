@@ -28,7 +28,7 @@ test('editorial papers, reversed text and the brand accent have accessible ink f
   for(const p of palettes)for(const style of ['luxe','dynamique','authentique']){
     const roles=siteEditionPalette(p,style);
     assert.equal(roles.marks[0],p.accent);
-    for (const [bg,ink] of [[roles.band,roles.bandText],[roles.ink,roles.reversed],[p.accent,readableSiteInk(p.accent,p.text)],[roles.wash,readableSiteInk(roles.wash,p.text)]])assert.ok(contrast(bg,ink)>=4.5,[style,bg,ink]);
+    for (const [bg,ink] of [[roles.band,roles.bandText],[roles.bandTexture,roles.bandText],[roles.ink,roles.reversed],[p.accent,readableSiteInk(p.accent,p.text)],[roles.wash,readableSiteInk(roles.wash,p.text)]])assert.ok(contrast(bg,ink)>=4.5,[style,bg,ink]);
   }
 });
 

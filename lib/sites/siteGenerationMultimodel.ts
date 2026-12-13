@@ -9,13 +9,13 @@ import { executeSitePipeline } from "./siteGenerationPipeline";
 import { siteBlockRefinement } from "./siteBlockRefinement";
 import { siteCreationProgram, type SiteCreationProgram } from "./siteCreationPrograms";
 import { siteEditorialPageSources, siteEditorialProgram, SITE_EDITORIAL_CONTENT_GUIDANCE } from "./siteEditorialProgram";
-import { siteInDepthProgram, siteLongFormWritingGuidance, siteLongFormCopyIssue, siteNativeBlockWritingGuidance } from "./siteLongFormEditorial";
+import { siteInDepthProgram, siteLongFormWritingGuidance, siteLongFormCopyIssue, siteNativeBlockWritingGuidance, siteReadingListWritingGuidance } from "./siteLongFormEditorial";
 import { SITE_LONG_FORM_SECTION_LIMITS } from "./siteProjectLimits";
 import type { SiteEditorialDna } from "./siteEditorialDna";
 import { siteTradeContext } from "./siteTradeContext";
 import { siteDesignIdentityFromDirection } from "./siteDesignIdentity";
 import { systemBlockLayout } from "./siteSystemComposition";
-import { siteDesignSystemFor } from "./siteDesignSystems";
+import { siteDesignSystemFor, siteReadingEditionBrief } from "./siteDesignSystems";
 import { siteBlockNamesSharedRegion } from "./siteArtDirection";
 import type { SiteBlockTarget } from "./generationContracts";
 import { resolveSiteRefinementStages, resolveSiteRefinementTarget, sitePipelinePlan, siteLongFormPlan, siteRefinementModeConflicts } from "./siteGenerationPipelineContracts";
@@ -209,7 +209,7 @@ export async function generateSiteWithModels(options: {
   let coverApplied = false;
   let programApplied = false, sharedResult: SiteGeneratedProject["sharedRegions"];
   let latest: SiteGeneratedText | null = source;
-  await executeSitePipeline({ accountId: options.accountId, plan: deepProgram ? siteLongFormPlan(plan, "light-v3") : plan, historicalPlan: deepProgram ? plan : undefined,
+  await executeSitePipeline({ accountId: options.accountId, plan: deepProgram ? siteLongFormPlan(plan, "brief-v4") : plan, historicalPlan: deepProgram ? plan : undefined,
     store: options.store, signal: options.signal, beforeCall: options.beforeCall,
     task(stage, outputs, longForm, pageId, copyEdition) {
       // Rebuilds can start from an entire long-form magazine. Only editorial landmarks are needed alongside the verified business brief.
@@ -270,7 +270,9 @@ export async function generateSiteWithModels(options: {
         const legacyArt = !routing.recompose && source?.artDirection?.version === 1;
         const schema = directionSchema(options.pageIds, routing.recompose, legacyArt);
         const input = JSON.stringify({ authoritative, brandIdentity: brand, ...(options.source ? { reference: sourceReference } : {}), instruction });
-        const copyGuidance = copyEdition === "light-v3"
+        const copyGuidance = copyEdition === "brief-v4"
+          ? "\nÉDITION ÉDITORIALE v4. Vise 460 mots pour l’accueil et chaque prestation, 215 pour les pages secondaires et 125 pour Contact. Donne à chaque rubrique un rôle précis : un choix, une liste utile ou un exemple métier. Privilégie une réponse directe et un bouton contextualisé."
+          : copyEdition === "light-v3"
           ? "\nÉDITION ÉDITORIALE v3. Vise 750 mots pour l’accueil et chaque prestation, 330 pour les autres pages. Concentre chaque rubrique sur une question utile au visiteur. Fais suivre les explications par l’action pertinente."
           : copyEdition === "concise-v2"
           ? "\nÉDITION ÉDITORIALE v2. Prévois environ mille mots pour l’accueil et chaque prestation, quatre cent cinquante pour les autres pages, y compris l’approche. Donne à chaque rubrique une question métier distincte. Prévois une courte entrée en matière et une action concrète reliée à une destination disponible."
@@ -343,6 +345,7 @@ export async function generateSiteWithModels(options: {
         return { stage, context: { authoritative, brandHash, pagePlan, pageId, source: sourceReference, editorialVolume: "long-form-v1", previous: previous.map(page => pipelineHash(JSON.stringify(page))), ...(copyEdition !== "legacy" ? { copyEdition } : {}) },
           schema, input, ...editorial, editorialContentGuidance: (editorial.editorialContentGuidance ?? "") + limits,
           nativeBlockWriting: siteNativeBlockWritingGuidance(pageId),
+          readingListWriting: system ? siteReadingListWritingGuidance(siteReadingEditionBrief(system.id)) : undefined,
           identityGuidance: appliedIdentity ? designGuidance(appliedIdentity, stage) : undefined, system: providerSystem + guidance,
           validate(value) {
             schemaAssert(value, schema);

@@ -748,7 +748,7 @@ test('nine signed systems align section edges, service triptychs and Contact fro
       const main=rect(document.querySelector('main')),sections=document.querySelector('.inrcy-site-sections');
       const boxes=[...sections.children].filter(e=>e.matches('section,article,.inrcy-visual-index,.inrcy-editorial-pair')).map(rect);
       const cards=[...sections.querySelectorAll('a.inrcy-offer-card')];
-      return {main,boxes,total:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,
+      return {main,boxes,total:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,offerView:cards[0]?.closest('ul')?.dataset.offerView,
        cards:cards.map(a=>({box:rect(a),cta:rect(a.querySelector('.inrcy-offer-link')),rule:getComputedStyle(a).borderTopColor,href:a.dataset.sitePage})),
        form:document.querySelector('.inrcy-contact-opening form')&&rect(document.querySelector('.inrcy-contact-opening form'))};
      });
@@ -762,7 +762,13 @@ test('nine signed systems align section edges, service triptychs and Contact fro
       assert.equal(new Set(metrics.cards.map(c=>c.rule)).size,3,msg+' three tonal rules above open offer links');
       const first=metrics.cards[0];
       for(const [i,card] of metrics.cards.entries()){
-       if(width>740){
+       if(metrics.offerView==='catalogue'){
+        assert.ok(Math.abs(card.box.width-first.box.width)<=1,msg+' full-width directory rows');
+        if(i>0)assert.ok(card.box.top>=metrics.cards[i-1].box.bottom-1,msg+' successive directory rows');
+       }else if(metrics.offerView==='mosaic'&&width>740){
+        if(i>0)assert.ok(card.box.left>=first.box.right-1,msg+' companion offer column');
+        if(i===2)assert.ok(card.box.top>=metrics.cards[1].box.bottom-1,msg+' stacked companion offers');
+       }else if(width>740){
         assert.ok(Math.abs(card.box.top-first.box.top)<1&&Math.abs(card.box.bottom-first.box.bottom)<1,msg+' equal card height');
         assert.ok(Math.abs(card.cta.bottom-first.cta.bottom)<1,msg+' CTA baseline');
         assert.ok(Math.abs(card.box.width-first.box.width)<=1,msg+' card columns');

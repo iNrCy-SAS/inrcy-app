@@ -1,5 +1,6 @@
 import type { SiteGeneratedPage, SiteGeneratedPageId, SiteGeneratedProject } from "./generationContracts";
 import { staticSiteEscape as escape } from "./siteStaticRendererV1";
+import { siteDecisionLink } from "./siteDecisionLink";
 
 const words = {
   fr: ["À lire aussi", "Prendre contact"], en: ["Related pages", "Get in touch"],
@@ -65,7 +66,8 @@ export function siteReadingActions(project: SiteGeneratedProject, page: SiteGene
   if (wordCount >= 160 && last >= 2 && !page.sections.slice(-2).some(section=>section.cta) && !page.sections[last].presentation?.hideDefaultCta) {
     sectionActions.set(last,page.id === "contact" ? contact : {target:"contact",label:words[project.language][1]});
   }
-  return {opening:first?.presentation?.hideDefaultCta ? null : opening, sectionActions, card};
+  const decision = wordCount >= 120 ? siteDecisionLink(project,page,sectionActions,directoryIndex) : null;
+  return {opening:first?.presentation?.hideDefaultCta ? null : opening, sectionActions, card, decision};
 }
 
 // Use the renderer’s already-validated destinations and escaping for the visible

@@ -86,7 +86,7 @@ function longFormHarness(size,edit=(_stage,value)=>value,overrides) {
    else {
      const id=checkpoint?.slice(6),i=ids.indexOf(id);assert.notEqual(i,-1);
      const version=JSON.stringify(req.body).match(/RÉDACTION LONGUE PAR PAGE v(\d)/u)?.[1];
-     const edition=version==='3'?'light-v3':version==='2'?'concise-v2':'legacy';
+     const edition=version==='4'?'brief-v4':version==='3'?'light-v3':version==='2'?'concise-v2':'legacy';
      value={title:seed.title,tagline:seed.tagline,pages:[samplePageCopy(seed.pages[i],recipe.pages[i].blocks,i,edition)]};
    }
    return {durationMs:1100,value:edit(checkpoint,value,index)};
@@ -116,6 +116,7 @@ test('one four-page design adapts its direction, each writing brief, SEO and vis
       if(request.body.text.format.name.includes('_write_')) {
         assert.ok(body.includes(example.question));
         assert.ok(body.includes('COMPOSITION DES RUBRIQUES'));
+        assert.ok(body.includes('LECTURE PAR ÉDITION') && body.includes('une phrase courte par puce'));
         assert.ok(body.includes('Intitulé bref : explication concrète') && body.includes('Sans méthode attestée, garde items vide'));
         assert.ok(body.includes('Ne décris aucun visuel supposé'));
       } else assert.equal(body.includes('COMPOSITION DES RUBRIQUES'),false);
@@ -129,6 +130,18 @@ test('a paid long-form writing checkpoint keeps its original prompt and exact na
  const old=longFormHarness(4,undefined,{'lib/sites/siteLongFormEditorial.ts':{...previousModule,siteNativeBlockWritingGuidance:()=>''}});
  const published=await old.f.run(old.options),fingerprints=[...old.f.s.rows.values()].map(row=>row.requestHash);
  assert.ok(old.f.h.requests.every(request=>!JSON.stringify(request.body).includes('COMPOSITION DES RUBRIQUES')));
+ const resumed=longFormHarness(4);
+ assert.deepEqual(await resumed.f.run({...resumed.options,store:old.f.s}),published);
+ assert.deepEqual([...old.f.s.rows.values()].map(row=>row.requestHash),fingerprints);
+ assert.equal(resumed.f.h.requests.length,0);
+});
+test('paid native blocks replay at their original fingerprint across the editorial list release',async()=>{
+ const previousModule=runtime().load('lib/sites/siteLongFormEditorial.ts');
+ const old=longFormHarness(4,undefined,{'lib/sites/siteLongFormEditorial.ts':{...previousModule,siteReadingListWritingGuidance:()=>''}});
+ await old.f.s.open(siteLongFormPlan(sitePipelinePlan(old.ids,'fresh',undefined,true),'light-v3'));
+ const published=await old.f.run(old.options),fingerprints=[...old.f.s.rows.values()].map(row=>row.requestHash);
+ const writing=old.f.h.requests.filter(request=>request.body.text.format.name.includes('_write_'));
+ assert.ok(writing.length>0 && writing.every(request=>JSON.stringify(request.body).includes('COMPOSITION DES RUBRIQUES') && !JSON.stringify(request.body).includes('LECTURE PAR ÉDITION')));
  const resumed=longFormHarness(4);
  assert.deepEqual(await resumed.f.run({...resumed.options,store:old.f.s}),published);
  assert.deepEqual([...old.f.s.rows.values()].map(row=>row.requestHash),fingerprints);
@@ -150,7 +163,7 @@ test('nine reading languages count lexical words only in actual copy; stuffing a
  assert.equal(editorial.siteLongFormCopyIssue({...good,sections:good.sections.slice(0,5)},'fr'),'block_count');
  const altered=structuredClone(good);
  altered.sections[0].body='Matières '.repeat(280);assert.equal(editorial.siteLongFormCopyIssue(altered,'fr'),'repeated_words');
- altered.sections[0].body=good.sections[0].body.replace(/[.!?\n]/gu,',');assert.equal(editorial.siteLongFormCopyIssue(altered,'fr'),'unstructured_prose');
+ altered.sections[0].body=Array.from({length:110},(_,i)=>'terme'+i).join(', ');assert.equal(editorial.siteLongFormCopyIssue(altered,'fr'),'unstructured_prose');
  const copy=samplePageCopy({id:'services',title:'Le passage'},blocks,1);
  copy.sections[0].body=good.sections[0].body;assert.equal(editorial.siteLongFormCopyIssue(copy,'fr',[good]),'recycled_prose');
  copy.sections[0].title=good.sections[0].title;assert.equal(editorial.siteLongFormCopyIssue(copy,'fr',[good]),'repeated_heading');
@@ -158,8 +171,9 @@ test('nine reading languages count lexical words only in actual copy; stuffing a
 test('new page budgets are inclusive; headings, actions and introductions leave space for the actual sections',()=>{
  const {editorial}=longFormHarness(4);
  for(const id of ['home','services','service2','service3','about','approach','faq','area','contact']){
-  const primary=['home','services','service2','service3'].includes(id),min=primary?650:260,max=primary?850:385;
-  assert.deepEqual(editorial.sitePageWordTarget(id),{min,target:primary?750:330,max});
+  const primary=['home','services','service2','service3'].includes(id),min=primary?340:id==='contact'?80:140,max=primary?560:id==='contact'?170:290;
+  assert.deepEqual(editorial.sitePageWordTarget(id),{min,target:primary?460:id==='contact'?125:215,max});
+  assert.deepEqual(editorial.sitePageWordTarget(id,'light-v3'),primary?{min:650,target:750,max:850}:{min:260,target:330,max:385});
   assert.deepEqual(editorial.sitePageWordTarget(id,'concise-v2'),primary?{min:900,target:1000,max:1100}:{min:400,target:450,max:500});
   for(const [words,issue] of [[min-1,'short_page'],[min,null],[max,null],[max+1,'overlong_page']]){
    const count=editorial.siteEditorialBlockCount(id);
@@ -178,9 +192,26 @@ test('new page budgets are inclusive; headings, actions and introductions leave 
    assert.equal(editorial.siteLongFormCopyIssue(withField({cta:{label:'mot '.repeat(9),action:'contact'}}),'fr'),'long_action');
    assert.equal(editorial.siteLongFormCopyIssue(withField({body:sections[0].body.replaceAll('\n\n',' ')}),'fr'),'long_introduction');
    const longInterior=structuredClone(page);longInterior.sections[1].body=longInterior.sections[1].body.replaceAll('\n\n',' ');
-   assert.equal(editorial.siteLongFormCopyIssue(longInterior,'fr'),'long_paragraph');
+   if(Math.floor(words/count)>65)assert.equal(editorial.siteLongFormCopyIssue(longInterior,'fr'),'long_paragraph');
   }
  }
+});
+test('brief-v4 measures list entries separately from body paragraphs, including pasted bullets',()=>{
+ const {editorial}=longFormHarness(4);
+ const words=(stem,n)=>Array.from({length:n},(_,i)=>stem+i).join(' ');
+ const sections=Array.from({length:6},(_,i)=>({type:'story',title:'Question '+i,
+   body:words('debut'+i+'x',34)+'.\n\n'+words('suite'+i+'x',35)+'.',items:[],cta:null}));
+ const page={id:'home',title:'Choisir la finition du bois',sections};
+ const check=patch=>editorial.siteLongFormCopyIssue({...page,sections:[sections[0],{...sections[1],...patch},...sections.slice(2)]},'fr');
+ const entries=[words('pin',37),words('stylo',33),words('terre',20)];
+ assert.equal(check({body:'Trois points à vérifier.',items:entries}),null);
+ assert.equal(check({body:'Trois points à vérifier.\n'+entries.map(text=>'• '+text).join('\n')}),null);
+ assert.equal(check({body:words('lettre',65)}),null);
+ assert.equal(check({body:words('lettre',66)}),'long_paragraph');
+ assert.equal(check({body:words('nom',15),items:[words('lettre',66)]}),'long_paragraph');
+ const withButton=label=>check({cta:{action:'contact',label}});
+ assert.equal(withButton('Échanger avec notre équipe de création'),null);
+ assert.equal(withButton('Échanger avec notre équipe de création artisanale'),'long_action');
 });
 test('a previously admitted editorial plan resumes its original length even before the first direction checkpoint',async()=>{
  const {f,options,ids,editorial}=longFormHarness(4);
@@ -198,14 +229,14 @@ test('a previously admitted editorial plan resumes its original length even befo
  const resumed=longFormHarness(4);assert.deepEqual(await resumed.f.run({...resumed.options,store:f.s}),result);
  assert.equal(resumed.f.h.requests.length,0);assert.deepEqual([...f.s.rows.values()].map(row=>row.requestHash),pins);
 });
-test('a started concise-v2 generation keeps its own copy contract across a light-v3 rollout',async()=>{
+for(const [edition,version] of [['concise-v2',2],['light-v3',3]])test('a started '+edition+' generation keeps its exact paid stages across a brief-v4 rollout',async()=>{
  const {f,options,ids,editorial}=longFormHarness(4);
- const plan=siteLongFormPlan(sitePipelinePlan(ids,'fresh',undefined,true),'concise-v2');
+ const plan=siteLongFormPlan(sitePipelinePlan(ids,'fresh',undefined,true),edition);
  await f.s.open(plan);
  const site=await f.run(options);
- assert.match(JSON.stringify(f.h.requests[0].body),/ÉDITION ÉDITORIALE v2/u);
+ assert.ok(JSON.stringify(f.h.requests[0].body).includes('ÉDITION ÉDITORIALE v'+version));
  for(const page of site.pages){
-   assert.equal(editorial.siteLongFormCopyIssue(page,'fr',[],'concise-v2'),null);
+   assert.equal(editorial.siteLongFormCopyIssue(page,'fr',[],edition),null);
    assert.ok(editorial.siteVisibleCopyWords(page,'fr')>editorial.sitePageWordTarget(page.id).max);
  }
  const resumed=longFormHarness(4);
@@ -224,7 +255,7 @@ test('long-form sites validate each real writer checkpoint, fixed block count, p
    assert.equal(result.editorialVolume,'long-form-v1');assert.equal(result.designSystem,'luxe-'+size);
    assert.equal(result.pages.flatMap(p=>p.sections).length,blocks);
    assert.deepEqual([...f.s.rows.keys()],['direction',...ids.map(id=>'write_'+id),'seo']);
-   assert.match(JSON.stringify(f.h.requests[0].body),/ÉDITION ÉDITORIALE v3/u);
+   assert.match(JSON.stringify(f.h.requests[0].body),/ÉDITION ÉDITORIALE v4/u);
    assert.equal(f.s.run.calls,size+2);assert.equal(f.s.run.reservedOutputTokens+9000,tokens);
    assert.ok(f.h.requests.every(r=>r.body.text.format.name.endsWith('_v2')));
    for(const [i,page] of result.pages.entries()){

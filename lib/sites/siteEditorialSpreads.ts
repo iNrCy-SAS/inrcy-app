@@ -13,20 +13,26 @@ const labels = {
 type Language = SiteGeneratedProject["language"];
 
 /** The same editable chapters provide the index captions and the link targets. */
-export function visualChapterIndex(page: SiteGeneratedPageId, chapters: Chapter[], language: Language): string {
+export function visualChapterIndex(page: SiteGeneratedPageId, chapters: Chapter[], language: Language, system?: SiteDesignSystem): string {
   if (!["services", "service2", "service3", "approach"].includes(page)) return "";
+  const reel = system && ["luxe-6", "dynamique-8", "authentique-6"].includes(system.id);
   const pictures = new Set<string>();
-  const entries = [];
+  const entries: string[] = [];
   for (const { section, images, index } of chapters) {
     const image = images.find(photo => !pictures.has(photo.url));
     if (!image || section.type === "cta" || section.type === "contact") continue;
     pictures.add(image.url);
     const title = escape(section.title);
-    entries.push(`<a href="#inrcy-section-${page}-${index + 1}" data-inrcy-unguarded-navigation="true"><img src="${escape(image.url)}" alt="" width="${image.width}" height="${image.height}" loading="lazy" decoding="async"><span>${title}</span><b aria-hidden="true">↘</b></a>`);
+    const slideId = reel ? ` id="inrcy-spread-${page}-${entries.length + 1}"` : "";
+    entries.push(`<a${slideId} href="#inrcy-section-${page}-${index + 1}" data-inrcy-unguarded-navigation="true"><img src="${escape(image.url)}" alt="" width="${image.width}" height="${image.height}" loading="lazy" decoding="async"><span>${title}</span><b aria-hidden="true">↘</b></a>`);
     if (entries.length === 3) break;
   }
   if (entries.length < 2) return "";
   const heading = labels[language][0];
+  if (reel) {
+    const controls = entries.map((_, i) => `<a href="#inrcy-spread-${page}-${i + 1}" data-inrcy-unguarded-navigation="true" aria-label="${heading} · ${i + 1} / ${entries.length}">${i + 1}</a>`).join("");
+    return `<nav class="inrcy-chapter-reel" id="inrcy-chapters-${page}" aria-label="${heading}"><div class="inrcy-reel-bar"><p>${heading}</p><div>${controls}</div></div><div class="inrcy-reel-track" tabindex="0" role="group" aria-label="${heading}">${entries.join("")}</div></nav>`;
+  }
   return `<nav class="inrcy-visual-index" id="inrcy-chapters-${page}" aria-label="${heading}"><p>${heading}</p><div>${entries.join("")}</div></nav>`;
 }
 

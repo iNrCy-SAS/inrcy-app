@@ -44,16 +44,20 @@ export function siteInDepthProgram(editorial: SiteCreationProgram): SiteCreation
   }) };
 }
 
-export function sitePageWordTarget(id: SiteGeneratedPageId, edition: SiteCopyEdition = "light-v3") {
+export function sitePageWordTarget(id: SiteGeneratedPageId, edition: SiteCopyEdition = "brief-v4") {
   if (edition === "legacy") return isSiteEditorialPillar(id) ? { min: 1350, target: 1500, max: 1650 } : { min: 800, target: 900, max: 1000 };
   const primary = ["home", "services", "service2", "service3"].includes(id);
   if (edition === "concise-v2") return primary ? { min: 900, target: 1000, max: 1100 } : { min: 400, target: 450, max: 500 };
-  return primary ? { min: 650, target: 750, max: 850 } : { min: 260, target: 330, max: 385 };
+  if (edition === "light-v3") return primary ? { min: 650, target: 750, max: 850 } : { min: 260, target: 330, max: 385 };
+  if (id === "contact") return { min: 80, target: 125, max: 170 };
+  return primary ? { min: 340, target: 460, max: 560 } : { min: 140, target: 215, max: 290 };
 }
 export function siteEditorialBlockCount(id: SiteGeneratedPageId) {
   return isSiteEditorialPillar(id) ? 6 : id === "faq" ? 5 : 4;
 }
 const segmenters = new Map<string, Intl.Segmenter>();
+const bulletStart = /^[\t ]*[-*•][\t ]+\S/mu;
+const briefBreak = /\r?\n[\t \r]*\n|\r?\n(?=[\t ]*[-*•][\t ]+\S)/u;
 function lexemes(text: string, language: string) {
   let segmenter = segmenters.get(language);
   if (!segmenter) { segmenter = new Intl.Segmenter(language, { granularity: "word" }); segmenters.set(language, segmenter); }
@@ -65,10 +69,11 @@ export function siteVisibleCopyWords(page: CopyPage, language: string): number {
 }
 
 /** Compare prose, excluding headings, interface, CTA labels, metadata and illustration captions. */
-export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: readonly CopyPage[] = [], edition: SiteCopyEdition = "light-v3"): string | null {
+export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: readonly CopyPage[] = [], edition: SiteCopyEdition = "brief-v4"): string | null {
   if (page.sections.length !== siteEditorialBlockCount(page.id)) return "block_count";
   const { min, max } = sitePageWordTarget(page.id,edition);
   if (edition !== "legacy" && page.title && lexemes(page.title,language).length > 14) return "long_heading";
+  const brief = edition === "brief-v4";
   let total = 0;
   const headingKey = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const headers = new Set(prior.flatMap(other => other.sections.filter(section => !["contact", "cta"].includes(section.type)).map(section => headingKey(section.title))));
@@ -94,28 +99,43 @@ export function siteLongFormCopyIssue(page: CopyPage, language: string, prior: r
       if (words.length >= 24 && new Set(words).size < Math.min(20, words.length / 3)) return "repeated_words";
       // Thai commonly marks clauses with spaces instead of sentence-final punctuation.
       // For the other supported languages a long keyword list is not developed prose.
-      if (text === section.body && words.length >= 80 && language !== "th"
+      if ((!brief || !bulletStart.test(text)) && text === section.body && words.length >= 80 && language !== "th"
         && (text.match(/[.!?。！？…]+|\n\s*\n/gu)?.length ?? 0) < Math.ceil(words.length / 110)) return "unstructured_prose";
       for (const run of runs) { if (phrases.has(run)) repeated++; phrases.add(run); }
       samples += runs.length;
     }
     if (samples > 8 && repeated > Math.max(6, samples * .18)) return "recycled_prose";
     const short = ["hero", "contact", "cta"].includes(section.type);
-    if (edition !== "legacy") {
+    if (brief) {
+      if (section.cta && lexemes(section.cta.label,language).length > 6) return "long_action";
+      if (short && count > 45) return "long_opening_or_action";
+      // Body paragraphs, pasted bullets and native entries are individual reading units.
+      // Keep ordinary single newlines within the same paragraph.
+      const bodyParts = section.body.trim().split(briefBreak);
+      if (section === page.sections[0] && !bulletStart.test(bodyParts[0]) && lexemes(bodyParts[0],language).length > 45) return "long_introduction";
+      const units = [...bodyParts, ...section.items.flatMap(item => item.split(briefBreak))];
+      if (units.some(part => lexemes(part,language).length > 65)) return "long_paragraph";
+    } else if (edition !== "legacy") {
       if (section.cta && lexemes(section.cta.label,language).length > 8) return "long_action";
       if (short && count > 75) return "long_opening_or_action";
       const paragraphs = section.body.split(/\r?\n[\t \r]*\n/u).map(paragraph => lexemes(paragraph,language).length);
       if (section === page.sections[0] && paragraphs[0] > 75) return "long_introduction";
       if (paragraphs.some(words => words > 100)) return "long_paragraph";
     }
-    if (count < (short ? 12 : edition === "legacy" ? 65 : 35)) return "empty_section";
+    const minimum = brief ? (short ? 5 : 12) : short ? 12 : edition === "legacy" ? 65 : 35;
+    if (count < minimum) return "empty_section";
     total += count;
   }
   return total < min ? "short_page" : total > max ? "overlong_page" : null;
 }
 
-export function siteLongFormWritingGuidance(pageId: SiteGeneratedPageId, edition: SiteCopyEdition = "light-v3") {
+export function siteLongFormWritingGuidance(pageId: SiteGeneratedPageId, edition: SiteCopyEdition = "brief-v4") {
   const { min, max, target } = sitePageWordTarget(pageId,edition);
+  if (edition === "brief-v4") return "\nRÉDACTION LONGUE PAR PAGE v4. Écris seulement la page " + pageId + ". Objectif souple de " + target + " mots de copie, entre " + min + " et " + max
+    + " pour body et items réunis. Choisis le bas de la fourchette quand les faits suffisent. Vise des paragraphes de 20 à 40 mots, maximum 65. "
+    + "Écris un chapeau simple de deux phrases au plus (45 mots maximum). Garde chaque ouverture, CTA ou prise de contact sous 46 mots. Les boutons nomment une action réelle en six mots maximum. "
+    + "Remplace les énumérations par des items courts. Chaque puce apporte son propre critère, exemple ou geste, sans répéter la phrase d’introduction. Toutes les rubriques ne nécessitent pas une liste. "
+    + "Sépare les paragraphes par un double saut de ligne. Évite les transitions génériques, les offres répétées et toute affirmation non documentée.";
   if (edition === "light-v3") return "\nRÉDACTION LONGUE PAR PAGE v3. Écris seulement la page " + pageId + ". Objectif " + target + " mots de copie dans body et items, entre " + min + " et " + max
     + ". Donne le point essentiel dès la première phrase. Ouvre avec un H1 spécifique de quatorze mots maximum et un chapeau de deux phrases. "
     + "Réserve un exemple à la décision qu’il éclaire. Alterne texte courant, une courte liste si elle facilite un choix et un paragraphe de transition lorsqu’il suffit. "
@@ -151,4 +171,10 @@ export function siteNativeBlockWritingGuidance(pageId: SiteGeneratedPageId): str
     + "Dans un bloc services à plusieurs sujets attestés, écris dans items une entrée par sujet sous la forme « Intitulé bref : explication concrète », dans la langue du site. "
     + "Dans un bloc process, utilise les items pour des étapes établies dans leur ordre réel. Sans méthode attestée, garde items vide et propose dans body les questions que le lecteur peut préparer. Dans un récit, conserve les paragraphes dans body et laisse items vide si aucune liste n’aide. "
     + "Les photos sont choisies par le professionnel ou le système média. Ne décris aucun visuel supposé, ne crée aucun témoignage, chantier réalisé, comparaison chiffrée ou prestation pour remplir un composant.";
+}
+
+export function siteReadingListWritingGuidance(editionBrief: string): string {
+  return "\nLECTURE PAR ÉDITION. " + editionBrief
+    + " Lorsqu’une page aide à trancher entre des options ou à préparer une demande, choisis la rubrique où deux à quatre repères concrets facilitent le plus la lecture. Place-les dans items, chacun une seule fois, et leur contexte dans body. "
+    + "Pour une liste pratique, écris une phrase courte par puce, sans saisir le signe de puce. Pour un lexique ou des alternatives, associe à chaque terme son explication après un deux-points. Les autres rubriques peuvent rester narratives.";
 }

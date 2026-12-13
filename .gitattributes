@@ -42,3 +42,4 @@ supabase/migrations/20261212204016_site_workspace_photo_jobs.sql text eol=lf
 supabase/migrations/20261212211042_site_verified_admin_unlimited.sql text eol=lf
 supabase/migrations/20261212222400_site_concise_editorial_contract.sql text eol=lf
 supabase/migrations/20261212231537_site_light_editorial_contract.sql text eol=lf
+supabase/migrations/20261213103000_site_brief_editorial_contract.sql text eol=lf

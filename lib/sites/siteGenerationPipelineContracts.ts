@@ -9,7 +9,7 @@ export const SITE_PIPELINE_MODELS = {
 export type SitePipelineStage = keyof typeof SITE_PIPELINE_MODELS;
 export type SitePipelineCheckpoint = SitePipelineStage | `write_${SiteGeneratedPageId}`;
 export type SitePipelineScope = "fresh" | "design" | "text" | "seo" | "mixed";
-export type SiteCopyEdition = "legacy" | "concise-v2" | "light-v3";
+export type SiteCopyEdition = "legacy" | "concise-v2" | "light-v3" | "brief-v4";
 export type SitePipelinePlan = { version: 1 | 2; scope: SitePipelineScope; pageIds: SiteGeneratedPageId[]; copyEdition?: Exclude<SiteCopyEdition, "legacy">;
   stages: { stage: SitePipelineCheckpoint; model: string; maxOutputTokens: number; timeoutMs: number }[] };
 export type SitePipelineIdentity = { accountId: string; actorId: string; journalId: string; attempt: number; workerId: string; fence: number; inputHash: string };
@@ -138,7 +138,8 @@ export function siteLongFormPlan(previous: SitePipelinePlan, copyEdition?: SiteP
 export function sitePipelineCandidates(plan: SitePipelinePlan, historical?: SitePipelinePlan): SitePipelinePlan[] {
   const candidates = [plan];
   if (plan.version !== 2) return candidates;
-  if (plan.copyEdition === "light-v3") candidates.push({ ...plan, copyEdition: "concise-v2" });
+  if (plan.copyEdition === "brief-v4") candidates.push({ ...plan, copyEdition: "light-v3" });
+  if (plan.copyEdition === "brief-v4" || plan.copyEdition === "light-v3") candidates.push({ ...plan, copyEdition: "concise-v2" });
   if (plan.copyEdition) {
     const previous = {...plan};
     delete previous.copyEdition;

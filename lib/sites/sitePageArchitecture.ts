@@ -93,7 +93,7 @@ const formStyles: Record<Interior["form"], string> = {
 `,
 };
 
-export function sitePageArchitectureStyles(system: SiteDesignSystem): string {
+export function sitePageArchitectureStyles(system: SiteDesignSystem, hasIllustratedChapters: boolean): string {
   const { about, plate, method, form } = interiors[system.id];
   const aboutPage = '[data-page=about] #inrcy-site-main';
   const aboutGrid = aboutPage + ' .inrcy-article-opening .inrcy-article-grid:not([data-frame=text])';
@@ -139,6 +139,6 @@ ${methodStyles[method]}
 @media(min-width:900px){${aboutComposition}
 [data-page=area] #inrcy-site-main .inrcy-article-grid[data-frame=map]{grid-template-columns:${mapColumns};grid-template-areas:${mapFirst ? '"art copy" "art more"' : '"copy art" "more art"'}}
 }
-${formStyles[form]}${direction}${siteEditionArtStyles(system)}
+${formStyles[form]}${direction}${siteEditionArtStyles(system, hasIllustratedChapters)}
 `;
 }
