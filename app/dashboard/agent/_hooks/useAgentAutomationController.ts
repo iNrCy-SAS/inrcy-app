@@ -351,8 +351,10 @@ export function useAgentAutomationController({
     }
   }
 
-  async function saveSettings() {
-    if (await persistSettings()) setSettingsKey(null);
+  async function saveSettings(publicationMediaMix?: AutomationConfig["publicationMediaMix"]) {
+    // Adopt the displayed preset only for an explicit save of the publication form.
+    const configsOverride = publicationMediaMix ? { ...configs, publish: { ...configs.publish, publicationMediaMix } } : undefined;
+    if (await persistSettings({ configsOverride })) setSettingsKey(null);
   }
 
   async function setAutomationEnabled(key: AutomationKey, enabled: boolean) {

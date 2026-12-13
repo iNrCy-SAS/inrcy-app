@@ -19,52 +19,48 @@ export function parseInrAgentPublicationMediaMix(value: unknown): InrAgentPublic
   return Object.values(mix).reduce((a, b) => a + b, 0) === 100 ? mix : undefined;
 }
 
-/** Suggested display for a legacy account. Merely viewing it never switches the execution plan. */
-export function initialInrAgentPublicationMediaMix(settings: { publicationMediaMix?: InrAgentPublicationMediaMix; preferredMediaSource?: string; publicationMediaTypes?: { singleImage?: boolean; carousel?: boolean; video?: boolean }; publicationMediaRotation?: unknown; metadata?: Record<string, unknown> }): InrAgentPublicationMediaMix {
-  const saved = parseInrAgentPublicationMediaMix(settings.publicationMediaMix ?? settings.metadata?.publicationMediaMix);
-  if (saved) return saved;
+/** Only the checked formats matter for a new selection. Keep the saved weights
+ * intact for execution and retries until the publication settings are saved. */
+export function automaticInrAgentPublicationMediaMix(selected: InrAgentPublicationMediaMix): InrAgentPublicationMediaMix {
+  const active = INR_AGENT_PUBLICATION_MEDIA_CHOICES.filter(key => selected[key] > 0);
   const mix = empty();
-  const { carousel, video } = settings.publicationMediaTypes ?? {};
-  if ((settings.publicationMediaRotation ?? settings.metadata?.publicationMediaRotation) === "alternating") {
-    const count = 1 + Number(!!carousel) + Number(!!video);
-    mix.carousel3 = carousel ? Math.floor(100 / count) : 0;
-    mix.video8s = video ? Math.floor(100 / count) : 0;
-  } else {
-    mix.carousel3 = carousel ? 20 : 0;
-    mix.video8s = video ? 10 : 0;
+  if (active.length < 2) {
+    mix[active[0] ?? "imageBank"] = 100;
+    return mix;
   }
-  const singleSource = settings.preferredMediaSource === "ai_generation" ? "singleImage" : "imageBank";
-  mix[singleSource] = 100 - mix.carousel3 - mix.video8s;
+
+  // With alternatives, one video per ten posts. A bank image is a single
+  // image as well. Split their remaining share equally if both are enabled.
+  mix.video8s = selected.video8s > 0 ? 10 : 0;
+  const stillShare = 100 - mix.video8s;
+  if (selected.singleImage > 0 || selected.imageBank > 0) {
+    mix.carousel3 = selected.carousel3 > 0 ? 20 : 0;
+    mix.carousel5 = selected.carousel5 > 0 ? 10 : 0;
+    const singles = stillShare - mix.carousel3 - mix.carousel5;
+    mix.singleImage = selected.singleImage > 0 ? (selected.imageBank > 0 ? singles / 2 : singles) : 0;
+    mix.imageBank = singles - mix.singleImage;
+  } else {
+    // When only carousels are available, prefer the shorter one.
+    mix.carousel5 = selected.carousel5 > 0 ? (selected.carousel3 > 0 ? 30 : stillShare) : 0;
+    mix.carousel3 = stillShare - mix.carousel5;
+  }
   return mix;
 }
 
-/** Allocate a whole-number remainder proportionally while keeping each checked choice at least 1%. */
-function distribute(mix: InrAgentPublicationMediaMix, choice: InrAgentPublicationMediaChoice, percent: number) {
-  const others = INR_AGENT_PUBLICATION_MEDIA_CHOICES.filter(key => key !== choice && mix[key] > 0);
-  if (!others.length) return mix;
-  const adjusted = empty();
-  adjusted[choice] = percent;
-  const available = 100 - percent - others.length;
-  const total = others.reduce((sum, key) => sum + mix[key], 0);
-  const shares = others.map(key => ({ key, scaled: available * mix[key] / total }));
-  for (const {key, scaled} of shares) adjusted[key] = 1 + Math.floor(scaled);
-  const left = 100 - Object.values(adjusted).reduce((a, b) => a + b, 0);
-  shares.sort((a, b) => (b.scaled % 1) - (a.scaled % 1));
-  for (const {key} of shares.slice(0, left)) adjusted[key]++;
-  return adjusted;
+/** A preview does not migrate a legacy account or change its media source. */
+export function initialInrAgentPublicationMediaMix(settings: { publicationMediaMix?: InrAgentPublicationMediaMix; preferredMediaSource?: string; publicationMediaTypes?: { singleImage?: boolean; carousel?: boolean; video?: boolean }; metadata?: Record<string, unknown> }): InrAgentPublicationMediaMix {
+  const saved = parseInrAgentPublicationMediaMix(settings.publicationMediaMix ?? settings.metadata?.publicationMediaMix);
+  if (saved) return automaticInrAgentPublicationMediaMix(saved);
+  const mix = empty();
+  mix[settings.preferredMediaSource === "ai_generation" ? "singleImage" : "imageBank"] = 1;
+  mix.carousel3 = settings.publicationMediaTypes?.carousel ? 1 : 0;
+  mix.video8s = settings.publicationMediaTypes?.video ? 1 : 0;
+  return automaticInrAgentPublicationMediaMix(mix);
 }
 
 export function toggleInrAgentPublicationMediaChoice(mix: InrAgentPublicationMediaMix, choice: InrAgentPublicationMediaChoice, enabled: boolean) {
-  if ((mix[choice] > 0) === enabled) return mix;
-  const count = Object.values(mix).filter(value => value > 0).length;
-  return distribute(mix, choice, enabled ? Math.round(100 / (count + 1)) : 0);
-}
-
-export function setInrAgentPublicationMediaPercent(mix: InrAgentPublicationMediaMix, choice: InrAgentPublicationMediaChoice, percent: number) {
-  if (!mix[choice] || !Number.isFinite(percent)) return mix;
-  const others = INR_AGENT_PUBLICATION_MEDIA_CHOICES.filter(key => key !== choice && mix[key] > 0);
-  const next = Math.max(1, Math.min(100 - others.length, Math.round(percent)));
-  return next === mix[choice] ? mix : distribute(mix, choice, next);
+  const next = { ...mix, [choice]: enabled ? 1 : 0 };
+  return Object.values(next).some(value => value > 0) ? automaticInrAgentPublicationMediaMix(next) : mix;
 }
 
 /** Smooth weighted rotation over a deterministic cycle of 100 publications.

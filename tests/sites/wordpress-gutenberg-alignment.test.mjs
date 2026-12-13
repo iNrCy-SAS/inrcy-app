@@ -63,8 +63,8 @@ function fixture(raw=before) {
   const load=modules({'./access':access,'@/lib/sites/access':access,'./workspaceAccess':workspace,'@/lib/sites/workspaceAccess':workspace,'./wordpress':connector,'@/lib/sites/wordpress':connector,
     './siteWordPressStorage':{siteWordPressTable:table},'@/lib/aiUsageQuota':{reserveAiCredits:async()=>({reservation:{}}),commitAiCredits:async()=>{},rollbackAiCredits:async()=>{}},
     '@/lib/supabaseAdmin':{supabaseAdmin:{from:()=>profile,...editDatabase}},'@/lib/aiGatewayPolicy':{createAiOperationBudget:()=>({}),getAiFeaturePolicy:()=>({maxOutputTokens:1280})},
-    '@/lib/aiGatewayClient':{aiGenerateJSON:async options=>{state.models++;await state.onModel?.();assert.ok(options.responseSchema.schema.required.includes('alignment'));return state.answer;}},
-    './wordpressSeo':{auditWordPressSeo:()=>({findings:[]})}});
+    '@/lib/aiGatewayClient':{aiGenerateJSON:async options=>{state.models++;state.prompt=JSON.parse(options.input);await state.onModel?.();assert.ok(options.responseSchema.schema.required.includes('alignment'));return state.answer;}},
+    './wordpressSeo':modules()('lib/sites/wordpressSeo.ts')});
   const api=load('app/api/sites/wordpress/proposals/route.ts'),content=load('lib/sites/wordpressContent.ts'), actions=load('lib/sites/changeActions.ts'),store=load('lib/sites/changeStore.ts');
   const body=data=>new Request('https://app.example/api/sites/wordpress',{method:'POST',body:JSON.stringify(data),signal:state.browserSignal});
   async function propose(custom={}) {
@@ -227,4 +227,48 @@ test('a provider filter that strips the class in rendered HTML prevents verifica
   f.stored.content.rendered=after.replace(/<!--[\s\S]*?-->/gu,'');
   const verified=await f.actions.reconcileSiteWordPressChange(confirm(),change.id);
   assert.equal(verified.change.status,'applied');assert.deepEqual(f.writes,[after]);
+});
+
+test('SEO uses the current audit, requires user review and posts only the verified WordPress text once',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;
+  process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const f=fixture(), instruction='Améliore le référencement des services de cet atelier.';
+  const improved=before.replace('Commencez ici.', 'Découvrez les services de notre atelier.');
+  f.state.answer={outcome:'ready',summary:'Présentation des services',alignment:null,patch:{...empty,content:improved}};
+  const {change}=await f.propose({instruction,objective:'seo'});
+  assert.equal(f.state.prompt.objective,'seo');
+  assert.equal(f.state.prompt.pageSignals.headingCounts.h3,1);
+  assert.equal(f.state.prompt.pageSignals.pluginFieldsWritable,false);
+  assert.equal(f.state.prompt.pageSignals.links.internal,1);
+  assert.equal(change.status,'proposed');
+  assert.deepEqual(change.patch,{content:improved});
+  assert.equal((await f.propose({instruction,objective:'seo'})).change.id,change.id);
+  assert.equal(f.state.models,1);
+  assert.equal(f.state.remaining,49);
+  assert.notEqual((await f.propose({instruction})).change.id,change.id);
+  assert.deepEqual(f.writes,[]);
+  await assert.rejects(f.actions.applySiteWordPressChange(f.body({version:1,confirmPublished:false}),change.id),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
+  assert.deepEqual(f.writes,[]);
+  const confirm=()=>f.body({version:f.rows.get(change.id).version,confirmPublished:true});
+  const result=await f.actions.applySiteWordPressChange(confirm(),change.id);
+  assert.equal(result.document.content.raw,improved);
+  assert.equal(result.document.status,'publish');
+  await f.actions.applySiteWordPressChange(confirm(),change.id);
+  assert.deepEqual(f.writes,[improved]);
+});
+
+test('SEO never changes prices, links, layout or plugin settings, and releases unusable proposals',async()=>{
+  for (const [outcome,content] of [['ready','<p>Prix 500 €</p>'],['ready','<p><a href="/news">Prix 50 €</a></p>'],['align',null]]){
+    const f=fixture('<p>Prix 50 €</p>');
+    f.state.answer={outcome,summary:'Tarifs',alignment:null,patch:{...empty,content}};
+    const r=await f.propose({instruction:'Optimiser le référencement',objective:'seo'});
+    assert.equal(r.error,'SITE_AI_INVALID_RESPONSE');
+    assert.equal(f.state.remaining,50);
+    assert.deepEqual(f.writes,[]);
+  }
+  const f=fixture();
+  assert.equal((await f.propose({mode:'manual',objective:'seo'})).error,'SITE_INVALID_REQUEST');
+  assert.equal((await f.propose({objective:'theme'})).error,'SITE_INVALID_REQUEST');
+  assert.equal(f.state.models,0);
 });

@@ -1,5 +1,5 @@
 import type { SiteGeneratedProject } from "./generationContracts";
-import { staticSiteStylesFor } from "./siteStaticStyles";
+import { baseSiteStyles } from "./siteStaticStyles";
 import { resolveSiteDesignSystem } from "./siteDesignSystems";
 import { SITE_FONT_FILES } from "./siteAssetNames";
 import sansLatin from "./siteTypography/dmsans-latin";
@@ -18,10 +18,10 @@ const fontImports = SITE_FONT_FILES.map(name => `@import url("./${name}");`).joi
 /** Separate, immutable stylesheets. Font data stays local on the site's own host. */
 export function siteStyleAssets(project: SiteGeneratedProject) {
   if (!resolveSiteDesignSystem(project)) {
-    return [{ path: "assets/site.css", content: pageReset + staticSiteStylesFor(project) }];
+    return [{ path: "assets/site.css", content: pageReset + baseSiteStyles(project) }];
   }
   return [
-    { path: "assets/site.css", content: fontImports + "\n" + pageReset + staticSiteStylesFor(project, false) },
+    { path: "assets/site.css", content: fontImports + "\n" + pageReset + baseSiteStyles(project, false) },
     ...SITE_FONT_FILES.map(name => ({ path: `assets/${name}`, content: fontStyles[name] })),
   ];
 }

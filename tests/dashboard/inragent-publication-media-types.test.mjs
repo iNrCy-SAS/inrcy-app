@@ -45,7 +45,7 @@ const compiled = ts.transpileModule(source, {
 function component(locale) {
   const messages = JSON.parse(readFileSync(path.join(root, `messages/${locale}/agent.json`), "utf8"));
   const target = {};
-  const translate = (key, values = {}) => messages[key].replace("{format}", values.format || "");
+  const translate = key => messages[key];
   const deps = name => {
     if (name === "next-intl") return { useTranslations: () => translate, useLocale: () => locale };
     if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => String(key) }) };
@@ -61,31 +61,24 @@ function descendants(element, predicate) {
     [...(predicate(child) ? [child] : []), ...descendants(child, predicate)]);
 }
 
-test("les cinq choix se combinent, ajustent leur part et préservent un dernier format actif", () => {
+test("les cinq cases déterminent les parts automatiquement et le dernier format reste actif", () => {
   const Panel = component("fr-FR");
   let value = { singleImage: 100, carousel3: 0, carousel5: 0, video8s: 0, imageBank: 0 };
   const onChange = next => { value = next; };
-  const inputs = type => descendants(Panel({ value, onChange, disabled: false }),
-    el => el.type === "input" && el.props.type === type);
-  const buttons = delta => descendants(Panel({ value, onChange, disabled: false }),
-    el => el.props?.delta === delta);
-  assert.equal(inputs("checkbox").length, 5);
-  assert.equal(inputs("checkbox")[0].props.disabled, true);
-  assert.equal(inputs("range").length, 0);
-  assert.ok([...buttons(-1), ...buttons(1)].every(button => button.props.disabled));
-  for (let index = 1; index < 5; index++) {
-    inputs("checkbox")[index].props.onChange({ currentTarget: { checked: true } });
-  }
-  assert.equal(buttons(1).length, 5);
-  const before = value.carousel5;
-  buttons(1)[2].props.onStep();
-  assert.equal(value.carousel5, before + 1);
-  buttons(-1)[2].props.onStep();
-  assert.equal(value.carousel5, before);
-  assert.equal(Object.values(value).reduce((sum, share) => sum + share, 0), 100);
-  for (let index = 0; index < 4; index++) inputs("checkbox")[index].props.onChange({ currentTarget: { checked: false } });
+  const controls = () => descendants(Panel({ value, onChange, disabled: false }),
+    el => el.type === "input" || el.type === "button" || el.props?.tabIndex != null);
+  const toggle = (index, checked) => controls()[index].props.onChange({ currentTarget: { checked } });
+  assert.deepEqual(controls().map(control => control.props.type), Array(5).fill("checkbox"));
+  assert.equal(controls()[0].props.disabled, true);
+  toggle(1, true);
+  toggle(3, true);
+  assert.deepEqual(value, { singleImage: 70, carousel3: 20, carousel5: 0, video8s: 10, imageBank: 0 });
+  toggle(2, true);
+  toggle(4, true);
+  assert.deepEqual(value, { singleImage: 30, carousel3: 20, carousel5: 10, video8s: 10, imageBank: 30 });
+  for (let index = 0; index < 4; index++) toggle(index, false);
   assert.equal(value.imageBank, 100);
-  assert.equal(inputs("checkbox")[4].props.disabled, true);
+  assert.equal(controls()[4].props.disabled, true);
 });
 
 test("enregistrer puis rouvrir les quatre combinaisons conserve les autres réglages", () => {
@@ -142,7 +135,7 @@ function fixture(locale, solo = false) {
   const markup = renderToStaticMarkup(createElement(component(locale), {
     value: solo
       ? { singleImage: 0, carousel3: 0, carousel5: 0, video8s: 0, imageBank: 100 }
-      : { singleImage: 30, carousel3: 20, carousel5: 20, video8s: 15, imageBank: 15 },
+      : { singleImage: 30, carousel3: 20, carousel5: 10, video8s: 10, imageBank: 30 },
     onChange: () => {}, disabled: false,
   }));
   return `<!doctype html><html lang="${locale}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
@@ -150,41 +143,39 @@ function fixture(locale, solo = false) {
     </style></head><body><h3 id="agent-media-mix-title">Formats</h3>${markup}</body></html>`;
 }
 
-for (const engine of [chromium, webkit]) test(`${engine.name()}: five media columns, step buttons and percentages stay accessible in every locale`, async () => {
+for (const engine of [chromium, webkit]) test(`${engine.name()}: five media choices and read-only shares stay aligned and accessible in every locale`, async () => {
   const browser = await engine.launch();
   try {
     const page = await browser.newPage();
     const locales = ["fr-FR", "en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
-    for (const width of [320, 375, 538, 539, 768, 1366]) for (const locale of locales) {
+    for (const width of [320, 390, 538, 539, 768, 1440]) for (const locale of locales) {
       await page.setViewportSize({ width, height: 768 });
       await page.setContent(fixture(locale));
       const group = page.getByRole("group", { name: "Formats" });
       assert.equal(await group.getByRole("checkbox").count(), 5);
-      assert.equal(await group.getByRole("spinbutton").count(), 5);
-      assert.equal(await group.getByRole("button").count(), 10);
-      assert.equal(await group.getByRole("slider").count(), 0);
+      assert.equal(await group.locator('button, input:not([type="checkbox"]), [role="spinbutton"], [role="slider"], [tabindex]').count(), 0);
+      const percentages = new Intl.NumberFormat(locale, { style: "percent" });
+      assert.deepEqual(await group.locator(".percent").allTextContents(), [30, 20, 10, 10, 30].map(part => percentages.format(part / 100)));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, locale);
-      const offscreen = await group.locator("label,label span,button,.percent").evaluateAll(els => els.filter(el => {
+      const offscreen = await group.locator("label,label span,.percent").evaluateAll(els => els.filter(el => {
         const bounds = el.getBoundingClientRect();
         return bounds.left < 0 || bounds.right > innerWidth || el.scrollWidth > el.clientWidth + 1
-          || (el.tagName === "BUTTON" && (bounds.width < 24 || bounds.height < 32));
+          || (el.tagName === "LABEL" && (bounds.width < 44 || bounds.height < 44));
       }).map(el => el.textContent || el.type));
       assert.deepEqual(offscreen, [], `${locale} at ${width}px`);
-      for (const selector of ["label", ".percent", "button"]) {
+      for (const selector of ["label", ".percent"]) {
         const tops = await group.locator(selector).evaluateAll(els => els.map(el => el.getBoundingClientRect().top));
         assert.ok(Math.max(...tops) - Math.min(...tops) < 1, `${selector} aligned in ${locale} at ${width}px`);
       }
       await group.getByRole("checkbox").first().focus();
       await page.keyboard.press("Tab");
-      assert.equal(await group.getByRole("button").first().evaluate(el => el === document.activeElement), true);
-      await page.keyboard.press("Tab");
-      assert.equal(await group.getByRole("spinbutton").first().evaluate(el => el === document.activeElement), true);
+      assert.equal(await group.getByRole("checkbox").nth(1).evaluate(el => el === document.activeElement), true);
     }
     for (const locale of locales) {
       await page.setContent(fixture(locale, true));
       for (const [width, zoom] of [[320, 1], [539, 1], [675, 1.25], [810, 1.5], [1024, 1.25]]) {
         await page.setViewportSize({ width, height: 768 });
-        const fit = await page.locator('[aria-valuenow="100"]').evaluate((el, scale) => {
+        const fit = await page.locator('[data-selected="true"] .percent').evaluate((el, scale) => {
           document.body.style.zoom = String(scale);
           const text = document.createRange();
           text.selectNodeContents(el);

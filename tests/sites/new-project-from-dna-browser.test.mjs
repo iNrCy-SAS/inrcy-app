@@ -625,7 +625,7 @@ test('the fresh creator exposes exactly the three prices and gates generation wh
   assert.deepEqual(unexpected,[],'checking offers and generation access must not purchase an option or spend credits');
  }finally{await browser.close();}
 });
-async function openStudioBlockEdit(page, {exhausted = false} = {}) {
+async function prepareStudioBlockEdit(page, {exhausted = false, examples = false} = {}) {
  const {compositionProject}=await import('./composition-renderer.fixture.mjs');
  const source=compositionProject('graphic',false),key=drafts.quickDraftKey('studio');
  const load=modules(),program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
@@ -633,6 +633,7 @@ async function openStudioBlockEdit(page, {exhausted = false} = {}) {
  source.pages=source.pages.filter(page=>ids.has(page.id));
  source.artDirection.sections=source.artDirection.sections.filter(page=>ids.has(page.pageId));
  Object.assign(source,{creationProgram:{version:2,id:program.id},designIdentity:'dynamic',designSystem:'dynamique-4'});
+ if(examples)Object.assign(source.pages[0].sections[1],{cta:null,presentation:{hideDefaultCta:true}});
  const site=load('lib/sites/generatedProject.ts').parseGeneratedSite(source);
  const saved=drafts.encodeSiteQuickDraft({...drafts.emptySiteQuickDraft(ACCOUNT),enrichmentComplete:true,
   result:{ok:true,version:1,accountId:ACCOUNT,dnaRevision:REVISION,persisted:false,project:site}});
@@ -645,7 +646,7 @@ async function openStudioBlockEdit(page, {exhausted = false} = {}) {
  page.setDefaultTimeout(7500);
   await page.route('**/*',route=>{
    const request=route.request(),pathname=new URL(request.url()).pathname;
-   if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'});
+   if(pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main></main>'});
    const asset=designAsset(route,pathname);if(asset)return asset;
    if(pathname==='/api/sites/refine'&&request.method()==='POST'){
     const body=request.postDataJSON();paid.push(body);
@@ -666,15 +667,77 @@ async function openStudioBlockEdit(page, {exhausted = false} = {}) {
    unexpected.push([request.method(),pathname]);return route.abort();
   });
   await page.goto('https://studio.example.test/studio');await page.evaluate(([key,raw])=>localStorage.setItem(key,raw),[key,saved]);
+  if(examples){
+   await page.evaluate(()=>{window.siteAllowance={limit:50,remaining:9,nextEligibleAt:null,generationCost:40,editCost:1};});
+   await page.addStyleTag({content:'body{margin:0;font:14px/1.45 system-ui,sans-serif}'});
+  }
   for(const name of ['SiteQuickCreate','SiteFullPreview'])await page.addStyleTag({content:fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1')});
   await page.addScriptTag({content:workspaceBundle(false,true)});
   await page.getByRole('button',{name:dictionary.siteDraftEdit}).click();
   await page.locator('#quick-site-ai-scope').selectOption('home:0');
+  return {key,site,after,writes,paid,unexpected,preview:page.locator('[data-site-full-preview]')};
+}
+
+async function openStudioBlockEdit(page,options) {
+  const session=await prepareStudioBlockEdit(page,options);
   await page.getByRole('button',{name:dictionary.siteEditAi}).click();
   await page.locator('#quick-site-ai-edit').fill('Reformuler le premier bloc.');
   await page.getByRole('button',{name:dictionary.quickApply,exact:true}).click();
-  return {key,site,after,writes,paid,unexpected,preview:page.locator('[data-site-full-preview]')};
+  return session;
 }
+
+test('block AI examples adapt to the selected part and rendered buttons, with an editable request before charging', {timeout:90000}, async()=>{
+ const {chromium,webkit,expect}=require('@playwright/test');
+ for(const [engine,width,height] of [[chromium,1440,900],[webkit,390,844],[chromium,320,568]]){
+  const browser=await engine.launch();
+  try{
+   const page=await browser.newPage({viewport:{width,height},isMobile:width<500,hasTouch:width<500});
+   const {writes,paid,unexpected,preview}=await prepareStudioBlockEdit(page,{examples:true});
+   const group=preview.getByRole('group',{name:dictionary.siteEditExamples});
+   const mode=preview.locator('#quick-site-block-mode'),scope=preview.locator('#quick-site-ai-scope');
+   const field=preview.locator('#quick-site-ai-edit');
+   const choose=name=>group.getByRole('button',{name:dictionary[name],exact:true});
+   const center=choose('siteEditCenterTitle'),blue=choose('siteEditBlueButton'),shorten=choose('siteEditShortenText');
+   await expect(group).toHaveCount(0);
+   await preview.getByRole('button',{name:dictionary.siteEditAi}).click();
+   await expect(mode).toHaveValue('auto');
+   await expect(group.getByRole('button')).toHaveCount(3);
+   await expect(preview.locator('#inrcy-section-home-1 .inrcy-site-cta')).toBeVisible();
+   if(process.env.INRCY_SITE_RESULT_SCREENSHOTS)await page.screenshot({path:path.join(process.env.INRCY_SITE_RESULT_SCREENSHOTS,'studio-consignes-'+width+'.png')});
+   assert.ok(await preview.locator('[data-pick-block]').evaluate(node=>node.clientHeight>=innerHeight*.2));
+   assert.ok(await group.evaluate(node=>{
+    const form=node.closest('form'),bounds=form.getBoundingClientRect();
+    return form.scrollWidth<=form.clientWidth+1&&[...node.querySelectorAll('button')].every(button=>{
+     const box=button.getBoundingClientRect();
+     return box.top>=bounds.top&&box.bottom<=bounds.bottom+1&&button.scrollWidth<=button.clientWidth+1;
+    });
+   }), 'examples fit beside the preview at '+width);
+   await center.press('Enter');await expect(field).toHaveValue(dictionary.siteEditCenterTitle);await expect(field).toBeFocused();
+   await blue.click();await expect(field).toHaveValue(dictionary.siteEditBlueButton);
+   await mode.selectOption('design');await expect(shorten).toHaveCount(0);await expect(blue).toBeVisible();
+   await scope.selectOption('home:1');
+   await expect(preview.locator('#inrcy-section-home-2 :is(.inrcy-site-cta,.inrcy-decision-link)')).toHaveCount(0);
+   await expect(blue).toHaveCount(0);await expect(center).toBeVisible();
+   await expect(field).toHaveValue('');
+   await field.fill('Conserve la ponctuation.');await center.click();
+   await expect(field).toHaveValue('Conserve la ponctuation.\n'+dictionary.siteEditCenterTitle);
+   await mode.selectOption('images');await expect(group).toHaveCount(0);
+   await scope.selectOption('site');await expect(group).toHaveCount(0);
+   await scope.selectOption('header');await expect(group).toHaveCount(0);
+   await scope.selectOption('home:0');await mode.selectOption('text');
+   await expect(group.getByRole('button')).toHaveCount(1);await expect(shorten).toBeVisible();
+   await field.fill('');await shorten.click();await expect(field).toHaveValue(dictionary.siteEditShortenText);
+   const instruction=dictionary.siteEditShortenText+' en conservant les dates.';
+   await field.fill(instruction);
+   assert.deepEqual(paid,[]);assert.deepEqual(writes,[]);assert.deepEqual(unexpected,[]);
+   await preview.getByRole('button',{name:dictionary.quickApply,exact:true}).click();
+   await expect(preview.locator('[data-site-comparison]')).toBeVisible();
+   assert.equal(paid.length,1);assert.equal(paid[0].instruction,instruction);
+   assert.deepEqual(paid[0].blockTarget,{pageId:'home',sectionIndex:0,part:'text'});
+   await expect(group).toHaveCount(0);assert.deepEqual(unexpected,[]);
+  }finally{await browser.close();}
+ }
+});
 
 test('before and after preview, undo and redo reuse one successful AI edit and persist only the chosen revision', {timeout:60000}, async()=>{
  const {chromium,expect}=require('@playwright/test'),browser=await chromium.launch();

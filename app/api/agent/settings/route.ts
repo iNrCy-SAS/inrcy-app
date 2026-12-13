@@ -41,7 +41,7 @@ import {
 } from "@/lib/standardAgentPolicy";
 import { getAppOriginFromRequest } from "@/lib/cronAuth";
 import { INR_AGENT_MEDIA_REFERENCES_KEY, isInrAgentAnimationProviderConsent, parseInrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
-import { initialInrAgentPublicationMediaMix, parseInrAgentPublicationMediaMix } from "@/lib/inrAgentPublicationMediaMix";
+import { automaticInrAgentPublicationMediaMix, initialInrAgentPublicationMediaMix, parseInrAgentPublicationMediaMix } from "@/lib/inrAgentPublicationMediaMix";
 import { downloadInrAgentReferences } from "@/lib/inrAgentMediaReferencesServer";
 import {
   analyzeInrAgentEditorialPlanChange,
@@ -640,7 +640,7 @@ async function saveAgentSettingsHandler(request: Request) {
   const mixValues = [publishInput?.publicationMediaMix, publishInput?.metadata?.publicationMediaMix].filter(value => value !== undefined);
   const submittedMix = parseInrAgentPublicationMediaMix(mixValues[0]);
   if (mixValues.length && (!submittedMix || mixValues.some(value => JSON.stringify(parseInrAgentPublicationMediaMix(value)) !== JSON.stringify(submittedMix)))) {
-    return NextResponse.json({ code: "inr_agent_publication_media_mix_invalid", error: "Répartissez 100 % entre les formats de publication sélectionnés." }, { status: 400 });
+    return NextResponse.json({ code: "inr_agent_publication_media_mix_invalid", error: "Sélectionnez au moins un format de publication et réessayez." }, { status: 400 });
   }
   const requestedAdminOptions = requestedInrAgentAdminOptions(requestBody?.settings);
   const access = await resolveInrAgentPublicationOptionAccess(supabaseAdmin as unknown as InrAgentPublicationOptionClient, { accountId: activeUserId, actorAuthUserId: authUserId });
@@ -711,13 +711,17 @@ async function saveAgentSettingsHandler(request: Request) {
     existingGlobalResult.data as DbAgentGlobalSettingsRow | null,
     existingRows,
   );
-  // Older clients can update unrelated settings after an account has opted in.
-  // Preserve the saved choice, including the deferred next-cycle version.
-  if (!submittedMix) {
-    const savedMix = sanitizeInrAgentAutomationSettings("publish", rowToAutomation(existingByKey.get("publish"), true)).publicationMediaMix
-      ?? currentSettings.automations.publish.publicationMediaMix;
-    if (savedMix) settings.automations.publish = sanitizeInrAgentAutomationSettings("publish", { ...settings.automations.publish, publicationMediaMix: savedMix });
-  }
+  // The settings endpoint also receives unrelated edits and older clients.
+  // Never rewrite an unchanged or deferred schedule. For a new selection
+  // treat positive fields as checkboxes, not as client-authorised weights.
+  const savedMix = sanitizeInrAgentAutomationSettings("publish", rowToAutomation(existingByKey.get("publish"), true)).publicationMediaMix
+    ?? currentSettings.automations.publish.publicationMediaMix;
+  const selectedMix = submittedMix && JSON.stringify(submittedMix) !== JSON.stringify(savedMix)
+    ? automaticInrAgentPublicationMediaMix(submittedMix)
+    : savedMix;
+  if (selectedMix) settings.automations.publish = sanitizeInrAgentAutomationSettings("publish", {
+    ...settings.automations.publish, publicationMediaMix: selectedMix,
+  });
   const requestedPublish = settings.automations.publish;
   const adminMetadata = { ...requestedPublish.metadata };
   delete adminMetadata.adminPublishOptIn;

@@ -1058,3 +1058,49 @@ test('the visible hero title never replaces its eyebrow and returning only unrel
   const bad=harness({http:()=>({durationMs:200,value:{changes:[title]}})});
   await assert.rejects(bad.run({source,blockTarget,instruction:'Réécris le paragraphe.'}),e=>e.code==='SITE_AI_INVALID_RESPONSE');
 });
+
+test('AI changes only the requested visual property and replays its exact accepted value',async()=>{
+  for (const [instruction,expected] of [
+    ['Centre le titre',{headingAlign:'center'}],
+    ['Remplace le titre par « Notre conseil, votre projet »',{heroHeading:'Notre conseil, votre projet'}],
+    ['Change la couleur du titre en #225599 et la position du texte à droite',{headingColor:'#225599',bodyAlign:'right'}],
+    ['Agrandis le titre',{headingSize:'large'}],
+    ['Mets le bouton en bleu',{ctaColor:'#1122cc'}],
+    ['Mets le fond du bouton en #C02E54 sans modifier le texte',{ctaColor:'#c02e54'}],
+    ['Aligne le bouton à droite',{ctaAlign:'right'}],
+    ['Décale le texte à droite',{bodyAlign:'right'}],
+    ['Change la couleur du titre en #FFAA00',{headingColor:'#ffaa00'}],
+    ['Centre le titre et mets le bouton en bleu',{headingAlign:'center',ctaColor:'#1122cc'}],
+    ['Mets le texte en #CC0000, le titre en #085EA2',{bodyColor:'#cc0000',headingColor:'#085ea2'}],
+  ]) {
+    const suggestions={heroHeading:'Votre projet',title:'Le conseil',body:'Le conseil pour votre projet.',background:'#abcdef',headingColor:'#aaaaaa',headingSize:'large',headingAlign:'left',bodyAlign:'left',bodyColor:'#222222',ctaColor:'#1122cc',ctaAlign:'center'};
+    const changes=Object.entries(suggestions).map(([field,value])=>({field,value}));
+    const f=harness({http:()=>({durationMs:200,value:{changes}})});
+    const source=structuredClone(f.project),saved=structuredClone(source);
+    saved.pages[0].sections[0].presentation=expected;
+    const request={source,blockTarget:{pageId:'home',sectionIndex:0,part:'auto'},instruction};
+    assert.deepEqual(await f.run(request),saved,instruction);
+    assert.deepEqual(await f.run(request),saved);
+    assert.deepEqual(source,f.project);
+    assert.equal(f.h.requests.length,1);
+    assertStrict(f.h.requests[0].body.text.format.schema);
+  }
+});
+test('multiple revisions respect existing choices and moving a photo keeps its source',()=>{
+  const {requestedBlockChanges:limit}=runtime().load('lib/sites/siteRequestedBlockChanges.ts');
+  const extra={field:'photos',value:[2]};
+  assert.deepEqual(limit("Place l’image à gauche du texte",false,[extra,{field:'body',value:'non'},{field:'mediaSide',value:'right'}]),[{field:'mediaSide',value:'left'}]);
+  const {siteBlockRefinement:edit}=runtime().load('lib/sites/siteBlockRefinement.ts');
+  const project=artifact(),section=project.pages[1].sections[1];
+  project.visuals={hero:{id:'portrait'},gallery:[{id:'atelier'}]};
+  section.presentation={imageIds:['portrait'],headingColor:'#334455',background:'#ffffff'};
+  const target={pageId:'services',sectionIndex:1,part:'design'};
+  const after=edit(project,target).apply({changes:[{field:'mediaSide',value:'left'}]},()=>{});
+  assert.deepEqual(after,{...section,presentation:{...section.presentation,mediaSide:'left'}});
+});
+test('visual patches reject CSS, arbitrary positions and edits to a different tab',async()=>{
+  for (const [part,field,value] of [['design','headingAlign','absolute'],['design','headingColor','#abcdef;}x{'],['text','ctaColor','#556677']]){
+    const f=harness({http:()=>({durationMs:200,value:{changes:[{field,value}]}})});
+    await assert.rejects(f.run({source:f.project,blockTarget:{pageId:'home',sectionIndex:0,part},instruction:'Modifie ce bloc'}),e=>e.code==='SITE_AI_INVALID_RESPONSE');
+  }
+});

@@ -19,8 +19,19 @@ function exactTitleRequest(instruction: string): string | undefined {
   const command = /^(?:(?:remplace[rz]?|change[rz]?|modifie[rz]?|renomme[rz]?)\s+(?:le\s+)?titre\s+(?:par|en)|(?:set|change|rename|replace)\s+(?:the\s+)?title\s+(?:to|with))\s*(?:«\s*([^»]+?)\s*»|“([^”]+)”|"([^"]+)")\s*[.!]?$/iu.exec(instruction.trim());
   return command?.slice(1).find(value => value !== undefined);
 }
+const SEO_BRIEF = `
+Objectif SEO. Analyse les mesures et la page en tant que lecteur. Conserve la langue d’origine de la page, même si le résumé est dans une autre langue.
+Optimise le titre éditorial, l’extrait et les passages utiles parmi les seuls champs autorisés. Identifie la question réelle du lecteur et réponds-y dès le début. Privilégie des termes métiers précis et des intertitres descriptifs. Un lieu n’est pertinent que s’il est attesté et utile ici. Pas de répétitions artificielles.
+Si pertinent, vise un titre lisible de 25 à 65 caractères et un extrait autonome de 70 à 170 caractères. L’extrait WordPress ne remplace pas forcément la meta description. Conserve les titres de marque, noms propres, chiffres et coordonnées. Ne remplis pas un champ pour sa seule longueur.
+L’audit concerne un fragment. Un signal inconnu ne prouve aucune absence. Ne change ni attribut, ni niveau de titre, ni balise, ni alignement. Dans le résumé, explique le gain pour le lecteur et, si nécessaire, indique la vérification à faire dans WordPress. N’annonce aucune modification du référencement technique, des extensions, du classement ou de l’indexation. Si aucune amélioration de texte pertinente n’est possible, choisis unchanged.`;
+
+// An SEO edit must not rewrite a price, opening hour, phone number or address.
+function seoFacts(value: string) {
+  return JSON.stringify((value.replace(/<[^>]*>/gu," ").match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\d+(?:[.,:]\d+)*(?:\s*[%€$£])?/giu) ?? []).map(token=>token.replace(/\s/gu,"")).sort());
+}
+
 export function siteImprovementPrompt(document: WordPressContentDocument, instruction: string, locale: string | undefined,
-  profile: ReturnType<typeof buildNormalizedAiGenerationProfile>) {
+  profile: ReturnType<typeof buildNormalizedAiGenerationProfile>, objective?: "seo") {
   const exactTitle = exactTitleRequest(instruction);
   const allowedFields = wordPressImprovementFields(document).filter(field => field === "title" || exactTitle === undefined);
   if (!allowedFields.length) throw new SiteApiError("SITE_EDITOR_UNSUPPORTED", 422);
@@ -33,7 +44,8 @@ Ne fournis que les champs allowedFields : les autres valent null. Un champ incha
 Conserve les faits, noms d'entreprise, services, lieux, coordonnées, tarifs, certifications et promesses attestés dans le document. N'invente aucun chiffre, avis ou garantie. L'ADN aide à ajuster le ton : s'il ne correspond pas clairement à l'identité de ce site, conserve l'identité du document. Ne remplace des faits que si la demande de l'utilisateur fournit explicitement leur nouvelle valeur.
 Marque outcome=ready uniquement si le patch textuel accomplit la demande entière sur ce document avec les champs autorisés. Réserve les changements aux champs demandés.
 Pour une demande explicite et exclusive d’alignement horizontal du texte d’un unique titre ou paragraphe Gutenberg natif, utilise outcome=align lorsque content est autorisé et que la demande fournit son texte exact. Retourne alignment={block:heading|paragraph,text:texte visible exact présent dans la demande,direction:left|center|right}, et tous les champs de patch à null. Ne génère jamais de balisage pour un changement visuel. Pour tout autre outcome, alignment vaut null.
-Une cible ou une valeur insuffisamment précise exige outcome=clarify. Une demande de thème, d’image, de structure, de publication, d’autre contenu ou de champ protégé exige outcome=unsupported si elle ne peut pas être entièrement satisfaite. Une demande déjà satisfaite vaut outcome=unchanged. Dans chacun de ces trois cas, tous les champs du patch valent null. Ne substitue aucune correction de texte à une action impossible.`;
+Une cible ou une valeur insuffisamment précise exige outcome=clarify. Une demande de thème, d’image, de structure, de publication, d’autre contenu ou de champ protégé exige outcome=unsupported si elle ne peut pas être entièrement satisfaite. Une demande déjà satisfaite vaut outcome=unchanged. Dans chacun de ces trois cas, tous les champs du patch valent null. Ne substitue aucune correction de texte à une action impossible.` + (objective === "seo" ? SEO_BRIEF : "");
+  const audit = auditWordPressSeo(document);
   const input = JSON.stringify({ language, request: clean(instruction, 2000), allowedFields,
     document: { kind: document.kind, status: document.status, editor: document.editor.kind,
       title: document.title.raw, excerpt: allowedFields.includes("excerpt") ? document.excerpt.raw : null,
@@ -48,14 +60,21 @@ Une cible ou une valeur insuffisamment précise exige outcome=clarify. Une deman
         values: dnaList(profile.memory.values, 6, 120), brandPersonality: dnaList(profile.memory.brandPersonality, 6, 120),
         preferredVocabulary: dnaList(profile.memory.preferredVocabulary, 10, 80), forbiddenVocabulary: dnaList(profile.memory.forbiddenVocabulary, 10, 80) },
     },
-    audit: auditWordPressSeo(document).findings.map(finding => ({ code: finding.code, status: finding.status })),
+    audit: audit.findings.map(finding => ({ code: finding.code, status: finding.status })),
+    ...(objective === "seo" ? { objective, pageSignals: {
+      words: audit.metrics.wordCount,
+      title: { source: audit.metrics.title.source, length: audit.metrics.title.length, confirmed: audit.metrics.title.confirmed },
+      description: { source: audit.metrics.description.source, length: audit.metrics.description.length, confirmed: audit.metrics.description.confirmed },
+      headingCounts: audit.metrics.headingCounts, images: audit.metrics.images, links: audit.metrics.links,
+      incomplete: document.content.renderedTruncated, pluginFieldsWritable: false,
+    } } : {}),
   });
   if (system.length + input.length > 32000) throw new SiteApiError("SITE_CONTENT_TOO_LARGE", 413);
   return { system, input, allowedFields, exactTitle };
 }
 export async function generateSiteImprovement(accountId: string, document: WordPressContentDocument, instruction: string, locale?: string,
   readAlignmentFormat?: (block: AlignmentRequest["block"]) => Promise<AlignmentFormat | null>,
-  beforeProvider?: () => Promise<void>): Promise<{ patch: SiteWordPressPatch; summary: string; alignment?: AlignmentProof }> {
+  beforeProvider?: () => Promise<void>, objective?: "seo"): Promise<{ patch: SiteWordPressPatch; summary: string; alignment?: AlignmentProof }> {
   const [business, professional, memory] = await Promise.all([
     supabaseAdmin.from("business_profiles").select("*").eq("user_id", accountId).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
     supabaseAdmin.from("profiles").select("company_legal_name,hq_country").eq("user_id", accountId).maybeSingle(),
@@ -65,7 +84,7 @@ export async function generateSiteImprovement(accountId: string, document: WordP
   const businessData: Record<string, unknown> = { ...business.data };
   if (memory.data && Object.hasOwn(memory.data, "memory")) businessData.ai_memory = memory.data.memory;
   const profile = buildNormalizedAiGenerationProfile({ business: businessData, profile: professional.data ?? {} });
-  const prompt = siteImprovementPrompt(document, instruction, locale, profile);
+  const prompt = siteImprovementPrompt(document, instruction, locale, profile, objective);
   const budget = createAiOperationBudget("sites.improve"), maxOutputTokens = getAiFeaturePolicy("sites.improve").maxOutputTokens;
   await beforeProvider?.();
   let response: Record<string, unknown>;
@@ -90,6 +109,7 @@ export async function generateSiteImprovement(accountId: string, document: WordP
   if (literalAlignment && (document.editor.kind !== "gutenberg" || !prompt.allowedFields.includes("content"))) throw new SiteApiError("SITE_WORDPRESS_REQUEST_UNSUPPORTED", 422);
   if (literalAlignment && response.outcome === "ready") throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
   if (response.outcome === "align") {
+    if (objective === "seo") throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
     if (document.editor.kind !== "gutenberg" || !document.content.raw || !prompt.allowedFields.includes("content") || !readAlignmentFormat) throw new SiteApiError("SITE_WORDPRESS_REQUEST_UNSUPPORTED", 422);
     const request = response.alignment;
     if (!isAlignmentRequest(request) || Object.keys(request).length !== 3 || !response.patch || typeof response.patch !== "object"
@@ -117,6 +137,13 @@ export async function generateSiteImprovement(accountId: string, document: WordP
   const patch = normalizeSitePatch(response.patch, true);
   if (Object.keys(patch).some(field => !prompt.allowedFields.includes(field as keyof SiteWordPressPatch))) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
   if (prompt.exactTitle !== undefined && patch.title !== prompt.exactTitle) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
-  validateWordPressContentPatch(document, patch);
+  if (objective === "seo") {
+    for (const key of Object.keys(patch) as (keyof SiteWordPressPatch)[]) {
+      const proposed = patch[key]!, original = document[key].raw ?? "";
+      if (!textContent(proposed, 300) || seoFacts(original) !== seoFacts(proposed)) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
+    }
+    try { validateWordPressContentPatch(document, patch); }
+    catch { throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502); }
+  } else validateWordPressContentPatch(document, patch);
   return { patch, summary: clean(response.summary, 800) };
 }

@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import type { SiteGeneratedProject } from "./generationContracts";
 import { renderStaticSiteBody, staticSiteBaseUrl, staticSiteEscape, staticSitePages, staticSiteProject } from "./siteStaticRenderer";
 import { staticSitePageHead } from "./siteStaticSeo";
+import { blockAppearanceStyles } from "./siteBlockAppearance";
+import { generatedAccentText } from "./generatedProject";
 import { siteStyleAssets } from "./siteStyleAssets";
 import { SITE_NEWS_RESIZE_SCRIPT } from "./siteStaticNewsResizeScript";
 import { SITE_PROJECT_MAX_BYTES } from "./siteProjectLimits";
@@ -37,9 +39,12 @@ export function buildStaticSiteBundle(input: { project: SiteGeneratedProject; ba
   const files: StaticSiteFile[] = pages.map(page => {
     const body = renderStaticSiteBody({ project, pageId: page.key, urls, newsWidget: input.newsWidget, contactAction: input.contactAction, socialLinks: socials });
     const head = staticSitePageHead({ project, page, baseUrl, body, socials, indexable: input.indexable });
+    // Keep page-specific edits out of the shared stylesheet (the host caps each file at 256 KiB).
+    const localStyle = project.artDirection?.version === 2 ? blockAppearanceStyles(project, generatedAccentText, page.key) : "";
     const tags = { "inrcy-site-id": identity.siteId, "inrcy-publication-id": identity.publicationId, "inrcy-publication-version": String(identity.version), "inrcy-project-hash": projectHash };
     const content = `<!doctype html>\n<html lang="${project.language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head.listing}<link rel="stylesheet" href="${e(assetsBaseUrl + "site.css")}">`
       + Object.entries(tags).map(([name, value]) => `<meta name="${name}" content="${e(value)}">`).join("")
+      + (localStyle ? `<style>${localStyle}</style>` : "")
       + head.sharing
       + (page.key === "home" && input.newsWidget && project.artDirection?.version === 2 ? `<script>${SITE_NEWS_RESIZE_SCRIPT}</script>` : "")
       + `</head><body>${body}</body></html>\n`;

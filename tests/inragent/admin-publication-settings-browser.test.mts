@@ -9,6 +9,7 @@ import { IntlMessageFormat } from "intl-messageformat";
 import postcss from "postcss";
 import ts from "typescript";
 import type { InrAgentMediaReferences } from "../../lib/inrAgentMediaReferences.ts";
+import type { InrAgentPublicationMediaMix } from "../../lib/inrAgentPublicationMediaMix.ts";
 
 const require = createRequire(import.meta.url), repo = fileURLToPath(new URL("../../", import.meta.url));
 const read = (file: string) => readFileSync(resolve(repo, file), "utf8");
@@ -76,6 +77,7 @@ const controls = compile(`export default function Controls(){
   ${rescheduleFromCalendar.getText(agent)}
   React.useLayoutEffect(()=>{window.adminSettings.configs=configs;window.adminSettings.save=()=>persistSettings();window.adminSettings.saveState=saveState});
   React.useLayoutEffect(()=>{window.adminSettings.moveCalendarSlot=(target,source)=>configPatchFromScheduledAt(configs.publish,target,source)});
+  const saveAutomationSettings = saveSettings;
   if (window.completeSettingsModal) {
     const {automations,channelOptions}=require("app/dashboard/agent/_lib/agent.config.ts");
     const {agentAutomationSettingsTitle,agentSourceLabel,agentChannelLabel,agentThemeLabel}=require("app/dashboard/agent/_lib/agent.i18n.ts");
@@ -92,6 +94,7 @@ const controls = compile(`export default function Controls(){
     const publicationIdeasOpen=false,setPublicationIdeasOpen=noOp,settingsPublicationIdeaVoiceBusy=false,publicationIdeasSaveState="idle",testNowKey=null;
     const agentReferenceBusy=false,setAgentReferenceBusy=noOp;
     ${declaration("settingsPublicationMediaMix")}
+    ${declaration("saveSettings")}
     ${declaration("settingsVideoEnabled")}
     return open ? <main className={styles.agentPage+" "+styles.agentWorkspace} data-agent-workspace="publications">${settingsOverlay.getText(agent)}</main> : null;
   }
@@ -145,9 +148,9 @@ sources["intl-messageformat"] = compile(readFileSync(join(dirname(require.resolv
 const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"] as const;
 const catalog = (locale: string) => JSON.parse(read(`messages/${locale}/agent.json`)) as Record<string, string>;
 const t = (locale: string, key: string) => String(new IntlMessageFormat(catalog(locale)[key], locale).format());
-type SavedSettings = { globalEnabled: boolean; automations: Record<string, { enabled: boolean; frequency: string; validationMode: string; time: string; metadata: Record<string, unknown> }> };
+type SavedSettings = { globalEnabled: boolean; automations: Record<string, { enabled: boolean; frequency: string; validationMode: string; time: string; publicationMediaMix?: InrAgentPublicationMediaMix; metadata: Record<string, unknown> }> };
 type Snapshot = { writes: Array<{ settings: SavedSettings }>; saved: SavedSettings; saveState: string };
-async function mount(page: Page, { admin = true, edition = "basic", serverAccess = null as { highFrequency: boolean; automaticPublish: boolean } | null, locale = "fr-FR", automationKey = "publish", browserAccount = "account-admin", enabled = false, complete = false, mediaReferences = null as InrAgentMediaReferences | null, videoEnabled = false } = {}) {
+async function mount(page: Page, { admin = true, edition = "basic", serverAccess = null as { highFrequency: boolean; automaticPublish: boolean } | null, locale = "fr-FR", automationKey = "publish", browserAccount = "account-admin", enabled = false, complete = false, mediaReferences = null as InrAgentMediaReferences | null, videoEnabled = false, legacyMix = null as InrAgentPublicationMediaMix | null } = {}) {
   const errors: string[] = [], network: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => {
@@ -180,6 +183,11 @@ async function mount(page: Page, { admin = true, edition = "basic", serverAccess
     const {inrAgentMonthlyDateCount,normalizeInrAgentMonthDays,normalizeInrAgentMonthScheduleSlots}=load(${JSON.stringify(scheduleId)}),{INR_AGENT_DEFAULT_SETTINGS,sanitizeInrAgentSettings}=load(${JSON.stringify(defaultsId)});
     let saved=structuredClone(INR_AGENT_DEFAULT_SETTINGS);saved.globalEnabled=${JSON.stringify(enabled)};saved.enabled=${JSON.stringify(enabled)};saved.automations.publish.enabled=${JSON.stringify(enabled)};
     saved.automations.publish.publicationMediaTypes={...saved.automations.publish.publicationMediaTypes,video:${JSON.stringify(videoEnabled)}};
+    const legacyMix=${JSON.stringify(legacyMix)};
+    if(legacyMix){
+      saved.automations.publish.publicationMediaMix=legacyMix;
+      saved.automations.publish.metadata.publicationMediaMix=legacyMix;
+    }
     if(${JSON.stringify(mediaReferences)}!==null)saved.automations.publish.metadata.mediaGenerationReferences=${JSON.stringify(mediaReferences)};
     const translate=(name,values={})=>{if(!Object.hasOwn(messages,name))throw Error('Missing agent translation '+name);if(!formats.has(name))formats.set(name,new(load('intl-messageformat').IntlMessageFormat)(messages[name],locale));return formats.get(name).format(values)};
     const translateMedia=(name,values={})=>{const id="media."+name;if(!formats.has(id))formats.set(id,new(load('intl-messageformat').IntlMessageFormat)(mediaMessages[name],locale));return formats.get(id).format(values)};
@@ -285,7 +293,10 @@ for (const count of [2, 3]) test(`${count} reference people preserve Google cons
   } finally { await browser.close(); }
 });
 
-test("the five publication choices save their own shares and reopen with the same selection", async () => {
+const displayedShares = (group: Locator) => group.locator('[id^="agent-media-share-"]').allTextContents()
+  .then(labels => labels.map(label => parseInt(label, 10)));
+
+test("the five publication checkboxes save automatic shares and reopen with the same selection", async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -297,25 +308,13 @@ test("the five publication choices save their own shares and reopen with the sam
       await expect(boxes.nth(index)).toHaveAccessibleName(title);
       if (!await boxes.nth(index).isChecked()) await boxes.nth(index).check();
     }
-    const share = group.getByRole("spinbutton", { name: /5 images/ });
-    const plus = group.getByRole("button", { name: "Augmenter la part pour 5 images" });
-    const minus = group.getByRole("button", { name: "Diminuer la part pour 5 images" });
-    const values = () => group.locator('[id^="agent-media-share-"]').allTextContents().then(text => text.map(value => parseInt(value, 10)));
-    const initial = (await values())[2];
-    await plus.tap();
-    await expect(share).toHaveAttribute("aria-valuenow", String(initial + 1));
-    await minus.tap();
-    await expect(share).toHaveAttribute("aria-valuenow", String(initial));
-    await share.press("Home");
-    await expect(minus).toBeDisabled();
-    await share.press("PageUp");
-    await expect(share).toHaveAttribute("aria-valuenow", "11");
-    await share.press("End");
-    await expect(plus).toBeDisabled();
-    await expect(share).toHaveAttribute("aria-valuenow", "96");
-    assert.deepEqual(await values(), [1, 1, 96, 1, 1]);
+    await expect(group.locator('button, input:not([type="checkbox"]), [role="spinbutton"], [role="slider"]')).toHaveCount(0);
+    await expect(boxes.nth(2)).toHaveAccessibleDescription(/10\s*%/);
+    assert.deepEqual(await displayedShares(group), [30, 20, 10, 10, 30]);
+    await group.locator("#agent-media-share-carousel5").tap();
+    assert.deepEqual(await displayedShares(group), [30, 20, 10, 10, 30]);
     await boxes.nth(1).uncheck();
-    const ratios = await values();
+    const ratios = await displayedShares(group);
     assert.equal(ratios[1], 0);
     assert.equal(ratios.reduce((sum, n) => sum + n, 0), 100);
     assert.deepEqual((await snapshot(page)).writes, []);
@@ -325,18 +324,44 @@ test("the five publication choices save their own shares and reopen with the sam
     assert.deepEqual(mix, { singleImage: ratios[0], carousel3: 0, carousel5: ratios[2], video8s: ratios[3], imageBank: ratios[4] });
     await page.evaluate("window.adminSettings.remount()");
     await expect(boxes.nth(1)).not.toBeChecked();
-    await expect(share).toHaveAttribute("aria-valuenow", String(ratios[2]));
-    assert.deepEqual(await values(), ratios);
+    assert.deepEqual(await displayedShares(group), ratios);
     await boxes.nth(0).uncheck(); await boxes.nth(2).uncheck(); await boxes.nth(3).uncheck();
     await expect(boxes.nth(4)).toBeChecked();
     await expect(boxes.nth(4)).toBeDisabled();
-    await expect(group.getByRole("button", { disabled: true })).toHaveCount(10);
-    assert.deepEqual(await values(), [0, 0, 0, 0, 100]);
+    assert.deepEqual(await displayedShares(group), [0, 0, 0, 0, 100]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("the five shares stay aligned with Planning and stop repeating on pointer release", async () => {
+test("opening an old custom mix shows automatic shares and saving without edits replaces the old weights", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const legacyMix = { singleImage: 40, carousel3: 30, carousel5: 0, video8s: 30, imageBank: 0 };
+    const expected = { singleImage: 70, carousel3: 20, carousel5: 0, video8s: 10, imageBank: 0 };
+    const { errors } = await mount(page, { complete: true, edition: "premium", legacyMix });
+    const group = page.getByRole("group", { name: "Contenu privilégié", exact: true });
+    await expect(group.getByRole("checkbox", { checked: true })).toHaveCount(3);
+    assert.deepEqual(await displayedShares(group), [70, 20, 0, 10, 0]);
+    const initial = await snapshot(page);
+    assert.deepEqual(initial.saved.automations.publish.publicationMediaMix, legacyMix);
+    assert.deepEqual(initial.writes, []);
+    await page.getByRole("button", { name: "Enregistrer les réglages", exact: true }).click();
+    await expect.poll(async () => (await snapshot(page)).saveState).toBe("saved");
+    const { writes, saved } = await snapshot(page);
+    assert.equal(writes.length, 1);
+    for (const settings of [writes[0].settings, saved]) {
+      assert.deepEqual(settings.automations.publish.publicationMediaMix, expected);
+      assert.deepEqual(settings.automations.publish.metadata.publicationMediaMix, expected);
+    }
+    await page.evaluate("window.adminSettings.remount()");
+    await expect(group).toBeVisible();
+    assert.deepEqual(await displayedShares(group), [70, 20, 0, 10, 0]);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("the read-only shares stay aligned with Planning and update only by toggling a checkbox", async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -347,19 +372,16 @@ test("the five shares stay aligned with Planning and stop repeating on pointer r
     assert.ok(frame.height <= 205, `The media card should fit next to Planning, height=${frame.height}`);
     assert.equal(frame.height, (await planning.boundingBox())!.height);
     for (const box of await media.getByRole("checkbox").all()) if (!await box.isChecked()) await box.check();
-    const plus = media.getByRole("button", { name: "Augmenter la part pour 3 images" });
-    const share = media.getByRole("spinbutton", { name: /3 images/ });
-    const current = async () => Number(await share.getAttribute("aria-valuenow"));
-    const before = await current();
-    await plus.hover();
-    await page.mouse.down();
-    await expect.poll(current).toBeGreaterThan(before + 1);
-    await page.mouse.up();
-    const after = await current();
-    await page.waitForTimeout(225);
-    assert.equal(await current(), after);
-    await plus.press("Enter");
-    await expect(share).toHaveAttribute("aria-valuenow", String(after + 1));
+    const third = media.getByRole("checkbox", { name: "5 images", exact: true });
+    await third.focus();
+    await third.press("ArrowRight");
+    assert.deepEqual(await displayedShares(media), [30, 20, 10, 10, 30]);
+    await third.press("Space");
+    await expect(third).not.toBeChecked();
+    assert.equal((await displayedShares(media))[2], 0);
+    await third.press("Space");
+    await expect(third).toBeChecked();
+    assert.deepEqual(await displayedShares(media), [30, 20, 10, 10, 30]);
     assert.equal((await media.boundingBox())!.height, frame.height);
     assert.deepEqual((await snapshot(page)).writes, []);
     assert.deepEqual(errors, []);
@@ -376,7 +398,7 @@ test("pending settings persistence disables the complete form and cannot submit 
     await page.evaluate("window.adminSettings.deferSave=true");
     await page.getByRole("button", { name: t("fr-FR", "enregistrer_les_reglages_a47974c5"), exact: true }).click();
     await expect(video).toBeDisabled();
-    await expect(page.getByRole("group", { name: "Contenu privilégié", exact: true }).getByRole("button", { disabled: true })).toHaveCount(10);
+    await expect(page.getByRole("group", { name: "Contenu privilégié", exact: true }).getByRole("checkbox", { disabled: true })).toHaveCount(5);
     await expect(page.getByRole("button", { name: t("fr-FR", "fermer_5ab4ec64"), exact: true })).toBeDisabled();
     await page.evaluate("void window.adminSettings.save()");
     assert.equal((await snapshot(page)).writes.length, 1);
@@ -476,13 +498,10 @@ test("complete publication settings modal keeps its cards, text, popup selection
           const hitArea = fiveImages.locator("..");
           await expectHitTarget(hitArea, width <= 400 ? 44 : 32);
           await fiveImages.check();
-          const share = mediaGroup.getByRole("spinbutton", { name: /5 images/ });
-          const increase = mediaGroup.getByRole("button", { name: "Augmenter la part pour 5 images" });
-          await expectHitTarget(increase, width <= 400 ? 44 : 32);
-          const before = Number(await share.getAttribute("aria-valuenow"));
-          await share.focus();
-          await share.press("ArrowRight");
-          await expect(share).toHaveAttribute("aria-valuenow", String(before + 1));
+          const shares = await displayedShares(mediaGroup);
+          assert.ok(shares[2] > 0);
+          assert.equal(shares.reduce((sum, n) => sum + n, 0), 100);
+          await expect(fiveImages).toHaveAccessibleDescription(new RegExp(shares[2] + "\\s*%"));
           const informationLabel = JSON.parse(read("messages/fr-FR/media.json")).ai_generator_reference_information;
           const referenceHelp = cards[4].getByRole("button", { name: informationLabel, exact: true });
           await expect(referenceHelp).toHaveCount(2);
