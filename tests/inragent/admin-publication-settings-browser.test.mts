@@ -446,6 +446,31 @@ test("complete publication settings modal keeps its cards, text, popup selection
   } finally { await browser.close(); }
 });
 
+test("the Planning card follows the same column edges as its neighbours with the schedule opened and closed", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await mount(page, { complete: true });
+    const dialog = page.getByRole("dialog", { name: "Réglages — Publier", exact: true });
+    const planning = dialog.locator(`.${agentStyles.settingsScheduleGrid}`);
+    const references = dialog.locator(`.${agentStyles.settingsReferenceCard}`);
+    const generation = dialog.locator(`.${agentStyles.settingsPreferredMediaFullWidth}`);
+    const toggle = planning.getByRole("button", { name: "Planning", exact: true });
+    for (const [width, height] of [[320, 568], [390, 844], [700, 820], [759, 900], [760, 900], [761, 900], [1024, 768], [1240, 900], [1241, 819], [1440, 900], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      for (const expanded of [false, true]) {
+        await expect(toggle).toHaveAttribute("aria-expanded", String(expanded));
+        const [card, sameColumn, sibling] = await Promise.all([planning.boundingBox(), references.boundingBox(), generation.boundingBox()]);
+        assert.ok(card && sameColumn && sibling);
+        assert.ok(Math.abs(card.x - sameColumn.x) <= 1 && Math.abs(card.width - sameColumn.width) <= 1 && Math.abs(card.width - sibling.width) <= 1,
+          `${width} × ${height} expanded=${expanded}: planning ${card.x}/${card.width}, references ${sameColumn.x}/${sameColumn.width}, generation ${sibling.x}/${sibling.width}`);
+        if (!expanded) await toggle.click();
+      }
+      await page.keyboard.press("Escape");
+    }
+  } finally { await browser.close(); }
+});
+
 test("Basic keeps manual publication, except for the existing scoped administrator access", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
