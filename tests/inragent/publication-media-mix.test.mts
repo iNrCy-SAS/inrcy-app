@@ -49,7 +49,7 @@ test("all five selected publication formats occur their exact number of times in
   assert.equal(legacy.publicationMediaMix,undefined);
   assert.deepEqual(initial(legacy),{...zero,imageBank:100});
   assert.deepEqual(initial({...legacy,publicationMediaTypes:{singleImage:true,video:true,carousel:true}}),{...zero,imageBank:70,carousel3:20,video8s:10});
-  const signature=(automation:typeof legacy)=>getInrAgentEditorialPlanSignatures({automation});
+  const signature = (automation: typeof legacy) => getInrAgentEditorialPlanSignatures({ automation, timezone: "Europe/Paris" });
   const next=sanitizeInrAgentAutomationSettings("publish",{...legacy,publicationMediaMix:weights});
   assert.notEqual(signature(next).criteriaSignature,signature(legacy).criteriaSignature);
   assert.equal(signature(next).scheduleSignature,signature(legacy).scheduleSignature);
