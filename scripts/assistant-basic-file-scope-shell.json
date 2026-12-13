@@ -1178,6 +1178,16 @@
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   },
+  "app/dashboard/sites/SiteModelGallery.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La galerie n’est montée que dans le Studio Site Web, après contrôle des droits du pilote ou de l’offre Premium active. Comparer, agrandir et choisir un modèle ne donne pas accès au Studio depuis le forfait Basique.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
   "app/dashboard/sites/SitePageSubscription.tsx": {
     "disposition": "out_of_pack",
     "reason": "La route Site Web vérifie les droits du compte Premium actif ou l’identité du pilote avant de monter les contrôles du studio. Le forfait Basique ne donne pas accès à cet écran. La confirmation du supplément vérifie aussi le titulaire de la souscription.",
