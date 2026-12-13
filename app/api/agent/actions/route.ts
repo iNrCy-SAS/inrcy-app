@@ -40,7 +40,7 @@ import {
   type VideoAiContextReference,
 } from "@/lib/videoAiContextReference";
 import {
-  INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT,
+  getPublicationMaxImageCountForChannel,
 } from "@/lib/mediaRules";
 import {
   isInstagramPublicationPlacementEnabled,
@@ -2332,7 +2332,6 @@ export async function PATCH(request: Request) {
       : [channel];
 
     if (
-      applyToAllChannels &&
       media?.kind === "image" &&
       targetChannels.includes("youtube_shorts")
     ) {
@@ -2355,11 +2354,18 @@ export async function PATCH(request: Request) {
         currentPublishPayload.image ||
         currentPublishPayload.imageAsset,
     );
-    const fallbackActionImage = currentAction.imageAssets
+    const fallbackImages = [
+      ...arrayValue(currentPayload.images ?? currentPublishPayload.images),
+      ...arrayValue(currentPayload.mediaAssets ?? currentPublishPayload.mediaAssets),
+      ...currentAction.imageAssets,
+    ]
       .map((item) => cleanPublishMedia(item))
-      .find((item) => item?.kind === "image");
+      .filter((item): item is NonNullable<ReturnType<typeof cleanPublishMedia>> => item?.kind === "image");
+    const sharedImages = [...new Map(fallbackImages.map(item => [item.id || item.storagePath || item.url, item])).values()];
 
     const readCurrentChannelImages = (targetChannel: PublishChannelKey) => {
+      const currentMode = readPublishChannelValue(currentMediaModeByChannel, targetChannel);
+      if (currentMode === "video" || currentMode === "none") return [];
       const raw = readPublishChannelValue(
         currentImagesByChannel,
         targetChannel,
@@ -2372,7 +2378,8 @@ export async function PATCH(request: Request) {
                 Boolean(item && item.kind === "image"),
             )
         : [];
-      if (images.length) return images;
+      if (Array.isArray(raw)) return images.slice(0, getPublicationMaxImageCountForChannel(targetChannel));
+      if (sharedImages.length) return sharedImages.slice(0, getPublicationMaxImageCountForChannel(targetChannel));
 
       const post = readPublishPost(currentPostByChannel, targetChannel);
       const postMedia = cleanPublishMedia(
@@ -2384,7 +2391,6 @@ export async function PATCH(request: Request) {
       );
       if (postMedia?.kind === "image") return [postMedia];
       if (fallbackPayloadMedia?.kind === "image") return [fallbackPayloadMedia];
-      if (fallbackActionImage?.kind === "image") return [fallbackActionImage];
       return [];
     };
 
@@ -2392,12 +2398,13 @@ export async function PATCH(request: Request) {
       const fullChannel = targetChannels.find(
         (targetChannel) =>
           readCurrentChannelImages(targetChannel).length >=
-          INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT,
+          getPublicationMaxImageCountForChannel(targetChannel),
       );
       if (fullChannel) {
+        const limit = getPublicationMaxImageCountForChannel(fullChannel);
         return NextResponse.json(
           {
-            error: `Maximum de ${INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT} images atteint pour ce canal.`,
+            error: `Ce canal accepte au maximum ${limit} ${limit === 1 ? "image" : "images"}.`,
           },
           { status: 409 },
         );
@@ -2406,6 +2413,11 @@ export async function PATCH(request: Request) {
 
     const nextPostByChannel = { ...currentPostByChannel };
     const nextImagesByChannel = { ...currentImagesByChannel };
+    for (const other of actionChannels) {
+      if (targetChannels.includes(other) || readPublishChannelValue(nextImagesByChannel, other) !== undefined) continue;
+      const images = readCurrentChannelImages(other);
+      if (images.length) nextImagesByChannel[other] = images;
+    }
     const nextMediaModeByChannel = { ...currentMediaModeByChannel };
     const nextVideoByChannel = { ...currentVideoByChannel };
     const nextVideoSettingsByChannel = { ...currentVideoSettingsByChannel };
@@ -2495,10 +2507,7 @@ export async function PATCH(request: Request) {
       if (media?.kind === "image") {
         const sourceImages = nextMode === "images" ? currentImages : [];
         if (mediaOperation === "append") {
-          nextImages = [...sourceImages, media].slice(
-            0,
-            INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT,
-          );
+          nextImages = [...sourceImages, media];
         } else {
           const replaceIndex = sourceImages.length
             ? Math.min(mediaIndex, sourceImages.length - 1)

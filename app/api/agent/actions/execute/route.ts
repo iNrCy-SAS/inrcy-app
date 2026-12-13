@@ -9,6 +9,7 @@ import { POST as publishNowBooster } from "@/app/api/booster/publish-now/route";
 import { buildVideoSettingsByChannel } from "@/lib/boosterVideoSettings";
 import { inrAgentChannelImages } from "@/lib/inrAgentMediaFormats";
 import { prepareInrAgentPublicationImages } from "@/lib/inrAgentMediaPreparation";
+import { getPublicationMaxImageCountForChannel } from "@/lib/mediaRules";
 import { ensureInrAgentMediaFormats } from "@/lib/inrAgentMediaFormatGeneration";
 import { POST as createCrmCampaign } from "@/app/api/crm/campaigns/route";
 import { requireUser } from "@/lib/requireUser";
@@ -492,7 +493,7 @@ async function buildImagePayloadsFromAgentAction(
   const images: Array<
     NonNullable<Awaited<ReturnType<typeof buildImagePayloadFromAgentAction>>>
   > = [];
-  for (const media of unique.slice(0, 5)) {
+  for (const media of unique.slice(0, getPublicationMaxImageCountForChannel(channel))) {
     const image = await buildImagePayloadFromAgentAction(
       payload,
       actionId,

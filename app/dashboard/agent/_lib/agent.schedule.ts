@@ -1,7 +1,7 @@
 import { publicationScheduleIso, publicationScheduleParts } from "@/lib/publicationScheduleTime";
 import { filterInrAgentPublicationChannels, preparedInrAgentPublicationChannels, selectedInrAgentPublicationChannels, withInrAgentPublicationChannelSelection } from "@/lib/inrAgentPublicationChannelSelection";
 import { readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "@/lib/inrAgentThreadsPublication";
-import { INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT } from "@/lib/mediaRules";
+import { getPublicationMaxImageCountForChannel } from "@/lib/mediaRules";
 import { compactInrAgentScheduledPayload } from "@/lib/inrAgentScheduledPayload";
 import { isManualBoosterPublicationSchedule } from "@/lib/standardAgentPolicy";
 import {
@@ -45,7 +45,7 @@ import {
   normalizeUiChannels,
   recordValueForUiChannel,
 } from "./agent.settings";
-import { imageAssetUrl, mediaKindFromHints } from "./agent.publish-preview";
+import { getPublishMediaRecords, imageAssetUrl, mediaKindFromHints, publishMediaItemFromRecord } from "./agent.publish-preview";
 import { formatReportDateLabel } from "./agent.reports";
 
 export function scheduleDateParts(
@@ -771,10 +771,20 @@ export function updateScheduledEditPublishMedia(
       {}),
   };
   const currentPost = asRecord(postByChannel[displayKey]) || {};
-  const currentImages = Array.isArray(imagesByChannel[displayKey])
-    ? [...(imagesByChannel[displayKey] as unknown[])]
+  const maxImages = getPublicationMaxImageCountForChannel(displayKey);
+  // Freeze legacy shared galleries on their original channels before editing a single copy.
+  for (const other of normalizeUiChannels([channel], action.targetChannels, currentPublishPayload.channels)) {
+    if (recordValueForUiChannel(imagesByChannel, other) !== undefined) continue;
+    const records = getPublishMediaRecords(action, other);
+    if (records.length && publishMediaItemFromRecord(records[0])?.kind === "image") {
+      imagesByChannel[boosterDisplayKeyFromAgentChannel(other)] = records;
+    }
+  }
+  const channelGallery = recordValueForUiChannel(imagesByChannel, channel);
+  const currentImages = Array.isArray(channelGallery)
+    ? channelGallery.slice(0, maxImages)
     : [];
-  const currentMode = String(mediaModeByChannel[displayKey] || "").toLowerCase();
+  const currentMode = String(recordValueForUiChannel(mediaModeByChannel, channel) || (currentImages.length ? "images" : "")).toLowerCase();
   const mediaAsset = media ? (media as AgentImageAsset) : null;
   const mediaUrl = imageAssetUrl(mediaAsset);
   const mediaType = firstSafeString(
@@ -791,12 +801,11 @@ export function updateScheduledEditPublishMedia(
     asRecord(payload.video) || asRecord(currentPublishPayload.video) || null;
 
   if (mediaKind === "image" && media) {
-    const channelImages = currentMode === "images" ? currentImages : [];
+    if (!maxImages) return action;
+    const channelImages = currentMode === "video" || currentMode === "none" ? [] : currentImages;
     if (mutation === "append") {
-      nextImages = [...channelImages, media].slice(
-        0,
-        INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT,
-      );
+      if (channelImages.length >= maxImages) return action;
+      nextImages = [...channelImages, media];
     } else {
       const replaceIndex = channelImages.length
         ? Math.min(Math.max(0, requestedIndex), channelImages.length - 1)

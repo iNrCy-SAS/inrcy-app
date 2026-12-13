@@ -49,6 +49,7 @@ import { createClient } from "@/lib/supabaseClient";
 import { resolveActiveBrowserUserId } from "@/lib/browserAccountCache";
 import EmojiPickerButton from "../_components/EmojiPickerButton";
 import {
+  getPublicationMaxImageCountForChannel,
   INR_MEDIA_IMAGE_FORMATS_LABEL,
   INR_MEDIA_IMAGE_MAX_MB_LABEL,
   INR_MEDIA_VIDEO_FORMATS_LABEL,
@@ -135,7 +136,6 @@ import {
   getLocalizedCtaModeHelp,
   getLocalizedPreferredCtaLabel,
   getLocalizedWebsiteSourceLabelForChannel,
-  getBoosterMaxImageCountForChannel,
   getPreferredCtaChoiceFromPost,
   getCtaModeForPreferredChoice,
   getPreferredCtaOptionsForChannel,
@@ -1706,10 +1706,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const publishBoosterChannel =
     boosterChannelKeyFromAgentChannel(activePreviewChannel);
   const publishImageMaxCount =
-    getBoosterMaxImageCountForChannel(publishBoosterChannel);
+    getPublicationMaxImageCountForChannel(publishBoosterChannel);
   const publishImageCount =
     publishMediaPreview?.kind === "image" ? publishMediaPreview.count : 0;
-  const publishImageLimitReached = publishImageCount >= publishImageMaxCount;
+  const publishImageLimitReached = publishImageMaxCount > 0 && publishImageCount >= publishImageMaxCount;
   const publishMediaAdaptationPreview = isPublishView
     ? extractPublishMediaAdaptationPreview(
         selectedPreparedAction,

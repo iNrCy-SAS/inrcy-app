@@ -20,7 +20,7 @@ test("iNrAgent appends scheduled images without replacing the selected image", (
   );
   assert.match(
     scheduledMediaSource,
-    /mutation === "append"[\s\S]*?nextImages = \[\.\.\.channelImages, media\]\.slice\([\s\S]*?INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT/,
+    /mutation === "append"[\s\S]*?channelImages\.length >= maxImages[\s\S]*?nextImages = \[\.\.\.channelImages, media\]/,
   );
   assert.match(
     scheduledMediaSource,
@@ -61,7 +61,7 @@ test("the image gallery is capped at five in the UI and API", () => {
   assert.match(api, /mediaOperation: "append" \| "replace" \| "remove"/);
   assert.match(
     api,
-    /readCurrentChannelImages\(targetChannel\)\.length >=[\s\S]*?INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT/,
+    /readCurrentChannelImages\(targetChannel\)\.length >=\s*getPublicationMaxImageCountForChannel\(targetChannel\)/,
   );
   assert.match(api, /status: 409/);
 });

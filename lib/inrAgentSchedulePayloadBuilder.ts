@@ -7,6 +7,7 @@ import { isMetaChannelPilotEnabledForAccount } from "@/lib/metaChannelRolloutSer
 import { buildVideoSettingsByChannel } from "@/lib/boosterVideoSettings";
 import { inrAgentChannelImages, readInrAgentMediaFormatVariants } from "@/lib/inrAgentMediaFormats";
 import { prepareInrAgentPublicationImages } from "@/lib/inrAgentMediaPreparation";
+import { getPublicationMaxImageCountForChannel } from "@/lib/mediaRules";
 import { ensureInrAgentMediaFormats } from "@/lib/inrAgentMediaFormatGeneration";
 import { rowToInrAgentAction } from "@/lib/inrAgentActions";
 import { buildAbsoluteStorageContentUrl } from "@/lib/storageContentUrl";
@@ -242,7 +243,7 @@ async function buildImagePayloadsFromAgentAction(
       Awaited<ReturnType<typeof buildImagePayloadFromAgentAction>>
     >
   > = [];
-  for (const media of unique.slice(0, 5)) {
+  for (const media of unique.slice(0, getPublicationMaxImageCountForChannel(channel))) {
     const image = await buildImagePayloadFromAgentAction(
       payload,
       actionId,
