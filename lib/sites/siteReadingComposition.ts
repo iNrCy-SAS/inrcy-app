@@ -1,4 +1,5 @@
 import type { SiteDesignSystem, SiteDesignSystemId } from "./siteDesignSystems";
+import { siteInsideReadingStyles } from "./siteInsideReading";
 
 // Each plate arranges the existing title, lead, artwork and continuation. Only
 // the chosen edition ships. Short chapters, custom layouts and maps keep their
@@ -22,7 +23,7 @@ const plates: Record<SiteDesignSystemId, Plate> = {
     positions: ["right", "spread"], columns: ".84fr 1.22fr .84fr",
     areas: '"title title title" "lead art more"', smallAreas: '"title" "lead" "art" "more"',
     title: "justify-self:center;text-align:center;max-width:24ch",
-    picture: "outline:1px solid var(--site-rule);outline-offset:5px;aspect-ratio:1.25",
+    picture: "outline:1px solid var(--site-rule);outline-offset:5px;aspect-ratio:1.55",
   },
   "luxe-8": {
     positions: ["portrait", "spread"], columns: ".83fr 1.17fr",
@@ -31,8 +32,8 @@ const plates: Record<SiteDesignSystemId, Plate> = {
     picture: "aspect-ratio:1.66",
   },
   "dynamique-4": {
-    positions: ["inset", "spread"], columns: "1.28fr 1fr",
-    areas: '"title title" "art lead" "art more"', smallAreas: '"title" "art" "lead" "more"',
+    positions: ["inset", "spread"], columns: "1.04fr 1fr",
+    areas: '"art title" "art lead" "art more"', smallAreas: '"title" "art" "lead" "more"',
     title: "border-inline-start:.16em solid var(--site-accent);padding-inline-start:.35em;max-width:28ch;font-weight:720",
     picture: "aspect-ratio:1.85;border-end-end-radius:3.5rem",
   },
@@ -62,9 +63,9 @@ const plates: Record<SiteDesignSystemId, Plate> = {
   },
   "authentique-8": {
     positions: ["spread", "right"], columns: "1.18fr .82fr",
-    areas: '"art title" "lead more"', smallAreas: '"art" "title" "lead" "more"',
-    title: "align-self:end;max-width:17ch;font-style:italic;line-height:1.01",
-    picture: "aspect-ratio:2.1;border-start-end-radius:clamp(2rem,4vw,5rem)",
+    areas: '"title title" "lead art" "more art"', smallAreas: '"title" "art" "lead" "more"',
+    title: "max-width:26ch;font-style:italic;line-height:1.01",
+    picture: "aspect-ratio:1.6;border-start-end-radius:clamp(2rem,4vw,5rem)",
   },
 };
 
@@ -152,11 +153,14 @@ export function siteReadingCompositionStyles(system: SiteDesignSystem, longForm:
   const shared = listStyles(system) + surfaces + (longForm ? `.inrcy-article .inrcy-article-copy>p.inrcy-quoted-example{width:fit-content;max-width:min(100%,36ch);margin-block:.65em .45em;font:500 clamp(20px,2.2vw,34px)/1.2 var(--site-font-heading,var(--site-font-body));${example}}` : "");
   if (!longForm) return shared;
   const plate = plates[system.id];
+  // Give any height left by a tall image to the final text row, so the
+  // introduction and its next paragraph stay together.
+  const rows = plate.areas.split('" "').length === 3 ? "auto auto 1fr" : "auto 1fr";
   const layouts = plate.positions.map(position => `[data-reading-layout=${position}]`).join(",");
   const grid = `.inrcy-article[data-edition-surface]:not(.inrcy-article-opening):is(${layouts})>.inrcy-article-grid:is([data-frame=landscape],[data-frame=wide]):not([data-wrap-art]):has(>.inrcy-article-more):has(>.inrcy-article-copy>h2:first-child:nth-last-child(2))`;
   // The title and lead occupy separate grid cells only when the original copy
   // has exactly these two children. Extra authored content stays in normal flow.
-  return shared + facingPageStyles(system) + `
+  return shared + facingPageStyles(system) + siteInsideReadingStyles(system) + `
 ${grid}{
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:${plate.smallAreas};grid-template-rows:auto;align-items:start;gap:.78rem;
   &>.inrcy-article-copy{display:contents}
@@ -168,10 +172,10 @@ ${grid}{
   & [data-gallery-layout=single] figure[data-image-source=upload]{aspect-ratio:auto;max-height:none;clip-path:none;border-radius:0}
   & [data-gallery-layout=single] figure[data-image-source=upload] img{position:static;display:block;width:100%;height:auto}
   @container site-article (min-width:620px) and (max-width:849px){
-    grid-template-columns:1fr 1fr;grid-template-areas:"title title" "art lead" "art more";gap:1em 1.5em
+    grid-template-columns:1fr 1fr;grid-template-areas:"title title" "art lead" "art more";grid-template-rows:auto auto 1fr;gap:1em 1.5em
   }
   @container site-article (min-width:850px){
-    grid-template-columns:${plate.columns};grid-template-areas:${plate.areas};gap:clamp(10px,1.3vw,22px) clamp(22px,3vw,52px);
+    grid-template-columns:${plate.columns};grid-template-areas:${plate.areas};grid-template-rows:${rows};gap:clamp(10px,1.3vw,22px) clamp(22px,3vw,52px);
     &>.inrcy-article-copy>h2{align-self:end}
   }
 }

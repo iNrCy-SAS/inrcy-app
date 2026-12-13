@@ -871,6 +871,48 @@ test('a progressive short service page keeps its third coloured statement on the
  }finally{await browser.close();}
 });
 
+test('printed covers fit long titles, preserve portrait uploads, and never lose their opening image in WebKit', {timeout:90000}, async()=>{
+ const {SITE_DESIGN_SYSTEMS}=load('lib/sites/siteDesignSystems.ts');
+ const {renderStaticSiteBody}=load('lib/sites/siteStaticRenderer.ts');
+ const {staticSiteStylesFor}=load('lib/sites/siteStaticStyles.ts');
+ const browser=await webkit.launch();
+ try {
+  const tab=await browser.newPage({reducedMotion:'reduce'});
+  await tab.route('**/*',route=>route.abort());
+  for(const system of SITE_DESIGN_SYSTEMS) {
+   const project=longFormExample(system),page=project.pages[0],hero=page.sections[0];
+   page.title='Rénover votre maison en pierre à Châteauneuf-du-Pape et ses environs';
+   hero.items=[];hero.body='Une visite aide à repérer les pierres à remplacer et les joints à préserver.';
+   hero.cta={label:'Choisir une prestation',action:'services'};
+   const css=staticSiteStylesFor(project,false);
+   const loadHome=async()=>{
+    const body=renderStaticSiteBody({project,pageId:'home'});
+    await tab.setContent('<!DOCTYPE html><style>body{margin:0}'+css+'</style>'+body,{waitUntil:'domcontentloaded'});
+   };
+   await loadHome();
+   const cover=tab.locator('main > :is(.inrcy-system-opening,.inrcy-cover)');
+   assert.equal(await cover.locator('[data-cover-title=long] h1').textContent(),page.title,system.id);
+   for(const width of [320,1024]){
+    await tab.setViewportSize({width,height:820});
+    const sizing=await cover.evaluate(el=>{
+     const title=el.querySelector('h1'),cta=el.querySelector('.inrcy-site-cta');
+     return {height:el.querySelector('figure').getBoundingClientRect().height,button:cta.getBoundingClientRect().height,
+      size:parseFloat(getComputedStyle(title).fontSize),overflow:document.documentElement.scrollWidth>innerWidth+1};
+    });
+    assert.ok(sizing.height>=100&&!sizing.overflow&&sizing.button>=44&&sizing.size<=(width===320?32:75),system.id+' '+width+' '+JSON.stringify(sizing));
+   }
+   Object.assign(project.visuals.hero,{width:800,height:1200});
+   hero.presentation={imageIds:[project.visuals.hero.id]};
+   await loadHome();
+   assert.equal(await cover.locator('figure img').evaluate(el=>getComputedStyle(el).objectFit),'contain',system.id);
+   hero.presentation={imageIds:[],background:'#352123'};
+   await loadHome();
+   assert.equal(await cover.locator('figure,.inrcy-cover-mark').count(),0,system.id);
+   assert.ok((await cover.locator('h1').boundingBox()).width>160,system.id+' empty title column');
+  }
+ }finally{await browser.close();}
+});
+
 test('all nine signed stylesheets keep room for editorial modules and retain local hero styles on different pages',()=>{
  const {SITE_DESIGN_SYSTEMS}=load('lib/sites/siteDesignSystems.ts');
  const {staticSiteStylesFor}=load('lib/sites/siteStaticStyles.ts');

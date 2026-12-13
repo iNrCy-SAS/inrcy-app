@@ -30,16 +30,21 @@ ${main} .inrcy-site-cta:focus-visible{outline-offset:3px}
 // A large die-cut arch surrounds the portrait. The same curved profile frames a
 // chapter opening and the correspondence desk, without touching authored colour.
 const signature = `
-${opening}{padding:0;background:var(--print-solid);color:var(--print-solid-ink);grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:0;align-items:stretch}
-${opening} .inrcy-system-heading{padding:clamp(28px,5.4vw,86px) 2vw 0 ${space}}
-${opening} .inrcy-system-heading h1{font-size:clamp(48px,7.65vw,134px);font-weight:500;line-height:.91;max-width:13ch;letter-spacing:-.068em}
-${opening} .inrcy-system-text{padding:1.55rem 2vw clamp(28px,5vw,82px) ${space};max-width:55ch}
+${opening}{padding:0;background:var(--print-solid);color:var(--print-solid-ink);gap:0;align-items:stretch}
+${opening}[data-has-image=true]{grid-template-columns:minmax(0,1.02fr) minmax(0,1fr)}
+${opening} .inrcy-system-heading{display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(28px,4.4vw,70px) ${space} 0}
+${opening} .inrcy-cover-mark{order:-1;width:clamp(68px,7vw,116px);margin-bottom:clamp(16px,1.7vw,28px);color:var(--print-pop)}
+${opening} .inrcy-site-kicker:before{display:none}
+${opening} .inrcy-system-heading h1{font-size:clamp(44px,7.55vw,132px);font-weight:500;line-height:.96;max-width:13ch;letter-spacing:-.059em}
+${opening} .inrcy-system-text{justify-self:center;text-align:center;padding:1.55rem 2.8vw clamp(32px,5vw,82px);max-width:49ch}
+${opening} .inrcy-site-lead{text-wrap:balance}
 ${opening} .inrcy-system-plates{position:relative;isolation:isolate;align-self:stretch;align-content:center;border:0;border-radius:0;
-  padding:clamp(22px,3.6vw,58px) clamp(22px,4.2vw,72px);background:var(--print-light);overflow:hidden}
-${opening} .inrcy-system-plates::before{content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;
-  background:repeating-radial-gradient(ellipse at 50% 110%,transparent 0 11%,var(--print-pop) 11.2% 14%,transparent 14.2% 18%)}
-${opening} .inrcy-system-plates figure{width:100%;max-height:62vh;border:clamp(4px,.55vw,10px) solid var(--print-solid);border-radius:49% 49% .12rem .12rem;aspect-ratio:1.05}
-${opening} .inrcy-system-text .inrcy-site-cta{padding:.75em 1.15em;border:0;border-radius:2em;background:var(--print-pop);color:var(--print-pop-ink)}
+  padding:clamp(26px,4vw,76px);overflow:hidden;background:var(--print-solid)}
+${opening} .inrcy-system-plates::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:repeating-radial-gradient(ellipse at 50% 108%,transparent 0 2.48%,var(--print-pop) 2.59%,transparent 2.75% 4%);opacity:.5}
+${opening} .inrcy-system-plates figure{width:100%;max-height:min(65vh,44rem);border:clamp(4px,.5vw,9px) solid var(--print-solid);outline:1px solid var(--print-pop);outline-offset:3px;border-radius:50% 50% 2px 2px;aspect-ratio:1.04}
+${opening} .inrcy-system-text .inrcy-site-cta{padding:.8em 1.45em;border:1px solid var(--print-pop);border-radius:2em;background:var(--print-pop);color:var(--print-pop-ink)}
+${opening} .inrcy-system-text .inrcy-site-cta:hover{background:var(--print-solid);color:var(--print-solid-ink)}
+@media(min-width:741px){${opening}[data-has-image=false] .inrcy-system-heading{padding-block-end:3.3rem}${opening}[data-has-image=false] .inrcy-system-text{align-self:center;padding-block:2rem}}
 ${chapter},${firstArticle}{padding:${space};background:var(--print-light);color:var(--print-light-ink);border-block-start:5px solid var(--print-solid)}
 ${chapter} h1,${firstArticle} h1{font-style:italic}
 ${chapter} .inrcy-visual-index a img{border-radius:4rem 4rem .1rem .1rem}
@@ -52,26 +57,26 @@ ${contact} .inrcy-contact-heading h1{font-style:italic}
 ${contact} .inrcy-site-contact-form{border-start-start-radius:clamp(22px,3vw,54px);border:0}
 @media(max-width:740px){
   ${opening}[data-has-image]{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "text" "art"}
-  ${opening} .inrcy-system-text{padding:1rem ${space} 1.5rem}
-  ${opening} .inrcy-system-plates{max-height:none;padding:1.1rem 11%}
-  ${opening} .inrcy-system-plates figure{aspect-ratio:1.86;max-height:36vh}
+  ${opening} .inrcy-system-text{padding:1rem ${space} 1.2rem}
+  ${opening} .inrcy-system-plates{max-height:none;padding:1.5rem 9% 1.25rem}
+  ${opening} .inrcy-system-plates figure{aspect-ratio:1.5;max-height:38vh}
 }
 `;
 
-// A printmaker’s ink / paper / ochre registration study. The grid separates
-// headline, introduction and panoramic plate; the rail carries no information.
+// Headline, introduction and a panoramic print with a narrow engraved margin.
 const collection = `
-${opening}{padding:0;gap:0;background:var(--print-dark);color:var(--print-dark-ink);align-items:stretch}
-${opening} .inrcy-system-heading{align-self:stretch;padding:${space};border:0}
-${opening} .inrcy-system-heading h1{max-width:14ch;font-size:clamp(48px,7.25vw,124px);line-height:.91;letter-spacing:-.062em}
-${opening} .inrcy-system-text{align-self:stretch;max-width:none;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
-  padding:${space};background:var(--print-pop);color:var(--print-pop-ink)}
-${opening} .inrcy-system-text .inrcy-site-cta{padding:.55em 1em;border:1px solid currentColor;color:inherit;background:transparent}
-${opening} .inrcy-system-plates{position:relative;isolation:isolate;padding:0 clamp(56px,12vw,205px) 0 0;outline:0;gap:0;background:var(--print-light)}
-${opening} .inrcy-system-plates::after{content:"";position:absolute;inset:0 0 0 auto;width:clamp(56px,12vw,205px);pointer-events:none;
-  background:radial-gradient(circle at 0 0,var(--print-solid) 0 49%,transparent 49.5%) top left / 100% 50% no-repeat,
-  linear-gradient(135deg,transparent 50%,var(--print-dark) 50%) bottom / 100% 50% no-repeat,var(--print-pop)}
-${opening} .inrcy-system-plates figure{margin:0;align-self:stretch;aspect-ratio:3.1;max-height:52vh;background:var(--print-paper)}
+${opening}{padding:0;gap:0;background:var(--print-light);color:var(--print-light-ink);align-items:stretch}
+${opening} .inrcy-system-heading{align-self:center;padding:clamp(24px,3vw,48px) ${space};border:0}
+${opening} .inrcy-system-heading h1{max-width:15ch;font-size:clamp(48px,7.8vw,130px);line-height:.94;letter-spacing:-.055em}
+${opening} .inrcy-system-heading h1::first-line{font-style:italic}
+${opening} .inrcy-system-text{align-self:center;max-width:52ch;display:flex;flex-direction:column;align-items:flex-start;
+  padding:.65rem ${space} .65rem clamp(20px,3vw,48px);border-inline-start:1px solid var(--site-rule)}
+${opening} .inrcy-system-text .inrcy-site-cta{padding:.55em 1.2em;border:0;color:var(--print-dark-ink);background:var(--print-dark)}
+${opening} .inrcy-system-plates{position:relative;isolation:isolate;padding:0 12% 0 0;outline:0;gap:0;background:var(--print-dark)}
+${opening} .inrcy-system-plates::after{content:"";position:absolute;inset:0 0 0 auto;width:12%;pointer-events:none;
+  background:repeating-radial-gradient(ellipse at 0 100%,transparent 0 3%,var(--print-pop) 3.32%,transparent 3.55% 5.5%),var(--print-solid)}
+${opening} .inrcy-system-plates figure{margin:0;align-self:center;aspect-ratio:2.86;min-height:clamp(170px,24vw,310px);max-height:55vh;border-radius:0;background:var(--print-dark)}
+${opening} .inrcy-system-plates figure img{clip-path:inset(0)}
 ${chapter},${firstArticle}{padding:${space};background:var(--print-dark);color:var(--print-dark-ink);border-block-end:clamp(7px,1vw,17px) solid var(--print-pop)}
 ${chapter} .inrcy-visual-index a span{color:inherit}
 ${chapter} .inrcy-reel-track>a img{height:auto;max-height:24rem}
@@ -81,12 +86,12 @@ ${main} [data-edition-surface=flow] .inrcy-offer-comparison>div{border-block-sta
 ${contact}{background:var(--print-dark);color:var(--print-dark-ink);border-block-end:clamp(8px,1vw,18px) solid var(--print-pop)}
 ${contact} .inrcy-contact-heading{padding:clamp(14px,2vw,32px);background:var(--print-pop);color:var(--print-pop-ink)}
 ${contact} .inrcy-site-contact-form{border:0}
-@media(min-width:741px){${opening}[data-has-image=true]{grid-template-columns:minmax(0,1.35fr) minmax(0,.65fr);row-gap:0}}
+@media(min-width:741px){${opening}[data-has-image=true]{grid-template-columns:minmax(0,1.26fr) minmax(0,.74fr);row-gap:0}${opening} .inrcy-system-text{margin-block:2rem}}
 @media(max-width:740px){
-  ${opening}[data-has-image]{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "text" "art";gap:0}
+  ${opening}[data-has-image]{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "art" "text";gap:0}
   ${opening} .inrcy-system-heading{padding-block:1.6rem}
-  ${opening} .inrcy-system-text{padding:1rem ${space}}
-  ${opening} .inrcy-system-plates figure{aspect-ratio:1.7}
+  ${opening} .inrcy-system-text{padding:1.4rem ${space};border:none}
+  ${opening} .inrcy-system-plates figure{aspect-ratio:1.55;min-height:145px}
 }
 `;
 
@@ -95,17 +100,22 @@ ${contact} .inrcy-site-contact-form{border:0}
 const revue = `
 ${opening}{gap:0;padding:0;background:var(--print-light);color:var(--print-light-ink);border-block-start:clamp(7px,.8vw,13px) solid var(--print-solid)}
 ${opening} .inrcy-system-heading{position:relative;align-self:end;margin:0;padding:clamp(24px,3.5vw,58px) ${space} 0;border:0}
-${opening} .inrcy-system-heading::before{content:"";display:block;width:clamp(48px,6vw,102px);height:clamp(13px,1.7vw,26px);margin-bottom:1.1rem;
-  background:repeating-linear-gradient(124deg,var(--print-solid) 0 8px,transparent 8px 13px)}
-${opening} .inrcy-system-heading h1{font-size:clamp(49px,7vw,120px);line-height:.91;max-width:13ch;font-weight:600;letter-spacing:-.065em}
+${opening} .inrcy-system-heading::before{content:"";display:block;width:clamp(60px,7.5vw,144px);height:clamp(18px,2.4vw,40px);margin-bottom:1.1rem;
+  background:radial-gradient(ellipse at 50% 100%,transparent 0 28%,var(--print-solid) 30% 46%,transparent 48%) 0 0/33.33% 100%}
+${opening} .inrcy-system-heading h1{font-size:clamp(46px,6.65vw,112px);line-height:.97;max-width:13ch;font-weight:600;letter-spacing:-.052em}
 ${opening} .inrcy-system-text{align-self:start;margin:0;border:0;max-width:54ch;padding:1.35rem ${space} clamp(24px,3.2vw,54px)}
 ${opening} .inrcy-system-text .inrcy-site-cta{background:var(--site-accent);color:var(--site-button-text);padding:.66em 1.05em;border:0;border-radius:0}
 ${opening} .inrcy-system-plates{align-self:stretch;display:grid;align-content:stretch;gap:0;max-height:none;isolation:isolate;
   padding:0 clamp(8px,1vw,20px) clamp(8px,1vw,20px) 0;border:0;background:var(--print-pop)}
 ${opening} .inrcy-system-plates figure{align-self:stretch;width:100%;height:auto;min-height:0;max-height:none;aspect-ratio:auto}
 ${opening} .inrcy-system-plates figure:first-child::after{width:clamp(25px,4.4vw,78px);background:linear-gradient(45deg,transparent 49%,var(--print-pop) 50%)}
-${opening} .inrcy-opening-index{margin:0;padding:.6em ${space};border:0;background:var(--print-solid);color:var(--print-solid-ink)}
-${opening} .inrcy-opening-index a{color:inherit}
+${opening} .inrcy-opening-index{display:grid;grid-template-columns:minmax(0,1fr);gap:0;counter-reset:chapter;margin:0;padding:0 ${space} clamp(12px,2vw,32px);border:0}
+${opening} .inrcy-opening-index a{color:inherit;min-width:0;padding:.6rem 0;border-top:1px solid var(--site-rule);counter-increment:chapter}
+${opening} .inrcy-opening-index a:before{content:counter(chapter,decimal-leading-zero);font:italic 600 1.3rem/1 var(--site-font-display);margin-inline-end:.4rem}
+${opening} .inrcy-opening-index a span{flex:1}
+${opening} .inrcy-opening-index b{font-size:1.4em}
+@media(min-width:741px){${opening}[data-has-image=true] .inrcy-opening-index{grid-area:3/2;align-self:start}
+  ${opening}[data-has-image=true] .inrcy-system-plates{grid-area:1/1/4/2}}
 ${chapter},${firstArticle}{padding:${space};background:var(--print-light);color:var(--print-light-ink);border-inline-start:clamp(8px,1.3vw,24px) solid var(--print-solid)}
 ${chapter} h1,${firstArticle} h1{font-size:clamp(38px,5.4vw,90px);line-height:1}
 ${band}{color:var(--print-dark-ink)}${band}::before{background:var(--print-dark);border-block-end:clamp(7px,.9vw,15px) solid var(--print-pop)}
@@ -119,8 +129,10 @@ ${contact} .inrcy-site-contact-form{--site-surface:var(--print-dark);--site-card
 }
 @media(max-width:740px){
   ${opening}[data-has-image]{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "text" "art";gap:0}
-  ${opening} .inrcy-system-heading::before{height:10px;margin-bottom:.65em}
-  ${opening} .inrcy-system-plates figure{height:clamp(155px,46vw,300px);aspect-ratio:auto;max-height:38vh}
+  ${opening} .inrcy-system-heading::before{height:18px;margin-bottom:.65em}
+  ${opening} .inrcy-system-plates{padding:0}
+  ${opening} .inrcy-system-plates figure{height:clamp(165px,51vw,350px);aspect-ratio:auto;max-height:38vh}
+  ${opening} .inrcy-opening-index{padding-block-start:.7rem}
 }
 `;
 

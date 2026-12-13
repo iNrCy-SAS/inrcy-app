@@ -1,3 +1,4 @@
+import { correspondenceArt } from "./siteCorrespondence";
 import type { SiteGeneratedImage, SiteGeneratedPageId, SiteGeneratedProject, SiteGeneratedSection } from "./generationContracts";
 import { generatedAccentText } from "./generatedProject";
 import { renderSiteSocialLinks, type SiteSocialLink } from "./siteSocialLinks";
@@ -14,6 +15,7 @@ import { readingBlockLayout, systemBlockLayout } from "./siteSystemComposition";
 import { renderSiteMethod, renderSiteQuestionIndex, siteItemHeading } from "./sitePageArchitecture";
 import { immersiveSiteShell } from "./siteImmersiveShell";
 import { homeContents } from "./siteEditionOpening";
+import { coverEngraving, coverTitleSize } from "./siteEditionCovers";
 import { sitePrintVariables } from "./sitePrintPalette";
 import { siteGalleryControls } from "./siteGalleryControls";
 import { offerDirectoryView } from "./siteOfferDirectory";
@@ -219,19 +221,22 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
   if (contactOpening) {
     const navLabel = label("contact");
     const eyebrow = navLabel.toLocaleLowerCase() !== headingText.toLocaleLowerCase() ? `<p class="inrcy-site-kicker">${e(navLabel)}</p>` : "";
-    html += `<div class="inrcy-contact-opening"><header class="inrcy-contact-heading">${eyebrow}<h1>${e(headingText)}</h1></header>${renderSiteContactForm(project,input.contactAction)}${contacts}</div>`;
+    html += `<div class="inrcy-contact-opening"><header class="inrcy-contact-heading">${eyebrow}<h1>${e(headingText)}</h1></header>${renderSiteContactForm(project,input.contactAction)}${contacts}${designSystem && project.editorialVolume === "long-form-v1" ? correspondenceArt(designSystem.style) : ""}</div>`;
   }
   // An authored hero remains a fully editable block below the contact desk.
   if (contactOpening ? hero : !articleOpening) {
   const systemHome = designSystem && page.id === "home" && !cover && !hero?.presentation?.heroLayout && pageOpening;
+  const signedCover = designSystem && (systemHome || cover) && project.editorialVolume === "long-form-v1";
+  const titleSize = signedCover ? ` data-cover-title="${coverTitleSize(headingText)}"` : "";
   if (systemHome) {
     const id = heroIndex >= 0 ? ` id="inrcy-section-home-${heroIndex + 1}" data-consumed-section="${heroIndex}"` : "";
     const gallery = [heroImage, companion].filter((photo): photo is SiteGeneratedImage => !!photo);
     const plates = gallery.map((photo, position) => imageMarkup(photo, words[11], position === 0)).join("");
     const text = introduction();
-    html += `<div class="inrcy-system-opening" data-system-opening="${designSystem.opening}" data-has-image="${gallery.length > 0}"${id}${blockSurface(hero)}><div class="inrcy-system-heading">${heading}</div><div class="inrcy-system-text">${text}</div>${plates ? `<div class="inrcy-system-plates">${plates}</div>` : ""}`;
+    const mark = signedCover && !hero?.presentation?.background ? coverEngraving(designSystem.id) : "";
+    html += `<div class="inrcy-system-opening" data-system-opening="${designSystem.opening}" data-has-image="${gallery.length > 0}"${id}${blockSurface(hero)}><div class="inrcy-system-heading"${titleSize}>${heading}${mark}</div><div class="inrcy-system-text">${text}</div>${plates ? `<div class="inrcy-system-plates">${plates}</div>` : ""}`;
   } else {
-    html += `<div class="inrcy-site-intro${cover ? " inrcy-cover" : ""}"${blockSurface(hero)} data-opening="${opening}"${frame} data-has-image="${Boolean(heroImage)}"${heroIndex >= 0 ? ` id="inrcy-section-${page.id}-${heroIndex + 1}" data-consumed-section="${heroIndex}"` : ""}><div class="${cover ? "inrcy-cover-copy" : "inrcy-site-intro-copy"}">`;
+    html += `<div class="inrcy-site-intro${cover ? " inrcy-cover" : ""}"${blockSurface(hero)} data-opening="${opening}"${frame} data-has-image="${Boolean(heroImage)}"${heroIndex >= 0 ? ` id="inrcy-section-${page.id}-${heroIndex + 1}" data-consumed-section="${heroIndex}"` : ""}><div class="${cover ? "inrcy-cover-copy" : "inrcy-site-intro-copy"}"${titleSize}>`;
     if (cover) html += heading + (lead ? prose(lead, "inrcy-cover-lead") : "")
       + (designSystem ? standaloneAction() : cta(hero) || anchor("services", label("services"), "inrcy-site-cta"))
       + (hero?.items.length ? `<ul class="inrcy-site-intro-points">${hero.items.map(text => `<li>${e(text)}</li>`).join("")}</ul>` : "") + "</div>";
@@ -388,7 +393,12 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
       }
       const continuation = paragraphs.join("\n\n");
       const tailAction = opensPage || opensWithChapters && item === sections[0] ? "" : cta(section);
-      const tail = continuation || items || tailAction || hasContact ? `<div class="inrcy-article-tail">${continuation ? sectionProse(continuation) : ""}${items}${tailAction}${hasContact ? contactMarkup(project,words) : ""}</div>` : "";
+      // A standalone action belongs at the end of the copy, even when the
+      // illustration is in the left column. Keep longer continuations in order.
+      const byCopy = art && !drawing && !continuation && !items && !hasContact && !section.presentation?.background
+        && page.id !== "contact" && layout !== "accordion" && first.length <= 1000 ? tailAction : "";
+      const tailContent = (continuation ? sectionProse(continuation) : "") + items + (byCopy ? "" : tailAction) + (hasContact ? contactMarkup(project,words) : "");
+      const tail = tailContent ? `<div class="inrcy-article-tail">${tailContent}</div>` : "";
       const block = `class="inrcy-article${opensPage ? " inrcy-article-opening" : ""}" id="inrcy-section-${page.id}-${index+1}" data-section="${section.type}" data-reading-layout="${feature}" data-illustrated="${Boolean(art)}"${focusTarget}${surfaceAttr}${illustratedDirectory ? ' data-offer-directory' : ''}${section.presentation?.background ? ' data-local-surface="true"' : ""} style="--article-bg:${surface};--article-text:${articleInk}"`;
       const title = `<h2>${e(section.title)}</h2>`;
       const opener = opensPage ? `<h1>${e(page.title)}</h1>` : "";
@@ -400,7 +410,9 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
       const wrapArt = Boolean(art && first.length > 1000);
       const firstText = section.type === "cta" ? renderSiteQuotedLead(first, sectionProse) : sectionProse(first);
       const copy = `<div class="inrcy-article-copy">${heading}${wrapArt ? art : ""}${first ? firstText : ""}${opensPage ? cta(section,"opening") : ""}</div>`;
-      const grid = `<div class="inrcy-article-grid" data-frame="${frame}" data-side="${side}" data-copy-length="${size}"${wrapArt ? " data-wrap-art" : ""}>${copy}${wrapArt ? "" : art}${alongside.length ? '<div class="inrcy-article-more">'+sectionProse(alongside.join("\n\n"))+'</div>' : ''}</div>`;
+      const more = alongside.length ? `<div class="inrcy-article-more">${sectionProse(alongside.join("\n\n"))}${byCopy}</div>`
+        : byCopy ? `<div class="inrcy-article-action">${byCopy}</div>` : "";
+      const grid = `<div class="inrcy-article-grid" data-frame="${frame}" data-side="${side}" data-copy-length="${size}"${wrapArt ? " data-wrap-art" : ""}>${copy}${wrapArt ? "" : art}${more}</div>`;
       html += layout === "accordion" ? `<section ${block}>${opener}${opensPage ? questionIndex : ""}<details class="inrcy-site-answer" open><summary${questionTarget}>${title}${plus}</summary>${grid}${tail}</details></section>`
         : `<section ${block}>${grid}${tail}</section>`;
       if (hasContact) renderedContacts = true;

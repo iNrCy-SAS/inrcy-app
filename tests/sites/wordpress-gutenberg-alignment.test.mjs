@@ -195,6 +195,26 @@ test('a concurrent content change, changed block registration or a provider rewr
   assert.deepEqual(f.writes,[after]);
 });
 
+test('a failed preflight reuses the saved edit and its credit, checks the new version and never repeats a verified write',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;
+  process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const f=fixture(),{change}=await f.propose();
+  const apply=(version,confirmPublished=true)=>f.actions.applySiteWordPressChange(f.body({version,confirmPublished}),change.id);
+  f.state.format='legacy';
+  await assert.rejects(apply(change.version),{code:'WP_CONTENT_EDITOR_UNSUPPORTED'});
+  f.state.format='typography';
+  const {change:saved}=await f.propose();
+  assert.equal(saved.id,change.id);assert.equal(saved.status,'failed');assert.ok(saved.version>change.version);
+  assert.equal(saved.baseRevision,change.baseRevision);
+  await assert.rejects(apply(change.version),{code:'SITE_CHANGE_STATE_CONFLICT'});
+  await assert.rejects(apply(saved.version,false),{code:'SITE_PUBLISHED_CONFIRMATION_REQUIRED'});
+  assert.deepEqual(f.writes,[]);
+  assert.equal((await apply(saved.version)).change.status,'applied');
+  await apply(saved.version);
+  assert.deepEqual(f.writes,[after]);assert.equal(f.state.remaining,49);assert.equal(f.state.models,1);
+});
+
 test('a provider filter that strips the class in rendered HTML prevents verification even when the saved source matches',async t=>{
   const previous=process.env.INRCY_CREDENTIALS_SECRET;
   process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');

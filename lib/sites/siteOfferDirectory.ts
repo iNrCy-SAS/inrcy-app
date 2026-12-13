@@ -7,6 +7,38 @@ export function offerDirectoryView(system: SiteDesignSystem) {
   return "comparison";
 }
 
+// Collection opens three independent prints as a single contact sheet. The
+// hovered or keyboard-focused offer expands without moving the text or the
+// other links. Every image stays in its own anchor, including on touch screens.
+function collectionSheet(list: string): string {
+  const complete = list + ":has(>li:nth-child(3):last-child):has(>li:first-child figure):has(>li:nth-child(2) figure):has(>li:nth-child(3) figure)";
+  return `
+    @media(hover:hover) and (pointer:fine){
+      @container site-article (min-width:880px){
+        ${complete}{
+          position:relative;isolation:isolate;grid-auto-rows:minmax(8.8rem,auto);padding-inline-start:50%;--a:60%;--b:20%;
+          &:has(>li:nth-child(2)>a:focus-visible),&:not(:has(a:focus-visible)):has(>li:nth-child(2)>a:hover){--a:20%;--b:60%}
+          &:has(>li:nth-child(3)>a:focus-visible),&:not(:has(a:focus-visible)):has(>li:nth-child(3)>a:hover){--a:20%;--b:20%}
+          &>li,&>li>a.inrcy-offer-card{position:static}
+          &>li>a.inrcy-offer-card{
+            grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "detail" "action";
+            gap:.45rem;align-content:center;padding-block:1.15rem;min-width:0;
+          }
+          &>li>a.inrcy-offer-card>.inrcy-offer-link{justify-self:start}
+          &>li>a.inrcy-offer-card>figure{
+            position:absolute;inset:auto auto auto 0;width:46%;height:calc(var(--a) - .45rem);top:0;
+            max-height:none;aspect-ratio:auto;margin:0;grid-area:auto;overflow:hidden;
+          }
+          &>li:nth-child(2)>a.inrcy-offer-card>figure{top:var(--a);height:calc(var(--b) - .45rem)}
+          &>li:nth-child(3)>a.inrcy-offer-card>figure{top:calc(var(--a) + var(--b));height:calc(100% - var(--a) - var(--b))}
+          &>li>a:focus-visible>figure{outline:2px solid currentColor;outline-offset:2px}
+          @media(prefers-reduced-motion:no-preference){&>li>a.inrcy-offer-card>figure{transition:top .34s cubic-bezier(.2,.65,.25,1),height .34s cubic-bezier(.2,.65,.25,1)}}
+        }
+      }
+    }
+  `;
+}
+
 export function offerDirectoryStyles(system: SiteDesignSystem): string {
   const view = offerDirectoryView(system);
   if (!view) return "";
@@ -28,7 +60,8 @@ export function offerDirectoryStyles(system: SiteDesignSystem): string {
       ${list}{grid-template-columns:minmax(0,1fr);gap:0}
       ${card}{${row};border-block-start:1px solid var(--offer-rule)}${rowParts(card)}
       ${system.style === "authentique" ? card+">figure{border-radius:1.5rem .15rem .15rem .15rem}" : card+" strong{font-family:'iNrCy Site Editorial',Georgia,serif}"}
-      @media(max-width:740px){${card}{grid-template-columns:76px minmax(0,1fr);grid-template-areas:"photo name" "photo detail" ". action";gap:.45rem .8rem}${card}>.inrcy-offer-link{justify-self:start;min-height:32px}${card}>figure{align-self:start;aspect-ratio:1}}
+      @media(max-width:740px){${card}{grid-template-columns:minmax(5.5rem,32%) minmax(0,1fr);grid-template-areas:"photo name" "detail detail" "action action";gap:.68rem .9rem}${card}>h3{align-self:center}${card}>.inrcy-offer-link{justify-self:start;min-height:38px}${card}>figure{align-self:start;aspect-ratio:1.22}}
+      ${system.id === "luxe-6" ? collectionSheet("#inrcy-site-main [data-edition-surface] ul[data-offer-view=catalogue]") : ""}
     `;
   }
   if (view === "mosaic") {

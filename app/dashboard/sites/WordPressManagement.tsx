@@ -31,6 +31,15 @@ function previewHtml(document: SiteWordPressDocument, change: SiteWordPressChang
   const value = after ? change?.patch[field] ?? original : original;
   return field === "title" ? `<h1>${plainSiteText(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</h1>` : value;
 }
+function canApplyAfterReview(change: SiteWordPressChange, document: SiteWordPressDocument): boolean {
+  if (change.status === "proposed") return true;
+  // A failed preflight preserves the paid edit. Keeping the current version after
+  // an uncertain write also records a failure, but must never re-enable sending.
+  return change.status === "failed" && change.source === "ai" && change.restoredFromId === null
+    && change.afterRevision === null && Boolean(change.lastErrorCode) && change.lastErrorCode !== "SITE_RECONCILIATION_REQUIRED"
+    && change.kind === document.kind && change.contentId === document.id && change.baseRevision === document.revision;
+}
+
 function confirmedEdit({ change, document }: SiteApplyResult | SiteReconcileResult, expected: SiteWordPressChange, restore = false): boolean {
   const patch = restore ? expected.before : expected.patch;
   return change.status === "applied" && (restore ? change.restoredFromId === expected.id : change.id === expected.id)
@@ -93,7 +102,8 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
         setErrorCode(code);
         if (code === "SITE_AI_EDITS_EXHAUSTED") setQuotaUpdate({ snapshot: aiEdits, remaining: 0 });
         if (body === undefined) setRecovery({ run: () => void perform(path, operation, commit), history: false });
-        else if (recoverHistory && ["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_RECONCILIATION_REQUIRED", "SITE_CHANGE_STATE_CONFLICT", "SITE_CONTENT_CHANGED"].includes(code)) {
+        else if (recoverHistory && (operation === "apply" || ["SITE_REQUEST_FAILED", "SITE_TIMEOUT", "SITE_RECONCILIATION_REQUIRED", "SITE_CHANGE_STATE_CONFLICT", "SITE_CONTENT_CHANGED"].includes(code))) {
+          setReviewed(false);
           setRecovery({ run: recoverHistory, history: true });
         }
       }
@@ -136,7 +146,7 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     setDirect(applyImmediately);
     try {
       const prepared = await perform<SiteChangeResult>("/api/sites/wordpress/proposals", "proposal", result => { setChange(result.change); setPreviewField(result.change.changedFields.includes("content") ? "content" : result.change.changedFields[0] || "title"); setInstruction(""); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false); setAfter(true); setScreen("review"); }, { ...context, kind, contentId: document.id, revision: document.revision, mode: "ai", instruction: instruction.trim(), locale }, recoverHistory);
-      if (alive.current && prepared && !unlimited && remaining !== undefined) setQuotaUpdate({ snapshot: aiEdits, remaining: Math.max(0, remaining - 1) });
+      if (alive.current && prepared?.change.status === "proposed" && !unlimited && remaining !== undefined) setQuotaUpdate({ snapshot: aiEdits, remaining: Math.max(0, remaining - 1) });
       if (alive.current) onAiEditsRefresh();
       if (alive.current && applyImmediately && prepared) await apply(false, prepared.change);
     } finally { if (alive.current) setDirect(false); }
@@ -148,7 +158,12 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     const target = prepared ?? change;
     if (!document || !target || target.kind !== kind || target.contentId !== document.id || approvalPending.current || mutating.current || recovery?.history) return;
     if (!target.changedFields.length || target.changedFields.some(field => !document.editableFields.includes(field))) return;
-    if (restore ? target.status !== "applied" : target.status !== "proposed" || !prepared && !reviewed) return;
+    if (restore) {
+      if (target.status !== "applied") return;
+    } else if (prepared) {
+      // The direct workflow can receive a previous attempt for the same instruction.
+      if (target.status !== "proposed") return;
+    } else if (!reviewed || !canApplyAfterReview(target, document)) return;
     approvalPending.current = true; setConfirming(true);
     try {
       const published = document.status !== "draft" || target.requiresPublishedConfirmation;
@@ -232,7 +247,15 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
       </footer>
     </div> : null}
     {document && screen === "audit" ? <div className={css.auditView}>{audit ? <><div className={css.auditSummary}><strong>{audit.score === null ? "—" : `${audit.score}/100`}</strong><span>{t("workspaceIndicativeScore")} · {audit.coverage.known}/{audit.coverage.total}</span><button type="button" onClick={() => setDetails("workspaceAuditLimits")}>{t("workspaceDetails")}</button></div><div className={css.findings}>{visibleFindings.map(finding => <article key={finding.code} className={css.finding} data-status={finding.status}><div><strong>{t(`auditTitle_${finding.code}`)}</strong><span>{t(`auditStatus_${finding.status}`)}</span></div><p>{t(`auditAdvice_${finding.code}`)}</p></article>)}</div><footer className={css.pager}><span>{auditPage + 1} / {Math.max(1, Math.ceil(audit.findings.length / rows))}</span><div><button type="button" disabled={!auditPage} onClick={() => setAuditPage(current => current - 1)}>{t("workspacePrevious")}</button><button type="button" disabled={(auditPage + 1) * rows >= audit.findings.length} onClick={() => setAuditPage(current => current + 1)}>{t("workspaceNext")}</button></div></footer></> : !pending ? <p className={css.empty}>{t("workspaceAuditUnavailable")}</p> : null}</div> : null}
-    {document && screen === "review" && change ? <div className={css.reviewView}><div className={css.previewControls}><div><button type="button" aria-pressed={!after && !previewCurrent} onClick={() => { setAfter(false); setPreviewCurrent(false); }}>{t("workspaceBefore")}</button><button type="button" aria-pressed={after && !previewCurrent} onClick={() => { setAfter(true); setPreviewCurrent(false); }}>{t("workspaceAfter")}</button>{verifiedRevision || previewCurrent ? <button type="button" aria-pressed={previewCurrent} onClick={() => setPreviewCurrent(true)}>{t("workspaceCurrent")}</button> : null}</div><select aria-label={t("workspaceField")} value={previewField} onChange={event => setPreviewField(event.target.value as typeof previewField)}>{(["title", "excerpt", "content"] as const).map(field => <option key={field} value={field}>{t(`workspaceField_${field}`)}{change.changedFields.includes(field) ? " •" : ""}</option>)}</select><span>{t(`changeState_${change.status}`)}</span></div><iframe title={t(previewCurrent ? "workspacePreviewLive" : after ? "workspacePreviewAfter" : "workspacePreviewBefore")} sandbox="" referrerPolicy="no-referrer" srcDoc={iframe} />{unsupportedChange ? <p className={css.compactHint}>{t("workspaceEditorProtected")}</p> : null}<footer className={css.reviewFooter}>{change.status === "proposed" ? <><label><input type="checkbox" checked={reviewed} disabled={busy || unsupportedChange} onChange={event => setReviewed(event.target.checked)} />{t("workspaceReviewed")}</label><button type="button" className={css.primary} disabled={!reviewed || busy || Boolean(recovery?.history) || unsupportedChange} onClick={() => void apply()}>{t(pending === "apply" ? "workspaceApplying" : "workspaceApply")}</button></> : change.status === "applied" ? <button type="button" className={css.button} disabled={busy || Boolean(recovery?.history) || unsupportedChange} onClick={() => void apply(true)}>{t(pending === "restore" ? "workspaceRestoring" : "workspaceRestore")}</button> : ["applying", "reconcile_required"].includes(change.status) ? <>{verifiedRevision ? <label><input type="checkbox" checked={reviewed} disabled={busy} onChange={event => setReviewed(event.target.checked)} />{t("workspaceCurrentReviewed")}</label> : <p>{t("workspaceVerifyHint")}</p>}<button type="button" className={css.button} disabled={busy || Boolean(verifiedRevision) && !reviewed} onClick={() => void reconcile(Boolean(verifiedRevision))}>{t(pending === "reconcile" ? "workspaceVerifying" : verifiedRevision ? "workspaceKeepCurrent" : "workspaceVerify")}</button></> : <p>{t(`changeState_${change.status}`)}</p>}</footer></div> : null}
+    {document && screen === "review" && change ? <div className={css.reviewView}><div className={css.previewControls}><div><button type="button" aria-pressed={!after && !previewCurrent} onClick={() => { setAfter(false); setPreviewCurrent(false); }}>{t("workspaceBefore")}</button><button type="button" aria-pressed={after && !previewCurrent} onClick={() => { setAfter(true); setPreviewCurrent(false); }}>{t("workspaceAfter")}</button>{verifiedRevision || previewCurrent ? <button type="button" aria-pressed={previewCurrent} onClick={() => setPreviewCurrent(true)}>{t("workspaceCurrent")}</button> : null}</div><select aria-label={t("workspaceField")} value={previewField} onChange={event => setPreviewField(event.target.value as typeof previewField)}>{(["title", "excerpt", "content"] as const).map(field => <option key={field} value={field}>{t(`workspaceField_${field}`)}{change.changedFields.includes(field) ? " •" : ""}</option>)}</select><span>{t(`changeState_${change.status}`)}</span></div><iframe title={t(previewCurrent ? "workspacePreviewLive" : after ? "workspacePreviewAfter" : "workspacePreviewBefore")} sandbox="" referrerPolicy="no-referrer" srcDoc={iframe} />{unsupportedChange ? <p className={css.compactHint}>{t("workspaceEditorProtected")}</p> : null}
+      <footer className={css.reviewFooter}>
+        {canApplyAfterReview(change, document) ? <>
+          <label><input type="checkbox" checked={reviewed} disabled={busy || unsupportedChange} onChange={event => setReviewed(event.target.checked)} />{t("workspaceReviewed")}</label>
+          <button type="button" className={css.primary} disabled={!reviewed || busy || Boolean(recovery?.history) || unsupportedChange} onClick={() => void apply()}>{t(pending === "apply" ? "workspaceApplying" : "workspaceApply")}</button>
+        </> : change.status === "applied" ? <button type="button" className={css.button} disabled={busy || Boolean(recovery?.history) || unsupportedChange} onClick={() => void apply(true)}>{t(pending === "restore" ? "workspaceRestoring" : "workspaceRestore")}</button>
+        : ["applying", "reconcile_required"].includes(change.status) ? <>{verifiedRevision ? <label><input type="checkbox" checked={reviewed} disabled={busy} onChange={event => setReviewed(event.target.checked)} />{t("workspaceCurrentReviewed")}</label> : <p>{t("workspaceVerifyHint")}</p>}<button type="button" className={css.button} disabled={busy || Boolean(verifiedRevision) && !reviewed} onClick={() => void reconcile(Boolean(verifiedRevision))}>{t(pending === "reconcile" ? "workspaceVerifying" : verifiedRevision ? "workspaceKeepCurrent" : "workspaceVerify")}</button></> : <p>{t(`changeState_${change.status}`)}</p>}
+      </footer>
+    </div> : null}
     {document && screen === "history" ? <div className={css.listView}><div className={css.list}>{!pending && history && !history.items.length ? <p className={css.empty}>{t("workspaceNoHistory")}</p> : historyItems.map(item => <button type="button" className={css.listItem} key={item.id} disabled={busy} onClick={() => openChange(item.id)}><span className={css.itemIdentity}><strong>{item.summary || item.contentTitle}</strong><small>{date(item.createdAt)}</small></span><span className={css.itemStatus}>{t(`changeState_${item.status}`)}</span><span aria-hidden="true">→</span></button>)}</div><footer className={css.pager}><span>{t("workspacePage")} {historyPage}{history && history.items.length > listRows ? ` · ${Math.floor(historyOffset / listRows) + 1}` : ""}</span><div><button type="button" disabled={Boolean(pending) || !historyOffset && historyPage <= 1} onClick={() => historyOffset ? setHistoryOffset(current => Math.max(0, current - listRows)) : loadHistory(historyPage - 1)}>{t("workspacePrevious")}</button><button type="button" disabled={Boolean(pending) || !(history && historyOffset + listRows < history.items.length || history?.hasMore)} onClick={() => history && historyOffset + listRows < history.items.length ? setHistoryOffset(current => current + listRows) : loadHistory(historyPage + 1)}>{t("workspaceNext")}</button></div></footer></div> : null}
     <HelpModal open={Boolean(details)} onClose={() => setDetails(null)} title={t("workspaceDetails")} nativeLayer variant="guide"><p className={css.modalContent}>{details ? t(details) : null}</p></HelpModal>
   </section>;

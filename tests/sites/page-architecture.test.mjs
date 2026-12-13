@@ -58,6 +58,87 @@ test('all nine interiors retain ordered source copy and manual block composition
   }
 });
 
+test('a short illustrated chapter keeps its action next to the copy and after any authored list', () => {
+  const {parse} = require('next/dist/compiled/node-html-parser');
+  for (const system of SITE_DESIGN_SYSTEMS) {
+    const project = edition(system);
+    const section = project.pages.find(page => page.id === 'about').sections[1];
+    section.type = 'story';
+    section.presentation = {imageIds:[project.visuals.gallery[0].id]};
+    section.cta = {action:'contact',label:'Préparer la visite'};
+    const article = () => parse(renderStaticSiteBody({project, pageId:'about'})).querySelector('#inrcy-section-about-2');
+    const link = '.inrcy-site-cta';
+    for (const body of ['Une seule idée.', 'Une idée.\n\nUne précision.']) {
+      section.body = body;
+      section.items = [];
+      const current = article();
+      assert.equal(current.querySelectorAll(link).length, 1, system.id);
+      assert.equal(current.querySelector('.inrcy-article-grid '+link).getAttribute('href'), '/contact/');
+      assert.equal(current.querySelector('.inrcy-article-tail'), null);
+    }
+    section.items = ['Le plan de la pièce', 'La hauteur du plafond'];
+    const tail = article().querySelector('.inrcy-article-tail');
+    assert.equal(tail.querySelectorAll('li').length, 2);
+    assert.equal(tail.childNodes.at(-1).getAttribute('href'), '/contact/');
+    section.items = [];
+    section.presentation.background = '#eae2df';
+    assert.ok(article().querySelector('.inrcy-article-tail '+link));
+  }
+});
+
+test('Collection opens the focused print without shifting service links and falls back for narrow views and missing images', {timeout:30000}, async () => {
+  const project = edition(SITE_DESIGN_SYSTEMS.find(system => system.id === 'luxe-6'));
+  project.artDirection.imagePosition = 'bottom';
+  project.pages[0].sections[2].type = 'story';
+  project.pages[0].sections[2].presentation = {imageIds:[project.visuals.hero.id]};
+  const directory = project.pages[0].sections.find(section => section.type === 'services');
+  const original = project.visuals.gallery[0];
+  for (const prefix of ['60000001', '60000002']) {
+    const id = original.id.replace(/^.{8}/u,prefix);
+    project.visuals.gallery.push({...original, id, url:original.url.replace(original.id,id)});
+  }
+  directory.presentation = {imageIds:project.visuals.gallery.map(image => image.id)};
+  const browser = await chromium.launch({headless:true});
+  try {
+    const tab = await browser.newPage({viewport:{width:1366,height:840},reducedMotion:'reduce'});
+    await tab.route(/^https?:\/\//u,route=>route.abort());
+    const render = () => tab.setContent('<!doctype html><style>'+staticSiteStylesFor(project,false)+'</style>'+renderStaticSiteBody({project,pageId:'home'}));
+    await render();
+    const links = tab.locator('a.inrcy-offer-card');
+    const sizes = () => links.evaluateAll(cards => cards.map(card => {
+      const rect = card.querySelector('figure')?.getBoundingClientRect();
+      return {title:card.querySelector('h3').getBoundingClientRect().y+scrollY, height:rect?.height ?? 0};
+    }));
+    const initial = await sizes();
+    assert.equal(initial.length, 3);
+    assert.ok(initial[0].height > 2 * initial[1].height && initial[2].height > 0);
+    await links.first().focus();
+    await tab.keyboard.press('Tab');
+    const next = await sizes();
+    assert.ok(next[1].height > 2 * next[0].height);
+    assert.deepEqual(initial.map(item=>item.title), next.map(item=>item.title));
+    await tab.setViewportSize({width:320,height:800});
+    assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1), true);
+    assert.ok((await sizes()).every(item=>item.height > 44));
+    const zoom = tab.locator('#inrcy-section-home-3 .inrcy-detail-view');
+    assert.equal(await zoom.locator('label').innerText(),'Voir le détail');
+    await zoom.locator('input').focus();
+    await tab.keyboard.press('Space');
+    assert.equal(await zoom.locator('label').innerText(),'Vue entière');
+    const origin = await zoom.locator('figure img').evaluate(image =>
+      parseFloat(getComputedStyle(image).transformOrigin.split(' ')[1])/image.offsetHeight);
+    assert.ok(Math.abs(origin - .8) < .02);
+    await zoom.locator('label').click();
+    assert.equal(await zoom.locator('input').isChecked(),false);
+    await tab.setViewportSize({width:1366,height:840});
+    directory.presentation.imageIds.pop();
+    await render();
+    const partial = await sizes();
+    assert.equal(partial[0].height, partial[1].height);
+    assert.equal(partial[2].height, 0);
+  } finally { await browser.close(); }
+});
+
 test('the first article keeps a valid outline when the page and its opening share a title', () => {
   const {parse} = require('next/dist/compiled/node-html-parser');
   const project = edition(SITE_DESIGN_SYSTEMS.find(system=>system.id==='luxe-8'));

@@ -21866,7 +21866,12 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 8px 22px rgba(2, 6, 23, .12);
 }
 .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsScheduleGrid { grid-area: planning; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
-.settingsModal.publishSettingsCanvas:not(.helpModal) .settingsPreferredMediaFullWidth { --card-accent: 139, 109, 247; --card-accent-alt: 93, 86, 238; grid-area: generation; align-content: start; }
+.settingsModal.publishSettingsCanvas:not(.helpModal) .settingsPreferredMediaFullWidth {
+  --card-accent: 139, 109, 247;
+  --card-accent-alt: 93, 86, 238;
+  grid-area: generation;
+  grid-template-rows: auto auto 1fr;
+}
 .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsContentColumn { grid-area: channels; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 12px; padding: 0; border: 0; background: transparent; }
 .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsOptionCard { min-height: 92px; }
 .settingsModal.publishSettingsCanvas:not(.helpModal) .settingsChannelsCard { --card-accent: 54, 116, 246; --card-accent-alt: 45, 205, 255; }
