@@ -142,7 +142,7 @@ for (const edition of ["basic", "standard", "premium", "founder"] as const) {
           : node.props["data-testid"] === "dashboard-contacts-open" ? ["contacts"]
           : node.props["data-dashboard-action"] === "google-reviews" ? ["reviews"]
           : node.props["data-dashboard-action"] === "cash" ? ["cash"] : ["support"]);
-        assert.deepEqual(rightActions, edition === "founder" ? ["shop", "contacts", "support", "reviews", "cash"] : ["shop", "contacts", "support", "reviews"]);
+        assert.deepEqual(rightActions, edition === "founder" ? ["contacts", "reviews", "shop", "support", "cash"] : ["contacts", "reviews", "shop", "support"]);
         assert.equal(elements(left).filter(node => node.type === NotificationMenu).length, hosted ? 0 : 1,
           "Notifications move into their own host and keep a left-header fallback before it mounts");
         const company = find(tree, (node) => hasClass(node, "establishmentSlot"));
