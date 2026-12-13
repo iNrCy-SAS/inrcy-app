@@ -1,6 +1,8 @@
 -- Site Web pays for the illustration through a creation slot or the shared
 -- site allowance. Studio's media wallet and its in-flight jobs stay independent.
 begin;
+set local lock_timeout='3s';
+set local statement_timeout='30s';
 create table public.inrcy_site_workspace_photo_jobs (
   id uuid primary key default gen_random_uuid(),
   account_id uuid not null references public.inrcy_accounts(id),
@@ -17,7 +19,7 @@ create table public.inrcy_site_workspace_photo_jobs (
   unique(account_id,request_id)
 );
 alter table public.inrcy_site_workspace_photo_jobs enable row level security;
-revoke all on public.inrcy_site_workspace_photo_jobs from public, anon, authenticated;
+revoke all on public.inrcy_site_workspace_photo_jobs from public, anon, authenticated, service_role;
 grant select,insert,update on public.inrcy_site_workspace_photo_jobs to service_role;
 
 create function public.inrcy_site_workspace_photo_job(p_account_id uuid,p_actor_id uuid,p_request_id uuid,
@@ -90,7 +92,7 @@ begin
   update public.inrcy_site_workspace_photo_jobs set state='completed',media_id=new.id where id=job.id;
   return new;
 end $$;
-revoke all on function public.inrcy_site_workspace_photo_finish() from public,anon,authenticated;
+revoke all on function public.inrcy_site_workspace_photo_finish() from public,anon,authenticated,service_role;
 create trigger aa_inrcy_site_workspace_photo_finish after insert or update of source,is_active,upload_status
 on public.pro_media_library for each row execute function public.inrcy_site_workspace_photo_finish();
 commit;

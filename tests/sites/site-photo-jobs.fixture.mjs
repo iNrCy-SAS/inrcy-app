@@ -21,6 +21,9 @@ export async function installPhotoJobs(existingDatabase) {
   const legacy=migration('20260922164725_ai_media_video_seconds_quota');
   await db.exec(legacy.slice(legacy.indexOf('create or replace function public.ai_media_complete_temporary_draft_quota()'),
     legacy.indexOf('comment on column public.ai_media_monthly_usage.rollover_cap',legacy.indexOf('create or replace function public.ai_media_complete_temporary_draft_quota()'))));
+  // Supabase public-schema defaults grant these roles privileges on new objects.
+  await db.exec(`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon,authenticated,service_role;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO service_role;`);
   await db.exec(migration('20261212204016_site_workspace_photo_jobs'));
  return db;
 }
@@ -33,6 +36,15 @@ export async function verifyPhotoJobs(existingDatabase) {
   return (await tx.query('select public.inrcy_site_workspace_'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args)).rows[0].result;
  });
  try {
+  const permissions=await db.query(`SELECT role, privilege,
+    has_table_privilege(role,'public.inrcy_site_workspace_photo_jobs',privilege) AS allowed,
+    has_function_privilege(role,'public.inrcy_site_workspace_photo_finish()','EXECUTE') AS direct_trigger
+    FROM unnest(ARRAY['anon','authenticated','service_role']) AS roles(role)
+    CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']) AS privileges(privilege)`);
+  for(const entry of permissions.rows){
+    assert.equal(entry.allowed,entry.role==='service_role' && ['SELECT','INSERT','UPDATE'].includes(entry.privilege));
+    assert.equal(entry.direct_trigger,false);
+  }
   await call('path',[ACCOUNT,ACCOUNT,'select','create',0]);
   const key=randomUUID(), data=[ACCOUNT,ACCOUNT,key,'a'.repeat(64),'site-native','b'.repeat(64),null,'premium'];
   const edit=(event,params=data,role)=>call('photo_job',[...params,event],role);

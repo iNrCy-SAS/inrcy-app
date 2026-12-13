@@ -1,4 +1,6 @@
 BEGIN;
+SET LOCAL lock_timeout='3s';
+SET LOCAL statement_timeout='30s';
 
 CREATE TABLE public.inrcy_site_workspace_paths (
   account_id uuid PRIMARY KEY REFERENCES public.inrcy_accounts(id) ON DELETE CASCADE,
