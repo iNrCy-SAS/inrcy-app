@@ -656,6 +656,7 @@ test("toutes les langues contiennent la copie complète de la modale", () => {
     "pt-PT",
     "th-TH",
     "zh-CN",
+    "tr-TR",
   ]) {
     const media = JSON.parse(read(`messages/${locale}/media.json`)) as Record<
       string,
@@ -687,7 +688,7 @@ test("les temps indicatifs français restent courts et explicites", () => {
   );
 });
 
-test("les neuf langues distinguent Modifier et Retoucher dans les cartes image", () => {
+test("les dix langues distinguent Modifier et Retoucher dans les cartes image", () => {
   for (const locale of [
     "fr-FR",
     "en-GB",
@@ -698,6 +699,7 @@ test("les neuf langues distinguent Modifier et Retoucher dans les cartes image",
     "pt-PT",
     "th-TH",
     "zh-CN",
+    "tr-TR",
   ]) {
     const shell = JSON.parse(read(`messages/${locale}/shell.json`)) as Record<
       string,

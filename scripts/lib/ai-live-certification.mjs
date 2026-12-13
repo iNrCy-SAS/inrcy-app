@@ -1,6 +1,6 @@
 import { percentile } from "./ai-live-qa-evaluator.mjs";
 
-const REQUIRED_LANGUAGES = ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh"];
+const REQUIRED_LANGUAGES = ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh", "tr"];
 const REQUIRED_MEDIA = ["text", "image", "video"];
 const REQUIRED_CREATIVITY = ["classic", "balanced", "creative"];
 const REQUIRED_PROFILES = ["minimal", "full"];

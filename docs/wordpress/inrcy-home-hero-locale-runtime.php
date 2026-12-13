@@ -87,6 +87,15 @@ function inrcy_home_hero_locale_runtime() {
       titles: ['บอกไอเดียของคุณกับ iNrCy', 'iNrCy ปรับเนื้อหาให้เหมาะกับแต่ละช่องทาง', 'เผยแพร่ผ่าน 13 ช่องทาง', 'ติดตามผลและแก้ไขเนื้อหาได้ทุกเมื่อ'],
       descriptions: ['เพียงรูปภาพ วิดีโอ หรือข้อความไม่กี่คำก็เริ่มต้นได้', 'เนื้อหาอัจฉริยะที่ไม่ซ้ำกัน 12 ชิ้น ออกแบบสำหรับแต่ละแพลตฟอร์ม', 'เผยแพร่เนื้อหาไปยังทุกช่องทางที่เลือก', 'วิเคราะห์ผลลัพธ์และจัดการโพสต์ได้โดยตรงจาก iNrCy']
     },
+    tr: {
+      channels: ['Facebook', 'Instagram', 'LinkedIn', 'TikTok', 'YouTube', 'Google Business', 'Web sitesi', 'E-posta', 'Pinterest', 'Kartvizit', 'iNrCy web sitesi', 'iNr’Search'],
+      published: 'Yayımlandı', publishing: 'Yayımlanıyor', sent: 'Gönderildi', sending: 'Gönderiliyor', updated: 'Güncellendi', updating: 'Güncelleniyor',
+      edit: 'Düzenle', remove: 'Sil', views: 'Görüntüleme', interactions: 'Etkileşim', clicks: 'Tıklama',
+      progress: 'Çok kanallı yayın', posts: 'Gönderilerim', postsSub: 'İçeriklerinizi birkaç tıklamayla düzenleyin veya silin.',
+      performance: 'Genel performans', performanceSub: 'Tüm kanallarınız tek bir panelde.',
+      titles: ['Fikrinizi iNrCy ile paylaşın', 'iNrCy içeriğinizi her kanala uyarlar', '12 kanalda yayımlayın', 'Sonuçları izleyin, istediğiniz zaman düzenleyin'],
+      descriptions: ['Başlamak için bir fotoğraf, video veya birkaç kelime yeterli.', 'Her platforma özel 12 farklı içerik hazırlayın.', 'İçeriklerinizi seçtiğiniz tüm kanallarda yayımlayın.', 'Sonuçları analiz edin ve gönderilerinizi doğrudan iNrCy üzerinden yönetin.']
+    },
     zh: {
       channels: ['Facebook', 'Instagram', 'LinkedIn', 'TikTok', 'YouTube', 'Google Business', '网站', '电子邮件', 'Pinterest', '电子名片', 'iNrCy 网站', 'iNr’Search'],
       published: '已发布', publishing: '正在发布', sent: '已发送', sending: '正在发送', updated: '已更新', updating: '正在更新',

@@ -10,6 +10,7 @@ const COPY: Record<string, Copy> = {
   nl:{label:"Voorbeeld gereed, nog niet opgeslagen.",keep:"Dit medium bewaren",discard:"Dit voorbeeld verwijderen",keepRequest:"Sla dit voorbeeld op in mijn media.",discardRequest:"Verwijder dit gegenereerde voorbeeld."},
   pt:{label:"Prévia pronta, ainda não guardada.",keep:"Guardar esta mídia",discard:"Descartar esta prévia",keepRequest:"Guarda esta prévia na minha biblioteca de mídia.",discardRequest:"Descarta esta prévia gerada."},
   th:{label:"ตัวอย่างพร้อมแล้ว ยังไม่ได้บันทึก",keep:"บันทึกสื่อนี้",discard:"ทิ้งตัวอย่างนี้",keepRequest:"บันทึกตัวอย่างนี้ในคลังสื่อของฉัน",discardRequest:"ทิ้งตัวอย่างที่สร้างนี้"},
+  tr:{label:"Önizleme hazır, henüz kaydedilmedi.",keep:"Bu medyayı kaydet",discard:"Bu önizlemeyi sil",keepRequest:"Bu önizlemeyi medya kitaplığıma kaydet.",discardRequest:"Oluşturulan bu önizlemeyi sil."},
   zh:{label:"预览已就绪，尚未保存。",keep:"保存此媒体",discard:"丢弃此预览",keepRequest:"将此预览保存到我的媒体库。",discardRequest:"丢弃此生成的预览。"},
 };
 export function inrAssistantMediaPreviewCopy(locale: string): Copy { return COPY[locale.toLowerCase().split(/[-_]/)[0]] || COPY.fr; }

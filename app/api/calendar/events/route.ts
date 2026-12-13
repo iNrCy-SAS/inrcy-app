@@ -13,12 +13,14 @@ import { syncVisioSharedCalendarToInrCalendar } from "@/lib/inrCalendarGoogleSyn
 import { getVisioTeamActor } from "@/lib/visioTeamAccess";
 import { calendarEventFingerprint } from "@/lib/inrAssistantActionPreview";
 import {
-  buildClientExchangePreferences,
+  buildCalendarMailPreferences,
+  getCalendarProTexts,
   DEFAULT_CLIENT_EXCHANGE_PREFERENCES,
   formatClientDateOnly,
   formatClientTimeOnly,
   getCalendarClientTexts,
-  type ClientExchangePreferences,
+  normalizeCalendarSubject,
+  type CalendarMailPreferences,
 } from "@/lib/clientCommunication";
 
 /**
@@ -290,25 +292,25 @@ function buildAgendaMeta(input: unknown, previous?: unknown, rootContact?: unkno
 
 const AGENDA_TIMEZONE = "Europe/Paris";
 
-async function createAgendaConfirmationNotification(userId: string, title: string, startAt: string, remindersEnabled = true) {
+async function createAgendaConfirmationNotification(userId: string, title: string, startAt: string, remindersEnabled: boolean, preferences: CalendarMailPreferences) {
+  const proTexts = getCalendarProTexts(preferences.proLanguage);
+  const locale = proTexts.locale;
   const when = new Date(startAt);
   const whenLabel = Number.isFinite(when.getTime())
-    ? new Intl.DateTimeFormat("fr-FR", {
+    ? new Intl.DateTimeFormat(locale, {
         dateStyle: "medium",
         timeStyle: "short",
         timeZone: AGENDA_TIMEZONE,
       }).format(when)
-    : "bientôt";
+    : proTexts.soon;
 
   await insertNotificationOnce({
     user_id: userId,
     category: "information",
     kind: "agenda_event_saved",
-    title: "Rendez-vous enregistré dans iNrCalendar",
-    body: remindersEnabled
-      ? `“${title || "Rendez-vous"}” est bien positionné pour le ${whenLabel}. Les rappels suivront les réglages iNr’Calendar pour le pro, le contact lié et les invités renseignés.`
-      : `“${title || "Rendez-vous"}” est bien positionné pour le ${whenLabel}. Les rappels sont désactivés pour ce rendez-vous.`,
-    cta_label: "Ouvrir l’agenda",
+    title: proTexts.savedTitle,
+    body: proTexts.savedBody(title || getCalendarClientTexts(proTexts.htmlLang).generic.appointment, whenLabel, remindersEnabled),
+    cta_label: proTexts.openAgenda,
     cta_url: "/dashboard/agenda",
     dedupe_key: `agenda_saved:${userId}:${title}:${startAt}`,
     meta: { source: "agenda" },
@@ -397,16 +399,16 @@ async function getProMailDetails(userId: string): Promise<ProMailDetails> {
   };
 }
 
-async function getClientExchangePreferences(userId: string): Promise<ClientExchangePreferences> {
+async function getClientExchangePreferences(userId: string): Promise<CalendarMailPreferences> {
   const { data } = await supabaseAdmin
     .from("business_profiles")
-    .select("client_language, timezone, date_format, currency, updated_at")
+    .select("client_language, app_language, timezone, date_format, currency, updated_at")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  return buildClientExchangePreferences(data);
+  return buildCalendarMailPreferences(data);
 }
 
 function escapeHtml(value: unknown) {
@@ -422,21 +424,10 @@ function lineBreaksToHtml(value: string) {
   return escapeHtml(value).replace(/\n/g, "<br />");
 }
 
-function subjectSafe(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[‘’]/g, "'")
-    .replace(/[–—]/g, "-")
-    .replace(/[^ -~]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function fmtDateOnly(iso: string | null | undefined) {
+function fmtDateOnly(iso: string | null | undefined, locale: string) {
   const d = new Date(String(iso || ""));
   return Number.isFinite(d.getTime())
-    ? new Intl.DateTimeFormat("fr-FR", {
+    ? new Intl.DateTimeFormat(locale, {
         weekday: "long",
         day: "numeric",
         month: "long",
@@ -446,10 +437,10 @@ function fmtDateOnly(iso: string | null | undefined) {
     : "-";
 }
 
-function fmtTimeOnly(iso: string | null | undefined) {
+function fmtTimeOnly(iso: string | null | undefined, locale: string) {
   const d = new Date(String(iso || ""));
   return Number.isFinite(d.getTime())
-    ? new Intl.DateTimeFormat("fr-FR", {
+    ? new Intl.DateTimeFormat(locale, {
         hour: "2-digit",
         minute: "2-digit",
         timeZone: AGENDA_TIMEZONE,
@@ -551,15 +542,16 @@ function buildConfirmationMail(args: {
   recipient: ConfirmationRecipient;
   pro: ProMailDetails;
   mode: "created" | "updated";
-  clientPreferences?: ClientExchangePreferences;
+  clientPreferences?: CalendarMailPreferences;
 }) {
   const { row, meta, recipient, pro, mode } = args;
   const contact = getContactDetailsFromMeta(meta);
   const isProRecipient = recipient.kind === "pro";
-  const clientPreferences = args.clientPreferences || DEFAULT_CLIENT_EXCHANGE_PREFERENCES;
-  const clientTexts = getCalendarClientTexts(clientPreferences.clientLanguage);
-  const eventTitle = cleanString(row.title) || (isProRecipient ? "Rendez-vous" : clientTexts.generic.appointment);
-  const companyName = cleanString(pro.companyName) || (isProRecipient ? "Votre professionnel" : clientTexts.generic.professional);
+  const clientPreferences: CalendarMailPreferences = args.clientPreferences || DEFAULT_CLIENT_EXCHANGE_PREFERENCES;
+  const proTexts = getCalendarProTexts(clientPreferences.proLanguage);
+  const clientTexts = getCalendarClientTexts(isProRecipient ? proTexts.htmlLang : clientPreferences.clientLanguage);
+  const eventTitle = cleanString(row.title) || clientTexts.generic.appointment;
+  const companyName = cleanString(pro.companyName) || clientTexts.generic.professional;
   const proName = buildDisplayName({ firstName: pro.firstName, companyName: pro.companyName, fallback: companyName });
   const recipientName = buildDisplayName({
     firstName: recipient.firstName,
@@ -568,10 +560,10 @@ function buildConfirmationMail(args: {
     companyName: recipient.companyName,
     fallback: "",
   });
-  const greeting = isProRecipient ? (recipientName ? `Bonjour ${recipientName},` : "Bonjour,") : clientTexts.generic.greeting(recipientName);
-  const dateLabel = isProRecipient ? fmtDateOnly(row.start_at) : formatClientDateOnly(row.start_at, clientPreferences);
-  const startTime = isProRecipient ? fmtTimeOnly(row.start_at) : formatClientTimeOnly(row.start_at, clientPreferences);
-  const endTime = isProRecipient ? fmtTimeOnly(row.end_at) : formatClientTimeOnly(row.end_at, clientPreferences);
+  const greeting = clientTexts.generic.greeting(recipientName);
+  const dateLabel = isProRecipient ? fmtDateOnly(row.start_at, proTexts.locale) : formatClientDateOnly(row.start_at, clientPreferences);
+  const startTime = isProRecipient ? fmtTimeOnly(row.start_at, proTexts.locale) : formatClientTimeOnly(row.start_at, clientPreferences);
+  const endTime = isProRecipient ? fmtTimeOnly(row.end_at, proTexts.locale) : formatClientTimeOnly(row.end_at, clientPreferences);
   const phonePro = cleanString(pro.phone);
   const address = cleanString(row.location)
     || [cleanString(contact.address), [cleanString(contact.postalCode), cleanString(contact.city)].filter(Boolean).join(" ").trim()].filter(Boolean).join(", ");
@@ -582,45 +574,33 @@ function buildConfirmationMail(args: {
     lastName: contact.lastName,
     displayName: contact.displayName,
     companyName: contact.companyName,
-    fallback: "Client",
+    fallback: clientTexts.generic.client,
   });
   const phoneClient = cleanString(contact.phone);
   const emailClient = cleanString(contact.email);
 
+  const updated = mode === "updated";
   const subjectBase = isProRecipient
-    ? mode === "updated"
-      ? `Mise à jour RDV iNr'Calendar - ${clientName}`
-      : `Nouveau rendez-vous enregistré - ${clientName}`
-    : mode === "updated"
-      ? clientTexts.confirmation.subjectUpdated(eventTitle)
-      : clientTexts.confirmation.subjectCreated(eventTitle);
-  const subject = subjectSafe(subjectBase) || (isProRecipient ? "Confirmation de rendez-vous" : clientTexts.confirmation.subjectCreated(eventTitle));
-
+    ? `${updated ? proTexts.subjectUpdated : proTexts.created} - ${clientName}`
+    : updated ? clientTexts.confirmation.subjectUpdated(eventTitle) : clientTexts.confirmation.subjectCreated(eventTitle);
+  const subject = normalizeCalendarSubject(subjectBase);
   const title = isProRecipient
-    ? mode === "updated"
-      ? "Rendez-vous mis à jour"
-      : "Nouveau rendez-vous enregistré"
-    : mode === "updated"
-      ? clientTexts.confirmation.titleUpdated
-      : clientTexts.confirmation.titleCreated;
+    ? updated ? proTexts.updated : proTexts.created
+    : updated ? clientTexts.confirmation.titleUpdated : clientTexts.confirmation.titleCreated;
   const intro = isProRecipient
-    ? mode === "updated"
-      ? "Le rendez-vous a été mis à jour dans votre agenda."
-      : "Le rendez-vous est bien enregistré dans votre agenda."
-    : mode === "updated"
-      ? clientTexts.confirmation.introUpdated(companyName)
-      : clientTexts.confirmation.introCreated(companyName);
+    ? updated ? proTexts.introUpdated : proTexts.introCreated
+    : updated ? clientTexts.confirmation.introUpdated(companyName) : clientTexts.confirmation.introCreated(companyName);
 
   const rows = isProRecipient
     ? [
-        ["Client", clientName],
-        ["Date", dateLabel],
-        ["Horaire", `${startTime}${endTime !== "-" ? ` → ${endTime}` : ""}`],
-        ["Motif", eventTitle],
-        address ? ["Lieu", address] : null,
-        emailClient ? ["Email client", emailClient] : null,
-        phoneClient ? ["Téléphone client", phoneClient] : null,
-        notes ? ["Notes / précisions", notes] : null,
+        [clientTexts.generic.client, clientName],
+        [clientTexts.labels.date, dateLabel],
+        [clientTexts.labels.time, `${startTime}${endTime !== "-" ? ` → ${endTime}` : ""}`],
+        [clientTexts.labels.reason, eventTitle],
+        address ? [clientTexts.labels.location, address] : null,
+        emailClient ? [proTexts.clientEmail, emailClient] : null,
+        phoneClient ? [proTexts.clientPhone, phoneClient] : null,
+        notes ? [proTexts.notes, notes] : null,
       ].filter(Boolean) as string[][]
     : [
         [clientTexts.labels.date, dateLabel],
@@ -641,18 +621,12 @@ function buildConfirmationMail(args: {
       </td>
     </tr>`).join("");
 
-  const statusLabel = isProRecipient
-    ? mode === "updated"
-      ? "RDV MIS À JOUR"
-      : "RDV CONFIRMÉ"
-    : mode === "updated"
-      ? clientTexts.confirmation.statusUpdated
-      : clientTexts.confirmation.statusCreated;
-  const detailsTitle = isProRecipient ? "Détails du rendez-vous" : clientTexts.confirmation.detailsTitle;
-  const footerText = isProRecipient ? "Mail automatique envoyé par iNr’Calendar." : clientTexts.generic.automaticMail;
+  const statusLabel = updated ? clientTexts.confirmation.statusUpdated : clientTexts.confirmation.statusCreated;
+  const detailsTitle = clientTexts.confirmation.detailsTitle;
+  const footerText = clientTexts.generic.automaticMail;
 
   const html = `<!doctype html>
-<html lang="${isProRecipient ? "fr" : clientTexts.htmlLang}">
+<html lang="${clientTexts.htmlLang}">
   <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -716,12 +690,13 @@ async function sendAgendaConfirmationEmails(args: {
   row: ConfirmationMailRow;
   meta: unknown;
   mode: "created" | "updated";
+  clientPreferences: CalendarMailPreferences;
 }) {
   const settings = await getCalendarMailSettings(args.userId);
   if (!settings.sendConfirmationOnSave) return;
 
   const pro = await getProMailDetails(args.userId);
-  const clientPreferences = await getClientExchangePreferences(args.userId);
+  const clientPreferences = args.clientPreferences;
   const recipients = addProToConfirmationRecipients(getConfirmationRecipients(args.meta), pro);
   if (!recipients.length) return;
   const selectedMailAccountId = settings.selectedMailAccountId || getSelectedMailAccountIdFromMeta(args.meta);
@@ -904,9 +879,11 @@ async function createCalendarEventHandler(req: Request) {
 
   if (error) return jsonUserFacingError(error, { status: 500, extra: { ok: false } });
   if (!isDraftAgendaEvent(meta)) {
-    await createAgendaConfirmationNotification(activeUserId, String(body.summary ?? "(Sans titre)"), startAt, safeObj(meta.reminders).enabled !== false).catch(() => null);
+    const clientPreferences = await getClientExchangePreferences(activeUserId).catch(() => DEFAULT_CLIENT_EXCHANGE_PREFERENCES);
+    await createAgendaConfirmationNotification(activeUserId, String(body.summary ?? "(Sans titre)"), startAt, safeObj(meta.reminders).enabled !== false, clientPreferences).catch(() => null);
     await sendAgendaConfirmationEmails({
       userId: activeUserId,
+      clientPreferences,
       row: {
         title: String(body.summary ?? "(Sans titre)"),
         description: body.description ?? null,
@@ -1042,10 +1019,12 @@ async function updateCalendarEventHandler(req: Request) {
     if (error) return jsonUserFacingError(error, { status: 500, extra: { ok: false } });
   }
   if (!isDraftAgendaEvent(nextMeta)) {
-    await createAgendaConfirmationNotification(activeUserId, String(nextTitle), startAt, safeObj(nextMeta.reminders).enabled !== false).catch(() => null);
+    const clientPreferences = await getClientExchangePreferences(activeUserId).catch(() => DEFAULT_CLIENT_EXCHANGE_PREFERENCES);
+    await createAgendaConfirmationNotification(activeUserId, String(nextTitle), startAt, safeObj(nextMeta.reminders).enabled !== false, clientPreferences).catch(() => null);
     if (eventChanged) {
       await sendAgendaConfirmationEmails({
         userId: activeUserId,
+        clientPreferences,
         row: {
           title: String(nextTitle),
           description: typeof nextDescription === "string" ? nextDescription : null,

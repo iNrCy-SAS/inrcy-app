@@ -47,7 +47,7 @@ test("standalone media workspace consumers retain their original French fallback
   assert.deepEqual(nativeCalls, []);
 });
 
-for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
   test(`media workspace errors and real upload progress use ${locale} without media requests`, async () => {
     const messages = JSON.parse(readFileSync(new URL(`../../messages/${locale}/booster.json`, import.meta.url), "utf8"));
     const translate: Translator = (key, values = {}) => {

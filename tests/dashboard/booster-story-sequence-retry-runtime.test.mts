@@ -85,7 +85,7 @@ test("retry summary and polling retain the partial checkpoint and clear it after
   assert.deepEqual(retry.publicationStorySequenceCounts(updated.entries[0]), { confirmed: 0, expected: 5 });
 });
 
-test("Validation keeps per-channel Reel and Story timing in all nine locales while Contents stays free of technical banners", () => {
+test("Validation keeps per-channel Reel and Story timing in all ten locales while Contents stays free of technical banners", () => {
   const options = parse("app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx");
   assert.doesNotMatch(editor.text, /data-meta-(?:reel|story)-image-notice|instagram_image_motion_notice|instagram_image_story_sequence_notice/);
   assert.match(editor.text, /data-meta-story-only-content/); assert.match(editor.text, /disabled=\{activeStoryOnly\}/);
@@ -97,7 +97,7 @@ test("Validation keeps per-channel Reel and Story timing in all nine locales whi
     return evaluate<string|undefined>(variable(options,'durationHint'),scope);
   };
   assert.equal(motionTiming.getMetaImageMotionDuration(1,"story"),4);assert.deepEqual([1,2,3,5].map(count=>motionTiming.getMetaImageMotionDuration(count,"reel")),[3,6,9,15]);
-  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const messages = JSON.parse(read(`messages/${locale}/booster.json`)) as Record<string, string>;
     assert.ok(messages.publication_reel_duration_hint.includes("{secondsPerImage}")&&messages.publication_reel_duration_hint.includes("{duration}"));assert.ok(messages.publication_story_duration_hint.includes("{secondsPerImage}"));
     assert.ok(messages.publication_stories_confirmed_count.includes("{confirmed}") && messages.publication_stories_confirmed_count.includes("{expected}"));

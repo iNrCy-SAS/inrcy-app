@@ -147,7 +147,7 @@ export type BoosterPreferredCta =
   | "custom"
   | BoosterLinkCtaChoice;
 
-export type BoosterAiLanguage = "fr" | "en" | "es" | "it" | "de" | "nl" | "pt" | "th" | "zh";
+export type BoosterAiLanguage = "fr" | "en" | "es" | "it" | "de" | "nl" | "pt" | "th" | "zh" | "tr";
 
 export type BoosterCtaDefaults = {
   preferredWebsiteUrl: string;
@@ -215,6 +215,7 @@ const BOOSTER_AI_LANGUAGE_VALUES: BoosterAiLanguage[] = [
   "pt",
   "th",
   "zh",
+  "tr",
 ];
 
 export function normalizeBoosterAiLanguage(value: unknown): BoosterAiLanguage {
@@ -230,6 +231,7 @@ export function normalizeBoosterAiLanguage(value: unknown): BoosterAiLanguage {
   if (["german", "allemand"].includes(raw)) return "de";
   if (["dutch", "neerlandais", "néerlandais"].includes(raw)) return "nl";
   if (["portuguese", "portugais"].includes(raw)) return "pt";
+  if (["tr", "tr-tr", "tr_tr", "turkish", "turc", "turque", "turkce", "türkçe"].includes(raw)) return "tr";
   if (["thai", "thailandais", "thaïlandais", "ภาษาไทย", "th-th"].includes(raw)) return "th";
   if (["chinese", "simplified chinese", "chinois", "chinois simplifié", "中文", "简体中文", "zh-cn", "zh_cn", "zh-hans"].includes(raw)) return "zh";
   return "fr";

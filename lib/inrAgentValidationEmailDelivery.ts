@@ -123,10 +123,20 @@ export async function deliverInrAgentValidationReadyEmail(args: {
     return { status: "smtp_not_configured" as const };
   }
 
-  const recipient = await resolveValidationEmailRecipient(
-    args.supabase,
-    args.userId,
-  );
+  // Notices follow the dashboard language, independently of the language
+  // chosen for public posts. A missing preference keeps the historical copy.
+  const [recipient, language] = await Promise.all([
+    resolveValidationEmailRecipient(args.supabase, args.userId),
+    (async () => {
+      try {
+        const { data } = await args.supabase.from("business_profiles")
+          .select("app_language").eq("user_id", args.userId).maybeSingle();
+        return clean(data?.app_language, 16);
+      } catch {
+        return "";
+      }
+    })(),
+  ]);
   if (!recipient.email) {
     return { status: "missing_recipient" as const };
   }
@@ -171,6 +181,7 @@ export async function deliverInrAgentValidationReadyEmail(args: {
     `${args.userId}:${args.deliveryKey}`,
   );
   const mail = buildInrAgentValidationEmail({
+    appLanguage: language,
     kind: args.kind,
     firstName: recipient.firstName,
     companyName: recipient.companyName,

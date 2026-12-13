@@ -125,6 +125,21 @@ test("only actual portrait-avatar Auto needs a speech adapter, which cannot repl
   assert.match(env.calls[0].system as string, /Do not write or change visual directions/);
 });
 
+test("the avatar generator and native scene use Turkish unless the professional requests another language", async () => {
+  const env = avatarRuntime([{ reference: 1, text: "Bahçenizle ilgileniyoruz." }]);
+  const pro = { ...profile, preferences: { language: "tr" } };
+  for (const [freePrompt, language] of [["Présente le jardin et les fleurs.", "tr"], ["İngilizce konuş. Bahçeyi tanıt.", "en"]]) {
+    const input = request({ freePrompt, videoEngine: "heygen-avatar", teamVideoProviderConsent: "heygen-avatar", teamVideoSpeechMode: "characters",
+      withNarration: false, inspirationImages: [portrait] });
+    await env.prepare({ accountId: "account-a", request: input, profile: pro as never });
+    assert.equal(JSON.parse(env.calls.at(-1)!.input as string).language, language);
+  }
+  const input = request({ withText: true, textMode: "exact", exactText: "Un jardin en ville" });
+  const prompt = direct.buildAiMediaDirectVideoScenePrompt({ request: input, plan: direct.buildAiMediaDirectVideoPlan(input), contentLanguage: "tr" }, 0, 8);
+  assert.match(prompt, /Create natural off-screen narration about the user brief in tr/);
+  assert.match(prompt, /Un jardin en ville/);
+});
+
 test("an explicit automatic narrator retains its gender and style without enabling separate narration", () => {
   for (const videoEngine of ["kling", "heygen-avatar"]) {
     const input = request({ videoEngine, teamVideoProviderConsent: videoEngine, teamVideoSpeechMode: "characters", withNarration: true,

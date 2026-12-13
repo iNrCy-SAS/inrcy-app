@@ -1325,7 +1325,7 @@ export default function NewDevisPage() {
             >
               {i18nT("devis_fige_1ce0a430")}{" "}<strong>{number || "—"}</strong>
               {finalizedAt ? (
-                <> {" "}{i18nT("fige_le_c496e646")}{" "}{new Date(finalizedAt).toLocaleString("fr-FR")}</>
+                <> {" "}{i18nT("fige_le_c496e646")}{" "}{new Date(finalizedAt).toLocaleString(documentUiLocale)}</>
               ) : null}
             </div>
           ) : null}
@@ -1474,7 +1474,7 @@ export default function NewDevisPage() {
                               <div style={{ fontSize: 12, opacity: 0.8 }}>
                                 {i18nT("sauvegarde_le_16d512aa")}{" "}
                                 {new Date(d.updatedAtISO).toLocaleString(
-                                  "fr-FR",
+                                  documentUiLocale,
                                 )}
                               </div>
                             </div>
@@ -1562,7 +1562,7 @@ export default function NewDevisPage() {
                             </div>
                             <div style={{ fontSize: 12, opacity: 0.8 }}>
                               {i18nT("modele_enregistre_le_b7560023")}{" "}
-                              {new Date(d.updatedAtISO).toLocaleString("fr-FR")}
+                              {new Date(d.updatedAtISO).toLocaleString(documentUiLocale)}
                             </div>
                           </div>
                           <div
@@ -1962,7 +1962,7 @@ export default function NewDevisPage() {
         </div>
 
         {/* Aperçu document */}
-        <div className={previewClassName} ref={previewRef}>
+        <div className={previewClassName} ref={previewRef} lang={clientExchangePreferences.clientLanguage}>
           <div className={styles.previewHeader}>
             <div>
               <div className={styles.title}>{documentClientTexts.titles.quote}</div>
@@ -2417,7 +2417,7 @@ export default function NewDevisPage() {
           </div>
           </div>
 
-          <div className={styles.documentPrintPages} aria-hidden="true">
+          <div className={styles.documentPrintPages} aria-hidden="true" lang={clientExchangePreferences.clientLanguage}>
             {quotePrintPages.map((page, pageIndex) => (
               <section
                 key={`quote-print-page-${pageIndex}`}

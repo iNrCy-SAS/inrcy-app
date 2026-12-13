@@ -37,7 +37,8 @@ export type BoosterAiLanguage =
   | "nl"
   | "pt"
   | "th"
-  | "zh";
+  | "zh"
+  | "tr";
 
 export type BoosterCtaDefaults = {
   preferredWebsiteUrl: string;
@@ -115,6 +116,7 @@ const AI_LANGUAGE_VALUES = new Set<BoosterAiLanguage>([
   "pt",
   "th",
   "zh",
+  "tr",
 ]);
 
 const CTA_LABELS_BY_LANGUAGE: Record<
@@ -214,6 +216,19 @@ const CTA_LABELS_BY_LANGUAGE: Record<
   },
   th: BOOSTER_ASIAN_CTA_LABELS.th,
   zh: BOOSTER_ASIAN_CTA_LABELS.zh,
+  tr: {
+    none: "",
+    reserver: "Rezervasyon yap",
+    commander: "Sipariş ver",
+    acheter: "Satın al",
+    inscrire: "Kaydol",
+    site: "Web sitesini ziyaret et",
+    devis: "Teklif iste",
+    appeler: "Ara",
+    message: "Mesaj gönder",
+    whatsapp: "WhatsApp’tan yaz",
+    custom: "",
+  },
 };
 
 function cleanText(value: unknown, maxLength = 220) {
@@ -243,6 +258,7 @@ export function normalizeBoosterAiLanguage(
   if (["german", "allemand"].includes(raw)) return "de";
   if (["dutch", "neerlandais", "néerlandais"].includes(raw)) return "nl";
   if (["portuguese", "portugais"].includes(raw)) return "pt";
+  if (["tr", "tr-tr", "tr_tr", "turkish", "turc", "turque", "turkce", "türkçe"].includes(raw)) return "tr";
   if (["thai", "thailandais", "thaïlandais", "ภาษาไทย", "th-th"].includes(raw)) {
     return "th";
   }

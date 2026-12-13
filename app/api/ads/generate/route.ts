@@ -32,6 +32,13 @@ export async function POST(request: Request) {
   if (limited) return limited;
   let reservation: AiCreditReservation | null = null;
   try {
+    const { data: business, error } = await user.supabase.from("business_profiles")
+      .select("ai_language")
+      .eq("user_id", user.activeUserId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) return NextResponse.json({ error: "Les préférences de communication sont indisponibles. Réessayez." }, { status: 503 });
     const quota = await reserveAiCredits({ supabase: user.supabase, userId: user.activeUserId, action: "ads", credits: 1 });
     if (quota.errorResponse) return quota.errorResponse;
     reservation = quota.reservation;
@@ -41,7 +48,7 @@ export async function POST(request: Request) {
       accountId: user.activeUserId,
       budget,
       engine: DEFAULT_AI_PREFERRED_ENGINE,
-      system: buildAdsCopySystemPrompt(channel),
+      system: buildAdsCopySystemPrompt(channel, business?.ai_language),
       input: [buildAdsCopyInput(channel, brand, brief), repairInstruction].filter(Boolean).join("\n\n"),
       maxOutputTokens: 1400,
       temperature: 0.6,

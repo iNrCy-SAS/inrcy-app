@@ -164,12 +164,12 @@ test('paid native blocks replay at their original fingerprint across the editori
  assert.deepEqual([...old.f.s.rows.values()].map(row=>row.requestHash),fingerprints);
  assert.equal(resumed.f.h.requests.length,0);
 });
-test('nine reading languages count lexical words only in actual copy; stuffing and recycled claims cannot reach the editorial minimum',()=>{
+test('ten reading languages count lexical words only in actual copy; stuffing and recycled claims cannot reach the editorial minimum',()=>{
  const {editorial}=longFormHarness(4);
  for(const [language,body,count] of [
    ['fr','Planifier le rangement.',3],['en','Prepare the layout.',3],['de','Den Raum planen.',3],
    ['es','Preparar este espacio.',3],['it','Progettare questo spazio.',3],['nl','Plan deze ruimte.',3],
-   ['pt','Preparar este espaço.',3],['zh','空间设计需要考虑采光。',5],['th','การออกแบบห้องต้องคำนึงถึงแสง',7],
+   ['pt','Preparar este espaço.',3],['tr','Işığı ölçerek başlayın.',3],['zh','空间设计需要考虑采光。',5],['th','การออกแบบห้องต้องคำนึงถึงแสง',7],
  ]){
    const page={id:'contact',title:'ignored',sections:[{title:'ignored',body,items:[body,'123 456'],cta:{label:'ignored'}}]};
    assert.equal(editorial.siteVisibleCopyWords(page,language),2*count);
@@ -1103,4 +1103,35 @@ test('visual patches reject CSS, arbitrary positions and edits to a different ta
     const f=harness({http:()=>({durationMs:200,value:{changes:[{field,value}]}})});
     await assert.rejects(f.run({source:f.project,blockTarget:{pageId:'home',sectionIndex:0,part},instruction:'Modifie ce bloc'}),e=>e.code==='SITE_AI_INVALID_RESPONSE');
   }
+});
+
+test('Turkish requests target exact block changes, preserving casing and avoiding unintended changes',()=>{
+  const {load}=runtime();
+  const {requestedBlockChanges:limit}=load('lib/sites/siteRequestedBlockChanges.ts');
+  const changes=['body','ctaLabel','title','heroHeading','bodyColor','headingColor','ctaColor','headingAlign','mediaSide','background'].map(field=>({field,value:'other'}));
+  for (const [command,field,value] of [
+    ['Başlığı ortala','headingAlign','center'],['Düğmeyi mavi yap','ctaColor','other'],['Metni kısalt','body','other'],
+    ['Metni değiştirmeden başlığı sağa hizala','headingAlign','right'],['Görseli sola taşı','mediaSide','left'],
+    ['Arka planı #FFCC88 yap','background','#ffcc88'],['Başlığı “İstanbul’da Işık” olarak değiştir','heroHeading','İstanbul’da Işık'],
+    ['Düğme metnini “Bize ulaşın” yap','ctaLabel','Bize ulaşın'],
+  ]) assert.deepEqual(limit(command,true,changes),[{field,value}],command);
+  const {siteBlockNamesSharedRegion}=load('lib/sites/siteArtDirection.ts');
+  assert.equal(siteBlockNamesSharedRegion('Alt bilgiyi değiştir'),true);
+  assert.equal(siteBlockNamesSharedRegion('Üst bilgiyi değiştirmeden başlığı ortala'),false);
+  const {resolveSiteRefinementStages:stages,resolveSiteRefinementTarget:target}=load('lib/sites/siteGenerationPipelineContracts.ts');
+  for(const [command,scope] of [['Başlığı ortala','design'],['Düğmeyi mavi yap','design'],['Metni kısalt','text'],['SEO başlığını düzenle','seo']]) assert.equal(stages(command).scope,scope,command);
+  assert.deepEqual(target('Üst bilgiyi mavi yap'),{target:'header-color'});
+  assert.equal(target('Üst bilgiyi mavi yap ve metni kısalt'),null);
+});
+
+test('Turkish briefs retain the professional preference from creation through the generation prompt',()=>{
+  const {load}=runtime();
+  const {buildSiteCreationQuestionnaire,SITE_CREATION_QUESTIONS}=load('lib/sites/siteCreationPlan.ts');
+  const {siteGenerationPreferenceAnswers,siteGenerationPrompt}=load('lib/sites/siteGeneration.ts');
+  assert.ok(SITE_CREATION_QUESTIONS.find(item=>item.id==='language').options.includes('tr'));
+  assert.deepEqual(siteGenerationPreferenceAnswers({language:'tr'}),{language:'tr'});
+  const {fields}=buildSiteCreationQuestionnaire({dna:{preferences:{language:'tr'}}});
+  const state=structuredClone(STATE);state.questionnaire.fields.language=fields.language;
+  const prompt=siteGenerationPrompt(state);
+  assert.equal(prompt.brief.language,'tr');assert.match(prompt.system,/tr-TR/u);
 });

@@ -1,3 +1,4 @@
+import * as clientCommunication from "../../lib/clientCommunication.ts";
 import * as requestClauses from "../../lib/inrAssistantRequestClauses.ts";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
@@ -23,6 +24,12 @@ function harness(options: { initialStatus?: string; confirmedAfterRead?: boolean
   const writes: Array<{ fields: Row; filters: Array<[string, unknown]> }> = [];
   let notifications = 0, mails = 0;
   const supabase = { from(table: string) {
+    if (table === "business_profiles") return {
+        select(columns: string) { assert.match(columns, /app_language/); return this; },
+        eq(field: string, value: string) { assert.equal(field, "user_id"); assert.equal(value, ACCOUNT); return this; },
+        order() { return this; }, limit() { return this; },
+        maybeSingle: async () => ({ data: { app_language: "tr", client_language: "fr" }, error: null }),
+      };
     if (table === "pro_tools_configs") return { select() { return this; }, eq(field: string, value: unknown) { assert.equal(field, "user_id"); assert.equal(value, ACCOUNT); return this; }, maybeSingle: async () => ({ data: { settings: { inrcalendar: { send_confirmation_on_save: false } } }, error: null }) };
     assert.equal(table, "agenda_events");
     const filters: Array<[string, unknown]> = [];
@@ -68,7 +75,7 @@ function harness(options: { initialStatus?: string; confirmedAfterRead?: boolean
     "@/lib/inrCalendarGoogleSync": { syncVisioSharedCalendarToInrCalendar: unexpected },
     "@/lib/visioTeamAccess": { getVisioTeamActor: unexpected },
     "@/lib/inrAssistantActionPreview": previewModule.exports,
-    "@/lib/clientCommunication": { buildClientExchangePreferences: unexpected, DEFAULT_CLIENT_EXCHANGE_PREFERENCES: {}, formatClientDateOnly: unexpected, formatClientTimeOnly: unexpected, getCalendarClientTexts: unexpected },
+    "@/lib/clientCommunication": clientCommunication,
   };
   const output = ts.transpileModule(readFileSync(new URL("../../app/api/calendar/events/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const moduleRecord = { exports: {} };

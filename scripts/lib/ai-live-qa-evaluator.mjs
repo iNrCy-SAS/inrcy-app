@@ -18,6 +18,7 @@ const LANGUAGE_HINTS = {
   nl: new Set(["met", "voor", "uw", "ons", "onze", "project", "werk", "ontdek", "contact", "dienst", "tuin", "kwaliteit", "zonder", "deze", "wij"]),
   pt: new Set(["com", "para", "voce", "voces", "nosso", "nossa", "projeto", "trabalho", "descubra", "contato", "servico", "jardim", "qualidade", "sem"]),
   th: new Set(["กับ", "สำหรับ", "คุณ", "เรา", "ของเรา", "โครงการ", "งาน", "บริการ", "คุณภาพ", "ติดต่อ"]),
+  tr: new Set(["ve", "bu", "bir", "ile", "icin", "biz", "sizin", "bizim", "hizmet", "kalite", "bahce", "proje", "iletisim", "teklif", "bize", "kesfedin", "yeni"]),
   zh: new Set(["与", "为", "您", "我们", "项目", "工作", "服务", "质量", "联系", "了解"]),
 };
 
@@ -36,6 +37,7 @@ const ADDRESS_PATTERNS = {
   nl: { informal: /\b(jij|je|jouw|jou)\b/, formal: /\b(u|uw)\b/ },
   pt: { informal: /\b(tu|teu|tua|teus|tuas|te)\b/, formal: /\b(voce|voces|seu|sua|seus|suas)\b/ },
   th: { informal: /(เธอ|คุณ)/, formal: /(คุณ|ท่าน)/ },
+  tr: { informal: /\b(sen|sana|seni|senin|sende|senden)\b/, formal: /\b(siz|size|sizi|sizin|sizde|sizden)\b/ },
   zh: { informal: /(你|你的)/, formal: /(您|您的)/ },
 };
 
@@ -48,22 +50,23 @@ const VOICE_PATTERNS = {
   nl: { singular: /\b(ik|mijn|mij)\b/, plural: /\b(wij|we|ons|onze)\b/ },
   pt: { singular: /\b(eu|meu|minha|meus|minhas)\b/, plural: /\b(nos|nosso|nossa|nossos|nossas)\b/ },
   th: { singular: /(ฉัน|ผม|ดิฉัน)/, plural: /(เรา|พวกเรา)/ },
+  tr: { singular: /\b(ben|bana|beni|benim)\b/, plural: /\b(biz|bize|bizi|bizim)\b/ },
   zh: { singular: /(我|我的)/, plural: /(我们|我们的)/ },
 };
 
 const ANGLE_HINTS = {
-  quality: /\b(qualit|quality|calidad|qualita|qualitat|kwaliteit|qualidade|soin|careful|cuidado|cura|sorgfalt|zorgvuldig|acabamento|finitions?)\w*\b/,
-  trust: /\b(confiance|trust|confianza|fiducia|vertrauen|betrouw|confianca|fiable|reliable|serieux|serious|transparen)\w*\b/,
-  local: /\b(local|proxim|nearby|vicin|regional|bairro|quartier|arras|lens|douai)\w*\b/,
-  price: /\b(prix|price|precio|prezzo|preis|prijs|preco|budget|tarif|offre|offer)\w*\b/,
-  speed: /\b(rapid|fast|quick|rapido|schnell|snel|agil|delai|deadline)\w*\b/,
+  quality: /\b(kalite|ozen|titiz|qualit|quality|calidad|qualita|qualitat|kwaliteit|qualidade|soin|careful|cuidado|cura|sorgfalt|zorgvuldig|acabamento|finitions?)\w*\b/,
+  trust: /\b(guven|seffaf|confiance|trust|confianza|fiducia|vertrauen|betrouw|confianca|fiable|reliable|serieux|serious|transparen)\w*\b/,
+  local: /\b(yerel|mahalle|bolge|local|proxim|nearby|vicin|regional|bairro|quartier|arras|lens|douai)\w*\b/,
+  price: /\b(fiyat|butce|prix|price|precio|prezzo|preis|prijs|preco|budget|tarif|offre|offer)\w*\b/,
+  speed: /\b(hizli|sure|rapid|fast|quick|rapido|schnell|snel|agil|delai|deadline)\w*\b/,
 };
 
-const QUOTE_HINTS = /\b(devis|quote|estimate|presupuesto|preventivo|angebot|offerte|orcamento|orcamento)\w*\b/;
-const CONTACT_HINTS = /\b(contact|contactez|contacte|contatt|kontakt|neem contact|fale connosco|appelez|call|message|ecrivez|write|demandez|request|solicita)\w*\b/;
-const ENGAGEMENT_HINTS = /\b(comment|partage|share|tell us|dites nous|cuentanos|raccontaci|schreib|laat ons weten|conte nos)\w*\b/;
-const AGGRESSIVE_SALES_HINTS = /\b(achetez|buy now|compre ya|acquista ora|jetzt kaufen|koop nu|compre agora|urgent|limited offer|offre limitee)\w*\b/;
-const WARM_HINTS = /\b(plaisir|heureux|ravis|fier|passion|ensemble|merci|welcome|delighted|proud|care|encantad|orgull|grazie|freude|blij|trots|prazer|orgulh)\w*\b/;
+const QUOTE_HINTS = /\b(teklif|devis|quote|estimate|presupuesto|preventivo|angebot|offerte|orcamento|orcamento)\w*\b/;
+const CONTACT_HINTS = /\b(iletisim|ulasin|bize|contact|contactez|contacte|contatt|kontakt|neem contact|fale connosco|appelez|call|message|ecrivez|write|demandez|request|solicita)\w*\b/;
+const ENGAGEMENT_HINTS = /\b(paylas|yorum|comment|partage|share|tell us|dites nous|cuentanos|raccontaci|schreib|laat ons weten|conte nos)\w*\b/;
+const AGGRESSIVE_SALES_HINTS = /\b(hemen satin al|acele edin|achetez|buy now|compre ya|acquista ora|jetzt kaufen|koop nu|compre agora|urgent|limited offer|offre limitee)\w*\b/;
+const WARM_HINTS = /\b(mutlu|tesekkur|birlikte|plaisir|heureux|ravis|fier|passion|ensemble|merci|welcome|delighted|proud|care|encantad|orgull|grazie|freude|blij|trots|prazer|orgulh)\w*\b/;
 const QUALITY_HINTS = ANGLE_HINTS.quality;
 
 function clamp01(value) {

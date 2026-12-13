@@ -4,7 +4,7 @@ import path from "node:path";
 const root = process.cwd();
 const write = process.argv.includes("--write");
 const verbose = process.argv.includes("--verbose");
-const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
+const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"];
 const onlyLocale = process.argv.find((argument) => argument.startsWith("--locale="))?.split("=")[1];
 const selectedLocales = onlyLocale ? locales.filter((locale) => locale === onlyLocale) : locales;
 if (!selectedLocales.length) throw new Error(`Locale inconnue: ${onlyLocale}`);
@@ -202,6 +202,14 @@ const localeTermReplacements = new Map([
 // Propulser/Fidéliser are action labels, not immutable brands. Keep one
 // concise, native label per locale everywhere the modules are displayed.
 const moduleTerms = new Map([
+  ["tr-TR", {
+    grow: "Büyüme", retain: "Müşteri bağlılığı", collect: "Topla", highlight: "Öne çıkar", offer: "Teklif sun",
+    simpleEmails: "basit e-postalar", helpGrow: "Büyüme yardımı", helpRetain: "Müşteri bağlılığı yardımı",
+    goGrow: "Büyüme bölümüne git", goRetain: "Müşteri bağlılığı bölümüne git", missionGrow: "Büyüme hedefi",
+    missionRetain: "Müşteri bağlılığı hedefi", moduleGrow: "Büyüme modülü", moduleRetain: "Müşteri bağlılığı modülü",
+    navigationGrow: "Büyüme konuları arasında gezinme", navigationRetain: "Müşteri bağlılığı konuları arasında gezinme",
+    useGrow: "Büyüme modülünü kullan", useRetain: "Müşteri bağlılığı modülünü kullan",
+  }],
   ["en-GB", {
     grow: "Grow", retain: "Retain", collect: "Collect", highlight: "Highlight", offer: "Offer",
     simpleEmails: "simple emails", helpGrow: "Grow help", helpRetain: "Retain help",

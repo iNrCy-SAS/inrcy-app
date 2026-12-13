@@ -2,9 +2,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AI_MEDIA_AVAILABLE_VIDEO_MODELS } from '../../lib/aiMediaModelCatalog.ts';
 import { getAiMediaVideoDurationSceneOptions } from '../../lib/aiMediaVideoTimeline.ts';
-import { getAiMediaVisualBriefMaxChars, getAiMediaVideoSpeechState, getAiMediaFreeSpeechBudget, detectAiMediaVideoVisualBriefSpeech } from '../../lib/aiMediaVideoSpeechBudget.ts';
+import { getAiMediaVisualBriefMaxChars, getAiMediaVideoSpeechState, getAiMediaFreeSpeechBudget, detectAiMediaVideoVisualBriefSpeech, resolveAiMediaFreeSpeechLanguage, splitAiMediaFreeQuotedSpeech } from '../../lib/aiMediaVideoSpeechBudget.ts';
 import { normalizeAiMediaGenerationRequest, normalizeAiMediaSpokenScript } from '../../lib/aiMediaGenerationContracts.ts';
 import { getAiMediaGenerationPublicError } from '../../lib/aiMediaGenerationPublicErrors.ts';
+
+import { getAiMediaDialogueFallbackPair, isQualityAiMediaDialogueLine, hasCompleteAiMediaSpeechEnding } from '../../lib/aiMediaDialogue.ts';
+
+test('Turkish dialogue and narration use spoken words, keep visual signs and never fall back to French', () => {
+  const script = 'Merhaba, hoş geldiniz!';
+  const prompt = 'Sunucu diyor: “Merhaba, hoş geldiniz!” Tabelada “İzmir” yazıyor.';
+  assert.equal(resolveAiMediaFreeSpeechLanguage('Parle en turc', '', 'fr'), 'tr');
+  assert.equal(resolveAiMediaFreeSpeechLanguage('Türkçe seslendirme', '', 'fr'), 'tr');
+  assert.equal(resolveAiMediaFreeSpeechLanguage('', script, 'fr'), 'tr');
+  assert.equal(getAiMediaFreeSpeechBudget(8, 'tr-TR', script).units, 3);
+  assert.deepEqual(detectAiMediaVideoVisualBriefSpeech(prompt), { mode: 'characters', script });
+  assert.deepEqual(detectAiMediaVideoVisualBriefSpeech('Dış ses: “Merhaba, hoş geldiniz!”'), { mode: 'voiceover', script });
+  assert.match(splitAiMediaFreeQuotedSpeech(prompt).visualPrompt, /İzmir/);
+  assert.equal(hasCompleteAiMediaSpeechEnding('Bugün birlikte ve', 'tr-TR'), false);
+  for (let scene = 0; scene < 3; scene++) {
+    for (const line of getAiMediaDialogueFallbackPair('tr-TR', scene)) {
+      assert.equal(isQualityAiMediaDialogueLine(line, 'tr-TR'), true, line);
+      assert.match(line, /[şığüİçÖ]/u);
+    }
+  }
+});
 
 const base = { kind: 'video', creationMode: 'free', videoEngine: 'veo', durationSeconds: 8, sceneMode: 'single', teamVideoSpeechMode: 'characters', withNarration: false } as const;
 const request = (overrides: Record<string, unknown> = {}) => normalizeAiMediaGenerationRequest({ requestId: 'speech-budget-boundary-test', source: 'studio', operation: 'generate',

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const locales = ["fr-FR", "en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
+const locales = ["fr-FR", "en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"];
 const keys = [
   "publication_ideas_load_failed", "publication_idea_invalid", "publication_idea_not_saved",
   "publication_idea_update_failed", "publication_idea_unavailable",
@@ -13,7 +13,7 @@ const keys = [
   "publication_ideas_reset", "publication_ideas_reset_hint",
 ];
 
-test("les neuf langues décrivent l'état et la réutilisation explicite des idées", () => {
+test("les dix langues décrivent l'état et la réutilisation explicite des idées", () => {
   for (const locale of locales) {
     const messages = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
     for (const key of keys) {

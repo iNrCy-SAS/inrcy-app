@@ -68,6 +68,7 @@ test("all supported locales contain the new editor labels", () => {
     "pt-PT",
     "th-TH",
     "zh-CN",
+    "tr-TR",
   ]) {
     const messages = JSON.parse(read(`messages/${locale}/agent.json`)) as Record<string, string>;
     for (const key of [

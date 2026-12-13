@@ -16,23 +16,27 @@ const samples = {
   nl: "Wij helpen u met uw tuinproject, zorgvuldig werk, helder advies, lokale kwaliteit en een nette dienst zonder verzonnen beloften.",
   pt: "Acompanhamos você no seu projeto de jardim com trabalho cuidadoso, conselho útil, serviço local de qualidade e resultados claros sem inventar informações.",
   th: "เราช่วยดูแลโครงการสวนของคุณด้วยงานที่พิถีพิถัน คำแนะนำที่เป็นประโยชน์ บริการในพื้นที่ที่มีคุณภาพ และผลลัพธ์ที่ชัดเจนโดยไม่แต่งข้อมูลขึ้นมา",
+  tr: "Bahçeniz için yerel ekibimizle birlikte kaliteli çözümler sunuyoruz. Hizmetlerimizi keşfedin ve projenizi konuşmak için bugün bize ulaşın.",
   zh: "我们以细致的工作、实用的建议和优质的本地服务协助您完成花园项目，并提供清晰的成果，不虚构任何信息。",
 } as const;
 
-test("language detector covers all nine iNrCy generation languages", () => {
+test("language detector covers all ten iNrCy generation languages", () => {
   for (const [language, text] of Object.entries(samples)) {
     const detected = detectLikelyAiLanguage(text);
     assert.equal(detected.language, language, `${language}: ${JSON.stringify(detected)}`);
   }
 });
 
-test("same-language content is accepted for all nine languages", () => {
+test("same-language content is accepted for all ten languages", () => {
   for (const [language, text] of Object.entries(samples)) {
     assert.equal(hasAiLanguageMismatch(language, text), false, language);
   }
 });
 
 test("strong wrong-language output is rejected, including non-French mismatches", () => {
+  assert.equal(hasAiLanguageMismatch("tr-TR", samples.fr), true);
+  assert.equal(hasAiLanguageMismatch("en", samples.tr), true);
+  assert.equal(hasAiLanguageMismatch("fr", "Notre équipe à İstanbul vous accompagne avec Işık pour préparer votre projet."), false);
   assert.equal(hasAiLanguageMismatch("es", samples.en), true);
   assert.equal(hasAiLanguageMismatch("it", samples.de), true);
   assert.equal(hasAiLanguageMismatch("nl", samples.pt), true);
@@ -54,6 +58,8 @@ test("one foreign-script word is rejected inside an otherwise French publication
 });
 
 test("expected scripts and Latin brand names remain accepted", () => {
+  assert.equal(hasAiScriptContamination("tr", "İzmir ve çevresi için iNrCy çözümleri"), false);
+  assert.equal(hasAiScriptContamination("tr", "İzmir 中文"), true);
   assert.equal(hasAiScriptContamination("fr", "Conseils iNrCy à Arras"), false);
   assert.equal(hasAiScriptContamination("th", "บริการ iNrCy Pro"), false);
   assert.equal(hasAiScriptContamination("zh", "iNrCy 专业服务"), false);

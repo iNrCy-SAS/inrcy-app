@@ -2,6 +2,8 @@ import { isMetaChannelPilotEnabledForAccount, isMetaChannelPilotEnabledForActorA
 import { withoutThreadsData } from "@/lib/stats/metaPilotData";
 import { NextResponse } from "next/server";
 import { jsPDF } from "jspdf";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { planExecutiveInsightCards, type InsightCardLine } from "@/lib/inrstats/statsReportPdfLayout";
 import { getCronSecret } from "@/lib/cronAuth";
 import { resolveInrAgentActionRequest } from "@/lib/inrAgentRequest";
@@ -122,6 +124,7 @@ type BadgeReport = {
 };
 
 type StatsReportData = {
+  language: NormalizedAiGenerationProfile["preferences"]["language"];
   edition: DashboardEdition;
   generatedAt: string;
   periodDays: number;
@@ -223,20 +226,24 @@ function formatCurrency(value: number) {
 }
 
 function fallbackReportSummary(report: StatsReportData) {
+  if (report.language === "tr") {
+    const { opportunities, capturedLeadsMonth, estimatedValue } = report.totals;
+    return `iNr’Stats son ${report.periodDays} günde ${report.channels.length} kanalı analiz etti. Tahmini fırsat sayısı ${opportunities.toLocaleString("tr-TR")}, alınan veya tahmin edilen talep sayısı ${capturedLeadsMonth.toLocaleString("tr-TR")}, potansiyel ciro ise ${formatCurrency(estimatedValue)}.`;
+  }
   return `Sur les ${report.periodDays} derniers jours, iNr’Stats a analysé ${report.channels.length} canaux : ${formatNumber(report.totals.opportunities)} opportunités estimées, ${formatNumber(report.totals.capturedLeadsMonth)} demandes captées ou estimées et ${formatCurrency(report.totals.estimatedValue)} de CA potentiel.`;
 }
 
 function cleanNarrativeText(value: unknown, fallback: string, maxLength = 900) {
   const text = cleanText(value, maxLength);
-  const hasLetters = /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(text);
+  const hasLetters = /\p{L}/u.test(text);
   const hasEnoughWords = text.split(/\s+/).filter(Boolean).length >= 6;
   return hasLetters && hasEnoughWords ? text : fallback;
 }
 
-function formatDateFr(value: string) {
+function formatReportDate(value: string, turkish: boolean) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("fr-FR", {
+  return new Intl.DateTimeFormat(turkish ? "tr-TR" : "fr-FR", {
     day: "2-digit",
     month: "long",
     year: "numeric",
@@ -352,7 +359,14 @@ async function fetchJson<T>(url: string, args: { cookie: string; cronUserId?: st
   }
 }
 
-function buildChannelRecommendation(line: Omit<ChannelReportLine, "recommendation">) {
+function buildChannelRecommendation(line: Omit<ChannelReportLine, "recommendation">, turkish = false) {
+  if (turkish) {
+    if (!line.connected) return "Daha kapsamlı bir rapor için bu kanalı bağlayın.";
+    if (!line.statsConnected || line.error) return "Kanal bağlantısını ve istatistik izinlerini kontrol edin.";
+    if (line.capturedMonth > 0) return "Talep getiren içeriklere benzer gönderiler hazırlayın.";
+    if (line.opportunities >= 10) return "İlgiyi talebe dönüştürmek için daha açık bir eylem çağrısı ekleyin.";
+    return "Bu dönemde daha düzenli paylaşım yapın.";
+  }
   if (!line.connected) return "Canal non connecté : à brancher pour enrichir le bilan.";
   if (!line.statsConnected) return "Compte connecté, mais statistiques à reconnecter ou à actualiser.";
   if (line.error) return "Statistiques partiellement disponibles : vérifier la connexion du canal.";
@@ -480,6 +494,23 @@ function fallbackInsights(report: StatsReportData): StatsAiInsights {
     .slice(0, 2);
 
   const disconnected = report.channels.filter((channel) => !channel.connected).slice(0, 2);
+  if (report.language === "tr") {
+    return {
+      globalSummary: fallbackReportSummary(report),
+      strengths: bestChannels.length
+        ? bestChannels.map(channel => `${channel.label} öncelikle takip etmeniz gereken kanallar arasında.`)
+        : ["Rapor, kanallarınızı tek bir yerde değerlendirmenizi sağlar."],
+      weaknesses: disconnected.length
+        ? disconnected.map(channel => `${channel.label} henüz bağlı değil.`)
+        : ["Performansı daha iyi karşılaştırabilmek için düzenli paylaşım yapın."],
+      recommendations: [
+        "Bu hafta bağlı kanallarınızda yararlı bir içerik paylaşın.",
+        "Görünürlüğü yüksek kanallara net bir eylem çağrısı ekleyin.",
+        "İstatistikleri eksik olan kanalların bağlantılarını kontrol edin.",
+      ],
+      channelNotes: Object.fromEntries(report.channels.map(channel => [channel.key, buildChannelRecommendation(channel, true)])),
+    };
+  }
   const strengths = bestChannels.length
     ? bestChannels.map((channel) => `${channel.label} ressort comme un canal à suivre en priorité.`)
     : ["Le bilan centralise désormais tous les canaux pour faciliter le pilotage."];
@@ -520,8 +551,10 @@ function sanitizeStatsInsightsForEdition(
   const safeText = (value: unknown) => {
     const text = cleanText(value, 900);
     const normalized = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, "");
-    const restricted = !premiumAvailable && STANDARD_PREMIUM_REPORT_PATTERN.test(normalized)
-      || !accountingAvailable && ACCOUNTING_REPORT_PATTERN.test(normalized);
+    const restricted = !premiumAvailable && (STANDARD_PREMIUM_REPORT_PATTERN.test(normalized)
+        || /\b(?:musteri bagliligi|eposta kampanyasi|e-posta kampanyasi|posta kutusu|buyume modulu|takvim modulu)/i.test(normalized.replaceAll("ı", "i")))
+      || !accountingAvailable && (ACCOUNTING_REPORT_PATTERN.test(normalized)
+        || /\b(?:odeme al modulu|faturalar? modulu|fatura olustur|teklif olustur)/i.test(normalized));
     return text && !restricted ? text : "";
   };
   const safeList = (value: unknown) =>
@@ -694,7 +727,9 @@ function percentage(value: number, total: number) {
   return `${Math.round((value / total) * 100)}%`;
 }
 
-function addSoftBackground(doc: jsPDF, pageTitle?: string, pageNumber?: number, reportLabel = "Bilan iNr’Stats") {
+type StatsPdf = jsPDF & { turkish: boolean };
+
+function addSoftBackground(doc: StatsPdf, pageTitle?: string, pageNumber?: number, reportLabel = "Bilan iNr’Stats") {
   setFill(doc, [247, 250, 255]);
   doc.rect(0, 0, PDF.width, PDF.height, "F");
   setFill(doc, [234, 242, 255]);
@@ -714,11 +749,11 @@ function addSoftBackground(doc: jsPDF, pageTitle?: string, pageNumber?: number, 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     doc.text(reportLabel, 164, 11.2);
-    if (pageNumber) doc.text(`Page ${pageNumber}`, 194, 11.2, { align: "right" });
+    if (pageNumber) doc.text(`${doc.turkish ? "Sayfa" : "Page"} ${pageNumber}`, 194, 11.2, { align: "right" });
   }
 }
 
-function addFooter(doc: jsPDF, pageNumber: number, footerLabel = "Bilan généré depuis iNr’Stats") {
+function addFooter(doc: StatsPdf, pageNumber: number, footerLabel = "Bilan généré depuis iNr’Stats") {
   setDraw(doc, [226, 232, 240]);
   doc.setLineWidth(0.2);
   doc.line(14, 282, 196, 282);
@@ -726,10 +761,10 @@ function addFooter(doc: jsPDF, pageNumber: number, footerLabel = "Bilan génér�
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.text(footerLabel, 14, 288);
-  doc.text(`Page ${pageNumber}`, 196, 288, { align: "right" });
+  doc.text(`${doc.turkish ? "Sayfa" : "Page"} ${pageNumber}`, 196, 288, { align: "right" });
 }
 
-function addBrandMark(doc: jsPDF, x: number, y: number, dark = false) {
+function addBrandMark(doc: StatsPdf, x: number, y: number, dark = false) {
   setFill(doc, dark ? PDF.white : PDF.dark);
   doc.roundedRect(x, y, 13, 13, 4, 4, "F");
   setFill(doc, dark ? PDF.purple : PDF.blue);
@@ -745,7 +780,7 @@ function addBrandMark(doc: jsPDF, x: number, y: number, dark = false) {
 }
 
 function drawGlassCard(
-  doc: jsPDF,
+  doc: StatsPdf,
   x: number,
   y: number,
   w: number,
@@ -765,7 +800,7 @@ function drawGlassCard(
   }
 }
 
-function drawSectionTitle(doc: jsPDF, title: string, subtitle: string, x: number, y: number, accent: Rgb = PDF.blue) {
+function drawSectionTitle(doc: StatsPdf, title: string, subtitle: string, x: number, y: number, accent: Rgb = PDF.blue) {
   setFill(doc, accent);
   doc.roundedRect(x, y - 5, 4, 4, 1.2, 1.2, "F");
   setText(doc, PDF.slate);
@@ -780,12 +815,12 @@ function drawSectionTitle(doc: jsPDF, title: string, subtitle: string, x: number
   }
 }
 
-function drawDarkKpiCard(doc: jsPDF, label: string, value: string, x: number, y: number, w: number, h: number, accent: Rgb) {
+function drawDarkKpiCard(doc: StatsPdf, label: string, value: string, x: number, y: number, w: number, h: number, accent: Rgb) {
   drawGlassCard(doc, x, y, w, h, { fill: [12, 28, 64], border: [38, 66, 116], radius: 6, accent });
   setText(doc, [191, 219, 254]);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7.4);
-  doc.text(label.toUpperCase(), x + 5, y + 8);
+  doc.text(label.toLocaleUpperCase(doc.turkish ? "tr-TR" : "fr-FR"), x + 5, y + 8);
   setText(doc, PDF.white);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(value.length > 9 ? 13 : 18);
@@ -798,16 +833,16 @@ function normalizeInsightList(items: unknown, fallback: string[]): string[] {
   return cleaned.length ? cleaned : fallback;
 }
 
-function getChannelHealth(channel: ChannelReportLine) {
-  if (!channel.connected) return { label: "À connecter", color: PDF.red, score: 0 };
-  if (!channel.statsConnected || channel.error) return { label: "À vérifier", color: PDF.orange, score: 30 };
-  if (channel.capturedMonth > 20) return { label: "Très actif", color: PDF.green, score: 92 };
-  if (channel.capturedMonth > 0) return { label: "Actif", color: PDF.blue, score: 68 };
-  if (channel.opportunities > 0) return { label: "À convertir", color: PDF.purple, score: 48 };
-  return { label: "À nourrir", color: PDF.orange, score: 38 };
+function getChannelHealth(channel: ChannelReportLine, turkish: boolean) {
+  if (!channel.connected) return { label: (turkish ? "Bağlayın" : "À connecter"), color: PDF.red, score: 0 };
+  if (!channel.statsConnected || channel.error) return { label: (turkish ? "Kontrol edin" : "À vérifier"), color: PDF.orange, score: 30 };
+  if (channel.capturedMonth > 20) return { label: (turkish ? "Çok etkin" : "Très actif"), color: PDF.green, score: 92 };
+  if (channel.capturedMonth > 0) return { label: (turkish ? "Etkin" : "Actif"), color: PDF.blue, score: 68 };
+  if (channel.opportunities > 0) return { label: (turkish ? "Dönüşüm" : "À convertir"), color: PDF.purple, score: 48 };
+  return { label: (turkish ? "Destekleyin" : "À nourrir"), color: PDF.orange, score: 38 };
 }
 
-function drawStatusBadge(doc: jsPDF, label: string, x: number, y: number, color: Rgb) {
+function drawStatusBadge(doc: StatsPdf, label: string, x: number, y: number, color: Rgb) {
   setFill(doc, [241, 245, 249]);
   setDraw(doc, [226, 232, 240]);
   doc.roundedRect(x, y, 34, 8, 4, 4, "FD");
@@ -816,27 +851,27 @@ function drawStatusBadge(doc: jsPDF, label: string, x: number, y: number, color:
   setText(doc, PDF.slate);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.4);
-  doc.text(label.toUpperCase(), x + 7.5, y + 5.5, { maxWidth: 24 });
+  doc.text(label.toLocaleUpperCase(doc.turkish ? "tr-TR" : "fr-FR"), x + 7.5, y + 5.5, { maxWidth: 24 });
 }
 
-function drawInsightCard(doc: jsPDF, title: string, lines: InsightCardLine[], continuation: boolean, x: number, y: number, w: number, h: number, accent: Rgb) {
+function drawInsightCard(doc: StatsPdf, title: string, lines: InsightCardLine[], continuation: boolean, x: number, y: number, w: number, h: number, accent: Rgb) {
   drawGlassCard(doc, x, y, w, h, { fill: PDF.white, border: [226, 232, 240], radius: 6, accent });
   setText(doc, PDF.slate);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
-  doc.text(continuation ? `${title} (suite)` : title, x + 7, y + 12, { maxWidth: w - 14 });
+  doc.text(continuation ? `${title} (${doc.turkish ? "devam" : "suite"})` : title, x + 7, y + 12, { maxWidth: w - 14 });
   setText(doc, [51, 65, 85]);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.4);
   for (const line of lines) doc.text(line.text, x + 7, y + line.y);
 }
 
-function drawPrioritySection(doc: jsPDF, channels: ChannelReportLine[], automatic: boolean, titleY: number) {
-  drawSectionTitle(doc, automatic ? "Priorités iNr’Agent" : "Priorités recommandées", "Les canaux à suivre en premier dans les prochains jours.", 14, titleY, PDF.cyan);
+function drawPrioritySection(doc: StatsPdf, channels: ChannelReportLine[], automatic: boolean, titleY: number) {
+  drawSectionTitle(doc, automatic ? (doc.turkish ? "iNr’Agent öncelikleri" : "Priorités iNr’Agent") : (doc.turkish ? "Önerilen öncelikler" : "Priorités recommandées"), (doc.turkish ? "Önümüzdeki günlerde öncelik verilecek kanallar." : "Les canaux à suivre en premier dans les prochains jours."), 14, titleY, PDF.cyan);
   const priorityY = titleY + 13;
   if (channels.length) {
     channels.forEach((channel, index) => {
-      const health = getChannelHealth(channel);
+      const health = getChannelHealth(channel, doc.turkish);
       drawGlassCard(doc, 14 + index * 61, priorityY, 56, 34, { fill: PDF.white, border: [226, 232, 240], radius: 5, accent: health.color });
       setText(doc, PDF.slate);
       doc.setFont("helvetica", "bold");
@@ -845,7 +880,7 @@ function drawPrioritySection(doc: jsPDF, channels: ChannelReportLine[], automati
       setText(doc, PDF.muted);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(7.6);
-      doc.text(`${formatNumber(channel.capturedMonth)} demandes · ${formatNumber(channel.opportunities)} opp.`, 19 + index * 61, priorityY + 19, { maxWidth: 46 });
+      doc.text(`${formatNumber(channel.capturedMonth)} ${doc.turkish ? "talep" : "demandes"} · ${formatNumber(channel.opportunities)} ${doc.turkish ? "fırsat" : "opp."}`, 19 + index * 61, priorityY + 19, { maxWidth: 46 });
       setText(doc, health.color);
       doc.setFont("helvetica", "bold");
       doc.text(health.label, 19 + index * 61, priorityY + 28, { maxWidth: 46 });
@@ -854,12 +889,12 @@ function drawPrioritySection(doc: jsPDF, channels: ChannelReportLine[], automati
     setText(doc, PDF.muted);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
-    doc.text("Aucun canal prioritaire disponible pour le moment.", 14, priorityY + 10);
+    doc.text((doc.turkish ? "Şu anda öncelikli kanal yok." : "Aucun canal prioritaire disponible pour le moment."), 14, priorityY + 10);
   }
 }
 
-function drawChannelCard(doc: jsPDF, channel: ChannelReportLine, note: string, x: number, y: number, w: number, h: number) {
-  const health = getChannelHealth(channel);
+function drawChannelCard(doc: StatsPdf, channel: ChannelReportLine, note: string, x: number, y: number, w: number, h: number) {
+  const health = getChannelHealth(channel, doc.turkish);
   drawGlassCard(doc, x, y, w, h, { fill: PDF.white, border: [226, 232, 240], radius: 6, accent: health.color });
   setText(doc, PDF.slate);
   doc.setFont("helvetica", "bold");
@@ -870,16 +905,16 @@ function drawChannelCard(doc: jsPDF, channel: ChannelReportLine, note: string, x
   const metricY = y + 22;
   const colW = (w - 15) / 3;
   const metrics = [
-    ["Opp.", formatNumber(channel.opportunities)],
-    ["Demandes", formatNumber(channel.capturedMonth)],
-    ["CA", formatCurrency(channel.estimatedValue)],
+    [(doc.turkish ? "Fırsat" : "Opp."), formatNumber(channel.opportunities)],
+    [(doc.turkish ? "Talepler" : "Demandes"), formatNumber(channel.capturedMonth)],
+    [(doc.turkish ? "Ciro" : "CA"), formatCurrency(channel.estimatedValue)],
   ];
   metrics.forEach(([label, value], index) => {
     const mx = x + 7 + index * colW;
     setText(doc, PDF.muted);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(6.8);
-    doc.text(label.toUpperCase(), mx, metricY);
+    doc.text(label.toLocaleUpperCase(doc.turkish ? "tr-TR" : "fr-FR"), mx, metricY);
     setText(doc, PDF.slate);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(value.length > 8 ? 8.6 : 10.5);
@@ -895,14 +930,14 @@ function drawChannelCard(doc: jsPDF, channel: ChannelReportLine, note: string, x
   doc.text(lines, x + 7, y + 43);
 }
 
-function drawMailBadgeMetric(doc: jsPDF, label: string, value: string, x: number, y: number, w: number, accent: Rgb) {
+function drawMailBadgeMetric(doc: StatsPdf, label: string, value: string, x: number, y: number, w: number, accent: Rgb) {
   drawGlassCard(doc, x, y, w, 28, { fill: PDF.white, border: [226, 232, 240], radius: 5 });
   setFill(doc, accent);
   doc.roundedRect(x + 5, y + 7, 4, 14, 1.2, 1.2, "F");
   setText(doc, PDF.muted);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7);
-  doc.text(label.toUpperCase(), x + 13, y + 10);
+  doc.text(label.toLocaleUpperCase(doc.turkish ? "tr-TR" : "fr-FR"), x + 13, y + 10);
   setText(doc, PDF.slate);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
@@ -910,29 +945,40 @@ function drawMailBadgeMetric(doc: jsPDF, label: string, value: string, x: number
 }
 
 function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, options: { automatic: boolean }) {
-  const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+  const turkish = report.language === "tr";
+  const labelFor = (fr: string, tr: string) => turkish ? tr : fr;
+  const doc = Object.assign(new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" }), { turkish });
+  if (turkish) {
+    // The built-in WinAnsi fonts lack İ, ı, Ğ and Ş. Register Next's bundled
+    // Unicode font on this document only, including for the pagination helper.
+    const filename = "Geist-Regular.ttf";
+    const font = readFileSync(join(process.cwd(), "node_modules/next/dist/compiled/@vercel/og/Geist-Regular.ttf"), "base64");
+    doc.addFileToVFS(filename, font);
+    for (const style of ["normal", "bold"]) doc.addFont(filename, "helvetica", style);
+  }
+  const fallback = turkish ? fallbackInsights(report) : undefined;
   let page = 1;
   const standardReport = report.edition === "standard";
-  const reportLabel = "Bilan iNr’Stats";
-  const reportModeLabel = options.automatic ? "RAPPORT AUTOMATIQUE INR’AGENT" : "BILAN MANUEL INR’STATS";
-  const footerLabel = options.automatic ? "Rapport automatique généré par iNr’Agent" : "Bilan manuel généré depuis iNr’Stats";
+  const reportLabel = labelFor("Bilan iNr’Stats", "iNr’Stats raporu");
+  const reportModeLabel = options.automatic ? labelFor("RAPPORT AUTOMATIQUE INR’AGENT", "OTOMATİK INR’AGENT RAPORU") : labelFor("BILAN MANUEL INR’STATS", "MANUEL INR’STATS RAPORU");
+  const footerLabel = options.automatic ? labelFor("Rapport automatique généré par iNr’Agent", "iNr’Agent tarafından otomatik oluşturulan rapor") : labelFor("Bilan manuel généré depuis iNr’Stats", "iNr’Stats üzerinden oluşturulan manuel rapor");
 
   const summary = cleanNarrativeText(
     insights.globalSummary,
     fallbackReportSummary(report),
     900,
   );
-  const strengths = normalizeInsightList(insights.strengths, [
+  const strengths = normalizeInsightList(insights.strengths, fallback?.strengths ?? [
     `${report.totals.statsConnectedChannels} ${report.totals.statsConnectedChannels > 1 ? "canaux disposent" : "canal dispose"} de statistiques actives.`,
     `${formatNumber(report.totals.capturedLeadsMonth)} demande${report.totals.capturedLeadsMonth > 1 ? "s" : ""} captée${report.totals.capturedLeadsMonth > 1 ? "s" : ""} sur 30 jours.`,
   ]);
-  const weaknesses = normalizeInsightList(insights.weaknesses, [
+  const weaknesses = normalizeInsightList(insights.weaknesses, fallback?.weaknesses ?? [
     "Les canaux sans demandes captées doivent être retravaillés avec des appels à l'action plus directs.",
     standardReport
       ? "Les canaux peu actifs doivent être alimentés avec des publications plus régulières."
       : "Les campagnes mails peuvent être intensifiées pour relancer les contacts CRM.",
   ]);
-  const recommendations = normalizeInsightList(insights.recommendations, [
+  const recommendations = normalizeInsightList(insights.recommendations, fallback?.recommendations ?? [
     "Publier un contenu orienté conversion sur les canaux connectés cette semaine.",
     standardReport
       ? "Consulter le Bilan Booster et iNrStats pour préparer la prochaine publication."
@@ -966,29 +1012,29 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
   doc.setFontSize(30);
   doc.text(reportLabel, 18, 96);
   doc.setFontSize(15);
-  doc.text(truncateText(report.companyName || "Votre activité", 64), 18, 109);
+  doc.text(truncateText(report.companyName || labelFor("Votre activité", "İşletmeniz"), 64), 18, 109);
   setText(doc, [203, 213, 225]);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10.5);
-  doc.text(`Période analysée : ${report.periodDays} derniers jours`, 18, 121);
-  doc.text(`Généré le ${formatDateFr(report.generatedAt)}`, 18, 128);
+  doc.text(turkish ? `İncelenen dönem: son ${report.periodDays} gün` : `Période analysée : ${report.periodDays} derniers jours`, 18, 121);
+  doc.text(`${labelFor("Généré le", "Oluşturulma tarihi:")} ${formatReportDate(report.generatedAt, turkish)}`, 18, 128);
 
   drawGlassCard(doc, 18, 140, 174, 42, { fill: [10, 30, 68], border: [49, 80, 137], radius: 7 });
   setText(doc, [147, 197, 253]);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
-  doc.text("SYNTHÈSE", 26, 153);
+  doc.text(labelFor("SYNTHÈSE", "ÖZET"), 26, 153);
   setText(doc, PDF.white);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.text(splitText(doc, summary, 158).slice(0, 4), 26, 164);
 
   const darkKpis = [
-    ["Canaux", `${report.totals.connectedChannels}/${report.channels.length}`, PDF.cyan],
-    ["Stats actives", `${report.totals.statsConnectedChannels}`, PDF.green],
-    ["Opportunités", formatNumber(report.totals.opportunities), PDF.purple],
-    ["Demandes 30j", formatNumber(report.totals.capturedLeadsMonth), PDF.pink],
-    ["CA potentiel", formatCurrency(report.totals.estimatedValue), PDF.blue],
+    [labelFor("Canaux", "Kanallar"), `${report.totals.connectedChannels}/${report.channels.length}`, PDF.cyan],
+    [labelFor("Stats actives", "Etkin istatistikler"), `${report.totals.statsConnectedChannels}`, PDF.green],
+    [labelFor("Opportunités", "Fırsatlar"), formatNumber(report.totals.opportunities), PDF.purple],
+    [labelFor("Demandes 30j", "Talepler · 30 gün"), formatNumber(report.totals.capturedLeadsMonth), PDF.pink],
+    [labelFor("CA potentiel", "Potansiyel ciro"), formatCurrency(report.totals.estimatedValue), PDF.blue],
     ["iNrBadge", report.badge ? `${report.badge.qualityScore}/100` : "-", PDF.orange],
   ] as [string, string, Rgb][];
   darkKpis.forEach(([label, value, accent], index) => {
@@ -999,13 +1045,13 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
   setText(doc, [148, 163, 184]);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.2);
-  doc.text(options.automatic ? "Ce bilan est généré automatiquement à partir des données disponibles dans iNr’Stats." : "Ce bilan manuel est généré à partir des données disponibles dans iNr’Stats.", 18, 276);
+  doc.text(options.automatic ? labelFor("Ce bilan est généré automatiquement à partir des données disponibles dans iNr’Stats.", "Bu rapor iNr’Stats verileriyle otomatik olarak hazırlandı.") : labelFor("Ce bilan manuel est généré à partir des données disponibles dans iNr’Stats.", "Bu rapor iNr’Stats verileriyle manuel olarak hazırlandı."), 18, 276);
 
   // Page 2 - executive summary
   doc.addPage();
   page += 1;
-  addSoftBackground(doc, "Synthèse dirigeant", page, reportLabel);
-  drawSectionTitle(doc, "Ce qu'il faut retenir", "Vue claire des performances et priorités d'action.", 14, 34, PDF.purple);
+  addSoftBackground(doc, labelFor("Synthèse dirigeant", "Yönetici özeti"), page, reportLabel);
+  drawSectionTitle(doc, labelFor("Ce qu'il faut retenir", "Öne çıkanlar"), labelFor("Vue claire des performances et priorités d'action.", "Performans ve öncelikli adımlar."), 14, 34, PDF.purple);
   drawGlassCard(doc, 14, 48, 182, 42, { fill: PDF.white, border: [219, 234, 254], radius: 7, accent: PDF.blue });
   setText(doc, PDF.slate);
   doc.setFont("helvetica", "normal");
@@ -1013,17 +1059,17 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
   doc.text(splitText(doc, summary, 164).slice(0, 5), 24, 62);
 
   const insightCards = [
-    { title: "Points forts", items: strengths, x: 14, accent: PDF.green },
-    { title: "À surveiller", items: weaknesses, x: 77, accent: PDF.orange },
-    { title: "Actions", items: recommendations, x: 140, accent: PDF.purple },
+    { title: labelFor("Points forts", "Güçlü yönler"), items: strengths, x: 14, accent: PDF.green },
+    { title: labelFor("À surveiller", "İzlenecekler"), items: weaknesses, x: 77, accent: PDF.orange },
+    { title: labelFor("Actions", "İşlemler"), items: recommendations, x: 140, accent: PDF.purple },
   ];
   const insightPlan = planExecutiveInsightCards(doc, insightCards, 42);
   insightPlan.pages.forEach((cardPage, pageIndex) => {
     if (pageIndex > 0) {
       doc.addPage();
       page += 1;
-      addSoftBackground(doc, "Synthèse dirigeant (suite)", page, reportLabel);
-      drawSectionTitle(doc, "Points clés (suite)", "Suite des constats et actions du bilan.", 14, 34, PDF.purple);
+      addSoftBackground(doc, labelFor("Synthèse dirigeant (suite)", "Yönetici özeti (devam)"), page, reportLabel);
+      drawSectionTitle(doc, labelFor("Points clés (suite)", "Önemli noktalar (devam)"), labelFor("Suite des constats et actions du bilan.", "Bulguların ve önerilerin devamı."), 14, 34, PDF.purple);
     }
     const cardY = pageIndex === 0 ? 104 : 48;
     cardPage.columns.forEach((column, index) => {
@@ -1044,7 +1090,7 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
   } else if (!insightPlan.prioritiesOnLastPage) {
     doc.addPage();
     page += 1;
-    addSoftBackground(doc, "Priorités des canaux", page, reportLabel);
+    addSoftBackground(doc, labelFor("Priorités des canaux", "Kanal öncelikleri"), page, reportLabel);
     drawPrioritySection(doc, bestChannels, options.automatic, 34);
     addFooter(doc, page, footerLabel);
   }
@@ -1052,8 +1098,8 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
   // Channel pages follow the complete executive summary.
   doc.addPage();
   page += 1;
-  addSoftBackground(doc, "Analyse par canal", page, reportLabel);
-  drawSectionTitle(doc, "Performance des canaux", "Demandes, opportunités et recommandations par source.", 14, 34, PDF.blue);
+  addSoftBackground(doc, labelFor("Analyse par canal", "Kanal analizi"), page, reportLabel);
+  drawSectionTitle(doc, labelFor("Performance des canaux", "Kanal performansı"), labelFor("Demandes, opportunités et recommandations par source.", "Kaynağa göre talepler, fırsatlar ve öneriler."), 14, 34, PDF.blue);
   const channelW = 87;
   const channelH = 50;
   let channelIndex = 0;
@@ -1062,15 +1108,15 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
       addFooter(doc, page, footerLabel);
       doc.addPage();
       page += 1;
-      addSoftBackground(doc, "Analyse par canal", page, reportLabel);
-      drawSectionTitle(doc, "Performance des canaux", "Suite des canaux analysés.", 14, 34, PDF.blue);
+      addSoftBackground(doc, labelFor("Analyse par canal", "Kanal analizi"), page, reportLabel);
+      drawSectionTitle(doc, labelFor("Performance des canaux", "Kanal performansı"), labelFor("Suite des canaux analysés.", "İncelenen diğer kanallar."), 14, 34, PDF.blue);
     }
     const local = channelIndex % 8;
     const col = local % 2;
     const row = Math.floor(local / 2);
     const x = 14 + col * 95;
     const y = 50 + row * 55;
-    const note = cleanText(channelNotes[channel.key], 260) || channel.recommendation;
+    const note = cleanText(channelNotes[channel.key], 260) || fallback?.channelNotes?.[channel.key] || channel.recommendation;
     drawChannelCard(doc, channel, note, x, y, channelW, channelH);
     channelIndex += 1;
   }
@@ -1079,47 +1125,47 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
   // iNrBadge, avec les données mails uniquement en Premium.
   doc.addPage();
   page += 1;
-  addSoftBackground(doc, standardReport ? "iNrBadge" : "Mails et iNrBadge", page, reportLabel);
+  addSoftBackground(doc, standardReport ? "iNrBadge" : labelFor("Mails et iNrBadge", "E-postalar ve iNrBadge"), page, reportLabel);
   if (!standardReport) {
-    drawSectionTitle(doc, "Mails / Propulser / Fidéliser", "Activité de contact et campagnes sur 30 jours.", 14, 34, PDF.pink);
+    drawSectionTitle(doc, labelFor("Mails / Propulser / Fidéliser", "E-postalar / Büyüme / Müşteri bağlılığı"), labelFor("Activité de contact et campagnes sur 30 jours.", "Son 30 günde iletişim ve kampanyalar."), 14, 34, PDF.pink);
     if (report.mail) {
-      drawMailBadgeMetric(doc, "Boîtes", `${report.mail.connectedCount}/${report.mail.maxAccounts}`, 14, 50, 42, PDF.green);
-      drawMailBadgeMetric(doc, "Contacts email", formatNumber(report.mail.contactsEmail), 61, 50, 42, PDF.blue);
-      drawMailBadgeMetric(doc, "Campagnes 30j", formatNumber(report.mail.campagnes30), 108, 50, 42, PDF.purple);
-      drawMailBadgeMetric(doc, "Demandes estim.", formatNumber(report.mail.capturedLeads.month), 155, 50, 42, PDF.pink);
+      drawMailBadgeMetric(doc, labelFor("Boîtes", "Hesaplar"), `${report.mail.connectedCount}/${report.mail.maxAccounts}`, 14, 50, 42, PDF.green);
+      drawMailBadgeMetric(doc, labelFor("Contacts email", "Kişiler"), formatNumber(report.mail.contactsEmail), 61, 50, 42, PDF.blue);
+      drawMailBadgeMetric(doc, labelFor("Campagnes 30j", "Kampanyalar"), formatNumber(report.mail.campagnes30), 108, 50, 42, PDF.purple);
+      drawMailBadgeMetric(doc, labelFor("Demandes estim.", "Tahmini talep"), formatNumber(report.mail.capturedLeads.month), 155, 50, 42, PDF.pink);
       drawGlassCard(doc, 14, 88, 182, 44, { fill: PDF.white, border: [226, 232, 240], radius: 7, accent: PDF.pink });
       setText(doc, PDF.slate);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(11);
-      doc.text("Répartition des envois", 23, 102);
+      doc.text(labelFor("Répartition des envois", "Gönderimlerin dağılımı"), 23, 102);
       setText(doc, [51, 65, 85]);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
-      doc.text(`Destinataires réellement touchés sur 30j : ${formatNumber(report.mail.destinataires30)}`, 23, 112);
-      doc.text(`Propulser : ${formatNumber(report.mail.propulsions30)}   Fidéliser : ${formatNumber(report.mail.fidelisations30)}   Mails simples : ${formatNumber(report.mail.mailsSimples30)}`, 23, 120);
-      doc.text(`Rappels agenda : ${formatNumber(report.mail.agendaReminders30)}   Factures : ${formatNumber(report.mail.factures30)}   Devis : ${formatNumber(report.mail.devis30)}`, 23, 128);
+      doc.text(`${labelFor("Destinataires réellement touchés sur 30j", "Son 30 günde ulaşılan alıcılar")}: ${formatNumber(report.mail.destinataires30)}`, 23, 112);
+      doc.text(`${labelFor("Propulser", "Büyüme")}: ${formatNumber(report.mail.propulsions30)}   ${labelFor("Fidéliser", "Müşteri bağlılığı")}: ${formatNumber(report.mail.fidelisations30)}   ${labelFor("Mails simples", "Basit e-postalar")}: ${formatNumber(report.mail.mailsSimples30)}`, 23, 120);
+      doc.text(`${labelFor("Rappels agenda", "Hatırlatmalar")}: ${formatNumber(report.mail.agendaReminders30)}   ${labelFor("Factures", "Faturalar")}: ${formatNumber(report.mail.factures30)}   ${labelFor("Devis", "Teklifler")}: ${formatNumber(report.mail.devis30)}`, 23, 128);
     } else {
       setText(doc, PDF.muted);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
-      doc.text("Statistiques mails indisponibles au moment du bilan.", 14, 52);
+      doc.text(labelFor("Statistiques mails indisponibles au moment du bilan.", "Rapor hazırlanırken e-posta istatistikleri alınamadı."), 14, 52);
     }
   }
 
   const badgeTitleY = standardReport ? 34 : 153;
   const badgeMetricsY = standardReport ? 50 : 169;
   const badgeQualityY = standardReport ? 88 : 207;
-  drawSectionTitle(doc, "iNrBadge", "Utilisation de la carte de visite numérique et conversion.", 14, badgeTitleY, PDF.cyan);
+  drawSectionTitle(doc, "iNrBadge", labelFor("Utilisation de la carte de visite numérique et conversion.", "Dijital kartvizit kullanımı ve dönüşüm."), 14, badgeTitleY, PDF.cyan);
   if (report.badge) {
-    drawMailBadgeMetric(doc, "Vues 30j", formatNumber(report.badge.views30), 14, badgeMetricsY, 42, PDF.blue);
-    drawMailBadgeMetric(doc, "Scans QR", formatNumber(report.badge.qrScans30), 61, badgeMetricsY, 42, PDF.purple);
-    drawMailBadgeMetric(doc, "Actions", formatNumber(report.badge.actions30), 108, badgeMetricsY, 42, PDF.pink);
-    drawMailBadgeMetric(doc, "Demandes", formatNumber(report.badge.capturedLeads30), 155, badgeMetricsY, 42, PDF.green);
+    drawMailBadgeMetric(doc, labelFor("Vues 30j", "Görüntüleme"), formatNumber(report.badge.views30), 14, badgeMetricsY, 42, PDF.blue);
+    drawMailBadgeMetric(doc, labelFor("Scans QR", "QR taraması"), formatNumber(report.badge.qrScans30), 61, badgeMetricsY, 42, PDF.purple);
+    drawMailBadgeMetric(doc, labelFor("Actions", "İşlemler"), formatNumber(report.badge.actions30), 108, badgeMetricsY, 42, PDF.pink);
+    drawMailBadgeMetric(doc, labelFor("Demandes", "Talepler"), formatNumber(report.badge.capturedLeads30), 155, badgeMetricsY, 42, PDF.green);
     drawGlassCard(doc, 14, badgeQualityY, 88, 42, { fill: PDF.white, border: [226, 232, 240], radius: 7, accent: PDF.cyan });
     setText(doc, PDF.muted);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    doc.text("SCORE QUALITÉ", 23, badgeQualityY + 14);
+    doc.text(labelFor("SCORE QUALITÉ", "KALİTE PUANI"), 23, badgeQualityY + 14);
     setText(doc, PDF.slate);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(22);
@@ -1128,7 +1174,7 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
     setText(doc, PDF.muted);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    doc.text("TAUX ACTIONS / VUES", 117, badgeQualityY + 14);
+    doc.text(labelFor("TAUX ACTIONS / VUES", "İŞLEM / GÖRÜNTÜLEME ORANI"), 117, badgeQualityY + 14);
     setText(doc, PDF.slate);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(22);
@@ -1137,15 +1183,15 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
     setText(doc, PDF.muted);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
-    doc.text("Statistiques iNrBadge indisponibles au moment du bilan.", 14, badgeMetricsY + 2);
+    doc.text(labelFor("Statistiques iNrBadge indisponibles au moment du bilan.", "Rapor hazırlanırken iNrBadge istatistikleri alınamadı."), 14, badgeMetricsY + 2);
   }
   addFooter(doc, page, footerLabel);
 
   // Action plan.
   doc.addPage();
   page += 1;
-  addSoftBackground(doc, "Plan d'action", page, reportLabel);
-  drawSectionTitle(doc, "Recommandations concrètes", "Une feuille de route simple pour transformer les statistiques en actions.", 14, 34, PDF.purple);
+  addSoftBackground(doc, labelFor("Plan d'action", "Eylem planı"), page, reportLabel);
+  drawSectionTitle(doc, labelFor("Recommandations concrètes", "Uygulanabilir öneriler"), labelFor("Une feuille de route simple pour transformer les statistiques en actions.", "İstatistiklerinize göre atabileceğiniz adımlar."), 14, 34, PDF.purple);
   const actionCards = recommendations.slice(0, 5);
   let actionY = 54;
   actionCards.forEach((item, index) => {
@@ -1167,14 +1213,14 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
   setText(doc, PDF.slate);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10.5);
-  doc.text("À retenir", 26, 248);
+  doc.text(labelFor("À retenir", "Özet"), 26, 248);
   setText(doc, [51, 65, 85]);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.text(
     standardReport
-      ? "Ce rapport doit servir à décider les prochaines publications et améliorations de vos canaux."
-      : "Ce rapport doit servir à décider les prochaines publications, campagnes et relances.",
+      ? labelFor("Ce rapport doit servir à décider les prochaines publications et améliorations de vos canaux.", "Bu raporla sonraki gönderilerinizi ve kanal iyileştirmelerini planlayın.")
+      : labelFor("Ce rapport doit servir à décider les prochaines publications, campagnes et relances.", "Bu raporla sonraki gönderilerinizi, kampanyalarınızı ve takip adımlarınızı planlayın."),
     52,
     248,
     { maxWidth: 132 },
@@ -1186,7 +1232,9 @@ function createStatsPdf(report: StatsReportData, insights: StatsAiInsights, opti
 }
 
 function buildStatsEmail(args: { report: StatsReportData; insights: StatsAiInsights; filename: string; automatic: boolean }) {
-  const company = cleanText(args.report.companyName || "votre activité", 120);
+  const turkish = args.report.language === "tr";
+  const labelFor = (fr: string, tr: string) => turkish ? tr : fr;
+  const company = cleanText(args.report.companyName || labelFor("votre activité", "işletmeniz"), 120);
   const safeCompany = escapeHtml(company);
   const safeProName = escapeHtml(args.report.proName);
   const summary = cleanNarrativeText(
@@ -1196,27 +1244,29 @@ function buildStatsEmail(args: { report: StatsReportData; insights: StatsAiInsig
   );
   const safeSummary = escapeHtml(summary);
   const safeFilename = escapeHtml(args.filename);
-  const sourceSentence = args.automatic ? "Mail automatique envoyé par iNr’Agent." : "Bilan manuel généré depuis iNr’Stats.";
+  const sourceSentence = args.automatic ? labelFor("Mail automatique envoyé par iNr’Agent.", "Bu e-posta iNr’Agent tarafından otomatik olarak gönderildi.") : labelFor("Bilan manuel généré depuis iNr’Stats.", "Rapor iNr’Stats üzerinden manuel olarak oluşturuldu.");
   const analysisScope = args.report.edition === "standard"
-    ? "Il analyse vos canaux, vos demandes captées et vos opportunités de publication."
-    : "Il analyse vos canaux, vos demandes captées, vos opportunités et vos actions mails.";
-  const subtitle = args.automatic ? `Analyse automatique iNr’Agent pour ${safeCompany}` : `Bilan manuel iNr’Stats pour ${safeCompany}`;
+    ? labelFor("Il analyse vos canaux, vos demandes captées et vos opportunités de publication.", "Kanallarınız, gelen talepler ve yayın fırsatlarınız incelendi.")
+    : labelFor("Il analyse vos canaux, vos demandes captées, vos opportunités et vos actions mails.", "Kanallarınız, gelen talepler, fırsatlar ve e-posta işlemleriniz incelendi.");
+  const subtitle = turkish
+    ? `${safeCompany} · ${args.automatic ? "Otomatik iNr’Agent analizi" : "Manuel iNr’Stats raporu"}`
+    : args.automatic ? `Analyse automatique iNr’Agent pour ${safeCompany}` : `Bilan manuel iNr’Stats pour ${safeCompany}`;
   const text = [
-    `Bonjour${args.report.proName ? ` ${args.report.proName}` : ""},`,
+    `${labelFor("Bonjour", "Merhaba")}${args.report.proName ? ` ${args.report.proName}` : ""},`,
     "",
-    `Votre bilan iNr’Stats est disponible en pièce jointe : ${args.filename}.`,
+    `${labelFor("Votre bilan iNr’Stats est disponible en pièce jointe ", "iNr’Stats raporunuz ekte yer alıyor")}: ${args.filename}.`,
     "",
     summary,
     "",
-    `Canaux connectés : ${args.report.totals.connectedChannels}/${args.report.channels.length}`,
-    `Opportunités estimées : ${formatNumber(args.report.totals.opportunities)}`,
-    `Demandes captées sur 30 jours : ${formatNumber(args.report.totals.capturedLeadsMonth)}`,
+    `${labelFor("Canaux connectés ", "Bağlı kanallar")}: ${args.report.totals.connectedChannels}/${args.report.channels.length}`,
+    `${labelFor("Opportunités estimées ", "Tahmini fırsatlar")}: ${formatNumber(args.report.totals.opportunities)}`,
+    `${labelFor("Demandes captées sur 30 jours ", "Son 30 günde alınan talepler")}: ${formatNumber(args.report.totals.capturedLeadsMonth)}`,
     "",
     sourceSentence,
   ].join("\n");
 
   const html = `<!doctype html>
-<html lang="fr">
+<html lang="${turkish ? "tr" : "fr"}">
   <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>
   <body style="margin:0;padding:0;background:#f4f7fb;background-color:#f4f7fb;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#f4f7fb" style="background:#f4f7fb;background-color:#f4f7fb;">
@@ -1224,28 +1274,28 @@ function buildStatsEmail(args: { report: StatsReportData; insights: StatsAiInsig
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#ffffff" style="max-width:640px;background:#ffffff;border-radius:16px;box-shadow:0 10px 30px rgba(15,23,42,.08);overflow:hidden;">
           <tr><td style="padding:24px 24px 8px 24px;">
             <img src="cid:inrcy-logo@inrcy" alt="iNrCy" width="108" height="41" style="display:block;width:108px;max-width:100%;height:auto;border:0;" />
-            <h1 style="margin:18px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:22px;font-weight:800;color:#0f172a;line-height:1.25;">Votre bilan iNr’Stats est prêt</h1>
+            <h1 style="margin:18px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:22px;font-weight:800;color:#0f172a;line-height:1.25;">${labelFor("Votre bilan iNr’Stats est prêt", "iNr’Stats raporunuz hazır")}</h1>
             <p style="margin:8px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#64748b;line-height:1.5;">${subtitle}</p>
           </td></tr>
           <tr><td style="padding:8px 24px 6px 24px;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
-            <p style="margin:12px 0 0 0;font-size:14px;line-height:1.65;">Bonjour${safeProName ? ` ${safeProName}` : ""},</p>
-            <p style="margin:12px 0 0 0;font-size:14px;line-height:1.65;">Votre bilan iNr’Stats est disponible en pièce jointe. ${analysisScope}</p>
+            <p style="margin:12px 0 0 0;font-size:14px;line-height:1.65;">${labelFor("Bonjour", "Merhaba")}${safeProName ? ` ${safeProName}` : ""},</p>
+            <p style="margin:12px 0 0 0;font-size:14px;line-height:1.65;">${labelFor("Votre bilan iNr’Stats est disponible en pièce jointe.", "iNr’Stats raporunuzu ekte bulabilirsiniz.")} ${analysisScope}</p>
             <div style="margin:18px 0;padding:16px;border-radius:14px;background:#f8fafc;border:1px solid #e2e8f0;">
               <p style="margin:0;font-size:14px;line-height:1.65;color:#334155;">${safeSummary}</p>
             </div>
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:14px 0;border-collapse:separate;border-spacing:8px;">
               <tr>
-                <td style="padding:12px;border-radius:12px;background:#eff6ff;font-family:Arial,Helvetica,sans-serif;"><strong style="display:block;font-size:18px;color:#0f172a;">${args.report.totals.connectedChannels}/${args.report.channels.length}</strong><span style="font-size:12px;color:#64748b;">Canaux connectés</span></td>
-                <td style="padding:12px;border-radius:12px;background:#f5f3ff;font-family:Arial,Helvetica,sans-serif;"><strong style="display:block;font-size:18px;color:#0f172a;">${formatNumber(args.report.totals.opportunities)}</strong><span style="font-size:12px;color:#64748b;">Opportunités</span></td>
-                <td style="padding:12px;border-radius:12px;background:#ecfdf5;font-family:Arial,Helvetica,sans-serif;"><strong style="display:block;font-size:18px;color:#0f172a;">${formatNumber(args.report.totals.capturedLeadsMonth)}</strong><span style="font-size:12px;color:#64748b;">Demandes 30j</span></td>
+                <td style="padding:12px;border-radius:12px;background:#eff6ff;font-family:Arial,Helvetica,sans-serif;"><strong style="display:block;font-size:18px;color:#0f172a;">${args.report.totals.connectedChannels}/${args.report.channels.length}</strong><span style="font-size:12px;color:#64748b;">${labelFor("Canaux connectés", "Bağlı kanallar")}</span></td>
+                <td style="padding:12px;border-radius:12px;background:#f5f3ff;font-family:Arial,Helvetica,sans-serif;"><strong style="display:block;font-size:18px;color:#0f172a;">${formatNumber(args.report.totals.opportunities)}</strong><span style="font-size:12px;color:#64748b;">${labelFor("Opportunités", "Fırsatlar")}</span></td>
+                <td style="padding:12px;border-radius:12px;background:#ecfdf5;font-family:Arial,Helvetica,sans-serif;"><strong style="display:block;font-size:18px;color:#0f172a;">${formatNumber(args.report.totals.capturedLeadsMonth)}</strong><span style="font-size:12px;color:#64748b;">${labelFor("Demandes 30j", "Talepler · 30 gün")}</span></td>
               </tr>
             </table>
-            <p style="margin:12px 0 0 0;font-size:12px;color:#64748b;line-height:1.6;">Fichier joint : ${safeFilename}</p>
+            <p style="margin:12px 0 0 0;font-size:12px;color:#64748b;line-height:1.6;">${labelFor("Fichier joint ", "Ek")}: ${safeFilename}</p>
           </td></tr>
           <tr><td style="padding:18px 24px 22px 24px;">
             <div style="border-top:1px solid #eef2f7;height:1px;line-height:1px;font-size:0;">&nbsp;</div>
             <div style="height:16px;line-height:16px;font-size:0;">&nbsp;</div>
-            <img src="cid:inrcy-signature@inrcy" alt="iNrCy — Service client" width="512" style="width:100%;max-width:512px;height:auto;display:block;border:0;" />
+            <img src="cid:inrcy-signature@inrcy" alt="iNrCy — ${labelFor("Service client", "Müşteri hizmetleri")}" width="512" style="width:100%;max-width:512px;height:auto;display:block;border:0;" />
           </td></tr>
         </table>
         <p style="margin:14px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#94a3b8;text-align:center;">${sourceSentence}</p>
@@ -1254,7 +1304,7 @@ function buildStatsEmail(args: { report: StatsReportData; insights: StatsAiInsig
   </body>
 </html>`;
 
-  return { subject: `Votre bilan iNr’Stats - ${company}`, text, html };
+  return { subject: `${labelFor("Votre bilan iNr’Stats", "iNr’Stats raporunuz")} - ${company}`, text, html };
 }
 
 
@@ -1438,7 +1488,8 @@ export async function POST(request: Request) {
   }
 
   const proName = [cleanText(profile.first_name, 80), cleanText(profile.last_name, 100)].filter(Boolean).join(" ").trim();
-  const companyName = cleanText(profile.company_legal_name, 140) || proName || "Votre activité";
+  const turkish = generationProfile.preferences.language === "tr";
+  const companyName = cleanText(profile.company_legal_name, 140) || proName || (turkish ? "İşletmeniz" : "Votre activité");
   const stats = await buildReportData({
     origin,
     cookie,
@@ -1455,13 +1506,19 @@ export async function POST(request: Request) {
       ? stats.mail
       : null;
   const report: StatsReportData = {
+    language: generationProfile.preferences.language,
     edition: dashboardEdition,
     generatedAt: now,
     periodDays: 30,
     recipientEmail,
     companyName,
     proName,
-    channels: stats.channels,
+    channels: turkish ? stats.channels.map(channel => ({
+      ...channel,
+      label: channel.key === "site_web" ? "Web sitesi" : channel.label,
+      statusLabel: channel.statsConnected ? "İstatistikler etkin" : channel.connected ? "Bağlı, istatistik yok" : "Bağlı değil",
+      recommendation: buildChannelRecommendation(channel, true),
+    })) : stats.channels,
     mail: mailReport,
     badge: automation.allowedThemes.includes("inrbadge") || automation.allowedThemes.includes("vue_globale") ? stats.badge : null,
     totals: buildTotals(stats.channels, mailReport),
@@ -1495,7 +1552,7 @@ export async function POST(request: Request) {
   };
   const pdfBuffer = createStatsPdf(report, insights, { automatic: isCron });
   const dateKey = now.slice(0, 10);
-  const filename = `bilan-inrstats-${dateKey}.pdf`;
+  const filename = turkish ? `inrstats-raporu-${dateKey}.pdf` : `bilan-inrstats-${dateKey}.pdf`;
   const mail = buildStatsEmail({ report, insights, filename, automatic: isCron });
 
   let storedReportDocument: StoredReportDocument | null = null;
@@ -1543,8 +1600,8 @@ export async function POST(request: Request) {
         automation_key: "stats",
         action_type: "stats_report",
         target_tool: "inrstats",
-        title: isCron ? "Bilan iNr’Stats automatique envoyé" : "Bilan iNr’Stats manuel envoyé",
-        summary: isCron ? `Bilan automatique envoyé à ${recipientEmail}` : `Bilan manuel envoyé à ${recipientEmail}`,
+        title: turkish ? (isCron ? "Otomatik iNr’Stats raporu gönderildi" : "Manuel iNr’Stats raporu gönderildi") : isCron ? "Bilan iNr’Stats automatique envoyé" : "Bilan iNr’Stats manuel envoyé",
+        summary: turkish ? `Rapor ${recipientEmail} adresine gönderildi` : isCron ? `Bilan automatique envoyé à ${recipientEmail}` : `Bilan manuel envoyé à ${recipientEmail}`,
         preview_text: reportSummary,
         target_channels: [],
         target_themes: automation.allowedThemes,

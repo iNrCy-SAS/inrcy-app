@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { optionalEnv } from "@/lib/env";
+import { getInrBadgeProfessionalTexts } from "@/lib/inrBadgeProfessionalTexts";
 import { extractInrBadgeUserIdFromSlug } from "@/lib/inrBadge";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { sendTxMail } from "@/lib/txMailer";
@@ -65,7 +66,7 @@ function smtpConfigured() {
 }
 
 function buildLeadNotificationMail(input: {
-  proCompany: string;
+  copy: ReturnType<typeof getInrBadgeProfessionalTexts>;
   displayName: string;
   email: string;
   phone: string;
@@ -76,20 +77,21 @@ function buildLeadNotificationMail(input: {
   actionLabel: string;
   footerText: string;
 }) {
+  const { copy } = input;
   const rows = [
-    ["Contact", input.displayName],
-    ["Raison sociale", input.companyName],
-    ["Téléphone", input.phone],
-    ["Email", input.email],
-    ["Message", input.message],
-    ["Source", input.sourceUrl],
+    [copy.contact, input.displayName],
+    [copy.companyName, input.companyName],
+    [copy.phone, input.phone],
+    [copy.email, input.email],
+    [copy.message, input.message],
+    [copy.source, input.sourceUrl],
   ].filter(([, value]) => cleanString(value));
 
-  const subject = "Nouveau contact reçu via iNr’Badge";
+  const subject = copy.leadSubject;
   const text = [
-    "Bonjour,",
+    copy.greeting,
     "",
-    "Un nouveau contact a transmis ses coordonnées depuis votre iNr’Badge.",
+    copy.leadIntro,
     "",
     ...rows.map(([label, value]) => `${label} : ${value}`),
     "",
@@ -103,7 +105,7 @@ function buildLeadNotificationMail(input: {
     </tr>`).join("");
 
   const html = `<!doctype html>
-<html lang="fr">
+<html lang="${copy.lang}">
   <head><meta charset="utf-8" /></head>
   <body style="margin:0;padding:0;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f4f7fb;padding:24px 12px;">
@@ -111,8 +113,8 @@ function buildLeadNotificationMail(input: {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:620px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 14px 40px rgba(15,23,42,.10);">
           <tr><td style="padding:24px 24px 10px;">
             <div style="font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#0ea5e9;">iNr’Badge</div>
-            <h1 style="margin:8px 0 0;font-size:22px;line-height:1.25;color:#0f172a;">Nouveau contact reçu</h1>
-            <p style="margin:8px 0 0;color:#64748b;font-size:14px;line-height:1.55;">Un visiteur a transmis ses coordonnées depuis votre fiche publique.</p>
+            <h1 style="margin:8px 0 0;font-size:22px;line-height:1.25;color:#0f172a;">${copy.leadHeading}</h1>
+            <p style="margin:8px 0 0;color:#64748b;font-size:14px;line-height:1.55;">${copy.leadHtmlIntro}</p>
           </td></tr>
           <tr><td style="padding:8px 24px 4px;">
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">${htmlRows}</table>
@@ -121,7 +123,7 @@ function buildLeadNotificationMail(input: {
             </td></tr></table>
             <p style="margin:12px 0 0;color:#94a3b8;font-size:12px;line-height:1.5;">${escapeHtml(input.footerText)}</p>
           </td></tr>
-          <tr><td style="padding:18px 24px 22px;color:#94a3b8;font-size:12px;border-top:1px solid #eef2f7;">Email automatique envoyé par iNrCy.</td></tr>
+          <tr><td style="padding:18px 24px 22px;color:#94a3b8;font-size:12px;border-top:1px solid #eef2f7;">${copy.leadFooter}</td></tr>
         </table>
       </td></tr>
     </table>
@@ -157,7 +159,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Fiche iNr'Badge introuvable." }, { status: 404 });
   }
   const dashboardEdition = await getDashboardEditionForAccountId(userId);
-  const leadPresentation = getInrBadgeLeadPresentation(dashboardEdition);
 
   const parsedDisplayName = parseDisplayName(body?.displayName ?? body?.display_name ?? body?.name);
   const firstName = cleanString(body?.firstName ?? body?.first_name, 80) || parsedDisplayName.firstName;
@@ -180,11 +181,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Adresse email invalide." }, { status: 400 });
   }
 
-  const { data: profile, error: profileError } = await supabaseAdmin
-    .from("profiles")
-    .select("user_id,company_legal_name,contact_email,first_name,last_name")
-    .eq("user_id", userId)
-    .maybeSingle();
+  const [{ data: profile, error: profileError }, languageRes] = await Promise.all([
+    supabaseAdmin
+      .from("profiles")
+      .select("user_id,company_legal_name,contact_email,first_name,last_name")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabaseAdmin
+      .from("business_profiles")
+      .select("app_language")
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
+  const copy = getInrBadgeProfessionalTexts(languageRes.data?.app_language);
+  const leadPresentation = getInrBadgeLeadPresentation(dashboardEdition, copy.lang);
 
   if (profileError || !profile) {
     return NextResponse.json({ error: "Fiche iNr'Badge introuvable." }, { status: 404 });
@@ -192,10 +202,10 @@ export async function POST(req: Request) {
 
   const sourceUrl = `/badge/${slug}`;
   const notes = [
-    "Source : iNr'Badge",
-    "Canal : QR Code / fiche publique",
-    `Fiche scannée : ${sourceUrl}`,
-    message ? `Message : ${message}` : "",
+    `${copy.source} : iNr'Badge`,
+    copy.leadChannel,
+    `${copy.scanned} : ${sourceUrl}`,
+    message ? `${copy.message} : ${message}` : "",
   ].filter(Boolean).join("\n");
 
   let crmResult;
@@ -237,8 +247,8 @@ export async function POST(req: Request) {
         user_id: userId,
         category: "information",
         kind: "inrbadge_lead",
-        title: "Nouveau contact iNr'Badge",
-        body: `${displayName} a transmis ses coordonnées depuis votre iNr'Badge.`,
+        title: copy.leadTitle,
+        body: copy.leadBody(displayName),
         cta_label: leadPresentation.ctaLabel,
         cta_url: leadPresentation.ctaPath,
         dedupe_key: `inrbadge_lead:${crmResult.id || Date.now()}`,
@@ -255,7 +265,7 @@ export async function POST(req: Request) {
         const absoluteSourceUrl = new URL(sourceUrl, origin).toString();
         const actionUrl = new URL(leadPresentation.ctaPath, origin).toString();
         const mail = buildLeadNotificationMail({
-          proCompany: cleanString((profile as Record<string, unknown>).company_legal_name) || "Votre entreprise",
+          copy,
           displayName,
           email,
           phone,

@@ -98,7 +98,7 @@ test("le client dérive le badge de la liste d’actions sans ajouter de polling
   );
 });
 
-test("les neuf catalogues traduisent le message d’attente", () => {
+test("les dix catalogues traduisent le message d’attente", () => {
   for (const locale of [
     "de-DE",
     "en-GB",
@@ -109,6 +109,7 @@ test("les neuf catalogues traduisent le message d’attente", () => {
     "pt-PT",
     "th-TH",
     "zh-CN",
+    "tr-TR",
   ]) {
     const catalogue = JSON.parse(read(`messages/${locale}/agent.json`)) as Record<
       string,

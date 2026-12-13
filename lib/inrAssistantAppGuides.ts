@@ -48,6 +48,9 @@ function navigationId(guideId: string, query: string) {
 /** Search aliases select reviewed content; user wording never becomes knowledge. */
 function searchQuery(query: string): string {
   return normalize(query)
+    .replace(/\b(?:icerik|icerigin|gonderi|gonderilerin|iceriklerimin|iceriklerin)\b/g, "contenu")
+    .replace(/\b(?:dil|dili|dilini|dilinde|dilimi|language)\b/g, "langue")
+    .replace(/\b(?:turkce|turkisch|turkish)\b/g, "turc")
     .replace(/\breviews?\b/g, "avis").replace(/\bratings?\b/g, "etoiles")
     .replace(/\b(?:basic)\b/g, "basique").replace(/\bsubscriptions?\b/g, "abonnement")
     .replace(/\binvoices?\b/g, "facture").replace(/\bquotes?\b/g, "devis")
@@ -82,13 +85,15 @@ function rankGuides(query: string) {
     const subscriptionInvoice = /factur|recu|receipt/.test(normalized) && /abonn|stripe/.test(normalized);
     const companyDetails = /\b(?:logo|coordonnees|telephone|numero|adresse|horaires|metier)\b/.test(normalized)
       && /\b(?:mon|mes|notre|entreprise|activite)\b/.test(normalized) && !/google|gmb|facebook|instagram|linkedin|crm|client|contact|cta|image|video|retouch|visuel/.test(normalized);
-    const interfaceLanguage = /\blangue\b/.test(normalized) && !/contenu|publication|communication|generation|redaction/.test(normalized);
+    const writingLanguage = /\b(?:langue|turc)\b/.test(normalized) && /contenu|publication|communication|generation|redaction|rediger|ecrire/.test(normalized);
+    const interfaceLanguage = /\blangue\b/.test(normalized) && !writingLanguage;
     const receivedMail = /mail|email|message|messagerie/.test(normalized) && /recu|recep|repondre|inbox|received/.test(normalized);
     const score = (isReviewsQuery(query) && guide.id === "reputation" ? 200 : 0)
       + (mediaGeneration && guide.id === "studio-create" ? 220 : 0)
       + (publicationGeneration && guide.id === "booster" ? 220 : 0)
       + (subscriptionInvoice && guide.id === "subscription-cancel-invoices" ? 250 : 0)
       + (companyDetails && guide.id === "business-dna" ? 220 : 0)
+      + (writingLanguage && guide.id === "ai-configuration" ? 280 : 0)
       + (interfaceLanguage && guide.id === "account-preferences-privacy" ? 220 : 0)
       + (receivedMail && guide.id === "send" ? 220 : 0) + tokens.reduce((total, token) => total +
       (keywords.some((keyword) => keyword.includes(token)) ? 8 : 0) + (title.includes(token) ? 4 : 0) + (content.includes(token) ? 1 : 0), 0);
@@ -147,7 +152,7 @@ export function getInrAssistantAppKnowledge(query: string, maxChars = 4_800): st
     return lines.join("\n").slice(0, limit);
   }
   if (/\blangue\b/.test(searchQuery(query))) {
-    append("Langue : distinguer la langue de l’interface (sélecteur de langue du cockpit, ou Menu → Langue sur mobile) de la langue de rédaction (Personnaliser → Ma communication → Style et préférences). Si la demande est ambiguë, demander laquelle avant de guider.");
+    append("Distinguer la langue de l’interface (sélecteur du cockpit ou Menu → Langue sur mobile), la langue de rédaction (Personnaliser → Ma communication → Style et préférences → Langue du contenu généré) et la langue des échanges clients (Mon compte → Préférences → Langue clients). En cas de doute, demander laquelle régler avant de guider.");
   }
   // Preserve access rules before long screen guides when comparing offers.
   if (/\b(?:basique|standard|premium|offre|forfait)\b/.test(searchQuery(query))) {

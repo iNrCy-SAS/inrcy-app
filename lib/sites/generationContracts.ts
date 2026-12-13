@@ -89,7 +89,7 @@ export type SiteGeneratedProject = {
   generatedAt: string;
   title: string;
   tagline: string;
-  language: "fr" | "en" | "de" | "es" | "it" | "nl" | "pt" | "th" | "zh";
+  language: "fr" | "en" | "de" | "es" | "it" | "nl" | "pt" | "th" | "zh" | "tr";
   tone: "serious" | "warm" | "fun" | "premium" | "direct";
   /** Visual composition, independent from the editorial tone. Optional for older drafts. */
   design?: SiteGeneratedDesign;

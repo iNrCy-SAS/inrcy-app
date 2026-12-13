@@ -15,7 +15,7 @@ import { normalizeMetaPublicationRestrictionResult } from "../../lib/metaGraphEr
 const nodeRequire = createRequire(import.meta.url);
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 let activeLocale = "fr-FR";
-const catalogs = Object.fromEntries(["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"].map((locale) => [locale, JSON.parse(read(`messages/${locale}/booster.json`)) as Record<string, string>]));
+const catalogs = Object.fromEntries(["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"].map((locale) => [locale, JSON.parse(read(`messages/${locale}/booster.json`)) as Record<string, string>]));
 const load = (path: string, dependencies: Record<string, any>, globals: Record<string, unknown> = {}) => {
   const exports: Record<string, any> = {};
   const code = ts.transpileModule(read(path), { compilerOptions: {
@@ -497,7 +497,7 @@ test("standalone results retain their scroll lock and restore prior focus on unm
   assert.deepEqual(focusCalls, [{ preventScroll: true }]);
 });
 
-test("standalone, embedded and compact results render localized copy and real ICU plurals in all nine languages", () => {
+test("standalone, embedded and compact results render localized copy and real ICU plurals in all ten languages", () => {
   const summary = { entries: [
     { channel: "site_web", label: "Site Web", status: "published", ok: true },
     { channel: "facebook", label: "Facebook", status: "published_with_warning", ok: true },
@@ -545,7 +545,7 @@ test("English failure details localize known error classes and video requirement
   }
 });
 
-test("all nine result locales keep raw errors, warnings and blockers out of markup and tooltips while preserving internal payloads", () => {
+test("all ten result locales keep raw errors, warnings and blockers out of markup and tooltips while preserving internal payloads", () => {
   const summary = { entries: [
     { channel: "facebook", label: "Facebook", status: "failed", ok: false, retryable: true, error: "TypeError: private-response client_secret=sensitive-example at /var/app/private.ts:45:9" },
     { channel: "youtube", label: "YouTube", status: "skipped", ok: false, blockers: ["Réponse privée du fournisseur à diagnostiquer", "opaque_provider_failure_reason"] },

@@ -1,3 +1,5 @@
+import type { AppLanguage } from "../i18n/config";
+
 export const ACTUS_WIDGET_EMBED_PATH = "/embed/actus";
 
 const DEFAULT_PUBLIC_APP_ORIGIN = "https://app.inrcy.com";
@@ -14,8 +16,11 @@ export function resolvePublicAppOrigin(configuredOrigin?: string | null): string
   }
 }
 
-export function createActusWidgetEmbedUrl(publicAppOrigin: string): URL {
-  return new URL(ACTUS_WIDGET_EMBED_PATH, `${resolvePublicAppOrigin(publicAppOrigin)}/`);
+export function createActusWidgetEmbedUrl(publicAppOrigin: string, language?: AppLanguage): URL {
+  const url = new URL(ACTUS_WIDGET_EMBED_PATH, `${resolvePublicAppOrigin(publicAppOrigin)}/`);
+  // Historical French snippets omit the optional language parameter.
+  if (language && language !== "fr") url.searchParams.set("lang", language);
+  return url;
 }
 
 export function isPublicEmbedPath(pathname: string): boolean {

@@ -7,9 +7,25 @@ const copies = {
   nl: { audioLibrary: "Audio uit mijn mediatheek", attach: "Bestanden bijvoegen", device: "Vanaf mijn apparaat", library: "Uit mijn mediabibliotheek", remove: "Verwijderen", loading: "Bestanden voorbereiden…", add: "Selectie bijvoegen", prompt: "Help me de bijgevoegde bestanden te begrijpen.", limits: "Maximaal 4 bestanden · afbeeldingen en documenten: elk 8 MB · video’s: 20 MB · totaal: 20 MB · MP3/WAV-audio: 3 MB, 5 min", invalid: "Niet ondersteund. Voeg een afbeelding, video, MP3/WAV-audio, PDF, Word, Excel, CSV of tekst toe.", unreadable: "Dit bestand is onleesbaar. Probeer een duidelijkere versie of geef aan welke passage je wilt analyseren.", unavailable: "Het bestand kon niet worden toegevoegd. Probeer het zo opnieuw.", expired: "Dit bestand is niet meer beschikbaar. Voeg het opnieuw toe.", conflict: "Stuur een nieuw bericht om bestanden van een verzonden verzoek te wijzigen." },
   pt: { audioLibrary: "Áudio da minha biblioteca", attach: "Anexar ficheiros", device: "Do meu dispositivo", library: "Da minha biblioteca", remove: "Remover", loading: "A preparar ficheiros…", add: "Anexar seleção", prompt: "Ajude-me a compreender os ficheiros anexados.", limits: "Máximo 4 ficheiros · imagens e documentos: 8 MB cada · vídeos: 20 MB · total: 20 MB · áudio MP3/WAV: 3 MB, 5 min", invalid: "Formato não suportado. Anexe uma imagem, vídeo, áudio MP3/WAV, PDF, Word, Excel, CSV ou texto.", unreadable: "Não consigo ler este ficheiro. Tente uma versão mais legível ou indique o trecho a analisar.", unavailable: "Não foi possível anexar o ficheiro. Tente novamente em breve.", expired: "Este ficheiro já não está disponível. Anexe-o novamente.", conflict: "Envie uma nova mensagem para alterar ficheiros de um pedido já enviado." },
   th: { audioLibrary: "เสียงจากคลังสื่อของฉัน", attach: "แนบไฟล์", device: "จากอุปกรณ์ของฉัน", library: "จากคลังสื่อของฉัน", remove: "นำออก", loading: "กำลังเตรียมไฟล์…", add: "แนบไฟล์ที่เลือก", prompt: "ช่วยฉันทำความเข้าใจไฟล์ที่แนบ", limits: "สูงสุด 4 ไฟล์ · รูปภาพและเอกสารไฟล์ละ 8 MB · วิดีโอ 20 MB · รวม 20 MB · เสียง MP3/WAV: 3 MB, 5 นาที", invalid: "ไม่รองรับรูปแบบนี้ โปรดแนบรูปภาพ วิดีโอ เสียง MP3/WAV PDF Word Excel CSV หรือข้อความ", unreadable: "อ่านไฟล์นี้ไม่ได้ ลองใช้ไฟล์ที่ชัดเจนขึ้น หรือระบุส่วนที่ต้องการวิเคราะห์", unavailable: "แนบไฟล์ไม่ได้ โปรดลองอีกครั้งในอีกสักครู่", expired: "ไฟล์นี้ไม่พร้อมใช้งานแล้ว โปรดแนบใหม่", conflict: "หากต้องการเปลี่ยนไฟล์ที่ส่งแล้ว โปรดส่งข้อความใหม่" },
+  tr: {
+    audioLibrary: "Kitaplığımdaki sesler",
+    attach: "Dosya ekle",
+    device: "Cihazımdan",
+    library: "Medya kitaplığımdan",
+    remove: "Kaldır",
+    loading: "Dosyalar hazırlanıyor…",
+    add: "Seçilenleri ekle",
+    prompt: "Eklediğim dosyaları anlamama yardımcı ol.",
+    limits: "En fazla 4 dosya · Görseller ve belgeler dosya başına 8 MB · Videolar 20 MB · Toplam 20 MB · MP3/WAV ses dosyaları 3 MB, 5 dk.",
+    invalid: "Bu biçim desteklenmiyor. Görsel, video, MP3/WAV ses dosyası, PDF, Word veya Excel belgesi, CSV ya da metin dosyası ekleyin.",
+    unreadable: "Bu dosyayı okuyamıyorum. Daha net bir sürümünü deneyin veya incelememi istediğiniz bölümü belirtin.",
+    unavailable: "Dosya eklenemedi. Lütfen biraz sonra tekrar deneyin.",
+    expired: "Bu dosyaya artık erişilemiyor. Lütfen tekrar ekleyin.",
+    conflict: "Gönderilmiş bir istekteki dosyaları değiştirmek için yeni bir mesaj gönderin."
+  },
   zh: { audioLibrary: "媒体库中的音频", attach: "添加附件", device: "从我的设备", library: "从我的媒体库", remove: "移除", loading: "正在准备文件…", add: "添加所选文件", prompt: "请帮我理解附件内容。", limits: "最多4个文件 · 图片和文档每个8 MB · 视频20 MB · 总计20 MB · MP3/WAV音频：3 MB，5分钟", invalid: "不支持此格式。请添加图片、视频、MP3/WAV音频、PDF、Word、Excel、CSV或文本文件。", unreadable: "无法读取此文件。请尝试更清晰的版本，或指定需要分析的段落。", unavailable: "未能添加文件，请稍后重试。", expired: "文件已不可用，请重新添加。", conflict: "如需更改已发送的附件，请发送新消息。" },
 };
-export function dashboardAssistantAttachmentCopy(locale: string) { return copies[locale.split("-")[0] as keyof typeof copies] ?? copies.en; }
+export function dashboardAssistantAttachmentCopy(locale: string) { return copies[locale.toLowerCase().split(/[-_]/u)[0] as keyof typeof copies] ?? copies.en; }
 export function assistantAttachmentErrorCopy(locale: string, code: unknown) {
   const copy = dashboardAssistantAttachmentCopy(locale);
   return code === "attachment_limit" ? copy.limits : code === "attachment_invalid" ? copy.invalid : code === "attachment_unreadable" ? copy.unreadable : code === "attachment_expired" ? copy.expired : code === "attachment_conflict" ? copy.conflict : copy.unavailable;

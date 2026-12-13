@@ -4,6 +4,7 @@ export const BASIC_RESET_PRESENTATION_ROUTES = Object.freeze({
   "/reset-basique-fr": "fr", "/reset-basique-en": "en", "/reset-basique-es": "es",
   "/reset-basique-it": "it", "/reset-basique-de": "de", "/reset-basique-nl": "nl",
   "/reset-basique-pt": "pt", "/reset-basique-th": "th", "/reset-basique-zh": "zh",
+  "/reset-basique-tr": "tr",
 } as const);
 export const BASIC_NAVIGATION_LINKS = Object.freeze({
   signup: "https://inrcy.com/basique/inscription/",

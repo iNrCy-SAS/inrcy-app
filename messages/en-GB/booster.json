@@ -763,6 +763,7 @@
   "media_label_one_video": "1 video",
   "media_label_images": "{count, plural, =0 {No images} one {# image} other {# images}}",
   "media_label_text_only": "Text only",
+  "generation_image_limit": "Add up to 5 images to generate content.",
   "media_library_generation_subtitle": "Add up to 5 images and 1 video to help the AI write.",
   "media_library_publication_subtitle": "Select up to 5 images and one video already stored in iNrCy.",
   "media_library_add_to_generation": "Add to generation",

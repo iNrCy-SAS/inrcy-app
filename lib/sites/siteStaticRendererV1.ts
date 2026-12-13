@@ -13,6 +13,7 @@ const labels = {
   nl: ["Home", "Diensten", "Over ons", "Onze aanpak", "Veelgestelde vragen", "Contact", "Naar inhoud"],
   pt: ["Início", "Serviços", "Sobre", "A nossa abordagem", "Perguntas frequentes", "Contacto", "Ir para o conteúdo"],
   th: ["หน้าหลัก", "บริการ", "เกี่ยวกับเรา", "แนวทางของเรา", "คำถามที่พบบ่อย", "ติดต่อ", "ข้ามไปเนื้อหา"],
+  tr: ["Ana sayfa", "Hizmetler", "Hakkımızda", "Yaklaşımımız", "Sık sorulan sorular", "İletişim", "İçeriğe geç"],
   zh: ["首页", "服务", "关于我们", "我们的方法", "常见问题", "联系", "跳转到内容"],
 } as const;
 const pageKeys = ["home", "services", "about", "approach", "faq", "contact"] as const;

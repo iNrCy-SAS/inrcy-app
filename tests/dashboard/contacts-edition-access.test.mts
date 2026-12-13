@@ -43,7 +43,7 @@ test("Basic and Standard grant no CRM suffix, campaign retry, calendar or mail A
 test("Contacts title already exists in all shipped language catalogues", () => {
   const root = new URL("../../messages/", import.meta.url);
   const locales = readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory());
-  assert.equal(locales.length, 9);
+  assert.equal(locales.length, 10);
   for (const locale of locales) {
     const messages = JSON.parse(readFileSync(new URL(`${locale.name}/crm.json`, root), "utf8"));
     assert.equal(typeof messages.contacts_b0dd615c, "string", locale.name);

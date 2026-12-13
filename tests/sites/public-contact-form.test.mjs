@@ -90,3 +90,12 @@ test('a visitor submits the production HTML form in Chromium, sees confirmation 
   assert.ok(!page.url().includes('camille'));await page.getByRole('link',{name:'Retourner au site'}).click();assert.equal(page.url(),HOME);
  }finally{await browser.close()}
 });
+
+test('a Turkish contact form returns local validation and confirmation and a localized owner notification',async()=>{
+ const h=harness();h.db.publications.site_language='tr';
+ const message={...visitor,name:'Çağlar Işık',message:'İç mekân hakkında bilgi almak istiyorum.',lang:'tr'};
+ const invalid=await h.post({...message,email:'bad'});assert.equal(invalid.status,400);assert.match(await invalid.text(),/mesajınızı kontrol edin/u);
+ const response=await h.post(message);assert.equal(response.status,200);
+ const html=await response.text();assert.match(html,/<html lang="tr">/u);assert.match(html,/Mesajınız iletildi/u);assert.match(html,/Siteye dön/u);
+ const [row]=h.rows.values();assert.equal(row.title,'Web sitenizden yeni bir mesaj aldınız');assert.ok(row.body.includes(message.message));
+});

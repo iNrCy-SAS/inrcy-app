@@ -46,7 +46,7 @@ const quotedHeaderObject = new RegExp("\\b(?:" + headerObject + ")\\b", "gu");
 /** The same bounded local analysis governs auto routing and explicit-mode conflicts.
  * Appearance phrases consume their text/title nouns before editorial detection. */
 function analyzeSiteRefinementInstruction(instruction: string, signedSystem = false) {
-  const normalized = instruction.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("’", "'").toLowerCase();
+  const normalized = instruction.normalize("NFKD").replace(/\p{M}/gu, "").replaceAll("’", "'").toLowerCase().replaceAll("ı", "i");
   // Hide only header nouns inside citations while the new header-colour cues run.
   // Restoring them before the historical classifiers preserves their existing handling of quoted copy.
   const quotedNames: string[] = [];
@@ -70,21 +70,23 @@ function analyzeSiteRefinementInstruction(instruction: string, signedSystem = fa
         return " ";
       });
       // A short colour fragment must fill its own clause, never an editorial reference.
+      if (/^(?:lutfen )?(?:sitenin )?(?:ust ?bilgi(?:yi|nin)?|header(?:i|in)?)(?: arka plan(?:i|ini)?)?(?: rengini)? (?:mavi|yesil|kirmizi|siyah|beyaz|mor|sari|turuncu|lacivert|pembe|gri|turkuaz|bordo|#[a-f0-9]{6})(?: yap| olarak (?:degistir|ayarla))?$/u.test(request.trim())) return headerMarker;
       return request.replace(activeHeaderColour, colourMarker).replace(shortHeaderColour, colourMarker);
     }).join(" ");
   }).join(" ");
   const appearance = positive
+    .replace(/\b(?:metni(?:n|ni)?|metin|basligi(?:n|ni)?|baslik|paragrafi?|dugmeyi|butonu)\s+(?=(?:renk|rengini|boyutunu|mavi|yesil|kirmizi|siyah|beyaz|mor|sari|turuncu|lacivert|pembe|gri|turkuaz|bordo|ortala|ortaya|merkeze|saga|sola|hizala|buyut|kucult)\b|#[a-f0-9]{6}\b)/gu, " apparencedesign ")
     .replaceAll(headerMarker, " apparencedesign ").replaceAll(headerTextMarker, " apparencedesign ")
     .replace(new RegExp(quotedPrefix + "(\\d+)q", "gu"), (match, index: string) => quotedNames[Number(index)] ?? match)
     .replace(/\b(?:couleurs?|colou?rs?|teintes?|typographie|typography|police|fonts?|taille|size|epaisseur|graisse|weight|alignement|alignment|espacement|spacing|style)\s+(?:(?:du|de|des|la|le|l'|pour|sur|au|aux|of|the|for)\s+)*(?:textes?|text|titres?|headings?|titles?|paragraphes?|paragraphs?|lettres|copy)\b/gu, " apparencedesign ")
     .replace(/\b(?:text|headings?|titles?|paragraphs?|copy)\s+(?:colou?rs?|typography|fonts?|size|weight|alignment|spacing|style)\b/gu, " apparencedesign ")
     .replace(/\b(?:textes?|titres?)\s+(?:en\s+)?(?:noirs?|blancs?|rouges?|bleus?|verts?|gras|italique|grand|petit)\b|\b(?:black|white|bold|italic|large|small)\s+(?:text|headings?|titles?)\b/gu, " apparencedesign ");
   const shellArrangement = signedSystem && /\b(?:agencement|disposition|arrangement|alignement|alignment)\b.{0,42}\b(?:header|en[- ]?tete|couverture|cover|hero|masthead)\b|\b(?:header|cover|hero|masthead)\b.{0,32}\b(?:arrangement|layout|alignment)\b/u.test(appearance.replace(quotedHeaderSegments, " "));
-  const design = shellArrangement || /\b(apparencedesign|design|layout|font|fonts|colour|colours|color|colors|couleur|couleurs|palette|charte|visuel|visuelle|typographie|typography|police|mise en page|composition|recompose|recomposer|reorganise|reorganiser|section|sections|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
+  const design = shellArrangement || /\b(apparencedesign|tasarimi?|yerlesim|arka plan(?:i|ini)?|renk(?:ler(?:i)?)?|rengini|ortala|hizala|buyut|kucult|yazi tipi|mavi|yesil|kirmizi|siyah|beyaz|mor|sari|turuncu|lacivert|pembe|gri|turkuaz|bordo|design|layout|font|fonts|colour|colours|color|colors|couleur|couleurs|palette|charte|visuel|visuelle|typographie|typography|police|mise en page|composition|recompose|recomposer|reorganise|reorganiser|section|sections|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
     || /\b(?:en carrousel|(?:avec|cree|utilise|applique) (?:un|des) (?:carrousels?|aplats?))\b/u.test(appearance);
-  const seo = /\b(seo|referencement|meta|metadescription|metadonnees|metadata|moteurs de recherche|search)\b/u.test(appearance);
-  const writing = /\b(text|rewrite|rewriting|rephrase|rephrasing|rewording|copy|copywriting|grammar|texte|textes|redige|rediger|redigeant|reecris|reecrire|reecrivant|reformule|reformuler|reformulant|orthographe|phrase|phrases|ton|contenu|contenus|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
-    || !seo && /\b(description|titre|titres)\b/u.test(appearance) || /\b(reorganise|reorganiser|recompose|recomposer)\b/u.test(appearance);
+  const seo = /\b(seo|referencement|meta|metadescription|metadonnees|metadata|moteurs de recherche|search|arama motoru|arama motorlari)\b/u.test(appearance);
+  const writing = /\b(metin|metni(?:ni)?|paragrafi?|kisalt|yeniden yaz|sadelestir|icerik|icerigi|text|rewrite|rewriting|rephrase|rephrasing|rewording|copy|copywriting|grammar|texte|textes|redige|rediger|redigeant|reecris|reecrire|reecrivant|reformule|reformuler|reformulant|orthographe|phrase|phrases|ton|contenu|contenus|faq|ajoute|ajouter|supprime|supprimer)\b/u.test(appearance)
+    || !seo && /\b(description|titre|titres|aciklama(?:yi|sini)?|baslik|basligi(?:ni)?)\b/u.test(appearance) || /\b(reorganise|reorganiser|recompose|recomposer)\b/u.test(appearance);
   const structural = /\b(ajoute|ajouter|supprime|supprimer|retire|reorganise|reorganiser|recompose|recomposer)\b.{0,80}\b(section|sections|page|pages|faq|composition)\b/u.test(appearance);
   // Narrow target: do not infer missing intent or accept a second active instruction.
   const headerRemainder = positive.replaceAll(headerMarker, " ")

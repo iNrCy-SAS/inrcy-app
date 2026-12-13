@@ -28,7 +28,7 @@ export function staticSiteNewsWidgetUrl(value: StaticSiteNewsWidget | null | und
   const keys = [...url.searchParams.keys()];
   const hasLanguage = url.searchParams.has("lang");
   if (keys.length !== names.length + Number(hasLanguage) || keys.some(key => !names.includes(key) && key !== "lang") || names.some(name => url.searchParams.getAll(name).length !== 1)) return fail();
-  if (hasLanguage && (url.searchParams.getAll("lang").length !== 1 || !["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"].includes(url.searchParams.get("lang") ?? ""))) return fail();
+  if (hasLanguage && (url.searchParams.getAll("lang").length !== 1 || !["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh", "tr"].includes(url.searchParams.get("lang") ?? ""))) return fail();
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(url.searchParams.get("site") ?? "")
     || !/^s2\.[A-Za-z0-9_-]{43}$/u.test(url.searchParams.get("token") ?? "")
     || !/^#[a-f0-9]{6}$/iu.test(url.searchParams.get("accent") ?? "")) return fail();

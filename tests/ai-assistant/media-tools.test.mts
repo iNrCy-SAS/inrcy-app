@@ -488,9 +488,9 @@ test("a clicked preview target restricts both draft decisions without granting p
   }
 });
 
-test("all nine localized preview buttons authorize only their exact operation and still reject a substituted target or quoted request", async () => {
+test("all ten localized preview buttons authorize only their exact operation and still reject a substituted target or quoted request", async () => {
   const requestId = "assistant_localized_preview", previewTarget = { requestId, mediaId };
-  for (const locale of ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh"]) {
+  for (const locale of ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh", "tr"]) {
     const copy = mediaPreview.inrAssistantMediaPreviewCopy(locale);
     for (const action of ["accept", "discard"] as const) {
       const message = action === "accept" ? copy.keepRequest : copy.discardRequest, tool = action === "accept" ? "acceptMediaGeneration" : "discardMediaGeneration", h = harness({ status: "completed", currentUserMessage: message, previewTarget });

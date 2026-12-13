@@ -763,6 +763,7 @@
   "media_label_one_video": "1 Video",
   "media_label_images": "{count, plural, =0 {Keine Bilder} one {# Bild} other {# Bilder}}",
   "media_label_text_only": "Nur Text",
+  "generation_image_limit": "Fügen Sie für die Erstellung höchstens 5 Bilder hinzu.",
   "media_library_generation_subtitle": "Bis zu 5 Bilder und 1 Video als Referenzen für die KI hinzufügen.",
   "media_library_publication_subtitle": "Wähle bis zu 5 Bilder und ein bereits in iNrCy gespeichertes Video aus.",
   "media_library_add_to_generation": "Zur Generierung hinzufügen",

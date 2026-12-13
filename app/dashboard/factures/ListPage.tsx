@@ -1,6 +1,7 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { getDocumentStatusLabel } from "@/lib/clientCommunication";
 import DashboardToolHeading from "../_components/DashboardToolHeading";
 
 
@@ -38,6 +39,7 @@ function readInitialDocumentsSnapshot(kind: Props["kind"]): DocumentsListSnapsho
 
 function ListPage({ kind, title, ctaLabel, ctaHref }: Props) {
   const i18nT = useTranslations("documents");
+  const locale = useLocale();
   const router = useRouter();
   const [initialSnapshot] = useState<DocumentsListSnapshot | null>(() => readInitialDocumentsSnapshot(kind));
   const [docs, setDocs] = useState<DocRecord[]>(() => initialSnapshot?.docs ?? []);
@@ -166,10 +168,10 @@ function ListPage({ kind, title, ctaLabel, ctaHref }: Props) {
                   <tr key={d.id}>
                     <td style={{ fontWeight: 650 }}>{d.number}</td>
                     <td>{d.clientName}</td>
-                    <td>{new Date(d.createdAtISO).toLocaleDateString("fr-FR")}</td>
-                    <td>{d.status}</td>
+                    <td>{new Date(d.createdAtISO).toLocaleDateString(locale)}</td>
+                    <td>{getDocumentStatusLabel(locale, d.status)}</td>
                     <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                      {formatEuro(d.totals.totalDue ?? d.totals.totalTTC)}
+                      {formatEuro(d.totals.totalDue ?? d.totals.totalTTC, locale)}
                     </td>
                     <td style={{ textAlign: "right", display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
                       <button type="button" onClick={() => onOpen(d.id)} className={styles.ghostBtn}>

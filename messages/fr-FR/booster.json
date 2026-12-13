@@ -445,6 +445,7 @@
   "media_label_text_only": "Texte seul",
   "media_library_add_to_generation": "Ajouter à la génération",
   "media_library_add_to_publication": "Ajouter à la publication",
+  "generation_image_limit": "Ajoutez 5 images maximum à la génération.",
   "media_library_generation_subtitle": "Ajoutez jusqu’à 5 images et 1 vidéo pour aider l’IA à rédiger.",
   "media_library_publication_subtitle": "Choisissez jusqu’à 5 images et une vidéo déjà stockées dans iNrCy.",
   "media_max_images": "{count, plural, one {# image au maximum} other {# images au maximum}}",

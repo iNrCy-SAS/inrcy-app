@@ -77,7 +77,7 @@ export default function AuthLanguageSelector({ className = "" }: Props) {
         <div
           role="menu"
           aria-label={t("menuAria")}
-          className="absolute right-0 mt-2 w-48 overflow-hidden rounded-2xl border border-white/15 bg-slate-950/95 p-1.5 text-white shadow-2xl backdrop-blur"
+          className="absolute right-0 mt-2 max-h-[calc(100dvh-5rem)] w-48 overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-slate-950/95 p-1.5 text-white shadow-2xl backdrop-blur"
         >
           {APP_LANGUAGE_OPTIONS.map((option) => (
             <button

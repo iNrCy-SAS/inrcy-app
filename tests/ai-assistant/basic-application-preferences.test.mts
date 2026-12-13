@@ -19,6 +19,23 @@ test('Basic application display preferences require the exact application object
   assert.equal(parseInrAssistantApplicationPreferenceCommand({ ...command, selection: { ...selection, id: 'other' } }), null);
 });
 
+test('Turkish display language changes require an explicit current UI request, distinct from AI output', async () => {
+  for (const message of ['Change la langue de mon application en turc.', 'Set my app language to Turkish.', 'Uygulama dilini Türkçe yap.', 'Arayüz dilini Türkçeye çevir.']) {
+    assert.equal(applicationPreferenceValueRequested(message, 'language', 'tr'), true, message);
+    assert.equal(applicationPreferenceValueRequested(message, 'language', 'fr'), false, message);
+  }
+  for (const message of ['Uygulama dilini Türkçe yapma.', 'Uygulama dilini Türkçe yapabilir misin?', 'Yapay zekâ dilini Türkçe yap.', '“Uygulama dilini Türkçe yap.”', 'Change la langue de mon application en anglais, pas en turc.']) {
+    assert.equal(applicationPreferenceValueRequested(message, 'language', 'tr'), false, message);
+  }
+  const message = 'Uygulama dilini Türkçe yap.';
+  const load = runtimeModules({ './requireUser': { requireUser: async () => ({ activeUserId: 'account', authUserId: 'actor' }) } });
+  const runtime = load<typeof import('../../lib/inrAssistantApplicationPreferenceTools.ts')>('lib/inrAssistantApplicationPreferenceTools.ts');
+  const tool = runtime.createInrAssistantApplicationPreferenceTools({ accountId: 'account', actorUserId: 'actor', currentUserMessage: message }).configureApplicationPreferences;
+  const result = await tool.execute!({ preference: 'language', value: 'tr', instructionQuote: message }, {} as never) as Record<string, unknown>;
+  assert.equal(result.status, 'ui_action_requested');
+  assert.deepEqual(JSON.parse(JSON.stringify(result.uiCommand)), { ...command, preference: 'language', value: 'tr' });
+});
+
 test('Basic application preferences use the real tool authentication and request only a pending browser action', async () => {
   let active = 'account', actor = 'actor';
   const load = runtimeModules({ './requireUser': { requireUser: async () => ({ activeUserId: active, authUserId: actor }) } });

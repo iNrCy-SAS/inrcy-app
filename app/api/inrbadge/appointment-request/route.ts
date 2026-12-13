@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { optionalEnv } from "@/lib/env";
+import { normalizeCalendarSubject } from "@/lib/clientCommunication";
+import { getInrBadgeProfessionalTexts } from "@/lib/inrBadgeProfessionalTexts";
 import { extractInrBadgeUserIdFromSlug } from "@/lib/inrBadge";
 import { getInrBadgeAppointmentDaySlots, normalizeInrBadgeShareSettings, resolveInrBadgeAppointmentSettings } from "@/lib/inrBadgeSettings";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -41,8 +43,8 @@ function isEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-function fmtDate(iso: string) {
-  return new Intl.DateTimeFormat("fr-FR", {
+function fmtDate(iso: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -51,8 +53,8 @@ function fmtDate(iso: string) {
   }).format(new Date(iso));
 }
 
-function fmtTime(iso: string) {
-  return new Intl.DateTimeFormat("fr-FR", {
+function fmtTime(iso: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, {
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "Europe/Paris",
@@ -144,7 +146,7 @@ export async function POST(req: Request) {
   if (!clientName) return bad("Nom obligatoire");
   if (!isEmail(clientEmail)) return bad("Email invalide");
 
-  const [profileRes, toolsRes] = await Promise.all([
+  const [profileRes, toolsRes, languageRes] = await Promise.all([
     supabaseAdmin
       .from("profiles")
       .select("company_legal_name,contact_email,first_name,phone")
@@ -155,7 +157,13 @@ export async function POST(req: Request) {
       .select("settings")
       .eq("user_id", userId)
       .maybeSingle(),
+    supabaseAdmin
+      .from("business_profiles")
+      .select("app_language")
+      .eq("user_id", userId)
+      .maybeSingle(),
   ]);
+  const copy = getInrBadgeProfessionalTexts(languageRes.data?.app_language);
 
   if (profileRes.error || !profileRes.data) return bad("Professionnel introuvable", 404);
   const rootSettings = safeObj((toolsRes.data as { settings?: unknown } | null)?.settings);
@@ -199,15 +207,15 @@ export async function POST(req: Request) {
   if ((conflicts || []).some((item) => !isRejectedAgendaEvent(item))) return bad("Ce créneau vient d'être réservé. Choisissez un autre horaire.");
 
   const profile = profileRes.data as Record<string, unknown>;
-  const company = clean(profile.company_legal_name) || "Votre entreprise";
+  const company = clean(profile.company_legal_name) || copy.company;
   const proEmail = clean(profile.contact_email) || clean((await supabaseAdmin.auth.admin.getUserById(userId).catch(() => null))?.data?.user?.email);
   if (!proEmail) return bad("Email professionnel introuvable", 500);
 
   const appointmentNotes = [
-    "Source : iNrCalendar",
-    "Canal : prise de RDV iNr'Badge",
-    `Créneau demandé : ${start.toISOString()} → ${end.toISOString()}`,
-    message ? `Message : ${message}` : "",
+    `${copy.source} : iNrCalendar`,
+    copy.appointmentChannel,
+    `${copy.slot} : ${start.toISOString()} → ${end.toISOString()}`,
+    message ? `${copy.message} : ${message}` : "",
   ].filter(Boolean).join("\n");
 
   let crmResult;
@@ -284,43 +292,43 @@ export async function POST(req: Request) {
   const requestId = String(pendingRequest.id);
   const baseUrl = getBaseUrl(req);
   const acceptUrl = `${baseUrl}/dashboard/agenda?request=${encodeURIComponent(requestId)}`;
-  const dateLabel = fmtDate(start.toISOString());
-  const timeLabel = `${fmtTime(start.toISOString())} → ${fmtTime(end.toISOString())}`;
+  const dateLabel = fmtDate(start.toISOString(), copy.locale);
+  const timeLabel = `${fmtTime(start.toISOString(), copy.locale)} → ${fmtTime(end.toISOString(), copy.locale)}`;
 
-  const subject = `Nouvelle demande de RDV iNr'Badge - ${clientName}`;
+  const subject = normalizeCalendarSubject(`${copy.appointmentSubject} - ${clientName}`);
   const text = [
-    `Nouvelle demande de rendez-vous pour ${company}`,
+    copy.appointmentIntro(company),
     "",
-    `Client : ${clientName}`,
-    clientCompany ? `Société : ${clientCompany}` : "",
-    `Email : ${clientEmail}`,
-    clientPhone ? `Téléphone : ${clientPhone}` : "",
-    `Date : ${dateLabel}`,
-    `Horaire : ${timeLabel}`,
-    message ? `Message : ${message}` : "",
+    `${copy.client} : ${clientName}`,
+    clientCompany ? `${copy.business} : ${clientCompany}` : "",
+    `${copy.email} : ${clientEmail}`,
+    clientPhone ? `${copy.phone} : ${clientPhone}` : "",
+    `${copy.date} : ${dateLabel}`,
+    `${copy.time} : ${timeLabel}`,
+    message ? `${copy.message} : ${message}` : "",
     "",
-    `Valider dans iNrCalendar : ${acceptUrl}`,
+    `${copy.appointmentAction} : ${acceptUrl}`,
     "",
-    "Le rendez-vous ne sera enregistré qu'après validation dans iNrCalendar.",
+    copy.appointmentFooter,
   ].filter(Boolean).join("\n");
 
-  const html = `<!doctype html><html lang="fr"><body style="margin:0;padding:0;background:#041126;font-family:Arial,Helvetica,sans-serif;color:#e7eefc;">
+  const html = `<!doctype html><html lang="${copy.lang}"><body style="margin:0;padding:0;background:#041126;font-family:Arial,Helvetica,sans-serif;color:#e7eefc;">
   <div style="max-width:640px;margin:0 auto;padding:28px 14px;">
     <div style="border-radius:26px;background:linear-gradient(135deg,#0b2450,#071736 58%,#2c1f6a);border:1px solid rgba(120,143,190,.24);padding:26px;">
       <div style="color:#93c5fd;font-weight:800;font-size:13px;letter-spacing:.04em;">iNr'Badge → iNr'Calendar</div>
-      <h1 style="margin:16px 0 8px;color:#fff;font-size:28px;line-height:1.15;">Nouvelle demande de RDV</h1>
-      <p style="margin:0 0 18px;line-height:1.6;">Un prospect a choisi un créneau depuis votre iNr'Badge. Le rendez-vous n'est pas encore enregistré : vous pouvez le valider dans iNr'Calendar.</p>
+      <h1 style="margin:16px 0 8px;color:#fff;font-size:28px;line-height:1.15;">${copy.appointmentHeading}</h1>
+      <p style="margin:0 0 18px;line-height:1.6;">${copy.appointmentHtmlIntro}</p>
       <div style="background:#0d1630;border:1px solid rgba(148,163,184,.16);border-radius:20px;padding:18px;margin:18px 0;">
-        <p><strong>Client :</strong> ${escapeHtml(clientName)}</p>
-        ${clientCompany ? `<p><strong>Société :</strong> ${escapeHtml(clientCompany)}</p>` : ""}
-        <p><strong>Email :</strong> ${escapeHtml(clientEmail)}</p>
-        ${clientPhone ? `<p><strong>Téléphone :</strong> ${escapeHtml(clientPhone)}</p>` : ""}
-        <p><strong>Date :</strong> ${escapeHtml(dateLabel)}</p>
-        <p><strong>Horaire :</strong> ${escapeHtml(timeLabel)}</p>
-        ${message ? `<p><strong>Message :</strong><br />${escapeHtml(message).replace(/\n/g, "<br />")}</p>` : ""}
+        <p><strong>${copy.client} :</strong> ${escapeHtml(clientName)}</p>
+        ${clientCompany ? `<p><strong>${copy.business} :</strong> ${escapeHtml(clientCompany)}</p>` : ""}
+        <p><strong>${copy.email} :</strong> ${escapeHtml(clientEmail)}</p>
+        ${clientPhone ? `<p><strong>${copy.phone} :</strong> ${escapeHtml(clientPhone)}</p>` : ""}
+        <p><strong>${copy.date} :</strong> ${escapeHtml(dateLabel)}</p>
+        <p><strong>${copy.time} :</strong> ${escapeHtml(timeLabel)}</p>
+        ${message ? `<p><strong>${copy.message} :</strong><br />${escapeHtml(message).replace(/\n/g, "<br />")}</p>` : ""}
       </div>
-      <a href="${escapeHtml(acceptUrl)}" style="display:inline-block;background:#8b5cf6;color:#fff;text-decoration:none;font-weight:900;border-radius:999px;padding:13px 18px;">Valider dans iNrCalendar</a>
-      <p style="color:#97a6c5;font-size:12px;line-height:1.6;margin-top:18px;">Le créneau apparaîtra dans iNr’Calendar comme demande à valider.</p>
+      <a href="${escapeHtml(acceptUrl)}" style="display:inline-block;background:#8b5cf6;color:#fff;text-decoration:none;font-weight:900;border-radius:999px;padding:13px 18px;">${copy.appointmentAction}</a>
+      <p style="color:#97a6c5;font-size:12px;line-height:1.6;margin-top:18px;">${copy.appointmentHtmlFooter}</p>
     </div>
   </div>
 </body></html>`;
@@ -347,9 +355,9 @@ export async function POST(req: Request) {
       user_id: userId,
       category: "information",
       kind: "inrbadge_appointment_request",
-      title: "Nouvelle demande de RDV iNr'Badge",
-      body: `${clientName} souhaite un rendez-vous le ${dateLabel} à ${fmtTime(start.toISOString())}.`,
-      cta_label: "Valider dans l'agenda",
+      title: copy.appointmentSubject,
+      body: copy.appointmentBody(clientName, dateLabel, fmtTime(start.toISOString(), copy.locale)),
+      cta_label: copy.appointmentCta,
       cta_url: `/dashboard/agenda?request=${encodeURIComponent(requestId)}`,
       dedupe_key: `inrbadge_rdv:${requestId}`,
       meta: { source: "inrbadge", requestId, clientName, clientCompany, clientEmail, clientPhone, start: start.toISOString(), end: end.toISOString(), mailSent },

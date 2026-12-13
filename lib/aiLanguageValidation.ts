@@ -1,4 +1,4 @@
-export type SupportedAiLanguageCode = "fr" | "en" | "es" | "it" | "de" | "nl" | "pt" | "th" | "zh";
+export type SupportedAiLanguageCode = "fr" | "en" | "es" | "it" | "de" | "nl" | "pt" | "th" | "zh" | "tr";
 
 const SUPPORTED_LANGUAGES = new Set<SupportedAiLanguageCode>([
   "fr",
@@ -10,6 +10,7 @@ const SUPPORTED_LANGUAGES = new Set<SupportedAiLanguageCode>([
   "pt",
   "th",
   "zh",
+  "tr",
 ]);
 
 const LANGUAGE_HINTS: Record<SupportedAiLanguageCode, ReadonlySet<string>> = {
@@ -49,6 +50,12 @@ const LANGUAGE_HINTS: Record<SupportedAiLanguageCode, ReadonlySet<string>> = {
     "resultados", "exterior", "hoje", "como", "este", "esta", "mais", "sobre", "nossos",
   ]),
   th: new Set(["และ", "สำหรับ", "คุณ", "เรา", "บริการ", "คุณภาพ", "โครงการ", "ติดต่อ"]),
+  tr: new Set([
+    "ve", "icin", "ile", "sizin", "bizim", "siz", "biz", "bir", "bu", "ihtiyac", "proje", "projeniz", "projenizi",
+    "projenize", "projenizde", "bugun", "daha", "bahce", "bahceniz", "hizmet", "hizmetlerimiz", "hizmetlerimizi",
+    "iletisim", "gecin", "yerel", "isletme", "isletmeniz", "kalite", "kaliteli", "ekibimiz", "sizi", "bize", "uzman",
+    "kesfedin", "sunuyoruz", "cozumler", "hakkında", "birlikte", "merhaba", "geldiniz", "teklif", "alın", "hemen",
+  ]),
   zh: new Set(["和", "为", "您", "我们", "服务", "质量", "项目", "联系"]),
 };
 
@@ -83,7 +90,7 @@ const HAN_LETTER_PATTERN = /\p{Script=Han}/u;
  * stray Thai/Chinese/etc. word could survive inside a French publication.
  *
  * Latin characters stay accepted for Thai and Chinese output because URLs,
- * product names and company names commonly contain them. For the seven Latin
+ * product names and company names commonly contain them. For the eight Latin
  * generation languages, every non-Latin letter is considered contamination.
  */
 export function hasAiScriptContamination(
@@ -121,6 +128,7 @@ export function hasAiScriptContamination(
 
 export function getSupportedAiLanguageCode(value: unknown): SupportedAiLanguageCode | null {
   const code = String(value ?? "").trim().toLocaleLowerCase() as SupportedAiLanguageCode;
+  if (/^tr[-_]tr$/.test(code)) return "tr";
   return SUPPORTED_LANGUAGES.has(code) ? code : null;
 }
 
@@ -141,6 +149,9 @@ export function scoreTextLanguages(value: unknown) {
   const hanCharacters = countScriptCharacters(raw, /\p{Script=Han}/gu);
   scores.th += Math.ceil(thaiCharacters / 3);
   scores.zh += Math.ceil(hanCharacters / 2);
+  // Les suffixes turcs varient beaucoup. Compter une fois par mot et
+  // plafonner le signal pour ne pas pénaliser une marque ou une adresse.
+  scores.tr += Math.min(3, (raw.match(/\p{L}+/gu) || []).filter((word) => /[ıİğĞşŞ]/u.test(word)).length);
   const evidenceCount = tokens.length + Math.ceil(thaiCharacters / 2) + Math.ceil(hanCharacters / 2);
 
   return { tokens, scores, evidenceCount };

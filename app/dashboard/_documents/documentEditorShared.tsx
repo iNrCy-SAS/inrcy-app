@@ -83,7 +83,6 @@ export function DocumentDateInput({
       <input
         className={styles.dateInput}
         type="date"
-        lang="fr-FR"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}

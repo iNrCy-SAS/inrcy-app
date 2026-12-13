@@ -157,7 +157,7 @@ test("team agenda keeps the page fixed and scrolls only its appointment list on 
 
   assert.match(css, /\.page\s*\{[\s\S]*?height:\s*100dvh;[\s\S]*?overflow:\s*hidden;/);
   assert.match(css, /\.days\s*\{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?overflow-y:\s*auto;/);
-  assert.match(ui, /href="\/dashboard\/admin"[^>]*className=\{styles\.closeButton\}>Fermer<\/Link>/);
+  assert.match(ui, /href="\/dashboard\/admin"[^>]*className=\{styles\.closeButton\}>\{copy\.close\}<\/Link>/);
   assert.doesNotMatch(ui, /styles\.reassurance/);
 });
 

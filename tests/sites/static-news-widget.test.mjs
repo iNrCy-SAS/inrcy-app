@@ -81,12 +81,15 @@ test('public static mode rejects ambiguity before lookup, limits before DB, and 
  for(const change of [u=>u.searchParams.append('site',OTHER),u=>u.searchParams.append('token','bad'),u=>u.searchParams.set('domain','foreign.example.test'),u=>u.searchParams.set('source','facebook'),u=>u.searchParams.set('token','legacy.signature')]){
   const u=new URL(query);change(u);const {GET,seen}=publicRoute();const response=await GET(new Request(u));assert.equal(response.status,400);assert.equal(seen.resolve.length,0);assert.equal(seen.loads.length,0);assert.equal(seen.legacy.length,0);
  }
+ const turkish=new URL(query);turkish.searchParams.set("lang","tr");
+ const translated=await publicRoute({limited:true}).GET(new Request(turkish));assert.equal(translated.status,429);assert.equal((await translated.json()).language,"tr");
  const limited=publicRoute({limited:true});assert.equal((await limited.GET(new Request(query))).status,429);assert.equal(limited.seen.resolve.length,0);
  const denied=publicRoute({account:null});assert.equal((await denied.GET(new Request(query))).status,403);assert.equal(denied.seen.loads.length,0);
  const oldUrl=process.env.NEXT_PUBLIC_SUPABASE_URL,oldKey=process.env.SUPABASE_SERVICE_ROLE_KEY;process.env.NEXT_PUBLIC_SUPABASE_URL='https://unit.invalid';process.env.SUPABASE_SERVICE_ROLE_KEY='unit-only';
  try{const valid=publicRoute();const response=await valid.GET(new Request(query));assert.equal(response.status,200);assert.deepEqual(valid.seen.loads,[[ACCOUNT,3]]);assert.equal(valid.seen.legacy.length,0);assert.match(response.headers.get('cache-control'),/no-store/u);assert.match(await response.text(),/Public news only/u);
   const payload=Buffer.from(JSON.stringify({v:1,domain:'legacy.example.test',source:'site_web',iat:1,exp:4102444800})).toString('base64url'),sig=createHmac('sha256',SECRET).update(payload).digest('base64url');
   const legacy=publicRoute();const r=await legacy.GET(new Request(`https://app.inrcy.com/embed/actus?domain=legacy.example.test&source=site_web&token=${payload}.${sig}`));assert.equal(r.status,200);assert.deepEqual(legacy.seen.loads,[[OTHER,5]]);assert.equal(legacy.seen.resolve.length,0);
+  const standalone=await legacy.GET(new Request("https://app.inrcy.com/embed/actus?domain=legacy.example.test&source=site_web&lang=tr&token="+payload+"."+sig));assert.equal(standalone.status,200);assert.equal((await standalone.json()).language,"tr");
  }finally{for(const[name,value]of[['NEXT_PUBLIC_SUPABASE_URL',oldUrl],['SUPABASE_SERVICE_ROLE_KEY',oldKey]])if(value===undefined)delete process.env[name];else process.env[name]=value;}
 }));
 
@@ -101,5 +104,6 @@ test('private preview requires fresh matching access, takes no arbitrary site/ac
  const denied=await load()(new Request('https://app.inrcy.com/api/sites/direct/news-widget'));assert.equal(denied.status,403);assert.equal(database.calls.length,1);
  const arbitrary=await load()(new Request('https://app.inrcy.com/api/sites/direct/news-widget?site='+OTHER));assert.equal(arbitrary.status,400);
  checks=2;const response=await load()(new Request('https://app.inrcy.com/api/sites/direct/news-widget?accent=%23CC0000&lang=en'));assert.equal(response.status,200);const body=await response.json();assert.equal(body.accountId,ACCOUNT);const url=new URL(body.widget.url);assert.equal(url.searchParams.get('site'),SITE);assert.equal(url.searchParams.get('accent'),'#CC0000');assert.equal(url.searchParams.get('lang'),'en');assert.match(response.headers.get('cache-control'),/no-store/u);
+ const preview=await load()(new Request("https://app.inrcy.com/api/sites/direct/news-widget?lang=tr"));assert.equal(preview.status,200);assert.equal(new URL((await preview.json()).widget.url).searchParams.get("lang"),"tr");
  for(const call of database.calls){assert.equal(call.table,'inrcy_pro_site_static_sites');assert.doesNotMatch(call.columns,/project|bundle|receipt/u);assert.deepEqual(call.filters,[['account_id',ACCOUNT]]);}
 }));

@@ -130,7 +130,7 @@ test("le Studio essentiel ne mémorise aucun contenu sensible et transmet ses cr
   );
 });
 
-test("les neuf catalogues traduisent la mémorisation et les garanties d’identité", () => {
+test("les dix catalogues traduisent la mémorisation et les garanties d’identité", () => {
   const locales = [
     "fr-FR",
     "en-GB",
@@ -141,6 +141,7 @@ test("les neuf catalogues traduisent la mémorisation et les garanties d’ident
     "pt-PT",
     "th-TH",
     "zh-CN",
+    "tr-TR",
   ];
   const keys = [
     "ai_generator_remember_settings",

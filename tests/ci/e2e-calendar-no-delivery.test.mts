@@ -1,3 +1,4 @@
+import * as clientCommunication from "../../lib/clientCommunication.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -26,7 +27,7 @@ function actualE2ECreatePayload(): Record<string, unknown> {
 
 function routeHarness() {
   const inserted: Record<string, unknown>[] = [];
-  const calls = { notification: 0, settings: 0, smtp: 0, integration: 0 };
+  const calls = { notification: 0, preferences: 0, settings: 0, smtp: 0, integration: 0 };
   const supabase = {
     from(table: string) {
       assert.equal(table, "agenda_events");
@@ -41,7 +42,17 @@ function routeHarness() {
   const imports: Record<string, unknown> = {
     "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
     "@/lib/requireUser": { requireUser: async () => ({ supabase, user: { id: "e2e-account" }, activeUserId: "e2e-account", errorResponse: null }) },
-    "@/lib/supabaseAdmin": { supabaseAdmin: { from: () => {
+    "@/lib/supabaseAdmin": { supabaseAdmin: { from: (table: string) => {
+      if (table === "business_profiles") {
+        calls.preferences++;
+        return {
+          select(columns: string) { assert.match(columns, /app_language/); return this; },
+          eq(field: string, value: string) { assert.equal(field, "user_id"); assert.equal(value, "e2e-account"); return this; },
+          order() { return this; }, limit() { return this; },
+          maybeSingle: async () => ({ data: { app_language: "tr", client_language: "fr" }, error: null }),
+        };
+      }
+      assert.equal(table, "pro_tools_configs");
       calls.settings++;
       return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { settings: { inrcalendar: { send_confirmation_on_save: false } } } }) }) }) };
     } } },
@@ -51,12 +62,12 @@ function routeHarness() {
     "@/lib/inrsend/sendMailFromIntegration": { sendMailFromIntegration: async () => { calls.integration++; } },
     "@/lib/observability/withApi": { withApi: (handler: unknown) => handler },
     "@/lib/observability/logger": { log: {} },
-    "@/lib/notificationWriter": { insertNotificationOnce: async () => { calls.notification++; } },
+    "@/lib/notificationWriter": { insertNotificationOnce: async (item: { title: string }) => { assert.match(item.title, /Randevu/); calls.notification++; } },
     "@/lib/inrCalendarGoogleSyncConstants": { INR_CALENDAR_GOOGLE_SOURCE: "google_shared_calendar" },
     "@/lib/inrCalendarGoogleSync": {},
     "@/lib/inrAssistantActionPreview": { calendarEventFingerprint: () => assert.fail("Creation must not fingerprint an existing event; this guard belongs only to update/delete") },
     "@/lib/visioTeamAccess": {},
-    "@/lib/clientCommunication": {},
+    "@/lib/clientCommunication": clientCommunication,
   };
   const compiled = ts.transpileModule(route, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
@@ -82,7 +93,7 @@ test("the exact E2E agenda payload creates a scoped draft without consulting del
   const meta = harness.inserted[0].meta as Record<string, unknown>;
   assert.equal(meta.status, "draft");
   assert.equal((meta.reminders as Record<string, unknown>).enabled, false);
-  assert.deepEqual(harness.calls, { notification: 0, settings: 0, smtp: 0, integration: 0 });
+  assert.deepEqual(harness.calls, { notification: 0, preferences: 0, settings: 0, smtp: 0, integration: 0 });
   // A failed test cleanup still cannot leave a future automatic reminder.
   const guard = reminders.indexOf("if (reminders.enabled === false) continue;");
   assert.ok(guard > 0);
@@ -99,4 +110,5 @@ test("the same real route consults notification settings for an ordinary event, 
   assert.equal(response.status, 200);
   assert.equal(harness.calls.notification, 1);
   assert.equal(harness.calls.settings, 1);
+  assert.equal(harness.calls.preferences, 1);
 });

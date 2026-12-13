@@ -13083,6 +13083,41 @@
     "variant": "<option value=\"zh\" style={selectOption}>{getAppLanguageOption(\"zh\").label}</option>"
   },
   {
+    "id": "account-99f08c15c91cb90a",
+    "label": "GeneralPreferencesContent — option (ligne 425)",
+    "domain": "account",
+    "sourceFiles": [
+      "app/dashboard/settings/_components/GeneralPreferencesContent.tsx"
+    ],
+    "sourceAnchor": "<option value=\"tr\" style={selectOption}>",
+    "controlIds": [
+      "app/dashboard/settings/_components/GeneralPreferencesContent.tsx#option:77ad5b149c155696:1"
+    ],
+    "capabilityId": "account.settings",
+    "toolNames": [
+      "readToolSettings",
+      "updateToolSettings"
+    ],
+    "mode": "execute",
+    "testFiles": [
+      "tests/ai-assistant/settings-tools.test.mts"
+    ],
+    "testAnchor": "general preferences use supported UI values and preserve omitted saved settings in Basic",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "related_domain_contract",
+      "browser": "not_demonstrated_for_this_control",
+      "provider": "not_tested"
+    },
+    "coverageStatus": "server_equivalent",
+    "status": "domain_contract_only",
+    "notes": "Un contrôle AST par ligne. Les options issues d’une boucle conservent leurs validations natives ; une preuve de contrat du domaine ne certifie pas l’exécution de ce bouton au navigateur.",
+    "uiConditions": [
+      "loading"
+    ],
+    "variant": "<option value=\"tr\" style={selectOption}>{getAppLanguageOption(\"tr\").label}</option>"
+  },
+  {
     "id": "account-e4aba71d034f47d7",
     "label": "GeneralPreferencesContent — timezone (ligne 429)",
     "domain": "account",
@@ -13404,6 +13439,42 @@
     ],
     "field": "timezone",
     "variant": "<option value=\"Europe/Lisbon\" style={selectOption}>{i18nT(\"europe_lisbon_1960f0bb\")}</option>"
+  },
+  {
+    "id": "account-7553d8329e0e71c4",
+    "label": "GeneralPreferencesContent — timezone (ligne 440)",
+    "domain": "account",
+    "sourceFiles": [
+      "app/dashboard/settings/_components/GeneralPreferencesContent.tsx"
+    ],
+    "sourceAnchor": "<option value={EUROPE_ISTANBUL_TIMEZONE} style={selectOption}>",
+    "controlIds": [
+      "app/dashboard/settings/_components/GeneralPreferencesContent.tsx#option:35b9327a9bc69b1d:1"
+    ],
+    "capabilityId": "account.settings",
+    "toolNames": [
+      "readToolSettings",
+      "updateToolSettings"
+    ],
+    "mode": "execute",
+    "testFiles": [
+      "tests/ai-assistant/settings-tools.test.mts"
+    ],
+    "testAnchor": "general preferences use supported UI values and preserve omitted saved settings in Basic",
+    "verification": {
+      "mapping": "source_bound",
+      "contract": "related_domain_contract",
+      "browser": "not_demonstrated_for_this_control",
+      "provider": "not_tested"
+    },
+    "coverageStatus": "server_equivalent",
+    "status": "domain_contract_only",
+    "notes": "Un contrôle AST par ligne. Les options issues d’une boucle conservent leurs validations natives ; une preuve de contrat du domaine ne certifie pas l’exécution de ce bouton au navigateur.",
+    "uiConditions": [
+      "loading"
+    ],
+    "field": "timezone",
+    "variant": "<option value={EUROPE_ISTANBUL_TIMEZONE} style={selectOption}>{EUROPE_ISTANBUL_TIMEZONE}</option>"
   },
   {
     "id": "account-c7bf1cafe047143b",

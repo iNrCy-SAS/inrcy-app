@@ -6045,7 +6045,7 @@
     "additionalProofs": [
       {
         "file": "tests/dashboard/booster-result-render-runtime.test.mts",
-        "testAnchor": "all nine result locales keep raw errors, warnings and blockers out of markup and tooltips while preserving internal payloads"
+        "testAnchor": "all ten result locales keep raw errors, warnings and blockers out of markup and tooltips while preserving internal payloads"
       }
     ]
   },

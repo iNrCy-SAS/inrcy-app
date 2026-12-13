@@ -73,6 +73,14 @@ const messages = {
     "ไม่สามารถใช้แบบฟอร์มนี้ได้",
     "กลับไปยังเว็บไซต์",
   ],
+  tr: [
+    "Mesajınız iletildi.",
+    "Adınızı, e-posta adresinizi ve mesajınızı kontrol edin.",
+    "Çok fazla mesaj gönderdiniz. Lütfen daha sonra tekrar deneyin.",
+    "Form geçici olarak kullanılamıyor.",
+    "Bu form kullanılamıyor.",
+    "Siteye dön",
+  ],
   zh: [
     "您的留言已发送。",
     "请检查姓名、电子邮箱和留言。",
@@ -92,6 +100,7 @@ const receivedTitle: Record<Language, string> = {
   pt: "Mensagem recebida pelo seu site",
   nl: "Bericht via je website",
   th: "ข้อความจากเว็บไซต์ของคุณ",
+  tr: "Web sitenizden yeni bir mesaj aldınız",
   zh: "来自您网站的留言",
 };
 const language = (value: string | null): Language =>

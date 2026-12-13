@@ -10,9 +10,10 @@ import {
 } from "./config";
 import { loadAppMessages } from "./messages";
 
-export default getRequestConfig(async () => {
+export default getRequestConfig(async (options) => {
   const [cookieStore, headerStore] = await Promise.all([cookies(), headers()]);
   const locale =
+    tryNormalizeAppLocale(options?.locale) ||
     tryNormalizeAppLocale(cookieStore.get(APP_LOCALE_COOKIE)?.value) ||
     tryNormalizeAppLocale(cookieStore.get(LEGACY_APP_LOCALE_COOKIE)?.value) ||
     appLocaleFromAcceptLanguage(headerStore.get("accept-language")) ||

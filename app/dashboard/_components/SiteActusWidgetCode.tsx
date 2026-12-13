@@ -1,6 +1,7 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { getEmbedActusLabels, type EmbedActusLanguage } from "@/app/embed/actus/_lib/i18n";
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -15,6 +16,7 @@ import { normalizeActusAccent } from "../dashboard.types";
 import type { ActusDesign, ActusLayout, ActusTheme } from "../dashboard.types";
 
 type GeneratedActusWidgetConfig = {
+  language: EmbedActusLanguage;
   savedUrl: string;
   source: "site_web";
   layout: ActusLayout;
@@ -27,7 +29,7 @@ type GeneratedActusWidgetConfig = {
 
 type WidgetInstallTarget = "html" | "react_next";
 
-type SiteActusWidgetCodeProps = GeneratedActusWidgetConfig & {
+type SiteActusWidgetCodeProps = Omit<GeneratedActusWidgetConfig, "language"> & {
   showCode: boolean;
   onToggle: () => void;
   onHideCode: () => void;
@@ -37,7 +39,7 @@ type SiteActusWidgetCodeProps = GeneratedActusWidgetConfig & {
 
 const getConfigKey = (config: GeneratedActusWidgetConfig | null) => {
   if (!config) return "";
-  return [config.savedUrl, config.source, config.layout, config.limit, config.design, config.theme, config.accent, config.token].join("|");
+  return [config.savedUrl, config.source, config.layout, config.limit, config.design, config.theme, config.accent, config.token, config.language].join("|");
 };
 
 const getPublicAppOrigin = () => {
@@ -49,7 +51,8 @@ const buildEmbedDefinition = (config: GeneratedActusWidgetConfig) => {
   const publicAppOrigin = getPublicAppOrigin();
   const iframeId = `inrcy-actus-${domain || "site"}-${config.layout}`.replace(/[^a-z0-9_-]/gi, "-");
   const initialHeight = config.layout === "carousel" || config.layout === "grid" ? 560 : config.layout === "compact" ? 360 : 260;
-  const embedUrl = createActusWidgetEmbedUrl(publicAppOrigin);
+  const { title } = getEmbedActusLabels(config.language);
+  const embedUrl = createActusWidgetEmbedUrl(publicAppOrigin, config.language);
   embedUrl.searchParams.set("frameId", iframeId);
   embedUrl.searchParams.set("domain", domain || "votre-site.fr");
   embedUrl.searchParams.set("source", config.source);
@@ -59,11 +62,11 @@ const buildEmbedDefinition = (config: GeneratedActusWidgetConfig) => {
   embedUrl.searchParams.set("theme", config.theme);
   const customColor = config.theme === "custom" ? normalizeActusAccent(config.accent) : "";
   if (customColor) embedUrl.searchParams.set("accent", customColor);
-  embedUrl.searchParams.set("title", "Actualités");
+  embedUrl.searchParams.set("title", title);
   embedUrl.searchParams.set("token", config.token);
   const src = embedUrl.toString();
 
-  return { iframeId, initialHeight, publicAppOrigin, src };
+  return { iframeId, initialHeight, publicAppOrigin, src, title: title + " iNrCy" };
 };
 
 const escapeHtmlAttribute = (value: string) => value
@@ -73,10 +76,11 @@ const escapeHtmlAttribute = (value: string) => value
   .replaceAll(">", "&gt;");
 
 const buildHtmlSnippet = (config: GeneratedActusWidgetConfig) => {
-  const { iframeId, initialHeight, publicAppOrigin, src } = buildEmbedDefinition(config);
+  const { iframeId, initialHeight, publicAppOrigin, src, title } = buildEmbedDefinition(config);
   const htmlSrc = escapeHtmlAttribute(src);
+  const htmlTitle = escapeHtmlAttribute(title);
 
-  return `<iframe id="${iframeId}" src="${htmlSrc}" width="100%" height="${initialHeight}" style="border:0;width:100%;max-width:100%;border-radius:24px;background:transparent;display:block;" loading="eager" fetchpriority="high" referrerpolicy="strict-origin-when-cross-origin" title="Actualités iNrCy"></iframe>
+  return `<iframe id="${iframeId}" src="${htmlSrc}" width="100%" height="${initialHeight}" style="border:0;width:100%;max-width:100%;border-radius:24px;background:transparent;display:block;" loading="eager" fetchpriority="high" referrerpolicy="strict-origin-when-cross-origin" title="${htmlTitle}"></iframe>
 <script>
 (function(){
   var iframe=document.getElementById("${iframeId}");
@@ -97,7 +101,7 @@ const buildHtmlSnippet = (config: GeneratedActusWidgetConfig) => {
 };
 
 const buildReactNextSnippet = (config: GeneratedActusWidgetConfig) => {
-  const { iframeId, initialHeight, publicAppOrigin, src } = buildEmbedDefinition(config);
+  const { iframeId, initialHeight, publicAppOrigin, src, title } = buildEmbedDefinition(config);
 
   return `"use client";
 
@@ -190,7 +194,7 @@ export default function InrcyActus() {
         loading="eager"
         fetchPriority="high"
         referrerPolicy="strict-origin-when-cross-origin"
-        title="Actualités iNrCy"
+        title=${JSON.stringify(title)}
       />
     </section>
   );
@@ -234,6 +238,7 @@ export default function SiteActusWidgetCode({
   onRequestToken,
 }: SiteActusWidgetCodeProps) {
   const i18nT = useTranslations("shell");
+  const { language } = getEmbedActusLabels(useLocale().split("-")[0]);
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const [generateNotice, setGenerateNotice] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -241,6 +246,7 @@ export default function SiteActusWidgetCode({
   const [installTarget, setInstallTarget] = useState<WidgetInstallTarget>("html");
 
   const currentConfig = useMemo<GeneratedActusWidgetConfig>(() => ({
+    language,
     savedUrl,
     source,
     layout,
@@ -249,7 +255,7 @@ export default function SiteActusWidgetCode({
     theme,
     accent,
     token,
-  }), [accent, design, layout, limit, savedUrl, source, theme, token]);
+  }), [accent, design, language, layout, limit, savedUrl, source, theme, token]);
 
   const domain = getNormalizedSiteDomain(savedUrl);
   const hasSavedUrl = !!savedUrl.trim() && !!domain;

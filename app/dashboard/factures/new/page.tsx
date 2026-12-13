@@ -1699,7 +1699,7 @@ export default function NewFacturePage() {
               {i18nT("facture_figee_avec_le_numero_officiel_2db76fbb")}{" "}
               <strong>{number || "—"}</strong>
               {finalizedAt ? (
-                <> {" "}{i18nT("figee_le_a93d8a93")}{" "}{new Date(finalizedAt).toLocaleString("fr-FR")}</>
+                <> {" "}{i18nT("figee_le_a93d8a93")}{" "}{new Date(finalizedAt).toLocaleString(documentUiLocale)}</>
               ) : null}
             </div>
           ) : null}
@@ -1852,7 +1852,7 @@ export default function NewFacturePage() {
                               <div style={{ fontSize: 12, opacity: 0.8 }}>
                                 {i18nT("sauvegarde_le_16d512aa")}{" "}
                                 {new Date(d.updatedAtISO).toLocaleString(
-                                  "fr-FR",
+                                  documentUiLocale,
                                 )}
                               </div>
                             </div>
@@ -1933,7 +1933,7 @@ export default function NewFacturePage() {
                             </div>
                             <div style={{ fontSize: 12, opacity: 0.8 }}>
                               {i18nT("modele_enregistre_le_b7560023")}{" "}
-                              {new Date(d.updatedAtISO).toLocaleString("fr-FR")}
+                              {new Date(d.updatedAtISO).toLocaleString(documentUiLocale)}
                             </div>
                           </div>
                           <div
@@ -2487,7 +2487,7 @@ export default function NewFacturePage() {
         </div>
 
         {/* Aperçu document */}
-        <div className={previewClassName} ref={previewRef}>
+        <div className={previewClassName} ref={previewRef} lang={clientExchangePreferences.clientLanguage}>
           <div className={styles.previewHeader}>
             <div>
               <div className={styles.title}>{documentTitle}</div>
@@ -2934,7 +2934,7 @@ export default function NewFacturePage() {
             </div>
           </div>
 
-          <div className={styles.documentPrintPages} aria-hidden="true">
+          <div className={styles.documentPrintPages} aria-hidden="true" lang={clientExchangePreferences.clientLanguage}>
             {invoicePrintPages.map((page, pageIndex) => (
               <section
                 key={`invoice-print-page-${pageIndex}`}

@@ -72,14 +72,14 @@ test("the public editorial projection announces only a real retry and never leak
   }
 });
 
-test("a permanently blocked calendar publication keeps its precise explanation localized in nine languages", () => {
+test("a permanently blocked calendar publication keeps its precise explanation localized in ten languages", () => {
   for (const code of ["AI_MEDIA_LOGO_NO_SAFE_PLACEMENT", "AI_MEDIA_IDEMPOTENCY_CONFLICT", "AI_MEDIA_NARRATION_VOICE_CONSENT_REQUIRED"] as const) {
     const action = rowToInrAgentAction({ id: "blocked-slot", automation_key: "publish", action_type: "publication", target_tool: "booster", status: "failed", scheduled_for: "2026-12-09T08:00:00Z",
       last_error: `${AI_MEDIA_PUBLIC_ERROR_CATALOG[code].reason} ${AI_MEDIA_PUBLIC_ERROR_CATALOG[code].action}`,
       payload: { editorialPlan: { state: "queued" } }, metadata: { editorialPlan: true, editorialState: "failed", editorialRetryable: false },
       validation_required: true, execution_policy: "manual_validation" });
     assert.equal(inrAgentEditorialPreparationState(action), "failed");
-    for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+    for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
       const copy = message(action, locale)!;
       assert.equal(copy, aiMediaPublicErrorsFixture.getLocalizedAiMediaGenerationErrorMessage(code, locale));
       assert.match(render(copy), /role="alert"/);
@@ -92,9 +92,9 @@ test("a permanently blocked calendar publication keeps its precise explanation l
   }
 });
 
-test("an existing media awaiting credit reconciliation asks for support in nine languages without promising an automatic retry", () => {
+test("an existing media awaiting credit reconciliation asks for support in ten languages without promising an automatic retry", () => {
   const copy = "Le média déjà créé est conservé. Sa reprise nécessite une vérification par l’assistance.";
-  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const catalog = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
     for (const lastError of [copy, "inr_agent_ai_media_credit_reconciliation_required"]) {
       assert.equal(inrAgentPublicationFailureMessageKey(lastError), "publication_preparation_credit_reconciliation_required");
@@ -114,7 +114,7 @@ test("le refus de sécurité de la publication du 8 décembre conserve son expli
   const lastError = `${entry.reason} ${entry.action}`;
   const action = { ...editorialDraft, id: "173cce72-0652-c3c0-25d9-15e834828ef8", status: "failed", scheduledFor: "2026-12-08T17:00:00.000Z", lastError,
     payload: { editorialPlan: { state: "queued", mediaKind: "video", videoDurationSeconds: 8 } } };
-  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const catalog = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
     const translate = (key: string) => catalog[key];
     for (const reason of [lastError, "AI_MEDIA_CONTENT_POLICY_REJECTED"]) {
@@ -156,7 +156,7 @@ test("un contenu prêt dont la programmation est refusée ne redevient jamais un
   const copy = message({ ...readyAutomatic, lastError: "Authorization: Bearer private-diagnostic" }, "fr-FR");
   assert.ok(copy);
   assert.doesNotMatch(copy, /private|Bearer|Authorization/);
-  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const catalog = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
     const translate = (key: string) => catalog[key];
     assert.equal(message(readyAutomatic, locale, translate), catalog.publication_scheduling_tiktok_review);
@@ -240,8 +240,8 @@ test("aucun diagnostic brut, token, HTML ou URL privée ne traverse l’affichag
   assert.match(html, /&lt;script&gt;/);
 });
 
-test("les diagnostics reconnus et le repli restent localisés dans les neuf langues", () => {
-  const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
+test("les diagnostics reconnus et le repli restent localisés dans les dix langues", () => {
+  const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"];
   const copies = locales.map(locale => message({ status: "failed", lastError: "deadline exceeded" }, locale));
   assert.equal(new Set(copies).size, locales.length);
   for (const locale of locales.slice(1)) {
@@ -254,8 +254,8 @@ test("les diagnostics reconnus et le repli restent localisés dans les neuf lang
   }
 });
 
-test("les neuf langues décrivent la préparation sans heure de reprise inventée", () => {
-  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+test("les dix langues décrivent la préparation sans heure de reprise inventée", () => {
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const catalog = JSON.parse(readFileSync(new URL(`../../messages/${locale}/agent.json`, import.meta.url), "utf8"));
     const copies = ["publication_preparation_waiting", "publication_preparation_generating", "publication_preparation_retry"].map(key => catalog[key]);
     assert.equal(new Set(copies).size, 3);

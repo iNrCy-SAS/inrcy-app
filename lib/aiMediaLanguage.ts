@@ -237,6 +237,34 @@ const AI_MEDIA_LANGUAGE_COPY: Record<AiLanguageCode, AiMediaLanguageCopy> = {
     narration:
       "{company} ช่วยทำให้โครงการของคุณเป็นจริงด้วยความเป็นมืออาชีพและความใส่ใจ ทุกความต้องการจะกลายเป็นโซลูชันที่ชัดเจน เชื่อถือได้ และเหมาะกับคุณ {locationSentence} ทีมงานของเราพร้อมรับฟัง มาพูดคุยเกี่ยวกับโครงการของคุณกัน",
   },
+  tr: {
+    professionalFallback: "iNrCy uzmanınız",
+    sublineFallback: "Projeniz için deneyimli bir ekip",
+    headlines: {
+      company: "Bizi yakından tanıyın",
+      service: "Size özel hizmetlerimiz",
+      advice: "Uzmanımızdan bir öneri",
+      showcase: "Çalışmalarımıza göz atın",
+      offer: "Size özel bir teklif",
+      event: "Bu etkinliği kaçırmayın",
+      behind_scenes: "İşimizin perde arkası",
+      recruitment: "Ekibimize katılın",
+    },
+    ctas: {
+      none: "Projenizi konuşalım",
+      site: "Web sitemizi ziyaret edin",
+      devis: "Teklif alın",
+      appeler: "Bizi arayın",
+      message: "Bize mesaj gönderin",
+      whatsapp: "Bize WhatsApp’tan yazın",
+      custom: "Projenizi konuşalım",
+    },
+    supportingEyebrow: "Uzmanlık alanımız",
+    supportingTitle: "Nasıl çalışıyoruz?",
+    supportingBody: "Her adımda özen ve yerel destek",
+    narration:
+      "{company} olarak önce sizi dinliyoruz. İhtiyaçlarınıza uygun bir çözüm buluyor ve projenizi adım adım hayata geçiriyoruz. {locationSentence} Aklınızdaki projeyi birlikte konuşalım.",
+  },
   zh: {
     professionalFallback: "您的 iNrCy 专业伙伴",
     sublineFallback: "以专业实力助力您的项目",
@@ -288,6 +316,7 @@ export function buildAiMediaNarrationFallback(args: {
     nl: location ? `In ${location} ondersteunen wij u met betrokken service dichtbij.` : "",
     pt: location ? `Em ${location}, acompanhamos o seu projeto com proximidade.` : "",
     th: location ? `ใน${location} เราพร้อมดูแลคุณอย่างใกล้ชิด` : "",
+    tr: location ? `${location} ve çevresinde hizmet veriyoruz.` : "",
     zh: location ? `在${location}，我们为您提供贴近需求的本地服务。` : "",
   };
 

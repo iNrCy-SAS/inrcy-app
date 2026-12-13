@@ -114,7 +114,7 @@ export default function BadgeLeadButton({ slug, language }: Props) {
         ? createPortal(
             <div className={styles.sheetLayer} aria-hidden={false}>
               <button type="button" className={styles.sheetBackdrop} aria-label={badgeText.close} onClick={closeSheet} />
-              <div className={`${styles.sheet} ${styles.leadSheet}`} role="dialog" aria-modal="true" aria-label={badgeText.leadDialogTitle}>
+              <div className={`${styles.sheet} ${styles.leadSheet}`} role="dialog" lang={badgeLanguage} aria-modal="true" aria-label={badgeText.leadDialogTitle}>
                 <div className={styles.sheetHeader}>
                   <div>
                     <strong>{badgeText.leadDialogTitle}</strong>

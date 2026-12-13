@@ -10,6 +10,7 @@ export const CLIENT_LANGUAGE_OPTIONS = [
   { value: "pt", label: "Português" },
   { value: "th", label: "ไทย" },
   { value: "zh", label: "中文（简体）" },
+  { value: "tr", label: "Türkçe" },
 ] as const;
 
 export type ClientLanguageCode = (typeof CLIENT_LANGUAGE_OPTIONS)[number]["value"];
@@ -28,6 +29,8 @@ const LANGUAGE_VALUES = new Set<string>(CLIENT_LANGUAGE_OPTIONS.map((option) => 
 export function normalizeClientLanguage(value: unknown): ClientLanguageCode {
   const raw = String(value || "").trim().toLowerCase();
   if (LANGUAGE_VALUES.has(raw)) return raw as ClientLanguageCode;
+  const base = /^([a-z]{2})(?:[-_][a-z0-9]{2,8})+$/.exec(raw)?.[1];
+  if (base && LANGUAGE_VALUES.has(base)) return base as ClientLanguageCode;
   if (["english", "anglais"].includes(raw)) return "en";
   if (["spanish", "espagnol"].includes(raw)) return "es";
   if (["italian", "italien"].includes(raw)) return "it";
@@ -36,6 +39,7 @@ export function normalizeClientLanguage(value: unknown): ClientLanguageCode {
   if (["portuguese", "portugais"].includes(raw)) return "pt";
   if (["thai", "thailandais", "thaïlandais", "ภาษาไทย", "th-th"].includes(raw)) return "th";
   if (["chinese", "simplified chinese", "chinois", "chinois simplifié", "中文", "简体中文", "zh-cn", "zh_cn", "zh-hans"].includes(raw)) return "zh";
+  if (["turkish", "turc", "turque", "türkçe", "turkce"].includes(raw)) return "tr";
   return DEFAULT_CLIENT_LANGUAGE;
 }
 
@@ -49,6 +53,7 @@ export function getClientLocale(language: unknown) {
   if (lang === "pt") return "pt-PT";
   if (lang === "th") return "th-TH";
   if (lang === "zh") return "zh-CN";
+  if (lang === "tr") return "tr-TR";
   return "fr-FR";
 }
 
@@ -682,6 +687,65 @@ const CALENDAR_TEXTS: Record<ClientLanguageCode, CalendarClientTexts> = {
       footer: "การแจ้งเตือนนี้ส่งโดยอัตโนมัติจาก iNr'Calendar ซึ่งเป็นบริการของ iNrCy",
     },
   },
+  tr: {
+    htmlLang: "tr",
+    generic: {
+      greeting: (name) => (name ? `Merhaba ${name},` : "Merhaba,"),
+      professional: "Hizmet sağlayıcınız",
+      client: "Müşteri",
+      appointment: "Randevu",
+      automaticMail: "Bu e-posta iNr’Calendar tarafından otomatik olarak gönderilmiştir.",
+    },
+    labels: {
+      date: "Tarih",
+      time: "Saat",
+      reason: "Konu",
+      location: "Yer",
+      professional: "İlgili kişi",
+      phone: "Telefon",
+      usefulInfo: "Yararlı bilgiler",
+      requestedDate: "Talep edilen tarih",
+      requestedTime: "Talep edilen saat",
+      yourMessage: "Mesajınız",
+      email: "E-posta",
+      appointmentReason: "Randevu konusu",
+      address: "Adres",
+      provider: "Hizmet sağlayıcı",
+    },
+    confirmation: {
+      subjectCreated: (eventTitle) => `Randevunuz onaylandı – ${eventTitle}`,
+      subjectUpdated: (eventTitle) => `Randevunuz güncellendi – ${eventTitle}`,
+      titleCreated: "Randevunuz onaylandı",
+      titleUpdated: "Randevunuz güncellendi",
+      statusCreated: "RANDEVU ONAYLANDI",
+      statusUpdated: "RANDEVU GÜNCELLENDİ",
+      introCreated: (companyName) => `${companyName} ile randevunuz kaydedildi.`,
+      introUpdated: (companyName) => `${companyName} ile randevunuzun ayrıntıları güncellendi.`,
+      detailsTitle: "Randevu bilgileri",
+    },
+    rejection: {
+      subject: (companyName) => `Randevu talebiniz onaylanamadı – ${companyName}`,
+      title: "Randevu talebiniz onaylanamadı",
+      status: "TALEP ONAYLANAMADI",
+      detailsTitle: "Talep bilgileri",
+      intro: (companyName) => `${companyName} ile seçtiğiniz saat için randevu talebiniz onaylanamadı.`,
+      action: "iNr’Badge üzerinden başka bir saat seçebilir veya doğrudan hizmet sağlayıcınızla iletişime geçebilirsiniz.",
+      textTitle: "Randevu talebiniz onaylanamadı",
+    },
+    reminder: {
+      offsetLabel: (minutes) => minutes % 60 === 0 ? `${minutes / 60} saat önce` : `${minutes} dakika önce`,
+      subject: (offsetLabel, eventTitle) => `Randevu hatırlatması (${offsetLabel}) – ${eventTitle}`,
+      badgePrefix: "HATIRLATMA",
+      title: "Randevunuz yaklaşıyor",
+      intro: (dateTime, companyName) => `${companyName} ile randevunuzun tarih ve saati ${dateTime} olarak onaylandı.`,
+      sectionTitle: "Randevu bilgileriniz",
+      secondaryTitle: "Bilmeniz gerekenler",
+      defaultUsefulInfo: "Gerekirse lütfen birkaç dakika erken gelin. Beklenmedik bir durum olursa doğrudan hizmet sağlayıcınızla iletişime geçin.",
+      contactPro: (proName) => `${proName} ile iletişime geç`,
+      openAddress: "Adresi haritada aç",
+      footer: "Bu hatırlatma, bir iNrCy hizmeti olan iNr’Calendar tarafından otomatik olarak gönderilmiştir.",
+    },
+  },
   zh: {
     htmlLang: "zh-CN",
     generic: {
@@ -924,6 +988,55 @@ const DOCUMENT_TEXTS: Record<ClientLanguageCode, DocumentClientTexts> = {
     operationCategories: { vente: "การขาย", prestation: "การให้บริการ", mixte: "การขาย + การให้บริการ" },
     mail: { subjectInvoice: (ref) => `ใบแจ้งหนี้ของคุณ${ref ? ` ${ref}` : ""}`, subjectQuote: (ref) => `ใบเสนอราคาของคุณ${ref ? ` ${ref}` : ""}`, bodyInvoice: (name, ref) => [`สวัสดี${name ? ` ${name}` : ""},`, "", `กรุณาดูใบแจ้งหนี้${ref ? ` ${ref}` : ""} ที่แนบมาพร้อมนี้`, "", "หากต้องการข้อมูลเพิ่มเติม โปรดติดต่อเรา"].join("\n"), bodyQuote: (name, ref) => [`สวัสดี${name ? ` ${name}` : ""},`, "", `กรุณาดูใบเสนอราคา${ref ? ` ${ref}` : ""} ที่แนบมาพร้อมนี้`, "", "หากมีคำถามหรือต้องการแก้ไข โปรดติดต่อเรา"].join("\n") },
   },
+  tr: {
+    titles: { invoice: "FATURA", depositInvoice: "AVANS FATURASI", creditNote: "ALACAK DEKONTU", quote: "FİYAT TEKLİFİ" },
+    labels: {
+      date: "Tarih",
+      dueDate: "Son ödeme tarihi",
+      serviceDelivery: "Hizmet / teslimat",
+      period: "Dönem",
+      provider: "Hizmet sağlayıcı",
+      client: "Müşteri",
+      phone: "Telefon",
+      email: "E-posta",
+      siren: "SIREN",
+      vat: "KDV",
+      deliveryAddress: "Teslimat adresi",
+      designation: "Açıklama",
+      quantity: "Miktar",
+      unitPriceHT: "Birim fiyat (KDV hariç)",
+      totalHT: "KDV hariç toplam",
+      totalVAT: "Toplam KDV",
+      totalTTC: "KDV dâhil toplam",
+      discount: "İndirim",
+      totalDue: "Ödenecek tutar",
+      payment: "Ödeme",
+      category: "Kategori",
+      serviceDateDelivery: "Hizmet / teslimat tarihi",
+      servicePeriod: "Hizmet dönemi",
+      purchaseOrderReference: "Sipariş numarası / PO",
+      deposit: "Avans",
+      depositRequested: "Talep edilen avans",
+      vatOnDebits: "Tahakkuk esasına göre KDV",
+      lateFees: "Gecikme cezası",
+      recoveryFee40: "Ödeme gecikirse tahsilat masrafları için 40 € tutarında sabit tazminat uygulanır.",
+      vatNotApplicable: "KDV uygulanmaz",
+      status: "Durum",
+      continuation: "Hizmetlerin devamı",
+      goodForAgreement: "Okudum ve kabul ediyorum",
+      signature: "İmza",
+      pricesInCurrency: (currency) => `Fiyatlar ${currency} cinsindendir.`,
+      quoteValidity: (days) => `Bu teklif ${days} gün geçerlidir.`,
+    },
+    paymentMethods: { virement: "Banka havalesi", cb: "Banka veya kredi kartı", cheque: "Çek", especes: "Nakit", abonnement: "Abonelik" },
+    operationCategories: { vente: "Satış", prestation: "Hizmet", mixte: "Satış ve hizmet" },
+    mail: {
+      subjectInvoice: (ref) => ref ? `${ref} numaralı faturanız` : "Faturanız",
+      subjectQuote: (ref) => ref ? `${ref} numaralı fiyat teklifiniz` : "Fiyat teklifiniz",
+      bodyInvoice: (name, ref) => [name ? `Merhaba ${name},` : "Merhaba,", "", ref ? `${ref} numaralı faturanızı ekte bulabilirsiniz.` : "Faturanızı ekte bulabilirsiniz.", "", "Sorularınız için benimle iletişime geçebilirsiniz."].join("\n"),
+      bodyQuote: (name, ref) => [name ? `Merhaba ${name},` : "Merhaba,", "", ref ? `${ref} numaralı fiyat teklifinizi ekte bulabilirsiniz.` : "Fiyat teklifinizi ekte bulabilirsiniz.", "", "Sorularınız veya değişiklik talepleriniz için benimle iletişime geçebilirsiniz."].join("\n"),
+    },
+  },
   zh: {
     titles: { invoice: "发票", depositInvoice: "预付款发票", creditNote: "贷项通知单", quote: "报价单" },
     labels: {
@@ -963,6 +1076,7 @@ const DOCUMENT_STATUS_TEXTS: Record<ClientLanguageCode, Record<string, string>> 
   nl: { brouillon: "Concept", envoye: "Verzonden", paye: "Betaald", en_attente_paiement: "In afwachting van betaling", accepte: "Geaccepteerd", annule: "Geannuleerd" },
   pt: { brouillon: "Rascunho", envoye: "Enviado", paye: "Pago", en_attente_paiement: "Pagamento pendente", accepte: "Aceite", annule: "Cancelado" },
   th: { brouillon: "แบบร่าง", envoye: "ส่งแล้ว", paye: "ชำระแล้ว", en_attente_paiement: "รอชำระเงิน", accepte: "ยอมรับแล้ว", annule: "ยกเลิกแล้ว" },
+  tr: { brouillon: "Taslak", envoye: "Gönderildi", paye: "Ödendi", en_attente_paiement: "Ödeme bekleniyor", accepte: "Kabul edildi", annule: "İptal edildi" },
   zh: { brouillon: "草稿", envoye: "已发送", paye: "已付款", en_attente_paiement: "待付款", accepte: "已接受", annule: "已取消" },
 };
 
@@ -984,4 +1098,67 @@ export function buildDocumentMailTexts(kind: "facture" | "devis", prefs: ClientE
 
 export function getCalendarClientTexts(language: unknown) {
   return CALENDAR_TEXTS[normalizeClientLanguage(language)] || CALENDAR_TEXTS.fr;
+}
+
+// The contact's language and the professional's dashboard language are independent.
+export type CalendarMailPreferences = ClientExchangePreferences & { proLanguage?: ClientLanguageCode };
+
+export function buildCalendarMailPreferences(row: unknown): CalendarMailPreferences {
+  const appLanguage = row && typeof row === "object" && "app_language" in row ? row.app_language : null;
+  return { ...buildClientExchangePreferences(row), proLanguage: normalizeClientLanguage(appLanguage) };
+}
+
+export function normalizeCalendarSubject(value: string) {
+  // MIME encoding is handled by the transport. Keep all scripts, but never header line breaks.
+  return value.normalize("NFC").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/gu, " ").trim();
+}
+
+const CALENDAR_PRO_TEXTS = {
+  fr: {
+    htmlLang: "fr", locale: "fr-FR",
+    clientEmail: "Email client", clientPhone: "Téléphone client", notes: "Notes / précisions",
+    contactClient: "Contacter le client", callClient: "Appeler le client", openCalendar: "Ouvrir iNr'Calendar",
+    created: "Nouveau rendez-vous enregistré", updated: "Rendez-vous mis à jour",
+    subjectUpdated: "Mise à jour RDV iNr'Calendar",
+    introCreated: "Le rendez-vous est bien enregistré dans votre agenda.",
+    introUpdated: "Le rendez-vous a été mis à jour dans votre agenda.",
+    reminderSubject: "Rappel pro iNr'Calendar", reminderTitle: "Rendez-vous à venir",
+    reminderIntro: (when: string) => `Voici le rappel de votre rendez-vous prévu le ${when}.`,
+    reminderSection: "Vue terrain", reminderSecondary: "Coordonnées & détails",
+    reminderFooter: "Rappel automatique envoyé par iNr'Calendar, produit iNrCy. Retrouvez vos rendez-vous dans votre agenda.",
+    eventTitle: "Intitulé", eventInfo: "Informations",
+    openAgenda: "Ouvrir l’agenda", soon: "bientôt",
+    savedTitle: "Rendez-vous enregistré dans iNrCalendar",
+    savedBody: (title: string, when: string, enabled: boolean) => `“${title}” est bien positionné pour le ${when}. ${enabled
+      ? "Les rappels suivront les réglages iNr’Calendar pour le pro, le contact lié et les invités renseignés."
+      : "Les rappels sont désactivés pour ce rendez-vous."}`,
+    notificationTitle: (title: string) => `Rappel rendez-vous : ${title}`,
+    notificationBody: (when: string, address: string) => `Votre rendez-vous est prévu le ${when}${address ? ` à ${address}` : ""}.`,
+  },
+  tr: {
+    htmlLang: "tr", locale: "tr-TR",
+    clientEmail: "Müşterinin e-posta adresi", clientPhone: "Müşterinin telefonu", notes: "Notlar ve ayrıntılar",
+    contactClient: "Müşteriye e-posta gönder", callClient: "Müşteriyi ara", openCalendar: "iNr’Calendar’ı aç",
+    created: "Yeni randevu kaydedildi", updated: "Randevu güncellendi",
+    subjectUpdated: "iNr’Calendar randevusu güncellendi",
+    introCreated: "Randevu takviminize kaydedildi.",
+    introUpdated: "Takviminizdeki randevu güncellendi.",
+    reminderSubject: "iNr’Calendar randevu hatırlatması", reminderTitle: "Yaklaşan randevu",
+    reminderIntro: (when: string) => `Yaklaşan randevunuzun tarih ve saati: ${when}.`,
+    reminderSection: "Randevu bilgileri", reminderSecondary: "İletişim bilgileri ve ayrıntılar",
+    reminderFooter: "Bu hatırlatma iNr’Calendar tarafından otomatik olarak gönderilmiştir. Randevularınızı takviminizde görebilirsiniz.",
+    eventTitle: "Randevu konusu", eventInfo: "Bilgiler",
+    openAgenda: "Takvimi aç", soon: "yakında",
+    savedTitle: "Randevu iNr’Calendar’a kaydedildi",
+    savedBody: (title: string, when: string, enabled: boolean) => `“${title}” randevusu kaydedildi. Tarih ve saat: ${when}. ${enabled
+      ? "Size, ilgili kişiye ve davetlilere iNr’Calendar ayarlarına göre hatırlatma gönderilecek."
+      : "Bu randevu için hatırlatmalar kapalı."}`,
+    notificationTitle: (title: string) => `Randevu hatırlatması: ${title}`,
+    notificationBody: (when: string, address: string) => `Randevu tarihi ve saati: ${when}.${address ? ` Adres: ${address}` : ""}`,
+  },
+} as const;
+
+export function getCalendarProTexts(language: unknown) {
+  // Preserve the original French professional template where there is no dedicated copy yet.
+  return normalizeClientLanguage(language) === "tr" ? CALENDAR_PRO_TEXTS.tr : CALENDAR_PRO_TEXTS.fr;
 }

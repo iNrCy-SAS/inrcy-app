@@ -302,6 +302,7 @@ async function loadBadgeQrCopy(): Promise<BadgeQrCopy> {
     "pt-PT": () => import("@/messages/pt-PT/settings.json"),
     "th-TH": () => import("@/messages/th-TH/settings.json"),
     "zh-CN": () => import("@/messages/zh-CN/settings.json"),
+    "tr-TR": () => import("@/messages/tr-TR/settings.json"),
   };
   const { default: messages } = await loaders[locale]();
   const t = createTranslator({ locale, messages });

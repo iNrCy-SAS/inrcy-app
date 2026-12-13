@@ -62,6 +62,7 @@ const headings = {
   nl: "Vind ons online",
   pt: "Encontre-nos online",
   th: "ติดตามเราทางออนไลน์",
+  tr: "Bizi takip edin",
   zh: "关注我们的线上账号",
 };
 

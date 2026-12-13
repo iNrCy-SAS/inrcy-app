@@ -43,9 +43,9 @@ test("unsupported raw vision never silently swaps the selected writer engine", (
   assert.doesNotMatch(routing, /model:\s*visionFallbackModel/);
 });
 
-test("full live QA certifies all nine supported languages", () => {
+test("full live QA certifies all ten supported languages", () => {
   const script = read("scripts/qa-ai-gateway-live.mjs");
-  for (const code of ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh"]) {
+  for (const code of ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh", "tr"]) {
     assert.match(script, new RegExp(`language:\\s*"${code}"`));
   }
 });

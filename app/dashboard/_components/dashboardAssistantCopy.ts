@@ -20,7 +20,7 @@ type CollaborationCopy = {
   activityStatuses: Record<"running" | "completed" | "blocked" | "failed", string>;
 };
 type OnboardingCopy = { onboardingGreeting: string; onboardingMessage: string; onboardingConnect: string; onboardingRequest: string };
-type AssistantLanguage = "fr" | "en" | "es" | "it" | "de" | "nl" | "pt" | "th" | "zh";
+type AssistantLanguage = "fr" | "en" | "es" | "it" | "de" | "nl" | "pt" | "th" | "zh" | "tr";
 type UtilityCopy = Record<"minimize" | "restore" | "human" | "reviewTitle" | "reviewNote" | "copySummary" | "emailDraft" | "requestLabel" | "exchangeLabel", string>;
 type StudioDraftCopy = Record<"insertStudioImage" | "insertStudioVideo" | "studioDraftInsertedImage" | "studioDraftInsertedVideo" | "studioDraftUnavailable" | "studioDraftBusy", string>;
 type RecoveryCopy = Record<"reference" | "interrupted", string>;
@@ -37,6 +37,7 @@ const ONBOARDING_COPY: Record<string, OnboardingCopy> = {
   nl: { onboardingGreeting: "Hallo en welkom bij iNrCy! 👋", onboardingMessage: "Ik ben iNr’Assistant. Eerst verbinden we je kanalen: Google Business als je een profiel hebt, daarna de andere kanalen. Vervolgens vullen we je bedrijfs-DNA aan en eindigen we met iNr’Badge.", onboardingConnect: "Mijn kanalen verbinden", onboardingRequest: "Help me mijn kanalen te verbinden, te beginnen met Google Business als ik een profiel heb." },
   pt: { onboardingGreeting: "Olá e boas-vindas ao iNrCy! 👋", onboardingMessage: "Sou o iNr’Assistant. O primeiro passo é ligar os seus canais, começando pelo Google Business se tiver uma ficha, depois os restantes. Completaremos o ADN em seguida e terminaremos com o iNr’Badge.", onboardingConnect: "Ligar os meus canais", onboardingRequest: "Ajude-me a ligar os meus canais, começando pelo Google Business se tiver uma ficha." },
   th: { onboardingGreeting: "สวัสดีและยินดีต้อนรับสู่ iNrCy! 👋", onboardingMessage: "ฉันคือ iNr’Assistant ขั้นแรกคือเชื่อมต่อช่องทางของคุณ เริ่มจาก Google Business หากคุณมีโปรไฟล์ แล้วจึงเชื่อมต่อช่องทางอื่น จากนั้นค่อยกรอก DNA ธุรกิจและทำ iNr’Badge เป็นขั้นตอนสุดท้าย", onboardingConnect: "เชื่อมต่อช่องทางของฉัน", onboardingRequest: "ช่วยฉันเชื่อมต่อช่องทาง โดยเริ่มจาก Google Business หากฉันมีโปรไฟล์" },
+  tr: {onboardingGreeting: "Merhaba, iNrCy’ye hoş geldiniz! 👋", onboardingMessage: "Ben iNr’Assistant. İlk adımda kanallarınızı bağlayacağız. Google Business profiliniz varsa onunla başlayıp diğer kanallarınıza geçelim. Ardından işletmenizin DNA’sını tamamlayacağız. Son adımda iNr’Badge’i ayarlayacağız.", onboardingConnect: "Kanallarımı bağla", onboardingRequest: "Kanallarımı bağlamama yardımcı ol. Google Business profilim varsa onunla başla."},
   zh: { onboardingGreeting: "你好，欢迎使用 iNrCy！👋", onboardingMessage: "我是 iNr’Assistant。第一步是连接你的渠道：如果有 Google Business 商家资料，就从它开始，然后连接其他渠道。之后再完善企业 DNA，最后完成 iNr’Badge。", onboardingConnect: "连接我的渠道", onboardingRequest: "请帮我连接渠道，如果我有 Google Business 商家资料，就从它开始。" },
 };
 
@@ -91,6 +92,25 @@ const COPY: Record<string, AssistantCopy> = {
     unavailable: "ไม่สามารถรับคำตอบได้ โปรดลองอีกครั้งในอีกสักครู่", timeout: "คำตอบใช้เวลานานเกินไป คุณสามารถลองอีกครั้งได้",
     newChat: "บทสนทนาใหม่", you: "คุณ", suggestions: ["เตรียมโพสต์", "เชื่อมต่อช่องทาง", "จัดโครงสร้างข้อมูลธุรกิจของฉัน"],
   },
+  tr: {
+    open: "iNr’Assistant’ı aç",
+    close: "iNr’Assistant’ı kapat",
+    intro: "İçerik hazırlamanıza ve iNrCy’yi kullanmanıza yardımcı oluyorum.",
+    prompt: "Nasıl yardımcı olabilirim?",
+    placeholder: "İsteğinizi yazın…",
+    send: "Gönder",
+    pending: "Düşünüyorum…",
+    retry: "Tekrar dene",
+    unavailable: "Yanıt alınamadı. Lütfen biraz sonra tekrar deneyin.",
+    timeout: "Yanıt beklenenden uzun sürdü. Tekrar deneyebilirsiniz.",
+    newChat: "Yeni sohbet",
+    you: "Siz",
+    suggestions: [
+     "Bir gönderi hazırla",
+     "Bir kanal bağla",
+     "İşletme profilimi düzenle"
+    ]
+  },
   zh: {
     open: "打开 iNr’Assistant", close: "关闭 iNr’Assistant", intro: "我可以帮助你准备内容并使用 iNrCy。",
     prompt: "有什么可以帮你？", placeholder: "你的需求…", send: "发送", pending: "思考中…", retry: "重试",
@@ -108,11 +128,12 @@ const UTILITY_COPY: Record<AssistantLanguage, UtilityCopy> = {
   nl: { minimize: "Gesprek verkleinen", restore: "Gesprek hervatten", human: "Contact met het iNrCy-team", reviewTitle: "Je verzoek aan het iNrCy-team", reviewNote: "Controleer en bewerk het bericht voordat je het verzendt. Er wordt niets automatisch verstuurd.", copySummary: "Bericht kopiëren", emailDraft: "Mijn e-mail openen", requestLabel: "Mijn verzoek", exchangeLabel: "Laatste gesprek met iNr’Assistant" },
   pt: { minimize: "Minimizar conversa", restore: "Retomar conversa", human: "Contactar a equipa iNrCy", reviewTitle: "O seu pedido à equipa iNrCy", reviewNote: "Reveja e ajuste a mensagem antes de a enviar. Nada é enviado automaticamente.", copySummary: "Copiar mensagem", emailDraft: "Abrir o meu email", requestLabel: "O meu pedido", exchangeLabel: "Última troca com iNr’Assistant" },
   th: { minimize: "ย่อบทสนทนา", restore: "กลับสู่บทสนทนา", human: "ติดต่อทีม iNrCy", reviewTitle: "คำขอถึงทีม iNrCy", reviewNote: "ตรวจสอบและแก้ไขข้อความก่อนส่ง ไม่มีการส่งโดยอัตโนมัติ", copySummary: "คัดลอกข้อความ", emailDraft: "เปิดอีเมลของฉัน", requestLabel: "คำขอของฉัน", exchangeLabel: "บทสนทนาล่าสุดกับ iNr’Assistant" },
+  tr: {minimize: "Sohbeti küçült", restore: "Sohbete dön", human: "iNrCy ekibiyle iletişime geç", reviewTitle: "iNrCy ekibine iletmek istediğiniz talep", reviewNote: "Göndermeden önce mesajı inceleyip düzenleyin. Mesaj otomatik olarak gönderilmez.", copySummary: "Mesajı kopyala", emailDraft: "E-postamı aç", requestLabel: "Talebim", exchangeLabel: "iNr’Assistant ile son yazışmam"},
   zh: { minimize: "最小化对话", restore: "继续对话", human: "联系 iNrCy 团队", reviewTitle: "你向 iNrCy 团队的请求", reviewNote: "发送前请检查并修改消息。不会自动发送任何内容。", copySummary: "复制消息", emailDraft: "打开我的邮件", requestLabel: "我的请求", exchangeLabel: "与 iNr’Assistant 的最近交流" },
 };
 
 export function dashboardAssistantCopy(locale: string): DashboardAssistantCopy {
-  const language = locale.toLowerCase().split("-")[0] as keyof typeof UTILITY_COPY;
+  const language = locale.toLowerCase().split(/[-_]/u)[0] as keyof typeof UTILITY_COPY;
   const studioDraft: Record<AssistantLanguage, StudioDraftCopy> = {
     fr: { insertStudioImage: "Insérer dans iNrStudio — Image", insertStudioVideo: "Insérer dans iNrStudio — Vidéo", studioDraftInsertedImage: "Le prompt est inséré dans iNrStudio — Image. Vérifiez les critères, puis lancez la génération quand vous le souhaitez.", studioDraftInsertedVideo: "Le prompt est inséré dans iNrStudio — Vidéo. Vérifiez les critères, puis lancez la génération quand vous le souhaitez.", studioDraftUnavailable: "Le prompt n’a pas pu être inséré dans iNrStudio. Réessayez ; aucune génération n’a été lancée.", studioDraftBusy: "iNrStudio est en cours de chargement ou de création. Réessayez une fois l’opération terminée." },
     en: { insertStudioImage: "Insert into iNrStudio — Image", insertStudioVideo: "Insert into iNrStudio — Video", studioDraftInsertedImage: "The prompt is inserted into iNrStudio — Image. Review the settings, then start generation whenever you are ready.", studioDraftInsertedVideo: "The prompt is inserted into iNrStudio — Video. Review the settings, then start generation whenever you are ready.", studioDraftUnavailable: "The prompt could not be inserted into iNrStudio. Try again; no generation was started.", studioDraftBusy: "iNrStudio is loading or creating media. Try again once the operation is complete." },
@@ -122,10 +143,11 @@ export function dashboardAssistantCopy(locale: string): DashboardAssistantCopy {
     nl: { insertStudioImage: "Invoegen in iNrStudio — Afbeelding", insertStudioVideo: "Invoegen in iNrStudio — Video", studioDraftInsertedImage: "De prompt staat in iNrStudio — Afbeelding. Controleer de instellingen en start de generatie wanneer je wilt.", studioDraftInsertedVideo: "De prompt staat in iNrStudio — Video. Controleer de instellingen en start de generatie wanneer je wilt.", studioDraftUnavailable: "De prompt kon niet in iNrStudio worden ingevoegd. Probeer opnieuw; er is geen generatie gestart.", studioDraftBusy: "iNrStudio laadt of maakt media. Probeer het opnieuw zodra de bewerking klaar is." },
     pt: { insertStudioImage: "Inserir no iNrStudio — Imagem", insertStudioVideo: "Inserir no iNrStudio — Vídeo", studioDraftInsertedImage: "O prompt foi inserido no iNrStudio — Imagem. Reveja os critérios e inicie a geração quando quiser.", studioDraftInsertedVideo: "O prompt foi inserido no iNrStudio — Vídeo. Reveja os critérios e inicie a geração quando quiser.", studioDraftUnavailable: "Não foi possível inserir o prompt no iNrStudio. Tente novamente; nenhuma geração foi iniciada.", studioDraftBusy: "O iNrStudio está a carregar ou a criar conteúdos. Tente novamente quando a operação terminar." },
     th: { insertStudioImage: "แทรกใน iNrStudio — รูปภาพ", insertStudioVideo: "แทรกใน iNrStudio — วิดีโอ", studioDraftInsertedImage: "แทรกพรอมต์ใน iNrStudio — รูปภาพแล้ว ตรวจสอบการตั้งค่าแล้วเริ่มสร้างเมื่อคุณพร้อม", studioDraftInsertedVideo: "แทรกพรอมต์ใน iNrStudio — วิดีโอแล้ว ตรวจสอบการตั้งค่าแล้วเริ่มสร้างเมื่อคุณพร้อม", studioDraftUnavailable: "แทรกพรอมต์ใน iNrStudio ไม่สำเร็จ โปรดลองอีกครั้ง ยังไม่ได้เริ่มสร้างสื่อ", studioDraftBusy: "iNrStudio กำลังโหลดหรือสร้างสื่อ โปรดลองอีกครั้งเมื่อเสร็จสิ้น" },
+    tr: {insertStudioImage: "iNrStudio’ya ekle — Görsel", insertStudioVideo: "iNrStudio’ya ekle — Video", studioDraftInsertedImage: "İstem iNrStudio’nun Görsel bölümüne eklendi. Ayarları kontrol edin ve hazır olduğunuzda oluşturmayı başlatın.", studioDraftInsertedVideo: "İstem iNrStudio’nun Video bölümüne eklendi. Ayarları kontrol edin ve hazır olduğunuzda oluşturmayı başlatın.", studioDraftUnavailable: "İstem iNrStudio’ya eklenemedi. Tekrar deneyin. Oluşturma başlatılmadı.", studioDraftBusy: "iNrStudio yükleniyor veya medya oluşturuyor. İşlem tamamlanınca tekrar deneyin."},
     zh: { insertStudioImage: "插入 iNrStudio — 图片", insertStudioVideo: "插入 iNrStudio — 视频", studioDraftInsertedImage: "提示词已插入 iNrStudio — 图片。请检查设置，并在准备好后开始生成。", studioDraftInsertedVideo: "提示词已插入 iNrStudio — 视频。请检查设置，并在准备好后开始生成。", studioDraftUnavailable: "无法将提示词插入 iNrStudio。请重试；尚未开始任何生成。", studioDraftBusy: "iNrStudio 正在加载或创建媒体。请在操作完成后重试。" },
   };
-  const nextSteps = { fr: "Je dois faire quoi ?", en: "What should I do next?", es: "¿Qué debo hacer ahora?", it: "Cosa devo fare adesso?", de: "Was soll ich als Nächstes tun?", nl: "Wat moet ik nu doen?", pt: "O que devo fazer agora?", th: "ฉันควรทำอะไรต่อ?", zh: "接下来我该做什么？" };
-  const newReply = { fr: "Nouvelle réponse", en: "New reply", es: "Nueva respuesta", it: "Nuova risposta", de: "Neue Antwort", nl: "Nieuw antwoord", pt: "Nova resposta", th: "คำตอบใหม่", zh: "新回复" };
+  const nextSteps = { fr: "Je dois faire quoi ?", en: "What should I do next?", es: "¿Qué debo hacer ahora?", it: "Cosa devo fare adesso?", de: "Was soll ich als Nächstes tun?", nl: "Wat moet ik nu doen?", pt: "O que devo fazer agora?", th: "ฉันควรทำอะไรต่อ?", tr: "Şimdi ne yapmalıyım?", zh: "接下来我该做什么？" };
+  const newReply = { fr: "Nouvelle réponse", en: "New reply", es: "Nueva respuesta", it: "Nuova risposta", de: "Neue Antwort", nl: "Nieuw antwoord", pt: "Nova resposta", th: "คำตอบใหม่", tr: "Yeni yanıt", zh: "新回复" };
   const recovery: Record<AssistantLanguage, RecoveryCopy> = {
     fr: { reference: "Référence :", interrupted: "La conversation a été restaurée. La réponse a été interrompue ; réessayez pour vérifier ou reprendre la même demande." },
     en: { reference: "Reference:", interrupted: "Your conversation was restored. The reply was interrupted; retry to check or resume the same request." },
@@ -135,6 +157,7 @@ export function dashboardAssistantCopy(locale: string): DashboardAssistantCopy {
     nl: { reference: "Referentie:", interrupted: "Je gesprek is hersteld. Het antwoord werd onderbroken; probeer opnieuw om dezelfde aanvraag te controleren of te hervatten." },
     pt: { reference: "Referência:", interrupted: "A conversa foi restaurada. A resposta foi interrompida; tente novamente para verificar ou retomar o mesmo pedido." },
     th: { reference: "รหัสอ้างอิง:", interrupted: "กู้คืนบทสนทนาแล้ว คำตอบถูกขัดจังหวะ โปรดลองอีกครั้งเพื่อตรวจสอบหรือดำเนินคำขอเดิมต่อ" },
+    tr: {reference: "Referans", interrupted: "Sohbetiniz geri yüklendi. Yanıt yarıda kesildi. Aynı isteği kontrol etmek veya sürdürmek için tekrar deneyin."},
     zh: { reference: "参考编号：", interrupted: "对话已恢复。回复被中断；请重试以检查或继续同一请求。" },
   };
   const inProgress = {
@@ -146,6 +169,7 @@ export function dashboardAssistantCopy(locale: string): DashboardAssistantCopy {
     nl: "Je aanvraag wordt nog verwerkt. Probeer het zo opnieuw om het antwoord te controleren.",
     pt: "O seu pedido ainda está em curso. Tente novamente dentro de momentos para verificar a resposta.",
     th: "คำขอของคุณยังอยู่ระหว่างดำเนินการ โปรดลองอีกครั้งในอีกสักครู่เพื่อตรวจสอบคำตอบ",
+    tr: "İsteğiniz hâlâ işleniyor. Yanıtı kontrol etmek için biraz sonra tekrar deneyin.",
     zh: "你的请求仍在处理中。请稍后重试以检查回复。",
   };
   const history: Record<AssistantLanguage, HistoryCopy> = {
@@ -157,6 +181,7 @@ export function dashboardAssistantCopy(locale: string): DashboardAssistantCopy {
     nl: { history: "Gespreksgeschiedenis", historyLoading: "Geschiedenis laden…", historyEmpty: "Er zijn nog geen opgeslagen gesprekken.", historyUnavailable: "De accountgeschiedenis is tijdelijk niet beschikbaar. Dit gesprek blijft open.", historyOlder: "De 20 recentste gesprekken worden getoond. De assistent kan oudere gesprekken terugvinden.", replaceDraft: "Je concept wordt vervangen. Dit gesprek openen?", openConversation: "Openen", keepDraft: "Concept bewaren" },
     pt: { history: "Histórico de conversas", historyLoading: "A carregar o histórico…", historyEmpty: "Ainda não há conversas guardadas.", historyUnavailable: "O histórico da conta está temporariamente indisponível. Esta conversa continua aberta.", historyOlder: "São apresentadas as 20 conversas mais recentes. O assistente pode encontrar trocas anteriores.", replaceDraft: "O rascunho será substituído. Abrir esta conversa?", openConversation: "Abrir", keepDraft: "Manter o rascunho" },
     th: { history: "ประวัติบทสนทนา", historyLoading: "กำลังโหลดประวัติ…", historyEmpty: "ยังไม่มีบทสนทนาที่บันทึกไว้", historyUnavailable: "ประวัติบัญชีไม่พร้อมใช้งานชั่วคราว บทสนทนานี้ยังเปิดอยู่", historyOlder: "แสดงบทสนทนาล่าสุด 20 รายการ ผู้ช่วยสามารถค้นหาบทสนทนาที่เก่ากว่าได้", replaceDraft: "ข้อความร่างจะถูกแทนที่ ต้องการเปิดบทสนทนานี้ไหม?", openConversation: "เปิด", keepDraft: "เก็บข้อความร่างไว้" },
+    tr: {history: "Sohbet geçmişi", historyLoading: "Geçmiş yükleniyor…", historyEmpty: "Henüz kayıtlı sohbet yok.", historyUnavailable: "Hesap geçmişine şu anda erişilemiyor. Bu sohbet açık kalacak.", historyOlder: "En son 20 sohbet gösteriliyor. Asistan daha eski yazışmaları bulabilir.", replaceDraft: "Bu sohbeti açarsanız taslağınız değiştirilecek. Devam edilsin mi?", openConversation: "Aç", keepDraft: "Taslağımı koru"},
     zh: { history: "对话历史", historyLoading: "正在加载历史记录…", historyEmpty: "尚无已保存的对话。", historyUnavailable: "账户历史记录暂时不可用。当前对话仍保持打开。", historyOlder: "显示最近20段对话。助手可以查找更早的交流。", replaceDraft: "你的草稿将被替换。要打开此对话吗？", openConversation: "打开", keepDraft: "保留草稿" },
   };
   const position: Record<AssistantLanguage, PositionCopy> = {
@@ -168,6 +193,7 @@ export function dashboardAssistantCopy(locale: string): DashboardAssistantCopy {
     nl: { moveLeft: "Venster naar links verplaatsen", moveRight: "Venster naar rechts verplaatsen" },
     pt: { moveLeft: "Mover a janela para a esquerda", moveRight: "Mover a janela para a direita" },
     th: { moveLeft: "ย้ายหน้าต่างไปทางซ้าย", moveRight: "ย้ายหน้าต่างไปทางขวา" },
+    tr: {moveLeft: "Pencereyi sola taşı", moveRight: "Pencereyi sağa taşı"},
     zh: { moveLeft: "将窗口移到左侧", moveRight: "将窗口移到右侧" },
   };
   const media: Record<AssistantLanguage, MediaCopy> = {
@@ -179,6 +205,7 @@ export function dashboardAssistantCopy(locale: string): DashboardAssistantCopy {
     nl: { mediaProcessing: "Je media wordt gemaakt.", mediaFailed: "Het maken van de media is mislukt.", mediaReady: "Gemaakte media", mediaLibrary: "Bekijken in mijn media", keepWorking: "Je kunt dit venster verkleinen en de app blijven gebruiken." },
     pt: { mediaProcessing: "O seu conteúdo está a ser criado.", mediaFailed: "Não foi possível criar o conteúdo.", mediaReady: "Conteúdo criado", mediaLibrary: "Ver nos meus conteúdos", keepWorking: "Pode minimizar esta janela e continuar a utilizar a aplicação." },
     th: { mediaProcessing: "กำลังสร้างสื่อของคุณ", mediaFailed: "สร้างสื่อไม่สำเร็จ", mediaReady: "สื่อที่สร้างแล้ว", mediaLibrary: "ดูในสื่อของฉัน", keepWorking: "คุณสามารถย่อหน้าต่างนี้แล้วใช้งานแอปต่อได้" },
+    tr: {mediaProcessing: "Medyanız oluşturuluyor.", mediaFailed: "Medya oluşturulamadı.", mediaReady: "Oluşturulan medya", mediaLibrary: "Medyalarımda görüntüle", keepWorking: "Bu pencereyi küçültüp uygulamayı kullanmaya devam edebilirsiniz."},
     zh: { mediaProcessing: "正在创建你的媒体。", mediaFailed: "媒体创建失败。", mediaReady: "已创建的媒体", mediaLibrary: "在我的媒体中查看", keepWorking: "你可以最小化此窗口并继续使用应用。" },
   };
   const collaboration: Record<string, CollaborationCopy> = {
@@ -190,6 +217,7 @@ export function dashboardAssistantCopy(locale: string): DashboardAssistantCopy {
     nl: { collaboration: "Samenwerking", collaborating: "In samenwerking met", activityUnconfirmed: "Controleren", activityStatuses: { running: "Bezig", completed: "Klaar", blocked: "Vraag open", failed: "Mislukt" } },
     pt: { collaboration: "Colaboração", collaborating: "Em colaboração com", activityUnconfirmed: "Por verificar", activityStatuses: { running: "Em curso", completed: "Concluído", blocked: "Por esclarecer", failed: "Erro" } },
     th: { collaboration: "การทำงานร่วมกัน", collaborating: "ทำงานร่วมกับ", activityUnconfirmed: "ตรวจสอบสถานะ", activityStatuses: { running: "กำลังทำงาน", completed: "เสร็จแล้ว", blocked: "ต้องการข้อมูล", failed: "ไม่สำเร็จ" } },
+    tr: {collaboration: "İş birliği", collaborating: "Birlikte çalışılan ekip", activityUnconfirmed: "Durumu kontrol et", activityStatuses: {running: "Çalışıyor", completed: "Tamamlandı", blocked: "Bilgi gerekiyor", failed: "Başarısız"}},
     zh: { collaboration: "协作", collaborating: "正在协作：", activityUnconfirmed: "待确认", activityStatuses: { running: "进行中", completed: "已完成", blocked: "需补充", failed: "失败" } },
   };
   return { ...(COPY[language] || COPY.fr), ...(UTILITY_COPY[language] || UTILITY_COPY.fr), ...(media[language] || media.fr), ...(studioDraft[language] || studioDraft.fr), ...(position[language] || position.fr), ...(recovery[language] || recovery.fr), ...(history[language] || history.fr), ...(collaboration[language] || collaboration.fr), ...(ONBOARDING_COPY[language] || ONBOARDING_COPY.fr), inProgress: inProgress[language] || inProgress.fr, nextSteps: nextSteps[language] || nextSteps.fr, newReply: newReply[language] || newReply.fr };

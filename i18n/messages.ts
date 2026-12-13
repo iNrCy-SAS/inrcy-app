@@ -183,6 +183,26 @@ const MESSAGE_LOADERS: Record<AppLocale, () => Promise<AbstractIntlMessages>> = 
     public: (await import("../messages/zh-CN/public.json")).default,
     legal: (await import("../messages/zh-CN/legal.json")).default,
   }),
+  "tr-TR": async () => ({
+    common: (await import("../messages/tr-TR/common.json")).default,
+    dashboard: (await import("../messages/tr-TR/dashboard.json")).default,
+    stats: (await import("../messages/tr-TR/stats.json")).default,
+    mails: (await import("../messages/tr-TR/mails.json")).default,
+    reputation: (await import("../messages/tr-TR/reputation.json")).default,
+    booster: (await import("../messages/tr-TR/booster.json")).default,
+    agent: (await import("../messages/tr-TR/agent.json")).default,
+    gps: (await import("../messages/tr-TR/gps.json")).default,
+    media: (await import("../messages/tr-TR/media.json")).default,
+    auth: (await import("../messages/tr-TR/auth.json")).default,
+    agenda: (await import("../messages/tr-TR/agenda.json")).default,
+    crm: (await import("../messages/tr-TR/crm.json")).default,
+    growth: (await import("../messages/tr-TR/growth.json")).default,
+    documents: (await import("../messages/tr-TR/documents.json")).default,
+    settings: (await import("../messages/tr-TR/settings.json")).default,
+    shell: (await import("../messages/tr-TR/shell.json")).default,
+    public: (await import("../messages/tr-TR/public.json")).default,
+    legal: (await import("../messages/tr-TR/legal.json")).default,
+  }),
 };
 
 export async function loadAppMessages(locale: AppLocale | string): Promise<AbstractIntlMessages> {

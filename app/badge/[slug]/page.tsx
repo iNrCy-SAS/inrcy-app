@@ -10,7 +10,7 @@ import { getProfileLogoVersion } from "@/lib/profileLogo";
 import { dialCtaPhone, parseCtaPhoneNumbers } from "@/lib/ctaPhoneNumbers";
 import { normalizeInrBadgeShareSettings } from "@/lib/inrBadgeSettings";
 import { getInrBadgeThemeCssVariables, normalizeInrBadgeThemeSettings } from "@/lib/inrBadgeTheme";
-import { getInrBadgeTexts, normalizeInrBadgeLanguage } from "@/lib/inrBadgeLanguage";
+import { getInrBadgeLocale, getInrBadgeTexts, normalizeInrBadgeLanguage } from "@/lib/inrBadgeLanguage";
 import { getInrBadgePresentation } from "@/lib/inrBadgePresentation";
 import { getChannelConnectionStates } from "@/lib/channelConnectionState";
 import { getInrSearchPublicStatus } from "@/lib/inrSearchPublic";
@@ -283,7 +283,6 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 export default async function BadgePage({ params }: { params: Promise<{ slug: string }> }) {
-  const i18nT = await getTranslations("public");
   const resolvedParams = await params;
   const slug = trim(resolvedParams.slug);
   const userId = extractInrBadgeUserIdFromSlug(slug);
@@ -353,7 +352,7 @@ export default async function BadgePage({ params }: { params: Promise<{ slug: st
   const lastName = trim(profile.last_name);
   const displayName = [firstName, lastName].filter(Boolean).join(" ");
   const company = resolveProfessionalCompanyNameFromProfile(profile.company_legal_name)
-    || "Utilisateur";
+    || (badgeLanguage === "tr" ? "Kullanıcı" : "Utilisateur");
   const phone = trim(profile.phone);
   const email = trim(profile.contact_email);
   const address = trim(profile.hq_address);
@@ -366,6 +365,7 @@ export default async function BadgePage({ params }: { params: Promise<{ slug: st
   );
   const description = getInrBadgePresentation({ description: fullBusinessDescription, sector: business.sector, language: badgeLanguage });
 
+  const i18nT = await getTranslations({ locale: getInrBadgeLocale(badgeLanguage), namespace: "public" });
   const siteWebSettings = safeObj(toolSettings.site_web);
   const gmbSettings = safeObj(toolSettings.gmb);
   const facebookSettings = safeObj(toolSettings.facebook);
@@ -513,7 +513,7 @@ export default async function BadgePage({ params }: { params: Promise<{ slug: st
   ]));
 
   return (
-    <main className={styles.page} style={badgeThemeStyle} data-badge-theme={badgeTheme.id}>
+    <main lang={badgeLanguage} className={styles.page} style={badgeThemeStyle} data-badge-theme={badgeTheme.id}>
       <BadgeAnalyticsClient slug={slug} />
       {iconPreloads.map((src) => <link key={src} rel="preload" as="image" href={src} />)}
       <section className={styles.shell}>

@@ -35,6 +35,7 @@ const LANGUAGE_CODES: Record<string, string> = {
   pt: "pt-PT",
   th: "th-TH",
   zh: "zh-CN",
+  tr: "tr-TR",
 };
 
 export type GeneratedAiNarrationAudio = {
@@ -242,7 +243,7 @@ export async function generateAiMediaNarrationAudio(args: {
     apiKey: apiKey(),
     httpOptions: { apiVersion: "v1beta" },
   });
-  const language = LANGUAGE_CODES[args.narration.language] || LANGUAGE_CODES.fr;
+  const language = LANGUAGE_CODES[args.narration.language?.toLowerCase().split(/[-_]/u)[0]] || LANGUAGE_CODES.fr;
   const usesSpeechMetadata = model === "gemini-3.8-flash-tts"
     || model === "gemini-3.8-flash-lite-tts";
   const deliveryStyle = [

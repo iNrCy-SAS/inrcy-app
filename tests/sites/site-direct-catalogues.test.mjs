@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const baseline = process.env.INRCY_TEST_REPO ?? root;
-const locales = ['fr-FR', 'en-GB', 'de-DE', 'es-ES', 'it-IT', 'nl-NL', 'pt-PT', 'th-TH', 'zh-CN'];
+const locales = ['fr-FR', 'en-GB', 'de-DE', 'es-ES', 'it-IT', 'nl-NL', 'pt-PT', 'th-TH', 'zh-CN', 'tr-TR'];
 const generation = ['Ready', 'Next', 'Pending', 'Loading', 'Unavailable', 'Period'].map(state => 'siteGlobalGeneration' + state);
 const media = ['Title', 'Lead', 'Apply'].map(action => 'siteMedia' + action);
 const editControls = ['siteCreditsUnlimited', 'siteGlobalUnlimitedReady', 'siteUnlimitedRebuildMode', 'siteImagePrepare', 'siteEditsRemaining', 'siteEditsRecharge', 'siteEditsExhausted', 'siteEditManual',
@@ -18,7 +18,7 @@ const changed = new Set([
  'helpAvailability', 'sharedDescription', 'directStagePublishing', 'directSiteReady', ...generation, ...media, ...editControls
 ]);
 
-test('nine catalogues offer native creation and WordPress, preserve media and report full generation availability', () => {
+test('ten catalogues offer native creation and WordPress, preserve media and report full generation availability', () => {
  let keys;
  for (const locale of locales) {
   const file = 'messages/' + locale + '/dashboard.json';

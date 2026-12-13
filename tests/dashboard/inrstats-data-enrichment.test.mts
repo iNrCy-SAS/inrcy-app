@@ -58,7 +58,7 @@ test("mail estimates use the common captured-leads shape and feed the global rep
 });
 
 test("new metric labels exist in every supported locale", () => {
-  for (const locale of ["de-DE", "en-GB", "es-ES", "fr-FR", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+  for (const locale of ["de-DE", "en-GB", "es-ES", "fr-FR", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const catalogue = JSON.parse(read(`messages/${locale}/stats.json`)) as Record<string, unknown>;
     for (const key of [
       "metric_new_followers",

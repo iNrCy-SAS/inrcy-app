@@ -32,5 +32,5 @@ export default function CRMPagination({ isResponsive, total, visibleCount, page,
     );
   }
 
-  return <div className={styles.mobileListSummary}>{loading && total === 0 ? i18nT("chargement_des_contacts_37c250fb") : total > 0 ? `${visibleCount} / ${total} contact${total > 1 ? "s" : ""}` : i18nT("0_contact_989eb1d4")}</div>;
+  return <div className={styles.mobileListSummary}>{loading && total === 0 ? i18nT("chargement_des_contacts_37c250fb") : total > 0 ? i18nT("affichage_value_value_sur_value_cd705182", { value0: Math.min(1, visibleCount), value1: visibleCount, value2: total }) : i18nT("0_contact_989eb1d4")}</div>;
 }

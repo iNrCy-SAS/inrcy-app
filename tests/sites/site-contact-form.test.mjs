@@ -6,7 +6,7 @@ const host='https://app.inrcy.com',action=host+'/api/sites/contact/835cd268-d134
 
 test('only a published site capability enables sending, for every supported language',()=>{
   assert.equal(render({language:'fr'}),'');
-  for(const language of ['fr','en','de','es','it','nl','pt','th','zh']){
+  for(const language of ['fr','en','de','es','it','nl','pt','th','zh','tr']){
     const project={designSystem:'luxe-4',language};
     assert.match(render(project),/method="dialog"/);
     assert.match(render(project),/type="submit" disabled/);

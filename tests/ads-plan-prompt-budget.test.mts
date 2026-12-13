@@ -116,6 +116,9 @@ test("actual system prompts retain each channel's complete native rules without 
   const capabilities = actualModules.get("@/lib/adsChannelCapabilities") as typeof import("../lib/adsChannelCapabilities.ts");
   const plans = actualModules.get("@/lib/adsCampaignPlan") as typeof import("../lib/adsCampaignPlan.ts");
   const build = new Function("isPlannedAdsChannel", "plannedAdsChannelPlanPrompt", "ADS_PLAN_EDITORIAL_INSTRUCTIONS", "ADS_PLAN_STRATEGY_INSTRUCTIONS", `${code}; return planSystemPrompt;`)(capabilities.isPlannedAdsChannel, plans.plannedAdsChannelPlanPrompt, quality.ADS_PLAN_EDITORIAL_INSTRUCTIONS, quality.ADS_PLAN_STRATEGY_INSTRUCTIONS) as (provider: string) => string;
+  for (const channel of ["meta", "google", "linkedin", "tiktok", "pinterest", "x", "openai"]) {
+    assert.doesNotMatch(build(channel), /en français|français métier/i, channel);
+  }
   const meta = build("meta");
   const google = build("google");
   const digest = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -134,7 +137,7 @@ test("actual system prompts retain each channel's complete native rules without 
   }
 });
 
-async function routeRuntime(options: { impossibleCore?: boolean; repair?: boolean; repairImpossible?: boolean } = {}) {
+async function routeRuntime(options: { language?: string; impossibleCore?: boolean; repair?: boolean; repairImpossible?: boolean } = {}) {
   const requests: Record<string, unknown>[] = [];
   let reservations = 0;
   const logs: { label: string; detail: Record<string, unknown> }[] = [];
@@ -150,7 +153,7 @@ async function routeRuntime(options: { impossibleCore?: boolean; repair?: boolea
     }
   }
   const query = (table: string) => {
-    const result = { data: table === "business_profiles" ? { company_name: "Agence Exemple", country: "France", website: "https://example.test/offre" } : table === "profiles" ? { company_legal_name: "Agence Exemple", hq_country: "France" } : table === "business_ai_memories" ? { memory } : table === "ads_campaigns" ? repeatList(8, 100).map((name) => ({ name, provider: "meta" })) : repeatList(6, 360).map((content) => ({ content, title: "Ancien titre", cta: "Ancien appel", idea: "Ancienne idée" })), error: null };
+    const result = { data: table === "business_profiles" ? { ai_language: options.language || "fr", app_language: "fr", company_name: "Agence Exemple", country: "France", website: "https://example.test/offre" } : table === "profiles" ? { company_legal_name: "Agence Exemple", hq_country: "France" } : table === "business_ai_memories" ? { memory } : table === "ads_campaigns" ? repeatList(8, 100).map((name) => ({ name, provider: "meta" })) : repeatList(6, 360).map((content) => ({ content, title: "Ancien titre", cta: "Ancien appel", idea: "Ancienne idée" })), error: null };
     const chain: Record<string, unknown> = {};
     for (const method of ["select", "eq", "order", "limit"]) chain[method] = () => chain;
     chain.maybeSingle = async () => result;
@@ -173,7 +176,7 @@ async function routeRuntime(options: { impossibleCore?: boolean; repair?: boolea
     validateGateway(request, Number(request.maxOutputTokens), String(request.system));
     return structuredClone((options.repair || options.repairImpossible) && requests.length === 1 ? { ...rawPlan, primaryText: "Texte trop long. ".repeat(60) } : rawPlan);
   } });
-  modules.set("@/lib/aiGenerationProfile", { buildNormalizedAiGenerationProfile: () => ({ business: { interventionZones: ["Arras", "Lens"], city: "Arras", services: protectedContext.services, customerTypologies: ["Propriétaires vendeurs"], strengths: [] }, preferences: { language: "fr", customInstructions: "Conserver le vouvoiement.", forbiddenInstructions: "Ne jamais garantir un résultat.", likedExample: "x".repeat(800), likedExample2: "y".repeat(800) } }) });
+  modules.set("@/lib/aiGenerationProfile", { buildNormalizedAiGenerationProfile: ({ business }: { business: { ai_language: string } }) => ({ business: { interventionZones: ["Arras", "Lens"], city: "Arras", services: protectedContext.services, customerTypologies: ["Propriétaires vendeurs"], strengths: [] }, preferences: { language: business.ai_language, customInstructions: "Conserver le vouvoiement.", forbiddenInstructions: "Ne jamais garantir un résultat.", likedExample: "x".repeat(800), likedExample2: "y".repeat(800) } }) });
   modules.set("@/lib/aiMemory", { EMPTY_AI_MEMORY: memory, normalizeAiMemory: () => memory });
   modules.set("@/lib/aiUsageQuota", { reserveAiCredits: async () => { reservations++; return { reservation: {} }; }, commitAiCredits: async () => {}, rollbackAiCredits: async () => {} });
   modules.set("@/lib/professionalBusinessIdentity", { resolveProfessionalCompanyNameFromProfile: () => options.impossibleCore ? "c".repeat(30_000) : options.repairImpossible ? "c".repeat(15_300) : "Agence Exemple" });
@@ -238,6 +241,18 @@ test("the actual route refuses an indispensable core once with actionable 422 be
   assert.equal(body.requestId, "89d6567e-5bd9-4969-88ed-63015e95c5ef");
   assert.equal(runtime.requests.length, 0);
   assert.equal(runtime.reservations(), 0);
+});
+
+test("the plan and its quality repair follow Turkish communication preferences even with a French interface", async () => {
+  const runtime = await routeRuntime({ language: "tr", repair: true });
+  const response = await runtime.post();
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal(runtime.requests.length, 2);
+  for (const request of runtime.requests) {
+    assert.match(String(request.system), /turc \(tr\)/);
+    assert.doesNotMatch(String(request.system), /en français|français métier/i);
+    assert.equal(payload(String(request.input)).communicationPreferences.language, "tr");
+  }
 });
 
 test("an indispensable repair that cannot fit stops after the first local model stub instead of trying other suppliers", async () => {

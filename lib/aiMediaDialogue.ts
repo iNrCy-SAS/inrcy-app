@@ -111,6 +111,11 @@ const DIALOGUE_FALLBACKS: Record<
     ["วิธีของเราเปลี่ยนทุกความต้องการเป็นการลงมือทำ", "ทุกรายละเอียดช่วยยกระดับคุณภาพของผลงาน"],
     ["โครงการถัดไปของคุณเริ่มต้นได้อย่างมั่นใจวันนี้", "เราพร้อมสร้างขั้นตอนต่อไปร่วมกันเสมอ"],
   ],
+  tr: [
+    ["Projeniz için önce sizi dikkatle dinliyoruz", "Ardından her adımı birlikte planlıyoruz"],
+    ["İhtiyaçlarınıza en uygun çözümü birlikte bulalım", "Ekibimiz her ayrıntıyla tek tek ilgileniyor"],
+    ["Yeni projenize bugün başlamak ister misiniz", "İlk adımı birlikte atmaya hazırız"],
+  ],
   zh: [
     ["您的项目值得真正量身定制的专业关注", "我们将通过清晰步骤与您共同推进"],
     ["我们的方法把每项需求转化为具体行动", "每个细节都持续提升最终成果质量"],
@@ -119,7 +124,7 @@ const DIALOGUE_FALLBACKS: Record<
 };
 
 const GENERIC_DIALOGUE_PATTERN =
-  /^(?:on s['’]y met|on avance bien|c['’]est pr[eê]t|exactement|shall we get started|we(?:'|’)re making good progress|it(?:'|’)s ready|absolutely|perfect|empezamos|claro|exacto|cominciamo|esatto|perfetto|fangen wir an|genau|zullen we beginnen|precies|come[cç]amos|exatamente)[.!?\s]*$/iu;
+  /^(?:on s['’]y met|on avance bien|c['’]est pr[eê]t|exactement|shall we get started|we(?:'|’)re making good progress|it(?:'|’)s ready|absolutely|perfect|empezamos|claro|exacto|cominciamo|esatto|perfetto|fangen wir an|genau|zullen we beginnen|precies|come[cç]amos|exatamente|harika|kesinlikle|aynen|tamam)[.!?\s]*$/iu;
 
 const MAX_NATIVE_DIALOGUE_CHARACTERS = AI_MEDIA_SPOKEN_LINE_MAX_CHARACTERS;
 
@@ -204,6 +209,7 @@ const DANGLING_SPEECH_ENDINGS: Readonly<Record<string, ReadonlySet<string>>> = {
     "aan", "als", "bij", "de", "een", "en", "in", "met", "naar", "of", "om",
     "op", "voor", "van", "zonder",
   ]),
+  tr: new Set(["ve", "veya", "ama", "fakat", "cunku", "ancak", "hem", "eger", "ya", "yani"]),
   pt: new Set([
     "a", "ao", "com", "da", "de", "do", "e", "em", "o", "ou", "para", "por",
     "que", "sem", "um", "uma",
@@ -425,7 +431,7 @@ export function selectAiMediaDialogueLine(args: {
   speaker: "lead" | "reply";
   usedSignatures?: ReadonlySet<string>;
 }) {
-  const language = String(args.language || "fr").toLowerCase();
+  const language = normalizedLanguage(args.language);
   const used = args.usedSignatures || new Set<string>();
   const candidate = compactAiMediaDialogue(args.value);
   if (isQualityAiMediaDialogueLine(candidate, language, used)) return candidate;
@@ -453,7 +459,7 @@ export function getAiMediaDialogueFallbackPair(
   sceneIndex: number,
 ) {
   const fallbacks =
-    DIALOGUE_FALLBACKS[String(language || "fr").toLowerCase()] ||
+    DIALOGUE_FALLBACKS[normalizedLanguage(language)] ||
     DIALOGUE_FALLBACKS.fr;
   return fallbacks[sceneIndex % fallbacks.length]!;
 }
@@ -464,7 +470,7 @@ export function extractAiMediaRequestedDialogue(source: string) {
   // ces sources identiques, pas les répliques : deux citations explicitement
   // répétées dans un même brief doivent conserver leur ordre et leur nombre.
   const distinctSources = Array.from(new Set(source.split(/\r?\n/u).map((part) => part.trim()).filter(Boolean))).join("\n");
-  const pattern = /(?:\b(?:dit|dis|disent|dire|dira|déclare|déclarent|répond|répondent|prononce|prononcent|récite|récitent)\b|\b(?:réplique|dialogue|phrase\s+(?:exacte|à\s+(?:dire|prononcer))))[^«“"\n]{0,90}[«“"]([^»”"]+)[»”"]/giu;
+  const pattern = /(?:\b(?:dit|dis|disent|dire|dira|déclare|déclarent|répond|répondent|prononce|prononcent|récite|récitent|diyor|söylüyor|yanıtlıyor|cevap\s+veriyor)\b|\b(?:réplique|dialogue|replik|diyalog|phrase\s+(?:exacte|à\s+(?:dire|prononcer))))[^«“"\n]{0,90}[«“"]([^»”"]+)[»”"]/giu;
   return Array.from(distinctSources.matchAll(pattern), (match) => match[1]!.trim());
 }
 

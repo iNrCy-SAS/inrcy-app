@@ -15,8 +15,10 @@ export function getGenerationMediaSelectionPolicy(params: { imageCount: number; 
   } as const;
 }
 
-export function getGenerationMediaSelectionError(params: { existingImageCount: number; hasExistingVideo: boolean; selectedImageCount: number; selectedVideoCount: number }) {
-  if (params.selectedVideoCount > 1 || params.hasExistingVideo && params.selectedVideoCount > 0) return "Une seule vidéo peut être ajoutée à la génération.";
-  if (Math.max(0, params.existingImageCount) + Math.max(0, params.selectedImageCount) > 5) return "Ajoutez 5 images maximum à la génération.";
+export function getGenerationMediaSelectionError(params: { existingImageCount: number; hasExistingVideo: boolean; selectedImageCount: number; selectedVideoCount: number },
+  translate?: (key: "generation_image_limit" | "une_seule_video_peut_etre_ajoutee_ab98f5dd") => string,
+) {
+  if (params.selectedVideoCount > 1 || params.hasExistingVideo && params.selectedVideoCount > 0) return translate?.("une_seule_video_peut_etre_ajoutee_ab98f5dd") ?? "Une seule vidéo peut être ajoutée à la génération.";
+  if (Math.max(0, params.existingImageCount) + Math.max(0, params.selectedImageCount) > 5) return translate?.("generation_image_limit") ?? "Ajoutez 5 images maximum à la génération.";
   return null;
 }

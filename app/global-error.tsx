@@ -14,8 +14,9 @@ import nl from "@/messages/nl-NL/public.json";
 import pt from "@/messages/pt-PT/public.json";
 import th from "@/messages/th-TH/public.json";
 import zh from "@/messages/zh-CN/public.json";
+import tr from "@/messages/tr-TR/public.json";
 
-const messages = { "fr-FR": fr, "en-GB": en, "es-ES": es, "it-IT": it, "de-DE": de, "nl-NL": nl, "pt-PT": pt, "th-TH": th, "zh-CN": zh };
+const messages = { "fr-FR": fr, "en-GB": en, "es-ES": es, "it-IT": it, "de-DE": de, "nl-NL": nl, "pt-PT": pt, "th-TH": th, "zh-CN": zh, "tr-TR": tr };
 function browserLocale() {
   try {
     const params = new URLSearchParams(window.location.search);

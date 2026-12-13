@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const compare = params.get("profiles") === "compare";
     if ([...params.keys()].some(key => key !== "lang" && key !== "accent" && key !== "profiles") || params.has("profiles") && !compare
       || params.getAll("profiles").length > 1 || params.getAll("lang").length > 1 || params.getAll("accent").length > 1
-      || !["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"].includes(language) || !/^#[a-f0-9]{6}$/iu.test(accent)) return NextResponse.json({ ok: false }, { status: 400, headers });
+      || !["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh", "tr"].includes(language) || !/^#[a-f0-9]{6}$/iu.test(accent)) return NextResponse.json({ ok: false }, { status: 400, headers });
     const access = await requireSiteCreationAccess(request);
     const rows = siteAdminDatabase.from(staticStorageName(access.accountId, "site_static_sites"))
       .select("id,account_id,actor_id,provider,state,current_publication_id").eq("account_id", access.accountId);

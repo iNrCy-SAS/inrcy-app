@@ -177,7 +177,7 @@ export default function RdvBookingClient({
   }
 
   return (
-    <main className={styles.page} style={themeStyle} data-badge-theme={themeId}>
+    <main lang={badgeLanguage} className={styles.page} style={themeStyle} data-badge-theme={themeId}>
       <section className={styles.shell}>
         <div className={styles.card}>
           <div className={styles.calendarHeader}>

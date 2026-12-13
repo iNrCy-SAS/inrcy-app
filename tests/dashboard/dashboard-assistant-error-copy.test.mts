@@ -20,12 +20,14 @@ test("known actionable problems get distinct human explanations without diagnost
 });
 
 test("all supported locales have customer error copy and preserve the locale fallback", () => {
-  for (const locale of ["fr-FR", "en-GB", "es", "it", "de", "nl", "pt", "th", "zh"]) {
+  for (const locale of ["fr-FR", "en-GB", "es", "it", "de", "nl", "pt", "th", "zh", "tr"]) {
     for (const code of [undefined, "assistant_memory_unavailable", "ai_gateway_account_limit_reached", "auth_required", "assistant_invalid_request", "assistant_memory_conflict", "assistant_client_timeout"]) {
       const text = dashboardAssistantErrorCopy(locale, code);
       assert.ok(text.length > 12 && text.length < 300);
       assert.doesNotMatch(text, /assistant_|ai_gateway_|UUID|stack|HTTP|503|648524ab/);
     }
   }
+  assert.match(dashboardAssistantErrorCopy("tr-TR", "assistant_monthly_budget_reached"), /aylık iNrAssist/);
+  assert.match(dashboardAssistantErrorCopy("tr-TR", "auth_required"), /oturum açıp/);
   assert.equal(dashboardAssistantErrorCopy("unknown"), dashboardAssistantErrorCopy("fr"));
 });

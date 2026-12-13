@@ -12,6 +12,7 @@ export const APP_LANGUAGE_OPTIONS = [
   { value: "pt", label: "Português", shortLabel: "Pt", flag: "Português", flagSrc: "/flags/pt.png" },
   { value: "th", label: "ไทย", shortLabel: "ไทย", flag: "ไทย", flagSrc: "/flags/th.svg" },
   { value: "zh", label: "中文（简体）", shortLabel: "中文", flag: "中国", flagSrc: "/flags/zh.svg" },
+  { value: "tr", label: "Türkçe", shortLabel: "Tr", flag: "Türkiye", flagSrc: "/flags/tr.svg" },
 ] as const;
 
 export type AppLanguageCode = (typeof APP_LANGUAGE_OPTIONS)[number]["value"];
@@ -30,6 +31,7 @@ export function normalizeAppLanguage(value: unknown): AppLanguageCode {
   if (["german", "allemand"].includes(raw)) return "de";
   if (["dutch", "neerlandais", "néerlandais"].includes(raw)) return "nl";
   if (["portuguese", "portugais"].includes(raw)) return "pt";
+  if (["turkish", "turc", "turque", "türkçe", "turkce"].includes(raw)) return "tr";
   if (["thai", "thailandais", "thaïlandais", "ภาษาไทย", "th-th", "th_th"].includes(raw)) return "th";
   if (["chinese", "simplified chinese", "chinois", "chinois simplifié", "中文", "简体中文", "zh-cn", "zh_cn", "zh-hans"].includes(raw)) return "zh";
   return DEFAULT_APP_LANGUAGE;

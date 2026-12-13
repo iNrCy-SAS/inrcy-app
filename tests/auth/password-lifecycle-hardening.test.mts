@@ -182,7 +182,7 @@ test("account deletion is retry-safe and clears browser authentication state", (
 });
 
 test("all supported languages include lifecycle and account-switch messages", () => {
-  const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
+  const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"];
 
   for (const locale of locales) {
     const auth = JSON.parse(read(`messages/${locale}/auth.json`));

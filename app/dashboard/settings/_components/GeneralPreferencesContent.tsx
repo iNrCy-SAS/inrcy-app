@@ -41,6 +41,7 @@ const STORAGE_KEY = "inrcy_general_preferences";
 const CLIENT_LANGUAGE_CUSTOM_STORAGE_KEY = "inrcy_client_language_custom_v1";
 const ASIA_BANGKOK_TIMEZONE = "Asia/Bangkok";
 const ASIA_SHANGHAI_TIMEZONE = "Asia/Shanghai";
+const EUROPE_ISTANBUL_TIMEZONE = "Europe/Istanbul";
 
 const initialForm: PreferencesForm = DEFAULT_GENERAL_PREFERENCES;
 
@@ -421,6 +422,7 @@ export default function GeneralPreferencesContent({ mode = "drawer", onUnsavedCh
                     <option value="pt" style={selectOption}>{i18nT("portugues_053aa1d8")}</option>
                     <option value="th" style={selectOption}>{getAppLanguageOption("th").label}</option>
                     <option value="zh" style={selectOption}>{getAppLanguageOption("zh").label}</option>
+                    <option value="tr" style={selectOption}>{getAppLanguageOption("tr").label}</option>
                   </select>
                 </label>
 
@@ -435,6 +437,7 @@ export default function GeneralPreferencesContent({ mode = "drawer", onUnsavedCh
                     <option value="Europe/Brussels" style={selectOption}>{i18nT("europe_brussels_2efaae56")}</option>
                     <option value="Europe/Amsterdam" style={selectOption}>{i18nT("europe_amsterdam_5bb9fd02")}</option>
                     <option value="Europe/Lisbon" style={selectOption}>{i18nT("europe_lisbon_1960f0bb")}</option>
+                    <option value={EUROPE_ISTANBUL_TIMEZONE} style={selectOption}>{EUROPE_ISTANBUL_TIMEZONE}</option>
                     <option value={ASIA_BANGKOK_TIMEZONE} style={selectOption}>{ASIA_BANGKOK_TIMEZONE}</option>
                     <option value={ASIA_SHANGHAI_TIMEZONE} style={selectOption}>{ASIA_SHANGHAI_TIMEZONE}</option>
                     <option value="America/New_York" style={selectOption}>{i18nT("america_new_york_91a5e4a6")}</option>

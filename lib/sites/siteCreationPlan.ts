@@ -9,7 +9,7 @@ const GOALS = ["present_business", "generate_contacts", "request_quotes", "book_
 const CALLS_TO_ACTION = ["contact", "request_quote", "call", "book"] as const;
 const PAGES = SITE_CREATION_PAGE_IDS;
 const LEGACY_DEFAULT_PAGES = ["home", "services", "about", "approach", "faq", "contact"] as const;
-const LANGUAGES = ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh"] as const;
+const LANGUAGES = ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh", "tr"] as const;
 const TONES = ["serious", "warm", "fun", "premium", "direct"] as const;
 const DOMAIN_STRATEGIES = ["existing_domain", "requested_domain", "decide_later"] as const;
 

@@ -8,7 +8,7 @@ const labels = {
   fr: ["Dans cette page", "Voir le détail", "Vue entière"], en: ["On this page", "Show detail", "Full image"],
   de: ["Auf dieser Seite", "Detailansicht", "Ganzes Bild"], es: ["En esta página", "Ver detalle", "Imagen completa"],
   it: ["In questa pagina", "Mostra dettaglio", "Immagine intera"], nl: ["Op deze pagina", "Detail bekijken", "Hele afbeelding"],
-  pt: ["Nesta página", "Ver detalhe", "Imagem completa"], th: ["ในหน้านี้", "ดูรายละเอียด", "ดูภาพเต็ม"], zh: ["本页导览", "查看细节", "查看全图"],
+  pt: ["Nesta página", "Ver detalhe", "Imagem completa"], th: ["ในหน้านี้", "ดูรายละเอียด", "ดูภาพเต็ม"], tr: ["Bu sayfada", "Ayrıntıyı göster", "Tam görsel"], zh: ["本页导览", "查看细节", "查看全图"],
 } as const;
 type Language = SiteGeneratedProject["language"];
 

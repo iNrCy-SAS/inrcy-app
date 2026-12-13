@@ -238,6 +238,7 @@ const AI_LANGUAGE_LABELS: Record<string, string> = {
   pt: "portugais",
   th: "thaï",
   zh: "chinois simplifié",
+  tr: "turc",
 };
 
 function asNormalized(source: unknown): NormalizedAiGenerationProfile {
@@ -265,6 +266,9 @@ export function buildAiLanguageInstruction(source: unknown) {
     "N'utilise pas une autre langue dans title, content, cta, subject ou body_text, sauf pour les éléments qui doivent rester tels quels.",
     `Le champ cta correspond au texte visible du bouton ou de l'appel à l'action : traduis ou adapte aussi ce texte en ${language}, même si le bouton préféré de l'interface est écrit en français.`,
     "Les noms propres, noms d'entreprise, marques, adresses, URLs, numéros de téléphone, emails, hashtags de marque, références techniques et extraits exacts fournis peuvent rester dans leur forme d'origine quand c'est nécessaire.",
+    ...(language === "turc"
+      ? ["Utilise un turc naturel de Turquie. Respecte les lettres ı, İ, ğ, ş, ç, ö, ü et adapte le tutoiement ou le vouvoiement demandé (sen ou siz)."]
+      : []),
     "Les clés JSON attendues par l'application doivent rester inchangées.",
   ].join("\n");
 }

@@ -62,6 +62,18 @@ function args(overrides: Record<string, unknown> = {}): AiMediaPromptBuilderArgs
   return { request: request(overrides), profile, brandColors: ["#abcdef"], hasLogo: true };
 }
 
+test("free Studio generated image text defaults to Turkish while preserving requested language and exact words", () => {
+  const pro = { ...profile, preferences: { ...profile.preferences, language: "tr" as const } };
+  const render = (options: Record<string, unknown>) => freePrompts.buildAiMediaFreeImagePrompt({ ...args(options), profile: pro });
+  const freePrompt = "Une affiche avec une courte accroche pour notre atelier de réparation.";
+  assert.match(render({ freePrompt }), /en turc \(tr\)/);
+  assert.doesNotMatch(render({ freePrompt: freePrompt + " Rédige en anglais." }), /en turc \(tr\)/);
+  assert.doesNotMatch(render({ freePrompt: "Fransızca yaz. Tamir atölyemiz için bir afiş." }), /en turc \(tr\)/);
+  const exact = render({ imageTextPosition: "bottom", withText: true, freePrompt, textMode: "exact", exactText: "Bienvenue chez nous" });
+  assert.match(exact, /Bienvenue chez nous/);
+  assert.doesNotMatch(exact, /en turc \(tr\)|pertinente en tr,/);
+});
+
 test("explicit image Texts controls select the single exact copy rendered directly by the image model",()=>{
   const freePrompt="Une affiche : inscris ANCIEN_TITRE_DU_BRIEF.";
   for(const enabled of [false,true]){

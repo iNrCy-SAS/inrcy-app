@@ -88,6 +88,32 @@ function providerArgs(input: contracts.AiMediaGenerationRequest, plan: AiMediaCr
   };
 }
 
+test("Turkish is the free Studio default for new speech, never a translation of supplied narration", async () => {
+  const pro = { ...profile, preferences: { ...profile.preferences, language: "tr" as const } };
+  const brief = "Une femme présente notre atelier avec ses collègues et décrit le service.";
+  const input = request({ freePrompt: brief });
+  const planner = loadPlanner(visualResponse);
+  const plan = await planner.prepareAiMediaFreeCreativePlan({ accountId: "offline-test", request: input, profile: pro });
+  assert.equal(JSON.parse(planner.calls[0].input).speech_language, "tr");
+  const runtime = loadPlanner({ script: "Atölyemizdeki hizmetlerimizi keşfedin.", language: "tr" });
+  const narration = await runtime.writeAiMediaFreeNarration({ accountId: "offline-test", request: input, profile: pro, plan });
+  assert.equal(narration?.language, "tr");
+  assert.equal(JSON.parse(runtime.calls[0].input).requested_language, "tr");
+  assert.match(runtime.calls[0].system, /en turc naturel/);
+  const script = "Nous vous présentons notre atelier.";
+  for (const exact of [request({ spokenScript: script }), request({ freePrompt: brief + " Voix off : «" + script + "»" })]) {
+    const supplied = await runtime.writeAiMediaFreeNarration({ accountId: "offline-test", request: exact, profile: pro, plan });
+    assert.equal(supplied?.script, script);
+    assert.equal(supplied?.language, "fr");
+  }
+  assert.equal(runtime.calls.length, 1);
+  const english = loadPlanner({ script: "Welcome to our workshop.", language: "en" });
+  const translated = await english.writeAiMediaFreeNarration({ accountId: "offline-test", request: request({ freePrompt: brief + " Voix off en anglais." }), profile: pro, plan });
+  assert.equal(translated?.language, "en");
+  assert.equal(JSON.parse(english.calls[0].input).requested_language, "en");
+  assert.doesNotMatch(english.calls[0].system, /en turc naturel/);
+});
+
 test("exact voiceover remains intact for separate narration and stays out of native video prompts", async () => {
   const line = "Notre équipe prépare votre projet avec soin.";
   const input = request({ videoEngine: "grok-lite", videoResolution: "720p", freePrompt: `Une femme marche dans une agence. Voix off exacte : « ${line} »` });

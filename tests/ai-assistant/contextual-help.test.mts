@@ -14,13 +14,17 @@ const routes = [
   ["/dashboard/devis/new", "", "Mes devis"], ["/dashboard/factures/new", "", "Mes factures"], ["/dashboard", "panel=documents", "Devis et factures"], ["/dashboard/boutique/recharges", "", "Boutique"],
 ] as const;
 
-test("reviewed tools have three short French and English suggestions with no technical links or invented execution", () => {
+test("reviewed tools have three short French, English and Turkish suggestions with no technical links or invented execution", () => {
   for (const [path, query, tool] of routes) {
     const current = screen(path, query); assert.ok(current, path);
     const french = getInrAssistantContextualHelp(current, "fr-FR");
     const english = getInrAssistantContextualHelp(current, "en-GB");
     assert.equal(french?.tool, tool, path); assert.ok(english?.tool);
-    for (const result of [french!, english!]) {
+    const turkish = getInrAssistantContextualHelp(current, "tr-TR");
+    assert.ok(turkish?.tool);
+    assert.notDeepEqual(turkish?.suggestions, english?.suggestions);
+    assert.notDeepEqual(turkish?.suggestions, french?.suggestions);
+    for (const result of [french!, english!, turkish!]) {
       assert.equal(result.suggestions.length, 3); assert.equal(new Set(result.suggestions).size, 3);
       assert.ok(result.suggestions.every(suggestion => suggestion.length >= 12 && suggestion.length <= 100));
       assert.doesNotMatch(JSON.stringify(result), /https?:|\/dashboard|\/api|accountId|requestId|Supabase|Vercel|token|quota|"(?:status|agent|event)"\s*:/);

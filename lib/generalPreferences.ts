@@ -1,7 +1,7 @@
 /** Values offered by GeneralPreferencesContent. Shared by the form and server. */
 export const GENERAL_PREFERENCE_VALUES = {
-  clientLanguage: ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh"],
-  timezone: ["Europe/Paris", "Europe/London", "Europe/Madrid", "Europe/Rome", "Europe/Berlin", "Europe/Brussels", "Europe/Amsterdam", "Europe/Lisbon", "Asia/Bangkok", "Asia/Shanghai", "America/New_York", "America/Toronto"],
+  clientLanguage: ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh", "tr"],
+  timezone: ["Europe/Paris", "Europe/London", "Europe/Madrid", "Europe/Rome", "Europe/Berlin", "Europe/Brussels", "Europe/Amsterdam", "Europe/Lisbon", "Europe/Istanbul", "Asia/Bangkok", "Asia/Shanghai", "America/New_York", "America/Toronto"],
   dateFormat: ["dd/MM/yyyy", "MM/dd/yyyy", "yyyy-MM-dd", "d MMMM yyyy"],
   currency: ["EUR", "USD", "GBP", "CHF", "CAD"],
 } as const;

@@ -30,6 +30,7 @@ const SCENARIOS = [
   { id: "nl", language: "nl", media: "text", creativity: "creative", profile: "minimal", channels: Array.from({ length: 5 }, (_, i) => `c${i}`) },
   { id: "pt", language: "pt", media: "text", creativity: "balanced", profile: "full", channels: Array.from({ length: 9 }, (_, i) => `c${i}`) },
   { id: "th", language: "th", media: "text", creativity: "balanced", profile: "full", channels: Array.from({ length: 9 }, (_, i) => `c${i}`) },
+  { id: "tr", language: "tr", media: "text", creativity: "balanced", profile: "full", channels: Array.from({ length: 9 }, (_, i) => `c${i}`) },
   { id: "zh", language: "zh", media: "text", creativity: "balanced", profile: "full", channels: Array.from({ length: 9 }, (_, i) => `c${i}`) },
 ];
 

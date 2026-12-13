@@ -7,6 +7,7 @@ const words = {
   de: ["Passend zum Thema", "Kontakt aufnehmen"], es: ["Páginas relacionadas", "Ponte en contacto"],
   it: ["Pagine correlate", "Contattaci"], nl: ["Gerelateerde pagina’s", "Neem contact op"],
   pt: ["Páginas relacionadas", "Entrar em contacto"], th: ["หน้าที่เกี่ยวข้อง", "ติดต่อเรา"],
+  tr: ["İlgili sayfalar", "Bize ulaşın"],
   zh: ["相关页面", "联系我们"],
 } as const;
 
@@ -34,6 +35,7 @@ const actions = {
   nl: ["Bekijk de diensten", "Bespreek mijn project", "Lees de veelgestelde vragen", "Naar het contactformulier", "Bekijk deze dienst"],
   pt: ["Ver os serviços", "Falar sobre o meu projeto", "Consultar as perguntas frequentes", "Ir para o formulário de contacto", "Ver este serviço"],
   th: ["ดูบริการของเรา", "พูดคุยเกี่ยวกับโครงการ", "อ่านคำถามที่พบบ่อย", "ไปที่แบบฟอร์มติดต่อ", "ดูรายละเอียดบริการ"],
+  tr: ["Hizmetleri inceleyin", "Projemi görüşmek istiyorum", "Sık sorulan sorulara göz atın", "İletişim formuna geçin", "Bu hizmeti inceleyin"],
   zh: ["查看服务", "沟通我的项目", "查看常见问题", "前往联系表单", "了解这项服务"],
 } as const;
 

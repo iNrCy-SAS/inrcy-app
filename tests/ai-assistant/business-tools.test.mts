@@ -18,6 +18,22 @@ const instruction = "Ajoute mes prestations et remplis mon ADN avec ma mission e
 const configInstruction = "Modifie ma configuration IA : mets un ton chaleureux et ajoute mes consignes.";
 const change = (field: string, text: string | null, items: string[] | null = null, mode = "replace") => ({ field, mode, text, items });
 
+test("AI writing preferences support Turkish without conflating display changes, advice or negatives", async () => {
+  for (const message of ["Yapay zekâ dilini Türkçe yap.", "Change ma langue de rédaction IA en turc."]) {
+    const h = harness({ instruction: message });
+    const result = await h.tools.updateAiConfiguration.execute({ instructionQuote: message, changes: [change("language", "tr")] });
+    assert.equal(result.status, "updated");
+    assert.equal(h.profile.ai_language, "tr");
+    assert.equal(h.profile.app_language, undefined);
+  }
+  for (const message of ["Uygulama dilini Türkçe yap.", "Yapay zekâ dilini Türkçe yapma.", "Yapay zekâ dilini nasıl Türkçe yaparım?"]) {
+    const h = harness({ instruction: message });
+    const result = await h.tools.updateAiConfiguration.execute({ instructionQuote: message, changes: [change("language", "tr")] });
+    assert.equal(result.status, "needs_instruction");
+    assert.equal(h.profile.ai_language, "fr");
+  }
+});
+
 function harness(options: { instruction?: string; edition?: "basic" | "standard" | "premium" | "founder"; foreignAccount?: boolean; foreignScope?: boolean; foreignActor?: boolean; interrupted?: boolean; writeError?: boolean; conflict?: boolean; missingBusiness?: boolean; ignoreWrite?: boolean } = {}) {
   const calls: { stage: string; body?: Row; request?: Request; filters?: Array<[string, unknown]> }[] = [];
   let memory = normalizeAiMemory({ mission: "Mission conservée", values: ["Respect"], referenceDocuments: [{ id: "doc-a", name: "Privé", path: "private/path", bucket: "private" }] });

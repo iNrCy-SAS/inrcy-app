@@ -12,6 +12,7 @@ const verbs = {
   nl: ["Bekijk de dienst","Ga naar de stappen","Ontdek de diensten","Lees verder","Bereid mijn aanvraag voor","Lees het hoofdstuk"],
   pt: ["Ver o serviço","Ir para as etapas","Descobrir os serviços","Saber mais","Preparar o meu pedido","Ler o capítulo"],
   th: ["ดูรายละเอียดบริการ","ไปที่ขั้นตอน","ดูบริการทั้งหมด","อ่านเพิ่มเติม","เตรียมคำถามของฉัน","อ่านหัวข้อนี้"],
+  tr: ["Hizmeti inceleyin", "Adımlara geçin", "Hizmetleri keşfedin", "Okumaya devam edin", "Talebimi hazırlamak istiyorum", "Bölümü okuyun"],
   zh: ["了解这项服务","查看具体步骤","浏览服务","继续阅读","准备咨询","阅读本节"],
 } as const;
 const offers = new Set<SiteGeneratedPageId>(["services","service2","service3"]);

@@ -25,6 +25,14 @@ test("generation allows five images plus a video but rejects a sixth image and a
   assert.match(getGenerationMediaSelectionError({ existingImageCount: 0, hasExistingVideo: true, selectedImageCount: 0, selectedVideoCount: 1 })!, /seule vidéo/);
 });
 
+test("media limits use the selected UI language for both images and video", () => {
+  const tr = JSON.parse(read("messages/tr-TR/booster.json"));
+  const translate = (key: string) => tr[key];
+  const selection = { existingImageCount: 5, hasExistingVideo: true, selectedImageCount: 1, selectedVideoCount: 0 };
+  assert.match(getGenerationMediaSelectionError(selection, translate)!, /en fazla 5 görsel/);
+  assert.match(getGenerationMediaSelectionError({ ...selection, selectedImageCount: 0, selectedVideoCount: 1 }, translate)!, /yalnızca bir video/);
+});
+
 test("the generation UI and preparation keep both families while the publisher keeps its channel choices", () => {
   const intent = read("app/dashboard/booster/publier/components/PublishIntentPanel.tsx");
   assert.match(intent, /pickImagesDisabled = generationMediaPolicy\.imagePickerDisabled/);

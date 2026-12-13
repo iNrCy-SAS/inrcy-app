@@ -11,6 +11,7 @@ const words = {
   nl: ["Ons werkgebied", "Ontdek de gebieden", "Openen in Google Maps"],
   pt: ["Onde trabalhamos", "Explorar as zonas", "Abrir no Google Maps"],
   th: ["พื้นที่ให้บริการของเรา", "สำรวจพื้นที่", "เปิดใน Google Maps"],
+  tr: ["Hizmet bölgemiz", "Bölgeleri keşfedin", "Google Haritalar’da aç"],
   zh: ["我们的服务区域", "探索服务区域", "在 Google 地图中打开"],
 } as const;
 
@@ -30,7 +31,7 @@ export function renderSiteAreaMap(project: SiteGeneratedProject, heading: "h2" |
 }
 
 
-const schematic = { fr:"Illustration schématique", en:"Schematic illustration", de:"Schematische Darstellung", es:"Ilustración esquemática", it:"Illustrazione schematica", nl:"Schematische illustratie", pt:"Ilustração esquemática", th:"ภาพประกอบแบบสังเขป", zh:"示意图" };
+const schematic = { fr:"Illustration schématique", en:"Schematic illustration", de:"Schematische Darstellung", es:"Ilustración esquemática", it:"Illustrazione schematica", nl:"Schematische illustratie", pt:"Ilustração esquemática", th:"ภาพประกอบแบบสังเขป", tr: "Şematik gösterim", zh:"示意图" };
 const normalize = (label: string) => label.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’']/gu," ").replace(/[-–—]/gu," ").replace(/\s+/gu," ").trim();
 
 function frenchContour(label: string) {

@@ -272,3 +272,25 @@ test('SEO never changes prices, links, layout or plugin settings, and releases u
   assert.equal((await f.propose({objective:'theme'})).error,'SITE_INVALID_REQUEST');
   assert.equal(f.state.models,0);
 });
+
+test('Turkish WordPress alignment preserves the literal target including dotted and dotless I',()=>{
+  const {quotedAlignmentRequest:parse}=modules()('lib/sites/wordpressBlockAlignment.ts');
+  assert.deepEqual(parse('“İç mekânda ışık” başlığını ortala.'),{block:'heading',text:'İç mekânda ışık',direction:'center'});
+  assert.deepEqual(parse('Paragrafı “Isparta’dan İzmir’e” sağa hizala'),{block:'paragraph',text:'Isparta’dan İzmir’e',direction:'right'});
+  assert.equal(parse('“İç mekânda ışık” başlığını ortala ve metni değiştir'),undefined);
+});
+
+test('Turkish WordPress proposal accepts tr-TR, preserving an exact title and keeping publication explicit',async t=>{
+  const previous=process.env.INRCY_CREDENTIALS_SECRET;
+  process.env.INRCY_CREDENTIALS_SECRET=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.INRCY_CREDENTIALS_SECRET;else process.env.INRCY_CREDENTIALS_SECRET=previous;});
+  const title='Isparta’dan İzmir’e', instruction='Başlığı “'+title+'” olarak değiştir';
+  const f=fixture();
+  f.state.answer={outcome:'ready',summary:'Başlık değiştirildi.',alignment:null,patch:{...empty,title}};
+  const {change}=await f.propose({instruction,locale:'tr-TR'});
+  assert.equal(f.state.prompt.language,'tr');
+  assert.deepEqual(f.state.prompt.allowedFields,['title']);
+  assert.equal(change.status,'proposed');assert.deepEqual(change.patch,{title});assert.deepEqual(f.writes,[]);
+  const g=fixture();g.state.answer={...f.state.answer,patch:{...empty,title:'Başka başlık'}};
+  assert.equal((await g.propose({instruction,locale:'tr-TR'})).error,'SITE_AI_INVALID_RESPONSE');
+});

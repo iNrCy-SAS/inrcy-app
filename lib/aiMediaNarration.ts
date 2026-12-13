@@ -77,6 +77,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   pt: "português natural",
   th: "ภาษาไทยที่เป็นธรรมชาติ",
   zh: "自然中文",
+  tr: "doğal Türkiye Türkçesi",
 };
 
 export type AiMediaNarration = {

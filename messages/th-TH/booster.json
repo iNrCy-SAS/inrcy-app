@@ -763,6 +763,7 @@
   "media_label_one_video": "1 วิดีโอ",
   "media_label_images": "{count, plural, =0 {ไม่มีรูปภาพ} one {# รูปภาพ} other {# รูปภาพ}}",
   "media_label_text_only": "ข้อความเท่านั้น",
+  "generation_image_limit": "เพิ่มรูปภาพได้สูงสุด 5 รูปเพื่อสร้างเนื้อหา",
   "media_library_generation_subtitle": "เพิ่มรูปภาพได้สูงสุด 5 รูปและวิดีโอ 1 รายการเพื่อช่วย AI เขียนเนื้อหา",
   "media_library_publication_subtitle": "เลือกได้สูงสุด 5 ภาพและวิดีโอที่จัดเก็บไว้ใน iNrCy",
   "media_library_add_to_generation": "เพิ่มไปยังรุ่น",

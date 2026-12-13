@@ -13,7 +13,7 @@ const legacyPageIds = new Set(["home", "services", "about", "approach", "faq", "
 const pageIds = new Set([...legacyPageIds, "service2", "service3", "area"]);
 const sectionTypes = new Set(["hero", "services", "story", "values", "process", "contact", "cta"]);
 const actions = new Set(["contact", "services", "quote", "booking"]);
-const languages = new Set(["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"]);
+const languages = new Set(["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh", "tr"]);
 const tones = new Set(["serious", "warm", "fun", "premium", "direct"]);
 const designs = new Set(["editorial", "organic", "bold", "precise", "studio"]);
 const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;

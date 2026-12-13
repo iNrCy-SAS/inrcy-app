@@ -27,7 +27,7 @@ import {
   sanitizeProfessionalIdentityValue,
 } from "@/lib/professionalBusinessIdentity";
 
-export type AiLanguageCode = "fr" | "en" | "es" | "it" | "de" | "nl" | "pt" | "th" | "zh";
+export type AiLanguageCode = "fr" | "en" | "es" | "it" | "de" | "nl" | "pt" | "th" | "zh" | "tr";
 export type AiTone = "serious" | "warm" | "fun" | "premium" | "direct";
 export type AiCommunicationStyle =
   | "simple"
@@ -353,6 +353,7 @@ export function normalizeAiLanguageCode(value: unknown): AiLanguageCode {
   if (["nl", "dutch", "neerlandais", "néerlandais"].includes(raw)) return "nl";
   if (["pt", "portuguese", "portugais"].includes(raw)) return "pt";
   if (["th", "th-th", "thai", "thailandais", "thaïlandais", "ภาษาไทย"].includes(raw)) return "th";
+  if (["tr", "tr-tr", "tr_tr", "turkish", "turc", "turque", "turkce", "türkçe"].includes(raw)) return "tr";
   if (["zh", "zh-cn", "zh_cn", "zh-hans", "chinese", "simplified chinese", "chinois", "chinois simplifié", "中文", "简体中文"].includes(raw)) return "zh";
   return "fr";
 }

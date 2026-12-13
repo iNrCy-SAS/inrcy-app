@@ -11,6 +11,7 @@ import {
   formatClientDateOnly,
   formatClientTimeOnly,
   getCalendarClientTexts,
+  normalizeCalendarSubject,
   type ClientExchangePreferences,
 } from "@/lib/clientCommunication";
 
@@ -58,17 +59,6 @@ function escapeHtml(value: unknown) {
 
 function lineBreaksToHtml(value: string) {
   return escapeHtml(value).replace(/\n/g, "<br />");
-}
-
-function subjectSafe(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[‘’]/g, "'")
-    .replace(/[–—]/g, "-")
-    .replace(/[^ -~]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function buildDisplayName(args: {
@@ -184,7 +174,7 @@ function buildRejectionMail(args: { row: AppointmentRequestRow; meta: unknown; p
   const proEmail = cleanString(pro.email);
   const notes = cleanString(contact.notes || row.description);
 
-  const subject = subjectSafe(texts.rejection.subject(companyName)) || texts.rejection.subject(companyName);
+  const subject = normalizeCalendarSubject(texts.rejection.subject(companyName));
   const rows = [
     [texts.labels.requestedDate, dateLabel],
     [texts.labels.requestedTime, `${startTime}${endTime !== "-" ? ` → ${endTime}` : ""}`],

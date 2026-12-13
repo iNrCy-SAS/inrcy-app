@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { runtimeModules } from "./inragent/runtime-module-loader.mts";
 import {
   ADS_COPY_CHANNELS,
   buildAdsCopyInput,
@@ -34,6 +35,58 @@ test("builds channel-specific prompts without suggesting that copy is automatica
     assert.match(prompt, /sans garantir son acceptation/);
     assert.match(prompt, /Ne crée ni ne publie/);
   }
+});
+
+test("copy prompts follow the chosen language on every channel, including regional Turkish", () => {
+  for (const channel of ADS_COPY_CHANNELS) {
+    const prompt = buildAdsCopySystemPrompt(channel, "tr-TR");
+    assert.match(prompt, /turc \(tr\)/);
+    assert.doesNotMatch(prompt, /en français/);
+    assert.match(buildAdsCopySystemPrompt(channel), /français \(fr\)/);
+    assert.match(buildAdsCopySystemPrompt(channel, "en"), /anglais \(en\)/);
+  }
+});
+
+test("ad copy uses the active account's saved language for both attempts and reads it before charging", async () => {
+  const prompts: string[] = [];
+  let unavailable = false;
+  let reservations = 0;
+  const query = {
+    select(column: string) { assert.equal(column, "ai_language"); return query; },
+    eq(column: string, value: string) { assert.deepEqual([column, value], ["user_id", "pro"]); return query; },
+    order() { return query; }, limit() { return query; },
+    maybeSingle: async () => unavailable ? { data: null, error: {} } : { data: { ai_language: "tr" }, error: null },
+  };
+  const supabase = { from(table: string) { assert.equal(table, "business_profiles"); return query; } };
+  const load = runtimeModules({
+    "next/server": { NextResponse: Response },
+    "@/lib/adsServer": {
+      adsRequestOriginAllowed: () => true,
+      requirePremiumAdsUser: async () => ({ user: { authUserId: "admin", activeUserId: "pro", supabase } }),
+      isAdsChannelUserAllowed: () => true,
+    },
+    "@/lib/rateLimit": { enforceRateLimit: () => null },
+    "@/lib/aiUsageQuota": {
+      reserveAiCredits: () => { reservations++; return { reservation: {} }; },
+      commitAiCredits: () => {}, rollbackAiCredits: () => {},
+    },
+    "@/lib/aiGatewayClient": { aiGenerateJSON: ({ system }: { system: string }) => {
+      prompts.push(system);
+      return prompts.length === 1 ? {} : { primaryText: "Bisikletinizi atölyemizde onarıyoruz.", headlines: ["Bisiklet tamiri"], descriptions: ["Randevu alın."] };
+    } },
+  });
+  const { POST } = load<{ POST: (request: Request) => Promise<Response> }>("app/api/ads/generate/route.ts");
+  const post = () => POST(new Request("https://inrcy.example/api/ads/generate", {
+    method: "POST", body: JSON.stringify({ channel: "meta", brief: "Réparation de vélos sur rendez-vous.", language: "fr" }),
+  }));
+  const response = await post();
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal(prompts.length, 2);
+  for (const prompt of prompts) assert.match(prompt, /turc \(tr\)/);
+  unavailable = true;
+  assert.equal((await post()).status, 503);
+  assert.equal(reservations, 1);
+  assert.equal(prompts.length, 2);
 });
 
 test("builds a bounded generation input with the selected channel and verified brief", () => {

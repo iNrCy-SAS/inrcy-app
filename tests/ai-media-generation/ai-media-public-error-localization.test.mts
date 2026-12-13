@@ -26,10 +26,10 @@ const helpers = load<typeof import("../../lib/aiMediaGenerationPublicErrorI18n.t
   "./appLanguage": language, "./userFacingErrors": errors, "./aiMediaGenerationPublicErrorCopy": copyModule,
 });
 const { AI_MEDIA_PUBLIC_ERROR_CATALOG } = load<typeof import("../../lib/aiMediaGenerationPublicErrors.ts")>("lib/aiMediaGenerationPublicErrors.ts");
-const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
+const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"];
 const codes = Object.keys(AI_MEDIA_PUBLIC_ERROR_CATALOG).sort();
 
-test("every public media failure has reviewed client copy in all nine languages", () => {
+test("every public media failure has reviewed client copy in all ten languages", () => {
   for (const locale of locales) {
     const copy = copyModule.AI_MEDIA_PUBLIC_ERROR_COPY[locale.slice(0, 2)];
     assert.deepEqual(Object.keys(copy).sort(), codes, `${locale}: a public code is missing or obsolete`);

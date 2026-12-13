@@ -75,11 +75,40 @@ const EN: Readonly<Record<HelpKey, Entry>> = {
   generator: ["Visibility generator", "How can I understand my inertia power?", "What can I improve in my cockpit?", "Help me choose my next step."],
 };
 
+const TR: Readonly<Record<HelpKey, Entry>> = {
+  booster: ["Booster", "Bir gönderi hazırlamama yardımcı ol.", "Gönderimi nasıl zamanlayabilirim?", "Yayın kanallarımı nasıl seçebilirim?"],
+  studio: ["iNr’Studio", "İşletmem için bir görsel hazırlamama yardımcı ol.", "Bir video hazırlamama yardımcı ol.", "Mevcut bir medya dosyasını nasıl iyileştirebilirim?"],
+  media: ["Medyalarım", "Bir medya dosyasını nasıl bulabilirim?", "Başlıklarımı ve etiketlerimi düzenlememe yardımcı ol.", "Dosyalarımı nasıl içe aktarabilirim?"],
+  stats: ["iNr’Stats", "Gösterimlerim bu hafta arttı mı?", "Sonuçlarımı anlamama yardımcı ol.", "Hangi kanallara öncelik vermeliyim?"],
+  ads: ["iNr’ADS", "Bir reklam kampanyası hazırlamama yardımcı ol.", "Hedefimi ve bütçemi nasıl belirleyebilirim?", "Kampanyalarımın durumunu nasıl kontrol edebilirim?"],
+  grow: ["Propulser", "Yeni müşteri kazanmak için bir kampanya hazırlamama yardımcı ol.", "Teklifimi sunmama yardımcı ol.", "Kampanyamın alıcılarını nasıl seçebilirim?"],
+  loyalty: ["Fidéliser", "Müşterilerim için bir kampanya hazırlamama yardımcı ol.", "Bir takip mesajı yazmama yardımcı ol.", "Memnuniyet anketi nasıl hazırlayabilirim?"],
+  campaigns: ["E-posta kampanyaları", "Hangi kampanya hedefime uygun?", "Bir e-posta kampanyası taslağı hazırlamama yardımcı ol.", "Kampanyalarımı nerede bulabilirim?"],
+  mail: ["iNr’Send", "Bir e-posta taslağı hazırlamama yardımcı ol.", "Bir mesajı nasıl bulabilirim?", "E-posta hesabımı bağlamama yardımcı ol."],
+  crm: ["iNr’CRM", "Bir kişi eklememe yardımcı ol.", "Kişi bilgilerini düzenlememe yardımcı ol.", "Bir müşteriyi nasıl bulabilirim?"],
+  calendar: ["iNr’Calendar", "Bir randevu planlamama yardımcı ol.", "Yaklaşan randevularımı nerede görebilirim?", "Bir etkinliği düzenlememe yardımcı ol."],
+  dna: ["İşletme profili", "İşletme profilimi tamamlamama yardımcı ol.", "İşletme profilimi geliştirmek için kanallarımı analiz et.", "Hizmetlerimi açıklamama yardımcı ol."],
+  ai: ["Yapay zekâ ayarları", "İçeriklerimin tonunu ayarlamama yardımcı ol.", "Yapay zekâ talimatlarımı nasıl özelleştirebilirim?", "Görüntülenecek iletişim bilgilerimi seçmeme yardımcı ol."],
+  channels: ["Kanallarım", "Bir kanalı bağlamama yardımcı ol.", "Bir kanalı yeniden bağlamama yardımcı ol.", "Bağlantı durumları ne anlama geliyor?"],
+  account: ["Hesabım", "Bilgilerimi nasıl güncelleyebilirim?", "Tercihlerimi anlamama yardımcı ol.", "Abonelik faturalarımı nerede bulabilirim?"],
+  subscription: ["Aboneliğim", "Aboneliğimi anlamama yardımcı ol.", "Standard ve Premium arasındaki fark nedir?", "Aboneliğimi nasıl yönetebilir veya iptal edebilirim?"],
+  reputation: ["Google yorumları", "Google yorumlarımı anlamama yardımcı ol.", "Bir yoruma yanıt hazırlamama yardımcı ol.", "Google bağlantımı nasıl kontrol edebilirim?"],
+  agents: ["Yapay zekâ asistanları", "İşletmeme hangi asistan yardımcı olabilir?", "Asistanların takvimini nerede görebilirim?", "Otomasyonlarımı ayarlamama yardımcı ol."],
+  "agent-publications": ["Yayın asistanı", "Yayın takvimimi düzenlememe yardımcı ol.", "Konuları ve kanalları nasıl seçebilirim?", "Hazırlanan gönderileri nasıl inceleyebilirim?"],
+  "agent-stats": ["İstatistik asistanı", "Rapor alma sıklığını ayarlamama yardımcı ol.", "Son raporumu nasıl yorumlayabilirim?", "İstatistik asistanının takvimini nerede görebilirim?"],
+  "agent-emailing": ["E-posta asistanı", "Bir e-posta kampanyası hazırlamama yardımcı ol.", "Kampanya takvimimi nasıl düzenleyebilirim?", "Alıcıları ve onay ayarlarını nasıl seçebilirim?"],
+  quotes: ["Tekliflerim", "Bir teklif taslağı hazırlamama yardımcı ol.", "Teklifim için hangi bilgiler gerekli?", "Bir teklifi nasıl bulup düzenleyebilirim?"],
+  invoices: ["Faturalarım", "Bir fatura taslağı hazırlamama yardımcı ol.", "Faturayı kesinleştirmeden önce neleri kontrol etmeliyim?", "Faturalarımı nerede bulabilirim?"],
+  documents: ["Teklifler ve faturalar", "Teklif ve fatura ayarlarımı nasıl değiştirebilirim?", "Bir belge taslağı hazırlamama yardımcı ol.", "Bir belgeyi kesinleştirmeden önce neleri kontrol etmeliyim?"],
+  shop: ["Mağaza", "Medya kredilerimi anlamama yardımcı ol.", "Siparişlerimi nerede görebilirim?", "Atalet birimlerim ne işe yarıyor?"],
+  generator: ["Görünürlük oluşturucu", "Atalet gücüm ne anlama geliyor?", "Kontrol panelimde neleri iyileştirebilirim?", "Bir sonraki adımımı seçmeme yardımcı ol."],
+};
+
 /** UI suggestions only: opening a tool never invokes a model or business action. */
 export function getInrAssistantContextualHelp(screen: InrAssistantClientScreen | undefined, locale: string): InrAssistantContextualHelp | null {
   if (!screen || typeof locale !== "string") return null;
   const language = locale.trim().toLowerCase().replaceAll("_", "-").split("-")[0];
-  const catalogue = language === "fr" ? FR : language === "en" ? EN : null;
+  const catalogue = language === "fr" ? FR : language === "en" ? EN : language === "tr" ? TR : null;
   if (!catalogue) return null; // Other locales keep their existing translated suggestions.
   const verified = parseInrAssistantClientContext({ screen })?.screen;
   const topic = verified && TOPICS[verified.tool];
