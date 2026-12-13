@@ -1,13 +1,38 @@
 import { browserPreviewSources } from './browser-preview-sources.fixture.mjs';
+import { createServer } from 'node:http';
 import test from 'node:test';import assert from 'node:assert/strict';import {mkdirSync,readFileSync} from 'node:fs';import path from 'node:path';
 import {compositionProject} from './composition-renderer.fixture.mjs';
-import {modules,project,input,ROOT,BASE,require} from './static-renderer.fixture.mjs';
+import {modules,project,input,newOfflineSitePage,ROOT,BASE,require} from './static-renderer.fixture.mjs';
 const {chromium,webkit}=require('@playwright/test'),load=modules(),{buildStaticSiteBundle}=load('lib/sites/siteStaticBundle.ts');
 const output=process.env.INRCY_STATIC_RENDERER_OUTPUT;if(output)mkdirSync(output,{recursive:true});
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL6WQAAAABJRU5ErkJggg==','base64');
+test('renderer media tests cannot reach storage from the preview or another page in its context', async () => {
+ const received = [];
+ const storage = createServer((request, response) => { received.push(request.url); response.end(); });
+ await new Promise((resolve, reject) => storage.once('error', reject).listen(0, '127.0.0.1', resolve));
+ const origin = 'http://127.0.0.1:' + storage.address().port;
+ const model = project({media:true});
+ const paths = [model.visuals.hero, ...model.visuals.gallery, model.video].map(asset => new URL(asset.url).pathname);
+ try {
+  for (const engine of [chromium, webkit]) {
+   const browser = await engine.launch();
+   try {
+    const preview = await newOfflineSitePage(browser);
+    for (const page of [preview, await preview.context().newPage()]) {
+     await page.route(origin+'/', route => route.fulfill({ contentType:'text/html', body:'<!doctype html><title>Local fixture</title>' }));
+     await page.goto(origin+'/');
+     assert.deepEqual(await page.evaluate(async paths => Promise.all(paths.map(async path => {
+      try { await fetch(path); return true; } catch { return false; }
+     })), paths), [false,false,false]);
+    }
+   } finally { await browser.close(); }
+  }
+  assert.deepEqual(received, [], 'No fixture image or video was requested from the storage server');
+ } finally { await new Promise(resolve => storage.close(resolve)); }
+});
 test('real standalone pages remain navigable, accessible and contained on mobile/tablet/desktop in Chromium and WebKit',{timeout:120000},async()=>{
  for(const browserType of[chromium,webkit]){const browser=await browserType.launch({headless:true});
-  try{const page=await browser.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));let files=new Map();
+  try{const page=await newOfflineSitePage(browser);const errors=[];page.on('pageerror',error=>errors.push(error.message));let files=new Map();
    await page.route('**/*',route=>{const url=new URL(route.request().url());if(url.origin==='https://atelier.example.test'){const file=url.pathname.startsWith('/direct/assets/')?'assets/site.css':url.pathname==='/'?'index.html':url.pathname.endsWith('/')?url.pathname.slice(1)+'index.html':url.pathname.slice(1);const content=files.get(file);return content===undefined?route.fulfill({status:404,body:''}):route.fulfill({status:200,body:content,contentType:file.endsWith('.css')?'text/css':file.endsWith('.html')?'text/html':file.endsWith('.xml')?'application/xml':'text/plain'});}
     if(url.hostname==='jksufvtiyoexnouzlpdp.supabase.co'&&url.pathname.endsWith('.webp'))return route.fulfill({status:200,contentType:'image/png',body:pixel});return route.abort();});
    for(const design of['editorial','organic','bold','precise','studio'])for(const width of[320,390,768,1440]){
@@ -37,8 +62,7 @@ test('social profiles are visible in the actual preview and editor, follow Canau
  try {
   const runtime=previewRuntime();
   for(const [model,width,editing] of [[legacy,1280,false],[signed,390,true]]){
-   const page=await browser.newPage({viewport:{width,height:800}});
-   await page.route('**/*',route=>route.abort());
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:800}});
    await page.setContent('<div id="root"></div>');
    await page.addScriptTag({content:runtime});
    await page.evaluate(({model,editing})=>{
@@ -90,7 +114,10 @@ test('exhausting Site Web credits leaves manual block editing and publishing ava
  const model=compositionProject('graphic',true);
  const browser=await chromium.launch();
  try {
-  const page=await browser.newPage({viewport:{width:390,height:844}});
+  const page=await newOfflineSitePage(browser,{viewport:{width:390,height:844}});
+  for (const image of [model.visuals.hero, ...model.visuals.gallery]) {
+   await page.route(image.url, route => route.fulfill({ contentType:'image/png', body:pixel }));
+  }
   await page.setContent('<div id="root"></div>');
   await page.addScriptTag({content:`${previewRuntime()}
     const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
@@ -133,7 +160,7 @@ test('zooming another chapter in the actual preview preserves a manual edit unti
   }));`;
  for(const [engine,width] of [[chromium,1440],[webkit,390]]){
   const browser=await engine.launch();try{
-   const page=await browser.newPage({viewport:{width,height:900}});await page.route('**/*',route=>route.abort());
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:900}});
    await page.setContent('<div id="root"></div>');await page.addScriptTag({content:runtime});
    await page.getByRole('button',{name:'siteDraftEdit',exact:true}).click();
    const scope=page.locator('#quick-site-ai-scope'),body=page.getByRole('textbox',{name:'workspaceField_content',exact:true});
@@ -165,8 +192,8 @@ test('the modern editor requires scope, highlights the chosen block and sends it
  for(const [browserType,width] of [[chromium,1280],[webkit,390]]){
   const browser=await browserType.launch({headless:true});
   try{
-   const page=await browser.newPage({viewport:{width,height:800}});
-   await page.route('**/*',route=>route.abort());await page.setContent('<div id="root"></div>');await page.addScriptTag({content:code});
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:800}});
+   await page.setContent('<div id="root"></div>');await page.addScriptTag({content:code});
    await page.locator('#inrcy-site-news').waitFor({state:'attached'});
    await page.locator('.inrcy-site-answer').first().evaluate(details=>{
      details.open=true;globalThis.savedPreviewDetails=details;globalThis.savedPreviewFrame=document.querySelector('#inrcy-site-news');
@@ -214,7 +241,7 @@ test('the modern editor requires scope, highlights the chosen block and sends it
 test('the actual full preview changes page locally with the shared renderer and preserves dialogue keyboard handling',{timeout:60000},async()=>{
  const browserCode=`${previewRuntime()}const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;globalThis.previewEvents={close:0,publish:0,refinements:[]};load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{project:${JSON.stringify(project({media:true}))},busy:false,domain:'atelier.test',technicalUrl:null,error:null,launchAllowed:true,onClose(){previewEvents.close++},async onRefine(instruction,mode){previewEvents.refinements.push({instruction,mode:mode??null})},onChooseDomain(){},onPublish(){previewEvents.publish++}}));`;
  const previewCss=readFileSync(path.join(BASE,'app/dashboard/sites/SiteFullPreview.module.css'),'utf8').replace(/:global\(([^)]+)\)/gu,'$1');
- for(const browserType of[chromium,webkit]){const browser=await browserType.launch({headless:true});try{const page=await browser.newPage({viewport:{width:390,height:844}});const requests=[];await page.route('**/*',route=>{requests.push(route.request().url());return route.abort();});await page.setContent('<!doctype html><html><head><style>'+previewCss+'</style></head><body><div id="root"></div></body></html>');await page.addScriptTag({content:browserCode});await page.locator('[data-site-full-preview]').waitFor();
+ for(const browserType of[chromium,webkit]){const browser=await browserType.launch({headless:true});try{const page=await newOfflineSitePage(browser,{viewport:{width:390,height:844}});const requests=[];await page.route('**/*',route=>{requests.push(route.request().url());return route.abort();});await page.setContent('<!doctype html><html><head><style>'+previewCss+'</style></head><body><div id="root"></div></body></html>');await page.addScriptTag({content:browserCode});await page.locator('[data-site-full-preview]').waitFor();
   await page.locator('nav a[data-site-page="contact"]').click();assert.equal(await page.locator('h1').textContent(),'Contactez notre atelier');assert.equal(page.url(),'about:blank');
   await page.locator('nav a[data-site-page="home"]').click();assert.equal(await page.locator('h1').textContent(),'Un savoir-faire à votre service');assert.equal(await page.locator('video').count(),1);
   await page.getByRole('button',{name:'quickModify',exact:true}).click();
@@ -238,8 +265,8 @@ test('legacy section text can be selected in the editor without changing exporte
  assert.doesNotMatch(bundle.files.find(f=>f.path==='index.html').content,/data-preview-anchor|id="inrcy-section-home-1"/);
  const browser=await chromium.launch();
  try {
-  const page=await browser.newPage({viewport:{width:390,height:844}});
-  await page.route('**/*',route=>route.abort());await page.setContent('<div id="root"></div>');
+  const page=await newOfflineSitePage(browser,{viewport:{width:390,height:844}});
+  await page.setContent('<div id="root"></div>');
   await page.addScriptTag({content:previewRuntime()+`const React=load('react'),Preview=load('app/dashboard/sites/SiteFullPreview.tsx').default;
    globalThis.edits=[];load('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(Preview,{
     project:${JSON.stringify(model)},busy:false,domain:null,technicalUrl:null,error:null,onClose(){},async onRefine(...args){edits.push(args);return true;},onChooseDomain(){},onPublish(){}}));`});
@@ -279,7 +306,7 @@ test('a dirty dashboard guards real exits but preview navigation, CTA and mobile
  for(const browserType of [chromium,webkit]){
   const browser=await browserType.launch({headless:true});
   try{
-   const page=await browser.newPage({viewport:{width:1440,height:900}}),dialogs=[],documents=[],errors=[];page.setDefaultTimeout(5000);
+   const page=await newOfflineSitePage(browser,{viewport:{width:1440,height:900}}),dialogs=[],documents=[],errors=[];page.setDefaultTimeout(5000);
    page.on('pageerror',error=>errors.push(error.message));page.on('dialog',async dialog=>{dialogs.push(dialog.message());await dialog.dismiss();});
    await page.route('**/*',route=>{
     if(route.request().isNavigationRequest())documents.push(route.request().url());
@@ -319,7 +346,7 @@ test('the translated refinement panel keeps the verified receipt and submit acti
  for(const [browserType,width] of [[chromium,1440],[webkit,390]]){
   const browser=await browserType.launch({headless:true});
   try {
-   const page=await browser.newPage({viewport:{width,height:width===390?844:900}});
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:width===390?844:900}});
    await page.route('**/*',route=>route.request().url().endsWith('.webp')?route.fulfill({contentType:'image/png',body:readFileSync(path.join(ROOT,'public/agent/terrasse-preview.png'))}):route.abort());
    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;font:15px/1.5 system-ui}</style><main id="root"></main>');
    await page.addStyleTag({content:css});await page.addScriptTag({content:code});
@@ -363,7 +390,7 @@ test('legal profile prefill, review and saved changes reach the rendered notice 
  for(const [browserType,width] of [[chromium,1280],[webkit,390]]){
   const browser=await browserType.launch({headless:true});
   try {
-   const page=await browser.newPage({viewport:{width,height:800}}),reads=[];
+   const page=await newOfflineSitePage(browser,{viewport:{width,height:800}}),reads=[];
    await page.route('**/*',route=>{
     const url=new URL(route.request().url());
     if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>'});

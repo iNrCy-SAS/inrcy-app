@@ -28,6 +28,14 @@ export function modules(stubs={}){
  }return load;
 }
 export const SITE='10000000-0000-4000-8000-000000000001',PUB='20000000-0000-4000-8000-000000000002',ACCOUNT='30000000-0000-4000-8000-000000000003';
+/** The renderer validates canonical storage URLs. Keep their hosts unreachable
+ * throughout the context, including popups, workers and media preloading.
+ * A test can still fulfill its local HTML, API or image with page.route(). */
+export async function newOfflineSitePage(browser, options = {}) {
+ const context = await browser.newContext({ ...options, serviceWorkers: 'block' });
+ await context.route('**/*', route => route.abort());
+ return context.newPage();
+}
 export function project({design='editorial',count=6,media=false}={}){
  const ids=count===3?['home','services','contact']:['home','services','about','approach','faq','contact'];
  const result={id:'local-static-fixture',generatedAt:'2026-12-11T00:00:00.000Z',title:'Atelier indépendant — Services professionnels',tagline:'Des solutions claires pour votre projet.',language:'fr',tone:'warm',design,palette:{background:'#fbf6ed',surface:'#ffffff',text:'#2a2926',accent:'#264c44'},
