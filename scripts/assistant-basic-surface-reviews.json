@@ -2453,7 +2453,7 @@
     "tests/helpers/inline-style.mts": "ed734513b22c3d672fd6c3cccadb95ec4d9e811f31c5f06bf70665225df48b59",
     "tests/helpers/studio-reference-memory-fixture.mts": "4c6ebeea3d7e5b8dfb9fbd2cfac34273258d425c1f166d687a3891d242674b5a",
     "tests/helpers/user-facing-errors-fixture.mts": "1ffe017ac307f5537902aeb1111c8629b1ab18f07408caaca2cda441c7aeed55",
-    "tests/inragent/agent-basic-planning-runtime.test.mts": "a25409830c354a4698395248781db740b308b04191793ef6d81b96feab29504d",
+    "tests/inragent/agent-basic-planning-runtime.test.mts": "7337362628a9fc365872001a8fdc737faec9668a1b77ed4b3d727916298f033d",
     "tests/inragent/runtime-module-loader.mts": "327a90b0230ad8f145206c508470561d785da2d2f4a5deb7f83d743c3eb03099",
     "tests/inrsend/inrsend-history-readonly-agent-navigation.test.mts": "f225f03df406f5286f4e6d70ef4e1f91c833b34ddc4e0bdb88fc19840f83123e",
     "tests/inrsend/mailbox-controllers-runtime.test.mts": "ef47ed46a02e2ebcfcfbb1d06dc3e71426ec0dcaa0fcbe4173a264d7545c33bc",
