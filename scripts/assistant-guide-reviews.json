@@ -59,7 +59,7 @@
       }
     },
     "agents": {
-      "guideDigest": "7d0e9ff0e058e0d9c49b61731ff8c0bf890ea19478ddf809c7887bd25e5de806",
+      "guideDigest": "679603fbd8fdbb94f9b9e2a23d616814015d4a0e6983c51e39223687ef10d6b8",
       "sources": {
         "app/api/agent/actions/route.ts": "e73ac389c7af607a84eeb9c8fd97c7ee3b314366249a2b6ce1ee9d98cd5c4cd2",
         "app/api/agent/actions/schedule/route.ts": "13c5093e5621e9a882bd623f7ad41eb7bc038fca031f379826d80526da7afad7",
@@ -1141,7 +1141,7 @@
       }
     },
     "agent-media-engines": {
-      "guideDigest": "95d8bb41b21d572c35a3a9d2d0694b133fa6f8a43efe3d35fb6e44476440f454",
+      "guideDigest": "af0dcf596ef7335468ba2dbb41dde934a9e32466ae20c5c7a299e96bf07d5c65",
       "sources": {
         "app/api/agent/actions/prepare-publish/route.ts": "41ca617fd39b7e5aa8dacc90458d5bdd0a64a84da87b4b83f1fbe59244b4ec01",
         "app/dashboard/agent/AgentClient.tsx": "1eb585d99bf0c2f0917222fe4115dbcaa7a7eee754a3443f695e321c5e156870",
@@ -1169,7 +1169,7 @@
       }
     },
     "site-direct-creation": {
-      "guideDigest": "61d87eb6bd3348865c5e067591b652d962958799ddf2a91e2990cc3914ddff4a",
+      "guideDigest": "3eea80006d0b02b1f3491bdad97cdd8a153c7425c8b7131fb6863eef1697a259",
       "sources": {
         "app/api/sites/contact/[siteId]/[token]/route.ts": "5726a2356dc36c93e812b32d56d58f0855a90652640ff614100c2a2fe4422c4a",
         "app/api/sites/direct/domains/route.ts": "85bed76dcea2e08c0cf4b64201d3fbf6b7ddf1121e3be42652b73954b0d7a2a3",
