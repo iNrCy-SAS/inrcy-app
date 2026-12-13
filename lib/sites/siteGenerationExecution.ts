@@ -27,7 +27,7 @@ export async function runDurableSiteGeneration(options: {
   request: Request; access: SiteAccess; recovery: unknown; canonical: SiteGenerationCanonicalInput;
   pageWriting?: boolean;
   assertCurrent(): Promise<void>;
-  authorizeBeforeDebit?(execution: SiteGenerationJournalExecution): Promise<void>;
+  authorizeBeforeDebit?(execution: SiteGenerationJournalExecution, newCharge: boolean): Promise<void>;
   build(beforeCall: () => Promise<void>, execution: SiteGenerationJournalExecution): Promise<SiteGeneratedProject>;
 }): Promise<SiteDurableGenerationResult | Response> {
   const { request, access } = options;
@@ -64,7 +64,7 @@ export async function runDurableSiteGeneration(options: {
   };
   try {
     request.signal.throwIfAborted(); await options.assertCurrent();
-    await options.authorizeBeforeDebit?.(execution);
+    await options.authorizeBeforeDebit?.(execution, admission.snapshot.creditState === "not_started");
     // This durable barrier precedes ALL external effects, including Redis.
     await execution.markExternal();
     const quota = await reserveSiteGenerationCredits(execution.identity, supabaseAdmin,access.actorId,() => { quotaAttempted = true; });

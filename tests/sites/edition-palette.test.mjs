@@ -5,6 +5,7 @@ import {compositionProject} from './composition-renderer.fixture.mjs';
 
 const load=modules(),{parse}=require('next/dist/compiled/node-html-parser');
 const {siteEditionPalette,readableSiteInk}=load('lib/sites/siteEditionPalette.ts');
+const {sitePrintPalette}=load('lib/sites/sitePrintPalette.ts');
 const {renderStaticSiteBody}=load('lib/sites/siteStaticRenderer.ts');
 const {SITE_DESIGN_SYSTEMS}=load('lib/sites/siteDesignSystems.ts');
 const {siteCreationProgram}=load('lib/sites/siteCreationPrograms.ts');
@@ -30,6 +31,27 @@ test('editorial papers, reversed text and the brand accent have accessible ink f
     assert.equal(roles.marks[0],p.accent);
     for (const [bg,ink] of [[roles.band,roles.bandText],[roles.bandTexture,roles.bandText],[roles.ink,roles.reversed],[p.accent,readableSiteInk(p.accent,p.text)],[roles.wash,readableSiteInk(roles.wash,p.text)]])assert.ok(contrast(bg,ink)>=4.5,[style,bg,ink]);
   }
+});
+
+test('nine print palettes adapt to the brand, keep neutral accents neutral and pair every paper with readable ink',()=>{
+  const warm={background:'#fffaf3',surface:'#fffcf5',text:'#23212a',accent:'#943f24'};
+  const cool={...warm,accent:'#216e91'};
+  const neutral={background:'#282828',surface:'#343434',text:'#e6e6e6',accent:'#929292'};
+  const midtone={background:'#838383',surface:'#ababab',text:'#767676',accent:'#787a75'};
+  const solids=new Set();
+  for(const system of SITE_DESIGN_SYSTEMS){
+    const prints=[warm,cool,neutral,midtone].map(palette=>sitePrintPalette(palette,system));
+    solids.add(prints[0].solid);
+    assert.notEqual(prints[0].solid,prints[1].solid,system.id);
+    for(const stock of prints)for(const role of ['paper','solid','light','dark','pop']){
+      assert.ok(contrast(stock[role],stock[role+'Ink'])>=4.5,[system.id,role,stock[role],stock[role+'Ink']]);
+    }
+    for(const role of ['paper','solid','light','pop']){
+      const neutralInk=prints[2][role].slice(1).match(/../gu).map(c=>parseInt(c,16));
+      assert.ok(Math.max(...neutralInk)-Math.min(...neutralInk)<=2,[system.id,role,neutralInk]);
+    }
+  }
+  assert.equal(solids.size,9);
 });
 
 test('each signed programme leaves prose on the page and reserves exact local retouches',()=>{

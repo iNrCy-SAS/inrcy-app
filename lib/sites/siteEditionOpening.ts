@@ -88,7 +88,7 @@ export function editionOpeningStyles(system: SiteDesignSystem, hasIllustratedCha
     .inrcy-reel-bar a{display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid currentColor;border-radius:50%;font:550 .9rem var(--site-font-body);text-decoration:none}
     .inrcy-reel-track{display:flex;gap:.9rem;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:thin;padding-bottom:.6rem}
     .inrcy-reel-track>a{position:relative;display:grid;grid-template-columns:1fr auto;align-content:start;flex:0 0 76%;min-width:0;gap:.55rem .8rem;scroll-snap-align:start;color:inherit;text-decoration:none}
-    .inrcy-reel-track>a img{grid-column:1/-1;width:100%;aspect-ratio:2.05;object-fit:cover}
+    .inrcy-reel-track>a img{grid-column:1/-1;width:100%;height:auto;aspect-ratio:2.05;object-fit:cover}
     .inrcy-reel-track>a span{font:600 clamp(17px,1.5vw,24px)/1.18 var(--site-font-heading,var(--site-font-body))}
     .inrcy-reel-track>a:target img,.inrcy-reel-track>a:focus-visible img{outline:2px solid currentColor;outline-offset:-3px}
     .inrcy-reel-bar a:focus-visible,.inrcy-reel-track:focus-visible{outline:2px solid currentColor;outline-offset:1px}

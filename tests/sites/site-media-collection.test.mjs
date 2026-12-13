@@ -42,10 +42,11 @@ test('editorial photo commissions reach their exact blocks and retain those posi
 });
 function fixture(options={}){
  const events=[],checkpoints=[],assets=options.ledger?.assets??new Map(),supplier=options.ledger?.supplier??new Map(),generated=options.ledger?.generated??new Map();let sequence=0,balance=options.balance??1000,active=0,peak=0,current=null,logoCalls=0;
- const prepare=async(account,p,slot,direction,_signal,requestId,_index,funding)=>{
-  assert.equal(account,ACCOUNT);events.push(['prepare',slot,direction,funding,p]);
+ const prepare=async(account,p,slot,direction,_signal,requestId,index,funding,printVersion)=>{
+  assert.equal(account,ACCOUNT);events.push(['prepare',slot,direction,funding,p,printVersion,index]);
   const internal=options.credits??5,credits=funding==='included'||funding==='edits'&&options.unlimited?0:funding==='edits'?1:internal,id=requestId??uuid(100+sequence),quoteId=String(++sequence).padStart(64,'0');
-  return{ok:true,accountId:ACCOUNT,...(funding?{imageGrant:'s2.test.'+'a'.repeat(64)}:{}),suggestedAlt:'A prepared visual',quote:{credits,...(funding==='edits'&&options.unlimited?{unlimited:true}:{}),...(funding?{funding}:{remaining:balance}),tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:'Approved image brief',useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:internal,creditTariffVersion:'v1',creditQuoteId:quoteId}};
+  const prompt=options.prompt?options.prompt(p,slot,direction,printVersion===1?index:undefined):'Approved image brief';
+  return{ok:true,accountId:ACCOUNT,...(funding?{imageGrant:'s2.test.'+'a'.repeat(64)}:{}),suggestedAlt:'A prepared visual',quote:{credits,...(funding==='edits'&&options.unlimited?{unlimited:true}:{}),...(funding?{funding}:{remaining:balance}),tariffVersion:'v1',quoteId},request:{requestId:id,source:'studio',operation:'generate',creationMode:'free',kind:'image',imageEngine:'flux',format:'landscape',freePrompt:prompt,useBusinessDna:true,withText:false,logoMode:'none',inspirationImages:[],expectedCredits:internal,creditTariffVersion:'v1',creditQuoteId:quoteId}};
  };
  const generate=async(account,preparation,_signal,requireUnlimited=false)=>{
   const id=preparation.request.requestId;events.push(['generate',id,requireUnlimited]);assert.equal(current?.preparation?.request.requestId,id,'paid intent must be durable first');
@@ -73,6 +74,53 @@ test('new collections preserve explicit positions, fill only missing slots with 
  const prior={...plan};delete prior.placement;assert.equal(f.client.parseSiteCreationMediaPolicy(prior,ACCOUNT).placement,undefined);
  assert.equal(f.client.parseSiteCreationMediaPolicy({...plan,placement:'automatic'},ACCOUNT),null);
 });
+test('new signed commissions keep the trade, design inks, source media and idempotent supplier slots across all nine editions',async()=>{
+ const load=modules({'@/lib/supabaseAdmin':{},'@/lib/aiGeneratedMediaRegistry':{},'./creationAccess':{},'./sitePublishedProjectGuard':{},'@/lib/aiMediaCreditQuoteServer':{}});
+ const {siteImagePrompt}=load('lib/sites/siteImages.ts'),{SITE_DESIGN_SYSTEMS}=load('lib/sites/siteDesignSystems.ts');
+ const trades=['Réglage des montres mécaniques','Levain de seigle et fournées','Traduction de notices techniques'];
+ const techniques=new Set();
+ for(const [i,system] of SITE_DESIGN_SYSTEMS.entries()){
+  const p=validProject(system.pages),program=load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(system.pages,2);
+  const subject=trades[(i+Math.floor(i/3))%trades.length],source=structuredClone(p.pages[0]);
+  Object.assign(p,{title:subject,tagline:subject,creationProgram:{version:2,id:program.id},designIdentity:{luxe:'luxury',dynamique:'dynamic',authentique:'authentic'}[system.style],designSystem:system.id,editorialVolume:'long-form-v1'});
+  p.pages=program.pages.map(page=>({...structuredClone(source),id:page.id,title:subject,sections:page.blocks.map((block,n)=>({type:block.type,title:subject+' '+n,body:'Description de '+subject,items:[],cta:null}))}));
+  const inks=load('lib/sites/sitePrintPalette.ts').sitePrintPalette(p.palette,system);
+  const requests=[],options={prompt:(...args)=>{const text=siteImagePrompt(...args);requests.push(text);return text;}};
+  const f=fixture(options),chosen=selection(),policy=f.client.siteCreationMediaPolicy(system.pages,chosen);
+  const execute=(selection,policy,pending)=>f.client.enrichSiteProjectMedia({accountId:ACCOUNT,project:p,selection,policy,pending,signal:AbortSignal.timeout(10000),persistPending:f.persist});
+  await execute(chosen,policy);
+  const drawings=requests.filter(text=>text.startsWith('Crée une seule illustration'));
+  assert.equal(drawings.length,2,system.id);
+  assert.equal(requests.length,4*system.pages-2);
+  assert.equal(requests.filter(text=>text.startsWith('Crée une seule photographie')).length,requests.length-2);
+  for(const prompt of drawings){
+   assert.ok(prompt.includes(subject)&&prompt.includes(inks.solid)&&prompt.includes(inks.pop));
+   assert.doesNotMatch(prompt,/Atelier Silex|architecture intérieure/iu);
+   assert.match(prompt,/recadrage mobile/u);
+  }
+  techniques.add(drawings[0].match(/Technique : ([^\n]+)/u)[1]);
+  const final=structuredClone(f.current);
+  assert.equal(final.printVersion,1);
+  await execute(chosen,policy,final);
+  assert.equal(f.generated.size,requests.length);
+  if(i===0){
+   // A previous release had no print marker. Remaining requests on its checkpoint keep their photographic direction.
+   const snapshot=structuredClone(f.checkpoints.find(q=>q?.completed.length===1 && q.preparation===null));
+   delete snapshot.printVersion;
+   const before=requests.length;
+   await execute(chosen,policy,snapshot);
+   assert.ok(requests.slice(before).every(text=>text.startsWith('Crée une seule photographie')));
+   assert.ok([...f.supplier.values()].every(count=>count===1));
+   const original=asset(70,'upload'),selected=selection([original]),newPolicy=f.client.siteCreationMediaPolicy(system.pages,selected);
+   const start=requests.length;
+   const result=await execute(selected,newPolicy);
+   assert.deepEqual(result.visuals.hero,original);
+   assert.equal(requests.slice(start).filter(text=>text.startsWith('Crée une seule illustration')).length,1);
+  }
+ }
+ assert.equal(techniques.size,9);
+});
+
 function textJournal(p,status='unknown'){
  const contracts=modules()('lib/sites/siteGenerationJournalContracts.ts'),preferences=contracts.normalizeSiteGenerationPreferences({pages:p.pages.map(page=>page.id)}),input={preferences,instruction:'Une composition artistique',sourceProjectHash:null};
  const recovery={version:1,operation:'generate',draftKey:uuid(800),prepareKey:uuid(800),publicationKey:uuid(801),expectedDraftVersion:0,inputHash:createHash('sha256').update(contracts.canonicalSiteGenerationInput({operation:'generate',accountId:ACCOUNT,dnaRevision:'a'.repeat(64),...input})).digest('hex'),dnaRevision:'a'.repeat(64),publicationExpectedVersion:null};return{version:1,accountId:ACCOUNT,recovery,input,status,newAttemptAllowed:false};

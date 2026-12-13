@@ -5,7 +5,7 @@ const objects = ['plateau', 'panneau', 'rebord', 'pied', 'cadre', 'support', 'jo
 const qualities = ['texture', 'profondeur', 'forme', 'couleur', 'surface', 'largeur', 'place', 'hauteur', 'stabilité', 'finition', 'lumière', 'souplesse'];
 const positions = ['près du mur', 'contre la porte', 'au fond', 'sur le côté', 'devant la fenêtre', 'à proximité', 'dans le passage', 'près du seuil'];
 const subjects = ['observez', 'décrivez', 'précisez', 'comparez', 'examinez', 'notez', 'explorez', 'considérez'];
-export function samplePageCopy(page, blocks, pageIndex, edition='brief-v4') {
+export function samplePageCopy(page, blocks, pageIndex, edition='brief-v4', tradeSentence) {
   let state = 3983 + pageIndex * 131;
   const pick = array => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return array[Math.floor(state / 4294967296 * array.length)]; };
   const primary=page.id==='home' || /^service/u.test(page.id);
@@ -19,7 +19,7 @@ export function samplePageCopy(page, blocks, pageIndex, edition='brief-v4') {
     let count = 0;
     while (count < wordsFor(type)-(edition==='legacy'?0:9)) {
       const verb = pick(subjects);
-      const sentence = verb[0].toUpperCase()+verb.slice(1)+' la '+pick(qualities)+' du '+pick(objects)+' en '+pick(materials)+' '+pick(positions)+
+      const sentence = tradeSentence ? tradeSentence(pick, verb) : verb[0].toUpperCase()+verb.slice(1)+' la '+pick(qualities)+' du '+pick(objects)+' en '+pick(materials)+' '+pick(positions)+
         ', puis '+pick(subjects)+' la '+pick(qualities)+' du '+pick(objects)+' '+pick(positions)+'.';
       sentences.push(sentence);count += sentence.split(/\s+/u).length;
     }

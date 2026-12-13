@@ -222,16 +222,17 @@ export async function generateSiteProject(request: Request): Promise<SiteDurable
   return runDurableSiteGeneration({ request, access, recovery, pageWriting: Boolean(pagePlan),
     canonical: { operation: "generate", accountId: access.accountId, dnaRevision: input.revision, preferences: input.answers, instruction: instructions, sourceProjectHash: null },
     assertCurrent: async () => { await readSiteCreationGenerationContext(request, access, input.answers, input.revision); },
-    authorizeBeforeDebit: async () => {
+    authorizeBeforeDebit: async (_execution, newCharge) => {
       if (!pagePlan) throw new SiteApiError("SITE_INVALID_REQUEST",422);
-      if (sitePageSourceNeed(pagePlan,briefFor(context.state, undefined, context.editorialDna?.businessFacts))) throw new SiteApiError("SITE_SERVICES_DETAILS_REQUIRED",422);
+      const facts = context.editorialDna?.businessFacts, notes = facts?.offersAndArguments;
+      if (sitePageSourceNeed(pagePlan, briefFor(context.state, undefined, facts), typeof notes === "string" ? notes : undefined, newCharge)) throw new SiteApiError("SITE_SERVICES_DETAILS_REQUIRED",422);
       await (await import("./sitePageSubscription")).requireSitePageEntitlement(access.accountId,pagePlan.pageIds.length);
     },
     build: async (beforeCall, execution) => {
       // Completed accepted results return before this callback: no plan conversion, model or credit operation on replay.
       if (!pagePlan) throw new SiteApiError("SITE_INVALID_REQUEST", 422);
       const brief = briefFor(context.state, undefined, context.editorialDna?.businessFacts);
-      if (sitePageSourceNeed(pagePlan, brief)) throw new SiteApiError("SITE_SERVICES_DETAILS_REQUIRED", 422);
+      if (sitePageSourceNeed(pagePlan, brief, undefined, false)) throw new SiteApiError("SITE_SERVICES_DETAILS_REQUIRED", 422);
       const prompt = siteGenerationPrompt(context.state, instructions, pagePlan.pageIds, undefined, true, context.editorialDna?.businessFacts);
       const brand = await loadSiteBrandIdentity(access.accountId, request.signal);
       request.signal.throwIfAborted();

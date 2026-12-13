@@ -14,6 +14,7 @@ import { readingBlockLayout, systemBlockLayout } from "./siteSystemComposition";
 import { renderSiteMethod, renderSiteQuestionIndex, siteItemHeading } from "./sitePageArchitecture";
 import { immersiveSiteShell } from "./siteImmersiveShell";
 import { homeContents } from "./siteEditionOpening";
+import { sitePrintVariables } from "./sitePrintPalette";
 import { siteGalleryControls } from "./siteGalleryControls";
 import { offerDirectoryView } from "./siteOfferDirectory";
 import { detailView, facingChapters, offerComparison, visualChapterIndex } from "./siteEditorialSpreads";
@@ -208,7 +209,9 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
     const action = standaloneAction();
     return text + (designSystem ? action + points : points + action);
   };
-  html += '<main id="inrcy-site-main" tabindex="-1">';
+  html += designSystem
+    ? `<main id="inrcy-site-main" tabindex="-1" data-print-edition="${designSystem.id}" style="${e(sitePrintVariables(p,designSystem))}">`
+    : '<main id="inrcy-site-main" tabindex="-1">';
   const articleOpening = project.editorialVolume === "long-form-v1" && designSystem && page.id !== "home" && !hero
     && firstSection && !firstSection.presentation?.layout && !firstSection.presentation?.density;
   const directContact = !contactOpening && !articleOpening && pageOpening === "contact" ? contactMarkup(project, words) : "";

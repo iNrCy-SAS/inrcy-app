@@ -4,7 +4,7 @@ import { generateSiteWithModels } from "./siteGenerationMultimodel";
 import { createSitePipelineStore } from "./siteGenerationPipelineStore";
 import { loadSiteBrandIdentity } from "./siteBrandIdentity";
 import { siteRevisionPages, mergeSiteProjectRevision, requestsWholeSiteRebuild } from "./siteProjectRedesign";
-import { planNewSitePages } from "./sitePagePlanning";
+import { planNewSitePages, sitePageSourceNeed } from "./sitePagePlanning";
 import { normalizeSiteProjectRedesign, type SiteProjectRedesign, normalizeSiteRefinementMode, normalizeSiteBlockTarget } from "./siteGenerationJournalContracts";
 import { createHash } from "node:crypto";
 import { runDurableSiteGeneration } from "./siteGenerationExecution";
@@ -55,11 +55,15 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
     canonical: { operation: "refine", accountId: access.accountId, dnaRevision: preparation.revision, preferences: preparation.answers, instruction: instructions,
       sourceProjectHash: createHash("sha256").update(JSON.stringify(project)).digest("hex"), ...(refinementMode ? { refinementMode } : {}), ...(blockTarget ? { blockTarget } : {}), ...(redesign ? { redesign } : {}) },
     assertCurrent: async () => { await readSiteCreationGenerationContext(request, access, contextAnswers, preparation.revision); },
-    authorizeBeforeDebit: async execution => {
+    authorizeBeforeDebit: async (execution, newCharge) => {
       if (!redesign && !blockTarget && (!refinementMode || refinementMode === "auto") && requestsWholeSiteRebuild(instructions)) throw new SiteApiError("SITE_REBUILD_MODE_REQUIRED",422);
-      const base = await import("./siteAccountBase");
-      if (redesign) await base.authorizeSiteBaseRevision(access,project,redesign.pageCount,execution.identity.journalId,request.signal);
-      else await base.assertSiteBaseProject(access,project,request.signal);
+      if (redesign && !imported && newCharge) {
+        const notes = editorialDna?.businessFacts.offersAndArguments;
+        if (sitePageSourceNeed(planNewSitePages(redesign.pageCount)!, base.brief, typeof notes === "string" ? notes : undefined)) throw new SiteApiError("SITE_SERVICES_DETAILS_REQUIRED",422);
+      }
+      const accountBase = await import("./siteAccountBase");
+      if (redesign) await accountBase.authorizeSiteBaseRevision(access,project,redesign.pageCount,execution.identity.journalId,request.signal);
+      else await accountBase.assertSiteBaseProject(access,project,request.signal);
     },
     build: async (beforeCall, execution) => {
       const brand = await loadSiteBrandIdentity(access.accountId, request.signal);

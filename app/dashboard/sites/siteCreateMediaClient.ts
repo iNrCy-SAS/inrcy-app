@@ -10,10 +10,10 @@ import { isApprovedSiteVideoUrl, SITE_IMAGE_UUID, SITE_VIDEO_MAX_BYTES, SITE_VID
 import { fetchSiteBrandLogoClient, generateSiteImageClient, parseSiteImage, parseSiteImagePreparation, prepareSiteImageClient, selectSiteImageClient, SiteImagesRequestError } from "./siteImagesClient";
 export type { SiteCreateMediaSelection, SiteCreateMediaContext } from "@/lib/sites/mediaContracts";
 type LegacySiteMediaPending = { accountId: string; projectId: string; generatedAt: string; preparation: SiteImagePreparationResult; imageId?: string; brandLoaded?: true; brandLogo?: SiteGeneratedImage | null };
-type SiteMediaCollectionPending = { version: 2; accountId: string; projectId: string; generatedAt: string; selectionSignature: string; photoFunding?:"included"|"edits";
+type SiteMediaCollectionPending = { version: 2; accountId: string; projectId: string; generatedAt: string; selectionSignature: string; printVersion?:1; photoFunding?:"included"|"edits";
  targetCount: number; unitCredits: number; completed: SiteGeneratedImage[]; preparation: SiteImagePreparationResult | null; imageId?: string; brandLoaded: true; brandLogo: SiteGeneratedImage | null };
 export type SiteMediaEnrichmentPending = LegacySiteMediaPending | SiteMediaCollectionPending;
-export type SiteCreationMediaPolicy = { version:1; mode:"collection"|"legacy"; placement?:"manual"; targetCount:number; maxGeneratedImages:number; unitCredits:number; selectionSignature:string };
+export type SiteCreationMediaPolicy = { version:1; mode:"collection"|"legacy"; placement?:"manual"; printVersion?:1; targetCount:number; maxGeneratedImages:number; unitCredits:number; selectionSignature:string };
 const object=(value:unknown):Record<string,unknown>|null=>value!==null&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:null;
 const alt=(value:unknown):value is string=>typeof value==="string"&&Boolean(value.trim())&&value.length<=200&&!/[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(value);
 const headers=(accountId:string)=>({"Content-Type":"application/json","X-Inrcy-Account-Id":accountId});
@@ -30,7 +30,7 @@ const mediaSelectionSignature=(selection:SiteCreateMediaSelection)=>JSON.stringi
 /** Captured before submitting the text job. Recharging never enlarges this accepted media budget. */
 export function siteCreationMediaPolicy(pageCount:number,selection:SiteCreateMediaSelection,legacy=false):SiteCreationMediaPolicy{
  const plan=siteCreationMediaPlan(pageCount,selection),maxGeneratedImages=legacy?(selection.useAi&&!selection.images.length?1:0):plan.imageCount;
- return{version:1,mode:legacy?"legacy":"collection",...(!legacy?{placement:"manual" as const}:{}),targetCount:legacy?Math.max(selection.images.length,maxGeneratedImages):plan.targetCount,
+ return{version:1,mode:legacy?"legacy":"collection",...(!legacy?{placement:"manual" as const}:{}),...(!legacy && [4,6,8].includes(pageCount)?{printVersion:1 as const}:{}),targetCount:legacy?Math.max(selection.images.length,maxGeneratedImages):plan.targetCount,
   maxGeneratedImages,unitCredits:plan.unitCredits,selectionSignature:mediaSelectionSignature(selection)};
 }
 export const siteCreationMediaPolicyPlan=(policy:SiteCreationMediaPolicy)=>({targetCount:policy.targetCount,imageCount:policy.maxGeneratedImages,unitCredits:policy.unitCredits,totalCredits:policy.maxGeneratedImages*policy.unitCredits});
@@ -43,7 +43,8 @@ export function parseSiteCreationMediaPolicy(value:unknown,accountId:string):Sit
  const expected=row.mode==="legacy"?(selection.useAi&&!selection.images.length?1:0):(selection.useAi?Math.max(0,Number(row.targetCount)-selection.images.length):0);
  if(row.maxGeneratedImages!==expected||row.mode==="legacy"&&row.targetCount!==Math.max(selection.images.length,expected)||row.mode==="collection"&&![10,14,18,22,26,30].includes(Number(row.targetCount)))return null;
  if(row.placement!==undefined&&(row.placement!=="manual"||row.mode!=="collection"))return null;
- return{version:1,mode:row.mode as SiteCreationMediaPolicy["mode"],...(row.placement==="manual"?{placement:"manual" as const}:{}),targetCount:Number(row.targetCount),maxGeneratedImages:Number(row.maxGeneratedImages),unitCredits:Number(row.unitCredits),selectionSignature:row.selectionSignature};
+ if(row.printVersion!==undefined&&(row.printVersion!==1||row.mode!=="collection"))return null;
+ return{version:1,mode:row.mode as SiteCreationMediaPolicy["mode"],...(row.placement==="manual"?{placement:"manual" as const}:{}),...(row.printVersion===1?{printVersion:1 as const}:{}),targetCount:Number(row.targetCount),maxGeneratedImages:Number(row.maxGeneratedImages),unitCredits:Number(row.unitCredits),selectionSignature:row.selectionSignature};
 }
 /** Two tabs resuming the same empty index share one provider job and one debit. */
 export async function siteCollectionImageRequestId(accountId:string,project:SiteGeneratedProject,selection:SiteCreateMediaSelection,index:number):Promise<string>{
@@ -79,7 +80,7 @@ export function parseSiteMediaEnrichmentPending(value:unknown,accountId:string,p
  if(row.version===2){
   if(row.brandLoaded!==true||row.brandLogo===undefined||typeof row.selectionSignature!=="string"||row.selectionSignature.length>50000||!Number.isSafeInteger(row.targetCount)||Number(row.targetCount)<1||Number(row.targetCount)>30
    ||row.targetCount!==siteCreationMediaPlan(project.pages.length,{images:[],useAi:true}).targetCount
-   ||row.photoFunding!==undefined&&row.photoFunding!=="included"&&row.photoFunding!=="edits"
+   ||row.photoFunding!==undefined&&row.photoFunding!=="included"&&row.photoFunding!=="edits"||row.printVersion!==undefined&&row.printVersion!==1
    ||!Number.isSafeInteger(row.unitCredits)||Number(row.unitCredits)<(row.photoFunding?0:1)||Number(row.unitCredits)>1000
    ||row.photoFunding==="included"&&row.unitCredits!==0||row.photoFunding==="edits"&&Number(row.unitCredits)>1||!Array.isArray(row.completed)||row.completed.length>30
    ||row.preparation!==null&&!object(row.preparation)||row.imageId!==undefined&&row.preparation===null)return null;
@@ -90,7 +91,7 @@ export function parseSiteMediaEnrichmentPending(value:unknown,accountId:string,p
   for(const raw of row.completed){const image=parseSiteImage(raw,accountId);if(!image||image.source!=="ai"||seen.has(image.id))return null;seen.add(image.id);completed.push(image);}
   const preparation=row.preparation===null?null:parseSiteImagePreparation(row.preparation,accountId);if(row.preparation!==null&&!preparation||preparation&&(preparation.quote.credits!==row.unitCredits||preparation.quote.funding!==row.photoFunding))return null;
   if(preparation&&selected.images.length+completed.length>=Number(row.targetCount))return null;
-  return{version:2,accountId,projectId:project.id,generatedAt:project.generatedAt,selectionSignature:row.selectionSignature,targetCount:Number(row.targetCount),unitCredits:Number(row.unitCredits),...(row.photoFunding?{photoFunding:row.photoFunding}:{}),completed,preparation,brandLoaded:true,brandLogo,...(row.imageId?{imageId:row.imageId as string}:{})};
+  return{version:2,accountId,projectId:project.id,generatedAt:project.generatedAt,selectionSignature:row.selectionSignature,targetCount:Number(row.targetCount),unitCredits:Number(row.unitCredits),...(row.photoFunding?{photoFunding:row.photoFunding}:{}),...(row.printVersion===1?{printVersion:1 as const}:{}),completed,preparation,brandLoaded:true,brandLogo,...(row.imageId?{imageId:row.imageId as string}:{})};
  }
  // A pre-upgrade paid intent finishes its original single image, without expanding its budget.
  if(row.version!==undefined)return null;
@@ -146,7 +147,7 @@ export async function enrichSiteProjectMedia(args:{accountId:string;project:Site
   }
  }else{
   const plan=policy?siteCreationMediaPolicyPlan(policy):siteCreationMediaPlan(args.project.pages.length,selection),signature=mediaSelectionSignature(selection);
-  const photoOrder=policy?.placement==="manual"?null:siteProgramPhotoOrder(args.project,selection.images,saved?.targetCount??(plan.imageCount?plan.targetCount:selection.images.length));
+  const photoOrder=policy?.placement==="manual"||saved?.printVersion===1?null:siteProgramPhotoOrder(args.project,selection.images,saved?.targetCount??(plan.imageCount?plan.targetCount:selection.images.length));
   if(policy?.mode==="collection"&&plan.targetCount!==siteCreationMediaPlan(args.project.pages.length,selection).targetCount)throw new SiteImagesRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
   if(saved&&saved.selectionSignature!==signature)throw new SiteImagesRequestError("SITE_IMAGE_PENDING_CONTEXT_CHANGED");
   if(saved||plan.imageCount){
@@ -154,18 +155,18 @@ export async function enrichSiteProjectMedia(args:{accountId:string;project:Site
    const funding=saved?saved.photoFunding:args.photoFunding;
    const unitCredits=funding==="included" || funding==="edits" && args.unlimited===true ? 0 : funding==="edits" ? 1 : plan.unitCredits;
    let pending:SiteMediaCollectionPending=saved??{version:2,accountId:args.accountId,projectId:args.project.id,generatedAt:args.project.generatedAt,
-    selectionSignature:signature,targetCount:plan.targetCount,unitCredits,...(funding?{photoFunding:funding}:{}),completed:[],preparation:null,brandLoaded:true,brandLogo:logo??null};
+    selectionSignature:signature,targetCount:plan.targetCount,unitCredits,...(funding?{photoFunding:funding}:{}),...(policy?.placement==="manual"&&policy.printVersion?{printVersion:policy.printVersion}:{}),completed:[],preparation:null,brandLoaded:true,brandLogo:logo??null};
    const loweringEditPrice = funding === "edits" && args.unlimited === true && pending.unitCredits === 1;
    if(pending.unitCredits!==unitCredits && !loweringEditPrice || !funding&&args.expectedImageCredits!==undefined&&args.expectedImageCredits!==pending.unitCredits)throw new SiteImagesRequestError("SITE_IMAGE_QUOTE_CHANGED");
    images=[...selection.images,...pending.completed];
    while(images.length<pending.targetCount){
     args.signal.throwIfAborted();
-    const brief=policy?.placement==="manual"
-     ?originalSitePhotoBrief(args.project,images.length,pending.targetCount)
+    const brief=policy?.placement==="manual"||pending.printVersion===1
+     ?originalSitePhotoBrief(args.project,images.length,pending.targetCount,pending.printVersion)
      :siteCollectionPhotoBrief(args.project,photoOrder?.indexOf(images.length)??images.length,pending.targetCount);
     if(!pending.preparation){
      const requestId=await siteCollectionImageRequestId(args.accountId,args.project,selection,images.length);args.signal.throwIfAborted();
-     const preparation=await prepareSiteImageClient(args.accountId,args.project,images.length?"gallery":"hero",brief.direction,args.signal,requestId,images.length,funding);
+     const preparation=await prepareSiteImageClient(args.accountId,args.project,images.length?"gallery":"hero",brief.direction,args.signal,requestId,images.length,funding,pending.printVersion);
      if(preparation.quote.credits!==unitCredits||preparation.quote.funding!==funding)throw new SiteImagesRequestError("SITE_IMAGE_QUOTE_CHANGED");
      if(!funding&&Number(preparation.quote.remaining)<(pending.targetCount-images.length)*pending.unitCredits)throw new SiteImagesRequestError("SITE_IMAGE_QUOTA_REACHED");
      pending={...pending,unitCredits,preparation};args.persistPending(pending);

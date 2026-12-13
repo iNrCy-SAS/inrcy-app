@@ -1,6 +1,7 @@
 import type { SiteGeneratedImage, SiteGeneratedProject } from "./generationContracts";
 import { siteCreationProgram, siteProgramPhotoSlots } from "./siteCreationPrograms";
 import { siteEditorialPhotoSlots } from "./siteEditorialMedia";
+import { sitePrintCommission } from "./sitePrintCommission";
 
 type LibraryPhoto = {
   id: string; title: string | null; tags: string[] | null; width: number | null; height: number | null;
@@ -200,8 +201,13 @@ export function siteCollectionPhotoBrief(project: SiteGeneratedProject, index: n
 }
 
 /** New collections commission illustrations. Product screenshots and brand marks can only be supplied by the professional. */
-export function originalSitePhotoBrief(project: SiteGeneratedProject, index: number, target: number) {
+export function originalSitePhotoBrief(project: SiteGeneratedProject, index: number, target: number, printVersion?: 1) {
   const brief = siteCollectionPhotoBrief(project, index, target);
+  const art = printVersion && sitePrintCommission(project,index,target);
+  if (art) return {
+    direction: [art.technique, "Sujet documenté : "+clean(art.section)+" — "+clean(art.subject).slice(0,110)+".", art.crop].join(" ").slice(0,400),
+    description: [clean(art.page),clean(art.section)].filter(Boolean).join(" — ").slice(0,200),
+  };
   const visual = "Illustration originale. Aucun écran lisible, capture d’écran, tableau de bord, interface, graphique, texte ni logo simulés. ";
   const photoStyles = { simple: "Cadre épuré, sujet unique.", dynamic: "Diagonale franche, premier plan marqué.", expert: "Vue précise, détail fonctionnel lisible.",
     coulisses: "Regard documentaire, point de vue du geste.", local_humain: "Échelle humaine, lumière quotidienne.", premium: "Composition retenue, lumière latérale douce." };

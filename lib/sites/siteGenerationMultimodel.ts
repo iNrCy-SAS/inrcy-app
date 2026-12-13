@@ -3,6 +3,7 @@ import { assertAiJsonMatchesSchema } from "@/lib/aiJsonSchemaValidation";
 import { SiteApiError } from "./access";
 import { SITE_ART_SCHEMA, SITE_ART_V2_PROVIDER_SCHEMA, SITE_ART_V2_PRE_BLOCK_SCHEMA, parseSiteArtDirection } from "./siteArtDirection";
 import { hasUnsupportedSiteCopy } from "./siteGenerationFactualSafety";
+import { siteOfferEvidence, distinctSiteOfferLabels } from "./siteOfferEvidence";
 import { siteCompositionIssues } from "./siteCompositionQuality";
 import { distinctFromPageHeading, repeatsEditorialSentence, repeatsSearchListing, SITE_IMMERSIVE_COVER_GUIDANCE, SITE_PROGRAM_EDITORIAL_GUIDANCE, validProgramHeadingsAndLinks } from "./siteEditorialReview";
 import { executeSitePipeline } from "./siteGenerationPipeline";
@@ -130,7 +131,7 @@ function assertBrand(direction: Direction, brand: SiteBrandIdentity, intent: Ret
     if (!fresh && previous && palette.accent.toUpperCase() !== previous.accent.toUpperCase()) return invalid();
   }
 }
-function assertDirectionLabels(direction: Direction, authoritative: { brief: Record<string, unknown> }, offerDescription?: string | string[]) {
+function assertDirectionLabels(direction: Direction, authoritative: { brief: Record<string, unknown> }, offerDescription?: string | string[], requireDistinct = false) {
   const brief = authoritative.brief;
   const facts = JSON.stringify({ companyName: brief.companyName, description: brief.description, services: brief.services,
     audiences: brief.audiences, serviceAreas: brief.serviceAreas, brand: brief.brand, approvedImportedContent: brief.approvedImportedContent,
@@ -147,6 +148,12 @@ function assertDirectionLabels(direction: Direction, authoritative: { brief: Rec
   if (servicePages.length === 3) {
     const labels = servicePages.map(page => normalize(page.navLabel));
     if (new Set(labels).size !== 3 || labels.some(label => !source.includes(" " + label + " "))) return invalid();
+    if (requireDistinct && !brief.approvedImportedContent && !distinctSiteOfferLabels(labels, siteOfferEvidence({
+      services: Array.isArray(brief.services) ? brief.services.filter((item): item is string => typeof item === "string") : [],
+      serviceAreas: Array.isArray(brief.serviceAreas) ? brief.serviceAreas.filter((item): item is string => typeof item === "string") : [],
+      description: typeof brief.description === "string" ? brief.description : undefined,
+      offerNotes: typeof offerDescription === "string" ? offerDescription : undefined,
+    }))) return invalid();
   }
 }
 
@@ -292,7 +299,7 @@ export async function generateSiteWithModels(options: {
             schemaAssert(value, schema); const direction = typed<Direction>(value);
             const pages = routing.recompose ? direction.pages! : source!.pages;
             if (!pages || !equal(pages.map(page => page.id), options.pageIds)) return invalid();
-            if (routing.recompose) assertDirectionLabels(direction, authoritative, applyEditorialContent ? options.editorialDna?.businessFacts.offersAndArguments : undefined);
+            if (routing.recompose) assertDirectionLabels(direction, authoritative, applyEditorialContent ? options.editorialDna?.businessFacts.offersAndArguments : undefined, copyEdition === "brief-v4");
             let art = parseSiteArtDirection(direction.artDirection, typed<SiteGeneratedProject["pages"]>(pages));
             if (!art || routing.recompose && art.version !== 2 || new Set(art.sections.flatMap(page => page.layouts)).size < 2) return invalid();
             const priorHeader = options.source?.artDirection?.version === 2 ? options.source.artDirection.headerBackground : undefined;

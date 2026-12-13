@@ -129,10 +129,10 @@ export function parseSiteImagePreparation(value: unknown, accountId: string): Si
       freePrompt: request.freePrompt, useBusinessDna: true, withText: false, logoMode: "none", inspirationImages: [],
       expectedCredits: Number(request.expectedCredits), creditTariffVersion: quote.tariffVersion, creditQuoteId: quote.quoteId } as SiteImagePreparationResult["request"] };
 }
-export async function prepareSiteImageClient(accountId: string, project: SiteGeneratedProject, slot: SiteImageSlot, direction: string, signal: AbortSignal, requestId?:string, collectionIndex?:number, photoFunding?:"included" | "edits"): Promise<SiteImagePreparationResult> {
+export async function prepareSiteImageClient(accountId: string, project: SiteGeneratedProject, slot: SiteImageSlot, direction: string, signal: AbortSignal, requestId?:string, collectionIndex?:number, photoFunding?:"included" | "edits", printVersion?:1): Promise<SiteImagePreparationResult> {
   if(requestId!==undefined&&!SITE_IMAGE_UUID.test(requestId))failure(null);
   const result = await json(await siteImageFetch("/api/sites/images/prepare", { method: "POST", credentials: "include", cache: "no-store", headers: headers(accountId), signal,
-    body: JSON.stringify({ project, slot, direction, requestId: requestId??crypto.randomUUID(), collectionIndex, photoFunding }) },signal,"rate_limit_burst"));
+    body: JSON.stringify({ project, slot, direction, requestId: requestId??crypto.randomUUID(), collectionIndex, photoFunding, printVersion }) },signal,"rate_limit_burst"));
   const parsed = parseSiteImagePreparation(result, accountId); if (!parsed) failure(null); return parsed;
 }
 /** Same immutable Studio request ID on a retry: the existing server owns quota and replay. */

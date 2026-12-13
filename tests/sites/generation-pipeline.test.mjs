@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {runtime, STATE, valid, compositionV2} from './generation-pipeline.fixture.mjs';
 import {samplePageCopy} from './long-form-writing.fixture.mjs';
+import {verifyTradeDesignMatrix} from './trade-design-matrix.fixture.mjs';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const BRAND={version:1,colors:['#006050'],hasLogo:true,logoVersion:'b'.repeat(64)};
 function artifact(ids=['home','services','contact']){
@@ -94,6 +95,22 @@ function longFormHarness(size,edit=(_stage,value)=>value,overrides) {
  const options={...withVisualDirection(f,'[iNrCy design: luxury]'),creationProgramVersion:2,enableLongForm:true};
  return {f,ids,options,editorial};
 }
+test('nine signed site recipes carry three different businesses from their writing briefs through all published pages', {timeout:120000}, async()=>{
+ await verifyTradeDesignMatrix(longFormHarness);
+});
+test('the current direction cannot split one named service to fill three offer pages',async()=>{
+ const state=structuredClone(STATE);
+ state.questionnaire.fields.services.value=['Peinture et décoration','Papier peint','Revêtements de sol'];
+ state.questionnaire.fields.visualDirection.value='[iNrCy design: luxury]';
+ state.questionnaire.fields.description.value='Nous proposons peinture et décoration, papier peint et revêtements de sol.';
+ const {f,ids,options}=longFormHarness(6,(stage,value)=>{
+   if(stage==='direction')for(const [i,label] of ['Peinture','Décoration','Papier peint'].entries())value.pages[i+1].navLabel=label;
+   return value;
+ });
+ const gen=f.h.load('lib/sites/siteGeneration.ts'),prompt=gen.siteGenerationPrompt(state,'',ids,undefined,true);
+ await assert.rejects(f.run({...options,system:prompt.system,briefInput:prompt.input}),e=>e.code==='SITE_AI_INVALID_RESPONSE');
+ assert.deepEqual(f.h.requests.map(r=>r.body.text.format.name),Array(2).fill('inrcy_sites_direction_v2'));
+});
 test('one four-page design adapts its direction, each writing brief, SEO and visual subjects to the profession in Mon entreprise', async()=>{
   const examples = [
     { source:'[[SECTOR:metiers_art]] ebeniste', profession:'Ébéniste', sector:'Métiers d’art / Artisanat spécialisé', question:'comparer une matière' },

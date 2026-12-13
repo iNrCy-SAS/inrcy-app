@@ -1,4 +1,5 @@
 import {project as nativeProject} from './static-backend-fixture.mjs';
+import {compositionProject} from './composition-renderer.fixture.mjs';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {modules,ACCOUNT,SiteApiError} from './import-ai.fixture.mjs';
@@ -55,4 +56,23 @@ test('art direction changes the actual image brief and safe crop while all share
  assert.equal(prepared.request.format,'landscape');assert.equal(prepared.request.expectedCredits,5);assert.equal(prepared.request.requestId,requestId);assert.equal(prepared.request.creditQuoteId,q.quoteId);assert.equal(prepared.quote.funding,'edits');assert.equal(prepared.quote.credits,1);assert.equal(f.observed.wallet,0);assert.equal(f.observed.revalidated,2);
  project.artDirection.hero='editorial';const editorial=images.siteImagePrompt(project,'hero','');assert.match(editorial,/vignette verticale éditoriale/u);assert.match(editorial,/zone centrale sûre/u);assert.equal(quote(ACCOUNT,normalize({...input,freePrompt:editorial})).totalCredits,q.totalCredits);
  assert.match(images.siteImagePrompt(project,'gallery',''),/détail métier/u);
+});
+
+test('only an opted-in automatic slot receives an illustrated FLUX request from the preparation endpoint',async()=>{
+ const f=imageRuntime(),images=f.load('lib/sites/siteImages.ts');
+ const p=compositionProject('graphic',false),program=f.load('lib/sites/siteCreationPrograms.ts').siteCreationProgram(4,2);
+ const pages=p.pages,sections=p.artDirection.sections;
+ p.pages=program.pages.map(({id})=>({...structuredClone(pages.find(page=>page.id===id)),id}));
+ p.artDirection.sections=program.pages.map(({id})=>({...structuredClone(sections.find(section=>section.pageId===id)),pageId:id}));
+ Object.assign(p,{title:'Accordage de pianos',tagline:'Réglage de la justesse et de la mécanique des touches.',creationProgram:{version:2,id:program.id},designIdentity:'dynamic',designSystem:'dynamique-4',editorialVolume:'long-form-v1'});
+ const prepare=body=>images.prepareSiteImage(new Request('https://app.example.test/api/sites/images/prepare',{method:'POST',
+  body:JSON.stringify({project:p,slot:'hero',direction:'Montrer les cordes et les chevilles.',requestId:'50000000-0000-4000-8000-000000000005',...body})}));
+ const drawing=await prepare({collectionIndex:0,photoFunding:'included',printVersion:1});
+ assert.match(drawing.request.freePrompt,/Sérigraphie/u);
+ assert.match(drawing.request.freePrompt,/Accordage de pianos/u);
+ assert.equal(drawing.request.useBusinessDna,true);assert.equal(drawing.request.imageEngine,'flux');assert.equal(drawing.quote.credits,0);
+ const old=await prepare({collectionIndex:0,photoFunding:'included'}),manual=await prepare({});
+ for(const other of [old,manual]) assert.match(other.request.freePrompt,/Crée une seule photographie/u);
+ assert.equal(old.request.requestId,drawing.request.requestId);
+ await assert.rejects(prepare({printVersion:1}),error=>error.code==='SITE_IMAGE_INVALID_REQUEST');
 });
