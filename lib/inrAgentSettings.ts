@@ -1,4 +1,5 @@
 import { canonicalSiteWebChannel } from "./siteWebChannel.ts";
+import { parseInrAgentPublicationMediaMix, type InrAgentPublicationMediaMix } from "./inrAgentPublicationMediaMix.ts";
 export const INR_AGENT_AUTOMATION_KEYS = ["publish", "grow", "loyalty", "stats"] as const;
 export const INR_AGENT_FREQUENCIES = [
   "daily",
@@ -177,6 +178,7 @@ export type InrAgentAutomationSettings = {
   preferredMediaSource: InrAgentPreferredMediaSource;
   studioMediaPreferencePercent: number;
   publicationMediaTypes?: InrAgentPublicationMediaTypes;
+  publicationMediaMix?: InrAgentPublicationMediaMix;
   planningHorizonDays: InrAgentPlanningHorizonDays;
   recipientScope: InrAgentRecipientScope;
   sourceStrategy: InrAgentSourceStrategy;
@@ -583,7 +585,8 @@ export function sanitizeInrAgentAutomationSettings(
     source.planningHorizonDays ?? metadata.planningHorizonDays,
     defaults.planningHorizonDays,
   );
-  const studioMediaPreferencePercent = normalizeInrAgentStudioMediaPreferencePercent(
+  const publicationMediaMix = key === "publish" ? parseInrAgentPublicationMediaMix(source.publicationMediaMix ?? metadata.publicationMediaMix) : undefined;
+  const studioMediaPreferencePercent = publicationMediaMix ? 100 : normalizeInrAgentStudioMediaPreferencePercent(
     source.studioMediaPreferencePercent ?? metadata.studioMediaPreferencePercent,
     defaults.studioMediaPreferencePercent,
   );
@@ -596,10 +599,12 @@ export function sanitizeInrAgentAutomationSettings(
       ? { [INR_AGENT_PUBLISH_THEMES_MIGRATION_FLAG]: true }
       : {}),
   };
+  delete normalizedMetadataBase.publicationMediaMix;
+  if (publicationMediaMix) delete normalizedMetadataBase.studioMediaPreferencePercent;
   const normalizedMetadata = {
     ...normalizedMetadataBase,
     preferredMediaSource,
-    studioMediaPreferencePercent,
+    ...(publicationMediaMix ? { publicationMediaMix } : { studioMediaPreferencePercent }),
     planningHorizonDays,
     ...(key === "publish"
       ? {
@@ -635,6 +640,7 @@ export function sanitizeInrAgentAutomationSettings(
     preferredMediaSource,
     studioMediaPreferencePercent,
     planningHorizonDays,
+    ...(publicationMediaMix ? {publicationMediaMix} : {}),
     publicationMediaTypes: normalizeInrAgentPublicationMediaTypes(
       source.publicationMediaTypes ?? metadata.publicationMediaTypes,
     ),
@@ -716,6 +722,7 @@ export function automationSettingsToDbRow(userId: string, key: InrAgentAutomatio
     next_run_at: automation.nextRunAt,
     metadata: {
       ...automation.metadata,
+      ...(key === "publish" && automation.publicationMediaMix ? { publicationMediaMix: automation.publicationMediaMix } : {}),
       ...(key === "publish" ? { publicationMediaTypes: normalizeInrAgentPublicationMediaTypes(
         automation.publicationMediaTypes ?? automation.metadata.publicationMediaTypes,
       ) } : {}),

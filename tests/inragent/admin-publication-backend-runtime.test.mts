@@ -288,6 +288,36 @@ const save = (route: ReturnType<typeof settingsRoute>, settings: unknown, extra 
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings, ...extra }),
 }));
 
+test('publication media weights survive the settings UI, API read/write, and an unrelated save from an old client', async () => {
+  const db=database(), route=settingsRoute(db);
+  const read=async()=> (await (await route.GET(new Request('http://isolated.test/api/agent/settings'))).json()).settings;
+  const legacy=await read();
+  assert.equal(legacy.automations.publish.publicationMediaMix,undefined);
+  const ui=runtimeModules()<typeof import('../../app/dashboard/agent/_lib/agent.settings.ts')>('app/dashboard/agent/_lib/agent.settings.ts');
+  const configs=ui.settingsToConfigs(legacy);
+  const mix={singleImage:10,carousel3:20,carousel5:25,video8s:15,imageBank:30};
+  configs.publish.publicationMediaMix=mix;
+  const response=await save(route,ui.configsToSettings(legacy,configs));
+  assert.equal(response.status,200,JSON.stringify(await response.clone().json()));
+  const saved=await read();
+  assert.deepEqual(ui.settingsToConfigs(saved).publish.publicationMediaMix,mix);
+  assert.deepEqual(db.tables.inr_agent_automation_settings.find(r=>r.automation_key==='publish')!.metadata.publicationMediaMix,mix);
+  const oldClient=structuredClone(saved);
+  delete oldClient.automations.publish.publicationMediaMix;
+  delete oldClient.automations.publish.metadata.publicationMediaMix;
+  assert.equal((await save(route,oldClient)).status,200);
+  assert.deepEqual((await read()).automations.publish.publicationMediaMix,mix);
+  const writes=db.writes.length;
+  for(const partial of [{...mix,singleImage:9},{...mix,video8s:15.5},null,{}]){
+    const invalid=structuredClone(oldClient);
+    invalid.automations.publish.publicationMediaMix=partial;
+    const result=await save(route,invalid);
+    assert.equal(result.status,400);
+    assert.equal((await result.json()).code,'inr_agent_publication_media_mix_invalid');
+  }
+  assert.equal(db.writes.length,writes);
+});
+
 for (const scenario of [
   { count: 1, consent: null, engine: 'veo-lite' },
   { count: 2, consent: 'veo-lite', engine: 'veo-lite' },

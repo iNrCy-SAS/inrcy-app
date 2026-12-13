@@ -456,6 +456,8 @@ export function settingsToConfigs(
             ? source.metadata.signatureAutomatic
             : true,
         preferredMediaSource: source.preferredMediaSource,
+        ...(source.publicationMediaMix ? { publicationMediaMix: source.publicationMediaMix } : {}),
+        ...(source.metadata?.publicationMediaRotation === "alternating" ? { publicationMediaRotation: "alternating" } : {}),
         publicationMediaTypes: normalizeInrAgentPublicationMediaTypes(
           source.publicationMediaTypes ?? source.metadata?.publicationMediaTypes,
         ),
@@ -490,6 +492,7 @@ export function configToAutomationSettings(
   delete metadataWithoutScheduleSlots.scheduleSlots;
   delete metadataWithoutScheduleSlots.monthDays;
   delete metadataWithoutScheduleSlots.monthlyScheduleSlots;
+  if (key === "publish" && config.publicationMediaMix) delete metadataWithoutScheduleSlots.studioMediaPreferencePercent;
   const monthlyDateCount = inrAgentMonthlyDateCount(frequency);
   const nextMetadata = {
     ...metadataWithoutScheduleSlots,
@@ -501,7 +504,7 @@ export function configToAutomationSettings(
           ),
         }
       : {}),
-    studioMediaPreferencePercent: config.studioMediaPreferencePercent,
+    ...(key === "publish" && config.publicationMediaMix ? {publicationMediaMix: config.publicationMediaMix} : {studioMediaPreferencePercent: config.studioMediaPreferencePercent}),
     ...(key === "publish" ? { [INR_AGENT_MEDIA_REFERENCES_KEY]: config.mediaReferences ?? parseInrAgentMediaReferences(existing.metadata?.[INR_AGENT_MEDIA_REFERENCES_KEY]) } : {}),
     planningHorizonDays: config.planningHorizonDays,
     ...(key === "publish"
@@ -536,6 +539,7 @@ export function configToAutomationSettings(
 
   return {
     ...existing,
+    ...(key === "publish" && config.publicationMediaMix ? {publicationMediaMix: config.publicationMediaMix} : {}),
     enabled: config.enabled,
     frequency,
     dayOfWeek:
