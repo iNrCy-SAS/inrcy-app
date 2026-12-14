@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ACCOUNT, chromium, webkit, words, site, doc, field, proposal, openFixture } from './wordpress-connection.fixture.mjs';
+import { modules } from './page-selection.fixture.mjs';
 
 const audit = {score:63,contentRevision:doc.revision,coverage:{known:9,total:12},
   findings:['TITLE','DESCRIPTION','H1','HEADING_ORDER','LINK_TARGET','IMAGE_ALT','LINK_TEXT','WORD_COUNT','CANONICAL','INDEXABILITY','CONTENT_COMPLETE','EDITOR_SUPPORT']
@@ -21,13 +22,16 @@ for (const engine of [chromium,webkit]) test(engine.name()+' keeps the page libr
     });
     await page.setViewportSize({width:1280,height:720});
     const action=name=>page.getByRole('button',{name,exact:true});
+    await page.getByRole('button',{name:/Accueil/}).waitFor();
+    assert.equal(await page.locator('[data-wordpress-list]').evaluate(node=>{node.scrollTop=node.scrollHeight;return node.scrollTop>0&&node.scrollWidth<=node.clientWidth;}),true);
     await page.getByRole('button',{name:/Accueil/}).click();
     await action(words.workspaceAudit).click();
     const optimize=action(words.wordpressImproveSeo);
     await optimize.waitFor();
     await page.getByText(words.wordpressSeoHint,{exact:false}).first().waitFor();
     assert.equal(requests.filter(req=>req.method==='POST').length,0);
-    for (const selector of ['[data-wordpress-list]','[data-wordpress-findings]']) {
+    assert.equal(await page.locator('[data-wordpress-list]').count(),0,'detail replaces the library');
+    for (const selector of ['[data-wordpress-findings]']) {
       assert.equal(await page.locator(selector).evaluate(node=>{
         node.scrollTop=node.scrollHeight;
         return node.scrollTop>0 && node.scrollWidth<=node.clientWidth;
@@ -43,7 +47,7 @@ for (const engine of [chromium,webkit]) test(engine.name()+' keeps the page libr
     assert.equal(writes.length,1);
     assert.equal(writes[0].path,'/api/sites/wordpress/proposals');
     assert.deepEqual(writes[0].body,{connectionId:site.id,connectionVersion:site.version,kind:doc.kind,contentId:doc.id,revision:doc.revision,
-      instruction:words.wordpressSeoInstruction,locale:'fr-FR',mode:'ai',objective:'seo'});
+      instruction:words.wordpressSeoInstruction+' SEO_TITLE SEO_DESCRIPTION SEO_LINK_TARGET SEO_IMAGE_ALT SEO_CANONICAL SEO_INDEXABILITY',locale:'fr-FR',mode:'ai',objective:'seo'});
     await page.getByText(words.siteEditsRemaining.replace('{remaining}','49').replace('{total}','50')).waitFor();
     assert.equal(await page.locator('iframe:visible').count(),2);
     const fields=page.getByRole('group',{name:words.workspaceField});
@@ -76,6 +80,7 @@ test('a stale audit or exhausted balance leaves the analysis readable and preven
       await page.getByRole('button',{name:/Accueil/}).click();
       await page.getByRole('button',{name:words.workspaceAudit}).click();
       assert.equal(await page.getByRole('button',{name:words.wordpressImproveSeo}).isDisabled(),true);
+      await page.getByRole('button',{name:/^Tous les contrôles/}).click();
       assert.equal(await page.locator('[data-wordpress-findings] article').count(),audit.findings.length);
       if(stale)await page.getByText(words.workspaceErrorChanged).waitFor();
       assert.equal(requests.filter(req=>req.method==='POST').length,0);
@@ -97,11 +102,12 @@ test('the WordPress library searches the selected content type on submit and pro
     await page.getByRole('button',{name:words.wordpressEditContent}).click();
     const instruction=page.getByLabel(words.workspaceInstruction);
     await instruction.fill('Raccourcis le titre.');
-    await page.getByRole('button',{name:words.workspace_posts,exact:true}).click();
+    await page.getByRole('button',{name:words.workspaceBack,exact:true}).click();
     await page.waitForFunction(()=>dialogs.length===1);
     await page.evaluate(()=>dialogs.shift().resolve(false));
     assert.equal(await instruction.inputValue(),'Raccourcis le titre.');
     await instruction.clear();
+    await page.getByRole('button',{name:words.workspaceBack,exact:true}).click();
     await page.getByRole('button',{name:words.workspace_posts,exact:true}).click();
     await page.getByRole('button',{name:/Article .*page-0/}).waitFor();
     const search=page.getByRole('searchbox',{name:words.wordpressSearch});
@@ -142,10 +148,10 @@ for (const engine of [chromium,webkit]) test(engine.name()+' connects via a read
     await page.getByLabel(words.connectUrl).fill(site.siteUrl);
     await page.getByLabel(words.connectUsername).fill('atelier');
     await page.getByLabel(words.connectPassword,{exact:true}).fill('A1B2 C3D4 E5F6 G7H8 I9J0 K1L2');
-    await page.getByRole('button',{name:words.connectAction}).click();
+    await page.getByRole('button',{name:words.wpConnect}).click();
     await page.getByText(words.wordpressConnectionRecovery).waitFor();
     assert.equal(await page.getByLabel(words.connectPassword,{exact:true}).inputValue(),'');
-    assert.equal(await page.getByRole('button',{name:words.connectAction}).isDisabled(),true);
+    assert.equal(await page.getByRole('button',{name:words.wpConnect}).isDisabled(),true);
     await page.getByRole('button',{name:words.connectionRetry}).click();
     await page.getByRole('button',{name:/Accueil/}).click();
     await page.getByRole('button',{name:words.connectionRetry}).click();
@@ -407,6 +413,7 @@ test('AI availability reflects protected editors and editable source length befo
         const fields = new Intl.ListFormat('fr-FR').format(example.expected.map(key => words['workspaceField_'+key]));
         const expected = fields ? words.wordpressAvailableFields.replace('{fields}',fields) : words.wordpressNoFields;
         const hint = page.locator('#wordpress-capabilities');
+        await page.locator('details').filter({has:hint}).locator('summary').click();
         await hint.waitFor();
         assert.ok((await hint.innerText()).includes(expected),example.editor+' '+expected);
         assert.ok((await hint.innerText()).includes(words.wordpressFieldLimits));
@@ -467,4 +474,70 @@ test('preparing a Gutenberg alignment previews left, centre and right in the rea
     assert.equal(await page.evaluate(()=>dialogs.length),0);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
+});
+
+test('row trash cancellation sends no write and successful trash verifies the row identity before sending once',async()=>{
+  const browser=await chromium.launch();
+  try{
+    let trashed=false;
+    const {page,requests,errors}=await openFixture(browser,site,async req=>{
+      if(req.path.endsWith('/content'))return {ok:true,accountId:ACCOUNT,kind:'pages',page:1,perPage:10,totalPages:1,items:trashed?[]:[{id:12,title:'Accueil',slug:'accueil',status:'publish',modifiedAt:null}]};
+      if(req.method==='DELETE'){assert.deepEqual(req.body,{connectionId:site.id,connectionVersion:site.version,expectedRevision:doc.revision});trashed=true;return {ok:true,accountId:ACCOUNT,result:{id:12,kind:'pages',status:'trash',verified:true}};}
+    });
+    const remove=page.locator('[data-wordpress-list] article').getByRole('button',{name:words.wpDelete,exact:true});
+    await remove.click();await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(false));
+    await page.waitForFunction(()=>!window.connectionInteraction.busy);assert.equal(requests.filter(req=>req.method==='DELETE').length,0);
+    assert.equal(requests.filter(req=>req.path.endsWith('/pages/12')).length,0);
+    await remove.click();await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(true));
+    await page.getByText(words.wpTrashed).waitFor();await page.getByText(words.workspaceNoContent).waitFor();
+    assert.equal(requests.filter(req=>req.path.endsWith('/pages/12')&&req.method==='GET').length,1);assert.equal(requests.filter(req=>req.method==='DELETE').length,1);assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('row trash refuses a page whose identity changed after the list was loaded',async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,requests,errors}=await openFixture(browser,site,async req=>req.path.endsWith('/pages/12')?{ok:true,accountId:ACCOUNT,document:{...doc,title:field('Nouveau titre')}}:undefined);
+    await page.locator('[data-wordpress-list] article').getByRole('button',{name:words.wpDelete,exact:true}).click();
+    await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(true));
+    await page.getByRole('alert').getByText(words.workspaceErrorChanged).waitFor();assert.equal(requests.filter(req=>req.method==='DELETE').length,0);assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('full theme canvas selects text safely and manual edits require a proposal and review before any publication',async()=>{
+  const browser=await chromium.launch();
+  try{
+    const current={...doc,url:site.siteUrl+'/accueil'};
+    const rendered=modules()('lib/sites/wordpressPreviewDocument.ts').sanitizeWordPressPreview('<html><head><style>body{background:#eee;color:#222}header{background:#172953;color:white;padding:25px}p{font-size:26px}</style></head><body><header>LE THÈME DU SITE</header><main><h1>Accueil</h1><p>Nos prestations</p></main></body></html>',current.url,{title:'Accueil',editableHtml:current.content.rendered});
+    const change={...proposal,source:'manual',changedFields:['content'],before:{content:current.content.raw},patch:{content:'<p>Nos prestations sur mesure</p>'}};
+    const {page,requests,errors}=await openFixture(browser,site,async req=>req.path.endsWith('/pages/12')?{ok:true,accountId:ACCOUNT,document:current}
+      :req.path.endsWith('/preview')?{ok:true,accountId:ACCOUNT,preview:{...rendered,revision:current.revision,scriptsDisabled:true}}
+      :req.path.endsWith('/proposals')?{ok:true,accountId:ACCOUNT,change}:undefined);
+    await page.getByRole('button',{name:/Accueil/}).click();
+    const frame=page.locator('iframe[title="'+words.workspacePreviewCurrent+'"]');await frame.contentFrame().getByText('LE THÈME DU SITE').waitFor();
+    assert.equal(await frame.getAttribute('sandbox'),'allow-scripts');assert.equal(await frame.getAttribute('credentialless'),'');
+    const body=frame.contentFrame().locator('p[data-inrcy-ready]');await body.waitFor();await body.click();
+    const input=page.getByRole('textbox',{name:words.wpText,exact:true});await input.waitFor();assert.equal(await input.inputValue(),'Nos prestations');
+    await input.fill('Nos prestations sur mesure');assert.equal(requests.filter(req=>req.method==='POST').length,0);
+    await page.evaluate(()=>{const frame=document.querySelector('iframe');window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,origin:'https://evil.example',data:{kind:'inrcy-wp-pick',id:'wp-text-1'}}));});
+    assert.equal(await input.inputValue(),'Nos prestations sur mesure');
+    await page.getByRole('button',{name:words.workspaceReview,exact:true}).click();
+    await page.getByLabel(words.workspaceReviewed).waitFor();
+    const writes=requests.filter(req=>req.method==='POST');assert.equal(writes.length,1);assert.equal(writes[0].body.mode,'manual');assert.deepEqual(writes[0].body.patch,change.patch);
+    assert.equal(await page.getByLabel(words.workspaceReviewed).isChecked(),false);assert.equal(await page.getByRole('button',{name:words.wordpressPublish,exact:true}).isDisabled(),true);
+    assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,0);assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('disconnect is available directly and cancelling keeps the WordPress connection unchanged',async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,requests,errors}=await openFixture(browser,site,async req=>req.method==='DELETE'?{ok:true,accountId:ACCOUNT,disconnected:true}:undefined);
+    const disconnect=page.getByRole('button',{name:words.wpDisconnect,exact:true});await disconnect.click();
+    await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(false));await disconnect.waitFor();
+    assert.equal(requests.filter(req=>req.method==='DELETE').length,0);
+    await disconnect.click();await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(true));
+    await page.getByRole('button',{name:words.wpConnect,exact:true}).waitFor();assert.equal(requests.filter(req=>req.method==='DELETE').length,1);
+    assert.deepEqual(requests.find(req=>req.method==='DELETE').body,{id:site.id,version:site.version});assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
 });

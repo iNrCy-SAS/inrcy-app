@@ -11,6 +11,7 @@ import css from "./DomainSelection.module.css";
 export type DomainSelectionProps = {
   accountId: string; storageKey: string | null; dnaRevision: string; answers: CreationAnswers; active: boolean; enabled: boolean;
   initialDomain?: string | null; initialMode?: DomainSelectionMode; onClose: () => void;
+  aiEnabled?: boolean;
   onSelect: (selection: RetainedDomainSelection) => void; onBusyChange?: (busy: boolean) => void;
 };
 type Pending = "lookup" | "suggest" | null;
@@ -20,10 +21,10 @@ export default function DomainSelection(props: DomainSelectionProps) {
   return <ScopedDomainSelection key={`${props.accountId}:${props.storageKey ?? "unresolved"}`} {...props} />;
 }
 
-function ScopedDomainSelection({ accountId, storageKey, dnaRevision, answers, active, enabled, initialDomain, initialMode, onClose, onSelect, onBusyChange }: DomainSelectionProps) {
+function ScopedDomainSelection({ accountId, storageKey, dnaRevision, answers, active, enabled, aiEnabled = true, initialDomain, initialMode, onClose, onSelect, onBusyChange }: DomainSelectionProps) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), id = useId();
-  const initial = useRef({ domain: normalizeDomainName(initialDomain), mode: initialMode });
-  const [mode, setMode] = useState<DomainSelectionMode>(initialMode ?? "choose"), [input, setInput] = useState(initial.current.domain ?? "");
+  const initial = useRef({ domain: normalizeDomainName(initialDomain), mode: initialMode === "ai" && !aiEnabled ? "choose" as const : initialMode });
+  const [mode, setMode] = useState<DomainSelectionMode>(initial.current.mode ?? "choose"), [input, setInput] = useState(initial.current.domain ?? "");
   const [pending, setPending] = useState<Pending>(null), [error, setError] = useState<string | null>(null);
   const [check, setCheck] = useState<SiteDomainAvailability | null>(null), [suggestions, setSuggestions] = useState<SiteDomainSuggestion[]>([]), [page, setPage] = useState(0);
   const [retained, setRetained] = useState<RetainedDomainSelection | null>(null), [localStatus, setLocalStatus] = useState<string | null>(null);
@@ -50,9 +51,10 @@ function ScopedDomainSelection({ accountId, storageKey, dnaRevision, answers, ac
       if (!saved) return;
       setRetained(saved); setLocalStatus("domainRestored");
       if (!initial.current.domain) { currentInput.current = saved.asciiDomain; setInput(saved.asciiDomain); }
-      if (!initial.current.mode) setMode(saved.mode);
+      if (!initial.current.mode) setMode(saved.mode === "ai" && !aiEnabled ? "choose" : saved.mode);
     } catch { /* An unreadable local name never replaces the current project. */ }
-  }, [accountId, localKey]);
+  }, [accountId, aiEnabled, localKey]);
+  useEffect(()=>{if(!aiEnabled&&mode==="ai"){controller.current?.abort();sequence.current++;operation.current=false;setPending(null);setMode("choose");}},[aiEnabled,mode]);
   useEffect(() => {
     if (previousInitial.current === initialDomain) return; previousInitial.current = initialDomain;
     const next = normalizeDomainName(initialDomain);
@@ -73,7 +75,7 @@ function ScopedDomainSelection({ accountId, storageKey, dnaRevision, answers, ac
 
   const updateInput = (next: string) => { currentInput.current = next; setInput(next); setCheck(null); setError(null); setLocalStatus(null); };
   const changeMode = (next: DomainSelectionMode) => {
-    if (busy) return;
+    if (busy || next === "ai" && !aiEnabled) return;
     setMode(next); setCheck(null); setError(null); setLocalStatus(null);
     if (next === "ai" && candidate) updateInput(candidate.domain);
   };
@@ -95,7 +97,7 @@ function ScopedDomainSelection({ accountId, storageKey, dnaRevision, answers, ac
     finally { if (revision === sequence.current) { operation.current = false; if (alive.current) setPending(null); } }
   };
   const suggest = async () => {
-    if (!enabled || !active || operation.current) return;
+    if (!enabled || !active || !aiEnabled || operation.current) return;
     operation.current = true; const revision = ++sequence.current, request = new AbortController(); controller.current?.abort(); controller.current = request;
     setPending("suggest"); setError(null); setCheck(null); setLocalStatus(null);
     try {
@@ -126,10 +128,11 @@ function ScopedDomainSelection({ accountId, storageKey, dnaRevision, answers, ac
   return <section className={css.panel} data-domain-selection data-mode={mode} data-busy={busy ? "true" : "false"} hidden={!active} aria-busy={busy} aria-labelledby={`${id}-title`}>
     <header className={css.header}><div><span className={css.eyebrow}>{t("domainEyebrow")}</span><h2 ref={heading} id={`${id}-title`} tabIndex={-1}>{t("domainTitle")}</h2></div><button className={css.secondary} type="button" onClick={close}>{t("domainBack")}</button></header>
     <div className={css.modes} role="group" aria-label={t("domainMode")}>
-      {(["choose", "existing", "ai"] as const).map(item => <button key={item} className={css.mode} type="button" data-domain-mode={item} aria-pressed={mode === item} disabled={busy || !enabled} onClick={() => changeMode(item)}>{t(`domainMode_${item}`)}</button>)}
+      {(["choose", "existing", ...(aiEnabled ? ["ai" as const] : [])] as const).map(item => <button key={item} className={css.mode} type="button" data-domain-mode={item} aria-pressed={mode === item} disabled={busy || !enabled} onClick={() => changeMode(item)}>{t(`domainMode_${item}`)}</button>)}
     </div>
     <div className={css.body}>
       <p className={css.intro} id={`${id}-hint`}>{t(`domainHint_${mode}`)}</p>
+      <p className={css.commercial} data-domain-commercial>{t(mode === "existing" ? "domainExistingNoOrder" : "domainPurchaseBillingHint")}</p>
       {mode !== "ai" ? <form className={css.form} onSubmit={event => { event.preventDefault(); void verify(); }}><div className={css.field}><label htmlFor={`${id}-name`}>{t("domainName")}</label><div className={css.inputRow}><input id={`${id}-name`} type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={253} value={input} placeholder={t("domainPlaceholder")} aria-describedby={`${id}-hint`} aria-invalid={error === "domainInvalid" || undefined} disabled={busy || !enabled} onChange={event => updateInput(event.target.value)} /><button className={css.secondary} type="submit" disabled={busy || !enabled || !input.trim()}>{t(pending === "lookup" ? "domainChecking" : "domainVerify")}</button></div></div></form> : <>
         <div className={css.inputRow}><span className={css.intro}>{t("domainAiPrompt")}</span><button className={css.secondary} type="button" disabled={busy || !enabled} onClick={() => void suggest()}>{t(pending === "suggest" ? "domainSuggesting" : "domainSuggest")}</button></div>
         {candidate ? <ul className={css.suggestions}><li className={css.suggestion}><div><strong>{candidate.domain}</strong><p className={css.evidence} title={candidate.rationale}>{candidate.rationale}</p></div><button className={css.secondary} type="button" disabled={busy || !enabled} onClick={() => void verify(candidate.domain)}>{t(pending === "lookup" ? "domainChecking" : "domainVerify")}</button></li></ul> : null}

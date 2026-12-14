@@ -166,3 +166,42 @@
 .content { display:flex; flex-direction:column; }
 .content > [data-site-creation], .content > section { flex:1; min-height:0; }
 @media (max-width:550px) { .pathBar { padding:0 2px; } .pathBar button { min-height:36px; font-size:12px; } }
+
+/* Keep the WordPress canvas below a single application header. */
+.srOnly { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.page[data-active-path="connect"] { grid-template-rows:auto minmax(0,1fr); gap:8px; padding:8px clamp(8px,1vw,18px); }
+.page :global(header[data-dashboard-workspace-header] > nav > button[data-has-mobile-icon] [data-dashboard-workspace-action-label]) { display:none !important; }
+.page :global(header[data-dashboard-workspace-header] > nav > button[data-has-mobile-icon] [data-dashboard-workspace-action-icon]) { display:inline-flex !important; }
+.page :global(header[data-dashboard-workspace-header] > nav > button[data-has-mobile-icon]), .page .resetIcon {
+  display:inline-grid; place-items:center; width:36px; min-width:32px; height:36px; padding:0 !important;
+  border:1px solid var(--site-border); background:var(--site-glass); color:inherit; border-radius:10px; cursor:pointer;
+}
+.page :global(header[data-dashboard-workspace-header] > nav > button:hover:not(:disabled)) { border-color:#a9adff88 !important; background:#a9adff1a !important; }
+.page .resetIcon:disabled { opacity:.5; cursor:default; }
+.page[data-active-path="connect"] :global(header[data-dashboard-workspace-header][data-has-header-navigation][data-responsive-two-row]) {
+  grid-template-columns:max-content minmax(0,1fr) max-content !important;
+  gap:clamp(7px,1.3vw,20px) !important; padding:6px 10px !important; border-radius:14px;
+}
+.page[data-active-path="connect"] :global([data-dashboard-workspace-subtitle]) { display:none; }
+.page[data-active-path="connect"] :global(header[data-dashboard-workspace-header][data-has-header-navigation] > [data-dashboard-workspace-navigation]) { grid-column:2; grid-row:1; }
+.page[data-active-path="connect"] :global(header[data-dashboard-workspace-header][data-has-header-navigation] > nav) { grid-column:3; grid-row:1; }
+@media (max-width: 930px) {
+  .page[data-active-path="connect"] :global(header[data-dashboard-workspace-header][data-has-header-navigation][data-responsive-two-row]) {
+    grid-template-columns:auto auto minmax(0,1fr) auto !important; gap:4px 7px !important;
+  }
+  .page[data-active-path="connect"] :global(header[data-dashboard-workspace-header][data-has-header-navigation] > [data-dashboard-workspace-navigation]) { grid-column:1 / -1; grid-row:2; }
+  .page[data-active-path="connect"] :global(header[data-dashboard-workspace-header][data-has-header-navigation] > nav) { grid-column:4; grid-row:1; }
+  .page[data-active-path="connect"] :global([data-dashboard-workspace-navigation]:has(> div:empty)) { display:none; }
+}
+@media (max-width: 450px) {
+  .page[data-active-path="connect"] :global([data-dashboard-workspace-logo]), .page[data-active-path="connect"] :global([data-dashboard-workspace-divider]) { display:none !important; }
+  .page .resetIcon { min-width:29px; width:29px; height:34px; }
+  .page[data-active-path="connect"] :global(header[data-dashboard-workspace-header][data-has-header-navigation][data-responsive-two-row]) { grid-template-columns:0 0 minmax(0,1fr) auto !important; column-gap:3px !important; padding:6px !important; }
+}
+
+.page[data-active-path="connect"]:has([data-wordpress-management][data-expanded]) { padding:0; gap:0; grid-template-rows:minmax(0,1fr); }
+.page[data-active-path="connect"]:has([data-wordpress-management][data-expanded]) :global(header[data-dashboard-workspace-header]) { display:none !important; }
+.page[data-active-path="connect"] :global(header[data-dashboard-workspace-header][data-has-header-navigation] > nav) { gap:6px !important; }
+@media (min-width:821px) and (max-width:930px) {
+  .page[data-active-path="connect"] :global(header[data-dashboard-workspace-header] > [data-dashboard-workspace-brand]) { grid-column:1/4; grid-row:1; }
+}

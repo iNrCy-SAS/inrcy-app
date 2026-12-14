@@ -22,12 +22,18 @@ export function createDomainRegistrationStore(access:SiteAccess,signal:AbortSign
   begin:(v:{id:string;key:string;launchId:string;registrantHash:string;registrantEnc:string;policyHash:string})=>rpc("site_domain_quote_begin",{p_id:v.id,p_key:v.key,p_launch_id:v.launchId,p_registrant_hash:v.registrantHash,p_registrant_enc:v.registrantEnc,p_policy_hash:v.policyHash}),
   step:(q:DomainQuoteRow,step:DomainRegistrationStep,payloadHash:string,result:Record<string,unknown>|null)=>rpc("site_domain_quote_step",{p_id:q.id,p_version:q.version,p_step:step,p_payload_hash:payloadHash,p_result:result}),
   complete:(q:DomainQuoteRow,quote:DomainRegistrationQuote,contracts:{name:string;url:string}[])=>rpc("site_domain_quote_complete",{p_id:q.id,p_version:q.version,p_quote:quote,p_contracts:contracts}),
-  approve:(quoteId:string,approval:DomainRegistrationApproval,maxPurchase:number,maxRenewal:number)=>rpc("site_domain_order_approve",{p_quote_id:quoteId,p_approval:approval,p_max_purchase:maxPurchase,p_max_renewal:maxRenewal}),
+  approve:(quoteId:string,approval:DomainRegistrationApproval & {contractHash:string},maxPurchase:number,maxRenewal:number)=>rpc("site_domain_order_approve",{p_quote_id:quoteId,p_approval:approval,p_max_purchase:maxPurchase,p_max_renewal:maxRenewal}),
+  billing:(o:DomainOrderRow,action:"start"|"scheduled"|"review",item:string|null=null)=>rpc("site_domain_order_billing",{p_id:o.id,p_action:action,p_item:item}),
   markCheckout:(o:DomainOrderRow)=>rpc("site_domain_order_mark_checkout",{p_id:o.id,p_version:o.version}),
   observe:(o:DomainOrderRow,phase:"unknown"|"ordered"|"registered"|"needs_attention",orderId:number|null,receipt:DomainRegistrationReceipt|null=null)=>rpc("site_domain_order_observe",{p_id:o.id,p_version:o.version,p_phase:phase,p_order_id:orderId,p_receipt:receipt}),
   cancel:(o:DomainOrderRow)=>rpc("site_domain_order_cancel",{p_id:o.id,p_version:o.version}),
   markRenewal:(o:DomainOrderRow)=>rpc("site_domain_order_manual_renew_mark",{p_id:o.id,p_version:o.version}),
   observeRenewal:(o:DomainOrderRow,proof:Record<string,unknown>)=>rpc("site_domain_order_manual_renew_observe",{p_id:o.id,p_version:o.version,p_proof:proof}),
+  async alert(order:DomainOrderRow,status:string,claim:string,sent=false) {
+   const result=await client.rpc("site_domain_order_alert",{...scoped,p_id:order.id,p_status:status,p_claim:claim,p_sent:sent})
+     .abortSignal(AbortSignal.any([signal,AbortSignal.timeout(10000)]));
+   return !result.error && result.data===true;
+  },
   async listRecovery(){const result=await client.rpc("site_domain_order_recovery_list",{...scoped,p_limit:4}).abortSignal(AbortSignal.any([signal,AbortSignal.timeout(15000)]));
    if(result.error||!Array.isArray(result.data)||result.data.length>4||result.data.some(v=>!registrationObject(v)||!registrationUuid(v.id)||!registrationUuid(v.launch_id)))throw new DomainPurchaseError("SITE_DOMAIN_REGISTRATION_UNAVAILABLE",503);
    return result.data.map(v=>({id:String(v.id),launchId:String(v.launch_id)}));},

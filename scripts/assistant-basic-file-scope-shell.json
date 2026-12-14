@@ -1269,5 +1269,64 @@
       "lib/sites/domainRegistrationPolicy.ts"
     ],
     "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/admin/commandes/AdminDomainOrderAlerts.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "Les alertes OVH sont réservées aux administrateurs dans Commandes. La page vérifie le rôle et la lecture des alertes exige requireAdminApi.",
+    "gateFiles": [
+      "app/dashboard/admin/commandes/page.tsx",
+      "lib/roles.ts"
+    ],
+    "gateAnchor": "if (!isAdmin)"
+  },
+  "app/dashboard/sites/GeneratedSiteSeo.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La correction SEO du brouillon généré nécessite l’accès Site Web vérifié côté serveur pour le compte Premium éligible ou le pilote administrateur. Le forfait Basique seul ne donne pas cet accès.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressCompanionSetup.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La configuration de l’extension WordPress nécessite l’accès Site Web vérifié côté serveur pour le compte Premium éligible ou le pilote administrateur. Le forfait Basique seul ne donne pas cet accès.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressDesign.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La personnalisation du design WordPress nécessite l’accès Site Web vérifié côté serveur pour le compte Premium éligible ou le pilote administrateur. Le forfait Basique seul ne donne pas cet accès.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressRankMath.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "La modification des balises Rank Math nécessite l’accès Site Web vérifié côté serveur pour le compte Premium éligible ou le pilote administrateur. Le forfait Basique seul ne donne pas cet accès.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
+  },
+  "app/dashboard/sites/WordPressSeo.tsx": {
+    "disposition": "out_of_pack",
+    "reason": "L’audit SEO du site WordPress nécessite l’accès Site Web vérifié côté serveur pour le compte Premium éligible ou le pilote administrateur. Le forfait Basique seul ne donne pas cet accès.",
+    "gateFiles": [
+      "app/dashboard/sites/page.tsx",
+      "lib/sites/professionalAccess.ts",
+      "lib/sites/adminPilotAccess.ts"
+    ],
+    "gateAnchor": "if (!await readCurrentSiteWorkspaceIdentity()) notFound();"
   }
 }

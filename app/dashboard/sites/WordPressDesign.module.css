@@ -1,0 +1,52 @@
+.studio {flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,27%,372px);gap:14px}
+.canvas,.controls,.controls fieldset {min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px}
+.canvas {overflow:hidden;border:1px solid var(--wp-line);border-radius:13px;background:var(--wp-inset);gap:0}
+.canvas .strip {padding:7px 10px;border-bottom:1px solid var(--wp-line);flex-shrink:0}
+.strip,.actions,.switcher,.scopes,.commit {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.strip {justify-content:space-between}
+.studio .switcher button,.studio .scopes button,.studio .actions button {padding:6px 10px;font-size:12px;min-height:31px}
+.studio button[aria-pressed=true] {border-color:#9c9bfc;background:var(--wp-tint);color:var(--wp-accent)}
+.previewTools,.zoom {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.previewTools {margin-inline-start:auto}
+.zoom {flex-wrap:nowrap;gap:0;border:1px solid var(--wp-line);border-radius:8px;overflow:hidden}
+.studio .zoom button {border:0;border-radius:0;padding:4px 8px;min-height:31px;background:transparent;font-size:13px}
+.studio .zoom button:nth-child(2) {border-inline:1px solid var(--wp-line);font-variant-numeric:tabular-nums;min-width:64px;font-size:12px}
+.zoom button:first-child,.zoom button:last-child {width:32px;font-size:18px}
+.zoom button:disabled {opacity:.35;cursor:default}
+.viewport {flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:var(--wp-inset)}
+.pageSurface {position:relative;margin-inline:auto;flex:none;box-shadow:0 0 0 1px var(--wp-line)}
+.canvas iframe {position:absolute;inset:0;display:block;max-width:none;min-height:0;border:0;background:#fff;transform-origin:top left}
+.controls {overflow:auto;scrollbar-width:thin;padding-right:4px;overscroll-behavior:contain}
+.controls fieldset {flex:none;border:none;padding:0;margin:0;gap:11px}
+.controls h3,.controls p {margin:0}
+.controls h3 {font-size:15px;letter-spacing:-.02em}
+.controls p,.controls small,.controls label {color:var(--wp-muted);font-size:12px;line-height:1.45}
+.scopes button {flex:1}
+.controls textarea,.controls select {width:100%;min-width:0;border:1px solid var(--wp-line);background:var(--wp-inset);border-radius:9px;padding:8px 10px;color:inherit;font:inherit;box-sizing:border-box}
+.controls textarea {resize:vertical;min-height:65px;line-height:1.45}
+.controls select {margin-top:4px;font-size:13px;color:var(--connection-text,#eff4ff)}
+.controls option {background:var(--wp-layer)}
+.studio .ai,.studio .apply {background:linear-gradient(112deg,#4942b0,#6849c5 64%,#8052c0);color:white;border-color:#b4a1ef77;min-height:39px}
+.studio .ai span {color:#b1ffed;font-size:17px}
+.cards,.colors,.fields {display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.studio .cards button {padding:10px;display:grid;text-align:left;justify-content:stretch;gap:3px;font-size:12px;border-radius:12px;border:1px solid var(--wp-line);line-height:1.2}
+.studio .cards button[aria-pressed=true] {outline:2px solid #ad9bfd;outline-offset:1px}
+.cards span {font-size:23px;display:flex;justify-content:space-between;align-items:center}
+.cards i {width:12px;height:12px;border-radius:50%}
+.colors label {display:flex;gap:6px;align-items:center;min-width:0;overflow-wrap:anywhere;cursor:pointer}
+.colors input {min-width:24px;width:26px;height:27px;border:none;padding:0;cursor:pointer;background:transparent}
+.colors input::-webkit-color-swatch {border-radius:5px;border:1px solid var(--wp-line)}
+.fields {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px}
+.controls .summary {border-left:2px solid #5ccfb2;padding:8px 10px;border-radius:2px 8px 8px 2px;background:#48daaf0d;color:inherit}
+.controls strong {color:#ffb291;font-size:12px}
+.actions:empty {display:none}
+.commit {position:sticky;bottom:0;padding:9px 0;border-top:1px solid var(--wp-line);background:var(--wp-layer);backdrop-filter:blur(16px)}
+.commit button:last-child {flex:1}
+.empty {margin:auto;text-align:center;max-width:34rem}
+@container (max-width:800px) {
+  .studio {grid-template-columns:1fr;grid-template-rows:minmax(270px,49%) auto;overflow:auto;gap:10px}
+  .controls {overflow:visible;padding:0 3px}
+  .viewport {min-height:160px}
+  .canvas .strip {padding:4px 6px}
+  .studio .switcher button {padding:4px 7px}
+}

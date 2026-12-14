@@ -24,6 +24,7 @@ export function dashboardCatalogueBeforeProfessionalContacts(catalogue, locale) 
 }
 
 export const DOMAIN_REGISTRATION_KEYS=[
+  "registrationBillingTitle", "registrationBillingSummary", "registrationBillingDate", "registrationBillingAccept", "registrationBillingUnavailable", "registrationBillingScheduled", "registrationBillingReview", "registrationBillingTaxLabel", "domainPurchaseBillingHint", "domainExistingNoOrder",
   "registrationAcceptContracts",
   "registrationAccuracy",
   "registrationAddress",

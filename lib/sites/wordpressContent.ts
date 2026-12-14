@@ -1,4 +1,6 @@
 import "server-only";
+import { readElementorProjection, serializeElementorItems, elementorChanges, type ElementorProjection } from "./wordpressElementor";
+import { readDesignState, type WordPressDesignState } from "./wordpressDesign";
 import { createHash } from "node:crypto";
 import { WordPressConnectorError, withWordPressRestSession, type WordPressContentSummary, type WordPressCredentials, type WordPressInventoryCollection, type WordPressRestSession } from "@/lib/sites/wordpress";
 import { alignWordPressBlock, blockAlignmentFormat, renderedWordPressAlignmentMatches, type AlignmentRequest, type WordPressAlignment } from "./wordpressBlockAlignment";
@@ -8,6 +10,13 @@ export type WordPressContentRef = { kind: WordPressContentKind; id: number };
 export type WordPressContentField = "title" | "excerpt" | "content";
 export type WordPressContentPatch = Partial<Record<WordPressContentField, string>>;
 export type WordPressTextField = { raw: string | null; rendered: string; rawTruncated: boolean; renderedTruncated: boolean };
+export type RankMathFields = {revision:string; title:string; description:string; canUndo:boolean};
+export function rankMathProjection(value:unknown):RankMathFields|undefined {
+  const item=row(value);
+  if (typeof item.revision!=="string" || !/^[a-f0-9]{64}$/u.test(item.revision) || typeof item.canUndo!=="boolean"
+    || typeof item.title!=="string" || typeof item.description!=="string" || item.title.length>2000 || item.description.length>4000) return;
+  return {revision:item.revision,title:item.title,description:item.description,canUndo:item.canUndo};
+}
 export type WordPressContentDocument = WordPressContentRef & {
   siteUrl: string;
   title: WordPressTextField;
@@ -19,6 +28,9 @@ export type WordPressContentDocument = WordPressContentRef & {
   modifiedAt: string | null;
   revision: string;
   editor: { kind: "gutenberg" | "classic" | "elementor" | "unknown"; confidence: "confirmed" | "inferred" | "unknown"; evidence: string[] };
+  elementor?: ElementorProjection;
+  design?: WordPressDesignState;
+  rankMath?: RankMathFields;
   editableFields: WordPressContentField[];
   permissions: { editContext: true; publish: boolean | null };
   metadata: {
@@ -131,11 +143,21 @@ function documentOf(source: Row, ref: WordPressContentRef, session: WordPressRes
   const title = field(source.title, LIMITS.title, session);
   const excerpt = field(source.excerpt, LIMITS.excerpt, session);
   const content = field(source.content, LIMITS.content, session);
-  const editor = editorOf(source, content);
+  const bridge = source.inrcy_elementor != null;
+  const elementor = bridge && !session.containsSecret(JSON.stringify(source.inrcy_elementor)) ? readElementorProjection(source.inrcy_elementor) : undefined;
+  const design = readDesignState(source.inrcy_design);
+  const rankMath = source.inrcy_rank_math && !session.containsSecret(JSON.stringify(source.inrcy_rank_math))
+    ? rankMathProjection(source.inrcy_rank_math) : undefined;
+  const editor = bridge ? {kind:"elementor" as const,confidence:"confirmed" as const,evidence:["inrcy-elementor"]} : editorOf(source, content);
+  if (bridge) {
+    content.raw = elementor ? serializeElementorItems(elementor.items) : null;
+    content.rawTruncated = false;
+  }
   const meta = row(source.meta);
-  const rawSource = JSON.stringify([source.title, source.excerpt, source.content, source.meta, source.yoast_head_json]);
+  const rawSource = JSON.stringify([source.title, source.excerpt, source.content, source.meta, source.yoast_head_json, source.inrcy_elementor]);
   const redacted = session.containsSecret(rawSource);
   const editableFields = FIELDS.filter(key => {
+    if (key === "content" && bridge) return !!elementor?.items.length && !redacted && source.status !== "trash";
     const sourceField = row(source[key]);
     const parsed = { title, excerpt, content }[key];
     if (typeof sourceField.raw === "string") { try { assertStaticMarkup(sourceField.raw); } catch { return false; } }
@@ -149,17 +171,18 @@ function documentOf(source: Row, ref: WordPressContentRef, session: WordPressRes
     kind: ref.kind, id: ref.id, siteUrl: session.siteUrl, title, excerpt, content,
     slug: text(source.slug, session, 200) ?? "", status: text(source.status, session, 32) ?? "", url: safeUrl(source.link, session),
     modifiedAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null,
-    revision: hash(stable([ref.kind, ref.id, source.status, source.slug, source.modified_gmt, ...FIELDS.map(key => { const part = row(source[key]); return typeof part.raw === "string" ? { raw: part.raw } : part; }), source.meta])),
+    revision: hash(stable([ref.kind, ref.id, source.status, source.slug, source.modified_gmt, ...FIELDS.map(key => { const part = row(source[key]); return typeof part.raw === "string" ? { raw: part.raw } : part; }), source.meta, ...(bridge ? [elementor ?? null] : [])])),
+    ...(elementor ? {elementor} : {}), ...(design ? {design} : {}), ...(rankMath ? {rankMath} : {}),
     editor, editableFields, permissions: { editContext: true, publish: ref.kind === "pages" ? session.capabilities.publishPages : session.capabilities.publishPosts },
     metadata: { readable: !!source.meta && typeof source.meta === "object" && !Array.isArray(source.meta),
       keys: Object.keys(meta).filter(key => READABLE_META_KEYS.has(key)).sort(), writable: false,
       elementorDataAccessible, elementorDataRevision: elementorDataAccessible ? hash(stable(meta._elementor_data)) : null,
-      seo: seoMetadata(source, session) }, redacted,
+      seo: rankMath ? { ...seoMetadata(source, session), source:"rank-math-meta", title:rankMath.title||null, description:rankMath.description||null } : seoMetadata(source, session) }, redacted,
   };
 }
 
 async function readInSession(session: WordPressRestSession, ref: WordPressContentRef): Promise<WordPressContentDocument> {
-  const response = await session.get(`wp/v2/${ref.kind}/${ref.id}`, { context: "edit", _fields: "id,type,title,excerpt,content,status,slug,link,modified_gmt,meta,yoast_head_json" });
+  const response = await session.get(`wp/v2/${ref.kind}/${ref.id}`, { context: "edit", _fields: "id,type,title,excerpt,content,status,slug,link,modified_gmt,meta,yoast_head_json,inrcy_elementor,inrcy_design,inrcy_rank_math" });
   if (response.status === 401) throw new WordPressConnectorError("WP_AUTH_FAILED");
   if (response.status === 403) throw new WordPressConnectorError("WP_PERMISSION_DENIED");
   if (response.status === 404) throw new WordPressContentError("WP_CONTENT_NOT_FOUND");
@@ -171,6 +194,38 @@ async function readInSession(session: WordPressRestSession, ref: WordPressConten
 export async function readWordPressContent(credentials: WordPressCredentials, ref: WordPressContentRef, options: { signal?: AbortSignal } = {}): Promise<WordPressContentDocument> {
   validateRef(ref);
   return withWordPressRestSession(credentials, options, session => readInSession(session, ref));
+}
+
+/** Native WordPress trash is reversible in wp-admin and refuses force deletion,
+ * including when the remote installation has disabled its trash. The revision
+ * check cannot be made atomic with third-party WordPress writers. */
+export async function trashWordPressContent(credentials: WordPressCredentials, input: WordPressContentRef & { expectedRevision: string }, options: WordPressContentWriteOptions = {}) {
+  validateRef(input);
+  if (!/^[a-f0-9]{64}$/u.test(input.expectedRevision)) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");
+  return withWordPressRestSession(credentials, options, async session => {
+    const before = await readInSession(session, input);
+    if (before.status === "trash" || before.revision !== input.expectedRevision) throw new WordPressContentError("WP_CONTENT_REVISION_CONFLICT");
+    if ((input.kind === "pages" ? session.capabilities.deletePages : session.capabilities.deletePosts) !== true) throw new WordPressConnectorError("WP_PERMISSION_DENIED");
+    if (options.beforeWrite) {
+      try { await options.beforeWrite(); }
+      catch { throw new WordPressContentError("WP_CONTENT_WRITE_GUARD_REJECTED"); }
+    }
+    options.signal?.throwIfAborted();
+    let response;
+    try { response = await session.trash(`wp/v2/${input.kind}/${input.id}`); }
+    catch { throw new WordPressContentError("WP_CONTENT_WRITE_OUTCOME_UNKNOWN", "unknown", input.id); }
+    if (response.status === 401) throw new WordPressConnectorError("WP_AUTH_FAILED");
+    if (response.status === 403) throw new WordPressConnectorError("WP_PERMISSION_DENIED");
+    // WP 501/rest_trash_not_supported must never trigger a forced fallback.
+    if (response.status < 200 || response.status >= 300) throw new WordPressContentError("WP_CONTENT_WRITE_REJECTED");
+    const value = row(response.data);
+    if (value.id !== input.id || value.status !== "trash" || value.deleted === true) throw new WordPressContentError("WP_CONTENT_VERIFICATION_FAILED", "applied-unverified", input.id);
+    let document: WordPressContentDocument;
+    try { document = await readInSession(session, input); }
+    catch { throw new WordPressContentError("WP_CONTENT_VERIFICATION_FAILED", "applied-unverified", input.id); }
+    if (document.status !== "trash") throw new WordPressContentError("WP_CONTENT_VERIFICATION_FAILED", "applied-unverified", input.id);
+    return { id: input.id, kind: input.kind, status: "trash" as const, previousStatus: before.status, verified: true as const, concurrency: "checked-not-atomic" as const };
+  });
 }
 
 async function alignmentFormat(session: WordPressRestSession, block: AlignmentRequest["block"]) {
@@ -229,6 +284,13 @@ export function validateWordPressContentPatch(document: WordPressContentDocument
   for (const key of keys as WordPressContentField[]) {
     const value = input[key];
     if (typeof value !== "string" || Buffer.byteLength(value, "utf8") > LIMITS[key] || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value)) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");
+    if (key === "content" && document.editor.kind === "elementor" && document.elementor) {
+      if (!document.editableFields.includes(key) || keys.length !== 1 || document.content.raw !== serializeElementorItems(document.elementor.items)
+        || !elementorChanges(document.elementor.items, value)) throw new WordPressContentError("WP_CONTENT_MARKUP_CHANGE_REFUSED");
+      patch.content = value;
+      continue;
+    }
+    if (key === "content" && value.includes("data-inrcy-elementor=")) throw new WordPressContentError("WP_CONTENT_MARKUP_CHANGE_REFUSED");
     if (key === "content" && !["classic", "gutenberg"].includes(document.editor.kind)) throw new WordPressContentError("WP_CONTENT_EDITOR_UNSUPPORTED");
     if (!document.editableFields.includes(key) || document[key].raw === null) throw new WordPressContentError("WP_CONTENT_FIELD_UNAVAILABLE");
     assertStaticMarkup(value);
@@ -258,18 +320,20 @@ async function writeAndVerify(session: WordPressRestSession, path: string, json:
     catch { throw new WordPressContentError("WP_CONTENT_WRITE_GUARD_REJECTED", "not-sent", ref.id || null); }
   }
   options.signal?.throwIfAborted();
+  const widgetWrite = !!before?.elementor && patch.content !== undefined;
   let response;
-  try { response = await session.post(path, json, { context: "edit", _fields: "id" }); }
+  try { response = await session.post(path, json, widgetWrite ? undefined : { context: "edit", _fields: "id" }); }
   catch { throw new WordPressContentError("WP_CONTENT_WRITE_OUTCOME_UNKNOWN", "unknown", ref.id || null); }
   if (response.status < 200 || response.status >= 300) {
     if (response.status === 401) throw new WordPressConnectorError("WP_AUTH_FAILED");
     if (response.status === 403) throw new WordPressConnectorError("WP_PERMISSION_DENIED");
+    if (widgetWrite && response.status === 409) throw new WordPressContentError("WP_CONTENT_REVISION_CONFLICT");
     // A REST/plugin error can happen after wp_update_post has persisted data.
     // Only local preflight errors are called not-sent. Never retry this POST.
     throw new WordPressContentError(response.status >= 500 ? "WP_CONTENT_WRITE_OUTCOME_UNKNOWN" : "WP_CONTENT_WRITE_REJECTED", "unknown", ref.id || null);
   }
   const id = row(response.data).id;
-  if (!Number.isSafeInteger(id) || Number(id) <= 0 || before && id !== ref.id) throw new WordPressContentError("WP_CONTENT_WRITE_OUTCOME_UNKNOWN", "unknown", ref.id || null);
+  if (widgetWrite && row(response.data).ok !== true || !Number.isSafeInteger(id) || Number(id) <= 0 || before && id !== ref.id) throw new WordPressContentError("WP_CONTENT_WRITE_OUTCOME_UNKNOWN", "unknown", ref.id || null);
   const target: WordPressContentRef = { kind: ref.kind, id: Number(id) };
   let document: WordPressContentDocument;
   try { document = await readInSession(session, target); }
@@ -278,7 +342,8 @@ async function writeAndVerify(session: WordPressRestSession, path: string, json:
   if (document.status !== expectedStatus || before && document.slug !== before.slug
     || FIELDS.some(key => { if (patch[key] === undefined && before?.[key].rawTruncated) return false; const expected = patch[key] ?? before?.[key].raw; return expected !== undefined && expected !== null && (document[key].rawTruncated || document[key].raw !== expected); })
     || options.alignment && !wordPressAlignmentVerified(document, options.alignment)
-    || before?.metadata.elementorDataAccessible && before.metadata.elementorDataRevision !== document.metadata.elementorDataRevision) {
+    || widgetWrite && (!document.elementor || document.elementor.revision === before?.elementor?.revision)
+    || !widgetWrite && before?.metadata.elementorDataAccessible && before.metadata.elementorDataRevision !== document.metadata.elementorDataRevision) {
     throw new WordPressContentError("WP_CONTENT_VERIFICATION_FAILED", "applied-unverified", target.id);
   }
   return { before, document, changedFields: Object.keys(patch) as WordPressContentField[], concurrency: "checked-not-atomic", verified: true };
@@ -299,6 +364,11 @@ export async function updateWordPressContent(credentials: WordPressCredentials, 
       await alignmentFormat(session, options.alignment.operation.block) !== options.alignment.operation.format) throw new WordPressContentError("WP_CONTENT_EDITOR_UNSUPPORTED");
     if (Object.values(patch).some(value => session.containsSecret(value))) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");
     if (Object.entries(patch).every(([key, value]) => before[key as WordPressContentField].raw === value)) return { before, document: before, changedFields: [], concurrency: "checked-not-atomic", verified: true };
+    if (before.elementor && patch.content !== undefined) {
+      const changes = elementorChanges(before.elementor.items, patch.content);
+      if (!changes?.length || changes.some(item => session.containsSecret(item.text))) throw new WordPressContentError("WP_CONTENT_INVALID_INPUT");
+      return writeAndVerify(session, `inrcy-elementor/v1/${input.kind}/${input.id}`, {revision:before.elementor.revision,changes}, input, before, patch, options);
+    }
     return writeAndVerify(session, `wp/v2/${input.kind}/${input.id}`, patch, input, before, patch, options);
   });
 }

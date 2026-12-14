@@ -1,0 +1,63 @@
+<?php
+define('ABSPATH', __DIR__ . '/'); define('ARRAY_A','ARRAY_A');
+$scenario=$argv[1]??'';
+if($scenario!=='inactive'){define('RANK_MATH_VERSION','test');function rank_math(){return new stdClass();}}
+class WP_Error{public $code;public $data;function __construct($code,$message,$data){$this->code=$code;$this->data=$data;}function get_error_code(){return $this->code;}}
+function is_wp_error($v){return $v instanceof WP_Error;}function __($s,$domain){return $s;}
+$caps=array('logged'=>true,'edit_post'=>true,'rank_math_title'=>true,'rank_math_description'=>true,'publish_pages'=>true,'publish_posts'=>true,'locked'=>false);
+function current_user_can($cap,...$args){return $GLOBALS['caps'][$cap==='edit_post_meta'?$args[1]:$cap]??false;}
+function is_user_logged_in(){return $GLOBALS['caps']['logged'];}function wp_check_post_lock($id){return $GLOBALS['caps']['locked']?7:false;}
+function get_post($id){return $id===12?(object)$GLOBALS['wpdb']->post:null;}
+function get_post_type_object($type){return(object)array('cap'=>(object)array('publish_posts'=>$type==='page'?'publish_pages':'publish_posts'));}
+function wp_json_encode($v){return json_encode($v,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);}function wp_generate_uuid4(){return bin2hex(random_bytes(16));}
+function clean_post_cache($id){}function wp_cache_delete($id,$group){}function do_action(...$args){}
+function add_action(...$args){}function register_rest_field($types,$name,$settings){$GLOBALS['field']=$settings;}function register_rest_route($namespace,$route,$settings){$GLOBALS['route']=array($namespace,$route,$settings);}
+function check($v,$message){if(!$v)throw new Exception($message);}
+function code($v,$code,$status){check(is_wp_error($v),'expected error '.$code);check($v->code==='inrcy_rank_math_'.$code,'actual '.$v->code);check($v->data['status']===$status,'status');}
+class Request{private $input;function __construct($input){$this->input=$input;}function get_url_params(){return array('id'=>12);}function get_json_params(){return $this->input;}function get_body(){return wp_json_encode($this->input);}function get_param($key){return $key==='context'?($this->input['context']??'edit'):null;}}
+class Db{
+ public $posts='wp_posts';public $postmeta='wp_postmeta';public $last_error='';public $post;public $rows;public $transaction=null;public $writes=0;public $rollback=0;public $reads=0;public $fail=0;public $corrupt=0;public $onLock=null;public $engine='InnoDB';
+ function __construct(){$this->post=array('ID'=>'12','post_type'=>'page','post_status'=>'publish','post_title'=>'Visible title','post_modified'=>'2026-12-14 12:00:00','post_modified_gmt'=>'2026-12-14 11:00:00');$this->rows=array(array('meta_id'=>'31','meta_key'=>'rank_math_title','meta_value'=>'%title% & native'),array('meta_id'=>'32','meta_key'=>'rank_math_description','meta_value'=>'Old description'));}
+ function prepare($sql,...$args){return array($sql,$args);}
+ function get_row($q,$type){if(strpos($q[0],'FOR UPDATE')!==false&&$this->onLock){$cb=$this->onLock;$this->onLock=null;$cb($this);$this->transaction=serialize(array($this->post,$this->rows));}return $this->post;}
+ function get_results($q,$type){if(strpos($q[0],'SHOW TABLE STATUS')===0)return array(array('Name'=>$this->posts,'Engine'=>$this->engine),array('Name'=>$this->postmeta,'Engine'=>$this->engine));$this->reads++;if($this->corrupt===$this->reads)$this->rows[0]['meta_value']='Concurrent corruption';return $this->rows;}
+ function insert($table,$row,$formats){$this->writes++;if($this->fail===$this->writes)return false;$this->rows[]=array('meta_id'=>(string)(100+count($this->rows)),'meta_key'=>$row['meta_key'],'meta_value'=>$row['meta_value']);return 1;}
+ function query($q){
+  if(is_string($q)){if($q==='START TRANSACTION'){$this->transaction=serialize(array($this->post,$this->rows));return 0;}if($q==='ROLLBACK'){list($this->post,$this->rows)=unserialize($this->transaction);$this->rollback++;$this->transaction=null;return 0;}if($q==='COMMIT'){$this->transaction=null;return 0;}throw new Exception('unknown transaction');}
+  $this->writes++;if($this->fail===$this->writes)return false;
+  list($sql,$args)=$q;$delete=strpos($sql,'DELETE')===0;
+  if($delete){list($mid,$id,$key,$old)=$args;$next=null;}else{list($next,$mid,$id,$key,$old)=$args;}
+  check(strpos($sql,'BINARY meta_value=BINARY')!==false,'exact comparison');
+  foreach($this->rows as$i=>$row){if((int)$row['meta_id']===$mid&&$row['meta_key']===$key&&$row['meta_value']===$old){if($delete)array_splice($this->rows,$i,1);else$this->rows[$i]['meta_value']=$next;return 1;}}
+  return 0;
+ }
+}
+$wpdb=new Db();
+require dirname(__DIR__,2).'/ops/wordpress-elementor/inrcy-elementor/rank-math.php';
+function state(){return INRCY_Rank_Math::read_state(12);}function write($patch,$revision=null){return INRCY_Rank_Math::update(new Request(array_merge(array('revision'=>$revision??state()['revision'],'operation'=>'apply'),$patch)));}
+try{
+ if($scenario==='private'){
+  INRCY_Rank_Math::register();check($field['schema']['context']===array('edit')&&!isset($field['update_callback']),'field read only and private');check($route[0]==='inrcy-elementor/v1'&&strpos($route[1],'/rank-math/')===0,'namespace');
+  $get=$field['get_callback'];check($get(array('id'=>12),'',new Request(array('context'=>'view')))===null,'public hidden');$s=state();check(preg_match('/^[a-f0-9]{64}$/D',$s['revision'])&&$s['title']==='%title% & native'&&!$s['canUndo'],'raw title no expansion');
+  foreach(array('logged','edit_post','rank_math_title','rank_math_description')as$cap){$caps[$cap]=false;check($get(array('id'=>12),'',new Request(array()))===null,'no unauthorized field');code(INRCY_Rank_Math::allowed(12,true),'forbidden',403);$caps[$cap]=true;}
+  $caps['publish_pages']=false;code(write(array('title'=>'Denied')),'forbidden',403);$wpdb->post['post_status']='draft';check(!is_wp_error(write(array('title'=>'Draft SEO'))),'draft editable');check($wpdb->post['post_status']==='draft','never publish');
+ }elseif($scenario==='inactive'){code(state(),'not_supported',422);check($wpdb->writes===0,'no unsupported writes');
+ }elseif($scenario==='apply-undo'){
+  $original=$wpdb->rows;$post=$wpdb->post;$before=state();$applied=write(array('title'=>'Reviewed native title'));check($applied['title']==='Reviewed native title'&&$applied['description']==='Old description'&&$applied['canUndo'],'partial patch');check($wpdb->post===$post,'no post fields touched');
+  code(write(array('description'=>'Stale'),$before['revision']),'conflict',409);
+  $undone=INRCY_Rank_Math::update(new Request(array('revision'=>$applied['revision'],'operation'=>'undo')));check($undone['title']===$before['title']&&$undone['description']===$before['description']&&!$undone['canUndo'],'exact native undo');check($undone['revision']!==$before['revision'],'ABA proof');check(array_slice($wpdb->rows,0,2)===$original,'original rows preserved');
+  $applied=write(array('title'=>'','description'=>''));check($applied['title']===''&&$applied['description']==='','empty defaults allowed');$wpdb->rows[0]['meta_value']='Native external edit';check(!state()['canUndo'],'external edit invalidates undo');code(INRCY_Rank_Math::update(new Request(array('revision'=>state()['revision'],'operation'=>'undo'))),'conflict',409);
+  $wpdb=new Db();$wpdb->rows=array();$before=state();$applied=write(array('description'=>'Brand new'));$undone=INRCY_Rank_Math::update(new Request(array('revision'=>$applied['revision'],'operation'=>'undo')));check($undone['title']===''&&$undone['description']===''&&count($wpdb->rows)===1,'undo deletes previously missing keys only');
+ }elseif($scenario==='validation'){
+  foreach(array(array('title'=>str_repeat('中',201)),array('description'=>str_repeat('x',501)),array('title'=>'<b>HTML</b>'),array('title'=>'&lt;script&gt;'),array('description'=>'[shortcode]'),array('title'=>"line\nline"),array('title'=>"A\u{202e}B"),array('title'=>' trailing '),array('title'=>null),array('title'=>'ok','status'=>'publish'))as$bad){check(is_wp_error(write($bad)),'invalid payload');check($wpdb->writes===0,'no invalid writes');}
+  check(!is_wp_error(write(array('title'=>str_repeat('中',200),'description'=>str_repeat('é',500)))),'unicode limits');$caps['locked']=true;code(write(array('title'=>'Locked')),'locked',409);
+ }elseif($scenario==='conflicts'){
+  $s=state();$wpdb->onLock=function($db){$db->rows[0]['meta_value']='Native concurrently saved';};code(write(array('title'=>'New'),$s['revision']),'conflict',409);check($wpdb->writes===0&&$wpdb->rows[0]['meta_value']==='Native concurrently saved','native concurrent save preserved');
+  $wpdb=new Db();$wpdb->rows[]=$wpdb->rows[0];code(state(),'ambiguous_data',422);
+ }elseif($scenario==='rollback'){
+  foreach(array(1,2,3)as$fail){$wpdb=new Db();$before=$wpdb->rows;$wpdb->fail=$fail;code(write(array('title'=>'New title','description'=>'New description')),'write_failed',500);check($wpdb->rows===$before&&$wpdb->rollback===1,'pair and history rolled back');}
+  $wpdb=new Db();$before=$wpdb->rows;$wpdb->corrupt=3;code(write(array('title'=>'New')),'verification_failed',500);check($wpdb->rows===$before,'readback failure rolls back');
+  $wpdb=new Db();$wpdb->engine='MyISAM';code(write(array('title'=>'New')),'storage_failed',503);check($wpdb->writes===0,'nontransactional denied');
+ }else{throw new Exception('unknown scenario');}
+ echo json_encode(array('ok'=>true,'scenario'=>$scenario));
+}catch(Throwable$error){fwrite(STDERR,$error->getMessage()."\n".$error->getTraceAsString());exit(1);}

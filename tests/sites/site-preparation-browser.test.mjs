@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {ACCOUNT,REVISION,choose,require,ts} from './page-selection.fixture.mjs';
+const dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
+const existing=fs.readFileSync(choose('tests/sites/new-project-from-dna-browser.test.mjs'),'utf8');
+const harness=existing.slice(existing.indexOf('function workspaceBundle('),existing.indexOf("\ntest('the recovered dashboard"));
+const bundle=new Function('choose','ts','fs','path','dictionary','ACCOUNT','REVISION','entry','require',harness+';return workspaceBundle(false,false,true);')(choose,ts,fs,path,dictionary,ACCOUNT,REVISION,'app/dashboard/sites/SiteQuickCreate.tsx',require).replace("companyName:{value:'Exemple'}","companyName:{value:'Atelier Lorme'}");
+const sheets=['SiteQuickCreate','SiteModelGallery','SitePageSubscription','SiteCreateMedia'].map(name=>fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')).join('\n');
+const output=path.resolve('..','preparation-qa');fs.mkdirSync(output,{recursive:true});
+const{chromium,webkit}=require('@playwright/test');
+for(const engine of[chromium,webkit])test(engine.name()+' initial preparation is compact, reversible, keyboard accessible and never orders or generates by navigation',{timeout:60000},async()=>{
+ const browser=await engine.launch();try{for(const [width,height]of[[1440,900],[1366,768],[390,844]]){
+  const page=await browser.newPage({viewport:{width,height}}),errors=[],writes=[],unexpected=[];page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/*',route=>{
+   const request=route.request(),url=new URL(request.url());
+   if(request.method()!=='GET'){writes.push(url.pathname);return route.abort();}
+   if(url.pathname==='/studio')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}html,body{margin:0;background:#0b1429;color:#eef4ff;font:14px/1.5 system-ui,sans-serif}main{height:100dvh;padding:12px;max-width:100%}'+sheets+'</style><main></main>'});
+   if(url.pathname.startsWith('/sites/design/'))return route.fulfill({contentType:'image/webp',body:fs.readFileSync(choose('public'+url.pathname))});
+   const data={'/api/sites/drafts':{draft:null},'/api/sites/generation-journal':{journal:null},'/api/sites/page-subscription':{maxPages:4,paidPages:4,canManage:true,pending:null,invoice:null},'/api/sites/direct':{site:null,publication:null},'/api/sites/direct/domains':{launch:null,launchAllowed:true}}[url.pathname];
+   if(!data){unexpected.push(url.pathname);return route.abort();}return route.fulfill({json:{ok:true,accountId:ACCOUNT,...data}});
+  });
+  await page.goto('https://studio.example.test/studio');await page.evaluate(()=>{window.siteAllowance={limit:50,remaining:50,nextEligibleAt:null,generationCost:40,editCost:1};window.siteGenerationWindow={available:true,pending:false,nextEligibleAt:null};});await page.addScriptTag({content:bundle});
+  const next=page.getByRole('button',{name:dictionary.creationNext,exact:true});await next.waitFor();await page.waitForFunction(()=>!document.querySelector('.stepActions button:last-child')?.disabled);
+  assert.equal(await page.locator('[data-site-preparation]').count(),1);assert.equal(await page.getByRole('button',{name:'4 pages',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('textarea').count(),0,'advanced instruction is absent from the first decision');
+  assert.ok(await page.locator('[data-site-preparation]').evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+  await page.screenshot({path:path.join(output,engine.name()+'-format-'+width+'.png')});
+  await page.screenshot({path:path.join(output,engine.name()+'-format-4-'+width+'.png')});
+  const rows=await page.locator('[data-page-format]').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
+  const detail=await page.locator('[data-format-detail="4"]').boundingBox();
+  assert.equal(rows.length,3);assert.ok(rows[0].bottom<=rows[1].top&&rows[1].bottom<=rows[2].top);
+  assert.ok(width===390?detail.y>=rows[0].bottom-1&&detail.y<rows[1].top:detail.x>=rows[0].right-1);
+  assert.ok((await page.locator('[data-page-format="8"]').innerText()).includes(dictionary.createSeoRecommended));
+  const checkFit=async()=>{
+   const panel=page.locator('[data-site-preparation]');
+   assert.ok(await panel.evaluate(node=>node.scrollHeight<=node.clientHeight+1),`${width}x${height}: preparation should fit without scrolling`);
+   const panelBox=await panel.boundingBox(),nextBox=await next.boundingBox();
+   assert.ok(nextBox.y>=panelBox.y&&nextBox.y+nextBox.height<=panelBox.y+panelBox.height-1,`${width}x${height}: final CTA entirely visible`);
+  };
+  await checkFit();
+  for(const count of[6,8]){
+   await page.getByRole('button',{name:count+' pages',exact:true}).click();assert.equal(await next.isDisabled(),true);assert.equal(await page.locator('.steps button').nth(2).isDisabled(),true);
+   assert.ok((await page.locator('[data-format-detail="'+count+'"]').innerText()).includes(dictionary['pagePlan'+count]));
+   await checkFit();
+   const option=page.getByRole('button',{name:dictionary.siteOptionReview,exact:true}),optionBox=await option.boundingBox();assert.ok(optionBox.y+optionBox.height<=height-12,'active upgrade action remains in view');
+   await page.screenshot({path:path.join(output,engine.name()+'-format-'+count+'-'+width+'.png')});
+  }
+  if(width===390){
+   await page.setViewportSize({width:320,height:568});
+   const panel=page.locator('[data-site-preparation]');assert.ok(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'narrow reflow has no horizontal clipping');
+   await next.scrollIntoViewIfNeeded();const finalBox=await next.boundingBox();assert.ok(finalBox.y>=0&&finalBox.y+finalBox.height<=568,'short screens retain scroll access to the complete CTA');
+   await page.setViewportSize({width,height});
+  }
+  await page.getByRole('button',{name:'4 pages',exact:true}).click();await page.locator('.steps button').nth(2).click();await page.getByRole('button',{name:dictionary.quickGenerate,exact:false}).waitFor();
+  assert.equal(await page.locator('[data-site-create-step="media"]').count(),1,'media can be reached directly with valid defaults');
+  await page.screenshot({path:path.join(output,engine.name()+'-media-'+width+'.png')});
+  await page.locator('.steps button').nth(1).click();await page.getByRole('radio',{name:dictionary.generationStyleDynamic,exact:true}).check();
+  const advanced=page.locator('.preparationAdvanced');assert.equal(await advanced.getAttribute('open'),null);await advanced.locator('summary').click();await advanced.locator('textarea').fill('Des matières naturelles et des titres courts');
+  await page.screenshot({path:path.join(output,engine.name()+'-theme-'+width+'.png')});
+  await page.locator('.steps button').nth(0).click();
+  // Let the step's scheduled focus restoration finish before testing keyboard navigation.
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await page.locator('.steps button').nth(1).focus();await page.keyboard.press('Enter');assert.equal(await advanced.locator('textarea').inputValue(),'Des matières naturelles et des titres courts');
+  assert.ok(await page.getByRole('radio',{name:dictionary.generationStyleDynamic,exact:true}).isChecked());
+  assert.ok(await page.locator('[data-site-preparation]').evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+  assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(unexpected,[]);await page.close();
+ }}finally{await browser.close();}
+});

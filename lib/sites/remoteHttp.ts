@@ -25,7 +25,7 @@ export type SitesRemoteJsonOptions = {
   authorization?: string;
   timeoutMs?: number;
   maxBytes?: number;
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "DELETE";
   json?: Record<string, unknown>;
 };
 
@@ -78,7 +78,7 @@ async function requestPublicHttpsData(input: string, options: SitesRemoteJsonOpt
   }
   const method = options.method ?? "GET";
   let requestBody: Buffer | undefined;
-  if (method !== "GET" && method !== "POST" || method === "GET" && options.json !== undefined
+  if (method !== "GET" && method !== "POST" && method !== "DELETE" || method !== "POST" && options.json !== undefined
     || method === "POST" && (!options.json || typeof options.json !== "object" || Array.isArray(options.json))) {
     throw new SitesRemoteHttpError("REMOTE_URL_INVALID");
   }

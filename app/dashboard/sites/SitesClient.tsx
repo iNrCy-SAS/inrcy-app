@@ -9,7 +9,6 @@ import DashboardWorkspaceHeader from "../_components/DashboardWorkspaceHeader";
 import { useDashboardEdition } from "../_components/DashboardEditionProvider";
 import { useDashboardViewerAccess } from "../_components/DashboardViewerAccessProvider";
 import { useInrAssistantScreen } from "../_components/DashboardAssistantScreenContext";
-import HelpModal from "../_components/HelpModal";
 import BusinessDnaIcon from "../_components/BusinessDnaIcon";
 import AiConfigurationIcon from "../_components/AiConfigurationIcon";
 import { useUnsavedExitGuard } from "../_hooks/useUnsavedExitGuard";
@@ -19,12 +18,13 @@ import WordPressConnectionPanel from "./WordPressConnectionPanel";
 import SiteCreationWorkspace, { type CreationSaveState } from "./SiteCreationWorkspace";
 import { isSitePath, sitePreparationStorageKey, type SitePath } from "./sitePreparation";
 import css from "./sites.module.css";
+import wp from "./SiteConnections.module.css";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
 import { requestSiteJson } from "./siteConnectionClient";
 
-function Icon({ kind }: { kind: "help" | "save" | "close" }) {
+function Icon({ kind }: { kind: "reset" | "save" | "close" }) {
   return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {kind === "help" ? <><circle cx="12" cy="12" r="9" /><path d="M9.6 8.5a2.5 2.5 0 0 1 4.8 1c0 1.8-2.4 2-2.4 3.5m0 3h.01" /></> : null}
+    {kind === "reset" ? <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6" /> : null}
     {kind === "save" ? <path d="m19 21 2-2V7l-4-4H5L3 5v14l2 2h14ZM7 3v6h10V3M7 21v-8h10v8" /> : null}
     {kind === "close" ? <path d="m6 6 12 12M6 18 18 6" /> : null}
   </svg>;
@@ -48,7 +48,8 @@ function SiteWorkspace({ storageKey, accountId, connectionEnabled }: { storageKe
   const [selection, setSelection] = useState<PathState | null>(null);
   const [pathError, setPathError] = useState(false), [changing, setChanging] = useState(false);
   const [creationAccess, setCreationAccess] = useState<SiteCreationAccessState | null>(null), [accessError, setAccessError] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false), [mode, setMode] = useState<"questionnaire" | "plan">("questionnaire");
+  const [headerHost, setHeaderHost] = useState<HTMLDivElement | null>(null);
+  const [mode, setMode] = useState<"questionnaire" | "plan">("questionnaire");
   const [interaction, setInteraction] = useState({ dirty: false, busy: false });
   const [creationSave, setCreationSave] = useState<CreationSaveState>({ save: null, canSave: false });
   const lifetime = useRef<AbortController | null>(null), mutations = useRef(false), channel = useRef<BroadcastChannel | null>(null);
@@ -136,8 +137,12 @@ function SiteWorkspace({ storageKey, accountId, connectionEnabled }: { storageKe
     } finally { mutations.current = false; if (!signal.aborted) setChanging(false); }
   };
   return <main className={css.page} data-site-workspace data-overview={!activePath || undefined} data-active-path={activePath ?? "overview"}>
-    <DashboardWorkspaceHeader logo={<SiteWorkspaceMark />} title={t("title")} mobileTitle={t("title")} subtitle={t("subtitle")} responsiveTwoRow actions={[
-      { label: t("help"), onClick: () => setHelpOpen(true), mobileIcon: <Icon kind="help" /> },
+    <DashboardWorkspaceHeader logo={<SiteWorkspaceMark />} title={t("title")} mobileTitle={t("title")} subtitle={t("subtitle")} responsiveTwoRow
+      navigation={activePath === "connect" ? <div ref={setHeaderHost} className={wp.wpHeaderSlot} /> : undefined}
+      status={activePath === "connect" ? <button type="button" className={css.resetIcon} data-reset-site-path
+        disabled={busy || !connectionEnabled} title={t("sitePathReset")} aria-label={t("sitePathReset")}
+        onClick={() => void changePath(null)}><Icon kind="reset" /></button> : undefined}
+      actions={[
       { label: t("openDna"), onClick: () => navigate("/dashboard/personnalisation?section=company"), disabled: busy, mobileIcon: <BusinessDnaIcon size={22} /> },
       { label: t("aiSettings"), onClick: () => navigate("/dashboard/personnalisation?section=communication"), disabled: busy, mobileIcon: <AiConfigurationIcon size={22} /> },
       ...(activePath === "create" && creationSave.canSave ? [{ label: t("save"), onClick: () => creationSave.save?.(), disabled: busy, mobileIcon: <Icon kind="save" /> }] : []),
@@ -149,18 +154,17 @@ function SiteWorkspace({ storageKey, accountId, connectionEnabled }: { storageKe
       {selection && !connectionEnabled && <p role="status">{t("creationAccessUnavailable")}</p>}
       {pathError && <p className={css.pathError} role="alert">{t("sitePathReadError")} <button type="button" onClick={() => void reload()}>{t("connectionRetry")}</button></p>}
     </div> : <>
-      <div className={css.pathBar}><strong id="active-site-path" data-site-path={activePath}>{t(activePath === "connect" ? "overviewConnectTitle" : "overviewCreateTitle")}</strong>
-        <button type="button" data-reset-site-path disabled={busy || !connectionEnabled} onClick={() => void changePath(null)}>{t("sitePathReset")}</button></div>
+      {activePath === "connect" ? <span id="active-site-path" className={css.srOnly} data-site-path="connect">{t("overviewConnectTitle")}</span> : <div className={css.pathBar}><strong id="active-site-path" data-site-path={activePath}>{t("overviewCreateTitle")}</strong>
+        <button type="button" data-reset-site-path disabled={busy || !connectionEnabled} onClick={() => void changePath(null)}>{t("sitePathReset")}</button></div>}
       <div ref={content} role="region" aria-labelledby="active-site-path" tabIndex={-1} className={css.content}>
         {pathError && <p className={css.pathError} role="alert">{t("sitePathReadError")} <button type="button" onClick={() => void reload()}>{t("connectionRetry")}</button></p>}
         {!connectionEnabled ? <p role="status">{t("creationAccessUnavailable")}</p>
-          : activePath === "connect" ? <WordPressConnectionPanel aiEdits={creationAccess?.aiEdits ?? null} onAiEditsRefresh={refreshAccess} accountId={accountId} onInteractionChange={setInteraction} />
+          : activePath === "connect" ? <WordPressConnectionPanel headerHost={headerHost} aiEdits={creationAccess?.aiEdits ?? null} onAiEditsRefresh={refreshAccess} accountId={accountId} onInteractionChange={setInteraction} />
           : creationAccess?.allowed && connectionEnabled ? <SiteCreationWorkspace generationWindow={creationAccess.generationWindow} aiEdits={creationAccess.aiEdits} onAiEditsRefresh={refreshAccess} accountId={accountId} storageKey={storageKey} enabled active mode={mode}
-            canPublishTechnical={creationAccess.canPublishTechnical === true || creationAccess.reason === "internal_admin"} canManageDomains={creationAccess.canManageDomains === true || creationAccess.reason === "internal_admin"}
+            canSelectDomain={creationAccess.allowed} canPublishTechnical={creationAccess.canPublishTechnical === true || creationAccess.reason === "internal_admin"} canManageDomains={creationAccess.canManageDomains === true || creationAccess.reason === "internal_admin"}
             onModeChange={setMode} onInteractionChange={setInteraction} onSaveStateChange={setCreationSave} />
           : <p role="status">{t(accessError ? "creationAccessUnavailable" : !creationAccess ? "creationAccessChecking" : creationAccess.reason === "deployment_pending" ? "creationDeploymentPending" : "creationPrestigeDescription")}</p>}
       </div>
     </>}
-    <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} title={t("helpTitle")} nativeLayer variant="guide"><div className={css.helpContent}><p>{t("workspaceHelpIntro")}</p><ul><li>{t("helpConnect")}</li><li>{t("helpCreate")}</li></ul></div></HelpModal>
   </main>;
 }

@@ -227,3 +227,48 @@
     .wpForm > :not(.wpField), .wpField:has(.wpPassword) { grid-column: 1 / -1; }
   }
 }
+
+.wpHeaderSlot { min-width:0; container: wp-rail / inline-size; }
+.wpRail {
+  --connection-muted:var(--inrcy-theme-text-muted,#b3c1dc);
+  display:flex; align-items:center; gap:clamp(7px,1vw,18px); min-width:0;
+  color:var(--inrcy-theme-text-primary,#f1f5ff); font-size:12px;
+}
+.wpRail .siteIdentity { border-inline-start:1px solid var(--site-border); padding-inline-start:14px; }
+.wpRail .siteIdentity h2 { font-size:13px; font-weight:680; }
+.wpRail .siteIdentity a { font-size:11px; text-decoration:none; }
+.wpRail .siteIdentity a:hover { text-decoration:underline; }
+.railActions { display:flex; gap:6px; align-items:center; }
+.railActions button {
+  color:inherit; border:1px solid var(--site-border,#a1b5fa36); background:var(--inrcy-theme-surface-soft,#b8baff0a);
+  cursor:pointer; padding:6px 10px; min-height:36px; border-radius:10px; font:inherit; font-weight:650;
+  display:flex; align-items:center; justify-content:center; gap:7px; line-height:1.2;
+}
+.railActions .disconnect { color:var(--inrcy-theme-text-primary,#ffdbde); border-color:#f59ba244; background:#e5647412; }
+.railActions button:not(:disabled):hover { border-color:#a9adff88; background:#a9adff1a; }
+.railActions .disconnect:not(:disabled):hover { background:#e5647428; border-color:#f59ba288; }
+.railActions button:disabled { opacity:.58; cursor:default; }
+.railActions button:focus-visible { outline:2px solid #93b7ff; outline-offset:2px; }
+@container wp-rail (max-width:640px) {
+  .wpRail .wpStatus { display:none; }
+  .railActions button span { display:none; }
+  .wpRail .siteIdentity { padding-inline-start:0; border:0; }
+}
+@container wp-rail (max-width:420px) {
+  .wpRail { gap:5px; }
+  .wpRail .siteIdentity h2 { font-size:12px; }
+  .railActions { gap:4px; }
+  .railActions button { padding:5px 8px; font-size:11px; }
+  .railActions .disconnect { margin-inline-start:auto; }
+}
+@container wp-rail (max-width:330px) {
+  .wpRail .siteIdentity { display:none; }
+  .wpRail .railActions { width:100%; }
+}
+@container wp-panel (max-width:590px) {
+  .panel > .wpRail { display:grid; grid-template-columns:minmax(0,1fr) max-content; }
+  .panel > .wpRail .railActions { grid-column:1/-1; }
+  .panel > .wpRail .railActions button { padding-inline:6px; font-size:11px; }
+  .panel > .wpRail .railActions button span { display:none; }
+  .panel > .wpRail .siteIdentity { padding-inline-start:0; border:0; }
+}

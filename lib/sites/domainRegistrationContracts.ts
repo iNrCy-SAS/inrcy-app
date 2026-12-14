@@ -8,13 +8,17 @@ export type DomainQuoteRow={id:string;account_id:string;actor_id:string;site_id:
   inflight_step:DomainRegistrationStep|null;done_steps:DomainRegistrationStep[];cart_id:string|null;contact_id:number|null;item_id:number|null;quote:DomainRegistrationQuote|null;contracts:{name:string;url:string}[];last_error_code:string|null;created_at:string};
 export type DomainOrderRow={id:string;account_id:string;actor_id:string;quote_id:string;site_id:string;launch_id:string;domain:string;
   quote_hash:string;registrant_hash:string;policy_hash:string;phase:"approved"|"checkout_requested"|"unknown"|"ordered"|"registered"|"cancelled"|"needs_attention";
-  provider_order_id:number|null;version:number;approval:DomainRegistrationApproval;receipt:DomainRegistrationReceipt|null;created_at:string;checkout_requested_at:string|null;
+  provider_order_id:number|null;version:number;approval:DomainRegistrationApproval & {contractHash?:string};receipt:DomainRegistrationReceipt|null;created_at:string;checkout_requested_at:string|null;
+  billing_started_at:string|null;billing_item_id:string|null;billing_review:boolean;
   renewal_state:"pending"|"requested"|"ready"|"needs_configuration";renewal_requested_at:string|null;renewal_proof:Record<string,unknown>|null};
-export type DomainRegistrationApproval={quoteHash:string;policyHash:string;registrantHash:string;contractsHash:string;contractsAccepted:true;waiveRetractationPeriod:true;holderConfirmed:true};
+// The customer only approves the price and billing date. Registrar terms belong to the operator.
+export type DomainPaymentApproval={quoteHash:string;policyHash:string;billingAccepted:true;amountCents:number;nextBillingAt:string};
+export type DomainRegistrationApproval=DomainPaymentApproval & {registrantHash:string;contractsHash:string;contractsAccepted:true;waiveRetractationPeriod:true;holderConfirmed:true;registrarApprovalSource:"operator-v1"};
 export type DomainRegistrationReceipt={version:1;domain:string;orderId:number;contactId:number;orderStatus:"delivered";observedAt:string;
   registrationExclTaxCents:number;registrationInclTaxCents:number;taxCents:number;renewalQuotedExclTaxCents:number;expiresAt:string|null;proofHash:string};
-export type DomainRegistrationState={ok:true;accountId:string;registrationAllowed:boolean;quote:null|{id:string;launchId:string;domain:string;idempotencyKey:string;phase:DomainQuoteRow["phase"];quote:DomainRegistrationQuote|null;registrant:DomainRegistrant;policyHash:string;contracts:{name:string;url:string}[]};
-  order:null|{id:string;quoteId:string;launchId:string;domain:string;phase:DomainOrderRow["phase"];version:number;orderId:number|null;receipt:DomainRegistrationReceipt|null;renewalReady:boolean;renewalState:DomainOrderRow["renewal_state"]}};
+export type DomainRegistrationBilling={nextBillingAt:string;amountCents:number;status:"quoted"|"approved"|"pending"|"scheduled"|"review"};
+export type DomainRegistrationState={ok:true;billing?:DomainRegistrationBilling|null;accountId:string;registrationAllowed:boolean;quote:null|{id:string;launchId:string;domain:string;idempotencyKey:string;phase:DomainQuoteRow["phase"];quote:DomainRegistrationQuote|null;policyHash:string};
+  order:null|{id:string;quoteId:string;launchId:string;domain:string;phase:DomainOrderRow["phase"];version:number;orderId:number|null;receipt:Omit<DomainRegistrationReceipt,"contactId">|null;renewalReady:boolean;renewalState:DomainOrderRow["renewal_state"]}};
 export class DomainPurchaseError extends Error{constructor(readonly code:"SITE_DOMAIN_REGISTRATION_INVALID_REQUEST"|"SITE_DOMAIN_REGISTRATION_UNAVAILABLE"|"SITE_DOMAIN_REGISTRATION_CONFLICT"|"SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE"|"SITE_DOMAIN_REGISTRATION_RECONCILIATION_REQUIRED"|"SITE_DOMAIN_REGISTRATION_PRICE_CHANGED"|"SITE_DOMAIN_REGISTRATION_CONTACT_INVALID",readonly status=409){super(code);}}
 export const registrationObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 export const registrationUuid=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(v);

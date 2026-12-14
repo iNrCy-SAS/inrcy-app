@@ -526,7 +526,7 @@ test('all nine templates can be compared before purchase, with explicit local se
    await open.click();await dialog.getByRole('button',{name:'4 pages',exact:true}).click();await apply.click();
    await next.click();await expect(page.getByRole('radio',{name:dictionary.generationStyleDynamic,exact:true})).toBeChecked();
    await capture('style');
-   await page.locator('.instructions textarea').fill('Des couleurs naturelles');await next.click();
+   await page.locator('.preparationAdvanced summary').click();await page.locator('.instructions textarea').fill('Des couleurs naturelles');await next.click();
    await expect(open).toContainText('Impulsion');
    await mount();await expect(open).toContainText('Impulsion');
    await open.click();await dialog.getByRole('button',{name:'6 pages',exact:true}).click();
@@ -580,7 +580,7 @@ test('the fresh creator exposes exactly the three prices and gates generation wh
   }
   await page.getByRole('button',{name:'4 pages',exact:true}).click();await next.click();
   const luxury=page.getByRole('radio',{name:dictionary.generationStyleLuxury,exact:true});
-  await luxury.check();await page.locator('.instructions textarea').fill('Des matières naturelles');
+  await luxury.check();await page.locator('.preparationAdvanced summary').click();await page.locator('.instructions textarea').fill('Des matières naturelles');
   await previous.click();assert.equal(await page.getByRole('button',{name:'4 pages',exact:true}).getAttribute('aria-pressed'),'true');
   await next.click();assert.ok(await luxury.isChecked());assert.equal(await generate.count(),0);await next.click();assert.ok(await generate.isEnabled());
   await page.reload();await page.addScriptTag({content:bundle});await page.locator('[data-site-create-step="media"]').waitFor();await previous.click();
