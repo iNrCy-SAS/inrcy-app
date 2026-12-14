@@ -7,7 +7,7 @@ const ACCOUNT='account', CONNECTION='connection';
 const REQUEST='30000000-0000-4000-8000-000000000003';
 class SiteApiError extends Error{constructor(code,status=400){super(code);this.code=code;this.status=status;}}
 class WordPressContentError extends Error{constructor(code,outcome='not-sent',remoteId=null){super(code);this.name='WordPressContentError';this.code=code;this.outcome=outcome;this.remoteId=remoteId;}}
-const {palettes,parseDesign,sameDesign}=modules()('lib/sites/wordpressDesign.ts');
+const {palettes,sameDesign}=modules()('lib/sites/wordpressDesign.ts');
 const BASE=palettes[0], PROPOSED=palettes[1];
 const field=value=>({raw:value,rendered:value,rawTruncated:false,renderedTruncated:false});
 const slot=(revision,current=null,previous=null,canUndo=false)=>({revision,current,previous,canUndo});
