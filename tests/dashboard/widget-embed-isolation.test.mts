@@ -20,6 +20,8 @@ test("le générateur cible toujours la route publique du widget Actus", () => {
     createActusWidgetEmbedUrl("https://app.inrcy.com/login").toString(),
     "https://app.inrcy.com/embed/actus",
   );
+  assert.equal(createActusWidgetEmbedUrl("https://app.inrcy.com/login", "tr").href, "https://app.inrcy.com/embed/actus?lang=tr");
+  assert.equal(createActusWidgetEmbedUrl("https://app.inrcy.com/login", "fr").href, "https://app.inrcy.com/embed/actus");
   assert.equal(isActusWidgetEmbedUrl("https://app.inrcy.com/embed/actus?token=test"), true);
   assert.equal(isActusWidgetEmbedUrl("https://app.inrcy.com/"), false);
   assert.equal(isActusWidgetEmbedUrl("https://app.inrcy.com/login"), false);

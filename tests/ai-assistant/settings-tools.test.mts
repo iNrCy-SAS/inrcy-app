@@ -158,6 +158,15 @@ test("general preferences use supported UI values and preserve omitted saved set
   assert.equal((await h.tools.updateToolSettings.execute(change("general", message, "currency", "CHF"))).status, "saved");
   assert.equal((h.records.general.preferences as Row).timezone, "Europe/Paris");
   assert.equal(h.calls.find(call => call.method === "PATCH")?.body?.accountId, "active");
+  for (const [request, key, value] of [
+    ["Mets la langue client en turc", "clientLanguage", "tr"],
+    ["Modifie mon fuseau horaire pour Istanbul", "timezone", "Europe/Istanbul"],
+  ]) {
+    const account = harness({ message: request, edition: "basic" });
+    const result = await account.tools.updateToolSettings.execute(change("general", request, key, value));
+    assert.equal(result.status, "saved");
+    assert.equal((account.records.general.preferences as Row)[key], value);
+  }
   const invalid = harness({ message });
   assert.equal((await invalid.tools.updateToolSettings.execute(change("general", message, "currency", "BTC"))).ok, false);
   assert.equal(invalid.calls.some(call => call.method !== "GET"), false);

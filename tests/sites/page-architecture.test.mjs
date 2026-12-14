@@ -168,10 +168,10 @@ test('the first contact action keeps its approved label and takes the reader to 
 });
 
 test('nine signed systems provide real, localized editorial links without repeating the current page or an approved action', () => {
-  const headings = {fr:'À lire aussi',en:'Related pages',de:'Passend zum Thema',es:'Páginas relacionadas',it:'Pagine correlate',nl:'Gerelateerde pagina’s',pt:'Páginas relacionadas',th:'หน้าที่เกี่ยวข้อง',zh:'相关页面'};
+  const headings = {fr:'À lire aussi',en:'Related pages',de:'Passend zum Thema',es:'Páginas relacionadas',it:'Pagine correlate',nl:'Gerelateerde pagina’s',pt:'Páginas relacionadas',th:'หน้าที่เกี่ยวข้อง',zh:'相关页面',tr:'İlgili sayfalar'};
   for (const system of SITE_DESIGN_SYSTEMS) {
     const project = edition(system);
-    for (const language of ['fr','en','de','es','it','nl','pt','th','zh']) {
+    for (const language of ['fr','en','de','es','it','nl','pt','th','zh','tr']) {
       project.language = language;
       const urls = Object.fromEntries(project.pages.map(page => [page.id, '/exemple/'+page.id+'/']));
       for (const page of project.pages) {
@@ -240,7 +240,7 @@ test('reading actions follow the actual service directory, word volume, local ch
     const render=id=>parse(renderStaticSiteBody({project,pageId:id})).querySelector('main');
     const written={action:'quote',label:'Discuter de mes dimensions'};
     offer.sections.at(-1).cta=written;
-    for (const locale of ['fr','en','de','es','it','nl','pt','th','zh']) {
+    for (const locale of ['fr','en','de','es','it','nl','pt','th','zh','tr']) {
       project.language=locale;
       const main=render('services');
       const links=main.querySelectorAll('a.inrcy-site-cta');
@@ -285,7 +285,7 @@ test('decision links use the named offer, respect local actions and distinguish 
     const section = page.sections[1];
     section.type = 'values';
     const source = other || services;
-    for (const [locale,name] of [['fr','Conseil matières'],['en','Material advice'],['zh','材料咨询']]) {
+    for (const [locale,name] of [['fr','Conseil matières'],['en','Material advice'],['zh','材料咨询'],['tr','Malzeme danışmanlığı']]) {
       project.language = locale;
       source.navLabel = name;
       section.body = (name+' — des conseils pour comparer les produits disponibles dans votre atelier. ').repeat(14).trim();
@@ -394,7 +394,7 @@ test('every page links to Contact and the first field is usable immediately acro
 test('each localized question index links to the corresponding editable disclosure, including a locally edited opening', () => {
   const project = edition(SITE_DESIGN_SYSTEMS.find(system => system.id === 'authentique-8'));
   const page = project.pages.find(page => page.id === 'faq');
-  for (const language of ['fr','en','de','es','it','nl','pt','th','zh']) {
+  for (const language of ['fr','en','de','es','it','nl','pt','th','zh','tr']) {
     project.language = language;
     for (const presentation of [undefined, {layout:'split'}]) {
       if (presentation) page.sections[0].presentation = presentation;

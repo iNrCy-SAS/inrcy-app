@@ -11,7 +11,7 @@ import { IntlMessageFormat } from "intl-messageformat";
 import ts from "typescript";
 
 const root = fileURLToPath(new URL("../../", import.meta.url)), nodeRequire = createRequire(import.meta.url);
-const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
+const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"];
 let activeLocale = "fr-FR";
 const settings = Object.fromEntries(locales.map(locale => [locale, JSON.parse(readFileSync(path.join(root, "messages", locale, "settings.json"), "utf8"))]));
 const documents = Object.fromEntries(locales.map(locale => [locale, JSON.parse(readFileSync(path.join(root, "messages", locale, "documents.json"), "utf8"))]));
@@ -48,7 +48,7 @@ function runtime(globals: Record<string, unknown> = {}, overrides: Record<string
   return load;
 }
 
-test("Search and Badge settings render translated descriptions, statuses and all theme presets in nine locales", () => {
+test("Search and Badge settings render translated descriptions, statuses and all theme presets in all supported locales", () => {
   const load = runtime(), Search = load("app/dashboard/settings/_components/InrSearchSettingsContent.tsx").default, Badge = load("app/dashboard/settings/_components/InrBadgeSettingsContent.tsx").default;
   try {
     for (const locale of locales) {
@@ -82,8 +82,8 @@ test("actual document settings localize all option labels and descriptions witho
   } finally { activeLocale = "fr-FR"; }
 });
 
-test("Badge PNG and PDF downloads keep Thai and Chinese captions and respect scope revocation after loading copy", async () => {
-  for (const locale of ["th-TH", "zh-CN"]) for (const formatName of ["png", "pdf"] as const) {
+test("Badge PNG and PDF downloads keep Thai, Chinese and Turkish captions and respect scope revocation after loading copy", async () => {
+  for (const locale of ["th-TH", "zh-CN", "tr-TR"]) for (const formatName of ["png", "pdf"] as const) {
     const text: string[] = [], downloads: string[] = [], images: unknown[] = [];
     const canvas = { width: 0, height: 0, getContext: () => ({ fillRect() {}, fillText: (value: string) => text.push(value) }), toBlob: (callback: (value: Blob) => void) => callback(new Blob(["PNG"])), toDataURL: () => "data:image/png;base64,fixture" };
     const document = { documentElement: { lang: locale }, body: { appendChild() {} }, createElement: (name: string) => name === "canvas" ? canvas : { href: "", download: "", click() { downloads.push(this.download); }, remove() {} } };

@@ -67,7 +67,7 @@ export function getAiMediaVideoSpeechState(request: AiMediaVideoSpeechBudgetInpu
   const explicitScript = structured ? turns ? aiMediaExactDialogueScript(turns) : '' : request.spokenScript;
   const mode: 'silent' | 'voiceover' | 'characters' = request.kind !== 'video' || request.operation === 'modify' || explicit && !explicitScript!.trim()
     ? 'silent' : characterMode ? 'characters' : structured || request.withNarration ? 'voiceover' : 'silent';
-  const legacyNarration = exact?.narrationScript ?? request.freePrompt?.match(/(?:voix\s*off|narration|texte\s+(?:prononc[ée]|[àa]\s+dire))\s*(?:exacte?\s*)?[:=]\s*[«“"]([^»”"]+)[»”"]/i)?.[1]?.trim();
+  const legacyNarration = exact?.narrationScript ?? request.freePrompt?.match(/(?:voix\s*off|narration|d[ıi]ş\s*ses|seslendirme|anlat[ıi]m|texte\s+(?:prononc[ée]|[àa]\s+dire))\s*(?:exacte?\s*)?[:=]\s*[«“"]([^»”"]+)[»”"]/i)?.[1]?.trim();
   const legacyLines = characterMode ? exact?.dialogueLines ?? getAiMediaFreeRequestedDialogue(request.freePrompt || '') : [];
   const script = explicit ? explicitScript! : mode === 'characters' ? legacyLines.join('\n') : mode === 'voiceover' ? legacyNarration || '' : '';
   const spoken = explicit && !structured && mode === 'characters' ? getAiMediaCharacterSpeechText(script, request.inspirationImages) : script;
@@ -110,11 +110,11 @@ export function getAiMediaVideoSpeechState(request: AiMediaVideoSpeechBudgetInpu
 export function detectAiMediaVideoVisualBriefSpeech(brief: string): { script: string | null; mode: 'voiceover' | 'characters' } | null {
   const audioQuotes = new Set(splitAiMediaFreeQuotedSpeech(brief).audioOnlyQuotes);
   const lines = getAiMediaFreeRequestedDialogue(brief).filter(line => audioQuotes.has(line));
-  const narration = brief.match(/(?:voix\s*off|narration|texte\s+(?:prononc[ée]|[àa]\s+dire))\s*(?:exacte?\s*)?[:=]\s*[«“"]([^»”"]+)[»”"]/i)?.[1];
+  const narration = brief.match(/(?:voix\s*off|narration|d[ıi]ş\s*ses|seslendirme|anlat[ıi]m|texte\s+(?:prononc[ée]|[àa]\s+dire))\s*(?:exacte?\s*)?[:=]\s*[«“"]([^»”"]+)[»”"]/i)?.[1];
   if (narration) return { script: narration, mode: 'voiceover' };
   if (lines.length) return { script: lines.join('\n'), mode: 'characters' };
   const outsideQuotes = brief.replace(/[«“"][^»”"]*[»”"]/gu, ' ').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  if (/\b(?:voix\s*off|narration|replique|paroles?\s+exactes?)\s*[:=]\s*\S/u.test(outsideQuotes)) return { script: null, mode: /voix\s*off|narration/u.test(outsideQuotes) ? 'voiceover' : 'characters' };
+  if (/\b(?:voix\s*off|narration|d[ıi]s\s*ses|seslendirme|anlat[ıi]m|replik|diyalog|replique|paroles?\s+exactes?)\s*[:=]\s*\S/u.test(outsideQuotes)) return { script: null, mode: /voix\s*off|narration|d[ıi]s\s*ses|seslendirme|anlat[ıi]m/u.test(outsideQuotes) ? 'voiceover' : 'characters' };
   if (/\b(?:personnage|presentateur|presentatrice|homme|femme|il|elle)\s+(?:dit|declare|repond|prononce)\s*[:=]?\s+\p{L}/u.test(outsideQuotes) && !/\b(?:pancarte|panneau|enseigne|titre|slogan|ecran)\b/u.test(outsideQuotes)) return { script: null, mode: 'characters' };
   return null;
 }
@@ -125,7 +125,7 @@ export function getAiMediaFreeRequestedDialogue(prompt: string) {
   // A first-person presentation followed by a colon is an explicit script,
   // just like "dit". Keep it out of the planner's visual protected literals.
   // Requiring a human subject avoids treating a sign/title's presentation as speech.
-  const pattern = /(?:(?:\b(?:dit|dis|disent|dire|dira|déclare|déclarent|répond|répondent|prononce|prononcent|récite|récitent|says?|speak|speaks|reply|replies|dice|diga|dicono|sagt|zegt|diz)\b|\b(?:réplique|dialogue|dialog|phrase\s+(?:exacte|à\s+(?:dire|prononcer))))[^«“"]{0,90}|(\b(?:je|tu|il|elle|on|nous|vous|ils|elles|personnage|présentateur|présentatrice|professionnel|professionnelle|homme|femme)\s+(?:pr[ée]sent(?:e|es|ent|ons|ez|era|eront)|expliqu(?:e|es|ent|ons|ez|era|eront))\b[^«“"\n]{0,90}:\s*))[«“"]([^»”"]+)[»”"]/giu;
+  const pattern = /(?:(?:\b(?:dit|dis|disent|dire|dira|déclare|déclarent|répond|répondent|prononce|prononcent|récite|récitent|says?|speak|speaks|reply|replies|diyor|söylüyor|yanıtlıyor|cevap\s+veriyor|dice|diga|dicono|sagt|zegt|diz)\b|\b(?:réplique|dialogue|dialog|replik|diyalog|phrase\s+(?:exacte|à\s+(?:dire|prononcer))))[^«“"]{0,90}|(\b(?:je|tu|il|elle|on|nous|vous|ils|elles|personnage|présentateur|présentatrice|professionnel|professionnelle|homme|femme)\s+(?:pr[ée]sent(?:e|es|ent|ons|ez|era|eront)|expliqu(?:e|es|ent|ons|ez|era|eront))\b[^«“"\n]{0,90}:\s*))[«“"]([^»”"]+)[»”"]/giu;
   return Array.from(prompt.matchAll(pattern)).flatMap((match) => {
     const before = prompt.slice(Math.max(0, (match.index || 0) - 80), match.index);
     // A pronunciation guide specifies how a name sounds, not an extra line.
@@ -154,7 +154,7 @@ export function splitAiMediaFreeQuotedSpeech(prompt: string) {
     // A sign that "says" something still explicitly requests visual wording.
     if (/(?:^|[^\p{L}])(?:pancartes?|panneaux?|affiches?|titres?|écrans?|textes?|signs?|posters?|titles?|screens?|captions?|subtitles?)\s+(?:(?:qui|that)\s+)?(?:dit|disent|déclare|déclarent|says?)\s*[:=]?\s*[«“"]/iu.test(context)) return quote;
     const dialogue = getAiMediaFreeRequestedDialogue(context);
-    const narration = context.match(/(?:voix\s*off|narration|texte\s+(?:prononc[ée]|[àa]\s+dire))\s*(?:exacte?\s*)?[:=]\s*[«“"]([^»”"]+)[»”"]/i)?.[1];
+    const narration = context.match(/(?:voix\s*off|narration|d[ıi]ş\s*ses|seslendirme|anlat[ıi]m|texte\s+(?:prononc[ée]|[àa]\s+dire))\s*(?:exacte?\s*)?[:=]\s*[«“"]([^»”"]+)[»”"]/i)?.[1];
     const pronunciation = /\b(?:se\s+prononce|prononciation\s+de\s+[\p{L}\p{N}_'-]+)\s*[:=]?\s*[«“"]/iu.test(context);
     if (!dialogue.length && narration === undefined && !pronunciation) return quote;
     audioOnlyQuotes.add(line.replace(/\u0000/g, "").replace(/\s+/g, " ").trim());
@@ -177,7 +177,12 @@ export function getAiMediaFreeSpeechBudget(durationSeconds = 8, language = "fr",
 
 export function getAiMediaFreeRequestedLanguage(prompt: string): string | undefined {
   const normalized = prompt.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const languages: Array<[string, string]> = [["fr", "francais|french"], ["en", "anglais|english"], ["es", "espagnol|spanish"], ["de", "allemand|german"], ["it", "italien|italian"], ["pt", "portugais|portuguese"], ["nl", "neerlandais|dutch"], ["zh", "chinois|mandarin|chinese"], ["ja", "japonais|japanese"], ["ko", "coreen|korean"], ["th", "thai|thaï"], ["ar", "arabe|arabic"]];
+  const turkishRequest = /\b(turkce|ingilizce|frans[ıi]zca|almanca|ispanyolca|italyanca|hollandaca|portekizce|tayca|cince)\s+(?:olarak\s+)?(?:konus|konussun|konusma\s+dili|seslendir|seslendirme|anlat[ıi]m|replik|diyalog|yaz|metin|slogan|basl[ıi]k|anlat)\b/.exec(normalized);
+  if (turkishRequest) {
+    const codes: Record<string, string> = { turkce: "tr", ingilizce: "en", fransizca: "fr", almanca: "de", ispanyolca: "es", italyanca: "it", hollandaca: "nl", portekizce: "pt", tayca: "th", cince: "zh" };
+    return codes[turkishRequest[1].replace(/ı/g, "i")];
+  }
+  const languages: Array<[string, string]> = [["tr", "turc|turque|turkish|turkce"], ["fr", "francais|french"], ["en", "anglais|english"], ["es", "espagnol|spanish"], ["de", "allemand|german"], ["it", "italien|italian"], ["pt", "portugais|portuguese"], ["nl", "neerlandais|dutch"], ["zh", "chinois|mandarin|chinese"], ["ja", "japonais|japanese"], ["ko", "coreen|korean"], ["th", "thai|thaï"], ["ar", "arabe|arabic"]];
   return languages.find(([, names]) => new RegExp(`\\b(?:en|in|langue|language)\\s*(?:[:=]\\s*)?(?:${names})\\b`).test(normalized))?.[0];
 }
 
@@ -192,7 +197,7 @@ export function resolveAiMediaFreeSpeechLanguage(prompt: string, script: string,
   // Conservative inference for exact quotations; ambiguous short wording keeps
   // the profile language. No paid language-identification call is introduced.
   const words = script.toLowerCase().match(/[\p{L}]+/gu) || [];
-  const markers: Record<string, string[]> = { en: ["the", "our", "your", "with", "and", "this", "you", "we", "for", "welcome", "discover"], fr: ["le", "la", "les", "notre", "votre", "avec", "et", "vous", "nous", "pour", "bonjour"], es: ["el", "los", "nuestro", "nuestra", "con", "bienvenidos", "descubre", "para"], de: ["der", "die", "das", "unser", "unsere", "mit", "und", "willkommen"], it: ["il", "gli", "nostro", "nostra", "benvenuti", "scopri", "della"] };
+  const markers: Record<string, string[]> = { tr: ["ve", "ile", "için", "bizim", "sizin", "biz", "bir", "bu", "siz", "hoş", "geldiniz", "merhaba", "hizmetlerimizi", "keşfedin", "bugün", "ekibimiz"], en: ["the", "our", "your", "with", "and", "this", "you", "we", "for", "welcome", "discover"], fr: ["le", "la", "les", "notre", "votre", "avec", "et", "vous", "nous", "pour", "bonjour"], es: ["el", "los", "nuestro", "nuestra", "con", "bienvenidos", "descubre", "para"], de: ["der", "die", "das", "unser", "unsere", "mit", "und", "willkommen"], it: ["il", "gli", "nostro", "nostra", "benvenuti", "scopri", "della"] };
   const scores = Object.entries(markers).map(([language, tokens]) => ({ language, score: words.filter((word) => tokens.includes(word)).length })).sort((a, b) => b.score - a.score);
   return scores[0].score >= 2 && scores[0].score > scores[1].score ? scores[0].language : fallbackLanguage || "fr";
 }

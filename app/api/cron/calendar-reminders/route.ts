@@ -23,13 +23,15 @@ import {
   completeExecutionIdempotencyLockOrThrow,
 } from "@/lib/executionIdempotency";
 import {
-  buildClientExchangePreferences,
+  buildCalendarMailPreferences,
+  getCalendarProTexts,
   DEFAULT_CLIENT_EXCHANGE_PREFERENCES,
   formatClientDateOnly,
   formatClientDateTime,
   formatClientTimeOnly,
   getCalendarClientTexts,
-  type ClientExchangePreferences,
+  normalizeCalendarSubject,
+  type CalendarMailPreferences,
 } from "@/lib/clientCommunication";
 
 export const runtime = "nodejs";
@@ -158,10 +160,10 @@ function getReminderInlineAttachments() {
   );
 }
 
-function fmtDate(iso: string) {
+function fmtDate(iso: string, locale: string) {
   const d = new Date(iso);
   return Number.isFinite(d.getTime())
-    ? new Intl.DateTimeFormat("fr-FR", {
+    ? new Intl.DateTimeFormat(locale, {
         dateStyle: "full",
         timeStyle: "short",
         timeZone: AGENDA_TIMEZONE,
@@ -169,10 +171,10 @@ function fmtDate(iso: string) {
     : iso;
 }
 
-function fmtDateOnly(iso: string | null | undefined) {
+function fmtDateOnly(iso: string | null | undefined, locale: string) {
   const d = new Date(String(iso || ""));
   return Number.isFinite(d.getTime())
-    ? new Intl.DateTimeFormat("fr-FR", {
+    ? new Intl.DateTimeFormat(locale, {
         weekday: "long",
         day: "numeric",
         month: "long",
@@ -182,10 +184,10 @@ function fmtDateOnly(iso: string | null | undefined) {
     : "-";
 }
 
-function fmtTimeOnly(iso: string | null | undefined) {
+function fmtTimeOnly(iso: string | null | undefined, locale: string) {
   const d = new Date(String(iso || ""));
   return Number.isFinite(d.getTime())
-    ? new Intl.DateTimeFormat("fr-FR", {
+    ? new Intl.DateTimeFormat(locale, {
         hour: "2-digit",
         minute: "2-digit",
         timeZone: AGENDA_TIMEZONE,
@@ -200,25 +202,6 @@ function normalizeEmail(value: unknown) {
 function cleanString(value: unknown) {
   const str = String(value || "").trim();
   return str || "";
-}
-
-function offsetLabel(minutes: number) {
-  if (minutes === 2880) return "48h avant";
-  if (minutes === 1440) return "24h avant";
-  if (minutes === 120) return "2h avant";
-  if (minutes % 60 === 0) return `${minutes / 60}h avant`;
-  return `${minutes} min avant`;
-}
-
-function subjectSafe(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[‘’]/g, "'")
-    .replace(/[–—]/g, "-")
-    .replace(/[^ -~]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 async function getProRecipient(userId: string): Promise<RecipientInfo | null> {
@@ -381,16 +364,16 @@ async function resolveUsableReminderMailAccountId(userId: string, accountId: str
   return displayStatus === "connected" ? account.id : "";
 }
 
-async function getClientExchangePreferences(userId: string): Promise<ClientExchangePreferences> {
+async function getClientExchangePreferences(userId: string): Promise<CalendarMailPreferences> {
   const { data } = await supabaseAdmin
     .from("business_profiles")
-    .select("client_language, timezone, date_format, currency, updated_at")
+    .select("client_language, app_language, timezone, date_format, currency, updated_at")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  return buildClientExchangePreferences(data);
+  return buildCalendarMailPreferences(data);
 }
 
 function buildRecipients(...groups: Array<RecipientInfo | RecipientInfo[] | null>) {
@@ -512,29 +495,30 @@ function ctaButton(label: string, href: string, variant: "primary" | "secondary"
     </a>`;
 }
 
-function buildReminderMail(row: ReminderRow, meta: Record<string, unknown>, offsetMinutes: number, recipient: RecipientInfo, proRecipient: RecipientInfo | null, clientPreferences: ClientExchangePreferences = DEFAULT_CLIENT_EXCHANGE_PREFERENCES) {
+function buildReminderMail(row: ReminderRow, meta: Record<string, unknown>, offsetMinutes: number, recipient: RecipientInfo, proRecipient: RecipientInfo | null, clientPreferences: CalendarMailPreferences = DEFAULT_CLIENT_EXCHANGE_PREFERENCES) {
   const isProRecipient = recipient.kind === "pro";
-  const texts = getCalendarClientTexts(clientPreferences.clientLanguage);
-  const reminderLabel = isProRecipient ? offsetLabel(offsetMinutes) : texts.reminder.offsetLabel(offsetMinutes);
-  const eventTitle = cleanString(row.title) || (isProRecipient ? "Rendez-vous" : texts.generic.appointment);
+  const proTexts = getCalendarProTexts(clientPreferences.proLanguage);
+  const texts = getCalendarClientTexts(isProRecipient ? proTexts.htmlLang : clientPreferences.clientLanguage);
+  const reminderLabel = texts.reminder.offsetLabel(offsetMinutes);
+  const eventTitle = cleanString(row.title) || texts.generic.appointment;
   const contact = getContactDetails(meta);
   const companyName = cleanString(proRecipient?.companyName) || (isProRecipient ? "iNrCy" : texts.generic.professional);
-  const proName = buildDisplayName({ firstName: proRecipient?.firstName, companyName: proRecipient?.companyName, fallback: isProRecipient ? "Votre professionnel" : texts.generic.professional });
+  const proName = buildDisplayName({ firstName: proRecipient?.firstName, companyName: proRecipient?.companyName, fallback: texts.generic.professional });
   const clientName = buildDisplayName({
     firstName: contact.firstName,
     lastName: contact.lastName,
     displayName: contact.displayName,
     companyName: contact.companyName,
-    fallback: "Client",
+    fallback: texts.generic.client,
   });
   const greetingName = isProRecipient
     ? buildDisplayName({ firstName: recipient.firstName, displayName: recipient.displayName, companyName: recipient.companyName, fallback: "" })
     : buildDisplayName({ firstName: recipient.firstName, lastName: recipient.lastName, displayName: recipient.displayName, companyName: recipient.companyName, fallback: "" });
-  const greeting = isProRecipient ? (greetingName && greetingName !== "-" ? `Bonjour ${greetingName},` : "Bonjour,") : texts.generic.greeting(greetingName && greetingName !== "-" ? greetingName : "");
-  const dateLabel = isProRecipient ? fmtDateOnly(row.start_at) : formatClientDateOnly(row.start_at, clientPreferences);
-  const startTime = isProRecipient ? fmtTimeOnly(row.start_at) : formatClientTimeOnly(row.start_at, clientPreferences);
-  const endTime = isProRecipient ? fmtTimeOnly(row.end_at) : formatClientTimeOnly(row.end_at, clientPreferences);
-  const formattedDateTime = isProRecipient ? fmtDate(String(row.start_at || "")) : formatClientDateTime(row.start_at, clientPreferences);
+  const greeting = texts.generic.greeting(greetingName && greetingName !== "-" ? greetingName : "");
+  const dateLabel = isProRecipient ? fmtDateOnly(row.start_at, proTexts.locale) : formatClientDateOnly(row.start_at, clientPreferences);
+  const startTime = isProRecipient ? fmtTimeOnly(row.start_at, proTexts.locale) : formatClientTimeOnly(row.start_at, clientPreferences);
+  const endTime = isProRecipient ? fmtTimeOnly(row.end_at, proTexts.locale) : formatClientTimeOnly(row.end_at, clientPreferences);
+  const formattedDateTime = isProRecipient ? fmtDate(String(row.start_at || ""), proTexts.locale) : formatClientDateTime(row.start_at, clientPreferences);
   const address = buildAddress({ location: row.location, address: contact.address, city: contact.city, postalCode: contact.postalCode });
   const notes = cleanString(row.description) || cleanString(contact.notes);
   const phonePro = cleanString(proRecipient?.phone);
@@ -543,29 +527,29 @@ function buildReminderMail(row: ReminderRow, meta: Record<string, unknown>, offs
   const mapsUrl = buildMapsUrl(address);
 
   const subjectBase = isProRecipient
-    ? `Rappel pro iNr'Calendar ${reminderLabel} - ${clientName}`
+    ? `${proTexts.reminderSubject} ${reminderLabel} - ${clientName}`
     : texts.reminder.subject(reminderLabel, eventTitle);
-  const subject = subjectSafe(subjectBase) || "Rappel iNr'Calendar";
+  const subject = normalizeCalendarSubject(subjectBase);
 
   const intro = isProRecipient
-    ? `Voici le rappel de votre rendez-vous prévu le ${formattedDateTime}.`
+    ? proTexts.reminderIntro(formattedDateTime)
     : texts.reminder.intro(formattedDateTime, companyName);
 
   const preheader = isProRecipient
     ? `${clientName} · ${dateLabel} · ${startTime}${endTime !== "-" ? ` - ${endTime}` : ""}`
     : `${companyName} · ${dateLabel} · ${startTime}${endTime !== "-" ? ` - ${endTime}` : ""}`;
 
-  const title = isProRecipient ? "Rendez-vous à venir" : texts.reminder.title;
-  const badgeLabel = `${isProRecipient ? "RAPPEL" : texts.reminder.badgePrefix} ${reminderLabel.toUpperCase()}`;
-  const sectionTitle = isProRecipient ? "Vue terrain" : texts.reminder.sectionTitle;
+  const title = isProRecipient ? proTexts.reminderTitle : texts.reminder.title;
+  const badgeLabel = `${texts.reminder.badgePrefix} ${reminderLabel.toLocaleUpperCase(texts.htmlLang)}`;
+  const sectionTitle = isProRecipient ? proTexts.reminderSection : texts.reminder.sectionTitle;
 
   const rowsMain = isProRecipient
     ? [
-        infoRow("Client", clientName),
-        infoRow("Date", dateLabel),
-        infoRow("Horaire", `${startTime}${endTime !== "-" ? ` → ${endTime}` : ""}`),
-        address ? infoRow("Adresse", address) : "",
-        infoRow("Intitulé", eventTitle),
+        infoRow(texts.generic.client, clientName),
+        infoRow(texts.labels.date, dateLabel),
+        infoRow(texts.labels.time, `${startTime}${endTime !== "-" ? ` → ${endTime}` : ""}`),
+        address ? infoRow(texts.labels.address, address) : "",
+        infoRow(proTexts.eventTitle, eventTitle),
       ].join("")
     : [
         infoRow(texts.labels.date, dateLabel),
@@ -577,9 +561,9 @@ function buildReminderMail(row: ReminderRow, meta: Record<string, unknown>, offs
 
   const rowsSecondary = isProRecipient
     ? [
-        emailClient ? infoRow("Email client", emailClient) : "",
-        phoneClient ? infoRow("Téléphone client", phoneClient) : "",
-        notes ? infoRow("Notes / précisions", notes) : "",
+        emailClient ? infoRow(proTexts.clientEmail, emailClient) : "",
+        phoneClient ? infoRow(proTexts.clientPhone, phoneClient) : "",
+        notes ? infoRow(proTexts.notes, notes) : "",
       ].join("")
     : [
         infoRow(texts.labels.appointmentReason, eventTitle),
@@ -588,9 +572,9 @@ function buildReminderMail(row: ReminderRow, meta: Record<string, unknown>, offs
 
   const buttons = isProRecipient
     ? [
-        emailClient ? ctaButton("Contacter le client", `mailto:${emailClient}`) : "",
-        phoneClient ? ctaButton("Appeler le client", `tel:${phoneClient}`, "secondary") : "",
-        mapsUrl ? ctaButton("Ouvrir l’adresse", mapsUrl, "secondary") : "",
+        emailClient ? ctaButton(proTexts.contactClient, `mailto:${emailClient}`) : "",
+        phoneClient ? ctaButton(proTexts.callClient, `tel:${phoneClient}`, "secondary") : "",
+        mapsUrl ? ctaButton(texts.reminder.openAddress, mapsUrl, "secondary") : "",
       ].join("")
     : [
         phonePro ? ctaButton(texts.reminder.contactPro(proName), `tel:${phonePro}`) : "",
@@ -598,11 +582,11 @@ function buildReminderMail(row: ReminderRow, meta: Record<string, unknown>, offs
       ].join("");
 
   const footerText = isProRecipient
-    ? "Rappel automatique envoyé par iNr'Calendar, produit iNrCy. Retrouvez vos rendez-vous dans votre agenda."
+    ? proTexts.reminderFooter
     : texts.reminder.footer;
 
   const html = `<!doctype html>
-<html lang="${isProRecipient ? "fr" : texts.htmlLang}" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="${texts.htmlLang}" xmlns="http://www.w3.org/1999/xhtml">
   <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -678,7 +662,7 @@ function buildReminderMail(row: ReminderRow, meta: Record<string, unknown>, offs
                       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#101b38" style="width:100%;border-collapse:separate;border-spacing:0;background:#101b38;background-color:#101b38;border:1px solid rgba(148,163,184,.12);border-radius:22px;overflow:hidden;">
                         <tr>
                           <td style="padding:20px 22px 10px 22px;">
-                            <div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.3;color:#ffffff;font-weight:800;">${isProRecipient ? "Coordonnées & détails" : texts.reminder.secondaryTitle}</div>
+                            <div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.3;color:#ffffff;font-weight:800;">${isProRecipient ? proTexts.reminderSecondary : texts.reminder.secondaryTitle}</div>
                             <div style="height:14px;line-height:14px;font-size:0;">&nbsp;</div>
                             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse;">
                               ${rowsSecondary}
@@ -691,7 +675,7 @@ function buildReminderMail(row: ReminderRow, meta: Record<string, unknown>, offs
                   <tr>
                     <td class="email-pad" style="padding:0 24px 16px 24px;background:#071736;background-color:#071736;">
                       ${buttons || ""}
-                      ${isProRecipient ? ctaButton("Ouvrir iNr'Calendar", AGENDA_DASHBOARD_URL, "secondary") : ""}
+                      ${isProRecipient ? ctaButton(proTexts.openCalendar, AGENDA_DASHBOARD_URL, "secondary") : ""}
                     </td>
                   </tr>
                   <tr>
@@ -715,15 +699,15 @@ function buildReminderMail(row: ReminderRow, meta: Record<string, unknown>, offs
     title,
     intro,
     "",
-    isProRecipient ? `Client : ${clientName}` : `${texts.labels.provider} : ${companyName}`,
-    `${isProRecipient ? "Date" : texts.labels.date} : ${dateLabel}`,
-    `${isProRecipient ? "Horaire" : texts.labels.time} : ${startTime}${endTime !== "-" ? ` -> ${endTime}` : ""}`,
-    address ? `${isProRecipient ? "Adresse" : texts.labels.address} : ${address}` : "",
-    `${isProRecipient ? "Intitulé" : texts.labels.appointmentReason} : ${eventTitle}`,
-    isProRecipient && emailClient ? `Email client : ${emailClient}` : "",
-    isProRecipient && phoneClient ? `Téléphone client : ${phoneClient}` : "",
+    isProRecipient ? `${texts.generic.client} : ${clientName}` : `${texts.labels.provider} : ${companyName}`,
+    `${texts.labels.date} : ${dateLabel}`,
+    `${texts.labels.time} : ${startTime}${endTime !== "-" ? ` -> ${endTime}` : ""}`,
+    address ? `${texts.labels.address} : ${address}` : "",
+    `${isProRecipient ? proTexts.eventTitle : texts.labels.appointmentReason} : ${eventTitle}`,
+    isProRecipient && emailClient ? `${proTexts.clientEmail} : ${emailClient}` : "",
+    isProRecipient && phoneClient ? `${proTexts.clientPhone} : ${phoneClient}` : "",
     !isProRecipient && phonePro ? `${texts.labels.phone} : ${phonePro}` : "",
-    notes ? `${isProRecipient ? "Informations" : texts.labels.usefulInfo} : ${notes}` : "",
+    notes ? `${isProRecipient ? proTexts.eventInfo : texts.labels.usefulInfo} : ${notes}` : "",
     "",
     footerText,
   ].filter(Boolean).join("\n");
@@ -772,7 +756,7 @@ export async function GET(req: Request) {
   let emailBlockedForSafety = 0;
   let premiumRestrictedSkipped = 0;
   const userSettingsCache = new Map<string, CalendarReminderSettings>();
-  const userClientPreferencesCache = new Map<string, ClientExchangePreferences>();
+  const userClientPreferencesCache = new Map<string, CalendarMailPreferences>();
   const usableMailAccountCache = new Map<string, Promise<string>>();
 
   for (const row of data ?? []) {
@@ -801,15 +785,22 @@ export async function GET(req: Request) {
     let nextReminders: Record<string, unknown> = reminders;
     let dirty = false;
 
+    let clientPreferences = userClientPreferencesCache.get(String(row.user_id));
+    if (!clientPreferences) {
+      clientPreferences = await getClientExchangePreferences(String(row.user_id));
+      userClientPreferencesCache.set(String(row.user_id), clientPreferences);
+    }
+
     if (!lastInAppReminderAt && minutesUntil <= inAppMinutesBefore) {
       try {
+        const proTexts = getCalendarProTexts(clientPreferences.proLanguage);
         await insertNotificationOnce({
           user_id: row.user_id,
           category: "action",
           kind: "agenda_rappel",
-          title: `Rappel rendez-vous : ${row.title || "Rendez-vous"}`,
-          body: `Votre rendez-vous est prévu le ${fmtDate(String(row.start_at))}${row.location ? ` à ${row.location}` : ""}.`,
-          cta_label: "Ouvrir l’agenda",
+          title: proTexts.notificationTitle(row.title || getCalendarClientTexts(proTexts.htmlLang).generic.appointment),
+          body: proTexts.notificationBody(fmtDate(String(row.start_at), proTexts.locale), row.location || ""),
+          cta_label: proTexts.openAgenda,
           cta_url: "/dashboard/agenda",
           dedupe_key: `agenda:inapp:${row.id}:${String(row.start_at)}`,
           meta: { source: "agenda", event_id: row.id },
@@ -833,12 +824,6 @@ export async function GET(req: Request) {
       const { data: cfg } = await supabaseAdmin.from("pro_tools_configs").select("settings").eq("user_id", String(row.user_id)).maybeSingle();
       userSettings = getCalendarReminderSettingsFromSettings(cfg?.settings);
       userSettingsCache.set(String(row.user_id), userSettings);
-    }
-
-    let clientPreferences = userClientPreferencesCache.get(String(row.user_id));
-    if (!clientPreferences) {
-      clientPreferences = await getClientExchangePreferences(String(row.user_id));
-      userClientPreferencesCache.set(String(row.user_id), clientPreferences);
     }
 
     const configuredMailAccountId = userSettings.selectedMailAccountId || getReminderMailAccountId(meta);

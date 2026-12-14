@@ -281,6 +281,15 @@ const FULL_EXTRA_SCENARIOS = [
     idea: "นำเสนอโครงการปรับปรุงพื้นที่ภายนอกที่เสร็จสมบูรณ์อย่างใส่ใจ โดยไม่แต่งข้อมูล ราคา หรือรายละเอียดของลูกค้า",
   },
   {
+    id: "all-tr-full-balanced-text",
+    channels: ALL_CHANNELS,
+    language: "tr",
+    creativity: "balanced",
+    profile: "full",
+    media: "text",
+    idea: "Özenle tamamlanan bir dış mekân yenileme projesini anlatın. Fiyat, müşteri bilgisi veya başka bir ayrıntı uydurmadan işçiliğin kalitesini vurgulayın.",
+  },
+  {
     id: "all-zh-full-balanced-text",
     channels: ALL_CHANNELS,
     language: "zh",

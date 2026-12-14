@@ -7,7 +7,7 @@ const root = process.cwd();
 // Catalog values are rendered as text. Encoded HTML entities would leak to
 // the interface instead of being interpreted by the browser.
 const renderedHtmlEntity = /&(?:[a-z][a-z0-9]+|#x?[0-9a-f]+);/iu;
-const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
+const locales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"];
 const namespaces = fs.readdirSync(path.join(root, "messages", "fr-FR"))
   .filter((name) => name.endsWith(".json"))
   .map((name) => path.basename(name, ".json"))
@@ -16,7 +16,7 @@ const leakedTranslationMarker = /(?:ZORBLAX\d+Z|987654321\d{10}123456789|https:\
 const frenchLeak = /\b(?:bilan|bo[iî]te|veuillez|réglages|échec|aperçu|cliquez|choisir|ouvrir|fermer|enregistrer|supprimer|annuler|devis|facture|aucun|aucune|vous|votre|vos)\b/iu;
 const malformedPortuguesePossessive = /(?:à\s+)+(?:a\s+)+sua\b|(?:às\s+)+(?:as\s+)+suas\b|(?:ao\s+)+(?:o\s+)+seu\b|(?:aos\s+)+(?:os\s+)+seus\b|(?:^|[\s(])(?:a\s+a\s+sua|as\s+as\s+suas|o\s+o\s+seu|os\s+os\s+seus)\b/iu;
 const protectedTerms = [
-  ["iNrCy", /\binrcy\b/iu],
+  ["iNrCy", /\binr[’']?cy\b/iu],
   ["iNr’Send", /\binr\s*['’]?\s*send\b/iu],
   ["iNr’Stats", /\binr\s*['’]?\s*stats\b/iu],
   ["iNr’Search", /\binr\s*['’]?\s*search\b/iu],

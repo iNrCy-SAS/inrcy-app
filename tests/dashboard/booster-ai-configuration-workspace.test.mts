@@ -87,6 +87,7 @@ test("every Booster catalogue exposes the explicit return label", () => {
     "pt-PT",
     "th-TH",
     "zh-CN",
+    "tr-TR",
   ]) {
     const catalogue = JSON.parse(read(`messages/${locale}/booster.json`));
     assert.equal(

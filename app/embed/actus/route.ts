@@ -106,6 +106,7 @@ function htmlResponse(html: string, status = 200, _domain?: string | null) {
 
 export async function GET(req: Request) {
   const i18nT = await getTranslations("public");
+  let language: string | undefined;
   try {
     const { searchParams } = new URL(req.url);
     const domain = normalizeWidgetDomain(searchParams.get("domain"));
@@ -120,7 +121,7 @@ export async function GET(req: Request) {
     const requestedFrameId = (searchParams.get("frameId") || "inrcy-embed").trim();
     const frameId = /^[a-z0-9_-]{1,120}$/iu.test(requestedFrameId) ? requestedFrameId : "inrcy-embed";
     const token = searchParams.get("token") || "";
-    const language = searchParams.has("site") ? searchParams.get("lang") ?? "fr" : undefined;
+    language = searchParams.get("lang") ?? (searchParams.has("site") ? "fr" : undefined);
 
     // Static sites share OVH technical hostnames: never use that hostname to
     // resolve an account. This explicit mode cannot fall back to legacy tokens.
@@ -130,7 +131,7 @@ export async function GET(req: Request) {
       if (searchParams.getAll("site").length !== 1 || searchParams.getAll("token").length !== 1 || searchParams.getAll("source").length !== 1
         || searchParams.has("domain") || searchParams.get("source") !== "site_web"
         || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(siteId) || !/^s2\.[A-Za-z0-9_-]{43}$/u.test(token)
-        || searchParams.getAll("lang").length > 1 || !["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"].includes(language ?? "")) return empty(400);
+        || searchParams.getAll("lang").length > 1 || !["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh", "tr"].includes(language ?? "")) return empty(400);
       const limited = await enforceRateLimit({ name: "embed_actus_static", identifier: `${getClientIp(req)}:${siteId.toLowerCase()}`, limit: 180, window: "5 m" });
       if (limited) return empty(429);
       const { resolveStaticNewsAccount } = await import("@/lib/sites/siteStaticNews");
@@ -143,9 +144,9 @@ export async function GET(req: Request) {
       return htmlResponse(renderEmbedHtml({ title, articles, layout, font, design, theme, accent, frameId, language, integrated: true }));
     }
 
-    if (!domain) return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId }), 400, domain);
-    if (!source) return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId }), 400, domain);
-    if (!token) return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId }), 401, domain);
+    if (!domain) return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId, language }), 400, domain);
+    if (!source) return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId, language }), 400, domain);
+    if (!token) return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId, language }), 401, domain);
 
     const signingSecret = process.env.INRCY_WIDGETS_SIGNING_SECRET;
     if (!signingSecret) throw new Error("Configuration du widget incomplète côté serveur.");
@@ -154,7 +155,7 @@ export async function GET(req: Request) {
     const tokDomain = normalizeWidgetDomain(tok.domain);
     const tokSource = normalizeWidgetSource(tok.source);
     if (tokDomain !== domain || tokSource !== source) {
-      return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId }), 403, tokDomain || domain);
+      return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId, language }), 403, tokDomain || domain);
     }
 
     // Do not bind public widgets to the parent frame origin.
@@ -170,12 +171,12 @@ export async function GET(req: Request) {
       window: "5 m",
     });
     if (rateLimited) {
-      return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId }), 429, tokDomain);
+      return htmlResponse(renderEmbedHtml({ title, articles: [], layout, font, design, theme, accent, frameId, language }), 429, tokDomain);
     }
 
     const articles = await fetchArticles(domain, source, limit);
-    return htmlResponse(renderEmbedHtml({ title, articles, layout, font, design, theme, accent, frameId }), 200, tokDomain);
+    return htmlResponse(renderEmbedHtml({ title, articles, layout, font, design, theme, accent, frameId, language }), 200, tokDomain);
   } catch {
-    return htmlResponse(renderEmbedHtml({ title: i18nT("actualites_a3baa78e"), articles: [], layout: "list", font: "site", theme: "nature", frameId: "inrcy-embed" }), 500);
+    return htmlResponse(renderEmbedHtml({ title: language ? "Actualités" : i18nT("actualites_a3baa78e"), language, articles: [], layout: "list", font: "site", theme: "nature", frameId: "inrcy-embed" }), 500);
   }
 }

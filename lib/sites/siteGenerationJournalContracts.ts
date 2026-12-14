@@ -47,7 +47,7 @@ export function normalizeSiteGenerationPreferences(value: unknown): SiteGenerati
   if (value.visualDirection !== undefined && value.visualDirection !== null && !plain(value.visualDirection)) throw new SiteGenerationContractError();
   return { goal: choice(value.goal, ["present_business", "generate_contacts", "request_quotes", "book_appointments", "sell_online"]),
     callToAction: choice(value.callToAction, ["contact", "request_quote", "call", "book"]), pages,
-    language: choice(value.language, ["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"]),
+    language: choice(value.language, ["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh", "tr"]),
     tone: choice(value.tone, ["serious", "warm", "fun", "premium", "direct"]),
     visualDirection: typeof value.visualDirection === "string" && value.visualDirection.trim() ? value.visualDirection.trim() : null };
 }

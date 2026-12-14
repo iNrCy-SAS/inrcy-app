@@ -22,7 +22,7 @@ export function staticNewsWidgetUrl(input: { siteId: string; accountId: string; 
   url.searchParams.set("token", staticNewsToken(input.siteId, input.accountId, secret));
   for (const [key, value] of Object.entries({ source: "site_web", layout: "carousel", design: "elegant", theme: "custom", accent: /^#[a-f0-9]{6}$/iu.test(input.accent ?? "") ? input.accent! : "#264C44", limit: "3", frameId: "inrcy-site-news" })) url.searchParams.set(key, value);
   if (input.language !== undefined) {
-    if (!["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"].includes(input.language)) throw new Error("SITE_NEWS_CONFIGURATION_REQUIRED");
+    if (!["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh", "tr"].includes(input.language)) throw new Error("SITE_NEWS_CONFIGURATION_REQUIRED");
     url.searchParams.set("lang", input.language);
   }
   return url.href;

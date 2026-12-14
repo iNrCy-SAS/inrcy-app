@@ -2,7 +2,7 @@ import type { SiteGeneratedPageId } from "./generationContracts";
 
 /** Only selected, normalized public content. Never the original HTML/CSS/JS or image bytes. */
 export type SiteImportFacts = {
-  title: string; tagline: string; language: "fr" | "en" | "de" | "es" | "it" | "nl" | "pt" | "th" | "zh";
+  title: string; tagline: string; language: "fr" | "en" | "de" | "es" | "it" | "nl" | "pt" | "th" | "zh" | "tr";
   pages: { id: SiteGeneratedPageId; title: string; sections: { title: string; body: string; items: string[] }[] }[];
   contact: { email: string | null; phone: string | null };
 };
@@ -22,7 +22,7 @@ export function parseSiteImportSource(value: unknown): SiteImportSource | null {
     || typeof value.approvedAt !== "string" || value.approvedAt.length > 40 || !Number.isFinite(Date.parse(value.approvedAt))) return null;
   const raw = value.facts;
   if (!object(raw) || !keys(raw, ["title", "tagline", "language", "pages", "contact"]) || !plain(raw.title, 120) || !raw.title.trim() || !plain(raw.tagline, 240)
-    || !["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"].includes(String(raw.language)) || !object(raw.contact) || !keys(raw.contact, ["email", "phone"])
+    || !["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh", "tr"].includes(String(raw.language)) || !object(raw.contact) || !keys(raw.contact, ["email", "phone"])
     || !(raw.contact.email === null || plain(raw.contact.email, 254) && /^[^\s<>@"']+@[^\s<>@"']+\.[\p{L}]{2,}$/u.test(raw.contact.email))
     || !(raw.contact.phone === null || plain(raw.contact.phone, 40) && /^\+?[\d\s().-]{5,40}$/u.test(raw.contact.phone))
     || !Array.isArray(raw.pages) || raw.pages.length < 3 || raw.pages.length > 6) return null;

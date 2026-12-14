@@ -331,7 +331,14 @@ test("la capture de contact iNrBadge reste autonome en Standard sans renvoyer ve
   assert.doesNotMatch(standardPresentation.emailFooter, /CRM/i);
   assert.equal(premiumPresentation.ctaPath, "/dashboard/crm");
   assert.match(premiumPresentation.emailFooter, /CRM/i);
-  assert.match(badgeLeadApiSource, /getInrBadgeLeadPresentation\(dashboardEdition\)/);
+  const standardTr = getInrBadgeLeadPresentation("standard", "tr");
+  const premiumTr = getInrBadgeLeadPresentation("premium", "tr");
+  assert.equal(standardTr.ctaPath, standardPresentation.ctaPath);
+  assert.doesNotMatch(standardTr.emailFooter, /CRM/i);
+  assert.match(standardTr.ctaLabel, /İstatistik/);
+  assert.equal(premiumTr.ctaPath, premiumPresentation.ctaPath);
+  assert.match(premiumTr.emailFooter, /CRM listenize/);
+  assert.match(badgeLeadApiSource, /getInrBadgeLeadPresentation\(dashboardEdition, copy\.lang\)/);
   assert.match(badgeLeadApiSource, /cta_url: leadPresentation\.ctaPath/);
   assert.match(badgeLeadApiSource, /to: proEmail/);
 });

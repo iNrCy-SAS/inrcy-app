@@ -507,6 +507,7 @@ function freeBrief(args: AiMediaPromptBuilderArgs, prompt = args.request.freePro
 export function buildAiMediaFreeImagePrompt(args: AiMediaPromptBuilderArgs) {
   const spec = AI_MEDIA_FORMAT_SPECS[args.request.format];
   const explicitTextControls = hasAiMediaNativeImageTextControls(args.request);
+  const turkishDefault = args.profile.preferences.language === "tr" && !getAiMediaFreeRequestedLanguage(args.request.freePrompt || "");
   const instructions = [
     buildAiMediaGlobalConstraints(args.profile),
     "MODE LIBRE — création visuelle complète, conçue sur mesure à partir du brief.",
@@ -517,7 +518,7 @@ export function buildAiMediaFreeImagePrompt(args: AiMediaPromptBuilderArgs) {
     "Le fournisseur produit le résultat ENTIER, y compris les textes et le logo demandés. L’application n’ajoute aucun texte, logo, contact, bandeau ni grille publicitaire après la génération. Ne pas inventer ces éléments lorsqu’ils ne sont pas demandés.",
     "Distinguer le sujet à illustrer du texte à afficher : une phrase décrivant le sujet, même entre guillemets, n'est pas un titre à imprimer. Ne jamais recopier le brief ou son sujet sur l'image par défaut. Un texte éventuel est une accroche originale et concise, sans paraphraser le sujet.",
     explicitTextControls ? buildAiMediaNativeImageTextContract(args) : "Reproduire fidèlement uniquement les textes explicitement demandés à l’affichage, avec noms propres, prix, dates, coordonnées et chiffres exacts. Afficher chaque texte demandé UNE SEULE FOIS, même si la même phrase apparaît plusieurs fois dans le brief. Accents, orthographe et ponctuation corrects ; adapter taille, marges et hiérarchie sans tronquer ni inventer d’informations commerciales.",
-    explicitTextControls ? "" : "Si la demande appelle du texte sans le rédiger, écrire une accroche originale, brève et pertinente dans sa langue. Si elle demande une image sans texte, conserver ce choix. Aucun texte ajouté à une photo ordinaire sans raison graphique.",
+    explicitTextControls ? "" : `Si la demande appelle du texte sans le rédiger, écrire une accroche originale, brève et pertinente ${turkishDefault ? "en turc (tr), sauf autre langue explicitement demandée" : "dans sa langue"}. Si elle demande une image sans texte, conserver ce choix. Aucun texte ajouté à une photo ordinaire sans raison graphique.`,
   ];
   // A long Recraft brief keeps every requested word and exact business fact.
   // Reduce our own repeated style guidance before reducing background context.

@@ -161,7 +161,7 @@ test("all Studio locales provide help and reset warnings, including the unsaved 
   const keys = Object.keys(JSON.parse(read("messages/fr-FR/media.json")))
     .filter((key) => /ai_generator_(?:prompt_helper_|workspace_reset_)/.test(key));
   assert.equal(keys.length, 23);
-  for (const locale of ["fr-FR", "en-GB", "es-ES", "de-DE", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "de-DE", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const messages = JSON.parse(read(`messages/${locale}/media.json`));
     for (const key of keys) assert.ok(typeof messages[key] === "string" && messages[key].trim(), `${locale}: ${key}`);
   }

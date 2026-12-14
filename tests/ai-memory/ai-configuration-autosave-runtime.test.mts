@@ -37,7 +37,7 @@ function modules() {
       const specifier = statement.moduleSpecifier.text;
       if (mocked.has(specifier) || specifier.endsWith(".css")) continue;
       const base = specifier.startsWith("@/") ? resolve(repo, specifier.slice(2)) : specifier.startsWith(".") ? resolve(dirname(file), specifier) : null;
-      if (!base || !base.replaceAll("\\", "/").includes("/lib/") && !/\/_hooks\/useInrAssistant|DashboardAssistant(?:Screen|Command)Context/.test(base.replaceAll("\\", "/"))) continue;
+      if (!base || !base.replaceAll("\\", "/").includes("/lib/") && !/\/_hooks\/useInrAssistant|aiEnginePresentation|DashboardAssistant(?:Screen|Command)Context/.test(base.replaceAll("\\", "/"))) continue;
       const target = [base, base + ".ts", base + ".tsx"].find(candidate => existsSync(candidate));
       if (!target) throw Error(`Unresolved fixture import ${specifier}`);
       links[id][specifier] = add(target);
@@ -48,7 +48,7 @@ function modules() {
 }
 const fixture = modules();
 
-async function mount(page: Page) {
+async function mount(page: Page, profile?: {app_language: string, ai_language: string, client_language: string}) {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => route.request().resourceType() === "document" ? route.fulfill({ contentType: "text/html", body: '<!doctype html><html><body><div id="root"></div></body></html>' }) : route.abort());
@@ -56,7 +56,10 @@ async function mount(page: Page) {
   await page.addScriptTag({ content: `
     const fixture=${JSON.stringify(fixture)},cache={},process={env:{NODE_ENV:'development'}};
     window.writes=[];window.cacheWrites=[];window.authCalls=0;window.manualSaved=0;window.autoSaved=0;window.activeAccount='account-a';window.authAccount='account-a';window.dirty=false;
-    const query={select(){return this},eq(){return this},maybeSingle:async()=>({data:{},error:null}),
+    const profile=${JSON.stringify(profile ?? {})};
+    if(profile.app_language)localStorage.setItem("inrcy_app_language_v1",profile.app_language);
+    window.addEventListener("inrcy:ai-configuration-updated",event=>{window.generatedLanguage=event.detail.aiLanguage});
+    const query={select(){return this},eq(){return this},maybeSingle:async()=>({data:profile,error:null}),
       upsert(payload){return new Promise(resolve=>window.writes.push({payload,finish:error=>resolve({error:error?{message:error}:null})}))}};
     const client={auth:{getUser:async()=>{window.authCalls++;return{data:{user:{id:window.authAccount}},error:null}}},from:()=>query};
     const mocks={
@@ -86,14 +89,42 @@ async function mount(page: Page) {
     const React=load('react'),Subject=load(fixture.subject).default;
     const root=load('react-dom/client').createRoot(document.getElementById('root'));
     window.persistence={current:null};window.fetch=()=>{throw Error('Unexpected network call')};
-    root.render(React.createElement(Subject,{workspaceMode:true,hideNavigation:true,hideAiMemoryShortcut:true,initialTab:'instructions',
+    root.render(React.createElement(Subject,{workspaceMode:true,hideNavigation:true,hideAiMemoryShortcut:true,initialTab:profile.app_language?'parameters':'instructions',
       onUnsavedChange:value=>{window.dirty=value},onSaved:()=>{window.manualSaved++},onAutoSaved:()=>{window.autoSaved++},persistenceRef:window.persistence}));
     window.flush=()=>window.persistence.current.savePendingChanges();
   ` });
   page.setDefaultTimeout(5_000);
-  await page.getByRole("textbox", { name: "customInstructionsLabel", exact: true }).waitFor().catch(error => { assert.deepEqual(errors, [], "The native AI configuration component must mount before the autosave assertions"); throw error; });
+  const ready = profile ? page.locator("select:has(option[value='tr'])") : page.getByRole("textbox", { name: "customInstructionsLabel", exact: true });
+  await ready.waitFor().catch(error => { assert.deepEqual(errors, [], "The native AI configuration component must mount before the autosave assertions"); throw error; });
   return errors;
 }
+
+test("Ma communication saves Turkish for generated content independently of interface and client languages", { timeout: 25_000 }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    const profile = { app_language: "fr", ai_language: "fr", client_language: "de" };
+    const errors = await mount(page, profile);
+    const select = page.locator("select:has(option[value='tr'])");
+    assert.equal(await select.inputValue(), "fr");
+    await select.selectOption({ label: "Türkçe" });
+    await page.waitForFunction("window.writes.length === 1");
+    const saved = await page.evaluate<{ai_language: string}>("window.writes[0].payload");
+    assert.equal(saved.ai_language, "tr");
+    assert.ok(!("app_language" in saved) && !("client_language" in saved));
+    await page.evaluate("window.writes[0].finish()");
+    await page.waitForFunction("window.autoSaved === 1");
+    assert.equal(await page.evaluate("window.generatedLanguage"), "tr");
+    assert.equal(await page.evaluate("localStorage.getItem('inrcy_app_language_v1')"), "fr");
+    const reopened = await browser.newPage();
+    const reopenErrors = await mount(reopened, { ...profile, ai_language: saved.ai_language });
+    const hydrated = reopened.locator("select:has(option[value='tr'])");
+    await reopened.waitForFunction("document.querySelector(\"select:has(option[value='tr'])\")?.value === 'tr'");
+    assert.equal(await hydrated.inputValue(), "tr");
+    assert.equal(await reopened.evaluate("window.writes.length"), 0);
+    assert.deepEqual([...errors, ...reopenErrors], []);
+  } finally { await browser.close(); }
+});
 
 test("AI configuration autosave keeps newer edits, serializes writes and never closes its workspace", { timeout: 25_000 }, async () => {
   const browser = await chromium.launch({ headless: true });

@@ -56,7 +56,7 @@ test("report-only, incomplete or address-only text never invents an activity or 
 test("each supported language preserves a supplied short sentence and uses its own neutral fallback", () => {
   const sentences = {
     fr: "Nous installons des systèmes d’alarme.", en: "We install alarm systems.", es: "Instalamos sistemas de alarma.", it: "Installiamo sistemi di allarme.",
-    de: "Wir installieren Alarmanlagen.", nl: "Wij installeren alarmsystemen.", pt: "Instalamos sistemas de alarme.", th: "เราติดตั้งระบบสัญญาณเตือนภัย", zh: "我们安装报警系统。",
+    de: "Wir installieren Alarmanlagen.", nl: "Wij installeren alarmsystemen.", pt: "Instalamos sistemas de alarme.", th: "เราติดตั้งระบบสัญญาณเตือนภัย", zh: "我们安装报警系统。", tr: "Güvenlik sistemleri kuruyoruz.",
   };
   const fallbacks = new Set<string>();
   for (const { value: language } of INRBADGE_LANGUAGE_OPTIONS) {

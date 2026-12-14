@@ -150,7 +150,7 @@ export default function BadgeShareButton({ publicUrl, company, language }: Props
         ? createPortal(
             <div className={styles.sheetLayer} aria-hidden={false}>
               <button type="button" className={styles.sheetBackdrop} aria-label={badgeText.close} onClick={closeSheet} />
-              <div className={styles.sheet} role="dialog" aria-modal="true" aria-label={badgeText.shareAria}>
+              <div className={styles.sheet} role="dialog" lang={normalizeInrBadgeLanguage(language)} aria-modal="true" aria-label={badgeText.shareAria}>
                 <div className={styles.sheetHandle} />
                 <div className={styles.sheetHeader}>
                   <div>

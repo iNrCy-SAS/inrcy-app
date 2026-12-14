@@ -59,7 +59,7 @@ test("successful resend responses cannot reveal whether an invitee exists", () =
 });
 
 test("expired-link and generic resend messages exist in each supported locale", () => {
-  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+  for (const locale of ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const auth = JSON.parse(read(`messages/${locale}/auth.json`));
     assert.equal(typeof auth.password.linkExpiredTitle, "string", locale);
     assert.equal(typeof auth.password.resendRequestReceived, "string", locale);

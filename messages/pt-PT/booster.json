@@ -763,6 +763,7 @@
   "media_label_one_video": "1 vídeo",
   "media_label_images": "{count, plural, =0 {Nenhuma imagem} one {# imagem} other {# imagens}}",
   "media_label_text_only": "Apenas texto",
+  "generation_image_limit": "Adicione até 5 imagens para gerar conteúdo.",
   "media_library_generation_subtitle": "Adicione até 5 imagens e 1 vídeo para ajudar a IA a escrever.",
   "media_library_publication_subtitle": "Selecione até 5 imagens e um vídeo já guardados no iNrCy.",
   "media_library_add_to_generation": "Adicionar à geração",

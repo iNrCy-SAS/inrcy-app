@@ -430,6 +430,7 @@ type CampaignPreparedNotificationResult = {
 };
 
 async function notifyCampaignPrepared(args: {
+  appLanguage?: string;
   userId: string;
   userEmail?: string | null;
   actionId: string;
@@ -460,6 +461,7 @@ async function notifyCampaignPrepared(args: {
     } else {
       try {
         const mail = buildInrAgentCampaignValidationEmail({
+          appLanguage: args.appLanguage,
           firstName: cleanText(args.profile?.first_name, 80),
           companyName: cleanText(
             args.profile?.company_legal_name || args.profile?.company_name,
@@ -963,6 +965,7 @@ export async function POST(request: Request) {
   const actionId = cleanText((inserted as JsonRecord | null)?.id, 120);
   const notification = actionId
     ? await notifyCampaignPrepared({
+        appLanguage: cleanText(business?.app_language, 16),
         userId,
         userEmail: user.email,
         actionId,

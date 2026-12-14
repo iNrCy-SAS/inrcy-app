@@ -272,6 +272,7 @@ test("les libellés de filtres et de validation du planning existent dans toutes
     "pt-PT",
     "th-TH",
     "zh-CN",
+    "tr-TR",
   ];
   const requiredKeys = [
     "planning_filter_label",

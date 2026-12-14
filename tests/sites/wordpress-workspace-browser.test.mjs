@@ -190,6 +190,8 @@ test('a cancelled live change stays a proposal and a lost application response o
     await publish.click();
     await page.waitForFunction(()=>dialogs.length===1);
     await page.evaluate(()=>dialogs.shift().resolve(false));
+    // The disabled button alone also matches the pending dialog. Wait for the cancelled review to reset.
+    await page.getByLabel(words.workspaceReviewed).and(page.locator("input:enabled:not(:checked)")).waitFor();
     const apply=page.getByRole('button',{name:words.wordpressPublish,exact:true});
     assert.equal(await apply.isDisabled(),true);
     assert.equal(requests.filter(req=>req.path.endsWith('/apply')).length,0);

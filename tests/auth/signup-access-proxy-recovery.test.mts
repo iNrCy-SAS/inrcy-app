@@ -74,7 +74,7 @@ test("expired activation sessions retain only the explicit Basic navigation entr
   }
 });
 
-test("all nine flat Basic recovery aliases retain token queries while clearing invalid sessions", async () => {
+test("all ten flat Basic recovery aliases retain token queries while clearing invalid sessions", async () => {
   for (const [path] of Object.entries(navigation.BASIC_RESET_PRESENTATION_ROUTES)) {
     const response = await request(`${path}?token_hash=synthetic-token&type=recovery`, "GET");
     assert.equal(response.status, 200); assert.equal(response.headers.get("x-middleware-next"), "1");

@@ -10,6 +10,7 @@ const labels = {
   nl: ["Home", "Diensten", "Over ons", "Onze aanpak", "Veelgestelde vragen", "Contact"],
   pt: ["Início", "Serviços", "Sobre", "A nossa abordagem", "Perguntas frequentes", "Contacto"],
   th: ["หน้าหลัก", "บริการ", "เกี่ยวกับเรา", "แนวทางของเรา", "คำถามที่พบบ่อย", "ติดต่อ"],
+  tr: ["Ana sayfa", "Hizmetler", "Hakkımızda", "Yaklaşımımız", "Sık sorulan sorular", "İletişim"],
   zh: ["首页", "服务", "关于我们", "我们的方法", "常见问题", "联系"],
 } as const;
 export function siteGeneratedPageLabels(language: SiteGeneratedProject["language"]) {

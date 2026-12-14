@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
-import { directConditionalUiLiteral } from "./ui-text-boundaries.mjs";
+import { directConditionalUiLiteral, localizedDictionaryLiterals } from "./ui-text-boundaries.mjs";
 
 import { STANDARD_I18N_TARGETS } from "./standard-scope.mjs";
 import { APPLICATION_I18N_TARGETS } from "./application-scope.mjs";
@@ -16,6 +16,10 @@ const uiOnly = process.argv.includes("--ui-only");
 const onlyTarget = process.argv.find((argument) => argument.startsWith("--target="))?.slice("--target=".length).replaceAll("\\", "/").replace(/\/+$/, "");
 const onlyNamespace = process.argv.find((argument) => argument.startsWith("--module="))?.split("=")[1];
 const scope = process.argv.find((argument) => argument.startsWith("--scope="))?.split("=")[1] || "standard";
+
+const languages = fs.readdirSync(path.join(root, "messages"), { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && /^[a-z]{2}-[A-Z]{2}$/.test(entry.name))
+  .map(entry => entry.name.slice(0, 2));
 
 const modules = scope === "application"
   ? APPLICATION_I18N_TARGETS
@@ -402,7 +406,10 @@ function migrateFile(file, namespace, catalog, registeredSources) {
     true,
     file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
-  const candidates = collectCandidates(source).filter(candidate => !uiOnly || candidate.kind.startsWith("jsx-") || candidate.kind.startsWith("attr:"));
+  const localized = localizedDictionaryLiterals(source, languages);
+  const candidates = collectCandidates(source)
+    .filter(candidate => listHardcoded || !localized.has(candidate.node))
+    .filter(candidate => !uiOnly || candidate.kind.startsWith("jsx-") || candidate.kind.startsWith("attr:"));
   if (!listRemaining) {
     for (const candidate of candidates) {
       catalog[messageKey(candidate.message)] = candidate.message;

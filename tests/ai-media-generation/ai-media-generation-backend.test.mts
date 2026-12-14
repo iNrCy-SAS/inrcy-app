@@ -864,6 +864,7 @@ test("les médias IA verrouillent les textes visibles et la narration dans la la
     "pt",
     "th",
     "zh",
+    "tr",
   ] as const;
   for (const language of languages) {
     const copy = getAiMediaLanguageCopy(language);
@@ -885,6 +886,8 @@ test("les médias IA verrouillent les textes visibles et la narration dans la la
     assert.match(narration, /Paris/);
   }
 
+  assert.equal(getAiMediaLanguageCopy("tr").ctas.appeler, "Bizi arayın");
+  assert.match(buildAiMediaNarrationFallback({ language: "tr", company: "iNrCy", location: "İzmir" }), /İzmir ve çevresinde/);
   assert.equal(getAiMediaLanguageCopy("en").ctas.appeler, "Call us");
   assert.equal(
     getAiMediaLanguageCopy("es").ctas.devis,

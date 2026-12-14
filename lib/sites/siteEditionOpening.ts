@@ -4,7 +4,7 @@ import { staticSiteEscape as escape } from "./siteStaticRendererV1";
 
 const contentsLabel: Record<SiteGeneratedProject["language"], string> = {
   fr: "Dans cette page", en: "On this page", de: "Auf dieser Seite", es: "En esta página",
-  it: "In questa pagina", nl: "Op deze pagina", pt: "Nesta página", th: "ในหน้านี้", zh: "本页导览",
+  it: "In questa pagina", nl: "Op deze pagina", pt: "Nesta página", th: "ในหน้านี้", tr: "Bu sayfada", zh: "本页导览",
 };
 
 /** Links remain attached to the original editable sections, even after reordering. */

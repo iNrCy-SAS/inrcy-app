@@ -26,7 +26,7 @@ test("the real Session renders a temporary draft preview with keep/discard contr
 test("the real Session sends localized preview decisions as explicit user requests plus exact untrusted IDs, never a private URL or save authority", async () => {
   const previous = globalThis.fetch;
   try {
-    for (const locale of ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh"]) for (const operation of ["accept", "discard"] as const) {
+    for (const locale of ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh", "tr"]) for (const operation of ["accept", "discard"] as const) {
       const view = harness(false, undefined, undefined, { locale }), requests: Row[] = [];
       globalThis.fetch = async (_url, init) => { requests.push(JSON.parse(String(init?.body))); return Response.json(requests.length === 1 ? preview() : { accountId: "account-a", message: "Votre choix a été traité par le chemin natif." }); };
       try {

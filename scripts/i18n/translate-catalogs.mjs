@@ -25,6 +25,7 @@ const targetLanguages = {
   "pt-PT": "pt",
   "th-TH": "th",
   "zh-CN": "zh-CN",
+  "tr-TR": "tr",
 };
 
 const protectedTerms = [

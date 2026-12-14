@@ -1465,13 +1465,14 @@ function normalizeInstructionForDetection(value: unknown) {
 function removeNegatedInstructionSegments(value: string) {
   return value
     .replace(
-      /\b(?:ne\s+)?(?:pas|jamais)\b[^.!?;]{0,48}\b(?:en|in)\s+(?:francais|anglais|espagnol|italien|allemand|neerlandais|portugais|thai|thailandais|chinois|chinois\s+simplifie|french|english|spanish|italian|german|dutch|portuguese|simplified\s+chinese)\b/g,
+      /\b(?:ne\s+)?(?:pas|jamais|not|never)\b[^.!?;]{0,48}\b(?:en|in)\s+(?:francais|anglais|espagnol|italien|allemand|neerlandais|portugais|turc|turque|turkish|turkce|thai|thailandais|chinois|chinois\s+simplifie|french|english|spanish|italian|german|dutch|portuguese|simplified\s+chinese)\b/g,
       " ",
     )
     .replace(
       /\b(?:ne\s+)?(?:pas|jamais)\b[^.!?;]{0,36}\b(?:court|courte|long|longue|detaille|detaillee|developpe|developpee|approfondi|approfondie)\b/g,
       " ",
     )
+    .replace(/\bturkce\s+(?:yazma|olmas[ıi]n|istemiyorum|degil|kullanma)\b/g, " ")
     .replace(/\bni\s+trop\s+court\s+ni\s+trop\s+long\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -1497,6 +1498,7 @@ function detectPublicationInstructionLanguage(
     ["nl", /\b(?:en|in)\s+neerlandais\b|\bdutch\b/],
     ["pt", /\b(?:en|in)\s+portugais\b|\bportuguese\b/],
     ["th", /\b(?:en|in)\s+(?:thai|thailandais)\b|\bthai\b|ภาษาไทย/u],
+    ["tr", /\b(?:en|in)\s+(?:turc|turque|turkish)\b|\bturkce\b|\bturkish\s+(?:language|text|copy|version)\b/u],
     ["zh", /\b(?:en|in)\s+chinois(?:\s+simplifie)?\b|\b(?:simplified\s+)?chinese\b|简体中文|中文/u],
   ];
 
@@ -1514,6 +1516,7 @@ function detectPublicationInstructionLength(
   );
   if (!value) return null;
   if (
+    /\bk[ıi]sa\s+(?:yaz|(?:bir\s+)?(?:metin|paylas[ıi]m|gonderi))\b/.test(value) ||
     /\b(?:texte|contenu|publication|format|version)\s+(?:tres\s+)?(?:court|courte|bref|breve|concis|concise|synthetique)\b/.test(value) ||
     /\b(?:redige|ecris|produis|genere|fais)\b[^.!?;]{0,28}\b(?:court|courte|bref|breve|concis|concise|synthetique)\b/.test(value)
   ) {
@@ -1526,6 +1529,7 @@ function detectPublicationInstructionLength(
     return "deep";
   }
   if (
+    /\b(?:uzun|detayl[ıi])\s+(?:yaz|(?:bir\s+)?(?:metin|paylas[ıi]m|gonderi))\b/.test(value) ||
     /\b(?:texte|contenu|publication|format|version)\s+(?:detaille|detaillee|developpe|developpee|long|longue)\b/.test(value) ||
     /\b(?:redige|ecris|produis|genere|fais)\b[^.!?;]{0,28}\b(?:detaille|detaillee|developpe|developpee|long|longue)\b/.test(value)
   ) {
@@ -1543,6 +1547,7 @@ function detectPublicationInstructionEmojiLevel(
   const value = normalizeInstructionForDetection(instruction);
   if (!value) return null;
   if (
+    /\b(?:emojisiz|emoji\s+(?:kullanma|ekleme|olmas[ıi]n))\b/.test(value) ||
     /\bsans\s+(?:aucun\s+)?emoji(?:s)?\b|\baucun\s+emoji(?:s)?\b|\b0\s*emoji(?:s)?\b|\bne\s+(?:mets|mettez|utilise|utilisez)\s+pas\s+d['’]?emoji(?:s)?\b/.test(
       value,
     )

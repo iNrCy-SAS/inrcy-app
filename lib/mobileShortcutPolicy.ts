@@ -94,6 +94,7 @@ export function getMobileShortcutLabel(id: MobileShortcutId, locale = "fr-FR"): 
     nl: { agent: "iNr’Agent", inrsend: "iNrSend", crm: "iNrCRM", calendar: "iNrCalendar", stats: "iNrStats", cash: "Betalingen", propulser: "Groeien", fideliser: "Klantenbinding", reputation: "E-reputatie" },
     pt: { agent: "iNr’Agent", inrsend: "iNrSend", crm: "iNrCRM", calendar: "iNrCalendar", stats: "iNrStats", cash: "Receber", propulser: "Impulsionar", fideliser: "Fidelizar", reputation: "E-reputação" },
     th: { agent: "iNr’Agent", inrsend: "iNrSend", crm: "iNrCRM", calendar: "iNrCalendar", stats: "iNrStats", cash: "รับชำระเงิน", propulser: "เติบโต", fideliser: "สร้างความภักดี", reputation: "ชื่อเสียงออนไลน์" },
+    tr: { agent: "iNr’Agent", inrsend: "iNrSend", crm: "iNrCRM", calendar: "iNrCalendar", stats: "iNrStats", cash: "Ödeme al", propulser: "Büyüme", fideliser: "Müşteri bağlılığı", reputation: "Çevrimiçi itibar" },
     zh: { agent: "iNr’Agent", inrsend: "iNrSend", crm: "iNrCRM", calendar: "iNrCalendar", stats: "iNrStats", cash: "收款", propulser: "增长", fideliser: "客户忠诚", reputation: "在线口碑" },
   };
   const toolLabels: Record<string, Partial<Record<MobileShortcutId, string>>> = {
@@ -105,6 +106,7 @@ export function getMobileShortcutLabel(id: MobileShortcutId, locale = "fr-FR"): 
     nl: { channels: "Kanalen", business_dna: "Bedrijfs-DNA", ai_configuration: "AI-instellingen", media_studio: "Mediastudio" },
     pt: { channels: "Canais", business_dna: "ADN da empresa", ai_configuration: "Configuração IA", media_studio: "Estúdio de mídia" },
     th: { channels: "ช่องทาง", business_dna: "ดีเอ็นเอธุรกิจ", ai_configuration: "การตั้งค่า AI", media_studio: "สตูดิโอสื่อ" },
+    tr: { channels: "Kanallar", business_dna: "İşletme profili", ai_configuration: "Yapay zekâ ayarları", media_studio: "Medya stüdyosu" },
     zh: { channels: "渠道", business_dna: "企业 DNA", ai_configuration: "AI 设置", media_studio: "媒体工作室" },
   };
   return toolLabels[language]?.[id] || labels[language]?.[id] || toolLabels.fr[id] || labels.fr[id] || id;

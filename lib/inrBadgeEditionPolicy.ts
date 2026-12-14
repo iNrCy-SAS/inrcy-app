@@ -38,21 +38,23 @@ export function resolveInrBadgePublicEmail({
   return clean(selectedMailAccountEmail) || normalizedProfileEmail;
 }
 
-export function getInrBadgeLeadPresentation(edition: DashboardEdition) {
+export function getInrBadgeLeadPresentation(edition: DashboardEdition, language: "fr" | "tr" = "fr") {
+  const turkish = language === "tr";
   if (isStandardDashboardEdition(edition)) {
     return {
-      ctaLabel: "Voir mes statistiques",
+      ctaLabel: turkish ? "İstatistiklerimi görüntüle" : "Voir mes statistiques",
       ctaPath: "/dashboard/stats",
-      emailActionLabel: "Voir iNr’Stats",
-      emailFooter:
-        "Ce contact est comptabilisé dans vos statistiques iNr’Badge. Ses coordonnées sont reprises dans cet email.",
+      emailActionLabel: turkish ? "iNr’Stats’ı görüntüle" : "Voir iNr’Stats",
+      emailFooter: turkish
+        ? "Bu kişi iNr’Badge istatistiklerinize dâhil edildi. İletişim bilgilerini bu e-postada bulabilirsiniz."
+        : "Ce contact est comptabilisé dans vos statistiques iNr’Badge. Ses coordonnées sont reprises dans cet email.",
     } as const;
   }
 
   return {
-    ctaLabel: "Ouvrir le CRM",
+    ctaLabel: turkish ? "CRM’yi aç" : "Ouvrir le CRM",
     ctaPath: "/dashboard/crm",
-    emailActionLabel: "Ouvrir iNr’CRM",
-    emailFooter: "Ce contact a aussi été ajouté automatiquement dans votre CRM iNrCy.",
+    emailActionLabel: turkish ? "iNr’CRM’yi aç" : "Ouvrir iNr’CRM",
+    emailFooter: turkish ? "Bu kişi iNrCy CRM listenize de otomatik olarak eklendi." : "Ce contact a aussi été ajouté automatiquement dans votre CRM iNrCy.",
   } as const;
 }

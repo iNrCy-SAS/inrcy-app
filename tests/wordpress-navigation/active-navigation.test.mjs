@@ -52,9 +52,10 @@ test('an unknown destination does not leave a stale active item', () => assert.d
 test('translated links are matched from their actual URL', () => assert.deepEqual(run('/en/professional-directory/', {
   reference: '/annuaire/', links: [['/en/', 'Home'], ['/en/contact/', 'Contact'], ['/en/professional-directory/', 'Directory']],
 }), ['Directory']));
-test('Thai and Chinese locale prefixes behave like the rest of the site', () => {
+test('Thai, Chinese and Turkish locale prefixes behave like the rest of the site', () => {
   assert.deepEqual(run('/th/annuaire/'), ['iNr’Annuaire']);
   assert.deepEqual(run('/zh/contact/'), ['Contact']);
+  assert.deepEqual(run('/tr/contact/'), ['Contact']);
 });
 test('moving menu items does not break active state', () => assert.deepEqual(run('/annuaire/', { links: [...defaultLinks].reverse() }), ['iNr’Annuaire']));
 test('the blog landing alias and a single article keep the Blog menu active', () => {

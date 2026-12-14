@@ -5,9 +5,9 @@ const render=modules()('lib/sites/siteLegalDocuments.ts').renderSiteLegalDocumen
 const seed={title:'Atelier public',contact:{email:'bonjour@example.test',phone:'+33 1 23 45 67 89'},pages:[{id:'home'},{id:'contact'}]};
 const labels={fr:['Mentions légales','Politique de confidentialité'],en:['Legal notice','Privacy policy'],de:['Impressum','Datenschutzerklärung'],
  es:['Aviso legal','Política de privacidad'],it:['Note legali','Informativa sulla privacy'],nl:['Juridische informatie','Privacyverklaring'],
- pt:['Informações legais','Política de privacidade'],th:['ข้อมูลทางกฎหมาย','นโยบายความเป็นส่วนตัว'],zh:['法律声明','隐私政策']};
+ pt:['Informações legais','Política de privacidade'],th:['ข้อมูลทางกฎหมาย','นโยบายความเป็นส่วนตัว'],zh:['法律声明','隐私政策'],tr:['Yasal bilgiler','Gizlilik politikası']};
 
-test('nine languages show both documents, the public publisher, contact and host and keep jurisdiction independent of language',()=>{
+test('ten languages show both documents, the public publisher, contact and host and keep jurisdiction independent of language',()=>{
  for(const [language,titles] of Object.entries(labels)){
   const project={...seed,language};
   const html=render(project,false);

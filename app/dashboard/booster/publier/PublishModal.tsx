@@ -3472,7 +3472,7 @@ export default function PublishModal({
         hasExistingVideo: Boolean(videoFile || videoPreviewUrl),
         selectedImageCount: imagesFromLibrary.length,
         selectedVideoCount: videos.length,
-      });
+      }, i18nT);
       if (exclusiveSelectionError) throw new Error(exclusiveSelectionError);
     }
 
@@ -3830,7 +3830,7 @@ export default function PublishModal({
         hasExistingVideo: Boolean(videoFile || videoPreviewUrl),
         selectedImageCount: isVideoCapture ? 0 : 1,
         selectedVideoCount: isVideoCapture ? 1 : 0,
-      });
+      }, i18nT);
       if (exclusiveSelectionError) {
         setImgError(exclusiveSelectionError);
         closeCameraCapture();

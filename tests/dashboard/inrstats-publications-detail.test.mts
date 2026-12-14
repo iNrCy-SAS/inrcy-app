@@ -51,7 +51,7 @@ test("publication type labels are complete in every stats catalogue", () => {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
 
-  assert.equal(localeDirs.length, 9);
+  assert.equal(localeDirs.length, 10);
   for (const locale of localeDirs) {
     const catalogue = JSON.parse(read(`messages/${locale}/stats.json`)) as Record<string, unknown>;
     for (const key of requiredKeys) {

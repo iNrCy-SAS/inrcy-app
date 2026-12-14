@@ -35,8 +35,8 @@ test("Basic navigation is an explicit presentation flag with fixed links and no 
   assert.equal(directPolicy.isDirectSignupPaid({ status: "incomplete", stripe_subscription_id: null }), false);
 });
 
-test("nine deterministic flat aliases fit the current single-star whitelist and keep token parsing unchanged", () => {
-  const languages = ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh"];
+test("ten deterministic flat aliases fit the current single-star whitelist and keep token parsing unchanged", () => {
+  const languages = ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh", "tr"];
   assert.deepEqual(Object.values(navigation.BASIC_RESET_PRESENTATION_ROUTES), languages);
   for (const language of languages) {
     const path = navigation.basicResetPresentationPath(language);
@@ -111,5 +111,5 @@ test("resending a Basic reset selects only its flat presentation alias and leave
   }
   const normal = await route.POST(new Request("https://app.inrcy.com/api/auth/resend-link", { method: "POST", body: JSON.stringify({ email: "synthetic@example.invalid", mode: "reset", language: "fr", entry: "unknown" }) }));
   assert.equal(normal.status, 200); assert.equal(sends.at(-1)!.redirectTo, "https://app.inrcy.com/auth/finish-reset/fr");
-  assert.equal(sends.length, 10);
+  assert.equal(sends.length, Object.keys(navigation.BASIC_RESET_PRESENTATION_ROUTES).length + 1);
 });

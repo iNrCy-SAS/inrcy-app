@@ -369,6 +369,9 @@
 
 .languageSelectorPanel {
   position: absolute;
+  max-height: calc(100dvh - 108px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   right: 0;
   top: calc(100% + 10px);
   width: 184px;
@@ -387,6 +390,7 @@
 
 .languageSelectorItem {
   width: 100%;
+  flex-shrink: 0;
   min-height: 38px;
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) auto;

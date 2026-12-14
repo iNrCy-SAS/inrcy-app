@@ -116,7 +116,7 @@ function runtime(options: {
     if (key in overrides) return overrides[key] as Row;
     if (cache.has(file)) return cache.get(file)!;
     const extra = key === "lib/boosterPublishGeneration.ts"
-      ? "\nexport { generateVersions as testGenerateVersions };"
+      ? "\nexport { generateVersions as testGenerateVersions, applyPublicationInstructionOverrides as testApplyOverrides };"
       : key === "app/api/agent/actions/send-stats-report/route.ts"
       ? "\nexport { generateAiInsights as testGenerateAiInsights };" : "";
     const code = ts.transpileModule(readFileSync(file, "utf8") + extra, {
@@ -142,6 +142,33 @@ function runtime(options: {
   }
   return { load, requests, accounting, diagnostics, elapsed: () => now - startedAt, payload };
 }
+
+test("Turkish generation settings, local instructions and CTAs agree across Booster and Agent", () => {
+  const h = runtime();
+  const profiles = h.load("lib/aiGenerationProfile.ts") as typeof import("../../lib/aiGenerationProfile.ts");
+  const writing = h.load("lib/aiWritingProfile.ts") as typeof import("../../lib/aiWritingProfile.ts");
+  const ctas = h.load("lib/boosterCtaPreferences.ts") as typeof import("../../lib/boosterCtaPreferences.ts");
+  const profile = profiles.buildNormalizedAiGenerationProfile({ business: { ai_language: "tr-TR" }, idea: "İşletmemiz" });
+  assert.equal(profile.preferences.language, "tr");
+  assert.match(writing.buildAiLanguageInstruction(profile), /exclusivement en turc/);
+  for (const value of ["tr", "tr-TR", "TR_TR", "turc", "Turkish", "Türkçe"]) {
+    assert.equal(profiles.normalizeAiLanguageCode(value), "tr");
+    assert.equal(ctas.getPreferredCtaLabel("devis", value), "Teklif iste");
+    assert.equal(ctas.getPreferredCtaLabel("message", value), "Mesaj gönder");
+  }
+  const generation = h.load("lib/boosterPublishGeneration.ts") as { testApplyOverrides: (input: typeof profile, instruction: string) => typeof profile };
+  const initial = profiles.buildNormalizedAiGenerationProfile({ business: {}, idea: "Projet" });
+  for (const prompt of ["Rédige en turc", "Write in Turkish", "Türkçe yaz."]) {
+    assert.equal(generation.testApplyOverrides(initial, prompt).preferences.language, "tr", prompt);
+  }
+  const result = generation.testApplyOverrides(initial, "Türkçe kısa bir gönderi yaz. Emoji kullanma.");
+  assert.equal(result.preferences.length, "short");
+  assert.equal(result.preferences.emojiLevel, "none");
+  for (const prompt of ["Ne rédige pas en turc.", "Not in Turkish", "Türkçe yazma.", "Present Turkish coffee."]) {
+    assert.equal(generation.testApplyOverrides(initial, prompt).preferences.language, "fr", prompt);
+  }
+  assert.equal(initial.preferences.language, "fr");
+});
 
 test("a slow text-only Booster provider leaves time for the different-provider fallback within the original budget", async () => {
   const h = runtime();

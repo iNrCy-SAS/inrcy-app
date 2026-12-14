@@ -13,6 +13,7 @@ const labels: Record<InrBadgeLanguageCode, { activity: string; fallback: string 
   nl: { activity: "Onze activiteit:", fallback: "Ontdek ons bedrijf en neem contact op." },
   pt: { activity: "A nossa atividade:", fallback: "Conheça a nossa atividade e entre em contacto." },
   th: { activity: "บริการของเรา:", fallback: "ทำความรู้จักธุรกิจของเราและติดต่อเรา" },
+  tr: { activity: "Faaliyet alanımız:", fallback: "Hizmetlerimizi keşfedin ve bizimle iletişime geçin." },
   zh: { activity: "我们的业务：", fallback: "了解我们的业务，欢迎联系我们。" },
 };
 

@@ -8,7 +8,19 @@ export type InrAssistantApplicationPreferenceCommand = {
   preference: 'language' | 'theme'; value: string;
 };
 const plain = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const languageAliases: Record<AppLanguageCode, readonly string[]> = { fr: ['fr', 'francais', 'french'], en: ['en', 'anglais', 'english'], es: ['es', 'espagnol', 'spanish'], it: ['it', 'italien', 'italian'], de: ['de', 'allemand', 'german'], nl: ['nl', 'neerlandais', 'dutch'], pt: ['pt', 'portugais', 'portuguese'], th: ['th', 'thai', 'thailandais', 'ไทย'], zh: ['zh', 'chinois', 'chinese', '中文'] };
+const languageAliases: Record<AppLanguageCode, readonly string[]> = { fr: ['fr', 'francais', 'french'], en: ['en', 'anglais', 'english'], es: ['es', 'espagnol', 'spanish'], it: ['it', 'italien', 'italian'], de: ['de', 'allemand', 'german'], nl: ['nl', 'neerlandais', 'dutch'], pt: ['pt', 'portugais', 'portuguese'], th: ['th', 'thai', 'thailandais', 'ไทย'], zh: ['zh', 'chinois', 'chinese', '中文'], tr: ['tr', 'turc', 'turque', 'turkish', 'turkce'] };
+
+// Require a complete Turkish imperative directed at the UI language. A
+// conditional, quotation, question or AI-writing request cannot match it.
+function turkishDisplayLanguageChoice(text: string): AppLanguageCode | undefined {
+  const match = /^(?:lutfen )?(?:(?:inrcy )?(?:uygulama(?:n[ıi]n)?|arayuz(?:un)?)|inrcy) dilini ([a-zı]+?)(?:['’]?y[ae])? (?:yap|degistir|cevir|(?:olarak )?ayarla)[.!]?$/.exec(text);
+  if (!match) return undefined;
+  const values: Record<string, AppLanguageCode> = {
+    turkce: 'tr', fransızca: 'fr', fransizca: 'fr', ingilizce: 'en', ispanyolca: 'es', italyanca: 'it',
+    almanca: 'de', hollandaca: 'nl', portekizce: 'pt', tayca: 'th', cince: 'zh',
+  };
+  return Object.hasOwn(values, match[1]) ? values[match[1]] : undefined;
+}
 export function parseInrAssistantApplicationPreferenceCommand(value: unknown): InrAssistantApplicationPreferenceCommand | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>, selection = row.selection as Record<string, unknown> | undefined;
@@ -20,6 +32,7 @@ export function parseInrAssistantApplicationPreferenceCommand(value: unknown): I
  * Badge theme, post colors and quoted third-party requests are different objects. */
 export function isInrAssistantApplicationPreferenceRequest(message: string): boolean {
   const clean = inrAssistantMaskQuotedText(message), text = plain(clean).trim();
+  if (turkishDisplayLanguageChoice(text)) return true;
   return !inrAssistantClauseIsAdvice(text) && !/\b(?:si|if|quand|when|apres|avant|demain|later|sans|never|not)\b|\bne\b.{0,50}\bpas\b|\bn['’]/.test(text)
     && /^(?:(?:(?:peux|pourrais)[ -]tu|(?:pouvez|pourriez)[ -]vous)\s+(?:me\s+|m['’]|nous\s+)?)?(?:mets|mettez|mettre|passe|passez|passer|change|changez|changer|modifie|modifiez|modifier|affiche|affichez|afficher|utilise|utilisez|utiliser|set|switch)\b/.test(text)
     && /\b(?:application|appli|interface|inrcy|app)\b/.test(text)
@@ -28,7 +41,10 @@ export function isInrAssistantApplicationPreferenceRequest(message: string): boo
 }
 export function applicationPreferenceValueRequested(message: string, preference: 'theme' | 'language', value: string): boolean {
   if (!isInrAssistantApplicationPreferenceRequest(message)) return false;
-  const text = plain(message);
+  const text = plain(inrAssistantMaskQuotedText(message)).trim();
+  const choice = turkishDisplayLanguageChoice(text);
+  if (choice) return preference === 'language' && value === choice;
+  if (preference === 'language' && value === 'tr' && /\b(?:pas|non|jamais|sauf|except|without)\b/.test(text)) return false;
   const aliases = preference === 'language' ? languageAliases[value as AppLanguageCode] ?? [] : [value, value.replaceAll('-', ' ')];
   return aliases.some(alias => alias.length > 2 && text.includes(alias))
     || preference === 'language' && new RegExp(`(?:code|langue|language)\\s*[:=]\\s*${value}(?:$|[^a-z])`).test(text);

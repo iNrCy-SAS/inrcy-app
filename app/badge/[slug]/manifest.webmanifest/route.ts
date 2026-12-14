@@ -71,6 +71,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
       name,
       short_name: name.length > 12 ? name.slice(0, 12) : name,
       description: badgeText.shareSheetTitle,
+      lang: language,
       start_url: startUrl,
       scope: `${origin}/badge/${encodedSlug}`,
       display: "standalone",

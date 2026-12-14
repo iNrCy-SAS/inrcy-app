@@ -30,7 +30,7 @@ import { readGoogleAdsPlanIntent, selectGoogleAdsPlanLocations } from "@/lib/ads
 import { normalizeGoogleTargetLocationLabels } from "@/lib/adsGoogleLocations";
 import { readLinkedInAdsPlanIntent, selectLinkedInAdsPlanLocations } from "@/lib/adsLinkedInPlanIntent";
 import { normalizeLinkedInDeliverySuggestion, readLinkedInHumanDeliveryConstraints } from "@/lib/adsLinkedInPlanDelivery";
-import { ADS_PLAN_EDITORIAL_INSTRUCTIONS, ADS_PLAN_STRATEGY_INSTRUCTIONS, adsPlanQualityRepairInstructions, adsPlanRepairDetails, canRepairAdsPlanQuality, selectAdsPlanLocations } from "@/lib/adsPlanQuality";
+import { ADS_PLAN_EDITORIAL_INSTRUCTIONS, ADS_PLAN_STRATEGY_INSTRUCTIONS, adsWritingLanguageInstruction, adsPlanQualityRepairInstructions, adsPlanRepairDetails, canRepairAdsPlanQuality, selectAdsPlanLocations } from "@/lib/adsPlanQuality";
 import { aiGenerateJSON, getAiGenerationAttemptTrace } from "@/lib/aiGatewayClient";
 import { createAiOperationBudget, getAiFeaturePolicy } from "@/lib/aiGatewayPolicy";
 import { ADS_PLAN_CONTEXT_TOO_LARGE_MESSAGE, AdsPlanPromptBudgetError, buildAdsPlanBudgetedPrompt } from "@/lib/adsPlanPromptBudget";
@@ -197,7 +197,7 @@ async function readContextSource<T>(
 
 function planSystemPrompt(provider: AdsChannelId) {
   if (isPlannedAdsChannel(provider)) return plannedAdsChannelPlanPrompt(provider);
-  if (provider === "openai") return `Tu es le stratège senior d’iNr’ADS. Prépare en français une proposition de carte publicitaire ChatGPT Ads pour un professionnel. Il s’agit d’un brouillon à relire, jamais d’une annonce déjà approuvée ou diffusée.
+  if (provider === "openai") return `Tu es le stratège senior d’iNr’ADS. Prépare une proposition de carte publicitaire ChatGPT Ads pour un professionnel. Il s’agit d’un brouillon à relire, jamais d’une annonce déjà approuvée ou diffusée.
 
 Analyse l’offre réellement attestée, le besoin du client, la page de destination et les zones locales connues. Ne transforme jamais une ville ou région en campagne nationale. Ne promets aucun résultat, n’invente ni prix, témoignage, garantie, certification, donnée personnelle ni proximité fictive. Ne prétends pas qu’OpenAI recommande l’annonce ou que celle-ci fait partie d’une réponse de ChatGPT. L’audience proposée est un contexte de pertinence, pas un ciblage de personnes par attribut sensible.
 
@@ -207,7 +207,7 @@ Utilise campaignType="generic", objective="website_traffic", conversionGoal="web
 
 ${ADS_PLAN_EDITORIAL_INSTRUCTIONS}
 ${ADS_PLAN_STRATEGY_INSTRUCTIONS}`;
-  return `Tu es le stratège senior d’iNr’ADS. Tu prépares un PLAN DE CAMPAGNE en français pour ${provider}.
+  return `Tu es le stratège senior d’iNr’ADS. Tu prépares un PLAN DE CAMPAGNE pour ${provider}.
 
 Tu aides un professionnel qui ne maîtrise pas la publicité. Toutes les valeurs seront contrôlées, corrigées et validées humainement avant une éventuelle diffusion. Tu ne déclenches jamais une publication et tu ne prétends jamais qu’une campagne est approuvée ou diffusée.
 
@@ -241,7 +241,7 @@ Valeurs autorisées :
 L’historique éditorial et les noms de campagnes passées servent seulement à éviter les répétitions : ils ne prouvent ni une offre actuelle, ni une promesse, ni un ciblage. Seules les zones sélectionnées dans zones définissent le périmètre de cette campagne. Un ancien nom contenant « France » ne justifie jamais une campagne nationale.
 ${ADS_PLAN_EDITORIAL_INSTRUCTIONS}
 ${ADS_PLAN_STRATEGY_INSTRUCTIONS}
-rationale utilise un français métier (« visites du site », « maximisation des clics »), sans nom de champ ou code API tel que website_traffic ou maximize_clicks.
+rationale utilise un langage métier clair, sans nom de champ ou code API tel que website_traffic ou maximize_clicks.
 primaryText contient au plus 500 caractères pour Google et Meta. ${provider === "google" ? "Pour Google Search, c'est la synthèse rédigée de l'offre ; elle ne remplace ni les titres ni les descriptions. " : ""}Si aucun suivi des conversions n'est attesté, privilégie une visite du site mesurable avec maximize_clicks ; ne présente jamais un suivi non vérifié comme déjà configuré.
 ${provider === "google" ? `Pour Google Search : propose 8 à 12 requêtes distinctes et concrètes avec intention commerciale, ancrées dans les services réellement proposés. Donne 8 à 12 titres variés (30 caractères maximum chacun) et 3 à 4 descriptions complémentaires (90 caractères maximum chacune). Pour rédiger avec une marge fiable, vise 24 à 28 caractères par titre et 70 à 80 par description ; les textes naturellement plus courts conviennent, sans remplissage artificiel. Écris chaque description comme une seule phrase courte sur une idée et une action, sans accumuler marque, horaires et toutes les villes. Varie service, bénéfice vérifiable, zone connue et appel à l’action sans répétition. Ajoute 3 à 8 mots-clés négatifs seulement quand l’exclusion est clairement justifiée ; sinon laisse la liste vide. Ne promets aucun résultat et n’invente pas un lieu.
 Pour Google Search : organise les requêtes autour de cette seule offre et d'une même intention d'achat ou de prise de contact, comme les termes que le client chercherait réellement. Un métier seul, un nom de réseau social ou un terme générique de visibilité ne suffit pas sans lien avec l'offre. Évite les recherches purement informatives si le but est une demande commerciale. Les titres doivent rester autonomes dans n'importe quel assemblage ; répartis-les entre service, besoin concret, bénéfice attesté, différence vérifiée, zone et action, sans simples permutations. Les descriptions apportent des informations complémentaires et une prochaine étape claire. Vérifie que les exclusions ne contredisent ni les requêtes positives ni l'offre : n'exclus pas « gratuit » si l'offre est un essai gratuit, ni « formation » pour un organisme de formation. Sans exclusion justifiée, retourne [].
@@ -510,7 +510,7 @@ export async function POST(request: Request) {
   let previousQualityIssues: string[] = [];
   let previousQualityDetails = "";
   try {
-    const generationSystem = `${planSystemPrompt(provider)}\n\n${ADS_BUDGET_RECOMMENDATION_INSTRUCTIONS}`;
+    const generationSystem = `${adsWritingLanguageInstruction(profile.preferences.language)}\n\n${planSystemPrompt(provider)}\n\n${ADS_BUDGET_RECOMMENDATION_INSTRUCTIONS}`;
     const responseSchema = provider === "pinterest" ? pinterestAdsCampaignPlanResponseSchema()
       : provider === "linkedin" ? linkedInAdsCampaignPlanResponseSchema() : undefined;
     const preparePrompt = () => buildAdsPlanBudgetedPrompt({

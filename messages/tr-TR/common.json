@@ -1,0 +1,10 @@
+{
+  "pullToRefresh": {
+    "refreshing": "Yenileniyor…",
+    "ready": "Yenilemek için bırakın",
+    "pull": "Yenilemek için çekin"
+  },
+  "dashboardBoot": "iNrCy kontrol paneliniz yükleniyor…",
+  "initialSetup": "İlk yapılandırmanız hazırlanıyor…",
+  "retry": "Tekrar dene"
+}

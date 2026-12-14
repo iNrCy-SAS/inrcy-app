@@ -12,8 +12,8 @@ export function uid(prefix = "l") {
   return `${prefix}_${Math.random().toString(16).slice(2)}_${Date.now()}`;
 }
 
-export function formatEuro(value: number) {
-  return value.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+export function formatEuro(value: number, locale = "fr-FR") {
+  return value.toLocaleString(locale, { style: "currency", currency: "EUR" });
 }
 
 export function round2(n: number) {

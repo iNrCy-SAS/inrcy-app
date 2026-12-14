@@ -79,6 +79,10 @@ const nextConfig: NextConfig = {
     ],
     "/api/cron/media-generation-recovery": aiMediaGenerationRuntimeFiles,
     "/api/agent/**/*": sharpRuntimeFiles,
+    "/api/agent/actions/send-stats-report": [
+      ...sharpRuntimeFiles,
+      "node_modules/next/dist/compiled/@vercel/og/Geist-Regular.ttf",
+    ],
     "/api/booster/**/*": sharpRuntimeFiles,
     // These entry points encode photo Stories/Reels, including direct calls
     // from Agent execution. Trace the native encoder and immutable music too.

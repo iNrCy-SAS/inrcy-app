@@ -32,7 +32,7 @@ const CONFIG_ENUMS: Record<string, readonly string[]> = {
   originality: ["classic", "balanced", "creative"], webLength: ["adapted", "short", "medium", "long", "deep"], socialLength: ["adapted", "short", "medium", "long", "deep"],
   emojiLevel: ["none", "light", "dynamic"], pronoun: ["auto", "je", "nous", "vous", "neutral"], addressMode: ["vous", "tu"],
   commercialLevel: ["discreet", "balanced", "direct"], technicalityLevel: ["accessible", "balanced", "expert"], humorLevel: ["none", "light", "present"],
-  mainGoal: ["visibility", "contacts", "reassure", "offer"], preferredAngle: ["local", "quality", "price", "speed", "trust"], language: ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh"],
+  mainGoal: ["visibility", "contacts", "reassure", "offer"], preferredAngle: ["local", "quality", "price", "speed", "trust"], language: ["fr", "en", "es", "it", "de", "nl", "pt", "th", "zh", "tr"],
 };
 const CONFIG_COLUMNS: Record<string, string> = { preferredEngine: "ai_preferred_engine", tone: "tone", textStyle: "communication_style", originality: "ai_creativity", webLength: "ai_web_length", socialLength: "ai_social_length", emojiLevel: "emoji_level", pronoun: "ai_voice", addressMode: "address_mode", commercialLevel: "ai_commercial_level", technicalityLevel: "ai_technicality_level", humorLevel: "ai_humor_level", mainGoal: "ai_main_goal", preferredAngle: "ai_preferred_angle", language: "ai_language", likedExample: "ai_liked_example", likedExample2: "ai_liked_example_2" };
 const CONFIG_FIELDS = [...Object.keys(CONFIG_ENUMS), "likedExample", "likedExample2", "instructions", "forbiddenStyle"];
@@ -180,11 +180,17 @@ export function createInrAssistantBusinessTools(options: { request: Request; acc
       },
     }),
     updateAiConfiguration: tool({ strict: true,
-      description: "Modifier seulement les réglages IA explicitement demandés dans le DERNIER message utilisateur : tone serious/warm/fun/premium ; textStyle simple/dynamic/expert/coulisses/local_humain/premium ; originality classic/balanced/creative ; webLength/socialLength adapted/short/medium/long/deep (deep Premium) ; emojiLevel none/light/dynamic ; pronoun auto/je/nous/vous/neutral ; addressMode vous/tu ; commercialLevel discreet/balanced/direct ; technicalityLevel accessible/balanced/expert ; humorLevel none/light/present ; mainGoal visibility/contacts/reassure/offer ; preferredAngle local/quality/price/speed/trust ; language fr/en/es/it/de/nl/pt/th/zh ; likedExample/likedExample2/instructions/forbiddenStyle texte. Chaque changement utilise text=valeur, items=null ; mode=replace pour un réglage, append possible pour les consignes et exemples à ajouter sans écraser l’existant. Les autres réglages restent intacts. preferredEngine : openai/anthropic/google/mistral/xai/perplexity/deepseek/meta, moteur explicitement nommé uniquement. Aucun CTA, canal ou abonnement modifié. Une seule écriture par demande.",
+      description: "Modifier seulement les réglages IA explicitement demandés dans le DERNIER message utilisateur : tone serious/warm/fun/premium ; textStyle simple/dynamic/expert/coulisses/local_humain/premium ; originality classic/balanced/creative ; webLength/socialLength adapted/short/medium/long/deep (deep Premium) ; emojiLevel none/light/dynamic ; pronoun auto/je/nous/vous/neutral ; addressMode vous/tu ; commercialLevel discreet/balanced/direct ; technicalityLevel accessible/balanced/expert ; humorLevel none/light/present ; mainGoal visibility/contacts/reassure/offer ; preferredAngle local/quality/price/speed/trust ; language fr/en/es/it/de/nl/pt/th/zh/tr ; likedExample/likedExample2/instructions/forbiddenStyle texte. Chaque changement utilise text=valeur, items=null ; mode=replace pour un réglage, append possible pour les consignes et exemples à ajouter sans écraser l’existant. Les autres réglages restent intacts. preferredEngine : openai/anthropic/google/mistral/xai/perplexity/deepseek/meta, moteur explicitement nommé uniquement. Aucun CTA, canal ou abonnement modifié. Une seule écriture par demande.",
       inputSchema: writeSchema(CONFIG_FIELDS, false),
       execute: async raw => {
         const input = parseWrite(raw, CONFIG_FIELDS, false);
-        if (!authorized(currentUserMessage, input.instructionQuote, "configuration")) return failure(CONFIG_LINK, "needs_instruction");
+        // Accept this explicit Turkish instruction only for the named language field.
+        const turkishLanguageRequest = input.changes.length === 1 && input.changes[0].field === "language"
+          && input.changes[0].text === "tr" && matchesInrAssistantActionClause(currentUserMessage, input.instructionQuote, (current, quote) => {
+            const explicit = /^(?:lutfen )?(?:yapay zeka|ai|ia) (?:yaz[ıi]m |icerik )?dilini turkce(?:['’]?ye)? (?:yap|degistir|cevir|(?:olarak )?ayarla)[.!]?$/;
+            return [current, quote].every(value => explicit.test(normalized(inrAssistantMaskQuotedText(value)).trim()));
+          });
+        if (!turkishLanguageRequest && !authorized(currentUserMessage, input.instructionQuote, "configuration")) return failure(CONFIG_LINK, "needs_instruction");
         if (input.changes.some(change => change.field === "preferredEngine" && (!/\b(?:moteur|engine)\b/.test(normalized(input.instructionQuote))
           || !AI_ENGINE_OPTIONS.some(option => option.value === change.text && [option.value, option.shortLabel].some(label => normalized(currentUserMessage).includes(normalized(label))))))) return failure(CONFIG_LINK, "needs_instruction");
         if (configurationWrite) return configurationWrite;

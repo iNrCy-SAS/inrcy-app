@@ -1,5 +1,13 @@
+import { normalizeAppLanguage } from "./appLanguage.ts";
 import type { AdsCampaignPlan } from "./adsCampaignPlan.ts";
 import type { AdsChannelId } from "./adsValidation.ts";
+
+/** Only the professional’s saved communication language is passed here. */
+export function adsWritingLanguageInstruction(language: unknown): string {
+  const code = normalizeAppLanguage(language);
+  const label = new Intl.DisplayNames("fr", { type: "language" }).of(code === "zh" ? "zh-Hans" : code);
+  return `Langue de rédaction obligatoire : ${label} (${code}) pour tous les textes, titres, mots-clés et explications, quelle que soit la langue du brief. Préserve les marques, URL, clés JSON, codes et libellés natifs imposés. N’en déduis aucun ciblage.`;
+}
 
 /** Advertising copy must be rewritten, never made valid by cutting its end. */
 export function adsCopyText(value: unknown): string {

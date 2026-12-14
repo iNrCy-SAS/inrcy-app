@@ -32,16 +32,17 @@ const language = {
   nl: ["Home", "Diensten", "Over ons", "Onze aanpak", "Veelgestelde vragen", "Contact", "Naar inhoud", "Menu", "Ontdekken", "Mail ons", "Bel ons", "Illustratie", "Nieuws", "Afbeeldingen", "Afbeelding vergroten"],
   pt: ["Início", "Serviços", "Sobre", "A nossa abordagem", "Perguntas frequentes", "Contacto", "Ir para o conteúdo", "Menu", "Explorar", "Escreva-nos", "Ligue-nos", "Ilustração", "Novidades", "Imagens", "Ampliar imagem"],
   th: ["หน้าหลัก", "บริการ", "เกี่ยวกับเรา", "แนวทางของเรา", "คำถามที่พบบ่อย", "ติดต่อ", "ข้ามไปเนื้อหา", "เมนู", "สำรวจ", "ส่งอีเมลถึงเรา", "โทรหาเรา", "ภาพประกอบ", "ข่าวสาร", "รูปภาพ", "ขยายภาพ"],
+  tr: ["Ana sayfa", "Hizmetler", "Hakkımızda", "Yaklaşımımız", "Sık sorulan sorular", "İletişim", "İçeriğe geç", "Menü", "Keşfet", "Bize e-posta gönderin", "Bizi arayın", "Temsilî görsel", "Haberler", "Görseller", "Görseli büyüt"],
   zh: ["首页", "服务", "关于我们", "我们的方法", "常见问题", "联系", "跳转到内容", "菜单", "浏览", "发送邮件", "致电我们", "插图", "动态", "图片", "放大图片"],
 } as const;
 const pageKeys = ["home", "services", "about", "approach", "faq", "contact"] as const;
 export function staticSiteRouteLabel(locale: SiteGeneratedProject["language"], id: SiteGeneratedPageId): string {
   const index = (pageKeys as readonly string[]).indexOf(id);
   if (index >= 0) return language[locale][index];
-  const extra = { fr: ["Prestation 2", "Prestation 3", "Zone d’intervention"], en: ["Service 2", "Service 3", "Service area"], de: ["Leistung 2", "Leistung 3", "Einsatzgebiet"], es: ["Servicio 2", "Servicio 3", "Zona de servicio"], it: ["Servizio 2", "Servizio 3", "Zona operativa"], nl: ["Dienst 2", "Dienst 3", "Werkgebied"], pt: ["Serviço 2", "Serviço 3", "Área de intervenção"], th: ["บริการที่ 2", "บริการที่ 3", "พื้นที่ให้บริการ"], zh: ["服务二", "服务三", "服务区域"] }[locale];
+  const extra = { fr: ["Prestation 2", "Prestation 3", "Zone d’intervention"], en: ["Service 2", "Service 3", "Service area"], de: ["Leistung 2", "Leistung 3", "Einsatzgebiet"], es: ["Servicio 2", "Servicio 3", "Zona de servicio"], it: ["Servizio 2", "Servizio 3", "Zona operativa"], nl: ["Dienst 2", "Dienst 3", "Werkgebied"], pt: ["Serviço 2", "Serviço 3", "Área de intervenção"], th: ["บริการที่ 2", "บริการที่ 3", "พื้นที่ให้บริการ"], tr: ["Hizmet 2", "Hizmet 3", "Hizmet bölgemiz"], zh: ["服务二", "服务三", "服务区域"] }[locale];
   return id === "service2" ? extra[0] : id === "service3" ? extra[1] : extra[2];
 }
-const backToTop = { fr: "Haut de page", en: "Back to top", de: "Zum Seitenanfang", es: "Volver arriba", it: "Torna all’inizio", nl: "Terug naar boven", pt: "Voltar ao topo", th: "กลับไปด้านบน", zh: "返回页首" } as const;
+const backToTop = { fr: "Haut de page", en: "Back to top", de: "Zum Seitenanfang", es: "Volver arriba", it: "Torna all’inizio", nl: "Terug naar boven", pt: "Voltar ao topo", th: "กลับไปด้านบน", tr: "Başa dön", zh: "返回页首" } as const;
 const arrow = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14" stroke="currentColor" stroke-width="1.5"/></svg>';
 const plus = '<span class="inrcy-site-plus" aria-hidden="true"></span>';
 /** A decorative editorial device, never an invented company logo or a factual badge. */

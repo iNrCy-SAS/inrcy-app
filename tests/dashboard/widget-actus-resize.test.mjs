@@ -122,8 +122,8 @@ function generatedSnippet(origin) {
   const end = snippetSource.indexOf("`;", start);
   assert.ok(start > 0 && end > start, "HTML snippet template must exist");
   const template = snippetSource.slice(start + "  return `".length, end);
-  const makeSnippet = new Function("iframeId", "initialHeight", "publicAppOrigin", "htmlSrc", `return \`${template}\`;`);
-  const snippet = makeSnippet("inrcy-actus-test-carousel", 560, origin, `${origin}/embed/actus`);
+  const makeSnippet = new Function("iframeId", "initialHeight", "publicAppOrigin", "htmlSrc", "htmlTitle", `return \`${template}\`;`);
+  const snippet = makeSnippet("inrcy-actus-test-carousel", 560, origin, `${origin}/embed/actus`, "Haberler iNrCy");
   const script = snippet.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(script, "generated snippet must include a resize listener");
   assert.doesNotMatch(script, /&/, "WordPress can turn ampersands in inline scripts into HTML entities");

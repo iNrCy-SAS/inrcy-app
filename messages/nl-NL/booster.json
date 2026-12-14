@@ -763,6 +763,7 @@
   "media_label_one_video": "1 video",
   "media_label_images": "{count, plural, =0 {Geen afbeeldingen} one {# afbeelding} other {# afbeeldingen}}",
   "media_label_text_only": "Alleen tekst",
+  "generation_image_limit": "Voeg maximaal 5 afbeeldingen toe om inhoud te genereren.",
   "media_library_generation_subtitle": "Voeg tot 5 afbeeldingen en 1 video toe om de AI te helpen schrijven.",
   "media_library_publication_subtitle": "Selecteer maximaal 5 afbeeldingen en één video die al in iNrCy zijn opgeslagen.",
   "media_library_add_to_generation": "Toevoegen aan generatie",

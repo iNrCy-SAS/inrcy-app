@@ -16,6 +16,9 @@ export function quotedAlignmentRequest(instruction: string): AlignmentRequest | 
   const template = (command.slice(0, quote.index) + "#" + command.slice(quote.index + quote[0].length)).toLocaleLowerCase().trim();
   if (/^(?:(?:centre[rz]? (?:le titre|the heading|o título)|center (?:the )?heading|centra (?:el encabezado|l[’']intestazione)|zentriere die überschrift|centreer de kop) #|จัดหัวข้อ ?# ?ให้อยู่กึ่งกลาง|将标题 ?# ?居中)$/u.test(template)) return { block:"heading", direction:"center", text };
   if (/^(?:centre[rz]? (?:le paragraphe|the paragraph)|center (?:the )?paragraph) #$/u.test(template)) return { block:"paragraph", direction:"center", text };
+  const turkish = /^(?:# (başlığını|paragrafını)|(?:başlığı|paragrafı) #) (ortala|(?:sola|sağa|ortaya) hizala)$/u.exec(template);
+  if (turkish) return { block: template.includes("başlığ") ? "heading" : "paragraph",
+    direction: turkish[2].startsWith("sola") ? "left" : turkish[2].startsWith("sağa") ? "right" : "center", text };
   const lateral = /^(?:aligne[rz]? (?:le )?(titre|paragraphe)|align (?:the )?(heading|paragraph)) # (?:à |au |(?:to the )?)?(gauche|droite|centre|left|right|center)$/u.exec(template);
   if (lateral) return { block: (lateral[1] || lateral[2]).match(/^(titre|heading)$/u) ? "heading" : "paragraph",
     direction: ["gauche", "left"].includes(lateral[3]) ? "left" : ["droite", "right"].includes(lateral[3]) ? "right" : "center", text };

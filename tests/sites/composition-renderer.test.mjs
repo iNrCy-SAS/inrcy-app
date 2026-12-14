@@ -21,11 +21,16 @@ test('all five parent V1 bundles retain exact files, manifest hashes and seriali
   for (const item of baseline.copies) {
     const bytes = fs.readFileSync(path.join(ROOT, item.target));
     if (item.target.endsWith('siteStaticRendererV1.ts')) {
-      const current = bytes.toString('utf8'), original = current.replace('(pageKeys as readonly SiteGeneratedPageId[]).indexOf(id)', 'pageKeys.indexOf(id)');
-      assert.notEqual(current, original);
+      // Permit only this exact, additive translation row. All pre-existing V1 bytes stay pinned.
+      const turkish = 'tr: ["Ana sayfa", "Hizmetler", "Hakkımızda", "Yaklaşımımız", "Sık sorulan sorular", "İletişim", "İçeriğe geç"],\n';
+      const current = bytes.toString('utf8'), previous = current.replace('  ' + turkish, '');
+      assert.notEqual(current, previous);
+      const original = previous.replace('(pageKeys as readonly SiteGeneratedPageId[]).indexOf(id)', 'pageKeys.indexOf(id)');
+      assert.notEqual(previous, original);
       assert.equal(sha(original), item.sha256, 'the sole source exception is an erased type cast');
       const ts = require('typescript'), options = { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } };
-      assert.equal(ts.transpileModule(current, options).outputText, ts.transpileModule(original, options).outputText, 'even emitted V1 JavaScript bytes remain exact');
+      const javascript = ts.transpileModule(current, options).outputText;
+      assert.equal(javascript.replace('    ' + turkish, ''), ts.transpileModule(original, options).outputText, 'V1 JavaScript is identical except for the Turkish translation row');
     } else assert.equal(sha(bytes), item.sha256, item.target);
   }
 });

@@ -15,8 +15,8 @@ function toggle(code){let opened=false,click;const button={textContent:'',addEve
  const document={getElementById:()=>null,images:[],addEventListener(){},querySelectorAll:selector=>selector==='[data-collapsible]'?[block]:[]},window={parent:{},addEventListener(){},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,clearInterval(){}};
  vm.runInNewContext(code,{document,window,setTimeout:()=>0,requestAnimationFrame:()=>{}},{timeout:1000});assert.equal(typeof click,'function');return()=>{click();return button.textContent;};
 }
-test('nine explicit languages localize effective widget controls, empty state, media fallbacks and dates',()=>{
- const titles={fr:'Actualités',en:'News',de:'Neuigkeiten',es:'Noticias',it:'Notizie',nl:'Nieuws',pt:'Notícias',th:'ข่าวสาร',zh:'最新动态'};
+test('ten explicit languages localize effective widget controls, empty state, media fallbacks and dates',()=>{
+ const titles={fr:'Actualités',en:'News',de:'Neuigkeiten',es:'Noticias',it:'Notizie',nl:'Nieuws',pt:'Notícias',th:'ข่าวสาร',zh:'最新动态',tr:'Haberler'};
  for(const [language,title]of Object.entries(titles)){const labels=getLabels(language),html=render({...OPTIONS,language,articles:ARTICLES}),empty=render({...OPTIONS,language});assert.match(html,new RegExp('<html lang="'+language+'">'));assert.ok(html.includes('<h1 class="title">'+esc(title)+'</h1>'));assert.ok(empty.includes(esc(labels.emptyTitle)));assert.ok(empty.includes(esc(labels.emptyBody)));
   for(const key of ['newsNavigation','newsPrevious','newsNext','photoNavigation','photoPrevious','photoNext'])assert.ok(html.includes('aria-label="'+esc(labels[key])+'"'),language+':'+key);
   for(const key of ['more','learnMore','imageUnavailable','videoUnavailable','article'])assert.ok(html.includes(esc(labels[key])),language+':'+key);
@@ -26,7 +26,7 @@ test('nine explicit languages localize effective widget controls, empty state, m
  }
 });
 test('article title body links and contact copy are not translated in any layout or language',()=>{
- for(const layout of ['list','grid','compact','carousel']){const baseline=render({...OPTIONS,layout,articles:ARTICLES}),original=JSON.stringify(ARTICLES);for(const language of ['fr','en','de','es','it','nl','pt','th','zh']){const html=render({...OPTIONS,layout,language,articles:ARTICLES});assert.deepEqual(content(html),content(baseline));assert.ok(html.includes(ARTICLES[0].title));assert.ok(html.includes('href="https://example.test/article"'));assert.equal(JSON.stringify(ARTICLES),original);}}
+ for(const layout of ['list','grid','compact','carousel']){const baseline=render({...OPTIONS,layout,articles:ARTICLES}),original=JSON.stringify(ARTICLES);for(const language of ['fr','en','de','es','it','nl','pt','th','zh','tr']){const html=render({...OPTIONS,layout,language,articles:ARTICLES});assert.deepEqual(content(html),content(baseline));assert.ok(html.includes(ARTICLES[0].title));assert.ok(html.includes('href="https://example.test/article"'));assert.equal(JSON.stringify(ARTICLES),original);}}
  assert.ok(render({...OPTIONS,language:'en',title:'Mon titre personnalisé'}).includes('<h1 class="title">Mon titre personnalisé</h1>'));
 });
 test('historical no-language widget keeps exact French HTML bytes for normal frame IDs',()=>{

@@ -2,10 +2,11 @@ import type { SiteArtDirection, SiteArtDirectionV1, SiteArtDirectionV2, SiteGene
 
 /** These generated regions are outside the writable fields of an editorial block. */
 export function siteBlockNamesSharedRegion(instruction: string): boolean {
-  const active = instruction.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+  const active = instruction.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("ı","i")
+    .replace(/\b(?:ust ?bilgi|alt ?bilgi|ust menu|haberler bileseni)(?:yi|ye|ni|ne)?\s+(?:degistirmeden|degistirme|koru|dokunmadan|dokunma)\b/gu,"")
     .replace(/«[^»]*»|“[^”]*”|"[^"]*"/gu, "")
     .replace(/\b(?:sans (?:changer|modifier|toucher a)|(?:ne (?:change|modifie) pas)|garde|conserve|preserve|keep|without (?:changing|editing)|leave|without touching)\s+(?:(?:au|le|la|les|the|my|mon|ce|cette)\s+)*(?:pied[- ]de[- ]page|footer|widget|header|en[- ]?tete)(?:\s+intact)?/gu, "");
-  return /\b(?:headers?|en[- ]?tete|kopftzeile|kopfzeile|cabecera|cabecalho|intestazione|koptekst|footer|pied[- ]de[- ]page|widgets?|module (?:d.)?actualites|fusszeile|pie de pagina|pie di pagina|voettekst|rodape)\b|页眉|页脚|小组件|ส่วนท้าย|ส่วนหัว|วิดเจ็ต/u.test(active);
+  return /\b(?:(?:ust ?bilgi|alt ?bilgi|ust menu|haberler bileseni)(?:yi|ye|ni|ne|nin)?|headers?|en[- ]?tete|kopftzeile|kopfzeile|cabecera|cabecalho|intestazione|koptekst|footer|pied[- ]de[- ]page|widgets?|module (?:d.)?actualites|fusszeile|pie de pagina|pie di pagina|voettekst|rodape)\b|页眉|页脚|小组件|ส่วนท้าย|ส่วนหัว|วิดเจ็ต/u.test(active);
 }
 
 export function siteSurfaceTint(background: string, accent: string): string {

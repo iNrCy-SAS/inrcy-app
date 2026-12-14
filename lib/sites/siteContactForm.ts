@@ -10,6 +10,7 @@ const labels = {
   nl:["Een bericht sturen","Je naam","Je e-mailadres","Je bericht","Bericht versturen","Versturen kan op de gepubliceerde website."],
   pt:["Enviar uma mensagem","O seu nome","O seu e-mail","A sua mensagem","Enviar mensagem","O envio estará disponível no site publicado."],
   th:["ส่งข้อความ","ชื่อของคุณ","อีเมลของคุณ","ข้อความของคุณ","ส่งข้อความ","คุณจะส่งข้อความได้เมื่อเว็บไซต์เผยแพร่แล้ว"],
+  tr: ["Mesaj gönderin", "Adınız", "E-posta adresiniz", "Mesajınız", "Mesajı gönder", "Site yayımlandığında bu formdan mesaj gönderebilirsiniz."],
   zh:["发送留言","您的姓名","您的电子邮箱","您的留言","发送留言","网站发布后即可发送留言。"]
 } as const;
 const privacyText = {
@@ -21,6 +22,7 @@ const privacyText = {
   nl:["Je naam, e-mail en bericht worden via iNrCy naar het bedrijf verstuurd, zodat het kan antwoorden.","Privacyverklaring"],
   pt:["O seu nome, e-mail e mensagem são enviados ao profissional através da iNrCy para que lhe possa responder.","Política de privacidade"],
   th:["ชื่อ อีเมล และข้อความของคุณจะถูกส่งถึงผู้ประกอบการผ่าน iNrCy เพื่อให้สามารถตอบกลับได้","นโยบายความเป็นส่วนตัว"],
+  tr: ["Adınız, e-posta adresiniz ve mesajınız, talebinizi yanıtlayabilmesi için iNrCy üzerinden işletmeye iletilir.", "Gizlilik politikası"],
   zh:["您的姓名、电子邮箱和留言将通过 iNrCy 发送给商家，以便其回复。","隐私政策"]
 } as const;
 export function renderSiteContactForm(project: SiteGeneratedProject, action?: string) {

@@ -98,6 +98,17 @@ const copy: Record<SiteGeneratedProject["language"], Copy> = {
     news: "เมื่อโหลดข่าวในหน้าแรก เบราว์เซอร์จะเชื่อมต่อกับ iNrCy และส่งข้อมูลทางเทคนิคที่จำเป็นสำหรับการแสดงบทความ",
     maps: "เมื่อโหลดแผนที่พื้นที่ให้บริการ เบราว์เซอร์จะเชื่อมต่อกับ Google Maps และส่งข้อมูลการเชื่อมต่อ รวมถึงที่อยู่ IP",
   },
+  tr: {
+    legal: "Yasal bilgiler", privacy: "Gizlilik politikası",
+    fields: ["Yayıncı", "Hukuki yapı", "Adres", "Sicil kaydı", "Şirket sermayesi", "KDV numarası", "Yayın sorumlusu", "İletişim bilgileri", "Barındırma sağlayıcısı", "Veri sorumlusu", "Haklarınızla ilgili iletişim"],
+    contact: "Bize e-posta gönderdiğinizde veya telefonla ulaştığınızda, talebinizi ele alan kişiler size yanıt vermek için iletişim bilgilerinizi ve yazışma ya da görüşmenin içeriğini kullanır. Hizmet taleplerinde bu işlemin hukuki dayanağı, talebiniz üzerine sözleşme öncesi adımların atılmasıdır. Diğer sorularda ise hukuki dayanak, mesajlara yanıt verme konusundaki meşru menfaatimizdir.",
+    security: "Sitenin görüntülenmesi ve güvenliğinin sağlanması için barındırma sağlayıcısı ve ilgili teknik hizmet sağlayıcıları, IP adresiniz de dâhil olmak üzere gerekli bağlantı verilerini alır. Meşru menfaatimiz, sitenin erişilebilirliğini sağlamak ve sorunları önlemektir.",
+    retention: "Yazışmaları talebiniz sonuçlanana kadar saklarız. Ardından yalnızca yasal bir yükümlülüğün yerine getirilmesi veya bir hakkın savunulması için gerekli süre boyunca saklarız. Teknik verilerin saklanma süresi, sorunların tespiti ve çözümü için gereken süreye ve yürürlükteki yasal yükümlülüklere bağlıdır.",
+    rights: "Durumunuza göre verilerinize erişim, verilerinizin düzeltilmesi, silinmesi, işlenmesinin kısıtlanması veya taşınması için talepte bulunabilir ve meşru menfaate dayalı işlemlere itiraz edebilirsiniz.",
+    complaint: "Ayrıca yetkili veri koruma kurumuna şikâyette bulunabilirsiniz.", authorities: "Avrupa Ekonomik Alanı’ndaki veri koruma kurumları",
+    news: "Ana sayfadaki haber akışı yüklenirken tarayıcınız iNrCy’ye bağlanır ve haberlerin görüntülenmesi için gerekli teknik verileri iletir.",
+    maps: "Hizmet bölgesi haritası yüklenirken tarayıcınız Google Haritalar’a bağlanır ve IP adresiniz dâhil bağlantı verilerini iletir.",
+  },
   zh: {
     legal: "法律声明", privacy: "隐私政策",
     fields: ["网站发布者", "法律形式", "地址", "登记信息", "注册资本", "增值税号", "出版负责人", "联系方式", "托管服务商", "数据控制者", "隐私事务联系方式"],
@@ -119,7 +130,7 @@ export function renderSiteLegalDocuments(project: SiteGeneratedProject, newsAvai
   const entries = [publisher, profile.form, profile.address, profile.registration, profile.capital, profile.vat, profile.director, contact, "OVH SAS · 2 rue Kellermann, 59100 Roubaix, France · 1007"];
   const legal = "<dl>" + entries.map((value, i) => entry(f[i], value)).join("") + "</dl>";
   const country = profile.address?.split(/[,;\n]/u).at(-1)?.trim() ?? "";
-  const french = /^(?:fr|france|frankreich|francia|frankrijk|frança|法国|ฝรั่งเศส)$/iu.test(country)
+  const french = /^(?:fr|france|fransa|frankreich|francia|frankrijk|frança|法国|ฝรั่งเศส)$/iu.test(country)
     || !profile.address && /^FR[\s.-]*[A-Z\d]{2}[\s.-]*\d(?:[\s.-]*\d){8}$/iu.test(profile.vat ?? "");
   const authority = french ? '<a href="https://www.cnil.fr/fr/plaintes">CNIL</a>'
     : `<a href="https://www.edpb.europa.eu/about-edpb/our-members_en">${e(c.authorities)}</a>`;

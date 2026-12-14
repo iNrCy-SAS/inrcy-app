@@ -89,9 +89,13 @@ function fixture(nativePorts = false, exportName = "AgentScheduleModal") {
 }
 
 function item(id: string, automationKey: ScheduleListItem["automationKey"], day: number): ScheduleListItem {
-  const date = new Date();
-  date.setDate(10 + day);
-  return { id, automationKey, action: id, date: `${date.getDate()}/${date.getMonth() + 1}/${date.getFullYear()}`, time: "12:00",
+  // Keep the command's calendar date and the scheduled instant on the same
+  // Paris day, including when a UTC runner executes after midnight in Paris.
+  const paris = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", year: "numeric", month: "numeric" }).formatToParts(new Date());
+  const year = Number(paris.find(part => part.type === "year")?.value);
+  const month = Number(paris.find(part => part.type === "month")?.value);
+  const date = new Date(Date.UTC(year, month - 1, 10 + day, 12));
+  return { id, automationKey, action: id, date: `${date.getUTCDate()}/${month}/${year}`, time: "12:00",
     typeLabel: id, channelLabel: "Facebook", channelLabels: ["Facebook"], originLabel: "Booster", source: "manual", status: "Programmé", statusKey: "scheduled",
     scheduledAtIso: date.toISOString(), editable: true, removable: true };
 }

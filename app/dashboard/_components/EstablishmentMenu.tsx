@@ -112,6 +112,13 @@ const COPIES: Record<string, StaticCopy> = {
     creating: "กำลังสร้าง…", contactPrefix: "หากต้องการเพิ่มสถานประกอบการอีกแห่ง", contactAction: "ติดต่อ iNrCy",
     establishment: "สถานประกอบการ", retry: "ลองอีกครั้ง",
   },
+  tr: {
+    button: "Şubeler", current: "Etkin",
+    switchError: "Şube değiştirilemedi.", create: "Oluştur",
+    confirm: "Oluştur", cancel: "İptal",
+    creating: "Oluşturuluyor…", contactPrefix: "Yeni şube eklemek için",
+    contactAction: "iNrCy ile iletişime geçin", establishment: "Şube", retry: "Tekrar dene",
+  },
   zh: {
     button: "企业", current: "当前",
     switchError: "无法切换企业。", create: "创建",

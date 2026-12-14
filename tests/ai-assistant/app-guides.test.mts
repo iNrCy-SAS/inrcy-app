@@ -391,6 +391,12 @@ test("bounded knowledge separates existing documents, business identity and inte
   const language = runtime.getInrAssistantAppKnowledge("Où changer la langue ?", 1200);
   assert.match(language, /langue de l’interface/);
   assert.match(language, /langue de rédaction/);
+  for (const question of ["Comment générer mes contenus en turc ?", "İçerik dilini nasıl Türkçe yapabilirim?"]) {
+    const advice = runtime.getInrAssistantAppKnowledge(question, 1400);
+    assert.match(advice, /Ma communication/);
+    assert.match(advice, /Langue du contenu généré/);
+    assert.match(advice, /Türkçe/);
+  }
   assert.match(language, /demander laquelle/);
   const minimal = runtime.getInrAssistantAppKnowledge("Où gérer mes avis Google ?", 350);
   assert.ok(minimal.length <= 350);

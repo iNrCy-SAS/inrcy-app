@@ -11,12 +11,13 @@ import { wordPressImprovementFields } from "./wordpressImprovementCapabilities";
 import { auditWordPressSeo } from "./wordpressSeo";
 import type { SiteWordPressPatch } from "./workspaceContracts";
 
-const LANGUAGES = new Set(["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh"]);
+const LANGUAGES = new Set(["fr", "en", "de", "es", "it", "nl", "pt", "th", "zh", "tr"]);
 const clean = (value: string, max: number) => value.replace(/\u0000/gu, "").trim().slice(0, max);
 const dnaList = (values: string[], count: number, max: number) => values.slice(0, count).map(value => clean(value, max)).filter(Boolean);
 const textContent = (value: string, max: number) => clean(value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/giu, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/giu, " ").replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " "), max);
 function exactTitleRequest(instruction: string): string | undefined {
-  const command = /^(?:(?:remplace[rz]?|change[rz]?|modifie[rz]?|renomme[rz]?)\s+(?:le\s+)?titre\s+(?:par|en)|(?:set|change|rename|replace)\s+(?:the\s+)?title\s+(?:to|with))\s*(?:«\s*([^»]+?)\s*»|“([^”]+)”|"([^"]+)")\s*[.!]?$/iu.exec(instruction.trim());
+  const command = /^(?:(?:remplace[rz]?|change[rz]?|modifie[rz]?|renomme[rz]?)\s+(?:le\s+)?titre\s+(?:par|en)|(?:set|change|rename|replace)\s+(?:the\s+)?title\s+(?:to|with))\s*(?:«\s*([^»]+?)\s*»|“([^”]+)”|"([^"]+)")\s*[.!]?$/iu.exec(instruction.trim())
+    ?? /^(?:sayfa )?başlığı(?:nı)?\s*(?:«\s*([^»]+?)\s*»|“([^”]+)”|"([^"]+)")\s*(?:olarak (?:değiştir|ayarla)|yap|ile değiştir)\s*[.!]?$/iu.exec(instruction.trim());
   return command?.slice(1).find(value => value !== undefined);
 }
 const SEO_BRIEF = `
@@ -44,7 +45,8 @@ Ne fournis que les champs allowedFields : les autres valent null. Un champ incha
 Conserve les faits, noms d'entreprise, services, lieux, coordonnées, tarifs, certifications et promesses attestés dans le document. N'invente aucun chiffre, avis ou garantie. L'ADN aide à ajuster le ton : s'il ne correspond pas clairement à l'identité de ce site, conserve l'identité du document. Ne remplace des faits que si la demande de l'utilisateur fournit explicitement leur nouvelle valeur.
 Marque outcome=ready uniquement si le patch textuel accomplit la demande entière sur ce document avec les champs autorisés. Réserve les changements aux champs demandés.
 Pour une demande explicite et exclusive d’alignement horizontal du texte d’un unique titre ou paragraphe Gutenberg natif, utilise outcome=align lorsque content est autorisé et que la demande fournit son texte exact. Retourne alignment={block:heading|paragraph,text:texte visible exact présent dans la demande,direction:left|center|right}, et tous les champs de patch à null. Ne génère jamais de balisage pour un changement visuel. Pour tout autre outcome, alignment vaut null.
-Une cible ou une valeur insuffisamment précise exige outcome=clarify. Une demande de thème, d’image, de structure, de publication, d’autre contenu ou de champ protégé exige outcome=unsupported si elle ne peut pas être entièrement satisfaite. Une demande déjà satisfaite vaut outcome=unchanged. Dans chacun de ces trois cas, tous les champs du patch valent null. Ne substitue aucune correction de texte à une action impossible.` + (objective === "seo" ? SEO_BRIEF : "");
+Une cible ou une valeur insuffisamment précise exige outcome=clarify. Une demande de thème, d’image, de structure, de publication, d’autre contenu ou de champ protégé exige outcome=unsupported si elle ne peut pas être entièrement satisfaite. Une demande déjà satisfaite vaut outcome=unchanged. Dans chacun de ces trois cas, tous les champs du patch valent null. Ne substitue aucune correction de texte à une action impossible.` + (objective === "seo" ? SEO_BRIEF : "")
+    + (language === "tr" ? "\nÉcris le résumé en turc naturel (tr-TR). Conserve la langue du document, sauf demande explicite de traduction hors SEO. Préserve les caractères turcs, notamment İ, i, I, ı, ğ et ş." : "");
   const audit = auditWordPressSeo(document);
   const input = JSON.stringify({ language, request: clean(instruction, 2000), allowedFields,
     document: { kind: document.kind, status: document.status, editor: document.editor.kind,

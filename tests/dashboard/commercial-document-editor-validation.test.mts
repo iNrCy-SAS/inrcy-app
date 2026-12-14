@@ -10,7 +10,7 @@ import {
   commercialDocumentMissingFields,
 } from "../../lib/commercialDocumentValidation.ts";
 
-const documentLocales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
+const documentLocales = ["fr-FR", "en-GB", "es-ES", "it-IT", "de-DE", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"];
 const documentCatalogs = Object.fromEntries(documentLocales.map(locale => [locale, JSON.parse(readFileSync(new URL(`../../messages/${locale}/documents.json`, import.meta.url), "utf8")) as Record<string, string>]));
 const documentTranslate = (locale = "fr-FR") => (key: string, values: Record<string, string | number> = {}) => {
   assert.ok(documentCatalogs[locale][key], `${locale}: missing document message ${key}`);
@@ -147,7 +147,7 @@ test("the actual invoice finalization handler presents returned missing fields w
   assert.equal(messages[0].text, "À compléter : Code postal · Ville.");
 });
 
-test("the actual quote and invoice validators keep incomplete documents blocked with localized field errors in all nine languages", () => {
+test("the actual quote and invoice validators keep incomplete documents blocked with localized field errors in all supported languages", () => {
   for (const domain of ["devis", "factures"]) {
     const source = readFileSync(new URL(`../../app/dashboard/${domain}/new/page.tsx`, import.meta.url), "utf8");
     const name = domain === "devis" ? "validateQuoteAction" : "validateInvoiceAction";
@@ -179,7 +179,7 @@ test("the actual quote and invoice validators keep incomplete documents blocked 
   }
 });
 
-test("server completion details localize known native field names in all nine languages while preserving unknown details and source data", () => {
+test("server completion details localize known native field names in all supported languages while preserving unknown details and source data", () => {
   const response = { missingFields: ["Code postal", "Ville", "Ville", "Détail fournisseur XYZ"] };
   const original = JSON.stringify(response);
   for (const locale of documentLocales) {

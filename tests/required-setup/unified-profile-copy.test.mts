@@ -53,6 +53,7 @@ const businessDnaSubjectByLocale: Record<string, string> = {
   "nl-NL": "Bedrijfs-DNA",
   "pt-PT": "ADN da empresa",
   "th-TH": "DNA ของธุรกิจ",
+  "tr-TR": "Şirket DNA'sı",
   "zh-CN": "企业 DNA",
 };
 
@@ -65,6 +66,7 @@ const legacyProfileWordByLocale: Record<string, RegExp> = {
   "nl-NL": /\bprofiel(?:en)?\b/i,
   "pt-PT": /\bperfil\b|\bperfis\b/i,
   "th-TH": /โปรไฟล์/,
+  "tr-TR": /\bprofil[\p{L}]*\b/iu,
   "zh-CN": /个人资料/,
 };
 
@@ -77,6 +79,7 @@ const legacyActivityLabelByLocale: Record<string, RegExp> = {
   "nl-NL": /Mijn activiteiten?|Mijn bedrijfsactiviteit/i,
   "pt-PT": /Minha atividade|A minha atividade|Meu Negócio/i,
   "th-TH": /กิจกรรมของฉัน/,
+  "tr-TR": /Faaliyetim|Etkinliğim|İşletmem/iu,
   "zh-CN": /我的活动|我的业务/,
 };
 

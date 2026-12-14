@@ -73,6 +73,15 @@ const COPY: Record<string, ErrorCopy> = {
     conflict: "ฉันดำเนินคำขอนี้ต่อไม่ได้ โปรดเก็บข้อความไว้แล้วเขียนใหม่ในบทสนทนาใหม่",
     timeout: "ฉันใช้เวลาตอบนานเกินไป คำขอของคุณยังอยู่ ลองอีกครั้งเพื่อตรวจสอบหรือทำงานเดิมต่อ",
   },
+  tr: {
+    unavailable: "Bu kez yanıtımı tamamlayamadım. İsteğiniz kaydedildi. Biraz sonra tekrar deneyebilirsiniz.",
+    memory: "Şu anda sohbetimize erişemiyorum. İsteğiniz kaydedildi. Lütfen biraz sonra tekrar deneyin.",
+    limit: "Hesabınız şu an için kullanım sınırına ulaştı. Seçeneklerinizi görmek için aboneliğinizi kontrol edin.",
+    session: "Hesabınıza artık erişemiyorum. Yeniden oturum açıp sohbetimize devam edin.",
+    input: "Bu isteği olduğu gibi işleyemedim. Kısaltmayı veya farklı şekilde ifade etmeyi deneyin.",
+    conflict: "Bu isteği olduğu gibi sürdüremiyorum. Metninizi saklayıp yeni bir sohbette farklı şekilde ifade edin.",
+    timeout: "Yanıtım çok uzun sürdü. İsteğiniz kaydedildi. Aynı işlemi kontrol etmek veya sürdürmek için tekrar deneyin."
+  },
   zh: {
     unavailable: "这次我没能完成回复。你的请求已保留，可以稍后重试。",
     memory: "我暂时无法读取我们的对话。你的请求已保留，请稍后重试。",
@@ -86,7 +95,8 @@ const COPY: Record<string, ErrorCopy> = {
 
 /** Never render an arbitrary API/provider message or diagnostic identifier. */
 export function dashboardAssistantErrorCopy(locale: string, code?: unknown, status?: number): string {
-  const copy = COPY[locale.toLowerCase().split("-")[0]] || COPY.fr;
+  const copy = COPY[locale.toLowerCase().split(/[-_]/u)[0]] || COPY.fr;
+  if (code === "assistant_monthly_budget_reached" && /^tr(?:[-_]|$)/i.test(locale)) return "Hesabınız aylık iNrAssist sınırına ulaştı. Yapay zekâ desteği gelecek ayın başında yeniden başlayacak. Uygulamada gezinebilir ve araçlarınızı doğrudan kullanmaya devam edebilirsiniz.";
   if (code === "assistant_monthly_budget_reached") return locale.toLowerCase().startsWith("fr") ? "Votre compte a atteint sa limite mensuelle iNrAssist. L’assistance IA reprendra au début du mois prochain. La navigation et l’utilisation directe des outils restent disponibles." : "Your account has reached its monthly iNrAssist limit. AI assistance resumes at the start of next month. Navigation and direct use of your tools remain available.";
   if (code === "assistant_memory_unavailable") return copy.memory;
   if (code === "ai_gateway_account_limit_reached" || code === "quota_exceeded") return copy.limit;

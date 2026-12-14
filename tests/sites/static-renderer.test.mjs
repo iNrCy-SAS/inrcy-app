@@ -31,9 +31,9 @@ test('unsafe origins, traversal, palettes, media and publication identities are 
  p=project({media:true});p.video.url='https://evil.test/movie.mp4';assert.throws(()=>buildStaticSiteBundle(input({project:p})),/SITE_STATIC_INVALID_PROJECT/u);
  assert.throws(()=>renderer.renderStaticSiteBody({project:project(),pageId:'home',urls:{home:'//evil.test/'}}),/SITE_STATIC_INVALID_URL/u);
 });
-test('existing optional fields, nine site languages, five designs and contrast keep working',()=>{
+test('existing optional fields, ten site languages, five designs and contrast keep working',()=>{
  for(const [design,tone]of Object.entries({editorial:'premium',organic:'warm',bold:'fun',precise:'direct',studio:'serious'})){const p=project({design});const html=renderer.renderStaticSiteBody({project:p,pageId:'home'});assert.match(html,new RegExp(`data-tone="${tone}"`));}
- for(const language of['fr','en','de','es','it','nl','pt','th','zh']){const p=project();p.language=language;assert.ok(renderer.renderStaticSiteBody({project:p,pageId:'contact'}).includes(`lang="${language}"`));}
+ for(const language of['fr','en','de','es','it','nl','pt','th','zh','tr']){const p=project();p.language=language;assert.ok(renderer.renderStaticSiteBody({project:p,pageId:'contact'}).includes(`lang="${language}"`));}
  const p=project();delete p.design;p.palette.background='#ffffff';p.palette.surface='#000000';p.palette.text='#ffffff';const html=renderer.renderStaticSiteBody({project:p,pageId:'home'});assert.match(html,/data-tone="warm"/u);assert.match(html,/--site-text:#000000;--site-card-text:#ffffff/u);assert.match(html,/class="inrcy-site-skip" href="#inrcy-site-main"/u);
  const bundle=buildStaticSiteBundle(input({project:p,baseUrl:'https://atelier.test/site/'}));assert.equal(bundle.pages.find(p=>p.key==='contact').url,'https://atelier.test/site/contact/');
 });
@@ -56,4 +56,15 @@ test('the actual full preview uses the same escaped page body and keeps publish 
  try{for(const launchAllowed of[true,false]){const p=project(),html=renderToStaticMarkup(React.createElement(Preview,{project:p,busy:false,domain:'atelier.test',technicalUrl:null,error:null,launchAllowed,onClose(){},async onRefine(){},onChooseDomain(){},onPublish(){}}));
   assert.ok(html.includes(renderer.renderStaticSiteBody({project:p,pageId:'home'})));const button=html.match(/<button[^>]*>quickPublish[^<]*<\/button>/u)?.[0];assert.ok(button);assert.equal(/disabled/u.test(button),!launchAllowed);
  }}finally{if(prior===undefined)delete globalThis.document;else globalThis.document=prior;}
+});
+
+test('published Turkish pages carry native navigation, accessible labels and consistent structured data',()=>{
+ const p=project();p.language='tr';p.title='Işık Tasarım';
+ const bundle=buildStaticSiteBundle(input({project:p,indexable:true}));
+ for (const {path} of bundle.pages) {
+  const html=bundle.files.find(f=>f.path===path).content;
+  for (const label of ['lang="tr"','İçeriğe geç','Ana sayfa','Hizmetler','Sık sorulan sorular','İletişim']) assert.ok(html.includes(label),label);
+  const graph=JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/su)[1])['@graph'];
+  assert.equal(graph[0].name,p.title);assert.equal(graph[1].inLanguage,'tr');assert.equal(graph[2].inLanguage,'tr');
+ }
 });
