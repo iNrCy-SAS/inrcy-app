@@ -1,3 +1,4 @@
+import { hasPremiumSocialAccess } from "@/lib/premiumSocialAccess";
 import { NextResponse } from "next/server";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { requireUser } from "@/lib/requireUser";
@@ -63,7 +64,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const days = Math.max(1, Math.min(90, Number(url.searchParams.get("days") ?? 30)));
 
-  const { supabase, errorResponse, activeUserId } = await requireUser();
+  const { supabase, errorResponse, activeUserId, authUserId } = await requireUser();
   if (errorResponse) return errorResponse;
   const userId = activeUserId;
 
@@ -102,10 +103,12 @@ export async function GET(req: Request) {
   const events = (rows ?? []) as EventRow[];
   const campaigns = (campaignRows ?? []) as CampaignRow[];
 
+  const premiumSocialEnabled = await hasPremiumSocialAccess(userId, [], authUserId);
   const init = () => ({
     month: 0,
     week: 0,
-    channels: { site_web: 0, inr_search: 0, gmb: 0, facebook: 0, instagram: 0, threads: 0, linkedin: 0, tiktok: 0, youtube_shorts: 0, pinterest: 0, x: 0 } as Record<string, number>,
+    channels: { site_web: 0, inr_search: 0, gmb: 0, facebook: 0, instagram: 0, threads: 0, linkedin: 0, tiktok: 0, youtube_shorts: 0, pinterest: 0, x: 0,
+      ...(premiumSocialEnabled ? { bluesky: 0, snapchat: 0, dailymotion: 0 } : {}) } as Record<string, number>,
     sent: 0,
     last_sent_at: null as string | null,
   });
@@ -121,10 +124,17 @@ export async function GET(req: Request) {
     const inWeek = isWeek(e.created_at);
 
     if (e.type === "publish") {
+      const selected = normalizeBoosterPublicationChannels(payload["channels"]).channels;
+      const ch = selected.filter(channel => {
+        if (channel !== "snapchat" && channel !== "bluesky" && channel !== "dailymotion") return true;
+        const result = asRecord(asRecord(payload.results)[channel]);
+        const successes = asRecord(payload.summary).successChannels;
+        return premiumSocialEnabled && result.ok !== false && !result.pending && result.status !== "processing" &&
+          (result.ok === true || (Array.isArray(successes) && successes.includes(channel)));
+      });
+      if (selected.length > 0 && !ch.length) continue;
       publish.month += 1;
       if (inWeek) publish.week += 1;
-
-      const ch = normalizeBoosterPublicationChannels(payload["channels"]).channels;
       for (const c of ch) {
         if (typeof c === "string") {
           publish.channels[c] = (publish.channels[c] ?? 0) + 1;

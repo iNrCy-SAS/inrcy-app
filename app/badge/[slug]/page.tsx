@@ -419,6 +419,9 @@ export default async function BadgePage({ params }: { params: Promise<{ slug: st
     googleBusiness: Boolean(channelStates.gmb.connected && gmbUrl),
     facebook: Boolean(channelStates.facebook.connected && facebookUrl),
     instagram: Boolean(channelStates.instagram.connected && instagramUrl),
+    snapchat: Boolean(channelStates.snapchat?.premiumSocialAccess && channelStates.snapchat.connected && channelStates.snapchat.profile_url),
+    bluesky: Boolean(channelStates.bluesky?.premiumSocialAccess && channelStates.bluesky.connected && channelStates.bluesky.profile_url),
+    dailymotion: Boolean(channelStates.dailymotion?.premiumSocialAccess && channelStates.dailymotion.connected && channelStates.dailymotion.profile_url),
     threads: Boolean(channelStates.threads.pilotEnabled && channelStates.threads.connected && channelStates.threads.profile_url),
     linkedin: Boolean(channelStates.linkedin.connected && linkedinUrl),
     x: Boolean(channelStates.x.connected && xUrl),
@@ -474,6 +477,9 @@ export default async function BadgePage({ params }: { params: Promise<{ slug: st
   ].filter(Boolean) as ActionLinkProps[];
 
   const channelActions = [
+    shareSettings.snapchat && publicChannelCanShare.snapchat ? { href: channelStates.snapchat.profile_url || "", label: "Snapchat", iconSrc: "/icons/snapchat.svg", tone: "neutral" as ActionTone, trackingAction: "snapchat" } : null,
+    shareSettings.bluesky && publicChannelCanShare.bluesky ? { href: channelStates.bluesky.profile_url || "", label: "Bluesky", iconSrc: "/icons/bluesky.svg", tone: "neutral" as ActionTone, trackingAction: "bluesky" } : null,
+    shareSettings.dailymotion && publicChannelCanShare.dailymotion ? { href: channelStates.dailymotion.profile_url || "", label: "Dailymotion", iconSrc: "/icons/dailymotion.svg", tone: "neutral" as ActionTone, trackingAction: "dailymotion" } : null,
     shareSettings.threads && publicChannelCanShare.threads ? { href: channelStates.threads.profile_url || "", label: "Threads", iconSrc: "/icons/threads.svg", tone: "neutral" as ActionTone, trackingAction: "threads" } : null,
     shareSettings.inrSearch && publicChannelCanShare.inrSearch ? { href: inrSearchUrl, label: i18nT("inr_apos_search_6cbfd855"), iconSrc: inrSearchBubbleIcon.src, tone: "inrsearch" as ActionTone, trackingAction: "inr_search" } : null,
     shareSettings.siteWeb && publicChannelCanShare.siteWeb ? { href: siteWebUrl, label: i18nT("site_web_7e78af33"), iconSrc: siteWebIcon.src, tone: "site" as ActionTone, trackingAction: "site_web" } : null,

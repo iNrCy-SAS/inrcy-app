@@ -6,7 +6,7 @@ import type { DashboardOverviewMetrics } from "./DashboardModulesCard";
 import type { DashboardFluxBubbleData } from "./DashboardFluxBubble";
 import DashboardModulesCard from "./DashboardModulesCard";
 import DashboardStandardModulesCard from "./DashboardStandardModulesCard";
-import { isChannelConnectionEstablished } from "./dashboard-channel-presentation";
+import { isChannelConnectionEstablished, isChannelCounted } from "./dashboard-channel-presentation";
 import { DASHBOARD_TOOLS_ANCHOR_ID } from "../dashboard.scroll";
 import styles from "./DashboardExperience.module.css";
 
@@ -36,7 +36,7 @@ type Props = {
 
 export default function DashboardChannelsSection({ cockpit, generator, overview, fluxBubbleItems, goToModule, openPanel, onOpenChannelsHelp, onOpenStats, onOpenSites, onOpenGeneratorSettings, onOpenBoosterPublish, onOpenBoosterStats, standardMode = false, inrAgentEnabled = true, channelsOpen, onCloseChannels, initialSelectedKey, renderSelected }: Props) {
   const connected = fluxBubbleItems.filter(isChannelConnectionEstablished).length;
-  const total = fluxBubbleItems.length;
+  const total = fluxBubbleItems.filter(isChannelCounted).length;
 
   return (
     <section className={styles.experience}>

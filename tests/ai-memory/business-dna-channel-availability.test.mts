@@ -78,7 +78,7 @@ test("the analysis endpoint and hero use current Dashboard states, not the last 
   assert.match(workspace, /data-channel-status=\{channel\.status\}/);
   assert.match(content, /useState<BusinessDnaDashboardChannelAvailability\[\]>\(disconnectedAnalysisChannels\)/);
   assert.match(content, /if \(!Array\.isArray\(value\)\) return disconnectedAnalysisChannels\(\)/);
-  assert.match(content, /const visibleAnalysisChannels = analysisChannels\.filter\(\(channel\) => channel\.key !== "threads" \|\| metaPilotEnabled\)/);
+  assert.ok(content.includes("const visibleAnalysisChannels = analysisChannels.filter((channel) => isMetaPilotChannelVisible(channel.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess))"));
   assert.match(workspace, /channels\.map\(\(channel\) =>/);
   assert.match(workspace, /const selectable = channel\.status === "connected" && channel\.analyzable/);
   assert.match(workspace, /disabled=\{!selectable \|\| busy \|\| analyzing\}/);
@@ -87,7 +87,7 @@ test("the analysis endpoint and hero use current Dashboard states, not the last 
 });
 
 test("all Dashboard locales explain connection and analysis coverage states", () => {
-  const locales = ["fr-FR", "en-GB", "es-ES", "de-DE", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
+  const locales = ["fr-FR", "en-GB", "es-ES", "de-DE", "it-IT", "nl-NL", "pt-PT", "th-TH", "tr-TR", "zh-CN"];
   const requiredKeys = [
     "analysisChannelsAria",
     "analysisChannelConnected",

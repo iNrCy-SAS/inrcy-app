@@ -80,6 +80,27 @@ test("Stats accepts bounded polite direct requests without promoting requests fo
     assert.equal(inrAssistantUiSteps(request, context).some(step => step.command === "configure_stats_view"), false, request);
   }
 });
+test("Monthly stats for an admin Founder include only released sources and reject unverified direct reads", async () => {
+  const paths: string[] = [];
+  const common = { now: new Date("2026-11-05T10:00:00Z"), stillCurrent: async () => true,
+    read: async (path: string) => { paths.push(path); return {}; } };
+  for (const edition of ["basic", "standard", "founder", "premium"]) {
+    const result = await readInrAssistantStatsEvolution({ ...common, channel: "bluesky", edition, premiumSocialAccess: edition === "basic" || edition === "standard" });
+    assert.equal(result.status, "blocked");
+  }
+  const admin = { ...common, edition: "founder", premiumSocialAccess: true };
+  for (const channel of ["snapchat","dailymotion"] as const) {
+    assert.equal((await readInrAssistantStatsEvolution({ ...admin, channel })).status, "blocked");
+  }
+  assert.equal(paths.length, 0);
+  const result = await readInrAssistantStatsEvolution({ ...admin, channel: null });
+  assert.equal(result.ok, true);
+  const overviews = paths.filter(path => path.startsWith("/api/stats/overview"));
+  assert.equal(overviews.length, 2);
+  for (const path of overviews) {
+    assert.match(path, /bluesky/); assert.doesNotMatch(path, /snapchat|dailymotion/);
+  }
+});
 test("Basic monthly stats use the same measured calendar windows, keep absent values null and never substitute a cumulative source", async () => {
   const now = new Date("2026-11-05T10:00:00Z"), paths: string[] = [], periods = statsCalendarMonths(now);
   const result = await readInrAssistantStatsEvolution({ channel: "gmb", now, stillCurrent: async () => true, read: async path => {

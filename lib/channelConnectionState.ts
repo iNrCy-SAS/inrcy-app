@@ -1,3 +1,4 @@
+import { isChannelReleased } from "./socialChannelRelease.ts";
 import { resolveNativeChannelStates, type NativeChannelStates } from "@/lib/nativeChannelActivation";
 import { getNativeChannelPublicationEligibility } from "@/lib/inrSearchEligibility";
 import { asRecord, asString } from "@/lib/tsSafe";
@@ -37,7 +38,23 @@ type IntegrationLite = {
   created_at?: string | null;
 };
 
+type SocialState = {
+  premiumSocialAccess: boolean;
+  configured: boolean;
+  accountConnected: boolean;
+  connected: boolean;
+  expired: boolean;
+  requiresUpdate: boolean;
+  connection_status: ConnectionDisplayStatus;
+  resource_id: string | null;
+  username: string | null;
+  profile_url: string | null;
+};
+
 export type ChannelStates = {
+  snapchat: SocialState;
+  bluesky: SocialState;
+  dailymotion: SocialState;
   native_channels?: NativeChannelStates;
   site_web: {
     connected: boolean;
@@ -350,6 +367,36 @@ export async function getChannelConnectionStates(
     : getConnectionDisplayStatus(igConnected, "channel:instagram", igMeta);
   const igRequiresUpdate = igConnectionStatus === "needs_update";
 
+  let socialContract: Promise<boolean> | undefined;
+  async function loadSocialState(channel: "bluesky" | "snapchat" | "dailymotion"): Promise<SocialState> {
+    const row = latestIntegration(rows, channel, channel, channel);
+    const empty: SocialState = {
+      premiumSocialAccess: false, configured: false, accountConnected: false, connected: false,
+      expired: false, requiresUpdate: false, connection_status: "disconnected",
+      resource_id: null, username: null, profile_url: null,
+    };
+    if (!isChannelReleased(channel)) return empty;
+    try {
+      socialContract ??= import("@/lib/premiumSocialAccess").then(mod => mod.hasPremiumSocialAccess(userId));
+      if (!await socialContract) return empty;
+      if (!row.resource_id) return { ...empty, premiumSocialAccess: true };
+      const info = channel === "bluesky"
+        ? await (await import("@/lib/bluesky")).getBlueskyConnection(userId)
+        : channel === "dailymotion" ? await (await import("@/lib/dailymotion")).getDailymotionConnection(userId)
+        : await (await import("@/lib/snapchat")).getSnapchatConnection(userId);
+      const requiresUpdate = Boolean(info.needsReconnect ||
+        getConnectionDisplayStatus(info.connected, `channel:${channel}`, asRecord(row.meta)) === "needs_update");
+      const connected = info.configured && info.connected && !requiresUpdate;
+      const { normalizeChannelPublicUrl } = await import("./channelPublicUrl.ts");
+      const profile = normalizeChannelPublicUrl(channel, asString(asRecord(row.meta).profile_url) || info.url);
+      return { ...empty, premiumSocialAccess: true, configured: info.configured,
+        accountConnected: info.connected, connected, requiresUpdate,
+        connection_status: requiresUpdate ? "needs_update" : connected ? "connected" : "disconnected",
+        resource_id: asString(row.resource_id) || null, username: info.label || null, profile_url: profile.ok ? profile.url : null };
+    } catch { return empty; }
+  }
+  const [bluesky, snapchat, dailymotion] = await Promise.all([loadSocialState("bluesky"), loadSocialState("snapchat"), loadSocialState("dailymotion")]);
+
   const threads = metaPilotEnabled ? latestIntegration(rows, "threads", "threads", "threads") : {};
   const threadsMeta = asRecord(threads.meta);
   const threadsSettings = metaPilotEnabled ? asRecord(settings.threads) : {};
@@ -484,8 +531,11 @@ export async function getChannelConnectionStates(
     : getConnectionDisplayStatus(pinterestConnected, "channel:pinterest", pinterestMeta);
   const pinterestRequiresUpdate = pinterestConnectionStatus === "needs_update";
 
-  const x = latestIntegration(rows, "x", "x", "x");
-  const xSettings = asRecord(settings.x);
+  const storedX = latestIntegration(rows, "x", "x", "x");
+  const xAllowed = (hasIntegrationRecord(storedX) || Boolean(settings.x)) &&
+    await import("@/lib/xChannelAccess").then(mod => mod.hasXChannelAccess(userId)).catch(() => false);
+  const x = xAllowed ? storedX : {};
+  const xSettings = xAllowed ? asRecord(settings.x) : {};
   const xMeta = asRecord(x.meta);
   const xHasAccessToken = hasTruthyString(x.access_token_enc);
   const xHasRefreshToken = hasTruthyString(x.refresh_token_enc);
@@ -552,6 +602,7 @@ export async function getChannelConnectionStates(
   const gmbRequiresUpdate = gmbConnectionStatus === "needs_update";
 
   return {
+    bluesky, snapchat, dailymotion,
     site_web: {
       accountId: userId,
       urlSource: presence.source,

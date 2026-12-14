@@ -1,3 +1,4 @@
+import { assistantChannelAllowed } from "./inrAssistantPremiumSocial.ts";
 import { prepareInrAssistantMediaUiAction } from "./inrAssistantMediaUiTools.ts";
 import { prepareInrAssistantAdsUiAction } from "./inrAssistantAdsUiTools.ts";
 import { INR_ASSISTANT_ADS_FIELDS } from "./inrAssistantAdsUiCommands.ts";
@@ -85,7 +86,8 @@ function matchesScreenInputSchema(value: unknown, schema: JSONSchema7): boolean 
 }
 
 /** Schema selection reduces ambiguity; native executors still authorize every effect. */
-function screenCommandContract(options: { edition: DashboardEdition; clientContext?: InrAssistantClientContext | null }) {
+function screenCommandContract(options: { edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; clientContext?: InrAssistantClientContext | null }) {
+  const statsChannels = INR_ASSISTANT_STATS_CHANNELS.filter(channel => assistantChannelAllowed(options, channel));
   const all = Object.keys(SCREEN_COMMAND_FIELDS).filter(command => isInrAssistantScreenCommandAllowed(options.edition, command));
   const mounted = options.clientContext?.screen?.availableCommands?.filter(command => all.includes(command)) ?? [];
   // A named, server-verified document can be opened and exported in one request.
@@ -106,14 +108,14 @@ function screenCommandContract(options: { edition: DashboardEdition; clientConte
     businessFormAction: nullableEnum(["reset", "discard", "select_tab", "open_persistent_reset"]), businessFormTab: nullableEnum(INR_ASSISTANT_BUSINESS_FORM_TABS),
     name: nullableString(100), primaryText: nullableString(800), step: nullableEnum(INR_ASSISTANT_ADS_STEPS),
     mediaId: { type: ["string", "null"], format: "uuid" }, targetBytes: { type: ["integer", "null"], minimum: 5000000, maximum: 75000000 },
-    channel: nullableEnum(commands.includes("configure_ads_draft") ? ["meta", "google", "linkedin", "pinterest", "tiktok", "x", "openai", "all", ...INR_ASSISTANT_STATS_CHANNELS.filter(channel => !["linkedin", "pinterest", "tiktok", "x"].includes(channel))] : ["all", ...INR_ASSISTANT_STATS_CHANNELS]),
+    channel: nullableEnum(commands.includes("configure_ads_draft") ? ["meta", "google", "linkedin", "pinterest", "tiktok", "x", "openai", "all", ...statsChannels.filter(channel => !["linkedin", "pinterest", "tiktok", "x"].includes(channel))] : ["all", ...statsChannels]),
     metaSlot: nullableEnum(["feed", "story_reel"]),
     format: nullableEnum(formats), adaptationMode: nullableEnum(["safe_frame", "cover_crop"]),
     recipient: nullableString(254), subject: nullableString(220), bodyText: nullableString(6000),
     attachmentIds: { type: ["array", "null"], maxItems: 5, minItems: 1, items: { type: "string", format: "uuid" }, uniqueItems: true },
     adsChanges: { type: ["array", "null"], minItems: 1, maxItems: 40, items: { type: "object", properties: { field: { type: "string", enum: [...INR_ASSISTANT_ADS_FIELDS] }, valueJson: { type: "string", maxLength: 4000, description: "Valeur JSON du seul champ demandé." } }, required: ["field", "valueJson"], additionalProperties: false } },
     changes: { type: ["array", "null"], minItems: 1, maxItems: 8, items: { type: "object", properties: { field: { type: "string", enum: changeFields }, valueJson: { type: "string", maxLength: 18000, description: 'Valeur JSON valide ; pour les images : "image" avec les guillemets JSON.' } }, required: ["field", "valueJson"], additionalProperties: false } },
-    panel: nullableEnum(["all", "evolution", ...INR_ASSISTANT_STATS_CHANNELS]), evolutionView: nullableEnum(["measured", "index"]), metric: nullableEnum(["visibility", "clicks"]), indexRangeMonths: nullableEnum(INR_ASSISTANT_STATS_INDEX_RANGES),
+    panel: nullableEnum(["all", "evolution", ...statsChannels]), evolutionView: nullableEnum(["measured", "index"]), metric: nullableEnum(["visibility", "clicks"]), indexRangeMonths: nullableEnum(INR_ASSISTANT_STATS_INDEX_RANGES),
   };
   const schema: JSONSchema7 = { type: "object", properties: {
     command: { type: "string", enum: commands }, instructionQuote: { type: "string", minLength: 1, maxLength: 1200, description: "Extrait exact contenant seulement le verbe et l’objet de cette étape, sans proposition introductive ni autre étape." },
@@ -149,7 +151,7 @@ function screenCommandContract(options: { edition: DashboardEdition; clientConte
   };
 }
 
-export function createInrAssistantUiTools(options: { accountId: string; actorUserId?: string; edition: DashboardEdition; currentUserMessage: string; supabase?: Pick<SupabaseClient, "from">; clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean }) {
+export function createInrAssistantUiTools(options: { accountId: string; actorUserId?: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; supabase?: Pick<SupabaseClient, "from">; clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean }) {
   // Request-local only. A requested document never changes the browser snapshot.
   let requestedDocument: { kind: "quote" | "invoice"; id: string } | undefined;
   const screenContract = screenCommandContract(options);
@@ -158,12 +160,20 @@ export function createInrAssistantUiTools(options: { accountId: string; actorUse
       strict: true,
       description: "Ouvrir l’écran iNrCy demandé sans clic sur un lien. Choisir une destination du catalogue. documentId null pour un module ; pour ouvrir un devis/facture précis, choisir quotes/invoices et son ID obtenu par readCommercialDocuments, vérifié dans le compte actif. Aucun envoi, réglage, paiement ou OAuth. Le navigateur protège les modifications non enregistrées. Ne pas annoncer l’écran ouvert avant son ouverture.",
       inputSchema: jsonSchema<{ destination: string; documentId?: string | null; instructionQuote: string }>({ type: "object", properties: {
-        destination: { type: "string", enum: INR_ASSISTANT_NAVIGATION_DESTINATIONS.filter(destination => { const target = getInrAssistantNavigation(destination); return target && !(options.edition === 'basic' && ['publication_agent_settings', 'stats_agent_settings'].includes(destination)) && isDashboardDestinationAllowedForEdition(target.href, options.edition); }) },
+        destination: { type: "string", enum: INR_ASSISTANT_NAVIGATION_DESTINATIONS.filter(destination => { if (!assistantChannelAllowed(options, destination)) return false; const target = getInrAssistantNavigation(destination); return target && !(options.edition === 'basic' && ['publication_agent_settings', 'stats_agent_settings'].includes(destination)) && isDashboardDestinationAllowedForEdition(target.href, options.edition); }) },
         documentId: { type: ["string", "null"], format: "uuid" },
         instructionQuote: { type: "string", minLength: 1, maxLength: 1200 },
       }, required: ["destination", "documentId", "instructionQuote"], additionalProperties: false }),
       execute: async input => {
         const target = getInrAssistantNavigation(input.destination, input.documentId);
+        if (input.destination === "x" && !assistantChannelAllowed(options, input.destination)) {
+          return { ok: false, status: "blocked", message: "X nécessite le pack Premium pour les nouveaux inscrits." };
+        }
+        if (["snapchat","bluesky","dailymotion"].includes(input.destination) && (!assistantChannelAllowed(options, input.destination)
+          || typeof input.instructionQuote !== "string" || getDirectInrAssistantNavigationRequest(input.instructionQuote)?.destination !== input.destination
+          || getDirectInrAssistantNavigationRequest(options.currentUserMessage)?.destination !== input.destination)) {
+          return { ok: false, status: "blocked", message: "Ce canal requiert une demande explicite et un abonnement Premium actif." };
+        }
         if (!target || ['publication_agent_settings', 'stats_agent_settings'].includes(input.destination) && (options.edition === 'basic' || typeof input.instructionQuote !== 'string' || getDirectInrAssistantNavigationRequest(input.instructionQuote)?.destination !== input.destination || getDirectInrAssistantNavigationRequest(options.currentUserMessage)?.destination !== input.destination) || !isDashboardDestinationAllowedForEdition(target.href, options.edition) || typeof input.instructionQuote !== "string" || !input.instructionQuote.trim() ||
           !options.currentUserMessage.includes(input.instructionQuote) || !isInrAssistantNavigationRequest(input.instructionQuote) ||
           !isInrAssistantNavigationRequest(options.currentUserMessage) || options.canStartWork?.() === false) {
@@ -186,6 +196,7 @@ export function createInrAssistantUiTools(options: { accountId: string; actorUse
       description: screenContract.description,
       inputSchema: jsonSchema<{ command: "configure_business_form" | "export_document_pdf" | "configure_ads_draft" | "save_ads_draft" | "configure_video_retouch" | "configure_mail_draft" | "prepare_document_mail" | InrAssistantMediaUiCommandName | InrAssistantMailLifecycleName | InrAssistantStudioUiCommandName | InrAssistantStatsUiCommandName | "download_badge_qr" | InrAssistantWebsiteUiCommand["command"]; instructionQuote: string; documentId?: string | null; documentKind?: "quote" | "invoice" | null; recipient?: string | null; patch?: Record<string, unknown> | null }>(screenContract.schema, { validate: screenContract.validate }),
       execute: async input => {
+        if (input.command === "configure_stats_view" && [input.patch?.channel, input.patch?.panel].some(key => !assistantChannelAllowed(options, key))) return {ok:false,status:"not_included",message:"Ce canal nécessite un abonnement Premium actif."};
         if (!isInrAssistantScreenCommandAllowed(options.edition, input.command)) return { ok: false, status: "not_included", message: "Cette commande n’est pas incluse dans l’offre du compte. Aucun changement effectué." };
         const businessFormAction = await prepareInrAssistantBusinessFormUiAction(input, options); if (businessFormAction) return businessFormAction;
         const websiteAction = await prepareInrAssistantWebsiteUiAction(input, options); if (websiteAction) return websiteAction;

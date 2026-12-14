@@ -1,5 +1,6 @@
 "use client";
 
+import { isChannelReleased } from "@/lib/socialChannelRelease";
 import { createTranslator, useTranslations } from "next-intl";
 import { normalizeAppLocale } from "@/i18n/config";
 
@@ -46,6 +47,9 @@ type InrBadgeSettingsChannels = {
   facebook: InrBadgeChannelStatus;
   instagram: InrBadgeChannelStatus;
   threads?: InrBadgeChannelStatus;
+  snapchat?: InrBadgeChannelStatus;
+  bluesky?: InrBadgeChannelStatus;
+  dailymotion?: InrBadgeChannelStatus;
   linkedin: InrBadgeChannelStatus;
   x?: InrBadgeChannelStatus;
   pinterest?: InrBadgeChannelStatus;
@@ -456,7 +460,7 @@ export default function InrBadgeSettingsContent({
 }: Props) {
   const i18nT = useTranslations("settings");
   const dashboardEdition = useDashboardEdition();
-  const { metaPilotEnabled, actorUserId, activeAccountId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, actorUserId, activeAccountId } = useDashboardViewerAccess();
   const standardMode = isStandardDashboardEdition(dashboardEdition);
   const storageKey = useMemo(() => getStorageKey(profile, publicUrl), [profile, publicUrl]);
   const [settings, setSettings] = useState<ShareSettings>(() =>
@@ -663,10 +667,15 @@ export default function InrBadgeSettingsContent({
     { key: "siteWeb", label: i18nT("site_web_7e78af33"), connected: canShareChannel(channels.siteWeb), helper: i18nT("disponible_si_le_site_web_est_8e4d92e0") },
     { key: "googleBusiness", label: i18nT("google_business_a605b655"), connected: canShareChannel(channels.googleBusiness), helper: i18nT("disponible_si_google_business_est_connecte_39bbde49") },
     { key: "facebook", label: i18nT("facebook_82da67b2"), connected: canShareChannel(channels.facebook), helper: i18nT("disponible_si_la_page_facebook_est_8a5a0eb7") },
+    ...(premiumSocialAccess ? [
+      { key: "bluesky" as ShareKey, label: "Bluesky", connected: canShareChannel(channels.bluesky || { connected: false }), helper: "Bluesky" },
+      { key: "dailymotion" as ShareKey, label: "Dailymotion", connected: canShareChannel(channels.dailymotion || { connected: false }), helper: "Dailymotion" },
+      { key: "snapchat" as ShareKey, label: "Snapchat", connected: canShareChannel(channels.snapchat || { connected: false }), helper: "Snapchat" },
+    ].filter(item => isChannelReleased(item.key)) : []),
     ...(metaPilotEnabled ? [{ key: "threads" as ShareKey, label: "Threads", connected: canShareChannel(channels.threads || { connected: false }), helper: "Threads" }] : []),
     { key: "instagram", label: i18nT("instagram_5721bbef"), connected: canShareChannel(channels.instagram), helper: i18nT("disponible_si_instagram_est_connecte_avec_8ba9a12c") },
     { key: "linkedin", label: i18nT("linkedin_6b6390a4"), connected: canShareChannel(channels.linkedin), helper: i18nT("disponible_si_linkedin_est_connecte_avec_c95a8863") },
-    { key: "x", label: "X", connected: canShareChannel(channels.x || { connected: false }), helper: i18nT("disponible_si_linkedin_est_connecte_avec_c95a8863").replace(/LinkedIn/gi, "X") },
+    ...(xChannelAccess ? [{ key: "x" as ShareKey, label: "X", connected: canShareChannel(channels.x || { connected: false }), helper: i18nT("disponible_si_linkedin_est_connecte_avec_c95a8863").replace(/LinkedIn/gi, "X") }] : []),
     { key: "pinterest", label: i18nT("pinterest_a45a7994"), connected: canShareChannel(channels.pinterest || { connected: false }), helper: i18nT("disponible_si_pinterest_est_connecte_avec_df07a312") },
     { key: "tiktok", label: i18nT("tiktok_fc49f156"), connected: canShareChannel(channels.tiktok), helper: i18nT("disponible_si_tiktok_est_connecte_avec_b74a1d82") },
     { key: "youtubeShorts", label: i18nT("youtube_558865a1"), connected: canShareChannel(channels.youtubeShorts || { connected: false }), helper: i18nT("disponible_si_youtube_est_configure_avec_c9a7a776") },

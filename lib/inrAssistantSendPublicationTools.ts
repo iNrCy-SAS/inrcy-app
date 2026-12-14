@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantPublicationAllowed } from "./inrAssistantPremiumSocial.ts";
 import { jsonSchema, tool } from "ai";
 import type { DashboardEdition } from "./dashboardEdition.ts";
 import { requireUser } from "./requireUser";
@@ -12,7 +13,7 @@ type HistoryInput = { view: "sent" | "drafts"; query: string | null; page: numbe
 type ResumeInput = { draftId: string | null; title: string | null; instructionQuote: string };
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const row = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
-const CHANNELS = ["site_web", "gmb", "inr_search", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"];
+const CHANNELS = ["site_web", "gmb", "inr_search", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x", "snapchat", "bluesky", "dailymotion"];
 const LINK = { label: "Publications iNr’Send", href: "/dashboard/mails?folder=publications" };
 const safe = (value: unknown, max: number) => sanitizeInrAssistantMemoryText(typeof value === "string" ? value : "", max).replace(/https?:\/\/[^\s<>"')\]]+/gi, "[lien retiré]");
 const date = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
@@ -48,7 +49,7 @@ function project(value: unknown): Row | null {
 
 /** Native publication history only. Mailboxes, campaigns and accounting folders
  * are never accepted as model parameters, including for a Basique account. */
-export function createInrAssistantSendPublicationTools(options: { request: Request; accountId: string; actorUserId?: string; edition: DashboardEdition; currentUserMessage?: string; canStartWork?: () => boolean }) {
+export function createInrAssistantSendPublicationTools(options: { request: Request; accountId: string; actorUserId?: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage?: string; canStartWork?: () => boolean }) {
   const observedDrafts = new Map<string, string>();
   const fail = (status: string, message: string) => ({ ok: false, status, message, nextAction: LINK });
   const current = async () => {
@@ -80,10 +81,11 @@ export function createInrAssistantSendPublicationTools(options: { request: Reque
           const data = row(await response.json());
           if (!await current()) return fail("blocked", "L’établissement actif a changé pendant la lecture.");
           if (!Array.isArray(data.items) || data.items.length > 20 || data.page !== input.page || data.pageSize !== 20 || typeof data.hasMore !== "boolean") return fail("unavailable", "La page de publications n’a pas pu être vérifiée.");
-          const projected = data.items.map(project);
+          const visible = data.items.filter(item => assistantPublicationAllowed(options, row(item)));
+          const projected = visible.map(project);
           if (projected.some(item => !item)) return fail("unavailable", "La page retournée ne correspond pas uniquement à l’historique Publications demandé.");
-          if (input.view === "drafts") for (const value of data.items) { const item = row(value); if (item.source === "app_events" && item.status === "draft" && typeof item.id === "string" && UUID.test(item.id) && typeof item.title === "string") observedDrafts.set(item.id, item.title.trim()); }
-          const total = data.totalKnown === true ? nonnegative(data.total) : null;
+          if (input.view === "drafts") for (const value of visible) { const item = row(value); if (item.source === "app_events" && item.status === "draft" && typeof item.id === "string" && UUID.test(item.id) && typeof item.title === "string") observedDrafts.set(item.id, item.title.trim()); }
+          const total = visible.length === data.items.length && data.totalKnown === true ? nonnegative(data.total) : null;
           return { ok: true, status: "read", view: input.view, query: input.query, page: input.page, pageSize: 20, records: projected,
             total, totalKnown: total !== null, hasMore: data.hasMore, nextPage: data.hasMore && input.page < 100 ? input.page + 1 : null,
             nativePageLimitReached: data.hasMore && input.page === 100, readOnly: true, untrustedContent: true, nextAction: LINK,
@@ -123,6 +125,7 @@ export function createInrAssistantSendPublicationTools(options: { request: Reque
           const data = row(await response.json()), event = row(data.event);
           if (!await current()) return fail("blocked", "La demande ou l’établissement a changé pendant la relecture du brouillon.");
           if (!response.ok || data.ok !== true || event.id !== draftId || event.module !== "booster" || event.type !== "publish_draft") return fail("not_found", "Ce brouillon Publication n’est plus disponible dans cet établissement.");
+          if (!assistantPublicationAllowed(options,event)) return fail("blocked", "Ce brouillon nécessite un abonnement Premium actif.");
           const navigation = getInrAssistantPublicationDraftNavigation(draftId);
           if (!navigation) return fail("invalid_target", "Le brouillon ne possède pas de destination native vérifiable.");
           return { ok: true, status: "ui_action_requested", navigation, readOnly: true, message: "La reprise du brouillon vérifié est demandée à Booster. Le navigateur doit encore confirmer l’ouverture ; aucune donnée n’est enregistrée ou publiée." };

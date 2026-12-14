@@ -306,6 +306,9 @@ const allowedChannels: BoosterChannels[] = [
   "facebook",
   "instagram",
   "threads",
+  "bluesky",
+  "snapchat",
+  "dailymotion",
   "linkedin",
   "tiktok",
   "youtube_shorts",
@@ -593,6 +596,10 @@ const handler = async (req: Request) => {
     const requestParseStartedAt = Date.now();
     const parsedRequest = await readBoosterGenerationRequest(req);
     const body = normalizeSiteWebPublicationPayload(parsedRequest.body) as Payload;
+    if (Array.isArray(body.channels) && body.channels.some(c => c === "snapchat" || c === "bluesky" || c === "dailymotion") &&
+        !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, body.channels, authUserId)) {
+      return NextResponse.json({ error: "Ce canal nécessite un abonnement Premium actif.", code: "premium_social_required" }, { status: 403 });
+    }
     if (Array.isArray(body.channels) && body.channels.includes("threads") && !(await isMetaChannelPilotEnabledForActorAndAccount(supabase, userId))) return metaChannelPilotDeniedResponse();
     const generationRequestId = normalizeBoosterGenerationRequestId(
       body.generationRequestId,

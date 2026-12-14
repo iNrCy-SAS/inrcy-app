@@ -100,6 +100,7 @@
 .contentCheck[data-complete="true"] { color: #64d9b1; font-weight: 750; }
 .channelOptions { display: grid; grid-template-columns: 51px minmax(0,1fr); align-items: start; gap: 7px; min-width: 0; }
 .optionsLabel { color: #bfd0e7; font-size: 12px; font-weight: 650; padding-top: 8px; }
+.card[data-channel="dailymotion"] .optionsControls { grid-column: 1 / -1; }
 .optionsControls { display: grid; gap: 6px; min-width: 0; }
 .channelMusic { display: flex; min-width: 0; }
 .channelMusic :global([data-soundtrack-inline]) { display: grid; width: 100%; }

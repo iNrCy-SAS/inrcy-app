@@ -89,11 +89,12 @@ export default function NativePublicationPreview({ preview, title, content, cta,
   const channel = preview.channelKey;
   const [videoWidth, videoHeight] = String(video?.aspectRatio || "").split("/").map(Number);
   const isYoutubeShort = channel === "youtube_shorts" && Boolean(video) && videoWidth > 0 && videoHeight >= videoWidth && Number(video?.duration || 0) <= 180;
-  const isVertical = channel === "tiktok" || isYoutubeShort;
+  const isVertical = channel === "snapchat" || channel === "tiktok" || isYoutubeShort;
+  const isDailymotion = channel === "dailymotion";
   const isSite = channel === "site_web" || channel === "inr_search";
   const isInstagram = channel === "instagram";
   const isPinterest = channel === "pinterest";
-  const naturalWidth = device === "mobile" ? 375 : isVertical ? 330 : isInstagram ? 850 : isPinterest ? 800 : isSite ? 860 : channel === "youtube_shorts" ? 760 : channel === "gmb" ? 480 : 560;
+  const naturalWidth = device === "mobile" ? 375 : isVertical ? 330 : isInstagram ? 850 : isPinterest ? 800 : isSite ? 860 : channel === "youtube_shorts" || isDailymotion ? 760 : channel === "gmb" ? 480 : 560;
   useEffect(() => {
     const panel = panelRef.current, scene = sceneRef.current;
     if (!panel || !scene) return;
@@ -117,8 +118,8 @@ export default function NativePublicationPreview({ preview, title, content, cta,
   const showAfterMedia = isInstagram || isPinterest || channel === "gmb";
   const media = <NativeMedia key={`${channel}-${device}`} images={images} video={video} channel={channel} vertical={isVertical} onOpen={onOpen} />;
   const avatar = <span className={css.avatar}>{initial}</span>;
-  const accountHeader = <div className={css.accountHeader}>{avatar}<div><strong>{channel === "x" || channel === "threads" ? handle : account}</strong><small>{channel === "linkedin" ? preview.channelLabel : boosterT("wizard_preview_now")}<span aria-hidden="true"> · ◉</span></small></div><span className={css.moreMenu} aria-hidden="true">•••</span></div>;
-  const copy = <div className={css.copy} data-expanded={expanded}>
+  const accountHeader = <div className={css.accountHeader}>{avatar}<div><strong>{channel === "x" || channel === "bluesky" || channel === "threads" ? handle : account}</strong><small>{channel === "linkedin" ? preview.channelLabel : boosterT("wizard_preview_now")}<span aria-hidden="true"> · ◉</span></small></div><span className={css.moreMenu} aria-hidden="true">•••</span></div>;
+  const copy = channel === "snapchat" ? (content ? <div className={css.copy}>{content}</div> : null) : <div className={css.copy} data-expanded={expanded}>
     {isSite ? <>
       {title ? <h2 dangerouslySetInnerHTML={{ __html: renderSafeSiteInlineHtml(title) }} /> : null}
       {content ? <div className={css.contentText} dangerouslySetInnerHTML={{ __html: renderSafeSiteInlineHtml(content) }} /> : null}
@@ -130,7 +131,7 @@ export default function NativePublicationPreview({ preview, title, content, cta,
   const actions = <div className={css.postActions} aria-hidden="true">
     <span><Icon name={channel === "facebook" || channel === "linkedin" ? "like" : "heart"} />{channel === "facebook" || channel === "linkedin" ? shellT("j_aime_b75f4622") : null}</span>
     <span><Icon name="comment" />{channel === "facebook" || channel === "linkedin" ? shellT("commenter_bf4df9c0") : null}</span>
-    <span><Icon name={channel === "x" || channel === "threads" || channel === "linkedin" ? "repeat" : "share"} />{channel === "facebook" ? shellT("partager_cbcb7f0c") : channel === "linkedin" ? shellT("republier_d9aef6c4") : null}</span>
+    <span><Icon name={channel === "x" || channel === "bluesky" || channel === "threads" || channel === "linkedin" ? "repeat" : "share"} />{channel === "facebook" ? shellT("partager_cbcb7f0c") : channel === "linkedin" ? shellT("republier_d9aef6c4") : null}</span>
     <span className={css.saveAction}><Icon name="save" /></span>
   </div>;
 
@@ -144,6 +145,10 @@ export default function NativePublicationPreview({ preview, title, content, cta,
               {channel === "youtube_shorts" ? <div className={css.youtubeTitle}><span>{account}</span><span className={css.subscribe}>{boosterT("wizard_preview_subscribe")}</span></div> : null}
             </> : channel === "youtube_shorts" ? <>
               {media}{copy}<div className={css.youtubeAccount}>{accountHeader}<span className={css.subscribe}>{boosterT("wizard_preview_subscribe")}</span></div>{actions}
+            </> : isDailymotion ? <>
+              {video ? media : <div className={css.missingVideo}>{boosterT("dailymotion_video_required")}</div>}
+              {copy}
+              <div className={css.videoIdentity}>{accountHeader}<span aria-hidden="true"><Icon name="share" /><Icon name="save" /></span></div>
             </> : isSite ? <>
               <div className={css.siteHeading}><strong>{boosterT("wizard_preview_news")}</strong></div><div className={css.siteArticle}>{media}{copy}</div>
             </> : isPinterest ? <>

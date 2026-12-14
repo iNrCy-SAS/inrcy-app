@@ -1,3 +1,4 @@
+import { isChannelReleased } from "@/lib/socialChannelRelease";
 import { getActiveBrowserUserId, readAccountCacheValue, writeAccountCacheValue } from "@/lib/browserAccountCache";
 import { DASHBOARD_CACHE_KEYS } from "@/lib/dashboardCacheKeys";
 import { ACTIVE_INRCY_ACCOUNT_EVENT } from "@/lib/multicompte/constants";
@@ -9,14 +10,16 @@ import type { CubeKey, Overview } from "./stats.shared.types";
 type LoadOptions = { accountId: string; channels: string; force?: boolean };
 type InternalHistory = { results?: Array<{ month: string; inrbadge: MonthlyMeasuredMetrics; inr_search: MonthlyMeasuredMetrics }> };
 const pending = new Map<string, Promise<MeasuredEvolutionMonth[] | null>>();
+const releasedChannelKey = (channels: string) => channelKey(channels.split(",").filter(isChannelReleased).join(","));
 const isActiveAccount = (accountId: string) => Boolean(accountId) && (getActiveBrowserUserId() || accountId) === accountId;
 
 /** Same catalogue as iNr'Stats, including the account's edition and pilot access. */
-export function statsEvolutionChannels(standardMode: boolean, metaPilotEnabled: boolean): string {
+export function statsEvolutionChannels(standardMode: boolean, metaPilotEnabled: boolean, premiumSocialAccess = false): string {
   const keys: CubeKey[] = ["inrbadge", "site_web", "gmb", "inr_search", "facebook", "instagram", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"];
+  if (premiumSocialAccess) keys.push("snapchat", "bluesky", "dailymotion");
   if (metaPilotEnabled) keys.push("threads");
   if (!standardMode) keys.push("mails");
-  return channelKey(keys.join(","));
+  return releasedChannelKey(keys.join(","));
 }
 
 /** Synchronous hydration avoids rendering empty bars before the cache effect runs. */
@@ -24,14 +27,15 @@ export function readBrowserMeasuredEvolution(accountId: string, channels: string
   if (!isActiveAccount(accountId)) return null;
   return readMeasuredEvolutionCache(
     readAccountCacheValue(DASHBOARD_CACHE_KEYS.statsEvolution, accountId),
-    accountId, channelKey(channels), statsCalendarMonths(),
+    accountId, releasedChannelKey(channels), statsCalendarMonths(),
   );
 }
 
 /** Dashboard warmup and the tool share one request, scoped to the account and calendar windows. */
 export function loadMeasuredEvolution({ accountId, channels, force = false }: LoadOptions): Promise<MeasuredEvolutionMonth[] | null> {
   if (!isActiveAccount(accountId)) return Promise.resolve(null);
-  const requestedKeys = channelKey(channels);
+  const requestedKeys = releasedChannelKey(channels);
+  if (!requestedKeys) return Promise.resolve(null);
   const windows = statsCalendarMonths();
   const key = `${accountId}:${requestedKeys}:${windows.map(month => `${month.start}/${month.end}`).join(",")}`;
   const cached = !force && readBrowserMeasuredEvolution(accountId, requestedKeys);

@@ -1,27 +1,45 @@
-/** Apply the trusted Meta rollout to API payloads and older browser snapshots. */
-export function isMetaPilotChannelVisible(channel: unknown, enabled: boolean): boolean {
-  return enabled || String(channel || "").trim().toLowerCase() !== "threads";
+import { isChannelReleased } from "./socialChannelRelease.ts";
+/** Apply the trusted account's channel rights to API payloads and older browser snapshots. */
+export function isMetaPilotChannelVisible(channel: unknown, enabled: boolean, premiumSocialAccess = false, xChannelAccess = false): boolean {
+  const key = String(channel || "").trim().toLowerCase().split(":", 1)[0];
+  if (!isChannelReleased(key)) return false;
+  if (key === "x" || key === "twitter" || key === "twitter_x" || key === "x_twitter") return xChannelAccess;
+  if (key === "threads") return enabled;
+  return premiumSocialAccess || (key !== "snapchat" && key !== "bluesky" && key !== "dailymotion");
 }
 
-function itemUsesOnlyThreads(item: unknown): boolean {
+function inaccessibleItem(item: unknown, enabled: boolean, premium: boolean, xChannelAccess: boolean): boolean {
   if (!item || typeof item !== "object" || Array.isArray(item)) return false;
   const row = item as Record<string, unknown>;
-  if (String(row.channel || row.channel_key || row.source || "").toLowerCase() === "threads") return true;
+  const visible = (key: unknown) => isMetaPilotChannelVisible(key, enabled, premium, xChannelAccess);
+  if (![row.channel, row.channel_key, row.targetKey, row.source, row.key].every(visible)) return true;
   const payload = row.payload && typeof row.payload === "object" ? row.payload as Record<string, unknown> : {};
   const channels = row.targetChannels ?? row.channels ?? payload.channels ?? payload.targetChannels;
-  return Array.isArray(channels) && channels.length > 0 && channels.every((value) => !isMetaPilotChannelVisible(value, false));
+  return Array.isArray(channels) && channels.length > 0 && !channels.some(visible);
 }
 
-export function filterMetaPilotItems<T>(items: readonly T[], enabled: boolean): T[] {
-  return enabled ? [...items] : items.filter((item) => !itemUsesOnlyThreads(item)).map((item) => filterMetaPilotPayload(item, false));
+export function filterMetaPilotItems<T>(items: readonly T[], enabled: boolean, premiumSocialAccess = false, xChannelAccess = false): T[] {
+  return items.filter(item => !inaccessibleItem(item, enabled, premiumSocialAccess, xChannelAccess))
+    .map(item => filterMetaPilotPayload(item, enabled, premiumSocialAccess, xChannelAccess));
 }
 
-export function filterMetaPilotPayload<T>(value: T, enabled: boolean): T {
-  if (enabled || value === null || typeof value !== "object") return value;
+export function filterMetaPilotPayload<T>(value: T, enabled: boolean, premiumSocialAccess = false, xChannelAccess = false): T {
+  if (value === null || typeof value !== "object" ||
+    (enabled && premiumSocialAccess && xChannelAccess && isChannelReleased("snapchat") && isChannelReleased("dailymotion"))) return value;
+  const visible = (key: unknown) => isMetaPilotChannelVisible(key, enabled, premiumSocialAccess, xChannelAccess);
   if (Array.isArray(value)) {
-    return value.filter((item) => isMetaPilotChannelVisible(item, false) && !itemUsesOnlyThreads(item)).map((item) => filterMetaPilotPayload(item, false)) as T;
+    const clean = value.filter(item => visible(item) && !inaccessibleItem(item, enabled, premiumSocialAccess, xChannelAccess))
+      .map(item => filterMetaPilotPayload(item, enabled, premiumSocialAccess, xChannelAccess));
+    return clean.length === value.length && clean.every((item, index) => Object.is(value[index], item)) ? value : clean as T;
   }
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>)
-    .filter(([key]) => isMetaPilotChannelVisible(key, false))
-    .map(([key, item]) => [key, filterMetaPilotPayload(item, false)])) as T;
+  const entries = Object.entries(value as Record<string, unknown>);
+  const clean = entries
+    .filter(([key, item]) => {
+      if (key === "x" && typeof item === "number") return true; // preserve media coordinates
+      const field = /^(snapchat|bluesky|dailymotion|x|twitter)(?:[A-Z_])/.exec(key);
+      return visible(field?.[1] ?? key);
+    })
+    .map(([key, item]) => [key, filterMetaPilotPayload(item, enabled, premiumSocialAccess, xChannelAccess)] as const);
+  return clean.length === entries.length && clean.every(([, item], index) => Object.is(entries[index][1], item))
+    ? value : Object.fromEntries(clean) as T;
 }

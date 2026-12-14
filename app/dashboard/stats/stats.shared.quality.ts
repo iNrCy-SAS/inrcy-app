@@ -117,9 +117,14 @@ export function buildProvenance(cubeKey: CubeKey, ov: Overview, t: StatsTranslat
     ];
   }
 
-  if (cubeKey === "threads") {
-    const m = ov.sources?.threads?.metrics;
-    return [{ label: t("vues_ff576f2b"), value: safeNum(m?.totals?.views), colorVar: "--cSocial" }, { label: t("interactions_0b3583ec"), value: safeNum(m?.totals?.total_interactions), colorVar: "--cGoogle" }];
+  if (cubeKey === "threads" || cubeKey === "snapchat" || cubeKey === "bluesky" || cubeKey === "dailymotion") {
+    const m = ov.sources?.[cubeKey]?.metrics;
+    const parts = ["likes", "replies", "shares", "quotes"].filter(key => typeof m?.totals?.[key] === "number");
+    const interactions = m?.totals?.total_interactions ?? (parts.length ? sumMetricValues(m, parts) : null);
+    return [
+      ...(typeof m?.totals?.views === "number" ? [{ label: t("vues_ff576f2b"), value: m.totals.views, colorVar: "--cSocial" }] : []),
+      ...(typeof interactions === "number" ? [{ label: t("interactions_0b3583ec"), value: interactions, colorVar: "--cGoogle" }] : []),
+    ];
   }
 
   if (cubeKey === "instagram") {
@@ -228,7 +233,7 @@ export function computeQuality(cubeKey: CubeKey, ov: Overview, t: StatsTranslato
     return { score, ...localizedQualityLabel(score, t) };
   }
 
-  if (cubeKey === "facebook" || cubeKey === "instagram" || cubeKey === "threads" || cubeKey === "linkedin" || cubeKey === "x" || cubeKey === "tiktok" || cubeKey === "youtube_shorts" || cubeKey === "pinterest") {
+  if (cubeKey === "facebook" || cubeKey === "instagram" || cubeKey === "threads" || cubeKey === "snapchat" || cubeKey === "bluesky" || cubeKey === "dailymotion" || cubeKey === "linkedin" || cubeKey === "x" || cubeKey === "tiktok" || cubeKey === "youtube_shorts" || cubeKey === "pinterest") {
     return computeSocialQuality(cubeKey, ov, t);
   }
 
@@ -255,10 +260,10 @@ export function computeQuality(cubeKey: CubeKey, ov: Overview, t: StatsTranslato
   return { score, ...localizedQualityLabel(score, t) };
 }
 
-export function getSocialMetrics(cubeKey: "facebook" | "instagram" | "threads" | "linkedin" | "x" | "tiktok" | "youtube_shorts" | "pinterest", ov: Overview) {
-  if (cubeKey === "threads") {
-    const m = ov.sources?.threads?.metrics;
-    return { audience: safeNum(m?.audience?.followers_count), engagement: safeNum(m?.totals?.total_interactions), conversions: safeNum(m?.totals?.clicks), visibility: safeNum(m?.totals?.views) };
+export function getSocialMetrics(cubeKey: "facebook" | "instagram" | "threads" | "bluesky" | "snapchat" | "dailymotion" | "linkedin" | "x" | "tiktok" | "youtube_shorts" | "pinterest", ov: Overview) {
+  if (cubeKey === "threads" || cubeKey === "snapchat" || cubeKey === "bluesky" || cubeKey === "dailymotion") {
+    const m = ov.sources?.[cubeKey]?.metrics;
+    return { audience: safeNum(m?.audience?.followers_count), engagement: safeNum(m?.totals?.total_interactions ?? sumMetricValues(m, ["likes", "replies", "shares", "quotes"])), conversions: safeNum(m?.totals?.clicks), visibility: safeNum(m?.totals?.views) };
   }
   const m =
     cubeKey === "facebook"
@@ -344,12 +349,12 @@ export function getSocialMetrics(cubeKey: "facebook" | "instagram" | "threads" |
   return { audience, engagement, conversions, visibility };
 }
 
-function computeSocialQuality(cubeKey: "facebook" | "instagram" | "threads" | "linkedin" | "x" | "tiktok" | "youtube_shorts" | "pinterest", ov: Overview, t: StatsTranslator) {
+function computeSocialQuality(cubeKey: "facebook" | "instagram" | "threads" | "bluesky" | "snapchat" | "dailymotion" | "linkedin" | "x" | "tiktok" | "youtube_shorts" | "pinterest", ov: Overview, t: StatsTranslator) {
   const connected =
     cubeKey === "facebook"
       ? !!ov?.sources?.facebook?.connected
-      : cubeKey === "threads"
-        ? !!ov?.sources?.threads?.connected
+      : cubeKey === "threads" || cubeKey === "snapchat" || cubeKey === "bluesky" || cubeKey === "dailymotion"
+        ? !!ov?.sources?.[cubeKey]?.connected
       : cubeKey === "instagram"
         ? !!ov?.sources?.instagram?.connected
         : cubeKey === "x"

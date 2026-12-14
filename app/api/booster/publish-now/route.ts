@@ -1,3 +1,4 @@
+import { groupPublicationVideoSources } from "@/lib/inrAgentChannelMedia";
 import { isMetaChannelPilotEnabledForAccount, isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
 import { resolveInstagramAuthMode } from "@/lib/instagramAuthMode";
 import { ensureMetaDirectAccessToken } from "@/lib/metaDirectTokens";
@@ -76,6 +77,7 @@ import { withApi } from "@/lib/observability/withApi";
 import { invalidateBoosterGenerationContext } from "@/lib/boosterGenerationContext";
 import { getAppBubbleAccessMapForUser } from "@/lib/appBubbleAccessServer";
 import { isBubbleEnabled, type AppBubbleKey } from "@/lib/bubbleAccess";
+import { isChannelReleased } from "@/lib/socialChannelRelease";
 import {
   GOOGLE_BUSINESS_RECONNECT_USER_MESSAGE,
   INSTAGRAM_RECONNECT_USER_MESSAGE,
@@ -328,6 +330,9 @@ const PUBLICATION_BUBBLE_KEYS: Record<ChannelKey, AppBubbleKey> = {
   facebook: "facebook",
   instagram: "instagram",
   threads: "threads",
+  bluesky: "bluesky",
+  snapchat: "snapchat",
+  dailymotion: "dailymotion",
   linkedin: "linkedin",
   x: "x",
   tiktok: "tiktok",
@@ -342,6 +347,9 @@ const PUBLICATION_CHANNEL_LABELS: Record<ChannelKey, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   threads: "Threads",
+  bluesky: "Bluesky",
+  snapchat: "Snapchat",
+  dailymotion: "Dailymotion",
   linkedin: "LinkedIn",
   x: "X",
   tiktok: "TikTok",
@@ -360,6 +368,9 @@ function getPublicationChannelState(
     case "facebook": return states.facebook;
     case "instagram": return states.instagram;
     case "threads": return states.threads;
+    case "bluesky": return states.bluesky;
+    case "snapchat": return states.snapchat;
+    case "dailymotion": return states.dailymotion;
     case "linkedin": return states.linkedin;
     case "x": return states.x;
     case "tiktok": return states.tiktok;
@@ -707,6 +718,53 @@ async function publishNowHandler(req: Request) {
     const clientPreflightFailuresByTarget = normalizeClientPreflightFailuresByTarget(
       body.clientPreflightFailuresByTarget, selected,
     );
+    // Re-evaluate the real payload on each dispatch, including retries and
+    // scheduled jobs. A forbidden target must not cancel the allowed ones.
+    if (selected.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(userId, actorAuthUserId)) {
+      const denied = { ok: false, source: "server_preflight", code: "x_premium_required", error: "L’accès à X nécessite le pack Premium pour les nouveaux abonnés.", retryable: false };
+      if (selected.length === 1 && !internalAsyncWorkerDispatch) return NextResponse.json(denied, { status: 403 });
+      clientPreflightFailuresByChannel.x = denied;
+    }
+    const snapchatMode = body.snapchatMode === "spotlight" ? "spotlight" : "story";
+    if (selected.includes("snapchat") && !isChannelReleased("snapchat")) {
+      const denied = { ok: false, source: "server_preflight", code: "bubble_access_disabled", error: "Snapchat est à venir.", retryable: false };
+      if (selected.length === 1 && !internalAsyncWorkerDispatch) return NextResponse.json(denied, { status: 403 });
+      clientPreflightFailuresByChannel.snapchat = denied;
+    }
+    if (selected.includes("snapchat") && isChannelReleased("snapchat") && body.snapchatMode != null && !["story", "spotlight"].includes(String(body.snapchatMode))) {
+      return NextResponse.json({ ok: false, code: "snapchat_invalid_mode", retryable: false }, { status: 400 });
+    }
+    const premiumSelected = selected.filter(ch => ch === "bluesky" || (ch === "snapchat" && isChannelReleased(ch)) || ch === "dailymotion");
+    if (premiumSelected.length && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, [], actorAuthUserId)) {
+      const denied = { ok: false, source: "server_preflight", code: "premium_social_required", error: "Un abonnement Premium actif est requis pour ce canal.", retryable: false };
+      if (premiumSelected.length === selected.length && !internalAsyncWorkerDispatch) return NextResponse.json(denied, { status: 403 });
+      for (const channel of premiumSelected) clientPreflightFailuresByChannel[channel] = denied;
+    }
+    if (selected.includes("dailymotion") && !isChannelReleased("dailymotion")) {
+      const denied = { ok: false, source: "server_preflight", code: "bubble_access_disabled", error: "Ce canal est indisponible.", retryable: false };
+      if (selected.length === 1 && !internalAsyncWorkerDispatch) return NextResponse.json(denied, { status: 403 });
+      clientPreflightFailuresByChannel.dailymotion = denied;
+    }
+    const dailymotionForKids = typeof body.dailymotionForKids === "boolean" ? body.dailymotionForKids : undefined;
+    if (selected.includes("dailymotion") && !clientPreflightFailuresByChannel.dailymotion) {
+      const target = asRecord(postByChannel.dailymotion ?? (selected.length === 1 ? post : {}));
+      const title = String(target.title ?? "").trim();
+      const issue = dailymotionForKids === undefined
+        ? { code: "dailymotion_audience_required", error: "Indiquez si la vidéo Dailymotion est destinée aux enfants." }
+        : !title || Array.from(title).length > 255
+          ? { code: "dailymotion_title_invalid", error: "Le titre Dailymotion doit contenir entre 1 et 255 caractères." }
+          : (asRecord(body.mediaModeByChannel).dailymotion || body.mediaType) !== "video"
+            ? { code: "dailymotion_video_required", error: "Dailymotion nécessite une vidéo." } : null;
+      if (issue) {
+        const failure = { ok: false, source: "server_preflight", ...issue, retryable: false };
+        if (selected.length === 1 && !internalAsyncWorkerDispatch) return NextResponse.json(failure, { status: 400 });
+        clientPreflightFailuresByChannel.dailymotion = failure;
+      }
+    }
+    const socialLanguage = premiumSelected.some(channel => !clientPreflightFailuresByChannel[channel])
+      ? await (await import("@/lib/premiumSocialAccess")).premiumPublicationLanguage(userId,
+          internalAsyncWorkerDispatch ? body.socialLanguage : undefined).catch(() => undefined)
+      : undefined;
     let threadsPublicationSettings: ThreadsPublicationSettings | null = null;
     let threadsSettingsFailure: JsonRecord | null = null;
     if (selected.includes("threads")) {
@@ -1649,363 +1707,426 @@ async function publishNowHandler(req: Request) {
       imageSettingsByChannel = preparedImageSettingsByChannel;
     }
 
-    // En cutover strict, seule la vidéo canonique résolue depuis le workspace
-    // peut atteindre les fournisseurs. Le payload historique reste disponible
-    // uniquement lorsque le flag de rollback désactive le cutover.
-    const legacyVideoResult = hasAnyVideoChannel && !strictMediaCutover
-      ? await normalizeVideoPayload(body.video)
-      : {
-          video: null as PersistedVideoAttachment | null,
-          error: undefined as string | undefined,
-        };
-    let publicationVideo = legacyVideoResult.video;
-    let videoPayloadError = legacyVideoResult.error;
-    let fallbackVideoCompatibilityProbedByServer = false;
+    const sourceGroups = groupPublicationVideoSources({
+      channels: activePreparationSelected.filter(channel => mediaModeByChannel[channel] === "video"),
+      body,
+      useChannelSources: !strictMediaCutover && !workspaceHasVideo && !mediaWorkspaceId && requestedOriginSource.startsWith("inr_agent"),
+    });
+    const videoContexts = new Map<ChannelKey, ReturnType<typeof createPublishNowVideoContext>>();
+    const trustedVideoChannels = new Set<ChannelKey>();
+    let primaryVideo: PersistedVideoAttachment | null = null;
+    for (const { body, channels: activePreparationSelected } of sourceGroups) {
+      // En cutover strict, seule la vidéo canonique résolue depuis le workspace
+      // peut atteindre les fournisseurs. Le payload historique reste disponible
+      // uniquement lorsque le flag de rollback désactive le cutover.
+      const legacyVideoResult = hasAnyVideoChannel && !strictMediaCutover
+        ? await normalizeVideoPayload(body.video)
+        : {
+            video: null as PersistedVideoAttachment | null,
+            error: undefined as string | undefined,
+          };
+      let publicationVideo = legacyVideoResult.video;
+      let videoPayloadError = legacyVideoResult.error;
+      let fallbackVideoCompatibilityProbedByServer = false;
 
-    if (
-      hasAnyVideoChannel &&
-      workspaceHasVideo &&
-      workspaceConsumption &&
-      workspaceConsumption.video
-    ) {
-      const workspaceVideoResult = await normalizeVideoPayload(
-        workspaceConsumption.video,
-      );
-      if (workspaceVideoResult.video) {
-        publicationVideo = {
-          ...workspaceVideoResult.video,
-          thumbnailUrl:
-            workspaceVideoResult.video.thumbnailUrl ||
-            (!strictMediaCutover
-              ? legacyVideoResult.video?.thumbnailUrl
-              : null) ||
-            null,
-          thumbnailStoragePath:
-            workspaceVideoResult.video.thumbnailStoragePath ||
-            (!strictMediaCutover
-              ? legacyVideoResult.video?.thumbnailStoragePath
-              : null) ||
-            null,
-          thumbnailBucket:
-            workspaceVideoResult.video.thumbnailBucket ||
-            (!strictMediaCutover
-              ? legacyVideoResult.video?.thumbnailBucket
-              : null) ||
-            null,
-          transformedVariants: strictMediaCutover
-            ? []
-            : legacyVideoResult.video?.transformedVariants || [],
-        };
-        videoPayloadError = undefined;
-      } else if (!publicationVideo) {
-        videoPayloadError = workspaceVideoResult.error;
-      }
-    }
-
-    if (
-      !strictMediaCutover &&
-      internalAsyncPreparationDispatch &&
-      hasAnyVideoChannel &&
-      publicationVideo &&
-      !workspaceHasVideo
-    ) {
-      try {
-        const fallbackProbe = await probeStoredBoosterVideoForPublication({
-          accountId: userId,
-          bucket: publicationVideo.bucket,
-          storagePath: publicationVideo.storagePath,
-        });
-        publicationVideo = applyServerVideoFallbackAttestation(
-          publicationVideo,
-          fallbackProbe,
+      if (
+        hasAnyVideoChannel &&
+        workspaceHasVideo &&
+        workspaceConsumption &&
+        workspaceConsumption.video
+      ) {
+        const workspaceVideoResult = await normalizeVideoPayload(
+          workspaceConsumption.video,
         );
-        fallbackVideoCompatibilityProbedByServer = true;
-        videoPayloadError = undefined;
-      } catch (fallbackProbeError) {
-        console.warn("[booster-publish] durable fallback video probe failed", {
-          publicationId: asyncPublicationId,
-          storagePath: publicationVideo.storagePath,
-          message:
-            fallbackProbeError instanceof Error
-              ? fallbackProbeError.message
-              : String(fallbackProbeError || ""),
-        });
-        // Keep only video channels in the durable preparation phase. Images
-        // and text already leave independently; the cron retries the bounded
-        // Storage probe and eventually reports a per-channel failure.
-        if (internalAsyncPreparationDispatch) {
-          activePreparationSelected
-            .filter((channel) => mediaModeByChannel[channel] === "video")
-            .forEach((channel) => deferredPreparationChannels.add(channel));
+        if (workspaceVideoResult.video) {
+          publicationVideo = {
+            ...workspaceVideoResult.video,
+            thumbnailUrl:
+              workspaceVideoResult.video.thumbnailUrl ||
+              (!strictMediaCutover
+                ? legacyVideoResult.video?.thumbnailUrl
+                : null) ||
+              null,
+            thumbnailStoragePath:
+              workspaceVideoResult.video.thumbnailStoragePath ||
+              (!strictMediaCutover
+                ? legacyVideoResult.video?.thumbnailStoragePath
+                : null) ||
+              null,
+            thumbnailBucket:
+              workspaceVideoResult.video.thumbnailBucket ||
+              (!strictMediaCutover
+                ? legacyVideoResult.video?.thumbnailBucket
+                : null) ||
+              null,
+            transformedVariants: strictMediaCutover
+              ? []
+              : legacyVideoResult.video?.transformedVariants || [],
+          };
+          videoPayloadError = undefined;
+        } else if (!publicationVideo) {
+          videoPayloadError = workspaceVideoResult.error;
         }
       }
-    }
 
-    if (
-      publicationVideo &&
-      activePreparationSelected.includes("youtube_shorts") &&
-      mediaModeByChannel.youtube_shorts === "video"
-    ) {
-      videoSettingsByChannel.youtube_shorts =
-        getAutomaticVideoSettingsForPublication({
-          channel: "youtube_shorts",
-          settings: videoSettingsByChannel.youtube_shorts,
-          durationSeconds:
-            workspaceHasVideo &&
-            (publicationVideo.sourceMetadata?.compatibilityProof ===
-              "server_ffmpeg" ||
-              publicationVideo.sourceMetadata?.compatibilityProof ===
-                "canonical_derivative")
-              ? publicationVideo.duration
-              : null,
-        });
-    }
-
-    // A legacy/client payload can describe a video for the UI, but only the
-    // workspace resolver can attest the bytes probed by FFmpeg (or a canonical
-    // derivative produced by our pipeline). Never let client codec/FPS,
-    // dimensions or duration authorize _or block_ the final dispatch.
-    const hasTrustedPublicationVideoCompatibilityProof = Boolean(
-      (workspaceHasVideo ||
-        fallbackVideoCompatibilityProbedByServer ||
-        (internalAsyncDispatch &&
-          body._asyncTrustedVideoCompatibilityProof === true)) &&
-        (publicationVideo?.sourceMetadata?.compatibilityProof ===
-          "server_ffmpeg" ||
-          publicationVideo?.sourceMetadata?.compatibilityProof ===
-            "canonical_derivative"),
-    );
-    const trustedPublicationVideoMetadata =
-      hasTrustedPublicationVideoCompatibilityProof
-        ? publicationVideo?.sourceMetadata || null
-        : null;
-    const trustedPublicationVideoDuration =
-      hasTrustedPublicationVideoCompatibilityProof
-        ? publicationVideo?.duration ?? null
-        : null;
-
-    // Agent generates native channel formats ahead of publication. Never turn
-    // an old incompatible clip into a letterboxed/cropped Reel behind the pro.
-    if (requestedOriginSource.startsWith("inr_agent") && trustedPublicationVideoMetadata) {
-      const sourceRatio = Number(trustedPublicationVideoMetadata.width) / Number(trustedPublicationVideoMetadata.height);
-      for (const channel of activePreparationSelected) {
-        if (mediaModeByChannel[channel] !== "video") continue;
-        const format = videoSettingsByChannel[channel]?.format;
-        const targetRatio = format === "9_16" ? 9 / 16 : format === "16_9" ? 16 / 9 : format === "1_1" ? 1 : null;
-        if (targetRatio && sourceRatio > 0 && Math.abs(sourceRatio - targetRatio) / targetRatio > 0.001) {
-          setPreflightFailure(channel, { code: "agent_video_format_requires_generation", retryable: false,
-            error: "Cette vidéo nécessite une version au format du canal. Régénérez ses médias dans iNr’Agent : aucun fond ni recadrage automatique ne sera ajouté." });
+      if (
+        !strictMediaCutover &&
+        internalAsyncPreparationDispatch &&
+        hasAnyVideoChannel &&
+        publicationVideo &&
+        !workspaceHasVideo
+      ) {
+        try {
+          const fallbackProbe = await probeStoredBoosterVideoForPublication({
+            accountId: userId,
+            bucket: publicationVideo.bucket,
+            storagePath: publicationVideo.storagePath,
+          });
+          publicationVideo = applyServerVideoFallbackAttestation(
+            publicationVideo,
+            fallbackProbe,
+          );
+          fallbackVideoCompatibilityProbedByServer = true;
+          videoPayloadError = undefined;
+        } catch (fallbackProbeError) {
+          console.warn("[booster-publish] durable fallback video probe failed", {
+            publicationId: asyncPublicationId,
+            storagePath: publicationVideo.storagePath,
+            message:
+              fallbackProbeError instanceof Error
+                ? fallbackProbeError.message
+                : String(fallbackProbeError || ""),
+          });
+          // Keep only video channels in the durable preparation phase. Images
+          // and text already leave independently; the cron retries the bounded
+          // Storage probe and eventually reports a per-channel failure.
+          if (internalAsyncPreparationDispatch) {
+            activePreparationSelected
+              .filter((channel) => mediaModeByChannel[channel] === "video")
+              .forEach((channel) => deferredPreparationChannels.add(channel));
+          }
         }
       }
-    }
 
-    if (strictMediaCutover && hasAnyVideoChannel && publicationVideo) {
-      const sourceWidth = Number(trustedPublicationVideoMetadata?.width || 0) || null;
-      const sourceHeight = Number(trustedPublicationVideoMetadata?.height || 0) || null;
-      const videoVariantRequest = activePreparationSelected
-        .filter(
-          (channel) =>
-            mediaModeByChannel[channel] === "video" &&
-            !deferredPreparationChannels.has(channel) &&
-            !preflightFailuresByChannel[channel],
-        )
-        .flatMap((channel) => {
-          let requiresTechnicalGoogleBusinessVariant = false;
-          if (channel === "gmb") {
-            const decision = getGoogleBusinessVideoPreparationDecision({
-              name: publicationVideo?.name,
-              type: publicationVideo?.type,
-              storagePath: publicationVideo?.storagePath,
-              sizeBytes: publicationVideo?.size,
-              durationSeconds: trustedPublicationVideoDuration,
-              width: sourceWidth,
-              height: sourceHeight,
-              videoCodec: trustedPublicationVideoMetadata?.videoCodec,
-              audioCodec: trustedPublicationVideoMetadata?.audioCodec,
-              frameRate: trustedPublicationVideoMetadata?.frameRate,
-              hasAudio: trustedPublicationVideoMetadata?.hasAudio,
-              containerFormats:
-                trustedPublicationVideoMetadata?.containerFormats,
-              pixelFormat: trustedPublicationVideoMetadata?.pixelFormat,
-            });
-            if (decision.action === "block") {
-              setPreflightFailure("gmb", {
-                code: decision.errorCode,
-                error: decision.errorMessage,
-                retryable: false,
+      if (
+        publicationVideo &&
+        activePreparationSelected.includes("youtube_shorts") &&
+        mediaModeByChannel.youtube_shorts === "video"
+      ) {
+        videoSettingsByChannel.youtube_shorts =
+          getAutomaticVideoSettingsForPublication({
+            channel: "youtube_shorts",
+            settings: videoSettingsByChannel.youtube_shorts,
+            durationSeconds:
+              workspaceHasVideo &&
+              (publicationVideo.sourceMetadata?.compatibilityProof ===
+                "server_ffmpeg" ||
+                publicationVideo.sourceMetadata?.compatibilityProof ===
+                  "canonical_derivative")
+                ? publicationVideo.duration
+                : null,
+          });
+      }
+
+      // A legacy/client payload can describe a video for the UI, but only the
+      // workspace resolver can attest the bytes probed by FFmpeg (or a canonical
+      // derivative produced by our pipeline). Never let client codec/FPS,
+      // dimensions or duration authorize _or block_ the final dispatch.
+      const hasTrustedPublicationVideoCompatibilityProof = Boolean(
+        (workspaceHasVideo ||
+          fallbackVideoCompatibilityProbedByServer ||
+          (internalAsyncDispatch &&
+            body._asyncTrustedVideoCompatibilityProof === true)) &&
+          (publicationVideo?.sourceMetadata?.compatibilityProof ===
+            "server_ffmpeg" ||
+            publicationVideo?.sourceMetadata?.compatibilityProof ===
+              "canonical_derivative"),
+      );
+      const trustedPublicationVideoMetadata =
+        hasTrustedPublicationVideoCompatibilityProof
+          ? publicationVideo?.sourceMetadata || null
+          : null;
+      const trustedPublicationVideoDuration =
+        hasTrustedPublicationVideoCompatibilityProof
+          ? publicationVideo?.duration ?? null
+          : null;
+
+      // Agent generates native channel formats ahead of publication. Never turn
+      // an old incompatible clip into a letterboxed/cropped Reel behind the pro.
+      if (requestedOriginSource.startsWith("inr_agent") && trustedPublicationVideoMetadata) {
+        const sourceRatio = Number(trustedPublicationVideoMetadata.width) / Number(trustedPublicationVideoMetadata.height);
+        for (const channel of activePreparationSelected) {
+          if (mediaModeByChannel[channel] !== "video") continue;
+          const format = videoSettingsByChannel[channel]?.format;
+          const targetRatio = format === "9_16" ? 9 / 16 : format === "16_9" ? 16 / 9 : format === "1_1" ? 1 : null;
+          if (targetRatio && sourceRatio > 0 && Math.abs(sourceRatio - targetRatio) / targetRatio > 0.001) {
+            setPreflightFailure(channel, { code: "agent_video_format_requires_generation", retryable: false,
+              error: "Cette vidéo nécessite une version au format du canal. Régénérez ses médias dans iNr’Agent : aucun fond ni recadrage automatique ne sera ajouté." });
+          }
+        }
+      }
+
+      if (strictMediaCutover && hasAnyVideoChannel && publicationVideo) {
+        const sourceWidth = Number(trustedPublicationVideoMetadata?.width || 0) || null;
+        const sourceHeight = Number(trustedPublicationVideoMetadata?.height || 0) || null;
+        const videoVariantRequest = activePreparationSelected
+          .filter(
+            (channel) =>
+              mediaModeByChannel[channel] === "video" &&
+              !deferredPreparationChannels.has(channel) &&
+              !preflightFailuresByChannel[channel],
+          )
+          .flatMap((channel) => {
+            let requiresTechnicalGoogleBusinessVariant = false;
+            if (channel === "gmb") {
+              const decision = getGoogleBusinessVideoPreparationDecision({
+                name: publicationVideo?.name,
+                type: publicationVideo?.type,
+                storagePath: publicationVideo?.storagePath,
+                sizeBytes: publicationVideo?.size,
+                durationSeconds: trustedPublicationVideoDuration,
+                width: sourceWidth,
+                height: sourceHeight,
+                videoCodec: trustedPublicationVideoMetadata?.videoCodec,
+                audioCodec: trustedPublicationVideoMetadata?.audioCodec,
+                frameRate: trustedPublicationVideoMetadata?.frameRate,
+                hasAudio: trustedPublicationVideoMetadata?.hasAudio,
+                containerFormats:
+                  trustedPublicationVideoMetadata?.containerFormats,
+                pixelFormat: trustedPublicationVideoMetadata?.pixelFormat,
               });
+              if (decision.action === "block") {
+                setPreflightFailure("gmb", {
+                  code: decision.errorCode,
+                  error: decision.errorMessage,
+                  retryable: false,
+                });
+                return [];
+              }
+              requiresTechnicalGoogleBusinessVariant =
+                decision.action === "prepare";
+            }
+            const settings = videoSettingsByChannel[channel];
+            if (
+              (settings?.format || "original") === "original" &&
+              !requiresTechnicalGoogleBusinessVariant
+            ) {
+              const validation = validateVideoPublicationForChannel({
+                channel,
+                name: publicationVideo?.name || "video.mp4",
+                type: publicationVideo?.type,
+                storagePath: publicationVideo?.storagePath,
+                sizeBytes: publicationVideo?.size,
+                durationSeconds: trustedPublicationVideoDuration,
+                width: sourceWidth,
+                height: sourceHeight,
+                videoCodec: trustedPublicationVideoMetadata?.videoCodec,
+                audioCodec: trustedPublicationVideoMetadata?.audioCodec,
+                frameRate: trustedPublicationVideoMetadata?.frameRate,
+                hasAudio: trustedPublicationVideoMetadata?.hasAudio,
+                containerFormats:
+                  trustedPublicationVideoMetadata?.containerFormats,
+                pixelFormat: trustedPublicationVideoMetadata?.pixelFormat,
+                requireCodecProof: true,
+              });
+              if (!validation.ok) {
+                setPreflightFailure(channel, {
+                  code: validation.reason,
+                  error: validation.message,
+                  retryable: false,
+                });
+              }
+              // Original signifie réellement original pour tous les canaux dont
+              // la source est déjà publiable. Google Business constitue la seule
+              // exception technique : une source trop petite ou à normaliser est
+              // dérivée dans son profil isolé, sans modifier les autres canaux.
               return [];
             }
-            requiresTechnicalGoogleBusinessVariant =
-              decision.action === "prepare";
-          }
-          const settings = videoSettingsByChannel[channel];
-          if (
-            (settings?.format || "original") === "original" &&
-            !requiresTechnicalGoogleBusinessVariant
-          ) {
-            const validation = validateVideoPublicationForChannel({
-              channel,
-              name: publicationVideo?.name || "video.mp4",
-              type: publicationVideo?.type,
-              storagePath: publicationVideo?.storagePath,
-              sizeBytes: publicationVideo?.size,
-              durationSeconds: trustedPublicationVideoDuration,
-              width: sourceWidth,
-              height: sourceHeight,
-              videoCodec: trustedPublicationVideoMetadata?.videoCodec,
-              audioCodec: trustedPublicationVideoMetadata?.audioCodec,
-              frameRate: trustedPublicationVideoMetadata?.frameRate,
-              hasAudio: trustedPublicationVideoMetadata?.hasAudio,
-              containerFormats:
-                trustedPublicationVideoMetadata?.containerFormats,
-              pixelFormat: trustedPublicationVideoMetadata?.pixelFormat,
-              requireCodecProof: true,
-            });
-            if (!validation.ok) {
-              setPreflightFailure(channel, {
-                code: validation.reason,
-                error: validation.message,
-                retryable: false,
-              });
-            }
-            // Original signifie réellement original pour tous les canaux dont
-            // la source est déjà publiable. Google Business constitue la seule
-            // exception technique : une source trop petite ou à normaliser est
-            // dérivée dans son profil isolé, sans modifier les autres canaux.
-            return [];
-          }
-          return [{
-            key: `${channel}-${settings?.format || "original"}-${settings?.adaptationMode || "safe_frame"}`,
-            channel: channel as any,
-            format: settings?.format,
-            adaptationMode: settings?.adaptationMode,
-            publicationProfile: getVideoPublicationProfileForChannel(channel as any),
-          }];
-        });
-      const videoSource = publicationVideo;
-      const preparePublicationVariants = async (generateMissing: boolean) =>
-        await prepareBoosterVideoVariantsOnServer({
-          accountId: userId,
-          workspaceId: mediaWorkspaceId,
-          mediaId: videoSource.mediaId || undefined,
-          generateMissing,
-          source: {
-            bucket: videoSource.bucket || "booster",
-            storagePath: videoSource.storagePath,
-            publicUrl: videoSource.publicUrl,
-            url: videoSource.url,
-            name: videoSource.name,
-            type: videoSource.type,
-            size: videoSource.size,
-            duration: videoSource.duration,
-            sourceMetadata: videoSource.sourceMetadata,
-          },
-          trustedSourceCompatibilityProof:
-            hasTrustedPublicationVideoCompatibilityProof,
-          variants: videoVariantRequest,
-        });
+            return [{
+              key: `${channel}-${settings?.format || "original"}-${settings?.adaptationMode || "safe_frame"}`,
+              channel: channel as any,
+              format: settings?.format,
+              adaptationMode: settings?.adaptationMode,
+              publicationProfile: getVideoPublicationProfileForChannel(channel as any),
+            }];
+          });
+        const videoSource = publicationVideo;
+        const preparePublicationVariants = async (generateMissing: boolean) =>
+          await prepareBoosterVideoVariantsOnServer({
+            accountId: userId,
+            workspaceId: mediaWorkspaceId,
+            mediaId: videoSource.mediaId || undefined,
+            generateMissing,
+            source: {
+              bucket: videoSource.bucket || "booster",
+              storagePath: videoSource.storagePath,
+              publicUrl: videoSource.publicUrl,
+              url: videoSource.url,
+              name: videoSource.name,
+              type: videoSource.type,
+              size: videoSource.size,
+              duration: videoSource.duration,
+              sourceMetadata: videoSource.sourceMetadata,
+            },
+            trustedSourceCompatibilityProof:
+              hasTrustedPublicationVideoCompatibilityProof,
+            variants: videoVariantRequest,
+          });
 
-      const collectInvalidVideoChannels = (
-        candidateResult: Awaited<ReturnType<typeof preparePublicationVariants>>,
-      ) =>
-        videoVariantRequest.flatMap((request) => {
-          const signature = buildVideoTransformSignature(
-            request.format || "original",
-            request.adaptationMode || "safe_frame",
-            request.publicationProfile,
-          );
-          const variant = candidateResult.variants.find(
-            (candidate) => candidate.signature === signature,
-          );
-          if (!variant?.publicUrl || !variant?.storagePath) {
+        const collectInvalidVideoChannels = (
+          candidateResult: Awaited<ReturnType<typeof preparePublicationVariants>>,
+        ) =>
+          videoVariantRequest.flatMap((request) => {
+            const signature = buildVideoTransformSignature(
+              request.format || "original",
+              request.adaptationMode || "safe_frame",
+              request.publicationProfile,
+            );
+            const variant = candidateResult.variants.find(
+              (candidate) => candidate.signature === signature,
+            );
+            if (!variant?.publicUrl || !variant?.storagePath) {
+              return [{
+                channel: request.channel,
+                signature,
+                reason: "video_variant_required",
+                message: "La variante vidéo explicitement choisie doit être prête avant publication sur ce canal.",
+              }];
+            }
+            const validation = validateVideoPublicationForChannel({
+              channel: request.channel,
+              name: variant.name || `video-${request.channel}.mp4`,
+              type: variant.contentType,
+              storagePath: variant.storagePath,
+              sizeBytes: variant.size,
+              durationSeconds: variant.duration ?? videoSource.duration,
+              width: variant.width,
+              height: variant.height,
+            });
+            if (validation.ok) return [];
             return [{
               channel: request.channel,
               signature,
-              reason: "video_variant_required",
-              message: "La variante vidéo explicitement choisie doit être prête avant publication sur ce canal.",
+              reason: validation.reason,
+              message: validation.message,
             }];
-          }
-          const validation = validateVideoPublicationForChannel({
-            channel: request.channel,
-            name: variant.name || `video-${request.channel}.mp4`,
-            type: variant.contentType,
-            storagePath: variant.storagePath,
-            sizeBytes: variant.size,
-            durationSeconds: variant.duration ?? videoSource.duration,
-            width: variant.width,
-            height: variant.height,
           });
-          if (validation.ok) return [];
-          return [{
-            channel: request.channel,
-            signature,
-            reason: validation.reason,
-            message: validation.message,
-          }];
-        });
 
-      // Only the durable preparation worker may run FFmpeg. Channel workers
-      // receive the persisted derivatives and therefore never regenerate.
-      // A failed derivative is converted below into one channel preflight
-      // failure; it never prevents the other channel jobs from being queued.
-      const variantResult = await preparePublicationVariants(
-        internalAsyncPreparationDispatch,
-      );
-      const invalidVideoChannels = collectInvalidVideoChannels(
-        variantResult,
-      );
-
-      publicationVideo = {
-        ...videoSource,
-        transformedVariants: variantResult.variants,
-      };
-      invalidVideoChannels.forEach((invalid) => {
-        const reason = String(
-          invalid.reason || "workspace_video_preparation_pending",
+        // Only the durable preparation worker may run FFmpeg. Channel workers
+        // receive the persisted derivatives and therefore never regenerate.
+        // A failed derivative is converted below into one channel preflight
+        // failure; it never prevents the other channel jobs from being queued.
+        const variantResult = await preparePublicationVariants(
+          internalAsyncPreparationDispatch,
         );
-        setPreflightFailure(invalid.channel as ChannelKey, {
-          code: reason,
-          error:
-            invalid.message ||
-            "La vidéo est encore en cours de préparation pour ce canal. Patientez quelques instants puis relancez la publication.",
-          retryable: ![
-            "video_duration_too_long",
-            "video_duration_too_short",
-            "video_duration_account_limit_unknown",
-            "video_duration_long_upload_not_allowed",
-          ].includes(reason),
-          signature: invalid.signature,
-          preparationErrors: variantResult.errors,
+        const invalidVideoChannels = collectInvalidVideoChannels(
+          variantResult,
+        );
+
+        publicationVideo = {
+          ...videoSource,
+          transformedVariants: variantResult.variants,
+        };
+        invalidVideoChannels.forEach((invalid) => {
+          const reason = String(
+            invalid.reason || "workspace_video_preparation_pending",
+          );
+          setPreflightFailure(invalid.channel as ChannelKey, {
+            code: reason,
+            error:
+              invalid.message ||
+              "La vidéo est encore en cours de préparation pour ce canal. Patientez quelques instants puis relancez la publication.",
+            retryable: ![
+              "video_duration_too_long",
+              "video_duration_too_short",
+              "video_duration_account_limit_unknown",
+              "video_duration_long_upload_not_allowed",
+            ].includes(reason),
+            signature: invalid.signature,
+            preparationErrors: variantResult.errors,
+          });
         });
+      }
+
+      const videoContext = createPublishNowVideoContext({
+        publicationVideo,
+        videoSettingsByChannel,
+        selected: activePreparationSelected,
+        mediaModeByChannel,
       });
-    }
 
-    const {
-      getPublicationVideoForChannel,
-      buildPublicationVideoByChannel,
-    } = createPublishNowVideoContext({
-      publicationVideo,
-      videoSettingsByChannel,
-      selected,
-      mediaModeByChannel,
-    });
+      if (!strictMediaCutover && hasAnyVideoChannel && publicationVideo) {
+        const invalidLegacyVideoChannels = activePreparationSelected
+          .filter(
+            (channel) =>
+              mediaModeByChannel[channel] === "video" &&
+              !deferredPreparationChannels.has(channel) &&
+              !preflightFailuresByChannel[channel],
+          )
+          .flatMap((channel) => {
+            if (channel === "gmb") {
+              const decision = getGoogleBusinessVideoPreparationDecision({
+                name: publicationVideo?.name,
+                type: publicationVideo?.type,
+                storagePath: publicationVideo?.storagePath,
+                sizeBytes: publicationVideo?.size,
+                durationSeconds: trustedPublicationVideoDuration,
+                width: trustedPublicationVideoMetadata?.width,
+                height: trustedPublicationVideoMetadata?.height,
+                videoCodec: trustedPublicationVideoMetadata?.videoCodec,
+                audioCodec: trustedPublicationVideoMetadata?.audioCodec,
+                frameRate: trustedPublicationVideoMetadata?.frameRate,
+                hasAudio: trustedPublicationVideoMetadata?.hasAudio,
+                containerFormats:
+                  trustedPublicationVideoMetadata?.containerFormats,
+                pixelFormat: trustedPublicationVideoMetadata?.pixelFormat,
+              });
+              if (decision.action === "block") {
+                setPreflightFailure("gmb", {
+                  code: decision.errorCode,
+                  error: decision.errorMessage,
+                  retryable: false,
+                });
+                return [];
+              }
+            }
+            const settings = videoSettingsByChannel[channel];
+            const usesOriginalSource =
+              !settings || settings.format === "original";
+            const profile = getVideoPublicationProfileForChannel(channel as any);
+            const signature = settings
+              ? buildVideoTransformSignature(
+                  settings.format,
+                  settings.adaptationMode,
+                  profile,
+                )
+              : "";
+            const variant = settings
+              ? publicationVideo.transformedVariants?.find(
+                  (candidate) => candidate.signature === signature,
+                )
+              : null;
+            const variantValidation = variant?.publicUrl && variant?.storagePath
+              ? validateVideoPublicationForChannel({
+                  channel,
+                  name: variant.name || `video-${channel}.mp4`,
+                  type: variant.contentType,
+                  storagePath: variant.storagePath,
+                  sizeBytes: variant.size,
+                  durationSeconds: variant.duration ?? publicationVideo.duration,
+                  width: variant.width,
+                  height: variant.height,
+                })
+              : null;
+            if (variantValidation?.ok) return [];
 
-    if (!strictMediaCutover && hasAnyVideoChannel && publicationVideo) {
-      const invalidLegacyVideoChannels = activePreparationSelected
-        .filter(
-          (channel) =>
-            mediaModeByChannel[channel] === "video" &&
-            !deferredPreparationChannels.has(channel) &&
-            !preflightFailuresByChannel[channel],
-        )
-        .flatMap((channel) => {
-          if (channel === "gmb") {
-            const decision = getGoogleBusinessVideoPreparationDecision({
-              name: publicationVideo?.name,
-              type: publicationVideo?.type,
-              storagePath: publicationVideo?.storagePath,
-              sizeBytes: publicationVideo?.size,
+            const policy = getVideoPublicationPolicy(channel);
+            const sourceValidation = validateVideoPublicationForChannel({
+              channel,
+              name: publicationVideo.name,
+              type: publicationVideo.type,
+              storagePath: publicationVideo.storagePath,
+              sizeBytes: publicationVideo.size,
               durationSeconds: trustedPublicationVideoDuration,
               width: trustedPublicationVideoMetadata?.width,
               height: trustedPublicationVideoMetadata?.height,
@@ -2016,141 +2137,94 @@ async function publishNowHandler(req: Request) {
               containerFormats:
                 trustedPublicationVideoMetadata?.containerFormats,
               pixelFormat: trustedPublicationVideoMetadata?.pixelFormat,
+              requireCodecProof: true,
             });
-            if (decision.action === "block") {
-              setPreflightFailure("gmb", {
-                code: decision.errorCode,
-                error: decision.errorMessage,
-                retryable: false,
-              });
+            const sourceDirectlyPublishable =
+              hasTrustedPublicationVideoCompatibilityProof &&
+              canPublishVideoSourceDirectly({
+                name: publicationVideo.name,
+                type: publicationVideo.type,
+                storagePath: publicationVideo.storagePath,
+                sizeBytes: publicationVideo.size,
+                maxBytes: policy.maxBytes,
+                videoCodec: trustedPublicationVideoMetadata?.videoCodec,
+                audioCodec: trustedPublicationVideoMetadata?.audioCodec,
+                frameRate: trustedPublicationVideoMetadata?.frameRate,
+                hasAudio: trustedPublicationVideoMetadata?.hasAudio,
+                containerFormats:
+                  trustedPublicationVideoMetadata?.containerFormats,
+                pixelFormat: trustedPublicationVideoMetadata?.pixelFormat,
+                requireCodecProof: true,
+              }) && sourceValidation.ok;
+            if (usesOriginalSource && sourceDirectlyPublishable) {
               return [];
             }
-          }
-          const settings = videoSettingsByChannel[channel];
-          const usesOriginalSource =
-            !settings || settings.format === "original";
-          const profile = getVideoPublicationProfileForChannel(channel as any);
-          const signature = settings
-            ? buildVideoTransformSignature(
-                settings.format,
-                settings.adaptationMode,
-                profile,
-              )
-            : "";
-          const variant = settings
-            ? publicationVideo.transformedVariants?.find(
-                (candidate) => candidate.signature === signature,
-              )
-            : null;
-          const variantValidation = variant?.publicUrl && variant?.storagePath
-            ? validateVideoPublicationForChannel({
-                channel,
-                name: variant.name || `video-${channel}.mp4`,
-                type: variant.contentType,
-                storagePath: variant.storagePath,
-                sizeBytes: variant.size,
-                durationSeconds: variant.duration ?? publicationVideo.duration,
-                width: variant.width,
-                height: variant.height,
-              })
-            : null;
-          if (variantValidation?.ok) return [];
 
-          const policy = getVideoPublicationPolicy(channel);
-          const sourceValidation = validateVideoPublicationForChannel({
-            channel,
-            name: publicationVideo.name,
-            type: publicationVideo.type,
-            storagePath: publicationVideo.storagePath,
-            sizeBytes: publicationVideo.size,
-            durationSeconds: trustedPublicationVideoDuration,
-            width: trustedPublicationVideoMetadata?.width,
-            height: trustedPublicationVideoMetadata?.height,
-            videoCodec: trustedPublicationVideoMetadata?.videoCodec,
-            audioCodec: trustedPublicationVideoMetadata?.audioCodec,
-            frameRate: trustedPublicationVideoMetadata?.frameRate,
-            hasAudio: trustedPublicationVideoMetadata?.hasAudio,
-            containerFormats:
-              trustedPublicationVideoMetadata?.containerFormats,
-            pixelFormat: trustedPublicationVideoMetadata?.pixelFormat,
-            requireCodecProof: true,
+            const failedValidation =
+              variantValidation && !variantValidation.ok
+                ? variantValidation
+                : sourceValidation;
+            return [{
+              channel,
+              signature: signature || null,
+              reason: failedValidation.ok
+                ? "publishable_video_missing"
+                : failedValidation.reason,
+              message: failedValidation.ok
+                ? "La variante vidéo demandée n’est pas encore prête."
+                : failedValidation.message,
+            }];
           });
-          const sourceDirectlyPublishable =
-            hasTrustedPublicationVideoCompatibilityProof &&
-            canPublishVideoSourceDirectly({
-              name: publicationVideo.name,
-              type: publicationVideo.type,
-              storagePath: publicationVideo.storagePath,
-              sizeBytes: publicationVideo.size,
-              maxBytes: policy.maxBytes,
-              videoCodec: trustedPublicationVideoMetadata?.videoCodec,
-              audioCodec: trustedPublicationVideoMetadata?.audioCodec,
-              frameRate: trustedPublicationVideoMetadata?.frameRate,
-              hasAudio: trustedPublicationVideoMetadata?.hasAudio,
-              containerFormats:
-                trustedPublicationVideoMetadata?.containerFormats,
-              pixelFormat: trustedPublicationVideoMetadata?.pixelFormat,
-              requireCodecProof: true,
-            }) && sourceValidation.ok;
-          if (usesOriginalSource && sourceDirectlyPublishable) {
-            return [];
-          }
-
-          const failedValidation =
-            variantValidation && !variantValidation.ok
-              ? variantValidation
-              : sourceValidation;
-          return [{
-            channel,
-            signature: signature || null,
-            reason: failedValidation.ok
-              ? "publishable_video_missing"
-              : failedValidation.reason,
-            message: failedValidation.ok
-              ? "La variante vidéo demandée n’est pas encore prête."
-              : failedValidation.message,
-          }];
+        invalidLegacyVideoChannels.forEach((invalid) => {
+          const reason = String(invalid.reason || "video_variant_required");
+          setPreflightFailure(invalid.channel as ChannelKey, {
+            code: reason,
+            error:
+              invalid.message ||
+              "La vidéo doit être préparée en MP4 compatible avec les limites de ce canal avant publication.",
+            retryable: ![
+              "video_duration_too_long",
+              "video_duration_too_short",
+              "video_duration_account_limit_unknown",
+              "video_duration_long_upload_not_allowed",
+            ].includes(reason),
+            signature: invalid.signature,
+          });
         });
-      invalidLegacyVideoChannels.forEach((invalid) => {
-        const reason = String(invalid.reason || "video_variant_required");
-        setPreflightFailure(invalid.channel as ChannelKey, {
-          code: reason,
-          error:
-            invalid.message ||
-            "La vidéo doit être préparée en MP4 compatible avec les limites de ce canal avant publication.",
-          retryable: ![
-            "video_duration_too_long",
-            "video_duration_too_short",
-            "video_duration_account_limit_unknown",
-            "video_duration_long_upload_not_allowed",
-          ].includes(reason),
-          signature: invalid.signature,
-        });
-      });
-    }
+      }
 
-    if (hasAnyVideoChannel && videoPayloadError) {
-      selected
-        .filter((channel) => mediaModeByChannel[channel] === "video")
-        .forEach((channel) =>
-          setPreflightFailure(channel, {
-            code: "video_payload_invalid",
-            error: videoPayloadError,
-            retryable: false,
-          }),
-        );
+      if (hasAnyVideoChannel && videoPayloadError) {
+        activePreparationSelected
+          .filter((channel) => mediaModeByChannel[channel] === "video")
+          .forEach((channel) =>
+            setPreflightFailure(channel, {
+              code: "video_payload_invalid",
+              error: videoPayloadError,
+              retryable: false,
+            }),
+          );
+      }
+      if (hasAnyVideoChannel && !publicationVideo) {
+        activePreparationSelected
+          .filter((channel) => mediaModeByChannel[channel] === "video")
+          .forEach((channel) =>
+            setPreflightFailure(channel, {
+              code: "video_required",
+              error: "Ajoutez une vidéo avant de publier sur ce canal.",
+              retryable: false,
+            }),
+          );
+      }
+      primaryVideo ??= publicationVideo;
+      for (const channel of activePreparationSelected) {
+        videoContexts.set(channel, videoContext);
+        if (hasTrustedPublicationVideoCompatibilityProof) trustedVideoChannels.add(channel);
+      }
     }
-    if (hasAnyVideoChannel && !publicationVideo) {
-      selected
-        .filter((channel) => mediaModeByChannel[channel] === "video")
-        .forEach((channel) =>
-          setPreflightFailure(channel, {
-            code: "video_required",
-            error: "Ajoutez une vidéo avant de publier sur ce canal.",
-            retryable: false,
-          }),
-        );
-    }
+    const publicationVideo = primaryVideo;
+    const getPublicationVideoForChannel = (channel: ChannelKey) => videoContexts.get(channel)?.getPublicationVideoForChannel(channel) ?? null;
+    const buildPublicationVideoByChannel = () => Object.fromEntries([...videoContexts.keys()]
+      .map(channel => [channel, getPublicationVideoForChannel(channel)])) as Partial<Record<ChannelKey, PersistedVideoAttachment>>;
 
     const workflowToolRaw = String(body.workflowTool || "")
       .trim()
@@ -2973,6 +3047,9 @@ async function publishNowHandler(req: Request) {
           soundtrackId: publicationSoundtrackId,
           soundtrackByChannel: publicationSoundtrackByChannel,
           threadsPublicationSettings,
+          ...(selected.includes("snapchat") ? { snapchatMode } : {}),
+          ...(selected.includes("dailymotion") ? { dailymotionForKids } : {}),
+          ...(socialLanguage ? { socialLanguage } : {}),
           videoSettingsByChannel,
           video: persistableVideo,
           videoByChannel: persistableVideoByChannel,
@@ -3121,6 +3198,9 @@ async function publishNowHandler(req: Request) {
                 }
               : {}),
             ...(channel === "threads" ? { threadsPublicationSettings } : {}),
+            ...(channel === "snapchat" ? { snapchatMode } : {}),
+            ...(channel === "dailymotion" ? { dailymotionForKids } : {}),
+            ...((channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") && socialLanguage ? { socialLanguage } : {}),
             ...(target.placement === "story" && Object.hasOwn(storyResumeByChannel, channel) ? { storySequenceResumeByChannel: { [channel]: storyResumeByChannel[channel] } } : {}),
             ...(channel === "facebook" || channel === "instagram" ? {
               soundtrackId: publicationSoundtrackByChannel[channel],
@@ -3147,7 +3227,7 @@ async function publishNowHandler(req: Request) {
             // (ou d'un ancien dérivé), sans relire le workspace.
             _asyncTrustedVideoCompatibilityProof:
               channelMediaMode === "video" &&
-              hasTrustedPublicationVideoCompatibilityProof,
+              trustedVideoChannels.has(channel),
           };
           if (!preflightFailure && hasInvalidBoosterPublicationJson(channelDispatchRequest)) {
             preflightFailure = invalidChannelDataFailure;
@@ -3461,6 +3541,9 @@ async function publishNowHandler(req: Request) {
         "facebook",
         "instagram",
         "threads",
+        "bluesky",
+        "snapchat",
+        "dailymotion",
         "linkedin",
         "x",
         "tiktok",
@@ -4273,6 +4356,13 @@ async function publishNowHandler(req: Request) {
               xMediaIds.push(uploaded.mediaId);
             }
 
+            // Media preparation can outlive a subscription. Check immediately
+            // before the billable call, even when the initial preflight passed.
+            if (!await (await import("@/lib/xChannelAccess")).hasXChannelAccess(userId, actorAuthUserId)) {
+              throw new XPublishError("L’accès à X nécessite le pack Premium pour les nouveaux abonnés.", {
+                code: "x_premium_required", retryable: false,
+              });
+            }
             const response = await createXPost({
               accessToken: xAuth.accessToken,
               username: xAuth.username,
@@ -4673,6 +4763,58 @@ async function publishNowHandler(req: Request) {
                 }
               : {}),
           };
+          continue;
+        }
+
+        if (ch === "bluesky" || ch === "snapchat" || ch === "dailymotion") {
+          const video = mediaModeByChannel[ch] === "video";
+          const photos = mediaModeByChannel[ch] === "images";
+          const mediaUrls = video
+            ? [String(channelVideo?.publicUrl || channelVideo?.url || "")]
+            : photos ? pickCompleteChannelImageUrls({ channel: ch,
+                candidates: ["socialFeedPublishableUrls", "publishableUrls", "images"],
+                legacyFallback: socialFeedImageUrls, limit: 20 }) : [];
+          const input: import("@/lib/premiumSocialTypes").PremiumSocialPublishInput = {
+            accountId: userId, language: socialLanguage, text: ch === "snapchat" ? String(channelPost.content || "").trim() : canonMessage,
+            mediaKind: video ? "video" : photos ? "image" : "none", mediaUrls,
+            idempotencyKey: [publicationId || publishIdempotencyKey, ch].join(":"),
+            ...(ch === "snapchat" ? { format: snapchatMode } : {}),
+            ...(ch === "dailymotion" ? { title: String(channelPost.title || "").trim(), dailymotionForKids } : {}),
+            ...(ch === "snapchat" && channelPost.ctaMode === "website"
+              ? { link: channelPost.ctaUrl || getPublicationWebsiteUrl(ch) || undefined } : {}),
+          };
+          const { validatePremiumSocialPost } = await import("@/lib/premiumSocialPolicy");
+          const code = photos && getExpectedChannelImageCount(ch) > mediaUrls.length
+            ? "invalid_media" : validatePremiumSocialPost(ch, input);
+          if (code) {
+            const error = ch === "dailymotion" ? "Vérifiez la vidéo, le titre, la description et le choix d’audience Dailymotion." : ch === "snapchat" ? "Vérifiez la légende et le média de votre Story ou Spotlight Snapchat." :
+              "Vérifiez le texte et les médias Bluesky (300 caractères, 4 images ou 1 vidéo).";
+            await setDelivery(ch, { status: "failed", error });
+            results[ch] = { ok: false, error, code, retryable: false };
+            continue;
+          }
+          const sent = ch === "dailymotion"
+            ? await (await import("@/lib/dailymotion")).publishDailymotion(input)
+            : ch === "snapchat"
+            ? await (await import("@/lib/snapchat")).publishSnapchat(input)
+            : await (await import("@/lib/bluesky")).publishBluesky(input);
+          if ((ch === "dailymotion" || ch === "snapchat" && snapchatMode === "spotlight") && sent.externalId && sent.status === "processing") {
+            await setDelivery(ch, { status: "processing", error: null });
+            results[ch] = { ok: true, pending: true, status: "processing", retryable: false,
+              external_id: sent.externalId, external_url: sent.url || null,
+              ...(ch === "snapchat" ? { snapchat_mode: snapchatMode } : {}) };
+            continue;
+          }
+          if (!sent.externalId || sent.status === "processing") {
+            const error = "La plateforme n’a pas encore confirmé la publication. Vérifiez le canal avant de réessayer.";
+            await setDelivery(ch, { status: "failed", error });
+            results[ch] = { ok: false, code: "provider_status_unknown", error, retryable: false, external_id: sent.externalId };
+            continue;
+          }
+          await setDelivery(ch, { status: "delivered", error: null });
+          results[ch] = { ok: true, external_id: sent.externalId, external_url: sent.url || null,
+            ...(sent.externalIds ? { external_ids: sent.externalIds } : {}),
+            ...(ch === "snapchat" ? { snapchat_mode: snapchatMode } : {}) };
           continue;
         }
 
@@ -7179,7 +7321,9 @@ async function publishNowHandler(req: Request) {
         const exceptionRecord = asRecord(e);
         const exceptionCode = String(exceptionRecord.code || "").trim();
         const exceptionRetryable = exceptionRecord.retryable;
-        const outcomeUnknown = isGoogleBusinessPostOutcomeUnknown(e);
+        const socialUnconfirmed = (ch === "snapchat" && exceptionCode === "snapchat_publication_unconfirmed") ||
+          (ch === "dailymotion" && exceptionCode === "dailymotion_publication_unconfirmed");
+        const outcomeUnknown = socialUnconfirmed || isGoogleBusinessPostOutcomeUnknown(e);
         const msg = getPublishChannelUserMessage(
           ch,
           e,
@@ -7221,10 +7365,12 @@ async function publishNowHandler(req: Request) {
           ...(outcomeUnknown
             ? { outcome_unknown: true, retryable: false }
             : {}),
+          ...(socialUnconfirmed ? { code: "provider_status_unknown" } : {}),
         };
       }
     }
 
+    if (results.snapchat) results.snapchat = { ...results.snapchat, snapchat_mode: snapchatMode };
     for (const channel of ["facebook", "instagram"] as const) {
       if (Object.keys(asRecord(results[channel])).length) results[channel] = normalizeMetaPublicationRestrictionResult(results[channel], channel);
     }
@@ -7458,6 +7604,9 @@ async function publishNowHandler(req: Request) {
         soundtrackId: publicationSoundtrackId,
         soundtrackByChannel: publicationSoundtrackByChannel,
         threadsPublicationSettings,
+        ...(selected.includes("snapchat") ? { snapchatMode } : {}),
+        ...(selected.includes("dailymotion") ? { dailymotionForKids } : {}),
+        ...(socialLanguage ? { socialLanguage } : {}),
         videoSettingsByChannel,
         video: persistedVideo,
         videoByChannel,

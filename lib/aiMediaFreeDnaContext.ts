@@ -99,7 +99,7 @@ export function selectAiMediaFreePublicationDna(args: {
   const contacts = Object.fromEntries(Object.entries(context.coordonnees).filter(([key]) =>
     key === "telephone" ? phone : key === "email" ? email : ["adresse", "code_postal", "ville", "pays"].includes(key) ? address : false));
   const allSocial = !excluded("reseaux|social|redes|социальн|شبكات") && /reseaux sociaux|social (?:networks|media|links)|redes sociais|redes sociales|социальн|شبكات اجتماعية/.test(wanted);
-  const namedSocial = /facebook|instagram|threads|linkedin|tiktok|pinterest|youtube|google business|google maps|\bx\b/.test(wanted);
+  const namedSocial = /facebook|instagram|threads|bluesky|snapchat|dailymotion|linkedin|tiktok|pinterest|youtube|google business|google maps|\bx\b/.test(wanted);
   const website = !excluded("site|website|webseite|sito|sitio|pagina|lien|url|link|сайт|موقع") && (/\b(?:site|site_web|website|webseite|sito|sitio|pagina)\b|сайт|موقع/.test(wanted)
     || (!namedSocial && /\b(?:lien|liens|url|link|links|reservation)\b/.test(wanted)));
   const links = Object.fromEntries(Object.entries(context.liens).filter(([key]) => !excluded("lien|url|link") && !excluded(key === "google_business" ? "google business|google maps" : key)

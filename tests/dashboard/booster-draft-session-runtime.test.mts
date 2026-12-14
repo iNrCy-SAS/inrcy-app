@@ -64,7 +64,7 @@ function fixture() {
     "@/lib/aiEnginePreference": { normalizeAiPreferredEngine: (value: string) => value },
     "@/lib/videoAiContextReference": { normalizeVideoAiContextReference: (value: unknown) => value || null, videoAiContextReferenceAliases: () => ({}) },
     "./publishModal.shared": shared,
-    "./publishModal.foundations": { isChannelKey: (value: string) => ["facebook", "instagram"].includes(value), isThemeKey: () => false, isStyleKey: () => false, sanitizePostsForEditor: (value: unknown) => value },
+    "./publishModal.foundations": { isChannelKey: (value: string) => ["facebook", "instagram", "dailymotion", "bluesky"].includes(value), isThemeKey: () => false, isStyleKey: () => false, sanitizePostsForEditor: (value: unknown) => value },
     "./publishModal.videoAiRuntime": { readVideoSourceMetadata: async () => ({}) },
     "@/lib/boosterCreationMode": { inferBoosterCreationMode: (value: Json) => value.explicitMode || "ai" },
     "@/lib/threadsPublicationPreferences": { normalizeThreadsPublicationMode: (value: string) => value || "text" },
@@ -188,5 +188,26 @@ test("workspace-only video restoration retains its media ID and bucket instead o
     bucket: storedVideo.bucket, mediaId: storedVideo.mediaId, storagePath: storedVideo.storagePath,
     publicUrl: storedVideo.publicUrl, url: storedVideo.url,
   });
+  for (const url of f.writes.setVideoPreviewUrl ?? []) if (typeof url === "string" && url.startsWith("blob:")) URL.revokeObjectURL(url);
+});
+
+test("Booster saves and restores a negative Dailymotion audience only for the selected channel", async () => {
+  const f = fixture();
+  Object.assign(f.context, {
+    CHANNEL_KEYS: ["facebook", "dailymotion", "bluesky"], selectedChannels: ["dailymotion"], channels: { dailymotion: true },
+    buildPreparedPostsByChannel: () => ({ dailymotion: { title: "Video", content: "" } }),
+    mediaPipelineCutoverEnabled: false, videoFile: new File(["video"], storedVideo.name, { type: storedVideo.type }),
+    buildPublicationDraftVideoPayload: async () => storedVideo, dailymotionForKids: false,
+  });
+  assert.equal(await f.api.savePublicationDraft(f.context as unknown as SavePublicationDraftContext, { updateRoute: false }), "draft-saved");
+  const saved = f.requests[0].body!.payload as Json;
+  assert.equal(saved.dailymotionForKids, false);
+  f.setPayload(saved);
+  await f.api.loadPublicationDraft(f.context as unknown as LoadPublicationDraftContext, () => false);
+  assert.deepEqual(f.writes.setDailymotionForKids, [false]);
+  assert.equal(JSON.parse(String(f.writes.setLastPublicationDraftSnapshot.at(-1))).dailymotionForKids, false);
+  f.context.selectedChannels = ["facebook"];
+  assert.equal(await f.api.savePublicationDraft(f.context as unknown as SavePublicationDraftContext, { updateRoute: false }), "draft-saved");
+  assert.equal(Object.hasOwn(f.requests.at(-1)!.body!.payload as Json, "dailymotionForKids"), false);
   for (const url of f.writes.setVideoPreviewUrl ?? []) if (typeof url === "string" && url.startsWith("blob:")) URL.revokeObjectURL(url);
 });

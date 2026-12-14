@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import * as websiteCommands from "../../lib/inrAssistantWebsiteUiCommands.ts";
 import * as studioCommands from "../../lib/inrAssistantStudioUiCommands.ts";
 import * as statsCommands from "../../lib/inrAssistantStatsUiCommands.ts";
@@ -34,7 +35,7 @@ function harness(message: string, options: { edition?: editions.DashboardEdition
     "./inrAssistantWebsiteUiCommands.ts": websiteCommands,
     "./inrAssistantRequestClauses.ts": requestClauses,
     "./inrAssistantBusinessFormUiCommands.ts": businessFormCommands, "./inrAssistantActionClause.ts": actionClauses,
-    "server-only": {}, ai: options.realSdk ? { tool: sdkTool, jsonSchema: sdkJsonSchema } : { tool: (value: unknown) => value, jsonSchema: (value: object, options?: {validate?:unknown}) => Object.assign(value, {validate:options?.validate}) },
+    "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: options.realSdk ? { tool: sdkTool, jsonSchema: sdkJsonSchema } : { tool: (value: unknown) => value, jsonSchema: (value: object, options?: {validate?:unknown}) => Object.assign(value, {validate:options?.validate}) },
     "./requireUser": { requireUser: async () => ({ activeUserId: options.foreign ? "other" : activeId }) },
     "./inrAssistantStudioUiCommands.ts": studioCommands, "./inrAssistantStatsUiCommands.ts": statsCommands, "./inrAssistantBadgeUiCommands.ts": badgeCommands,
     "./inrAssistantUiCommands.ts": commands,
@@ -93,7 +94,7 @@ test("Stats exposes only its five native nullable settings and accepts the stric
   assert.deepEqual(Object.keys(schema.properties.patch.properties).sort(), ["channel", "evolutionView", "indexRangeMonths", "metric", "panel"]);
   assert.deepEqual([...schema.properties.patch.properties.indexRangeMonths.enum!], [...statsCommands.INR_ASSISTANT_STATS_INDEX_RANGES, null]);
   assert.deepEqual([...schema.properties.patch.required].sort(), Object.keys(schema.properties.patch.properties).sort()); assert.equal(schema.properties.patch.additionalProperties, false);
-  assert.deepEqual([...schema.properties.patch.properties.channel.enum!], ["all", ...statsCommands.INR_ASSISTANT_STATS_CHANNELS, null]); assert.match(staticDescription(tools.runScreenCommand.description), /configure_stats_view.*panel=.*evolution/);
+  assert.deepEqual([...schema.properties.patch.properties.channel.enum!], ["all", ...statsCommands.INR_ASSISTANT_STATS_CHANNELS.filter(channel => !["snapchat","bluesky","dailymotion","x"].includes(channel)), null]); assert.match(staticDescription(tools.runScreenCommand.description), /configure_stats_view.*panel=.*evolution/);
   const patch = { ...Object.fromEntries(Object.keys(schema.properties.patch.properties).map(field => [field, null])), panel: "evolution" };
   const result = await tools.runScreenCommand.execute!({ command: "configure_stats_view", instructionQuote: request, documentId: null, documentKind: null, recipient: null, patch }, execution) as { ok: boolean; uiCommand: unknown };
   assert.equal(result.ok, true); assert.deepEqual(commands.parseInrAssistantUiCommand(result.uiCommand), { command: "configure_stats_view", selection: screen.selection, revision: screen.revision, patch: { panel: "evolution" } });

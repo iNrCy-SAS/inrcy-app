@@ -61,7 +61,7 @@ function mailboxHistoryCountsKey(context: MailboxHistoryContext) {
 }
 
 /** Owns history hydration, context guards, request deduplication and browser refresh subscriptions. */
-export function useMailboxHistory({ metaPilotEnabled }: { metaPilotEnabled: boolean }) {
+export function useMailboxHistory({ metaPilotEnabled, premiumSocialAccess = false, xChannelAccess = false }: { metaPilotEnabled: boolean; premiumSocialAccess?: boolean; xChannelAccess?: boolean }) {
   const i18nT = useTranslations("mails");
   // Keep the server render and the first browser render identical. Reading
   // sessionStorage inside a state initializer made the server display `0`
@@ -127,7 +127,7 @@ export function useMailboxHistory({ metaPilotEnabled }: { metaPilotEnabled: bool
       )?.data ?? null;
     setInitialHistorySnapshot(snapshot);
     if (snapshot) {
-      const restoredItems = filterMetaPilotItems(Array.isArray(snapshot.items) ? snapshot.items : [], metaPilotEnabled);
+      const restoredItems = filterMetaPilotItems(Array.isArray(snapshot.items) ? snapshot.items : [], metaPilotEnabled, premiumSocialAccess, xChannelAccess);
       const restoredPage = Math.max(1, snapshot.page || 1);
       setItems(restoredItems);
       setLoading(false);
@@ -224,7 +224,7 @@ export function useMailboxHistory({ metaPilotEnabled }: { metaPilotEnabled: bool
     const contextKey = mailboxHistoryContextKey(context);
     if (activeHistoryContextKeyRef.current !== contextKey) return false;
 
-    setItems(filterMetaPilotItems(snapshot.items, metaPilotEnabled));
+    setItems(filterMetaPilotItems(snapshot.items, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
     setHistoryPage(snapshot.page);
     setHistoryHasMorePotential(snapshot.hasMore);
     setHistoryTotalCount(snapshot.total);
@@ -256,7 +256,7 @@ export function useMailboxHistory({ metaPilotEnabled }: { metaPilotEnabled: bool
     }
 
     return true;
-  }, [metaPilotEnabled]);
+  }, [metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
 
   const fetchHistoryPage = useCallback(async (options: {
     context: MailboxHistoryContext;
@@ -296,7 +296,7 @@ export function useMailboxHistory({ metaPilotEnabled }: { metaPilotEnabled: bool
         }
 
         const nextItems = Array.isArray(payload?.items)
-          ? filterMetaPilotItems(payload.items as OutboxItem[], metaPilotEnabled)
+          ? filterMetaPilotItems(payload.items as OutboxItem[], metaPilotEnabled, premiumSocialAccess, xChannelAccess)
           : [];
         const nextPage = typeof payload?.page === "number"
           ? Math.max(1, Number(payload.page))
@@ -337,7 +337,7 @@ export function useMailboxHistory({ metaPilotEnabled }: { metaPilotEnabled: bool
 
     historyInFlightRef.current.set(requestKey, request);
     return request;
-  }, [i18nT, metaPilotEnabled]);
+  }, [i18nT, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
 
   const loadHistoryCounts = useCallback(async (
     context: MailboxHistoryContext,

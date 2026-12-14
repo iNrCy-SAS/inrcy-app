@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import * as filterModule from "../../lib/metaChannelUiAccess.ts";
 
 type Draft = { id: string; title: string; preview: string; channels: string[]; savedAt: string };
 type Node = { type: unknown; props: Record<string, unknown> };
@@ -82,8 +83,6 @@ function menuHarness() {
     if (ref && typeof type === "string") ref.current = { contains: () => false, getBoundingClientRect: () => ({ right: 550, bottom: 60 }) };
     return { type, props };
   };
-  const filterModule = { exports: {} as Record<string, unknown> };
-  new Function("module", "exports", compile("lib/metaChannelUiAccess.ts"))(filterModule, filterModule.exports);
   const menuModule = { exports: {} as Record<string, unknown> };
   const translation = (key: string) => key;
   const styles = Object.fromEntries(["root", "trigger", "count", "menu", "menuCount", "refreshButton", "draftItem", "list", "loadingState", "emptyState"].map(key => [key, key]));
@@ -93,7 +92,7 @@ function menuHarness() {
     if (id === "react-dom") return { createPortal: (node: Node) => node };
     if (id === "next-intl") return { useTranslations: () => translation };
     if (id.endsWith("DashboardViewerAccessProvider")) return { useDashboardViewerAccess: () => ({ metaPilotEnabled: pilot, activeAccountId: account }) };
-    if (id === "@/lib/metaChannelUiAccess") return filterModule.exports;
+    if (id === "@/lib/metaChannelUiAccess") return filterModule;
     if (id.endsWith(".css")) return styles;
     throw new Error("Unexpected dependency " + id);
   };

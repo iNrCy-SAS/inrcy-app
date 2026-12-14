@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantChannelAllowed } from "./inrAssistantPremiumSocial.ts";
 
 import { jsonSchema, tool } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -33,7 +34,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 const SOURCE_LABELS: Record<string, string> = {
   website: "Site Web", site_web: "Site Web", google_business: "Google Business", gmb: "Google Business", facebook: "Facebook", instagram: "Instagram",
-  threads: "Threads", linkedin: "LinkedIn", x: "X", tiktok: "TikTok", youtube: "YouTube", youtube_shorts: "YouTube", pinterest: "Pinterest",
+  threads: "Threads", snapchat: "Snapchat", bluesky: "Bluesky", dailymotion: "Dailymotion", linkedin: "LinkedIn", x: "X", tiktok: "TikTok", youtube: "YouTube", youtube_shorts: "YouTube", pinterest: "Pinterest",
   inr_search: "iNr’Search", inrcy_publications: "Publications iNrCy", reference_documents: "Documents iNrADN",
 };
 
@@ -76,11 +77,11 @@ function localRequest(original: Request, selectedChannels: string[] | null = nul
   });
 }
 
-const ANALYSIS_CHANNELS = ["site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"];
-const SOURCE_ALIASES: Record<string, RegExp> = { site_web: /\b(?:site|web)\b/, gmb: /\b(?:google(?: business)?|gmb)\b/, facebook: /\bfacebook\b/, instagram: /\binstagram\b/, threads: /\bthreads\b/, linkedin: /\blinkedin\b/, x: /\b(?:x|twitter)\b/, tiktok: /\btiktok\b/, youtube_shorts: /\b(?:youtube|shorts)\b/, pinterest: /\bpinterest\b/ };
+const ANALYSIS_CHANNELS = ["site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest", "snapchat", "bluesky", "dailymotion"];
+const SOURCE_ALIASES: Record<string, RegExp> = { site_web: /\b(?:site|web)\b/, gmb: /\b(?:google(?: business)?|gmb)\b/, facebook: /\bfacebook\b/, instagram: /\binstagram\b/, threads: /\bthreads\b/, bluesky: /\b(?:blue\s?sky|bsky)\b/, dailymotion: /\bdaily\s?motion\b/, snapchat: /\bsnapchat\b/, linkedin: /\blinkedin\b/, x: /\b(?:x|twitter)\b/, tiktok: /\btiktok\b/, youtube_shorts: /\b(?:youtube|shorts)\b/, pinterest: /\bpinterest\b/ };
 function parseStart(value: unknown): { instructionQuote: string; selectedChannels: string[] | null } {
   const input = record(value);
-  if (Object.keys(input).some(key => !["instructionQuote", "selectedChannels"].includes(key)) || typeof input.instructionQuote !== "string" || !input.instructionQuote.trim() || input.instructionQuote.length > 1_200 || input.selectedChannels != null && (!Array.isArray(input.selectedChannels) || input.selectedChannels.length > 10 || input.selectedChannels.some(key => typeof key !== "string" || !ANALYSIS_CHANNELS.includes(key)))) throw new Error("Précisez la demande actuelle d’analyse de votre ADN et ses sources.");
+  if (Object.keys(input).some(key => !["instructionQuote", "selectedChannels"].includes(key)) || typeof input.instructionQuote !== "string" || !input.instructionQuote.trim() || input.instructionQuote.length > 1_200 || input.selectedChannels != null && (!Array.isArray(input.selectedChannels) || input.selectedChannels.length > ANALYSIS_CHANNELS.length || input.selectedChannels.some(key => typeof key !== "string" || !ANALYSIS_CHANNELS.includes(key)))) throw new Error("Précisez la demande actuelle d’analyse de votre ADN et ses sources.");
   return { instructionQuote: input.instructionQuote.trim(), selectedChannels: Array.isArray(input.selectedChannels) ? [...new Set(input.selectedChannels as string[])] : null };
 }
 function emptyInput(value: unknown): Record<string, never> {
@@ -90,12 +91,14 @@ function emptyInput(value: unknown): Record<string, never> {
 
 /** Uses the same durable analysis, quota and persistence as the ADN interface. */
 export function createInrAssistantDnaAnalysisTools(options: {
+  edition?: import("./dashboardEdition.ts").DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean;
   request: Request; accountId: string; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; actionRequestId: string;
   /** Original durable user-turn timestamp, supplied only by the authenticated server. */
   actionStartedAt?: string;
   canStartWork?: () => boolean; onResult?: (result: InrAssistantDnaAnalysisResult) => void;
 }) {
   const { accountId } = options;
+  const availableChannels = ANALYSIS_CHANNELS.filter(key => assistantChannelAllowed(options, key));
   if (!UUID.test(accountId) || typeof options.currentUserMessage !== "string" || options.currentUserMessage.length > 4_000 ||
     !/^[a-z0-9][a-z0-9_-]{7,179}$/i.test(options.actionRequestId)) throw new Error("Invalid assistant DNA analysis scope.");
   let startPromise: Promise<InrAssistantDnaAnalysisResult> | undefined;
@@ -149,9 +152,9 @@ export function createInrAssistantDnaAnalysisTools(options: {
       quota: { remaining: count(nativeQuota.remaining), limit: count(nativeQuota.limit), resetAt: date(nativeQuota.resetAt) } };
     if (job.status === "queued" || job.status === "running") return result(job.status,
       "L’analyse des canaux et documents disponibles est en cours. Elle complète l’ADN en conservant les informations déjà renseignées. Son état et son résultat sont consultables dans l’ADN de l’entreprise.", extra);
-    const sources = (Array.isArray(nativeResult.sources) ? nativeResult.sources : []).slice(0, 14).flatMap(value => {
+    const sources = (Array.isArray(nativeResult.sources) ? nativeResult.sources : []).slice(0, 16).flatMap(value => {
       const source = record(value), label = typeof source.key === "string" ? SOURCE_LABELS[source.key] : null;
-      return label && ["analyzed", "not_connected", "needs_reconnect", "failed"].includes(String(source.status))
+      return label && (typeof source.key !== "string" || !ANALYSIS_CHANNELS.includes(source.key) || availableChannels.includes(source.key)) && ["analyzed", "not_connected", "needs_reconnect", "failed"].includes(String(source.status))
         ? [{ label, status: String(source.status), itemCount: count(source.itemCount) }] : [];
     });
     if (job.status === "failed") return result("failed", "L’analyse s’est terminée sans résultat enregistré confirmé. Consultez ses sources dans l’ADN ; je ne relance pas automatiquement une analyse.", { ...extra, sources });
@@ -172,12 +175,13 @@ export function createInrAssistantDnaAnalysisTools(options: {
       description: "Quand le pro demande maintenant de compléter/remplir son ADN, lancer l’analyse réelle des canaux et documents disponibles. selectedChannels=null analyse tous les canaux disponibles ; liste explicite uniquement si le pro demande ces sources ; [] signifie documents seuls. Les documents déjà joints restent inclus. Conserve les données existantes, même tâche durable et quota natif. queued/running n’est pas terminé : relire ensuite getBusinessDnaAnalysis sans inventer de faits. Une seule tâche par demande.",
       inputSchema: jsonSchema<{ instructionQuote: string; selectedChannels: string[] | null }>({ type: "object", properties: {
         instructionQuote: { type: "string", minLength: 1, maxLength: 1_200, description: "Extrait exact de la dernière demande du pro autorisant l’analyse ou le complément de son ADN." },
-        selectedChannels: { anyOf: [{ type: "array", maxItems: 10, uniqueItems: true, items: { type: "string", enum: ANALYSIS_CHANNELS } }, { type: "null" }] },
+        selectedChannels: { anyOf: [{ type: "array", maxItems: availableChannels.length, uniqueItems: true, items: { type: "string", enum: availableChannels } }, { type: "null" }] },
       }, required: ["instructionQuote", "selectedChannels"], additionalProperties: false }, { validate: value => {
         try { return { success: true, value: parseStart(value) }; } catch (error) { return { success: false, error: error as Error }; }
       } }),
       execute: async raw => {
         const input = parseStart(raw);
+        if (input.selectedChannels?.some(key => !availableChannels.includes(key))) return result("blocked", "Ce canal nécessite un abonnement Premium actif.");
         if (!permitsInrAssistantDnaAnalysis(options.currentUserMessage, input.instructionQuote)) return result("needs_instruction", "Précisez si vous souhaitez que j’analyse vos canaux pour compléter votre ADN maintenant. Aucune analyse n’a été lancée.");
         if (input.selectedChannels !== null) {
           const quote = normalized(input.instructionQuote);

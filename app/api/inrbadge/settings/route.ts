@@ -1,3 +1,4 @@
+import { isChannelReleased } from "@/lib/socialChannelRelease";
 import { isMetaChannelPilotEnabledForActorAndAccount } from "@/lib/metaChannelRolloutServer";
 import { withoutThreadsData } from "@/lib/stats/metaPilotData";
 import { NextResponse } from "next/server";
@@ -11,7 +12,7 @@ import {
 } from "@/lib/inrBadgeSettings";
 import { getDashboardEditionForAuthUser } from "@/lib/dashboardEditionServer";
 import { effectiveInrBadgeShareSettings } from "@/lib/inrBadgeEditionPolicy";
-import { isStandardDashboardEdition } from "@/lib/dashboardEdition";
+import { hasPremiumDashboardAccess, isStandardDashboardEdition } from "@/lib/dashboardEdition";
 import {
   normalizeInrBadgeThemeSettings,
   sanitizeInrBadgeThemeSettingsPayload,
@@ -34,7 +35,12 @@ export async function GET() {
   const { supabase, user, errorResponse, activeUserId, authUserId } = await requireUser();
   if (errorResponse) return errorResponse;
   const dashboardEdition = await getDashboardEditionForAuthUser(user.id);
-  const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
+  const [metaPilotEnabled, premiumSocialEnabled, xChannelAccess] = await Promise.all([
+    isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId),
+    hasPremiumDashboardAccess(dashboardEdition) &&
+      import("@/lib/premiumSocialAccess").then(({ hasPremiumSocialAccess }) => hasPremiumSocialAccess(activeUserId, [], authUserId)).catch(() => false),
+    import("@/lib/xChannelAccess").then(({ hasXChannelAccess }) => hasXChannelAccess(activeUserId, authUserId)).catch(() => false),
+  ]);
 
   const { data, error } = await supabase
     .from("pro_tools_configs")
@@ -50,7 +56,7 @@ export async function GET() {
     ok: true,
     accountId: activeUserId,
     actorAuthUserId: authUserId,
-    settings: withoutThreadsData(effectiveInrBadgeShareSettings(storedShareSettings, dashboardEdition), metaPilotEnabled),
+    settings: withoutThreadsData(effectiveInrBadgeShareSettings(storedShareSettings, dashboardEdition), metaPilotEnabled, premiumSocialEnabled, xChannelAccess),
     theme: normalizeInrBadgeThemeSettings(rootSettings.inrBadgeTheme),
     appointmentSettings: resolveInrBadgeAppointmentSettings(rootSettings),
     selectedMailAccountId: isStandardDashboardEdition(dashboardEdition)
@@ -70,7 +76,12 @@ export async function PATCH(req: Request) {
   const guarded = ["expectedAccountId", "expectedActorUserId", "expectedTheme"].some(key => Object.hasOwn(input, key));
   if (guarded && (typeof input.expectedAccountId !== "string" || !UUID.test(input.expectedAccountId) || typeof input.expectedActorUserId !== "string" || !UUID.test(input.expectedActorUserId) || input.expectedAccountId !== activeUserId || input.expectedActorUserId !== authUserId || !validThemeSnapshot(input.expectedTheme) || !Object.hasOwn(input, "theme") || req.signal.aborted)) return themeConflict();
   const dashboardEdition = await getDashboardEditionForAuthUser(user.id);
-  const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
+  const [metaPilotEnabled, premiumSocialEnabled, xChannelAccess] = await Promise.all([
+    isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId),
+    hasPremiumDashboardAccess(dashboardEdition) &&
+      import("@/lib/premiumSocialAccess").then(({ hasPremiumSocialAccess }) => hasPremiumSocialAccess(activeUserId, [], authUserId)).catch(() => false),
+    import("@/lib/xChannelAccess").then(({ hasXChannelAccess }) => hasXChannelAccess(activeUserId, authUserId)).catch(() => false),
+  ]);
   // The hidden pilot setting may be present in older full-form clients.
   // Preserve it without allowing a USER to activate or erase that setting.
 
@@ -92,6 +103,13 @@ export async function PATCH(req: Request) {
     ? sanitizeInrBadgeShareSettingsPayload(input.settings)
     : currentShareSettings;
   if (!metaPilotEnabled) requestedShareSettings.threads = currentShareSettings.threads;
+  if (!xChannelAccess || typeof safeObj(input.settings).x !== "boolean") requestedShareSettings.x = currentShareSettings.x;
+  // Older full-form clients do not include these switches. Never reset a hidden choice.
+  for (const channel of ["bluesky", "snapchat", "dailymotion"] as const) {
+    if (!premiumSocialEnabled || !isChannelReleased(channel) || typeof safeObj(input.settings)[channel] !== "boolean") {
+      requestedShareSettings[channel] = currentShareSettings[channel];
+    }
+  }
   const nextShareSettings = isStandardDashboardEdition(dashboardEdition)
     ? { ...requestedShareSettings, appointment: currentShareSettings.appointment }
     : requestedShareSettings;
@@ -118,9 +136,17 @@ export async function PATCH(req: Request) {
       ? String(input.selectedMailAccountId || "").trim()
       : currentSelectedMailAccountId;
 
+  const storedShareSettings: Partial<typeof nextShareSettings> = { ...nextShareSettings };
+  // Never create a hidden preference on an unrelated save, including during a rollout pause.
+  const previous = safeObj(currentSettings.inrBadgeShareSettings);
+  if (!xChannelAccess && typeof previous.x !== "boolean") delete storedShareSettings.x;
+  for (const channel of ["bluesky", "snapchat", "dailymotion"] as const) {
+    if ((!premiumSocialEnabled || !isChannelReleased(channel)) && typeof previous[channel] !== "boolean") delete storedShareSettings[channel];
+  }
+
   const nextSettings = {
     ...currentSettings,
-    inrBadgeShareSettings: nextShareSettings,
+    inrBadgeShareSettings: storedShareSettings,
     inrBadgeTheme: nextTheme,
     inrBadgeAppointmentSettings: nextAppointmentSettings,
     inrBadgeMailAccountId: nextSelectedMailAccountId,
@@ -150,7 +176,7 @@ export async function PATCH(req: Request) {
     ok: true,
     accountId: activeUserId,
     actorAuthUserId: authUserId,
-    settings: withoutThreadsData(effectiveInrBadgeShareSettings(nextShareSettings, dashboardEdition), metaPilotEnabled),
+    settings: withoutThreadsData(effectiveInrBadgeShareSettings(nextShareSettings, dashboardEdition), metaPilotEnabled, premiumSocialEnabled, xChannelAccess),
     theme: nextTheme,
     appointmentSettings: nextAppointmentSettings,
     selectedMailAccountId: isStandardDashboardEdition(dashboardEdition) ? "" : nextSelectedMailAccountId,

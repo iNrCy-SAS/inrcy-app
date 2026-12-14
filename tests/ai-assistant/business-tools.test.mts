@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import assert from "node:assert/strict";
 import * as actionClauses from "../../lib/inrAssistantActionClause.ts";
 import { readFileSync } from "node:fs";
@@ -63,7 +64,7 @@ function harness(options: { instruction?: string; edition?: "basic" | "standard"
   } };
   const stubs: Record<string, unknown> = {
     "./requireUser": { requireUser: async () => ({ activeUserId: options.foreignScope ? "other" : accountId, authUserId: options.foreignActor ? "other" : "actor" }) },
-    "server-only": {}, "./inrAssistantActionClause.ts": actionClauses, ai: { tool: (value: unknown) => value, jsonSchema: (schema: unknown, config: object) => ({ schema, ...config }) },
+    "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, "./inrAssistantActionClause.ts": actionClauses, ai: { tool: (value: unknown) => value, jsonSchema: (schema: unknown, config: object) => ({ schema, ...config }) },
     "./aiContentLength.ts": { enforceAiContentLengthForEdition },
     "./aiEnginePreference.ts": { AI_ENGINE_OPTIONS },
     "./aiMemory.ts": { updateAiMemoryRecentNewsItem },

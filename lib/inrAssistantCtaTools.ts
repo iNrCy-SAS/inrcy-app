@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantChannelAllowed } from "./inrAssistantPremiumSocial.ts";
 
 import { jsonSchema, tool } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -48,7 +49,7 @@ function authorized(message: string, input: Input): boolean {
   if (!/\b(?:ctas?|call to action|appels? a l.action|boutons?|canaux|publications?|contenus?|partout|tous?|all|channels?)\b/.test(directive)) return false;
   if (asksForTargetChoice(directive) || (input.target === "phone" ? !hasPhoneTarget(directive) : !hasWebsiteTarget(directive))) return false;
   if (input.channels === null) return /\b(?:partout|tous?|toutes?|all)\b/.test(directive);
-  const names: Record<AiCtaChannel, RegExp> = { site_web: /\bsite(?: web)?\b/, gmb: /\b(?:google|gmb)\b/, facebook: /\b(?:facebook|fb)\b/, instagram: /\b(?:instagram|insta)\b/, threads: /\bthreads\b/, linkedin: /\blinkedin\b/, x: /\b(?:twitter|x)\b/, tiktok: /\btiktok\b/, youtube_shorts: /\byoutube\b/, pinterest: /\bpinterest\b/ };
+  const names: Record<AiCtaChannel, RegExp> = { site_web: /\bsite(?: web)?\b/, gmb: /\b(?:google|gmb)\b/, facebook: /\b(?:facebook|fb)\b/, instagram: /\b(?:instagram|insta)\b/, threads: /\bthreads\b/, bluesky: /\b(?:blue\s?sky|bsky)\b/, dailymotion: /\bdaily\s?motion\b/, snapchat: /\bsnapchat\b/, linkedin: /\blinkedin\b/, x: /\b(?:twitter|x)\b/, tiktok: /\btiktok\b/, youtube_shorts: /\byoutube\b/, pinterest: /\bpinterest\b/ };
   return input.channels.every(channel => names[channel].test(directive));
 }
 function phone(value: unknown): string {
@@ -94,18 +95,20 @@ const equal = (a: unknown, b: unknown): boolean => {
 };
 
 /** Changes future CTA defaults, never saved publications, OAuth, billing, source coordinates or campaign spending. */
-export function createInrAssistantCtaTools(options: { request: Request; accountId: string; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; canStartWork?: () => boolean }) {
+export function createInrAssistantCtaTools(options: { edition?: import("./dashboardEdition.ts").DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; request: Request; accountId: string; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; canStartWork?: () => boolean }) {
   const { request, accountId, supabase, currentUserMessage } = options;
   if (typeof accountId !== "string" || !accountId.trim() || accountId.length > 180 || typeof currentUserMessage !== "string") throw new Error("Périmètre de l’assistant invalide.");
   let work: Promise<Result> | undefined;
   const result = (status: Result["status"], items: Item[] = [], message = "La modification n’a pas pu être confirmée. Vérifiez les réglages avant une nouvelle demande."): Result => ({ ok: ["updated", "unchanged"].includes(status) || status === "partial" && items.some(item => item.status === "applied"), status, message, items, nextAction: LINK, existingContentChanged: false, externalProfilesChanged: false });
+  const availableChannels = AI_CTA_CHANNELS.filter(item => assistantChannelAllowed(options, item.key));
   const activeScope = async () => { if (request.signal.aborted || options.canStartWork?.() === false) return false; const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId; };
   return {
     configureBusinessCta: tool({ strict: true,
       description: "Configurer les futurs appels à l’action depuis le téléphone professionnel ou le site DÉJÀ enregistré, uniquement sur demande actuelle de modification. target=phone choisit Appeler ; website choisit Voir le site. Aucune valeur téléphone/URL fournie par le modèle n’est acceptée. channels=null exige une demande globale (partout/tous) ; sinon seuls les canaux nommés sont changés. Réutilise Configuration IA pour Booster/Agent et, en portée globale, la visibilité téléphone/site du Badge. Certaines plateformes refusent les liens ; retourner les résultats détaillés sans prétendre modifier les contenus déjà publiés, comptes sociaux, annonces payantes ou messages. Les questions comment faire restent du guidage, jamais une écriture.",
-      inputSchema: jsonSchema<Input>({ type: "object", properties: { instructionQuote: { type: "string", minLength: 1, maxLength: 1200, description: "Citation exacte de la dernière demande qui ordonne cette modification, pas une ancienne mémoire." }, target: { type: "string", enum: ["phone", "website"] }, channels: { type: ["array", "null"], minItems: 1, maxItems: AI_CTA_CHANNELS.length, items: { type: "string", enum: AI_CTA_CHANNELS.map(item => item.key) } } }, required: ["instructionQuote", "target", "channels"], additionalProperties: false }, { validate: value => { try { return { success: true, value: parse(value) }; } catch { return { success: false, error: new Error("Réglages CTA invalides.") }; } } }),
+      inputSchema: jsonSchema<Input>({ type: "object", properties: { instructionQuote: { type: "string", minLength: 1, maxLength: 1200, description: "Citation exacte de la dernière demande qui ordonne cette modification, pas une ancienne mémoire." }, target: { type: "string", enum: ["phone", "website"] }, channels: { type: ["array", "null"], minItems: 1, maxItems: availableChannels.length, items: { type: "string", enum: availableChannels.map(item => item.key) } } }, required: ["instructionQuote", "target", "channels"], additionalProperties: false }, { validate: value => { try { return { success: true, value: parse(value) }; } catch { return { success: false, error: new Error("Réglages CTA invalides.") }; } } }),
       execute: async raw => {
         const input = parse(raw);
+        if (input.channels?.some(channel => !assistantChannelAllowed(options, channel))) return result("blocked", [], "Ce canal nécessite un abonnement Premium actif.");
         if (!authorized(currentUserMessage, input)) return result("needs_instruction", [], asksForTargetChoice(normalized(input.instructionQuote)) ? "Quel appel à l’action choisissez-vous : votre site web ou votre téléphone ? Indiquez aussi les canaux concernés, ou tous les canaux. Aucun réglage n’a été modifié." : "Précisez les appels à l’action à modifier dans votre demande actuelle. Une question d’aide ou une ancienne consigne ne modifie aucun réglage.");
         if (!work) work = (async (): Promise<Result> => {
           const items: Item[] = [];
@@ -123,7 +126,7 @@ export function createInrAssistantCtaTools(options: { request: Request; accountI
             if (!usesRegisteredDestination(currentUserMessage, input.target, destination)) return result("needs_instruction", [], input.target === "phone" ? "Le téléphone indiqué ne correspond pas au téléphone professionnel enregistré. Vérifiez-le dans l’ADN, puis demandez à appliquer ce numéro aux CTA souhaités. Aucun CTA n’a été modifié." : "Le site indiqué ne correspond pas au site enregistré. Vérifiez le Site web dans Mes canaux, puis demandez à appliquer ce site aux CTA souhaités. Aucun CTA n’a été modifié.");
             const choice = input.target === "phone" ? "appeler" : "site";
             const candidate = { choice, mode: input.target === "phone" ? "call" : "website", label: getPreferredCtaLabel(choice, business.ai_language), url: input.target === "website" ? destination : "", phone: input.target === "phone" ? destination : "" };
-            const selected = AI_CTA_CHANNELS.filter(item => input.channels === null || input.channels.includes(item.key));
+            const selected = availableChannels.filter(item => input.channels === null || input.channels.includes(item.key));
             const changes: AiCtaChannel[] = [];
             const rawMap = row(business.ai_channel_ctas), nextMap = { ...rawMap };
             const existing = normalizeAiChannelCtaMap(rawMap);

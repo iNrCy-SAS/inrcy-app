@@ -1,5 +1,6 @@
 "use client";
 
+import { isChannelReleased } from "@/lib/socialChannelRelease";
 import { useLocale, useTranslations } from "next-intl";
 import { isStandardDashboardEdition } from "@/lib/dashboardEdition";
 import { getLocalizedErrorMessage } from "@/lib/userFacingErrors";
@@ -21,6 +22,7 @@ import HelpButton from "../_components/HelpButton";
 import HelpModal from "../_components/HelpModal";
 import DashboardToolHeading from "../_components/DashboardToolHeading";
 import {
+  applyStatsChannelAccessPolicy,
   applyStatsEditionActionPolicy,
   buildCubeModel,
   buildInrcyActivityStats,
@@ -79,6 +81,9 @@ const STATS_CHANNEL_ICON_SRC: Record<CubeKey, string> = {
   facebook: "/icons/facebook.png",
   instagram: "/icons/instagram.jpg",
   threads: "/icons/threads.svg",
+  snapchat: "/icons/snapchat.svg",
+  bluesky: "/icons/bluesky.svg",
+  dailymotion: "/icons/dailymotion.svg",
   linkedin: "/icons/linkedin.png",
   x: "/icons/x.svg",
   mails: "/icons/mails-inrcy-dashboard-v2.png",
@@ -108,7 +113,7 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
   const formatInt = (value: number) => fmtInt(value, locale);
   const router = useRouter();
   const dashboardEdition = useDashboardEdition();
-  const { metaPilotEnabled, activeAccountId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId } = useDashboardViewerAccess();
   const standardMode = isStandardDashboardEdition(dashboardEdition);
   const [helpOpen, setHelpOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -124,7 +129,7 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
   const [summaryOpp, setSummaryOpp] = useState<{ loading: boolean; total: number; byCube: Record<CubeKey, number> }>({
     loading: true,
     total: 0,
-    byCube: { inrbadge: 0, inr_search: 0,  site_web: 0, gmb: 0, facebook: 0, instagram: 0, threads: 0, linkedin: 0, x: 0, mails: 0, tiktok: 0, youtube_shorts: 0, pinterest: 0 },
+    byCube: { inrbadge: 0, inr_search: 0,  site_web: 0, gmb: 0, facebook: 0, instagram: 0, threads: 0, snapchat: 0, bluesky: 0, dailymotion: 0, linkedin: 0, x: 0, mails: 0, tiktok: 0, youtube_shorts: 0, pinterest: 0 },
   });
   const [summaryProfile, setSummaryProfile] = useState<{ lead_conversion_rate: number; avg_basket: number }>({ lead_conversion_rate: 0, avg_basket: 0 });
   const [summaryEstimatedByCube, setSummaryEstimatedByCube] = useState<Record<CubeKey, number>>({
@@ -136,6 +141,9 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
     facebook: 0,
     instagram: 0,
     threads: 0,
+    snapchat: 0,
+    bluesky: 0,
+    dailymotion: 0,
     linkedin: 0,
     x: 0,
     mails: 0,
@@ -229,6 +237,9 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
     facebook: bulkStatsReady,
     instagram: bulkStatsReady,
     threads: bulkStatsReady,
+    snapchat: bulkStatsReady,
+    bluesky: bulkStatsReady,
+    dailymotion: bulkStatsReady,
     linkedin: bulkStatsReady,
     x: bulkStatsReady,
     mails: mailStatsReady,
@@ -270,6 +281,9 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
     const next: Record<CubeKey, number> = {
       ...summaryOpp.byCube,
       threads: metaPilotEnabled ? safeNum(summaryOpp.byCube.threads) : 0,
+      snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(summaryOpp.byCube.snapchat) : 0,
+      bluesky: premiumSocialAccess ? safeNum(summaryOpp.byCube.bluesky) : 0,
+      dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(summaryOpp.byCube.dailymotion) : 0,
       inrbadge: inrBadgeOpportunity30,
       inr_search: inrSearchOpportunity30,
       mails: standardMode ? 0 : mailOpportunity30,
@@ -282,7 +296,7 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
     }
 
     return next;
-  }, [inrBadgeOpportunity30, inrSearchOpportunity30, mailOpportunity30, officialChannelConnectionStatuses, standardMode, summaryOpp.byCube, metaPilotEnabled]);
+  }, [inrBadgeOpportunity30, inrSearchOpportunity30, mailOpportunity30, officialChannelConnectionStatuses, standardMode, summaryOpp.byCube, metaPilotEnabled, premiumSocialAccess]);
 
   const centralPotential30 = Math.max(
     0,
@@ -306,6 +320,9 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
       buildInrSearchCubeModel(period, inrSearchStats, locale, runtimeT, inrSearchPublicationActivity),
       buildCubeModel("facebook", i18nT("facebook_82da67b2"), i18nT("subtitle_social_visibility"), period, dataByCube.facebook, centralByCube, officialChannelConnectionStatuses.facebook, locale, runtimeT),
       ...(metaPilotEnabled ? [buildCubeModel("threads", "Threads", i18nT("subtitle_social_visibility"), period, dataByCube.threads, centralByCube, officialChannelConnectionStatuses.threads, locale, runtimeT)] : []),
+      ...(premiumSocialAccess && isChannelReleased("snapchat") ? [buildCubeModel("snapchat", "Snapchat", i18nT("subtitle_social_visibility"), period, dataByCube.snapchat, centralByCube, officialChannelConnectionStatuses.snapchat, locale, runtimeT)] : []),
+      ...(premiumSocialAccess ? [buildCubeModel("bluesky", "Bluesky", i18nT("subtitle_social_visibility"), period, dataByCube.bluesky, centralByCube, officialChannelConnectionStatuses.bluesky, locale, runtimeT)] : []),
+      ...(premiumSocialAccess && isChannelReleased("dailymotion") ? [buildCubeModel("dailymotion", "Dailymotion", i18nT("subtitle_social_visibility"), period, dataByCube.dailymotion, centralByCube, officialChannelConnectionStatuses.dailymotion, locale, runtimeT)] : []),
       buildCubeModel("instagram", i18nT("instagram_5721bbef"), i18nT("subtitle_brand_visibility"), period, dataByCube.instagram, centralByCube, officialChannelConnectionStatuses.instagram, locale, runtimeT),
       buildCubeModel("linkedin", i18nT("linkedin_6b6390a4"), i18nT("subtitle_professional_visibility"), period, dataByCube.linkedin, centralByCube, officialChannelConnectionStatuses.linkedin, locale, runtimeT),
       buildCubeModel("tiktok", i18nT("tiktok_fc49f156"), i18nT("subtitle_short_photos_videos"), period, dataByCube.tiktok, centralByCube, officialChannelConnectionStatuses.tiktok, locale, runtimeT),
@@ -380,10 +397,12 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
 
       return {
         ...identityAwareModel,
-        action: applyStatsEditionActionPolicy(identityAwareModel.action, standardMode),
+        action: applyStatsChannelAccessPolicy(
+          applyStatsEditionActionPolicy(identityAwareModel.action, standardMode), model.key, xChannelAccess,
+        ),
       };
     });
-  }, [cachedChannelConnectivity, centralByCube, channelIdentityHints, dataByCube, i18nT, inrBadgeStats, inrSearchStats, locale, mailStats, officialChannelConnectionStatuses, period, runtimeT, standardMode, metaPilotEnabled]);
+  }, [cachedChannelConnectivity, centralByCube, channelIdentityHints, dataByCube, i18nT, inrBadgeStats, inrSearchStats, locale, mailStats, officialChannelConnectionStatuses, period, runtimeT, standardMode, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
 
   const computedEstimatedByCube = useMemo<Record<CubeKey, number>>(() => {
     const rate = Math.max(0, safeNum(summaryProfile.lead_conversion_rate)) / 100;
@@ -399,6 +418,9 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
       facebook: estimate(centralByCube.facebook),
       instagram: estimate(centralByCube.instagram),
       threads: metaPilotEnabled ? estimate(centralByCube.threads) : 0,
+      snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? estimate(centralByCube.snapchat) : 0,
+      bluesky: premiumSocialAccess ? estimate(centralByCube.bluesky) : 0,
+      dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? estimate(centralByCube.dailymotion) : 0,
       linkedin: estimate(centralByCube.linkedin),
       x: estimate(centralByCube.x),
       mails: standardMode ? 0 : estimate(centralByCube.mails),
@@ -406,7 +428,7 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
       youtube_shorts: estimate(centralByCube.youtube_shorts),
       pinterest: estimate(centralByCube.pinterest),
     };
-  }, [centralByCube, standardMode, metaPilotEnabled, summaryProfile.avg_basket, summaryProfile.lead_conversion_rate]);
+  }, [centralByCube, standardMode, metaPilotEnabled, premiumSocialAccess, summaryProfile.avg_basket, summaryProfile.lead_conversion_rate]);
 
   const summaryActionItems = useMemo(() => buildSummaryActionItems({
     centralByCube,
@@ -442,7 +464,7 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
     const displayedTool = actionItem?.badge ?? model.action.pill;
     const premiumLocked = model.action.premiumLocked === true ||
       (standardMode && connected && isPremiumStatsRecommendedTool(actionItem?.recommendedTool));
-    const actionHref = premiumLocked ? "" : actionItem?.actionHref || model.action.href || "#";
+    const actionHref = model.action.historyOnly || premiumLocked ? "" : actionItem?.actionHref || model.action.href || "#";
     const actionTitle = premiumLocked
       ? i18nT("stats_premium_action_locked", { tool: displayedTool })
       : connected ? i18nT("stats_run_recommended_action") : i18nT("stats_configure_channel");
@@ -463,8 +485,8 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
         : model.key === "inr_search" ? inrSearchStats.error ? null : inrSearchStats.views.month
         : measuredStatsVisibility(model.key, dataByCube[model.key]?.ov),
       revenue: stableRevenue(revenue, revenueReady),
-      actionLabel: displayedTool,
-      actionTitle,
+      actionLabel: model.action.historyOnly ? "" : displayedTool,
+      actionTitle: model.action.historyOnly ? "" : actionTitle,
       actionHref,
       premiumLocked,
     };
@@ -694,7 +716,7 @@ export default function StatsClient({ initialInrSearch }: StatsClientProps) {
               connectedCount={allStatsNumbersReady ? `${connectedChannelsCount} / ${models.length}` : `— / ${models.length}`}
               onOpenChannel={selectStatsPanel}
               onRunAction={(channel) => {
-                if (channel.premiumLocked || channel.status === "pending") return;
+                if (!channel.actionHref || channel.premiumLocked || channel.status === "pending") return;
                 if (channel.actionHref && channel.actionHref !== "#") navigateFromStats(channel.actionHref);
                 else selectStatsPanel(channel.key);
               }}

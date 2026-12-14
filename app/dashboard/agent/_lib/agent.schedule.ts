@@ -188,6 +188,9 @@ export function channelDisplayName(channel: string | null | undefined) {
     facebook: "facebook",
     instagram: "instagram",
     threads: "threads",
+    snapchat: "snapchat",
+    bluesky: "bluesky",
+    dailymotion: "dailymotion",
     linkedin: "linkedin",
     x: "x",
     twitter: "x",
@@ -648,6 +651,8 @@ export function removeScheduledEditPublishChannel(
   ] as const;
   const withoutChannel = (source: Record<string, unknown>) => {
     const next = { ...source };
+    if (channel === "dailymotion") delete next.dailymotionForKids;
+    if (channel === "snapchat") delete next.snapchatMode;
     for (const field of channelMapFields) {
       const record = asRecord(next[field]);
       if (!record) continue;
@@ -771,6 +776,10 @@ export function updateScheduledEditPublishMedia(
       {}),
   };
   const currentPost = asRecord(postByChannel[displayKey]) || {};
+  if (displayKey === "dailymotion") {
+    delete payload.dailymotionForKids;
+    delete currentPublishPayload.dailymotionForKids;
+  }
   const maxImages = getPublicationMaxImageCountForChannel(displayKey);
   // Freeze legacy shared galleries on their original channels before editing a single copy.
   for (const other of normalizeUiChannels([channel], action.targetChannels, currentPublishPayload.channels)) {
@@ -1160,6 +1169,34 @@ export function scheduledEditUpdateFromAction(
         action.id,
       ) }),
     };
+    // Persist the same first pictures that the channel preview displays. Legacy
+    // scheduled actions can still hold an entire gallery under each network.
+    const galleries = asRecord(nextPublishPayload.imagesByChannel);
+    for (const channel of ["snapchat", "bluesky"] as const) {
+      if (!channels.includes(channel)) continue;
+      const selected = galleries?.[channel];
+      const maximum = getPublicationMaxImageCountForChannel(channel);
+      if (galleries && Array.isArray(selected) && selected.length > maximum) {
+        galleries[channel] = selected.slice(0, maximum);
+        const root = asRecord(payload.imagesByChannel);
+        if (root) root[channel] = galleries[channel];
+      }
+    }
+    const dailymotionForKids = payload.dailymotionForKids ?? publishPayload.dailymotionForKids;
+    if (channels.includes("dailymotion") && typeof dailymotionForKids === "boolean") {
+      nextPublishPayload.dailymotionForKids = dailymotionForKids;
+      payload.dailymotionForKids = dailymotionForKids;
+    } else {
+      delete payload.dailymotionForKids;
+      delete nextPublishPayload.dailymotionForKids;
+    }
+    if (channels.includes("snapchat")) {
+      nextPublishPayload.snapchatMode = (payload.snapchatMode ?? publishPayload.snapchatMode) === "spotlight" ? "spotlight" : "story";
+      payload.snapchatMode = nextPublishPayload.snapchatMode;
+    } else {
+      delete payload.snapchatMode;
+      delete nextPublishPayload.snapchatMode;
+    }
     if (!channels.includes("instagram")) {
       delete nextPublishPayload.instagramPublicationSettings;
       delete nextPublishPayload.instagramPublicationPlacement;

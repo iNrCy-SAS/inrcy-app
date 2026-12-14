@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isChannelReleased } from "@/lib/socialChannelRelease";
 import { getInrSearchPublicationEligibility } from "@/lib/inrSearchEligibility";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
@@ -35,6 +36,9 @@ const ALLOWED_ACTION_KEYS = new Set([
   "google",
   "facebook",
   "instagram",
+  "snapchat",
+  "bluesky",
+  "dailymotion",
   "linkedin",
   "x",
   "tiktok",
@@ -177,6 +181,16 @@ export async function recordInrSearchEvent(supabase: SupabaseLike, input: {
 
   const visitorId = clean(input.visitorId, 120).replace(/[^a-zA-Z0-9._:-]/g, "").slice(0, 120);
   const actionKey = eventType === "action_click" ? safeActionKey(input.actionKey) : null;
+  let targetUrl = clean(input.targetUrl, 700) || null;
+  // Historical X clicks remain measured. New public clicks require a current right.
+  if (actionKey === "x" && !await import("@/lib/xChannelAccess").then(mod => mod.hasXChannelAccess(userId)).catch(() => false)) {
+    return { ok: false, skipped: true };
+  }
+  if (actionKey === "snapchat" || actionKey === "bluesky" || actionKey === "dailymotion") {
+    const { confirmedProfileClick } = await import("@/lib/inrBadgeSocial");
+    targetUrl = await confirmedProfileClick(userId, actionKey, targetUrl);
+    if (!targetUrl) return { ok: false, skipped: true };
+  }
   const source = safeSource(input.source);
   const dailyKey = eventType === "page_view" && visitorId
     ? `inrsearch:${slug}:${visitorId}:${dayKey()}`
@@ -197,7 +211,7 @@ export async function recordInrSearchEvent(supabase: SupabaseLike, input: {
   const payload = {
     slug,
     actionKey,
-    targetUrl: clean(input.targetUrl, 700) || null,
+    targetUrl,
     source,
     referrer: clean(input.referrer, 700) || null,
     visitorId: visitorId || null,
@@ -228,6 +242,17 @@ export async function readInrSearchAnalytics(userIdValue: unknown): Promise<InrS
   const weekStart = startOfPeriod(7);
 
   try {
+    const premium = await import("@/lib/premiumSocialAccess")
+      .then(({ hasPremiumSocialAccess }) => hasPremiumSocialAccess(userId)).catch(() => false);
+    const hidden = ["snapchat", "bluesky", "dailymotion"].filter(channel => !premium || !isChannelReleased(channel));
+    const totalActions = supabaseAdmin.from("app_events")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId).eq("module", "inr_search").eq("type", "action_click");
+    // The all-time count must follow the same visibility rules as the monthly breakdown.
+    // Keep older events that have no action key. Filter values come exclusively from the list above.
+    const visibleActions = hidden.length
+      ? totalActions.or("payload->>actionKey.is.null,payload->>actionKey.not.in.(" + hidden.join(",") + ")")
+      : totalActions;
     const [recentRes, totalViewsRes, totalActionsRes] = await Promise.all([
       supabaseAdmin
         .from("app_events")
@@ -243,16 +268,13 @@ export async function readInrSearchAnalytics(userIdValue: unknown): Promise<InrS
         .eq("user_id", userId)
         .eq("module", "inr_search")
         .eq("type", "page_view"),
-      supabaseAdmin
-        .from("app_events")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .eq("module", "inr_search")
-        .eq("type", "action_click"),
+      visibleActions,
     ]);
 
     if (recentRes.error) throw recentRes.error;
-    const rows = (Array.isArray(recentRes.data) ? recentRes.data : []) as Array<Record<string, unknown>>;
+    const events = (Array.isArray(recentRes.data) ? recentRes.data : []) as Array<Record<string, unknown>>;
+    const rows = events.filter(event => event.type !== "action_click" ||
+      !hidden.includes(safeActionKey((event.payload as Record<string, unknown> | null)?.actionKey)));
     const views = periodCount(rows, "page_view", weekStart);
     const actions = periodCount(rows, "action_click", weekStart);
     const actionsByKey: Record<string, number> = {};

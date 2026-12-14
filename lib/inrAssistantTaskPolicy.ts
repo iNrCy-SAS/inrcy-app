@@ -189,6 +189,7 @@ function requiredToolsForClause(message: string, mediaContext: boolean): string[
   if ((["remove_url","reset"] as const).some(mode=>isInrAssistantWebsiteLifecycleRequest(message,mode))) return ["applyWebsiteReset"];
   if ((["facebook","instagram","threads"] as const).some(channel=>isInrAssistantSocialPreferencesRequest(message,channel))) return ["updateSocialPublicationPreferences"];
   if (identity && !/\b(?:crm|contact|client|prospect|publication|post|image|video|media|cta|bouton|fiche google)\b/.test(t)) return ["updateBusinessIdentity"];
+  if (/\b(?:deconnect\w*|dissoci\w*)\b/.test(t) && /\b(?:snapchat|blue\s?sky|bsky|daily\s?motion)\b/.test(t)) return ["applyChannelConfiguration"];
   if (/\b(?:deconnect\w*|dissoci\w*|selectionne\w*|choisis|utilise|remplace\w*)\b/.test(t) && /\b(?:connexion|ressource|page facebook|fiche google|etablissement google|profil instagram|organisation linkedin|tableau pinterest)\b/.test(t)) return ["applyChannelConfiguration"];
   if (/linkedin/.test(t) && /partage|personnel/.test(t) && /active|desactive|modifie|change/.test(t)) return ["updateLinkedInPersonalSharing"];
   if (/\b(?:avis|review)\b/.test(t) && /\b(?:supprim\w*|effac\w*|modifi\w*|corrig\w*|remplac\w*)\b/.test(t) && /reponse/.test(t)) return ["applyGoogleReviewReplyAction"];
@@ -272,7 +273,7 @@ export function continueInrAssistantTask(current: string, task: InrAssistantTask
   if ((intent === "continue" || /^(?:continue|reprends|termine|poursuis|oui[, ]+continue|oui[, ]+termine)\b/.test(t)) && task.outcome === "partial" && remaining.length) return task.instruction;
   if (task.requiredTools.includes("configureBusinessCta") && /\b(?:telephone|tel|numero|site|website|web)\b/.test(t) && /\b(?:cta|ctas|canaux|partout)\b/.test(previous)) {
     if (/\b(?:telephone|tel|numero)\b/.test(t) === /\b(?:site|website|web)\b/.test(t)) return null;
-    const scope = /\b(?:tous|toutes|partout|all)\b/.test(t) ? "tous mes canaux" : /\b(?:tous|toutes|partout|all)\b/.test(previous) ? "tous mes canaux" : (task.instruction.match(/\b(?:Facebook|Instagram|LinkedIn|Google|TikTok|YouTube|Pinterest|Threads|Twitter)\b/gi)??[]).join(", ");
+    const scope = /\b(?:tous|toutes|partout|all)\b/.test(t) ? "tous mes canaux" : /\b(?:tous|toutes|partout|all)\b/.test(previous) ? "tous mes canaux" : (task.instruction.match(/\b(?:Facebook|Instagram|LinkedIn|Google|TikTok|YouTube|Pinterest|Threads|Snapchat|Blue\s?sky|Bsky|Daily\s?motion|Twitter)\b/gi)??[]).join(", ");
     if (!scope) return null;
     return `Configure mes CTA avec mon ${/\b(?:telephone|tel|numero)\b/.test(t)?"téléphone":"site web"} dans ${scope}. Précision actuelle : ${answer}`;
   }

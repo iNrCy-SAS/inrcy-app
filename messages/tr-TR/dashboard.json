@@ -399,7 +399,10 @@
     "inrSearch": "Profilinizden ve gönderilerinızdan herkese açık iNrCy sayfanızı oluşturur. Ayrıca iNrCy dizinindeki varlığını da seçin.",
     "threads": "Haberlerinizi paylaşın ve topluluğunuzla etkileşimde bulunun. Mevcut yayın formatlarını ve varsayılan olarak sunulanı seçin.",
     "pinterest": "Görsellerinizi hesabınızın tablolarına dağıtır. Bir tahta seçin veya balondan yeni bir tane oluşturun.",
-    "x": "Varlığınızı canlandırmak için haberlerinizi ve gönderilerinızı X hesabınızda paylaşın."
+    "x": "Varlığınızı canlandırmak için haberlerinizi ve gönderilerinızı X hesabınızda paylaşın.",
+    "snapchat": "Hikâyeler ve Spotlight videoları yayınlayın. Her hikâye için bir fotoğraf veya 5–300 saniyelik bir MP4 video. 5–300 saniyelik bir MP4 video ve en fazla 160 karakterlik bir açıklama.",
+    "bluesky": "Fikirlerinizi ve yenilikleri paylaşın. En fazla 300 karakter ve en fazla 4 görsel veya 1 video.",
+    "dailymotion": "Videolarınızı kanalınızda yayınlayın. Dönüştürüldükten sonra en fazla 75 MB boyutunda bir MP4 video. En fazla 255 karakterlik başlık zorunludur. Açıklama en fazla 3000 karakter olabilir."
   },
   "channels": {
     "title": "Kanallar",
@@ -458,7 +461,10 @@
       "documents": "Varsayılan ayarlar",
       "threads": "Yapılandırma — Threads",
       "factures": "Abonelik faturaları",
-      "inr_directory": "Yapılandırma — iNr’Annuaire"
+      "inr_directory": "Yapılandırma — iNr’Annuaire",
+      "snapchat": "Yapılandırma — Snapchat",
+      "bluesky": "Yapılandırma — Bluesky",
+      "dailymotion": "Yapılandırma — Dailymotion"
     }
   },
   "fermer_5ab4ec64": "Kapat",
@@ -994,6 +1000,24 @@
       "description": "Şirketiniz inrcy.com'da görünüyor",
       "view": "Dizine bakın",
       "connect": "Yapılandır"
+    },
+    "snapchat": {
+      "name": "Snapchat",
+      "description": "Hikâyeler ve Spotlight videoları yayınlayın",
+      "view": "Hesabı görüntüle",
+      "connect": "Bağlan"
+    },
+    "bluesky": {
+      "name": "Bluesky",
+      "description": "Fikirlerinizi ve yenilikleri paylaşın",
+      "view": "Hesabı görüntüle",
+      "connect": "Bağlan"
+    },
+    "dailymotion": {
+      "name": "Dailymotion",
+      "description": "Videolarınızı kanalınızda yayınlayın",
+      "view": "Hesabı görüntüle",
+      "connect": "Bağlan"
     }
   },
   "modules": {
@@ -2447,5 +2471,10 @@
     "refinementModeRequired": "Tasarım, metin ve SEO değişikliklerini birlikte yapmak için Otomatik seçeneğini belirleyin.",
     "creationBudgetExceeded": "Bu adım, seçtiğiniz sayfa sayısı için ayrılan oluşturma bütçesini aşıyor.",
     "generationPipelineRecovery": "Bir yapay zekâ adımının sonucu henüz doğrulanmadı. Siteyi yeniden oluşturmadan kayıtlı isteğinize devam edin."
+  },
+  "premiumSocial": {
+    "profile": "Snapchat herkese açık profili",
+    "chooseProfile": "Herkese açık profilinizi seçin.",
+    "unavailable": "Şu anda bağlantı kurulamıyor."
   }
 }

@@ -1,3 +1,4 @@
+import { isChannelReleased } from "./socialChannelRelease.ts";
 export const APP_BUBBLE_KEYS = [
   "inrbadge",
   "mails",
@@ -9,6 +10,9 @@ export const APP_BUBBLE_KEYS = [
   "facebook",
   "instagram",
   "threads",
+  "bluesky",
+  "dailymotion",
+  "snapchat",
   "linkedin",
   "x",
   "tiktok",
@@ -52,9 +56,11 @@ export const APP_BUBBLE_DEFAULT_ACCESS: AppBubbleAccessMap = {
   facebook: true,
   instagram: true,
   threads: true,
+  bluesky: true,
+  get dailymotion() { return isChannelReleased("dailymotion"); },
+  get snapchat() { return isChannelReleased("snapchat"); },
   linkedin: true,
-  // X reste en pilote tant que les clés, crédits et coûts par compte ne sont
-  // pas certifiés. L'admin peut l'activer compte par compte via Bubble Access.
+  // Ce réglage s’ajoute au droit X déterminé côté serveur pour l’établissement.
   x: true,
   tiktok: true,
   youtube_shorts: true,
@@ -103,7 +109,7 @@ export function buildBubbleAccessMap(rows?: AppBubbleAccessRow[] | null): AppBub
   for (const row of rows ?? []) {
     const bubbleKey = normalizeAppBubbleKey(row?.bubble_key);
     if (!bubbleKey) continue;
-    accessMap[bubbleKey] = Boolean(row.enabled);
+    accessMap[bubbleKey] = isChannelReleased(bubbleKey) && Boolean(row.enabled);
   }
 
   for (const bubbleKey of APP_BUBBLE_ALWAYS_ENABLED_KEYS) {
@@ -117,6 +123,7 @@ export function isBubbleEnabled(
   accessMap: Partial<Record<AppBubbleKey, boolean>> | null | undefined,
   bubbleKey: AppBubbleKey,
 ): boolean {
+  if (!isChannelReleased(bubbleKey)) return false;
   if (isAppBubbleAlwaysEnabled(bubbleKey)) return true;
   return accessMap?.[bubbleKey] ?? APP_BUBBLE_DEFAULT_ACCESS[bubbleKey];
 }

@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -77,7 +78,7 @@ function harness(options: {
   } };
   const stubs: Record<string, unknown> = {
     "./dashboardEdition.ts": editionPolicy,
-    "server-only": {}, ai: { tool: (value: unknown) => value, jsonSchema: (schema: unknown, config: unknown) => ({ schema, ...config as object }) },
+    "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: { tool: (value: unknown) => value, jsonSchema: (schema: unknown, config: unknown) => ({ schema, ...config as object }) },
     "./standardAgentPolicy.ts": { isStandardAgentActionDescriptor },
     "./adsAccessPolicy.ts": { ADS_PUBLIC_CHANNELS: ["meta", "google", "linkedin", "pinterest", "openai"] },
     "./aiMediaGenerationPublicErrors.ts": { getAiMediaGenerationPublicError },

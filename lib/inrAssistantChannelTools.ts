@@ -1,11 +1,12 @@
 import "server-only";
+import { assistantSocialEditionEligible } from "./inrAssistantPremiumSocial.ts";
 import { jsonSchema, tool } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getChannelConnectionStates } from "./channelConnectionState";
 import { isMetaChannelPilotEnabledForActorAndAccount } from "./metaChannelRolloutServer";
 import { buildBubbleAccessMap, isBubbleEnabled, type AppBubbleAccessRow } from "./bubbleAccess.ts";
 import { isStandardDashboardEdition, type DashboardEdition } from "./dashboardEdition.ts";
-import { DASHBOARD_CHANNEL_SETUP, getDashboardChannelSetup, type DashboardSetupChannelKey } from "../app/dashboard/dashboard.channel-setup.ts";
+import { getDashboardChannelSetup, type DashboardSetupChannelKey } from "../app/dashboard/dashboard.channel-setup.ts";
 import { requireUser } from "./requireUser";
 
 type Row = Record<string, unknown>;
@@ -13,6 +14,7 @@ type Status = "connected" | "disconnected" | "needs_update" | "disabled" | "unkn
 const LABELS: Record<DashboardSetupChannelKey, string> = {
   gmb: "Google Business Profile", site_web: "Site Web", facebook: "Facebook", instagram: "Instagram",
   linkedin: "LinkedIn", tiktok: "TikTok", youtube_shorts: "YouTube", pinterest: "Pinterest", x: "X", threads: "Threads",
+  snapchat: "Snapchat", bluesky: "Bluesky", dailymotion: "Dailymotion",
   mails: "Mails", inr_search: "iNr’Search", inr_directory: "iNr’Annuaire", inrbadge: "iNr’Badge",
 };
 const record = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
@@ -31,11 +33,17 @@ function websiteReady(value: unknown) {
  * Only fixed public booleans and prerequisite labels leave this boundary.
  */
 export async function readInrAssistantChannelStatus(options: {
-  supabase: Pick<SupabaseClient, "from">; accountId: string; edition: DashboardEdition; signal?: AbortSignal;
+  supabase: Pick<SupabaseClient, "from">; accountId: string; actorUserId?: string; edition: DashboardEdition; signal?: AbortSignal;
 }) {
-  const { supabase, accountId, edition, signal } = options;
+  const { supabase, accountId, actorUserId, edition, signal } = options;
   if (signal?.aborted) throw new Error("Channel read cancelled");
-  const pilot = await bounded(isMetaChannelPilotEnabledForActorAndAccount(supabase, accountId));
+  const [pilot, premiumSocialAccess, xChannelAccess] = await Promise.all([
+    bounded(isMetaChannelPilotEnabledForActorAndAccount(supabase, accountId)),
+    assistantSocialEditionEligible(edition) && actorUserId
+      ? bounded(import("@/lib/premiumSocialAccess").then(module => module.hasPremiumSocialAccess(accountId, [], actorUserId))).catch(() => false)
+      : false,
+    actorUserId ? bounded(import("@/lib/xChannelAccess").then(mod => mod.hasXChannelAccess(accountId, actorUserId))).catch(() => false) : false,
+  ]);
   const results = await Promise.allSettled([
     bounded(getChannelConnectionStates(supabase, accountId, undefined, { metaPilotEnabled: pilot })),
     bounded(supabase.from("app_bubble_access").select("bubble_key,enabled").eq("user_id", accountId)),
@@ -45,7 +53,7 @@ export async function readInrAssistantChannelStatus(options: {
   const states = stateResult.status === "fulfilled" ? record(stateResult.value) : null;
   const access = accessResult.status === "fulfilled" && !accessResult.value.error && Array.isArray(accessResult.value.data)
     ? buildBubbleAccessMap(accessResult.value.data as AppBubbleAccessRow[]) : null;
-  const channels = getDashboardChannelSetup(pilot).map(({ key }) => {
+  const channels = getDashboardChannelSetup(pilot, premiumSocialAccess, xChannelAccess || premiumSocialAccess).map(({ key }) => {
     let status: Status = "unknown", cause = "source_unavailable";
     let missingPrerequisites: string[] = [];
     const nextAction = { label: `Ouvrir ${LABELS[key]}`, href: key === "inr_directory" ? "/dashboard?action=channels" : `/dashboard?panel=${key}` };
@@ -76,7 +84,7 @@ export async function readInrAssistantChannelStatus(options: {
   const connected = channels.filter(channel => channel.status === "connected");
   return {
     ok: unknown.length === 0, status: unknown.length ? "partial" : "read", source: "canonical_dashboard_state", liveVerified: false,
-    checkedAt: new Date().toISOString(), catalogTotal: DASHBOARD_CHANNEL_SETUP.length, visibleTotal: channels.length,
+    checkedAt: new Date().toISOString(), catalogTotal: getDashboardChannelSetup(true, premiumSocialAccess, xChannelAccess || premiumSocialAccess).length, visibleTotal: channels.length,
     connectedCount: unknown.length ? null : connected.length, knownConnectedCount: connected.length,
     disconnected: channels.filter(channel => channel.status === "disconnected").map(channel => channel.key),
     needsAttention: channels.filter(channel => channel.status === "needs_update").map(channel => channel.key),
@@ -86,17 +94,17 @@ export async function readInrAssistantChannelStatus(options: {
 }
 
 export function createInrAssistantChannelTools(options: {
-  supabase: Pick<SupabaseClient, "from">; accountId: string; edition: DashboardEdition; signal?: AbortSignal;
+  supabase: Pick<SupabaseClient, "from">; accountId: string; actorUserId?: string; edition: DashboardEdition; signal?: AbortSignal;
 }) {
   return {
     readChannelStatus: tool({ strict: true,
-      description: "Lire exactement les canaux visibles et le compteur du cockpit (catalogue de 14 canaux, Threads selon accès), les canaux déconnectés, à reconnecter ou désactivés et les prérequis connus. Utiliser pour expliquer 12/14, les canaux manquants et leur configuration ; ne pas déduire ce total du contexte simplifié. Lecture seule, aucun compte connecté ou réglage modifié.",
+      description: "Lire exactement les canaux visibles et le compteur du cockpit (catalogue selon le contrat actif, Threads selon accès), les canaux déconnectés, à reconnecter ou désactivés et les prérequis connus. Utiliser pour expliquer le compteur, les canaux manquants et leur configuration ; ne pas déduire ce total du contexte simplifié. Lecture seule, aucun compte connecté ou réglage modifié.",
       inputSchema: jsonSchema<Record<string, never>>({ type: "object", properties: {}, required: [], additionalProperties: false }),
       execute: async input => {
         if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length) throw new Error("Lecture des canaux invalide.");
         const auth = await requireUser();
-        if (auth.errorResponse || auth.activeUserId !== options.accountId || options.signal?.aborted) return { ok: false, status: "unavailable", message: "Le compte actif n’a pas pu être confirmé. Aucun état de canal annoncé." };
-        try { return await readInrAssistantChannelStatus(options); }
+        if (auth.errorResponse || auth.activeUserId !== options.accountId || !auth.authUserId || (options.actorUserId && options.actorUserId !== auth.authUserId) || options.signal?.aborted) return { ok: false, status: "unavailable", message: "Le compte actif n’a pas pu être confirmé. Aucun état de canal annoncé." };
+        try { return await readInrAssistantChannelStatus({ ...options, actorUserId: auth.authUserId }); }
         catch { return { ok: false, status: "unavailable", message: "Les canaux ne sont pas vérifiables pour le moment ; aucun compteur ni canal manquant n’est déduit.", nextAction: { label: "Mes canaux", href: "/dashboard?action=channels" } }; }
       },
     }),

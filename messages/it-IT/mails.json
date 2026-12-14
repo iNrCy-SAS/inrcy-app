@@ -1074,5 +1074,7 @@
   "editor_expand_label": "Espandi l’editor",
   "editor_fullscreen_label": "Editor messaggi a schermo intero",
   "editor_shrink": "Riduci",
-  "editor_shrink_label": "Riduci l’editor"
+  "editor_shrink_label": "Riduci l’editor",
+  "social_history_no_edit": "Non è più possibile modificare questa pubblicazione.",
+  "social_history_readonly": "Sola lettura. Non è possibile modificare o eliminare questa pubblicazione."
 }

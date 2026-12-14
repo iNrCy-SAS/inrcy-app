@@ -1,3 +1,4 @@
+import { isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
 import { useTranslations } from "next-intl";
 import { createPortal } from "react-dom";
 import { useEffect, type CSSProperties, type Dispatch, type SetStateAction } from "react";
@@ -127,15 +128,15 @@ export default function PublishChannelSelector({
   setAllChannelsSelected,
   getChannelDetailInfo,
 }: PublishChannelSelectorProps) {
-  const { metaPilotEnabled } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess } = useDashboardViewerAccess();
   const i18nT = useTranslations("booster");
-  const channelKeys = BOOSTER_CHANNEL_ORDER;
+  const channelKeys = BOOSTER_CHANNEL_ORDER.filter(key => isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
   // Pinterest cannot publish without a real destination board. Contrary to
   // the other channels, showing it disabled would suggest that the OAuth
   // account alone is enough, so keep it out of Booster until the board-ready
   // connection state has been confirmed by the server.
   const visibleChannelKeys = channelKeys.filter(
-    (key) => (key !== "threads" || metaPilotEnabled) && (key !== "pinterest" || connected.pinterest),
+    (key) => key !== "pinterest" || connected.pinterest,
   );
   const connectedChannelKeys = visibleChannelKeys.filter(
     (key) => connected[key],

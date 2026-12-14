@@ -1,3 +1,4 @@
+import { isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
 import { clearPublicationScheduleBatch, recoverablePublicationScheduleSelections } from "@/lib/publicationScheduleBatch";
 import { publicationScheduleTimezone } from "@/lib/publicationScheduleTime";
 import { createPublicationSubmission } from "./publicationSubmission";
@@ -317,7 +318,7 @@ export default function PublishModal({
   initialChannelIdentity?: BoosterChannelIdentitySeed;
   companyName?: string;
 }) {
-  const { metaPilotEnabled, activeAccountId, actorUserId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId, actorUserId } = useDashboardViewerAccess();
   const [scheduleTimezoneState, setScheduleTimezoneState] = useState({ accountId: "", timezone: "Europe/Paris" });
   const scheduleTimezone = scheduleTimezoneState.accountId === activeAccountId ? scheduleTimezoneState.timezone : "Europe/Paris";
   useEffect(() => {
@@ -327,7 +328,7 @@ export default function PublishModal({
     }).catch(() => {});
     return () => { active = false; };
   }, [activeAccountId, actorUserId]);
-  const CHANNEL_KEYS = useMemo(() => ALL_CHANNEL_KEYS.filter((key) => key !== "threads" || metaPilotEnabled), [metaPilotEnabled]);
+  const CHANNEL_KEYS = useMemo(() => ALL_CHANNEL_KEYS.filter((key) => isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess)), [metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
   const i18nT = useTranslations("booster");
   const channelBubbleT = useTranslations("dashboard.channelBubble");
   const mediaT = useTranslations("media");
@@ -481,7 +482,7 @@ export default function PublishModal({
   const [channelActionsContainer, setChannelActionsContainer] = useState<HTMLDivElement | null>(null);
   useEffect(() => { onWizardModeChange?.(creationMode); }, [creationMode, onWizardModeChange]);
   const [selectedActiveCard, setActiveCard] = useState<DisplayKey>("site_web");
-  const activeCard = selectedActiveCard === "threads" && !metaPilotEnabled ? "site_web" : selectedActiveCard;
+  const activeCard = !CHANNEL_KEYS.includes(selectedActiveCard) ? "site_web" : selectedActiveCard;
   const [isMobile, setIsMobile] = useState(false);
   const [drawerViewportHeight, setDrawerViewportHeight] = useState<
     number | null
@@ -507,6 +508,8 @@ export default function PublishModal({
   const aiEngineRestoredFromDraftRef = useRef(false);
   const [instagramHashtagsInput, setInstagramHashtagsInput] = useState("");
   const [xHashtagsInput, setXHashtagsInput] = useState("");
+  const [dailymotionForKids, setDailymotionForKids] = useState<boolean>();
+  const [snapchatMode, setSnapchatMode] = useState<"story" | "spotlight">("story");
   const [threadsPublicationMode, setThreadsPublicationMode] = useState<ThreadsPublicationMode>("classic");
   const [threadsPublicationPreferences, setThreadsPublicationPreferences] = useState<ThreadsPublicationPreferences>(CLASSIC_ONLY_THREADS_PUBLICATION_PREFERENCES);
   const threadsPublicationPreferencesRef = useRef<ThreadsPublicationPreferences>(CLASSIC_ONLY_THREADS_PUBLICATION_PREFERENCES);
@@ -882,7 +885,7 @@ export default function PublishModal({
   >({});
   const [selectedActiveImageChannel, setActiveImageChannel] =
     useState<ChannelKey>("site_web");
-  const activeImageChannel = selectedActiveImageChannel === "threads" && !metaPilotEnabled ? "site_web" : selectedActiveImageChannel;
+  const activeImageChannel = !CHANNEL_KEYS.includes(selectedActiveImageChannel) ? "site_web" : selectedActiveImageChannel;
   const [activeImageKeyByChannel, setActiveImageKeyByChannel] = useState<
     Partial<Record<ChannelKey, string>>
   >({});
@@ -953,16 +956,19 @@ export default function PublishModal({
     inr_search: !!initialConnectedChannels?.inr_search,
     facebook: !!initialConnectedChannels?.facebook,
     instagram: !!initialConnectedChannels?.instagram,
+    snapchat: isMetaPilotChannelVisible("snapchat", metaPilotEnabled, premiumSocialAccess, xChannelAccess) && !!initialConnectedChannels?.snapchat,
+    bluesky: premiumSocialAccess && !!initialConnectedChannels?.bluesky,
+    dailymotion: isMetaPilotChannelVisible("dailymotion", metaPilotEnabled, premiumSocialAccess, xChannelAccess) && !!initialConnectedChannels?.dailymotion,
     threads: metaPilotEnabled && !!initialConnectedChannels?.threads,
     linkedin: !!initialConnectedChannels?.linkedin,
-    x: !!initialConnectedChannels?.x,
+    x: xChannelAccess && !!initialConnectedChannels?.x,
     tiktok: !!initialConnectedChannels?.tiktok,
     youtube_shorts: !!initialConnectedChannels?.youtube_shorts,
     // A cached dashboard boolean cannot prove that the destination board
     // still exists. Pinterest is enabled by the authoritative
     // /api/booster/connected-channels refresh immediately after opening.
     pinterest: false,
-  }), [initialConnectionBootstrap.snapshot, initialConnectedChannels, metaPilotEnabled]);
+  }), [initialConnectionBootstrap.snapshot, initialConnectedChannels, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
 
   const [channels, setChannels] = useState<Record<ChannelKey, boolean>>(() =>
     getInitialConnectedChannels(),
@@ -2250,7 +2256,7 @@ export default function PublishModal({
     // leaving it without media. Readiness then explains what is missing.
     if (explicit === "none") return "none";
 
-    if (channel === "youtube_shorts") return hasVideo ? "video" : "none";
+    if (channel === "youtube_shorts" || channel === "dailymotion") return hasVideo ? "video" : "none";
 
     if (channel === "tiktok") {
       if (explicit === "video" && hasVideo) return "video";
@@ -2514,7 +2520,7 @@ export default function PublishModal({
           (current === "images" && hasImages && channelSupportsImages(channel));
         if (!valid) {
           next[channel] =
-            channel === "youtube_shorts"
+            channel === "youtube_shorts" || channel === "dailymotion"
               ? hasVideo
                 ? "video"
                 : "none"
@@ -2684,6 +2690,8 @@ export default function PublishModal({
       contentWorkspaceOpen,
       instagramHashtagsInput,
       xHashtagsInput,
+      ...(selectedChannels.includes("snapchat") ? { snapchatMode } : {}),
+      ...(selectedChannels.includes("dailymotion") ? { dailymotionForKids } : {}),
       threadsPublicationSettings: { mode: threadsPublicationMode },
       instagramPublicationPlacement,
       instagramStoryEnabled,
@@ -2721,6 +2729,8 @@ export default function PublishModal({
     contentWorkspaceOpen,
     instagramHashtagsInput,
     xHashtagsInput,
+    snapchatMode,
+    dailymotionForKids,
     threadsPublicationMode,
     instagramPublicationPlacement,
     instagramStoryEnabled,
@@ -2779,6 +2789,8 @@ export default function PublishModal({
       setInstagramHashtagsInput,
       setXHashtagsInput,
       threadsModeTouchedRef,
+      setSnapchatMode,
+      setDailymotionForKids,
       setThreadsPublicationMode,
       instagramPlacementTouchedRef,
       setInstagramPublicationPlacement,
@@ -2982,6 +2994,8 @@ export default function PublishModal({
     setInstagramHashtagsInput("");
     setXHashtagsInput("");
     threadsModeTouchedRef.current = false;
+    setSnapchatMode("story");
+    setDailymotionForKids(undefined);
     setThreadsPublicationMode(threadsPublicationPreferencesRef.current.defaultMode);
     instagramPlacementTouchedRef.current = false;
     const instagramDefaultSelection = normalizeMetaPublicationSelection({
@@ -3297,6 +3311,8 @@ export default function PublishModal({
 
     setPublicationMediaType("video");
     setVideoFile(normalizedFile);
+    // The audience declaration belongs to this video, never to the next upload.
+    setDailymotionForKids(undefined);
     setVideoPreviewUrl(URL.createObjectURL(normalizedFile));
     setVideoDurationSeconds(duration);
     setVideoSourceMetadata(sourceMetadata);
@@ -3344,7 +3360,7 @@ export default function PublishModal({
           channelSupportsImages(channel) &&
           (channelImageEditors[channel]?.imageKeys?.length || 0) > 0;
 
-        if (channel === "youtube_shorts") {
+        if (channel === "youtube_shorts" || channel === "dailymotion") {
           next[channel] = "video";
           continue;
         }
@@ -4215,6 +4231,8 @@ export default function PublishModal({
         idea,
         theme,
         tiktokPublicationSettings,
+        snapchatMode,
+        dailymotionForKids,
         threadsPublicationMode,
         instagramPublicationPlacement,
         instagramStoryEnabled,
@@ -4339,6 +4357,8 @@ export default function PublishModal({
       imageMetaByKey,
       useImagesForAI,
       getDraftImageSettingsByChannel,
+      snapchatMode,
+      dailymotionForKids,
       threadsPublicationMode,
       instagramHashtagsInput,
       xHashtagsInput,
@@ -4579,6 +4599,17 @@ export default function PublishModal({
         hasText,
         hasTitle,
         hasContent,
+        ...(channel === "snapchat" ? { snapchatMode, snapchatCaption: post.content } : {}),
+        ...(channel === "dailymotion" ? {
+          dailymotionForKids,
+          dailymotionTitleLength: Array.from((post.title || "").trim()).length,
+          dailymotionDescriptionLength: getBoosterPublicationTextPreview(channel, post, {
+            websiteUrl: getWebsiteUrlForChannel(channel, ctaDefaults), phone: ctaDefaults?.phone || "",
+          }).count,
+        } : {}),
+        blueskyTextLength: channel === "bluesky" ? getBoosterPublicationTextPreview("bluesky", post, {
+          websiteUrl: getWebsiteUrlForChannel(channel, ctaDefaults), phone: ctaDefaults?.phone || "",
+        }).count : undefined,
         xTextWeightedLength: xTextMetrics?.weightedLength ?? null,
         xGifCount,
       });
@@ -5634,6 +5665,7 @@ export default function PublishModal({
             ) : null}
             <div style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
             <PublishContentEditorPanel
+              snapchatMode={snapchatMode}
               actionsContainer={activeWizardStep === "content" ? contentActionsContainer : null}
               styles={styles}
               isMobile={isMobile}
@@ -5691,6 +5723,8 @@ export default function PublishModal({
                 facebookMediaMode={resolveChannelMediaMode("facebook")} facebookImageCount={getPublishImageKeysForChannel("facebook").length}
                 pinterestBoards={pinterestBoards} pinterestBoardId={pinterestBoardId} pinterestBoardsLoading={pinterestBoardsLoading}
                 pinterestBoardsError={pinterestBoardsError} onPinterestBoardChange={onPinterestBoardChange}
+                dailymotionForKids={dailymotionForKids} onDailymotionAudienceChange={setDailymotionForKids}
+                snapchatMode={snapchatMode} snapchatMediaMode={resolveChannelMediaMode("snapchat")} onSnapchatModeChange={setSnapchatMode}
                 threadsPublicationMode={threadsPublicationMode} threadsPublicationPreferences={threadsPublicationPreferences}
                 threadsPreferencesLoading={threadsPreferencesLoading} threadsPreferencesFailed={threadsPreferencesFailed}
                 onThreadsPublicationModeChange={onThreadsPublicationModeChange}

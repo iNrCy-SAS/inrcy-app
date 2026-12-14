@@ -1,3 +1,4 @@
+import { isSnapchatStoryCaptionValid } from "@/lib/premiumSocialPolicy";
 import { getBoosterLinkCtaChoice, type BoosterLinkCtaChoice } from "@/lib/boosterCtaActions";
 import type { CSSProperties } from "react";
 import type { ImageOverlay } from "@/lib/imageOverlay";
@@ -87,7 +88,7 @@ export type {
 export type { BoosterCtaMode } from "@/lib/boosterCta";
 
 export type ChannelKey =
-  "site_web" | "inr_search" | "gmb" | "facebook" | "instagram" | "threads" | "linkedin" | "x" | "tiktok" | "youtube_shorts" | "pinterest";
+  "site_web" | "inr_search" | "gmb" | "facebook" | "instagram" | "threads" | "snapchat" | "bluesky" | "dailymotion" | "linkedin" | "x" | "tiktok" | "youtube_shorts" | "pinterest";
 export type DisplayKey = ChannelKey;
 
 // Ordre commun avec les bulles de canaux du dashboard.
@@ -99,6 +100,9 @@ export const BOOSTER_CHANNEL_ORDER: ChannelKey[] = [
   "facebook",
   "instagram",
   "threads",
+  "snapchat",
+  "bluesky",
+  "dailymotion",
   "linkedin",
   "tiktok",
   "youtube_shorts",
@@ -432,6 +436,9 @@ export const DISPLAY_LABELS: Record<DisplayKey, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   threads: "Threads",
+  snapchat: "Snapchat",
+  bluesky: "Bluesky",
+  dailymotion: "Dailymotion",
   linkedin: "LinkedIn",
   x: "X",
   tiktok: "TikTok",
@@ -447,6 +454,9 @@ export const CHANNEL_LABELS: Record<ChannelKey, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   threads: "Threads",
+  snapchat: "Snapchat",
+  bluesky: "Bluesky",
+  dailymotion: "Dailymotion",
   linkedin: "LinkedIn",
   x: "X",
   tiktok: "TikTok",
@@ -499,6 +509,9 @@ export const CHANNEL_PRESETS: Record<ChannelKey, RenderPreset> = {
     defaultFit: "cover",
     defaultBlurBackground: false,
   },
+  snapchat: { width: 1080, height: 1920, defaultFit: "contain", defaultBlurBackground: true },
+  bluesky: { width: 1080, height: 1080, defaultFit: "contain", defaultBlurBackground: false },
+  dailymotion: { width: 1920, height: 1080, defaultFit: "contain", defaultBlurBackground: false },
   threads: { width: 1080, height: 1080, defaultFit: "contain", defaultBlurBackground: false },
   linkedin: {
     width: 1200,
@@ -565,16 +578,18 @@ export type PublicationMediaType = "images" | "video";
 export type ChannelMediaMode = "video" | "images" | "none";
 
 export function channelSupportsImages(channel: ChannelKey) {
-  return channel !== "youtube_shorts";
+  return channel !== "youtube_shorts" && channel !== "dailymotion";
 }
 
 export function channelSupportsTextOnly(channel: ChannelKey) {
-  return channel !== "youtube_shorts" && channel !== "tiktok" && channel !== "pinterest";
+  return channelSupportsImages(channel) && channel !== "snapchat" && channel !== "tiktok" && channel !== "pinterest";
 }
 
 export function channelRequiresMedia(channel: ChannelKey) {
   return (
     channel === "youtube_shorts" ||
+    channel === "dailymotion" ||
+    channel === "snapchat" ||
     channel === "tiktok" ||
     channel === "instagram" ||
     channel === "pinterest"
@@ -585,6 +600,8 @@ export function getUnavailableMediaModeMessage(
   channel: ChannelKey,
   mode: ChannelMediaMode,
 ) {
+  if (channel === "dailymotion" && mode !== "video") return "Dailymotion nécessite une vidéo.";
+  if (channel === "snapchat" && mode === "none") return "Snapchat nécessite une photo ou une vidéo.";
   if (channel === "youtube_shorts") {
     if (mode === "images")
       return "YouTube nécessite une vidéo. Les photos seules ne peuvent pas être publiées sur YouTube.";
@@ -604,6 +621,8 @@ export function getLocalizedUnavailableMediaModeMessage(
   mode: ChannelMediaMode,
   translate: (key: string) => string,
 ) {
+  if (channel === "dailymotion" && mode !== "video") return translate("dailymotion_video_required");
+  if (channel === "snapchat" && mode === "none") return translate("snapchat_story_hint");
   if (channel === "youtube_shorts") {
     if (mode === "images") {
       return translate("youtube_necessite_une_video_les_photos_be0f53d0");
@@ -622,6 +641,9 @@ export function getLocalizedUnavailableMediaModeMessage(
 export const BOOSTER_MAX_IMAGE_COUNT = INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT;
 
 export function getBoosterMaxImageCountForChannel(channel: ChannelKey) {
+  if (channel === "dailymotion") return 0;
+  if (channel === "snapchat") return 1;
+  if (channel === "bluesky") return 4;
   return channel === "x" ? X_POST_MAX_IMAGES : BOOSTER_MAX_IMAGE_COUNT;
 }
 export const BOOSTER_IMAGE_ACCEPT = [
@@ -775,6 +797,12 @@ export type ChannelPublicationRequirementInput = {
   hasText: boolean;
   hasTitle: boolean;
   hasContent: boolean;
+  snapchatMode?: "story" | "spotlight";
+  snapchatCaption?: string;
+  blueskyTextLength?: number;
+  dailymotionForKids?: boolean;
+  dailymotionTitleLength?: number;
+  dailymotionDescriptionLength?: number;
   xTextWeightedLength?: number | null;
   xGifCount?: number;
 };
@@ -800,6 +828,16 @@ export function getLocalizedChannelPublicationRequirement(
 ) {
   const channelLabel = getLocalizedChannelLabel(channel, translate);
   const simpleKeys: Record<string, string> = {
+    snapchat_single_media_required: "snapchat_story_hint",
+    snapchat_story_caption_invalid: "snapchat_caption_hint",
+    snapchat_spotlight_video_required: "snapchat_video_required",
+    snapchat_spotlight_text_limit: "snapchat_spotlight_hint",
+    bluesky_media_limit: "bluesky_format_hint",
+    bluesky_text_limit: "bluesky_format_hint",
+    dailymotion_video_required: "dailymotion_video_required",
+    dailymotion_title_required: "dailymotion_title_required",
+    dailymotion_audience_required: "dailymotion_audience_required",
+    dailymotion_text_limit: "dailymotion_format_hint",
     content_empty: "requirement_content_empty",
     title_empty: "requirement_title_empty",
     video_source_will_convert: "requirement_video_source_will_convert",
@@ -891,6 +929,12 @@ export function getChannelPublicationRequirements({
   hasText,
   hasTitle,
   hasContent,
+  snapchatMode = "story",
+  snapchatCaption = "",
+  blueskyTextLength,
+  dailymotionForKids,
+  dailymotionTitleLength,
+  dailymotionDescriptionLength,
   xTextWeightedLength,
   xGifCount = 0,
 }: ChannelPublicationRequirementInput): ChannelPublicationRequirements {
@@ -929,8 +973,33 @@ export function getChannelPublicationRequirements({
     };
   }
 
-  if (!hasContent) addWarning("Contenu vide", "content_empty");
-  if (!hasTitle) addWarning("Titre vide", "title_empty");
+  if (channel === "snapchat") {
+    if (snapchatMode === "spotlight" && (mediaMode !== "video" || !hasVideo)) {
+      addMediaBlocker("Spotlight nécessite une vidéo.", "snapchat_spotlight_video_required");
+    } else if (mediaMode === "none" || (mediaMode === "images" && (!hasImage || imageCount !== 1))) {
+      addMediaBlocker("Choisissez une photo ou une vidéo.", "snapchat_single_media_required");
+    }
+    const caption = snapchatCaption.trim();
+    if (snapchatMode === "story" && !isSnapchatStoryCaptionValid(caption)) {
+      addBlocker("Légende de Story invalide.", "snapchat_story_caption_invalid");
+    }
+    if (snapchatMode === "spotlight" && Array.from(caption).length > 160) {
+      addBlocker("Spotlight accepte 160 caractères.", "snapchat_spotlight_text_limit");
+    }
+  } else if (channel === "dailymotion") {
+    if (mediaMode !== "video" || !hasVideo) addMediaBlocker("Dailymotion nécessite une vidéo.", "dailymotion_video_required");
+    if (!hasTitle) addBlocker("Ajoutez un titre pour Dailymotion.", "dailymotion_title_required");
+    if (typeof dailymotionForKids !== "boolean") addBlocker("Indiquez si votre vidéo est destinée aux enfants.", "dailymotion_audience_required");
+    if (Number(dailymotionTitleLength) > BOOSTER_CHANNEL_TITLE_MAX_LENGTH.dailymotion || Number(dailymotionDescriptionLength) > CHANNEL_TEXT_GUIDELINES.dailymotion.totalMax!) {
+      addBlocker("Le titre ou la description dépasse la limite de Dailymotion.", "dailymotion_text_limit");
+    }
+  } else if (channel === "bluesky") {
+    if (mediaMode === "images" && imageCount > 4) addMediaBlocker("Bluesky accepte 4 images.", "bluesky_media_limit");
+    if (Number(blueskyTextLength) > 300) addBlocker("Bluesky accepte 300 caractères.", "bluesky_text_limit");
+  } else {
+    if (!hasContent) addWarning("Contenu vide", "content_empty");
+    if (!hasTitle) addWarning("Titre vide", "title_empty");
+  }
 
   if (channel === "x" && imageCount > X_POST_MAX_IMAGES) {
     addMediaBlocker(
@@ -968,7 +1037,7 @@ export function getChannelPublicationRequirements({
   }
 
   if (mediaMode === "video") {
-    if (!hasVideo && channel !== "instagram") {
+    if (!hasVideo && channel !== "instagram" && channel !== "dailymotion" && !(channel === "snapchat" && snapchatMode === "spotlight")) {
       addMediaBlocker("Ajoutez une vidéo.", "video_required");
     }
     let videoDurationIsValid = true;
@@ -1051,7 +1120,7 @@ export function getChannelPublicationRequirements({
           "Pinterest nécessite au moins 1 image.",
           "pinterest_image_required",
         );
-      } else if (channel !== "gmb" && channel !== "instagram") {
+      } else if (channel !== "gmb" && channel !== "instagram" && channel !== "dailymotion" && channel !== "snapchat") {
         addWarning("Aucune image sélectionnée.", "no_image_selected");
       }
     }
@@ -1263,6 +1332,9 @@ export const CHANNEL_TEXT_GUIDELINES: Record<
     totalMax: 2200,
     totalValue: (post, context) => buildInstagramPreviewCaption(post, context).length,
   },
+  snapchat: { title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.snapchat, content: 250, cta: 0, hashtags: 0, totalLabel: "Snapchat", totalMax: 250, totalValue: post => Array.from(post.content || "").length },
+  bluesky: { title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.bluesky, content: 300, cta: 120, totalLabel: "Bluesky", totalMax: 300, totalValue: (post, context) => getBoosterPublicationTextPreview("bluesky", post, context).count },
+  dailymotion: { title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.dailymotion, content: 3000, cta: 180, hashtags: 8, totalLabel: "Dailymotion", totalMax: 3000, totalValue: (post, context) => getBoosterPublicationTextPreview("dailymotion", post, context).count },
   threads: { title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.threads, content: 500, cta: 120, totalLabel: "Post Threads final", totalMax: 500, totalValue: (post, context) => getBoosterPublicationTextPreview("threads", post, context).count },
   linkedin: {
     title: BOOSTER_CHANNEL_TITLE_MAX_LENGTH.linkedin,
@@ -1344,7 +1416,7 @@ export function getCtaModeHelp(
       return "Google Business affichera un bouton « En savoir plus » qui ouvrira WhatsApp.";
     if (channel === "pinterest")
       return "Le clic sur l’épingle ouvrira directement la conversation WhatsApp.";
-    if (["instagram", "tiktok", "youtube_shorts"].includes(channel))
+    if (["instagram", "tiktok", "youtube_shorts", "dailymotion"].includes(channel))
       return "Le lien WhatsApp sera ajouté à la légende. Selon le réseau, il peut être affiché comme texte non cliquable.";
     if (channel === "x")
       return "Le lien WhatsApp sera ajouté au texte du post X.";
@@ -1382,7 +1454,7 @@ export function getLocalizedCtaModeHelp(
   if (preferredChoice === "whatsapp") {
     if (channel === "gmb") return translate("cta_help_whatsapp_gmb");
     if (channel === "pinterest") return translate("cta_help_whatsapp_pinterest");
-    if (["instagram", "tiktok", "youtube_shorts"].includes(channel)) {
+    if (["instagram", "tiktok", "youtube_shorts", "dailymotion"].includes(channel)) {
       return translate("cta_help_whatsapp_caption");
     }
     if (channel === "x")
@@ -1478,6 +1550,9 @@ export function getLocalizedWebsiteSourceLabelForChannel(
 const CHANNEL_TOTAL_LABEL_MESSAGE_KEYS: Partial<Record<DisplayKey, string>> = {
   gmb: "resume_final_google_business_d9bf3960",
   instagram: "legende_instagram_finale_b89c3cc2",
+  snapchat: "snapchat_final_text",
+  bluesky: "bluesky_final_text",
+  dailymotion: "dailymotion_final_text",
   threads: "threads_final_text",
   tiktok: "legende_tiktok_finale_4975393f",
   youtube_shorts: "legende_youtube_finale_11f26e6f",

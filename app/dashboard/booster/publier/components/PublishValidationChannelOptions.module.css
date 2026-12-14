@@ -15,5 +15,6 @@
 .choice[data-selected="true"] { color: #f5faff; border-color: var(--channel-color); background: rgba(var(--channel-rgb),.25); box-shadow: inset 0 -2px rgba(var(--channel-rgb),.65); font-weight: 700; }
 .choice:has(input:focus-visible) { outline: 2px solid var(--channel-color); outline-offset: 2px; }
 .choice:has(input:disabled) { opacity: .45; cursor: default; }
+.options[data-channel-validation-options="dailymotion"] .choices,
 .options[data-channel-validation-options="threads"] .choices { grid-column: 1 / -1; }
 @media(max-width:600px) { .options select, .story, .choice { min-height: 38px; } }

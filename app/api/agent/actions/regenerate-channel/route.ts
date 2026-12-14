@@ -299,6 +299,10 @@ export async function POST(request: Request) {
     );
   }
   const actionChannels = currentChannelsForAction(action);
+  if ((requestedScope === "publication" ? actionChannels : [channel]).some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+      !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, requestedScope === "publication" ? actionChannels : [channel], authUserId)) {
+    return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+  }
   if (prepareMissingChannel && actionChannels.includes(channel)) return NextResponse.json({ action, alreadyPrepared: true });
   if (!prepareMissingChannel && !actionChannels.includes(channel)) {
     return NextResponse.json({ error: "Ce canal ne fait plus partie de cette publication." }, { status: 409 });
@@ -397,7 +401,7 @@ export async function POST(request: Request) {
             "Le moteur n’a pas produit toutes les versions demandées. Aucun contenu n’a été remplacé.",
           );
         }
-        const regeneratedPost = cleanBoosterPost(rawPost, action.summary);
+        const regeneratedPost = cleanBoosterPost(rawPost, action.summary, targetChannel);
         const targetCurrentPost = readPublishPost(
           postByChannel,
           targetChannel,
@@ -525,7 +529,7 @@ export async function POST(request: Request) {
   );
   const mediaKind: "image" | "video" =
     requestedScope === "channel" && currentMode === "images" && getPublicationMaxImageCountForChannel(channel) > 0 ? "image" :
-    mediaTargetChannels.includes("youtube_shorts") ||
+    mediaTargetChannels.some(target => target === "youtube_shorts" || target === "dailymotion") ||
     currentMode === "video" ||
     currentVideo?.kind === "video" ||
     globalMediaType === "video" ||
@@ -569,7 +573,7 @@ export async function POST(request: Request) {
     ])).digest("hex").slice(0, 16);
     let formatPlan = buildInrAgentMediaFormatPlan({ kind: mediaKind, channels: mediaTargetChannels, payload });
     const fallbackImagePlan = buildInrAgentMediaFormatPlan({ kind: "image",
-      channels: mediaTargetChannels.filter((targetChannel) => targetChannel !== "youtube_shorts"), payload });
+      channels: mediaTargetChannels.filter((targetChannel) => targetChannel !== "youtube_shorts" && targetChannel !== "dailymotion"), payload });
     const results: Array<Awaited<ReturnType<typeof generateInrAgentMedia>>> = [];
     const generatedByFormat: Partial<Record<typeof formatPlan.defaultFormat, NonNullable<ReturnType<typeof cleanPublishMedia>>[]>> = {};
     const formatAttempts = await Promise.allSettled(formatPlan.formats.map(async (outputFormat) => {
@@ -595,7 +599,7 @@ export async function POST(request: Request) {
         videoDurationSeconds,
         ...(payload.mediaEnginePolicyVersion === 2 || nested.mediaEnginePolicyVersion === 2 ? { enginePolicyVersion: 2 as const } : {}),
         engineSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}`,
-        allowImageFallback: mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts"),
+        allowImageFallback: mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts" && targetChannel !== "dailymotion"),
         ...(mediaKind === "video" && fallbackImagePlan.formats.length ? { imageFallbackFormat: fallbackImagePlan.defaultFormat } : {}),
         variantSeed: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}:${index}`,
         generationRequestId: `${actionId}:${mediaScopeKey}:${mediaKind}:${generationRevision}:${generationIntent}:format:${outputFormat}:${index}`,
@@ -605,7 +609,7 @@ export async function POST(request: Request) {
       if (!result.item) break;
       const item = generatedItemToAgentMedia(result.item);
       const fallbackImage = mediaKind === "video" && result.kind === "image" && result.fallback?.fromKind === "video"
-        && item?.kind === "image" && mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts");
+        && item?.kind === "image" && mediaTargetChannels.some((targetChannel) => targetChannel !== "youtube_shorts" && targetChannel !== "dailymotion");
       const fallbackFormat = result.fallback?.outputFormat;
       if (fallbackImage && item && fallbackFormat && fallbackImagePlan.formats.includes(fallbackFormat)) {
         generatedFormat = fallbackFormat;
@@ -618,7 +622,7 @@ export async function POST(request: Request) {
     if (rejectedFormat?.status === "rejected") throw rejectedFormat.reason;
     const imageFallback = mediaKind === "video" && Object.values(generatedByFormat).some(items => items.some(item => item.kind === "image"));
     const actualMediaKind = imageFallback ? "image" : mediaKind;
-    const appliedMediaChannels = imageFallback ? mediaTargetChannels.filter((targetChannel) => targetChannel !== "youtube_shorts") : mediaTargetChannels;
+    const appliedMediaChannels = imageFallback ? mediaTargetChannels.filter((targetChannel) => targetChannel !== "youtube_shorts" && targetChannel !== "dailymotion") : mediaTargetChannels;
     if (imageFallback) {
       formatPlan = fallbackImagePlan;
       // A still has its own native destination canvases. A 9:16 video frame
@@ -702,26 +706,27 @@ export async function POST(request: Request) {
       };
     }
     let fallbackSelection: Record<string, unknown> | null = null;
-    if (imageFallback && mediaTargetChannels.includes("youtube_shorts")) {
-      const youtubePost = readPublishPost(postByChannel, "youtube_shorts");
-      const existingYoutubeVideo = cleanPublishMedia(readPublishChannelValue(videoByChannel, "youtube_shorts"))
-        || cleanPublishMedia(youtubePost.video || youtubePost.videoAsset || youtubePost.media || youtubePost.mediaAsset)
+    for (const videoChannel of ["youtube_shorts", "dailymotion"] as const) {
+      if (!imageFallback || !mediaTargetChannels.includes(videoChannel)) continue;
+      const videoPost = readPublishPost(postByChannel, videoChannel);
+      const existingVideo = cleanPublishMedia(readPublishChannelValue(videoByChannel, videoChannel))
+        || cleanPublishMedia(videoPost.video || videoPost.videoAsset || videoPost.media || videoPost.mediaAsset)
         || (globalMedia?.kind === "video" ? globalMedia : null);
-      const youtubeVideo = existingYoutubeVideo?.kind === "video" ? existingYoutubeVideo : null;
+      const retainedVideo = existingVideo?.kind === "video" ? existingVideo : null;
       // The image replaces compatible channels only. Explicit channel bindings
-      // retain an existing Short even when the global media becomes an image.
-      nextVideoByChannel.youtube_shorts = youtubeVideo;
-      nextImagesByChannel.youtube_shorts = [];
-      nextMediaModeByChannel.youtube_shorts = "video";
-      nextReadiness.youtube_shorts = buildPublishMediaReadiness("youtube_shorts", youtubeVideo);
-      nextAdaptation.youtube_shorts = buildPublishMediaAdaptation("youtube_shorts", youtubeVideo);
-      nextPostByChannel.youtube_shorts = { ...youtubePost, media: youtubeVideo, mediaAsset: youtubeVideo,
-        mediaMode: "video", image: null, imageAsset: null, imageUrl: "", video: youtubeVideo, videoAsset: youtubeVideo };
-      if (!youtubeVideo) {
-        const selection = asRecord(payload.publicationChannelSelection) || asRecord(nested.publicationChannelSelection) || {};
+      // retain the selected video even when the global media becomes an image.
+      nextVideoByChannel[videoChannel] = retainedVideo;
+      nextImagesByChannel[videoChannel] = [];
+      nextMediaModeByChannel[videoChannel] = "video";
+      nextReadiness[videoChannel] = buildPublishMediaReadiness(videoChannel, retainedVideo);
+      nextAdaptation[videoChannel] = buildPublishMediaAdaptation(videoChannel, retainedVideo);
+      nextPostByChannel[videoChannel] = { ...videoPost, media: retainedVideo, mediaAsset: retainedVideo,
+        mediaMode: "video", image: null, imageAsset: null, imageUrl: "", video: retainedVideo, videoAsset: retainedVideo };
+      if (!retainedVideo) {
+        const selection: Record<string, unknown> = fallbackSelection || asRecord(payload.publicationChannelSelection) || asRecord(nested.publicationChannelSelection) || {};
         fallbackSelection = { ...selection, version: 1,
           availableChannels: Array.isArray(selection.availableChannels) ? selection.availableChannels : actionChannels,
-          pendingChannels: [...new Set([...(Array.isArray(selection.pendingChannels) ? selection.pendingChannels : []), "youtube_shorts"])],
+          pendingChannels: [...new Set([...(Array.isArray(selection.pendingChannels) ? selection.pendingChannels : []), videoChannel])],
         };
       }
     }
@@ -738,6 +743,7 @@ export async function POST(request: Request) {
       image_assets: generatedMedia,
     };
     const mapPatch = {
+      ...(appliedMediaChannels.includes("dailymotion") ? { dailymotionForKids: undefined } : {}),
       ...(requestedScope === "publication" ? { mediaFormatVariants: formatBindings.mediaFormatVariants } : {}),
       ...(fallbackSelection ? { publicationChannelSelection: fallbackSelection } : {}),
       mediaFormatVariantsByChannel: requestedScope === "publication" ? null : {

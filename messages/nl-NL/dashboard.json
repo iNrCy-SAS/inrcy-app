@@ -206,7 +206,10 @@
       "documents": "Standaardwaarden",
       "threads": "Instellingen — Threads",
       "factures": "Abonnementsfacturen",
-      "inr_directory": "Instellingen — iNr’Annuaire"
+      "inr_directory": "Instellingen — iNr’Annuaire",
+      "snapchat": "Instellingen — Snapchat",
+      "bluesky": "Instellingen — Bluesky",
+      "dailymotion": "Instellingen — Dailymotion"
     }
   },
   "hero": {
@@ -499,6 +502,24 @@
       "description": "Uw bedrijf zichtbaar op inrcy.com",
       "view": "Bekijk de bedrijvengids",
       "connect": "Instellen"
+    },
+    "snapchat": {
+      "name": "Snapchat",
+      "description": "Publiceer Verhalen en Spotlight-video’s",
+      "view": "Account bekijken",
+      "connect": "Verbinden"
+    },
+    "bluesky": {
+      "name": "Bluesky",
+      "description": "Deel ideeën en nieuws",
+      "view": "Account bekijken",
+      "connect": "Verbinden"
+    },
+    "dailymotion": {
+      "name": "Dailymotion",
+      "description": "Deel video's op je kanaal",
+      "view": "Account bekijken",
+      "connect": "Verbinden"
     }
   },
   "bubble": {
@@ -1027,7 +1048,10 @@
     "inrSearch": "Maakt uw openbare iNrCy-pagina op basis van uw profiel en berichten. Kies of deze in de iNrCy-gids verschijnt.",
     "threads": "Deel nieuws en ga in gesprek met uw community. Kies de beschikbare berichtformaten en het standaardformaat.",
     "pinterest": "Publiceert uw beelden op de borden van uw account. Kies een bord of maak vanuit de bubbel een nieuw bord aan.",
-    "x": "Deelt uw nieuws en berichten op uw X-account om uw aanwezigheid actief te houden."
+    "x": "Deelt uw nieuws en berichten op uw X-account om uw aanwezigheid actief te houden.",
+    "snapchat": "Publiceer Verhalen en Spotlight-video’s. Eén foto of één MP4-video van 5 tot 300 seconden per Verhaal. Eén MP4-video van 5 tot 300 seconden en een beschrijving van maximaal 160 tekens.",
+    "bluesky": "Deel ideeën en nieuws. Maximaal 300 tekens en maximaal 4 afbeeldingen of 1 video.",
+    "dailymotion": "Deel video's op je kanaal. Eén MP4-video van maximaal 75 MB na conversie. Een titel van maximaal 255 tekens is verplicht. De beschrijving mag maximaal 3000 tekens bevatten."
   },
   "helpCenter": {
     "title": "iNrCy-hulp",
@@ -2447,5 +2471,10 @@
     "refinementModeRequired": "Kies Automatisch om wijzigingen in ontwerp, teksten en zoekmachineoptimalisatie te combineren.",
     "creationBudgetExceeded": "Deze stap zou het aanmaakbudget voor dit aantal pagina’s overschrijden.",
     "generationPipelineRecovery": "Het resultaat van een AI-stap moet nog worden gecontroleerd. Hervat de opgeslagen aanvraag zonder de creatie opnieuw te starten."
+  },
+  "premiumSocial": {
+    "profile": "Openbaar Snapchat-profiel",
+    "chooseProfile": "Kies je openbare profiel.",
+    "unavailable": "Verbinding momenteel niet beschikbaar."
   }
 }

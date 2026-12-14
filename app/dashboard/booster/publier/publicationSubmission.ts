@@ -60,6 +60,8 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
       idea,
       theme,
       tiktokPublicationSettings,
+      snapchatMode,
+      dailymotionForKids,
       threadsPublicationMode,
       instagramPublicationPlacement,
       instagramStoryEnabled,
@@ -374,7 +376,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
     }
 
     const missingContentChannels = publishableChannels.filter(
-      (ch) => !String(preparedPostsByChannel[ch]?.content || "").trim(),
+      (ch) => ch !== "snapchat" && ch !== "dailymotion" && !String(preparedPostsByChannel[ch]?.content || "").trim(),
     );
     if (missingContentChannels.length && !options?.skipEmptyContentWarnings) {
       setPostsByChannel(preparedPostsByChannel);
@@ -864,6 +866,8 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
         tiktokPublicationSettings: publishTargetChannels.includes("tiktok")
           ? options?.tiktokPublicationSettings || tiktokPublicationSettings
           : null,
+        ...(publishTargetChannels.includes("snapchat") ? { snapchatMode } : {}),
+        ...(publishTargetChannels.includes("dailymotion") ? { dailymotionForKids } : {}),
         threadsPublicationSettings: publishTargetChannels.includes("threads") ? { mode: threadsPublicationMode } : null,
         instagramPublicationSettings: publishTargetChannels.includes(
           "instagram",
@@ -1154,6 +1158,8 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
       creationMode,
       idea,
       theme,
+      snapchatMode,
+      dailymotionForKids,
       threadsPublicationMode,
       instagramPublicationPlacement,
       instagramStoryEnabled,
@@ -1617,6 +1623,8 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
                 tiktokPublicationSettings: groupChannels.includes("tiktok")
                   ? tiktokSettingsForSchedule
                   : null,
+                ...(groupChannels.includes("snapchat") ? { snapchatMode } : {}),
+                ...(groupChannels.includes("dailymotion") ? { dailymotionForKids } : {}),
                 threadsPublicationSettings: groupChannels.includes("threads") ? { mode: threadsPublicationMode } : null,
                 instagramPublicationSettings: groupChannels.includes(
                   "instagram",
@@ -1650,7 +1658,7 @@ export function createPublicationSubmission(readContext: () => PublicationSubmis
         video: videoFile ? [videoFile.name, videoFile.size, videoFile.lastModified] : null,
         videoSettingsByChannel, videoFormatByChannel, videoAdaptationModeByChannel,
         soundtrackByChannel, channelSettings,
-        threadsPublicationMode, instagramPublicationPlacement, instagramStoryEnabled, facebookPublicationPlacement,
+        snapchatMode, dailymotionForKids, threadsPublicationMode, instagramPublicationPlacement, instagramStoryEnabled, facebookPublicationPlacement,
         facebookStoryEnabled, pinterestBoardId, pinterestBoardName,
       });
       let batch;

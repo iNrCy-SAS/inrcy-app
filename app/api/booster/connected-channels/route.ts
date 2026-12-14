@@ -1,6 +1,8 @@
+import { isChannelReleased } from "../../../../lib/socialChannelRelease.ts";
 import { isMetaChannelPilotEnabledForActorAndAccount } from "@/lib/metaChannelRolloutServer";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/requireUser";
+import { hasXChannelAccess } from "@/lib/xChannelAccess";
 import { getChannelConnectionStates } from "@/lib/channelConnectionState";
 import { getGmbToken } from "@/lib/googleBusiness";
 import type { GmbVerificationStatus } from "@/lib/googleBusinessVerification";
@@ -158,13 +160,14 @@ function firstCleanLabel(candidates: unknown[], fallback: string, formatter: (va
 
 export async function GET() {
   try {
-    const { supabase, errorResponse, activeUserId } = await requireUser();
+    const { supabase, errorResponse, activeUserId, authUserId } = await requireUser();
     if (errorResponse) return errorResponse;
 
-    const [states, bubbleAccess, provisioned] = await Promise.all([
+    const [states, bubbleAccess, provisioned, xChannelAccess] = await Promise.all([
       getChannelConnectionStates(supabase, activeUserId),
       getAppBubbleAccessMapForUser(supabase, activeUserId),
       ensureSystemManagedInrSearch(supabase, activeUserId),
+      hasXChannelAccess(activeUserId, authUserId),
     ]);
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
     const channelEnabled = {
@@ -174,11 +177,14 @@ export async function GET() {
       facebook: isBubbleEnabled(bubbleAccess, "facebook"),
       instagram: isBubbleEnabled(bubbleAccess, "instagram") && (states.instagram.authMode !== "instagram_login" || metaPilotEnabled),
       threads: metaPilotEnabled && isBubbleEnabled(bubbleAccess, "threads"),
+      bluesky: Boolean(states.bluesky?.premiumSocialAccess && isBubbleEnabled(bubbleAccess, "bluesky")),
+      dailymotion: Boolean(states.dailymotion?.premiumSocialAccess && isBubbleEnabled(bubbleAccess, "dailymotion")),
+      snapchat: Boolean(isChannelReleased("snapchat") && states.snapchat?.premiumSocialAccess && isBubbleEnabled(bubbleAccess, "snapchat")),
       linkedin: isBubbleEnabled(bubbleAccess, "linkedin"),
       tiktok: isBubbleEnabled(bubbleAccess, "tiktok"),
       youtube_shorts: isBubbleEnabled(bubbleAccess, "youtube_shorts"),
       pinterest: isBubbleEnabled(bubbleAccess, "pinterest"),
-      x: isBubbleEnabled(bubbleAccess, "x"),
+      x: xChannelAccess && isBubbleEnabled(bubbleAccess, "x"),
     } as const;
     const inrSearchEnabled = channelEnabled.inr_search;
     const inrSearchStatus = inrSearchEnabled
@@ -206,7 +212,7 @@ export async function GET() {
       : gmbVerificationStatus === "required" ? "Validation Google requise"
         : gmbVerificationStatus === "restricted" ? "Action requise chez Google"
           : gmbVerificationStatus === "unknown" && isOfficialPublicationChannelConnected(states.gmb) ? "Validation Google momentanément indisponible" : null;
-    return NextResponse.json({
+    const response = {
       channels: {
         site_web: channelEnabled.site_web && isOfficialPublicationChannelConnected(states.site_web),
         inr_search: channelEnabled.inr_search && inrSearchPublished,
@@ -214,6 +220,9 @@ export async function GET() {
         facebook: channelEnabled.facebook && isOfficialPublicationChannelConnected(states.facebook),
         instagram: channelEnabled.instagram && isOfficialPublicationChannelConnected(states.instagram),
         threads: channelEnabled.threads && isOfficialPublicationChannelConnected(states.threads),
+        bluesky: channelEnabled.bluesky && isOfficialPublicationChannelConnected(states.bluesky),
+        dailymotion: channelEnabled.dailymotion && isOfficialPublicationChannelConnected(states.dailymotion),
+        snapchat: channelEnabled.snapchat && isOfficialPublicationChannelConnected(states.snapchat),
         linkedin: channelEnabled.linkedin && isOfficialPublicationChannelConnected(states.linkedin),
         tiktok: channelEnabled.tiktok && isOfficialPublicationChannelConnected(states.tiktok),
         youtube_shorts: channelEnabled.youtube_shorts && isOfficialPublicationChannelConnected(states.youtube_shorts),
@@ -269,6 +278,21 @@ export async function GET() {
           type: "account", label: firstCleanLabel([states.threads.username, states.threads.profile_url], "Compte Threads connecté", cleanSocialHandle),
           href: states.threads.profile_url, connectionStatus: states.threads.connection_status,
           requiresReconnect: publicationChannelRequiresReconnect(states.threads), disabled: !channelEnabled.threads,
+        },
+        bluesky: {
+          type: "account", label: states.bluesky?.username || "Bluesky",
+          href: states.bluesky?.profile_url ?? null, connectionStatus: states.bluesky?.connection_status || "disconnected",
+          requiresReconnect: Boolean(states.bluesky?.requiresUpdate), disabled: !channelEnabled.bluesky,
+        },
+        dailymotion: {
+          type: "account", label: states.dailymotion?.username || "Dailymotion",
+          href: states.dailymotion?.profile_url ?? null, connectionStatus: states.dailymotion?.connection_status || "disconnected",
+          requiresReconnect: Boolean(states.dailymotion?.requiresUpdate), disabled: !channelEnabled.dailymotion,
+        },
+        snapchat: {
+          type: "account", label: states.snapchat?.username || "Snapchat",
+          href: states.snapchat?.profile_url ?? null, connectionStatus: states.snapchat?.connection_status || "disconnected",
+          requiresReconnect: Boolean(states.snapchat?.requiresUpdate), disabled: !channelEnabled.snapchat,
         },
         instagram: {
           type: "account",
@@ -347,7 +371,13 @@ export async function GET() {
           disabled: !channelEnabled.x,
         },
       },
-    });
+    };
+    for (const key of ["snapchat", "bluesky", "dailymotion", "x"] as const) {
+      if (key === "x" ? xChannelAccess : states[key]?.premiumSocialAccess && isChannelReleased(key)) continue;
+      Reflect.deleteProperty(response.channels, key);
+      Reflect.deleteProperty(response.channelDetails, key);
+    }
+    return NextResponse.json(response);
   } catch (error) {
     log.error("booster_connected_channels_sync_failed", {
       route: "booster_connected_channels",

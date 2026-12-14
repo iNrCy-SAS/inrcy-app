@@ -7,7 +7,7 @@ import Image from "next/image";
 import DashboardAssistantTrigger from "./DashboardAssistantTrigger";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import DashboardFluxBubble, { type DashboardFluxBubbleData } from "./DashboardFluxBubble";
-import { getChannelSceneLayout, getChannelTone, isChannelConnectionEstablished } from "./dashboard-channel-presentation";
+import { getChannelSceneLayout, getChannelTone, isChannelComingSoon, isChannelConnectionEstablished, isChannelCounted } from "./dashboard-channel-presentation";
 import styles from "./DashboardChannelsModal.module.css";
 import { useDashboardUnsavedNavigation } from "./DashboardUnsavedNavigationProvider";
 import GoogleOAuthConsentBanner from "./GoogleOAuthConsentBanner";
@@ -45,7 +45,7 @@ export default function DashboardChannelsModal({ items, onClose, onOpenHelp, sum
   const [filter, setFilter] = useState<ChannelFilter>("all");
   const [selectedKey, setSelectedKey] = useState(initialSelectedKey);
   const [motionPaused, setMotionPaused] = useState(false);
-  const [sceneLayout, setSceneLayout] = useState(() => getChannelSceneLayout(1200, 520));
+  const [sceneLayout, setSceneLayout] = useState(() => getChannelSceneLayout(1200, 520, items.length));
   const { requestNavigation } = useDashboardUnsavedNavigation();
   useEffect(() => { setSelectedKey(initialSelectedKey); }, [initialSelectedKey]);
 
@@ -119,25 +119,26 @@ export default function DashboardChannelsModal({ items, onClose, onOpenHelp, sum
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (width > 0 && height > 0 && !window.matchMedia("(max-width: 1100px)").matches) {
-        setSceneLayout(getChannelSceneLayout(width, height));
+        setSceneLayout(getChannelSceneLayout(width, height, items.length));
       }
     });
     observer.observe(scene);
     return () => observer.disconnect();
-  }, []);
+  }, [items.length]);
 
-  const filteredItems = useMemo(() => [...items].sort((a, b) => {
+  const visibleItems = useMemo(() => [...items].sort((a, b) => {
     const priority = (key: string) => key === "gmb" ? -1 : key === "inrbadge" ? 1 : 0;
     return priority(a.key) - priority(b.key);
   }).filter((item) => {
     const tone = getChannelTone(item);
     return filter === "all" || (filter === "connected" ? isChannelConnectionEstablished(item) : tone === "available" || tone === "warning");
   }), [filter, items]);
+  const filteredItems = visibleItems.filter(item => !isChannelComingSoon(item));
   const selected = filteredItems.find((item) => item.key === selectedKey) ?? filteredItems[0];
   useInrAssistantScreen({ action: "channels", channel: selected?.key });
-  const satellites = filteredItems.filter((item) => item.key !== selected?.key);
+  const satellites = visibleItems.filter((item) => item.key !== selected?.key);
   const connectedCount = summary?.connected ?? items.filter(isChannelConnectionEstablished).length;
-  const totalCount = summary?.total ?? items.length;
+  const totalCount = summary?.total ?? items.filter(isChannelCounted).length;
   const selectAdjacentChannel = (direction: -1 | 1) => {
     if (!selected || filteredItems.length < 2) return;
     const index = filteredItems.findIndex((item) => item.key === selected.key);
@@ -218,7 +219,7 @@ export default function DashboardChannelsModal({ items, onClose, onOpenHelp, sum
         <GoogleOAuthConsentBanner panel={selected?.key ?? null} errorsOnly />
         {selected?.key === "instagram" || selected?.key === "threads" ? <MetaOAuthCallbackNotice provider={selected.key} /> : null}
 
-        <div ref={sceneRef} className={styles.scene} data-channel-count={filteredItems.length} style={{ "--center-size": `${sceneLayout.centerSize}px`, "--center-y": `${sceneLayout.centerY}px`, "--satellite-size": `${sceneLayout.satelliteSize}px` } as CSSProperties}>
+        <div ref={sceneRef} className={styles.scene} data-channel-count={visibleItems.length} style={{ "--center-size": `${sceneLayout.centerSize}px`, "--center-y": `${sceneLayout.centerY}px`, "--satellite-size": `${sceneLayout.satelliteSize}px` } as CSSProperties}>
           <div className={styles.nebula} aria-hidden="true" />
           <div className={styles.starfield} aria-hidden="true" />
           {selected ? (
@@ -230,14 +231,14 @@ export default function DashboardChannelsModal({ items, onClose, onOpenHelp, sum
                   swipeStart.current = null;
                   if (!window.matchMedia("(max-width: 1100px)").matches || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
                   if ((event.target as Element).closest("button,a,input,select,textarea,[role=button],[role=switch],[contenteditable=true]")) return;
-                  swipeStart.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId, at: Date.now() };
+                  swipeStart.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId, at: event.timeStamp };
                   event.currentTarget.setPointerCapture(event.pointerId);
                 }}
                 onPointerUp={event => {
                   const start = swipeStart.current; swipeStart.current = null;
                   if (!start || start.pointerId !== event.pointerId) return;
                   const dx = event.clientX - start.x, dy = event.clientY - start.y;
-                  if (Date.now() - start.at <= 900 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.35) selectAdjacentChannel(dx < 0 ? 1 : -1);
+                  if (event.timeStamp - start.at <= 900 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.35) selectAdjacentChannel(dx < 0 ? 1 : -1);
                 }}
                 onPointerCancel={() => { swipeStart.current = null; }}
                 onLostPointerCapture={() => { swipeStart.current = null; }}
@@ -254,9 +255,9 @@ export default function DashboardChannelsModal({ items, onClose, onOpenHelp, sum
           ) : <div className={styles.empty}><ChannelsIcon /><h3>{filter === "configure" ? i18nT("tout_est_pret_a_rayonner_2efb4961") : i18nT("aucun_canal_dans_cette_vue_15a825ef")}</h3><p>{filter === "configure" ? i18nT("aucun_canal_disponible_ne_necessite_de_50b143d2") : i18nT("retrouvez_l_ensemble_de_vos_canaux_12f55a02")}</p><button type="button" onClick={() => setFilter("all")}>{i18nT("voir_tous_les_canaux_022069d0")}</button></div>}
 
           <nav className={styles.mobileChannelGrid} aria-label={i18nT("choisir_un_canal_a980bcb9")}>
-            {filteredItems.map(item => <button type="button" key={item.key} data-channel-mini={item.key} className={styles.mobileChannelButton} data-tone={getChannelTone(item)} aria-pressed={selected?.key === item.key} aria-label={`${item.name} — ${item.bubbleStatusText}`} title={item.name} onClick={() => { void requestNavigation(() => setSelectedKey(item.key)); }}>
+            {visibleItems.map(item => <button type="button" key={item.key} data-channel-mini={item.key} disabled={isChannelComingSoon(item)} className={styles.mobileChannelButton} data-tone={getChannelTone(item)} aria-pressed={selected?.key === item.key} aria-label={`${item.name} — ${item.bubbleStatusText}`} title={item.name} onClick={() => { void requestNavigation(() => setSelectedKey(item.key)); }}>
               <Image src={item.logoSrc} alt="" width={32} height={32} unoptimized loading="eager" decoding="sync" />
-              <span className={styles.miniStatus} aria-hidden="true" />
+              {isChannelComingSoon(item) ? <span className={styles.channelStatusText}>{item.bubbleStatusText}</span> : <span className={styles.miniStatus} aria-hidden="true" />}
             </button>)}
           </nav>
           <div className={styles.satellites} role="group" aria-label={i18nT("choisir_un_canal_a980bcb9")}>
@@ -265,14 +266,14 @@ export default function DashboardChannelsModal({ items, onClose, onOpenHelp, sum
               const tone = getChannelTone(item);
               return (
                 <div key={item.key} className={styles.satellitePosition} style={{ "--bubble-x": `${x}px`, "--bubble-y": `${y}px`, "--bubble-size": `${size}px`, "--bubble-delay": `${index * -0.83}s`, "--bubble-duration": `${7 + index % 4}s`, "--bubble-hue": `${[194, 259, 202, 285, 216, 321][index % 6]}` } as CSSProperties}>
-                  <button type="button" className={`${styles.satellite} ${styles[tone]}`} onClick={() => {
+                  <button type="button" disabled={isChannelComingSoon(item)} className={`${styles.satellite} ${styles[tone]}`} onClick={() => {
                     void requestNavigation(() => {
                       setSelectedKey(item.key);
                       // The chosen satellite leaves the ring; retain a useful keyboard focus.
                       requestAnimationFrame(() => selectedAreaRef.current?.focus());
                     });
-                  }} aria-label={i18nT("value_value_selectionner_ce_canal_5977eebe", { value0: item.name, value1: item.bubbleStatusText })} title={`${item.name} · ${item.bubbleStatusText}`}>
-                    <span className={styles.satelliteStatus} aria-hidden="true" />
+                  }} aria-label={isChannelComingSoon(item) ? `${item.name} — ${item.bubbleStatusText}` : i18nT("value_value_selectionner_ce_canal_5977eebe", { value0: item.name, value1: item.bubbleStatusText })} title={`${item.name} · ${item.bubbleStatusText}`}>
+                    <span className={styles.satelliteStatus} aria-hidden="true" data-premium-lock={item.premiumLocked || undefined}>{item.premiumLocked && <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="10" height="7" rx="2" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></svg>}</span>
                     <span className={styles.channelLogoMedallion}><Image src={item.logoSrc} alt="" width={58} height={58} unoptimized loading="eager" decoding="sync" className={styles.channelLogo} /></span>
                     <span className={styles.channelName}>{item.name}</span>
                     <span className={styles.channelStatusText}>{item.bubbleStatusText}</span>

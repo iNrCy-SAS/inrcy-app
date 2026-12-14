@@ -80,6 +80,9 @@ const CHANNEL_LOGO_BY_KEY: Readonly<Record<string, string>> = {
   facebook: "/icons/facebook.png",
   instagram: "/icons/instagram.jpg",
   threads: "/icons/threads.svg",
+  snapchat: "/icons/snapchat.svg",
+  bluesky: "/icons/bluesky.svg",
+  dailymotion: "/icons/dailymotion.svg",
   linkedin: "/icons/linkedin.png",
   x: "/icons/x.svg",
   twitter: "/icons/x.svg",
@@ -157,12 +160,18 @@ export function mergePublicationResultSnapshot(
   };
 }
 
-function getPublicationResultCounts(
-  effectiveSummary: PublishExecutionSummary | null | undefined,
-  publicationDestinations?: readonly PublicationProgressDestination[],
+function usePublicationResultCounts(
+  summary: PublishExecutionSummary | null | undefined,
+  destinations?: readonly PublicationProgressDestination[],
 ) {
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess } = useDashboardViewerAccess();
+  const visible = (channel: string) => isMetaPilotChannelVisible(channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess);
+  const rawEntries = Array.isArray(summary?.entries)
+    ? summary.entries.filter(entry => visible(entry.channel) && visible(entry.targetKey || entry.channel)) : [];
+  const publicationDestinations = destinations?.filter(destination => visible(destination.key));
+  // Never reuse aggregate counts for an old summary containing only hidden channels.
+  const effectiveSummary = summary?.entries?.length && !rawEntries.length ? null : summary;
   const successCount = Number(effectiveSummary?.successCount || 0);
-  const rawEntries = Array.isArray(effectiveSummary?.entries) ? effectiveSummary.entries : [];
   const selectedKeys = (publicationDestinations || []).map((destination) => publicationChannelKey(destination.key, undefined, destination.placement));
   const explicitKeys = rawEntries.map((entry) => publicationChannelKey(entry.channel, entry.targetKey, entry.placement)).filter((key) => key.includes(":"));
   const entriesByChannel = new Map<string, PublishExecutionEntry>();
@@ -214,7 +223,7 @@ function PublicationResultSummary({ summary, publicationDestinations, compact = 
   titleId?: string;
 }) {
   const i18nT = useTranslations("booster");
-  const { publishedCount, totalCount, pendingCount, failedOrSkippedCount, warningCount, hasPublishedChannels } = getPublicationResultCounts(summary, publicationDestinations);
+  const { publishedCount, totalCount, pendingCount, failedOrSkippedCount, warningCount, hasPublishedChannels } = usePublicationResultCounts(summary, publicationDestinations);
   return (
     <div className={resultCss.overview} data-publication-hub-summary={compact || undefined} role="status" aria-live="polite" aria-atomic="true">
       <header className={resultCss.hero}>
@@ -268,10 +277,10 @@ export function PublishExecutionResultActions({
 }) {
   const i18nT = useTranslations("booster");
   const { paidActionsLocked, subscriptionLabel, openSubscription } = usePaidMediaAction();
-  const resultEntries = getPublicationResultCounts(summary, publicationDestinations).entries;
+  const resultEntries = usePublicationResultCounts(summary, publicationDestinations).entries;
   const retryInFlightRef = useRef(false);
   const requiresAccountAction = resultEntries.some(publicationEntryRequiresAccountAction);
-  const retryableFailureCount = resultEntries.length
+  const retryableFailureCount = summary?.entries?.length
     ? resultEntries.filter(isRetryablePublicationEntry).length
     : Math.max(0, Number(summary?.retryableFailureCount || 0));
   const requestRetry = async () => {
@@ -354,7 +363,7 @@ export default function PublishExecutionResultModal({
   publicationDestinations?: readonly PublicationProgressDestination[];
   onSummaryChange?: (summary: PublishExecutionSummary) => void;
 }) {
-  const { metaPilotEnabled } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess } = useDashboardViewerAccess();
   const locale = useLocale();
   const i18nT = useTranslations("booster");
   const titleId = useId();
@@ -421,7 +430,7 @@ export default function PublishExecutionResultModal({
     setExpandedEntryDetails({});
   }, [publicationId]);
   const liveEntries = Array.isArray(liveSummary?.entries)
-    ? liveSummary.entries.filter((entry) => isMetaPilotChannelVisible(entry.channel, metaPilotEnabled))
+    ? liveSummary.entries.filter((entry) => isMetaPilotChannelVisible(entry.channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess))
     : [];
   const hasPendingAsyncJob = liveEntries.some(isPendingPublicationEntry);
   const pendingPublicationIds = JSON.stringify([...new Set(liveEntries
@@ -674,7 +683,7 @@ export default function PublishExecutionResultModal({
   }, [liveSummary, summary, onSummaryChange]);
 
   const effectiveSummary = liveSummary || summary;
-  const { allFailed, entries, warningCount, entriesByChannel, destinationsByChannel, destinationKeys, pendingCount, publishedCount, failedOrSkippedCount, totalCount, hasPublishedChannels } = getPublicationResultCounts(effectiveSummary, publicationDestinations);
+  const { allFailed, entries, warningCount, entriesByChannel, destinationsByChannel, destinationKeys, pendingCount, publishedCount, failedOrSkippedCount, totalCount, hasPublishedChannels } = usePublicationResultCounts(effectiveSummary, publicationDestinations);
   const orderedEntries = entries;
 
   const hasPublishedWarnings = warningCount > 0;
@@ -753,7 +762,11 @@ export default function PublishExecutionResultModal({
     const error = errorInput ? ruleMessage || diagnostic({ ...entry, message: errorInput }, errorFallback, entry.code, entry.channel) : "";
     const rawWarning = String(entry.warning_message || (entry.warning !== "pending" ? entry.warning || "" : "")).trim();
     const warningFallback = i18nT(status === "pending" ? "execution_result_pending_message" : "execution_result_warning_message", { channel: label });
-    const warning = rawWarning ? ruleMessage || diagnostic(rawWarning, warningFallback) : "";
+    // A confirmed upload awaiting Snapchat moderation is distinct from a
+    // queued job or media still being prepared in iNrCy.
+    const warning = entry.channel === "snapchat" && status === "pending" && entry.status === "processing" && entry.ok === true
+      ? i18nT("snapchat_spotlight_processing")
+      : rawWarning ? ruleMessage || diagnostic(rawWarning, warningFallback) : "";
     const blockerFallback = i18nT("execution_result_blocker_message", { channel: label });
     const blockers = (entry.blockers || []).map((blocker) => diagnostic(blocker, blockerFallback));
     return {

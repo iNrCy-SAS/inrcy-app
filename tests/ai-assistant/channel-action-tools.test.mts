@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import * as requestClauses from "../../lib/inrAssistantRequestClauses.ts";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
@@ -40,7 +41,7 @@ function harness() {
     return Response.json({ ok: true, profile, version, updatedFields: Object.keys(body.profile as Row), submittedToGoogle: true });
   };
   const runtime = load<Runtime>("../../lib/inrAssistantChannelActionTools.ts", {
-    "server-only": {}, ai: { jsonSchema, tool }, "./requireUser": { requireUser: async () => ({ activeUserId: account, authUserId: actor }) }, "./channelPublicUrl.ts": urls, "./googleBusinessProfile.ts": google, "./inrAssistantActionPreview.ts": previews,
+    "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: { jsonSchema, tool }, "./requireUser": { requireUser: async () => ({ activeUserId: account, authUserId: actor }) }, "./channelPublicUrl.ts": urls, "./googleBusinessProfile.ts": google, "./inrAssistantActionPreview.ts": previews,
     "@/app/api/native-channels/settings/route": { POST: native }, "@/app/api/integrations/channel-public-url/route": { PATCH: native }, "@/app/api/integrations/google-business/profile/route": { GET: async () => Response.json({ ok: true, accountId: account, accountName: "accounts/one", locationName: location, version, profile: copy(profile), private: "TOKEN_NEVER_EXPOSED" }), PATCH: native },
     "@/app/api/integrations/google-business/categories/route": { GET: async () => Response.json({ ok: true, accountId: account, locationName: location, categories: [{ name: "categories/gcid:electrician", displayName: "Électricien" }, { name: "categories/gcid:heating_contractor", displayName: "Chauffagiste" }] }) },
   });

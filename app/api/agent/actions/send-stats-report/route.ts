@@ -160,6 +160,9 @@ const channelLabels: Record<string, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   threads: "Threads",
+  bluesky: "Bluesky",
+  snapchat: "Snapchat",
+  dailymotion: "Dailymotion",
   linkedin: "LinkedIn",
   x: "X",
   tiktok: "TikTok",
@@ -388,7 +391,7 @@ function normalizeChannelReports(bulk: JsonRecord | null, allowedThemes: InrAgen
     : allowedThemes.map(statsThemeToChannelKey).filter(Boolean);
   const channelKeys = selected.length ? Array.from(new Set(selected)) : Object.keys(channelLabels);
 
-  return channelKeys.filter(key => key !== "threads" || Boolean(rawBlocks.threads)).map((key) => {
+  return channelKeys.filter(key => !["threads", "snapchat", "bluesky", "dailymotion"].includes(key) || Boolean(rawBlocks[key])).map((key) => {
     const block = asRecord(rawBlocks[key]);
     const connection = asRecord(block.connection);
     const connected = Boolean(connection.connected || connection.accountConnected);

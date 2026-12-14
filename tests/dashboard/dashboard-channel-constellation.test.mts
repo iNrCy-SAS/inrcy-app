@@ -65,3 +65,30 @@ test("constellation is deterministic and genuinely irregular, not shuffled grid 
     assert.ok(new Set(first.slots.map((slot) => Math.round(slot.size))).size >= 3, "diameters should vary organically");
   }
 });
+
+test("the 16 peripheral channels leave room for motion around an unchanged active bubble", () => {
+  for (const [width, height] of [[1000, 430], [1100, 450], [1280, 520], [1366, 630], [1656, 710], [1920, 1000]]) {
+    const layout = getChannelSceneLayout(width, height, 17);
+    const regular = getChannelSceneLayout(width, height);
+    assert.equal(layout.centerSize, regular.centerSize);
+    assert.equal(layout.centerY, regular.centerY);
+    assert.equal(layout.slots.length, 16);
+    assert.equal(layout.slots.filter(({ x }) => x < width / 2).length, 8);
+    if (width >= 1656) {
+      assert.equal(layout.centerSize, 440);
+      assert.ok(layout.satelliteSize < 160);
+    }
+    const circles = [...layout.slots, { x: width / 2, y: layout.centerY, size: layout.centerSize }];
+    for (const [i, slot] of layout.slots.entries()) {
+      assert.ok(slot.size >= 70);
+      const edgeGap = Math.min(slot.x, width - slot.x, slot.y, height - slot.y) - slot.size / 2;
+      assert.ok(edgeGap >= CHANNEL_BUBBLE_EDGE - 0.01);
+      const arrowDistance = Math.hypot(Math.abs(slot.x - width / 2) - layout.arrowOffset, slot.y - layout.centerY);
+      assert.ok(arrowDistance - (slot.size + layout.arrowSize) / 2 >= 34);
+      for (const other of circles.slice(i + 1)) {
+        const gap = Math.hypot(slot.x - other.x, slot.y - other.y) - (slot.size + other.size) / 2;
+        assert.ok(gap >= 43.9, `${width}×${height}, slot ${i} has a gap of ${gap}px`);
+      }
+    }
+  }
+});

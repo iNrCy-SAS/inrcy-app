@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantChannelAllowed } from "./inrAssistantPremiumSocial.ts";
 
 import { jsonSchema, tool } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -25,7 +26,7 @@ const MAX_OUTPUT_CHARS = 6_000;
 const SOURCE_TIMEOUT_MS = 5_000;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const CHANNELS: Record<string, string> = {
-  facebook: "Facebook", instagram: "Instagram", threads: "Threads", linkedin: "LinkedIn", gmb: "Google Business",
+  facebook: "Facebook", instagram: "Instagram", threads: "Threads", snapchat: "Snapchat", bluesky: "Bluesky", dailymotion: "Dailymotion", linkedin: "LinkedIn", gmb: "Google Business",
   site_web: "Site Web", inr_search: "iNr’Search", tiktok: "TikTok", youtube_shorts: "YouTube", pinterest: "Pinterest", x: "X",
 };
 const TOOLS: Record<Area, Incident["tool"]> = {
@@ -129,8 +130,9 @@ function eventLocation(route: unknown): { area: Area; route: string } {
 export function createInrAssistantDiagnosticsTools(options: {
   supabase: Pick<SupabaseClient, "from">;
   accountId: string;
-  edition: DashboardEdition;
+  edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean;
 }) {
+  const allowedChannel = (key: string) => assistantChannelAllowed(options, key);
   const accountId = String(options.accountId || "").trim();
   if (!/^[a-z0-9][a-z0-9_-]{0,179}$/i.test(accountId) || !["basic", "standard", "premium", "founder"].includes(options.edition)) {
     throw new Error("Périmètre de diagnostic indisponible.");
@@ -186,7 +188,7 @@ export function createInrAssistantDiagnosticsTools(options: {
           addSource("channels", result);
           for (const row of result.rows) {
             const key = [row.product, row.source, row.provider].find((entry) => typeof entry === "string" && entry in CHANNELS) as string | undefined;
-            if (!key) continue;
+            if (!key || !allowedChannel(key)) continue;
             const state = normalized(row.status);
             if (row.needs_reconnect !== "true" && !["expired", "revoked", "disconnected", "error", "invalid"].includes(state)) continue;
             add("channels", date(row.needs_reconnect_at || row.updated_at, now), "needs_reconnect", { status: "attention", channel: CHANNELS[key], message: "Le canal présente un état enregistré à vérifier ou à reconnecter. Aucun test fournisseur en direct n’a été effectué." });
@@ -201,7 +203,7 @@ export function createInrAssistantDiagnosticsTools(options: {
           const deliveries = ids.length ? await read(() => supabase.from("publication_deliveries").select("publication_id,channel,status,error").eq("user_id", accountId).in("publication_id", ids).limit(128), 128) : { rows: [], available: true, sampled: false };
           addSource("publications", { ...deliveries, sampled: publications.sampled || deliveries.sampled });
           for (const row of deliveries.rows) {
-            const parent = dated.find((publication) => publication.id === row.publication_id), channel = typeof row.channel === "string" ? CHANNELS[row.channel] : undefined;
+            const parent = dated.find((publication) => publication.id === row.publication_id), channel = typeof row.channel === "string" && allowedChannel(row.channel) ? CHANNELS[row.channel] : undefined;
             if (!parent || !channel) continue;
             const status = normalized(row.status);
             if (["failed", "error"].includes(status)) add("publications", date(parent.created_at, now), row.error, { channel });

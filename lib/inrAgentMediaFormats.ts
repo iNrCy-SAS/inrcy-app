@@ -36,6 +36,7 @@ export function buildInrAgentMediaFormatPlan(args: {
   for (const channel of new Set(args.channels)) {
     let format: InrAgentMediaFormat = args.kind === "video" || (channel === "tiktok" && record(args.payload).tiktokPhotoFullScreen !== false) ? "story" : "portrait";
     if (args.landscapeChannels?.includes(channel)) format = "landscape";
+    if (channel === "snapchat") format = "story";
     if (channel === "facebook" || channel === "instagram") {
       const selection = readInrAgentPublicationSelection(args.payload, channel);
       if (selection.primaryPlacement !== "classic") format = "story";
@@ -74,7 +75,7 @@ export function bindInrAgentMediaFormatVariants<T>(args: {
   const videoByChannel: Record<string, T | null> = {};
   const imagesByPlacement: Record<string, Partial<Record<"classic" | "reel" | "story", T[]>>> = {};
   for (const channel of args.channels) {
-    if (args.variants.kind === "image" && channel === "youtube_shorts") continue;
+    if (args.variants.kind === "image" && (channel === "youtube_shorts" || channel === "dailymotion")) continue;
     const values = args.variants.byFormat[plan.byChannel[channel]] || [];
     if (args.variants.kind === "image") {
       const maximum = getPublicationMaxImageCountForChannel(channel);

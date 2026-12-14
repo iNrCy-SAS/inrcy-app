@@ -1,4 +1,6 @@
 import { isMetaChannelPilotEnabledForActorAndAccount, isMetaChannelPilotEnabledForAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
+import { withoutThreadsData } from "@/lib/stats/metaPilotData";
+import { hasPremiumSocialAccess } from "@/lib/premiumSocialAccess";
 import { NextResponse } from "next/server";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -22,15 +24,22 @@ export async function GET(request: Request) {
 
     const supabase = isCronMode ? supabaseAdmin : await createSupabaseServer();
     let userId = forcedUserId;
+    let actorAuthUserId: string | undefined;
     if (!isCronMode) {
       const { data: authData, error: authErr } = await supabase.auth.getUser();
       if (authErr || !authData?.user) {
         return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
       }
+      actorAuthUserId = authData.user.id;
       userId = await resolveActiveInrcyAccountId(supabase, authData.user.id);
     }
 
     const metaPilotEnabled = await (isCronMode ? isMetaChannelPilotEnabledForAccount(supabase, userId) : isMetaChannelPilotEnabledForActorAndAccount(supabase, userId));
+    const requestedChannels = includeRaw.split(",").map(key => key.trim().toLowerCase());
+    const premiumSocialEnabled = await hasPremiumSocialAccess(userId, requestedChannels, actorAuthUserId);
+    if (requestedChannels.some(key => /^(?:bluesky|snapchat|dailymotion)$/.test(key)) && !premiumSocialEnabled) {
+      return NextResponse.json({ error: "premium_required" }, { status: 403 });
+    }
     if (includeRaw === "threads" && !metaPilotEnabled) return metaChannelPilotDeniedResponse();
     const payload = await buildStatsOverview({
       metaPilotEnabled,
@@ -42,7 +51,7 @@ export async function GET(request: Request) {
       snapshotDate,
     });
 
-    return NextResponse.json(payload, {
+    return NextResponse.json(withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled), {
       headers: fresh
         ? {
             "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",

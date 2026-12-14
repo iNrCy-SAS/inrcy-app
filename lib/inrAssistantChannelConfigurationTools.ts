@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantChannelAllowed } from "./inrAssistantPremiumSocial.ts";
 import { jsonSchema, tool } from "ai";
 import type { JSONSchema7 } from "@ai-sdk/provider";
 import type { DashboardEdition } from "./dashboardEdition.ts";
@@ -9,10 +10,10 @@ import { inrAssistantMaskQuotedText } from "./inrAssistantRequestClauses.ts";
 
 type Row = Record<string, unknown>;
 type SelectableChannel = "gmb" | "facebook" | "instagram" | "linkedin" | "pinterest";
-type DisconnectableChannel = SelectableChannel | "threads" | "tiktok" | "youtube_shorts" | "x";
+type DisconnectableChannel = SelectableChannel | "threads" | "tiktok" | "youtube_shorts" | "x" | "snapchat" | "bluesky" | "dailymotion";
 type Choice = { key: string; label: string; resourceId: string; parentId: string; detail: string; url: string };
 const SELECTABLE: SelectableChannel[] = ["gmb", "facebook", "instagram", "linkedin", "pinterest"];
-const DISCONNECTABLE: DisconnectableChannel[] = [...SELECTABLE, "threads", "tiktok", "youtube_shorts", "x"];
+const DISCONNECTABLE: DisconnectableChannel[] = [...SELECTABLE, "threads", "tiktok", "youtube_shorts", "x", "snapchat", "bluesky", "dailymotion"];
 const row = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const str = (value: unknown) => typeof value === "string" ? value : "";
 const norm = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -30,7 +31,7 @@ function local(source: Request, path: string, method = "GET", body?: unknown) {
 }
 const aliases: Record<DisconnectableChannel, RegExp> = {
   gmb: /\b(?:google(?: business)?|gmb)\b/, facebook: /\bfacebook\b/, instagram: /\binstagram\b/, linkedin: /\blinkedin\b/, pinterest: /\bpinterest\b/,
-  threads: /\bthreads\b/, tiktok: /\btiktok\b/, youtube_shorts: /\b(?:youtube|shorts)\b/, x: /\b(?:x|twitter)\b/,
+  snapchat: /\bsnapchat\b/, bluesky: /\b(?:blue\s?sky|bsky)\b/, dailymotion: /\bdaily\s?motion\b/, threads: /\bthreads\b/, tiktok: /\btiktok\b/, youtube_shorts: /\b(?:youtube|shorts)\b/, x: /\b(?:x|twitter)\b/,
 };
 function instruction(message: string, quote: string, channel: DisconnectableChannel, kind: "select" | "disconnect" | "preference") {
   if (!quote || quote.length > 1200 || !inrAssistantMaskQuotedText(message).includes(quote)) return false;
@@ -45,8 +46,9 @@ function projectState(value: unknown, includeVerification = false): Row {
 }
 
 /** Uses native routes only. The model never supplies an endpoint, OAuth token or account ID. */
-export function createInrAssistantChannelConfigurationTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
+export function createInrAssistantChannelConfigurationTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
   const { request, accountId, actorUserId } = options;
+  const disconnectable = DISCONNECTABLE.filter(channel => assistantChannelAllowed(options, channel));
   const attempts = new Map<string, Promise<Row>>();
   const fail = (status: string, message: string, channel = "gmb"): Row => ({ ok: false, status, message, nextAction: link(channel) });
   const scope = async () => {
@@ -57,6 +59,7 @@ export function createInrAssistantChannelConfigurationTools(options: { request: 
   const state = async (channel: DisconnectableChannel, includeVerification = false) => {
     const auth = await scope();
     if (!auth) throw new Error("Compte actif modifié.");
+    if (["snapchat","bluesky","dailymotion"].includes(channel) && (!disconnectable.includes(channel) || !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(accountId, [channel], actorUserId))) throw new Error("Abonnement Premium requis.");
     return projectState((await getChannelConnectionStates(auth.supabase, accountId))[channel], includeVerification);
   };
   const once = (key: string, work: () => Promise<Row>) => {
@@ -103,6 +106,9 @@ export function createInrAssistantChannelConfigurationTools(options: { request: 
     if (channel === "pinterest") return (await import("@/app/api/integrations/pinterest/disconnect/route")).POST();
     if (channel === "tiktok") return (await import("@/app/api/integrations/tiktok/disconnect-account/route")).POST();
     if (channel === "youtube_shorts") return (await import("@/app/api/integrations/youtube-shorts/disconnect/route")).POST();
+    if (channel === "snapchat") return (await import("@/app/api/integrations/snapchat/disconnect/route")).POST(local(request, "/api/integrations/snapchat/disconnect", "POST", {}));
+    if (channel === "bluesky") return (await import("@/app/api/integrations/bluesky/disconnect/route")).POST(local(request, "/api/integrations/bluesky/disconnect", "POST", {}));
+    if (channel === "dailymotion") return (await import("@/app/api/integrations/dailymotion/disconnect/route")).POST(local(request, "/api/integrations/dailymotion/disconnect", "POST", {}));
     if (channel === "threads") return (await import("@/app/api/integrations/threads/disconnect/route")).POST(local(request, "/api/integrations/threads/disconnect", "POST", {}));
     return (await import("@/app/api/integrations/x/disconnect/route")).POST();
   };
@@ -151,9 +157,9 @@ export function createInrAssistantChannelConfigurationTools(options: { request: 
         } catch { return fail("unavailable", "Le changement de ressource n’a pas pu être préparé.", channel); }
       } }),
     previewChannelDisconnection: tool({ strict: true, description: "Préparer une déconnexion demandée explicitement. level resource retire seulement l’établissement Google Business, la Page Facebook ou le profil Instagram lié à Facebook ; level account retire la connexion du canal et peut révoquer son autorisation. Un Instagram connecté directement exige account. Présente l’impact avant validation référencée ; aucun abonnement modifié.",
-      inputSchema: jsonSchema<{ channel: DisconnectableChannel; level: "resource" | "account"; instructionQuote: string }>(object({ channel: { type: "string", enum: DISCONNECTABLE }, level: { type: "string", enum: ["resource", "account"] }, instructionQuote: { type: "string", maxLength: 1200 } })), execute: async raw => {
+      inputSchema: jsonSchema<{ channel: DisconnectableChannel; level: "resource" | "account"; instructionQuote: string }>(object({ channel: { type: "string", enum: disconnectable }, level: { type: "string", enum: ["resource", "account"] }, instructionQuote: { type: "string", maxLength: 1200 } })), execute: async raw => {
         const input = fields(raw, ["channel", "level", "instructionQuote"]), channel = String(input.channel) as DisconnectableChannel;
-        if (!DISCONNECTABLE.includes(channel) || !["resource", "account"].includes(str(input.level))) return fail("invalid_settings", "Déconnexion invalide.");
+        if (!disconnectable.includes(channel) || !["resource", "account"].includes(str(input.level))) return fail("invalid_settings", "Déconnexion invalide.");
         if (!instruction(options.currentUserMessage, str(input.instructionQuote), channel, "disconnect")) return fail("needs_instruction", "Précisez explicitement le canal à déconnecter.", channel);
         try {
           const current = await state(channel);
@@ -169,7 +175,7 @@ export function createInrAssistantChannelConfigurationTools(options: { request: 
         if (!hasAssistantActionApproval(options.currentApprovalMessage ?? options.currentUserMessage, str(input.approvalQuote), reference)) return fail("needs_confirmation", "Validez explicitement la référence du changement présenté.");
         const token = options.resolvePreview?.(reference);
         const preview = token && (verifyAssistantActionPreview(token, { accountId, actorUserId, kind: "channel_resource_selection" }) ?? verifyAssistantActionPreview(token, { accountId, actorUserId, kind: "channel_disconnection" }));
-        if (!preview || preview.reference !== reference || !DISCONNECTABLE.includes(preview.targetId as DisconnectableChannel)) return fail("stale_preview", "La préparation a expiré ou ne correspond pas au compte. Préparez à nouveau le changement.");
+        if (!preview || preview.reference !== reference || !disconnectable.includes(preview.targetId as DisconnectableChannel)) return fail("stale_preview", "La préparation a expiré ou ne correspond pas au compte. Préparez à nouveau le changement.");
         const channel = preview.targetId as DisconnectableChannel;
         return once(reference, async () => {
           if (!await scope()) return fail("blocked", "Le compte actif a changé.", channel);

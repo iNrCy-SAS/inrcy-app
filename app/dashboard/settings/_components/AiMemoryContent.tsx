@@ -1,4 +1,5 @@
 "use client";
+import { isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
 
 import { useDashboardViewerAccess } from "../../_components/DashboardViewerAccessProvider";
@@ -136,6 +137,9 @@ const RECENT_NEWS_SOURCE_LABELS: Record<string, string> = {
   youtube: "YouTube",
   pinterest: "Pinterest",
   threads: "Threads",
+  snapchat: "Snapchat",
+  bluesky: "Bluesky",
+  dailymotion: "Dailymotion",
   inrcy_publications: "iNrCy",
 };
 
@@ -251,7 +255,7 @@ const AiMemoryContent = forwardRef<AiMemoryContentHandle, Props>(function AiMemo
   onVoiceBusyChange,
   onAnalysisCompleted,
 }: Props, ref) {
-  const { metaPilotEnabled, actorUserId, activeAccountId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, actorUserId, activeAccountId } = useDashboardViewerAccess();
   const { paidActionsLocked, subscriptionLabel, openSubscription } = usePaidMediaAction();
   const resetViewerRef = useRef({ actorUserId, activeAccountId });
   useLayoutEffect(() => { resetViewerRef.current = { actorUserId, activeAccountId }; });
@@ -1355,7 +1359,7 @@ const AiMemoryContent = forwardRef<AiMemoryContentHandle, Props>(function AiMemo
   }), [discardAllWorkspaceChanges, hasPendingWorkspaceChanges, runAssistantAction, saveWorkspace, selectTab]);
 
 
-  const visibleAnalysisChannels = analysisChannels.filter((channel) => channel.key !== "threads" || metaPilotEnabled);
+  const visibleAnalysisChannels = analysisChannels.filter((channel) => isMetaPilotChannelVisible(channel.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
   const selectedAnalysisChannels = new Set(visibleAnalysisChannels.filter((channel) => channel.status === "connected" && channel.analyzable && !excludedAnalysisChannels.has(channel.key)).map((channel) => channel.key));
   const selectiveAnalysis = visibleAnalysisChannels.some((channel) => channel.status === "connected" && channel.analyzable && excludedAnalysisChannels.has(channel.key));
 

@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import * as mailLifecycle from "../../lib/inrAssistantMailLifecycle.ts";
 import * as adsCommands from "../../lib/inrAssistantAdsUiCommands.ts";
 import * as mediaCommands from "../../lib/inrAssistantMediaUiCommands.ts";
@@ -41,7 +42,7 @@ function harness(options: { message?: string; auth?: boolean; account?: string; 
     "./inrAssistantWebsiteUiCommands.ts": websiteCommands,
     "./inrAssistantRequestClauses.ts": requestClauses,
     "./inrAssistantBusinessFormUiCommands.ts": businessFormCommands,
-    "server-only": {}, ai: { tool: (value: unknown) => value, jsonSchema: (value: unknown) => value },
+    "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: { tool: (value: unknown) => value, jsonSchema: (value: unknown) => value },
     "./requireUser": { requireUser: async () => ({ activeUserId: options.account ?? "account-A", errorResponse: options.auth === false ? {} : null }) },
     "./dashboardEditionServer": { getDashboardEditionForAccountId: async () => options.edition ?? "founder" },
     "./accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async () => new Set(options.subscription === false ? [] : ["account-A"]) },

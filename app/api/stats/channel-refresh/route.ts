@@ -1,4 +1,5 @@
 import { isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
+import { hasPremiumSocialAccess } from "@/lib/premiumSocialAccess";
 import { withoutThreadsData } from "@/lib/stats/metaPilotData";
 import { NextResponse } from "next/server";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
@@ -131,7 +132,7 @@ async function buildChannelPeriodPayload(args: {
 
 async function channelStatsRefreshHandler(req: Request) {
   try {
-    const { supabase, errorResponse, activeUserId } = await requireUser();
+    const { supabase, errorResponse, activeUserId, authUserId } = await requireUser();
     if (errorResponse) return errorResponse;
 
     const body = await req.json().catch(() => ({} as { channel?: unknown }));
@@ -143,7 +144,11 @@ async function channelStatsRefreshHandler(req: Request) {
       }, { status: 400 });
     }
 
+    const premiumSocialEnabled = await hasPremiumSocialAccess(activeUserId, [channel], authUserId);
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
+    if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && !premiumSocialEnabled) {
+      return NextResponse.json({ error: "premium_required" }, { status: 403 });
+    }
     if (channel === "threads" && !metaPilotEnabled) return metaChannelPilotDeniedResponse();
     const snapshotDate = getDefaultSnapshotDate();
     const [profile, channelStates, connectionSignature] = await Promise.all([
@@ -198,7 +203,7 @@ async function channelStatsRefreshHandler(req: Request) {
       },
     };
 
-    return NextResponse.json(withoutThreadsData(payload, metaPilotEnabled), {
+    return NextResponse.json(withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled), {
       headers: {
         "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
         Pragma: "no-cache",

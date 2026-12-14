@@ -22,6 +22,9 @@ export type Overview = {
     facebook: { connected: boolean; metrics?: any | null };
     instagram: { connected: boolean; metrics?: any | null };
     threads: { connected: boolean; metrics?: any | null };
+    snapchat: { connected: boolean; metrics?: any | null };
+    bluesky: { connected: boolean; metrics?: any | null };
+    dailymotion: { connected: boolean; metrics?: any | null };
     linkedin: { connected: boolean; metrics?: any | null };
     x?: { connected: boolean; metrics?: any | null };
     tiktok: { connected: boolean; metrics?: any | null };
@@ -34,7 +37,7 @@ export type Overview = {
   meta?: { generatedAt?: string; snapshotDate?: string | null; live?: boolean; metaPilotEnabled?: boolean };
 };
 
-export type CubeKey = "inrbadge" | "inr_search" | "site_web" | "gmb" | "facebook" | "instagram" | "threads" | "linkedin" | "x" | "mails" | "tiktok" | "youtube_shorts" | "pinterest";
+export type CubeKey = "inrbadge" | "inr_search" | "site_web" | "gmb" | "facebook" | "instagram" | "threads" | "bluesky" | "snapchat" | "dailymotion" | "linkedin" | "x" | "mails" | "tiktok" | "youtube_shorts" | "pinterest";
 
 export type Period = 7 | 14 | 30 | 60;
 
@@ -188,5 +191,6 @@ export type CubeModel = {
     pill: string;
     effort?: ActionEffort;
     premiumLocked?: boolean;
+    historyOnly?: boolean;
   };
 };

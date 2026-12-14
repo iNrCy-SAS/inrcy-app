@@ -399,7 +399,10 @@
     "inrSearch": "Crée votre page publique iNrCy à partir de votre profil et de vos publications. Choisissez aussi sa présence dans l’annuaire iNrCy.",
     "threads": "Partagez vos actualités et échangez avec votre communauté. Choisissez les formats de publication disponibles et celui proposé par défaut.",
     "pinterest": "Diffuse vos visuels dans les tableaux de votre compte. Choisissez un tableau ou créez-en un nouveau depuis la bulle.",
-    "x": "Partage vos actualités et vos publications sur votre compte X pour faire vivre votre présence."
+    "x": "Partage vos actualités et vos publications sur votre compte X pour faire vivre votre présence.",
+    "snapchat": "Publiez des Stories et des vidéos Spotlight. Une photo ou une vidéo MP4 de 5 à 300 s par Story. Une vidéo MP4 de 5 à 300 s et une description de 160 caractères maximum.",
+    "bluesky": "Partagez vos idées et vos actualités. 300 caractères maximum et jusqu’à 4 images ou 1 vidéo.",
+    "dailymotion": "Diffusez vos vidéos sur votre chaîne. Une vidéo MP4 de 75 Mo maximum après conversion. Titre obligatoire de 255 caractères maximum. Description de 3 000 caractères maximum."
   },
   "channels": {
     "title": "Canaux",
@@ -458,7 +461,10 @@
       "documents": "Réglages par défaut",
       "threads": "Configuration — Threads",
       "factures": "Factures d’abonnement",
-      "inr_directory": "Configuration — iNr’Annuaire"
+      "inr_directory": "Configuration — iNr’Annuaire",
+      "snapchat": "Configuration — Snapchat",
+      "bluesky": "Configuration — Bluesky",
+      "dailymotion": "Configuration — Dailymotion"
     }
   },
   "fermer_5ab4ec64": "Fermer",
@@ -994,6 +1000,24 @@
       "description": "Votre entreprise visible sur inrcy.com",
       "view": "Voir l’annuaire",
       "connect": "Configurer"
+    },
+    "snapchat": {
+      "name": "Snapchat",
+      "description": "Publiez des Stories et des vidéos Spotlight",
+      "view": "Voir le compte",
+      "connect": "Connecter"
+    },
+    "bluesky": {
+      "name": "Bluesky",
+      "description": "Partagez vos idées et vos actualités",
+      "view": "Voir le compte",
+      "connect": "Connecter"
+    },
+    "dailymotion": {
+      "name": "Dailymotion",
+      "description": "Diffusez vos vidéos sur votre chaîne",
+      "view": "Voir le compte",
+      "connect": "Connecter"
     }
   },
   "modules": {
@@ -2447,5 +2471,10 @@
     "refinementModeRequired": "Sélectionnez Automatique pour combiner une modification du design, des textes et du référencement.",
     "creationBudgetExceeded": "Cette étape dépasserait le budget de création prévu pour ce nombre de pages.",
     "generationPipelineRecovery": "Une étape IA attend la vérification de son résultat. Reprenez la demande conservée sans relancer la création."
+  },
+  "premiumSocial": {
+    "profile": "Profil public Snapchat",
+    "chooseProfile": "Choisissez votre profil public.",
+    "unavailable": "Connexion indisponible pour le moment."
   }
 }

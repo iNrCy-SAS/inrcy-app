@@ -16,7 +16,9 @@ test("X is a first-class Dashboard bubble gated by Bubble Access", () => {
   assert.match(access, /x: true/);
   assert.match(bubbles, /isBubbleEnabled\(bubbleAccessMap, bubbleKey\)/);
   assert.match(bubbles, /m\.key === "x"[\s\S]*?xConnected/);
-  assert.match(client, /const canAccessX = isBubbleEnabled\(bubbleAccessMap, "x"\)/);
+  assert.match(client, /const canAccessX = isBubbleEnabled\(bubbleAccessMap, "x"\) && xChannelAccess/);
+  assert.match(client, /const xConnected = xChannelAccess && storedXConnected/);
+  assert.match(client, /const xProfileUrl = xChannelAccess \? storedXProfileUrl : ""/);
   assert.match(client, /x: Boolean\(canAccessX && xConnected/);
 });
 
@@ -29,7 +31,7 @@ test("X configuration owns status, OAuth start and disconnect actions", () => {
   const workspace = read("app/dashboard/_components/DashboardChannelWorkspace.tsx");
   assert.doesNotMatch(drawer, /XSettingsContent/);
   assert.match(workspace, /if \(item\.configureDisabled \|\| item\.premiumLocked/);
-  assert.match(workspace, /case "x": return <XSettingsContent/);
+  assert.match(workspace, /case "x": return xChannelAccess \? <XSettingsContent/);
   assert.match(panel, /onConnect: connectX,\s+onDisconnect: disconnectX/);
   assert.match(panel, /fetch\("\/api\/integrations\/x\/status"/);
   assert.match(panel, /\/api\/integrations\/x\/start\?returnTo=/);

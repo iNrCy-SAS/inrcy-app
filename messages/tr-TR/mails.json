@@ -1074,5 +1074,7 @@
   "editor_expand_label": "Düzenleyiciyi büyüt",
   "editor_fullscreen_label": "Tam ekran mesaj düzenleyicisi",
   "editor_shrink": "Küçült",
-  "editor_shrink_label": "Düzenleyiciyi küçült"
+  "editor_shrink_label": "Düzenleyiciyi küçült",
+  "social_history_no_edit": "Bu gönderi artık düzenlenemez.",
+  "social_history_readonly": "Yalnızca görüntüleme. Bu gönderi düzenlenemez veya silinemez."
 }

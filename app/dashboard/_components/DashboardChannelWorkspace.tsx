@@ -22,6 +22,7 @@ import type { NativeChannelStates } from "@/lib/nativeChannelActivation";
 import NativeChannelSettingsContent from "../settings/_components/NativeChannelSettingsContent";
 import usePaidMediaAction from "../_hooks/usePaidMediaAction";
 
+import PremiumSocialSettings, { type PremiumSocialChange, type PremiumSocialState } from "./PremiumSocialSettings";
 const ThreadsPublicationSettings = lazy(() => import("./ThreadsPublicationSettings"));
 const InrBadgeSettingsContent = lazy(() => import("../settings/_components/InrBadgeSettingsContent"));
 const InrSearchPresentationSettings = lazy(() => import("../settings/_components/InrSearchPresentationSettings"));
@@ -36,6 +37,8 @@ import MailsSettingsContent from "../settings/_components/MailsSettingsContent";
 
 type Props = ReturnType<typeof buildDashboardPanelProps> & {
   item: DashboardFluxBubbleData;
+  socialConnections: Record<"snapchat" | "bluesky" | "dailymotion", PremiumSocialState>;
+  onPremiumSocialChange: PremiumSocialChange;
   threadsChannel: ReturnType<typeof useThreadsChannel>;
   inrBadgeSettingsProps: Parameters<typeof InrBadgeSettingsContent>[0];
   inrSearchConnected: boolean | null;
@@ -67,7 +70,7 @@ export default function DashboardChannelWorkspace(props: Props) {
       router.replace(`/dashboard?${params.toString()}`, { scroll: false });
     }
   });
-  const { metaPilotEnabled } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess } = useDashboardViewerAccess();
   const gmbAccountConnected = gmb?.gmbAccountConnected;
   const loadGmbAccountsAndLocations = gmb?.loadGmbAccountsAndLocations;
   useEffect(() => {
@@ -106,7 +109,10 @@ export default function DashboardChannelWorkspace(props: Props) {
   }
   if (item.configureDisabled || item.premiumLocked || item.bubbleStatus === "coming") return <DashboardFluxBubble item={item} />;
   switch (item.key) {
-    case "x": return <XSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} />;
+    case "snapchat":
+    case "dailymotion":
+    case "bluesky": return premiumSocialAccess ? <PremiumSocialSettings channel={item.key} connection={props.socialConnections[item.key]} onChange={props.onPremiumSocialChange} renderBubble={renderBubble} /> : null;
+    case "x": return xChannelAccess ? <XSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} /> : null;
     case "youtube_shorts": return <YoutubeShortsSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} />;
     case "pinterest": return <PinterestSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} />;
     case "mails": return <MailsSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} />;

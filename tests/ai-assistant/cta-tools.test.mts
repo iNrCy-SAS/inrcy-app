@@ -34,7 +34,8 @@ test("registered phone updates compatible future CTA defaults and Badge while pr
   const result = await h.execute(input("phone")); assert.equal(result.ok, true); assert.equal(result.existingContentChanged, false); assert.equal(result.externalProfilesChanged, false);
   assert.deepEqual(h.tables.profiles, originalProfile);
   const business = h.tables.business_profiles, map = business.ai_channel_ctas as Row;
-  for (const channel of ["site_web", "gmb", "facebook", "instagram", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"]) {
+  assert.equal(map.x, undefined, "An account without the X grant cannot add it through a bulk CTA update");
+  for (const channel of ["site_web", "gmb", "facebook", "instagram", "linkedin", "tiktok", "youtube_shorts", "pinterest"]) {
     assert.equal((map[channel] as Row).phone, "0612345678"); assert.equal((map[channel] as Row).choice, "appeler");
   }
   assert.equal((map.facebook as Row).futureFlag, "preserve"); assert.deepEqual(map.future_channel, { preserve: true });

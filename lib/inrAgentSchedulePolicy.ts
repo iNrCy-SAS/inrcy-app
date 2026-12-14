@@ -39,6 +39,9 @@ const agentToBoosterChannel: Record<string, BoosterChannel> = {
   facebook: "facebook",
   instagram: "instagram",
   threads: "threads",
+  bluesky: "bluesky",
+  snapchat: "snapchat",
+  dailymotion: "dailymotion",
   linkedin: "linkedin",
   tiktok: "tiktok",
   youtube: "youtube_shorts",
@@ -49,17 +52,17 @@ const agentToBoosterChannel: Record<string, BoosterChannel> = {
 };
 
 export function canPublishWithoutMedia(channel: BoosterChannel) {
-  return ["site_web", "inr_search", "gmb", "facebook", "threads", "linkedin", "x"].includes(
+  return ["site_web", "inr_search", "gmb", "facebook", "threads", "linkedin", "x", "bluesky"].includes(
     channel,
   );
 }
 
 export function isVideoOnlyChannel(channel: BoosterChannel) {
-  return channel === "youtube_shorts";
+  return channel === "youtube_shorts" || channel === "dailymotion";
 }
 
 export function isImageRequiredChannel(channel: BoosterChannel) {
-  return channel === "instagram" || channel === "tiktok" || channel === "pinterest";
+  return channel === "instagram" || channel === "tiktok" || channel === "pinterest" || channel === "snapchat";
 }
 
 export function asRecord(value: unknown): JsonRecord | null {
@@ -100,7 +103,7 @@ export function normalizeScheduleSelections(input: unknown): NormalizedScheduleS
     if (!channel || !scheduledAt) continue;
     byKey.set(`${channel}:${scheduledAt}`, { channel, scheduledAt });
   }
-  return Array.from(byKey.values()).slice(0, 12);
+  return Array.from(byKey.values()).slice(0, 14);
 }
 
 export function filterRecordByChannels(
@@ -171,6 +174,8 @@ export function publicationPayloadForChannels(
     delete nextPublishPayload.facebookPublicationPlacement;
   }
   if (!channels.includes("threads")) delete nextPublishPayload.threadsPublicationSettings;
+  if (!channels.includes("snapchat")) delete nextPublishPayload.snapchatMode;
+  if (!channels.includes("dailymotion")) delete nextPublishPayload.dailymotionForKids;
   if (!channels.includes("tiktok")) {
     delete nextPublishPayload.tiktokPublicationSettings;
   }
@@ -222,9 +227,9 @@ function cleanHashtags(value: unknown) {
     .slice(0, 20);
 }
 
-export function normalizePost(raw: unknown, fallback?: BoosterPost): BoosterPost {
+export function normalizePost(raw: unknown, fallback?: BoosterPost, channel?: BoosterChannel): BoosterPost {
   const record = asRecord(raw) || {};
-  const title = cleanText(record.title ?? fallback?.title ?? "", 140);
+  const title = cleanText(record.title ?? fallback?.title ?? "", channel === "dailymotion" ? 255 : 140);
   const content = cleanText(
     record.content ?? record.text ?? record.caption ?? fallback?.content ?? "",
     6000,
@@ -254,7 +259,9 @@ export function normalizePost(raw: unknown, fallback?: BoosterPost): BoosterPost
 export function ensurePublishablePost(
   post: BoosterPost,
   fallbackText: string,
+  channel?: BoosterChannel,
 ): BoosterPost {
+  if (channel === "snapchat" || channel === "dailymotion") return post;
   const fallback =
     cleanText(fallbackText, 1000) || "Publication préparée par iNr’Agent.";
   return {
@@ -288,6 +295,9 @@ export function normalizeBoosterChannels(input: unknown): BoosterChannel[] {
               "facebook",
               "instagram",
               "threads",
+              "bluesky",
+              "snapchat",
+              "dailymotion",
               "linkedin",
               "tiktok",
               "youtube_shorts",

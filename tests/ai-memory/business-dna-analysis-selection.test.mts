@@ -15,7 +15,7 @@ test("une absence de sélection garde l’analyse complète ; une liste vide dem
   assert.equal(parseBusinessDnaAnalysisSelection({}), undefined);
   assert.deepEqual(parseBusinessDnaAnalysisSelection({ selectedChannels: [] }), []);
   assert.deepEqual(parseBusinessDnaAnalysisSelection({ selectedChannels: ["site_web", "gmb", "youtube_shorts", "gmb"] }), ["website", "google_business", "youtube"]);
-  for (const value of [null, [], { selectedChannels: null }, { selectedChannels: ["__proto__"] }, { selectedChannels: ["other-account"] }, { selectedChannels: Array(11).fill("gmb") }]) {
+  for (const value of [null, [], { selectedChannels: null }, { selectedChannels: ["__proto__"] }, { selectedChannels: ["other-account"] }, { selectedChannels: Array(14).fill("gmb") }]) {
     assert.throws(() => parseBusinessDnaAnalysisSelection(value));
   }
 });

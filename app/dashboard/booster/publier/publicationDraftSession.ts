@@ -147,6 +147,8 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
     setInstagramHashtagsInput,
     setXHashtagsInput,
     threadsModeTouchedRef,
+    setSnapchatMode,
+    setDailymotionForKids,
     setThreadsPublicationMode,
     instagramPlacementTouchedRef,
     setInstagramPublicationPlacement,
@@ -196,7 +198,7 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
       throw new Error(
         String(result?.error || "Brouillon publication introuvable."),
       );
-    const payload = filterMetaPilotPayload(normalizeSiteWebPublicationPayload((result?.payload || {}) as any), metaPilotEnabled);
+    const payload = filterMetaPilotPayload(normalizeSiteWebPublicationPayload((result?.payload || {}) as any), metaPilotEnabled, CHANNEL_KEYS.includes("bluesky"), CHANNEL_KEYS.includes("x"));
     adoptMediaWorkspace(
       payload.mediaWorkspaceId,
       payload.mediaWorkspaceClientKey,
@@ -207,7 +209,7 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
       : [];
     const savedChannels = rawChannels
       .map((value: unknown) => String(value || ""))
-      .filter(isChannelKey).filter((key: ChannelKey) => key !== "threads" || metaPilotEnabled);
+      .filter(isChannelKey).filter((key: ChannelKey) => CHANNEL_KEYS.includes(key) && (key !== "threads" || metaPilotEnabled));
     const nextChannels = CHANNEL_KEYS.reduce(
       (acc, key) => {
         acc[key] = savedChannels.length
@@ -416,6 +418,8 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
     const nextActiveCard = isChannelKey(payload.activeCard) && CHANNEL_KEYS.includes(payload.activeCard)
       ? payload.activeCard
       : "site_web";
+    const nextDailymotionForKids = savedChannels.includes("dailymotion") && typeof payload.dailymotionForKids === "boolean" ? payload.dailymotionForKids : undefined;
+    const nextSnapchatMode = payload.snapchatMode === "spotlight" ? "spotlight" : "story";
     const nextThreadsPublicationMode = normalizeThreadsPublicationMode(payload.threadsPublicationSettings?.mode);
     const restoredInstagramSelection = normalizeMetaPublicationSelection(
       payload.instagramPublicationSettings || {
@@ -508,6 +512,8 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
     setInstagramHashtagsInput(nextInstagramHashtags);
     setXHashtagsInput(nextXHashtags);
     threadsModeTouchedRef.current = true;
+    setSnapchatMode?.(nextSnapchatMode);
+    setDailymotionForKids?.(nextDailymotionForKids);
     setThreadsPublicationMode(nextThreadsPublicationMode);
     instagramPlacementTouchedRef.current = true;
     setInstagramPublicationPlacement(nextInstagramPublicationPlacement);
@@ -598,6 +604,8 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
               }),
         instagramHashtagsInput: nextInstagramHashtags,
         xHashtagsInput: nextXHashtags,
+        ...(selectedDraftChannels.includes("snapchat") ? { snapchatMode: nextSnapchatMode } : {}),
+        ...(selectedDraftChannels.includes("dailymotion") ? { dailymotionForKids: nextDailymotionForKids } : {}),
         threadsPublicationSettings: { mode: nextThreadsPublicationMode },
         instagramPublicationPlacement:
           nextInstagramPublicationPlacement,
@@ -671,6 +679,8 @@ export async function savePublicationDraft(context: SavePublicationDraftContext,
     imageMetaByKey,
     useImagesForAI,
     getDraftImageSettingsByChannel,
+    snapchatMode,
+    dailymotionForKids,
     threadsPublicationMode,
     instagramHashtagsInput,
     xHashtagsInput,
@@ -806,6 +816,8 @@ export async function savePublicationDraft(context: SavePublicationDraftContext,
           ...videoAiContextReferenceAliases(videoAiContextRef),
           useImagesForAI,
           imageSettingsByChannel: getDraftImageSettingsByChannel(),
+          ...(selectedChannels.includes("snapchat") ? { snapchatMode } : {}),
+          ...(selectedChannels.includes("dailymotion") ? { dailymotionForKids } : {}),
           threadsPublicationSettings: { mode: threadsPublicationMode },
           instagramHashtagsInput,
           xHashtagsInput,

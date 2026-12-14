@@ -33,6 +33,9 @@ export async function GET(request: Request) {
   }
 
   const accountId = currentAccount.scope.activeUserId;
+  if (!await (await import("@/lib/xChannelAccess")).hasXChannelAccess(accountId, currentAccount.user.id)) {
+    return NextResponse.json({ code: "x_premium_required", error: "L’accès à X nécessite le pack Premium pour les nouveaux abonnés." }, { status: 403 });
+  }
   const accessEnabled = await isAppBubbleEnabledForUser(supabaseAdmin, accountId, "x");
   if (!accessEnabled) return bubbleAccessDisabledResponse("X");
   const userLimit = await enforceRateLimit({

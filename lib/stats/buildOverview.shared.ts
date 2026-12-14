@@ -172,6 +172,9 @@ export type SourcesStatus = {
   facebook: { connected: boolean; metrics: unknown | null };
   instagram: { connected: boolean; metrics: unknown | null };
   threads?: { connected: boolean; metrics: unknown | null };
+  bluesky?: { connected: boolean; metrics: unknown | null };
+  dailymotion?: { connected: boolean; metrics: unknown | null };
+  snapchat?: { connected: boolean; metrics: unknown | null };
   linkedin: { connected: boolean; metrics: unknown | null };
   x: { connected: boolean; metrics: unknown | null };
   tiktok: { connected: boolean; metrics: unknown | null };
@@ -185,6 +188,9 @@ export type LiveSourcesSnapshot = {
   facebook: { connected: boolean; metrics: unknown | null };
   instagram: { connected: boolean; metrics: unknown | null };
   threads?: { connected: boolean; metrics: unknown | null };
+  bluesky?: { connected: boolean; metrics: unknown | null };
+  dailymotion?: { connected: boolean; metrics: unknown | null };
+  snapchat?: { connected: boolean; metrics: unknown | null };
   linkedin: { connected: boolean; metrics: unknown | null };
   x: { connected: boolean; metrics: unknown | null };
   tiktok: { connected: boolean; metrics: unknown | null };
@@ -198,6 +204,9 @@ export type OverviewCubeKey =
   | "facebook"
   | "instagram"
   | "threads"
+  | "bluesky"
+  | "dailymotion"
+  | "snapchat"
   | "linkedin"
   | "x"
   | "tiktok"
@@ -275,6 +284,7 @@ export function resolveRequestedCube(
   if (normalized === "facebook") return "facebook";
   if (normalized === "instagram") return "instagram";
   if (normalized === "threads") return "threads";
+  if (normalized === "bluesky" || normalized === "snapchat" || normalized === "dailymotion") return normalized;
   if (normalized === "linkedin") return "linkedin";
   if (normalized === "x") return "x";
   if (normalized === "tiktok") return "tiktok";
@@ -436,6 +446,7 @@ export type InrcyPublicationType =
 export type InrcyActivityChannelKey = OverviewCubeKey | "inr_search";
 
 export type InrcyChannelActivityStats = {
+  providerPosts?: Array<{ externalId: string; createdAtMs: number }>;
   publications: InrcyWindowCount;
   photoPosts: InrcyWindowCount;
   photos: InrcyWindowCount;
@@ -478,6 +489,9 @@ export const INRCY_PUBLISHABLE_CHANNELS: InrcyActivityChannelKey[] = [
   "facebook",
   "instagram",
   "threads",
+  "bluesky",
+  "dailymotion",
+  "snapchat",
   "linkedin",
   "tiktok",
   "youtube_shorts",
@@ -554,6 +568,12 @@ export function payloadSucceededForChannel(
 ) {
   const summary = asRecord(payload["summary"]);
   const successChannels = normalizePayloadChannels(summary["successChannels"]);
+  if (channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") {
+    const result = asRecord(asRecord(payload.results)[channel]);
+    if (result.deleted || result.deleted_at || result.cancelled ||
+        /^(deleted|cancelled|canceled|pending|processing|failed|error)$/i.test(String(result.status ?? ""))) return false;
+    return result.ok !== false && (result.ok === true || successChannels.includes(channel));
+  }
   if (successChannels.includes(channel)) return true;
 
   const results = asRecord(payload["results"]);
@@ -720,6 +740,7 @@ export function inferPublicationTypeForChannel(
 ): InrcyPublicationType {
   if (channel === "threads" && isThreadsGhostPublication(payload)) return "ghost";
   if (channel === "pinterest") return "pin";
+  if (channel === "snapchat") return asRecord(asRecord(payload.results).snapchat).snapchat_mode === "spotlight" ? "video" : "story";
 
   if (channel === "youtube_shorts") {
     return inferYoutubePublicationType(payload) || "unknown";

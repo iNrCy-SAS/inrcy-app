@@ -29,6 +29,9 @@ const CHANNEL_PUBLIC_URL_INTEGRATION_MAPPINGS: Partial<
   facebook: { provider: "facebook", source: "facebook", product: "facebook", metaKey: "page_url" },
   instagram: { provider: "instagram", source: "instagram", product: "instagram", metaKey: "profile_url" },
   threads: { provider: "threads", source: "threads", product: "threads", metaKey: "profile_url" },
+  bluesky: { provider: "bluesky", source: "bluesky", product: "bluesky", metaKey: "profile_url" },
+  dailymotion: { provider: "dailymotion", source: "dailymotion", product: "dailymotion", metaKey: "profile_url" },
+  snapchat: { provider: "snapchat", source: "snapchat", product: "snapchat", metaKey: "profile_url" },
   linkedin: { provider: "linkedin", source: "linkedin", product: "linkedin", metaKey: "profile_url" },
   tiktok: { provider: "tiktok", source: "tiktok", product: "tiktok", metaKey: "profile_url" },
   youtube_shorts: { provider: "youtube", source: "youtube_shorts", product: "youtube_shorts", metaKey: "channel_url" },
@@ -56,6 +59,11 @@ function updateChannelSettings(
     case "instagram":
     case "threads":
       next[channel] = { ...current, url };
+      break;
+    case "snapchat":
+    case "bluesky":
+    case "dailymotion":
+      next[channel] = { ...current, profileUrl: url, url };
       break;
     case "linkedin": {
       const organizationSelected = Boolean(asString(current.orgId));
@@ -92,7 +100,7 @@ async function updateIntegrationSourceOfTruth(
 
   const { data, error } = await supabaseAdmin
     .from("integrations")
-    .select("id,meta")
+    .select("id,meta,updated_at")
     .eq("user_id", userId)
     .eq("provider", mapping.provider)
     .eq("source", mapping.source)
@@ -113,14 +121,17 @@ async function updateIntegrationSourceOfTruth(
     ? "org_url"
     : mapping.metaKey;
   const nextMeta = { ...asRecord(integration.meta), [metaKey]: url };
-  const { data: updatedIntegration, error: updateError } = await supabaseAdmin
+  let write = supabaseAdmin
     .from("integrations")
     .update({ meta: nextMeta, updated_at: new Date().toISOString() })
     .eq("id", integrationId)
-    .eq("user_id", userId)
-    .select("id")
-    .maybeSingle();
+    .eq("user_id", userId);
+  // A concurrent OAuth refresh can rotate the profile identity and grant metadata.
+  const social = channel === "snapchat" || channel === "bluesky" || channel === "dailymotion";
+  if (social && integration.updated_at) write = write.eq("updated_at", integration.updated_at);
+  const { data: updatedIntegration, error: updateError } = await write.select("id").maybeSingle();
   if (updateError) throw updateError;
+  if (social && !updatedIntegration) throw Object.assign(new Error("Le profil a changé. Rechargez ce canal avant de réessayer."), { status: 409 });
   return asString(asRecord(updatedIntegration).id) === integrationId;
 }
 
@@ -141,6 +152,23 @@ export async function PATCH(request: Request) {
         { ok: false, error: "Canal invalide.", errorCode: "invalid_channel" },
         { status: 400 },
       );
+    }
+
+    if (channel === "x" && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(activeUserId, authUserId)) {
+      return NextResponse.json({ ok: false, errorCode: "x_premium_required", error: "L’accès à X nécessite le pack Premium pour les nouveaux abonnés." }, { status: 403 });
+    }
+    if (channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") {
+      const { hasPremiumSocialAccess } = await import("@/lib/premiumSocialAccess");
+      if (!await hasPremiumSocialAccess(activeUserId, [channel], authUserId)) {
+        return NextResponse.json({ ok: false, errorCode: "premium_required", error: "Un abonnement Premium actif est requis." }, { status: 403 });
+      }
+      const { isAppBubbleEnabledForUser } = await import("@/lib/appBubbleAccessServer");
+      if (!await isAppBubbleEnabledForUser(supabaseAdmin, activeUserId, channel)) {
+        return NextResponse.json({ ok: false, errorCode: "bubble_access_disabled", error: "Ce canal est désactivé." }, { status: 403 });
+      }
+      if (body.target != null && body.target !== "profile") {
+        return NextResponse.json({ ok: false, errorCode: "invalid_target", error: "Choisissez un profil public." }, { status: 400 });
+      }
     }
 
     const target: LinkedinPublicUrlTarget = body.target === "organization"

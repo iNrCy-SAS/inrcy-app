@@ -30,7 +30,7 @@ test("generator power keeps the confirmed snapshot visible until live checks set
   assert.match(dashboardClient, /const generatorPower = clampDashboardChannelPowerForAccess\(displayedGeneratorPower, availableGeneratorPowerMax\);/);
   assert.match(
     dashboardClient,
-    /const generatorPowerIsSettling = generatorPowerReady && generatorPower !== computedGeneratorPower;/,
+    /const generatorPowerIsSettling = generatorPowerReady && storedGeneratorPower !== computedGeneratorPower;/,
   );
   assert.match(
     dashboardClient,
@@ -78,7 +78,7 @@ test("the three personalization scores hydrate from a versioned account cache be
   );
   assert.match(
     preparationScoresHook,
-    /useState<PreparationScoreState>\(\(\) =>\s*createPreparationScoreState\(currentAccountId, metaPilotEnabled\)/,
+    /useState<PreparationScoreState>\(\(\) =>\s*createPreparationScoreState\(currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess\)/,
   );
   assert.match(
     preparationScoresHook,

@@ -45,6 +45,8 @@ export type PublicationSubmissionContext = {
     idea: string;
     theme: ThemeKey;
     tiktokPublicationSettings: TiktokPublicationSettings | null;
+    dailymotionForKids?: boolean;
+    snapchatMode: "story" | "spotlight";
     threadsPublicationMode: ThreadsPublicationMode;
     instagramPublicationPlacement: MetaPublicationPlacement;
     instagramStoryEnabled: boolean;

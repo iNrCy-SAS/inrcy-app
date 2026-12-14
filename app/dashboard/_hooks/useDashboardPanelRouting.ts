@@ -1,5 +1,6 @@
 "use client";
 
+import { isChannelReleased } from "../../../lib/socialChannelRelease.ts";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDashboardViewerAccess } from "../_components/DashboardViewerAccessProvider";
@@ -7,17 +8,17 @@ import { useDashboardUnsavedNavigation } from "../_components/DashboardUnsavedNa
 import { useInrAssistantScreen } from "../_components/DashboardAssistantScreenContext";
 
 export type DashboardPanelName =
-  "contact" | "profil" | "preferences" | "inrbadge" | "compte" | "activite" | "ia" | "ai_memory" | "abonnement" | "factures" | "mails" | "agenda" | "site_web" | "instagram" | "threads" | "linkedin" | "x" | "gmb" | "inr_search" | "facebook" | "tiktok" | "youtube_shorts" | "pinterest" | "legal" | "rgpd" | "inertie" | "boutique" | "notifications" | "parrainage" | "documents";
+  "contact" | "profil" | "preferences" | "inrbadge" | "compte" | "activite" | "ia" | "ai_memory" | "abonnement" | "factures" | "mails" | "agenda" | "site_web" | "instagram" | "threads" | "snapchat" | "bluesky" | "dailymotion" | "linkedin" | "x" | "gmb" | "inr_search" | "facebook" | "tiktok" | "youtube_shorts" | "pinterest" | "legal" | "rgpd" | "inertie" | "boutique" | "notifications" | "parrainage" | "documents";
 
 const PANEL_RETURN_QUERY_KEYS = ["linked", "ok", "error", "message", "warning", "toast", "activated", "skipped", "panelSource", "profileSection", "premium", "ig_login"];
 
 export function useDashboardPanelRouting() {
-  const { metaPilotEnabled, paidActionsLocked } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, paidActionsLocked } = useDashboardViewerAccess();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { requestNavigation } = useDashboardUnsavedNavigation();
   const rawPanel = searchParams.get("panel");
-  const urlPanel = rawPanel === "threads" && !metaPilotEnabled ? null : rawPanel === "site_inrcy"
+  const urlPanel = !isChannelReleased(rawPanel) || (!premiumSocialAccess && (rawPanel === "snapchat" || rawPanel === "bluesky" || rawPanel === "dailymotion")) ? null : rawPanel === "threads" && !metaPilotEnabled ? null : rawPanel === "site_inrcy"
     ? "site_web"
     : rawPanel === "trustpilot"
     ? "inr_search"
@@ -65,6 +66,7 @@ export function useDashboardPanelRouting() {
 
   const openPanel = useCallback(
     (name: DashboardPanelName) => {
+      if (!isChannelReleased(name) || (!premiumSocialAccess && (name === "bluesky" || name === "snapchat" || name === "dailymotion"))) return;
       if (name === "threads" && !metaPilotEnabled) return;
       return requestNavigation(() => {
         if (name === "profil" || name === "activite" || name === "ai_memory" || name === "ia") {
@@ -89,7 +91,7 @@ export function useDashboardPanelRouting() {
         router.push(`/dashboard?${params.toString()}`, { scroll: false });
       });
     },
-    [markPanelAsExplicitlyOpened, metaPilotEnabled, requestNavigation, router, searchParams]
+    [markPanelAsExplicitlyOpened, metaPilotEnabled, premiumSocialAccess, requestNavigation, router, searchParams]
   );
 
   const closePanel = useCallback(() => {
@@ -138,7 +140,7 @@ export function useDashboardPanelRouting() {
     [requestNavigation, router]
   );
 
-  const visiblePanel = panel === "threads" && !metaPilotEnabled ? null : panel;
+  const visiblePanel = !isChannelReleased(panel) || (!premiumSocialAccess && (panel === "snapchat" || panel === "bluesky" || panel === "dailymotion")) ? null : panel === "threads" && !metaPilotEnabled ? null : panel;
   useInrAssistantScreen(visiblePanel ? { panel: visiblePanel } : null);
   return { panel: visiblePanel, openPanel, closePanel, goToModule };
 }

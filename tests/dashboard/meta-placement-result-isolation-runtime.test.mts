@@ -10,6 +10,7 @@ import * as storyRetry from "../../lib/publicationStorySequenceRetry.ts";
 import { buildMetaPublicationSelection, normalizeMetaPublicationPlacement } from "../../lib/metaPublicationTargets.ts";
 import { getMetaPlacementVideoIssues } from "../../lib/metaPlacementVideoPolicy.ts";
 import { normalizeMetaPublicationRestrictionResult } from "../../lib/metaGraphErrorClassification.ts";
+import { isMetaPilotChannelVisible } from "../../lib/metaChannelUiAccess.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 function productionFunction(path: string, name: string, scope: Record<string, unknown> = {}): any {
@@ -42,11 +43,23 @@ const entryPublicationId = productionFunction(resultPath, "entryPublicationId");
 const isPendingPublicationEntry = productionFunction(resultPath, "isPendingPublicationEntry", { getPublicationDestinationStatus });
 const resultScope = { getPublicationDestinationStatus, publicationChannelKey, entryPublicationId, isPendingPublicationEntry };
 const mergeSnapshot = productionFunction(resultPath, "mergePublicationResultSnapshot", resultScope);
-const resultCounts = productionFunction(resultPath, "getPublicationResultCounts", resultScope);
+const resultCounts = productionFunction(resultPath, "usePublicationResultCounts", {
+  ...resultScope,
+  isMetaPilotChannelVisible,
+  useDashboardViewerAccess: () => ({ metaPilotEnabled: true, premiumSocialAccess: true, xChannelAccess: false }),
+});
 
 const entry = (channel: string, placement: string, status: string, extra: Record<string, unknown> = {}) => ({
   channel, targetKey: `${channel}:${placement}`, placement, label: channel,
   ok: status !== "failed", status, publicationId: "initial", ...extra,
+});
+
+test("stale X entries and destinations do not inflate visible delivery or retry counts", () => {
+  const counts = resultCounts({ total: 2, successCount: 1, failureCount: 1, entries: [entry("x", "classic", "failed"), entry("facebook", "classic", "published")] }, [{ key: "x", label: "X" }, { key: "facebook", label: "Facebook" }]);
+  assert.equal(counts.totalCount, 1);
+  assert.equal(counts.publishedCount, 1);
+  assert.equal(counts.failedOrSkippedCount, 0);
+  assert.deepEqual(counts.destinationKeys, ["facebook:classic"]);
 });
 
 test("Facebook main and Story are two publications even when channel totals still say one", () => {

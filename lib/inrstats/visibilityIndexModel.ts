@@ -3,7 +3,7 @@ export const VISIBILITY_INDEX_MODEL = Object.freeze({
   version: "v1", monthlySeniorityBonus: 0.01,
   connected: 12, audience: 8, posts: 10, visibility: 6, contacts: 12, potential: 6,
 });
-export const VISIBILITY_INDEX_CHANNELS = ["inrbadge", "inr_search", "site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "x", "mails", "tiktok", "youtube_shorts", "pinterest"] as const;
+export const VISIBILITY_INDEX_CHANNELS = ["inrbadge", "inr_search", "site_web", "gmb", "facebook", "instagram", "threads", "bluesky", "snapchat", "dailymotion", "linkedin", "x", "mails", "tiktok", "youtube_shorts", "pinterest"] as const;
 export type VisibilityIndexChannelKey = typeof VISIBILITY_INDEX_CHANNELS[number];
 export type VisibilityIndexChannel = {
   key: VisibilityIndexChannelKey; connected: boolean; ready: boolean;

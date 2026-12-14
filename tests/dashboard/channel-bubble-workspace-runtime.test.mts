@@ -503,7 +503,7 @@ test("selecting a known bubble never reloads its resource list; opening its sele
 });
 
 test("cold controllers reuse the dashboard's confirmed account while loading and let a fresh disconnect win", () => {
-  const h = runtime("app/dashboard/_components/DashboardChannelWorkspace.tsx");
+  const h = runtime("app/dashboard/_components/DashboardChannelWorkspace.tsx", { "./DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ xChannelAccess: true }) } });
   const currentItem = { ...item, key: "x", name: "X", specialViewHref: "https://x.com/iNrCyTeam" };
   const tree = h.render("default", { item: currentItem });
   const renderBubble = nodes(tree).find(node => typeof node.props.renderBubble === "function")!.props.renderBubble;
@@ -512,6 +512,15 @@ test("cold controllers reuse the dashboard's confirmed account while loading and
   assert.equal(reading.props.item.connection.resourceLabel, "@iNrCyTeam");
   const confirmed = renderBubble({ accountConnected: false, resourceLabel: "", loading: false });
   assert.equal(confirmed.props.item.connection.accountConnected, false, "A cache must never override the completed server response");
+});
+
+test("a stale X bubble cannot mount the settings controller when access is revoked", () => {
+  const h = runtime("app/dashboard/_components/DashboardChannelWorkspace.tsx", { "./DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ xChannelAccess: false }) } });
+  const stale = { ...item, key: "x", name: "X", specialViewHref: "https://x.com/old" };
+  assert.equal(h.render("default", { item: stale }), null);
+  const locked = h.render("default", { item: { ...stale, premiumLocked: true, configureDisabled: true, bubbleStatus: "coming" } });
+  assert.ok(nodes(locked).some(node => node.props.item?.premiumLocked));
+  assert.ok(!nodes(locked).some(node => typeof node.props.renderBubble === "function"));
 });
 
 test("known connected accounts do not show a loading label while refreshing public metadata", () => {

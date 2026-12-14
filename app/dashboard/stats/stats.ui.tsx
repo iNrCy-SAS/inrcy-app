@@ -650,7 +650,7 @@ export function Cube({
         </div>
       ) : null}
 
-      {!hideDetailsToggle ? (
+      {!hideDetailsToggle && !action.historyOnly ? (
         <div className={styles.actionCompact}>
           <div className={styles.actionLeft}>
             <div className={styles.actionTopRow}>
@@ -728,7 +728,7 @@ export function Cube({
 
           <InrcyActivityBlock model={model} />
 
-          <div className={`${styles.block} ${hideDetailsToggle ? styles.lectureBusinessActionBlock : ""}`}>
+          {!action.historyOnly ? <div className={`${styles.block} ${hideDetailsToggle ? styles.lectureBusinessActionBlock : ""}`}>
             <div className={styles.lectureBusinessContent}>
               <div className={styles.blockTitle}>{i18nT("lecture_business_8b7d2470")}</div>
               <ul className={styles.bullets}>
@@ -766,7 +766,7 @@ export function Cube({
                 </button>
               </>
             ) : null}
-          </div>
+          </div> : null}
         </div>
       ) : null}
     </section>

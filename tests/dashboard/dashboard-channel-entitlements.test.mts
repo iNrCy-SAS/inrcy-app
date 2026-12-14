@@ -62,7 +62,8 @@ test("Mails est visible mais verrouillé uniquement en Standard", () => {
   assert.match(dashboardClientSource, /STANDARD_DASHBOARD_BUBBLE_KEYS[\s\S]*"mails"/);
   assert.match(dashboardClientSource, /standardMode: isStandardEdition/);
   assert.match(fluxBubblesSource, /const mailPremiumLocked = standardMode && m\.key === "mails";/);
-  assert.match(fluxBubblesSource, /const accessEnabled = storedAccessEnabled && !mailPremiumLocked;/);
+  assert.match(fluxBubblesSource, /const premiumLocked = mailPremiumLocked \|\| \(key === "x" && !args\.xChannelAccess\);/);
+  assert.match(fluxBubblesSource, /const accessEnabled = storedAccessEnabled && !premiumLocked && !comingSoon;/);
   assert.match(fluxBubblesSource, /mailPremiumLocked[\s\S]*copy\.status\.premiumPlan/);
   assert.match(fluxBubblesSource, /configureDisabled:[\s\S]*!accessEnabled/);
 });
@@ -77,7 +78,7 @@ test("le canal retiré n'ouvre plus de panneau ni d'aide ni de configuration", (
 test("les deux offres montrent treize canaux, ou quatorze avec Threads, Mails restant verrouillé en Standard", () => {
   assert.match(
     channelsSectionSource,
-    /const total = fluxBubbleItems\.length;/,
+    /const total = fluxBubbleItems\.filter\(isChannelCounted\)\.length;/,
   );
   assert.match(
     channelsSectionSource,
@@ -85,6 +86,9 @@ test("les deux offres montrent treize canaux, ou quatorze avec Threads, Mails re
   );
   assert.match(channelsSectionSource, /items=\{fluxBubbleItems\} summary=\{\{ connected, total \}\}/);
   assert.match(dashboardClientSource, /const dashboardChannelItems = useMemo\(\(\) => \{[\s\S]*collapseDashboardWebsiteChannels\(fluxBubbleItems, \{/);
+  assert.match(dashboardClientSource, /const eligibleChannelCount = dashboardChannelItems\.filter\(isChannelCounted\)\.length/);
+  assert.match(dashboardClientSource, /totalChannels=\{eligibleChannelCount\}/);
+  assert.match(dashboardClientSource, /total: eligibleChannelCount,/);
   assert.doesNotMatch(dashboardClientSource, /<ChannelConnectionsModal/);
   assert.match(dashboardClientSource, /channelsOpen=\{channelConnectionsOpen \|\| isChannelSettingsPanel\(panel\)\}/);
   assert.match(dashboardClientSource, /<DashboardChannelsSection[\s\S]*fluxBubbleItems=\{dashboardChannelItems\}/);

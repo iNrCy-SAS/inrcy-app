@@ -5,7 +5,7 @@ import type { ChannelConnectionDetail } from "./publishModal.foundations";
 
 const MAX_AGE_MS = 24 * 60 * 60 * 1_000;
 const DASHBOARD_FIELDS: Record<string, string> = {
-  gmb: "gmb", facebook: "facebook", instagram: "instagram", threads: "threads",
+  gmb: "gmb", facebook: "facebook", instagram: "instagram", threads: "threads", snapchat: "snapchat", bluesky: "bluesky", dailymotion: "dailymotion",
   linkedin: "linkedin", x: "x", tiktok: "tiktok", youtube_shorts: "youtubeShorts",
   pinterest: "pinterest", inr_search: "inrSearch",
 };

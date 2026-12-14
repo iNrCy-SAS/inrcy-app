@@ -1,3 +1,4 @@
+import { isChannelReleased } from "./socialChannelRelease.ts";
 import "server-only";
 
 import { jsonSchema, tool } from "ai";
@@ -68,14 +69,15 @@ function isOtherReviewsQuery(query: string): boolean {
   return isReviewsQuery(query) && /trustpilot|facebook|tripadvisor|yelp|booking|instagram/.test(searchQuery(query));
 }
 
-function rankGuides(query: string) {
-  const exact = INR_ASSISTANT_APP_GUIDES.find(guide => guide.id === query.trim());
+function rankGuides(query: string, premiumSocialAccess = false) {
+  const visible = INR_ASSISTANT_APP_GUIDES.filter(guide => isChannelReleased(guide.id.replace(/^channel-/, "")) && (premiumSocialAccess || !["channel-snapchat", "channel-bluesky", "channel-dailymotion"].includes(guide.id)));
+  const exact = visible.find(guide => guide.id === query.trim());
   if (exact) return [{ guide: exact, score: 1000, index: 0 }];
   const normalized = searchQuery(query);
   const tokens = normalized.split(/[^a-z0-9]+/).filter((token) => token.length >= 3 && !STOP.has(token));
   const mediaGeneration = /\b(?:generer|genere|generation|generate|generating)\b(?:(?!\b(?:post|publication|contenu|texte|legende|caption|content)\b)[^.!?;]){0,50}\b(?:image|videos?|medias?|visuels?|pictures?|photos?)\b/.test(normalized);
   const publicationGeneration = /\b(?:generer|genere|generation|generate|generating)\b(?:(?!\b(?:image|video|media|visuel|picture|photo)\b)[^.!?;]){0,50}\b(?:post|publication|caption)\b/.test(normalized);
-  return INR_ASSISTANT_APP_GUIDES.map((guide, index) => {
+  return visible.map((guide, index) => {
     const title = normalize(guide.title);
     const destination = NAVIGATION_IDS[guide.id];
     const navigation = PRODUCT_NAVIGATION.find(entry => entry.id === destination);
@@ -102,7 +104,7 @@ function rankGuides(query: string) {
 }
 
 /** Exact common navigation needs no generative paraphrase (or paid model call). */
-export function getVerifiedInrAssistantNavigation(query: string): string | null {
+export function getVerifiedInrAssistantNavigation(query: string, premiumSocialAccess = false): string | null {
   const value = normalize(query);
   const asksForLocation = /^(?:ou\b|quel chemin\b|quel parcours\b)|\bou (?:est|sont|se trouve|trouver|gerer|consulter|acceder|puis.je|peut.on)\b/.test(value);
   const asksForSteps = asksForLocation || /(?:quels?|comment).*(?:boutons?|cliqu|connect|canaux|canal)|(?:boutons?).*(?:exacts?|connect)/.test(value);
@@ -118,7 +120,7 @@ export function getVerifiedInrAssistantNavigation(query: string): string | null 
     const label = platform.find(([pattern]) => pattern.test(value))?.[1];
     if (label) return `La gestion des avis ${label} n’est pas intégrée dans iNrCy. Pour consulter ces avis ou y répondre, utilisez directement ${label}.`;
   }
-  const guide = rankGuides(query)[0]?.guide;
+  const guide = rankGuides(query, premiumSocialAccess)[0]?.guide;
   if (!guide) return null;
   // Only the unambiguous Google reviews FAQ bypasses generation. Other topics,
   // languages and detailed operations retain the complete guide/tool pipeline.
@@ -134,9 +136,9 @@ export function getVerifiedInrAssistantNavigation(query: string): string | null 
 }
 
 /** Current verified procedures outrank old chat messages and legacy help articles. */
-export function getInrAssistantAppKnowledge(query: string, maxChars = 4_800): string {
+export function getInrAssistantAppKnowledge(query: string, maxChars = 4_800, premiumSocialAccess = false): string {
   const limit = Number.isFinite(maxChars) ? Math.max(0, Math.floor(maxChars)) : 4_800;
-  const ranked = rankGuides(query).slice(0, 2);
+  const ranked = rankGuides(query, premiumSocialAccess).slice(0, 2);
   const lines = ["Référence de l’interface actuelle, prioritaire sur les anciennes réponses ou notices :"];
   const append = (text: string) => {
     if ([...lines, text].join("\n").length > limit) return false;
@@ -188,7 +190,7 @@ export function getInrAssistantAppKnowledge(query: string, maxChars = 4_800): st
 }
 
 /** Bounded public product knowledge only: no filesystem path or SQL execution. */
-export function createInrAssistantAppGuideTool() {
+export function createInrAssistantAppGuideTool(premiumSocialAccess = false) {
   return tool({
     strict: true,
       description: "Consulter les procédures revues d’iNrCy et leurs parcours partagés avec l’interface. Chercher par outil ou question : Booster, Studio, Mes médias, ADN, réglages IA, canaux, abonnement, agents, Stats, Send, CRM, Agenda, Avis Google, campagnes, devis ou factures. Ne jamais inventer de bouton ni reprendre un ancien parcours.",
@@ -203,7 +205,7 @@ export function createInrAssistantAppGuideTool() {
     } }),
     execute: async ({ topic }) => {
       const sourcePathRequest = /(?:^|[\\/])\.\.(?:[\\/]|$)|^\.|^[a-z]:[\\/]|\.(?:tsx?|json|env)(?:$|[?#])/i.test(topic);
-      const guides = (sourcePathRequest ? [] : rankGuides(topic)).slice(0, 2).map(({ guide }) => ({ id: guide.id, title: guide.title, content: guide.content }));
+      const guides = (sourcePathRequest ? [] : rankGuides(topic, premiumSocialAccess)).slice(0, 2).map(({ guide }) => ({ id: guide.id, title: guide.title, content: guide.content }));
       return {
         source: "reviewed_current_application_code", codeVersion: INR_ASSISTANT_CODE_INDEX.sourceDigest.slice(0, 16),
         found: guides.length > 0, guides,

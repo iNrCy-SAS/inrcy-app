@@ -18,7 +18,7 @@ export function getBubbleViewHrefFromBlock(
     channel === "gmb" ||
     channel === "facebook" ||
     channel === "instagram" ||
-    channel === "threads" ||
+    channel === "threads" || channel === "snapchat" || channel === "bluesky" || channel === "dailymotion" ||
     channel === "linkedin" ||
     channel === "x" ||
     channel === "tiktok" ||
@@ -55,6 +55,9 @@ export function getChannelsFromSettingsDiff(previousSettings: unknown, nextSetti
     ["facebook", "facebook"],
     ["instagram", "instagram"],
     ["threads", "threads"],
+    ["snapchat", "snapchat"],
+    ["bluesky", "bluesky"],
+    ["dailymotion", "dailymotion"],
     ["linkedin", "linkedin"],
     ["x", "x"],
     ["tiktok", "tiktok"],
@@ -98,7 +101,7 @@ export function inferChannelsFromRealtimePayload(payload: any): DashboardChannel
       source === "gmb" ||
       source === "facebook" ||
       source === "instagram" ||
-      source === "threads" ||
+      source === "threads" || source === "snapchat" || source === "bluesky" || source === "dailymotion" ||
       source === "linkedin" ||
       source === "x" ||
       source === "tiktok" ||
@@ -109,6 +112,7 @@ export function inferChannelsFromRealtimePayload(payload: any): DashboardChannel
       continue;
     }
 
+    if (provider === "snapchat" || provider === "bluesky" || provider === "dailymotion") impacted.add(provider);
     if (provider === "threads") impacted.add("threads");
     if (provider === "facebook") impacted.add("facebook");
     if (provider === "linkedin") impacted.add("linkedin");
@@ -127,7 +131,7 @@ export function inferChannelsFromSearchParams(
   targetPanel: string | null,
 ): DashboardChannelKey[] {
   if (linked === "twitter") return ["x"];
-  if (linked === "gmb" || linked === "facebook" || linked === "instagram" || linked === "instagram_direct" || linked === "threads" || linked === "linkedin" || linked === "x" || linked === "tiktok" || linked === "youtube_shorts" || linked === "pinterest") {
+  if (linked === "gmb" || linked === "facebook" || linked === "instagram" || linked === "instagram_direct" || linked === "threads" || linked === "snapchat" || linked === "bluesky" || linked === "dailymotion" || linked === "linkedin" || linked === "x" || linked === "tiktok" || linked === "youtube_shorts" || linked === "pinterest") {
     return [linked === "instagram_direct" ? "instagram" : linked];
   }
 
@@ -140,7 +144,7 @@ export function inferChannelsFromSearchParams(
     targetPanel === "gmb" ||
     targetPanel === "facebook" ||
     targetPanel === "instagram" ||
-    targetPanel === "threads" ||
+    targetPanel === "threads" || targetPanel === "snapchat" || targetPanel === "bluesky" || targetPanel === "dailymotion" ||
     targetPanel === "linkedin" ||
     targetPanel === "x" ||
     targetPanel === "tiktok" ||

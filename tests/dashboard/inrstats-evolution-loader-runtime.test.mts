@@ -10,6 +10,7 @@ import { statsCalendarMonths } from "../../app/dashboard/stats/stats.months.ts";
 import type { MeasuredEvolutionMonth } from "../../app/dashboard/stats/stats.evolution-cache.ts";
 
 type Loader = {
+  statsEvolutionChannels(standardMode: boolean, metaPilotEnabled: boolean, premiumSocialAccess?: boolean): string;
   loadMeasuredEvolution(options: { accountId: string; channels: string; force?: boolean }): Promise<MeasuredEvolutionMonth[] | null>;
   readBrowserMeasuredEvolution(accountId: string, channels: string): MeasuredEvolutionMonth[] | null;
 };
@@ -44,6 +45,36 @@ function setup(t: TestContext) {
   };
   return { loader, modules, boundaries, calls, writes, respond, switchAccount(value: string) { account = value; target.dispatchEvent(new Event("account-change")); } };
 }
+
+test("a suspended channel cannot reappear in monthly statistics from a stale Premium selection", async t => {
+  const priorSnap = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  t.after(() => {
+    if (priorSnap === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = priorSnap;
+  });
+  const previous = process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+  delete process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = previous;
+  });
+  const h = setup(t);
+  const offered = h.loader.statsEvolutionChannels(false, true, true).split(",");
+  assert.ok(offered.includes("bluesky") && !offered.includes("snapchat"));
+  assert.ok(!offered.includes("dailymotion"));
+  assert.equal(await h.loader.loadMeasuredEvolution({ accountId: "account-a", channels: "dailymotion,snapchat" }), null);
+  assert.equal(h.calls.length, 0);
+  const pending = h.loader.loadMeasuredEvolution({ accountId: "account-a", channels: "bluesky,dailymotion,snapchat" });
+  assert.ok(h.calls.length && h.calls.every(call => !/dailymotion|snapchat/.test(call.url)));
+  h.respond();
+  await pending;
+  process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
+  assert.ok(h.loader.statsEvolutionChannels(false, true, true).split(",").includes("snapchat"));
+  process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = "true";
+  assert.ok(h.loader.statsEvolutionChannels(false, true, true).split(",").includes("dailymotion"));
+  assert.ok(!h.loader.statsEvolutionChannels(false, true, false).split(",").includes("dailymotion"));
+});
 
 test("dashboard preload and tool opening share one monthly request regardless of channel order", async t => {
   const h = setup(t);

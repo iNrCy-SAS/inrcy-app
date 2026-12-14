@@ -257,7 +257,13 @@ export async function buildStatsOverview(args: {
   const linkedInDateRangeCacheVersion = includeAll || includeSet.has("linkedin") ? "|liDateRange=restli2" : "";
   const providerRefusalCacheVersion = includeAll || includeSet.has("linkedin") || includeSet.has("threads") ? "|providerRefusal=2" : "";
   const cachePrefix = `metaPilot=${metaPilotEnabled ? 1 : 0}|days=${days}|include=${includeRaw || "all"}|snapshot=${dateWindow.snapshotDate || "live"}|conn=`;
-  const cacheSuffix = `${linkedInDateRangeCacheVersion}${providerRefusalCacheVersion}`;
+  const channelStates = await channelStatesPromise;
+  const premiumSocialEnabled = Boolean(channelStates.bluesky?.premiumSocialAccess || channelStates.snapchat?.premiumSocialAccess || channelStates.dailymotion?.premiumSocialAccess);
+  const premiumSuffix = premiumSocialEnabled
+    ? "|premiumSocial=" + (["bluesky", "snapchat", "dailymotion"] as const)
+      .map(key => channelStates[key]?.premiumSocialAccess ? Number(Boolean(channelStates[key]?.connected)) : "x").join("")
+    : "";
+  const cacheSuffix = `${linkedInDateRangeCacheVersion}${providerRefusalCacheVersion}${premiumSuffix}`;
   const rangeKey = `${cachePrefix}${connectionsKey}${cacheSuffix}`;
 
   const {
@@ -326,7 +332,7 @@ export async function buildStatsOverview(args: {
           includeAll,
           payload,
         });
-        return withoutThreadsData(stabilizedPayload, metaPilotEnabled) as OverviewPayload;
+        return withoutThreadsData(stabilizedPayload, metaPilotEnabled, premiumSocialEnabled) as OverviewPayload;
       }
     } catch {
       // Table stats_cache non présente ou non accessible : on ignore.
@@ -623,9 +629,25 @@ export async function buildStatsOverview(args: {
     pinterest: { connected: false, metrics: null },
   };
 
-  const channelStates = await channelStatesPromise;
+  for (const channel of ["bluesky", "snapchat", "dailymotion"] as const) {
+    const state = channelStates[channel];
+    if (!state?.premiumSocialAccess) continue;
+    const connected = isStatsActiveConnection(state);
+    sourcesStatus[channel] = { connected, metrics: null };
+    if (!connected || !state.resource_id || (!includeAll && !includeSet.has(channel))) continue;
+    const { collectPremiumSocialMetrics } = await import("@/lib/stats/premiumSocialMetrics");
+    sourcesStatus[channel].metrics = await collectPremiumSocialMetrics({
+      accountId: userId, channel, connected, profile: state.resource_id,
+      premiumSocialAccess: state.premiumSocialAccess, posts: inrcyPublishedActivityStats[channel]?.providerPosts ?? [],
+      start: dateWindow.start, end: dateWindow.end,
+      read: async (accountId, externalId) => channel === "bluesky"
+        ? (await import("@/lib/bluesky")).getBlueskyStats(accountId, externalId)
+        : channel === "dailymotion" ? (await import("@/lib/dailymotion")).getDailymotionStats(accountId, externalId)
+        : (await import("@/lib/snapchat")).getSnapchatStats(accountId, externalId),
+    });
+  }
   const providerReconnectRequired = new Set<OAuthPublicationChannel>();
-  async function recordProviderRefusal(channel: OAuthPublicationChannel, error: unknown) {
+  async function recordProviderRefusal(channel: Exclude<OAuthPublicationChannel, "bluesky" | "snapchat" | "dailymotion">, error: unknown) {
     const marked = await markPublishChannelReconnectRequired({
       channel, userId, error, stage: "stats_provider_metrics", attemptStartedAt,
     });
@@ -1509,6 +1531,15 @@ export async function buildStatsOverview(args: {
       days,
       selected: includeAll ? null : Array.from(includeSet),
       identities: {
+        ...(channelStates.bluesky?.connected && channelStates.bluesky.premiumSocialAccess ? {
+          bluesky: { label: channelStates.bluesky.username, url: channelStates.bluesky.profile_url },
+        } : {}),
+        ...(channelStates.dailymotion?.connected && channelStates.dailymotion.premiumSocialAccess ? {
+          dailymotion: { label: channelStates.dailymotion.username, url: channelStates.dailymotion.profile_url },
+        } : {}),
+        ...(channelStates.snapchat?.connected && channelStates.snapchat.premiumSocialAccess ? {
+          snapchat: { label: channelStates.snapchat.username, url: channelStates.snapchat.profile_url },
+        } : {}),
         site_web: {
           label: channelStates.site_web.url || null,
           url: channelStates.site_web.url || null,
@@ -1603,8 +1634,11 @@ export async function buildStatsOverview(args: {
         profession: decodedBusinessSector.profession || null,
       },
       sources: sourcesStatus,
-      inrcyActivity: withoutThreadsData(inrcyPublishedActivityStats, metaPilotEnabled),
-      note: "Sources connectées: Site Web (GA4/GSC), GMB, Facebook, Instagram, LinkedIn, X, TikTok, YouTube, Pinterest.",
+      inrcyActivity: withoutThreadsData(inrcyPublishedActivityStats, metaPilotEnabled, premiumSocialEnabled),
+      note: "Sources connectées: Site Web (GA4/GSC), GMB, Facebook, Instagram, LinkedIn, X, TikTok, YouTube, Pinterest" +
+        (channelStates.bluesky?.premiumSocialAccess ? ", Bluesky" : "") +
+        (channelStates.snapchat?.premiumSocialAccess ? ", Snapchat" : "") +
+        (channelStates.dailymotion?.premiumSocialAccess ? ", Dailymotion" : "") + ".",
       meta: {
         generatedAt,
         snapshotDate: dateWindow.snapshotDate,
@@ -1645,5 +1679,5 @@ export async function buildStatsOverview(args: {
 
 
 
-  return withoutThreadsData(payload, metaPilotEnabled) as OverviewPayload;
+  return withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled) as OverviewPayload;
 }

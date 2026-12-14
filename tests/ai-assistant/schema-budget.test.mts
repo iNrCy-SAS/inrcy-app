@@ -1,3 +1,5 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
+import * as channelRelease from "../../lib/socialChannelRelease.ts";
 import assert from "node:assert/strict";
 import { createHash, createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -47,6 +49,8 @@ function harness(options: { crmThenRead?: boolean; publicationGuideFollowup?: bo
   let actionExecutions = 0, navigationPreparations = 0;
   const untouched = () => { assert.fail("Schema budget matrix must not execute a private operation or provider request"); };
   const common: Record<string, unknown> = {
+    "./inrAssistantPremiumSocial.ts": socialScope, "./socialChannelRelease.ts": channelRelease,
+    "../../lib/socialChannelRelease.ts": channelRelease,
     "./ctaPhoneNumbers.ts": ctaPhoneNumbers,
     "./stats/snapshotWindow.ts": snapshotWindow,
     "./inrAssistantNavigation.ts": assistantNavigation,

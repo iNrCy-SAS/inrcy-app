@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -22,7 +23,7 @@ function harness(options: Options = {}) {
   const calls: Array<{ stage: string; request?: Request }> = [], results: DnaTools.InrAssistantDnaAnalysisResult[] = [];
   let storedJob = options.initialJob ?? null;
   const stubs: Record<string, unknown> = {
-    "server-only": {}, ai: { tool: (value: unknown) => value, jsonSchema: (schema: unknown, config: object) => ({ schema, ...config }) },
+    "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: { tool: (value: unknown) => value, jsonSchema: (schema: unknown, config: object) => ({ schema, ...config }) },
     "@/lib/requireUser": { requireUser: async () => { calls.push({ stage: "auth" }); return { activeUserId: options.wrongAuth ? "OTHER_ACCOUNT" : ACCOUNT, authUserId: "ACTOR", supabase: {} }; } },
     "@/lib/accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async (ids: string[]) => {
       calls.push({ stage: "subscription" }); assert.deepEqual(Array.from(ids), [ACCOUNT]); return new Set(options.inactive ? [] : ids);

@@ -22,7 +22,7 @@ type Props = {
 
 const CHANNEL_COLORS: Record<CubeKey, string> = {
   inrbadge: "#a797ff", site_web: "#40cee8", gmb: "#78a9ff", inr_search: "#ba8aff",
-  facebook: "#5a9cff", instagram: "#f58abe", threads: "#c7d1e6", linkedin: "#53baff",
+  facebook: "#5a9cff", instagram: "#f58abe", threads: "#c7d1e6", snapchat: "#f7e864", bluesky: "#40abff", dailymotion: "#26d0cf", linkedin: "#53baff",
   tiktok: "#5edbd8", youtube_shorts: "#ff8e96", pinterest: "#f7799f", x: "#b7c8e5", mails: "#edb977",
 };
 
@@ -51,7 +51,7 @@ export default function StatsOverview({ channels, ready, connectedCount, onOpenC
         </button>
         <footer className={css.cardFooter}>
           <span className={css.connectionStatus}><span aria-hidden="true"/>{stateLabel(channel)}</span>
-          <button type="button" className={css.channelAction} disabled={channel.premiumLocked || channel.status === "pending"} title={channel.actionTitle} onClick={() => onRunAction(channel)}><span>{channel.actionLabel}</span>{channel.premiumLocked ? <span aria-hidden="true">🔒</span> : <span aria-hidden="true">↗</span>}</button>
+          {channel.actionLabel ? <button type="button" className={css.channelAction} disabled={channel.premiumLocked || channel.status === "pending"} title={channel.actionTitle} onClick={() => onRunAction(channel)}><span>{channel.actionLabel}</span>{channel.premiumLocked ? <span aria-hidden="true">🔒</span> : <span aria-hidden="true">↗</span>}</button> : null}
         </footer>
       </article>)}
     </div>

@@ -1627,14 +1627,14 @@
   },
   {
     "id": "account-502cfb560a6cc1b3",
-    "label": "DashboardChannelsModal — button (ligne 252)",
+    "label": "DashboardChannelsModal — button (ligne 258)",
     "domain": "channels",
     "sourceFiles": [
       "app/dashboard/_components/DashboardChannelsModal.tsx"
     ],
     "sourceAnchor": "onClick={() => { void requestNavigation(() => setSelectedKey(item.key)); }}",
     "controlIds": [
-      "app/dashboard/_components/DashboardChannelsModal.tsx#button:d75fe95f10ec8c8e:1"
+      "app/dashboard/_components/DashboardChannelsModal.tsx#button:9b865186fde57ded:1"
     ],
     "capabilityId": "navigation.local-controls",
     "toolNames": [
@@ -1657,14 +1657,14 @@
   },
   {
     "id": "account-ee1babe0f690a562",
-    "label": "DashboardChannelsModal — button (ligne 263)",
+    "label": "DashboardChannelsModal — button (ligne 269)",
     "domain": "channels",
     "sourceFiles": [
       "app/dashboard/_components/DashboardChannelsModal.tsx"
     ],
-    "sourceAnchor": "<button type=\"button\" className={`${styles.satellite} ${styles[tone]}`} onClick={() => {\n                    void requestNavigation(() => {\n                      setSelectedKey(item.key);\n                      // The cho",
+    "sourceAnchor": "<button type=\"button\" disabled={isChannelComingSoon(item)} className={`${styles.satellite} ${styles[tone]}`} onClick={() => {\n                    void requestNavigation(() => {\n                      setSelectedKey(item.key);",
     "controlIds": [
-      "app/dashboard/_components/DashboardChannelsModal.tsx#button:b09f6970d10d1dd8:1"
+      "app/dashboard/_components/DashboardChannelsModal.tsx#button:3d579ce37ce39403:1"
     ],
     "capabilityId": "navigation.local-controls",
     "toolNames": [

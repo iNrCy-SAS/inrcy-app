@@ -1,3 +1,4 @@
+import { inrAgentChannelMediaSelection } from "@/lib/inrAgentChannelMedia";
 import { filterInrAgentPublicationChannels, pendingInrAgentPublicationChannels, unvalidatedInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
 import { readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "@/lib/inrAgentThreadsPublication";
 import { isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
@@ -53,6 +54,9 @@ type BoosterChannel =
   | "facebook"
   | "instagram"
   | "threads"
+  | "bluesky"
+  | "snapchat"
+  | "dailymotion"
   | "linkedin"
   | "tiktok"
   | "youtube_shorts"
@@ -90,6 +94,9 @@ const allowedBoosterChannels = new Set<BoosterChannel>([
   "facebook",
   "instagram",
   "threads",
+  "bluesky",
+  "snapchat",
+  "dailymotion",
   "linkedin",
   "tiktok",
   "youtube_shorts",
@@ -98,17 +105,17 @@ const allowedBoosterChannels = new Set<BoosterChannel>([
 ]);
 
 function canPublishWithoutMedia(channel: BoosterChannel) {
-  return ["site_web", "inr_search", "gmb", "facebook", "threads", "linkedin", "x"].includes(
+  return ["site_web", "inr_search", "gmb", "facebook", "threads", "linkedin", "x", "bluesky"].includes(
     channel,
   );
 }
 
 function isVideoOnlyChannel(channel: BoosterChannel) {
-  return channel === "youtube_shorts";
+  return channel === "youtube_shorts" || channel === "dailymotion";
 }
 
 function isImageRequiredChannel(channel: BoosterChannel) {
-  return channel === "instagram" || channel === "tiktok" || channel === "pinterest";
+  return channel === "instagram" || channel === "tiktok" || channel === "pinterest" || channel === "snapchat";
 }
 
 const agentToBoosterChannel: Record<string, BoosterChannel> = {
@@ -121,6 +128,9 @@ const agentToBoosterChannel: Record<string, BoosterChannel> = {
   facebook: "facebook",
   instagram: "instagram",
   threads: "threads",
+  bluesky: "bluesky",
+  snapchat: "snapchat",
+  dailymotion: "dailymotion",
   linkedin: "linkedin",
   tiktok: "tiktok",
   youtube: "youtube_shorts",
@@ -157,9 +167,9 @@ function cleanHashtags(value: unknown) {
     .slice(0, 20);
 }
 
-function normalizePost(raw: unknown, fallback?: BoosterPost): BoosterPost {
+function normalizePost(raw: unknown, fallback?: BoosterPost, channel?: BoosterChannel): BoosterPost {
   const record = asRecord(raw) || {};
-  const title = cleanText(record.title ?? fallback?.title ?? "", 140);
+  const title = cleanText(record.title ?? fallback?.title ?? "", channel === "dailymotion" ? 255 : 140);
   const content = cleanText(
     record.content ?? record.text ?? record.caption ?? fallback?.content ?? "",
     6000,
@@ -198,7 +208,9 @@ function normalizePost(raw: unknown, fallback?: BoosterPost): BoosterPost {
 function ensurePublishablePost(
   post: BoosterPost,
   fallbackText: string,
+  channel?: BoosterChannel,
 ): BoosterPost {
+  if (channel === "snapchat" || channel === "dailymotion") return post;
   const fallback =
     cleanText(fallbackText, 1000) || "Publication préparée par iNr’Agent.";
   return {
@@ -232,6 +244,9 @@ function getFirstPost(
     "facebook",
     "instagram",
     "threads",
+    "bluesky",
+    "snapchat",
+    "dailymotion",
     "gmb",
     "linkedin",
     "site_web",
@@ -509,14 +524,9 @@ async function buildVideoPayloadFromAgentAction(
   channel?: BoosterChannel,
 ) {
   const publishPayload = asRecord(payload.publishPayload) || {};
-  const channelVideoMap =
-    asRecord(payload.videoByChannel) ||
-    asRecord(publishPayload.videoByChannel) ||
-    {};
-  const channelMedia = channel
-    ? asRecord(channelVideoMap[channel])
-    : null;
-  const media = channelMedia || getAgentMediaRecord(payload);
+  const channelVideoMap = { ...asRecord(publishPayload.videoByChannel), ...asRecord(payload.videoByChannel) };
+  const media = channel && Object.hasOwn(channelVideoMap, channel)
+    ? asRecord(channelVideoMap[channel]) : getAgentMediaRecord(payload);
   if (!media || !isVideoMedia(media)) return null;
   const storagePath = cleanText(
     media.storagePath || media.storage_path || media.path || "",
@@ -1000,6 +1010,13 @@ async function executeAgentActionHandler(request: Request) {
       return NextResponse.json({ error: formatError instanceof Error ? formatError.message : "Le format du média n’est pas prêt.", code: "INR_AGENT_FORMAT_REVIEW_REQUIRED" }, { status: 409 });
     }
   }
+  if (selectedChannels.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(userId, authUserId)) {
+    return NextResponse.json({ error: "X nécessite le pack Premium pour les nouveaux inscrits.", code: "x_premium_required" }, { status: 403 });
+  }
+  if (selectedChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+      !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, selectedChannels, authUserId)) {
+    return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+  }
   if (selectedChannels.includes("threads") && !(await isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, userId))) return metaChannelPilotDeniedResponse();
   const tiktokPublicationSettings = selectedChannels.includes("tiktok")
     ? normalizeTiktokPublicationSettings(
@@ -1062,14 +1079,17 @@ async function executeAgentActionHandler(request: Request) {
   const pinterestPublicationSettings = selectedChannels.includes("pinterest")
     ? readInrAgentPinterestBoardSelection(payload)
     : null;
+  const channelMedia = inrAgentChannelMediaSelection({ payload, hasImages: hasImagePayload,
+    hasVideo: hasVideoPayload, ghostThreads: threadsPublicationSettings?.mode === "ghost" });
   const publishChannels = selectedChannels.filter((channel) => {
-    if (activeMediaMode === "video") return true;
+    const selectedMedia = channelMedia(channel);
+    if (selectedMedia.mode === "video") return selectedMedia.video;
     if (isVideoOnlyChannel(channel)) return false;
     if (channel === "facebook" && facebookPublicationSettings) {
-      return hasImagePayload;
+      return selectedMedia.images;
     }
-    if (isImageRequiredChannel(channel)) return hasImagePayload;
-    return canPublishWithoutMedia(channel) || hasImagePayload;
+    if (isImageRequiredChannel(channel)) return selectedMedia.images;
+    return canPublishWithoutMedia(channel) || selectedMedia.images;
   });
   const publishChannelSet = new Set<BoosterChannel>(publishChannels);
   const autoDisabledChannels = selectedChannels.filter(
@@ -1097,6 +1117,7 @@ async function executeAgentActionHandler(request: Request) {
     return NextResponse.json(
       {
         error:
+          autoDisabledChannels.includes("dailymotion") ? "Dailymotion nécessite une vidéo. Ajoutez-en une ou choisissez un canal compatible avec les images." :
           "YouTube a été désactivé automatiquement : une vidéo est obligatoire pour publier sur ce canal. Activez un autre canal compatible avec les images.",
         code: "INR_AGENT_IMAGE_NO_COMPATIBLE_CHANNEL",
         autoDisabledChannels,
@@ -1115,6 +1136,10 @@ async function executeAgentActionHandler(request: Request) {
     );
   }
 
+  const dailymotionForKids = payload.dailymotionForKids ?? nestedPublishPayload.dailymotionForKids;
+  if (publishChannels.includes("dailymotion") && typeof dailymotionForKids !== "boolean") {
+    return NextResponse.json({ error: "Indiquez si la vidéo Dailymotion est destinée aux enfants.", code: "dailymotion_audience_required" }, { status: 409 });
+  }
   const rawPostByChannel = asRecord(payload.postByChannel) || {};
   const ctaDefaults = await loadBoosterCtaDefaults({ supabase, userId });
   const fallbackText = cleanText(
@@ -1127,8 +1152,9 @@ async function executeAgentActionHandler(request: Request) {
       applySafePreferredCta({
         channel,
         post: ensurePublishablePost(
-          normalizePost(rawPostByChannel[channel]),
+          normalizePost(rawPostByChannel[channel], undefined, channel),
           fallbackText,
+          channel,
         ),
         defaults: ctaDefaults,
       }),
@@ -1149,12 +1175,17 @@ async function executeAgentActionHandler(request: Request) {
 
   try {
     const mediaModeByChannel = Object.fromEntries(
-      publishChannels.map((channel) => [channel, activeMediaMode]),
+      publishChannels.map((channel) => [channel, channelMedia(channel).mode]),
     );
+    const videoChannels = publishChannels.filter(channel => mediaModeByChannel[channel] === "video");
+    const imageChannels = publishChannels.filter(channel => mediaModeByChannel[channel] === "images");
+    const videoByChannel = Object.fromEntries(await Promise.all(videoChannels.map(async channel =>
+      [channel, await buildVideoPayloadFromAgentAction(payload, channel)] as const)));
+    if (videoChannels.some(channel => !videoByChannel[channel])) throw new Error("Une vidéo sélectionnée n’est plus disponible. Vérifiez les médias avant publication.");
     const videoSettingsByChannel =
-      activeMediaMode === "video"
+      videoChannels.length
         ? buildVideoSettingsByChannel({
-            channels: publishChannels.filter((channel) => channel !== "threads" || threadsPublicationSettings?.mode !== "ghost") as any,
+            channels: videoChannels,
             videoSettingsByChannel:
               (videoPayload as any)?.videoSettingsByChannel ||
               payload.videoSettingsByChannel,
@@ -1162,10 +1193,10 @@ async function executeAgentActionHandler(request: Request) {
           })
         : {};
     const preparedImages =
-      activeMediaMode === "images" && imagePayloads.length
+      imageChannels.length
         ? await prepareInrAgentPublicationImages({
             accountId: userId,
-            channels: publishChannels.filter((channel) => channel !== "threads" || threadsPublicationSettings?.mode !== "ghost"),
+            channels: imageChannels,
             payload,
             readImages: (channel, override) => buildImagePayloadsFromAgentAction(payload, actionId, action.imageAssets, channel, override),
           })
@@ -1195,10 +1226,13 @@ async function executeAgentActionHandler(request: Request) {
       imageSettingsByChannel: preparedImages.imageSettingsByChannel,
       imagePreparationWarnings: preparedImages.warnings,
       video: videoPayload,
+      ...(Object.values(mediaModeByChannel).includes("video") ? { videoByChannel } : {}),
+      ...(publishChannels.includes("dailymotion") ? { dailymotionForKids } : {}),
       ...(instagramPublicationSettings
         ? { instagramPublicationSettings }
         : {}),
       ...(facebookPublicationSettings ? { facebookPublicationSettings } : {}),
+      ...(publishChannels.includes("snapchat") ? { snapchatMode: (payload.snapchatMode ?? nestedPublishPayload.snapchatMode) === "spotlight" ? "spotlight" : "story" } : {}),
       ...(threadsPublicationSettings ? { threadsPublicationSettings } : {}),
       ...(pinterestPublicationSettings ? { pinterestPublicationSettings } : {}),
       ...(tiktokPublicationSettings ? { tiktokPublicationSettings } : {}),

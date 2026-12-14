@@ -298,7 +298,7 @@ test("the channel API binds explicit TikTok confirmation to the action edited, a
     } } },
   });
   const { saveAgentPublicationChannels } = load<typeof import("../../lib/inrAgentPublicationChannelSelectionServer.ts")>("lib/inrAgentPublicationChannelSelectionServer.ts");
-  const options = { userId: ACCOUNT, actionId: ACTION, channels: ["tiktok"], expectedUpdatedAt: FUTURE,
+  const options = { userId: ACCOUNT, actorAuthUserId: ACCOUNT, actionId: ACTION, channels: ["tiktok"], expectedUpdatedAt: FUTURE,
     tiktokPublicationSettings: { privacyLevel: "SELF_ONLY", commercialContent: "none", musicUsageConfirmed: true, inrAgentReviewActionId: "another-action" } };
   const saved = async (changes: Partial<typeof options> & { confirmPending?: boolean }) => {
     const response = await saveAgentPublicationChannels({ ...options, ...changes });
@@ -400,3 +400,50 @@ for (const pending of ["tiktok", "facebook"] as const) {
     assert.equal(db.tables.inr_agent_scheduled_actions.length, 0);
   });
 }
+
+test("Dailymotion waits for the audience choice and leaves other automatic channels on schedule", async t => {
+  const previous = process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+  process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = "true";
+  t.after(() => {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = previous;
+  });
+  for (const channels of [["dailymotion"], ["facebook", "dailymotion"], ["facebook", "tiktok", "dailymotion"]]) {
+    const db = fixture(true), action = db.action(), h = harness(db);
+    action.target_channels = channels;
+    action.payload.channels = channels;
+    action.payload.selectedChannels = channels;
+    action.payload.mediaModeByChannel.dailymotion = "video";
+    action.payload.videoByChannel.dailymotion = { id: "approved-video" };
+    action.payload.postByChannel.dailymotion = { title: "Visite", content: "" };
+    if (!channels.includes("tiktok")) delete db.automation().metadata.manualReviewChannels;
+    const run = await worker(db, h);
+    const ready = channels.includes("facebook");
+    assert.equal(run.calls, ready ? 1 : 0);
+    assert.equal(run.result[0]?.status, ready ? "scheduled" : "manual_review");
+    assert.deepEqual(unvalidatedInrAgentPublicationChannels(action.payload), channels.filter(key => key !== "facebook"));
+    assert.deepEqual(db.tables.inr_agent_scheduled_actions.map(row => row.channels), ready ? [["facebook"]] : []);
+    assert.deepEqual(action.payload.videoByChannel.dailymotion, { id: "approved-video" });
+    assert.equal(action.payload.dailymotionForKids, undefined);
+  }
+});
+
+test("a mixed automatic draft schedules only approved channels while old Snapchat and Dailymotion reviews are suspended", async t => {
+  for (const key of ["NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED", "NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED"]) {
+    const previous = process.env[key]; delete process.env[key];
+    t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+  }
+  const db = fixture(true), action = db.action(), h = harness(db);
+  const channels = ["facebook", "tiktok", "snapchat", "dailymotion", "instagram"];
+  action.target_channels = channels;
+  action.payload.channels = channels;
+  action.payload.selectedChannels = channels;
+  action.payload.publicationChannelSelection = { version: 1, availableChannels: channels,
+    excludedChannels: ["instagram"], pendingChannels: ["snapchat"], unvalidatedChannels: ["dailymotion"] };
+  const result = await worker(db, h);
+  assert.equal(result.result[0]?.status, "scheduled");
+  assert.deepEqual(db.tables.inr_agent_scheduled_actions.map(row => row.channels), [["facebook"]]);
+  assert.deepEqual(action.payload.publicationChannelSelection.pendingChannels, ["snapchat"]);
+  assert.deepEqual(action.payload.publicationChannelSelection.unvalidatedChannels, ["dailymotion", "tiktok"]);
+  assert.deepEqual(action.payload.publicationChannelSelection.excludedChannels, ["instagram"]);
+});

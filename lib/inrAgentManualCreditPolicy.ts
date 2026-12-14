@@ -29,7 +29,7 @@ export function inrAgentManualPublishCreditBudget(args: {
   stockOnly?: boolean;
 }) {
   if (args.stockOnly) return 0;
-  const channels = args.channels.filter(channel => args.kind === "video" || channel !== "youtube_shorts");
+  const channels = args.channels.filter(channel => args.kind === "video" || (channel !== "youtube_shorts" && channel !== "dailymotion"));
   const plan = buildInrAgentMediaFormatPlan({kind: args.kind, channels});
   const parts = args.kind === "image" ? Math.max(1, Math.min(5, args.imageCount)) : 1;
   return plan.formats.reduce((sum, format) => sum + parts * inrAgentManualMediaUnitBudget(args.kind, format), 0);

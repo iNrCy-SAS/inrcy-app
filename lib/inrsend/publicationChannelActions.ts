@@ -83,6 +83,7 @@ import {
 } from "@/lib/publicationChannelAvailability";
 import { getAppBubbleAccessMapForUser } from "@/lib/appBubbleAccessServer";
 import { isBubbleEnabled, type AppBubbleKey } from "@/lib/bubbleAccess";
+import { isChannelReleased } from "@/lib/socialChannelRelease";
 import { getXAccessToken } from "@/lib/xOAuth";
 import { deleteXPost } from "@/lib/xPublish";
 import { validateXUrlFreeText } from "@/lib/xChannel";
@@ -109,7 +110,7 @@ const X_INRSEND_EDIT_UNSUPPORTED_MESSAGE =
 const GMB_WITHOUT_CTA_WARNING_MESSAGE =
   "Google Business a publié le média sans bouton CTA.";
 
-export type ChannelKey = "site_web" | "inr_search" | "gmb" | "facebook" | "instagram" | "threads" | "linkedin" | "x" | "tiktok" | "pinterest";
+export type ChannelKey = "site_web" | "inr_search" | "gmb" | "facebook" | "instagram" | "threads" | "bluesky" | "snapchat" | "dailymotion" | "linkedin" | "x" | "tiktok" | "pinterest";
 type JsonRecord = Record<string, unknown>;
 
 const CHANNEL_BUBBLE_KEYS: Record<ChannelKey, AppBubbleKey> = {
@@ -119,6 +120,9 @@ const CHANNEL_BUBBLE_KEYS: Record<ChannelKey, AppBubbleKey> = {
   facebook: "facebook",
   instagram: "instagram",
   threads: "threads",
+  bluesky: "bluesky",
+  snapchat: "snapchat",
+  dailymotion: "dailymotion",
   linkedin: "linkedin",
   x: "x",
   tiktok: "tiktok",
@@ -132,6 +136,9 @@ const CHANNEL_LABELS: Record<ChannelKey, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   threads: "Threads",
+  bluesky: "Bluesky",
+  snapchat: "Snapchat",
+  dailymotion: "Dailymotion",
   linkedin: "LinkedIn",
   x: "X",
   tiktok: "TikTok",
@@ -1421,6 +1428,41 @@ async function replaceChannelDelivery(params: {
     };
   }
 
+  if (channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") {
+    if (previousExternalId) throw new Error("Une publication déjà envoyée ne peut pas être modifiée sur ce canal.");
+    const original = asRecord(asRecord(eventPayload.results)[channel]);
+    if (original.ok !== false || original.code === "provider_status_unknown" || original.outcome_unknown === true || original.pending === true)
+      throw new Error("Vérifiez la publication sur le canal avant toute nouvelle tentative.");
+    const format = (eventPayload.snapchatMode || original.snapchat_mode) === "spotlight" ? "spotlight" : "story";
+    const mediaUrls = isVideoPublication ? [videoUrl] : socialFeedImageUrls;
+    if (!isVideoPublication && images.length > mediaUrls.length) throw new Error("Certaines images sont indisponibles.");
+    const input: import("@/lib/premiumSocialTypes").PremiumSocialPublishInput = {
+      language: await (await import("@/lib/premiumSocialAccess")).premiumPublicationLanguage(userId, eventPayload.socialLanguage).catch(() => undefined),
+      accountId: userId, text: channel === "snapchat" ? String(nextPost.content || "").trim() : buildBoosterMessage(channel, nextPost, { websiteUrl, phone }),
+      mediaKind: isVideoPublication ? "video" : mediaUrls.length ? "image" : "none",
+      mediaUrls, idempotencyKey: [publicationId, channel].join(":"),
+      ...(channel === "dailymotion" ? { title: String(nextPost.title || "").trim(), dailymotionForKids: typeof eventPayload.dailymotionForKids === "boolean" ? eventPayload.dailymotionForKids : undefined } : {}),
+      ...(channel === "snapchat" ? { format, link: nextPost.ctaMode === "website" ? nextPost.ctaUrl || websiteUrl || undefined : undefined } : {}),
+    };
+    const failure = (await import("@/lib/premiumSocialPolicy")).validatePremiumSocialPost(channel, input);
+    if (failure) throw new Error("Vérifiez les limites de texte et de médias du canal.");
+    markAssetsMayBeInUse();
+    const result = channel === "dailymotion"
+      ? await (await import("@/lib/dailymotion")).publishDailymotion(input)
+      : channel === "bluesky"
+      ? await (await import("@/lib/bluesky")).publishBluesky(input)
+      : await (await import("@/lib/snapchat")).publishSnapchat(input);
+    if (!result.externalId) throw Object.assign(new Error("Envoi non confirmé par la plateforme."), { code: channel + "_publication_unconfirmed" });
+    if ((channel === "dailymotion" || channel === "snapchat" && format === "spotlight") && result.status === "processing") return {
+      externalId: result.externalId, status: "processing", pending: true, error: null,
+      socialMeta: { external_url: result.url || null, status: "processing", pending: true, retryable: false, code: null,
+        ...(channel === "snapchat" ? { snapchat_mode: format } : {}) },
+    };
+    if (result.status === "processing") throw new Error("Envoi non confirmé par la plateforme.");
+    return { externalId: result.externalId, status: "delivered", error: null,
+      socialMeta: { external_url: result.url || null, ...(channel === "snapchat" ? { snapchat_mode: format } : {}) } };
+  }
+
   if (channel === "threads") {
     if (previousExternalId) throw new Error(THREADS_EDIT_UNSUPPORTED_MESSAGE);
     if (!(await isMetaChannelPilotEnabledForAccount(supabaseAdmin, userId))) throw new Error("Threads est réservé aux comptes ADMIN.");
@@ -2501,6 +2543,13 @@ async function removeChannelDelivery(params: {
     return { externalIds: deletedArticles.map((article) => String(article.id)) };
   }
 
+  if (channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") {
+    if (!previousExternalId) throw new Error("Identifiant de publication non confirmé. Suppression interrompue.");
+    if (channel === "snapchat") await (await import("@/lib/snapchat")).deleteSnapchatPost(userId, previousExternalId);
+    else if (channel === "dailymotion") await (await import("@/lib/dailymotion")).deleteDailymotionPost(userId, previousExternalId);
+    else await (await import("@/lib/bluesky")).deleteBlueskyPost(userId, previousExternalId);
+    return;
+  }
   if (channel === "threads") {
     if (!(await isMetaChannelPilotEnabledForAccount(supabaseAdmin, userId))) throw new Error("Threads est réservé aux comptes ADMIN.");
     const channelResult = asRecord(asRecord(asRecord(params.eventPayload).results).threads);
@@ -2793,6 +2842,8 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
     if (channel === "x" || channel === "tiktok") return PATCH_NATIVE(req, context);
     try {
       const auth = await requireUser(); if (auth.errorResponse) return auth.errorResponse;
+      if (!isChannelReleased(channel)) return NextResponse.json({ ok: false, code: "bubble_access_disabled" }, { status: 403 });
+      if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(auth.activeUserId, [channel], auth.authUserId)) return NextResponse.json({ ok: false, code: "premium_social_required" }, {status: 403});
       const { publicationId } = await context.params, body = asRecord(await req.json().catch(() => null));
       const currentScope = async () => { const current = await requireUser(); return !req.signal.aborted && !current.errorResponse && current.activeUserId === auth.activeUserId && current.authUserId === auth.authUserId; };
       let validatedState: Awaited<ReturnType<typeof readInrSendPublicationEditState>> = null;
@@ -2827,6 +2878,8 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
       const { activeUserId, authUserId, errorResponse } = await requireUser();
       if (errorResponse) return errorResponse;
       providerAccountId = activeUserId;
+      if (!isChannelReleased(channel)) return NextResponse.json({ ok: false, code: "bubble_access_disabled" }, { status: 403 });
+      if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, [channel], authUserId)) return NextResponse.json({ok:false,code:"premium_social_required"}, {status:403});
       const directIntegration = channel === "instagram" ? await getLatestIntegrationRow(activeUserId, "instagram", "instagram", "instagram", "meta") : null;
       if ((channel === "threads" || resolveInstagramAuthMode(asRecord(directIntegration).meta) === "instagram_login") && !(await isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, activeUserId))) return metaChannelPilotDeniedResponse();
 
@@ -2866,6 +2919,7 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
 
       const results = asRecord(ctx.eventPayload.results);
       const channelResult = asRecord(results[channel]);
+      if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && (channelResult.external_id || channelResult.ok !== false || channelResult.code === "provider_status_unknown" || channelResult.outcome_unknown === true || channelResult.pending === true)) return jsonUserFacingError("Vérifiez la publication sur le canal avant toute modification.", {status:409,code:"social_edit_unsupported"});
       if (channel === "threads") {
         if (isDeletedResult(channelResult)) return jsonUserFacingError("Ce canal est déjà supprimé.", { status: 409, code: "channel_already_deleted" });
         if (channelResult.external_id || asRecord(channelResult.threads_checkpoint).postId || channelResult.ok === true && !channelResult.pending) return jsonUserFacingError(THREADS_EDIT_UNSUPPORTED_MESSAGE, { status: 409, code: "threads_edit_unsupported" });
@@ -2883,6 +2937,11 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
       const nextPost = buildPublicationEditPost(currentPost, body);
 
       const mediaType = normalizePublicationMediaType(body.mediaType || getEventPublicationMediaType(ctx.eventPayload, ctx.publication, channel));
+      if (channel === "dailymotion") {
+        if (typeof body.dailymotionForKids !== "boolean") return jsonUserFacingError("Confirmez l’audience de cette vidéo.", { status: 400, code: "dailymotion_audience_required" });
+        if (mediaType !== "video") return jsonUserFacingError("Dailymotion nécessite une vidéo.", { status: 400, code: "dailymotion_video_required" });
+        ctx.eventPayload = { ...ctx.eventPayload, dailymotionForKids: body.dailymotionForKids };
+      }
       const requestedVideoSettings = asRecord(body.videoSettings);
       const incomingVideo = normalizeVideoAttachment(body.video || body.newVideo || body.retainedVideo);
       const persistedVideo = getPublicationVideo(
@@ -3029,6 +3088,7 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
             .join(" ") || null,
         resultMeta: {
           ...(channel === "threads" ? asRecord((replaceResult as JsonRecord).threadsMeta) : {}),
+          ...(channel === "snapchat" || channel === "bluesky" || channel === "dailymotion" ? asRecord((replaceResult as JsonRecord).socialMeta) : {}),
           ...(channel === "site_web" ? { external_ids: Array.from(new Set([
             ...siteWebArticleIdsFromPayload(ctx.eventPayload),
             ...(Array.isArray(asRecord(replaceResult).externalIds) ? asRecord(replaceResult).externalIds as unknown[] : []),
@@ -3091,6 +3151,12 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
           channel,
         });
       }
+      if (channel === "dailymotion" && asRecord(e).code === "dailymotion_publication_unconfirmed") {
+        return NextResponse.json({ ok: false, code: "provider_status_unknown", retryable: false, error: "Vérifiez la vidéo sur Dailymotion avant de réessayer." }, { status: 409 });
+      }
+      if (channel === "snapchat" && asRecord(e).code === "snapchat_publication_unconfirmed") {
+        return NextResponse.json({ ok: false, code: "provider_status_unknown", retryable: false, error: "Vérifiez la publication sur Snapchat avant de réessayer." }, { status: 409 });
+      }
       if (channel === "gmb" && e instanceof GmbPublicationVerificationError) return jsonUserFacingError(e.message, { status: 409, code: e.code });
       if (e instanceof PublicationEditSourceChangedError) return jsonUserFacingError(e.message, { status: 409, code: "publication_edit_source_changed" });
       if (e instanceof PinterestTextValidationError) return pinterestTextIssueResponse(e.issue);
@@ -3119,9 +3185,11 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
     let providerAccountId: string | null = null;
   const i18nT = await getTranslations("mails");
     try {
-      const { activeUserId, errorResponse } = await requireUser();
+      const { activeUserId, authUserId, errorResponse } = await requireUser();
       if (errorResponse) return errorResponse;
       providerAccountId = activeUserId;
+      if (!isChannelReleased(channel)) return NextResponse.json({ ok: false, code: "bubble_access_disabled" }, { status: 403 });
+      if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, [channel], authUserId)) return NextResponse.json({ok:false,code:"premium_social_required"}, {status:403});
       const directIntegration = channel === "instagram" ? await getLatestIntegrationRow(activeUserId, "instagram", "instagram", "instagram", "meta") : null;
       if ((channel === "threads" || resolveInstagramAuthMode(asRecord(directIntegration).meta) === "instagram_login") && !(await isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, activeUserId))) return metaChannelPilotDeniedResponse();
 
@@ -3178,7 +3246,7 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
 
       const results = asRecord(ctx.eventPayload.results);
       const channelResult = asRecord(results[channel]);
-      const previousExternalId = String((channel === "site_web" || channel === "threads" || channel === "instagram") ? channelResult.external_id ?? (channel === "threads" ? asRecord(channelResult.threads_checkpoint).postId : null) ?? "" : body.externalId ?? channelResult.external_id ?? "").trim() || null;
+      const previousExternalId = String((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion" || channel === "site_web" || channel === "threads" || channel === "instagram") ? channelResult.external_id ?? (channel === "threads" ? asRecord(channelResult.threads_checkpoint).postId : null) ?? "" : body.externalId ?? channelResult.external_id ?? "").trim() || null;
 
       // Instagram has no remote delete operation. Block published, ambiguous and
       // legacy false-deleted results before idempotent success, tokens or writes.
@@ -3192,6 +3260,17 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
           ...(channel === "instagram" ? { local_deleted_only: true, remote_deleted: false } : {}), payload });
       }
 
+      if (channel === "snapchat" && (channelResult.ok !== true || channelResult.pending === true || channelResult.status === "processing" || channelResult.snapchat_mode !== "spotlight" ||
+          !/^snapchat:[^:]+:spotlight:[^:]+$/.test(previousExternalId || ""))) {
+        return jsonUserFacingError("Seuls les Spotlight confirmés peuvent être supprimés depuis iNrCy.", { status: 409, code: "snapchat_delete_unsupported" });
+      }
+      if (channel === "dailymotion" && (channelResult.ok !== true || channelResult.pending === true || channelResult.status === "processing" ||
+          !/^dailymotion:[A-Za-z0-9]{1,64}:[A-Za-z0-9]{1,64}$/.test(previousExternalId || ""))) {
+        return jsonUserFacingError("Aucune vidéo Dailymotion confirmée à supprimer.", { status: 409, code: "dailymotion_delete_unavailable" });
+      }
+      if (channel === "bluesky" && (!previousExternalId || channelResult.ok !== true)) {
+        return jsonUserFacingError("Aucune publication Bluesky confirmée à supprimer.", { status: 409, code: "bluesky_delete_unavailable" });
+      }
       if (channel === "x" && !previousExternalId) {
         return jsonUserFacingError("Publication X introuvable dans l’historique iNr’Send.", {
           status: 404, code: "publication_external_id_missing",

@@ -3,6 +3,9 @@ export const DASHBOARD_OAUTH_CHANNELS = [
   "facebook",
   "instagram",
   "threads",
+  "bluesky",
+  "dailymotion",
+  "snapchat",
   "linkedin",
   "tiktok",
   "youtube_shorts",
@@ -165,7 +168,7 @@ export function buildOfficialDashboardChannelState(payload: unknown): OfficialDa
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
   const states = payload as Record<string, any>;
   const hasEveryBootChannel = DASHBOARD_BOOT_CHANNELS.every((channel) => (
-    (channel === "threads" || states[channel] && typeof states[channel] === "object") && !Array.isArray(states[channel])
+    (channel === "threads" || channel === "bluesky" || channel === "snapchat" || channel === "dailymotion" || states[channel] && typeof states[channel] === "object") && !Array.isArray(states[channel])
   ));
   if (!hasEveryBootChannel || !states.mails || typeof states.mails !== "object") return null;
 
@@ -173,6 +176,9 @@ export function buildOfficialDashboardChannelState(payload: unknown): OfficialDa
   const facebook = states.facebook;
   const instagram = states.instagram;
   const threads = states.threads || {};
+  const bluesky = states.bluesky || {};
+  const dailymotion = states.dailymotion || {};
+  const snapchat = states.snapchat || {};
   const linkedin = states.linkedin;
   const tiktok = states.tiktok;
   const youtube = states.youtube_shorts;
@@ -214,6 +220,24 @@ export function buildOfficialDashboardChannelState(payload: unknown): OfficialDa
     threadsConnectionStatus: canonicalStatus(threads),
     threadsUsername: String(threads.pilotEnabled ? threads.username || "" : ""),
     threadsUrl: String(threads.pilotEnabled ? threads.profile_url || "" : ""),
+    blueskyAccountConnected: Boolean(bluesky.premiumSocialAccess && bluesky.accountConnected),
+    dailymotionAccountConnected: Boolean(dailymotion.premiumSocialAccess && dailymotion.accountConnected),
+    blueskyConnected: Boolean(bluesky.premiumSocialAccess && bluesky.connected && !bluesky.requiresUpdate),
+    dailymotionConnected: Boolean(dailymotion.premiumSocialAccess && dailymotion.connected && !dailymotion.requiresUpdate),
+    blueskyRequiresUpdate: Boolean(bluesky.premiumSocialAccess && bluesky.requiresUpdate),
+    dailymotionRequiresUpdate: Boolean(dailymotion.premiumSocialAccess && dailymotion.requiresUpdate),
+    blueskyConnectionStatus: canonicalStatus(bluesky),
+    dailymotionConnectionStatus: canonicalStatus(dailymotion),
+    blueskyUsername: String(bluesky.premiumSocialAccess ? bluesky.username || "" : ""),
+    dailymotionUsername: String(dailymotion.premiumSocialAccess ? dailymotion.username || "" : ""),
+    blueskyUrl: String(bluesky.premiumSocialAccess ? bluesky.profile_url || "" : ""),
+    dailymotionUrl: String(dailymotion.premiumSocialAccess ? dailymotion.profile_url || "" : ""),
+    snapchatAccountConnected: Boolean(snapchat.premiumSocialAccess && snapchat.accountConnected),
+    snapchatConnected: Boolean(snapchat.premiumSocialAccess && snapchat.connected && !snapchat.requiresUpdate),
+    snapchatRequiresUpdate: Boolean(snapchat.premiumSocialAccess && snapchat.requiresUpdate),
+    snapchatConnectionStatus: canonicalStatus(snapchat),
+    snapchatUsername: String(snapchat.premiumSocialAccess ? snapchat.username || "" : ""),
+    snapchatUrl: String(snapchat.premiumSocialAccess ? snapchat.profile_url || "" : ""),
     linkedinAccountConnected: Boolean(linkedin.accountConnected),
     linkedinConnected: Boolean(linkedin.connected),
     linkedinConnectionStatus: canonicalStatus(linkedin),

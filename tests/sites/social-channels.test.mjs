@@ -6,6 +6,7 @@ import { compositionProject } from './composition-renderer.fixture.mjs';
 const load = modules({
   '@/lib/supabaseAdmin': {supabaseAdmin:{}},
   '@/lib/metaChannelRolloutServer': {},
+  '@/lib/premiumSocialAccess': {},
 });
 const {resolveSiteSocialChannels,siteFooterChannelsChanged} = load('lib/sites/siteSocialChannels.ts');
 const {buildStaticSiteBundle} = load('lib/sites/siteStaticBundle.ts');
@@ -82,14 +83,65 @@ test('the public channel projection is scoped to the current account and avoids 
     const chain = {
       select(columns){call.columns=columns;return this;},
       eq(key,id){assert.equal(key,'user_id');assert.equal(id,ACCOUNT);return this;},
-      in(){return this;},order(){return this;},
+      in(key, products){
+        assert.equal(key, 'product');
+        assert.equal(products.includes('snapchat') || products.includes('bluesky'), false);
+        return this;
+      },order(){return this;},
       abortSignal(){return table==='integrations'?Promise.resolve({data:[],error:null}):this;},
       maybeSingle(){return Promise.resolve({data:{x:'https://x.com/atelier'},error:null});},
     };
     return chain;
   }};
-  const reader = modules({'@/lib/supabaseAdmin':{supabaseAdmin:client},'@/lib/metaChannelRolloutServer':{isMetaChannelPilotEnabledForAccount:async(_,id)=>id===ACCOUNT}})('lib/sites/siteSocialChannels.ts');
+  const reader = modules({'@/lib/premiumSocialAccess':{hasPremiumSocialAccess:async id=>{assert.equal(id, ACCOUNT);return false;}},'@/lib/supabaseAdmin':{supabaseAdmin:client},'@/lib/metaChannelRolloutServer':{isMetaChannelPilotEnabledForAccount:async(_,id)=>id===ACCOUNT}})('lib/sites/siteSocialChannels.ts');
   assert.deepEqual(await reader.readSiteSocialChannels(ACCOUNT,new AbortController().signal),[{channel:'x',url:'https://x.com/atelier'}]);
   assert.equal(calls.length,2);
   for(const {columns} of calls)assert.doesNotMatch(columns,/(?:^|,)(?:\*|meta|settings)(?:,|$)|token|secret|email/iu);
+});
+
+test('Snapchat is absent from public profiles until release, even with cached Premium links', () => {
+  const links = resolveSiteSocialChannels({}, [row('snapchat', { username: 'atelier' })], true, true);
+  assert.deepEqual(links, []);
+});
+
+test('only active Premium profiles reach previews, static footers and structured data', (t) => {
+  const old = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  t.after(() => {
+    if (old === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = old;
+  });
+  process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = 'true';
+  const identity = 'did:plc:abcdefghijklmnopqrstuvwx';
+  const profiles = [
+    row('bluesky', { resource_id: identity, profile: 'https://bsky.app/profile/unrelated.example' }),
+    row('snapchat', { username: 'atelier', resource_label: 'private label' }),
+  ];
+  const staleSettings = { bluesky: 'https://bsky.app/profile/old.example', snapchat: 'https://www.snapchat.com/add/old' };
+  const expected = [
+    { channel: 'bluesky', url: 'https://bsky.app/profile/' + identity },
+    { channel: 'snapchat', url: 'https://www.snapchat.com/add/atelier' },
+  ];
+  assert.deepEqual(resolveSiteSocialChannels(staleSettings, profiles, true), []);
+  assert.deepEqual(resolveSiteSocialChannels(staleSettings, profiles, true, false), []);
+  const socialLinks = resolveSiteSocialChannels(staleSettings, profiles, false, true);
+  assert.deepEqual(socialLinks, expected);
+  for (const patch of [{status:'disconnected'}, {status:'account_connected'}, {reconnect:'true'}, {reconnect:true}, {source:'other'}]) {
+    const stale = profiles.map(item=>({...item,...patch}));
+    assert.deepEqual(resolveSiteSocialChannels(staleSettings, stale, true, true), []);
+  }
+  assert.deepEqual(resolveSiteSocialChannels(staleSettings, [
+    row('bluesky',{resource_id:'user-controlled?payload=1'}), row('snapchat',{username:'account?token=bad'}),
+  ], true, true), []);
+  const model = project();
+  const bundle = buildStaticSiteBundle(input({ project:model, socialLinks }));
+  const html = bundle.files.find(file=>file.path==='index.html').content;
+  for (const view of [html, renderStaticSiteBody({project:model,pageId:'home',socialLinks})]) {
+    for (const {url} of expected) assert.ok(view.includes('href="'+url+'"'));
+    assert.match(view, /<span>Bluesky<\/span>/u);
+    assert.match(view, /<span>Snapchat<\/span>/u);
+    assert.doesNotMatch(view,/private label|old\.example|unrelated\.example/u);
+  }
+  assert.ok(html.includes('"sameAs":'+JSON.stringify(expected.map(item=>item.url))));
+  assert.equal(siteFooterChannelsChanged(bundle.files, []), true);
+  assert.equal(siteFooterChannelsChanged(bundle.files, socialLinks), false);
 });

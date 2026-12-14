@@ -206,7 +206,10 @@
       "documents": "默认设置",
       "threads": "配置 — Threads",
       "factures": "订阅发票",
-      "inr_directory": "设置 — iNr’Annuaire"
+      "inr_directory": "设置 — iNr’Annuaire",
+      "snapchat": "配置 — Snapchat",
+      "bluesky": "配置 — Bluesky",
+      "dailymotion": "配置 — Dailymotion"
     }
   },
   "hero": {
@@ -499,6 +502,24 @@
       "description": "让您的企业展示在 inrcy.com",
       "view": "查看名录",
       "connect": "配置"
+    },
+    "snapchat": {
+      "name": "Snapchat",
+      "description": "发布快拍和 Spotlight 视频",
+      "view": "查看账户",
+      "connect": "连接"
+    },
+    "bluesky": {
+      "name": "Bluesky",
+      "description": "分享想法和最新动态",
+      "view": "查看账户",
+      "connect": "连接"
+    },
+    "dailymotion": {
+      "name": "Dailymotion",
+      "description": "在您的频道上发布视频",
+      "view": "查看账户",
+      "connect": "连接"
     }
   },
   "bubble": {
@@ -1027,7 +1048,10 @@
     "inrSearch": "根据您的个人资料和帖子创建公开的 iNrCy 页面，并可选择是否将其显示在 iNrCy 目录中。",
     "threads": "分享动态并与社区交流。选择可用的发布格式和默认格式。",
     "pinterest": "将图片发布到您账号的画板。可在气泡中选择画板或创建新画板。",
-    "x": "将动态和帖子分享到您的 X 账号，让您的线上形象保持活跃。"
+    "x": "将动态和帖子分享到您的 X 账号，让您的线上形象保持活跃。",
+    "snapchat": "发布快拍和 Spotlight 视频. 每条快拍可包含一张照片或一段 5 至 300 秒的 MP4 视频。 一段 5 至 300 秒的 MP4 视频，描述最多 160 个字符。",
+    "bluesky": "分享想法和最新动态. 最多 300 个字符，可附加 4 张图片或 1 段视频。",
+    "dailymotion": "在您的频道上发布视频。一个 MP4 视频，转换后不超过 75 MB。标题为必填项，最多 255 个字符。描述最多 3000 个字符。"
   },
   "helpCenter": {
     "title": "iNrCy 帮助",
@@ -2447,5 +2471,10 @@
     "refinementModeRequired": "选择“自动”以结合设计、文案和搜索优化方面的修改。",
     "creationBudgetExceeded": "此步骤将超出该页数网站的创建预算。",
     "generationPipelineRecovery": "某个 AI 步骤的结果有待核实。请继续已保存的请求，不要重新开始创建。"
+  },
+  "premiumSocial": {
+    "profile": "Snapchat 公开个人资料",
+    "chooseProfile": "选择您的公开个人资料。",
+    "unavailable": "暂时无法连接。"
   }
 }

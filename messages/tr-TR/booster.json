@@ -3190,5 +3190,21 @@
   "schedule_timezone": "Saat dilimi: {timezone}",
   "schedule_invalid_local_time": "Saat değişikliği nedeniyle {timezone} saat diliminde bu saat yok veya birden fazla kez geçiyor. Başka bir saat seçin.",
   "schedule_partial_saved": "{total} planlamadan {saved} tanesi kaydedildi. Yalnızca kalanları kaydetmek için formu değiştirmeden tekrar deneyin.",
-  "schedule_partial_changed": "Bir kısmı zaten kaydedildi. Aynı seçimlerle tekrar deneyin veya formu kapatıp kaydedilen öğeleri düzenleyin."
+  "schedule_partial_changed": "Bir kısmı zaten kaydedildi. Aynı seçimlerle tekrar deneyin veya formu kapatıp kaydedilen öğeleri düzenleyin.",
+  "snapchat_story_hint": "Her hikâye için bir fotoğraf veya 5–300 saniyelik bir MP4 video.",
+  "snapchat_spotlight_hint": "5–300 saniyelik bir MP4 video ve en fazla 160 karakterlik bir açıklama.",
+  "bluesky_format_hint": "En fazla 300 karakter ve en fazla 4 görsel veya 1 video.",
+  "bluesky_final_text": "Bluesky gönderisinin son hâli",
+  "snapchat_final_text": "Snapchat açıklaması",
+  "snapchat_video_required": "Spotlight’ı etkinleştirmek için bir video seçin.",
+  "snapchat_caption_hint": "Tek satırda en fazla 250 karakter kullanın. Latin, Yunan veya Kiril alfabesiyle yazın ve emoji kullanmayın.",
+  "snapchat_spotlight_processing": "Spotlight gönderisi Snapchat’in onayını bekliyor.",
+  "dailymotion_video_required": "Dailymotion için bir video seçin.",
+  "dailymotion_final_text": "Dailymotion için son açıklama",
+  "dailymotion_format_hint": "Dönüştürüldükten sonra en fazla 75 MB boyutunda bir MP4 video. En fazla 255 karakterlik başlık zorunludur. Açıklama en fazla 3000 karakter olabilir.",
+  "dailymotion_audience": "Bu video çocuklar için mi hazırlandı?",
+  "dailymotion_audience_required": "Videonun çocuklar için hazırlanıp hazırlanmadığını belirtin.",
+  "dailymotion_title_required": "Dailymotion için bir başlık ekleyin.",
+  "dailymotion_for_kids": "Evet, çocuklar için",
+  "dailymotion_not_for_kids": "Hayır"
 }

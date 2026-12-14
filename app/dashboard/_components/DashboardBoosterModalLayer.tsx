@@ -61,7 +61,7 @@ export default function DashboardBoosterModalLayer({
   onClose: () => void;
   companyName?: string;
   initialChannelIdentity?: BoosterChannelIdentitySeed;
-  initialConnectedChannels?: Partial<Record<"site_web" | "inr_search" | "gmb" | "facebook" | "instagram" | "threads" | "linkedin" | "x" | "tiktok" | "youtube_shorts" | "pinterest", boolean>>;
+  initialConnectedChannels?: Partial<Record<"site_web" | "inr_search" | "gmb" | "facebook" | "instagram" | "threads" | "snapchat" | "bluesky" | "dailymotion" | "linkedin" | "x" | "tiktok" | "youtube_shorts" | "pinterest", boolean>>;
 }) {
   const i18nT = useTranslations("booster");
   const dashboardT = useTranslations("dashboard");

@@ -1205,6 +1205,9 @@ async function loadInrSearchPublicPageUncached(slug: string): Promise<InrSearchP
     { key: "facebook", label: "Facebook", url: normalizeExternalUrl(channelStates.facebook.page_url) },
     { key: "instagram", label: "Instagram", url: normalizeExternalUrl(channelStates.instagram.profile_url) },
     ...(channelStates.threads.pilotEnabled && channelStates.threads.connected ? [{ key: "threads", label: "Threads", url: normalizeExternalUrl(channelStates.threads.profile_url) }] : []),
+    ...(channelStates.snapchat?.premiumSocialAccess && channelStates.snapchat.connected ? [{ key: "snapchat", label: "Snapchat", url: normalizeExternalUrl(channelStates.snapchat.profile_url) }] : []),
+    ...(channelStates.bluesky?.premiumSocialAccess && channelStates.bluesky.connected ? [{ key: "bluesky", label: "Bluesky", url: normalizeExternalUrl(channelStates.bluesky.profile_url) }] : []),
+    ...(channelStates.dailymotion?.premiumSocialAccess && channelStates.dailymotion.connected ? [{ key: "dailymotion", label: "Dailymotion", url: normalizeExternalUrl(channelStates.dailymotion.profile_url) }] : []),
     { key: "linkedin", label: "LinkedIn", url: normalizeExternalUrl(channelStates.linkedin.organization_url || channelStates.linkedin.profile_url) },
     { key: "x", label: "X", url: normalizeExternalUrl(channelStates.x.profile_url) },
     { key: "tiktok", label: "TikTok", url: normalizeExternalUrl(channelStates.tiktok.profile_url) },
@@ -1287,6 +1290,17 @@ const loadInrSearchPublicPageCached = cache(async (slugValue: string) => {
     { revalidate: 300, tags: [getInrSearchPublicPageCacheTag(slug)] },
   );
   const cachedPage = await readCachedPage();
+  if (cachedPage?.socialLinks.some(link => link.key === "bluesky" || link.key === "snapchat" || link.key === "dailymotion")) {
+    // Public pages are cached independently of account changes and disconnections.
+    // Re-check the canonical profile before rendering both links and structured data.
+    const { activeSocialProfiles } = await import("@/lib/inrBadgeSocial");
+    const profiles = await activeSocialProfiles(cachedPage.userId);
+    return { ...cachedPage, socialLinks: cachedPage.socialLinks.flatMap(link => {
+      if (link.key !== "bluesky" && link.key !== "snapchat" && link.key !== "dailymotion") return [link];
+      const url = profiles[link.key];
+      return url ? [{ ...link, url }] : [];
+    }) };
+  }
   if (cachedPage) return cachedPage;
 
   // A cached miss is never authoritative. Retry outside `unstable_cache` so a

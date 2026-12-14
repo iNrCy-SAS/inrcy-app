@@ -19,7 +19,7 @@ export function getPublicationMediaPoolDefaults(
   const modes: Partial<Record<ChannelKey, ChannelMediaMode>> = {};
   const selections: Partial<Record<ChannelKey, string[]>> = {};
   for (const channel of channels) {
-    if (channel === "youtube_shorts") {
+    if (channel === "youtube_shorts" || channel === "dailymotion") {
       modes[channel] = hasVideo ? "video" : "none";
     } else if (imageKeys.length) {
       modes[channel] = "images";

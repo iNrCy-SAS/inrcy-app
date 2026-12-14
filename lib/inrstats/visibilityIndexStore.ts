@@ -5,6 +5,7 @@ import type { ChannelStates } from "@/lib/channelConnectionState";
 import type { InrstatsChannelBlocksByChannel } from "@/lib/inrstats/channelBlocks";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getDefaultSnapshotDate } from "@/lib/stats/snapshotWindow";
+import { isChannelReleased } from "../socialChannelRelease.ts";
 import { visibilityIndexBasis, visibilityIndexCoefficient, visibilityMetric, VISIBILITY_INDEX_CHANNELS, type VisibilityIndexChannel } from "./visibilityIndexModel";
 import { visibilityDay } from "./visibilityIndexSnapshots";
 import { measuredStatsVisibility } from "./visibilitySignals";
@@ -47,7 +48,13 @@ export async function captureVisibilityIndex(args: { userId: string; bulk: Offic
     if (coefficient === null) throw new Error("visibility_account_date_invalid");
     const own = await ownSignals(supabaseAdmin, args.userId, now);
     const activity = object(args.activity);
-    const channels: VisibilityIndexChannel[] = VISIBILITY_INDEX_CHANNELS.map(key => {
+    // Preserve all 14 legacy rows. Extra rows require both the release and
+    // the per-provider server grant, including before a profile is connected.
+    const visibleKeys = VISIBILITY_INDEX_CHANNELS.filter(key => {
+      if (key !== "bluesky" && key !== "snapchat" && key !== "dailymotion") return true;
+      return isChannelReleased(key) && args.channelStates[key]?.premiumSocialAccess === true;
+    });
+    const channels: VisibilityIndexChannel[] = visibleKeys.map(key => {
       const internal = key === "inrbadge" || key === "inr_search" || key === "mails";
       const block = !internal ? args.bulk.blocks[key] : null;
       const connected = key === "inrbadge" ? true : key === "inr_search" ? args.channelStates.inr_search.connected : key === "mails" ? args.channelStates.mails.connected && !args.channelStates.mails.requiresUpdate : Boolean(block?.connection.statsConnected && !block.connection.requiresUpdate);
@@ -77,7 +84,7 @@ export async function captureVisibilityIndex(args: { userId: string; bulk: Offic
         potential: internal ? null : visibilityMetric(block?.opportunities),
       };
     });
-    const rows = ["all", ...VISIBILITY_INDEX_CHANNELS].map(key => {
+    const rows = ["all", ...visibleKeys].map(key => {
       const basis = visibilityIndexBasis(key === "all" ? channels : channels.filter(channel => channel.key === key));
       return { channel_key: key, score: Math.round(basis.base * coefficient * 10000) / 10000, inputs: basis.inputs };
     });

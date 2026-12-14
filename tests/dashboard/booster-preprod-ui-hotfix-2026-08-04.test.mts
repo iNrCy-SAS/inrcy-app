@@ -13,12 +13,12 @@ test("manual mode keeps real image and video file inputs mounted", () => {
   assert.match(publishModal, /ref=\{videoInputRef\}[\s\S]*accept=\{BOOSTER_VIDEO_ACCEPT\}/);
 });
 
-test("explicit per-channel media removal wins for TikTok and YouTube", () => {
+test("explicit per-channel media removal wins for TikTok, YouTube and Dailymotion", () => {
   const noneIndex = publishModal.indexOf('if (explicit === "none") return "none"');
-  const youtubeIndex = publishModal.indexOf('if (channel === "youtube_shorts")');
+  const videoOnlyIndex = publishModal.indexOf('if (channel === "youtube_shorts" || channel === "dailymotion") return hasVideo ? "video" : "none"');
   const tiktokIndex = publishModal.indexOf('if (channel === "tiktok")');
   assert.ok(noneIndex >= 0);
-  assert.ok(noneIndex < youtubeIndex);
+  assert.ok(noneIndex < videoOnlyIndex);
   assert.ok(noneIndex < tiktokIndex);
 });
 

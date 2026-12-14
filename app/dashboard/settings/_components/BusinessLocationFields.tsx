@@ -1,5 +1,6 @@
 "use client";
 
+import { isChannelReleased } from "@/lib/socialChannelRelease";
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
@@ -30,6 +31,7 @@ const EMPTY_LOCATION: BusinessLocation = { postalCode: "", city: "" };
 const SOURCE_LABELS: Record<string, string> = {
   google_business: "Google Business", facebook: "Facebook", instagram: "Instagram", linkedin: "LinkedIn",
   threads: "Threads", x: "X", twitter: "X", youtube: "YouTube", tiktok: "TikTok", pinterest: "Pinterest",
+  snapchat: "Snapchat", bluesky: "Bluesky", dailymotion: "Dailymotion",
 };
 
 function locationSignature(location: BusinessLocation) {
@@ -253,7 +255,7 @@ const BusinessLocationFields = forwardRef<BusinessLocationFieldsHandle, Props>(f
               disabled={fieldsDisabled} placeholder={t("mainContentAreaPlaceholder")}
               onChange={(event) => { setError(""); publishDraft({ ...draftRef.current, city: event.target.value }); }} />
           </label>
-          {source ? <span className={styles.hint}>{t("locationSource", { source: SOURCE_LABELS[source] || source })}</span> : null}
+          {source && isChannelReleased(source) ? <span className={styles.hint}>{t("locationSource", { source: SOURCE_LABELS[source] || source })}</span> : null}
         </div>
         <div className={styles.target}>
           <label className={styles.checkbox} htmlFor={`${inputId}-use-location`}>

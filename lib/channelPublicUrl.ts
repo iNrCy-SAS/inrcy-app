@@ -4,6 +4,9 @@ export const EDITABLE_CHANNEL_PUBLIC_URL_CHANNELS = [
   "facebook",
   "instagram",
   "threads",
+  "bluesky",
+  "dailymotion",
+  "snapchat",
   "linkedin",
   "tiktok",
   "youtube_shorts",
@@ -146,6 +149,19 @@ function hasExpectedNetworkDestination(
     case "instagram":
       return isHostOrSubdomain(hostname, "instagram.com") &&
         segments.length === 1 && !INSTAGRAM_NON_PROFILE_PATHS.has(segments[0] || "");
+    case "dailymotion":
+      return stripWww(hostname) === "dailymotion.com" && segments.length === 1 &&
+        /^[a-z0-9_-][a-z0-9._-]{0,149}$/i.test(segments[0] || "") && !/^(?:video|playlist|embed|search|signup|signin|studio|upload|legal|settings|partner|watch|live)$/i.test(segments[0] || "");
+    case "bluesky": {
+      if (stripWww(hostname) !== "bsky.app" || segments.length !== 2 || segments[0] !== "profile") return false;
+      const actor = segments[1] || "";
+      if (/^did:plc:[a-z2-7]{24}$/.test(actor)) return true;
+      const handle = actor.replace(/^did:web:/, "");
+      return handle.length <= 253 && handle.includes(".") && /^[a-z]/.test(handle.split(".").at(-1) || "") &&
+        handle.split(".").every(label => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/.test(label));
+    }
+    case "snapchat":
+      return stripWww(hostname) === "snapchat.com" && segments.length === 2 && ["add", "t"].includes(segments[0]) && /^[a-z0-9._-]{1,64}$/i.test(segments[1] || "");
     case "threads":
       return ["threads.com", "threads.net"].includes(stripWww(hostname)) && segments.length === 1 && /^@[a-z0-9_.]+$/.test(segments[0] || "");
     case "linkedin": {
@@ -314,6 +330,13 @@ export function normalizeChannelPublicUrl(
   }
   if (!isPublicHostname(parsed.hostname)) {
     return { ok: false, code: "invalid_url" };
+  }
+  if (channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") {
+    if (parsed.protocol !== "https:" || parsed.port || /%2f|%5c/i.test(parsed.pathname) || raw.length > 2048) {
+      return { ok: false, code: "invalid_url" };
+    }
+    // Keep only the public profile. Referral parameters never belong to the stored identity.
+    parsed.search = "";
   }
   if (!hasExpectedNetworkDestination(channel, parsed, target)) {
     return { ok: false, code: "wrong_host" };

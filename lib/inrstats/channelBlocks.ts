@@ -116,6 +116,9 @@ function getOverviewError(channel: DashboardChannelKey, overview: Overview | nul
     facebook: ['facebook'],
     instagram: ['instagram'],
     threads: ['threads'],
+    bluesky: ['bluesky'],
+    dailymotion: ['dailymotion'],
+    snapchat: ['snapchat'],
     linkedin: ['linkedin'],
     x: ['x'],
     tiktok: ['tiktok'],
@@ -180,7 +183,13 @@ function mapChannelConnection(channel: DashboardChannelKey, states: ChannelState
       };
     }
     case 'threads':
+    case 'bluesky':
+    case 'dailymotion':
+    case 'snapchat':
     case 'instagram': {
+      if ((channel === 'snapchat' || channel === 'bluesky' || channel === 'dailymotion') && !states[channel]?.premiumSocialAccess) {
+        return createEmptyChannelConnection();
+      }
       const state = states[channel];
       return {
         connected: state.connected,

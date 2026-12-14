@@ -559,6 +559,9 @@ export function getRequiredImageFormatsForChannel(
   if (
     channel === "facebook" ||
     channel === "threads" ||
+    channel === "bluesky" ||
+    channel === "snapchat" ||
+    channel === "dailymotion" ||
     channel === "linkedin" ||
     channel === "x" ||
     channel === "tiktok" ||

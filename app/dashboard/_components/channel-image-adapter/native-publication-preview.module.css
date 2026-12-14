@@ -107,3 +107,19 @@
  .deviceTabs button { min-width: 70px; padding: 6px 8px; gap: 5px; font-size: 11px; }
  .deviceTabs svg { width: 14px; height: 14px; }
 }
+
+.scene[data-channel="bluesky"] .media { margin: 0 16px; border-radius: 12px; }
+.scene[data-channel="bluesky"] .postActions { color: #536b82; border-top: 0; justify-content: space-between; }
+.scene[data-channel="bluesky"] .avatar { background: #1185fe; }
+.scene[data-channel="dailymotion"] .post { color: #141721; border-radius: 14px; }
+.scene[data-channel="dailymotion"] .avatar { background: #10233d; color: #80e8ec; }
+.scene[data-channel="dailymotion"] .copy { padding: 16px 18px 8px; overflow-wrap: anywhere; }
+.scene[data-channel="dailymotion"] .contentText > strong { font-size: 19px; line-height: 1.25; }
+.scene[data-channel="dailymotion"] .cta { border: 0; padding: 0; color: #125cba; background: transparent; overflow-wrap: anywhere; }
+.videoIdentity { display: flex; align-items: center; justify-content: space-between; padding-right: 18px; }
+.videoIdentity > span { display: flex; gap: 16px; }
+.videoIdentity .accountHeader { min-width: 0; padding-bottom: 16px; }
+.videoIdentity .moreMenu { display: none; }
+.missingVideo { aspect-ratio: 16 / 9; display: grid; place-items: center; color: #d7efff; background: #0c1522; text-align: center; padding: 12px; }
+.scene[data-channel="snapchat"] .avatar { background: #fffc00; color: #10131d; }
+.scene[data-channel="snapchat"] .verticalCaption .copy { background: #05070a9c; padding: 8px; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }

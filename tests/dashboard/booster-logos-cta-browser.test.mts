@@ -74,7 +74,7 @@ function addMessages(messages: Record<string, unknown>, prefix: string) {
 }
 for (const namespace of ["settings", "booster", "dashboard", "mails"]) addMessages(JSON.parse(read(`messages/fr-FR/${namespace}.json`)), namespace + ".");
 const fixture = `
-const sources=${JSON.stringify(sources)},dependencies=${JSON.stringify(dependencies)},cache={},process={env:{NODE_ENV:'production'}};
+const sources=${JSON.stringify(sources)},dependencies=${JSON.stringify(dependencies)},cache={},process={env:{NODE_ENV:'production',NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED:new URLSearchParams(location.search).get('daily'),NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED:new URLSearchParams(location.search).get('snap')}};
 const catalogAst=${JSON.stringify(catalogAst)};
 function formatMessage(nodes,values,pound){return nodes.map(node=>{
  if(node.type===0)return node.value;
@@ -90,7 +90,7 @@ window.fixtureScope={actor:'actor-a',account:'account-a'};window.saved={};window
 function load(name,from){
  if(name==='next-intl')return {useLocale:()=> 'fr-FR',useTranslations:namespace=>(key,values={})=>{const fullKey=(namespace?namespace+'.':'')+key;if(!catalogAst[fullKey])throw Error('Missing catalogue fixture key '+fullKey);return formatMessage(catalogAst[fullKey],values)}};
  if(name==='next/navigation')return {usePathname:()=>location.pathname};
- if(name.endsWith('DashboardViewerAccessProvider'))return {useDashboardViewerAccess:()=>({actorUserId:window.fixtureScope.actor,activeAccountId:window.fixtureScope.account,metaPilotEnabled:true})};
+ if(name.endsWith('DashboardViewerAccessProvider'))return {useDashboardViewerAccess:()=>({actorUserId:window.fixtureScope.actor,activeAccountId:window.fixtureScope.account,metaPilotEnabled:true,premiumSocialAccess:true,xChannelAccess:new URLSearchParams(location.search).get('x')==='true'})};
  if(name==='@/lib/browserAccountCache')return {getActiveBrowserUserId:()=>window.fixtureScope.account};
  if(name==='@/lib/multicompte/constants')return {ACTIVE_INRCY_ACCOUNT_EVENT:'fixture-account-change'};
  const key=dependencies[from]?.[name]||name;
@@ -132,6 +132,37 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await webkitBrowser?.close(); if (server) await new Promise<void>(resolve => server.close(() => resolve())); });
 
+test("Premium hides a paused Snapchat and restricted X even when the cached identities are connected", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  try {
+    await page.goto(origin + "/logo");
+    await page.waitForSelector("#root img");
+    const paths = await page.locator("#root img").evaluateAll(images => images.map(image => image.getAttribute("src")));
+    assert.ok(paths.includes("/icons/bluesky.svg"));
+    assert.ok(!paths.includes("/icons/snapchat.svg") && !paths.includes("/icons/x.svg"));
+    assert.equal(paths.length, order.length - 3);
+    await page.goto(origin + "/cta");
+    await page.getByRole("tab", { name: "Bluesky", exact: true }).waitFor();
+    for (const name of ["Snapchat", "X", "Dailymotion"]) assert.equal(await page.getByRole("tab", { name, exact: true }).count(), 0);
+  } finally { await page.close(); }
+});
+
+test("Premium still offers Snapchat and Bluesky when a previous Dailymotion connection is suspended", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  try {
+    await page.goto(origin + "/logo?snap=true&x=true");
+    await page.waitForSelector("#root img");
+    const paths = await page.locator("#root img").evaluateAll(images => images.map(image => image.getAttribute("src")));
+    assert.ok(paths.includes("/icons/bluesky.svg"));
+    assert.ok(paths.includes("/icons/snapchat.svg"));
+    assert.ok(!paths.includes("/icons/dailymotion.svg"));
+    assert.equal(paths.length, order.length - 1);
+    await page.goto(origin + "/cta?snap=true&x=true");
+    await page.getByRole("tab", { name: "Bluesky", exact: true }).waitFor();
+    assert.equal(await page.getByRole("tab", { name: "Dailymotion", exact: true }).count(), 0);
+  } finally { await page.close(); }
+});
+
 // Each browser/viewport has its own bounded budget and cleanup. A long suite
 // cannot consume the whole matrix's shared timeout before reaching WebKit.
 for (const engine of [chromium, webkit]) {
@@ -144,7 +175,7 @@ for (const engine of [chromium, webkit]) {
     try {
     const page = await context.newPage(); const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
-    await page.goto(`${origin}/logo`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${origin}/logo?daily=true&snap=true&x=true`, { waitUntil: "domcontentloaded" });
     assert.deepEqual(errors, [], "Logo browser module must mount without runtime errors");
     await page.waitForSelector("img");
     // Exercise the parent modal's initial desktop state on a mobile viewport, too.
@@ -198,7 +229,7 @@ for (const engine of [chromium, webkit]) {
 test("real CTA settings offer added actions on every compatible channel and preserve an explicit no-CTA after reload", { timeout: 60000 }, async () => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   const errors: string[] = [];page.on("pageerror", error => errors.push(error.message));
-  await page.goto(`${origin}/cta`);
+  await page.goto(`${origin}/cta?x=true`);
   assert.deepEqual(errors, [], "CTA browser module must mount without runtime errors");
   await page.waitForSelector('[data-ai-section="channel-ctas"]', { timeout: 4000 });
   for (const label of ["Site web", "Google Business", "Facebook", "Instagram", "Threads", "LinkedIn", "X", "TikTok", "YouTube", "Pinterest"]) {

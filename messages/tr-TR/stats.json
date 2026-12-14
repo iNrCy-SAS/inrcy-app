@@ -551,5 +551,6 @@
   "visibility_index_recording_method": "Her gün, o tarihte mevcut verilerle bir değer kaydedilir. Geçmiş değerler hiçbir zaman güncel rakamlarla yeniden hesaplanmaz. Veri toplanmayan günler boş kalır. Bir dönemi göstermek için yeterli ve güncel geçmiş veri gerekir.",
   "visibility_index_rewards_method": "Her aşama yalnızca bir kez mağazada kullanılabilen Atalet Birimleri (UI) kazandırır. Temel bonus 50 / 100 / 200 / 500 UI’dır. Aşama açıldığındaki katsayılar Basique ×0,5, Standard ×1, Premium ×1,5’tir. Plan değişikliği daha önce kazanılmış bir aşama için tekrar kredi sağlamaz.",
   "visibility_index_rewards_history_method": "Hesap yeterince eskiyse mevcut geçmiş istatistikler bir aşamanın geriye dönük onaylanmasını sağlayabilir. Bu işlem endeksin geçmiş değerlerini yeniden oluşturmaz.",
-  "stats_connect_x": "X hesabını bağla"
+  "stats_connect_x": "X hesabını bağla",
+  "stats_social_lifetime": "Bu dönemde yayımlanan iNrCy gönderilerinin yayından bu yana toplamları. {published} gönderinin {measured} tanesi ölçüldü."
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantChannelAllowed } from "./inrAssistantPremiumSocial.ts";
 import { matchesInrAssistantActionClause, inrAssistantMaskQuotedText } from "./inrAssistantActionClause.ts";
 
 import { jsonSchema, tool } from "ai";
@@ -113,7 +114,7 @@ function hours(value: string) {
 }
 
 /** Only reversible business fields; no OAuth, account IDs, provider settings, billing or arbitrary URLs. */
-export function createInrAssistantBusinessTools(options: { request: Request; accountId: string; actorUserId?: string; supabase: Pick<SupabaseClient, "from">; edition: DashboardEdition; currentUserMessage: string; canStartWork?: () => boolean }) {
+export function createInrAssistantBusinessTools(options: { request: Request; accountId: string; actorUserId?: string; supabase: Pick<SupabaseClient, "from">; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; canStartWork?: () => boolean }) {
   const { request, accountId, supabase, edition, currentUserMessage } = options;
   if (!accountId || accountId.length > 180 || !["basic", "standard", "premium", "founder"].includes(edition) || typeof currentUserMessage !== "string") throw new Error("Invalid assistant business scope.");
   const scope = async () => { if (request.signal.aborted || options.canStartWork?.() === false) return false; const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId && (!options.actorUserId || auth.authUserId === options.actorUserId); };
@@ -234,11 +235,14 @@ export function createInrAssistantBusinessTools(options: { request: Request; acc
     }),
     guideChannelConnection: tool({ strict: true,
       description: "Donner le parcours officiel vérifié pour créer/connecter/reconnecter un canal. Ne change aucun état de connexion, jeton ou droit. Le pro ouvre le lien Mes canaux dans l’application en gardant cette conversation puis suit Connecter/Reconnecter et l’autorisation officielle. Jamais de mot de passe ou de code dans le chat.",
-      inputSchema: jsonSchema<{ channel: string }>({ type: "object", properties: { channel: { type: "string", enum: ["facebook", "instagram", "linkedin", "gmb", "tiktok", "youtube_shorts", "x", "pinterest", "site_web", "mails", "inr_search", "inr_directory", "inrbadge", "threads"] } }, required: ["channel"], additionalProperties: false }),
+      inputSchema: jsonSchema<{ channel: string }>({ type: "object", properties: { channel: { type: "string", enum: ["facebook", "instagram", "linkedin", "gmb", "tiktok", "youtube_shorts", "x", "pinterest", "site_web", "mails", "inr_search", "inr_directory", "inrbadge", "threads", "snapchat", "bluesky", "dailymotion"].filter(channel => assistantChannelAllowed(options, channel)) } }, required: ["channel"], additionalProperties: false }),
       execute: async input => {
         const row = record(input);
-        const guideId: Record<string, string> = { facebook: "channel-facebook", instagram: "channel-instagram", linkedin: "channel-linkedin", gmb: "channel-google-business", tiktok: "channel-tiktok-youtube-x", youtube_shorts: "channel-tiktok-youtube-x", x: "channel-tiktok-youtube-x", pinterest: "channel-pinterest", site_web: "channel-site-web", mails: "channel-mails", inr_search: "channel-inrsearch-badge-threads", inr_directory: "channel-inrsearch-badge-threads", inrbadge: "channel-inrsearch-badge-threads", threads: "channel-inrsearch-badge-threads" };
+        const guideId: Record<string, string> = { facebook: "channel-facebook", instagram: "channel-instagram", linkedin: "channel-linkedin", gmb: "channel-google-business", tiktok: "channel-tiktok-youtube-x", youtube_shorts: "channel-tiktok-youtube-x", x: "channel-tiktok-youtube-x", pinterest: "channel-pinterest", site_web: "channel-site-web", mails: "channel-mails", inr_search: "channel-inrsearch-badge-threads", inr_directory: "channel-inrsearch-badge-threads", inrbadge: "channel-inrsearch-badge-threads", threads: "channel-inrsearch-badge-threads", snapchat: "channel-snapchat", bluesky: "channel-bluesky", dailymotion: "channel-dailymotion" };
         if (Object.keys(row).length !== 1 || typeof row.channel !== "string" || !Object.hasOwn(guideId, row.channel)) throw new Error("Canal invalide.");
+        if (["snapchat", "bluesky", "dailymotion", "x"].includes(row.channel) && (!assistantChannelAllowed(options, row.channel) || !await scope())) {
+          return { ok: false, status: "not_included", message: "Ce canal nécessite un abonnement Premium actif." };
+        }
         const guide = INR_ASSISTANT_ACCOUNT_GUIDES.find(item => item.id === guideId[row.channel as string]);
         const createHref = DASHBOARD_CHANNEL_CREATE_HREF_BY_KEY[row.channel as keyof typeof DASHBOARD_CHANNEL_CREATE_HREF_BY_KEY];
         return { ok: Boolean(guide), status: "navigation_required", readOnly: true, connectionPerformed: false, channel: row.channel, nextAction: { label: "Mes canaux", href: "/dashboard?action=channels" }, ...(createHref ? { createAction: { label: "Créer le canal sur son site officiel", href: createHref } } : {}), instructions: guide?.content || "Ouvrir Mes canaux, choisir le canal puis Connecter ou Reconnecter.", message: "La connexion nécessite l’autorisation officielle du titulaire dans l’application. Aucun accès n’a été connecté par cette lecture." };

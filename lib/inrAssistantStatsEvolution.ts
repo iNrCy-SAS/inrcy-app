@@ -1,3 +1,4 @@
+import { assistantChannelAllowed, type AssistantSocialScope } from "./inrAssistantPremiumSocial.ts";
 import type { CubeKey, Overview } from "../app/dashboard/stats/stats.shared.types.ts";
 import { statsCalendarMonths } from "../app/dashboard/stats/stats.months.ts";
 import { monthlyMeasuredStats, commonMonthlyChange } from "../app/dashboard/stats/stats.monthly-metrics.ts";
@@ -8,10 +9,12 @@ const metric = (value: unknown) => typeof value === "number" && Number.isFinite(
 
 /** The exact calendar windows and measured metrics used by Évolution mensuelle.
  * Unknown/unsupported months remain null, including the first incomplete week. */
-export async function readInrAssistantStatsEvolution(options: {
+export async function readInrAssistantStatsEvolution(options: AssistantSocialScope & {
   channel: CubeKey | null; read: (path: string) => Promise<unknown>; stillCurrent: () => Promise<boolean>; now?: Date;
 }) {
-  const keys: CubeKey[] = options.channel ? [options.channel] : ["inrbadge", "site_web", "gmb", "inr_search", "facebook", "instagram", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"];
+  const candidates: CubeKey[] = options.channel ? [options.channel] : ["inrbadge", "site_web", "gmb", "inr_search", "facebook", "instagram", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x", "snapchat", "bluesky", "dailymotion"];
+  const keys = candidates.filter(key => assistantChannelAllowed(options, key));
+  if (!keys.length) return { ok: false, status: "blocked", message: "Ce canal n’est pas accessible pour cet établissement." };
   const periods = statsCalendarMonths(options.now);
   const needsInternal = keys.some(channel => channel === "inrbadge" || channel === "inr_search");
   const internalPromise = needsInternal ? options.read("/api/inrstats/evolution").catch(() => null) : Promise.resolve(null);

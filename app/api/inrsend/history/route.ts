@@ -1,5 +1,5 @@
 import { projectInstagramDeletionStatus } from "@/lib/inrsend/instagramDeletionStatus";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { jsonUserFacingError } from "@/lib/apiUserFacingErrors";
 import { createSupabaseServer } from "@/lib/supabaseServer";
 import { resolveActiveInrcyAccountId } from "@/lib/multicompte/server";
@@ -1130,6 +1130,8 @@ function mapAgentPublicationFallbacks(rows: InrAgentActionRow[]): OutboxItem[] {
         idea: payload.idea || row.summary || "",
         mediaType: payload.mediaType || asRecord(payload.media).kind || null,
         mediaModeByChannel: payload.mediaModeByChannel || null,
+        snapchatMode: payload.snapchatMode || asRecord(payload.publishPayload).snapchatMode || null,
+        dailymotionForKids: payload.dailymotionForKids ?? asRecord(payload.publishPayload).dailymotionForKids ?? null,
         threadsPublicationSettings: payload.threadsPublicationSettings || asRecord(payload.publishPayload).threadsPublicationSettings || null,
         video: payload.video || (asRecord(payload.media).kind === "video" ? payload.media : null),
         images: payload.images || (asRecord(payload.media).kind === "image" ? [payload.media] : []),
@@ -1229,6 +1231,8 @@ function mapAgentScheduledPublicationFallbacks(
         idea: publishPayload.idea || row.summary || "",
         mediaType: publishPayload.mediaType || null,
         mediaModeByChannel: publishPayload.mediaModeByChannel || null,
+        snapchatMode: publishPayload.snapchatMode || null,
+        dailymotionForKids: publishPayload.dailymotionForKids ?? null,
         threadsPublicationSettings: publishPayload.threadsPublicationSettings || null,
         video: publishPayload.video || null,
         images: publishPayload.images || [],
@@ -1777,6 +1781,14 @@ export async function GET(req: Request) {
       page < MAX_HISTORY_PAGE && (filtered.length > end || scanTruncated);
 
     let items = filtered.slice(start, end);
+    // Reconcile moderation and encoding after responding, without resending media.
+    const pendingVideos = items.filter(item => item.source === "app_events" && item.raw?.type === "publish" &&
+      item.raw?.module === "booster" && (item.raw?.payload?.results?.dailymotion?.pending === true ||
+        item.raw?.payload?.results?.snapchat?.pending === true)).slice(0, 4).map(item => item.id);
+    if (pendingVideos.length) after(async () => {
+      const { reconcilePremiumSocialReceipts } = await import("@/lib/inrsend/premiumSocialStatus");
+      await Promise.allSettled(pendingVideos.map(id => reconcilePremiumSocialReceipts(activeUserId, id)));
+    });
     const historyFiles = await fetchInrSendHistoryFiles(
       supabase,
       activeUserId,

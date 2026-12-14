@@ -154,6 +154,7 @@
   },
   "dependencies": {
     "@ai-sdk/provider": "4.0.40",
+    "@atproto/oauth-client-node": "0.6.0",
     "@capacitor/android": "8.6.3",
     "@capacitor/app": "8.1.2",
     "@capacitor/browser": "8.0.5",

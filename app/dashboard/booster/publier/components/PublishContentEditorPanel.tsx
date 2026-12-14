@@ -107,6 +107,7 @@ type PublishContentEditorPanelProps = {
   onDuplicateContentToAllChannels: () => void;
   onAdjustGeneration?: () => void;
   adjustmentDisabled?: boolean;
+  snapchatMode?: "story" | "spotlight";
   instagramPublicationPlacement: MetaPrimaryPublicationPlacement;
   facebookPublicationPlacement: MetaPrimaryPublicationPlacement;
   onVoiceBusyChange?: (busy: boolean) => void;
@@ -137,6 +138,7 @@ export default function PublishContentEditorPanel({
   onDuplicateContentToAllChannels,
   onAdjustGeneration,
   adjustmentDisabled = false,
+  snapchatMode = "story",
   instagramPublicationPlacement,
   facebookPublicationPlacement,
   onVoiceBusyChange,
@@ -629,7 +631,7 @@ export default function PublishContentEditorPanel({
                 transition: "opacity 160ms ease",
               }}
             >
-              <div className={css.titleField}
+              {activeCard === "snapchat" ? <div role="note">{i18nT(snapchatMode === "spotlight" ? "snapchat_spotlight_hint" : "snapchat_caption_hint")}</div> : <div className={css.titleField}
                 data-active-field={activeTextField === "title"}
                 onFocusCapture={() => { if (!voiceBusy) setActiveTextField("title"); }}
                 onBlurCapture={() => rememberTextSelection("title")}
@@ -679,7 +681,7 @@ export default function PublishContentEditorPanel({
                   isSiteDisplayKey(activeCard) ? stripSiteTextFormatting(getDisplayPost(activeCard).title).length : getDisplayPost(activeCard).title.length,
                   CHANNEL_TEXT_GUIDELINES[activeCard].title,
                 )}
-              </div>
+              </div>}
               <div className={css.bodyField}
                 data-active-field={activeTextField === "content"}
                 onFocusCapture={() => { if (!voiceBusy) setActiveTextField("content"); }}
@@ -749,7 +751,7 @@ export default function PublishContentEditorPanel({
                         getDisplayPost(activeCard).content,
                       ).length
                     : getDisplayPost(activeCard).content.length,
-                  CHANNEL_TEXT_GUIDELINES[activeCard].content,
+                  activeCard === "snapchat" && snapchatMode === "spotlight" ? 160 : CHANNEL_TEXT_GUIDELINES[activeCard].content,
                 )}
               </div>
               <aside className={css.options}>
@@ -802,6 +804,7 @@ export default function PublishContentEditorPanel({
                   const activeWebsiteSourceLabel =
                     getLocalizedWebsiteSourceLabelForChannel(activeCard, ctaDefaults, runtimeT);
                   const ctaGridColumns = isMobile ? "minmax(0, 1fr)"
+                    : activeCard === "snapchat" && ctaMode === "website" ? "minmax(160px, .7fr) minmax(0, 1.3fr)"
                     : ctaMode === "website" || ctaMode === "custom" ? "minmax(180px, .8fr) minmax(0, 1.1fr) minmax(0, 1fr)"
                     : ctaMode === "call" ? "minmax(180px, .9fr) minmax(0, 1.1fr)" : "minmax(180px, .9fr)";
 
@@ -878,7 +881,7 @@ export default function PublishContentEditorPanel({
                                 }
                               />
                             </div>
-                            <div>
+                            {activeCard !== "snapchat" ? <div>
                               <div
                                 style={{
                                   fontSize: 12,
@@ -902,7 +905,7 @@ export default function PublishContentEditorPanel({
                                 style={lightFieldStyle}
                                 placeholder={i18nT("texte_du_bouton_ex_value_872ff84c", { value0: getLocalizedChannelDefaultCtaLabel("website", runtimeT) })}
                               />
-                            </div>
+                            </div> : null}
                           </>
                         ) : null}
                         {ctaMode === "call" ? (
@@ -1027,7 +1030,7 @@ export default function PublishContentEditorPanel({
                           lineHeight: 1.45,
                         }}
                       >
-                        {getLocalizedCtaModeHelp(
+                        {activeCard === "snapchat" ? i18nT(snapchatMode === "spotlight" ? "snapchat_video_required" : "snapchat_story_hint") : getLocalizedCtaModeHelp(
                           activeCard,
                           ctaMode,
                           runtimeT,
@@ -1078,7 +1081,7 @@ export default function PublishContentEditorPanel({
                           {ctaDefaults.phone}
                         </div>
                       ) : null}
-                      {ctaMode === "website" || ctaMode === "custom"
+                      {activeCard !== "snapchat" && (ctaMode === "website" || ctaMode === "custom")
                         ? renderLimitCounter(
                             activeCard === "x"
                               ? "CTA"
@@ -1091,6 +1094,8 @@ export default function PublishContentEditorPanel({
                   );
                 })()}
               </div>
+              {activeCard === "dailymotion" ? <div role="note">{i18nT("dailymotion_format_hint")}</div> : null}
+              {activeCard === "bluesky" ? <div role="note">{i18nT("bluesky_format_hint")}</div> : null}
               {activeCard === "instagram" ? (
                 <div>
                   <div
@@ -1252,7 +1257,7 @@ export default function PublishContentEditorPanel({
                               ctaDefaults?.youtubeAutoHashtags !== false,
                           },
                         ),
-                    CHANNEL_TEXT_GUIDELINES[activeCard].totalMax!,
+                    activeCard === "snapchat" && snapchatMode === "spotlight" ? 160 : CHANNEL_TEXT_GUIDELINES[activeCard].totalMax!,
                   )}
                 </div>
               ) : null}

@@ -40,6 +40,7 @@ export const INR_ASSISTANT_NAVIGATION = {
   document_settings: "/dashboard?panel=documents", badge: "/dashboard?panel=inrbadge",
   google_business: "/dashboard?panel=gmb", facebook: "/dashboard?panel=facebook",
   instagram: "/dashboard?panel=instagram", threads: "/dashboard?panel=threads",
+  snapchat: "/dashboard?panel=snapchat", bluesky: "/dashboard?panel=bluesky", dailymotion: "/dashboard?panel=dailymotion",
   linkedin: "/dashboard?panel=linkedin", tiktok: "/dashboard?panel=tiktok",
   youtube: "/dashboard?panel=youtube_shorts", pinterest: "/dashboard?panel=pinterest",
   x: "/dashboard?panel=x", website: "/dashboard?panel=site_web", search: "/dashboard?panel=inr_search",
@@ -224,7 +225,7 @@ const DIRECT_DESTINATION_ALIASES: ReadonlyArray<readonly [keyof typeof INR_ASSIS
   ["quotes", /^devis\b/], ["invoices", /^factures\b/],
   ["badge", /^(?:inr'?\s*)?badge\b/],
   ["google_business", /^(?:google business(?: profile)?|fiche google)\b/],
-  ["facebook", /^facebook\b/], ["instagram", /^instagram\b/], ["threads", /^threads\b/],
+  ["facebook", /^facebook\b/], ["instagram", /^instagram\b/], ["threads", /^threads\b/], ["snapchat", /^snapchat\b/], ["bluesky", /^(?:blue\s?sky|bsky)\b/], ["dailymotion", /^daily\s?motion\b/],
   ["linkedin", /^linkedin\b/], ["tiktok", /^tiktok\b/], ["youtube", /^youtube(?: shorts)?\b/],
   ["pinterest", /^pinterest\b/], ["x", /^(?:x|twitter)\b/],
   ["website", /^site (?:web|internet)\b/], ["search", /^(?:inr'?\s*)search\b/],
@@ -248,7 +249,7 @@ function channelConnectionNavigationRequest(message: string): (DirectNavigationR
   const opening = text.match(/^(?:(?:peux|pourrais|pouvez|pourriez)[ -](?:tu|vous)\s+)?(?:connecte(?:r|z)?|reconnecte(?:r|z)?|connect|reconnect)\s+(?:(?:mon|ma|mes|notre|le|la|les|my|the)\s+)?(?:(?:compte|canal|page|profil|fiche|account|channel)\s+)?/);
   if (!opening) return null;
   const remainder = text.slice(opening[0].length);
-  const channels = new Set(["google_business", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube", "pinterest", "x", "website", "search", "directory", "badge", "mail"]);
+  const channels = new Set(["google_business", "facebook", "instagram", "threads", "snapchat", "bluesky", "dailymotion", "linkedin", "tiktok", "youtube", "pinterest", "x", "website", "search", "directory", "badge", "mail"]);
   for (const [destination, pattern] of DIRECT_DESTINATION_ALIASES) {
     if (!channels.has(destination)) continue;
     const match = remainder.match(pattern);

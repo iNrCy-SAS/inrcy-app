@@ -40,7 +40,7 @@ function runtime() {
   return { requests, preferences: load<typeof Preferences>("lib/boosterCtaPreferences.ts"), cta: load<typeof Cta>("lib/boosterCta.ts"), google: load<typeof Google>("lib/googleBusiness.ts") };
 }
 
-test("every CTA channel accepts the four added link intents and keeps the selected destination through serialization", () => {
+test("link intents survive serialization while Snapchat keeps its dedicated destination out of the caption", () => {
   const h = runtime();
   for (const { key } of AI_CTA_CHANNELS) {
     for (const [choice, action] of Object.entries(BOOSTER_LINK_CTA_ACTIONS)) {
@@ -50,6 +50,12 @@ test("every CTA channel accepts the four added link intents and keeps the select
       const reloaded = JSON.parse(JSON.stringify(post));
       const normalized = h.cta.normalizeBoosterPostCtaForChannel(key, reloaded);
       assert.equal(normalized.ctaAction, action);assert.equal(normalized.ctaUrl, `https://business.example/${choice}`);
+      if (key === "snapchat") {
+        assert.deepEqual(h.preferences.getSupportedPreferredCtasForChannel(key), ["none", "site"]);
+        assert.equal(normalized.ctaMode, "website");
+        assert.equal(h.cta.buildBoosterMessage(key, normalized), normalized.content);
+        continue;
+      }
       assert.ok(h.preferences.getSupportedPreferredCtasForChannel(key).includes(choice as Preferences.BoosterPreferredCta));
       if (key === "gmb") assert.deepEqual(h.cta.getBoosterGmbCallToAction(normalized), { actionType: action, url: normalized.ctaUrl });
       else assert.ok(h.cta.buildBoosterMessage(key, normalized).includes(String(normalized.ctaUrl)), `${key} must retain its actual link in the published copy`);

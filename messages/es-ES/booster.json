@@ -3190,5 +3190,21 @@
   "schedule_timezone": "Zona horaria: {timezone}",
   "schedule_invalid_local_time": "Esta hora no existe o es ambigua en {timezone} por el cambio de hora. Elige otra hora.",
   "schedule_partial_saved": "Se han guardado {saved} de {total} programaciones. Reintenta sin cambiar el formulario para guardar solo las restantes.",
-  "schedule_partial_changed": "Algunos elementos ya están guardados. Repite las mismas opciones o cierra este formulario y edítalos en el calendario."
+  "schedule_partial_changed": "Algunos elementos ya están guardados. Repite las mismas opciones o cierra este formulario y edítalos en el calendario.",
+  "snapchat_story_hint": "Una foto o un vídeo MP4 de 5 a 300 s por historia.",
+  "snapchat_spotlight_hint": "Un vídeo MP4 de 5 a 300 s y una descripción de hasta 160 caracteres.",
+  "bluesky_format_hint": "Hasta 300 caracteres y un máximo de 4 imágenes o 1 vídeo.",
+  "bluesky_final_text": "Texto final en Bluesky",
+  "snapchat_final_text": "Descripción de Snapchat",
+  "snapchat_video_required": "Selecciona un vídeo para activar Spotlight.",
+  "snapchat_caption_hint": "Una sola línea de hasta 250 caracteres en alfabeto latino, griego o cirílico, sin emojis.",
+  "snapchat_spotlight_processing": "Spotlight está pendiente de aprobación por parte de Snapchat.",
+  "dailymotion_video_required": "Elige un vídeo para Dailymotion.",
+  "dailymotion_final_text": "Descripción final en Dailymotion",
+  "dailymotion_format_hint": "Un vídeo MP4 de hasta 75 MB tras la conversión. El título es obligatorio y admite hasta 255 caracteres. La descripción admite hasta 3000 caracteres.",
+  "dailymotion_audience": "¿Este vídeo está dirigido a niños?",
+  "dailymotion_audience_required": "Indica si el vídeo está dirigido a niños.",
+  "dailymotion_title_required": "Añade un título para Dailymotion.",
+  "dailymotion_for_kids": "Sí, para niños",
+  "dailymotion_not_for_kids": "No"
 }

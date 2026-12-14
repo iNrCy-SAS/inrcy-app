@@ -1074,5 +1074,7 @@
   "editor_expand_label": "Editor vergrößern",
   "editor_fullscreen_label": "Nachrichteneditor im Vollbild",
   "editor_shrink": "Verkleinern",
-  "editor_shrink_label": "Editor verkleinern"
+  "editor_shrink_label": "Editor verkleinern",
+  "social_history_no_edit": "Dieser Beitrag lässt sich nicht mehr bearbeiten.",
+  "social_history_readonly": "Nur Lesezugriff. Dieser Beitrag kann weder bearbeitet noch gelöscht werden."
 }

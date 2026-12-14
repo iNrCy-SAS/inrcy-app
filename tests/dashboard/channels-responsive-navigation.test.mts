@@ -19,7 +19,7 @@ const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKi
 const items = Array.from({ length: 14 }, (_, index) => ({ key: index === 0 ? "gmb" : `channel-${index}`, name: `Canal ${index}`, logoSrc: "/test.svg", bubbleStatus: "connected", bubbleStatusText: "Connecté", onConfigure() {} }));
 const messages = JSON.parse(readFileSync(path.join(sourceRoot, "messages/fr-FR/dashboard.json"), "utf8"));
 
-function fixture() {
+function fixture(channels = items, initialSelectedKey = "gmb") {
   let cursor = 0;
   const slots: Value[] = [];
   const layoutEffects: Array<() => unknown> = [];
@@ -50,13 +50,13 @@ function fixture() {
   const loaded = { exports: {} as Value };
   new Function("require", "module", "exports", "window", code)(localRequire, loaded, loaded.exports, { matchMedia: () => ({ matches: mobile }) });
   const nodes = (tree: Value): Value[] => Array.isArray(tree) ? tree.flatMap(nodes) : React.isValidElement(tree) ? [tree, ...nodes(tree.props.children)] : [];
-  const render = () => { cursor = 0; const result = nodes(loaded.exports.default({ items, onClose() {} })); for (const effect of layoutEffects.splice(0)) effect(); return result; };
+  const render = () => { cursor = 0; const result = nodes(loaded.exports.default({ items: channels, initialSelectedKey, onClose() {} })); for (const effect of layoutEffects.splice(0)) effect(); return result; };
   const current = () => render().find(node => node.props.item)?.props.item.key;
-  const swipe = (dx: number, dy = 0, options: { interactive?: boolean; cancel?: boolean; primary?: boolean; pointerId?: number } = {}) => {
+  const swipe = (dx: number, dy = 0, options: { interactive?: boolean; cancel?: boolean; primary?: boolean; pointerId?: number; duration?: number } = {}) => {
     const target = render().find(node => typeof node.props.onPointerDown === "function");
-    target.props.onPointerDown({ isPrimary: options.primary ?? true, button: 0, pointerType: "touch", pointerId: 1, clientX: 200, clientY: 100, target: { closest: () => options.interactive ? {} : null }, currentTarget: { setPointerCapture() {} } });
+    target.props.onPointerDown({ timeStamp: 2000, isPrimary: options.primary ?? true, button: 0, pointerType: "touch", pointerId: 1, clientX: 200, clientY: 100, target: { closest: () => options.interactive ? {} : null }, currentTarget: { setPointerCapture() {} } });
     if (options.cancel) target.props.onPointerCancel();
-    target.props.onPointerUp({ pointerId: options.pointerId ?? 1, clientX: 200 + dx, clientY: 100 + dy });
+    target.props.onPointerUp({ timeStamp: 2000 + (options.duration ?? 140), pointerId: options.pointerId ?? 1, clientX: 200 + dx, clientY: 100 + dy });
   };
   return { render, current, swipe, setAllowed: (value: boolean) => { allowed = value; }, setMobile: (value: boolean) => { mobile = value; }, guards: () => guards };
 }
@@ -72,6 +72,18 @@ test("mobile channel chooser includes every channel and marks exactly the select
   assert.deepEqual(logos.filter(node => node.props["aria-pressed"]).map(node => node.props["data-channel-mini"]), ["channel-9"]);
 });
 
+test("pending Snapchat appears with a label but is skipped by initial selection, arrows and swipes", () => {
+  const snap = { ...items[1], key: "snapchat", name: "Snapchat", bubbleStatus: "coming", bubbleStatusText: "À venir" };
+  const app = fixture([items[0], snap, items[1]], "snapchat");
+  assert.equal(app.current(), "gmb");
+  const pending = app.render().filter(node => node.props["aria-label"] === "Snapchat — À venir");
+  assert.equal(pending.length, 2);
+  for (const item of pending) assert.equal(item.props.disabled, true);
+  assert.equal(app.render().filter(node => node.props.children === "À venir").length, 2);
+  app.swipe(-90); assert.equal(app.current(), "channel-1");
+  app.render().find(node => node.props["aria-label"] === "Canal précédent").props.onClick(); assert.equal(app.current(), "gmb");
+});
+
 test("horizontal swipes select next and previous channels and wrap at both ends", () => {
   const app = fixture();
   app.swipe(-90, 8); assert.equal(app.current(), "channel-1");
@@ -83,6 +95,7 @@ test("horizontal swipes select next and previous channels and wrap at both ends"
 test("scrolling, short gestures, controls, cancelled pointers and desktop drags never change a channel", () => {
   const app = fixture();
   for (const [dx, dy] of [[0, 100], [40, 2], [70, 80]]) { app.swipe(dx, dy); assert.equal(app.current(), "gmb"); }
+  app.swipe(-100, 0, { duration: 901 }); assert.equal(app.current(), "gmb");
   app.swipe(-100, 0, { interactive: true }); assert.equal(app.current(), "gmb");
   app.swipe(-100, 0, { cancel: true }); assert.equal(app.current(), "gmb");
   app.swipe(-100, 0, { primary: false }); assert.equal(app.current(), "gmb");

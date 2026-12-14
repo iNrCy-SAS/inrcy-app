@@ -108,7 +108,7 @@ function normalizedPath(path: string) {
 export default function DashboardToolWarmup() {
   const router = useRouter();
   const edition = useDashboardEdition();
-  const { actorUserId, activeAccountId, metaPilotEnabled } = useDashboardViewerAccess();
+  const { actorUserId, activeAccountId, metaPilotEnabled, premiumSocialAccess } = useDashboardViewerAccess();
   const standardMode = isStandardDashboardEdition(edition);
   const accountingEnabled = hasAccountingDashboardAccess(edition);
 
@@ -166,11 +166,11 @@ export default function DashboardToolWarmup() {
 
       if (pathname === "/dashboard/stats") {
         enqueue({
-          key: `snapshot:stats-evolution:${activeAccountId}:${standardMode}:${metaPilotEnabled}`,
+          key: `snapshot:stats-evolution:${activeAccountId}:${standardMode}:${metaPilotEnabled}:${premiumSocialAccess}`,
           priority,
           run: async () => {
             const { loadMeasuredEvolution, statsEvolutionChannels } = await import("../stats/stats.evolution-loader");
-            await loadMeasuredEvolution({ accountId: activeAccountId, channels: statsEvolutionChannels(standardMode, metaPilotEnabled) });
+            await loadMeasuredEvolution({ accountId: activeAccountId, channels: statsEvolutionChannels(standardMode, metaPilotEnabled, premiumSocialAccess) });
           },
         });
       }
@@ -402,7 +402,7 @@ export default function DashboardToolWarmup() {
       window.removeEventListener(DASHBOARD_TOOL_WARMUP_EVENT, onExplicitWarmup as EventListener);
       window.removeEventListener(ACTIVE_INRCY_ACCOUNT_EVENT, handleAccountChange);
     };
-  }, [accountingEnabled, actorUserId, activeAccountId, edition, metaPilotEnabled, router, standardMode]);
+  }, [accountingEnabled, actorUserId, activeAccountId, edition, metaPilotEnabled, premiumSocialAccess, router, standardMode]);
 
   return null;
 }

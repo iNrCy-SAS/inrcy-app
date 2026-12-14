@@ -44,6 +44,9 @@ const CHANNEL_LABELS: Record<string, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   threads: "Threads",
+  snapchat: "Snapchat",
+  bluesky: "Bluesky",
+  dailymotion: "Dailymotion",
   linkedin: "LinkedIn",
   tiktok: "TikTok",
   youtube_shorts: "YouTube",
@@ -150,7 +153,7 @@ export default function PublishDraftHeaderMenu({
   moduleLabel = "Booster",
   onSelect,
 }: Props) {
-  const { metaPilotEnabled, activeAccountId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId } = useDashboardViewerAccess();
   const mailsT = useTranslations("mails");
   const boosterT = useTranslations("booster");
   const menuId = useId();
@@ -165,7 +168,7 @@ export default function PublishDraftHeaderMenu({
   const [loadFailed, setLoadFailed] = useState(false);
   const [drafts, setDrafts] = useState<PublishDraftSummary[]>([]);
   const visibleDrafts = draftsAccountIdRef.current === activeAccountId
-    ? filterMetaPilotItems(drafts, metaPilotEnabled)
+    ? filterMetaPilotItems(drafts, metaPilotEnabled, premiumSocialAccess, xChannelAccess)
     : [];
 
   const loadDrafts = useCallback(async () => {
@@ -197,13 +200,13 @@ export default function PublishDraftHeaderMenu({
             }))
             .filter((draft: PublishDraftSummary) => Boolean(draft.id))
         : [];
-      setDrafts(filterMetaPilotItems(nextDrafts, metaPilotEnabled));
+      setDrafts(filterMetaPilotItems(nextDrafts, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
     } catch {
       if (requestId === requestIdRef.current) setLoadFailed(true);
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [endpoint, mailsT, metaPilotEnabled]);
+  }, [endpoint, mailsT, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
 
   const syncMenuPosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -313,7 +316,7 @@ export default function PublishDraftHeaderMenu({
     setLoading(false);
     setLoadFailed(false);
     return () => { requestIdRef.current += 1; };
-  }, [activeAccountId, metaPilotEnabled]);
+  }, [activeAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
 
   const menu =
     open && menuPosition && typeof document !== "undefined"

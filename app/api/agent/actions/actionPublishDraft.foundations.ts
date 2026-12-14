@@ -32,6 +32,9 @@ export type PublishChannelKey =
   | "facebook"
   | "instagram"
   | "threads"
+  | "bluesky"
+  | "snapchat"
+  | "dailymotion"
   | "linkedin"
   | "tiktok"
   | "youtube_shorts"
@@ -48,6 +51,9 @@ const publishChannelAliases: Record<string, PublishChannelKey> = {
   facebook: "facebook",
   instagram: "instagram",
   threads: "threads",
+  bluesky: "bluesky",
+  snapchat: "snapchat",
+  dailymotion: "dailymotion",
   linkedin: "linkedin",
   tiktok: "tiktok",
   youtube: "youtube_shorts",
@@ -64,6 +70,9 @@ const publishChannelReadAliases: Record<PublishChannelKey, string[]> = {
   facebook: ["facebook"],
   instagram: ["instagram"],
   threads: ["threads"],
+  bluesky: ["bluesky"],
+  snapchat: ["snapchat"],
+  dailymotion: ["dailymotion"],
   linkedin: ["linkedin"],
   tiktok: ["tiktok"],
   youtube_shorts: ["youtube_shorts", "youtube"],
@@ -167,13 +176,15 @@ export function publishChannelRequiresMedia(channel: PublishChannelKey) {
   return (
     channel === "instagram" ||
     channel === "tiktok" ||
+    channel === "snapchat" ||
+    channel === "dailymotion" ||
     channel === "youtube_shorts" ||
     channel === "pinterest"
   );
 }
 
 export function publishChannelRequiresVideo(channel: PublishChannelKey) {
-  return channel === "youtube_shorts";
+  return channel === "youtube_shorts" || channel === "dailymotion";
 }
 
 export function cleanPublishMedia(value: unknown) {
@@ -374,7 +385,7 @@ export function buildPublishMediaAdaptation(
 export type PublishDraftMedia = ReturnType<typeof cleanPublishMedia>;
 
 export function publishCanRunWithoutMedia(channel: PublishChannelKey) {
-  return ["site_web", "inr_search", "gmb", "facebook", "threads", "linkedin", "x"].includes(
+  return ["site_web", "inr_search", "gmb", "facebook", "threads", "linkedin", "x", "bluesky"].includes(
     channel,
   );
 }
@@ -390,13 +401,16 @@ export function normalizePublishChannels(input: unknown): PublishChannelKey[] {
   );
 }
 
-export function cleanBoosterPost(value: unknown, fallbackText: string) {
+export function cleanBoosterPost(value: unknown, fallbackText: string, channel?: PublishChannelKey) {
   const record = asRecord(value) || {};
   const content = cleanText(
     record.content || record.text || record.body || record.message,
     6000,
   );
-  const title = cleanText(record.title || record.subject, 180);
+  const title = cleanText(record.title || record.subject, channel === "dailymotion" ? 255 : 180);
+  const resolvedContent = channel === "snapchat" || channel === "dailymotion"
+    ? cleanText(record.content ?? content, 6000)
+    : content || title || cleanText(fallbackText, 1200);
   const cta = cleanText(record.cta || record.callToAction, 180);
   const ctaModeRaw = cleanText(record.ctaMode, 24);
   const ctaMode = ["none", "website", "call", "message", "custom"].includes(
@@ -409,9 +423,9 @@ export function cleanBoosterPost(value: unknown, fallbackText: string) {
     ...record,
     title,
     subject: title,
-    content: content || title || cleanText(fallbackText, 1200),
-    text: content || title || cleanText(fallbackText, 1200),
-    body: content || title || cleanText(fallbackText, 1200),
+    content: resolvedContent,
+    text: resolvedContent,
+    body: resolvedContent,
     cta,
     callToAction: cta,
     ctaMode,

@@ -11,6 +11,9 @@ import { getXPostTextMetrics, X_POST_WEIGHTED_LENGTH_MAX } from "@/lib/xChannel"
 export type BoosterPreviewChannel =
   | "instagram"
   | "threads"
+  | "bluesky"
+  | "snapchat"
+  | "dailymotion"
   | "x"
   | "tiktok"
   | "youtube_shorts"
@@ -53,8 +56,24 @@ export function getBoosterPublicationTextPreview(
   channel: BoosterPreviewChannel,
   post: Partial<BoosterPostLike> | null | undefined,
   context?: BoosterCtaContext,
-  options?: { youtubeAutoHashtags?: boolean },
+  options?: { youtubeAutoHashtags?: boolean; snapchatMode?: "story" | "spotlight" },
 ): BoosterPublicationTextPreview {
+  if (channel === "dailymotion") {
+    const text = buildBoosterMessage(channel, post, context);
+    return { text, count: Array.from(text).length, max: 3000, hashtagsOmitted: false };
+  }
+  if (channel === "snapchat") {
+    const content = String(post?.content || "").trim();
+    const spotlight = options?.snapchatMode === "spotlight";
+    const text = spotlight ? content : content.normalize("NFC");
+    return { text, count: Array.from(text).length, max: spotlight ? 160 : 250, hashtagsOmitted: false };
+  }
+  if (channel === "bluesky") {
+    const text = buildBoosterMessage(channel, post, context);
+    const count = Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)).length;
+    return { text, count, max: 300, hashtagsOmitted: false };
+  }
+
   if (channel === "threads") {
     const text = buildBoosterMessage("threads", post, context);
     return { text, count: [...text].length, max: 500, hashtagsOmitted: Boolean(post?.hashtags?.length) };

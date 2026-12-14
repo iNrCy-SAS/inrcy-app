@@ -206,7 +206,10 @@
       "documents": "Impostazioni predefinite",
       "threads": "Impostazioni — Threads",
       "factures": "Fatture dell’abbonamento",
-      "inr_directory": "Impostazioni — iNr’Annuaire"
+      "inr_directory": "Impostazioni — iNr’Annuaire",
+      "snapchat": "Impostazioni — Snapchat",
+      "bluesky": "Impostazioni — Bluesky",
+      "dailymotion": "Impostazioni — Dailymotion"
     }
   },
   "hero": {
@@ -499,6 +502,24 @@
       "description": "La tua attività visibile su inrcy.com",
       "view": "Apri la directory",
       "connect": "Configura"
+    },
+    "snapchat": {
+      "name": "Snapchat",
+      "description": "Pubblica Storie e video Spotlight",
+      "view": "Vedi account",
+      "connect": "Connetti"
+    },
+    "bluesky": {
+      "name": "Bluesky",
+      "description": "Condividi idee e novità",
+      "view": "Vedi account",
+      "connect": "Connetti"
+    },
+    "dailymotion": {
+      "name": "Dailymotion",
+      "description": "Pubblica video sul tuo canale",
+      "view": "Vedi account",
+      "connect": "Connetti"
     }
   },
   "bubble": {
@@ -1027,7 +1048,10 @@
     "inrSearch": "Crea la sua pagina pubblica iNrCy dal profilo e dai post. Scelga se mostrarla nella directory iNrCy.",
     "threads": "Condivida novità e dialoghi con la sua community. Scelga i formati di pubblicazione disponibili e quello predefinito.",
     "pinterest": "Pubblica le sue immagini nelle bacheche del suo account. Scelga una bacheca o ne crei una nuova dalla bolla.",
-    "x": "Condivide novità e post sul suo account X per mantenere attiva la sua presenza."
+    "x": "Condivide novità e post sul suo account X per mantenere attiva la sua presenza.",
+    "snapchat": "Pubblica Storie e video Spotlight. Una foto o un video MP4 da 5 a 300 secondi per Storia. Un video MP4 da 5 a 300 secondi e una descrizione di massimo 160 caratteri.",
+    "bluesky": "Condividi idee e novità. Fino a 300 caratteri e fino a 4 immagini o 1 video.",
+    "dailymotion": "Pubblica video sul tuo canale. Un video MP4 fino a 75 MB dopo la conversione. È richiesto un titolo di massimo 255 caratteri. Descrizione di massimo 3000 caratteri."
   },
   "helpCenter": {
     "title": "Aiuto iNrCy",
@@ -2447,5 +2471,10 @@
     "refinementModeRequired": "Selezioni Automatico per combinare modifiche al design, ai testi e all’ottimizzazione per i motori di ricerca.",
     "creationBudgetExceeded": "Questo passaggio supererebbe il budget di creazione previsto per questo numero di pagine.",
     "generationPipelineRecovery": "Una fase IA è in attesa della verifica del risultato. Riprenda la richiesta salvata senza avviare nuovamente la creazione."
+  },
+  "premiumSocial": {
+    "profile": "Profilo pubblico Snapchat",
+    "chooseProfile": "Seleziona il tuo profilo pubblico.",
+    "unavailable": "Connessione al momento non disponibile."
   }
 }

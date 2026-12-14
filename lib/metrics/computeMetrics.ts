@@ -12,7 +12,7 @@ import { INRCY_STATS_CACHE_SCHEMA_VERSION } from '@/lib/stats/cacheSchema';
 import { createStatsOverviewRequestContext, type StatsOverviewRequestContext } from '@/lib/stats/overviewRequestContext';
 
 export type Period = 7 | 30 | 60 | 90;
-export type CubeKey = 'site_web' | 'gmb' | 'facebook' | 'instagram' | 'threads' | 'linkedin' | 'x' | 'tiktok' | 'youtube_shorts' | 'pinterest';
+export type CubeKey = 'site_web' | 'gmb' | 'facebook' | 'instagram' | 'threads' | 'bluesky' | 'snapchat' | 'dailymotion' | 'linkedin' | 'x' | 'tiktok' | 'youtube_shorts' | 'pinterest';
 
 export type Overview = {
   days: number;
@@ -57,7 +57,7 @@ export type HistorySnapshot = {
   model: string;
 };
 
-export const CUBES: CubeKey[] = ['site_web', 'gmb', 'facebook', 'instagram', 'threads', 'linkedin', 'tiktok', 'youtube_shorts', 'pinterest', 'x'];
+export const CUBES: CubeKey[] = ['site_web', 'gmb', 'facebook', 'instagram', 'threads', 'bluesky', 'snapchat', 'dailymotion', 'linkedin', 'tiktok', 'youtube_shorts', 'pinterest', 'x'];
 
 export const EMPTY_CUBE_RECORD: Record<CubeKey, number> = {
   site_web: 0,
@@ -65,6 +65,9 @@ export const EMPTY_CUBE_RECORD: Record<CubeKey, number> = {
   facebook: 0,
   instagram: 0,
   threads: 0,
+  bluesky: 0,
+  dailymotion: 0,
+  snapchat: 0,
   linkedin: 0,
   x: 0,
   tiktok: 0,
@@ -78,6 +81,9 @@ export const INCLUDE_BY_CUBE: Record<CubeKey, string> = {
   facebook: 'facebook',
   instagram: 'instagram',
   threads: 'threads',
+  bluesky: 'bluesky',
+  dailymotion: 'dailymotion',
+  snapchat: 'snapchat',
   linkedin: 'linkedin',
   x: 'x',
   tiktok: 'tiktok',
@@ -237,6 +243,8 @@ export function computeCapturedForCube(cube: CubeKey, ov: Overview): number {
     return roundNonNeg(estimate);
   }
 
+  // Lifetime reactions on posts from this period are not leads captured in this period.
+  if (cube === 'bluesky' || cube === 'snapchat' || cube === 'dailymotion') return 0;
   if (cube === 'facebook' || cube === 'instagram' || cube === 'threads' || cube === 'linkedin' || cube === 'x' || cube === 'tiktok' || cube === 'youtube_shorts' || cube === 'pinterest') {
     const socialNode = safeObj(sources[cube]);
     const m = socialNode.metrics;
@@ -404,7 +412,7 @@ export function computeOpportunityPerDaySocial(cubeKey: CubeKey, ov: Overview): 
   const node = safeObj(src[cubeKey]);
   const connected = Boolean(node.connected);
   const m = node.metrics;
-  if (!connected) return 0;
+  if (!connected || cubeKey === 'snapchat' || cubeKey === 'bluesky' || cubeKey === 'dailymotion') return 0;
 
   // LinkedIn doit garder un potentiel minimum quand le canal est connecté,
   // même si l'API ne remonte pas encore de signaux exploitables.
@@ -590,7 +598,7 @@ export function computeOpportunity30(cubeKey: CubeKey, ov: Overview) {
 
     return Math.max(0, Math.round(clamp(baseline + intentOpportunity + visibilityOpportunity, 0, 80)));
   }
-  if (cubeKey === 'facebook' || cubeKey === 'instagram' || cubeKey === 'threads' || cubeKey === 'linkedin' || cubeKey === 'x' || cubeKey === 'tiktok' || cubeKey === 'youtube_shorts' || cubeKey === 'pinterest') {
+  if (cubeKey === 'facebook' || cubeKey === 'instagram' || cubeKey === 'threads' || cubeKey === 'snapchat' || cubeKey === 'bluesky' || cubeKey === 'dailymotion' || cubeKey === 'linkedin' || cubeKey === 'x' || cubeKey === 'tiktok' || cubeKey === 'youtube_shorts' || cubeKey === 'pinterest') {
     return Math.max(0, Math.round(computeOpportunityPerDaySocial(cubeKey, ov) * 30));
   }
   return Math.max(0, Math.round(computeOpportunityPerDayWeb(ov) * 30));
@@ -706,11 +714,14 @@ export async function fetchCubeOverviews(args: {
   const metaPilotEnabled = args.metaPilotEnabled !== false && (supabase && userId
     ? await overviewContext!.read(supabase, userId, "metaPilot", () => isMetaChannelPilotEnabledForAccount(supabase, userId))
     : args.metaPilotEnabled === true);
+  const premiumSocialEnabled = Boolean(supabase && userId && await overviewContext!.read(supabase, userId, "premiumSocial",
+    () => import("@/lib/premiumSocialAccess").then(m => m.hasPremiumSocialAccess(userId)).catch(() => false)));
   const entries = await Promise.all(
-    CUBES.filter((cube) => cube !== "threads" || metaPilotEnabled).map(async (cube) => {
+    CUBES.filter(cube => (cube !== "threads" || metaPilotEnabled) &&
+      (premiumSocialEnabled || (cube !== "bluesky" && cube !== "snapchat" && cube !== "dailymotion"))).map(async (cube) => {
       const includeRaw = INCLUDE_BY_CUBE[cube];
       if (supabase && userId) {
-        const directKey = `direct:${userId}:metaPilot=${metaPilotEnabled ? 1 : 0}:schema=${INRCY_STATS_CACHE_SCHEMA_VERSION}:days=${days}:include=${includeRaw}:snapshot=${snapshotDate || (bypassCache ? 'live' : 'default')}:fresh=${bypassCache ? 1 : 0}`;
+        const directKey = `direct:${userId}:premiumSocial=${premiumSocialEnabled ? 1 : 0}:metaPilot=${metaPilotEnabled ? 1 : 0}:schema=${INRCY_STATS_CACHE_SCHEMA_VERSION}:days=${days}:include=${includeRaw}:snapshot=${snapshotDate || (bypassCache ? 'live' : 'default')}:fresh=${bypassCache ? 1 : 0}`;
         const overview = await resolveOverviewWithCache(
           directKey,
           async () =>
@@ -725,7 +736,7 @@ export async function fetchCubeOverviews(args: {
               metaPilotEnabled,
               overviewContext,
             })) as OverviewPayload,
-          bypassCache,
+          bypassCache || cube === "bluesky" || cube === "snapchat" || cube === "dailymotion",
         );
         return [cube, overview] as const;
       }
@@ -748,5 +759,5 @@ export async function fetchCubeOverviews(args: {
   for (const [cube, ov] of entries) {
     if (ov) out[cube] = ov;
   }
-  return withoutThreadsData(out, metaPilotEnabled);
+  return withoutThreadsData(out, metaPilotEnabled, premiumSocialEnabled);
 }

@@ -130,7 +130,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   const record = asRecord(body);
   if (record?.editType === "publish_channel_selection") {
     if (standardMode || basicMode) return premiumRequiredApiResponse();
-    return saveAgentPublicationChannels({ userId: activeUserId, scheduledActionId: id, channels: record.channels, expectedUpdatedAt: record.expectedUpdatedAt, tiktokPublicationSettings: record.tiktokPublicationSettings, confirmPending: record.confirmPending === true });
+    return saveAgentPublicationChannels({ userId: activeUserId, actorAuthUserId: authUserId, scheduledActionId: id, channels: record.channels, expectedUpdatedAt: record.expectedUpdatedAt, tiktokPublicationSettings: record.tiktokPublicationSettings, confirmPending: record.confirmPending === true });
   }
   if (!record) return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
   const { data: mutationRevisionRow, error: mutationReadError } = await supabaseAdmin

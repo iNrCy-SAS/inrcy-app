@@ -227,7 +227,7 @@ const TARGETS: Record<InrAssistantLocalInterface, RegExp> = {
   video_recharge: /(?:dialogue|fenetre|choix).{0,20}recharge.{0,20}video|recharge.{0,20}video.{0,20}(?:dialogue|fenetre|choix)/,
   publication_soundtrack_facebook: /(?:musique|bande.son|soundtrack).{0,35}facebook|facebook.{0,35}(?:musique|bande.son|soundtrack)/,
   publication_soundtrack_instagram: /(?:musique|bande.son|soundtrack).{0,35}(?:instagram|insta)|(?:instagram|insta).{0,35}(?:musique|bande.son|soundtrack)/,
-  public_channel_link: /(?:lien|profil|page|fiche).{0,15}publi(?:c|que)|site (?:web|internet|inrcy)|badge|page facebook|profil instagram|compte (?:tiktok|pinterest|threads)|chaine youtube/,
+  public_channel_link: /(?:lien|profil|page|fiche).{0,15}publi(?:c|que)|site (?:web|internet|inrcy)|badge|page facebook|profil instagram|compte (?:tiktok|pinterest|threads|snapchat|blue\s?sky|bsky|daily\s?motion)|chaine (?:youtube|daily\s?motion)/,
   channel_link_editor: /(?:editeur|edition|formulaire|reglages?).{0,30}liens?|liens?.{0,30}(?:editeur|edition|formulaire|reglages?)/,
   channel_link_draft: /(?:brouillon|saisie|changements?|modifications?).{0,30}(?:lien|url|adresse publique)|(?:lien|url|adresse publique).{0,30}(?:brouillon|saisie|changements?|modifications?)/,
   studio_modifier: /(?:formulaire|consigne|instruction|source|selecteur|mediatheque).{0,40}studio modifier|studio modifier.{0,40}(?:formulaire|consigne|instruction|source|selecteur|mediatheque)/,
@@ -372,7 +372,7 @@ export function isInrAssistantLocalInterfaceValueRequested(message: string, targ
   if (value === null) return true;
   if (target === "pinterest_board_name" && operation === "open") return message.toLowerCase().includes(value.toLowerCase());
   if (['public_channel_link', 'channel_link_editor', 'channel_link_draft', 'channel_cockpit'].includes(target)) {
-    const choices: Record<string, RegExp> = { inrbadge: /badge/, inr_directory: /annuaire|directory/, mails: /mails?|courriels?/, site_web: /site (?:web|internet|externe)/, site_inrcy: /site inr.?cy/, inr_search: /inr.?search/, inr_badge: /badge/, gmb: /google|gmb/, facebook: /facebook/, instagram: /instagram|insta/, threads: /threads/, linkedin: /linkedin/, linkedin_profile: /linkedin.{0,20}(?:personnel|profil)|(?:personnel|profil).{0,20}linkedin/, linkedin_organization: /linkedin.{0,20}(?:organisation|entreprise|societe)|(?:organisation|entreprise|societe).{0,20}linkedin/, x: /\bx\b|twitter/, pinterest: /pinterest/, tiktok: /tiktok/, youtube_shorts: /youtube/ };
+    const choices: Record<string, RegExp> = { inrbadge: /badge/, inr_directory: /annuaire|directory/, mails: /mails?|courriels?/, site_web: /site (?:web|internet|externe)/, site_inrcy: /site inr.?cy/, inr_search: /inr.?search/, inr_badge: /badge/, gmb: /google|gmb/, facebook: /facebook/, instagram: /instagram|insta/, threads: /threads/, snapchat: /snapchat/, bluesky: /blue\s?sky|bsky/, dailymotion: /\bdaily\s?motion\b/, linkedin: /linkedin/, linkedin_profile: /linkedin.{0,20}(?:personnel|profil)|(?:personnel|profil).{0,20}linkedin/, linkedin_organization: /linkedin.{0,20}(?:organisation|entreprise|societe)|(?:organisation|entreprise|societe).{0,20}linkedin/, x: /\bx\b|twitter/, pinterest: /pinterest/, tiktok: /tiktok/, youtube_shorts: /youtube/ };
     if (value === 'linkedin' && /personnel|organisation|entreprise|societe/.test(text)) return false;
     return Boolean(choices[value]?.test(text));
   }
