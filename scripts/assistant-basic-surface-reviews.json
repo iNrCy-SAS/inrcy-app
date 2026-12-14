@@ -2449,7 +2449,7 @@
     "tests/dashboard/channels-mobile-dock-runtime.test.mts": "0856675a280ca3d9aa1f304aaa03e08f5aabbc97fd52e90f2c7e051eb18c5dfb",
     "tests/dashboard/contacts-edition-access.test.mts": "44a50fcb0223cd7ae9bd3d901f4df222980805f1e09d1d022109f56ec527d73e",
     "tests/dashboard/contacts-manual-controls-runtime.test.mjs": "9bcde866fade1635d8cb44b9c0794182d5be7be6632deb9663d471ca2f83cc44",
-    "tests/dashboard/crm-google-shortcuts.test.mjs": "5854e94a95a26c463ff4e0b99819ca3b1b040c7d932238eaf360ba4e890cbda1",
+    "tests/dashboard/crm-google-shortcuts.test.mjs": "cd9f22b91f3fbba7e7b0eb3759a99cce016baaae2443846466dd9b37c3ba578b",
     "tests/dashboard/cta-phone-numbers-browser.test.mts": "c25957d125277dae2cc4e2acd6474ba23fcc0664f291f4a24cc86a6a16433d9d",
     "tests/dashboard/dashboard-assistant-chat-runtime.test.mts": "61ca967aa6e70afd2ecdcf710932de711315602af0f02135f8e7482fc24dbab9",
     "tests/dashboard/dashboard-assistant-media-preview-runtime.test.mts": "10e388d4149ad35d384908b01cfed6ee35a46c7ac43a5f636697c91d3294de98",

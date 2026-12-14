@@ -63,7 +63,7 @@ for (const edition of ['basic', 'standard', 'premium', 'founder']) {
   const list = nodes(fixture('app/dashboard/_components/DashboardModulesCard.tsx', {edition, props}).render());
   const premium = list.find(v => v.node.type === 'fieldset' && v.node.props['data-dashboard-premium-tools'] === 'true');
   const cards = nodes(premium.node).filter(v => v.node.type === 'article');
-  assert.deepEqual(cards.map(v => v.node.key), edition === 'basic' ? ['/dashboard/sites'] : ['/dashboard/ads', '/dashboard?action=campaigns', '/dashboard/agenda', '/dashboard/sites']);
+  assert.deepEqual(cards.map(v => v.node.key), ['/dashboard/ads', '/dashboard?action=campaigns', '/dashboard/agenda', '/dashboard/sites']);
   const siteCard = nodes(cards.at(-1).node);
   const button = siteCard.find(v => v.node.props['data-testid'] === 'dashboard-sites-open').node;
   assert.ok(siteCard.some(v => v.node.props.className === 'comingSoonBadge' && v.node.props.children === dashboard.signatureTools.comingSoon));
@@ -74,7 +74,7 @@ for (const edition of ['basic', 'standard', 'premium', 'founder']) {
    button.props.onClick();
    assert.equal(opened, 1);
   } else assert.equal(button.props.onClick, undefined);
-  if (edition === 'standard') for (const card of cards.slice(0, 3)) {
+  if (edition === 'basic' || edition === 'standard') for (const card of cards.slice(0, 3)) {
    assert.equal(nodes(card.node).find(v => v.node.type === 'button' && v.node.props.className === 'toolButton').node.props.disabled, true);
   }
  });

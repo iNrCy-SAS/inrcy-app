@@ -98,7 +98,8 @@ test("Programmer persiste le cycle scheduled et l'exécution repasse par publish
   assert.match(scheduled, /operation: "schedule"/);
   assert.match(scheduled, /status: "scheduled"/);
   assert.match(scheduled, /scheduledFor: scheduledAt/);
-  assert.match(cron, /buildScheduledPublicationRequest\(row\)/);
+  assert.match(cron, /const snapchatAccess = scheduledPublicationChannels\(row\)[\s\S]{0,200}hasSnapchatAccess\(row\.user_id\)/);
+  assert.match(cron, /buildScheduledPublicationRequest\(row, snapchatAccess\)/);
   assert.match(durableRequest, /body:\s*\{[\s\S]{0,80}\.\.\.publishPayload/);
   assert.match(cron, /\/api\/booster\/publish-now/);
 });
