@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { chromium, expect, type Locator, type Page } from "@playwright/test";
+import { chromium, webkit, expect, type Locator, type Page } from "@playwright/test";
 import { IntlMessageFormat } from "intl-messageformat";
 import postcss from "postcss";
 import ts from "typescript";
@@ -150,7 +150,7 @@ const catalog = (locale: string) => JSON.parse(read(`messages/${locale}/agent.js
 const t = (locale: string, key: string) => String(new IntlMessageFormat(catalog(locale)[key], locale).format());
 type SavedSettings = { globalEnabled: boolean; automations: Record<string, { enabled: boolean; frequency: string; validationMode: string; time: string; publicationMediaMix?: InrAgentPublicationMediaMix; metadata: Record<string, unknown> }> };
 type Snapshot = { writes: Array<{ settings: SavedSettings }>; saved: SavedSettings; saveState: string };
-async function mount(page: Page, { admin = true, edition = "basic", serverAccess = null as { highFrequency: boolean; automaticPublish: boolean } | null, locale = "fr-FR", automationKey = "publish", browserAccount = "account-admin", enabled = false, complete = false, mediaReferences = null as InrAgentMediaReferences | null, videoEnabled = false, legacyMix = null as InrAgentPublicationMediaMix | null } = {}) {
+async function mount(page: Page, { admin = true, edition = "basic", serverAccess = null as { highFrequency: boolean; automaticPublish: boolean } | null, locale = "fr-FR", automationKey = "publish", browserAccount = "account-admin", enabled = false, complete = false, mediaReferences = null as InrAgentMediaReferences | null, videoEnabled = false, legacyMix = null as Omit<InrAgentPublicationMediaMix, "librarySingle" | "libraryVideo"> | null } = {}) {
   const errors: string[] = [], network: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => {
@@ -296,23 +296,24 @@ for (const count of [2, 3]) test(`${count} reference people preserve Google cons
 const displayedShares = (group: Locator) => group.locator('[id^="agent-media-share-"]').allTextContents()
   .then(labels => labels.map(label => parseInt(label, 10)));
 
-test("the five publication checkboxes save automatic shares and reopen with the same selection", async () => {
+test("the seven publication checkboxes save automatic shares and reopen with the same selection", async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const { errors } = await mount(page, { complete: true, edition: "premium" });
     const group = page.getByRole("group", { name: "Contenu privilégié", exact: true });
     const boxes = group.getByRole("checkbox");
-    const titles = ["1 image", "3 images", "5 images", "Vidéo 8 s", "Banque iNrCy"];
+    const titles = ["1 image IA", "3 images IA", "5 images IA", "Vidéo IA 8 s", "Banque iNrCy", "Médiathèque 1 image", "Médiathèque vidéo"];
     for (const [index, title] of titles.entries()) {
       await expect(boxes.nth(index)).toHaveAccessibleName(title);
-      if (!await boxes.nth(index).isChecked()) await boxes.nth(index).check();
+      if (!await boxes.nth(index).isChecked()) await boxes.nth(index).tap();
+      if (index === 4) assert.deepEqual(await displayedShares(group), [30, 20, 10, 10, 30, 0, 0], "the existing five choices retain their shares");
     }
     await expect(group.locator('button, input:not([type="checkbox"]), [role="spinbutton"], [role="slider"]')).toHaveCount(0);
     await expect(boxes.nth(2)).toHaveAccessibleDescription(/10\s*%/);
-    assert.deepEqual(await displayedShares(group), [30, 20, 10, 10, 30]);
+    assert.deepEqual(await displayedShares(group), [20, 20, 10, 5, 20, 20, 5]);
     await group.locator("#agent-media-share-carousel5").tap();
-    assert.deepEqual(await displayedShares(group), [30, 20, 10, 10, 30]);
+    assert.deepEqual(await displayedShares(group), [20, 20, 10, 5, 20, 20, 5]);
     await boxes.nth(1).uncheck();
     const ratios = await displayedShares(group);
     assert.equal(ratios[1], 0);
@@ -321,14 +322,15 @@ test("the five publication checkboxes save automatic shares and reopen with the 
     await page.getByRole("button", { name: "Enregistrer les réglages", exact: true }).click();
     await expect.poll(async () => (await snapshot(page)).saveState).toBe("saved");
     const mix = (await snapshot(page)).saved.automations.publish.metadata.publicationMediaMix;
-    assert.deepEqual(mix, { singleImage: ratios[0], carousel3: 0, carousel5: ratios[2], video8s: ratios[3], imageBank: ratios[4] });
+    assert.deepEqual(mix, { singleImage: ratios[0], carousel3: 0, carousel5: ratios[2], video8s: ratios[3], imageBank: ratios[4], librarySingle: ratios[5], libraryVideo: ratios[6] });
     await page.evaluate("window.adminSettings.remount()");
     await expect(boxes.nth(1)).not.toBeChecked();
     assert.deepEqual(await displayedShares(group), ratios);
     await boxes.nth(0).uncheck(); await boxes.nth(2).uncheck(); await boxes.nth(3).uncheck();
+    await boxes.nth(5).uncheck(); await boxes.nth(6).uncheck();
     await expect(boxes.nth(4)).toBeChecked();
     await expect(boxes.nth(4)).toBeDisabled();
-    assert.deepEqual(await displayedShares(group), [0, 0, 0, 0, 100]);
+    assert.deepEqual(await displayedShares(group), [0, 0, 0, 0, 100, 0, 0]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -338,11 +340,11 @@ test("opening an old custom mix shows automatic shares and saving without edits 
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const legacyMix = { singleImage: 40, carousel3: 30, carousel5: 0, video8s: 30, imageBank: 0 };
-    const expected = { singleImage: 70, carousel3: 20, carousel5: 0, video8s: 10, imageBank: 0 };
+    const expected = { singleImage: 70, carousel3: 20, carousel5: 0, video8s: 10, imageBank: 0, librarySingle: 0, libraryVideo: 0 };
     const { errors } = await mount(page, { complete: true, edition: "premium", legacyMix });
     const group = page.getByRole("group", { name: "Contenu privilégié", exact: true });
     await expect(group.getByRole("checkbox", { checked: true })).toHaveCount(3);
-    assert.deepEqual(await displayedShares(group), [70, 20, 0, 10, 0]);
+    assert.deepEqual(await displayedShares(group), [70, 20, 0, 10, 0, 0, 0]);
     const initial = await snapshot(page);
     assert.deepEqual(initial.saved.automations.publish.publicationMediaMix, legacyMix);
     assert.deepEqual(initial.writes, []);
@@ -356,8 +358,65 @@ test("opening an old custom mix shows automatic shares and saving without edits 
     }
     await page.evaluate("window.adminSettings.remount()");
     await expect(group).toBeVisible();
-    assert.deepEqual(await displayedShares(group), [70, 20, 0, 10, 0]);
+    assert.deepEqual(await displayedShares(group), [70, 20, 0, 10, 0, 0, 0]);
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+for (const engine of [chromium, webkit]) test(`${engine.name()} keyboard navigation keeps the entire focused option and share visible on phones`, async () => {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+    const { errors } = await mount(page, { complete: true, edition: "premium" });
+    const card = page.locator(`.${agentStyles.settingsPreferredMediaFullWidth}`);
+    const boxes = card.getByRole("checkbox");
+    await boxes.nth(1).check();
+    await boxes.first().focus();
+    for (const [step, index] of [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0].entries()) {
+      await page.keyboard.press(step < 6 ? "Tab" : "Shift+Tab");
+      const box = boxes.nth(index);
+      await expect(box).toBeFocused();
+      const visible = await box.evaluate(el => {
+        const item = el.closest("label")!.parentElement!;
+        const rect = item.getBoundingClientRect();
+        const strip = item.parentElement!.getBoundingClientRect();
+        return rect.left >= strip.left - 1 && rect.right <= strip.right + 1;
+      });
+      assert.ok(visible, `checkbox ${index} and its share are visible together`);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("all seven formats fit on one row above their shares in the actual desktop settings in ten languages", async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const locale of [...locales, "tr-TR"]) {
+      const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+      const { errors } = await mount(page, { complete: true, edition: "premium", locale });
+      const card = page.locator(`.${agentStyles.settingsPreferredMediaFullWidth}`);
+      await expect(card.locator("#agent-media-mix-hint")).toHaveText(t(locale, "preferred_media_hint"));
+      for (const width of [1024, 1280, 1440, 1920, 2560]) {
+        await page.setViewportSize({ width, height: width === 1024 ? 768 : 900 });
+        const aligned = await card.evaluate(element => {
+          const row = element.querySelector("fieldset > div")!;
+          const bounds = row.getBoundingClientRect();
+          const items = Array.from(row.children);
+          const top = items[0].getBoundingClientRect().top;
+          const percentageTop = items[0].lastElementChild!.getBoundingClientRect().top;
+          return items.length === 7 && row.scrollWidth <= row.clientWidth + 1 && items.every(item => {
+            const box = item.getBoundingClientRect();
+            const label = item.querySelector("label")!.getBoundingClientRect();
+            const share = item.lastElementChild!.getBoundingClientRect();
+            return Math.abs(box.top - top) < 1 && Math.abs(share.top - percentageTop) < 1
+              && label.bottom <= share.top + 1 && box.left >= bounds.left - 1 && box.right <= bounds.right + 1;
+          });
+        });
+        assert.ok(aligned, `seven visible columns in ${locale} at ${width}px`);
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
   } finally { await browser.close(); }
 });
 
@@ -372,16 +431,16 @@ test("the read-only shares stay aligned with Planning and update only by togglin
     assert.ok(frame.height <= 205, `The media card should fit next to Planning, height=${frame.height}`);
     assert.equal(frame.height, (await planning.boundingBox())!.height);
     for (const box of await media.getByRole("checkbox").all()) if (!await box.isChecked()) await box.check();
-    const third = media.getByRole("checkbox", { name: "5 images", exact: true });
+    const third = media.getByRole("checkbox", { name: "5 images IA", exact: true });
     await third.focus();
     await third.press("ArrowRight");
-    assert.deepEqual(await displayedShares(media), [30, 20, 10, 10, 30]);
+    assert.deepEqual(await displayedShares(media), [20, 20, 10, 5, 20, 20, 5]);
     await third.press("Space");
     await expect(third).not.toBeChecked();
     assert.equal((await displayedShares(media))[2], 0);
     await third.press("Space");
     await expect(third).toBeChecked();
-    assert.deepEqual(await displayedShares(media), [30, 20, 10, 10, 30]);
+    assert.deepEqual(await displayedShares(media), [20, 20, 10, 5, 20, 20, 5]);
     assert.equal((await media.boundingBox())!.height, frame.height);
     assert.deepEqual((await snapshot(page)).writes, []);
     assert.deepEqual(errors, []);
@@ -398,7 +457,7 @@ test("pending settings persistence disables the complete form and cannot submit 
     await page.evaluate("window.adminSettings.deferSave=true");
     await page.getByRole("button", { name: t("fr-FR", "enregistrer_les_reglages_a47974c5"), exact: true }).click();
     await expect(video).toBeDisabled();
-    await expect(page.getByRole("group", { name: "Contenu privilégié", exact: true }).getByRole("checkbox", { disabled: true })).toHaveCount(5);
+    await expect(page.getByRole("group", { name: "Contenu privilégié", exact: true }).getByRole("checkbox", { disabled: true })).toHaveCount(7);
     await expect(page.getByRole("button", { name: t("fr-FR", "fermer_5ab4ec64"), exact: true })).toBeDisabled();
     await page.evaluate("void window.adminSettings.save()");
     assert.equal((await snapshot(page)).writes.length, 1);
@@ -493,7 +552,7 @@ test("complete publication settings modal keeps its cards, text, popup selection
             await expect(trigger).toBeFocused();
           }
           const mediaGroup = cards[1].getByRole("group", { name: t("fr-FR", "preferred_media_title"), exact: true });
-          await expect(mediaGroup.getByRole("checkbox")).toHaveCount(5);
+          await expect(mediaGroup.getByRole("checkbox")).toHaveCount(7);
           const fiveImages = mediaGroup.getByRole("checkbox", { name: t("fr-FR", "publication_media_five_images"), exact: true });
           const hitArea = fiveImages.locator("..");
           await expectHitTarget(hitArea, width <= 400 ? 44 : 32);

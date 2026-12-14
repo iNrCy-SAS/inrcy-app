@@ -99,6 +99,9 @@ export function inrAgentEditorialPreparationError(body: Record<string, unknown>,
 export function inrAgentEditorialPublicErrorMessage(error: unknown) {
   const code = inrAgentEditorialErrorCode(error);
   if (code === INR_AGENT_WRITER_TIMEOUT) return INR_AGENT_WRITER_TIMEOUT_MESSAGE;
+  if (code === "INR_AGENT_LIBRARY_UNAVAILABLE") return "Aucun import disponible. Ajoutez une photo ou une vidéo dans la médiathèque.";
+  if (code === "INR_AGENT_LIBRARY_NO_COMPATIBLE_CHANNEL") return "Aucun média importé ne convient aux canaux choisis. Ajoutez un fichier compatible ou modifiez les canaux.";
+  if (code === "INR_AGENT_LIBRARY_MEDIA_UNREADABLE") return "Le média importé n’a pas pu être analysé.";
   if (code === "INR_AGENT_IMAGE_BANK_UNAVAILABLE") return INR_AGENT_BANK_UNAVAILABLE_MESSAGE;
   if (code === "INR_AGENT_AI_MEDIA_CREDIT_RECONCILIATION_REQUIRED") {
     return "Le média déjà créé est conservé. Sa reprise nécessite une vérification par l’assistance.";

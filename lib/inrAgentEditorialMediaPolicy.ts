@@ -1,5 +1,5 @@
 import { normalizeInrAgentPublicationMediaTypes } from "./inrAgentSettings.ts";
-import { inrAgentWeightedPublicationChoice, type InrAgentPublicationMediaChoice, type InrAgentPublicationMediaMix } from "./inrAgentPublicationMediaMix.ts";
+import { inrAgentPublicationImageCount, inrAgentWeightedPublicationChoice, isInrAgentVideoChoice, type InrAgentPublicationMediaChoice, type InrAgentPublicationMediaMix } from "./inrAgentPublicationMediaMix.ts";
 
 export const INR_AGENT_EDITORIAL_VIDEO_RATIO = 0.1;
 export const INR_AGENT_EDITORIAL_MIN_SLOTS_FOR_VIDEO = 8;
@@ -25,8 +25,11 @@ export function inrAgentPublicationMediaAt(
 ): InrAgentPublicationMedia {
   if (mix) {
     const mediaChoice = inrAgentWeightedPublicationChoice(sequence, mix);
-    if (mediaChoice === "video8s") return { mediaChoice, mediaKind: "video", imageCount: 0, videoDurationSeconds: 8 };
-    return { mediaChoice, mediaKind: "image", imageCount: mediaChoice === "carousel5" ? 5 : mediaChoice === "carousel3" ? 3 : 1 };
+    if (isInrAgentVideoChoice(mediaChoice)) return {
+      mediaChoice, mediaKind: "video", imageCount: 0,
+      ...(mediaChoice === "video8s" ? { videoDurationSeconds: 8 as const } : {}),
+    };
+    return { mediaChoice, mediaKind: "image", imageCount: inrAgentPublicationImageCount(mediaChoice) };
   }
   const ordinal = Number.isFinite(sequence) ? Math.max(1, Math.floor(sequence)) : 1;
   const position = (ordinal - 1) % 10;

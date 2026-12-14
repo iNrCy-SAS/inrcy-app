@@ -1,4 +1,5 @@
 import { canonicalSiteWebChannel, normalizeSiteWebChannelMap } from "@/lib/siteWebChannel";
+import { parseInrAgentPublicationMediaMix } from "@/lib/inrAgentPublicationMediaMix";
 import { INR_AGENT_MEDIA_REFERENCES_KEY, parseInrAgentMediaReferences } from "@/lib/inrAgentMediaReferences";
 import {
   INR_AGENT_DEFAULT_SETTINGS,
@@ -404,6 +405,9 @@ export function settingsToConfigs(
       const source =
         settings.automations[automation.key] ??
         INR_AGENT_DEFAULT_SETTINGS.automations[automation.key];
+      const publicationMediaMix = automation.key === "publish"
+        ? parseInrAgentPublicationMediaMix(source.publicationMediaMix ?? source.metadata?.publicationMediaMix)
+        : undefined;
       const frequency = optionLabel(
         settingsOptions[automation.key].frequency,
         source.frequency,
@@ -456,7 +460,7 @@ export function settingsToConfigs(
             ? source.metadata.signatureAutomatic
             : true,
         preferredMediaSource: source.preferredMediaSource,
-        ...(source.publicationMediaMix ? { publicationMediaMix: source.publicationMediaMix } : {}),
+        ...(publicationMediaMix ? { publicationMediaMix } : {}),
         ...(source.metadata?.publicationMediaRotation === "alternating" ? { publicationMediaRotation: "alternating" } : {}),
         publicationMediaTypes: normalizeInrAgentPublicationMediaTypes(
           source.publicationMediaTypes ?? source.metadata?.publicationMediaTypes,

@@ -25,7 +25,7 @@ function load(relativePath: string, parent = root): unknown {
   const source = ts.transpileModule(readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
-  vm.runInNewContext(`(function(require,module,exports){${source}\n})`, { URL, URLSearchParams })(
+  vm.runInNewContext(`(function(require,module,exports){${source}\n})`, { URL, URLSearchParams, process: { env: {} } })(
     (dependency: string) => load(dependency, dirname(file)), moduleRecord, moduleRecord.exports,
   );
   return moduleRecord.exports;

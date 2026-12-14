@@ -159,6 +159,29 @@ async function resolveFfmpegPath() {
   throw new Error(`ffmpeg_unavailable:${errors.join(" | ").slice(0, 500)}`);
 }
 
+/** Decode one small frame from the server-authorized Storage URL before
+ * committing a library slot. No AI or transcription is run here. */
+export async function readInrAgentLibraryVideoFrame(signedUrl: string): Promise<BoosterAiImage | null> {
+  const binary = await resolveFfmpegPath();
+  const url = new URL(signedUrl);
+  if (url.protocol !== "https:") throw new Error("invalid_video_source");
+  try {
+    const { stdout } = await execFileAsync(binary, [
+      "-nostdin", "-v", "error", "-protocol_whitelist", "https,tls,tcp",
+      "-rw_timeout", "8000000", "-i", url.href, "-map", "0:v:0", "-an",
+      "-frames:v", "1", "-vf", "scale=640:640:force_original_aspect_ratio=decrease",
+      "-q:v", "4", "-c:v", "mjpeg", "-f", "image2pipe", "pipe:1",
+    ], { encoding: "buffer", timeout: 12_000, maxBuffer: 2 * 1024 * 1024 });
+    if (!stdout.length) return null;
+    return { dataUrl: `data:image/jpeg;base64,${stdout.toString("base64")}`, detail: "low" };
+  } catch (error) {
+    // Never log or propagate the ffmpeg command line (it contains a signed URL).
+    const diagnostic = String((error as { stderr?: unknown })?.stderr ?? "");
+    if (/invalid data found|moov atom not found|error while decoding|does not contain any stream|matches no streams|404 not found|410 gone/i.test(diagnostic)) return null;
+    throw new Error("video_frame_unavailable");
+  }
+}
+
 async function downloadVideo(
   source: InrAgentVideoPreparationSource,
 ): Promise<Buffer> {

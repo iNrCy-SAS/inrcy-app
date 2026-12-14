@@ -41,7 +41,9 @@ test("the API keeps local editing by default and expands only on explicit reques
   }
   assert.match(textBranch, /for \(const targetChannel of targetChannels\)/);
   assert.match(mediaBranch, /for \(const targetChannel of targetChannels\)/);
-  assert.match(mediaBranch, /YouTube exige une vidéo/);
+  const foundations = read("app/api/agent/actions/actionPublishDraft.foundations.ts");
+  assert.match(foundations, /function publishChannelRequiresVideo\([^)]*\)\s*\{\s*return channel === "youtube_shorts" \|\| channel === "dailymotion"/);
+  assert.match(mediaBranch, /media\?\.kind === "image" &&\s*targetChannels\.some\(publishChannelRequiresVideo\)[\s\S]*?Une vidéo est obligatoire[\s\S]*?status: 409/);
 });
 
 test("scheduled edits support the same explicit publication scope", () => {

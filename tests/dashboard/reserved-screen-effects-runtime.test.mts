@@ -42,7 +42,7 @@ const sources: Record<string, string> = {
 for (const file of ["app/dashboard/_hooks/useInrAssistantLocalInterface.ts", "app/dashboard/_hooks/useInrAssistantLocalClose.ts", "app/dashboard/_hooks/useInrAssistantBusinessFormCommands.ts", "app/dashboard/_hooks/useInrAssistantRefresh.ts", "app/dashboard/_components/DashboardAssistantCommandContext.tsx", "app/dashboard/_components/DashboardAssistantScreenContext.tsx", "lib/inrAssistantLocalInterface.ts", "lib/inrAssistantBusinessFormUiCommands.ts", "lib/inrAssistantRequestClauses.ts", "lib/inrAssistantRefresh.ts", "app/dashboard/agenda/agenda.shared.ts", "lib/inrCalendarGoogleSyncConstants.ts", "lib/visioAppointmentLifecycle.ts", "lib/aiMemory.ts", "lib/businessDnaRichText.ts", "lib/businessWeeklySchedule.ts", "lib/aiPromptBudget.ts", "lib/businessDnaManualAnalysisJob.ts", "lib/businessDnaChannelAvailability.ts", "lib/reconcileSavedDraft.ts", "app/dashboard/e-reputation/review-page-cache.ts"]) sources[file] = compile(file);
 // The live memory controller now calculates completion from these pure native
 // modules. Load the real functions instead of an unmounted-view placeholder.
-for (const file of ["lib/personalizationCompletion.ts", "lib/aiChannelCtaPreferences.ts", "lib/ctaPhoneNumbers.ts", "lib/boosterWhatsappCta.ts", "lib/siteWebChannel.ts", "lib/boosterCtaActions.ts"]) sources[file] = compile(file);
+for (const file of ["lib/personalizationCompletion.ts", "lib/aiChannelCtaPreferences.ts", "lib/ctaPhoneNumbers.ts", "lib/boosterWhatsappCta.ts", "lib/siteWebChannel.ts", "lib/boosterCtaActions.ts", "lib/metaChannelUiAccess.ts", "lib/socialChannelRelease.ts"]) sources[file] = compile(file);
 
 async function setup(page: Page, screen: keyof typeof screens, scenario = "") {
   await page.clock.install();

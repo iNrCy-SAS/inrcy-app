@@ -203,18 +203,18 @@ function LegacyLibrary(){
 }
 function Library(){return React.createElement(window.nativeLibraryWorkspace?NativeLibrary:LegacyLibrary)}
 function NativeLibrary(){
- const [search,setSearch]=React.useState(''),[typeFilter,setTypeFilter]=React.useState('all'),[activeFilter,setActiveFilter]=React.useState('active'),[selectedItemIds,setSelectedItemIds]=React.useState(new Set()),[previewItem,setPreviewItem]=React.useState(null),[loading,setLoading]=React.useState(false),[loadedFilterKey,setLoadedFilterKey]=React.useState('');
+ const [search,setSearch]=React.useState(''),[typeFilter,setTypeFilter]=React.useState('all'),[activeFilter,setActiveFilter]=React.useState('active'),[originFilter,changeOriginFilter]=React.useState('all'),[selectedItemIds,setSelectedItemIds]=React.useState(new Set()),[previewItem,setPreviewItem]=React.useState(null),[loading,setLoading]=React.useState(false),[loadedFilterKey,setLoadedFilterKey]=React.useState('');
  const sourceItem={id:'${A}',media_type:'video',size_bytes:40000000,mime_type:'video/mp4',title:'Source',is_active:true};
  const [items,setItems]=React.useState([sourceItem]),selectedItems=items.filter(item=>selectedItemIds.has(item.id));
- React.useEffect(()=>{let current=true;setLoading(true);Promise.resolve().then(async()=>{if(window.deferLibraryLoad)await new Promise(resolve=>window.releaseLibraryLoad=resolve);if(!current)return;setItems([sourceItem]);setLoadedFilterKey(JSON.stringify({search,typeFilter,activeFilter}));setLoading(false)});return()=>{current=false}},[search,typeFilter,activeFilter]);
- const instance=React.useId().replace(/[^a-zA-Z0-9_-]/g,'_'),assistantLibrarySnapshot={search,typeFilter,activeFilter,ids:items.map(item=>item.id),selected:[...selectedItemIds],preview:previewItem?.id||null},signature=JSON.stringify(assistantLibrarySnapshot);
+ React.useEffect(()=>{let current=true;setLoading(true);Promise.resolve().then(async()=>{if(window.deferLibraryLoad)await new Promise(resolve=>window.releaseLibraryLoad=resolve);if(!current)return;setItems([sourceItem]);setLoadedFilterKey(JSON.stringify({search,typeFilter,activeFilter,originFilter}));setLoading(false)});return()=>{current=false}},[search,typeFilter,activeFilter,originFilter]);
+ const instance=React.useId().replace(/[^a-zA-Z0-9_-]/g,'_'),assistantLibrarySnapshot={search,typeFilter,activeFilter,originFilter,ids:items.map(item=>item.id),selected:[...selectedItemIds],preview:previewItem?.id||null},signature=JSON.stringify(assistantLibrarySnapshot);
  const [version,setVersion]=React.useState({signature,value:0});if(version.signature!==signature)setVersion({signature,value:version.value+1});
  const assistantLibraryWorkspace={id:'library_'+instance,revision:'library_'+instance+'_'+version.value};
  const assistantOptimization=require('library-optimization').useInrAssistantLibraryOptimization({target:previewItem||(selectedItems.length===1?selectedItems[0]:null),selectedIds:[...selectedItemIds],blocked:false,workspace:assistantLibraryWorkspace,refresh:async current=>{if(current())setItems(old=>old.concat({id:'${B}',media_type:'video',size_bytes:19000000}));return true}});
  const uploading=false,importOpen=false,savingId=null,metadataEditingKeys=new Set(),metadataSavingKeys=new Set(),optimizerItem=null;
  const useInrAssistantMediaLibraryCommands=require('library-native').useInrAssistantMediaLibraryCommands;
  ${libraryBridge.call}
- window.nativeLibraryState={search,typeFilter,activeFilter,selected:[...selectedItemIds],ids:items.map(item=>item.id)};
+ window.nativeLibraryState={search,typeFilter,activeFilter,originFilter,selected:[...selectedItemIds],ids:items.map(item=>item.id)};
  return React.createElement('output',{id:'optimization-state'},JSON.stringify(assistantOptimization));
 }
 function AdsDraft(){

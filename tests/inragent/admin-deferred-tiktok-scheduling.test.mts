@@ -292,7 +292,9 @@ test("the channel API binds explicit TikTok confirmation to the action edited, a
   const load = runtimeModules({
     "next/server": { NextResponse: { json: Response.json.bind(Response) } },
     "@/lib/inrAgentActions": {}, "@/lib/inrAgentScheduledActions": {},
-    "@/lib/supabaseAdmin": { supabaseAdmin: { rpc: async (_name: string, request: Row) => {
+    "@/lib/supabaseAdmin": { supabaseAdmin: {
+      from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: () => ({ data: { payload: {} } }) }),
+      rpc: async (_name: string, request: Row) => {
       stored = request.p_tiktok_settings;
       return { data: { outcome: "saved" }, error: null };
     } } },

@@ -40,7 +40,7 @@ function inrcy_basic_site_schema() {
         $catalogue = inrcy_basic_site_catalogue();
         $graph[] = array('@type' => 'SoftwareApplication', '@id' => $home . '#application', 'name' => 'iNrCy Basique', 'url' => $home,
             'applicationCategory' => 'BusinessApplication', 'operatingSystem' => 'Web',
-            'featureList' => array('50 crédits médias par mois', 'Outils de publication sur 11 canaux connectés compatibles', 'Accompagnement iNr’Assistant'),
+            'featureList' => array('50 crédits médias par mois', 'Outils de publication sur ' . count($catalogue['channels']) . ' canaux connectés compatibles', 'Accompagnement iNr’Assistant'),
             'offers' => array('@type' => 'Offer', 'url' => inrcy_basic_site_url('pricing', false), 'price' => $catalogue['monthly_price_eur'], 'priceCurrency' => 'EUR',
                 'priceSpecification' => array('@type' => 'UnitPriceSpecification', 'price' => $catalogue['monthly_price_eur'], 'priceCurrency' => 'EUR', 'valueAddedTaxIncluded' => false, 'billingDuration' => 'P1M')));
     }

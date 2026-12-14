@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { scanBasicSurfaceCandidates, namedBasicRegressionExists } from "../../scripts/assistant-basic-coverage.mjs";
 
 type Surface = { id: string; label: string; sourceFiles: string[]; sourceAnchor: string; capabilityId: string; toolNames: string[]; mode: string; controlIds?: string[]; coverageStatus: string; notes: string; handoffReason?: string; testFiles: string[]; testAnchor: string };
-type Scope = { disposition: string; exclusions?: Record<string, { reason: string; gateAnchor: string }> };
+type Scope = { disposition: string; exclusions?: Record<string, { reason: string; gateAnchor: string; gateFiles?: string[] }> };
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const normalized = (source: string) => source.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
 const rows = JSON.parse(readFileSync(resolve(root, "scripts/assistant-basic-surfaces-media.json"), "utf8")) as Surface[];
@@ -32,7 +32,11 @@ test("media surface inventory preserves native anchors and distinguishes local f
 
 test("media surface scope keeps paid controls excluded and finite visibility-index choices explicit", () => {
   const excluded = Object.entries(scopes).flatMap(([file, review]) => Object.values(review.exclusions ?? {}).map(exclusion => ({ file, ...exclusion })));
-  for (const exclusion of excluded) assert.ok(normalized(readFileSync(resolve(root, exclusion.file), "utf8")).includes(exclusion.gateAnchor));
+  for (const exclusion of excluded) {
+    // A native control can share its eligibility check with the selector.
+    const sources = exclusion.gateFiles ?? [exclusion.file];
+    assert.ok(sources.some(file => normalized(readFileSync(resolve(root, file), "utf8")).includes(exclusion.gateAnchor)), exclusion.file + " " + exclusion.gateAnchor);
+  }
   assert.ok(excluded.some(exclusion => /bilan.*Basique/.test(exclusion.reason)));
   assert.ok(excluded.some(exclusion => /Premium\/Founder/.test(exclusion.reason)));
   assert.equal(scopes["app/dashboard/_components/MediaReferenceInputs.tsx"].disposition, "out_of_pack", "the single Agent settings reference consumer is gated upstream for Basic");

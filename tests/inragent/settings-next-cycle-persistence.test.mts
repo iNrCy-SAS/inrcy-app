@@ -25,7 +25,7 @@ const rowsToSettings = new Function('INR_AGENT_AUTOMATION_KEYS', 'sanitizeInrAge
 ) as (global: object | null, rows: object[], pending: boolean) => InrAgentSettings;
 
 test('only an account with no settings at all starts on an explicit stock-only mix',()=>{
-  assert.deepEqual(rowsToSettings(null,[],true).automations.publish.publicationMediaMix,{singleImage:0,carousel3:0,carousel5:0,video8s:0,imageBank:100});
+  assert.deepEqual(rowsToSettings(null,[],true).automations.publish.publicationMediaMix,{singleImage:0,carousel3:0,carousel5:0,video8s:0,imageBank:100,librarySingle:0,libraryVideo:0});
   assert.equal(rowsToSettings({global_enabled:false},[],true).automations.publish.publicationMediaMix,undefined);
   assert.equal(rowsToSettings(null,[{automation_key:'publish',metadata:{preferredMediaSource:'image_bank'}}],true).automations.publish.publicationMediaMix,undefined);
 });
@@ -41,7 +41,7 @@ test('reloading next-cycle settings preserves the requested schedule, ideas and 
   });
   const pending = sanitizeInrAgentAutomationSettings('publish', {
     ...active, dayOfWeek: 2, time: '15:00', preferredMediaSource: 'ai_generation', planningHorizonDays: 30,
-    publicationMediaMix: {singleImage:0,carousel3:0,carousel5:80,video8s:0,imageBank:20},
+    publicationMediaMix: {singleImage:0,carousel3:0,carousel5:10,video8s:0,imageBank:40,librarySingle:40,libraryVideo:10},
     publicationMediaTypes: { singleImage: true, video: true, carousel: true },
     metadata: {
       ...active.metadata,

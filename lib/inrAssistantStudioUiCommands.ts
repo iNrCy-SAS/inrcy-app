@@ -5,7 +5,7 @@ export const INR_ASSISTANT_STUDIO_UI_COMMANDS = ["select_image_source", "configu
 export type InrAssistantStudioUiCommandName = typeof INR_ASSISTANT_STUDIO_UI_COMMANDS[number];
 export type InrAssistantImagePatch = { fit?: "contain" | "cover"; zoom?: number; offsetX?: number; offsetY?: number; backgroundMode?: "transparent" | "color" | "white" | "black" | "gray" | "sand" | "brand"; backgroundColor?: string; overlay?: ImageOverlay | null };
 type Target = { selection: { kind: "media"; id: string }; revision: string };
-export type InrAssistantLibraryPatch = { search?: string; typeFilter?: "all" | "image" | "video" | "audio"; activeFilter?: "active" | "inactive" | "all"; selectedMediaIds?: string[]; previewMediaId?: string | null };
+export type InrAssistantLibraryPatch = { search?: string; typeFilter?: "all" | "image" | "video" | "audio"; activeFilter?: "active" | "inactive" | "all"; originFilter?: "all" | "import" | "ai"; selectedMediaIds?: string[]; previewMediaId?: string | null };
 export type InrAssistantStudioUiCommand = Target & ({ command: "select_image_source"; mediaId: string } | { command: "configure_image_retouch"; patch: InrAssistantImagePatch } | { command: "reset_image_retouch" } | { command: "save_image_retouch" } | { command: "configure_media_library"; patch: InrAssistantLibraryPatch });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const identifier = /^[a-zA-Z0-9_-]{1,100}$/;
@@ -38,12 +38,13 @@ export function parseInrAssistantImagePatch(value: unknown): InrAssistantImagePa
   return result;
 }
 export function parseInrAssistantLibraryPatch(value: unknown): InrAssistantLibraryPatch | null {
-  const patch = record(value); if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !["search", "typeFilter", "activeFilter", "selectedMediaIds", "previewMediaId"].includes(key))) return null;
+  const patch = record(value); if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !["search", "typeFilter", "activeFilter", "originFilter", "selectedMediaIds", "previewMediaId"].includes(key))) return null;
   if (patch.search !== undefined && (typeof patch.search !== "string" || patch.search.length > 200)) return null;
+  if (patch.originFilter !== undefined && (typeof patch.originFilter !== "string" || !["all", "import", "ai"].includes(patch.originFilter))) return null;
   if (patch.typeFilter !== undefined && !["all", "image", "video", "audio"].includes(String(patch.typeFilter)) || patch.activeFilter !== undefined && !["active", "inactive", "all"].includes(String(patch.activeFilter))) return null;
   if (patch.selectedMediaIds !== undefined && (!Array.isArray(patch.selectedMediaIds) || patch.selectedMediaIds.length > 25 || patch.selectedMediaIds.some(id => typeof id !== "string" || !uuid.test(id)) || new Set(patch.selectedMediaIds).size !== patch.selectedMediaIds.length)) return null;
   if (patch.previewMediaId !== undefined && patch.previewMediaId !== null && (typeof patch.previewMediaId !== "string" || !uuid.test(patch.previewMediaId))) return null;
-  if ((patch.selectedMediaIds !== undefined || patch.previewMediaId !== undefined) && (patch.search !== undefined || patch.typeFilter !== undefined || patch.activeFilter !== undefined)) return null;
+  if ((patch.selectedMediaIds !== undefined || patch.previewMediaId !== undefined) && (patch.search !== undefined || patch.typeFilter !== undefined || patch.activeFilter !== undefined || patch.originFilter !== undefined)) return null;
   return patch as InrAssistantLibraryPatch;
 }
 export function parseInrAssistantStudioUiCommand(value: unknown): InrAssistantStudioUiCommand | null {

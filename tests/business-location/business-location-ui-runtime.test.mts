@@ -5,6 +5,7 @@ import test from "node:test";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import ts from "typescript";
 import { createNativeLocalHookLoader } from "../helpers/assistant-native-local-hooks.mts";
+import * as socialChannelRelease from "../../lib/socialChannelRelease.ts";
 
 type Props = Record<string, unknown>;
 type Location = { postalCode: string; city: string };
@@ -84,7 +85,9 @@ function harness(fetchResponse: (method: string, account: string, body: Props) =
     "react/jsx-runtime": require("react/jsx-runtime"),
     "next-intl": { useTranslations: () => t },
     "next/navigation": { usePathname: () => "/dashboard/personnalisation" },
-    "../_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ actorUserId: ACCOUNT, activeAccountId: account, metaPilotEnabled: false }) },
+    "@/lib/socialChannelRelease": socialChannelRelease,
+    "../../_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ actorUserId: ACCOUNT, activeAccountId: account, metaPilotEnabled: false, snapchatAccess: false }) },
+    "../_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ actorUserId: ACCOUNT, activeAccountId: account, metaPilotEnabled: false, snapchatAccess: false }) },
     "@/lib/browserAccountCache": { getActiveBrowserUserId: () => account },
     "@/lib/boosterGenerationContextClient": { invalidateBoosterGenerationContextClient: async () => true },
     "@/lib/multicompte/constants": { ACTIVE_INRCY_ACCOUNT_EVENT: "account-change" },

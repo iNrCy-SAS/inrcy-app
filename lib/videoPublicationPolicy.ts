@@ -3,6 +3,8 @@ import {
   INR_MEDIA_VIDEO_SOURCE_MAX_BYTES,
   INR_MEDIA_VIDEO_SOURCE_MAX_MB_LABEL,
   INR_MEDIA_VIDEO_TOO_LARGE_MESSAGE,
+  X_VIDEO_MIN_DURATION_SECONDS,
+  X_VIDEO_MAX_DURATION_SECONDS,
 } from "./mediaRules.ts";
 import { canPublishVideoSourceDirectly } from "./mediaVideoSourceCompatibility.ts";
 import {
@@ -145,7 +147,11 @@ export const VIDEO_PUBLICATION_POLICY_BY_CHANNEL: Record<
     minDurationSeconds: 3,
     maxDurationSeconds: 30 * 60,
   },
-  x: { channel: "x", ...DEFAULT_POLICY },
+  x: {
+    channel: "x", ...DEFAULT_POLICY,
+    minDurationSeconds: X_VIDEO_MIN_DURATION_SECONDS,
+    maxDurationSeconds: X_VIDEO_MAX_DURATION_SECONDS,
+  },
   tiktok: {
     channel: "tiktok",
     ...DEFAULT_POLICY,
@@ -235,6 +241,8 @@ export function getVideoDurationRuleDescription(input: {
       case "dailymotion": return "Une vidéo MP4 de 75 Mo maximum.";
       case "bluesky": return "3 minutes maximum.";
       case "snapchat": return "entre 5 secondes et 5 minutes.";
+    case "x":
+      return `entre 0,5 seconde et ${X_VIDEO_MAX_DURATION_SECONDS} secondes.`;
     case "linkedin":
       return "entre 3 secondes et 30 minutes.";
     case "tiktok": {

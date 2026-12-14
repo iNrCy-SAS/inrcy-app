@@ -4,14 +4,18 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
+import { isChannelReleased } from "../../lib/socialChannelRelease.ts";
 
 type Row = Record<string, unknown>;
 const nativePath = "lib/inrsend/publicationChannelActions.ts";
 function actualFunction(name: string, deps: Row) {
   const source = readFileSync(new URL(`../../${nativePath}`, import.meta.url), "utf8");
   const ast = ts.createSourceFile(nativePath, source, ts.ScriptTarget.Latest, true);
-  let found: ts.FunctionDeclaration | undefined;
-  const visit = (node: ts.Node) => { if (ts.isFunctionDeclaration(node) && node.name?.text === name) found = node; ts.forEachChild(node, visit); };
+  let found: ts.FunctionDeclaration | ts.ClassDeclaration | undefined;
+  const visit = (node: ts.Node) => {
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name?.text === name) found = node;
+    ts.forEachChild(node, visit);
+  };
   visit(ast); assert.ok(found, name);
   const code = ts.transpileModule(`(${found.getText(ast).replace(/^export\s+/, "")})`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText.trim().replace(/;$/, "");
   return vm.runInNewContext(`(function(deps){with(deps){return ${code};}})`)(deps);
@@ -89,7 +93,8 @@ test("Pinterest preflight preserves account and source checks before consuming a
 test("the actual Pinterest PATCH routes over-limit input through read-only validation before locks, media work or Sentry capture", async () => {
   const h = harness(); let acquisitions = 0, captures = 0;
   const deps: Row = {
-    NextResponse: Response, guardPublishedPublicationEdit,
+    NextResponse: Response, guardPublishedPublicationEdit, isChannelReleased,
+    PublicationCtaContextUnavailableError: actualFunction("PublicationCtaContextUnavailableError", {}),
     requireUser: async () => ({ activeUserId: "owned-account", authUserId: "owned-actor", errorResponse: null }),
     readInrSendPublicationEditState: async () => h.state,
     validatePinterestPublicationEdit: h.validate,

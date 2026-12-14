@@ -44,7 +44,7 @@ const SCREEN_COMMAND_FIELDS: Readonly<Record<string, readonly string[]>> = {
 const SCREEN_COMMAND_HELP: Readonly<Record<string, string>> = {
   configure_business_form: "configure_business_form : patch.businessFormAction reset/discard/select_tab/open_persistent_reset ; businessFormTab pour l’onglet. La remise à zéro définitive ouvre seulement la confirmation personnelle.",
   configure_stats_view: 'configure_stats_view : patch.panel="evolution" pour Évolution, "all" pour Globale ; evolutionView measured/index, metric visibility/clicks, channel et indexRangeMonths natifs. Réglages non demandés à null.',
-  configure_media_library: 'configure_media_library : patch est un OBJET contenant seulement changes[{field,valueJson}]. field=typeFilter et valueJson=\'"image"\' affiche les images ; search utilise le terme encodé comme chaîne JSON. typeFilter : all/image/video/audio ; activeFilter : active/inactive/all. Ne pas utiliser patch.type ni encoder patch comme texte.',
+  configure_media_library: 'configure_media_library : patch est un OBJET contenant seulement changes[{field,valueJson}]. field=typeFilter et valueJson=\'"image"\' affiche les images ; search utilise le terme encodé comme chaîne JSON. typeFilter : all/image/video/audio ; activeFilter : active/inactive/all. originFilter accepte all (tout), import (mes imports) ou ai (créations IA iNrCy). Ne pas utiliser patch.type ni encoder patch comme texte.',
   configure_image_retouch: 'configure_image_retouch : patch est un OBJET contenant seulement changes[{field,valueJson}], jamais un texte JSON. Exemple fond blanc et zoom110% : {"changes":[{"field":"backgroundMode","valueJson":"\\"white\\""},{"field":"zoom","valueJson":"1.1"}]}. zoom est un facteur0.4–3 (110%=1.1, pas110) ; backgroundMode=white utilise le fond blanc natif ; backgroundColor est une couleur hexadécimale #RRGGBB pour le mode color. Autres réglages : fit=contain/cover, offsetX/offsetY=-100à100, overlay. Inclure uniquement les champs demandés ; conserver documentId/documentKind/recipient à null.',
   select_image_source: "select_image_source : patch.mediaId réel obtenu dans Mes médias.",
   reset_image_retouch: "reset_image_retouch : patch null ; réinitialisation locale, sans sauvegarde.",
@@ -98,7 +98,7 @@ function screenCommandContract(options: { edition: DashboardEdition; snapchatAcc
   const nullableString = (maxLength: number): JSONSchema7 => ({ type: ["string", "null"], maxLength });
   const nullableEnum = (values: readonly (string | number)[]): JSONSchema7 => ({ type: [values.every(value => typeof value === "number") ? "integer" : "string", "null"], enum: [...values, null] });
   const libraryChanges = commands.includes("configure_media_library"), imageChanges = commands.includes("configure_image_retouch");
-  const changeFields = [...(libraryChanges ? ["search", "typeFilter", "activeFilter", "selectedMediaIds", "previewMediaId"] : []), ...(imageChanges ? ["fit", "zoom", "offsetX", "offsetY", "backgroundMode", "backgroundColor", "overlay"] : [])];
+  const changeFields = [...(libraryChanges ? ["search", "typeFilter", "activeFilter", "originFilter", "selectedMediaIds", "previewMediaId"] : []), ...(imageChanges ? ["fit", "zoom", "offsetX", "offsetY", "backgroundMode", "backgroundColor", "overlay"] : [])];
   const formats = [...new Set([
     ...(commands.includes("configure_video_retouch") ? ["original", "9_16", "1_1", "16_9"] : []),
     ...(commands.includes("download_badge_qr") ? ["png", "pdf"] : []),

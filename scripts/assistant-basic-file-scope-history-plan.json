@@ -35,7 +35,7 @@
           "app/dashboard/agent/AgentClient.tsx"
         ]
       },
-      "app/dashboard/agent/AgentClient.tsx#AgentPublicationChannelList:91f75e4d8908f6e6:1": {
+      "app/dashboard/agent/AgentClient.tsx#AgentPublicationChannelList:ac633c3f9461314b:1": {
         "reason": "Mutation de choix des canaux explicitement refusée au Basic par la route native ; le rendu partagé ne confère aucun droit.",
         "gateAnchor": "if (standardMode || basicMode) return premiumRequiredApiResponse();",
         "gateFiles": [

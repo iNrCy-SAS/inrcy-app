@@ -26,6 +26,8 @@ import { applySafePreferredCta } from "@/lib/boosterCtaPreferences";
 import { fitConfiguredGeneratedThreadsPost } from "@/lib/threadsGeneratedCaption";
 import { loadBoosterCtaDefaults } from "@/lib/boosterCtaDefaultsServer";
 import { releaseInrAgentPublicationIdea } from "@/lib/inrAgentPublicationIdeaLifecycle";
+import { inrAgentPublicationImageCount, isInrAgentExistingMediaChoice, isInrAgentLibraryChoice, isInrAgentVideoChoice } from "@/lib/inrAgentPublicationMediaMix";
+import type { InrAgentVideoChannelExclusion } from "@/lib/inrAgentLibraryVideo";
 import { loadInstantMediaMixState } from "@/lib/inrAgentInstantMediaState";
 import { readInrAgentFrozenMediaSettings } from "@/lib/inrAgentFrozenMediaSettings";
 import { createHash, randomUUID } from "node:crypto";
@@ -199,18 +201,42 @@ export async function POST(request: Request) {
   const threadsPublicationSettings = availableChannels.includes("threads") ? { mode: threadsPreferences.defaultMode } : null;
   const ghostOnlyPublication = availableChannels.length === 1 && availableChannels[0] === "threads" && threadsPublicationSettings?.mode === "ghost";
   const plannedMediaKind = editorialTarget?.plan.mediaKind;
-  const mediaChoice = editorialTarget ? editorialTarget.plan.mediaChoice : instantMediaMix?.mediaChoice;
+  const requestedMediaChoice = editorialTarget ? editorialTarget.plan.mediaChoice : instantMediaMix?.mediaChoice;
+  let library: import("@/lib/inrAgentLibraryResolution").LibraryResolution | undefined;
+  const requestedLibrary = isInrAgentLibraryChoice(requestedMediaChoice);
+  const librarySignature = requestedLibrary
+    ? createHash("sha256").update(JSON.stringify([editorialTarget?.plan.criteriaSignature, requestedMediaChoice, 1])).digest("hex")
+    : null;
+  if (requestedLibrary && availableChannels.length && !ghostOnlyPublication) {
+    const saved = asRecord(editorialTarget?.metadata.editorialMediaGeneration);
+    const { resolveInrAgentLibraryMedia } = await import("@/lib/inrAgentLibraryResolution");
+    try {
+      library = await resolveInrAgentLibraryMedia({
+        userId, choice: requestedMediaChoice,
+        channels: availableChannels.filter(channel => channel !== "threads" || threadsPublicationSettings?.mode !== "ghost"),
+        snapshot: saved.signature === librarySignature && typeof saved.idea === "string" ? saved : undefined,
+      });
+    } catch (error) {
+      if (!(error instanceof InrAgentMediaUnderstandingError)) throw error;
+      return NextResponse.json({ code: error.code, retryable: true,
+        error: "La médiathèque est momentanément indisponible. Réessayez dans quelques instants." }, { status: 503 });
+    }
+  }
+  const mediaChoice = library?.choice ?? requestedMediaChoice;
+  const fromLibrary = isInrAgentLibraryChoice(mediaChoice);
+  const existingOnly = isInrAgentExistingMediaChoice(mediaChoice);
+  const videoChannelExclusions: InrAgentVideoChannelExclusion[] = [...(library?.exclusions || [])];
   const publicationMediaTypes = normalizeInrAgentPublicationMediaTypes(automation.publicationMediaTypes);
-  const automaticMediaKind = frozen?.kind ?? (mediaChoice ? (mediaChoice === "video8s" ? "video" : "image") :
+  const automaticMediaKind = frozen?.kind ?? (mediaChoice ? (isInrAgentVideoChoice(mediaChoice) ? "video" : "image") :
     plannedMediaKind === "video"
       ? (publicationMediaTypes.video ? "video" : "image")
       : plannedMediaKind === "image" ? "image"
       : instantMediaMix?.mediaKind || "image");
   const requestedImageCount = !ghostOnlyPublication && automaticMediaKind === "image"
-    ? frozen?.count ?? (mediaChoice ? (mediaChoice === "carousel5" ? 5 : mediaChoice === "carousel3" ? 3 : 1)
+    ? frozen?.count ?? (mediaChoice ? inrAgentPublicationImageCount(mediaChoice)
       : publicationMediaTypes.carousel && (editorialTarget?.plan.imageCount === 3 || instantMediaMix?.imageCount === 3) ? 3 : 1)
     : 0;
-  const videoDurationSeconds = automaticMediaKind === "video"
+  const videoDurationSeconds = automaticMediaKind === "video" && !fromLibrary
     ? (mediaChoice === "video8s" ? 8 : editorialTarget ? editorialTarget.plan.videoDurationSeconds : 8)
     : undefined;
   // Les canaux actifs sauvegardés au moment de la préparation sont la source
@@ -224,6 +250,16 @@ export async function POST(request: Request) {
     ? ["youtube_shorts"]
     : [];
   if (automaticMediaKind === "image" && availableChannels.includes("dailymotion")) autoDisabledChannels.push("dailymotion");
+  const excludeGhost = requestedLibrary && threadsPublicationSettings?.mode === "ghost";
+  const ghostReason = "Threads est exclu car le mode fantôme accepte uniquement du texte.";
+  if (excludeGhost) {
+    autoDisabledChannels.push("threads");
+    if (mediaChoice === "libraryVideo") videoChannelExclusions.push({ channel: "threads", code: "threads_ghost_text_only", message: ghostReason });
+    if (ghostOnlyPublication) return NextResponse.json({
+      error: ghostReason, code: "inr_agent_library_no_compatible_channel", autoDisabledChannels, videoChannelExclusions, retryable: false,
+    }, { status: 422 });
+  }
+  autoDisabledChannels.push(...(library?.exclusions || []).map(item => item.channel));
   let channels = availableChannels.filter(channel => !autoDisabledChannels.includes(channel));
   if (!channels.length) {
     return NextResponse.json(
@@ -244,7 +280,7 @@ export async function POST(request: Request) {
 
   // A manual flash needs the complete media budget before any paid text or
   // image/video generation. Automatic claimed calendar slots may borrow.
-  if (!isCron && mediaChoice !== "imageBank") {
+  if (!isCron && !existingOnly) {
     const edition = await getDashboardEditionForAccountId(userId);
     const wallet = await getAiMediaQuotaSnapshot({accountId:userId,actorAuthUserId:actorUserId,edition});
     const required = inrAgentManualPublishCreditBudget({kind:automaticMediaKind,imageCount:requestedImageCount,channels});
@@ -291,33 +327,48 @@ export async function POST(request: Request) {
   const mediaSelectionStartedAt = Date.now();
   const generatedKind = automaticMediaKind;
   const desiredMediaCount = ghostOnlyPublication ? 0 : requestedImageCount || 1;
-  const mediaSnapshotSignature = createHash("sha256").update(JSON.stringify(mediaChoice
+  const mediaSnapshotSignature = librarySignature ?? createHash("sha256").update(JSON.stringify(mediaChoice
     ? [editorialTarget?.plan.criteriaSignature, mediaChoice, desiredMediaCount] : [
     editorialTarget?.plan.criteriaSignature, automaticMediaKind, desiredMediaCount,
     automation.preferredMediaSource, automation.studioMediaPreferencePercent,
   ])).digest("hex");
   const savedMediaSnapshot = asRecord(editorialTarget?.metadata.editorialMediaGeneration);
-  const reuseMediaSnapshot = savedMediaSnapshot.signature === mediaSnapshotSignature && typeof savedMediaSnapshot.idea === "string";
-  const { recentMediaUsage, diversifiedMediaSelection, fallbackAssets } = await selectInrAgentPublicationMedia({
+  const reuseMediaSnapshot = savedMediaSnapshot.signature === mediaSnapshotSignature && typeof savedMediaSnapshot.idea === "string" &&
+    (!library || savedMediaSnapshot.mediaChoice === mediaChoice);
+  const { recentMediaUsage, diversifiedMediaSelection, fallbackAssets } = library?.selection ?? await selectInrAgentPublicationMedia({
     context: preparationContext, business, automation, agentTheme, ghostOnlyPublication, automaticMediaKind, requestedImageCount, videoDurationSeconds, mediaChoice,
+    reuseLibraryAsset: fromLibrary && reuseMediaSnapshot && Array.isArray(savedMediaSnapshot.existingAssets)
+      ? savedMediaSnapshot.existingAssets[0] : undefined,
     reuseSelection: mediaChoice === "imageBank" && reuseMediaSnapshot && Array.isArray(savedMediaSnapshot.existingAssets) && savedMediaSnapshot.existingAssets.length > 0,
   });
-  let existingMediaAssets = mediaChoice === "imageBank" ? fallbackAssets : automation.preferredMediaSource === "ai_generation" ? [] : fallbackAssets;
+  let existingMediaAssets = existingOnly ? fallbackAssets : automation.preferredMediaSource === "ai_generation" ? [] : fallbackAssets;
   const generationIdea = reuseMediaSnapshot ? String(savedMediaSnapshot.idea) : idea;
   const generationTheme = reuseMediaSnapshot && typeof savedMediaSnapshot.theme === "string"
     ? savedMediaSnapshot.theme as InrAgentTheme : agentTheme;
   const generationStudioPreferences = reuseMediaSnapshot
     ? (savedMediaSnapshot.studioPreferences ? normalizeAiMediaGeneratorPreferences(savedMediaSnapshot.studioPreferences) : null)
     : studioMediaPreferences;
-  if (!ghostOnlyPublication && reuseMediaSnapshot && Array.isArray(savedMediaSnapshot.existingAssets)) {
+  if (!fromLibrary && !ghostOnlyPublication && reuseMediaSnapshot && Array.isArray(savedMediaSnapshot.existingAssets)) {
     existingMediaAssets = savedMediaSnapshot.existingAssets as ImageBankAsset[];
+  }
+  if (fromLibrary) {
+    const asset = existingMediaAssets[0];
+    if (existingMediaAssets.length !== 1 || asset.librarySource !== "pro_media_library" ||
+        asset.source !== "pro_media_library" || asset.mediaType !== automaticMediaKind) {
+      return NextResponse.json({
+        error: mediaChoice === "libraryVideo"
+          ? "Aucune vidéo importée disponible. Ajoutez ou réactivez une vidéo de 75 Mo maximum dans la médiathèque."
+          : "Aucune image importée disponible. Ajoutez ou réactivez une image dans la médiathèque.",
+        code: "inr_agent_library_unavailable", retryable: false,
+      }, { status: 422 });
+    }
   }
   if (mediaChoice === "imageBank" && !ghostOnlyPublication && !existingMediaAssets.length) {
     return NextResponse.json({ error: INR_AGENT_BANK_UNAVAILABLE_MESSAGE, code: "inr_agent_image_bank_unavailable", retryable: false }, { status: 422 });
   }
   // A retry of a historical snapshot keeps its historical requests. New
   // preparations freeze the format plan before the first billable call.
-  let generationFormatPlan: InrAgentMediaFormatPlan | null = reuseMediaSnapshot
+  let generationFormatPlan: InrAgentMediaFormatPlan | null = fromLibrary ? null : reuseMediaSnapshot
     ? asRecord(savedMediaSnapshot.formatPlan).version === 1
       ? savedMediaSnapshot.formatPlan as InrAgentMediaFormatPlan : null
     : desiredMediaCount > existingMediaAssets.length
@@ -331,28 +382,29 @@ export async function POST(request: Request) {
       .select("id").maybeSingle();
     if (saved.error || !saved.data) throw new Error("editorial_media_snapshot_unavailable");
   };
-  const mediaSnapshot = reuseMediaSnapshot ? savedMediaSnapshot : {
+  const mediaSnapshot = !fromLibrary && reuseMediaSnapshot ? savedMediaSnapshot : {
     signature: mediaSnapshotSignature, idea, theme: agentTheme,
+    ...(library?.fallback ? { libraryFallback: library.fallback, requestedMediaChoice } : {}),
     studioPreferences: studioMediaPreferences,
     existingAssets: existingMediaAssets,
     formatPlan: generationFormatPlan,
     enginePolicyVersion: 2,
     ...(mediaChoice ? { mediaChoice, studioMediaPreferencePercent: automation.studioMediaPreferencePercent } : {}),
   };
-  if (editorialTarget && !reuseMediaSnapshot) {
+  if (editorialTarget && (!reuseMediaSnapshot || fromLibrary)) {
     await saveMediaSnapshot(editorialTarget, mediaSnapshot);
   }
-  let preparedExistingImages: Awaited<ReturnType<typeof prepareInrAgentExistingPublicationImages>> | undefined;
+  let preparedExistingImages: Awaited<ReturnType<typeof prepareInrAgentExistingPublicationImages>> | undefined = library?.preparedImages;
   // Read library selections before starting a potentially billable part.
   const mustReadExistingImages = automaticMediaKind === "image" && existingMediaAssets.length > 0 &&
     existingMediaAssets.every((asset) =>
       asset && asset.source !== "ai_media_generation" &&
       (asset.librarySource === "pro_media_library" || asset.librarySource === "inrcy_image_bank") &&
       (asset.mediaType || asset.kind || "image") === "image");
-  if (mustReadExistingImages) {
+  if (mustReadExistingImages && !preparedExistingImages) {
     // Replace only an all-library selection with no paid generation to replay.
     const canReplaceExistingImages = existingMediaAssets.length === desiredMediaCount &&
-      (mediaChoice === "imageBank" || automation.useImageBank && automation.preferredMediaSource !== "ai_generation") &&
+      (existingOnly || automation.useImageBank && automation.preferredMediaSource !== "ai_generation") &&
       (!reuseMediaSnapshot || savedMediaSnapshot.formatPlan === null);
     const imageStartedAt = Date.now();
     preparedExistingImages = await prepareInrAgentExistingPublicationImages(
@@ -363,6 +415,7 @@ export async function POST(request: Request) {
         agentTheme,
         preferredSource: automation.preferredMediaSource,
         bankOnly: mediaChoice === "imageBank",
+        libraryOnly: fromLibrary,
         recentMediaUsage,
         excluded,
       }) : Promise.resolve(null),
@@ -377,6 +430,9 @@ export async function POST(request: Request) {
   const requestedGenerationCount = formatGroups.reduce((count, format) => count + Math.max(0,
     desiredMediaCount - (!generationFormatPlan || format === generationFormatPlan.defaultFormat ? existingMediaAssets.length : 0)), 0);
   const shouldGenerateMedia = requestedGenerationCount > 0;
+  if (fromLibrary && shouldGenerateMedia) return NextResponse.json({
+    error: "Le média importé n’est plus disponible.", code: "inr_agent_library_unavailable", retryable: false,
+  }, { status: 422 });
   const generatedMediaResults: Array<
     Awaited<ReturnType<typeof generateInrAgentMedia>>
   > = [];
@@ -582,12 +638,12 @@ export async function POST(request: Request) {
       : null,
     triedSources: [
       ...(shouldGenerateMedia ? ["ai_media_generation"] : []),
-      ...(mediaChoice ? (mediaChoice === "imageBank" && !ghostOnlyPublication ? ["inrcy_image_bank"] : []) : automation.useImageBank
+      ...(fromLibrary ? ["pro_media_library"] : mediaChoice ? (mediaChoice === "imageBank" && !ghostOnlyPublication ? ["inrcy_image_bank"] : []) : automation.useImageBank
         ? ["pro_media_library", "inrcy_image_bank"]
         : []),
     ],
     sourcePolicy: {
-      proMediaLibrary: mediaChoice ? "not_selected" : "owned_media_allowed_with_recent_reuse_exclusion",
+      proMediaLibrary: fromLibrary ? "active_owned_imports_only" : mediaChoice ? "not_selected" : "owned_media_allowed_with_recent_reuse_exclusion",
       imageBank: "job_exact_then_generic_sector_only",
       imageBankGlobalFallbackAllowed: false,
       imageBankDiversificationRate: mediaChoice ? 0 : IMAGE_BANK_DIVERSIFICATION_RATE,
@@ -664,6 +720,8 @@ export async function POST(request: Request) {
         : false,
     warnings: [
       generationWarning,
+      ...(library?.fallback ? ["library_fallback_" + library.fallback] : []),
+      ...videoChannelExclusions.map(({ channel, code }) => `${channel}_${code}`),
       preparedExistingImages?.replaced ? "unreadable_library_image_replaced" : "",
       youtubeDisabledForImage
         ? "youtube_shorts_disabled_image_publication"
@@ -684,7 +742,7 @@ export async function POST(request: Request) {
     channels = channels.filter(channel => channel !== "dailymotion");
     autoDisabledChannels.push("dailymotion");
   }
-  if (autoDisabledChannels.includes("dailymotion")) mediaSelectionTrace.warnings.push("dailymotion_disabled_image_publication");
+  if (mediaKind !== "video" && autoDisabledChannels.includes("dailymotion")) mediaSelectionTrace.warnings.push("dailymotion_disabled_image_publication");
   const youtubeDisabledForFinalImage =
     mediaKind !== "video" && channels.includes("youtube_shorts");
   if (youtubeDisabledForFinalImage) {
@@ -725,8 +783,15 @@ export async function POST(request: Request) {
   const mediaAnalysis = await prepareInrAgentSelectedMediaAnalysis({
     context: preparationContext, media, images, video, mediaSubjectSource,
     preparedImages: preparedExistingImages?.imagesForAI,
+    previewFrame: library?.previewFrame,
   });
   const { videoPreparation, imagesForAI, selectedMediaContext, videoGenerationContextMode, videoAiContextRef } = mediaAnalysis;
+  if (fromLibrary && !imagesForAI.length && !videoPreparation?.transcript?.trim()) {
+    return NextResponse.json({
+      error: "Le média importé n’a pas pu être analysé. Aucun texte n’a été rédigé.",
+      code: "inr_agent_library_media_unreadable", retryable: false,
+    }, { status: 422 });
+  }
   videoPreparationMs = mediaAnalysis.videoPreparationMs;
   imagePreparationMs += mediaAnalysis.imagePreparationMs;
 
@@ -752,7 +817,7 @@ export async function POST(request: Request) {
     variants: { version: 1, kind: imageFallbackUsed ? "image" : generatedKind,
       ...(imageFallbackUsed ? { fallbackFromVideo: true as const } : {}),
       defaultFormat: generationFormatPlan.defaultFormat, byFormat: generatedAssetsByFormat }, channels,
-  }) : mediaChoice === "imageBank" && media ? bindInrAgentMediaFormatVariants<ImageBankAsset>({
+  }) : (mediaChoice === "imageBank" || mediaChoice === "librarySingle") && media ? bindInrAgentMediaFormatVariants<ImageBankAsset>({
     // Both placements use the licensed original. Server image preparation
     // fits it into each channel's canvas without generating a second asset.
     variants: { version: 1, kind: "image", defaultFormat: "portrait", byFormat: { portrait: images, story: images } }, channels,
@@ -835,6 +900,7 @@ export async function POST(request: Request) {
     const readyEditorialPlan = editorialTarget
       ? {
           ...editorialTarget.plan,
+          ...(library?.fallback ? { mediaChoice, mediaKind, imageCount: mediaKind === "image" ? 1 : 0, videoDurationSeconds: video?.duration ?? videoDurationSeconds } : {}),
           focus: publicationFocus,
           state: "ready",
           generatedAt: now,
@@ -866,6 +932,11 @@ export async function POST(request: Request) {
       selectedChannels: channels,
       targetChannels,
       autoDisabledChannels,
+      ...(library?.fallback ? { libraryFallback: library.fallback, requestedMediaChoice } : {}),
+      ...(videoChannelExclusions.length && video ? {
+        videoChannelExclusions,
+        videoChannelExclusionSource: { bucket: video.bucket, storagePath: video.storagePath },
+      } : {}),
       media,
       mediaAsset: media,
       mediaAssets,
@@ -917,8 +988,9 @@ export async function POST(request: Request) {
         channels,
         media,
         mediaAssets.length,
-        autoDisabledChannels
-      ),
+        mediaKind === "video" ? [] : autoDisabledChannels
+      ) + videoChannelExclusions.map(item => " " + item.message).join("") +
+        (excludeGhost && mediaKind !== "video" ? " " + ghostReason : ""),
       preview_text: previewText,
       target_channels: targetChannels,
       target_themes: [agentTheme],

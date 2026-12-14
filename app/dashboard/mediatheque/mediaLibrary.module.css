@@ -31,7 +31,7 @@
 .actionIcon{font-size:24px;}
 .grid{display:flex;min-height:0;flex:1;width:100%;}
 .libraryCard{display:flex;flex-direction:column;min-height:0;min-width:0;width:100%;padding:12px;border:1px solid #a4bcff40;border-radius:20px;background:linear-gradient(125deg,rgba(29,62,104,.94),rgba(48,37,89,.94));overflow:clip;overscroll-behavior:none;}
-.filters{flex:none;display:grid;grid-template-columns:130px 130px minmax(150px,1fr) auto;gap:10px;align-items:end;padding:0 0 12px;border-bottom:1px solid #b0c8ff26;}
+.filters{flex:none;display:grid;grid-template-columns:minmax(98px,130px) minmax(100px,130px) minmax(156px,190px) minmax(112px,1fr) auto;gap:10px;align-items:end;padding:0 0 12px;border-bottom:1px solid #b0c8ff26;}
 .filters label,.label{display:grid;min-width:0;gap:6px;color:#d8e5fa;font-size:12px;font-weight:700;}
 .input,.select{min-width:0;width:100%;height:44px;padding:10px 12px;border-radius:12px;border:1px solid #a7c6ff4d;background:#102844;color:#f4f9ff;font:inherit;font-size:13px;color-scheme:dark;}
 .input::placeholder{color:#9fb8d2;}
@@ -207,6 +207,7 @@
   .secondaryFilters{display:none;}
   .secondaryFilters[data-open=true]{position:absolute;z-index:5;top:calc(100% + 3px);right:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(300px,100%);padding:13px;border:1px solid #9bc8f780;border-radius:14px;background:linear-gradient(125deg,#1a4166,#3a3466);box-shadow:0 12px 30px #040b1a80;}
   .secondaryFilters label{gap:5px;font-size:11px;}
+  .secondaryFilters .originFilter{grid-column:1 / -1;}
   .input,.select{font-size:12px;padding:8px;}
   .mediaListHead{display:none;}
   .mediaList{padding-top:9px;}
@@ -250,6 +251,11 @@
   .helperModalGrid{grid-template-columns:1fr;}
   .helperModal,.previewModal{padding:18px;}
   .helperModal h2{font-size:21px;}
+}
+@media (min-width:480px) and (max-width:760px) and (max-height:460px){
+  .secondaryFilters[data-open=true]{top:100%;width:min(540px,100%);grid-template-columns:1fr 1fr 1.4fr;gap:6px;padding:6px;}
+  .secondaryFilters .originFilter{grid-column:auto;}
+  .secondaryFilters .select{padding-inline:6px;font-size:12px;}
 }
 @media (max-width:360px){
   .title{font-size:18px;}.headerMetrics>span{font-size:8px;}.headerMetrics strong{font-size:9px;}

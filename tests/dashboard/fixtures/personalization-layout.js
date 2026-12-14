@@ -1,4 +1,6 @@
 const loaded = {}, translations = new Map(), cache = new Map();
+// Next normally supplies public environment values. Exercise the default release flags in isolation.
+const browserProcess = { env: { NODE_ENV: "production" } };
 window.mutations = 0; window.confirmations = [];
 const noop = () => {};
 const account = "00000000-0000-4000-8000-000000000001";
@@ -55,7 +57,7 @@ const known={
  'lib/publicProfileRefreshClient':{PUBLIC_PROFILE_DATA_SAVED_EVENT:'inrcy:public-profile-data-saved',refreshPublicProfileDependents:async()=>true},
  'lib/universalMediaUploadClient':{uploadFileToPreparedStorageIntent:()=>{throw Error('No upload allowed in layout fixture')}},
  'lib/inrcyDialog':{confirmInrcy:async options=>{window.confirmations.push(options);return false},chooseInrcy:async options=>{window.confirmations.push(options);return window.exitChoice??null}},
- 'app/dashboard/_components/DashboardViewerAccessProvider':{useDashboardViewerAccess:()=>({metaPilotEnabled:true,actorUserId:account,activeAccountId:account})},
+ 'app/dashboard/_components/DashboardViewerAccessProvider':{useDashboardViewerAccess:()=>({metaPilotEnabled:true,premiumSocialAccess:true,xChannelAccess:true,snapchatAccess:false,actorUserId:account,activeAccountId:account})},
  'app/dashboard/_components/DashboardEditionProvider':{useDashboardEdition:()=>"premium"},
  'app/dashboard/_components/DashboardUnsavedNavigationProvider':{useDashboardUnsavedNavigation:()=>({requestNavigation:async fn=>{if(!window.exitGuard?.shouldBlock||await window.exitGuard.onBlockedExit())fn()}})},
  'app/dashboard/_hooks/useDashboardCompletionChecks':{useDashboardCompletionChecks:()=>({accountId:account,checkProfile:noop,checkActivity:noop,markProfileCompleted:noop,markActivityCompleted:noop})},
@@ -80,7 +82,7 @@ function load(name,from=''){
  if(!window.sources[name])name=[name+'.tsx',name+'.ts'].find(file=>window.sources[file])||name;
  if(loaded[name])return loaded[name].exports;
  if(!window.sources[name])throw Error('Missing fixture module '+name+' from '+from);
- const fixtureModule=loaded[name]={exports:{}};new Function('require','module','exports',window.sources[name])(dependency=>load(dependency,name),fixtureModule,fixtureModule.exports);return fixtureModule.exports;
+ const fixtureModule=loaded[name]={exports:{}};new Function('require','module','exports','process',window.sources[name])(dependency=>load(dependency,name),fixtureModule,fixtureModule.exports,browserProcess);return fixtureModule.exports;
 }
 const serverMemory=structuredClone(memory),serverBusiness={description:business.activity_description,services:business.services,strengths:business.strengths,interventionZones:business.intervention_zones,customerTypes:business.customer_typologies};
 if(window.fixtureOpenWeeklySchedule)serverBusiness.weeklySchedule={version:1,notes:'Sur rendez-vous uniquement',days:Object.fromEntries(['monday','tuesday','wednesday','thursday','friday','saturday','sunday'].map(key=>[key,{open:true,allDay:false,slots:[{start:'09:00',end:'12:00'},{start:'14:00',end:'18:00'}]}]))};

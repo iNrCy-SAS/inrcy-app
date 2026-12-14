@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import * as crypto from "node:crypto";
 import ts from "typescript";
 import { createStatsOverviewRequestContext } from "../../lib/stats/overviewRequestContext.ts";
+import * as socialChannelRelease from "../../lib/socialChannelRelease.ts";
 
 function load<T = Record<string, any>>(file: string, dependencies: Record<string, unknown> = {}): T {
   const code = ts.transpileModule(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), {
@@ -31,7 +32,8 @@ const nativeActivation = load("lib/nativeChannelActivation.ts", { "./inrDirector
 const instagramAuth = load("lib/instagramAuthMode.ts", { "@/lib/metaGraphApi": graph });
 const threadsGraph = load("lib/threadsGraphApi.ts");
 const threads = load("lib/threadsInsights.ts", { "@/lib/threadsGraphApi": threadsGraph });
-const pilotData = load("lib/stats/metaPilotData.ts");
+const pilotData = load("lib/stats/metaPilotData.ts", { "../socialChannelRelease.ts": socialChannelRelease });
+const noPremium = { hasPremiumSocialAccess: async () => false, hasSnapchatAccess: async () => false };
 const start = new Date("2026-09-01T00:00:00Z"), end = new Date("2026-10-01T00:00:00Z");
 async function withFetch(fake: typeof fetch, body: () => Promise<void>) {
   const previous = globalThis.fetch; globalThis.fetch = fake;
@@ -205,12 +207,15 @@ test("Pilot projection stripping covers cache maps, camelCase states and channel
   const user = pilotData.withoutThreadsData(input, false);
   assert.equal(JSON.stringify(user).includes("threads"), false);
   assert.equal(user.sources.instagram.connected, true);
-  assert.equal(pilotData.withoutThreadsData(input, true), input);
+  assert.deepEqual(pilotData.withoutThreadsData(input, true), input);
+  const allReleased = load("lib/stats/metaPilotData.ts", { "../socialChannelRelease.ts": { isChannelReleased: () => true } });
+  assert.equal(allReleased.withoutThreadsData(input, true), input);
 });
 
 test("USER requests never fetch a Threads cube; ADMIN-to-USER does not reuse the in-memory pilot cache", async () => {
   let enabled = true; const calls: string[] = [];
   const metrics = load("lib/metrics/computeMetrics.ts", {
+    "@/lib/premiumSocialAccess": noPremium,
     "@/lib/stats/buildOverview": { buildStatsOverview: async (args: any) => { calls.push(args.includeRaw); return { days: args.days, sources: { [args.includeRaw]: { connected: true, metrics: { totals: { views: 100 } } } } }; } },
     "@/lib/stats/buildOverview.activity": { createInrcyPublishedActivityLoader: () => async () => ({}) },
     "@/lib/stats/cacheSchema": { INRCY_STATS_CACHE_SCHEMA_VERSION: "fixture" },
@@ -229,7 +234,7 @@ test("USER requests never fetch a Threads cube; ADMIN-to-USER does not reuse the
 test("Public Badge rejects forged USER Threads actions and excludes historic pilot actions from USER statistics", async () => {
   for (const enabled of [false, true]) {
     let inserted = 0;
-    const badge = load("lib/inrBadgeAnalytics.ts", { "node:crypto": crypto, "@/lib/stats/metaPilotData": pilotData, "@/lib/metaChannelRolloutServer": { isMetaChannelPilotEnabledForAccount: async () => enabled } });
+    const badge = load("lib/inrBadgeAnalytics.ts", { "node:crypto": crypto, "@/lib/stats/metaPilotData": pilotData, "@/lib/premiumSocialAccess": noPremium, "@/lib/metaChannelRolloutServer": { isMetaChannelPilotEnabledForAccount: async () => enabled } });
     const query = { select() { return this; }, eq() { return this; }, gte() { return this; }, order() { return this; }, async limit() { return { data: [{ event_type: "action_click", action_key: "threads", created_at: new Date().toISOString() }, { event_type: "action_click", action_key: "instagram", created_at: new Date().toISOString() }], error: null }; }, async insert() { inserted++; return { error: null }; } };
     const snapshot = await badge.readInrBadgeStats({ from: () => query }, "owner");
     assert.equal(snapshot.actions.month, enabled ? 2 : 1);
@@ -240,7 +245,7 @@ test("Public Badge rejects forged USER Threads actions and excludes historic pil
 });
 
 test("Pilot channel weights stay fixed and inertia excludes Threads from USER denominators", () => {
-  const setup = load("app/dashboard/dashboard.channel-setup.ts");
+  const setup = load("app/dashboard/dashboard.channel-setup.ts", { "../../lib/socialChannelRelease.ts": socialChannelRelease });
   assert.equal(setup.getDashboardChannelSetup(false).some((channel: any) => channel.key === "threads"), false);
   const basePower = setup.getDashboardChannelPowerSetup(false).reduce((sum: number, row: any) => sum + row.weight, 0);
   const adminPower = setup.getDashboardChannelPowerSetup(true);
@@ -263,6 +268,9 @@ test("Threads public URL accepts a profile on official domains and rejects posts
 test("Canonical state retains legacy Instagram and blocks expired direct tokens and USER pilot identities", async () => {
   const safe = load("lib/tsSafe.ts");
   const stateModule = (enabled: boolean) => load("lib/channelConnectionState.ts", {
+    "./socialChannelRelease.ts": socialChannelRelease,
+    "@/lib/premiumSocialAccess": noPremium,
+    "@/lib/xChannelAccess": { hasXChannelAccess: async () => false },
     "@/lib/googleBusinessVerificationStore": load("lib/googleBusinessVerificationStore.ts"),
     "@/lib/nativeChannelActivation": nativeActivation,
     "@/lib/inrSearchEligibility": { getNativeChannelPublicationEligibility: async (accountId: string) => {
@@ -311,7 +319,7 @@ test("Canonical state retains legacy Instagram and blocks expired direct tokens 
 });
 
 test("Business DNA availability and GPS expose Threads only for a trusted pilot account", () => {
-  const dna = load("lib/businessDnaChannelAvailability.ts");
+  const dna = load("lib/businessDnaChannelAvailability.ts", { "./socialChannelRelease.ts": socialChannelRelease });
   const states = { threads: { connected: true, connection_status: "connected" } };
   assert.equal(dna.buildBusinessDnaDashboardChannelAvailability({ channelStates: states }).some((row: any) => row.key === "threads"), false);
   assert.equal(dna.buildBusinessDnaDashboardChannelAvailability({ channelStates: states, metaPilotEnabled: true }).find((row: any) => row.key === "threads").status, "connected");

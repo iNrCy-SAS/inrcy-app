@@ -1,4 +1,5 @@
 import "server-only";
+import { isInrAgentExistingMediaChoice, isInrAgentLibraryChoice } from "@/lib/inrAgentPublicationMediaMix";
 import { inrAgentAutomationRevisionFilters, inrAgentAutomationSnapshotMatches } from "@/lib/inrAgentAutomationSnapshot";
 import { canUseInrAgentPublicationSettings } from "@/lib/inrAgentPublicationOptionAccessServer";
 import { INR_AGENT_ADMIN_PUBLISH_MODE, inrAgentAdminMarkerMatchesOptIn, readInrAgentAdminAutomaticPublish } from "@/lib/inrAgentAdminPublishPolicy";
@@ -583,8 +584,9 @@ export async function analyzeInrAgentEditorialPlanChange(args: {
     const plan = rowEditorialPlan(row);
     if (!isGeneratedEditorialRow(row)) continue;
     generatedPublications += 1;
+    if (isInrAgentExistingMediaChoice(plan.mediaChoice)) continue;
     if (plan.mediaKind === "video") lostVideos += 1;
-    if (plan.mediaKind === "image" && plan.mediaChoice !== "imageBank") {
+    if (plan.mediaKind === "image") {
       lostImages += plan.mediaChoice === "carousel5" ? 5 : Number(plan.imageCount) === 3 ? 3 : INR_AGENT_IMAGES_PER_PUBLICATION;
     }
   }
@@ -593,12 +595,13 @@ export async function analyzeInrAgentEditorialPlanChange(args: {
   let requiredVideos = 0;
   let requiredVideoSeconds = 0;
   for (const slot of slotsToGenerate) {
+    if (isInrAgentExistingMediaChoice(slot.mediaChoice)) continue;
     if (slot.mediaKind === "video") {
       requiredVideos += 1;
       // Les nouveaux formats figent 8 s ; préserver l’estimation des anciens plans.
       requiredVideoSeconds += slot.videoDurationSeconds || 24;
     }
-    if (slot.mediaKind === "image" && slot.mediaChoice !== "imageBank") requiredImages += slot.imageCount;
+    if (slot.mediaKind === "image") requiredImages += slot.imageCount;
   }
 
   const lastScheduledAt = rows.reduce(
@@ -773,8 +776,10 @@ export async function reconcileInrAgentEditorialPlan(args: {
   for (const [slotKey, row] of existingBySlot) {
     const focus = normalizeInrAgentEditorialFocus(rowEditorialPlan(row).focus);
     if (!focus) continue;
+    const plannedSlot = basePlan.find((slot) => slot.slotKey === slotKey);
+    if (plannedSlot && isInrAgentLibraryChoice(plannedSlot.mediaChoice) !== (focus.source === "library_media")) continue;
+    if (focus.source === "professional_idea" && isInrAgentExistingMediaChoice(plannedSlot?.mediaChoice)) continue;
     if (isTerminalEditorialFailureRow(row)) {
-      const plannedSlot = basePlan.find((slot) => slot.slotKey === slotKey);
       const priorPlan = rowEditorialPlan(row);
       if (plannedSlot &&
         cleanText(priorPlan.criteriaSignature, 2_000) === plannedSlot.criteriaSignature &&
@@ -1401,7 +1406,13 @@ export async function reconcileInrAgentEditorialPlan(args: {
       })
       .eq("id", row.id)
       .eq("user_id", args.userId);
-    if (!error) requeued += 1;
+    if (!error) {
+      requeued += 1;
+      if (isInrAgentExistingMediaChoice(slot.mediaChoice) &&
+          normalizeInrAgentEditorialFocus(currentPlan.focus)?.source === "professional_idea") {
+        await releaseInrAgentPublicationIdea({ supabase: args.supabase, userId: args.userId, actionId: row.id });
+      }
+    }
   }
 
   let cancelled = 0;

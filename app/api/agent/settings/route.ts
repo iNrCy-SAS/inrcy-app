@@ -719,7 +719,11 @@ async function saveAgentSettingsHandler(request: Request) {
   // treat positive fields as checkboxes, not as client-authorised weights.
   const savedMix = sanitizeInrAgentAutomationSettings("publish", rowToAutomation(existingByKey.get("publish"), true)).publicationMediaMix
     ?? currentSettings.automations.publish.publicationMediaMix;
-  const selectedMix = submittedMix && JSON.stringify(submittedMix) !== JSON.stringify(savedMix)
+  // A tab opened before library formats existed cannot explicitly uncheck
+  // them. Preserve the current selection on saves from that five-key client.
+  const legacyClientWithLibrary = savedMix && (savedMix.librarySingle > 0 || savedMix.libraryVideo > 0)
+    && mixValues.every(value => value && typeof value === "object" && !Object.hasOwn(value, "librarySingle"));
+  const selectedMix = submittedMix && !legacyClientWithLibrary && JSON.stringify(submittedMix) !== JSON.stringify(savedMix)
     ? automaticInrAgentPublicationMediaMix(submittedMix)
     : savedMix;
   if (selectedMix) settings.automations.publish = sanitizeInrAgentAutomationSettings("publish", {

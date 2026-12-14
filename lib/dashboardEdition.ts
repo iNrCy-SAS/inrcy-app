@@ -84,6 +84,7 @@ function isStandardAgentApiPathAllowed(pathname: string): boolean {
   );
 }
 
+/** New Basic and Standard offers. Existing X grants are checked separately. */
 export const STANDARD_PUBLICATION_CHANNEL_KEYS = [
   "site_web",
   "gmb",
@@ -95,7 +96,6 @@ export const STANDARD_PUBLICATION_CHANNEL_KEYS = [
   "tiktok",
   "youtube_shorts",
   "pinterest",
-  "x",
 ] as const;
 
 export const STANDARD_BONUS_CHANNEL_KEYS = ["inrbadge", "inr_directory"] as const;

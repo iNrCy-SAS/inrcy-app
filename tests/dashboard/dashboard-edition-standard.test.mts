@@ -282,8 +282,10 @@ test("l'aperçu local ne peut jamais forcer Standard en production", () => {
   }), "premium");
 });
 
-test("le catalogue Standard contient Threads pilote, iNrBadge et iNrAnnuaire en bonus", () => {
-  assert.equal(STANDARD_PUBLICATION_CHANNEL_KEYS.length, 11);
+test("les nouvelles offres Basique et Standard incluent dix destinations avec Threads, hors droits X historiques", () => {
+  assert.deepEqual(STANDARD_PUBLICATION_CHANNEL_KEYS, [
+    "site_web", "gmb", "inr_search", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest",
+  ]);
   assert.deepEqual(STANDARD_BONUS_CHANNEL_KEYS, ["inrbadge", "inr_directory"]);
   assert.equal(STANDARD_PUBLICATION_CHANNEL_KEYS.includes("inr_directory" as never), false, "Directory visibility is separate from publication destinations");
   assert.equal(isStandardDashboardRouteAllowed("/dashboard",new URLSearchParams("panel=inr_directory")),true);

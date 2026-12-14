@@ -23,7 +23,7 @@ function load(name: string, parent = root): unknown {
   const compiled = ts.transpileModule(readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
-  vm.runInNewContext(`(function(require,module,exports){${compiled}\n})`, { URL, URLSearchParams })(
+  vm.runInNewContext(`(function(require,module,exports){${compiled}\n})`, { URL, URLSearchParams, process: { env: {} } })(
     (dependency: string) => load(dependency, dirname(file)), record, record.exports,
   );
   return record.exports;

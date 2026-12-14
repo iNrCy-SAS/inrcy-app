@@ -491,7 +491,11 @@ test("Agent responses and editorial polls use current view policy without refetc
       window.setInterval=callback=>{window.activeIntervals.set(++nextInterval,callback);return nextInterval};window.clearInterval=id=>window.activeIntervals.delete(id);
       window.fetch=(url)=>new Promise(resolve=>window.requests.push({url,reply:body=>resolve(Response.json(body))}));
       const useData=require('subject').useAgentRuntimeData;
-      function Harness(props){window.hook=useData(props);return React.createElement('output',null,window.hook.loadState)}
+      function Harness(props){
+        window.hook=useData(props);
+        React.useLayoutEffect(()=>{window.committedConfig=props},[props]);
+        return React.createElement('output',null,window.hook.loadState)
+      }
       window.config={standardMode:false};window.configure=patch=>{window.config={...window.config,...patch};root.render(React.createElement(Harness,window.config))};window.configure({});
     `, `{
       '../../_components/DashboardViewerAccessProvider':{useDashboardViewerAccess:()=>({metaPilotEnabled:window.metaEnabled,premiumSocialAccess:true,xChannelAccess:true,snapchatAccess:false})},
@@ -507,6 +511,9 @@ test("Agent responses and editorial polls use current view policy without refetc
     }`);
     await page.waitForFunction("window.requests.length === 5");
     await page.evaluate("window.metaEnabled=true;window.configure({standardMode:true})");
+    // React may defer the render until after the next Playwright evaluation.
+    // Reply only after the current view policy has reached useEffectEvent.
+    await page.waitForFunction("window.committedConfig?.standardMode === true");
     assert.equal(await page.evaluate("window.requests.length"), 5, "view-only rerenders do not restart background reads");
     await page.evaluate("window.requests.find(r=>r.url==='/api/agent/settings').reply({settings:{automations:{},marker:'loaded'}});window.requests.find(r=>r.url==='/api/integrations/channel-states').reply({threads:{connected:true},snapchat:{connected:true}})");
     await page.waitForFunction("window.hook.agentSettings.marker === 'loaded' && window.hook.agentConnectedChannels?.threads === true");

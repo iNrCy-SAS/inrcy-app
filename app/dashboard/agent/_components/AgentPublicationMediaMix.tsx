@@ -15,6 +15,8 @@ const labelKeys = {
   carousel5: "publication_media_five_images",
   video8s: "publication_media_video",
   imageBank: "preferred_media_bank",
+  librarySingle: "publication_media_library_single",
+  libraryVideo: "publication_media_library_video",
 } as const satisfies Record<InrAgentPublicationMediaChoice, string>;
 
 type Props = {
@@ -30,21 +32,28 @@ export default function AgentPublicationMediaMix({ value, onChange, disabled }: 
 
   return (
     <fieldset className={styles.formats} disabled={disabled} aria-labelledby="agent-media-mix-title" aria-describedby="agent-media-mix-hint">
-      {INR_AGENT_PUBLICATION_MEDIA_CHOICES.map(choice => {
-        const selected = value[choice] > 0;
-        const shareId = `agent-media-share-${choice}`;
-        return (
-          <div className={styles.format} key={choice} data-selected={selected}>
-            <label className={styles.choice}>
-              <input type="checkbox" checked={selected} disabled={selected && selectedCount === 1}
-                aria-describedby={shareId}
-                onChange={event => onChange(toggleInrAgentPublicationMediaChoice(value, choice, event.currentTarget.checked))} />
-              <span>{t(labelKeys[choice])}</span>
-            </label>
-            <span className={styles.percent} id={shareId}>{percent.format(value[choice] / 100)}</span>
-          </div>
-        );
-      })}
+      <div className={styles.row}>
+        {INR_AGENT_PUBLICATION_MEDIA_CHOICES.map(choice => {
+          const share = value[choice] ?? 0;
+          const selected = share > 0;
+          const shareId = `agent-media-share-${choice}`;
+          return (
+            <div className={styles.format} key={choice} data-selected={selected}
+              onFocus={event => {
+                // Some browsers leave a partially visible checkbox and its share clipped after Tab.
+                if (event.target.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+              }}>
+              <label className={styles.choice}>
+                <input type="checkbox" checked={selected} disabled={selected && selectedCount === 1}
+                  aria-describedby={shareId}
+                  onChange={event => onChange(toggleInrAgentPublicationMediaChoice(value, choice, event.currentTarget.checked))} />
+                <span>{t(labelKeys[choice])}</span>
+              </label>
+              <span className={styles.percent} id={shareId}>{percent.format(share / 100)}</span>
+            </div>
+          );
+        })}
+      </div>
     </fieldset>
   );
 }
