@@ -206,7 +206,10 @@
       "documents": "Default settings",
       "threads": "Settings — Threads",
       "factures": "Subscription invoices",
-      "inr_directory": "Settings — iNr’Annuaire"
+      "inr_directory": "Settings — iNr’Annuaire",
+      "snapchat": "Settings — Snapchat",
+      "bluesky": "Settings — Bluesky",
+      "dailymotion": "Settings — Dailymotion"
     }
   },
   "hero": {
@@ -499,6 +502,24 @@
       "description": "Your business visible on inrcy.com",
       "view": "View directory",
       "connect": "Set up"
+    },
+    "snapchat": {
+      "name": "Snapchat",
+      "description": "Publish Stories and Spotlight videos",
+      "view": "View account",
+      "connect": "Connect"
+    },
+    "bluesky": {
+      "name": "Bluesky",
+      "description": "Share your ideas and updates",
+      "view": "View account",
+      "connect": "Connect"
+    },
+    "dailymotion": {
+      "name": "Dailymotion",
+      "description": "Share videos on your channel",
+      "view": "View account",
+      "connect": "Connect"
     }
   },
   "bubble": {
@@ -1027,7 +1048,10 @@
     "inrSearch": "Creates your public iNrCy page from your profile and posts. Choose whether it appears in the iNrCy directory.",
     "threads": "Share news and talk with your community. Choose the available post formats and the default format.",
     "pinterest": "Publishes your visuals to your account’s boards. Select a board or create a new one from the bubble.",
-    "x": "Shares your news and posts on your X account to keep your presence active."
+    "x": "Shares your news and posts on your X account to keep your presence active.",
+    "snapchat": "Publish Stories and Spotlight videos. One photo or one 5–300 second MP4 video per Story. One 5–300 second MP4 video with a description of up to 160 characters.",
+    "bluesky": "Share your ideas and updates. Up to 300 characters and up to 4 images or 1 video.",
+    "dailymotion": "Share videos on your channel. One MP4 video up to 75 MB after conversion. A title of up to 255 characters is required. The description can contain up to 3,000 characters."
   },
   "helpCenter": {
     "title": "iNrCy Help",
@@ -2447,5 +2471,10 @@
     "refinementModeRequired": "Select Automatic to combine changes to design, copy and search optimisation.",
     "creationBudgetExceeded": "This step would exceed the creation allowance for this site size.",
     "generationPipelineRecovery": "An AI step is awaiting verification of its result. Resume the saved request without starting creation again."
+  },
+  "premiumSocial": {
+    "profile": "Snapchat public profile",
+    "chooseProfile": "Select your public profile.",
+    "unavailable": "Connection currently unavailable."
   }
 }

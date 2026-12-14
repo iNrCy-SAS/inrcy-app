@@ -12,6 +12,9 @@ const oauthFailure = (channel: policy.OAuthPublicationChannel) => ({
   gmb: { error: { status: "UNAUTHENTICATED", code: 401, message: "Invalid authentication credentials." } },
   facebook: { error: { code: 190, error_subcode: 460, message: INVALIDATED_SESSION } },
   instagram: new Error(INVALIDATED_SESSION),
+  dailymotion: {status: 401, title: "Unauthorized"},
+  bluesky: {status: 401, title: "Unauthorized"},
+  snapchat: {status: 401, title: "Unauthorized"},
   threads: Object.assign(new Error("Reconnectez ce compte pour renouveler ses autorisations."), {
     code: "meta_direct_reconnect_required", status: 400, diagnostics: { httpStatus: 400, metaCode: 190, metaSubcode: 463 },
   }),

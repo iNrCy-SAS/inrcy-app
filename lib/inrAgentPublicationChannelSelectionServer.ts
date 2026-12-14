@@ -6,7 +6,7 @@ import { rowToInrAgentScheduledAction } from "@/lib/inrAgentScheduledActions";
 import { normalizeTiktokPublicationSettings } from "@/app/api/booster/publish-now/publishNow.foundations";
 
 export async function saveAgentPublicationChannels(args: {
-  userId: string; actionId?: string | null; scheduledActionId?: string | null;
+  userId: string; actorAuthUserId: string; actionId?: string | null; scheduledActionId?: string | null;
   channels: unknown; expectedUpdatedAt: unknown;
   tiktokPublicationSettings?: unknown;
   confirmPending?: boolean;
@@ -14,6 +14,13 @@ export async function saveAgentPublicationChannels(args: {
   if (!Array.isArray(args.channels) || args.channels.length > 20 || args.channels.some(value => typeof value !== "string")
     || typeof args.expectedUpdatedAt !== "string" || !Number.isFinite(Date.parse(args.expectedUpdatedAt))) {
     return NextResponse.json({ error: "Sélection de canaux invalide." }, { status: 400 });
+  }
+  if (args.channels.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(args.userId, args.actorAuthUserId)) {
+    return NextResponse.json({ error: "X nécessite le pack Premium pour les nouveaux inscrits.", code: "x_premium_required" }, { status: 403 });
+  }
+  if (args.channels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+      !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(args.userId, args.channels, args.actorAuthUserId)) {
+    return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
   }
   const tiktokSettings = args.tiktokPublicationSettings ? normalizeTiktokPublicationSettings(args.tiktokPublicationSettings) : null;
   if (args.tiktokPublicationSettings && !tiktokSettings) return NextResponse.json({ error: "Paramètres TikTok invalides." }, { status: 400 });
@@ -39,6 +46,7 @@ export async function saveAgentPublicationChannels(args: {
       schedule_due: "L’heure de diffusion est atteinte. Vérifiez le statut de la publication.",
       schedule_cancelled: "Cette programmation a été annulée.",
       schedule_missing: "La programmation doit être vérifiée avant de modifier les canaux.",
+      dailymotion_audience_required: "Indiquez si la vidéo Dailymotion est destinée aux enfants.",
       tiktok_settings_required: "Validez les paramètres TikTok avant de réactiver ce canal.",
       channel_empty: "Canal vide : générez son contenu dans le bloc Contenu avant de valider.",
     };

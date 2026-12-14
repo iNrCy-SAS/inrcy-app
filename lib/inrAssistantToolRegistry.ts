@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantHasSocialAccess } from "./inrAssistantPremiumSocial.ts";
 import { createInrAssistantResearchTools } from "./inrAssistantResearchTools.ts";
 import { isInrAssistantWebResearchRequest } from "./inrAssistantResearchIntent.ts";
 import { isInrAssistantCurrentTimeRequest } from "./inrAssistantClock.ts";
@@ -76,6 +77,7 @@ import type { InrAssistantPublicationResult } from "./inrAssistantPublicationToo
 export type InrAssistantToolRegistryContext = {
   args: InrAssistantGatewayArgs;
   latestRequest: string;
+  xChannelAccess?: boolean; premiumSocialAccess?: boolean;
   spokenRequest: string;
   families: Set<InrAssistantToolFamily>;
   requiredTools: string[];
@@ -102,6 +104,8 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
   const { args, latestRequest, spokenRequest, families, requiredTools, canExecute,
     draftOnly, statusOnly, navigationRequested, screenCommandRequested,
     remainingTimeMs, onMediaStarted, onMediaResult, onPublicationResult, resolvePreview } = context;
+  const xChannelAccess = context.xChannelAccess === true;
+  const premiumSocialAccess = assistantHasSocialAccess({ edition: args.edition, premiumSocialAccess: context.premiumSocialAccess });
   const normalizedRequest = inrAssistantRoutingText(latestRequest);
   const researchTools = (() => {
     const searchRequested = isInrAssistantWebResearchRequest(spokenRequest) || requiredTools.includes("searchPublicWeb");
@@ -117,7 +121,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
   })();
   const uiTools = (() => {
     if (!navigationRequested && !screenCommandRequested) return {};
-    const available = createInrAssistantUiTools({accountId:args.accountId,actorUserId:args.actorUserId,edition:args.edition,currentUserMessage:latestRequest,clientContext:args.clientContext,supabase:args.supabase,canStartWork:()=>remainingTimeMs()>1000});
+    const available = createInrAssistantUiTools({ premiumSocialAccess, xChannelAccess, accountId:args.accountId,actorUserId:args.actorUserId,edition:args.edition,currentUserMessage:latestRequest,clientContext:args.clientContext,supabase:args.supabase,canStartWork:()=>remainingTimeMs()>1000});
     return {
       ...(navigationRequested && available.navigateApplication ? { navigateApplication: available.navigateApplication } : {}),
       ...(screenCommandRequested && available.runScreenCommand ? { runScreenCommand: available.runScreenCommand } : {}),
@@ -142,9 +146,9 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
       ...(families.has("publication") && (requiredTools.includes("getRecentPublications") || /historique|dernier|recent|deja|similaire|bloqu|diagnosti|echec|echou|incident|dysfonctionn|fail|probleme/.test(normalizedRequest)) ? { getRecentPublications: available.getRecentPublications } : {}),
     };
   })();
-  const diagnosticTools = args.supabase && (requiredTools.includes("getAccountDiagnostics") || isInrAssistantAccountDiagnosticRequest(latestRequest)) ? createInrAssistantDiagnosticsTools({ supabase: args.supabase, accountId: args.accountId, edition: args.edition }) : {};
-  const channelTools = args.supabase && (requiredTools.includes("readChannelStatus") || (!requiredTools.length || /connect|etat|manquant|cockpit|total|blocage/i.test(latestRequest)) && /canaux|canal|channel|cockpit|connect|connexion|manquant|\b\d{1,2}\s*(?:\/|sur)\s*14\b/i.test(latestRequest))
-    ? createInrAssistantChannelTools({supabase:args.supabase,accountId:args.accountId,edition:args.edition,signal:args.signal}) : {};
+  const diagnosticTools = args.supabase && (requiredTools.includes("getAccountDiagnostics") || isInrAssistantAccountDiagnosticRequest(latestRequest)) ? createInrAssistantDiagnosticsTools({ premiumSocialAccess, xChannelAccess, supabase: args.supabase, accountId: args.accountId, edition: args.edition }) : {};
+  const channelTools = args.supabase && (requiredTools.includes("readChannelStatus") || (!requiredTools.length || /connect|etat|manquant|cockpit|total|blocage/i.test(latestRequest)) && /canaux|canal|channel|cockpit|connect|connexion|manquant|\b\d{1,2}\s*(?:\/|sur)\s*(?:14|16)\b/i.test(latestRequest))
+    ? createInrAssistantChannelTools({supabase:args.supabase,accountId:args.accountId,actorUserId:args.actorUserId,edition:args.edition,signal:args.signal}) : {};
   const workspaceTools = args.supabase ? createInrAssistantWorkspaceTools({ supabase: args.supabase, accountId: args.accountId, edition: args.edition, request: args.request }) : {};
   const memoryTools = args.memory ? createInrAssistantMemoryTools({ memory: args.memory, excludeTurnId: args.turnId }) : {};
   const attachmentTools=args.fileContexts?.some(file=>file.text)?createInrAssistantAttachmentTools(args.fileContexts):{};
@@ -153,7 +157,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
   const routingTopic = inrAssistantRoutingText([latestRequest,discoveryTopic,args.taskContext?.instruction??"",...args.messages.filter(m=>m.role === "user").slice(-3,-1).map(m=>m.content)].join(" "));
   const businessTools = (() => {
     if (!args.supabase || !families.has("business")) return {};
-    const available = createInrAssistantBusinessTools({ request: args.request, accountId: args.accountId, actorUserId: args.actorUserId, supabase: args.supabase, edition: args.edition, currentUserMessage: latestRequest, canStartWork: () => remainingTimeMs() > 15_000 });
+    const available = createInrAssistantBusinessTools({ premiumSocialAccess, xChannelAccess, request: args.request, accountId: args.accountId, actorUserId: args.actorUserId, supabase: args.supabase, edition: args.edition, currentUserMessage: latestRequest, canStartWork: () => remainingTimeMs() > 15_000 });
     return {
       ...(canExecute && /(?:\badn\b|\bdna\b|entreprise|business|horaires|prestations|services|mission|valeurs)/.test(topic) && /(?:ajout|rempli|complet|modifi|chang|mets|mettez|remplac|enrich|enregistr|sauvegard|update|fill|save)/.test(topic) ? { updateBusinessDna: available.updateBusinessDna } : {}),
       ...(canExecute && /(?:configuration|reglages|\bia\b|\bai\b|emoji|consignes|\bton\b|tutoiement|vouvoiement)/.test(topic) ? { updateAiConfiguration: available.updateAiConfiguration } : {}),
@@ -161,10 +165,10 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
     };
   })();
   const ctaTools = canExecute && args.supabase && /(?:\bctas?\b|appels? a l.action|\bbouton\b.{0,70}(?:appeler|telephone|facebook|site)|(?:telephone|numero|site|website|lien).{0,70}(?:partout|tous|toutes|contenus|publications|canaux|bouton)|(?:tous|toutes).{0,70}(?:telephone|site|website|lien))/.test(routingTopic)
-    ? createInrAssistantCtaTools({ request: args.request, accountId: args.accountId, supabase: args.supabase,
+    ? createInrAssistantCtaTools({ edition: args.edition, premiumSocialAccess, xChannelAccess, request: args.request, accountId: args.accountId, supabase: args.supabase,
       currentUserMessage: latestRequest, canStartWork: () => remainingTimeMs() > 15_000 }) : {};
   const dnaAnalysisTools = args.supabase && /\b(?:adn|dna)\b/.test(topic) && /(?:analys|complet|rempli|enrich|suivi|etat|resultat|termine)/.test(topic)
-    ? createInrAssistantDnaAnalysisTools({ request: args.request, accountId: args.accountId, supabase: args.supabase,
+    ? createInrAssistantDnaAnalysisTools({ edition: args.edition, premiumSocialAccess, xChannelAccess, request: args.request, accountId: args.accountId, supabase: args.supabase,
       currentUserMessage: latestRequest, actionRequestId: args.actionRequestId ?? args.requestId,
       actionStartedAt: args.actionStartedAt,
       canStartWork: () => remainingTimeMs() > 15_000 }) : {};
@@ -179,7 +183,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
   })();
   const publicationTools = (() => {
     if (!args.supabase || !families.has("publication")) return {};
-    const available = createInrAssistantPublicationTools({ request: args.request, accountId: args.accountId, supabase: args.supabase,
+    const available = createInrAssistantPublicationTools({ edition: args.edition, premiumSocialAccess, xChannelAccess, request: args.request, accountId: args.accountId, supabase: args.supabase,
       currentUserMessage: latestRequest, actionRequestId: args.actionRequestId ?? args.requestId,
       statusReadOnly:statusOnly,
       canStartWork: () => remainingTimeMs() > 15_000, onResult: onPublicationResult });
@@ -204,7 +208,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
   })();
   const insightsTools = (() => {
     if (!args.supabase) return {};
-    const available = createInrAssistantInsightsTools({ request: args.request, accountId: args.accountId, supabase: args.supabase, actorUserId: args.actorUserId, currentUserMessage: latestRequest, currentApprovalMessage: spokenRequest, resolvePreview, canStartWork: () => remainingTimeMs() > 15000 });
+    const available = createInrAssistantInsightsTools({ edition: args.edition, premiumSocialAccess, xChannelAccess, request: args.request, accountId: args.accountId, supabase: args.supabase, actorUserId: args.actorUserId, currentUserMessage: latestRequest, currentApprovalMessage: spokenRequest, resolvePreview, canStartWork: () => remainingTimeMs() > 15000 });
     return {
       ...(requiredTools.includes("readStatsSnapshots") || /(?:stats|statisti|resultat|impression|performan)|\bleads?\b|\bopportunites?\b|\bpotentiel commercial\b/.test(topic) ? { readStatsSnapshots: available.readStatsSnapshots } : {}),
       ...(/(?:reputation|\bavis\b|review)/.test(topic) ? { readGoogleReviews: available.readGoogleReviews, listGoogleReviews: available.listGoogleReviews, ...(canExecute ? {generateGoogleReviewReplyDraft: available.generateGoogleReviewReplyDraft, replyToGoogleReview: available.replyToGoogleReview, previewGoogleReviewReplyAction: available.previewGoogleReviewReplyAction, ...(/\bia-[a-f0-9]{12}\b/i.test(spokenRequest)?{applyGoogleReviewReplyAction:available.applyGoogleReviewReplyAction}:{})} : {}) } : {}),
@@ -229,7 +233,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
       return {previewCalendarAction:available.previewCalendarAction,...(/\bia-[a-f0-9]{12}\b/i.test(spokenRequest)?{applyCalendarAction:available.applyCalendarAction}:{})};})() : {};
   const scheduledLifecycle=requiredTools.some(name=>["updateScheduledPublication","cancelScheduledPublication","retryScheduledPublication","publishScheduledPublicationNow","editScheduledPublication"].includes(name));
   const scheduledTools=args.supabase && args.actorUserId && families.has("publication") && (scheduledLifecycle || /programm|planifi|echec|echou/.test(topic))
-    ? (()=>{const available=createInrAssistantScheduledPublicationTools({request:args.request,accountId:args.accountId,actorUserId:args.actorUserId!,supabase:args.supabase!,edition:args.edition,currentUserMessage:latestRequest,currentApprovalMessage:spokenRequest,canStartWork:()=>remainingTimeMs()>15000,resolvePreview});
+    ? (()=>{const available=createInrAssistantScheduledPublicationTools({ premiumSocialAccess, xChannelAccess, request:args.request,accountId:args.accountId,actorUserId:args.actorUserId!,supabase:args.supabase!,edition:args.edition,currentUserMessage:latestRequest,currentApprovalMessage:spokenRequest,canStartWork:()=>remainingTimeMs()>15000,resolvePreview});
       return {readScheduledPublications:available.readScheduledPublications,...(canExecute && scheduledLifecycle?{previewScheduledPublicationAction:available.previewScheduledPublicationAction,previewScheduledPublicationEdit:available.previewScheduledPublicationEdit}:{}),...(canExecute && scheduledLifecycle && /\bia-[a-f0-9]{12}\b/i.test(spokenRequest)?{applyScheduledPublicationAction:available.applyScheduledPublicationAction}:{})};})() : {};
   const communicationTools = (() => {
     if (args.edition === "basic" || !args.supabase || !families.has("workspace")) return {};
@@ -271,7 +275,7 @@ export function createInrAssistantToolRegistry(context: InrAssistantToolRegistry
     ? createInrAssistantMailboxTools({request:args.request,accountId:args.accountId,actorUserId:args.actorUserId,supabase:args.supabase,edition:args.edition,currentUserMessage:latestRequest,currentApprovalMessage:spokenRequest,resolvePreview,canStartWork:()=>remainingTimeMs()>15000}) : {};
   const additionalTools = (() => {
     if (!args.supabase || !args.actorUserId || draftOnly) return {};
-    const scope = { request: args.request, accountId: args.accountId, actorUserId: args.actorUserId, supabase: args.supabase, edition: args.edition,
+    const scope = { premiumSocialAccess, xChannelAccess, request: args.request, accountId: args.accountId, actorUserId: args.actorUserId, supabase: args.supabase, edition: args.edition,
       currentUserMessage: latestRequest, currentApprovalMessage: spokenRequest, resolvePreview, canStartWork: () => remainingTimeMs() > 15_000 };
     const selected: Record<string, unknown> = {};
     const pick = (available: Record<string, unknown>, names: string[]) => { for (const name of names) if (available[name]) selected[name] = available[name]; };

@@ -72,6 +72,8 @@ export const VIDEO_CHANNEL_LABELS: Record<BoosterVideoChannelKey, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   threads: "Threads",
+  bluesky: "Bluesky", dailymotion: "Dailymotion",
+  snapchat: "Snapchat",
   linkedin: "LinkedIn",
   x: "X",
   tiktok: "TikTok",
@@ -134,6 +136,9 @@ export const VIDEO_PUBLICATION_POLICY_BY_CHANNEL: Record<
   },
   // Current iNrCy pilot envelope; not a claim about the Meta technical maximum.
   threads: { channel: "threads", ...DEFAULT_POLICY, maxDurationSeconds: 5 * 60 },
+  dailymotion: { channel: "dailymotion", ...DEFAULT_POLICY },
+  bluesky: { channel: "bluesky", ...DEFAULT_POLICY, maxDurationSeconds: 180 },
+  snapchat: { channel: "snapchat", ...DEFAULT_POLICY, minDurationSeconds: 5, maxDurationSeconds: 300 },
   linkedin: {
     channel: "linkedin",
     ...DEFAULT_POLICY,
@@ -227,6 +232,9 @@ export function getVideoDurationRuleDescription(input: {
       return "entre 3 secondes et 15 minutes.";
     case "threads":
       return "5 minutes maximum.";
+      case "dailymotion": return "Une vidéo MP4 de 75 Mo maximum.";
+      case "bluesky": return "3 minutes maximum.";
+      case "snapchat": return "entre 5 secondes et 5 minutes.";
     case "linkedin":
       return "entre 3 secondes et 30 minutes.";
     case "tiktok": {

@@ -165,6 +165,9 @@ export async function GET(request: Request) {
       stateCheck.state.accountId,
     );
 
+    if (!await (await import("@/lib/xChannelAccess")).hasXChannelAccess(userId, authData.user.id)) {
+      return fail("x_premium_required", "L’accès à X nécessite le pack Premium pour les nouveaux abonnés.");
+    }
     const userLimit = await enforceRateLimit({
       name: "oauth_x_cb",
       identifier: userId,

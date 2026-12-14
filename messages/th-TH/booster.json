@@ -3190,5 +3190,21 @@
   "schedule_timezone": "เขตเวลา: {timezone}",
   "schedule_invalid_local_time": "เวลานี้ไม่มีอยู่หรือกำกวมในเขตเวลา {timezone} เนื่องจากการปรับเวลา โปรดเลือกเวลาอื่น",
   "schedule_partial_saved": "บันทึกกำหนดการแล้ว {saved} จาก {total} รายการ ลองอีกครั้งโดยไม่แก้ไขแบบฟอร์มเพื่อบันทึกเฉพาะรายการที่เหลือ",
-  "schedule_partial_changed": "บันทึกบางรายการแล้ว ลองอีกครั้งด้วยตัวเลือกเดิม หรือปิดแบบฟอร์มนี้แล้วแก้ไขรายการที่บันทึกในปฏิทิน"
+  "schedule_partial_changed": "บันทึกบางรายการแล้ว ลองอีกครั้งด้วยตัวเลือกเดิม หรือปิดแบบฟอร์มนี้แล้วแก้ไขรายการที่บันทึกในปฏิทิน",
+  "snapchat_story_hint": "รูปภาพ 1 รูปหรือวิดีโอ MP4 ความยาว 5–300 วินาที 1 รายการต่อสตอรี่",
+  "snapchat_spotlight_hint": "วิดีโอ MP4 ความยาว 5–300 วินาที 1 รายการ พร้อมคำอธิบายไม่เกิน 160 ตัวอักษร",
+  "bluesky_format_hint": "ไม่เกิน 300 ตัวอักษร พร้อมรูปภาพสูงสุด 4 รูปหรือวิดีโอ 1 รายการ",
+  "bluesky_final_text": "ข้อความสุดท้ายบน Bluesky",
+  "snapchat_final_text": "คำอธิบาย Snapchat",
+  "snapchat_video_required": "เลือกวิดีโอเพื่อเปิดใช้งาน Spotlight",
+  "snapchat_caption_hint": "ใช้เพียงบรรทัดเดียว ไม่เกิน 250 ตัวอักษร ใช้อักษรละติน กรีก หรือซีริลลิก และห้ามใช้อีโมจิ",
+  "snapchat_spotlight_processing": "Spotlight กำลังรอการอนุมัติจาก Snapchat",
+  "dailymotion_video_required": "เลือกวิดีโอสำหรับ Dailymotion",
+  "dailymotion_final_text": "คำอธิบายฉบับสุดท้ายบน Dailymotion",
+  "dailymotion_format_hint": "วิดีโอ MP4 หนึ่งรายการ ขนาดไม่เกิน 75 MB หลังแปลงไฟล์ ต้องมีชื่อเรื่องไม่เกิน 255 อักขระ และคำอธิบายไม่เกิน 3,000 อักขระ",
+  "dailymotion_audience": "วิดีโอนี้สร้างขึ้นสำหรับเด็กใช่ไหม",
+  "dailymotion_audience_required": "โปรดระบุว่าวิดีโอนี้สร้างขึ้นสำหรับเด็กหรือไม่",
+  "dailymotion_title_required": "เพิ่มชื่อเรื่องสำหรับ Dailymotion",
+  "dailymotion_for_kids": "ใช่ สำหรับเด็ก",
+  "dailymotion_not_for_kids": "ไม่ใช่"
 }

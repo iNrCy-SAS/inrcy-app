@@ -106,13 +106,6 @@
           "app/dashboard/agent/AgentClient.tsx"
         ]
       },
-      "app/dashboard/agent/AgentClient.tsx#button:bb855f1cb1522865:1": {
-        "reason": "Mutation de choix des canaux explicitement refusée au Basic par la route native ; le rendu partagé ne confère aucun droit.",
-        "gateAnchor": "if (standardMode || basicMode) return premiumRequiredApiResponse();",
-        "gateFiles": [
-          "app/api/agent/scheduled-actions/[id]/route.ts"
-        ]
-      },
       "app/dashboard/agent/AgentClient.tsx#button:5243f498462316dd:1": {
         "reason": "Refuser et précédent/suivant des propositions Agent ne sont pas des contrôles du planning Basic : actions natives et cache Agent exclus en manualPlanningOnly, et !scheduledEditSession pour ces boutons.",
         "gateAnchor": "if (manualPlanningOnly) { setActions([]); return; }",
@@ -576,6 +569,118 @@
         "gateAnchor": "!props.manualPlanningOnly",
         "gateFiles": [
           "app/dashboard/agent/_components/AgentWorkspaceHeader.tsx"
+        ]
+      },
+      "app/dashboard/agent/AgentClient.tsx#select:8f5f4d2940c19d1a:1": {
+        "reason": "Le choix Story ou Spotlight exige que Snapchat soit activé, que ce canal soit sélectionné et que le serveur confirme un droit Premium ou un accès administrateur sur le compte principal. La sauvegarde contrôle ce même droit. Spotlight exige une vidéo.",
+        "gateAnchor": "activePreviewChannel === \"snapchat\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateFiles": [
+          "app/dashboard/agent/AgentClient.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/agent/AgentClient.tsx#option:0f894ecdd90a1a23:1": {
+        "reason": "Le choix Story ou Spotlight exige que Snapchat soit activé, que ce canal soit sélectionné et que le serveur confirme un droit Premium ou un accès administrateur sur le compte principal. La sauvegarde contrôle ce même droit. Spotlight exige une vidéo.",
+        "gateAnchor": "activePreviewChannel === \"snapchat\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateFiles": [
+          "app/dashboard/agent/AgentClient.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/agent/AgentClient.tsx#option:4d37bdaa7ea1457b:1": {
+        "reason": "Le choix Story ou Spotlight exige que Snapchat soit activé, que ce canal soit sélectionné et que le serveur confirme un droit Premium ou un accès administrateur sur le compte principal. La sauvegarde contrôle ce même droit. Spotlight exige une vidéo.",
+        "gateAnchor": "activePreviewChannel === \"snapchat\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateFiles": [
+          "app/dashboard/agent/AgentClient.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/agent/AgentClient.tsx#button:2a75b3e0b9401858:1": {
+        "reason": "Mutation de choix des canaux explicitement refusée au Basic par la route native ; le rendu partagé ne confère aucun droit.",
+        "gateAnchor": "if (standardMode || basicMode) return premiumRequiredApiResponse();",
+        "gateFiles": [
+          "app/api/agent/scheduled-actions/[id]/route.ts"
+        ]
+      },
+      "app/dashboard/agent/AgentClient.tsx#select:72c563b827f035c1:1": {
+        "reason": "Le choix de l’audience exige que Dailymotion soit activé et sélectionné. L’éditeur et la sauvegarde vérifient le droit Premium ou l’accès administrateur sur le compte principal.",
+        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateFiles": [
+          "app/dashboard/agent/AgentClient.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/agent/AgentClient.tsx#option:e9760bb2b0bb2e41:1": {
+        "reason": "Le choix de l’audience exige que Dailymotion soit activé et sélectionné. L’éditeur et la sauvegarde vérifient le droit Premium ou l’accès administrateur sur le compte principal.",
+        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateFiles": [
+          "app/dashboard/agent/AgentClient.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/agent/AgentClient.tsx#option:c9b68c5cc1c2c23c:1": {
+        "reason": "Le choix de l’audience exige que Dailymotion soit activé et sélectionné. L’éditeur et la sauvegarde vérifient le droit Premium ou l’accès administrateur sur le compte principal.",
+        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateFiles": [
+          "app/dashboard/agent/AgentClient.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/agent/AgentClient.tsx#option:d0433a57fd004fcd:1": {
+        "reason": "Le choix de l’audience exige que Dailymotion soit activé et sélectionné. L’éditeur et la sauvegarde vérifient le droit Premium ou l’accès administrateur sur le compte principal.",
+        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateFiles": [
+          "app/dashboard/agent/AgentClient.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
         ]
       }
     }
@@ -1189,6 +1294,83 @@
         "gateAnchor": "detailsItem.source === \"mail_campaigns\"",
         "gateFiles": [
           "app/dashboard/mails/_components/MailboxDetailsModal.tsx"
+        ]
+      },
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#a:5d078d3c62e02eeb:1": {
+        "reason": "Le lien externe exige une publication Bluesky confirmée avec identifiant reconnu et un accès vérifié par le serveur (Premium ou compte principal administrateur). Les canaux non accessibles sont filtrés dans les données et les entrées de secours.",
+        "gateAnchor": "premiumSocialAccess && socialHistory?.href ? (",
+        "gateFiles": [
+          "app/dashboard/mails/_components/MailboxDetailsModal.tsx",
+          "app/dashboard/mails/_lib/premiumSocialHistory.ts",
+          "lib/metaChannelUiAccess.ts",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#select:2023536c97c90e88:1": {
+        "reason": "La déclaration d’audience est réservée à la vidéo Dailymotion du compte Premium actif ou du compte principal d’un administrateur. L’historique filtre les canaux, y compris les résultats locaux. Changer de vidéo exige un nouveau choix.",
+        "gateAnchor": "premiumSocialAccess && dailymotionEdit && <label>",
+        "gateFiles": [
+          "app/dashboard/mails/_components/MailboxDetailsModal.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#option:e9760bb2b0bb2e41:1": {
+        "reason": "La déclaration d’audience est réservée à la vidéo Dailymotion du compte Premium actif ou du compte principal d’un administrateur. L’historique filtre les canaux, y compris les résultats locaux. Changer de vidéo exige un nouveau choix.",
+        "gateAnchor": "premiumSocialAccess && dailymotionEdit && <label>",
+        "gateFiles": [
+          "app/dashboard/mails/_components/MailboxDetailsModal.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#option:c9b68c5cc1c2c23c:1": {
+        "reason": "La déclaration d’audience est réservée à la vidéo Dailymotion du compte Premium actif ou du compte principal d’un administrateur. L’historique filtre les canaux, y compris les résultats locaux. Changer de vidéo exige un nouveau choix.",
+        "gateAnchor": "premiumSocialAccess && dailymotionEdit && <label>",
+        "gateFiles": [
+          "app/dashboard/mails/_components/MailboxDetailsModal.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/mails/_components/MailboxDetailsModal.tsx#option:d0433a57fd004fcd:1": {
+        "reason": "La déclaration d’audience est réservée à la vidéo Dailymotion du compte Premium actif ou du compte principal d’un administrateur. L’historique filtre les canaux, y compris les résultats locaux. Changer de vidéo exige un nouveau choix.",
+        "gateAnchor": "premiumSocialAccess && dailymotionEdit && <label>",
+        "gateFiles": [
+          "app/dashboard/mails/_components/MailboxDetailsModal.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
         ]
       }
     }

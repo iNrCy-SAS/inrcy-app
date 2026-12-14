@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantChannelAllowed, assistantPublicationAllowed } from "./inrAssistantPremiumSocial.ts";
 import { matchesInrAssistantActionClause, inrAssistantMaskQuotedText } from "./inrAssistantActionClause.ts";
 
 import { createHash } from "node:crypto";
@@ -12,7 +13,7 @@ import { classifyBoosterPublicationResult } from "./boosterPublicationOutcome.ts
 
 type Row = Record<string, unknown>;
 type Post = { channel: Channel; title: string; content: string; cta?: string | null; hashtags?: string[] | null; ctaMode?: string; ctaUrl?: string; ctaPhone?: string; ctaAction?: string };
-type ChannelChange = { channel: Channel; field: "mediaIds" | "placement" | "includeStory" | "soundtrackId" | "threadsMode" | "pinterestBoardId" | "cta" | "imageTransform" | "videoFormat" | "videoAdaptationMode"; valueJson: string };
+type ChannelChange = { channel: Channel; field: "mediaIds" | "placement" | "includeStory" | "soundtrackId" | "threadsMode" | "snapchatMode" | "pinterestBoardId" | "cta" | "imageTransform" | "videoFormat" | "videoAdaptationMode"; valueJson: string };
 type PrepareInput = { posts: Post[]; mediaIds?: string[] | null; draftId?: string | null; operationKey?: string | null; channelChanges?: ChannelChange[] | null };
 type ExecuteInput = { draftId: string; mode: "publish" | "schedule"; scheduledAt?: string | null; timezone?: string | null; channelSchedules?: Array<{ channel: Channel; scheduledAt: string }> | null; immediateChannels?: Channel[] | null };
 type EditInput = { publicationId: string; channel: Channel; title?: string | null; content?: string | null; hashtags?: string[] | null };
@@ -27,7 +28,7 @@ export type InrAssistantPublicationResult = {
 };
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const SEND_URL = "/dashboard/mails?folder=publications";
-const CHANNEL_FIELDS = ["mediaIds", "placement", "includeStory", "soundtrackId", "threadsMode", "pinterestBoardId", "cta", "imageTransform", "videoFormat", "videoAdaptationMode"] as const;
+const CHANNEL_FIELDS = ["mediaIds", "placement", "includeStory", "soundtrackId", "threadsMode", "snapchatMode", "pinterestBoardId", "cta", "imageTransform", "videoFormat", "videoAdaptationMode"] as const;
 const row = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 class PublicationInputError extends Error {}
 class PublicationReadError extends Error {}
@@ -56,11 +57,16 @@ function manualPostContentMaximum(channel: Channel): number {
     : channel === "pinterest" ? PINTEREST_DESCRIPTION_MAX_LENGTH : BOOSTER_CHANNEL_CONTENT_RULES[channel].max;
 }
 function manualPostContent(value: unknown, channel: Channel, nullable = false): string | undefined {
+  if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && typeof value === "string") {
+    const content = value.trim();
+    if (channel === "bluesky" ? new TextEncoder().encode(content).length > 3000 || [...new Intl.Segmenter().segment(content)].length > 300 : Array.from(content).length > (channel === "dailymotion" ? 3000 : 250)) throw new PublicationInputError("Légende trop longue pour ce canal.");
+    return content;
+  }
   if (channel !== "pinterest") return text(value, manualPostContentMaximum(channel), nullable);
   return pinterestText(value, PINTEREST_DESCRIPTION_MAX_LENGTH, nullable);
 }
 function manualPostTitle(value: unknown, channel: Channel, nullable = false): string | undefined {
-  return channel === "pinterest" ? pinterestText(value, PINTEREST_TITLE_MAX_LENGTH, nullable) : text(value, 180, nullable);
+  return channel === "pinterest" ? pinterestText(value, PINTEREST_TITLE_MAX_LENGTH, nullable) : text(value, channel === "dailymotion" ? 255 : 180, nullable);
 }
 function pinterestText(value: unknown, maximum: number, nullable: boolean): string | undefined {
   if (value == null && nullable) return undefined;
@@ -79,7 +85,7 @@ function post(value: unknown): Post {
 }
 function prepareInput(value: unknown): PrepareInput {
   const input = row(value); strict(input, ["posts", "mediaIds", "draftId", "operationKey", "channelChanges"]);
-  if (!Array.isArray(input.posts) || input.posts.length < 1 || input.posts.length > 11) throw new PublicationInputError("Précisez le texte et les canaux de la publication.");
+  if (!Array.isArray(input.posts) || input.posts.length < 1 || input.posts.length > BOOSTER_PUBLICATION_CHANNELS.length) throw new PublicationInputError("Précisez le texte et les canaux de la publication.");
   const posts = input.posts.map(post);
   if (new Set(posts.map((item) => item.channel)).size !== posts.length) throw new PublicationInputError("Un seul texte par canal est attendu.");
   if (input.mediaIds != null && (!Array.isArray(input.mediaIds) || input.mediaIds.length > 4)) throw new PublicationInputError("Sélectionnez au plus quatre médias.");
@@ -101,6 +107,7 @@ function parseChannelChanges(value: unknown, channels: Channel[]): ChannelChange
       : change.field === "placement" ? !meta || !["classic", "reel", "story"].includes(String(parsed))
         : change.field === "includeStory" ? !meta || typeof parsed !== "boolean"
           : change.field === "soundtrackId" ? !meta || parsed !== null && (typeof parsed !== "string" || parsed.length > 100 || !/^[a-z0-9_-]+$/.test(parsed))
+            : change.field === "snapchatMode" ? change.channel !== "snapchat" || parsed !== "story" && parsed !== "spotlight"
             : change.field === "threadsMode" ? change.channel !== "threads" || !["classic", "ghost"].includes(String(parsed))
               : change.field === "pinterestBoardId" ? change.channel !== "pinterest" || typeof parsed !== "string" || !/^\d{1,40}$/.test(parsed)
                 : change.field === "videoFormat" ? !["original", "9_16", "1_1", "16_9"].includes(String(parsed))
@@ -129,8 +136,8 @@ function executeInput(value: unknown): ExecuteInput {
   if (input.mode !== "publish" && input.mode !== "schedule") throw new PublicationInputError("Choisissez publier ou programmer.");
   if (input.scheduledAt != null && (typeof input.scheduledAt !== "string" || input.scheduledAt.length > 40)) throw new PublicationInputError("Date invalide.");
   if (input.timezone != null && (typeof input.timezone !== "string" || input.timezone.length > 70)) throw new PublicationInputError("Fuseau horaire invalide.");
-  if (input.immediateChannels != null && (!Array.isArray(input.immediateChannels) || input.immediateChannels.length > 11 || input.immediateChannels.some(channel => !BOOSTER_PUBLICATION_CHANNELS.includes(channel as Channel)) || new Set(input.immediateChannels).size !== input.immediateChannels.length)) throw new PublicationInputError("Canaux immédiats invalides.");
-  if (input.channelSchedules != null && (!Array.isArray(input.channelSchedules) || input.channelSchedules.length > 11 || new Set(input.channelSchedules.map(item => row(item).channel)).size !== input.channelSchedules.length || input.channelSchedules.some(item => { const entry = row(item); return Object.keys(entry).length !== 2 || !BOOSTER_PUBLICATION_CHANNELS.includes(entry.channel as Channel) || typeof entry.scheduledAt !== "string" || entry.scheduledAt.length > 40; }))) throw new PublicationInputError("Programmations par canal invalides.");
+  if (input.immediateChannels != null && (!Array.isArray(input.immediateChannels) || input.immediateChannels.length > BOOSTER_PUBLICATION_CHANNELS.length || input.immediateChannels.some(channel => !BOOSTER_PUBLICATION_CHANNELS.includes(channel as Channel)) || new Set(input.immediateChannels).size !== input.immediateChannels.length)) throw new PublicationInputError("Canaux immédiats invalides.");
+  if (input.channelSchedules != null && (!Array.isArray(input.channelSchedules) || input.channelSchedules.length > BOOSTER_PUBLICATION_CHANNELS.length || new Set(input.channelSchedules.map(item => row(item).channel)).size !== input.channelSchedules.length || input.channelSchedules.some(item => { const entry = row(item); return Object.keys(entry).length !== 2 || !BOOSTER_PUBLICATION_CHANNELS.includes(entry.channel as Channel) || typeof entry.scheduledAt !== "string" || entry.scheduledAt.length > 40; }))) throw new PublicationInputError("Programmations par canal invalides.");
   if (input.mode === "publish" && (Array.isArray(input.channelSchedules) && input.channelSchedules.length || Array.isArray(input.immediateChannels) && input.immediateChannels.length)) throw new PublicationInputError("Les dates par canal nécessitent le mode programmer.");
   return { draftId: id(input.draftId), mode: input.mode, scheduledAt: input.scheduledAt as string | null, timezone: input.timezone as string | null, channelSchedules: input.channelSchedules as ExecuteInput["channelSchedules"], immediateChannels: input.immediateChannels as ExecuteInput["immediateChannels"] };
 }
@@ -163,6 +170,8 @@ function publicationForChannels(source: Row, channels: Channel[]) {
     if (source[field] !== undefined) publish[field] = Object.fromEntries(Object.entries(row(source[field])).filter(([channel]) => channels.includes(channel as Channel)));
   }
   for (const channel of ["instagram", "facebook", "threads", "pinterest", "tiktok"]) if (!channels.includes(channel as Channel)) delete publish[`${channel}PublicationSettings`];
+  if (!channels.includes("snapchat")) delete publish.snapchatMode;
+  if (!channels.includes("dailymotion")) delete publish.dailymotionForKids;
   publish.post = row(row(publish.postByChannel)[channels[0]]);
   return publish;
 }
@@ -198,7 +207,7 @@ function permitsPublicationClause(message: string, action: "prepare" | "publish"
     !/\b(?:[01]?\d|2[0-3])\s*(?:h(?:\s*[0-5]\d)?|:[0-5]\d)\b|\b(?:huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|dix.sept|dix.huit|dix.neuf|vingt) heures?\b/.test(value))) return false;
   if (action === "prepare" || action === "edit" || !channels.length || /(?:\bbrouillon\b|tous? (?:mes |les )?canaux|tous? (?:mes |les )?reseaux|partout|all (?:my )?channels)/.test(value)) return true;
   const names: Record<Channel, RegExp> = { site_web: /\bsite(?: web)?\b/, inr_search: /inr.?search/, gmb: /\b(?:google|gmb)\b/, facebook: /\b(?:facebook|fb)\b/,
-    instagram: /\b(?:instagram|insta)\b/, threads: /\bthreads\b/, linkedin: /\blinkedin\b/, tiktok: /\btiktok\b/,
+    instagram: /\b(?:instagram|insta)\b/, threads: /\bthreads\b/, bluesky: /\b(?:blue\s?sky|bsky)\b/, dailymotion: /\bdaily\s?motion\b/, snapchat: /\bsnapchat\b/, linkedin: /\blinkedin\b/, tiktok: /\btiktok\b/,
     youtube_shorts: /\byoutube\b/, pinterest: /\bpinterest\b/, x: /\b(?:twitter|x)\b/ };
   return channels.every((channel) => names[channel].test(value));
 }
@@ -208,8 +217,12 @@ export function createInrAssistantPublicationTools(options: {
   actionRequestId: string; currentUserMessage: string; canStartWork?: () => boolean;
   onResult?: (result: InrAssistantPublicationResult) => void;
   statusReadOnly?: boolean;
+  edition?: import("./dashboardEdition.ts").DashboardEdition;
+  xChannelAccess?: boolean; premiumSocialAccess?: boolean;
 }) {
   const accountId = id(options.accountId);
+  const availableChannels = BOOSTER_PUBLICATION_CHANNELS.filter(channel => assistantChannelAllowed(options, channel));
+  const snapchatAvailable = availableChannels.includes("snapchat");
   if (!options.actionRequestId || options.actionRequestId.length > 180 || typeof options.currentUserMessage !== "string") throw new PublicationInputError("Contexte de publication invalide.");
   const operationHash = (target = "") => createHash("sha256").update(`${accountId}:${options.actionRequestId}${target ? `:${target}` : ""}`).digest("hex");
   const batchMatch = /\b(\d{1,2}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|plusieurs)\s+(?:publications?|posts?|brouillons?)\b/.exec(normalized(options.currentUserMessage))?.[1];
@@ -302,7 +315,7 @@ export function createInrAssistantPublicationTools(options: {
     const posts = row(payload.postByChannel);
     return prepareInput({ posts: channels.map((channel) => {
       const stored = row(posts[String(channel)]);
-      return { channel, title: stored.title || payload.title, content: stored.content || stored.text || stored.message, cta: stored.cta ?? "", hashtags: stored.hashtags ?? [],
+      return { channel, title: stored.title || payload.title, content: (channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") && stored.content === "" ? "" : stored.content || stored.text || stored.message, cta: stored.cta ?? "", hashtags: stored.hashtags ?? [],
         ...Object.fromEntries(["ctaMode", "ctaUrl", "ctaPhone", "ctaAction"].filter(key => stored[key] != null).map(key => [key, stored[key]])) };
     }), mediaIds: null, draftId: null }).posts;
   }
@@ -323,7 +336,7 @@ export function createInrAssistantPublicationTools(options: {
       mediaModeByChannel: { ...Object.fromEntries(posts.map(({ channel }) => [channel, video ? "video" : images.length ? "images" : "none"])), ...(!resetMedia ? row(previous.channelMediaModes) : {}), ...row(preserved.mediaModeByChannel) } };
   }
   async function applyChannelOptions(publish: Row, changes: ChannelChange[] | null, previous: Row = {}) {
-    for (const key of ["instagramPublicationSettings", "facebookPublicationSettings", "threadsPublicationSettings", "pinterestPublicationSettings", "soundtrackByChannel"]) if (previous[key] !== undefined) publish[key] = previous[key];
+    for (const key of ["instagramPublicationSettings", "facebookPublicationSettings", "threadsPublicationSettings", "snapchatMode", "dailymotionForKids", "pinterestPublicationSettings", "soundtrackByChannel"]) if (previous[key] !== undefined) publish[key] = previous[key];
     for (const channel of ["instagram", "facebook"]) if (previous[`${channel}PublicationSettings`] === undefined && previous[`${channel}PublicationPlacement`] !== undefined) {
       const { buildMetaPublicationSelection } = await import("@/lib/metaPublicationTargets");
       const placement = String(previous[`${channel}PublicationPlacement`]);
@@ -341,7 +354,8 @@ export function createInrAssistantPublicationTools(options: {
         const key = `${channel}PublicationSettings`, before = row(publish[key]);
         const placement = change.field === "placement" ? String(value) : String(before.primaryPlacement ?? before.placement ?? "classic"), includeStory = change.field === "includeStory" ? value === true : before.includeStory === true;
         publish[key] = { version: 2, primaryPlacement: placement, includeStory: placement === "story" ? false : includeStory, placements: placement === "story" ? ["story"] : [placement, ...(includeStory ? ["story"] : [])] };
-      } else if (change.field === "threadsMode") publish.threadsPublicationSettings = { mode: value };
+      } else if (change.field === "snapchatMode") publish.snapchatMode = value;
+      else if (change.field === "threadsMode") publish.threadsPublicationSettings = { mode: value };
       else if (change.field === "soundtrackId") {
         if (value !== null) { const { GET } = await import("@/app/api/booster/soundtracks/route"); const response = await GET(), catalog = row(await response.json()); if (!response.ok || !Array.isArray(catalog.soundtracks) || !catalog.soundtracks.some(item => row(item).id === value)) throw new PublicationInputError("Choisissez une musique du catalogue natif Booster."); }
         publish.soundtrackByChannel = { ...row(publish.soundtrackByChannel), [channel]: value };
@@ -399,12 +413,12 @@ export function createInrAssistantPublicationTools(options: {
     const entries = Array.isArray(row(data.summary).entries) ? row(data.summary).entries as unknown[] : [];
     const channels = entries.flatMap((value) => {
       const entry = row(value);
-      if (!BOOSTER_PUBLICATION_CHANNELS.includes(entry.channel as Channel)) return [];
+      if (!availableChannels.includes(entry.channel as Channel)) return [];
       const state = ["published", "published_with_warning", "processing", "failed"].includes(String(entry.status)) ? String(entry.status)
         : ["queued", "preparing", "running", "pending", "finalizing"].includes(String(entry.status)) ? "processing" : "unknown";
       return [{ channel: entry.channel as Channel, status: state }];
     });
-    if (!channels.length) for (const channel of BOOSTER_PUBLICATION_CHANNELS) {
+    if (!channels.length) for (const channel of availableChannels) {
       const value = row(row(data.results)[channel]);
       if (Object.keys(value).length) channels.push({ channel, status: classifyBoosterPublicationResult(value).status });
     }
@@ -427,12 +441,13 @@ export function createInrAssistantPublicationTools(options: {
     preparePublication: tool({ strict: true,
       description: "Enregistrer un brouillon Booster demandé actuellement : posts contient un texte par canal et mediaIds des IDs actifs de Médiathèque. Aucun envoi. draftId=null crée, sinon corrige ; mediaIds=null conserve, [] retire sur ordre. Pour un lot explicitement chiffré, appeler une fois par publication avec operationKey=post-1, post-2, etc. (maximum 12), conserver ces indices à la reprise. null pour une publication unique. Retourne chaque draftId pour executePublication.",
       inputSchema: schema<PrepareInput>({ type: "object", properties: {
-        posts: { type: "array", minItems: 1, maxItems: 11, items: { type: "object", properties: { channel: { type: "string", enum: BOOSTER_PUBLICATION_CHANNELS }, title: { type: "string", maxLength: 180 }, content: { type: "string", maxLength: 5_000 }, cta: nullableString(300), hashtags: tagSchema }, required: ["channel", "title", "content", "cta", "hashtags"], additionalProperties: false } },
+        posts: { type: "array", minItems: 1, maxItems: availableChannels.length, items: { type: "object", properties: { channel: { type: "string", enum: availableChannels }, title: { type: "string", maxLength: 180 }, content: { type: "string", maxLength: 5_000 }, cta: nullableString(300), hashtags: tagSchema }, required: ["channel", "title", "content", "cta", "hashtags"], additionalProperties: false } },
         mediaIds: { type: ["array", "null"], maxItems: 4, items: idSchema }, draftId: { anyOf: [idSchema, { type: "null" }] }, operationKey: { type: ["string", "null"], maxLength: 40 },
-        channelChanges: { type: ["array", "null"], description: "Valeurs JSON natives par canal : mediaIds images, placement classic/reel/story, includeStory, soundtrackId catalogue/null, threadsMode classic/ghost, pinterestBoardId catalogue. cta={ctaMode:none/website/call/message/custom,cta?,ctaUrl?,ctaPhone?,ctaAction?:BOOK/ORDER/SHOP/SIGN_UP} ponctuel, destinations explicites. imageTransform={imageIndex:0..4,fit?:contain/cover,zoom?:0.4..3 (contain≤1),offsetX/Y?:-100..100,backgroundMode?,backgroundColor?:#RRGGBB}. videoFormat=original/9_16/1_1/16_9 ; videoAdaptationMode=safe_frame/cover_crop. Champs absents conservés ; aucun consentement inventé.", maxItems: 50, items: { type: "object", properties: { channel: { type: "string", enum: BOOSTER_PUBLICATION_CHANNELS }, field: { type: "string", enum: [...CHANNEL_FIELDS] }, valueJson: { type: "string", maxLength: 2000 } }, required: ["channel", "field", "valueJson"], additionalProperties: false } },
+        channelChanges: { type: ["array", "null"], description: "Valeurs JSON natives par canal : mediaIds images, placement classic/reel/story, includeStory, soundtrackId catalogue/null, threadsMode classic/ghost, " + (snapchatAvailable ? "snapchatMode story/spotlight, " : "") + "pinterestBoardId catalogue. cta={ctaMode:none/website/call/message/custom,cta?,ctaUrl?,ctaPhone?,ctaAction?:BOOK/ORDER/SHOP/SIGN_UP} ponctuel, destinations explicites. imageTransform={imageIndex:0..4,fit?:contain/cover,zoom?:0.4..3 (contain≤1),offsetX/Y?:-100..100,backgroundMode?,backgroundColor?:#RRGGBB}. videoFormat=original/9_16/1_1/16_9 ; videoAdaptationMode=safe_frame/cover_crop. Champs absents conservés ; aucun consentement inventé.", maxItems: 50, items: { type: "object", properties: { channel: { type: "string", enum: availableChannels }, field: { type: "string", enum: CHANNEL_FIELDS.filter(field => field !== "snapchatMode" || snapchatAvailable) }, valueJson: { type: "string", maxLength: 2000 } }, required: ["channel", "field", "valueJson"], additionalProperties: false } },
       }, required: ["posts", "mediaIds", "draftId", "operationKey", "channelChanges"], additionalProperties: false }, prepareInput),
       execute: async (raw) => {
         const input = prepareInput(raw);
+        if (input.posts.some(post => !availableChannels.includes(post.channel))) return result("prepare", "blocked", "Ce canal nécessite un abonnement Premium actif.");
         const position = preparePosition(input.operationKey);
         if (position < 0) return result("prepare", "needs_clarification", "Une clé numérotée de lot exige une demande explicite de plusieurs publications.");
         const receipt = `assistant-publication:v1:${operationHash(position ? `batch:${position}` : "")}`;
@@ -446,6 +461,7 @@ export function createInrAssistantPublicationTools(options: {
             const previousId = row(previous.data).id;
             if (typeof previousId === "string" && UUID.test(previousId)) return result("prepare", "draft", "Le brouillon de cette demande existe déjà. Aucun doublon n’a été créé.", { draftId: previousId, toolUrl: `/dashboard?action=publish&draftId=${previousId}` });
           } else previousPayload = await draft(input.draftId);
+          if (!assistantPublicationAllowed(options,previousPayload)) return result("prepare", "blocked", "Ce brouillon nécessite un abonnement Premium actif.");
           const hasPreviousMedia = Boolean(previousPayload.mediaWorkspaceId || previousPayload.videoDraft || (Array.isArray(previousPayload.imageDrafts) && previousPayload.imageDrafts.length));
           if (input.draftId && hasPreviousMedia && input.mediaIds?.length === 0 && !/(?:sans (?:image|video|media)|texte seul|(?:retire|supprime|enleve).{0,25}(?:image|video|media))/i.test(normalized(options.currentUserMessage))) return result("prepare", "needs_clarification", "Le brouillon contient déjà des médias. Souhaitez-vous les conserver ou les retirer ? Aucun média n’a été supprimé.", { draftId: input.draftId });
           const mediaIds = input.mediaIds ?? (Array.isArray(previousPayload.assistantMediaIds) ? previousPayload.assistantMediaIds.map(id) : []);
@@ -457,10 +473,14 @@ export function createInrAssistantPublicationTools(options: {
           const preservedLegacyMedia = input.draftId && input.mediaIds == null && !mediaIds.length && hasPreviousMedia
             ? { imageDrafts: previousPayload.imageDrafts, videoDraft: previousPayload.videoDraft, images: previousPayload.images, video: previousPayload.video,
               mediaType: previousPayload.mediaType, mediaModeByChannel: previousPayload.mediaModeByChannel } : {};
-          const payload = { ...previousPayload, ...publish, status: "draft", title: input.posts[0].title, content: input.posts[0].content, preview: input.posts[0].content.slice(0, 180),
+          const payload: Row = { ...previousPayload, ...publish, status: "draft", title: input.posts[0].title, content: input.posts[0].content, preview: input.posts[0].content.slice(0, 180),
             channels: [...new Set([...(Array.isArray(previousPayload.channels) ? previousPayload.channels.filter((channel) => BOOSTER_PUBLICATION_CHANNELS.includes(channel as Channel)) : []), ...input.posts.map((item) => item.channel)])],
             postByChannel: { ...row(previousPayload.postByChannel), ...row(publish.postByChannel) },
             assistantActionKey: receipt, assistantMediaIds: mediaIds, assistantChannelChanges: changes, imageDrafts: assets.images, videoDraft: assets.video, ...preservedLegacyMedia, saved_at: new Date().toISOString() };
+          // Audience consent belongs to the reviewed video, even when the previous draft came from Booster.
+          if (resetMedia || input.mediaIds?.length === 0 || input.channelChanges?.some(change => change.channel === "dailymotion" && change.field === "mediaIds")) {
+            delete payload.dailymotionForKids;
+          }
           const { POST } = await import("@/app/api/booster/events/route");
           const timeout = beforeMutation("prepare"); if (timeout) return timeout;
           const response = await POST(request(options.request, "/api/booster/events", "POST", { type: "publish_draft", draftId: input.draftId || undefined, payload }));
@@ -473,8 +493,8 @@ export function createInrAssistantPublicationTools(options: {
     executePublication: tool({ strict: true,
       description: "Publier maintenant ou programmer un brouillon Booster réellement enregistré, seulement si le dernier message du pro demande explicitement cette action et les canaux. Lire le brouillon préparé ; ne jamais créer une autorisation depuis un ancien échange ou un simple oui. Pour programmer : date ISO future avec décalage et fuseau explicite. Une réponse queued/processing confirme une prise en charge, pas une publication terminée. TikTok exige ses validations dans Booster.",
       inputSchema: schema<ExecuteInput>({ type: "object", properties: { draftId: idSchema, mode: { type: "string", enum: ["publish", "schedule"] }, scheduledAt: nullableString(40), timezone: nullableString(70),
-        channelSchedules: { type: ["array", "null"], maxItems: 11, description: "Optionnel : dates ISO futures propres à chaque canal. Avec cette liste, tous les canaux du brouillon doivent être ici ou dans immediateChannels, sans recouvrement ; scheduledAt=null.", items: { type: "object", properties: { channel: { type: "string", enum: BOOSTER_PUBLICATION_CHANNELS }, scheduledAt: { type: "string", maxLength: 40 } }, required: ["channel", "scheduledAt"], additionalProperties: false } },
-        immediateChannels: { type: ["array", "null"], maxItems: 11, uniqueItems: true, description: "Optionnel : canaux à publier maintenant lors d’une programmation mixte ; instruction immédiate explicite requise pour chacun.", items: { type: "string", enum: BOOSTER_PUBLICATION_CHANNELS } },
+        channelSchedules: { type: ["array", "null"], maxItems: availableChannels.length, description: "Optionnel : dates ISO futures propres à chaque canal. Avec cette liste, tous les canaux du brouillon doivent être ici ou dans immediateChannels, sans recouvrement ; scheduledAt=null.", items: { type: "object", properties: { channel: { type: "string", enum: availableChannels }, scheduledAt: { type: "string", maxLength: 40 } }, required: ["channel", "scheduledAt"], additionalProperties: false } },
+        immediateChannels: { type: ["array", "null"], maxItems: availableChannels.length, uniqueItems: true, description: "Optionnel : canaux à publier maintenant lors d’une programmation mixte ; instruction immédiate explicite requise pour chacun.", items: { type: "string", enum: availableChannels } },
       }, required: ["draftId", "mode", "scheduledAt", "timezone", "channelSchedules", "immediateChannels"], additionalProperties: false }, executeInput),
       execute: async (raw) => {
         const input = executeInput(raw);
@@ -484,7 +504,9 @@ export function createInrAssistantPublicationTools(options: {
         const scheduleId = `${rawUuid.slice(0, 8)}-${rawUuid.slice(8, 12)}-${rawUuid.slice(12, 16)}-${rawUuid.slice(16, 20)}-${rawUuid.slice(20)}`;
         return once(input.mode, input, async () => {
           const denied = await access(input.mode); if (denied) return denied;
-          const payload = await draft(input.draftId), posts = storedPosts(payload), channels = posts.map((item) => item.channel);
+          const payload = await draft(input.draftId);
+          if (!assistantPublicationAllowed(options,payload)) return result(input.mode, "blocked", "Ce brouillon nécessite un abonnement Premium actif.");
+          const posts = storedPosts(payload), channels = posts.map((item) => item.channel);
           const immediate = input.mode === "schedule" ? input.immediateChannels ?? [] : [];
           const customDates = input.channelSchedules?.length ? input.channelSchedules : null;
           const scheduledChannels = input.mode === "schedule" ? customDates ? customDates.map(item => item.channel) : channels.filter(channel => !immediate.includes(channel)) : [];
@@ -525,6 +547,23 @@ export function createInrAssistantPublicationTools(options: {
           // patches here would undo a later edit made in the real Booster UI.
           const publish = await applyChannelOptions(postedPayload(posts, assets, payload), null, payload);
           const hasChannelMedia = (channel: string) => row(publish.mediaModeByChannel)[channel] === "none" ? false : ownedWorkspace && ["video", "images"].includes(String(row(publish.mediaModeByChannel)[channel])) ? true : row(publish.mediaModeByChannel)[channel] === "video" ? Boolean(assets.video) : Array.isArray(row(publish.imagesByChannel)[channel]) ? (row(publish.imagesByChannel)[channel] as unknown[]).length > 0 : assets.images.length > 0 || Boolean(assets.video);
+          if (channels.includes("dailymotion") && (!hasChannelMedia("dailymotion") || row(publish.mediaModeByChannel).dailymotion !== "video" || typeof publish.dailymotionForKids !== "boolean" || !posts.find(post => post.channel === "dailymotion")?.title?.trim())) {
+            return result(input.mode, "needs_clarification", "Dans Booster, ajoutez une vidéo, son titre et précisez si elle est destinée aux enfants.", { draftId: input.draftId });
+          }
+          if (channels.includes("snapchat")) {
+            const spotlight = publish.snapchatMode === "spotlight";
+            const content = posts.find(post => post.channel === "snapchat")!.content;
+            const video = row(publish.mediaModeByChannel).snapchat === "video";
+            const images = row(publish.imagesByChannel).snapchat;
+            const count = Array.isArray(images) ? images.length : assets.images.length;
+            if (!hasChannelMedia("snapchat") || (spotlight ? !video : !video && (count > 1 || !ownedWorkspace && count !== 1))
+              || (spotlight ? Array.from(content).length > 160 : /[\r\n\p{Extended_Pictographic}]/u.test(content))) {
+              return result(input.mode, "needs_clarification", spotlight ? "Spotlight nécessite une vidéo et une légende de 160 caractères maximum." : "Une Story Snapchat nécessite une image ou une vidéo et une légende sans emoji sur une seule ligne.", { draftId: input.draftId });
+            }
+          }
+          if (channels.includes("bluesky") && !hasChannelMedia("bluesky") && !posts.some(post => post.channel === "bluesky" && post.content)) {
+            return result(input.mode, "needs_clarification", "Ajoutez un texte ou un média pour Bluesky.", { draftId: input.draftId });
+          }
           if ((channels.includes("youtube_shorts") && !assets.video && !(ownedWorkspace && row(publish.mediaModeByChannel).youtube_shorts === "video")) || channels.some(channel => ["instagram", "pinterest"].includes(channel) && !hasChannelMedia(channel))) return result(input.mode, "needs_clarification", "Un média adapté est nécessaire pour ces canaux : YouTube nécessite une vidéo, Instagram et Pinterest une image ou une vidéo.", { draftId: input.draftId });
           if (input.mode === "schedule") {
             const { GET, POST } = await import("@/app/api/agent/scheduled-actions/route");
@@ -575,11 +614,11 @@ export function createInrAssistantPublicationTools(options: {
     }),
     editPublication: tool({ strict: true,
       description: "Ancienne entrée de correction de texte : une publication déjà diffusée exige désormais readPublishedPublicationForEdit puis previewPublishedPublicationEdit et sa confirmation référencée avant applyPublishedPublicationEdit. Cet outil ne modifie aucun canal et n’autorise aucun remplacement silencieux. Pour un brouillon, utiliser preparePublication ; pour une proposition non validée, editPreparedPublication.",
-      inputSchema: schema<EditInput>({ type: "object", properties: { publicationId: idSchema, channel: { type: "string", enum: BOOSTER_PUBLICATION_CHANNELS }, title: nullableString(180), content: nullableString(5_000), hashtags: tagSchema }, required: ["publicationId", "channel", "title", "content", "hashtags"], additionalProperties: false }, editInput),
+      inputSchema: schema<EditInput>({ type: "object", properties: { publicationId: idSchema, channel: { type: "string", enum: availableChannels }, title: nullableString(180), content: nullableString(5_000), hashtags: tagSchema }, required: ["publicationId", "channel", "title", "content", "hashtags"], additionalProperties: false }, editInput),
       execute: async (raw) => {
         const input = editInput(raw);
         if (!permitsInrAssistantPublicationAction(options.currentUserMessage, "edit")) return result("edit", "needs_clarification", "Précisez la publication, le canal et la correction souhaitée avant de la modifier.");
-        if (["x", "tiktok", "youtube_shorts", "threads"].includes(input.channel)) return result("edit", "blocked", "Ce canal publié ne permet pas cette correction depuis iNr’Send. Vérifiez ses possibilités sur la plateforme.");
+        if (["x", "tiktok", "youtube_shorts", "threads", "snapchat", "bluesky", "dailymotion"].includes(input.channel)) return result("edit", "blocked", "Ce canal publié ne permet pas cette correction depuis iNr’Send. Vérifiez ses possibilités sur la plateforme.");
         const denied = await access("edit"); if (denied) return denied;
         return result("edit", "needs_clarification", "La modification d’un canal publié nécessite son aperçu confirmé : relire avec readPublishedPublicationForEdit, préparer previewPublishedPublicationEdit, puis appliquer uniquement après confirmation de sa référence. Aucun canal modifié.", { publicationId: input.publicationId });
       },

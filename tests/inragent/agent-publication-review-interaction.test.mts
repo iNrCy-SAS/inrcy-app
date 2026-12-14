@@ -45,6 +45,7 @@ const baseContext = {
   ...load<Record<string, unknown>>("app/dashboard/agent/_lib/agent.campaign-preview.ts"),
   isPublishView: true, selectedKey: "publish", selected: { key: "publish" },
   scheduledEditSession: null, publishPlacementSaveState: "idle", publishChannelSelectionSaving: false,
+  savingDailymotionAudience: false, savingSnapchatMode: false, agentPublishScheduleItems: [],
   selectedChannelByAutomation: {}, tiktokSessionCheckState: "idle", publicationRestoreState: "idle",
   tiktokSessionCheckInFlightRef: { current: false }, selectedAvailableChannels: ["siteWeb", "instagram", "tiktok"],
   selectedConfigChannels: ["siteWeb", "instagram", "tiktok"], loadState: "ready",
@@ -91,8 +92,8 @@ test("les filtres du carrousel déterminent le canal visible, le statut et la po
   let selectedId = "mixte";
   const channels: Record<string, string> = { mixte: "siteWeb" };
   const calls: string[] = [];
-  const view = (filters = all, instant = false) => inspect({
-    ...baseContext, actions, allPublicationCarouselActions: actions, publicationVisibilityNow: clock, publicationStatusFilters: filters,
+  const view = (filters = all, instant = false, saving: Partial<typeof baseContext> = {}) => inspect({
+    ...baseContext, ...saving, actions, allPublicationCarouselActions: actions, publicationVisibilityNow: clock, publicationStatusFilters: filters,
     selectedPreparedActionId: selectedId, selectedChannelByAction: channels, instantPublishPreparationInProgress: instant,
     setSelectedPreparedActionId: (id: string) => { selectedId = id; },
     selectPreviewChannel: (channel: string) => { channels[selectedId] = channel; },
@@ -115,6 +116,8 @@ test("les filtres du carrousel déterminent le canal visible, le statut et la po
   assert.equal(screen.label, "À valider");
   assert.equal(screen.validateDisabled, false);
   assert.equal(screen.refuseDisabled, true, "un refus global toucherait les canaux déjà programmés");
+  assert.equal(view(one("pending"), false, { savingDailymotionAudience: true }).validateDisabled, true);
+  assert.equal(view(one("pending"), false, { savingSnapchatMode: true }).validateDisabled, true);
   screen.validate();
   screen.movePublication(1);
   screen = view(one("pending"));

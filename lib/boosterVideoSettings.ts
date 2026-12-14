@@ -7,6 +7,9 @@ export type BoosterVideoChannelKey =
   | "facebook"
   | "instagram"
   | "threads"
+  | "bluesky"
+  | "snapchat"
+  | "dailymotion"
   | "linkedin"
   | "x"
   | "tiktok"
@@ -68,6 +71,9 @@ export const VIDEO_RECOMMENDED_FORMAT_BY_CHANNEL: Record<BoosterVideoChannelKey,
   facebook: "16_9",
   instagram: "16_9",
   threads: "original",
+  bluesky: "original",
+  snapchat: "9_16",
+  dailymotion: "original",
   linkedin: "16_9",
   x: "16_9",
   tiktok: "9_16",
@@ -82,6 +88,9 @@ export const VIDEO_FORMAT_OPTIONS_BY_CHANNEL: Record<BoosterVideoChannelKey, Vid
   facebook: ["9_16", "1_1", "16_9", "original"],
   instagram: ["9_16", "1_1", "16_9", "original"],
   threads: ["original", "9_16", "1_1", "16_9"],
+  bluesky: ["original", "9_16", "1_1", "16_9"],
+  snapchat: ["9_16", "original"],
+  dailymotion: ["original", "16_9", "9_16", "1_1"],
   linkedin: ["1_1", "16_9", "9_16", "original"],
   x: ["16_9", "1_1", "9_16", "original"],
   tiktok: ["9_16", "1_1", "16_9", "original"],
@@ -90,7 +99,7 @@ export const VIDEO_FORMAT_OPTIONS_BY_CHANNEL: Record<BoosterVideoChannelKey, Vid
 };
 
 export function isBoosterVideoChannelKey(value: unknown): value is BoosterVideoChannelKey {
-  return ["site_web", "inr_search", "gmb", "facebook", "instagram", "threads", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"].includes(String(value || ""));
+  return ["site_web", "inr_search", "gmb", "facebook", "instagram", "threads", "bluesky", "snapchat", "dailymotion", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"].includes(String(value || ""));
 }
 
 export function normalizeVideoFormat(channel: BoosterVideoChannelKey, value: unknown): VideoFormat {

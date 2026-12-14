@@ -911,8 +911,59 @@
   .basicStatsGrid .statsOverview > div { padding: 10px; }
 }
 
+/* A narrow desktop panel also renders two cards side by side. Size the mail
+   actions from their own card, independently of zoom and dashboard margins. */
+@media (min-width: 1101px) {
+  .premiumGrid .campaignCard { container: campaign / inline-size; }
+  .signatureGrid.premiumGrid > .campaignCard .signatureCopy h4 {
+    display: flex;
+    align-items: center;
+    min-height: 38px;
+    padding-right: 46px;
+  }
+  @container campaign (max-width: 364px) {
+    .signatureGrid.premiumGrid > .campaignCard .cardActions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      padding-top: 6px;
+    }
+    .signatureGrid.premiumGrid > .campaignCard .manualToolActions {
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    .signatureGrid.premiumGrid > .campaignCard .manualToolActions .pilotArtwork {
+      flex: none;
+      width: 90px;
+      max-width: 100%;
+      height: 34px;
+    }
+    .premiumGrid .campaignCard .compactCampaignAgent > div {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr);
+      align-items: center;
+      width: 100%;
+      gap: 5px;
+    }
+    .premiumGrid .campaignCard .compactCampaignAgent > div > img { width: 34px; height: 34px; }
+    .premiumGrid .campaignCard .compactCampaignAgent > div > div { display: contents; }
+    .signatureGrid.premiumGrid > .campaignCard .cardActions .toolButton {
+      grid-column: 1 / -1;
+      width: 100%;
+      min-width: 0;
+      padding: 6px;
+      gap: 5px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
 /* Each mail action keeps its own column; the illustrations sit above the buttons. */
 @media (max-width: 1100px) {
+  .signatureGrid.premiumGrid > .campaignCard .signatureCopy { padding-right: 46px; }
+  .signatureGrid.premiumGrid > .campaignCard .signatureCopy h4 { padding-right: 0; }
   .premiumGrid .campaignCard .cardActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; }
   .premiumGrid .campaignCard .manualToolActions { display: flex; flex-direction: column; align-self: stretch; align-items: flex-start; justify-content: space-between; width: 100%; gap: 8px; }
   .premiumGrid .campaignCard .manualToolActions .pilotArtwork { flex: 0 0 52px; align-self: flex-start; width: 92px; min-width: 0; max-width: 100%; height: 52px; transform: none; }

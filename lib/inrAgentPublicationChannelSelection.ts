@@ -1,4 +1,5 @@
 import { normalizeBoosterPublishChannel } from "./inrAgentPublishChannels.ts";
+import { isChannelReleased } from "./socialChannelRelease.ts";
 
 type Payload = Record<string, unknown>;
 const record = (value: unknown): Payload => value && typeof value === "object" && !Array.isArray(value) ? value as Payload : {};
@@ -13,27 +14,31 @@ function channels(value: unknown): string[] {
 export function filterInrAgentPublicationChannels<T extends string>(payload: unknown, candidates: readonly T[]): T[] {
   const selection = record(record(payload).publicationChannelSelection);
   const excluded = new Set(selection.version === 1 ? [...channels(selection.excludedChannels), ...channels(selection.pendingChannels), ...channels(selection.unvalidatedChannels)] : []);
-  return candidates.filter(candidate => !excluded.has(channel(candidate) || candidate));
+  return candidates.filter(candidate => {
+    const key = channel(candidate) || candidate;
+    return isChannelReleased(key) && !excluded.has(key);
+  });
 }
 
 export function pendingInrAgentPublicationChannels(payload: unknown): string[] {
   const selection = record(record(payload).publicationChannelSelection);
-  return selection.version === 1 ? channels(selection.pendingChannels) : [];
+  return selection.version === 1 ? channels(selection.pendingChannels).filter(isChannelReleased) : [];
 }
 
 export function unvalidatedInrAgentPublicationChannels(payload: unknown): string[] {
   const selection = record(record(payload).publicationChannelSelection);
   const excluded = new Set(channels(selection.excludedChannels));
-  return selection.version === 1 ? channels(selection.unvalidatedChannels).filter(value => !excluded.has(value)) : [];
+  return selection.version === 1 ? channels(selection.unvalidatedChannels).filter(value => isChannelReleased(value) && !excluded.has(value)) : [];
 }
 
 /** Checked channels include empty drafts; dispatch includes only ready, approved channels. */
 export function selectedInrAgentPublicationChannels(payload: unknown, prepared: readonly string[]): string[] {
   const selection = record(record(payload).publicationChannelSelection);
   const excluded = new Set(selection.version === 1 ? channels(selection.excludedChannels) : []);
-  return channels([...prepared.filter(value => !excluded.has(channel(value) || value)), ...pendingInrAgentPublicationChannels(payload)]);
+  return channels([...prepared, ...pendingInrAgentPublicationChannels(payload)]).filter(value => isChannelReleased(value) && !excluded.has(value));
 }
 
+/** Keep the complete inventory, including suspended channels, for future review and edits. */
 export function preparedInrAgentPublicationChannels(payload: unknown, targetChannels: readonly string[]): string[] {
   const source = record(payload);
   const selection = record(source.publicationChannelSelection);
@@ -69,7 +74,7 @@ export function withInrAgentPublicationChannelSelection(
   };
 }
 
-/** Only TikTok can be held for its provider-specific per-content review. */
+/** TikTok review is configured by the account. Dailymotion always needs a per-video audience. */
 export function inrAgentManualReviewPublicationChannels(metadata: unknown): string[] {
   const requested = record(metadata).manualReviewChannels;
   return Array.isArray(requested) && requested.includes("tiktok") ? ["tiktok"] : [];
@@ -96,21 +101,29 @@ export function withInrAgentPublicationChannelReview(
   actionId: string,
 ): Payload {
   // Empty channels cannot be reclassified as provider review or silently approved.
-  if (pendingInrAgentPublicationChannels(payload).length || hasConfirmedInrAgentTiktokReview(payload, actionId)) return payload;
+  if (pendingInrAgentPublicationChannels(payload).length) return payload;
   const available = preparedInrAgentPublicationChannels(payload, preparedChannels);
   const selected = selectedInrAgentPublicationChannels(payload, available);
-  const held = channels(manualReviewChannels).filter(value => value === "tiktok" && available.includes(value) && selected.includes(value));
+  const held = channels(manualReviewChannels).filter(value => value === "tiktok" && available.includes(value) && selected.includes(value)
+    && !hasConfirmedInrAgentTiktokReview(payload, actionId));
+  if (selected.includes("dailymotion") && typeof (payload.dailymotionForKids ?? record(payload.publishPayload).dailymotionForKids) !== "boolean") {
+    held.push("dailymotion");
+  }
   if (!held.length) return payload;
-  const next = withInrAgentPublicationChannelSelection(payload, available, selected);
-  const selection = record(next.publicationChannelSelection);
-  const unvalidatedChannels = channels([...channels(selection.unvalidatedChannels), ...held]);
-  const reviewed = { ...next, publicationChannelSelection: { ...selection, unvalidatedChannels } };
+  // A temporary suspension must never clear pending work or turn a previous exclusion into approval.
+  const saved = record(payload.publicationChannelSelection);
+  const selection: Payload = saved.version === 1 ? saved : {};
+  const reviewed = { ...payload, publicationChannelSelection: {
+    ...selection, version: 1, availableChannels: available,
+    excludedChannels: channels(selection.excludedChannels),
+    unvalidatedChannels: channels([...channels(selection.unvalidatedChannels), ...held]),
+  } };
   return JSON.stringify(reviewed.publicationChannelSelection) === JSON.stringify(payload.publicationChannelSelection) ? payload : reviewed;
 }
 
 /** Pending/empty channels and any other channel review must still block scheduling. */
-export function canDeferInrAgentTiktokPublicationReview(payload: unknown, manualReviewChannels: readonly string[]): boolean {
+export function canDeferInrAgentProviderReview(payload: unknown, manualReviewChannels: readonly string[]): boolean {
   const unvalidated = unvalidatedInrAgentPublicationChannels(payload);
   return pendingInrAgentPublicationChannels(payload).length === 0 && unvalidated.length > 0
-    && manualReviewChannels.includes("tiktok") && unvalidated.every(value => value === "tiktok");
+    && unvalidated.every(value => value === "dailymotion" || (value === "tiktok" && manualReviewChannels.includes("tiktok")));
 }

@@ -6,6 +6,7 @@ import {
   isDashboardDestinationAllowedForEdition,
 } from "../../lib/dashboardEdition.ts";
 import {
+  applyStatsChannelAccessPolicy,
   applyStatsEditionActionPolicy,
   isPremiumStatsAction,
   isPremiumStatsRecommendedTool,
@@ -154,4 +155,17 @@ test("les CTA dynamiques Standard ne peuvent pas ouvrir un outil Premium", () =>
     notificationMenuSource,
     /isDashboardDestinationAllowedForEdition\(item\.cta_url, dashboardEdition\)/,
   );
+});
+
+test("X remains read-only without its own entitlement, including when a cached suggestion points to Booster", () => {
+  for (const next of [action(), action({key: "connect", href: "/dashboard?panel=x", pill: "Connexion"})]) {
+    const hidden = applyStatsChannelAccessPolicy(next, "x", false);
+    assert.equal(hidden.historyOnly, true);
+    assert.equal(hidden.href, ""); assert.equal(hidden.pill, "");
+    assert.equal(applyStatsChannelAccessPolicy(next, "x", true), next);
+    assert.equal(applyStatsChannelAccessPolicy(next, "bluesky", false), next);
+  }
+  assert.ok(statsClientSource.includes("model.action.historyOnly || premiumLocked"));
+  assert.ok(statsModelSource.includes("if (model?.action.historyOnly)"));
+  assert.ok(statsUiSource.includes("!action.historyOnly"));
 });

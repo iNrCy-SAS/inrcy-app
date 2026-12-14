@@ -90,6 +90,7 @@ const PREFERRED_CTA_MODE: Record<BoosterPreferredCta, BoosterCtaMode> = {
 export function getSupportedPreferredCtasForChannel(
   channel: BoosterChannelKey,
 ): BoosterPreferredCta[] {
+  if (channel === "snapchat") return ["none", "site"];
   const modes = getSupportedBoosterCtaModesForChannel(channel);
   return Array.from(PREFERRED_CTA_VALUES).filter((choice) =>
     modes.includes(PREFERRED_CTA_MODE[choice]),
@@ -100,6 +101,7 @@ export function isBoosterPreferredCtaSupportedForChannel(
   channel: BoosterChannelKey,
   choice: BoosterPreferredCta,
 ) {
+  if (channel === "snapchat") return choice === "none" || choice === "site";
   return isBoosterCtaModeSupportedForChannel(
     channel,
     PREFERRED_CTA_MODE[choice],

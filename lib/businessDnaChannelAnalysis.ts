@@ -136,6 +136,7 @@ function latestIntegration(
 
 function normalizeExternalFailure(error: unknown) {
   const message = String(error instanceof Error ? error.message : error || "").toLowerCase();
+  if (message === "empty_social_publication_history") return "Aucune publication iNrCy avec du texte à analyser sur ce canal.";
   if (/401|403|unauthorized|forbidden|access token|oauth|permission|scope|expired|invalid_grant/.test(message)) {
     return "L’autorisation de ce canal doit être actualisée.";
   }
@@ -1121,6 +1122,66 @@ async function collectPinterest(
   };
 }
 
+/** The source is iNrCy's own confirmed delivery history, never a provider timeline.
+ * Project only the selected account's channel-specific public copy. Shared drafts,
+ * receipts, media URLs and other channels' content must stay out of the AI prompt. */
+async function collectPremiumSocialPublications(
+  supabase: unknown,
+  userId: string,
+  channel: "bluesky" | "snapchat" | "dailymotion",
+  profile: string,
+  historyWindow: BusinessDnaRecentWindow,
+  recentWindow: BusinessDnaRecentWindow,
+) {
+  const client = supabase as typeof supabaseAdmin;
+  const result = "payload->results->" + channel;
+  const post = "payload->postByChannel->" + channel;
+  const projection = ["user_id", "created_at", "ok:" + result + "->ok",
+    "external_id:" + result + "->>external_id", "status:" + result + "->>status",
+    "deleted:" + result + "->deleted", "deleted_at:" + result + "->>deleted_at",
+    "cancelled:" + result + "->cancelled",
+    "title:" + post + "->>title", "content:" + post + "->>content",
+    "text:" + post + "->>text", "cta:" + post + "->>cta"].join(",");
+  const { data, error } = await client.from("app_events")
+    .select(projection)
+    .eq("user_id", userId)
+    .in("module", ["booster", "propulser", "fideliser"])
+    .in("type", ["publish", "valorize"])
+    .eq(result + "->>ok", "true")
+    .gte("created_at", historyWindow.start)
+    .lte("created_at", historyWindow.end)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  const seen = new Set<string>();
+  const publications = [];
+  for (const raw of data ?? []) {
+    const row = asRecord(raw);
+    const publishedAt = asString(row.created_at);
+    if (row.user_id !== userId || row.ok !== true || row.deleted || row.deleted_at || row.cancelled ||
+        !isBusinessDnaPublicationInWindow(publishedAt, historyWindow)) continue;
+    const status = (asString(row.status) ?? "").trim().toLowerCase();
+    if (status && !["published", "success", "delivered", "done", "publish_complete"].includes(status)) continue;
+    const id = asString(row.external_id) || "";
+    const prefixes = channel === "bluesky" ? ["at://" + profile + "/app.bsky.feed.post/"]
+      : channel === "dailymotion" ? ["dailymotion:" + profile + ":"]
+      : ["snapchat:" + profile + ":spotlight:", "snapchat:" + profile + ":receipt:"];
+    if (!profile || !prefixes.some(prefix => id.startsWith(prefix) && id.length > prefix.length) || seen.has(id)) continue;
+    seen.add(id);
+    const content = clampText(asString(row.content) || asString(row.text), 1000);
+    // Only the caption is sent to Snapchat. Titles and CTAs from its draft are not public copy.
+    const title = channel !== "snapchat" ? clampText(asString(row.title), 500) : "";
+    const cta = channel === "bluesky" ? clampText(asString(row.cta), 300) : "";
+    if (content || title || cta) publications.push({ publishedAt, content, title, cta });
+  }
+  if (!publications.length) throw new Error("empty_social_publication_history");
+  return {
+    content: compactJson({ publications }),
+    itemCount: publications.length,
+    recentItemCount: publications.filter(item => isBusinessDnaPublicationInWindow(item.publishedAt, recentWindow)).length,
+  };
+}
+
 async function collectInrcyPublications(
   supabase: unknown,
   userId: string,
@@ -1343,6 +1404,20 @@ export async function collectBusinessDnaChannelSources(args: {
         return { content: compactJson({ username: states.threads.username, posts: posts.map(post => ({ text: clampText(post.text, 1000), publishedAt: asString(post.timestamp), publicUrl: asString(post.permalink), mediaType: asString(post.media_type) })) }), itemCount: posts.length, recentItemCount: posts.filter(post => isBusinessDnaPublicationInWindow(asString(post.timestamp), recentWindow)).length };
       },
     })] : []),
+    ...(["bluesky", "snapchat", "dailymotion"] as const).flatMap(channel => {
+      const state = states[channel];
+      if (!state?.premiumSocialAccess) return [];
+      return [executeSelectedSource({
+        key: channel,
+        label: (channel === "bluesky" ? "Bluesky" : channel === "dailymotion" ? "Dailymotion" : "Snapchat") + " — historique des publications iNrCy",
+        connected: Boolean(state.connected && state.resource_id && !state.expired),
+        requiresUpdate: state.requiresUpdate,
+        url: state.profile_url,
+        collect: () => collectPremiumSocialPublications(
+          args.supabase, args.userId, channel, state.resource_id || "", historyWindow, recentWindow,
+        ),
+      })];
+    }),
     executeSelectedSource({
       key: "linkedin",
       label: "LinkedIn",

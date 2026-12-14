@@ -1,7 +1,8 @@
+import { isChannelReleased } from "../../lib/socialChannelRelease.ts";
 import { getInrDirectoryUrl } from "@/lib/inrDirectorySettings";
 import type { NativeChannelStates } from "@/lib/nativeChannelActivation";
 import type { DashboardFluxBubbleData } from "./_components/DashboardFluxBubble";
-import { fluxModules, MODULE_ICONS } from "./dashboard.constants";
+import { fluxModules, premiumSocialModules, MODULE_ICONS } from "./dashboard.constants";
 import { statusLabel } from "./dashboard.utils";
 import { getBubbleViewHrefFromBlock, normalizeExternalHref } from "./dashboard.shared";
 import { projectCanonicalChannelConnection } from "@/lib/dashboardChannelSync";
@@ -23,6 +24,9 @@ type BuildFluxBubbleItemsArgs = {
   bubbleAccessMap: AppBubbleAccessMap;
   standardMode?: boolean;
   metaPilotEnabled?: boolean;
+  premiumSocialAccess?: boolean;
+  xChannelAccess: boolean;
+  socialConnections?: Record<"snapchat" | "bluesky" | "dailymotion", { connected: boolean; requiresUpdate: boolean; url: string }>;
   threadsConnected?: boolean;
   threadsConnectionStatus?: ConnectionDisplayStatus;
   threadsUrl?: string;
@@ -132,18 +136,24 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
     copy,
   } = args;
 
-  return fluxModules.flatMap((m) => {
+  const modules = args.premiumSocialAccess ? [...fluxModules, ...premiumSocialModules.filter(({ key }) => key === "snapchat" || isChannelReleased(key))] : fluxModules;
+  return modules.flatMap((m) => {
     if (m.key === "threads" && !metaPilotEnabled) return [];
+    const key = m.key;
+    const isPremiumNetwork = key === "snapchat" || key === "bluesky" || key === "dailymotion";
+    const comingSoon = key === "snapchat" && !isChannelReleased(key);
+    const social = isPremiumNetwork && args.premiumSocialAccess && !comingSoon ? args.socialConnections?.[key] : undefined;
     const moduleIcon = MODULE_ICONS[m.key] ?? MODULE_ICONS.site_web;
     const bubbleKey = normalizeAppBubbleKey(m.key);
     const storedAccessEnabled = bubbleKey ? isBubbleEnabled(bubbleAccessMap, bubbleKey) : true;
     const mailPremiumLocked = standardMode && m.key === "mails";
-    const accessEnabled = storedAccessEnabled && !mailPremiumLocked;
+    const premiumLocked = mailPremiumLocked || (key === "x" && !args.xChannelAccess);
+    const accessEnabled = storedAccessEnabled && !premiumLocked && !comingSoon;
     const displayAccessEnabled = accessEnabled;
     const channelKey = m.key as DashboardChannelKey;
-    const channelBlock = channelBlocks?.[channelKey] ?? null;
+    const channelBlock = accessEnabled ? channelBlocks?.[channelKey] ?? null : null;
     const blockDrivenViewHref = getBubbleViewHrefFromBlock(channelKey, channelBlock);
-    const officialConnection = m.key === "gmb"
+    const officialConnection = social ? { connected: social.connected, requiresUpdate: social.requiresUpdate } : m.key === "gmb"
       ? { connected: gmbConnected, connectionStatus: gmbConnectionStatus }
       : m.key === "facebook"
         ? { connected: facebookPageConnected, connectionStatus: facebookConnectionStatus }
@@ -162,7 +172,7 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
                 : m.key === "pinterest"
                   ? { connected: canAccessPinterest && pinterestConnected, requiresUpdate: pinterestRequiresUpdate }
                   : null;
-    const officialBubbleStatus = officialConnection && officialChannelStatesReady
+    const officialBubbleStatus = accessEnabled && officialConnection && officialChannelStatesReady
       ? projectCanonicalChannelConnection(officialConnection).bubbleStatus
       : null;
     const moduleCopy = getDashboardModuleCopy(copy, m.key);
@@ -240,10 +250,10 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
       ? resolvedBubbleProgress
       : {
           status: "coming" as ModuleStatus,
-          text: copy.status.disabled,
+          text: comingSoon ? copy.signatureTools.comingSoon : premiumLocked ? copy.status.premiumPlan : copy.status.disabled,
         };
 
-    const specialViewHref = m.key === "inr_directory" ? getInrDirectoryUrl() : m.key === "inrbadge" ? (normalizeExternalHref(inrBadgePublicUrl) || "#") : m.key === "threads" ? (normalizeExternalHref(threadsUrl) || "#") : m.key === "site_web"
+    const specialViewHref = social ? (normalizeExternalHref(social.url) || "#") : m.key === "inr_directory" ? getInrDirectoryUrl() : m.key === "inrbadge" ? (normalizeExternalHref(inrBadgePublicUrl) || "#") : m.key === "threads" ? (normalizeExternalHref(threadsUrl) || "#") : m.key === "site_web"
           ? (normalizeExternalHref(siteWebSavedUrl) || blockDrivenViewHref || "#")
           : m.key === "instagram"
           ? (normalizeExternalHref(instagramUrl) || "#")
@@ -271,7 +281,7 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
         ? moduleCopy?.view || viewAction?.label
         : undefined;
 
-    const canViewSpecial = nativeState ? nativeState.published && Boolean(specialViewHref && specialViewHref !== "#") : m.key === "inr_directory" ? false : m.key === "inrbadge"
+    const canViewSpecial = social ? Boolean(social.connected && social.url) : nativeState ? nativeState.published && Boolean(specialViewHref && specialViewHref !== "#") : m.key === "inr_directory" ? false : m.key === "inrbadge"
       ? inrBadgeProfileReady && Boolean(inrBadgePublicUrl)
       : m.key === "threads" ? Boolean(threadsUrl) : m.key === "site_web"
           ? Boolean(blockDrivenViewHref || savedSiteWebUrlMeta)
@@ -295,14 +305,14 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
                         ? Boolean(inrSearchConnected && inrSearchUrl)
                         : undefined;
 
-    const configureDestination = mailPremiumLocked
+    const configureDestination = comingSoon ? undefined : premiumLocked
       ? ({ kind: "panel", value: "abonnement" } as const)
       : m.key === "inr_agent"
       ? ({ kind: "path", value: "/dashboard/agent" } as const)
       : ({ kind: "panel", value: m.key } as const);
 
     const onConfigure = () => {
-      if (mailPremiumLocked) {
+      if (premiumLocked) {
         openPanel("abonnement");
         return;
       }
@@ -341,7 +351,7 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
         openPanel("mails");
         return;
       }
-      if (["site_web", "instagram", "threads", "linkedin", "gmb", "facebook"].includes(m.key)) openPanel(m.key as any);
+      if (["site_web", "instagram", "threads", "snapchat", "bluesky", "dailymotion", "linkedin", "gmb", "facebook"].includes(m.key)) openPanel(m.key as any);
     };
 
     const createHref = m.key in DASHBOARD_CHANNEL_CREATE_HREF_BY_KEY
@@ -351,17 +361,17 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
     return {
       key: m.key,
       name: moduleCopy?.name || m.name,
-      description: moduleCopy?.description || m.description,
+      description: comingSoon ? bubbleStatusText : moduleCopy?.description || m.description,
       accent: m.accent,
       logoSrc: moduleIcon.src,
       logoAlt: moduleIcon.alt,
       bubbleStatus,
       bubbleStatusText,
-      specialViewHref,
+      specialViewHref: accessEnabled ? specialViewHref : undefined,
       specialViewLabel,
       canViewSpecial: accessEnabled ? canViewSpecial : false,
       viewAction: accessEnabled && !(specialViewHref || m.key === "inrbadge") ? viewAction : undefined,
-      createHref,
+      createHref: accessEnabled ? createHref : null,
       // « Créer » est réservé aux réseaux traditionnels disposant d'une page
       // officielle de création. Les outils iNrCy, Mails et les sites conservent
       // strictement leurs actions existantes.
@@ -371,19 +381,15 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
       onConfigure,
       configureDestination,
       configureDisabled: !accessEnabled,
-      configureTitle: !accessEnabled
-        ? mailPremiumLocked
-          ? copy.status.premiumPlan
-          : copy.bubble.disabled
-        : undefined,
+      configureTitle: !accessEnabled ? (comingSoon || premiumLocked ? bubbleStatusText : copy.bubble.disabled) : undefined,
       // Toutes les bulles ouvrent leur panneau de configuration avec le même
       // libellé. La connexion réelle se fait ensuite dans le panneau dédié.
       configureLabel: m.key === "inr_agent"
         ? moduleCopy?.view || copy.bubble.open
         : copy.bubble.configure,
       viewFallbackLabel: copy.bubble.viewFallback,
-      emphasizeDisabledReason: !displayAccessEnabled && (mailPremiumLocked),
-      premiumLocked: mailPremiumLocked,
+      emphasizeDisabledReason: comingSoon || premiumLocked,
+      premiumLocked,
       premiumLabel: copy.modules.campaignsPremiumLabel,
     };
   });

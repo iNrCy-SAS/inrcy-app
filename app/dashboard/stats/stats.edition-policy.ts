@@ -39,3 +39,12 @@ export function applyStatsEditionActionPolicy(
     premiumLocked: true,
   };
 }
+
+/** X remains readable after an entitlement change. Recommendations can only
+ * target a currently authorised account, even while the viewer is loading. */
+export function applyStatsChannelAccessPolicy(
+  action: CubeModel["action"], channel: CubeModel["key"], xChannelAccess: boolean,
+): CubeModel["action"] {
+  if (channel !== "x" || xChannelAccess === true) return action;
+  return { ...action, historyOnly: true, href: "", title: "", detail: "", pill: "", effort: undefined };
+}

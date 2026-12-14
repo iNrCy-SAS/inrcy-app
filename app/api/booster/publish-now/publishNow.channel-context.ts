@@ -185,12 +185,14 @@ export function createPublishNowPostResolver(params: {
       ? postByChannel?.inr_search || postByChannel?.site_web
       : postByChannel?.[channel]) || {}) as PostPayload;
     const isSiteChannel = channel === "site_web" || channel === "inr_search";
-    const rawTitle = String(raw.title || fallbackTitle || "").trim();
-    const rawContent = limitBoosterChannelContent(
+    const isolatedPost = channel === "snapchat" || channel === "dailymotion";
+    const own = isolatedPost && !Object.keys(postByChannel).length ? post : raw;
+    const rawTitle = String(isolatedPost ? own.title ?? "" : raw.title || fallbackTitle || "").trim();
+    const rawContent = isolatedPost ? String(own.content ?? "").trim() : limitBoosterChannelContent(
       channel,
       String(raw.content || fallbackContent || "").trim(),
     );
-    const rawCta = String(raw.cta || fallbackCta || "").trim();
+    const rawCta = String(isolatedPost ? own.cta ?? "" : raw.cta || fallbackCta || "").trim();
     const title = isSiteChannel
       ? sanitizeBoosterSiteText(rawTitle)
       : stripSiteTextFormatting(rawTitle);
@@ -198,15 +200,15 @@ export function createPublishNowPostResolver(params: {
       ? sanitizeBoosterSiteText(rawContent)
       : stripSiteTextFormattingPreserveLayout(rawContent);
     const cta = stripSiteTextFormatting(rawCta);
-    const ctaMode = String(raw.ctaMode || "").trim();
-    const ctaUrl = String(raw.ctaUrl || "").trim();
-    const ctaPhone = String(raw.ctaPhone || "").trim();
-    const hashtags = Array.isArray(raw.hashtags)
-      ? raw.hashtags
+    const ctaMode = String(own.ctaMode || "").trim();
+    const ctaUrl = String(own.ctaUrl || "").trim();
+    const ctaPhone = String(own.ctaPhone || "").trim();
+    const hashtags = Array.isArray(own.hashtags)
+      ? own.hashtags
           .map((h) => normalizeHashtag(String(h || "")))
           .filter(Boolean)
           .slice(0, 20)
-      : fallbackHashtags;
+      : isolatedPost ? [] : fallbackHashtags;
     return { title, content, cta, ctaMode, ctaUrl, ctaPhone, hashtags };
   };
 

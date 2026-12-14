@@ -21,7 +21,7 @@ export {
   normalizeBoosterWhatsAppPhone,
 } from "@/lib/boosterWhatsappCta";
 
-export type BoosterChannelKey = "site_web" | "inr_search" | "gmb" | "facebook" | "instagram" | "threads" | "linkedin" | "x" | "tiktok" | "youtube_shorts" | "pinterest";
+export type BoosterChannelKey = "site_web" | "inr_search" | "gmb" | "facebook" | "instagram" | "threads" | "bluesky" | "snapchat" | "dailymotion" | "linkedin" | "x" | "tiktok" | "youtube_shorts" | "pinterest";
 export type BoosterCtaMode = "none" | "website" | "call" | "message" | "custom";
 
 export type BoosterPostLike = {
@@ -62,6 +62,9 @@ export const BOOSTER_CTA_MODES_BY_CHANNEL: Record<
   // Caption URLs remain textual on Instagram/TikTok; no native button is promised.
   instagram: ["none", "website", "call", "message", "custom"],
   threads: ["none", "website", "call", "message", "custom"],
+  bluesky: ["none", "website", "call", "message", "custom"],
+  snapchat: ["none", "website"],
+  dailymotion: ["none", "website", "call", "custom"],
   linkedin: ["none", "website", "call", "message", "custom"],
   // X supports clickable URLs in the post, counted with twitter-text/t.co.
   x: ["none", "website", "call", "message", "custom"],
@@ -399,7 +402,7 @@ function buildPrimaryBoosterText(channel: BoosterChannelKey, post: Partial<Boost
   // The professional's edited paragraph layout is the source of truth for
   // social-channel bodies. Do not collapse repeated blank lines here.
   return dedupeBoosterHashtagsInText(
-    [title, content].filter(Boolean).join("\n\n").trim(),
+    channel === "dailymotion" ? content.trim() : [title, content].filter(Boolean).join("\n\n").trim(),
   );
 }
 
@@ -409,6 +412,15 @@ export function buildBoosterMessage(channel: BoosterChannelKey, post: Partial<Bo
     buildPrimaryBoosterText(channel, sanitizedPost),
     buildCtaTextForChannel(channel, sanitizedPost, context),
   ].filter(Boolean);
+  if (channel === "snapchat") return String(post?.content || "").trim();
+  if (channel === "dailymotion") {
+    const tagLine = buildBoosterHashtagLine(post, parts.join("\n\n"), 8);
+    if (tagLine) parts.push(tagLine);
+  }
+  if (channel === "bluesky") {
+    const tagLine = buildBoosterHashtagLine(post, parts.join("\n\n"), 3);
+    if (tagLine) parts.push(tagLine);
+  }
   return parts.join("\n\n").trim();
 }
 

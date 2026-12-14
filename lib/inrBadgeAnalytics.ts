@@ -27,6 +27,9 @@ export type InrBadgeActionBreakdown = {
   facebook: InrBadgeStatsPeriod;
   instagram: InrBadgeStatsPeriod;
   threads: InrBadgeStatsPeriod;
+  bluesky: InrBadgeStatsPeriod;
+  dailymotion: InrBadgeStatsPeriod;
+  snapchat: InrBadgeStatsPeriod;
   linkedin: InrBadgeStatsPeriod;
   x: InrBadgeStatsPeriod;
   tiktok: InrBadgeStatsPeriod;
@@ -60,6 +63,9 @@ const ACTION_KEYS = [
   "facebook",
   "instagram",
   "threads",
+  "bluesky",
+  "dailymotion",
+  "snapchat",
   "linkedin",
   "x",
   "tiktok",
@@ -126,6 +132,9 @@ function zeroActions(): InrBadgeActionBreakdown {
     facebook: zeroPeriod(),
     instagram: zeroPeriod(),
     threads: zeroPeriod(),
+    bluesky: zeroPeriod(),
+    dailymotion: zeroPeriod(),
+    snapchat: zeroPeriod(),
     linkedin: zeroPeriod(),
     x: zeroPeriod(),
     tiktok: zeroPeriod(),
@@ -183,11 +192,21 @@ export async function recordInrBadgeEvent(supabase: SupabaseLike, input: {
   if (!userId || !slug) return { ok: false, skipped: true };
 
   const eventType = safeEventType(input.eventType);
-  const actionKey = eventType === "action_click" ? safeActionKey(input.actionKey) : safeActionKey(input.actionKey);
+  const actionKey = safeActionKey(input.actionKey);
   if (actionKey === "threads" && !await isMetaChannelPilotEnabledForAccount(supabase, userId)) return { ok: false, skipped: true };
   const visitorId = clean(input.visitorId, 120).replace(/[^a-zA-Z0-9._:-]/g, "").slice(0, 120);
   const source = clean(input.source, 80).toLowerCase();
-  const targetUrl = clean(input.targetUrl, 700);
+  let targetUrl = clean(input.targetUrl, 700);
+  // Historical X clicks remain measured. New public clicks require a current right.
+  if (actionKey === "x" && !await import("@/lib/xChannelAccess").then(mod => mod.hasXChannelAccess(userId)).catch(() => false)) {
+    return { ok: false, skipped: true };
+  }
+  if (actionKey === "snapchat" || actionKey === "bluesky" || actionKey === "dailymotion") {
+    const { confirmedProfileClick } = await import("@/lib/inrBadgeSocial");
+    const url = eventType === "action_click" && await confirmedProfileClick(userId, actionKey, targetUrl);
+    if (!url) return { ok: false, skipped: true };
+    targetUrl = url;
+  }
   const referrer = clean(input.referrer, 700);
   const dailyVisitKey = visitorId && (eventType === "view" || eventType === "qr_scan")
     ? `${eventType}:${slug}:${visitorId}:${isoDateKey()}`
@@ -253,7 +272,10 @@ export async function recordInrBadgeEvent(supabase: SupabaseLike, input: {
 }
 
 export async function readInrBadgeStats(supabase: SupabaseLike, userId: string, options?: { metaPilotEnabled?: boolean }): Promise<InrBadgeStatsSnapshot> {
-  const metaPilotEnabled = options?.metaPilotEnabled !== false && await isMetaChannelPilotEnabledForAccount(supabase, userId);
+  const [metaPilotEnabled, premiumSocialEnabled] = await Promise.all([
+    options?.metaPilotEnabled !== false && isMetaChannelPilotEnabledForAccount(supabase, userId),
+    import("@/lib/premiumSocialAccess").then(({ hasPremiumSocialAccess }) => hasPremiumSocialAccess(userId)).catch(() => false),
+  ]);
   const now = Date.now();
   const monthStart = startOfPeriod(30);
   const weekStart = startOfPeriod(7);
@@ -281,7 +303,11 @@ export async function readInrBadgeStats(supabase: SupabaseLike, userId: string, 
 
     if (error) throw error;
 
-    const monthRows = (Array.isArray(data) ? data : []).filter((row: Record<string, unknown>) => metaPilotEnabled || row.action_key !== "threads").map((row: Record<string, unknown>) => {
+    const visibleActions = new Set(withoutThreadsData(ACTION_KEYS, metaPilotEnabled, premiumSocialEnabled));
+    const monthRows = (Array.isArray(data) ? data : []).filter((row: Record<string, unknown>) => {
+      const key = safeActionKey(row.action_key);
+      return key === null || visibleActions.has(key);
+    }).map((row: Record<string, unknown>) => {
       const createdAt = String(row.created_at || "");
       return {
         ...row,
@@ -297,7 +323,7 @@ export async function readInrBadgeStats(supabase: SupabaseLike, userId: string, 
     const appointments = countPeriod(rowsForTotal, (row) => row.event_type === "appointment_request");
     const actionsByKey = zeroActions();
 
-    for (const key of ACTION_KEYS) {
+    for (const key of visibleActions) {
       actionsByKey[key] = countPeriod(rowsForTotal, (row) => row.event_type === "action_click" && (safeActionKey(row.action_key) || "other") === key);
     }
 
@@ -317,9 +343,9 @@ export async function readInrBadgeStats(supabase: SupabaseLike, userId: string, 
       qualityScore,
       opportunity30,
       syncedAt: now,
-    }, metaPilotEnabled);
+    }, metaPilotEnabled, premiumSocialEnabled);
   } catch (error) {
     console.warn("[inrbadge-analytics] stats read failed", error);
-    return withoutThreadsData(empty, metaPilotEnabled);
+    return withoutThreadsData(empty, metaPilotEnabled, premiumSocialEnabled);
   }
 }

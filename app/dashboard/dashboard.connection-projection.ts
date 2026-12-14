@@ -98,6 +98,12 @@ export function projectDashboardConnectionCachePatch(
     if (has("resourceLabel")) cachePatch.xUsername = String(normalizedPatch.resourceLabel || "");
     if (has("resourceUrl")) cachePatch.xProfileUrl = String(normalizedPatch.resourceUrl || "");
   }
+  if (channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") {
+    if (typeof normalizedPatch.connected === "boolean") cachePatch[`${channel}Connected`] = normalizedPatch.connected;
+    cachePatch[`${channel}RequiresUpdate`] = requiresUpdate;
+    if (has("resourceLabel")) cachePatch[`${channel}Username`] = String(normalizedPatch.resourceLabel || "");
+    if (has("resourceUrl")) cachePatch[`${channel}Url`] = String(normalizedPatch.resourceUrl || "");
+  }
   if (channel === "threads") {
     if (typeof normalizedPatch.connected === "boolean") cachePatch.threadsConnected = normalizedPatch.connected;
     if (typeof normalizedPatch.accountConnected === "boolean") cachePatch.threadsAccountConnected = normalizedPatch.accountConnected;

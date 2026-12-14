@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -16,7 +17,7 @@ import * as identity from "../../lib/professionalBusinessIdentity.ts";
 type Row = Record<string, unknown>;
 type ChannelResult = Row & { disconnected: string[]; unknown: string[]; channels: Array<Row & { missingPrerequisites: string[] }> };
 type ChannelRuntime = { createInrAssistantChannelTools(options: unknown): { readChannelStatus: { execute(input: unknown): Promise<ChannelResult> } } };
-function harness(options: { pilot?: boolean; edition?: edition.DashboardEdition; failed?: string; foreign?: boolean; accountConnectedPinterest?: boolean } = {}) {
+function harness(options: { xChannelAccess?: boolean; premiumSocialAccess?: boolean; pilot?: boolean; edition?: edition.DashboardEdition; failed?: string; foreign?: boolean; otherActor?: boolean; accountConnectedPinterest?: boolean } = {}) {
   const calls: { table: string; account: string }[] = [];
   const rows: Record<string, unknown> = {
     profiles: { first_name: "Camille", last_name: "Pro", phone: "private-phone", contact_email: "private@example.test", company_legal_name: "Atelier", hq_zip: "75001", hq_city: "Paris" },
@@ -32,9 +33,16 @@ function harness(options: { pilot?: boolean; edition?: edition.DashboardEdition;
     return query;
   } };
   const deps: Record<string, unknown> = {
-    "server-only": {}, ai: { tool: (value: unknown) => value, jsonSchema: (value: unknown) => value },
+    "@/lib/premiumSocialAccess": { hasPremiumSocialAccess: async (accountId: string, channels: readonly unknown[], actorUserId?: string) => {
+      assert.equal(accountId, "active");
+      assert.deepEqual([...channels], []);
+      assert.equal(actorUserId, "active");
+      return options.premiumSocialAccess === true;
+    } },
+    "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: { tool: (value: unknown) => value, jsonSchema: (value: unknown) => value },
     "@/lib/inrDirectorySettings": directory, "@/lib/tsSafe": safe,
     "@/lib/supabaseAdmin": { supabaseAdmin: db },
+    "@/lib/xChannelAccess": { hasXChannelAccess: async () => options.xChannelAccess !== false },
     "@/lib/inrSearchEligibility": { getNativeChannelPublicationEligibility: async (accountId: string) => {
       assert.equal(accountId, "active");
       if (options.failed === "app_bubble_access") throw new Error("PRIVATE outage");
@@ -53,18 +61,19 @@ function harness(options: { pilot?: boolean; edition?: edition.DashboardEdition;
     "./metaChannelRolloutServer": { isMetaChannelPilotEnabledForActorAndAccount: async () => options.pilot !== false },
     "./bubbleAccess.ts": access, "./dashboardEdition.ts": edition, "./dashboardCompletion.ts": completion,
     "../app/dashboard/dashboard.channel-setup.ts": setup,
-    "./requireUser": { requireUser: async () => ({ activeUserId: options.foreign ? "other" : "active", errorResponse: null }) },
+    "./requireUser": { requireUser: async () => ({ activeUserId: options.foreign ? "other" : "active", authUserId: options.otherActor ? "changed" : "active", errorResponse: null }) },
     "./activityCatalog": catalog, "./activitySectors": sectors,
     "./professionalBusinessIdentity.ts": identity, "./inrDirectorySettings.ts": directory,
   };
   function load<T = Row>(file: string): T {
     const compiled = ts.transpileModule(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
     const moduleRecord = { exports: {} as Row };
-    vm.runInNewContext(`(function(require,module,exports){${compiled}\n})`, { URL, setTimeout, clearTimeout, process: { env: {} } })(
+    vm.runInNewContext(`(function(require,module,exports){${compiled}\n})`, { URL, setTimeout, clearTimeout, process: { env: { NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED: process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED } } })(
       (name: string) => { assert.ok(name in deps, `Unexpected import ${name}`); return deps[name]; }, moduleRecord, moduleRecord.exports,
     );
     return moduleRecord.exports as T;
   }
+  deps["./socialChannelRelease.ts"] = load("lib/socialChannelRelease.ts");
   deps["./inrDirectoryCatalog.ts"] = load("lib/inrDirectoryCatalog.ts");
   const nativeActivation = load<typeof import("../../lib/nativeChannelActivation.ts")>("lib/nativeChannelActivation.ts");
   deps["@/lib/nativeChannelActivation"] = nativeActivation;
@@ -72,9 +81,46 @@ function harness(options: { pilot?: boolean; edition?: edition.DashboardEdition;
   deps["@/lib/googleBusinessVerificationStore"] = load("lib/googleBusinessVerificationStore.ts");
   deps["./channelConnectionState"] = load("lib/channelConnectionState.ts");
   const runtime = load<ChannelRuntime>("lib/inrAssistantChannelTools.ts");
-  const tool = runtime.createInrAssistantChannelTools({ supabase: db, accountId: "active", edition: options.edition ?? "founder" }).readChannelStatus;
+  const tool = runtime.createInrAssistantChannelTools({ supabase: db, accountId: "active", actorUserId: "active", edition: options.edition ?? "founder" }).readChannelStatus;
   return { read: () => tool.execute({}), tool, rows, calls };
 }
+
+test("Only a verified Premium or admin Founder account sees the released additional channels, independent of the Threads pilot", async () => {
+  const old = process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+  try {
+    for (const enabled of [false, true]) {
+      process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = String(enabled);
+      for (const edition of ["basic", "standard", "founder", "premium"] as const) {
+        for (const premiumSocialAccess of [false, true]) {
+          const result = await harness({ edition, premiumSocialAccess }).read();
+          const entitled = (edition === "premium" || edition === "founder") && premiumSocialAccess;
+          assert.equal(result.catalogTotal, entitled ? (enabled ? 16 : 15) : 14);
+          assert.equal(result.visibleTotal, result.catalogTotal);
+          for (const key of ["snapchat", "bluesky", "dailymotion"]) assert.equal(result.channels.some(channel => channel.key === key), entitled && key !== "snapchat" && (key !== "dailymotion" || enabled));
+          if (!entitled) assert.doesNotMatch(JSON.stringify(result), /bluesky|snapchat|dailymotion/i);
+        }
+      }
+      const legacy = await harness({ edition: "premium", premiumSocialAccess: true, pilot: false }).read();
+      assert.equal(legacy.catalogTotal, enabled ? 16 : 15);
+      assert.equal(legacy.visibleTotal, enabled ? 15 : 14);
+    }
+  } finally {
+    if (old === undefined) delete process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = old;
+  }
+});
+
+test("a new standard registration cannot be prompted to connect X or Snapchat", async () => {
+  const result = await harness({ edition: "standard", xChannelAccess: false }).read();
+  assert.equal(result.catalogTotal, 13);
+  assert.equal(result.channels.some(c => c.key === "x" || c.key === "snapchat"), false);
+});
+
+test("Founder channel access closes when the authenticated actor changes inside the same account", async () => {
+  const result = await harness({ otherActor: true, edition: "founder", premiumSocialAccess: true }).read();
+  assert.equal(result.status, "unavailable");
+  assert.equal(result.channels, undefined);
+});
 
 test("12/14 is derived from real canonical state and names the actual two missing channels", async () => {
   const h = harness(); const result = await h.read();

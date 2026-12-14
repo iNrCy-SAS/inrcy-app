@@ -31,5 +31,5 @@ export async function GET() {
 
   const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
   const states = await getChannelConnectionStates(supabase, activeUserId, undefined, { metaPilotEnabled });
-  return NextResponse.json(withoutThreadsData(states, metaPilotEnabled));
+  return NextResponse.json(withoutThreadsData(states, metaPilotEnabled, Boolean(states.bluesky?.premiumSocialAccess || states.snapchat?.premiumSocialAccess || states.dailymotion?.premiumSocialAccess)));
 }

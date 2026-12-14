@@ -1,4 +1,5 @@
 "use client";
+import { isSnapchatStoryCaptionValid } from "@/lib/premiumSocialPolicy";
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
 
 import { useMailboxHistory } from "./_hooks/useMailboxHistory";
@@ -11,7 +12,7 @@ import { useMailboxCrmRecipients } from "./_hooks/useMailboxCrmRecipients";
 import { useMailboxPublicationMedia } from "./_hooks/useMailboxPublicationMedia";
 
 import { useDashboardViewerAccess } from "../_components/DashboardViewerAccessProvider";
-import { filterMetaPilotPayload } from "@/lib/metaChannelUiAccess";
+import { filterMetaPilotPayload, isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
 import { useLocale, useTranslations } from "next-intl";
 
 import { getActiveBrowserUserId, resolveActiveBrowserUserId } from "@/lib/browserAccountCache";
@@ -157,8 +158,9 @@ export default function MailboxClient({
   founderMode?: boolean;
   adsEnabled?: boolean;
 }) {
-  const { metaPilotEnabled, activeAccountId, actorUserId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId, actorUserId } = useDashboardViewerAccess();
   const i18nT = useTranslations("mails");
+  const boosterT = useTranslations("booster");
   const locale = useLocale();
   const [helpOpen, setHelpOpen] = useState(false);
   const router = useRouter();
@@ -214,7 +216,7 @@ export default function MailboxClient({
     historyReadVersion,
     historyDisplayedContextKey,
     visibleItems
-  } = useMailboxHistory({ metaPilotEnabled });
+  } = useMailboxHistory({ metaPilotEnabled, premiumSocialAccess, xChannelAccess });
 
   // Détails : ouverture en double-clic dans une fenêtre au-dessus (modal)
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -1036,9 +1038,9 @@ export default function MailboxClient({
 
   const detailsPayload = useMemo(() => {
     return detailsItem && detailsItem.source === "app_events"
-      ? filterMetaPilotPayload(((detailsItem as any)?.raw?.payload || null) as any, metaPilotEnabled)
+      ? filterMetaPilotPayload(((detailsItem as any)?.raw?.payload || null) as any, metaPilotEnabled, premiumSocialAccess, xChannelAccess)
       : null;
-  }, [detailsItem, metaPilotEnabled]);
+  }, [detailsItem, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
 
   const loadCampaignRecipients = useCallback(
     async (
@@ -1380,7 +1382,7 @@ export default function MailboxClient({
     if (!detailsItem || detailsItem.source !== "app_events")
       return [] as ChannelPublication[];
     const payload = detailsPayload;
-    const channelPublications = extractChannelPublications(payload);
+    const channelPublications = extractChannelPublications(payload).filter(entry => isMetaPilotChannelVisible(entry.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
     if (channelPublications.length) return channelPublications;
     const defaultParts = extractPublicationParts(payload);
     return orderChannelKeys(
@@ -1389,13 +1391,14 @@ export default function MailboxClient({
         : [detailsItem.target]
       )
         .filter(Boolean)
-        .map((channel) => String(channel)),
+        .map((channel) => String(channel))
+        .filter(channel => isMetaPilotChannelVisible(channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess)),
     ).map((channel) => ({
       key: channel,
       label: formatChannelLabel(channel),
       parts: defaultParts,
     }));
-  }, [detailsItem, detailsPayload]);
+  }, [detailsItem, detailsPayload, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
 
   const activeDetailsChannelEntry = useMemo(() => {
     if (!detailsChannelEntries.length) return null;
@@ -3256,6 +3259,19 @@ export default function MailboxClient({
     if (!publicationId || !channel) return;
 
     const normalizedChannel = normalizeChannelKey(channel);
+    if (!isMetaPilotChannelVisible(normalizedChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess)) return;
+    if (normalizedChannel === "snapchat" && (detailsPayload?.snapchatMode || activeDetailsChannelResult?.snapchat_mode) !== "spotlight" &&
+        !isSnapchatStoryCaptionValid(publicationEditForm.content)) {
+      setDetailsActionSuccess(null);
+      setDetailsActionError(boosterT("snapchat_caption_hint"));
+      return;
+    }
+    const dailymotionAudience = publicationEditForm.dailymotionAudience;
+    if (normalizedChannel === "dailymotion" && (!activePublicationEditVideo?.previewUrl || activePublicationEditVideo.removed ||
+      typeof dailymotionAudience?.forKids !== "boolean" || dailymotionAudience.videoUrl !== activePublicationEditVideo.previewUrl)) {
+      setDetailsActionError(boosterT(!activePublicationEditVideo?.previewUrl || activePublicationEditVideo.removed ? "dailymotion_video_required" : "dailymotion_audience_required"));
+      return;
+    }
     const baseline = publicationEditBaselineRef.current;
     if (!baseline || baseline.identity !== `${activeAccountId}:${publicationId}:${normalizedChannel}`) {
       setDetailsActionError(i18nT("rouvrez_le_detail_de_cette_publication_32ee1e34"));
@@ -3453,6 +3469,7 @@ export default function MailboxClient({
             operationKey: baseline.operationKey,
             title: publicationEditForm.title,
             content: publicationEditForm.content,
+            ...(normalizedChannel === "dailymotion" ? { dailymotionForKids: dailymotionAudience?.forKids } : {}),
             cta: publicationEditForm.cta,
             ctaMode: publicationEditForm.ctaMode,
             ctaUrl: publicationEditForm.ctaUrl,

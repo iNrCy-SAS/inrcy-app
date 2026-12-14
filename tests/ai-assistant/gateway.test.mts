@@ -1,3 +1,5 @@
+import { isChannelReleased } from "../../lib/socialChannelRelease.ts";
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import * as rejectedToolContext from "../../lib/inrAssistantRejectedToolContext.ts";
 import * as uiTask from "../../lib/inrAssistantUiTask.ts";
 import * as clientScreen from "../../lib/inrAssistantClientContext.ts";
@@ -77,6 +79,7 @@ function loadClosedModule<T>(file: string, stubs: Record<string, unknown>): T {
     "./inrAssistantClock.ts": assistantClock, "./inrAssistantResearchIntent.ts": researchIntent, "./inrAssistantProviderCost.ts": providerCost };
   vm.runInNewContext(`(function(require,module,exports){${source}\n})`, { URL, URLSearchParams, Request, Response, Headers, TextEncoder, AbortSignal, setTimeout, clearTimeout })((name: string) => {
     if (name in pureDependencies && !(name in stubs)) return pureDependencies[name];
+    if (name === "./inrAssistantPremiumSocial.ts") return socialScope;
     if (!(name in stubs)) throw new Error(`Unexpected dependency: ${name}`);
     return stubs[name];
   }, record, record.exports);
@@ -88,7 +91,7 @@ const memoryToolsRuntime = loadClosedModule<typeof MemoryTools>("inrAssistantMem
   "server-only": {}, ai: { jsonSchema, tool }, "./inrAssistantMemory.ts": memoryRuntime,
 });
 
-function harness(options: { sol?: boolean; fail?: number; guardError?: boolean; failCommit?: boolean;
+function harness(options: { xChannelAccess?: boolean; premiumSocialAccess?: boolean; sol?: boolean; fail?: number; guardError?: boolean; failCommit?: boolean;
   budgetFailure?: "limit" | "unavailable"; budgetFailureAt?: number; budgetCommitFailure?: boolean;
   reportedUsage?: { input: number | undefined; output: number | undefined };
   reportedGatewayCost?: string | number | null;
@@ -144,6 +147,14 @@ function harness(options: { sol?: boolean; fail?: number; guardError?: boolean; 
   const operationCalls: { costMicroUsd: number; usageEstimated: boolean }[] = [];
   let mediaExecutions = 0;
   const stubs: Record<string, unknown> = {
+    "./inrAssistantPremiumSocial.ts": socialScope,
+    "./socialChannelRelease.ts": { isChannelReleased },
+    "@/lib/xChannelAccess": { hasXChannelAccess: async (accountId: string, actorUserId?: string) =>
+      options.xChannelAccess === true && accountId === basic.accountId && actorUserId === accountId },
+    "@/lib/premiumSocialAccess": { hasPremiumSocialAccess: async (accountId:string, channels: readonly unknown[] = [], actorUserId?: string) => {
+      assert.equal(accountId, basic.accountId);
+      return options.premiumSocialAccess === true && (actorUserId === undefined || actorUserId === accountId) && channels.every(isChannelReleased);
+    } },
     "server-only": {}, "./dashboardEdition.ts": {},
     ai: { asSchema, generateText, InvalidToolInputError, jsonSchema, pruneMessages, isStepCount, tool, wrapLanguageModel,
       createGateway: () => (id: string): LanguageModelV4 => ({
@@ -372,7 +383,7 @@ function harness(options: { sol?: boolean; fail?: number; guardError?: boolean; 
   stubs["./inrAssistantSendPublicationIntent.ts"] = sendPublicationIntent;
   stubs["./inrAssistantAccountUiIntent.ts"] = accountUiIntent;
   stubs["./inrAssistantBasicShopRead.ts"] = basicShopRead;
-  const localDependencies = { "server-only": {}, ai: { tool, jsonSchema }, "./requireUser": { requireUser: async () => options.nativeServices?.auth ?? ({ errorResponse: Response.json({ error: "No authenticated native UI fixture" }, { status: 401 }) }) }, "./inrAssistantActionClause.ts": businessFormActionClauses, "./inrAssistantLocalInterface.ts": localInterfaces, "./inrAssistantApplicationPreferences.ts": applicationPreferences };
+  const localDependencies = { "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: { tool, jsonSchema }, "./requireUser": { requireUser: async () => options.nativeServices?.auth ?? ({ errorResponse: Response.json({ error: "No authenticated native UI fixture" }, { status: 401 }) }) }, "./inrAssistantActionClause.ts": businessFormActionClauses, "./inrAssistantLocalInterface.ts": localInterfaces, "./inrAssistantApplicationPreferences.ts": applicationPreferences };
   stubs["./inrAssistantLocalInterfaceTools.ts"] = loadClosedModule("inrAssistantLocalInterfaceTools.ts", localDependencies);
   stubs["./inrAssistantApplicationPreferenceTools.ts"] = loadClosedModule("inrAssistantApplicationPreferenceTools.ts", localDependencies);
   stubs["./inrAssistantStudioPreferenceTools.ts"] = loadClosedModule("inrAssistantStudioPreferenceTools.ts", { ...localDependencies, "./inrAssistantStudioPreferenceIntent.ts": studioPreferenceIntent, "./aiMediaGenerationPreferences.ts": studioSavedPreferences });
@@ -1458,7 +1469,8 @@ test("Standard routes real phone and website CTA orders through the scoped execu
     assert.equal(h.ctaScopes[0].accountId, CTA_TEST_ACCOUNT_ID);
     assert.equal(h.ctaScopes[0].currentUserMessage, current);
     const map = fixture.tables.business_profiles.ai_channel_ctas as Record<string, { choice: string; phone: string; url: string }>;
-    const channels = ["site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"];
+    assert.equal(map.x, undefined, "Standard bulk CTA changes require a separate X grant");
+    const channels = ["site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest"];
     for (const channel of channels) assert.equal(map[channel].choice, target === "phone" ? "appeler" : "site", channel);
     assert.equal(fixture.calls.filter(call => call.patch).length, 2);
     const transcript = JSON.stringify(h.generations[1].params.prompt);
@@ -2056,6 +2068,31 @@ test("a pure natural-language navigation executes its authenticated tool once wi
   }
 });
 
+test("Premium channel navigation is denied before tool and model selection without the active contract", async () => {
+  for (const edition of ["basic", "standard", "founder", "premium"] as const) {
+    const h = harness({ premiumSocialAccess: edition === "basic" || edition === "standard", noCredential: true });
+    for (const message of ["Ouvre Snapchat","Publie sur Bluesky","Reconnecte mon compte Bsky","Connecte Dailymotion","Statistiques Daily Motion","Remplace mon lien Dailymotion"]) {
+      const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId:basic.accountId, edition, messages: [{ role: "user", content: message }] });
+      assert.equal(reply.outcome, "blocked");
+      assert.match(reply.message, message.includes("Snapchat") && !isChannelReleased("snapchat") ? /Snapchat est à venir/ : /Premium actif/);
+      assert.equal(reply.navigation, undefined);
+    }
+    assert.equal(h.generations.length, 0);
+    assert.equal(h.reservations.length, 0);
+  }
+});
+
+test("A Founder account does not grant admin access to a missing actor or another member", async () => {
+  const h = harness({ premiumSocialAccess: true, noCredential: true });
+  for (const actorUserId of [undefined, "another-member"]) {
+    const reply = await h.runtime.generateInrAssistantReply({ ...basic, actorUserId, edition: "founder", messages: [{ role: "user", content: "Connecte mon compte Bluesky" }] });
+    assert.equal(reply.outcome, "blocked");
+    assert.equal(reply.navigation, undefined);
+  }
+  assert.equal(h.reservations.length, 0);
+  assert.equal(h.generations.length, 0);
+});
+
 test("Basic full statistics page uses the real authenticated native navigation without a provider", async () => {
   const message = "Ouvre la page complète de mes statistiques.";
   let authReads = 0;
@@ -2081,6 +2118,31 @@ test("Basic full statistics page uses the real authenticated native navigation w
   const reply = await h.runtime.generateInrAssistantReply({ ...basic, edition: "basic", messages: [{ role: "user", content: message }] });
   assert.equal(authReads, 1); assert.equal(reply.navigation?.destination, "stats"); assert.equal(reply.navigation?.href, "/dashboard/stats");
   assert.equal(reply.outcome, "processing"); assert.match(reply.message, /demandée/); assert.equal(h.generations.length, 0); assert.equal(h.reservations.length, 0); assert.equal(h.budgetReservations.length, 0);
+  for (const xChannelAccess of [false, true]) {
+    const content = "Connecte mon compte X";
+    const tools = nativeUi.createInrAssistantUiTools({ accountId: basic.accountId, edition: "standard", xChannelAccess, currentUserMessage: content });
+    const standard = harness({ xChannelAccess, providerError:new Error("No provider required"), noCredential:true, extraTools:tools });
+    const result = await standard.runtime.generateInrAssistantReply({ ...basic, actorUserId:basic.accountId, messages:[{role:"user",content}] });
+    assert.equal(result.outcome, xChannelAccess ? "processing" : "blocked");
+    assert.equal(result.navigation?.href, xChannelAccess ? "/dashboard?panel=x" : undefined);
+    assert.equal(standard.generations.length, 0);
+    assert.equal(standard.reservations.length, 0);
+  }
+  for (const edition of ["founder","premium"] as const) for (const destination of ["snapchat","bluesky","dailymotion"] as const) {
+    const content = "Connecte mon compte " + destination;
+    const tools = nativeUi.createInrAssistantUiTools({ accountId: basic.accountId, edition, premiumSocialAccess:true, currentUserMessage: content });
+    const paid = harness({ premiumSocialAccess:true, providerError:new Error("No provider required"), noCredential:true, extraTools:tools });
+    const result = await paid.runtime.generateInrAssistantReply({ ...basic, actorUserId:basic.accountId, edition, messages:[{role:"user",content}] });
+    if (!isChannelReleased(destination)) {
+      assert.equal(result.outcome, "blocked");
+      assert.equal(result.navigation, undefined);
+      assert.equal(paid.generations.length, 0);
+      continue;
+    }
+    assert.equal(result.navigation?.destination,destination);
+    assert.equal(result.navigation?.href,"/dashboard?panel="+destination);
+    assert.equal(paid.generations.length,0);
+  }
 });
 
 test("a refused or forged native navigation result remains blocked without asking a model to bypass it", async () => {

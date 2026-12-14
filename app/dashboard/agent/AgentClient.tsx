@@ -1,4 +1,5 @@
 "use client";
+import { isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
 import { isChannelKey as isBoosterChannelKey } from "../booster/publier/publishModal.foundations";
 import { publicationScheduleParts } from "@/lib/publicationScheduleTime";
 import { preparePublicationScheduleBatch, savePublicationScheduleGroup, publicationScheduleBatchProgress, clearPublicationScheduleBatch, completePublicationScheduleBatch, recoverablePublicationScheduleSelections } from "@/lib/publicationScheduleBatch";
@@ -29,6 +30,7 @@ import { pendingInrAgentPublicationChannels, selectedInrAgentPublicationChannels
 import { canReviseInrAgentPublication, inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicationRevision";
 
 import { CLASSIC_ONLY_THREADS_PUBLICATION_PREFERENCES, normalizeThreadsPublicationPreferences, getEnabledThreadsPublicationModes, isThreadsPublicationModeEnabled, type ThreadsPublicationMode, type ThreadsPublicationPreferences } from "@/lib/threadsPublicationPreferences";
+import { readDailymotionAudience, applyDailymotionAudience, readSnapchatMode, applySnapchatMode, reviewSocialCaption, type SnapchatMode } from "./_lib/agent.premium-social";
 import { readInrAgentThreadsPublicationSettings, applyInrAgentThreadsPublicationSettings } from "@/lib/inrAgentThreadsPublication";
 import { useDashboardViewerAccess } from "../_components/DashboardViewerAccessProvider";
 import { useLocale, useTranslations } from "next-intl";
@@ -331,6 +333,7 @@ import {
   extractChannelPreview,
   isPublishPreparedAction,
   publishPostParagraphs,
+  channelRequiresVideo,
   channelSupportsHashtags,
   extractPublishMediaPreview,
   getPublishMediaRecord,
@@ -561,7 +564,7 @@ export default function AgentClient({ workspace = "publications" }: AgentClientP
 }
 
 function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { workspace: InrAgentWorkspace; manualPlanningOnly?: boolean }) {
-  const { metaPilotEnabled, activeAccountId, actorUserId, viewerIsAdmin } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId, actorUserId, viewerIsAdmin } = useDashboardViewerAccess();
   const i18nT = useTranslations("agent");
   const mediaT = useTranslations("media");
   const boosterT = useTranslations("booster");
@@ -576,8 +579,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const visibleAutomations = useMemo(
     () => (standardMode
         ? automations.filter((automation) => isStandardAgentAutomationKey(automation.key))
-        : automations).filter((automation) => isAutomationInAgentWorkspace(workspace, automation.key)).map((automation) => ({ ...automation, availableChannels: automation.availableChannels.filter((channel) => channel !== "threads" || metaPilotEnabled), availableThemes: automation.availableThemes.filter((theme) => theme !== "Threads" || metaPilotEnabled) })),
-    [standardMode, metaPilotEnabled, workspace]
+        : automations).filter((automation) => isAutomationInAgentWorkspace(workspace, automation.key)).map((automation) => ({ ...automation, availableChannels: automation.availableChannels.filter((channel) => isMetaPilotChannelVisible(channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess)), availableThemes: automation.availableThemes.filter((theme) => isMetaPilotChannelVisible(theme, metaPilotEnabled, premiumSocialAccess, xChannelAccess)) })),
+    [standardMode, metaPilotEnabled, premiumSocialAccess, xChannelAccess, workspace]
   );
   const {
     agentSettings,
@@ -756,6 +759,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       CLASSIC_ONLY_FACEBOOK_PUBLICATION_PREFERENCES
     );
   const [threadsPublicationPreferences, setThreadsPublicationPreferences] = useState<ThreadsPublicationPreferences>(CLASSIC_ONLY_THREADS_PUBLICATION_PREFERENCES);
+  const [savingDailymotionAudience, setSavingDailymotionAudience] = useState(false);
+  const [savingSnapchatMode, setSavingSnapchatMode] = useState(false);
   const [threadsModeSaveState, setThreadsModeSaveState] = useState<"idle" | "saving">("idle");
   const [publishPlacementSaveState, setPublishPlacementSaveState] = useState<
     "idle" | "saving"
@@ -1643,6 +1648,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const publishMediaOnly = Boolean(
     activeMetaPublicationChannel && publishPlacement === "story"
   );
+  const activeDailymotionAudience = readDailymotionAudience(selectedPreparedAction?.payload);
+  const activeSnapchatMode = readSnapchatMode(selectedPreparedAction?.payload);
+  const draftReview = reviewSocialCaption(publishTextDraft.channel,
+    { ...publishTextDraft, hashtags: publishTextDraft.hashtags.split(/[\s,;]+/).filter(Boolean) },
+    { websiteUrl: publishCtaDefaults?.siteWebUrl, phone: publishCtaDefaults?.phone }, activeSnapchatMode);
   const activeThreadsPublicationMode = readInrAgentThreadsPublicationSettings(selectedPreparedAction?.payload).mode;
   const activeThreadsGhost = activePreviewChannel === "threads" && activeThreadsPublicationMode === "ghost";
   const threadsModeEnabled = isThreadsPublicationModeEnabled(activeThreadsPublicationMode, threadsPublicationPreferences);
@@ -1739,7 +1749,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
 
   const publishParagraphs = isPublishView
     ? publishPostParagraphs(
-        preparedChannelPreview?.body || selectedPreparedAction?.summary || ""
+        preparedChannelPreview?.body || (activePreviewChannel === "snapchat" || activePreviewChannel === "dailymotion" ? "" : selectedPreparedAction?.summary) || ""
       )
     : [];
   const publishHasText = Boolean(
@@ -1841,9 +1851,20 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               preview?.body ||
               preview?.cta ||
               preview?.hashtags.length ||
-              selectedPreparedAction.summary)
+              (channel !== "snapchat" && channel !== "dailymotion" && selectedPreparedAction.summary))
         );
         const blockers: string[] = [];
+        const social = reviewSocialCaption(channel, preview,
+          { websiteUrl: publishCtaDefaults?.siteWebUrl, phone: publishCtaDefaults?.phone }, activeSnapchatMode);
+        if (social?.invalid) blockers.push(boosterT(social.hint));
+        if (channel === "dailymotion") {
+          if (media.kind !== "video") blockers.push(boosterT("dailymotion_video_required"));
+          if (activeDailymotionAudience === undefined) blockers.push(boosterT("dailymotion_audience_required"));
+        }
+        if (channel === "snapchat" && media.kind !== "video") {
+          if (activeSnapchatMode === "spotlight") blockers.push(boosterT("snapchat_video_required"));
+          else if (media.kind !== "image") blockers.push(boosterT("snapchat_story_hint"));
+        }
         if (channel === "threads" && (!metaPilotEnabled || !isThreadsPublicationModeEnabled(readInrAgentThreadsPublicationSettings(selectedPreparedAction.payload).mode, threadsPublicationPreferences))) blockers.push(i18nT("threads_ghost_disabled"));
         if (media.statusTone === "blocked" && media.statusLabel) {
           blockers.push(agentMediaStatusLabel(media.statusLabel, runtimeT));
@@ -1911,6 +1932,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       })
       .filter((item): item is PublishScheduleItem => Boolean(item));
   }, [
+    activeSnapchatMode, activeDailymotionAudience, boosterT, publishCtaDefaults,
     facebookPublicationPreferences,
     threadsPublicationPreferences,
     metaPilotEnabled,
@@ -2134,6 +2156,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     if (!isImage && !isVideo) {
       throw new Error(i18nT("invalid_media"));
     }
+    if (activePreviewChannel === "dailymotion" && !isVideo) throw new Error(boosterT("dailymotion_video_required"));
     if (activePreviewChannel === "youtube" && !isVideo) {
       throw new Error(i18nT("youtube_requires_video"));
     }
@@ -2193,6 +2216,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     item: AgentMediaLibraryItem | MediaLibraryPickerItem
   ) {
     if (!item) return false;
+    if (activePreviewChannel === "dailymotion" && item.media_type !== "video") {
+      showNotice(boosterT("dailymotion_video_required"));
+      return false;
+    }
     if (activePreviewChannel === "youtube" && item.media_type !== "video") {
       showNotice(i18nT("youtube_requires_video"));
       return false;
@@ -2225,7 +2252,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   }
 
   const manualStudioCredits = useScheduledStudioCredits({ enabled: Boolean(scheduledEditSession), accountId: activeAccountId,
-    kind: publishMediaPreview?.kind === "video" || activePreviewChannel === "youtube" ? "video" : "image" });
+    kind: publishMediaPreview?.kind === "video" || channelRequiresVideo(activePreviewChannel) ? "video" : "image" });
   const publishMediaGenerationLabel = publishHasUsableMedia ? i18nT("regenerate_media") : mediaT("ai_generator_generate_media");
   const canGeneratePublishMedia = scheduledEditSession
     ? canEditSelectedPublication && manualStudioCredits.generateAllowed
@@ -2287,7 +2314,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         !Number.isInteger(returnedMediaIndex) ||
         returnedMediaIndex < 0 ||
         !returnedActionId ||
-        (!channelOrder.includes(returnedChannel as ChannelKey) || (returnedChannel === "threads" && !metaPilotEnabled))
+        (!channelOrder.includes(returnedChannel as ChannelKey) || !isMetaPilotChannelVisible(returnedChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess))
       ) {
         showNotice(i18nT("publish_media_update_failed"));
         return;
@@ -2575,7 +2602,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       const { href, handoff } = await createInrStudioHandoff({ tab: "generate", origin: "booster",
         publicationBrief: preparedChannelPreview?.body || selectedPreparedAction.summary || selectedPreparedAction.title,
         context: { actionId: selectedPreparedAction.id, channel: activePreviewChannel, mediaIndex: publishMediaActiveIndex,
-          mediaType: publishMediaPreview?.kind === "video" || activePreviewChannel === "youtube" ? "video" : "image", scheduledEdit: true, mediaMutation: "replace" },
+          mediaType: publishMediaPreview?.kind === "video" || channelRequiresVideo(activePreviewChannel) ? "video" : "image", scheduledEdit: true, mediaMutation: "replace" },
       });
       if (!stillCurrent()) { await clearInrStudioHandoff(handoff.key); return; }
       openStudio(href);
@@ -2956,6 +2983,58 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     finally { setPublishPlacementSaveState("idle"); }
   }
 
+  async function saveDailymotionAudience(dailymotionForKids: boolean) {
+    if (!selectedPreparedAction || !isMetaPilotChannelVisible("dailymotion", metaPilotEnabled, premiumSocialAccess, xChannelAccess) || activePreviewChannel !== "dailymotion" || savingDailymotionAudience) return;
+    setSavingDailymotionAudience(true);
+    try {
+      if (scheduledEditSession) {
+        updateScheduledEditAction(action => ({ ...action, payload: applyDailymotionAudience(action.payload, dailymotionForKids) }));
+      } else {
+        const response = await fetch("/api/agent/actions", {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ actionId: selectedPreparedAction.id, editType: "publish_dailymotion_audience", channel: "dailymotion", dailymotionForKids }),
+        });
+        const payload = await response.json().catch(() => null) as { action?: AgentPreparedAction; error?: string } | null;
+        if (!response.ok || !payload?.action || payload.action.id !== selectedPreparedAction.id || readDailymotionAudience(payload.action.payload) !== dailymotionForKids) {
+          throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("publication_mode_update_failed")));
+        }
+        const updated = payload.action;
+        setActions(current => current.map(action => action.id === updated.id ? updated : action));
+      }
+      showNotice("Dailymotion · " + boosterT(dailymotionForKids ? "dailymotion_for_kids" : "dailymotion_not_for_kids"));
+    } catch (error) {
+      showNotice(getLocalizedErrorMessage(error, locale, i18nT("publication_mode_update_failed")));
+    } finally { setSavingDailymotionAudience(false); }
+  }
+
+  async function saveSnapchatMode(mode: SnapchatMode) {
+    if (!selectedPreparedAction || !isMetaPilotChannelVisible("snapchat", metaPilotEnabled, premiumSocialAccess, xChannelAccess) || activePreviewChannel !== "snapchat" || savingSnapchatMode) return;
+    if (mode === "spotlight" && publishMediaPreview?.kind !== "video") {
+      showNotice(boosterT("snapchat_video_required"));
+      return;
+    }
+    setSavingSnapchatMode(true);
+    try {
+      if (scheduledEditSession) {
+        updateScheduledEditAction(action => ({ ...action, payload: applySnapchatMode(action.payload, mode) }));
+      } else {
+        const response = await fetch("/api/agent/actions", {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ actionId: selectedPreparedAction.id, editType: "publish_snapchat_mode", channel: "snapchat", mode }),
+        });
+        const payload = await response.json().catch(() => null) as { action?: AgentPreparedAction; error?: string } | null;
+        if (!response.ok || !payload?.action || payload.action.id !== selectedPreparedAction.id) {
+          throw new Error(getLocalizedErrorMessage(payload, locale, i18nT("publication_mode_update_failed")));
+        }
+        const updated = payload.action;
+        setActions(current => current.map(action => action.id === updated.id ? updated : action));
+      }
+      showNotice(mode === "spotlight" ? "Snapchat · Spotlight" : "Snapchat · Story");
+    } catch (error) {
+      showNotice(getLocalizedErrorMessage(error, locale, i18nT("publication_mode_update_failed")));
+    } finally { setSavingSnapchatMode(false); }
+  }
+
   async function saveThreadsPublicationMode(mode: ThreadsPublicationMode) {
     if (!selectedPreparedAction || activePreviewChannel !== "threads" || !metaPilotEnabled || threadsModeSaveState === "saving") return;
     if (!isThreadsPublicationModeEnabled(mode, threadsPublicationPreferences)) { showNotice(i18nT("threads_ghost_disabled")); return; }
@@ -3265,6 +3344,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     ) {
       return;
     }
+    if (publishMediaPreview?.kind === "image" && preparedChannels.includes("dailymotion")) {
+      showNotice(boosterT("dailymotion_video_required"));
+      return;
+    }
     if (
       publishMediaPreview?.kind === "image" &&
       preparedChannels.includes("youtube")
@@ -3330,7 +3413,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     if (!selectedPreparedAction || publishSaveState === "saving") return;
     const channel = publishTextDraft.channel;
     const body = publishTextDraft.body.trim();
-    if (!channel || !body) {
+    if (draftReview?.invalid) {
+      showNotice(boosterT(draftReview.hint));
+      return;
+    }
+    if (!channel || (!body && ((channel !== "snapchat" && channel !== "dailymotion") || options.applyToAllChannels))) {
       showNotice(i18nT("le_contenu_de_la_publication_est_d18cf916"));
       return;
     }
@@ -5387,7 +5474,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     enabled: manualPlanningOnly && Boolean(scheduledEditSession) && isPublishView && selectedPreparedAction?.id === scheduledEditSession?.action.id,
     sessionId: scheduledEditSession?.scheduledAction.id ?? null, sourceVersion: scheduledEditSession?.scheduledAction.updatedAt ?? "", baseline: scheduledEditSession?.baselineSignature ?? "",
     channel: activePreviewChannel || null, channels: previewNavigationChannels, dirty: scheduledEditDirty,
-    busy: agentWorking || publishMediaUploadState === "saving" || threadsModeSaveState === "saving" || pinterestBoardSaveState === "saving" || pinterestBoardsLoading || Boolean(studio),
+    busy: agentWorking || savingDailymotionAudience || savingSnapchatMode || publishMediaUploadState === "saving" || threadsModeSaveState === "saving" || pinterestBoardSaveState === "saving" || pinterestBoardsLoading || Boolean(studio),
     actionSignature: scheduledEditSession ? preparedActionDirtySignature(scheduledEditSession.action) : "",
     choiceOpen: publishEditChoiceOpen, textOpen: publishEditOpen, textDraft: publishTextDraft,
     canEditContent: canEditSelectedPublication, canEditOptions: canReviewSelectedAction,
@@ -5411,7 +5498,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     mediaOpen: publishMediaPreviewOpen, mediaCount: publishMediaPreview?.items?.length || (publishMediaPreview?.url ? 1 : 0), mediaIndex: publishMediaActiveIndex,
     mediaAvailable: Boolean(publishMediaPreview?.url), mediaGhost: activeThreadsGhost, libraryOpen: publishMediaLibraryPickerOpen, studioOpen: Boolean(studio),
     canGenerate: manualStudioCredits.generateAllowed, canModify: manualStudioCredits.modifyAllowed, mediaKind: publishMediaPreview?.kind ?? null,
-    mediaAllAllowed: Boolean(currentPublishMediaRecord && activePreviewChannel && preparedChannels.length > 1 && !(publishMediaPreview?.kind === "image" && preparedChannels.includes("youtube"))),
+    mediaAllAllowed: Boolean(currentPublishMediaRecord && activePreviewChannel && preparedChannels.length > 1 && !(publishMediaPreview?.kind === "image" && preparedChannels.some(channelRequiresVideo))),
     expectedMediaAllSignature: scheduledEditSession && activePreviewChannel && currentPublishMediaRecord ? preparedActionDirtySignature(updateScheduledEditPublishMedia(scheduledEditSession.action, activePreviewChannel, currentPublishMediaRecord, publishMediaActiveIndex, "replace", preparedChannels)) : "",
     openMedia: openPublishMediaEditor, closeMedia: () => setPublishMediaPreviewOpen(false), setMediaIndex: setPublishMediaActiveIndex, setLibraryOpen: setPublishMediaLibraryPickerOpen,
     openStudio: async (mode, canContinue) => { if (!canContinue() || !scheduledEditSession) throw new Error("scheduled_editor_stale"); if (mode === "generate") await openScheduledMediaGeneration(canContinue); else if (mode === "modify" || publishMediaPreview?.kind === "image") await openPublishImageInStudio(mode, canContinue); else await openPublishVideoInStudio(canContinue); },
@@ -6114,6 +6201,29 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                 <option value="fullscreen">{i18nT("media_photo_fullscreen_format")}</option>
                               </select>
                             </span>
+                          ) : activePreviewChannel === "dailymotion" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (
+                            <label className={styles.dailymotionAudience}>
+                              <span>{boosterT("dailymotion_audience")}</span>
+                              <select className={styles.publishPlacementSelect} value={activeDailymotionAudience === undefined ? "" : String(activeDailymotionAudience)}
+                                onChange={event => void saveDailymotionAudience(event.target.value === "true")}
+                                disabled={!selectedPreparedAction || !canReviewSelectedAction || actionMutationState === "saving" || savingDailymotionAudience || publishMediaUploadState === "saving"}
+                                required aria-label={boosterT("dailymotion_audience")} title={boosterT("dailymotion_audience")}>
+                                <option value="" disabled>—</option>
+                                <option value="true">{boosterT("dailymotion_for_kids")}</option>
+                                <option value="false">{boosterT("dailymotion_not_for_kids")}</option>
+                              </select>
+                            </label>
+                          ) : activePreviewChannel === "snapchat" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (
+                            <span className={styles.publishPlacementControls}>
+                              <select className={styles.publishPlacementSelect} value={activeSnapchatMode}
+                                onChange={event => void saveSnapchatMode(event.target.value as SnapchatMode)}
+                                disabled={!selectedPreparedAction || !canReviewSelectedAction || actionMutationState === "saving" || savingSnapchatMode}
+                                aria-label={i18nT("publication_mode_label")}
+                                title={boosterT(publishMediaPreview?.kind === "video" ? "snapchat_spotlight_hint" : "snapchat_video_required")}>
+                                <option value="story">Story</option>
+                                <option value="spotlight" disabled={publishMediaPreview?.kind !== "video"}>Spotlight</option>
+                              </select>
+                            </span>
                           ) : activePreviewChannel === "threads" && metaPilotEnabled ? (
                             <span className={styles.publishPlacementControls}>
                               <select className={styles.publishPlacementSelect} value={activeThreadsPublicationMode}
@@ -6323,14 +6433,14 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                               </div>
                             ) : (
                               <div className={styles.publishPostText}>
-                                <div className={styles.publishTitleLine}>
+                                {activePreviewChannel !== "snapchat" && <div className={styles.publishTitleLine}>
                                   <span>{i18nT("titre_d03e0c7c")}</span>
                                   <strong>
                                     {preparedChannelPreview?.title ||
-                                      selectedPreparedAction?.title ||
+                                      (activePreviewChannel !== "dailymotion" && activePreviewChannel !== "bluesky" && selectedPreparedAction?.title) ||
                                       "—"}
                                   </strong>
-                                </div>
+                                </div>}
                                 <div className={styles.publishPostContent}>
                                   {publishParagraphs.length > 0 ? (
                                     publishParagraphs.map((paragraph, index) => (
@@ -6353,7 +6463,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                         )}
                                       </p>
                                     ))
-                                  ) : selectedPreparedAction ? (
+                                  ) : activePreviewChannel === "snapchat" || activePreviewChannel === "dailymotion" ? null : selectedPreparedAction ? (
                                     <p>
                                       {renderRichInlineText(
                                         selectedPreparedAction.summary,
@@ -6941,9 +7051,15 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                             type="button"
                             className={styles.validateButton}
                             disabled={
-                              !hasPreparedAction || (!canReviewSelectedAction && !canConfirmAdditionalChannels) || (isPublishView && (!selectedPublishChannels.length || pendingPublicationChannels.length > 0 || (!scheduledEditSession && activePublicationReviewState !== "pending")))
+                              savingDailymotionAudience || savingSnapchatMode || !hasPreparedAction || (!canReviewSelectedAction && !canConfirmAdditionalChannels) || (isPublishView && (!selectedPublishChannels.length || pendingPublicationChannels.length > 0 || (!scheduledEditSession && activePublicationReviewState !== "pending")))
                             }
                             onClick={() => {
+                              const dailyIssue = agentPublishScheduleItems.find(item => item.channel === "dailymotion")?.blockers?.[0];
+                              if (isPublishView && dailyIssue && (scheduledEditSession || canConfirmAdditionalChannels || isRobotPlannedPublication(selectedPreparedAction) || selectedPublishChannels.length === 1)) {
+                                if (previewNavigationChannels.includes("dailymotion")) selectPreviewChannel("dailymotion");
+                                showNotice("Dailymotion · " + dailyIssue);
+                                return;
+                              }
                               if (canConfirmAdditionalChannels) {
                                 void savePublicationChannelSelection(selectedPublishChannels, null, true);
                                 return;
@@ -7065,7 +7181,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 ? channelOptions[publishTextDraft.channel]?.name
                 : i18nT("le_canal_50b13add")}
             </h2>
-            <label className={styles.mailTextField}>
+            {publishTextDraft.channel !== "snapchat" && <label className={styles.mailTextField}>
               <span>{i18nT("titre_eb97899a")}</span>
               <input
                 value={publishTextDraft.title}
@@ -7078,7 +7194,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 maxLength={180}
                 placeholder={i18nT("titre_de_la_publication_ee8fb585")}
               />
-            </label>
+            </label>}
             <label className={styles.mailTextField}>
               <span>{i18nT("contenu_f3cb82af")}</span>
               <div
@@ -7109,7 +7225,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 >
                   <span className={styles.underlineToolbarLabel}>U</span>
                 </button>
-                <EmojiPickerButton
+                {(publishTextDraft.channel !== "snapchat" || activeSnapchatMode !== "story") && <EmojiPickerButton
                   onBeforeOpen={() =>
                     saveRichEditorSelection(
                       publishBodyEditorRef.current,
@@ -7117,7 +7233,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                     )
                   }
                   onSelect={insertPublishEmoji}
-                />
+                />}
               </div>
               <RichSiteContentEditor
                 value={publishTextDraft.body}
@@ -7279,7 +7395,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                         </label>
                       )}
 
-                      {(ctaMode === "website" || ctaMode === "custom") && (
+                      {displayKey !== "snapchat" && (ctaMode === "website" || ctaMode === "custom") && (
                         <label>
                           <span>{i18nT("texte_du_bouton_5bc213b4")}</span>
                           <input
@@ -7371,6 +7487,11 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 />
               </label>
             )}
+            {draftReview && (
+              <p className={draftReview.invalid ? styles.publishTextUrlError : styles.campaignEditHint} role={draftReview.invalid ? "alert" : "status"}>
+                {draftReview.count}/{draftReview.max} · {boosterT(draftReview.hint)}
+              </p>
+            )}
             {publishTextDraftHasForbiddenXUrl && (
               <p className={styles.publishTextUrlError} role="alert">
                 {X_FORBIDDEN_URL_ERROR}
@@ -7392,7 +7513,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 onClick={() => void savePublishText()}
                 disabled={
                   publishSaveState === "saving" ||
-                  publishTextDraftHasForbiddenXUrl
+                  publishTextDraftHasForbiddenXUrl || draftReview?.invalid
                 }
               >
                 {publishSaveState === "saving"
@@ -7406,7 +7527,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 }
                 disabled={
                   publishSaveState === "saving" ||
-                  publishTextDraftHasForbiddenXUrl ||
+                  publishTextDraftHasForbiddenXUrl || draftReview?.invalid ||
                   preparedChannels.length < 2
                 }
                 title={i18nT("apply_content_everywhere_help")}
@@ -7735,6 +7856,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 }}
                 disabled={
                   publishMediaUploadState === "saving" ||
+                  channelRequiresVideo(activePreviewChannel) ||
                   publishImageLimitReached
                 }
               />
@@ -7760,6 +7882,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 disabled={
                   !isMobileHeader ||
                   publishMediaUploadState === "saving" ||
+                  channelRequiresVideo(activePreviewChannel) ||
                   publishImageLimitReached
                 }
               />
@@ -7772,9 +7895,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                     onSelect: () =>
                       document.getElementById("agent-publish-media-image")?.click(),
                     disabled:
-                      publishImageLimitReached || activePreviewChannel === "youtube",
+                      publishImageLimitReached || channelRequiresVideo(activePreviewChannel),
                     disabledReason:
-                      activePreviewChannel === "youtube"
+                      activePreviewChannel === "dailymotion" ? boosterT("dailymotion_video_required") : activePreviewChannel === "youtube"
                         ? i18nT("youtube_requires_video")
                         : publishImageLimitReached
                           ? i18nT("maximum_de_value_images_atteint_af483c3f", {
@@ -7802,11 +7925,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   <span aria-hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m3 16 5-5 4 4 3-3 6 6" /><circle cx="16" cy="9" r="1.5" /></svg></span>
                   <strong>{i18nT("mediatheque_e4fa8e31")}</strong>
                 </button>
-                {isMobileHeader ? (
+                {isMobileHeader && !channelRequiresVideo(activePreviewChannel) ? (
                 <label
-                  htmlFor={
-                    isMobileHeader ? "agent-publish-media-camera" : undefined
-                  }
+                  htmlFor="agent-publish-media-camera"
                   aria-disabled={
                     !isMobileHeader ||
                     publishMediaUploadState === "saving" ||
@@ -7845,13 +7966,14 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
               open={publishMediaLibraryPickerOpen}
               title={i18nT("ajouter_depuis_la_mediatheque_d0f700b2")}
               subtitle={i18nT("add_media")}
-              accept={activePreviewChannel === "youtube" ? "video" : "all"}
+              accept={channelRequiresVideo(activePreviewChannel) ? "video" : "all"}
               multiple={false}
               maxSelection={1}
               maxImageBytes={AGENT_MEDIA_MAX_IMAGE_BYTES}
               maxVideoBytes={AGENT_MEDIA_MAX_VIDEO_BYTES}
               confirmLabel={i18nT("utiliser_ce_media_5cc61021")}
               selectedHint={
+                activePreviewChannel === "dailymotion" ? boosterT("dailymotion_format_hint") :
                 publishImageLimitReached
                   ? i18nT("media_picker_image_limit", {
                       max: publishImageMaxCount,

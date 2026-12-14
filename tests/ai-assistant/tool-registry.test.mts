@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -31,6 +32,7 @@ function harness(unavailableUiTools: string[] = []) {
   }).outputText;
   const moduleRecord = { exports: {} };
   vm.runInNewContext(`(function(require,module,exports){${source}\n})`)((name: string) => {
+    if (name === "./inrAssistantPremiumSocial.ts") return socialScope;
     if (name === "server-only") return {};
     if (name === "./inrAssistantResearchIntent.ts") return researchIntent;
     if (name === "./inrAssistantClock.ts") return clock;

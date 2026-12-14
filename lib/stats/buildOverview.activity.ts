@@ -40,6 +40,7 @@ export async function loadInrcyPublishedActivityStats({
 }): Promise<InrcyActivityStatsByChannel> {
   const statsByChannel = emptyInrcyActivityStatsByChannel();
   const nowMs = Date.now();
+  const publishedIds = { dailymotion: new Set<string>(), bluesky: new Set<string>(), snapchat: new Set<string>() };
 
   try {
     const { data, error } = await supabase
@@ -70,6 +71,17 @@ export async function loadInrcyPublishedActivityStats({
         const stats = statsByChannel[channel] || emptyInrcyChannelActivityStats();
         statsByChannel[channel] = stats;
 
+        if (channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") {
+          const result = asRecord(asRecord(payload.results)[channel]);
+          const externalId = typeof result.external_id === "string" ? result.external_id.trim() : "";
+          if (externalId && externalId.length <= 1024 && Number.isFinite(createdAtMs)) {
+            if (publishedIds[channel].has(externalId)) continue;
+            publishedIds[channel].add(externalId);
+            // Internal references must never be serialized into public activity or cache keys.
+            if (!stats.providerPosts) Object.defineProperty(stats, "providerPosts", { value: [] });
+            stats.providerPosts?.push({ externalId, createdAtMs });
+          }
+        }
         incrementWindowCount(stats.publications, createdAtMs, nowMs);
         const publicationType = inferPublicationTypeForChannel(payload, channel);
         const publicationTypeCount = stats.publicationTypes[publicationType] || emptyWindowCount();

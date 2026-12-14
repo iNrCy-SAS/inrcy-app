@@ -63,7 +63,7 @@ export function createCtaToolFixture(options: { current?: string; phone?: string
     const existing = cache.get(file); if (existing) return existing.exports as T;
     const compiledModule = { exports: {} }; cache.set(file, compiledModule);
     const compiled = ts.transpileModule(readFileSync(file, "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
-    vm.runInNewContext(`(function(require,module,exports){${compiled}\n})`, { URL, Request, Response, Headers, Date, Buffer,
+    vm.runInNewContext(`(function(require,module,exports){${compiled}\n})`, { process: { env: {} }, URL, Request, Response, Headers, Date, Buffer,
       fetch: () => assert.fail("CTA settings must never call a provider or publish content") })((name: string) => {
       if (name in dependencies) return dependencies[name];
       assert.ok(name.startsWith("@/") || name.startsWith("."), `Unexpected module ${name}`);

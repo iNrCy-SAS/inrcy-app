@@ -713,6 +713,7 @@ function buildDraftPayloadFromAgentAction(args: {
 
 
 async function savePublishActionAsBoosterDraft(args: {
+  actorAuthUserId: string;
   actionId: string;
   userId: string;
 }) {
@@ -760,6 +761,10 @@ async function savePublishActionAsBoosterDraft(args: {
   const rawChannels = filterInrAgentPublicationChannels(payload, normalizePublishChannels(
     payload.selectedChannels || payload.channels || action.targetChannels,
   ));
+  if (rawChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+      !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(args.userId, rawChannels, args.actorAuthUserId)) {
+    return { response: NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 }) };
+  }
   const media = cleanPublishMedia(
     payload.media ||
       payload.mediaAsset ||
@@ -796,7 +801,7 @@ async function savePublishActionAsBoosterDraft(args: {
   const postByChannel = Object.fromEntries(
     channels.map((channel) => [
       channel,
-      cleanBoosterPost(readPublishPost(rawPostByChannel, channel), fallbackText),
+      cleanBoosterPost(readPublishPost(rawPostByChannel, channel), fallbackText, channel),
     ]),
   );
   const firstPost =
@@ -879,6 +884,8 @@ async function savePublishActionAsBoosterDraft(args: {
     mediaType: media?.kind === "video" ? "video" : "images",
     channelMediaModes,
     mediaModeByChannel: channelMediaModes,
+    ...(channels.includes("dailymotion") ? { dailymotionForKids: payload.dailymotionForKids ?? asRecord(payload.publishPayload)?.dailymotionForKids } : {}),
+    ...(channels.includes("snapchat") ? { snapchatMode: (payload.snapchatMode ?? asRecord(payload.publishPayload)?.snapchatMode) === "spotlight" ? "spotlight" : "story" } : {}),
     ...(channels.includes("threads") ? { threadsPublicationSettings: readInrAgentThreadsPublicationSettings(payload) } : {}),
     videoFormatByChannel,
     videoAdaptationModeByChannel,
@@ -1231,6 +1238,7 @@ export async function PATCH(request: Request) {
     soundtrackId?: unknown;
     fullScreen?: unknown;
     mode?: unknown;
+    dailymotionForKids?: unknown;
     boardId?: unknown;
     boardName?: unknown;
     title?: unknown;
@@ -1297,7 +1305,7 @@ export async function PATCH(request: Request) {
 
   if (editType === "publish_channel_selection") {
     if (!isInrAgentActionId(actionId)) return NextResponse.json({ error: "Action invalide" }, { status: 400 });
-    return saveAgentPublicationChannels({ userId: activeUserId, actionId, channels: requestBody?.channels, expectedUpdatedAt: requestBody?.expectedUpdatedAt, tiktokPublicationSettings: requestBody?.tiktokPublicationSettings, confirmPending: requestBody?.confirmPending === true });
+    return saveAgentPublicationChannels({ userId: activeUserId, actorAuthUserId: authUserId, actionId, channels: requestBody?.channels, expectedUpdatedAt: requestBody?.expectedUpdatedAt, tiktokPublicationSettings: requestBody?.tiktokPublicationSettings, confirmPending: requestBody?.confirmPending === true });
   }
 
   if (editType === "save_campaign_draft" || editType === "save_publish_draft") {
@@ -1308,6 +1316,7 @@ export async function PATCH(request: Request) {
     const result =
       editType === "save_publish_draft"
         ? await savePublishActionAsBoosterDraft({
+            actorAuthUserId: authUserId,
             actionId,
             userId: activeUserId,
           })
@@ -1550,6 +1559,8 @@ export async function PATCH(request: Request) {
     ] as const;
     const withoutChannel = (source: Record<string, unknown>) => {
       const next = { ...source };
+      if (channel === "snapchat") delete next.snapchatMode;
+      if (channel === "dailymotion") delete next.dailymotionForKids;
       for (const field of channelMapFields) {
         const record = asRecord(next[field]);
         if (record) next[field] = removePublishChannelValue(record, channel);
@@ -1626,6 +1637,54 @@ export async function PATCH(request: Request) {
       remainingChannels,
       saved: true,
     });
+  }
+
+  if (editType === "publish_snapchat_mode" || editType === "publish_dailymotion_audience") {
+    const isAudience = editType === "publish_dailymotion_audience";
+    const channel = isAudience ? "dailymotion" : "snapchat";
+    const mode = requestBody?.mode;
+    const dailymotionForKids = requestBody?.dailymotionForKids;
+    if (isAudience && (!actionId || requestBody?.channel !== channel || typeof dailymotionForKids !== "boolean")) {
+      return NextResponse.json({ error: "Indiquez si la vidéo est destinée aux enfants.", code: "dailymotion_audience_required" }, { status: 400 });
+    }
+    if (!isAudience && (!actionId || requestBody?.channel !== channel || (mode !== "story" && mode !== "spotlight"))) {
+      return NextResponse.json({ error: "Format Snapchat invalide." }, { status: 400 });
+    }
+    if (!await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, [channel], authUserId)) {
+      return NextResponse.json({ error: "Ce canal nécessite un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+    }
+    const { data: currentRow, error: readError } = await supabaseAdmin.from("inr_agent_actions").select(ACTION_SELECT).eq("id", actionId).eq("user_id", activeUserId).single();
+    if (readError || !currentRow) return NextResponse.json({ error: "Action iNr’Agent introuvable." }, { status: 404 });
+    const currentAction = rowToInrAgentAction(currentRow);
+    if (currentAction.automationKey !== "publish" || currentAction.actionType !== "publication" || currentAction.targetTool !== "booster" || ["done", "completed", "executing", "processing"].includes(currentAction.status)) return NextResponse.json({ error: "Cette publication ne peut plus être modifiée." }, { status: 409 });
+    const currentPayload = currentAction.payload || {};
+    const currentChannels = normalizePublishChannels([...currentAction.targetChannels, ...(Array.isArray(currentPayload.selectedChannels) ? currentPayload.selectedChannels : []), ...(Array.isArray(asRecord(currentPayload.publishPayload)?.channels) ? asRecord(currentPayload.publishPayload)!.channels as string[] : [])]);
+    if (!currentChannels.includes(channel)) return NextResponse.json({ error: "Ce canal ne fait plus partie de cette publication." }, { status: 409 });
+    const nested = asRecord(currentPayload.publishPayload);
+    const mediaModes = asRecord(currentPayload.mediaModeByChannel) || asRecord(nested?.mediaModeByChannel);
+    const video = asRecord(currentPayload.videoByChannel)?.snapchat || asRecord(nested?.videoByChannel)?.snapchat ||
+      currentPayload.video || currentPayload.videoAsset || nested?.video || (asRecord(currentPayload.media)?.kind === "video" && currentPayload.media);
+    if (!isAudience && mode === "spotlight" && (mediaModes?.snapchat ? mediaModes.snapchat !== "video" : !video)) {
+      return NextResponse.json({ error: "Choisissez une vidéo pour publier dans Spotlight.", code: "snapchat_spotlight_video_required" }, { status: 409 });
+    }
+    const editedAt = new Date().toISOString();
+    const patch = isAudience ? { dailymotionForKids } : { snapchatMode: mode };
+    const nextPayload = {
+      ...currentPayload, ...patch,
+      ...(nested ? { publishPayload: { ...nested, ...patch } } : {}),
+      lastManualEdit: { channel, ...patch, editedAt, editType },
+    };
+    // An execution claim or another editor must win over this stale snapshot.
+    let updateQuery = supabaseAdmin.from("inr_agent_actions")
+      .update({ payload: nextPayload, updated_at: editedAt, last_error: null })
+      .eq("id", actionId).eq("user_id", activeUserId).eq("status", currentRow.status);
+    updateQuery = currentRow.updated_at != null
+      ? updateQuery.eq("updated_at", currentRow.updated_at)
+      : updateQuery.eq("payload", JSON.stringify(currentRow.payload ?? {}));
+    const { data, error } = await updateQuery.select(ACTION_SELECT).maybeSingle();
+    if (error) return NextResponse.json({ error: "Impossible de mettre à jour le réglage de publication." }, { status: 500 });
+    if (!data) return NextResponse.json({ error: "Cette publication a changé. Rechargez-la avant de modifier son format.", code: "INR_AGENT_PUBLICATION_CHANGED" }, { status: 409 });
+    return NextResponse.json({ action: await refreshActionImageUrls(rowToInrAgentAction(data)), saved: true });
   }
 
   if (editType === "publish_threads_mode") {
@@ -2038,7 +2097,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const title = cleanText(requestBody?.title, 180);
+    const title = cleanText(requestBody?.title, channel === "dailymotion" ? 255 : 180);
     const content = cleanText(requestBody?.content, 6000);
     const cta = cleanText(requestBody?.cta, 180);
     const rawCtaMode = cleanText(requestBody?.ctaMode, 24);
@@ -2051,7 +2110,7 @@ export async function PATCH(request: Request) {
     const ctaPhone = cleanText(requestBody?.ctaPhone, 60);
     const hashtags = cleanPublishHashtags(requestBody?.hashtags);
 
-    if (!content) {
+    if (!content && ((channel !== "snapchat" && channel !== "dailymotion") || requestBody?.applyToAllChannels === true)) {
       return NextResponse.json(
         { error: "Le contenu de la publication est obligatoire." },
         { status: 400 },
@@ -2127,6 +2186,13 @@ export async function PATCH(request: Request) {
     const targetChannels = applyToAllChannels
       ? [channel, ...actionChannels.filter((item) => item !== channel)]
       : [channel];
+    if (targetChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+        !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, targetChannels, authUserId)) {
+      return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+    }
+    if (targetChannels.includes("dailymotion") && !title) {
+      return NextResponse.json({ error: "Indiquez un titre pour Dailymotion.", code: "dailymotion_title_invalid" }, { status: 400 });
+    }
     if (targetChannels.includes("x")) {
       const xUrlValidation = validateXUrlFreeText(
         [title, content, cta, ctaUrl, hashtags.join(" ")].join("\n"),
@@ -2331,14 +2397,18 @@ export async function PATCH(request: Request) {
       ? [channel, ...actionChannels.filter((item) => item !== channel)]
       : [channel];
 
+    if (targetChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+        !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, targetChannels, authUserId)) {
+      return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+    }
     if (
       media?.kind === "image" &&
-      targetChannels.includes("youtube_shorts")
+      targetChannels.some(publishChannelRequiresVideo)
     ) {
       return NextResponse.json(
         {
           error:
-            "YouTube exige une vidéo. Retirez YouTube ou choisissez une vidéo avant d’appliquer ce média partout.",
+            "Une vidéo est obligatoire pour les canaux vidéo sélectionnés. Retirez-les ou choisissez une vidéo.",
         },
         { status: 409 },
       );
@@ -2614,6 +2684,7 @@ export async function PATCH(request: Request) {
           : [];
 
     const manualFormatPatch = { mediaFormatVariants: null,
+      ...(targetChannels.includes("dailymotion") ? { dailymotionForKids: undefined } : {}),
       mediaFormatVariantsByChannel: Object.fromEntries(Object.entries(
         asRecord(currentPayload.mediaFormatVariantsByChannel) || asRecord(currentPublishPayload.mediaFormatVariantsByChannel) || {},
       ).filter(([key]) => !targetChannels.includes(key as PublishChannelKey))),

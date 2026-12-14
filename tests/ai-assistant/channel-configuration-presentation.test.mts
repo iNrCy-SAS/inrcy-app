@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -46,7 +47,7 @@ function harness() {
     return Response.json({ ok: true });
   };
   const nativeDisconnect = async () => { calls.push({ path: "disconnect", body: {} }); if (!badReadback) Object.assign(states.gmb, { accountConnected: false, connected: false, resource_id: null }); return Response.json({ ok: true }); };
-  const stubs: Row = { "server-only": {}, ai, "./requireUser": { requireUser: async () => ({ activeUserId: activeId, authUserId: actor, supabase: {} }) }, "./channelConnectionState": { getChannelConnectionStates: async () => states }, "./inrAssistantActionPreview.ts": previewApi, "./inrAssistantRequestClauses.ts": clauses,
+  const stubs: Row = { "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai, "./requireUser": { requireUser: async () => ({ activeUserId: activeId, authUserId: actor, supabase: {} }) }, "./channelConnectionState": { getChannelConnectionStates: async () => states }, "./inrAssistantActionPreview.ts": previewApi, "./inrAssistantRequestClauses.ts": clauses,
     "@/app/api/integrations/google-business/locations/route": { GET: async () => Response.json({ complete: true, locations: removed ? [] : [{ name: "locations/new", accountName: "accounts/main", title: "Atelier centre", addressLabel: "1 place · Lille", status: "CLOSED_TEMPORARILY", access_token: "SECRET" }] }) },
     "@/app/api/integrations/facebook/pages/route": { GET: async () => Response.json({ pages: [{ id: "fb-new", name: "Nouvelle Page", access_token: "SECRET" }], discovery: { complete: true } }) },
     "@/app/api/integrations/instagram/accounts/route": { GET: async () => Response.json({ accounts: [{ page_id: "fb-linked", page_name: "Page liée", ig_id: "ig-new", username: "atelier" }] }) },

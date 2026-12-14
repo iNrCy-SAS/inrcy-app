@@ -3,7 +3,7 @@ export { VISIBILITY_INDEX_RANGES as INR_ASSISTANT_STATS_INDEX_RANGES } from "./i
 
 export const INR_ASSISTANT_STATS_UI_COMMANDS = ["configure_stats_view"] as const;
 export type InrAssistantStatsUiCommandName = typeof INR_ASSISTANT_STATS_UI_COMMANDS[number];
-export const INR_ASSISTANT_STATS_CHANNELS = ["inrbadge", "site_web", "gmb", "inr_search", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x", "mails"] as const;
+export const INR_ASSISTANT_STATS_CHANNELS = ["inrbadge", "site_web", "gmb", "inr_search", "facebook", "instagram", "threads", "snapchat", "bluesky", "dailymotion", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x", "mails"] as const;
 export type InrAssistantStatsChannel = typeof INR_ASSISTANT_STATS_CHANNELS[number];
 export type InrAssistantStatsViewPatch = {
   panel?: "all" | "evolution" | InrAssistantStatsChannel;
@@ -46,7 +46,7 @@ export function isInrAssistantStatsUiCommandText(message: string) {
     if (/^(?:evolution|visibilite|clics?|indice|mesures?|metrique|canal|canaux|filtre)\b/.test(target)) return true;
     // A named channel is an explicit native panel/filter; generic Stats alone
     // remains navigation, including "la page complète de mes statistiques".
-    return /^(?:stats?|statistiques?)\s+(?:(?:de|du|des|sur|pour)\s+)?(?:(?:le|la|les|mon|ma|mes)\s+)?(?:canal|canaux|facebook|instagram|threads|linkedin|tiktok|youtube|pinterest|google business|gmb|inrbadge|site web|inr.?search|mails)\b/.test(target)
+    return /^(?:stats?|statistiques?)\s+(?:(?:de|du|des|sur|pour)\s+)?(?:(?:le|la|les|mon|ma|mes)\s+)?(?:canal|canaux|facebook|instagram|threads|snapchat|blue\s?sky|bsky|daily\s?motion|linkedin|tiktok|youtube|pinterest|google business|gmb|inrbadge|site web|inr.?search|mails)\b/.test(target)
       || /^filtr\w*\b/.test(clause) && /^(?:stats?|statistiques?|evolution)\b/.test(target);
   });
 }

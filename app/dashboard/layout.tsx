@@ -9,6 +9,8 @@ import styles from "./dashboard.module.css";
 import { redirect } from "next/navigation";
 import { createSupabaseServer } from "@/lib/supabaseServer";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { hasLegacyXChannelAccess } from "@/lib/xChannelAccess";
+import { hasPremiumSocialAccess } from "@/lib/premiumSocialAccess";
 import { getApprovedAccountSubscription } from "@/lib/accountBillingSubscriptionServer";
 import { getMaintenanceState, isAdminUser } from "@/lib/maintenance";
 import ProfileRealtimeBridge from "./_components/ProfileRealtimeBridge";
@@ -155,6 +157,11 @@ export default async function DashboardLayout({
     plan: subscription?.plan,
     developmentOverride: process.env.INRCY_DEV_DASHBOARD_EDITION,
   });
+  const [premiumSocialAccess, legacyXAccess] = paidActionsLocked ? [false, false] : await Promise.all([
+    hasPremiumSocialAccess(accountScope.activeUserId, [], user.id),
+    hasLegacyXChannelAccess(accountScope.activeUserId),
+  ]);
+  const xChannelAccess = premiumSocialAccess || legacyXAccess;
   const dashboardEdition = resolveDashboardEditionForRole(subscriptionEdition, actorIsReviewingOwnAccount ? actorRole : null, accountScope.activeUserId);
   const { data: languageProfile } = await supabaseAdmin
     .from("business_profiles")
@@ -185,7 +192,7 @@ export default async function DashboardLayout({
     <div className={`${styles.shell} inrcy-dashboard-shell`}>
       <DashboardIntlProvider locale={dashboardLocale} messages={dashboardMessages}>
       <DashboardEditionProvider edition={dashboardEdition} subscriptionEdition={subscriptionEdition}>
-      <DashboardViewerAccessProvider viewerIsAdmin={viewerIsAdmin} viewerMetaPilotEnabled={viewerMetaPilotEnabled} actorUserId={user.id} activeAccountId={accountScope.activeUserId} paidActionsLocked={paidActionsLocked}>
+      <DashboardViewerAccessProvider premiumSocialAccess={premiumSocialAccess} xChannelAccess={xChannelAccess} viewerIsAdmin={viewerIsAdmin} viewerMetaPilotEnabled={viewerMetaPilotEnabled} actorUserId={user.id} activeAccountId={accountScope.activeUserId} paidActionsLocked={paidActionsLocked}>
       <DashboardGeneratorStateProvider key={accountScope.activeUserId} accountId={accountScope.activeUserId}>
         <DashboardPersistentImageCache />
         <div className={styles.bg} />

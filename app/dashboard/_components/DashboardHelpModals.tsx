@@ -1,5 +1,7 @@
 "use client";
 
+import { isChannelReleased } from "../../../lib/socialChannelRelease.ts";
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 
 import HelpModal from "./HelpModal";
@@ -7,6 +9,7 @@ import dynamic from "next/dynamic";
 import type { DashboardUsageGuideProps } from "./DashboardUsageGuide";
 import { isStandardDashboardEdition, type DashboardEdition } from "@/lib/dashboardEdition";
 
+import { useDashboardViewerAccess } from "./DashboardViewerAccessProvider";
 const DashboardUsageGuide = dynamic(() => import("./DashboardUsageGuide"));
 
 type DashboardHelpModalsProps = {
@@ -67,6 +70,7 @@ export default function DashboardHelpModals({
   onCloseInstagram,
 }: DashboardHelpModalsProps) {
   const i18nT = useTranslations("shell");
+  const { premiumSocialAccess, xChannelAccess } = useDashboardViewerAccess();
   const channelHelp = useTranslations("dashboard.channelHelp");
   const usageGuideT = useTranslations("dashboard.helpCenter");
   const standardMode = isStandardDashboardEdition(edition);
@@ -202,6 +206,11 @@ export default function DashboardHelpModals({
                     color: "#b8d9ff",
                     text: channelHelp("threads"),
                   },
+                  ...(premiumSocialAccess ? [
+                    { key: "snapchat", name: "Snapchat", icon: <Image src="/icons/snapchat.svg" width={22} height={22} alt="" unoptimized />, color: "#fff363", text: channelHelp("snapchat"), premiumOnly: false },
+                    { key: "bluesky", name: "Bluesky", icon: <Image src="/icons/bluesky.svg" width={22} height={22} alt="" unoptimized />, color: "#69c4ff", text: channelHelp("bluesky"), premiumOnly: false },
+                    { key: "dailymotion", name: "Dailymotion", icon: <Image src="/icons/dailymotion.svg" width={22} height={22} alt="" unoptimized />, color: "#bbadff", text: channelHelp("dailymotion"), premiumOnly: false },
+                  ].filter(({ key }) => isChannelReleased(key)) : []),
                   {
                     key: "linkedin",
                     icon: "💼",
@@ -246,7 +255,7 @@ export default function DashboardHelpModals({
                     premiumOnly: true,
                   },
                 ].map((channel) => {
-                  const premiumLocked = standardMode && channel.premiumOnly;
+                  const premiumLocked = (channel.key === "x" && !xChannelAccess) || (standardMode && channel.premiumOnly);
                   const channelDisabled = Boolean(premiumLocked);
 
                   return (

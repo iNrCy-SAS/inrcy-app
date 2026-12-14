@@ -71,6 +71,24 @@ const renderCompactActions = (summary: Record<string, unknown> | null, publicati
   summary, publicationDestinations, compact: true, onRetryFailed() {}, onOpenInrSend() {},
 }));
 
+test("Snapchat shows localized rejection details and reserves the moderation notice for confirmed uploads", () => {
+  const snap = { channel: "snapchat", label: "Snapchat" };
+  for (const locale of Object.keys(catalogs)) {
+    activeLocale = locale;
+    try {
+      const notice = catalogs[locale].snapchat_spotlight_processing;
+      const pending = render({ entries: [{ ...snap, ok: true, status: "processing" }] });
+      assert.ok(pending.includes(notice), locale);
+      assert.ok(!render({ entries: [{ ...snap, status: "processing", technicalStatus: "preparing" }] }).includes(notice));
+      const code = "snapchat_spotlight_rejected";
+      const failed = render({ entries: [{ ...snap, status: "failed", ok: false, code, error: "PRIVATE" }] });
+      assert.ok(failed.includes(userFacingErrors.getLocalizedErrorMessage({ code }, locale)), locale);
+      assert.ok(!failed.includes(notice));
+      assert.doesNotMatch(failed, /PRIVATE|snapchat_spotlight_rejected/);
+    } finally { activeLocale = "fr-FR"; }
+  }
+});
+
 test("the real MPS result cards show separate localized account actions and retain successful channels", () => {
   const entries = [
     { channel: "facebook", targetKey: "facebook:classic", placement: "classic", label: "Facebook", ok: false, status: "failed", retryable: false, code: "facebook_identity_confirmation_required", error: "PRIVATE_PROVIDER_TOKEN Bearer secret" },

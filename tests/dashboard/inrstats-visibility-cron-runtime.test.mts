@@ -114,3 +114,54 @@ test("a connected provider failure still prevents a fabricated snapshot and iden
   assert.equal(writes, 0);
   assert.deepEqual(warning.mock.calls[0].arguments[1], { reason: "visibility_provider_unavailable", channel: "facebook" });
 });
+
+test("official captures follow the account's 14, 15, 16 or 17 visible rows, even before connection", async t => {
+  const saved = [process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED, process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED];
+  t.after(() => {
+    if (saved[0] === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = saved[0];
+    if (saved[1] === undefined) delete process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = saved[1];
+  });
+  const submitted: string[][] = [];
+  const counts = {
+    select() { return counts; }, eq() { return counts; }, gte() { return counts; },
+    lt() { return counts; }, in() { return counts; },
+    then(resolve: (result: unknown) => unknown) { return Promise.resolve(resolve({ count: 0, error: null })); },
+  };
+  const account = { select() { return account; }, eq() { return account; }, maybeSingle: async () => ({ data: { created_at: "2026-01-01T00:00:00Z" }, error: null }) };
+  const load = runtimeModules({
+    "@/lib/supabaseAdmin": { supabaseAdmin: {
+      from(table: string) { return table === "inrstats_visibility_tracking" ? { upsert: async () => ({ error: null }) } : table === "inrcy_accounts" ? account : counts; },
+      rpc: async (name: string, args: { p_rows: { channel_key: string }[] }) => {
+        assert.equal(name, "record_inrstats_visibility_snapshot");
+        submitted.push(args.p_rows.map(row => row.channel_key));
+        return { data: args.p_rows.length, error: null };
+      },
+    } },
+    "@/lib/inrstats/visibilityIndexRewards": { reconcileVisibilityRewards: async () => undefined },
+  });
+  const store = load<{ captureVisibilityIndex: (args: unknown) => Promise<{ recorded: boolean }> }>("lib/inrstats/visibilityIndexStore.ts");
+  for (const [premium, snap, daily] of [[false,false,false],[true,false,false],[true,true,false],[true,false,true],[true,true,true]] as const) {
+    process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = String(snap);
+    process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = String(daily);
+    const size = 14 + Number(premium) + Number(snap) + Number(daily);
+    const result = await store.captureVisibilityIndex({
+      userId: "account-test", now: new Date("2026-10-30T12:00:00Z"), activity: {},
+      channelStates: {
+        inr_search: { connected: false }, mails: { connected: false },
+        // Even old cached entitlements cannot reactivate a suspended provider.
+        snapchat: { premiumSocialAccess: premium }, bluesky: { premiumSocialAccess: premium },
+        dailymotion: { premiumSocialAccess: premium },
+      },
+      bulk: { period: 30, overviews: {}, meta: { snapshotDate: "2026-10-29" }, blocks: {} },
+    });
+    assert.equal(result.recorded, true);
+    const keys = submitted.at(-1)!;
+    assert.equal(new Set(keys).size, size);
+    assert.equal(keys.includes("all"), true);
+    assert.equal(keys.includes("snapchat"), snap);
+    assert.equal(keys.includes("bluesky"), premium);
+    assert.equal(keys.includes("dailymotion"), daily);
+  }
+});

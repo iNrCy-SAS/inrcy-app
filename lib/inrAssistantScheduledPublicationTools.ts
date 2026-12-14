@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantChannelAllowed, assistantPublicationAllowed } from "./inrAssistantPremiumSocial.ts";
 import { parseInrAssistantPublicationCtaPatch, isInrAssistantPublicationCtaPatchValid } from "./inrAssistantPublicationCtaPatch.ts";
 import type { BoosterChannelKey } from "./boosterCta";
 import { isInrAssistantScheduledPublishNowRequest } from "./inrAssistantScheduledPublicationIntent.ts";
@@ -44,11 +45,11 @@ function schema<T>(properties: Record<string, JSONSchema7>, parse: (value: unkno
 function local(source: Request, path: string, method: string, body: unknown) { const headers = new Headers({ "content-type": "application/json" }); for (const name of ["cookie", "authorization"]) { const value = source.headers.get(name); if (value) headers.set(name, value); } return new Request(new URL(path, source.url), { method, headers, body: JSON.stringify(body), signal: source.signal }); }
 function summary(row: Row) { return { id: row.id, title: safe(row.title, 180), status: row.status, scheduledAt: row.scheduled_at, timezone: row.timezone, channels: Array.isArray(row.channels) ? row.channels.slice(0, 15) : [], attempts: Number(row.attempt_count || 0), updatedAt: row.updated_at }; }
 
-export function createInrAssistantScheduledPublicationTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
+export function createInrAssistantScheduledPublicationTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
   const accountId = id(options.accountId), actorUserId = id(options.actorUserId), { supabase, request, currentUserMessage } = options;
   const fail = (status: string, message: string) => ({ ok: false, status, message, nextAction: LINK });
   const scope = async () => { if (request.signal.aborted || options.canStartWork?.() === false) return false; const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId && auth.authUserId === actorUserId; };
-  const included = (row: Row) => options.edition !== "basic" || isManualBoosterPublicationSchedule(row);
+  const included = (row: Row) => (options.edition !== "basic" || isManualBoosterPublicationSchedule(row)) && assistantPublicationAllowed(options,row);
   const query = () => {
     const owned = supabase.from("inr_agent_scheduled_actions").select(SELECT).eq("user_id", accountId).eq("action_type", "publication").eq("target_tool", "booster");
     return options.edition === "basic" ? owned.eq("source", "manual") : owned;
@@ -110,7 +111,7 @@ export function createInrAssistantScheduledPublicationTools(options: { request: 
       } catch { return fail("unavailable", "Aperçu indisponible. Aucun changement effectué."); }
     } }),
     previewScheduledPublicationEdit: tool({ strict: true, description: "Préparer l’édition signée du texte (titre, contenu, hashtags ; null conserve le champ) ou des médias d’UN canal d’une programmation manuelle Booster non commencée. Lire son contenu avant. Média par ID réel de la médiathèque active : ajout/remplacement/suppression d’image indexée dès zéro, ou vidéo unique ; aucun chemin/URL fourni par le modèle. operation=cta permet les champs ponctuels cta/ctaMode/ctaUrl/ctaPhone/ctaAction natifs (null conserve), avec texte et destination explicitement fournis. Conserve les champs omis, autres canaux, date et clé native. Présenter l’aperçu puis Confirme IA-… ; application via applyScheduledPublicationAction.", inputSchema: schema({ scheduledActionId: { type: "string", format: "uuid" }, edit: { type: "object", additionalProperties: false, required: ["channel", "operation", "post", "mediaId", "mediaOperation", "mediaIndex"], properties: {
-      channel: { type: "string", enum: ["site_web", "inr_search", "gmb", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"] }, operation: { type: "string", enum: ["text", "media", "cta"] },
+      channel: { type: "string", enum: ["site_web", "inr_search", "gmb", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x", "snapchat", "bluesky", "dailymotion"].filter(channel => assistantChannelAllowed(options,channel)) }, operation: { type: "string", enum: ["text", "media", "cta"] },
       post: { anyOf: [{ type: "null" }, { type: "object", additionalProperties: false, required: ["title", "content", "hashtags"], properties: { title: { type: ["string", "null"], maxLength: 300 }, content: { type: ["string", "null"], maxLength: 10000 }, hashtags: { type: ["array", "null"], items: { type: "string", maxLength: 100 }, maxItems: 40 } } }, { type: "object", additionalProperties: false, required: ["cta", "ctaMode", "ctaUrl", "ctaPhone", "ctaAction"], properties: { cta: { type: ["string", "null"], maxLength: 300 }, ctaMode: { type: ["string", "null"], enum: [null, "none", "website", "call", "message", "custom"] }, ctaUrl: { type: ["string", "null"], maxLength: 2000 }, ctaPhone: { type: ["string", "null"], maxLength: 80 }, ctaAction: { type: ["string", "null"], enum: [null, "", "BOOK", "ORDER", "SHOP", "SIGN_UP"] } } }] },
       mediaId: { type: ["string", "null"], format: "uuid" }, mediaOperation: { type: ["string", "null"], enum: [null, "add", "replace", "remove"] }, mediaIndex: { type: ["integer", "null"], minimum: 0, maximum: 4 },
     } }, instructionQuote: { type: "string", maxLength: 1200 } }, parseEdit), execute: async raw => {
@@ -123,7 +124,7 @@ export function createInrAssistantScheduledPublicationTools(options: { request: 
       if (!await scope()) return fail("blocked", "Le compte actif a changé.");
       try {
         const row = await read(input.scheduledActionId);
-        if (!row || !isManualBoosterPublicationSchedule(row) || !eligible(row, "edit") || !(Array.isArray(row.channels) && row.channels.includes(input.edit.channel))) return fail("blocked", "Cette programmation manuelle ou ce canal ne peut plus être modifié.");
+        if (!assistantChannelAllowed(options,input.edit.channel) || !row || !isManualBoosterPublicationSchedule(row) || !eligible(row, "edit") || !(Array.isArray(row.channels) && row.channels.includes(input.edit.channel))) return fail("blocked", "Cette programmation manuelle ou ce canal ne peut plus être modifié.");
         if (input.edit.operation === "cta") {
           const patch = parseInrAssistantPublicationCtaPatch(Object.fromEntries(Object.entries(input.edit.post!).filter(([, value]) => value !== null)));
           if (!patch || !isInrAssistantPublicationCtaPatchValid(input.edit.channel as BoosterChannelKey, scheduledPublicationChannelContent(row.payload, input.edit.channel).post, patch)) return fail("blocked", "Cet appel à l’action n’est pas complet ou compatible avec ce canal.");
@@ -147,6 +148,7 @@ export function createInrAssistantScheduledPublicationTools(options: { request: 
         try { const row = await read(approved.targetId), action = String(approved.patch.operation); if (!row) return fail("not_found", "Programmation introuvable.");
           if (action === "edit") {
             const edit = parseScheduledPublicationEdit(approved.patch.edit);
+            if (!assistantChannelAllowed(options,edit.channel)) return fail("blocked", "Ce canal nécessite un abonnement Premium actif.");
             if (!isManualBoosterPublicationSchedule(row)) return fail("blocked", "L’édition concerne uniquement une programmation manuelle Booster.");
             if (assistantActionFingerprint(scheduledPublicationEditResult(row.payload, edit)) === approved.patch.resultFingerprint) return { ok: true, status: "updated", action: "edit", scheduledActionId: row.id, message: "Les champs demandés sont déjà enregistrés. Aucune nouvelle édition exécutée.", nextAction: LINK };
             if (scheduledPublicationFingerprint(row) !== approved.fingerprint) return fail("stale_preview", "La programmation a changé. Préparez un nouvel aperçu.");

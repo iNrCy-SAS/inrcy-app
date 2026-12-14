@@ -5,11 +5,12 @@ import type { InrAssistantAppGuide } from "./inrAssistantAppGuides.ts";
 
 const CHANNEL_LABELS: Record<BoosterChannelKey, string> = {
   site_web: "Site web", inr_search: "iNr’Search", gmb: "Google Business", facebook: "Facebook",
-  instagram: "Instagram", threads: "Threads", linkedin: "LinkedIn", x: "X", tiktok: "TikTok",
+  instagram: "Instagram", threads: "Threads", snapchat: "Snapchat", bluesky: "Bluesky", dailymotion: "Dailymotion", linkedin: "LinkedIn", x: "X", tiktok: "TikTok",
   youtube_shorts: "YouTube", pinterest: "Pinterest",
 };
 
 const ranges = (Object.entries(BOOSTER_CHANNEL_CONTENT_RULES) as Array<[BoosterChannelKey, typeof BOOSTER_CHANNEL_CONTENT_RULES[BoosterChannelKey]]>)
+  .filter(([channel]) => channel !== "bluesky" && channel !== "snapchat" && channel !== "dailymotion")
   .map(([channel, rule]) => `${CHANNEL_LABELS[channel]} : ${(["adapted", "short", "medium", "long", "deep"] as const).map(mode => `${rule[mode].min}–${rule[mode].max}`).join(" / ")} ; corps max ${rule.max}.`)
   .join("\n");
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useDashboardViewerAccess } from "../../_components/DashboardViewerAccessProvider";
 import { useTranslations } from "next-intl";
@@ -68,8 +69,8 @@ function automaticWebsite(channel: AiCtaChannel, destinations: AiChannelCtaDesti
 
 export default function AiChannelCtaPanel({ value, onChange, disabled = false, assistantActive = true, validationTarget }: Props) {
   const channelT = useTranslations("dashboard");
-  const { metaPilotEnabled, actorUserId, activeAccountId } = useDashboardViewerAccess();
-  const AI_CTA_CHANNELS = ALL_AI_CTA_CHANNELS.filter(({ key }) => key !== "threads" || metaPilotEnabled)
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, actorUserId, activeAccountId } = useDashboardViewerAccess();
+  const AI_CTA_CHANNELS = ALL_AI_CTA_CHANNELS.filter(({ key }) => isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess))
     .map(channel => channel.key === "site_web" ? { ...channel, label: channelT("inrSearchPresentation.website") } : channel);
   const i18nT = useTranslations();
   const copy = {
@@ -131,7 +132,7 @@ export default function AiChannelCtaPanel({ value, onChange, disabled = false, a
   useEffect(() => {
     if (validationTarget) setActiveChannel(validationTarget.channel);
   }, [validationTarget]);
-  const activeChannel = selectedActiveChannel === "threads" && !metaPilotEnabled ? "site_web" : selectedActiveChannel;
+  const activeChannel = !AI_CTA_CHANNELS.some(channel => channel.key === selectedActiveChannel) ? "site_web" : selectedActiveChannel;
   const [menuOpen, setMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -179,7 +180,7 @@ export default function AiChannelCtaPanel({ value, onChange, disabled = false, a
     if (!menuOpen) return;
     dropdownRef.current?.querySelector<HTMLButtonElement>('[role="option"][aria-selected="true"]')?.focus();
   }, [menuOpen, activeChannel]);
-  const { configuredCount, totalCount, percent } = getCtaCompletion(value, destinations, metaPilotEnabled);
+  const { configuredCount, totalCount, percent } = getCtaCompletion(value, destinations, metaPilotEnabled, premiumSocialAccess, xChannelAccess);
   const configuredPercent = Math.round(percent);
   const progressLabel = i18nT("settings.cta_configured_count", { configured: configuredCount, total: totalCount });
   const activeMeta = AI_CTA_CHANNELS.find(({ key }) => key === activeChannel)!;
@@ -380,7 +381,7 @@ export default function AiChannelCtaPanel({ value, onChange, disabled = false, a
               </div>
               {selected ? (
                 <div className={styles.details}>
-                  <label className={styles.field}>
+                  {activeChannel !== "snapchat" ? <label className={styles.field}>
                     <span>{copy.label}</span>
                     <input
                       value={selected.label}
@@ -389,7 +390,7 @@ export default function AiChannelCtaPanel({ value, onChange, disabled = false, a
                       disabled={disabled}
                       onChange={(event) => update(activeChannel, { label: event.target.value })}
                     />
-                  </label>
+                  </label> : null}
                   {needsUrl ? (
                     <label className={styles.field}>
                       <span>{specificLink ? copy.actionUrl : selected.choice === "custom" ? copy.customUrl : copy.url}</span>

@@ -1,3 +1,4 @@
+import { isChannelReleased } from "./socialChannelRelease.ts";
 import {
   normalizeAiBusinessKnowledge,
   normalizeAiMemory,
@@ -113,10 +114,13 @@ export function getCtaCompletion(
   value: unknown,
   destinations: AiChannelCtaDestinations | null | undefined,
   metaPilotEnabled = false,
+  premiumSocialAccess = false,
+  xChannelAccess = true,
 ): CompletionSection & { configuredCount: number; totalCount: number } {
   const configured = normalizeAiChannelCtaMap(value);
   const raw = normalizeSiteWebChannelMap(value);
-  const visible = AI_CTA_CHANNELS.filter(({ key }) => key !== "threads" || metaPilotEnabled);
+  const visible = AI_CTA_CHANNELS.filter(({ key }) => isChannelReleased(key) && (key !== "x" || xChannelAccess)
+    && (key !== "threads" || metaPilotEnabled) && (premiumSocialAccess || (key !== "bluesky" && key !== "snapchat" && key !== "dailymotion")));
   const configuredCount = visible.filter(({ key }) => {
     const config = configured[key];
     if (!config || config.choice === "none") return false;

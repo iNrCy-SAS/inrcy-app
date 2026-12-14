@@ -92,7 +92,7 @@ test("the Site Web card keeps its browser illustration separate from the copy an
 test("Campaigns mail keeps its artwork and agent clear of both touch actions on narrow phones", async t => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const locale of ["fr-FR", "de-DE", "en-GB", "it-IT", "es-ES", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+    for (const locale of ["fr-FR", "de-DE", "en-GB", "it-IT", "es-ES", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
       for (const standard of [false, true]) {
         const page = await browser.newPage();
         await page.route("**/*", route => route.abort());
@@ -103,7 +103,7 @@ test("Campaigns mail keeps its artwork and agent clear of both touch actions on 
           const bounds = await card.evaluate(root => {
             const rect = (selector: string) => { const e = root.querySelector(selector)!; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, right: b.right, bottom: b.bottom, width: b.width, height: b.height }; };
             const b = root.getBoundingClientRect();
-            return { card: { x: b.x, y: b.y, right: b.right, bottom: b.bottom }, manual: rect(".manualToolActions > button"), pilot: rect("[data-agent-workspace=campaigns]"), robot: rect(".compactCampaignAgent img"), art: rect(".pilotArtwork"), description: rect(".signatureCopy"), overflow: root.scrollWidth > root.clientWidth + 1 };
+            return { card: { x: b.x, y: b.y, right: b.right, bottom: b.bottom }, manual: rect(".manualToolActions > button"), pilot: rect("[data-agent-workspace=campaigns]"), robot: rect(".compactCampaignAgent img"), art: rect(".pilotArtwork"), description: rect(".signatureCopy"), copy: rect(".signatureCopy p"), heading: rect(".signatureCopy h4"), calendar: rect(".planningButton"), overflow: root.scrollWidth > root.clientWidth + 1 };
           });
           const context = `${locale}, ${standard ? "locked" : "premium"}, ${width}px`;
           for (const [name, rect] of Object.entries({ manual: bounds.manual, pilot: bounds.pilot, robot: bounds.robot, art: bounds.art })) {
@@ -114,6 +114,7 @@ test("Campaigns mail keeps its artwork and agent clear of both touch actions on 
             assert.ok(button.height >= 44 && button.width >= 80, `${context}: both actions remain touch sized`);
           }
           assert.ok(bounds.manual.right <= bounds.pilot.x - 7, `${context}: actions keep an independent gap`);
+          assert.ok(Math.max(bounds.copy.right, bounds.heading.right) <= bounds.calendar.x - 4, `${context}: the calendar cannot hide campaign text`);
           assert.ok(bounds.art.bottom <= bounds.manual.y - 7, `${context}: the envelopes sit above Choose`);
           assert.ok(bounds.robot.bottom <= bounds.pilot.y - 7, `${context}: the mascot sits above Pilot`);
           assert.ok(Math.min(bounds.art.y, bounds.robot.y) >= bounds.description.bottom + 7, `${context}: the decorations leave the description clear`);
@@ -123,7 +124,47 @@ test("Campaigns mail keeps its artwork and agent clear of both touch actions on 
         await page.close();
       }
     }
-    t.diagnostic("72 layouts: 9 languages × Premium/locked × 320/360/375/390px; real TSX and CSS, no account or provider calls.");
+    t.diagnostic("80 layouts: 10 languages × Premium/locked × 320/360/375/390px; real TSX and CSS, no account or provider calls.");
+  } finally { await browser.close(); }
+});
+
+test("Campaigns mail keeps its two actions legible on compact desktop cards", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.route("**/*", route => route.abort());
+    for (const locale of ["fr-FR", "de-DE", "es-ES", "en-GB", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
+      await page.setContent(`<html lang="${locale}"><style>*{box-sizing:border-box}body{margin:0;padding:16px 32px;font:14px Arial}${css}</style>${markup(locale, false)}</html>`);
+      for (const [width, height] of [[1101, 768], [1152, 864], [1280, 720], [1366, 768], [1440, 900], [1536, 864], [1920, 1080]]) {
+        await page.setViewportSize({ width, height });
+        const info = await page.locator(".campaignCard").evaluate(root => {
+          const rect = (selector: string) => {
+            const el = root.querySelector(selector)!;
+            const { x, y, right, bottom, width } = el.getBoundingClientRect();
+            return { x, y, right, bottom, width, overflow: el.scrollWidth > el.clientWidth + 1 };
+          };
+          const heading = document.createRange();
+          heading.selectNodeContents(root.querySelector(".signatureCopy h4")!);
+          return {
+            manual: rect(".manualToolActions button"), agent: rect("[data-agent-workspace=campaigns]"),
+            art: rect(".pilotArtwork"), robot: rect(".compactCampaignAgent img"),
+            titleRight: heading.getBoundingClientRect().right, calendar: rect(".planningButton"),
+            description: rect(".signatureCopy p"), overflow: root.scrollWidth > root.clientWidth + 1,
+          };
+        });
+        const context = `${locale} ${width}×${height} ${JSON.stringify(info)}`;
+        assert.ok(!info.overflow && !info.agent.overflow && !info.manual.overflow, context);
+        assert.ok(info.titleRight <= info.calendar.x - 3 && info.description.y >= info.calendar.bottom + 2, context);
+        assert.ok(info.manual.width >= 60 && info.agent.width >= 60 && info.manual.right <= info.agent.x - 7, context);
+        assert.ok(Math.min(info.robot.y, info.art.y) >= info.description.bottom + 3, context);
+        for (const button of [info.manual, info.agent]) {
+          for (const art of [info.art, info.robot]) {
+            assert.ok(art.bottom <= button.y - 3 || art.right <= button.x - 3 || art.x >= button.right + 3, context);
+          }
+          assert.ok(button.y >= info.description.bottom + 3, context);
+        }
+      }
+    }
   } finally { await browser.close(); }
 });
 

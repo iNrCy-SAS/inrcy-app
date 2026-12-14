@@ -11,6 +11,9 @@ function decisionProvenanceLabel(cubeKey: CubeKey, index: number) {
     facebook: ["audience", "interaction"],
     instagram: ["audience", "engagement"],
     threads: ["audience", "engagement"],
+    snapchat: ["audience", "engagement"],
+    bluesky: ["audience", "engagement"],
+    dailymotion: ["audience", "engagement"],
     linkedin: ["impressions", "click"],
     x: ["publication", "media"],
     tiktok: ["audience", "engagement"],
@@ -31,13 +34,13 @@ export function getDecisionInput(
   capturedLeads: CapturedLeads,
 ) {
 
-  if (cubeKey === "facebook" || cubeKey === "instagram" || cubeKey === "threads" || cubeKey === "linkedin" || cubeKey === "x" || cubeKey === "tiktok" || cubeKey === "youtube_shorts" || cubeKey === "pinterest") {
+  if (cubeKey === "facebook" || cubeKey === "instagram" || cubeKey === "threads" || cubeKey === "snapchat" || cubeKey === "bluesky" || cubeKey === "dailymotion" || cubeKey === "linkedin" || cubeKey === "x" || cubeKey === "tiktok" || cubeKey === "youtube_shorts" || cubeKey === "pinterest") {
     const metrics = getSocialMetrics(cubeKey, ov);
     const connected =
       cubeKey === "facebook"
         ? !!ov?.sources?.facebook?.connected
-        : cubeKey === "threads"
-        ? !!ov?.sources?.threads?.connected
+        : cubeKey === "threads" || cubeKey === "snapchat" || cubeKey === "bluesky" || cubeKey === "dailymotion"
+        ? !!ov?.sources?.[cubeKey]?.connected
       : cubeKey === "instagram"
           ? !!ov?.sources?.instagram?.connected
           : cubeKey === "x"
@@ -205,6 +208,10 @@ export function recommendAction(cubeKey: CubeKey, ov: Overview, qualityScore: nu
       href: "/dashboard?panel=facebook",
       pill: t("connexion_a33c58f5"),
     };
+  }
+
+  if ((cubeKey === "bluesky" || cubeKey === "snapchat" || cubeKey === "dailymotion") && !ov?.sources?.[cubeKey]?.connected) {
+    return { key: "connect", title: cubeKey === "snapchat" ? "Snapchat" : cubeKey === "dailymotion" ? "Dailymotion" : "Bluesky", detail: t("stats_connect_channel_to_activate"), href: "/dashboard?panel=" + cubeKey, pill: t("connexion_a33c58f5") };
   }
 
   if (cubeKey === "threads" && !ov?.sources?.threads?.connected) {

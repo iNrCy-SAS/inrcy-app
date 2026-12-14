@@ -1,3 +1,4 @@
+import { isChannelReleased } from "../../lib/socialChannelRelease.ts";
 export const DASHBOARD_CHANNEL_SETUP = [
   // Les 14 canaux totalisent 100 %, classés par contribution décroissante.
   // Mails et les trois outils iNr représentent chacun 4 %.
@@ -17,15 +18,36 @@ export const DASHBOARD_CHANNEL_SETUP = [
   { key: "inrbadge", weight: 4, createHref: null },
 ] as const;
 
-export function getDashboardChannelSetup(metaPilotEnabled = false) {
-  return DASHBOARD_CHANNEL_SETUP.filter(channel => channel.key !== "threads" || metaPilotEnabled);
+export const PREMIUM_SOCIAL_CHANNELS = [
+  { key: "snapchat", weight: 4, createHref: "https://accounts.snapchat.com/accounts/signup" },
+  { key: "dailymotion", weight: 4, createHref: "https://www.dailymotion.com/" },
+  { key: "bluesky", weight: 2, createHref: "https://bsky.app/" },
+] as const;
+const ALL_CHANNELS = [...DASHBOARD_CHANNEL_SETUP, ...PREMIUM_SOCIAL_CHANNELS] as const;
+
+export function getDashboardChannelSetup(metaPilotEnabled = false, premiumSocialAccess = false, xChannelAccess = true) {
+  const available = DASHBOARD_CHANNEL_SETUP.filter(({ key }) => (key !== "threads" || metaPilotEnabled) && (key !== "x" || xChannelAccess));
+  const social = premiumSocialAccess ? PREMIUM_SOCIAL_CHANNELS.filter(({ key }) => isChannelReleased(key)) : [];
+  // Les nouveaux canaux actifs prennent leurs points sur les cinq premiers.
+  // Les points de X verrouillé reviennent à Google et au site. Threads conserve son poids réservé.
+  const socialWeight = social.reduce((sum, channel) => sum + channel.weight, 0);
+  const groupDiscount = socialWeight >= 6 ? 2 : 0;
+  const xWeight = xChannelAccess ? 0 : DASHBOARD_CHANNEL_FORCE_BY_KEY.x;
+  const leadDiscount = (socialWeight - 3 * groupDiscount - xWeight) / 2;
+  return [
+    ...available.map(channel => ({
+      ...channel,
+      weight: channel.weight === 12 ? 12 - leadDiscount : channel.weight === 10 ? 10 - groupDiscount : channel.weight,
+    })),
+    ...social,
+  ];
 }
 
-export function getDashboardChannelPowerSetup(metaPilotEnabled = false) {
-  return getDashboardChannelSetup(metaPilotEnabled).filter(channel => channel.weight > 0);
+export function getDashboardChannelPowerSetup(metaPilotEnabled = false, premiumSocialAccess = false, xChannelAccess = true) {
+  return getDashboardChannelSetup(metaPilotEnabled, premiumSocialAccess, xChannelAccess).filter(channel => channel.weight > 0);
 }
 
-export type DashboardSetupChannelKey = (typeof DASHBOARD_CHANNEL_SETUP)[number]["key"];
+export type DashboardSetupChannelKey = (typeof ALL_CHANNELS)[number]["key"];
 
 export const DASHBOARD_CHANNEL_POWER_SETUP = DASHBOARD_CHANNEL_SETUP.filter(
   (channel) => channel.weight > 0 && channel.key !== "threads",
@@ -33,10 +55,10 @@ export const DASHBOARD_CHANNEL_POWER_SETUP = DASHBOARD_CHANNEL_SETUP.filter(
 
 export const DASHBOARD_CHANNEL_FORCE_BY_KEY: Readonly<Record<DashboardSetupChannelKey, number>> =
   Object.freeze(Object.fromEntries(
-    DASHBOARD_CHANNEL_SETUP.map((channel) => [channel.key, channel.weight]),
+    ALL_CHANNELS.map((channel) => [channel.key, channel.weight]),
   ) as Record<DashboardSetupChannelKey, number>);
 
 export const DASHBOARD_CHANNEL_CREATE_HREF_BY_KEY: Readonly<Record<DashboardSetupChannelKey, string | null>> =
   Object.freeze(Object.fromEntries(
-    DASHBOARD_CHANNEL_SETUP.map((channel) => [channel.key, channel.createHref]),
+    ALL_CHANNELS.map((channel) => [channel.key, channel.createHref]),
   ) as Record<DashboardSetupChannelKey, string | null>);

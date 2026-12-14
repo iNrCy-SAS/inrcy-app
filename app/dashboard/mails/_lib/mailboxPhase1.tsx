@@ -425,6 +425,7 @@ export type ChannelPublication = {
 };
 
 export type PublicationEditForm = {
+  dailymotionAudience?: { videoUrl: string; forKids: boolean };
   title: string;
   content: string;
   cta: string;
@@ -499,6 +500,9 @@ export const PUBLICATION_CHANNEL_PRESETS: Record<string, PublicationImageRenderP
   gmb: { width: 1200, height: 900, defaultFit: "contain", defaultBlurBackground: false },
   facebook: { width: 1200, height: 1200, defaultFit: "contain", defaultBlurBackground: false },
   instagram: { width: 1080, height: 1350, defaultFit: "contain", defaultBlurBackground: false },
+  snapchat: { width: 1080, height: 1920, defaultFit: "contain", defaultBlurBackground: true },
+  bluesky: { width: 1080, height: 1080, defaultFit: "contain", defaultBlurBackground: false },
+  dailymotion: { width: 1920, height: 1080, defaultFit: "contain", defaultBlurBackground: false },
   threads: { width: 1080, height: 1080, defaultFit: "contain", defaultBlurBackground: false },
   linkedin: { width: 1200, height: 1200, defaultFit: "contain", defaultBlurBackground: false },
   x: { width: 1200, height: 675, defaultFit: "contain", defaultBlurBackground: false },
@@ -1127,6 +1131,9 @@ export function formatChannelLabel(channel: string): string {
       return "Facebook";
     case "instagram":
       return "Instagram";
+    case "snapchat": return "Snapchat";
+    case "bluesky": return "Bluesky";
+    case "dailymotion": return "Dailymotion";
     case "threads":
       return "Threads";
     case "linkedin":
@@ -1158,6 +1165,9 @@ export function channelApiPath(channel: string): string {
       return "facebook";
     case "instagram":
       return "instagram";
+    case "snapchat": return "snapchat";
+    case "bluesky": return "bluesky";
+    case "dailymotion": return "dailymotion";
     case "threads":
       return "threads";
     case "linkedin":
@@ -1216,7 +1226,7 @@ export function isCancelledChannelResult(result: any): boolean {
 }
 
 export function orderChannelKeys(channels: string[]): string[] {
-  const priority = [ "site_web", "inr_search", "gmb", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"];
+  const priority = [ "site_web", "inr_search", "gmb", "facebook", "instagram", "threads", "snapchat", "bluesky", "dailymotion", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"];
   const normalizedUnique = Array.from(new Set(channels.map((channel) => normalizeChannelKey(channel)).filter(Boolean)));
   return normalizedUnique.sort((a, b) => {
     const indexA = priority.indexOf(a);

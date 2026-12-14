@@ -21,6 +21,9 @@ export const MODULE_ICONS: Record<string, { src: string; alt: string }> = {
   inr_directory: { src: "/icons/inr-annuaire-logo-256.png", alt: "iNr’Annuaire" },
   inr_search: { src: inrSearchBubbleIcon.src, alt: "iNr'Search" },
   instagram: { src: instagramBubbleIcon.src, alt: "Instagram" },
+  snapchat: { src: "/icons/snapchat.svg", alt: "Snapchat" },
+  bluesky: { src: "/icons/bluesky.svg", alt: "Bluesky" },
+  dailymotion: { src: "/icons/dailymotion.svg", alt: "Dailymotion" },
   threads: { src: "/icons/threads.svg", alt: "Threads" },
   linkedin: { src: linkedinBubbleIcon.src, alt: "LinkedIn" },
   x: { src: xBubbleIcon.src, alt: "X" },
@@ -33,6 +36,42 @@ export const MODULE_ICONS: Record<string, { src: string; alt: string }> = {
 };
 
 export const DASHBOARD_BUBBLE_ICON_PRELOADS = Object.values(MODULE_ICONS).map((icon) => icon.src);
+
+export const premiumSocialModules: Module[] = [
+  {
+    key: "snapchat",
+    name: "Snapchat",
+    description: "Publiez des Stories et des vidéos Spotlight",
+    status: "available",
+    accent: "orange",
+    actions: [
+      { key: "view", label: "Voir le profil", variant: "view", href: "#" },
+      { key: "connect", label: "Configurer", variant: "connect" },
+    ],
+  },
+  {
+    key: "bluesky",
+    name: "Bluesky",
+    description: "Partagez vos actualités et vos idées",
+    status: "available",
+    accent: "cyan",
+    actions: [
+      { key: "view", label: "Voir le profil", variant: "view", href: "#" },
+      { key: "connect", label: "Configurer", variant: "connect" },
+    ],
+  },
+  {
+    key: "dailymotion",
+    name: "Dailymotion",
+    description: "Diffusez vos vidéos sur votre chaîne",
+    status: "available",
+    accent: "cyan",
+    actions: [
+      { key: "view", label: "Voir le profil", variant: "view", href: "#" },
+      { key: "connect", label: "Configurer", variant: "connect" },
+    ],
+  },
+];
 
 export const fluxModules: Module[] = [
   { key: "inr_directory", name: "iNr’Annuaire", description: "Votre entreprise visible sur inrcy.com", status: "available", accent: "purple", actions: [
@@ -275,6 +314,9 @@ export const DRAWER_TITLES = {
 
   site_web: "Configuration — Site Web",
   instagram: "Configuration — Instagram",
+  snapchat: "Configuration — Snapchat",
+  bluesky: "Configuration — Bluesky",
+  dailymotion: "Configuration — Dailymotion",
   threads: "Configuration — Threads",
   linkedin: "Configuration — LinkedIn",
   x: "Configuration — X",

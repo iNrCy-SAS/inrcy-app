@@ -1,4 +1,6 @@
 import "server-only";
+import { isChannelReleased } from "./socialChannelRelease.ts";
+import { assistantSocialEditionEligible } from "./inrAssistantPremiumSocial.ts";
 
 import { createInrAssistantToolRegistry } from "./inrAssistantToolRegistry.ts";
 import type { InrAssistantGatewayArgs, InrAssistantReply } from "./inrAssistantGatewayTypes.ts";
@@ -144,6 +146,16 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
   };
   const spokenRequest = args.messages.at(-1)?.content ?? "";
   const latestRequest = args.actionInstruction ?? spokenRequest;
+  const socialRequest = inrAssistantRoutingText(latestRequest);
+  const requestedSocialChannels = [
+    ...(/\bsnapchat\b/.test(socialRequest) ? ["snapchat"] : []),
+    ...(/\b(?:blue\s?sky|bsky)\b/.test(socialRequest) ? ["bluesky"] : []),
+    ...(/\bdaily\s?motion\b/.test(socialRequest) ? ["dailymotion"] : []),
+  ];
+  const xChannelAccess = !!args.actorUserId && await import("@/lib/xChannelAccess")
+    .then(({ hasXChannelAccess }) => hasXChannelAccess(args.accountId, args.actorUserId)).catch(() => false);
+  const premiumSocialAccess = assistantSocialEditionEligible(args.edition) && !!args.actorUserId && await import("@/lib/premiumSocialAccess")
+    .then(({ hasPremiumSocialAccess }) => hasPremiumSocialAccess(args.accountId, requestedSocialChannels, args.actorUserId)).catch(() => false);
   if(args.taskContext?.receipts.some(receipt=>INR_ASSISTANT_UNCERTAIN_STATUSES.has(receipt.status))) return {outcome:"blocked",message:"Une opération précédente a un résultat incertain. Vérifiez son état dans l’outil concerné avant de demander une nouvelle action."};
   const savedUiSteps = args.taskContext?.uiSteps;
   const uiResumeRequested = Boolean(args.taskContext && args.actionInstruction && (args.taskIntent === "continue"
@@ -165,6 +177,17 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
   if (!args.actionInstruction && !draftOnly && (shortAffirmation(spokenRequest) || insertRequest)) {
     const draft = previousStudioDraft(args.messages);
     if (draft) return { ...studioDraftReply(draft), insertStudioDraft: true };
+  }
+  if (!draftOnly && !xChannelAccess && !premiumSocialAccess && getDirectInrAssistantNavigationRequest(spokenRequest)?.destination === "x") {
+    return { outcome: "blocked", message: "X nécessite le pack Premium pour les nouveaux inscrits." };
+  }
+  if (!draftOnly && requestedSocialChannels.includes("snapchat") && !isChannelReleased("snapchat")) {
+    return { outcome: "blocked", message: "Snapchat est à venir. La connexion et la publication ne sont pas encore disponibles." };
+  }
+  if (!premiumSocialAccess && !draftOnly && inrAssistantRequestClauses(latestRequest).some(clause =>
+    /\b(?:snapchat|blue\s?sky|bsky|daily\s?motion)\b/.test(clause) &&
+    /\b(?:deconnect|reconnect|connect|canal|canaux|publi|planifi|program|post|stat|compte|ouvr|affich|diffus|supprim|envo[iy]|open|show|disconnect|schedule|publish|share|cta|profil|parametr|modifi|lien|url|remplac)/.test(inrAssistantRoutingText(clause)))) {
+    return { outcome: "blocked", message: "Ce canal nécessite un abonnement Premium actif." };
   }
   const capabilityLimit = draftOnly ? null : verifiedInrAssistantCapabilityLimit(latestRequest,args.edition);
   if (capabilityLimit) return {message:capabilityLimit,outcome:"blocked"};
@@ -216,7 +239,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
       return failure("L’écran ne correspond plus à la dernière étape confirmée. Aucune étape supplémentaire n’a été lancée.");
     }
     const request = statsSequence[index];
-    const nativeScreen = createInrAssistantUiTools({ accountId: args.accountId, edition: args.edition, currentUserMessage: statsWorkflowInstruction, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).runScreenCommand;
+    const nativeScreen = createInrAssistantUiTools({ premiumSocialAccess, xChannelAccess, accountId: args.accountId, edition: args.edition, currentUserMessage: statsWorkflowInstruction, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).runScreenCommand;
     if (!nativeScreen?.execute) return failure("Le changement de vue natif n’est pas disponible. Aucune commande n’a été transmise.");
     const result: unknown = await nativeScreen.execute({ ...request, documentId: null, documentKind: null, recipient: null }, { toolCallId: `direct-stats-${step.id}`, messages: args.messages, context: {} });
     const output = result && typeof result === "object" ? result as Record<string, unknown> : {};
@@ -234,7 +257,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
     ? getPureInrAssistantStatsViewRequest(spokenRequest, args.clientContext) : null;
   if (pureStatsView) {
     if (args.signal?.aborted) { noteFailure("request_aborted", { callCount: 0 }); args.signal.throwIfAborted(); }
-    const nativeScreen = createInrAssistantUiTools({ accountId: args.accountId, edition: args.edition, currentUserMessage: spokenRequest, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).runScreenCommand;
+    const nativeScreen = createInrAssistantUiTools({ premiumSocialAccess, xChannelAccess, accountId: args.accountId, edition: args.edition, currentUserMessage: spokenRequest, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).runScreenCommand;
     if (nativeScreen?.execute) {
       const result: unknown = await nativeScreen.execute({ ...pureStatsView, documentId: null, documentKind: null, recipient: null }, { toolCallId: "direct-stats-view", messages: args.messages, context: {} });
       const output = result && typeof result === "object" ? result as Record<string, unknown> : {};
@@ -256,7 +279,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
       noteFailure("request_aborted", { callCount: 0 });
       args.signal.throwIfAborted();
     }
-    const nativeNavigation = createInrAssistantUiTools({ accountId: args.accountId, edition: args.edition, currentUserMessage: spokenRequest, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).navigateApplication;
+    const nativeNavigation = createInrAssistantUiTools({ premiumSocialAccess, xChannelAccess, accountId: args.accountId, edition: args.edition, currentUserMessage: spokenRequest, clientContext: args.clientContext, supabase: args.supabase, canStartWork: () => !args.signal?.aborted }).navigateApplication;
     if (nativeNavigation?.execute) {
       const result: unknown = await nativeNavigation.execute({ ...pureNavigation, documentId: null }, { toolCallId: "direct-navigation", messages: args.messages, context: {} });
       const output = result && typeof result === "object" ? result as Record<string, unknown> : {};
@@ -284,7 +307,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
       return {ok:true,status:"draft",studioDraft:draft,message:"Prompt prêt à être inséré dans iNrStudio. Aucune génération lancée."};
     },
   });
-  const verifiedNavigation = navigationRequested || args.taskContext ? null : getVerifiedInrAssistantNavigation(latestRequest);
+  const verifiedNavigation = navigationRequested || args.taskContext ? null : getVerifiedInrAssistantNavigation(latestRequest, premiumSocialAccess);
   if (verifiedNavigation && !args.fileContexts?.length) {
     const navigationQuota = await reserveInrAssistantRequest({
       billingAccountId: args.accountId, requestId: args.requestId, edition: args.edition, complexity: "routine",
@@ -292,7 +315,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
     await finalizeInrAssistantRequest(navigationQuota, { success: true });
     return { message: verifiedNavigation };
   }
-  let system = buildInrAssistantSystemPrompt(args.displayName, args.accountContext, getInrAssistantAppKnowledge(latestRequest, 2_400), args.edition, args.clientContext, Boolean(args.fileContexts?.length));
+  let system = buildInrAssistantSystemPrompt(args.displayName, args.accountContext, getInrAssistantAppKnowledge(latestRequest, 2_400, premiumSocialAccess), args.edition, args.clientContext, Boolean(args.fileContexts?.length));
   // Eager setup facts can be re-read by scoped native tools. Keep a complete
   // bounded record rather than a cut JSON value or several kilobytes of duplicate
   // prose alongside a composed workflow's real schemas and receipts.
@@ -428,6 +451,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
       requiredTools: string[];
       discoveryTopics: string[];
   }) => createInrAssistantToolRegistry({
+    premiumSocialAccess, xChannelAccess,
       args, latestRequest, spokenRequest, families, requiredTools, canExecute,
       draftOnly, statusOnly, navigationRequested, screenCommandRequested, resolvePreview,
       remainingTimeMs: () => deadline - Date.now(),
@@ -568,7 +592,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
               const href = typeof next.href === "string" && next.href.startsWith("/dashboard") && next.href.length < 500 ? next.href : typeof output.toolUrl === "string" && output.toolUrl.startsWith("/dashboard") ? output.toolUrl : undefined;
               let message = output.message.slice(0, 1_800);
               if (result.toolName === "configureBusinessCta" && Array.isArray(output.items)) {
-                const channels: Record<string, string> = { site_web: "Site web", gmb: "Google Business", facebook: "Facebook", instagram: "Instagram", threads: "Threads", linkedin: "LinkedIn", x: "X", tiktok: "TikTok", youtube_shorts: "YouTube", pinterest: "Pinterest" };
+                const channels: Record<string, string> = { site_web: "Site web", gmb: "Google Business", facebook: "Facebook", instagram: "Instagram", threads: "Threads", snapchat: "Snapchat", bluesky: "Bluesky", dailymotion: "Dailymotion", linkedin: "LinkedIn", x: "X", tiktok: "TikTok", youtube_shorts: "YouTube", pinterest: "Pinterest" };
                 const statuses: Record<string, string> = { applied: "appliqué", unchanged: "déjà en place", blocked: "non appliqué", unknown: "non confirmé" };
                 const details = output.items.slice(0, 16).flatMap(item => {
                   if (!item || typeof item !== "object") return [];
@@ -714,7 +738,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
           return { ...catalogue, enabledTools: [...names].filter(name => Boolean(tools[name as keyof typeof tools])), activationLimitReached: discoveredNames.size >= 8 };
       },
   });
-  const allTools = assistantToolsForEdition({discoverCapabilities, ...(humanSupportRequested ? {proposeHumanSupport: supportTool} : {}), ...(draftOnly ? {prepareStudioPrompt} : {}), readAppGuide: createInrAssistantAppGuideTool(), ...researchTools, ...mediaTools, ...accountTools, ...diagnosticTools,
+  const allTools = assistantToolsForEdition({discoverCapabilities, ...(humanSupportRequested ? {proposeHumanSupport: supportTool} : {}), ...(draftOnly ? {prepareStudioPrompt} : {}), readAppGuide: createInrAssistantAppGuideTool(premiumSocialAccess), ...researchTools, ...mediaTools, ...accountTools, ...diagnosticTools,
     ...workspaceTools, ...memoryTools, ...attachmentTools, ...businessTools, ...ctaTools, ...dnaAnalysisTools, ...managementTools, ...publicationTools, ...workspaceActionTools, ...insightsTools,
     ...commercialTools, ...communicationTools, ...advertisingTools, ...settingsTools, ...campaignTools, ...mailboxTools, ...channelTools, ...documentTools, ...calendarTools, ...scheduledTools, ...additionalTools }, draftOnly ? "basic" : args.edition);
   // No executor is exposed during a status-only continuation. In particular a
@@ -757,15 +781,15 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
   if (bytes({ system, messages }) + schemaBytes > 31_000) {
     // Rich actions already have typed tools to read full business facts. Drop
     // duplicated eager context before dropping recent conversation or safety rules.
-    system = buildInrAssistantSystemPrompt(args.displayName, args.accountContext, getInrAssistantAppKnowledge(latestRequest, 1_200), args.edition, args.clientContext, Boolean(args.fileContexts?.length)) + draftGuidance + (operationGuidance ? `\n${operationGuidance}` : "");
+    system = buildInrAssistantSystemPrompt(args.displayName, args.accountContext, getInrAssistantAppKnowledge(latestRequest, 1_200, premiumSocialAccess), args.edition, args.clientContext, Boolean(args.fileContexts?.length)) + draftGuidance + (operationGuidance ? `\n${operationGuidance}` : "");
   }
   if (bytes({ system, messages }) + schemaBytes > 31_000) {
     // Keep a short reviewed path/condition even when rich action schemas need
     // most of the budget. Full procedures remain available through readAppGuide.
-    system = buildInrAssistantSystemPrompt(args.displayName, args.accountContext, getInrAssistantAppKnowledge(latestRequest, 650), args.edition, args.clientContext, Boolean(args.fileContexts?.length)) + draftGuidance + (operationGuidance ? `\n${operationGuidance}` : "");
+    system = buildInrAssistantSystemPrompt(args.displayName, args.accountContext, getInrAssistantAppKnowledge(latestRequest, 650, premiumSocialAccess), args.edition, args.clientContext, Boolean(args.fileContexts?.length)) + draftGuidance + (operationGuidance ? `\n${operationGuidance}` : "");
   }
   while (messages.length > 1 && bytes({ system, messages }) + schemaBytes > 31_000) messages.shift();
-  if (bytes({system,messages}) + schemaBytes > 30_500) system = buildInrAssistantSystemPrompt(args.displayName,undefined,getInrAssistantAppKnowledge(latestRequest,350),args.edition,args.clientContext,Boolean(args.fileContexts?.length),true) + continuityContext + draftGuidance + (operationGuidance ? `\n${operationGuidance}` : "");
+  if (bytes({system,messages}) + schemaBytes > 30_500) system = buildInrAssistantSystemPrompt(args.displayName,undefined,getInrAssistantAppKnowledge(latestRequest,350, premiumSocialAccess),args.edition,args.clientContext,Boolean(args.fileContexts?.length),true) + continuityContext + draftGuidance + (operationGuidance ? `\n${operationGuidance}` : "");
   const minimumVisuals = args.fileContexts?.filter(file => file.image || file.frames?.length).length ?? 0;
   let attachmentVisualBudget = 6;
   // Reduce only extra visual samples. Rebuild their exact transmission notes
@@ -1117,7 +1141,7 @@ export async function generateInrAssistantReply(args: InrAssistantGatewayArgs): 
               + (objectives.some(objective => objective.tool === "readAdvertisingCampaigns") ? `\nLectures ADS restant à vérifier : ${objectives.filter((objective,index) => objective.tool === "readAdvertisingCampaigns" && !inrAssistantObjectiveCompleted(objectives,index,receipts,appliedUi)).map(objective => objective.readMode).join(" → ") || "aucune"}.` : "")
               + (args.taskContext ? `\nReprise vérifiée de la tâche. Résultats enregistrés, à réutiliser sans refaire ces actions : ${JSON.stringify(publicTaskReceipts(args.taskContext.receipts)).slice(0,5000)}. La précision actuelle complète seulement cette tâche. Réponds dans la langue de ce message : ${JSON.stringify(spokenRequest).slice(0,500)}` : "")
               + (answerOnly ? "\nRépondez maintenant sans appeler d’outil. Utilisez seulement les faits déjà obtenus. Si le sujet ou une donnée indispensable manque, posez une question courte pour continuer. N’inventez ni résultat ni action exécutée." : "");
-            const continuationSystem = (guideLength:number) => buildInrAssistantSystemPrompt(args.displayName, undefined, readCounts.has("readAppGuide") || !guideLength ? undefined : getInrAssistantAppKnowledge(latestRequest,guideLength), args.edition,args.clientContext,Boolean(args.fileContexts?.length),true) + continuationSuffix;
+            const continuationSystem = (guideLength:number) => buildInrAssistantSystemPrompt(args.displayName, undefined, readCounts.has("readAppGuide") || !guideLength ? undefined : getInrAssistantAppKnowledge(latestRequest,guideLength, premiumSocialAccess), args.edition,args.clientContext,Boolean(args.fileContexts?.length),true) + continuationSuffix;
             continuingSystem = continuationSystem(1_800);
             const currentSchemas = await Promise.all(activeTools.map(async name => ({
               type: "function", name, description: tools[name].description,

@@ -14,7 +14,7 @@ const TOPICS: Readonly<Record<string, HelpKey>> = {
   "Agents IA": "agents", "Agent Publications": "agent-publications", "Agent Stats": "agent-stats", "Agent Emailings": "agent-emailing",
   "Mes devis": "quotes", "Créer un devis": "quotes", "Mes factures": "invoices", "Créer une facture": "invoices", Documents: "documents",
   Boutique: "shop", "Crédits médias": "shop", "Mon inertie": "shop", "Générateur de visibilité": "generator",
-  "Site web": "channels", "Google Business": "channels", Facebook: "channels", Instagram: "channels", Threads: "channels", LinkedIn: "channels", TikTok: "channels", YouTube: "channels", Pinterest: "channels", X: "channels", "iNr’Search": "channels", "iNr’Badge": "channels",
+  "Site web": "channels", "Google Business": "channels", Facebook: "channels", Instagram: "channels", Threads: "channels", Snapchat: "channels", Bluesky: "channels", Dailymotion: "channels", LinkedIn: "channels", TikTok: "channels", YouTube: "channels", Pinterest: "channels", X: "channels", "iNr’Search": "channels", "iNr’Badge": "channels",
 };
 
 const FR: Readonly<Record<HelpKey, Entry>> = {

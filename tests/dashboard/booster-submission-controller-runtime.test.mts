@@ -333,3 +333,28 @@ test("Booster records the account timezone rather than a hardcoded Paris timezon
  await f.api.performSchedulePublication([{channel:"gmb",scheduledAt:"2099-04-05T13:00:00Z"}],f.posts,null);
  assert.equal(f.scheduled[0].timezone,"America/New_York");
 });
+
+test("immediate and scheduled publication preserve an explicit Dailymotion audience without carrying it to Snapchat", async () => {
+  function dailyFixture() {
+    const f = fixture();
+    Object.assign(f.state, { selectedChannels: ["dailymotion", "snapchat"], dailymotionForKids: false, snapchatMode: "story", channelDetails: { dailymotion: {}, snapchat: {} } });
+    Object.assign(f.posts, { dailymotion: { title: "Video", content: "", cta: "" }, snapchat: { title: "", content: "", cta: "" } });
+    Object.assign(f.media, { persistentMediaWorkspaceEnabled: true, mediaPipelineCutoverEnabled: true, unifiedMediaConsumptionClientAvailable: true, videoFile: { name: "source.mp4", type: "video/mp4" }, mediaWorkspaceClientKey: "workspace-client" });
+    Object.assign(f.preparation, { resolveChannelMediaMode: () => "video", waitForPersistentWorkspaceReadiness: async () => "durable-workspace" });
+    return f;
+  }
+  const f = dailyFixture();
+  await f.api.performSchedulePublication([{ channel: "dailymotion", scheduledAt: "2099-04-05T10:00:00.000Z" }, { channel: "snapchat", scheduledAt: "2099-04-05T11:00:00.000Z" }], f.posts, null);
+  assert.equal(f.scheduled.length, 2);
+  const [daily, snap] = f.scheduled.map(row => (row.payload as Json).publishPayload as Json);
+  assert.equal(daily.dailymotionForKids, false);
+  assert.equal("snapchatMode" in daily, false);
+  assert.equal("dailymotionForKids" in snap, false);
+  assert.equal(snap.snapchatMode, "story");
+  const immediate = dailyFixture();
+  await immediate.api.runPublish();
+  assert.equal(immediate.requests.length, 1, JSON.stringify(immediate.writes.setPublishError));
+  assert.equal(immediate.requests[0].dailymotionForKids, false);
+  assert.equal(immediate.requests[0].snapchatMode, "story");
+  assert.deepEqual(immediate.writes.setEmptyContentWarningChannels, undefined);
+});

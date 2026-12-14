@@ -10,6 +10,7 @@ import {
   inrAgentManualReviewPublicationChannels,
   preparedInrAgentPublicationChannels,
   withInrAgentPublicationChannelReview,
+  unvalidatedInrAgentPublicationChannels,
 } from "@/lib/inrAgentPublicationChannelSelection";
 
 import { buildInternalCronHeaders } from "@/lib/cronAuth";
@@ -1676,9 +1677,12 @@ export async function scheduleReadyInrAgentAdminPublications(args: {
     const payload = asRecord(row.payload);
     const preparedChannels = preparedInrAgentPublicationChannels(payload, row.target_channels || []);
     const reviewedPayload = withInrAgentPublicationChannelReview(payload, preparedChannels, reviewChannels, row.id);
-    const onlyManualChannels = reviewChannels.length > 0
+    const heldChannels = unvalidatedInrAgentPublicationChannels(reviewedPayload);
+    const onlyManualChannels = heldChannels.length > 0
       && filterInrAgentPublicationChannels(reviewedPayload, preparedChannels).length === 0;
-    const manualReviewError = "TikTok attend la validation de ses paramètres avant programmation.";
+    const manualReviewError = heldChannels.includes("dailymotion")
+      ? "Indiquez si la vidéo Dailymotion est destinée aux enfants avant programmation."
+      : "TikTok attend la validation de ses paramètres avant programmation.";
     if (reviewedPayload !== payload || (onlyManualChannels && row.last_error !== manualReviewError)) {
       const reviewedAt = new Date().toISOString();
       const { data: updated, error: updateError } = await args.supabase.from("inr_agent_actions")

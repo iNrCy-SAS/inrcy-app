@@ -13,6 +13,9 @@ export type BoosterImageChannel =
   | "facebook"
   | "instagram"
   | "threads"
+  | "bluesky"
+  | "snapchat"
+  | "dailymotion"
   | "linkedin"
   | "x"
   | "tiktok"
@@ -31,6 +34,9 @@ const BOOSTER_IMAGE_SAFETY_BACKGROUND_BY_CHANNEL: Readonly<
   facebook: "black",
   instagram: "black",
   threads: "black",
+  bluesky: "black",
+  snapchat: "black",
+  dailymotion: "black",
   linkedin: "black",
   x: "black",
   tiktok: "black",
@@ -173,6 +179,9 @@ export const BOOSTER_IMAGE_CHANNEL_POLICIES: Readonly<
     tooWideTargetRatio: INSTAGRAM_MAX_RATIO,
   },
   threads: { supportsImages: true },
+  bluesky: { supportsImages: true },
+  snapchat: { supportsImages: true },
+  dailymotion: { supportsImages: false },
   linkedin: { supportsImages: true },
   x: { supportsImages: true },
   tiktok: { supportsImages: true },

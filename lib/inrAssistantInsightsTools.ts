@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantChannelAllowed, assistantHasSocialAccess } from "./inrAssistantPremiumSocial.ts";
 
 import { jsonSchema, tool } from "ai";
 import type { JSONSchema7 } from "@ai-sdk/provider";
@@ -19,8 +20,8 @@ const prose = (value: unknown, maximum: number) => sanitizeInrAssistantMemoryTex
 const number = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value < 1e14 ? value : null;
 const COUNTERS = ["users", "sessions", "pageviews", "clicks", "impressions", "engagementRate", "avgSessionDuration", "ctr"];
 function numeric(value: unknown) { const input = row(value); return Object.fromEntries(COUNTERS.filter(key => key in input).map(key => [key, number(input[key])])); }
-const CHANNELS = ["site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"] as const;
-const CHANNEL_LABELS = ["Site web", "Google Business", "Facebook", "Instagram", "Threads", "LinkedIn", "X", "TikTok", "YouTube", "Pinterest"];
+const CHANNELS = ["site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest", "snapchat", "bluesky", "dailymotion"] as const;
+const CHANNEL_LABELS = ["Site web", "Google Business", "Facebook", "Instagram", "Threads", "LinkedIn", "X", "TikTok", "YouTube", "Pinterest", "Snapchat", "Bluesky", "Dailymotion"];
 const SOURCE_COUNTERS = [...COUNTERS, "views", "video_views", "content_views", "page_media_view", "post_media_view_sum", "page_impressions", "post_impressions_sum", "impressionCount", "websiteClicks", "callClicks", "directionRequests", "conversations"];
 const iso = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 function inputRow(value: unknown, keys: string[]): Row {
@@ -117,7 +118,7 @@ async function nativeCall<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 /** Public Google reviews and numeric saved statistics, always in the server account. */
-export function createInrAssistantInsightsTools(options: { request: Request; accountId: string; actorUserId?: string; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; currentApprovalMessage?: string; resolvePreview?: (reference: string) => string | null; canStartWork?: () => boolean }) {
+export function createInrAssistantInsightsTools(options: { edition?: import("./dashboardEdition.ts").DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; request: Request; accountId: string; actorUserId?: string; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; currentApprovalMessage?: string; resolvePreview?: (reference: string) => string | null; canStartWork?: () => boolean }) {
   if (typeof options.accountId !== "string" || !options.accountId.trim() || options.accountId.length > 180 || typeof options.currentUserMessage !== "string") throw new Error("Périmètre de l’assistant invalide.");
   const observedReviews = new Map<string, { resourceName: string; reply: string; truncated: boolean; fingerprint?: string }>();
   let replyWork: Promise<Row> | undefined;
@@ -147,11 +148,18 @@ export function createInrAssistantInsightsTools(options: { request: Request; acc
           const saved = reads[0].status === "fulfilled" ? reads[0].value : null;
           const cockpit = reads[1].status === "fulfilled" ? reads[1].value : null;
           const snapshots = (saved && !saved.error && Array.isArray(saved.data) ? saved.data : []).map(row).filter(item => input.days == null || String(item.range_key).includes(`days=${input.days}|`)).slice(0, 4).map(item => {
-            const channels = Array.isArray(item.channels) ? item.channels.map(row).slice(0, 13).map(channel => ({
+            const premium = assistantHasSocialAccess(options);
+            const channels = Array.isArray(item.channels) ? item.channels.map(row).filter(channel =>
+              [channel.key,channel.channel,channel.label,channel.name].every(value => {
+                const label = String(value);
+                return (!/daily\s?motion/i.test(label) || assistantChannelAllowed(options, "dailymotion")) &&
+                  (premium || !/snapchat|blue\s?sky|bsky/i.test(label));
+              })).slice(0, premium ? 16 : 13).map(channel => ({
               label: prose(channel.label ?? channel.name ?? channel.channel, 60), ...numeric(channel),
             })) : [];
             const expires = iso(item.expires_at);
             const sources = CHANNELS.flatMap((channel, index) => {
+              if (!assistantChannelAllowed(options, channel)) return [];
               const metrics = row(item[`${channel}_totals`]), period = row(item[`${channel}_range`]);
               const errorValue = item[`${channel}_error`];
               const error = errorValue != null && errorValue !== "" && errorValue !== false && errorValue !== "false" || item[`${channel}_reconnect`] === true;

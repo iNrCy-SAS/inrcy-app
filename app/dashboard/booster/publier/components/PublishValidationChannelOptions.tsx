@@ -15,6 +15,11 @@ type Props = {
   pinterestBoardsLoading: boolean;
   pinterestBoardsError: string;
   onPinterestBoardChange: (boardId: string) => void;
+  dailymotionForKids?: boolean;
+  onDailymotionAudienceChange: (choice: boolean) => void;
+  snapchatMode: "story" | "spotlight";
+  snapchatMediaMode: ChannelMediaMode;
+  onSnapchatModeChange: (mode: "story" | "spotlight") => void;
   threadsPublicationMode: ThreadsPublicationMode;
   threadsPublicationPreferences: ThreadsPublicationPreferences;
   threadsPreferencesLoading: boolean;
@@ -87,6 +92,33 @@ export default function PublishValidationChannelOptions(props: Props) {
           {boards.map(board => <option key={board.id} value={board.id}>{board.name}</option>)}
         </select>
       </label>
+    </div>;
+  }
+  if (channel === "dailymotion") {
+    return <div className={css.options} data-channel-validation-options={channel}>
+      <p className={css.hint}>{t("dailymotion_audience")}</p>
+      <div className={css.choices} role="radiogroup" aria-required="true" aria-label={t("dailymotion_audience")}>
+        {[true, false].map(choice => <label key={String(choice)} className={css.choice} data-selected={props.dailymotionForKids === choice}>
+          <input type="radio" name="booster-dailymotion-audience" value={String(choice)} checked={props.dailymotionForKids === choice}
+            disabled={disabled} onChange={() => props.onDailymotionAudienceChange(choice)} />
+          <span>{t(choice ? "dailymotion_for_kids" : "dailymotion_not_for_kids")}</span>
+        </label>)}
+      </div>
+    </div>;
+  }
+  if (channel === "snapchat") {
+    const hasVideo = props.snapchatMediaMode === "video";
+    return <div className={css.options} data-channel-validation-options={channel}>
+      <div className={css.choices} role="radiogroup" aria-label="Snapchat">
+        {(["story", "spotlight"] as const).map(mode => <label key={mode} className={css.choice} data-selected={props.snapchatMode === mode}>
+          <input type="radio" name="booster-snapchat-mode" value={mode} checked={props.snapchatMode === mode}
+            disabled={disabled || (mode === "spotlight" && !hasVideo)}
+            onChange={() => props.onSnapchatModeChange(mode)} />
+          <span>{mode === "story" ? "Story" : "Spotlight"}</span>
+        </label>)}
+      </div>
+      <p className={css.hint}>{t(props.snapchatMode === "spotlight" ? "snapchat_spotlight_hint" : "snapchat_story_hint")}</p>
+      {!hasVideo && <p className={css.hint}>{t("snapchat_video_required")}</p>}
     </div>;
   }
   if (channel === "threads") {

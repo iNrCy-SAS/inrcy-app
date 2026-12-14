@@ -10,6 +10,8 @@ type DashboardViewerAccess = {
   actorUserId: string;
   activeAccountId: string;
   metaPilotEnabled: boolean;
+  premiumSocialAccess: boolean;
+  xChannelAccess: boolean;
   /** The current account may browse, but may not use paid actions. */
   paidActionsLocked: boolean;
 };
@@ -19,15 +21,19 @@ const DashboardViewerAccessContext = createContext<DashboardViewerAccess>({
   actorUserId: "",
   activeAccountId: "",
   metaPilotEnabled: false,
+  premiumSocialAccess: false,
+  xChannelAccess: false,
   paidActionsLocked: true,
 });
 
-export default function DashboardViewerAccessProvider({ viewerIsAdmin, viewerMetaPilotEnabled, actorUserId, activeAccountId, paidActionsLocked, children }: {
+export default function DashboardViewerAccessProvider({ viewerIsAdmin, viewerMetaPilotEnabled, premiumSocialAccess = false, xChannelAccess = false, actorUserId, activeAccountId, paidActionsLocked, children }: {
   viewerIsAdmin: boolean;
   /** Authenticated actor, distinct from the selected establishment/account. */
   actorUserId: string;
   /** Trusted server rollout availability for the resolved active account. */
   viewerMetaPilotEnabled: boolean;
+  premiumSocialAccess?: boolean;
+  xChannelAccess?: boolean;
   activeAccountId: string;
   paidActionsLocked: boolean;
   children: ReactNode;
@@ -44,8 +50,10 @@ export default function DashboardViewerAccessProvider({ viewerIsAdmin, viewerMet
     activeAccountId,
     viewerIsAdmin: viewerIsAdmin && browserAccountId === activeAccountId,
     metaPilotEnabled: viewerMetaPilotEnabled && browserAccountId === activeAccountId,
+    xChannelAccess: xChannelAccess && !paidActionsLocked && browserAccountId === activeAccountId,
+    premiumSocialAccess: premiumSocialAccess && !paidActionsLocked && browserAccountId === activeAccountId,
     paidActionsLocked: paidActionsLocked || browserAccountId !== activeAccountId,
-  }), [actorUserId, activeAccountId, browserAccountId, viewerIsAdmin, viewerMetaPilotEnabled, paidActionsLocked]);
+  }), [actorUserId, activeAccountId, browserAccountId, viewerIsAdmin, viewerMetaPilotEnabled, premiumSocialAccess, xChannelAccess, paidActionsLocked]);
   return <DashboardViewerAccessContext.Provider value={access}>{children}</DashboardViewerAccessContext.Provider>;
 }
 

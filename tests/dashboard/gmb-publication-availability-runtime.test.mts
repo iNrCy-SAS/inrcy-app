@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import * as release from "../../lib/socialChannelRelease.ts";
+import * as bubbleAccess from "../../lib/bubbleAccess.ts";
 
 // Offline route fixtures deliberately model heterogeneous provider JSON.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,7 +31,14 @@ function fixture(options: { cached?: string; live?: string; disabled?: boolean; 
   const modules = new Map<string, Value>();
   const dependencies: Record<string, Value> = {
     "next/server": { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
-    "@/lib/requireUser": { requireUser: async () => ({ supabase: db, activeUserId: USER, errorResponse: options.unauthenticated ? Response.json({ error: "Session expired" }, { status: 401 }) : null }) },
+    "@/lib/requireUser": { requireUser: async () => ({ supabase: db, activeUserId: USER, authUserId: "actor", errorResponse: options.unauthenticated ? Response.json({ error: "Session expired" }, { status: 401 }) : null }) },
+    "../../../../lib/socialChannelRelease.ts": release,
+    "@/lib/bubbleAccess": bubbleAccess,
+    "@/lib/xChannelAccess": { hasXChannelAccess: async (id: string, actor: string) => {
+      assert.equal(id, USER);
+      assert.equal(actor, "actor");
+      return false;
+    } },
     "@/lib/channelConnectionState": { getChannelConnectionStates: async (receivedDb: unknown, userId: string) => {
       assert.equal(receivedDb, db); assert.equal(userId, USER); stateReads++;
       const current = structuredClone(states);

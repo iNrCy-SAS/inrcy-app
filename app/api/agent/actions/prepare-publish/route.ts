@@ -189,6 +189,10 @@ export async function POST(request: Request) {
     instantMediaMixPromise,
     supabaseAdmin.from("pro_tools_configs").select("settings").eq("user_id", userId).maybeSingle(),
   ]);
+  if (availableChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+      !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, availableChannels, isCron ? undefined : authUserId)) {
+    return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+  }
   if (availableChannels.includes("threads") && threadsConfig.error) return NextResponse.json({ error: "Impossible de vérifier le format Threads." }, { status: 503 });
   if (availableChannels.includes("threads") && !(await (isCron ? isMetaChannelPilotEnabledForAccount(supabaseAdmin, userId) : isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, userId)))) return metaChannelPilotDeniedResponse();
   const threadsPreferences = normalizeThreadsPublicationPreferences(asRecord(asRecord(threadsConfig.data?.settings).threads).publicationPreferences);
@@ -219,19 +223,15 @@ export async function POST(request: Request) {
   let autoDisabledChannels: BoosterChannels[] = youtubeDisabledForImage
     ? ["youtube_shorts"]
     : [];
-  let channels = availableChannels.filter(
-    (channel) =>
-      // YouTube exige une vidéo. Une publication choisie en image conserve
-      // tous ses autres canaux et retire YouTube pour cette action seulement.
-      !(automaticMediaKind === "image" && channel === "youtube_shorts")
-  );
+  if (automaticMediaKind === "image" && availableChannels.includes("dailymotion")) autoDisabledChannels.push("dailymotion");
+  let channels = availableChannels.filter(channel => !autoDisabledChannels.includes(channel));
   if (!channels.length) {
     return NextResponse.json(
       {
-        error: youtubeDisabledForImage
-          ? "YouTube a été désactivé automatiquement : une vidéo est obligatoire pour publier sur ce canal. Activez un autre canal compatible avec les images."
+        error: autoDisabledChannels.length
+          ? "Les canaux sélectionnés nécessitent une vidéo. Ajoutez un canal compatible avec les images."
           : "Aucun canal Booster / Publier connecté et autorisé pour iNr’Agent.",
-        ...(youtubeDisabledForImage
+        ...(autoDisabledChannels.length
           ? {
               code: "INR_AGENT_IMAGE_NO_COMPATIBLE_CHANNEL",
               autoDisabledChannels,
@@ -386,7 +386,7 @@ export async function POST(request: Request) {
   const generatedAssetsByFormat: Record<string, ImageBankAsset[]> = {};
   const originalGenerationFormatPlan = generationFormatPlan;
   const fallbackImagePlan = generatedKind === "video" ? buildInrAgentMediaFormatPlan({
-    kind: "image", channels: channels.filter((channel) => channel !== "youtube_shorts" &&
+    kind: "image", channels: channels.filter((channel) => channel !== "youtube_shorts" && channel !== "dailymotion" &&
       (channel !== "threads" || threadsPublicationSettings?.mode !== "ghost")),
   }) : null;
   const recoveryCap = editorialTarget?.metadata.editorialRecoveryMediaCreditLimit;
@@ -416,7 +416,7 @@ export async function POST(request: Request) {
       enginePolicyVersion: mediaSnapshot.enginePolicyVersion === 2 ? 2 : undefined,
       legacyFrozenRequest: reuseMediaSnapshot && mediaSnapshot.enginePolicyVersion !== 2,
       engineSeed: mediaRequestScope,
-      allowImageFallback: !mediaChoice && channels.some((channel) => channel !== "youtube_shorts"),
+      allowImageFallback: !mediaChoice && channels.some((channel) => channel !== "youtube_shorts" && channel !== "dailymotion"),
       imageFallbackFormat: fallbackImagePlan?.defaultFormat,
     });
   };
@@ -526,13 +526,17 @@ export async function POST(request: Request) {
     );
   }
   if (imageFallbackUsed) {
-    // Keep the still for compatible destinations; YouTube accepts video only.
+    // A fallback image must never be sent to a video-only destination.
+    if (channels.includes("dailymotion")) {
+      autoDisabledChannels = [...new Set([...autoDisabledChannels, "dailymotion" as const])];
+      channels = channels.filter((channel) => channel !== "dailymotion");
+    }
     if (channels.includes("youtube_shorts")) {
       autoDisabledChannels = [...new Set([...autoDisabledChannels, "youtube_shorts" as const])];
       channels = channels.filter((channel) => channel !== "youtube_shorts");
     }
     if (!channels.length) return NextResponse.json({
-      error: "L’image de secours est conservée. YouTube exige une vidéo ; ajoutez un canal compatible avec les images pour préparer cette publication.",
+      error: "L’image de secours est conservée. Ajoutez un canal compatible avec les images pour préparer cette publication.",
       code: "INR_AGENT_IMAGE_NO_COMPATIBLE_CHANNEL", autoDisabledChannels,
     }, { status: 409 });
   }
@@ -676,6 +680,11 @@ export async function POST(request: Request) {
     ].filter(Boolean),
   };
   const mediaKind = media?.mediaType || media?.kind || "image";
+  if (mediaKind !== "video" && channels.includes("dailymotion")) {
+    channels = channels.filter(channel => channel !== "dailymotion");
+    autoDisabledChannels.push("dailymotion");
+  }
+  if (autoDisabledChannels.includes("dailymotion")) mediaSelectionTrace.warnings.push("dailymotion_disabled_image_publication");
   const youtubeDisabledForFinalImage =
     mediaKind !== "video" && channels.includes("youtube_shorts");
   if (youtubeDisabledForFinalImage) {
@@ -697,7 +706,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "YouTube a été désactivé automatiquement : une vidéo est obligatoire pour publier sur ce canal. Activez un autre canal compatible avec les images.",
+          "Les canaux sélectionnés nécessitent une vidéo. Ajoutez un canal compatible avec les images.",
         code: "INR_AGENT_IMAGE_NO_COMPATIBLE_CHANNEL",
         autoDisabledChannels,
       },
@@ -847,6 +856,7 @@ export async function POST(request: Request) {
       editorialFocus: publicationFocus,
       mediaSubjectSource,
       postByChannel: versions,
+      ...(channels.includes("snapchat") ? { snapchatMode: "story" } : {}),
       ...(threadsPublicationSettings ? { threadsPublicationSettings } : {}),
       ctaPolicy: {
         version: 1,

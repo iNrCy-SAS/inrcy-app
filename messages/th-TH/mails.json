@@ -1074,5 +1074,7 @@
   "editor_expand_label": "ขยายเครื่องมือแก้ไข",
   "editor_fullscreen_label": "เครื่องมือแก้ไขข้อความแบบเต็มหน้าจอ",
   "editor_shrink": "ย่อ",
-  "editor_shrink_label": "ย่อเครื่องมือแก้ไข"
+  "editor_shrink_label": "ย่อเครื่องมือแก้ไข",
+  "social_history_no_edit": "ไม่สามารถแก้ไขโพสต์นี้ได้อีกต่อไป",
+  "social_history_readonly": "อ่านอย่างเดียว ไม่สามารถแก้ไขหรือลบโพสต์นี้ได้"
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantChannelAllowed } from "./inrAssistantPremiumSocial.ts";
 import { jsonSchema, tool } from "ai";
 import type { JSONSchema7 } from "@ai-sdk/provider";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -12,7 +13,7 @@ import { ownedInrAssistantStatsReportDocument } from "./inrAssistantStatsReportD
 type Row = Record<string, unknown>;
 type Refresh = { channel: string | null; instructionQuote: string };
 type Reports = { reportId: string | null; offset: number };
-const CHANNELS = ["site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"];
+const CHANNELS = ["site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x", "bluesky", "snapchat", "dailymotion"];
 const REFRESH_SOURCES = [...CHANNELS, "inrbadge", "inr_search"];
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const LINK = { label: "iNr’Stats", href: "/dashboard/stats" };
@@ -48,8 +49,9 @@ function projectBlock(value: unknown) {
     opportunitiesEstimated: available ? numeric(block.opportunities) : null, capturedLeadsWeek: available ? numeric(leads.week) : null, capturedLeadsMonth: available ? numeric(leads.month) : null, valueEstimated: available ? numeric(block.estimatedValue) : null };
 }
 
-export function createInrAssistantStatsTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; canStartWork?: () => boolean }) {
+export function createInrAssistantStatsTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; canStartWork?: () => boolean }) {
   const accountId = id(options.accountId), actorUserId = id(options.actorUserId), { request, supabase } = options;
+  const sourcesAllowed = REFRESH_SOURCES.filter(key => assistantChannelAllowed(options, key));
   const fail = (status: string, message: string): Row => ({ ok: false, status, message, nextAction: LINK });
   async function access(write: boolean, agent = false) {
     if (request.signal.aborted || options.canStartWork?.() === false) return false;
@@ -62,11 +64,11 @@ export function createInrAssistantStatsTools(options: { request: Request; accoun
   const attempts = new Map<string, Promise<Row>>();
   const once = (key: string, action: () => Promise<Row>) => { if (!attempts.has(key)) attempts.set(key, guarded(true, action)); return attempts.get(key)!; };
   return {
-    readStatsEvolution: tool({ strict: true, description: "Lire les mesures réelles des trois mois calendaires de l’écran iNr’Stats → Évolution mensuelle : visibilité et clics par canal ou tous (channel=null), dates et écarts comparables. Utilise les mêmes fenêtres et calculs que l’écran, sans estimer les données absentes ni prétendre lire l’indice. Le mois courant exclut aujourd’hui ; avant sept jours les sources externes restent inconnues.", inputSchema: schema<{ channel: string | null }>({ channel: { type: ["string", "null"], enum: [null, ...REFRESH_SOURCES] } }, value => { const input = fields(value, ["channel"]); if (input.channel !== null && !REFRESH_SOURCES.includes(String(input.channel))) throw new Error("Canal invalide"); return { channel: input.channel as string | null }; }), execute: async raw => {
-      const input = fields(raw, ["channel"]); if (input.channel !== null && !REFRESH_SOURCES.includes(String(input.channel))) return fail("needs_details", "Choisissez un canal iNr’Stats.");
+    readStatsEvolution: tool({ strict: true, description: "Lire les mesures réelles des trois mois calendaires de l’écran iNr’Stats → Évolution mensuelle : visibilité et clics par canal ou tous (channel=null), dates et écarts comparables. Utilise les mêmes fenêtres et calculs que l’écran, sans estimer les données absentes ni prétendre lire l’indice. Le mois courant exclut aujourd’hui ; avant sept jours les sources externes restent inconnues.", inputSchema: schema<{ channel: string | null }>({ channel: { type: ["string", "null"], enum: [null, ...sourcesAllowed] } }, value => { const input = fields(value, ["channel"]); if (input.channel !== null && !REFRESH_SOURCES.includes(String(input.channel))) throw new Error("Canal invalide"); return { channel: input.channel as string | null }; }), execute: async raw => {
+      const input = fields(raw, ["channel"]); if (input.channel !== null && !sourcesAllowed.includes(String(input.channel))) return fail("needs_details", "Choisissez un canal iNr’Stats.");
       return guarded(false, async () => {
         const { readInrAssistantStatsEvolution } = await import("./inrAssistantStatsEvolution.ts");
-        return { ...await readInrAssistantStatsEvolution({ channel: input.channel as import("../app/dashboard/stats/stats.shared.types.ts").CubeKey | null, stillCurrent: () => access(false), read: async path => {
+        return { ...await readInrAssistantStatsEvolution({ edition: options.edition, premiumSocialAccess: options.premiumSocialAccess, xChannelAccess: options.xChannelAccess, channel: input.channel as import("../app/dashboard/stats/stats.shared.types.ts").CubeKey | null, stillCurrent: () => access(false), read: async path => {
           const response = path.startsWith("/api/inrstats/evolution")
             ? await (await import("@/app/api/inrstats/evolution/route")).GET()
             : await (await import("@/app/api/stats/overview/route")).GET(local(request, path, null, "GET"));
@@ -74,8 +76,10 @@ export function createInrAssistantStatsTools(options: { request: Request; accoun
         } }), nextAction: LINK };
       });
     } }),
-    refreshStatsSources: tool({ strict: true, description: "Actualiser maintenant les statistiques natives de tous les canaux (channel=null) ou d’un seul, y compris inrbadge/inr_search. Demande explicite actuelle requise. Retourne les sources réellement fraîches, indisponibles ou anciennes ; les valeurs absentes restent inconnues. Badge/Search exposent seulement une lecture native sans preuve de fraîcheur.", inputSchema: schema<Refresh>({ channel: { type: ["string", "null"], enum: [null, ...REFRESH_SOURCES] }, instructionQuote: { type: "string", maxLength: 1200 } }, parseRefresh), execute: async raw => {
-      const input = parseRefresh(raw); if (!instruction(options.currentUserMessage, input.instructionQuote, "refresh")) return fail("needs_instruction", "Précisez les statistiques à actualiser maintenant.");
+    refreshStatsSources: tool({ strict: true, description: "Actualiser maintenant les statistiques natives de tous les canaux (channel=null) ou d’un seul, y compris inrbadge/inr_search. Demande explicite actuelle requise. Retourne les sources réellement fraîches, indisponibles ou anciennes ; les valeurs absentes restent inconnues. Badge/Search exposent seulement une lecture native sans preuve de fraîcheur.", inputSchema: schema<Refresh>({ channel: { type: ["string", "null"], enum: [null, ...sourcesAllowed] }, instructionQuote: { type: "string", maxLength: 1200 } }, parseRefresh), execute: async raw => {
+      const input = parseRefresh(raw);
+      if (input.channel !== null && !sourcesAllowed.includes(input.channel)) return fail("blocked", "Ce canal nécessite un abonnement Premium actif.");
+      if (!instruction(options.currentUserMessage, input.instructionQuote, "refresh")) return fail("needs_instruction", "Précisez les statistiques à actualiser maintenant.");
       return once(`refresh:${input.channel ?? "all"}`, async () => {
         if (input.channel === "inrbadge" || input.channel === "inr_search") {
           const response = input.channel === "inrbadge"
@@ -96,7 +100,7 @@ export function createInrAssistantStatsTools(options: { request: Request; accoun
         if (!await access(false)) return fail("blocked", "L’établissement actif a changé.");
         if (!input.channel && data.ran !== true) return { ok: false, status: data.inProgress === true ? "processing" : "unchanged", message: "Aucun nouveau rafraîchissement terminé n’est confirmé.", nextAction: LINK };
         const sources = input.channel ? [projectBlock(row(row(data.periods)["30"]).block)] : Object.values(row(row(row(data.inrstats)["30"]).blocks)).map(projectBlock);
-        const known = sources.filter(source => CHANNELS.includes(source.channel));
+        const known = sources.filter(source => CHANNELS.includes(source.channel) && sourcesAllowed.includes(source.channel));
         if (!known.length || input.channel && known[0].channel !== input.channel) return fail("unknown", "La réponse ne confirme aucune source de statistiques attendue.");
         const fresh = known.filter(source => source.statsConnected && source.live && !source.error).length;
         return { ok: fresh > 0, status: fresh === known.length ? "refreshed" : fresh ? "partial" : "unavailable", sources: known, refreshedChannels: fresh, checkedAt: new Date().toISOString(), nextAction: LINK, message: "Résultat du rafraîchissement natif. Une source ancienne, déconnectée ou en erreur n’est pas présentée comme fraîche ; les opportunités et valeurs restent des estimations." };

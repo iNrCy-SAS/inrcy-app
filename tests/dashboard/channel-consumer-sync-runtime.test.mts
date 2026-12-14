@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- browser effects execute against isolated event and network adapters */
+import { isMetaPilotChannelVisible } from "../../lib/metaChannelUiAccess.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -65,6 +66,7 @@ function runEffect(path: string, marker: string, dependencies: Dict) {
   assert.ok(found, `Missing effect: ${marker}`);
   const events: string[] = [];
   function collectEvents(node: ts.Node) {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === "visibleConnectedChannels") events.push(node.getText(source));
     if (ts.isVariableDeclaration(node) && node.initializer && ts.isCallExpression(node.initializer)
       && node.initializer.expression.getText(source) === "useEffectEvent"
       && found!.getText(source).includes(node.name.getText(source))) {
@@ -244,8 +246,11 @@ for (const consumer of ["Booster", "iNrAgent"] as const) {
       setAgentConnectedChannels: (next: Dict) => applied.push(next),
       setConnectedChannelsAccountId: (next: string | null) => { connectedAccount = next; },
       writeCachedAgentViewSnapshot() {},
-      channelMapFromConnectionStates: (state: Dict) => ({ gmb: state.gmb.connected, threads: false }),
+      channelMapFromConnectionStates: (state: Dict) => ({ gmb: state.gmb.connected, threads: false, snapchat: true, x: true }),
+      isMetaPilotChannelVisible,
       metaPilotEnabled: false,
+      premiumSocialAccess: false,
+      xChannelAccess: false,
       i18nT: (key: string) => key,
     };
     const cleanup = consumer === "Booster"
@@ -263,7 +268,11 @@ for (const consumer of ["Booster", "iNrAgent"] as const) {
     await tick();
     assert.equal(applied.length, initialWrites + 1);
     assert.equal(applied.at(-1)?.gmb, false);
-    if (consumer === "iNrAgent") assert.equal(connectedAccount, "account-a");
+    if (consumer === "iNrAgent") {
+      assert.equal(connectedAccount, "account-a");
+      assert.equal(applied.at(-1)?.snapchat, false);
+      assert.equal(applied.at(-1)?.x, false);
+    }
     cleanup();
     b.confirm();
     await tick();
@@ -688,6 +697,6 @@ test("Booster: the first render reads the cached display using the trusted accou
   });
   assert.equal(bootstrap.accountId,"account-a");
   assert.equal(bootstrap.snapshot,snapshot);
-  const getInitial=modalInitializer("getInitialConnectedChannels")({initialConnectionBootstrap:bootstrap, initialConnectedChannels:undefined, metaPilotEnabled:false, useCallback:(callback:()=>unknown)=>callback});
+  const getInitial=modalInitializer("getInitialConnectedChannels")({initialConnectionBootstrap:bootstrap, initialConnectedChannels:undefined, metaPilotEnabled:false, premiumSocialAccess:false, xChannelAccess:false, useCallback:(callback:()=>unknown)=>callback});
   assert.deepEqual(getInitial(),snapshot.channels);
 });

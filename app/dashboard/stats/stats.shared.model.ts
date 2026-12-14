@@ -39,6 +39,9 @@ export function buildCubeModel(
         facebook: { connected: false },
         instagram: { connected: false },
         threads: { connected: false },
+        snapchat: { connected: false },
+        bluesky: { connected: false },
+        dailymotion: { connected: false },
         linkedin: { connected: false },
         x: { connected: false },
         tiktok: { connected: false },
@@ -57,8 +60,8 @@ export function buildCubeModel(
           ? { main: !!ov.sources?.gmb?.connected }
           : key === "facebook"
             ? { main: !!ov.sources?.facebook?.connected }
-            : key === "threads"
-              ? { main: !!ov.sources?.threads?.connected }
+            : key === "threads" || key === "snapchat" || key === "bluesky" || key === "dailymotion"
+              ? { main: !!ov.sources?.[key]?.connected }
             : key === "instagram"
               ? { main: !!ov.sources?.instagram?.connected }
               : key === "x"
@@ -141,6 +144,12 @@ export function buildCubeModel(
     };
   }
 
+  const postMetrics = key === "snapchat" || key === "bluesky" || key === "dailymotion" ? ov.sources?.[key]?.metrics : null;
+  const postScopeHint = postMetrics?.scope === "post_lifetime"
+    && Number.isInteger(postMetrics.postsMeasured) && Number.isInteger(postMetrics.postsPublished)
+    ? t("stats_social_lifetime", { measured: postMetrics.postsMeasured, published: postMetrics.postsPublished })
+    : undefined;
+
   const opportunityLabel =
     opp30 >= 14
       ? t("opportunity_high")
@@ -179,7 +188,7 @@ export function buildCubeModel(
               ? t("stats_tiktok_waiting_for_data")
               : key === "gmb" && provenance.length === 1 && provenance[0]?.label === t("visibilite_locale_afa9cdc9")
                 ? t("stats_gmb_distribution_unavailable")
-                : undefined,
+                : postScopeHint,
     visibilityStats: buildVisibilityStats(key, ov, locale, t),
     actionStats: buildActionStats(key, ov, locale, t),
     inrcyActivityStats: buildInrcyActivityStats(key, ov),
@@ -213,6 +222,9 @@ export function buildSummaryActionItems({
     facebook: !!models.find((m) => m.key === "facebook")?.connections.main,
     instagram: !!models.find((m) => m.key === "instagram")?.connections.main,
     threads: !!models.find((m) => m.key === "threads")?.connections.main,
+    snapchat: !!models.find((m) => m.key === "snapchat")?.connections.main,
+    bluesky: !!models.find((m) => m.key === "bluesky")?.connections.main,
+    dailymotion: !!models.find((m) => m.key === "dailymotion")?.connections.main,
     linkedin: !!models.find((m) => m.key === "linkedin")?.connections.main,
     x: !!models.find((m) => m.key === "x")?.connections.main,
     mails: !!models.find((m) => m.key === "mails")?.connections.main,
@@ -232,6 +244,9 @@ export function buildSummaryActionItems({
     facebook: "booster",
     instagram: "booster",
     threads: "booster",
+    snapchat: "booster",
+    bluesky: "booster",
+    dailymotion: "booster",
     linkedin: "booster",
     x: "booster",
     mails: "fideliser",
@@ -248,6 +263,9 @@ export function buildSummaryActionItems({
     facebook: "/dashboard?action=publish",
     instagram: "/dashboard?action=publish",
     threads: "/dashboard?action=publish",
+    snapchat: "/dashboard?action=publish",
+    bluesky: "/dashboard?action=publish",
+    dailymotion: "/dashboard?action=publish",
     linkedin: "/dashboard?action=publish",
     x: "/dashboard?action=publish",
     mails: "/dashboard/fideliser",
@@ -282,6 +300,9 @@ export function buildSummaryActionItems({
       badge: t("booster_8e4caec0"),
     },
     threads: { label: t("utiliser_booster_6138c57d"), kicker: t("relancez_votre_visibilite_locale_b7d7ba45"), motive: t("booster_permet_de_publier_rapidement_pour_c5c61333"), badge: t("booster_8e4caec0") },
+    snapchat: { label: t("utiliser_booster_6138c57d"), kicker: t("relancez_votre_visibilite_locale_b7d7ba45"), motive: t("booster_permet_de_publier_rapidement_pour_c5c61333"), badge: t("booster_8e4caec0") },
+    bluesky: { label: t("utiliser_booster_6138c57d"), kicker: t("relancez_votre_visibilite_locale_b7d7ba45"), motive: t("booster_permet_de_publier_rapidement_pour_c5c61333"), badge: t("booster_8e4caec0") },
+    dailymotion: { label: t("utiliser_booster_6138c57d"), kicker: t("relancez_votre_visibilite_locale_b7d7ba45"), motive: t("booster_permet_de_publier_rapidement_pour_c5c61333"), badge: t("booster_8e4caec0") },
     linkedin: {
       label: t("utiliser_booster_6138c57d"),
       kicker: t("renforcez_votre_credibilite_pro_a7ed6a65"),
@@ -359,6 +380,9 @@ export function buildSummaryActionItems({
       badge: t("connexion_a33c58f5"),
     },
     threads: { label: "Threads", kicker: t("activez_un_levier_social_local_ed260a0f"), motive: t("stats_connect_channel_to_activate"), badge: t("connexion_a33c58f5") },
+    snapchat: { label: "Snapchat", kicker: t("activez_un_levier_social_local_ed260a0f"), motive: t("stats_connect_channel_to_activate"), badge: t("connexion_a33c58f5") },
+    bluesky: { label: "Bluesky", kicker: t("activez_un_levier_social_local_ed260a0f"), motive: t("stats_connect_channel_to_activate"), badge: t("connexion_a33c58f5") },
+    dailymotion: { label: "Dailymotion", kicker: t("activez_un_levier_social_local_ed260a0f"), motive: t("stats_connect_channel_to_activate"), badge: t("connexion_a33c58f5") },
     linkedin: {
       label: t("connecter_linkedin_dd6eba4d"),
       kicker: t("activez_votre_credibilite_professionnelle_19ce03e5"),
@@ -417,6 +441,9 @@ export function buildSummaryActionItems({
     { key: "gmb" as CubeKey, opportunities: centralByCube.gmb, revenue: computedEstimatedByCube.gmb || summaryEstimatedByCube.gmb },
     { key: "facebook" as CubeKey, opportunities: centralByCube.facebook, revenue: computedEstimatedByCube.facebook || summaryEstimatedByCube.facebook },
     ...(models.some(model => model.key === "threads") ? [{ key: "threads" as CubeKey, opportunities: centralByCube.threads, revenue: computedEstimatedByCube.threads || summaryEstimatedByCube.threads }] : []),
+    ...(models.some(model => model.key === "snapchat") ? [{ key: "snapchat" as CubeKey, opportunities: centralByCube.snapchat, revenue: computedEstimatedByCube.snapchat || summaryEstimatedByCube.snapchat }] : []),
+    ...(models.some(model => model.key === "bluesky") ? [{ key: "bluesky" as CubeKey, opportunities: centralByCube.bluesky, revenue: computedEstimatedByCube.bluesky || summaryEstimatedByCube.bluesky }] : []),
+    ...(models.some(model => model.key === "dailymotion") ? [{ key: "dailymotion" as CubeKey, opportunities: centralByCube.dailymotion, revenue: computedEstimatedByCube.dailymotion || summaryEstimatedByCube.dailymotion }] : []),
     { key: "instagram" as CubeKey, opportunities: centralByCube.instagram, revenue: computedEstimatedByCube.instagram || summaryEstimatedByCube.instagram },
     { key: "linkedin" as CubeKey, opportunities: centralByCube.linkedin, revenue: computedEstimatedByCube.linkedin || summaryEstimatedByCube.linkedin },
     { key: "x" as CubeKey, opportunities: centralByCube.x, revenue: computedEstimatedByCube.x || summaryEstimatedByCube.x },
@@ -427,6 +454,9 @@ export function buildSummaryActionItems({
   ].map((item) => {
     const connected = connectionStateByCube[item.key];
     const model = models.find((candidate) => candidate.key === item.key);
+    if (model?.action.historyOnly) {
+      return { ...item, connected, label: "", kicker: "", motive: "", badge: "", actionHref: "", recommendedTool: undefined };
+    }
 
     return {
       ...item,

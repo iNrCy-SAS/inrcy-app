@@ -5,6 +5,15 @@ import { isBasicAssistantExecutionRequest } from "../../lib/inrAssistantEditionP
 
 const now=Date.parse("2026-10-26T21:00:00Z");
 function task(instruction:string,question:string):InrAssistantTaskState{return {version:1,instruction,question,actionRequestId:"account_turn-123",startedAt:new Date(now-60_000).toISOString(),expiresAt:new Date(now+60_000).toISOString(),outcome:"needs_input",requiredTools:inrAssistantRequiredTools(instruction),receipts:[]};}
+test("Premium channel URL changes and disconnects route to separate tools", () => {
+  for (const name of ["Bluesky", "Snapchat", "Dailymotion", "Daily Motion", "Bsky"]) {
+    assert.deepEqual(inrAssistantRequiredTools("Modifie mon lien " + name), ["updateChannelPublicUrl"]);
+    assert.deepEqual(inrAssistantRequiredTools("Remplace mon URL " + name), ["updateChannelPublicUrl"]);
+    assert.deepEqual(inrAssistantRequiredTools("Déconnecte " + name), ["applyChannelConfiguration"]);
+    assert.ok(!inrAssistantRequiredTools("Remplace la vidéo de mon post " + name).includes("applyChannelConfiguration"));
+  }
+});
+
 test("a precise reply completes only a recent server pending CTA task",()=>{
  const pending=task("Configure mes CTA partout.","Quel appel à l’action : site ou téléphone ?");
  const resolved=continueInrAssistantTask("Le téléphone, pour tous les canaux.",pending,now);

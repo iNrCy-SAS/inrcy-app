@@ -1,7 +1,7 @@
 import { getClientUserFacingErrorMessage as getSafeClientErrorMessage } from "@/lib/userFacingErrors";
 import { formatMailCampaignReason, formatMailCampaignResumeTime } from "@/lib/mailCampaignUiFeedback";
 import { useDashboardViewerAccess } from "../../_components/DashboardViewerAccessProvider";
-import { filterMetaPilotPayload } from "@/lib/metaChannelUiAccess";
+import { filterMetaPilotPayload, isMetaPilotChannelVisible } from "@/lib/metaChannelUiAccess";
 import { THREADS_PUBLICATION_CAPABILITIES } from "@/lib/inrsend/threadsCapabilities";
 import { INSTAGRAM_PUBLICATION_CAPABILITIES, canRemoveInstagramDraftLocally } from "@/lib/inrsend/instagramCapabilities";
 import { isInstagramDeletionUnconfirmed, normalizeInstagramDeletionResult, projectInstagramDeletionStatus } from "@/lib/inrsend/instagramDeletionStatus";
@@ -16,6 +16,7 @@ import { useInrAssistantSendEditorControls } from "../../_hooks/useInrAssistantS
 import { readSanitizedElementHtml, sanitizeHtml } from "@/lib/sanitizeHtml";
 import { editableHtmlToSiteText, renderBoosterSiteContentHtml, renderBoosterSiteInlineHtml, stripSiteTextFormatting } from "@/lib/boosterFormatting";
 import { PINTEREST_DESCRIPTION_MAX_LENGTH, PINTEREST_TITLE_MAX_LENGTH } from "@/lib/pinterestTextRules";
+import { premiumSocialHistory } from "../_lib/premiumSocialHistory";
 import { getPinterestPublicationEditText, orderPinterestPublicationEditImages } from "../_lib/pinterestPublicationEditText";
 import { getInstagramPublicationEditText } from "../_lib/instagramPublicationEditText";
 import { INSTAGRAM_CAPTION_MAX_LENGTH } from "@/lib/instagramCaptionLimits";
@@ -484,7 +485,7 @@ function isAccountingDashboardHref(value: unknown) {
 }
 
 export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
-  const { metaPilotEnabled, activeAccountId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId } = useDashboardViewerAccess();
   const { paidActionsLocked, subscriptionLabel, openSubscription } = usePaidMediaAction();
   const i18nT = useTranslations("mails");
   const boosterT = useTranslations("booster");
@@ -1093,11 +1094,19 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
 
   const publicationDisplayKey = React.useMemo<DisplayKey>(() => {
     const key = String(activePublicationEditChannelKey || "");
-    if ([ "site_web", "inr_search", "gmb", "facebook", "instagram", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"].includes(key)) {
+    if ([ "site_web", "inr_search", "gmb", "facebook", "instagram", "threads", "snapchat", "bluesky", "dailymotion", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"].includes(key)) {
       return key as DisplayKey;
     }
     return "facebook";
   }, [activePublicationEditChannelKey]);
+  const dailymotionEdit = publicationDisplayKey === "dailymotion";
+  const dailymotionVideoUrl = dailymotionEdit && !activePublicationEditVideo?.removed ? activePublicationEditVideo?.previewUrl || "" : "";
+  const dailymotionAudience = dailymotionVideoUrl && publicationEditForm.dailymotionAudience?.videoUrl === dailymotionVideoUrl
+    ? publicationEditForm.dailymotionAudience.forKids : undefined;
+  const dailymotionEditIssue = !dailymotionEdit ? null : !dailymotionVideoUrl ? boosterT("dailymotion_video_required")
+    : !publicationEditForm.title.trim() ? boosterT("dailymotion_title_required")
+    : Array.from(publicationEditForm.title.trim()).length > 255 || Array.from(publicationEditForm.content.trim()).length > 3000 ? boosterT("dailymotion_format_hint")
+    : dailymotionAudience === undefined ? boosterT("dailymotion_audience_required") : null;
   const publicationEditHasForbiddenXUrl =
     activePublicationEditChannelKey === "x" &&
     [
@@ -1426,22 +1435,34 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     setDetailsChannelKey(channelKey);
   }, [activePublicationEditChannelKey, confirmDiscardPublicationEdit, setDetailsActionError, setDetailsActionSuccess, setDetailsChannelKey, setDetailsEditMode]);
 
-  const localPublicationPayload = detailsItem?.source === "app_events" ? filterMetaPilotPayload(projectInstagramDeletionStatus(normalizeSiteWebPublicationPayload(detailsItem.raw?.payload || null)), metaPilotEnabled) : null;
+  const localPublicationPayload = detailsItem?.source === "app_events" ? filterMetaPilotPayload(projectInstagramDeletionStatus(normalizeSiteWebPublicationPayload(detailsItem.raw?.payload || null)), metaPilotEnabled, premiumSocialAccess, xChannelAccess) : null;
   const localExtractedChannels = detailsItem?.source === "app_events" ? extractChannelPublications(localPublicationPayload).map(entry => ({ ...entry, label: localizedPublicationChannelLabel(entry.key, i18nT) })) : [];
-  const localPublicationEntries = detailsItem?.source !== "app_events" ? [] : localExtractedChannels.length ? localExtractedChannels
+  const localPublicationEntries = (detailsItem?.source !== "app_events" ? [] : localExtractedChannels.length ? localExtractedChannels
     : orderChannelKeys((detailsItem.channels?.length ? detailsItem.channels : [detailsItem.target]).filter(Boolean).map((channel: unknown) => String(channel)))
-      .map(key => ({ key, label: localizedPublicationChannelLabel(key, i18nT), parts: extractPublicationParts(localPublicationPayload) }));
+      .map(key => ({ key, label: localizedPublicationChannelLabel(key, i18nT), parts: extractPublicationParts(localPublicationPayload) })))
+      .filter(entry => isMetaPilotChannelVisible(entry.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
   const localActiveEntry = localPublicationEntries.find(entry => entry.key === detailsChannelKey) || localPublicationEntries[0] || null;
-  const beginPublicationEdit = () => { setPublicationEditDirty(false); setDetailsEditMode(true); setDetailsActionError(null); setDetailsActionSuccess(null); };
-  const bindNativeEditor = useInrAssistantSendEditorControls({ enabled: open && detailsItem?.folder === "publications" && detailsItem.source === "app_events",
+  const localPersistedResult = localActiveEntry ? localPublicationPayload?.results?.[localActiveEntry.key] : null;
+  const localLiveResult = localActiveEntry ? getLivePublicationResult(publicationLiveStatus, localActiveEntry.key) : null;
+  const localSocialHistory = premiumSocialAccess ? premiumSocialHistory(
+    localActiveEntry?.key, String(detailsItem?.status || detailsItem?.raw?.status || "").toLowerCase() === "draft",
+    localLiveResult || localPersistedResult,
+  ) : null;
+  const premiumHistoryReadOnly = localSocialHistory !== null && !localSocialHistory.canRetry;
+  const beginPublicationEdit = () => {
+    if (premiumHistoryReadOnly) return;
+    setPublicationEditDirty(false);
+    setDetailsEditMode(true);
+    setDetailsActionError(null);
+    setDetailsActionSuccess(null);
+  };
+  const bindNativeEditor = useInrAssistantSendEditorControls({ enabled: open && !!localActiveEntry && !premiumHistoryReadOnly && detailsItem?.folder === "publications" && detailsItem.source === "app_events",
     busy: detailsActionBusy || navigationBusy, stateKey: JSON.stringify([detailsItem, localActiveEntry?.key]), editing: detailsEditMode, libraryOpen: publicationMediaLibraryOpen, studioTab: publicationStudioTab,
     edit: beginPublicationEdit, library: openPublicationMediaLibrary, generate: guard => openPublicationMediaGenerator(undefined, guard),
     videoRetouch: guard => { if (!localActiveEntry) throw new Error("No active publication channel"); return openPublicationVideoRetoucher(localActiveEntry.key, guard); }, closeLibrary: closePublicationMediaLibrary });
   const bindNativeHistoryLink = useInrAssistantSendNativeLinks({ enabled: open && detailsItem?.folder === "publications" && !detailsEditMode,
     busy: detailsActionBusy || navigationBusy,
     stateKey: JSON.stringify([detailsItem, localActiveEntry?.key, publicationLiveStatus, open, detailsEditMode]) });
-  const localPersistedResult = localActiveEntry ? localPublicationPayload?.results?.[localActiveEntry.key] : null;
-  const localLiveResult = localActiveEntry ? getLivePublicationResult(publicationLiveStatus, localActiveEntry.key) : null;
   const localDeleted = isDeletedChannelResult(localActiveEntry?.key === "instagram" ? normalizeInstagramDeletionResult(localLiveResult || localPersistedResult) : localLiveResult || localPersistedResult);
   useInrAssistantSendDetailsControls({ enabled: !!detailsItem && detailsItem.folder === "publications", open,
     itemId: detailsItem?.id ?? null, channel: localActiveEntry?.key ?? null, visibleChannels: localPublicationEntries.map(entry => entry.key),
@@ -1655,7 +1676,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                 {!detailsItem ? (
                   <div style={{ color: "rgba(255,255,255,0.65)" }}>{i18nT("selectionne_un_element_523f9c88")}</div>
                 ) : (() => {
-                  const payload = detailsItem.source === "app_events" ? filterMetaPilotPayload(projectInstagramDeletionStatus(normalizeSiteWebPublicationPayload((detailsItem as any)?.raw?.payload || null)), metaPilotEnabled) : null;
+                  const payload = detailsItem.source === "app_events" ? filterMetaPilotPayload(projectInstagramDeletionStatus(normalizeSiteWebPublicationPayload((detailsItem as any)?.raw?.payload || null)), metaPilotEnabled, premiumSocialAccess, xChannelAccess) : null;
                   const publicationId = detailsItem.source === "app_events" ? String(payload?.publication_id || "").trim() : "";
                   const defaultParts = detailsItem.source === "app_events" ? extractPublicationParts(payload) : {};
                   const publicationChannelEntries = localPublicationEntries;
@@ -1719,6 +1740,11 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                         runtimeT,
                       )
                     : null;
+                  const pendingSpotlight = activePublicationEntry?.key === "snapchat" && activePublicationStatusMeta?.tone === "pending"
+                    && activePublicationResult?.snapchat_mode !== "story"
+                    && (activePublicationLiveEntry?.status || activePublicationResult?.status) === "processing"
+                    && (activePublicationLiveEntry?.ok ?? activePublicationResult?.ok) === true
+                    ? boosterT("snapchat_spotlight_processing") : "";
                   const activePublicationStatusTime = formatPublicationStatusCheckedAt(
                     (isTiktokPublicationEntry ? tiktokStatusMeta?.checkedAt : "") || publicationStatusCheckedAt,
                     locale,
@@ -1803,6 +1829,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                   const instagramLocalRemovalAllowed = canRemoveInstagramDraftLocally(activePublicationResult, payload?.results_delivery) && canRemoveInstagramDraftLocally(activePublicationResult, publicationLiveStatus?.results_delivery) && canRemoveInstagramDraftLocally(activePublicationResult, publicationLiveStatus?.summary?.entries);
                   const instagramPublishedDeleteUnavailable = activePublicationEntry?.key === "instagram" && !isDraftItem && !INSTAGRAM_PUBLICATION_CAPABILITIES.deletePublished && !instagramLocalRemovalAllowed;
                   const threadsPublishedEditUnavailable = activePublicationEntry?.key === "threads" && !isDraftItem && (!activePublicationFailed || Boolean(activePublicationResult?.external_id || activePublicationResult?.thread_id)) && !THREADS_PUBLICATION_CAPABILITIES.editPublished;
+                  const socialHistory = premiumSocialAccess ? premiumSocialHistory(activePublicationEntry?.key, isDraftItem, activePublicationResult) : null;
                   const publicationPreviewData = (() => {
                     if (detailsItem.source !== "app_events" || !activePublicationEntry) return null;
                     const selectedAssets = detailsEditMode
@@ -2143,7 +2170,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                   ) : null}
                                   {!isDraftItem && activePublicationStatusMeta ? (
                                     <div
-                                      title={activePublicationStatusMeta.title}
+                                      title={pendingSpotlight || activePublicationStatusMeta.title}
                                       style={{
                                         ...getPublicationStatusPillStyle(activePublicationStatusMeta.tone),
                                         display: "inline-flex",
@@ -2196,6 +2223,12 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                       style={{ textDecoration: "none" }}
                                     >
                                       {activeChannelAccountActionLabel}
+                                    </a>
+                                  ) : null}
+                                  {premiumSocialAccess && socialHistory?.href ? (
+                                    <a className={styles.btnPrimary} target="_blank" rel="noopener noreferrer"
+                                      href={socialHistory.href} ref={bindNativeHistoryLink("publication", socialHistory.href)}>
+                                      {i18nT("voir_la_publication_d6d6819f")}
                                     </a>
                                   ) : null}
                                   {isXPublicationEntry && !isDraftItem ? (
@@ -2284,6 +2317,10 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                       disabled={detailsActionBusy}
                                     >
                                       {i18nT("reprendre_l_edition_0d6c9774")}{" "}</button>
+                                  ) : socialHistory && !socialHistory.canRetry ? (
+                                    <span role="note" style={{ maxWidth: 340, fontSize: 12, color: "rgba(255,255,255,0.75)" }}>
+                                      {i18nT(socialHistory.canDelete ? "social_history_no_edit" : "social_history_readonly")}
+                                    </span>
                                   ) : detailsEditMode ? (
                                     <button
                                       type="button"
@@ -2293,6 +2330,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                       style={paidActionsLocked ? { filter: "grayscale(1)", opacity: 0.65 } : undefined}
                                       disabled={!paidActionsLocked && (
                                         detailsActionBusy ||
+                                        Boolean(dailymotionEditIssue) ||
                                         publicationEditHasForbiddenXUrl ||
                                         Boolean(pinterestPublicationText?.issues.length) ||
                                         Boolean(instagramPublicationText?.issue)
@@ -2314,7 +2352,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                   )}
                                   {isThreadsGhost ? <span role="note" style={{ fontSize: 12, color: "rgba(255,255,255,0.7)" }}>{i18nT("threads_mode_ghost")} · {i18nT("threads_ghost_text_only")}</span> : null}
                                   {threadsPublishedEditUnavailable ? <span role="note" style={{ fontSize: 12, color: "rgba(255,255,255,0.7)" }}>{i18nT("threads_edit_unsupported")}</span> : null}
-                                  {!isDraftItem && !isExternalVideoPublicationEntry ? (
+                                  {(!socialHistory || socialHistory.canDelete) && (!isDraftItem && !isExternalVideoPublicationEntry ? (
                                     <div style={{ display: "grid", gap: 6, minWidth: 0, maxWidth: 300 }}>
                                       <button
                                         type="button"
@@ -2343,7 +2381,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                         </span>
                                       ) : null}
                                     </div>
-                                  ) : null}
+                                  ) : null)}
                                 </div>
                               ) : isDraftItem ? (
                                 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginLeft: "auto" }}>
@@ -2441,6 +2479,10 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                               <b>{i18nT("youtube_3f8b5798")}</b> {" "}{i18nT("inrsend_garde_le_statut_et_le_1b4364e2")}{" "}</div>
                           ) : null}
 
+                          {detailsItem.source === "app_events" && pendingSpotlight ? (
+                            <div className={styles.detailsSub} role="status">{pendingSpotlight}</div>
+                          ) : null}
+
                           {detailsItem.source === "app_events" && activePublicationFailed && !activePublicationDeleted ? (
                             <div className={styles.detailsError}>
                               <b>{i18nT("statut_b20e7fc2")}</b> {" "}{i18nT("publication_echouee_3078a063")}{" "}</div>
@@ -2507,7 +2549,18 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                   <div className={styles.publicationParts}>
                                     {detailsEditMode && !activePublicationDeleted ? (
                                       <>
-                                        <div>
+                                        {premiumSocialAccess && dailymotionEdit && <label>
+                                          <span className={styles.publicationLabel}>{boosterT("dailymotion_audience")}</span>
+                                          <select className={styles.publicationFieldInput} required disabled={detailsActionBusy || !dailymotionVideoUrl}
+                                            value={dailymotionAudience === undefined ? "" : String(dailymotionAudience)}
+                                            onChange={event => updatePublicationEdit({ dailymotionAudience: { videoUrl: dailymotionVideoUrl, forKids: event.target.value === "true" } })}>
+                                            <option value="" disabled>—</option>
+                                            <option value="true">{boosterT("dailymotion_for_kids")}</option>
+                                            <option value="false">{boosterT("dailymotion_not_for_kids")}</option>
+                                          </select>
+                                          {dailymotionEditIssue && <span role="status">{dailymotionEditIssue}</span>}
+                                        </label>}
+                                        {publicationDisplayKey !== "snapchat" && <div>
                                           <div className={styles.publicationLabel}>{i18nT("titre_eb97899a")}</div>
                                           {isMobileViewport ? (
                                             <textarea
@@ -2538,7 +2591,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                               {pinterestTitleIssue ? <div role="alert">{i18nT("pinterest_publication_title_too_long", { count: pinterestTitleIssue.excess })}</div> : null}
                                             </div>
                                           ) : null}
-                                        </div>
+                                        </div>}
                                         <div>
                                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
                                             <div className={styles.publicationLabel} style={{ marginBottom: 0 }}>{i18nT("contenu_f3cb82af")}</div>
@@ -2907,7 +2960,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
 
                         {detailsItem.source === "app_events" && activePublicationEntry && !activePublicationDeleted ? (
                           <>
-                            {detailsEditMode && !isVideoPublication ? (
+                            {detailsEditMode && !isVideoPublication && !dailymotionEdit ? (
                               <InrcyCameraCaptureModal
                                 open={publicationCameraOpen}
                                 title={i18nT("appareil_inrcy_7b70f4b8")}
@@ -2925,6 +2978,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                   id={publicationEditFileInputId}
                                   type="file"
                                   accept={BOOSTER_IMAGE_ACCEPT}
+                                  disabled={dailymotionEdit}
                                   multiple
                                   className={styles.hiddenFileInput}
                                   onChange={(e) => {
@@ -2965,14 +3019,14 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                 <MediaLibraryPickerModal
                                   open={publicationMediaLibraryOpen}
                                   title={i18nT("ajouter_depuis_la_mediatheque_d0f700b2")}
-                                  subtitle={i18nT("selectionnez_une_image_ou_une_video_470b88e8")}
-                                  accept="all"
-                                  multiple
-                                  maxSelection={5}
+                                  subtitle={dailymotionEdit ? boosterT("dailymotion_video_required") : i18nT("selectionnez_une_image_ou_une_video_470b88e8")}
+                                  accept={dailymotionEdit ? "video" : "all"}
+                                  multiple={!dailymotionEdit}
+                                  maxSelection={dailymotionEdit ? 1 : 5}
                                   maxImageBytes={BOOSTER_MAX_IMAGE_BYTES}
                                   maxVideoBytes={BOOSTER_MAX_VIDEO_BYTES}
                                   confirmLabel={i18nT("utiliser_la_selection_a62d5ca0")}
-                                  selectedHint={i18nT("choisissez_jusqu_a_5_images_ou_e00ddfb0")}
+                                  selectedHint={dailymotionEdit ? boosterT("dailymotion_format_hint") : i18nT("choisissez_jusqu_a_5_images_ou_e00ddfb0")}
                                   onOpenOptimizer={openPublicationOptimizerForLibraryItem}
                                   onOversizedMedia={openPublicationOptimizerForLibraryItem}
                                   onClose={closePublicationMediaLibrary}
@@ -2985,7 +3039,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                               </>
                             ) : null}
 
-                            {(detailsEditMode ? (activePublicationEditVideo?.removed ? false : Boolean(activePublicationEditVideo?.previewUrl) || isVideoPublication) : isVideoPublication) ? (
+                            {(detailsEditMode ? dailymotionEdit || (activePublicationEditVideo?.removed ? false : Boolean(activePublicationEditVideo?.previewUrl) || isVideoPublication) : isVideoPublication) ? (
                               <section
                                 className={styles.detailSectionCard}
                                 style={{
@@ -3012,8 +3066,8 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                                         image={{
                                           onSelect: () =>
                                             document.getElementById(publicationEditFileInputId)?.click(),
-                                          disabled: activePublicationEditAssets.length >= 5,
-                                          disabledReason: i18nT("5_images_maximum_9dbf4291"),
+                                          disabled: dailymotionEdit || activePublicationEditAssets.length >= 5,
+                                          disabledReason: dailymotionEdit ? boosterT("dailymotion_video_required") : i18nT("5_images_maximum_9dbf4291"),
                                           maxSelection: Math.max(
                                             0,
                                             5 - activePublicationEditAssets.length,

@@ -8,13 +8,27 @@ import * as badge from "../../lib/inrBadge.ts";
 import * as ctaPhones from "../../lib/ctaPhoneNumbers.ts";
 
 const ACCOUNT = "00000000-0000-4000-8000-000000000011";
+
+test("the public page rechecks cached premium links without mutating the shared page or exposing a previous profile", async () => {
+  const cachedPage = { userId: ACCOUNT, socialLinks: [
+    {key:"website",url:"https://site.example"},
+    {key:"snapchat",url:"https://www.snapchat.com/add/old"},
+    {key:"bluesky",url:"https://bsky.app/profile/old.example"},
+  ] };
+  const denied = await publicLoader({}, { cachedPage }).load();
+  assert.deepEqual(denied.socialLinks, [cachedPage.socialLinks[0]]);
+  const profiles = { bluesky:"https://bsky.app/profile/new.example" };
+  const active = await publicLoader({}, { cachedPage, profiles }).load();
+  assert.deepEqual(active.socialLinks, [cachedPage.socialLinks[0],{key:"bluesky",url:profiles.bluesky}]);
+  assert.equal(cachedPage.socialLinks.length,3);
+});
 const PHONE = "06 12 34 56 78";
 const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
 const compile = (file: string) => ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- controlled offline module harness
 type Dict = Record<string, any>;
 
-function publicLoader(config: Dict = {}, options: { profile?: Dict | null; business?: Dict; ownerProfile?: Dict; profileError?: boolean; allowed?: boolean } = {}) {
+function publicLoader(config: Dict = {}, options: { cachedPage?: Dict; profiles?: Dict; profile?: Dict | null; business?: Dict; ownerProfile?: Dict; profileError?: boolean; allowed?: boolean } = {}) {
   const profile = options.profile === undefined ? { user_id: ACCOUNT, company_legal_name: "Entreprise exemple", first_name: "Jean", last_name: "Durand", phone: PHONE, contact_email: "prive@example.com", hq_address: "15 rue Privée", hq_zip: "75001", hq_city: "Paris", hq_country: "France" } : options.profile;
   const business = options.business ?? { sector: "artisan", business_description: "Appelez le 06 12 34 56 78 ou +33 6 12 34 56 78. Écrivez à prive@example.com au 15 rue Privée 75001.", services: ["Prestation"], intervention_zones: ["Région parisienne"], strengths: ["Expérience"], customer_typologies: ["Particuliers"] };
   const settings = { inrSearch: { enabled: true, slug: "exemple", pageTitle: "Entreprise exemple", ...config } };
@@ -31,7 +45,8 @@ function publicLoader(config: Dict = {}, options: { profile?: Dict | null; busin
   channels.site_web.url = "https://business.example.com";
   channels.gmb.url = "https://maps.example.com/lieu";
   const deps: Dict = {
-    react: { cache: (fn: unknown) => fn }, "next/cache": { unstable_cache: (fn: unknown) => fn },
+    react: { cache: (fn: unknown) => fn }, "next/cache": { unstable_cache: (fn: unknown) => options.cachedPage ? async () => options.cachedPage : fn },
+    "@/lib/inrBadgeSocial": { activeSocialProfiles: async (accountId: string) => { assert.equal(accountId, ACCOUNT); return options.profiles ?? {}; } },
     "@/lib/inrSearchDisplaySettings": policy,
     "@/lib/activitySectors": { getActivitySectorLabel: () => "Artisanat", decodeBusinessSector: () => ({ sectorCategory: "artisan", profession: "Artisan" }) },
     "@/lib/channelConnectionState": { getChannelConnectionStates: async () => channels },

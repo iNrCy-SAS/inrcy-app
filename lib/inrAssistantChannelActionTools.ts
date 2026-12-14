@@ -1,4 +1,5 @@
 import "server-only";
+import { assistantChannelAllowed } from "./inrAssistantPremiumSocial.ts";
 import { jsonSchema, tool } from "ai";
 import type { JSONSchema7 } from "@ai-sdk/provider";
 import type { DashboardEdition } from "./dashboardEdition.ts";
@@ -25,7 +26,7 @@ function local(source: Request, path: string, method = "GET", body?: unknown) {
 }
 const aliases: Record<string, RegExp> = {
   inrbadge: /\b(?:inr[’'\s_-]*)?badge\b/, inr_search: /\b(?:inr[’'\s_-]*)?search\b/, inr_directory: /\b(?:annuaire|inr[’'\s_-]*directory)\b/,
-  gmb: /\b(?:google(?: business)?|gmb|fiche google)\b/, site_web: /\b(?:site|web)\b/, facebook: /\bfacebook\b/, instagram: /\binstagram\b/, threads: /\bthreads\b/, linkedin: /\blinkedin\b/, tiktok: /\btiktok\b/, youtube_shorts: /\byoutube|shorts\b/, pinterest: /\bpinterest\b/, x: /\b(?:x|twitter)\b/,
+  gmb: /\b(?:google(?: business)?|gmb|fiche google)\b/, site_web: /\b(?:site|web)\b/, facebook: /\bfacebook\b/, instagram: /\binstagram\b/, threads: /\bthreads\b/, bluesky: /\b(?:blue\s?sky|bsky)\b/, dailymotion: /\bdaily\s?motion\b/, snapchat: /\bsnapchat\b/, linkedin: /\blinkedin\b/, tiktok: /\btiktok\b/, youtube_shorts: /\byoutube|shorts\b/, pinterest: /\bpinterest\b/, x: /\b(?:x|twitter)\b/,
 };
 /** Only the current unquoted request authorizes writes. Questions/conditions/future orders do not. */
 function instruction(message: string, quote: string, channel: string) {
@@ -76,8 +77,9 @@ function proposedProfile(current: GoogleBusinessProfile, raw: unknown) {
 const profileFingerprint = (snapshot: Row) => assistantActionFingerprint({ accountName: snapshot.accountName, locationName: snapshot.locationName, version: snapshot.version });
 
 /** Server-side adapters to the exact native channel routes. Never performs OAuth or accepts an arbitrary endpoint/account. */
-export function createInrAssistantChannelActionTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
+export function createInrAssistantChannelActionTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
   const { request, accountId, actorUserId, currentUserMessage } = options;
+  const editableChannels = EDITABLE_CHANNEL_PUBLIC_URL_CHANNELS.filter(channel => assistantChannelAllowed(options, channel));
   const attempts = new Map<string, Promise<Row>>();
   const fail = (status: string, message: string, channel = "gmb"): Row => ({ ok: false, status, message, nextAction: link(channel) });
   const scope = async (_write = false) => { if (request.signal.aborted || options.canStartWork?.() === false) return false; const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId && auth.authUserId === actorUserId; };
@@ -119,10 +121,10 @@ export function createInrAssistantChannelActionTools(options: { request: Request
         });
       } }),
     updateChannelPublicUrl: tool({ strict: true, description: "Corriger le lien public d’un canal sur ordre explicite contenant le lien exact. Même validation de domaine/chemin et même API que le bouton natif. Pour LinkedIn choisir explicitement profil personnel ou organisation. Ne connecte aucun compte et ne change aucun identifiant OAuth.",
-      inputSchema: jsonSchema<{ channel: EditableChannelPublicUrlChannel; url: string; target: "profile" | "organization" | null; instructionQuote: string }>(objectSchema({ channel: { type: "string", enum: [...EDITABLE_CHANNEL_PUBLIC_URL_CHANNELS] }, url: { type: "string", maxLength: 2048 }, target: { type: ["string", "null"], enum: ["profile", "organization", null] }, instructionQuote: { type: "string", maxLength: 1200 } })),
+      inputSchema: jsonSchema<{ channel: EditableChannelPublicUrlChannel; url: string; target: "profile" | "organization" | null; instructionQuote: string }>(objectSchema({ channel: { type: "string", enum: editableChannels }, url: { type: "string", maxLength: 2048 }, target: { type: ["string", "null"], enum: ["profile", "organization", null] }, instructionQuote: { type: "string", maxLength: 1200 } })),
       execute: async raw => {
         const input = fields(raw, ["channel", "url", "target", "instructionQuote"]), channel = String(input.channel), quote = string(input.instructionQuote, 1200), url = string(input.url, 2048);
-        if (!EDITABLE_CHANNEL_PUBLIC_URL_CHANNELS.includes(channel as EditableChannelPublicUrlChannel) || input.target !== null && input.target !== "profile" && input.target !== "organization") return fail("invalid_settings", "Canal invalide.");
+        if (!editableChannels.includes(channel as EditableChannelPublicUrlChannel) || input.target !== null && input.target !== "profile" && input.target !== "organization") return fail("invalid_settings", "Canal invalide.");
         if (!instruction(currentUserMessage, quote, channel) || !quote.includes(url) || !/\b(?:modifi\w*|corrig\w*|chang\w*|remplac\w*|mets|enregistr\w*|defini\w*)\b/.test(normalize(quote))) return fail("needs_instruction", "Indiquez le canal et son nouveau lien public exact.", channel);
         if (channel === "linkedin" && (input.target === null || input.target === "organization" && !/\b(?:organisation|entreprise|societe|page)\b/.test(normalize(quote)) || input.target === "profile" && !/\b(?:profil|personnel)\b/.test(normalize(quote)))) return fail("needs_instruction", "Précisez s’il s’agit du profil LinkedIn personnel ou de la page d’organisation.", channel);
         if (channel !== "linkedin" && input.target !== null) return fail("invalid_settings", "La cible profil/organisation concerne uniquement LinkedIn.", channel);

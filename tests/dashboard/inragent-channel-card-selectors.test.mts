@@ -17,7 +17,7 @@ const actionApi = read("app/api/agent/actions/route.ts");
 const executeApi = read("app/api/agent/actions/execute/route.ts");
 const scheduleApi = readAgentScheduleSource();
 
-test("the separate Format card renders Meta and TikTok formats, pilot-gated Threads modes and the Pinterest board", () => {
+test("the Format card renders Meta, TikTok, Premium Snapchat and Dailymotion, pilot-gated Threads and Pinterest", () => {
   const cardStart = client.indexOf(
     '<div className={styles.publicationFormatControls}>',
   );
@@ -38,12 +38,18 @@ test("the separate Format card renders Meta and TikTok formats, pilot-gated Thre
   assert.match(cardSource, /\) : activePreviewChannel === "threads" && metaPilotEnabled \? \(/);
   assert.match(cardSource, /value=\{activeThreadsPublicationMode\}/);
   assert.match(cardSource, /saveThreadsPublicationMode/);
+  assert.match(cardSource, /activePreviewChannel === "snapchat" && isMetaPilotChannelVisible\(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess\)/);
+  assert.match(cardSource, /saveSnapchatMode/);
+  assert.match(cardSource, /activePreviewChannel === "dailymotion" && isMetaPilotChannelVisible\(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess\)/);
+  assert.match(cardSource, /saveDailymotionAudience/);
+  assert.match(cardSource, /activeDailymotionAudience === undefined \? ""/);
+  assert.match(cardSource, /value="spotlight" disabled=\{publishMediaPreview\?\.kind !== "video"\}/);
   assert.match(cardSource, /getEnabledThreadsPublicationModes\(threadsPublicationPreferences\)/);
   assert.match(cardSource, /!threadsModeEnabled \? <option value="ghost" disabled>/);
   assert.match(cardSource, /\) : null\}/);
   assert.equal(
     cardSource.match(/className=\{styles\.publishPlacementSelect\}/g)?.length,
-    4,
+    6,
   );
   assert.doesNotMatch(cardSource, /publication_mode_classic_only/);
 });

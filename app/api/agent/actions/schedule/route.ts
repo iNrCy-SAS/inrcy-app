@@ -1,4 +1,4 @@
-import { canDeferInrAgentTiktokPublicationReview, filterInrAgentPublicationChannels, inrAgentManualReviewPublicationChannels, pendingInrAgentPublicationChannels, unvalidatedInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
+import { canDeferInrAgentProviderReview, filterInrAgentPublicationChannels, inrAgentManualReviewPublicationChannels, pendingInrAgentPublicationChannels, unvalidatedInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
 import { isMetaChannelPilotEnabledForAccount, isMetaChannelPilotEnabledForActorAndAccount, metaChannelPilotDeniedResponse } from "@/lib/metaChannelRolloutServer";
 import { NextResponse } from "next/server";
 import { resolveInrAgentActionRequest } from "@/lib/inrAgentRequest";
@@ -82,21 +82,29 @@ async function scheduleAgentActionHandler(request: Request) {
     return NextResponse.json({ error: "Cette publication attend une validation manuelle.", code: "INR_AGENT_ADMIN_AUTOMATIC_PUBLISH_FORBIDDEN" }, { status: 403 });
   }
   if (action.automationKey === "publish" && (pendingInrAgentPublicationChannels(action.payload).length || unvalidatedInrAgentPublicationChannels(action.payload).length)) {
-    let deferredTiktokReview = false;
+    let deferredProviderReview = false;
     if (automaticExecution && isCron && adminAutomaticPublish) {
       const automation = await supabaseAdmin.from("inr_agent_automation_settings")
         .select("enabled,validation_mode,metadata").eq("user_id", activeUserId).eq("automation_key", "publish").maybeSingle();
-      deferredTiktokReview = !automation.error && automation.data?.enabled === true
+      deferredProviderReview = !automation.error && automation.data?.enabled === true
         && automation.data.validation_mode === INR_AGENT_ADMIN_PUBLISH_MODE
         && inrAgentAdminMarkerMatchesOptIn(adminAutomaticPublish, automation.data.metadata?.adminPublishOptIn, activeUserId)
-        && canDeferInrAgentTiktokPublicationReview(action.payload, inrAgentManualReviewPublicationChannels(automation.data.metadata));
+        && canDeferInrAgentProviderReview(action.payload, inrAgentManualReviewPublicationChannels(automation.data.metadata));
     }
-    if (!deferredTiktokReview || !filterInrAgentPublicationChannels(action.payload,
+    if (!deferredProviderReview || !filterInrAgentPublicationChannels(action.payload,
       normalizeBoosterChannels(action.payload.selectedChannels || action.payload.channels || action.targetChannels)).length) {
       return NextResponse.json({ error: "Un canal sélectionné est vide ou attend sa validation.", code: "INR_AGENT_CHANNEL_REVIEW_REQUIRED" }, { status: 409 });
     }
   }
-  if (filterInrAgentPublicationChannels(action.payload, normalizeBoosterChannels(action.payload?.selectedChannels || action.payload?.channels || action.targetChannels)).includes("threads") && !(await (isCron ? isMetaChannelPilotEnabledForAccount(supabaseAdmin, activeUserId) : isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, activeUserId)))) return metaChannelPilotDeniedResponse();
+  const selectedForSchedule = filterInrAgentPublicationChannels(action.payload, normalizeBoosterChannels(action.payload?.selectedChannels || action.payload?.channels || action.targetChannels));
+  if (selectedForSchedule.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(activeUserId, isCron ? undefined : context.authUserId)) {
+    return NextResponse.json({ error: "X nécessite le pack Premium pour les nouveaux inscrits.", code: "x_premium_required" }, { status: 403 });
+  }
+  if (selectedForSchedule.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+      !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, selectedForSchedule, isCron ? undefined : context.authUserId)) {
+    return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
+  }
+  if (selectedForSchedule.includes("threads") && !(await (isCron ? isMetaChannelPilotEnabledForAccount(supabaseAdmin, activeUserId) : isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, activeUserId)))) return metaChannelPilotDeniedResponse();
   if (standardMode && !isStandardAgentActionDescriptor(action)) {
     return premiumRequiredApiResponse();
   }

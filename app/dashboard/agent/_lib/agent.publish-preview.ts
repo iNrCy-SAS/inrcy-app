@@ -76,7 +76,7 @@ export function extractChannelPreview(
   channelKey: ChannelKey | null,
 ): AgentChannelPreview {
   const payload = action.payload || {};
-  const postByChannel = asRecord(payload.postByChannel);
+  const postByChannel = asRecord(payload.postByChannel) || asRecord(asRecord(payload.publishPayload)?.postByChannel);
 
   if (channelKey && postByChannel) {
     for (const key of channelPayloadKeys[channelKey]) {
@@ -84,6 +84,9 @@ export function extractChannelPreview(
 
       if (typeof rawPost === "string") {
         const body = rawPost.trim();
+        if (channelKey === "snapchat" || channelKey === "dailymotion") {
+          return { title: "", body, cta: "", ctaMode: "none", ctaUrl: "", ctaPhone: "", hashtags: [] };
+        }
         if (body) {
           return {
             title: action.title,
@@ -101,7 +104,9 @@ export function extractChannelPreview(
       if (!post) continue;
 
       const title = firstSafeString(post.title, post.subject, action.title);
-      const body = firstSafeString(
+      // An intentionally blank caption or description wins over legacy aliases.
+      const body = (channelKey === "snapchat" || channelKey === "dailymotion") && typeof post.content === "string"
+        ? post.content.trim() : firstSafeString(
         post.content,
         post.text,
         post.caption,
@@ -131,9 +136,10 @@ export function extractChannelPreview(
             .slice(0, 8)
         : [];
 
-      if (title || body || cta || ctaUrl || ctaPhone || hashtags.length) {
+      if (channelKey === "snapchat") return { title: "", body, cta: "", ctaMode: ctaMode === "website" ? "website" : "none", ctaUrl, ctaPhone: "", hashtags: [] };
+      if (channelKey === "dailymotion" || title || body || cta || ctaUrl || ctaPhone || hashtags.length) {
         return {
-          title: title || action.title,
+          title: channelKey === "dailymotion" ? safeString(post.title) : channelKey === "bluesky" ? firstSafeString(post.title, post.subject) : title || action.title,
           body,
           cta,
           ctaMode:
@@ -153,6 +159,9 @@ export function extractChannelPreview(
     }
   }
 
+  if (channelKey === "snapchat" || channelKey === "dailymotion") {
+    return { title: "", body: "", cta: "", ctaMode: "none", ctaUrl: "", ctaPhone: "", hashtags: [] };
+  }
   const title = firstSafeString(
     payload.campaignSubject,
     payload.subject,
@@ -237,7 +246,7 @@ export function channelPostRecord(
   channelKey: ChannelKey | null,
 ): Record<string, unknown> | null {
   if (!channelKey) return null;
-  const postByChannel = asRecord(action.payload?.postByChannel);
+  const postByChannel = asRecord(action.payload?.postByChannel) || asRecord(asRecord(action.payload?.publishPayload)?.postByChannel);
   if (!postByChannel) return null;
 
   for (const key of channelPayloadKeys[channelKey]) {
@@ -293,6 +302,8 @@ export function channelReadinessReason(record: Record<string, unknown> | null) {
 
 export function channelRequiresMedia(channelKey: ChannelKey | null): boolean {
   return (
+    channelKey === "snapchat" ||
+    channelKey === "dailymotion" ||
     channelKey === "instagram" ||
     channelKey === "tiktok" ||
     channelKey === "youtube"
@@ -300,13 +311,13 @@ export function channelRequiresMedia(channelKey: ChannelKey | null): boolean {
 }
 
 export function channelRequiresVideo(channelKey: ChannelKey | null): boolean {
-  return channelKey === "youtube";
+  return channelKey === "youtube" || channelKey === "dailymotion";
 }
 
 export function channelSupportsHashtags(channelKey: ChannelKey | null): boolean {
   return Boolean(
     channelKey &&
-    ["facebook", "instagram", "linkedin", "x", "tiktok", "youtube"].includes(
+    ["facebook", "instagram", "linkedin", "x", "bluesky", "dailymotion", "tiktok", "youtube"].includes(
       channelKey,
     ),
   );
@@ -477,6 +488,7 @@ function readPublishMediaRecords(
   const channelImages = publishChannelImages(action, channelKey);
   const video = publishChannelVideo(action, channelKey);
 
+  if (channelKey === "dailymotion") return video && mode !== "images" ? [video] : [];
   if (mode === "video" && video) return [video];
   if (mode === "images" && channelImages.length) return channelImages;
 
@@ -646,7 +658,7 @@ export function extractPublishMediaPreview(
       kind: "none",
       note:
         readinessReason ||
-        (needsVideo
+        (channelKey === "dailymotion" ? "Dailymotion nécessite une vidéo avant publication." : needsVideo
           ? "YouTube nécessite une vidéo avant publication."
           : "Ce canal nécessite un média avant publication."),
       items: emptyItems,

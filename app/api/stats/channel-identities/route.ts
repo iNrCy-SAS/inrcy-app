@@ -41,6 +41,8 @@ export async function GET(request: Request) {
     const activeUserId = await resolveActiveInrcyAccountId(supabase, user.id);
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
     const states = await getChannelConnectionStates(supabase, activeUserId, undefined, { metaPilotEnabled });
+    const canReadSocial = (states.bluesky?.connected || states.snapchat?.connected || states.dailymotion?.connected) &&
+      await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, [], user.id);
 
     let pinterestLabel = "";
     let pinterestUrl = "";
@@ -64,6 +66,9 @@ export async function GET(request: Request) {
     return NextResponse.json({
       ok: true,
       identities: {
+        ...(canReadSocial && states.bluesky?.premiumSocialAccess && states.bluesky.connected ? { bluesky: clean(states.bluesky.username) } : {}),
+        ...(canReadSocial && states.dailymotion?.premiumSocialAccess && states.dailymotion.connected ? { dailymotion: clean(states.dailymotion.username) } : {}),
+        ...(canReadSocial && states.snapchat?.premiumSocialAccess && states.snapchat.connected ? { snapchat: clean(states.snapchat.username) } : {}),
         ...(metaPilotEnabled ? { threads: states.threads.connected && states.threads.username ? `@${states.threads.username}` : "" } : {}),
         site_web: states.site_web.connected ? clean(states.site_web.url) : "",
         gmb: states.gmb.connected ? clean(states.gmb.resource_label) : "",
@@ -76,6 +81,9 @@ export async function GET(request: Request) {
         x: states.x.connected ? (xUsername ? `@${xUsername}` : clean(states.x.display_name)) : "",
       },
       urls: {
+        ...(canReadSocial && states.bluesky?.premiumSocialAccess && states.bluesky.connected ? { bluesky: clean(states.bluesky.profile_url) } : {}),
+        ...(canReadSocial && states.dailymotion?.premiumSocialAccess && states.dailymotion.connected ? { dailymotion: clean(states.dailymotion.profile_url) } : {}),
+        ...(canReadSocial && states.snapchat?.premiumSocialAccess && states.snapchat.connected ? { snapchat: clean(states.snapchat.profile_url) } : {}),
         ...(metaPilotEnabled ? { threads: clean(states.threads.profile_url) } : {}),
         site_web: clean(states.site_web.url),
         gmb: clean(states.gmb.url),

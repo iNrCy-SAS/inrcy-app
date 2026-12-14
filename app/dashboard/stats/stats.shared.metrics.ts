@@ -107,7 +107,7 @@ export function hasTikTokStatsSignal(metrics: any) {
   ].some((key) => safeNum(totals[key]) > 0 || Object.prototype.hasOwnProperty.call(totals, key));
 }
 
-const INRCY_ACTIVITY_CUBE_KEYS = new Set<CubeKey>(["inr_search",  "site_web", "gmb", "facebook", "instagram", "threads", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"]);
+const INRCY_ACTIVITY_CUBE_KEYS = new Set<CubeKey>(["inr_search",  "site_web", "gmb", "facebook", "instagram", "threads", "snapchat", "bluesky", "dailymotion", "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"]);
 
 function normalizeInrcyActivityCount(value: any): InrcyActivityCount {
   return {
@@ -284,9 +284,9 @@ export function buildVisibilityStats(cubeKey: CubeKey, ov: Overview, locale: str
     return firstSix(items);
   }
 
-  if (cubeKey === "threads") {
-    if (!ov.sources?.threads?.connected) return [];
-    const m = ov.sources.threads.metrics;
+  if (cubeKey === "threads" || cubeKey === "snapchat" || cubeKey === "bluesky" || cubeKey === "dailymotion") {
+    if (!ov.sources?.[cubeKey]?.connected) return [];
+    const m = ov.sources[cubeKey].metrics;
     pushMetric(t("vues_ff576f2b"), safeNum(m?.totals?.views), { available: metricKeyExists(m, ["views"]), keepZero: true });
     pushMetric(t("abonnes_fa75b9d9"), safeNum(m?.audience?.followers_count), { available: typeof m?.audience?.followers_count === "number", keepZero: true });
     return firstFour(items);
@@ -440,11 +440,11 @@ export function buildActionStats(cubeKey: CubeKey, ov: Overview, locale: string,
     return firstSix(items);
   }
 
-  if (cubeKey === "threads") {
-    if (!ov.sources?.threads?.connected) return [];
-    const m = ov.sources.threads.metrics;
-    const labels: Record<string, string> = { clicks: t("metric_link_clicks"), likes: t("j_aime_b75f4622"), replies: t("threads_replies"), reposts: t("threads_reposts"), quotes: t("threads_quotes"), total_interactions: t("interactions_0b3583ec") };
-    for (const key of ["clicks", "likes", "replies", "reposts", "quotes", "total_interactions"]) pushMetric(labels[key], safeNum(m?.totals?.[key]), { available: metricKeyExists(m, [key]), keepZero: true });
+  if (cubeKey === "threads" || cubeKey === "snapchat" || cubeKey === "bluesky" || cubeKey === "dailymotion") {
+    if (!ov.sources?.[cubeKey]?.connected) return [];
+    const m = ov.sources[cubeKey].metrics;
+    const labels: Record<string, string> = { clicks: t("metric_link_clicks"), likes: t("j_aime_b75f4622"), replies: t("threads_replies"), reposts: t("threads_reposts"), shares: t(cubeKey === "bluesky" ? "threads_reposts" : "partages_18ab80f0"), quotes: t("threads_quotes"), total_interactions: t("interactions_0b3583ec") };
+    for (const key of ["clicks", "likes", "replies", cubeKey === "threads" ? "reposts" : "shares", "quotes", "total_interactions"]) pushMetric(labels[key], safeNum(m?.totals?.[key]), { available: metricKeyExists(m, [key]), keepZero: true });
     return firstSix(items);
   }
 

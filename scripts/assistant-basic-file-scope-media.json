@@ -437,7 +437,43 @@
     "gateFiles": [
       "lib/dashboardEdition.ts"
     ],
-    "gateAnchor": "export function isDashboardRouteAllowedForEdition("
+    "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
+    "exclusions": {
+      "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx#input:eba269347402faed:1": {
+        "reason": "Ce bouton radio choisit Story ou Spotlight dans la seule branche Snapchat. Booster retire Snapchat, Bluesky et Dailymotion de la liste des canaux si le serveur ne confirme ni un contrat Premium actif ni le compte principal d’un administrateur.",
+        "gateAnchor": "premiumSocialAccess || (key !== \"snapchat\" && key !== \"bluesky\" && key !== \"dailymotion\")",
+        "gateFiles": [
+          "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx",
+          "app/dashboard/booster/publier/PublishModal.tsx",
+          "app/dashboard/booster/publier/components/PublishChannelSelector.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      },
+      "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx#input:09f420ded5a60c15:1": {
+        "reason": "La déclaration d’audience Dailymotion est réservée à cette destination. Le sélecteur et la liste des canaux de Booster la retirent si la diffusion est suspendue ou si le serveur ne confirme ni un contrat Premium actif ni le compte principal d’un administrateur.",
+        "gateAnchor": "premiumSocialAccess || (key !== \"snapchat\" && key !== \"bluesky\" && key !== \"dailymotion\")",
+        "gateFiles": [
+          "app/dashboard/booster/publier/components/PublishValidationChannelOptions.tsx",
+          "app/dashboard/booster/publier/PublishModal.tsx",
+          "app/dashboard/booster/publier/components/PublishChannelSelector.tsx",
+          "app/dashboard/layout.tsx",
+          "app/dashboard/_components/DashboardViewerAccessProvider.tsx",
+          "lib/metaChannelUiAccess.ts",
+          "lib/socialChannelRelease.ts",
+          "lib/premiumSocialAccess.ts",
+          "lib/inrAgentAdminOptionsServer.ts",
+          "lib/roles.ts",
+          "lib/premiumSocialPolicy.ts"
+        ]
+      }
+    }
   },
   "app/dashboard/booster/publier/components/PublishVideoAdapterPanel.tsx": {
     "disposition": "basic",

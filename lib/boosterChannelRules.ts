@@ -10,6 +10,9 @@ export type BoosterChannelKey =
   | "facebook"
   | "instagram"
   | "threads"
+  | "bluesky"
+  | "snapchat"
+  | "dailymotion"
   | "linkedin"
   | "x"
   | "tiktok"
@@ -101,6 +104,18 @@ export const BOOSTER_CHANNEL_CONTENT_RULES: Record<
     detailed: { min: 280, max: 350 },
     max: 400,
   },
+  bluesky: {
+    adapted: { min: 85, max: 180 }, short: { min: 45, max: 100 }, medium: { min: 95, max: 155 },
+    long: { min: 145, max: 195 }, deep: { min: 160, max: 210 }, detailed: { min: 145, max: 195 }, max: 210,
+  },
+  dailymotion: {
+    adapted: { min: 350, max: 850 }, short: { min: 150, max: 350 }, medium: { min: 450, max: 850 },
+    long: { min: 900, max: 1600 }, deep: { min: 1600, max: 2400 }, detailed: { min: 900, max: 1500 }, max: 3000,
+  },
+  snapchat: {
+    adapted: { min: 20, max: 90 }, short: { min: 10, max: 40 }, medium: { min: 35, max: 75 },
+    long: { min: 65, max: 110 }, deep: { min: 75, max: 130 }, detailed: { min: 65, max: 110 }, max: 130,
+  },
   linkedin: {
     adapted: { min: 550, max: 1100 },
     short: { min: 350, max: 600 },
@@ -165,6 +180,9 @@ export const BOOSTER_CHANNEL_TITLE_MAX_LENGTH: Record<
   facebook: 120,
   instagram: 120,
   threads: 60,
+  bluesky: 30,
+  snapchat: 8,
+  dailymotion: 255,
   linkedin: 120,
   x: 48,
   // Contraintes techniques propres aux destinations concernées.

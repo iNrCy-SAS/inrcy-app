@@ -93,6 +93,9 @@ const allowedChannels: BoosterChannels[] = [
   "facebook",
   "instagram",
   "threads",
+  "bluesky",
+  "snapchat",
+  "dailymotion",
   "linkedin",
   "x",
   "tiktok",
@@ -112,6 +115,9 @@ const CHANNEL_MIN_CONTENT_LENGTH: Record<BoosterChannels, number> = {
   facebook: 100,
   instagram: 80,
   threads: 60,
+  bluesky: 30,
+  snapchat: 8,
+  dailymotion: 90,
   linkedin: 120,
   x: 80,
   tiktok: 45,
@@ -131,6 +137,9 @@ const CHANNEL_DETAILED_ENRICHMENT_MIN: Record<BoosterChannels, number> = {
   facebook: 750,
   instagram: 580,
   threads: 280,
+  bluesky: 140,
+  snapchat: 60,
+  dailymotion: 750,
   linkedin: 900,
   x: 155,
   tiktok: 340,
@@ -147,6 +156,9 @@ const CHANNEL_DYNAMIC_EMOJI_MIN: Record<BoosterChannels, number> = {
   facebook: 6,
   instagram: 8,
   threads: 2,
+  bluesky: 1,
+  snapchat: 0,
+  dailymotion: 3,
   linkedin: 2,
   x: 3,
   tiktok: 8,
@@ -161,6 +173,9 @@ const CHANNEL_LABELS: Record<BoosterChannels, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   threads: "Threads",
+  bluesky: "Bluesky",
+  snapchat: "Snapchat",
+  dailymotion: "Dailymotion",
   linkedin: "LinkedIn",
   x: "X",
   tiktok: "TikTok",
@@ -431,7 +446,7 @@ export type GenerateSharedBoosterPostsResult = {
 
 function cleanHashtags(channel: BoosterChannels, input: unknown) {
   if (channel === "gmb" || siteChannels.has(channel)) return [];
-  const limit = channel === "instagram" || channel === "tiktok" || channel === "youtube_shorts" || channel === "pinterest" ? 8 : channel === "linkedin" ? 3 : 2;
+  const limit = channel === "instagram" || channel === "tiktok" || channel === "youtube_shorts" || channel === "dailymotion" || channel === "pinterest" ? 8 : channel === "linkedin" ? 3 : 2;
   return Array.isArray(input)
     ? input
         .map((h) => sanitizeAiGeneratedEditorialText(h).trim().replace(/^#+/, ""))
@@ -602,6 +617,10 @@ function normalizePost(channel: BoosterChannels, raw: Partial<ChannelPost> | und
   if (channel === "instagram") {
     return normalizeBoosterInstagramPostHashtags(normalized, 8);
   }
+  if (channel === "snapchat") {
+    const clean = normalized.content.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "").replace(/\s+/g, " ").trim();
+    return { ...normalized, content: Array.from(clean).slice(0, 130).join(""), hashtags: [] };
+  }
   if (channel === "threads") {
     const fixedParts = [normalized.title, normalized.cta].filter(Boolean);
     const separators = fixedParts.length * 2;
@@ -620,6 +639,9 @@ const CHANNEL_OUTPUT_ALIASES: Record<BoosterChannels, string[]> = {
   facebook: ["facebook", "fb"],
   instagram: ["instagram", "insta"],
   threads: ["threads"],
+  bluesky: ["bluesky"],
+  snapchat: ["snapchat"],
+  dailymotion: ["dailymotion"],
   linkedin: ["linkedin", "linked_in"],
   x: ["x", "twitter", "twitter_x", "x_twitter"],
   tiktok: ["tiktok", "tik_tok"],
@@ -996,7 +1018,7 @@ function computeMaxOutputTokens(
   // Un seul appel principal peut contenir tous les canaux. Le plafond reste une
   // marge de sortie, pas une dépense automatique : seuls les tokens réellement
   // générés sont consommés. La réparation ne reçoit que les canaux invalides.
-  const minimum = uniqueChannels.includes("youtube_shorts") ? 3_600 : 2_600;
+  const minimum = uniqueChannels.some(channel => channel === "youtube_shorts" || channel === "dailymotion") ? 3_600 : 2_600;
   const hardLimit = getBoosterOutputTokenHardLimit(engine);
   const baseBudget = Math.min(hardLimit, Math.max(minimum, lengthAdjustedBudget));
   // Une calibration issue de la QA peut ajouter de la marge, jamais retirer

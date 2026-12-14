@@ -11,6 +11,9 @@ export type InrBadgeShareKey =
   | "facebook"
   | "instagram"
   | "threads"
+  | "bluesky"
+  | "dailymotion"
+  | "snapchat"
   | "linkedin"
   | "x"
   | "pinterest"
@@ -56,6 +59,9 @@ export const DEFAULT_INRBADGE_SHARE_SETTINGS: InrBadgeShareSettings = {
   facebook: true,
   instagram: true,
   threads: true,
+  bluesky: true,
+  dailymotion: true,
+  snapchat: true,
   linkedin: true,
   x: true,
   pinterest: true,

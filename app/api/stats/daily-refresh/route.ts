@@ -1,5 +1,6 @@
 import { captureVisibilityIndex } from "@/lib/inrstats/visibilityIndexStore";
 import { isMetaChannelPilotEnabledForActorAndAccount } from "@/lib/metaChannelRolloutServer";
+import { hasPremiumSocialAccess } from "@/lib/premiumSocialAccess";
 import { withoutThreadsData } from "@/lib/stats/metaPilotData";
 import { NextResponse } from "next/server";
 import { withApi } from "@/lib/observability/withApi";
@@ -166,9 +167,10 @@ async function handler(req: Request) {
   const totalStarted = nowMs();
 
   try {
-    const { supabase, errorResponse, activeUserId } = await requireUser();
+    const { supabase, errorResponse, activeUserId, authUserId } = await requireUser();
     if (errorResponse) return errorResponse;
 
+    const premiumSocialEnabled = await hasPremiumSocialAccess(activeUserId, [], authUserId);
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
     const body = await req.json().catch(() => ({} as { announce?: unknown; force?: unknown }));
     const announce = body?.announce === true;
@@ -223,7 +225,7 @@ async function handler(req: Request) {
         inProgress,
         snapshotDate,
         syncAt,
-      }, metaPilotEnabled));
+      }, metaPilotEnabled, premiumSocialEnabled));
     }
 
     const { origin } = new URL(req.url);
@@ -354,7 +356,7 @@ async function handler(req: Request) {
         generator,
         visibilityIndex,
         inrstats: Object.fromEntries(inrstatsEntries),
-      }, metaPilotEnabled), {
+      }, metaPilotEnabled, premiumSocialEnabled), {
         headers: {
           "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
           Pragma: "no-cache",

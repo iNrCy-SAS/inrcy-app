@@ -92,6 +92,9 @@ const CHANNEL_RENDER_BASE: Record<BoosterImageChannel, { width: number; height: 
   facebook: { width: 1200, height: 1200 },
   instagram: { width: 1080, height: 1350 },
   threads: { width: 1200, height: 1200 },
+  bluesky: { width: 1200, height: 1200 },
+  snapchat: { width: 1080, height: 1920 },
+  dailymotion: { width: 1920, height: 1080 },
   linkedin: { width: 1200, height: 1200 },
   x: { width: 1200, height: 675 },
   tiktok: { width: 1080, height: 1920 },
@@ -647,6 +650,8 @@ const ORIGINAL_IMAGE_MIME_TYPES_BY_CHANNEL: Record<
   facebook: new Set(["image/jpeg", "image/png"]),
   instagram: new Set(["image/jpeg"]),
   threads: new Set(["image/jpeg"]),
+  bluesky: new Set(["image/jpeg"]),
+  snapchat: new Set(["image/jpeg"]),
   linkedin: new Set(["image/jpeg", "image/png"]),
   x: new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]),
   // TikTok always goes through a channel variant, including the visual
@@ -654,6 +659,7 @@ const ORIGINAL_IMAGE_MIME_TYPES_BY_CHANNEL: Record<
   // baseline, sRGB and 4:2:0, so bypassing the byte guard is unsafe.
   tiktok: new Set(),
   youtube_shorts: new Set(),
+  dailymotion: new Set(),
   pinterest: new Set(["image/jpeg", "image/png"]),
 };
 
@@ -1033,7 +1039,7 @@ export async function prepareBoosterImagesByChannelOnServer(params: {
   // téléchargement et le même chargement de cache. On conserve ainsi un temps
   // proche entre 1 et 11 canaux sans télécharger/décoder la source onze fois.
   await Promise.all(channels.map(async (channel) => {
-    if (channel === "youtube_shorts") {
+    if (channel === "youtube_shorts" || channel === "dailymotion") {
       imagesByChannel[channel] = [];
       imageSettingsByChannel[channel] = { imageKeys: [], transforms: {}, customizedImageKeys: [] };
       return;

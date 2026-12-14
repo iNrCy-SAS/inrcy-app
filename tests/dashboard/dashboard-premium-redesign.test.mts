@@ -147,7 +147,7 @@ test("les états de connexion distinguent un canal actif d'un avertissement ou d
   }
   assert.match(modal, /filter === "all" \|\| \(filter === "connected" \? isChannelConnectionEstablished\(item\) : tone === "available" \|\| tone === "warning"\)/);
   assert.match(modal, /summary\?\.connected \?\? items\.filter\(isChannelConnectionEstablished\)\.length/);
-  assert.match(modal, /summary\?\.total \?\? items\.length/);
+  assert.match(modal, /summary\?\.total \?\? items\.filter\(isChannelCounted\)\.length/);
 });
 
 test("la grande fenêtre réutilise les actions et protections des bulles existantes", () => {
@@ -184,7 +184,7 @@ test("les canaux gardent une fenêtre modale sur PC et un espace non modal au-de
 });
 
 test("les bulles flottent sans hasard de rendu et proposent une pause ainsi que reduced-motion", () => {
-  assert.match(modal, /getChannelSceneLayout\(width, height\)/);
+  assert.match(modal, /getChannelSceneLayout\(width, height, items\.length\)/);
   assert.match(modal, /new ResizeObserver/);
   assert.doesNotMatch(modal, /Math\.random|setInterval|setTimeout/);
   assert.match(modal, /aria-pressed=\{motionPaused\}[\s\S]*?setMotionPaused\(\(paused\) => !paused\)/);
@@ -203,7 +203,7 @@ test("les canaux occupent tout l’écran sans marges et se réorganisent sur mo
   assert.match(modalCss, /\.dialog::backdrop\s*\{[^}]*backdrop-filter: blur\(13px\)/);
   assert.match(modalCss, /\.mobileChannelGrid\s*\{[^}]*grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/);
   assert.match(modalCss, /\.satellites\s*\{display:none\}/);
-  assert.match(modal, /filteredItems\.map\(item => <button[^\n]*data-channel-mini=\{item\.key\}/);
+  assert.match(modal, /visibleItems\.map\(item => <button[^\n]*data-channel-mini=\{item\.key\}/);
   assert.match(modalCss, /\.surface\s*\{[^}]*overflow-y: auto/);
   assert.match(toolsCss, /@media \(max-width: 1100px\)[\s\S]*?\.lowerRow\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
 });

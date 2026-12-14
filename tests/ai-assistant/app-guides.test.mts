@@ -8,6 +8,7 @@ import ts from "typescript";
 import { jsonSchema, tool } from "ai";
 import type * as Guides from "../../lib/inrAssistantAppGuides.ts";
 
+const releaseEnv: Record<string, string> = {};
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const cache = new Map<string, { exports: unknown }>();
 function load(relativePath: string, parent = root): unknown {
@@ -24,7 +25,7 @@ function load(relativePath: string, parent = root): unknown {
   const source = ts.transpileModule(readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
-  vm.runInNewContext(`(function(require,module,exports){${source}\n})`, { URL, URLSearchParams })(
+  vm.runInNewContext(`(function(require,module,exports){${source}\n})`, { URL, URLSearchParams, process: { env: releaseEnv } })(
     (dependency: string) => load(dependency, dirname(file)), moduleRecord, moduleRecord.exports,
   );
   return moduleRecord.exports;
@@ -49,7 +50,7 @@ test("the Studio catalogue reserves room for its discovery disclosure even when 
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
   const filled = { exports: {} as typeof Guides };
-  vm.runInNewContext(`(function(require,module,exports){${output}\n})`, { URL, URLSearchParams })(
+  vm.runInNewContext(`(function(require,module,exports){${output}\n})`, { URL, URLSearchParams, process: { env: releaseEnv } })(
     (dependency: string) => dependency === "./inrAssistantStudioFacts.ts"
       ? { inrAssistantStudioFacts: (_query: string, budget: number) => "x".repeat(budget) }
       : load(dependency, dirname(file)), filled, filled.exports,
@@ -173,7 +174,7 @@ test("CTA guidance follows the real mode normalizer and never invents a profile 
   const guide = runtime.INR_ASSISTANT_APP_GUIDES.find(({ id }) => id === "publication-cta")!;
   const call = { choice: "appeler", phone: "0612345678" };
   const website = { choice: "site", url: "https://business.example.com/" };
-  for (const { key } of cta.AI_CTA_CHANNELS) assert.equal(cta.normalizeAiChannelCtaMap({ [key]: call })[key]?.mode, "call", key);
+  for (const { key } of cta.AI_CTA_CHANNELS) assert.equal(cta.normalizeAiChannelCtaMap({ [key]: call })[key]?.mode, key === "snapchat" ? undefined : "call", key);
   for (const { key } of cta.AI_CTA_CHANNELS) assert.equal(cta.normalizeAiChannelCtaMap({ [key]: website })[key]?.mode, "website", key);
   assert.match(guide.content, /Réserver, Commander, Acheter et S’inscrire exigent un lien explicite/);
   assert.match(guide.content, /X accepte les liens HTTP\(S\)/);
@@ -197,6 +198,31 @@ test("CTA guidance follows the real mode normalizer and never invents a profile 
   assert.match(completeCtaGuide!.content, /Aucun repli automatique vers un profil ou À propos social.*ne l’inventez jamais/);
   const instructions = readFileSync(resolve(root, "lib/inrAssistantConversation.ts"), "utf8");
   assert.match(instructions, /N’invente aucun repli vers un profil\/À propos ni bouton natif/);
+});
+
+test("Only a verified Premium scope gets the official social connection guide", () => {
+  const paused = "Comment connecter Snapchat ?";
+  assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(paused, 1200, true), /snapchat/i);
+  assert.doesNotMatch(runtime.getVerifiedInrAssistantNavigation(paused, true) ?? "", /snapchat/i);
+  releaseEnv.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
+  try {
+    for (const name of ["Snapchat","Bluesky"]) {
+      const question = "Comment connecter " + name + " ?";
+      assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(question), /snapchat|bluesky|dailymotion/i);
+      assert.doesNotMatch(runtime.getVerifiedInrAssistantNavigation(question) ?? "", /snapchat|bluesky|dailymotion/i);
+      assert.match(runtime.getInrAssistantAppKnowledge(question, 1200, true), new RegExp(name, "i"));
+      assert.match(runtime.getVerifiedInrAssistantNavigation(question, true) ?? "", new RegExp(name, "i"));
+    }
+  } finally { delete releaseEnv.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED; }
+  const question = "Comment connecter Dailymotion ?";
+  assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(question, 1200, true), /dailymotion/i);
+  assert.doesNotMatch(runtime.getVerifiedInrAssistantNavigation(question, true) ?? "", /dailymotion/i);
+  releaseEnv.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = "true";
+  try {
+    assert.match(runtime.getInrAssistantAppKnowledge(question, 1200, true), /dailymotion/i);
+    assert.match(runtime.getVerifiedInrAssistantNavigation(question, true) ?? "", /dailymotion/i);
+    assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(question), /dailymotion/i);
+  } finally { delete releaseEnv.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED; }
 });
 
 test("exact connection navigation is reproduced from the reviewed guide without invented conditions", () => {

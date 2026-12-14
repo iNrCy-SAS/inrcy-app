@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -84,7 +85,7 @@ function fixture(options: { current?: string; stats?: Row[]; statsError?: boolea
     "./inrAssistantRequestClauses.ts": requestClauses,
     "./inrAssistantGoogleReviewTools.ts": { createInrAssistantGoogleReviewTools: () => ({}) },
     "./productNavigation.ts": productNavigation,
-    "server-only": {}, ai: { jsonSchema, tool }, "./inrAssistantMemory.ts": { sanitizeInrAssistantMemoryText },
+    "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: { jsonSchema, tool }, "./inrAssistantMemory.ts": { sanitizeInrAssistantMemoryText },
     "./requireUser": { requireUser: async () => ({ activeUserId: currentAccount, authUserId: currentActor, errorResponse: null }) },
     "@/app/api/e-reputation/google/reviews/route": { GET: async (request: Request) => {
       apiCalls.push({ method: "GET", request });

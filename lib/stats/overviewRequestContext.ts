@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OverviewCacheReader } from "@/lib/stats/overviewCacheBatch";
 
-type OverviewContextKey = "metaPilot" | "integrations" | "proTools" | "businessProfile" | "channelStates:0" | "channelStates:1";
+type OverviewContextKey = "metaPilot" | "premiumSocial" | "integrations" | "proTools" | "businessProfile" | "channelStates:0" | "channelStates:1";
 export type StatsOverviewRequestContext = {
   read<T>(client: SupabaseClient, accountId: string, key: OverviewContextKey, load: () => Promise<T>): Promise<T>;
   readOverviewCache?: OverviewCacheReader;

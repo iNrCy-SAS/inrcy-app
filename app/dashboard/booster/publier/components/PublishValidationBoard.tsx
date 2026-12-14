@@ -120,8 +120,8 @@ export default function PublishValidationBoard({ items, imageKeys, previewByKey,
         const contentWarnings = item.contentWarnings || [];
         const mediaBlockers = item.mediaBlockers || [];
         const mediaWarnings = item.mediaWarnings || [];
-        const storyOnly = Boolean(item.placementReviews?.length && item.placementReviews.every(review => review.placement === "story"));
-        const contentTone: ReviewTone = contentBlockers.length ? "blocked" : contentWarnings.length || !item.hasText && !storyOnly ? "warning" : "ready";
+        const captionOptional = item.channel === "snapchat" || Boolean(item.placementReviews?.length && item.placementReviews.every(review => review.placement === "story"));
+        const contentTone: ReviewTone = contentBlockers.length ? "blocked" : contentWarnings.length || !item.hasText && !captionOptional ? "warning" : "ready";
         const mediaTone = item.mediaBlockerCodes?.length || mediaBlockers.length ? "blocked" : mediaWarnings.length ? "warning" : mode === "none" || mode === "images" && keys.length || mode === "video" && videoPreviewUrl ? "ready" : "blocked";
         const placementBlockers = item.placementReviews?.flatMap(review => review.blockers) || [];
         const allPlacementsBlocked = Boolean(item.placementReviews?.length && item.placementReviews.every(review => review.blockers.length));
@@ -130,7 +130,7 @@ export default function PublishValidationBoard({ items, imageKeys, previewByKey,
         const warnings = [...new Set([...(item.contentWarnings || item.mediaWarnings ? [] : item.warnings), ...contentWarnings, ...mediaWarnings, ...placementWarnings, ...(allPlacementsBlocked ? [] : placementBlockers), ...(optionWarningsByChannel?.[item.channel] || [])])];
         const tone: ReviewTone = blockers.length || contentTone === "blocked" || mediaTone === "blocked" ? "blocked" : warnings.length || contentTone === "warning" || mediaTone === "warning" ? "warning" : "ready";
         const messages = [...blockers, ...warnings];
-        if (!item.hasText && !storyOnly && !contentBlockers.length && !contentWarnings.length) messages.push(t("wizard_empty_content"));
+        if (!item.hasText && !captionOptional && !contentBlockers.length && !contentWarnings.length) messages.push(t("wizard_empty_content"));
         if (mediaTone === "blocked" && !mediaBlockers.length && !item.mediaBlockerCodes?.length) messages.push(t("ce_canal_necessite_un_media_848df7b6"));
         if (item.channel === "youtube_shorts" && item.mediaBlockerCodes?.includes("youtube_video_required") && !messages.length) messages.push(t("wizard_video_required"));
         return { item, mode, keys, contentTone, tone, messages };
@@ -151,7 +151,7 @@ export default function PublishValidationBoard({ items, imageKeys, previewByKey,
         const slotCount = mode === "video" || !channelSupportsImages(item.channel) ? 1 : maxImages;
         const emptySlots = Math.max(0, slotCount - (videoSelected ? 1 : keys.length));
         const musicChannel: MediaSoundtrackChannel | null = item.channel === "facebook" || item.channel === "instagram" ? item.channel : null;
-        const hasSettings = ["facebook", "instagram", "pinterest", "threads"].includes(item.channel) && Boolean(renderChannelOptions || musicChannel && onSoundtrackChange);
+        const hasSettings = ["facebook", "instagram", "pinterest", "threads", "snapchat", "dailymotion"].includes(item.channel) && Boolean(renderChannelOptions || musicChannel && onSoundtrackChange);
         return <article key={item.channel} className={css.card} data-channel={item.channel} style={{ "--channel-color": identity.color, "--channel-rgb": identity.rgb, "--channel-gradient": identity.gradient } as CSSProperties}>
           <header><div className={css.brand}><span className={css.logo}><img src={identity.icon} alt="" /></span><strong title={item.label}>{item.label}</strong></div>
             <div className={css.globalStatus} data-channel-global-status data-tone={tone}><ReviewStatus tone={tone} label={status(tone)} warningLabel={t("wizard_status_alert")} messages={messages} id={`${warningId}-${item.channel}`} open={warning === item.channel} onToggle={() => setWarning(warning === item.channel ? null : item.channel)} /></div>
@@ -160,7 +160,7 @@ export default function PublishValidationBoard({ items, imageKeys, previewByKey,
           </div></header>
           <div className={css.statusLine} data-channel-content><span>{t("contenu_f3cb82af")}</span><span className={css.contentCheck} data-complete={contentTone === "ready"}>{contentTone === "ready" ? "✓" : "—"}</span></div>
           {hasSettings ? <div className={css.channelOptions} data-channel-inline-options={item.channel}>
-            <span className={css.optionsLabel}>{t(item.channel === "pinterest" ? "wizard_board" : "wizard_step_mode")}</span>
+            {item.channel !== "dailymotion" && <span className={css.optionsLabel}>{t(item.channel === "pinterest" ? "wizard_board" : "wizard_step_mode")}</span>}
             <div className={css.optionsControls}>
               {renderChannelOptions?.(item.channel)}
             </div>

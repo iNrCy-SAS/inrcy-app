@@ -206,7 +206,10 @@
       "documents": "Standardwerte",
       "threads": "Einstellungen — Threads",
       "factures": "Abonnementrechnungen",
-      "inr_directory": "Einstellungen — iNr’Annuaire"
+      "inr_directory": "Einstellungen — iNr’Annuaire",
+      "snapchat": "Einstellungen — Snapchat",
+      "bluesky": "Einstellungen — Bluesky",
+      "dailymotion": "Einstellungen — Dailymotion"
     }
   },
   "hero": {
@@ -499,6 +502,24 @@
       "description": "Ihr Unternehmen sichtbar auf inrcy.com",
       "view": "Verzeichnis ansehen",
       "connect": "Einrichten"
+    },
+    "snapchat": {
+      "name": "Snapchat",
+      "description": "Stories und Spotlight-Videos veröffentlichen",
+      "view": "Konto ansehen",
+      "connect": "Verbinden"
+    },
+    "bluesky": {
+      "name": "Bluesky",
+      "description": "Ideen und Neuigkeiten teilen",
+      "view": "Konto ansehen",
+      "connect": "Verbinden"
+    },
+    "dailymotion": {
+      "name": "Dailymotion",
+      "description": "Veröffentlichen Sie Videos auf Ihrem Kanal",
+      "view": "Konto ansehen",
+      "connect": "Verbinden"
     }
   },
   "bubble": {
@@ -1027,7 +1048,10 @@
     "inrSearch": "Erstellt Ihre öffentliche iNrCy-Seite aus Ihrem Profil und Ihren Beiträgen. Wählen Sie, ob sie im iNrCy-Verzeichnis erscheint.",
     "threads": "Teilen Sie Neuigkeiten und tauschen Sie sich mit Ihrer Community aus. Wählen Sie die verfügbaren Beitragsformate und das Standardformat.",
     "pinterest": "Veröffentlicht Ihre Bilder auf den Pinnwänden Ihres Kontos. Wählen Sie eine Pinnwand oder erstellen Sie eine neue direkt in der Blase.",
-    "x": "Teilt Neuigkeiten und Beiträge auf Ihrem X-Konto, um Ihre Präsenz aktiv zu halten."
+    "x": "Teilt Neuigkeiten und Beiträge auf Ihrem X-Konto, um Ihre Präsenz aktiv zu halten.",
+    "snapchat": "Stories und Spotlight-Videos veröffentlichen. Ein Foto oder ein 5–300 Sekunden langes MP4-Video pro Story. Ein 5–300 Sekunden langes MP4-Video und eine Beschreibung mit bis zu 160 Zeichen.",
+    "bluesky": "Ideen und Neuigkeiten teilen. Bis zu 300 Zeichen und bis zu 4 Bilder oder 1 Video.",
+    "dailymotion": "Veröffentlichen Sie Videos auf Ihrem Kanal. Ein MP4-Video mit maximal 75 MB nach der Konvertierung. Ein Titel mit bis zu 255 Zeichen ist erforderlich. Die Beschreibung darf bis zu 3.000 Zeichen enthalten."
   },
   "helpCenter": {
     "title": "iNrCy-Hilfe",
@@ -2447,5 +2471,10 @@
     "refinementModeRequired": "Wählen Sie Automatisch, um Änderungen an Gestaltung, Texten und Suchmaschinenoptimierung zu kombinieren.",
     "creationBudgetExceeded": "Dieser Schritt würde das Erstellungsbudget für diese Seitenzahl überschreiten.",
     "generationPipelineRecovery": "Für einen KI-Schritt steht die Prüfung des Ergebnisses aus. Setzen Sie die gespeicherte Anfrage fort, ohne die Erstellung neu zu starten."
+  },
+  "premiumSocial": {
+    "profile": "Öffentliches Snapchat-Profil",
+    "chooseProfile": "Wählen Sie Ihr öffentliches Profil.",
+    "unavailable": "Verbindung derzeit nicht verfügbar."
   }
 }

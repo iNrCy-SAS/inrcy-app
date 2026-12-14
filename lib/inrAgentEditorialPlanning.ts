@@ -418,7 +418,7 @@ export function buildInrAgentEditorialPlan(args: {
     let channels = [...baseChannels];
 
     if (media.mediaKind === "image") {
-      channels = channels.filter((channel) => channel !== "youtube");
+      channels = channels.filter((channel) => channel !== "youtube" && channel !== "dailymotion");
     }
 
     return {

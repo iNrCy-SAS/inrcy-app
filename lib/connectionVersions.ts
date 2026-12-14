@@ -41,6 +41,9 @@ export type ConnectionKind =
   | "channel:facebook"
   | "channel:instagram"
   | "channel:threads"
+  | "channel:bluesky"
+  | "channel:dailymotion"
+  | "channel:snapchat"
   | "channel:linkedin"
   | "channel:tiktok"
   | "channel:youtube_shorts"
@@ -65,6 +68,9 @@ export const CONNECTION_REQUIRED_VERSIONS: Record<ConnectionKind, number> = {
   "channel:facebook": 1,
   "channel:instagram": 1,
   "channel:threads": 1,
+  "channel:bluesky": 1,
+  "channel:dailymotion": 1,
+  "channel:snapchat": 1,
   "channel:linkedin": 2,
   "channel:tiktok": 2,
   "channel:youtube_shorts": 1,

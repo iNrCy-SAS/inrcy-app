@@ -53,6 +53,9 @@ const channelLabels: Record<string, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   threads: "Threads",
+  bluesky: "Bluesky",
+  snapchat: "Snapchat",
+  dailymotion: "Dailymotion",
   linkedin: "LinkedIn",
   tiktok: "TikTok",
   youtube_shorts: "YouTube",
@@ -67,6 +70,9 @@ export const allowedBoosterChannels = new Set<BoosterChannels>([
   "facebook",
   "instagram",
   "threads",
+  "bluesky",
+  "snapchat",
+  "dailymotion",
   "linkedin",
   "tiktok",
   "youtube_shorts",
@@ -75,6 +81,8 @@ export const allowedBoosterChannels = new Set<BoosterChannels>([
 ]);
 
 const mediaRequiredChannels = new Set<BoosterChannels>([
+  "snapchat",
+  "dailymotion",
   "instagram",
   "tiktok",
   "youtube_shorts",
@@ -82,7 +90,7 @@ const mediaRequiredChannels = new Set<BoosterChannels>([
 ]);
 
 function channelRequiresVideo(channel: BoosterChannels) {
-  return channel === "youtube_shorts";
+  return channel === "youtube_shorts" || channel === "dailymotion";
 }
 
 export function channelMediaReadiness(
@@ -97,8 +105,8 @@ export function channelMediaReadiness(
       publishable: false,
       status: "blocked",
       label: "Bloquant",
-      reason: "YouTube nécessite une vidéo.",
-      blockers: ["YouTube nécessite une vidéo."],
+      reason: channelLabels[channel] + " nécessite une vidéo.",
+      blockers: [channelLabels[channel] + " nécessite une vidéo."],
       warnings: [] as string[],
       canPublishTextOnly: false,
     };
@@ -110,6 +118,8 @@ export function channelMediaReadiness(
         ? "Instagram nécessite au moins 1 image ou 1 vidéo."
         : channel === "pinterest"
         ? "Pinterest nécessite une image ou une vidéo."
+        : channel === "snapchat"
+        ? "Snapchat nécessite une image ou une vidéo."
         : "TikTok nécessite au moins 1 photo ou 1 vidéo.";
     return {
       ready: false,
@@ -532,6 +542,9 @@ export function buildPreviewText(
     "facebook",
     "instagram",
     "threads",
+    "bluesky",
+    "snapchat",
+    "dailymotion",
     "gmb",
     "linkedin",
     "site_web",
@@ -567,11 +580,8 @@ export function buildSummary(
         ? " Vidéo ajoutée depuis la médiathèque du pro."
         : " Visuel ajouté depuis la médiathèque ou la banque d’images."
       : " Aucun média disponible : les canaux compatibles seront préparés en texte seul.";
-  const disabledChannelSentence = autoDisabledChannels.includes(
-    "youtube_shorts"
-  )
-    ? " YouTube a été désactivé automatiquement : une vidéo est obligatoire sur ce canal."
-    : "";
+  const disabledChannelSentence = autoDisabledChannels.filter(channelRequiresVideo)
+    .map(channel => " " + channelLabels[channel] + " a été désactivé automatiquement car une vidéo est obligatoire.").join("");
   return `Publication préparée pour ${labels}.${mediaSentence}${disabledChannelSentence}`;
 }
 
@@ -621,6 +631,9 @@ export const boosterToAgentChannel: Record<BoosterChannels, string> = {
   facebook: "facebook",
   instagram: "instagram",
   threads: "threads",
+  bluesky: "bluesky",
+  snapchat: "snapchat",
+  dailymotion: "dailymotion",
   linkedin: "linkedin",
   tiktok: "tiktok",
   youtube_shorts: "youtube_shorts",

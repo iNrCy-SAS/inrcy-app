@@ -5,6 +5,7 @@ import test from "node:test";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
+import { isMetaPilotChannelVisible } from "../../lib/metaChannelUiAccess.ts";
 import { PUBLISH_CHANNEL_IDENTITY } from "../../app/dashboard/booster/publier/components/publishChannelIdentity.ts";
 
 const sourceText = readFileSync("app/dashboard/booster/publier/components/PublishChannelSelector.tsx", "utf8");
@@ -62,8 +63,9 @@ const dependencies: Record<string, unknown> = {
   "react-dom": require("react-dom"),
   "next-intl": { useTranslations: () => (key: string) => key },
   "../../../_components/DashboardViewerAccessProvider": {
-    useDashboardViewerAccess: () => ({ metaPilotEnabled: true }),
+    useDashboardViewerAccess: () => ({ metaPilotEnabled: true, xChannelAccess: true }),
   },
+  "@/lib/metaChannelUiAccess": { isMetaPilotChannelVisible },
   "../publishModal.shared": {
     BOOSTER_CHANNEL_ORDER: ["facebook", "x"],
     getLocalizedChannelLabel: (key: string) => key === "facebook" ? "Facebook" : "X",
@@ -86,7 +88,8 @@ assert.ok(ChannelSelector);
 test("disabled Google publication cards expose their short verification reason on desktop and mobile", () => {
   const googleDependencies = {
     ...dependencies,
-    "../publishModal.shared": { BOOSTER_CHANNEL_ORDER: ["gmb"], getLocalizedChannelLabel: () => "Google Business" },
+    "@/lib/metaChannelUiAccess": { isMetaPilotChannelVisible },
+  "../publishModal.shared": { BOOSTER_CHANNEL_ORDER: ["gmb"], getLocalizedChannelLabel: () => "Google Business" },
   };
   const googleModule = { exports: {} as { default?: ComponentType<Record<string, unknown>> } };
   new Function("require", "module", "exports", componentCode)((name: string) => {

@@ -23,6 +23,9 @@ export type PublishDiagnosticChannel =
   | "facebook"
   | "instagram"
   | "threads"
+  | "bluesky"
+  | "dailymotion"
+  | "snapchat"
   | "linkedin"
   | "gmb"
   | "site_web"
@@ -39,6 +42,8 @@ const CHANNEL_LABELS: Record<PublishDiagnosticChannel, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   threads: "Threads",
+  bluesky: "Bluesky", dailymotion: "Dailymotion",
+  snapchat: "Snapchat",
   linkedin: "LinkedIn",
   tiktok: "TikTok",
   youtube_shorts: "YouTube",
@@ -53,6 +58,9 @@ const CHANNEL_FALLBACKS: Record<PublishDiagnosticChannel, string> = {
   facebook: "Facebook n'a pas pu publier. Merci de réessayer.",
   instagram: "Instagram n'a pas pu publier. Merci de réessayer.",
   threads: "Threads n’a pas pu publier. Merci de réessayer.",
+  bluesky: "Bluesky n’a pas pu publier. Merci de réessayer.",
+  dailymotion: "Dailymotion n’a pas pu publier. Merci de réessayer.",
+  snapchat: "Snapchat n’a pas pu publier. Merci de réessayer.",
   linkedin: "LinkedIn n'a pas pu publier. Merci de réessayer.",
   tiktok: "TikTok n'a pas pu publier. Merci de réessayer.",
   youtube_shorts: "YouTube n'a pas pu publier. Merci de réessayer.",
@@ -65,6 +73,9 @@ const CHANNEL_RECONNECTS: Partial<Record<PublishDiagnosticChannel, string>> = {
   facebook: FACEBOOK_RECONNECT_USER_MESSAGE,
   instagram: INSTAGRAM_RECONNECT_USER_MESSAGE,
   threads: "Threads à reconnecter. Rendez-vous dans Canaux.",
+  bluesky: "Bluesky à reconnecter. Rendez-vous dans Canaux.",
+  dailymotion: "Dailymotion à reconnecter. Rendez-vous dans Canaux.",
+  snapchat: "Snapchat à reconnecter. Rendez-vous dans Canaux.",
   linkedin: LINKEDIN_RECONNECT_USER_MESSAGE,
   tiktok: "TikTok à reconnecter. Rendez-vous dans Canaux.",
   youtube_shorts: "YouTube à reconnecter. Rendez-vous dans Canaux.",
@@ -87,6 +98,9 @@ const RECONNECT_INTEGRATION_KEYS: Partial<Record<PublishDiagnosticChannel, { pro
   facebook: { provider: "facebook", source: "facebook", product: "facebook" },
   instagram: { provider: "instagram", source: "instagram", product: "instagram" },
   threads: { provider: "threads", source: "threads", product: "threads" },
+  bluesky: { provider: "bluesky", source: "bluesky", product: "bluesky" },
+  dailymotion: { provider: "dailymotion", source: "dailymotion", product: "dailymotion" },
+  snapchat: { provider: "snapchat", source: "snapchat", product: "snapchat" },
   linkedin: { provider: "linkedin", source: "linkedin", product: "linkedin" },
   tiktok: { provider: "tiktok", source: "tiktok", product: "tiktok" },
   youtube_shorts: { provider: "youtube", source: "youtube_shorts", product: "youtube_shorts" },
@@ -224,7 +238,8 @@ export function getPublishChannelUserMessage(
     return reconnectMessage;
   }
 
-  const providerMessage = getProviderPublicationErrorMessage(channel, raw);
+  const providerMessage = getProviderPublicationErrorMessage(channel, error)
+    ?? (typeof error === "object" ? getProviderPublicationErrorMessage(channel, raw) : null);
   const message = providerMessage || getSimpleFrenchErrorMessage(`${label} ${raw}`, fallbackMessage);
 
   // Pinterest can refuse editing a pin without invalidating the connection.

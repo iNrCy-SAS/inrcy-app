@@ -3190,5 +3190,21 @@
   "schedule_timezone": "Tijdzone: {timezone}",
   "schedule_invalid_local_time": "Dit tijdstip bestaat niet of is dubbelzinnig in {timezone} door de klokverzetting. Kies een ander tijdstip.",
   "schedule_partial_saved": "{saved} van {total} planningen opgeslagen. Probeer opnieuw zonder het formulier te wijzigen om alleen de resterende items op te slaan.",
-  "schedule_partial_changed": "Sommige items zijn al opgeslagen. Herhaal dezelfde keuzes of sluit dit formulier en bewerk de opgeslagen items in de planner."
+  "schedule_partial_changed": "Sommige items zijn al opgeslagen. Herhaal dezelfde keuzes of sluit dit formulier en bewerk de opgeslagen items in de planner.",
+  "snapchat_story_hint": "Eén foto of één MP4-video van 5 tot 300 seconden per Verhaal.",
+  "snapchat_spotlight_hint": "Eén MP4-video van 5 tot 300 seconden en een beschrijving van maximaal 160 tekens.",
+  "bluesky_format_hint": "Maximaal 300 tekens en maximaal 4 afbeeldingen of 1 video.",
+  "bluesky_final_text": "Definitieve Bluesky-tekst",
+  "snapchat_final_text": "Snapchat-beschrijving",
+  "snapchat_video_required": "Selecteer een video om Spotlight te activeren.",
+  "snapchat_caption_hint": "Eén regel van maximaal 250 tekens in het Latijnse, Griekse of Cyrillische alfabet, zonder emoji’s.",
+  "snapchat_spotlight_processing": "Spotlight wacht op goedkeuring door Snapchat.",
+  "dailymotion_video_required": "Kies een video voor Dailymotion.",
+  "dailymotion_final_text": "Definitieve beschrijving op Dailymotion",
+  "dailymotion_format_hint": "Eén MP4-video van maximaal 75 MB na conversie. Een titel van maximaal 255 tekens is verplicht. De beschrijving mag maximaal 3000 tekens bevatten.",
+  "dailymotion_audience": "Is deze video voor kinderen gemaakt?",
+  "dailymotion_audience_required": "Geef aan of de video voor kinderen is gemaakt.",
+  "dailymotion_title_required": "Voeg een titel voor Dailymotion toe.",
+  "dailymotion_for_kids": "Ja, voor kinderen",
+  "dailymotion_not_for_kids": "Nee"
 }

@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import * as requestClauses from "../../lib/inrAssistantRequestClauses.ts";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
@@ -18,6 +19,39 @@ function load<T>(path: string, deps: Row, globals: Row = {}): T {
   const source = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const loaded = { exports: {} }; vm.runInNewContext(`(function(require,module,exports){${source}\n})`, { Date, Intl, Buffer, Request, Response, URL, Headers, AbortSignal, ...globals })((key: string) => { assert.ok(Object.hasOwn(deps, key), key); return deps[key]; }, loaded, loaded.exports); return loaded.exports as T;
 }
+test("Prepared channels and stats honor the independent X grant and never imply Snapchat access", async () => {
+  const h = harness();
+  for (const [channel, access] of [["x", { edition:"standard", xChannelAccess:false }], ["snapchat", { edition:"premium", premiumSocialAccess:true, xChannelAccess:true }]] as const) {
+    const instructionQuote = "Actualise les statistiques de " + channel;
+    const stats = await h.createStats(instructionQuote, access).refreshStatsSources.execute({ channel, instructionQuote });
+    assert.equal(stats.status,"blocked");
+    const edit = h.edit({ operation:"channels", channels:[channel], text:null, channel:null });
+    assert.equal((await h.create("Modifie cette publication", access).editPreparedPublication.execute(edit)).status,"blocked");
+  }
+  assert.equal(h.calls.length,0);
+  const instructionQuote = "Actualise les statistiques de X";
+  const existing = h.createStats(instructionQuote, { edition:"standard", xChannelAccess:true });
+  assert.equal((await existing.refreshStatsSources.execute({ channel:"x", instructionQuote })).status,"refreshed");
+});
+
+test("Stats and prepared publication edits guard direct premium channel arguments", async () => {
+  const h = harness();
+  const message = "Actualise les statistiques de Bluesky";
+  for (const edition of ["basic","standard","founder","premium"]) {
+    const access = { edition, premiumSocialAccess: edition === "basic" || edition === "standard" };
+    const stats = await h.createStats(message, access).refreshStatsSources.execute({ channel: "bluesky", instructionQuote: message });
+    assert.equal(stats.status,"blocked");
+    const edit = h.edit({ operation:"channels", channels:["snapchat"], text:null, channel:null });
+    const output = await h.create("Modifie cette publication", access).editPreparedPublication.execute(edit);
+    assert.equal(output.status,"blocked");
+  }
+  assert.equal(h.calls.length,0);
+  for (const edition of ["founder","premium"] as const) {
+    const granted = await h.createStats(message,{ edition, premiumSocialAccess:true }).refreshStatsSources.execute({ channel:"bluesky",instructionQuote:message });
+    assert.equal(granted.status,"refreshed");
+  }
+});
+
 function harness() {
   let activeAccount = ACCOUNT, activeActor = ACTOR, edition = "standard", active = true, canStart = true, uncertain = false, nativeReject = false, forged = false, authFailure = false;
   let afterReportSend: (() => void) | null = null;
@@ -59,7 +93,7 @@ function harness() {
   let statsPayload: Row = { ok: true, ran: true, inrstats: { "30": { blocks: { facebook: block("facebook"), linkedin: { ...block("linkedin"), live: false, error: "source unavailable" } } } } };
   const statsNative = async (req: Request) => { const body = await recordNative(req); if (nativeReject) return Response.json({ error: "failed" }, { status: 503 }); if (new URL(req.url).pathname.includes("channel-refresh")) return Response.json({ periods: { "30": { block: block(forged ? "x" : String(body.channel)) } } }); return Response.json(statsPayload); };
   const sendNative = async (req: Request) => { await recordNative(req); if (uncertain) throw new Error("mail receipt lost"); afterReportSend?.(); return Response.json({ sent: !forged, recipientEmail: "pro@example.test", filename: "bilan.pdf", action: { id: REPORT } }, { status: nativeReject ? 500 : 200 }); };
-  const deps: Row = { "server-only": {}, ai: { tool, jsonSchema }, "./requireUser": { requireUser: async () => { if (authFailure) throw new Error("scope lookup unavailable"); return { activeUserId: activeAccount, authUserId: activeActor }; } }, "./dashboardEditionServer": { getDashboardEditionForAuthUser: async (actor: string) => { assert.equal(actor, ACTOR); return edition; } }, "./accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async (ids: string[]) => { assert.deepEqual([...ids], [ACCOUNT]); return new Set(active ? [ACCOUNT] : []); } }, "./inrAssistantActionPreview.ts": helper, "./inrAssistantMemory.ts": { sanitizeInrAssistantMemoryText: (value: string, max: number) => value.slice(0, max) }, "./inrsend/instagramCapabilities": instagram,
+  const deps: Row = { "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: { tool, jsonSchema }, "./requireUser": { requireUser: async () => { if (authFailure) throw new Error("scope lookup unavailable"); return { activeUserId: activeAccount, authUserId: activeActor }; } }, "./dashboardEditionServer": { getDashboardEditionForAuthUser: async (actor: string) => { assert.equal(actor, ACTOR); return edition; } }, "./accountSubscriptionAccess": { getActiveSubscriptionAccountIds: async (ids: string[]) => { assert.deepEqual([...ids], [ACCOUNT]); return new Set(active ? [ACCOUNT] : []); } }, "./inrAssistantActionPreview.ts": helper, "./inrAssistantMemory.ts": { sanitizeInrAssistantMemoryText: (value: string, max: number) => value.slice(0, max) }, "./inrsend/instagramCapabilities": instagram,
     "./inrAssistantStatsReportDocument.ts": documentHelper, "@/app/api/agent/actions/route": { PATCH: agentNative }, "@/lib/inrsend/publicationChannelActions": { createPublicationChannelHandlers: channelNative }, "@/lib/mediaLibraryContentUrl": { buildMediaLibraryContentUrl: (mediaId: string) => `/api/media-library/${mediaId}/content` }, "@/app/api/stats/channel-refresh/route": { POST: statsNative }, "@/app/api/stats/daily-refresh/route": { POST: statsNative }, "@/app/api/agent/actions/send-stats-report/route": { POST: sendNative }, "@/app/api/inrstats/inrbadge/route": { GET: async (req: Request) => { assert.equal(req.method, "GET"); assert.equal(req.headers.get("cookie"), "session=owned"); calls.push({ route: "/api/inrstats/inrbadge", body: {}, method: "GET" }); return Response.json({ views: { month: 0 }, syncedAt: Date.now() }); } }, "@/app/api/inr-search/analytics/route": { GET: async () => { calls.push({ route: "/api/inr-search/analytics", body: {}, method: "GET" }); return Response.json({ ok: true, analytics: { views: { month: 0 } } }); } } };
   deps["@/app/api/inrsend/publications/[publicationId]/tiktok/retry/route"] = { POST: async (req: Request, context: { params: Promise<{ publicationId: string }> }) => {
     assert.equal((await context.params).publicationId, PUBLICATION); await recordNative(req, "tiktok"); if (nativeReject) return Response.json({ ok: false }, { status: 409 });

@@ -57,6 +57,9 @@ const CHANNEL_COPY: Record<ChannelKey, {
     templateAngle: "réactiver les contacts avec une offre ou une relance ciblée",
   },
   threads: { name: "Threads", angle: "conversations et visibilité", boosterAngle: "publier une prise de parole courte pour échanger avec votre audience", templateAngle: "suivre les contacts issus de vos échanges" },
+  dailymotion: { name: "Dailymotion", angle: "démonstrations en vidéo", boosterAngle: "filmer les étapes d’une réalisation", templateAngle: "partager la vidéo avec les prospects intéressés" },
+  bluesky: { name: "Bluesky", angle: "échanges directs et expertise", boosterAngle: "partager un conseil pratique et inviter à réagir", templateAngle: "recontacter les personnes qui ont demandé des précisions" },
+  snapchat: { name: "Snapchat", angle: "découverte en images", boosterAngle: "montrer les coulisses de votre activité en Story", templateAngle: "proposer une suite aux demandes reçues" },
   linkedin: {
     name: "LinkedIn",
     angle: "crédibilité professionnelle",

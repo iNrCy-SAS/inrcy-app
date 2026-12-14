@@ -92,6 +92,9 @@ export function createOverviewLiveSourceTools({
       gmb: { connected: isStatsActiveConnection(states.gmb), metrics: null },
       facebook: { connected: isStatsActiveConnection(states.facebook) && facebookConnected, metrics: null },
       instagram: { connected: isStatsActiveConnection(states.instagram) && instagramConnected, metrics: null },
+      ...(states.bluesky?.premiumSocialAccess ? { bluesky: { connected: isStatsActiveConnection(states.bluesky), metrics: null } } : {}),
+      ...(states.dailymotion?.premiumSocialAccess ? { dailymotion: { connected: isStatsActiveConnection(states.dailymotion), metrics: null } } : {}),
+      ...(states.snapchat?.premiumSocialAccess ? { snapchat: { connected: isStatsActiveConnection(states.snapchat), metrics: null } } : {}),
       ...(states.threads.pilotEnabled ? { threads: { connected: isStatsActiveConnection(states.threads), metrics: null } } : {}),
       linkedin: {
         connected: isStatsActiveConnection(states.linkedin),

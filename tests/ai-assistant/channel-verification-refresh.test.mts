@@ -1,3 +1,4 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -27,7 +28,7 @@ function harness(options: { status?: string; complete?: boolean; responseStatus?
     return Response.json({ complete: options.complete !== false, locations: [{ name: "locations/current", accountName: "accounts/current", title: "Current", access_token: "SECRET" }], verification: { status: forced ? resultStatus : "pending", locationName: "locations/current" } });
   };
   const stubs: Row = {
-    "server-only": {}, ai: { tool: (definition: unknown) => definition, jsonSchema: (schema: unknown) => schema },
+    "./inrAssistantPremiumSocial.ts": socialScope, "server-only": {}, ai: { tool: (definition: unknown) => definition, jsonSchema: (schema: unknown) => schema },
     "./requireUser": { requireUser: async () => ({ activeUserId: account, authUserId: actor, supabase: {} }) },
     "./channelConnectionState": { getChannelConnectionStates: async () => ({ gmb: structuredClone(state), facebook: { accountConnected: true } }) },
     "./inrAssistantActionPreview.ts": {}, "./inrAssistantRequestClauses.ts": {},

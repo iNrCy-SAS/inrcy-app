@@ -44,7 +44,7 @@ function harness(options: { pilot?: boolean; cache?: Array<[string, string, unkn
   const cells: Cell[] = [], effects: Array<() => void> = [], cache = new Map<string, string>();
   const cacheReads: Array<{ key: string; account: string }> = [], cacheWrites: Array<{ key: string; account: string; value: unknown }> = [];
   const reads: Array<{ source: string; account: string }> = [], listeners = new Map<string, () => void>();
-  let activeAccount = ACCOUNT, pilot = options.pilot ?? true, cursor = 0, dirty = false, scores: Scores;
+  let activeAccount = ACCOUNT, pilot = options.pilot ?? true, xChannelAccess = true, cursor = 0, dirty = false, scores: Scores;
   let readMemory: (account: string) => Promise<MemoryPayload> = async account => memoryPayload(account);
   let readBusiness: (account: string) => Promise<BusinessResult> = async account => ({ data: { user_id: account, ai_channel_ctas: structuredClone(ctas) }, error: null });
   let readDestinations: (account: string) => Promise<typeof destinations & { accountId: string }> = async account => ({ ...structuredClone(destinations), accountId: account });
@@ -91,7 +91,7 @@ function harness(options: { pilot?: boolean; cache?: Array<[string, string, unkn
   const modules: Record<string, unknown> = {
     react,
     "@/lib/supabaseClient": { createClient: () => supabase },
-    "../_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ metaPilotEnabled: pilot }) },
+    "../_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ metaPilotEnabled: pilot, xChannelAccess }) },
     "@/lib/personalizationCompletion": policy,
     "@/lib/browserAccountCache": {
       getActiveBrowserUserId: () => activeAccount,
@@ -123,6 +123,7 @@ function harness(options: { pilot?: boolean; cache?: Array<[string, string, unkn
     destinations(reader: typeof readDestinations) { readDestinations = reader; },
     switchAccount(account: string) { activeAccount = account; render(); },
     switchPilot(value: boolean) { pilot = value; render(); },
+    switchX(value: boolean) { xChannelAccess = value; render(); },
     dispatch(name: string) { listeners.get(name)?.(); },
   };
 }
@@ -228,6 +229,18 @@ test("pilot visibility invalidates only cached CTA data and recalculates its act
   h.switchPilot(true);
   assert.equal(h.current().companyKnown, true); assert.equal(h.current().strategyKnown, true); assert.equal(h.current().ctaKnown, false);
   await h.flush(); assert.equal(h.current().ctaScore, 90); assert.equal(h.current().personalizationScore, 99);
+});
+
+test("X access changes invalidate only the saved CTA score and locked X costs no points", async () => {
+  const h = harness();
+  const withoutX = structuredClone(ctas); delete withoutX.x;
+  h.business(async account => ({ data: { user_id: account, ai_channel_ctas: withoutX }, error: null }));
+  await h.flush(); assert.equal(h.current().ctaScore, 90);
+  h.switchX(false);
+  assert.equal(h.current().companyKnown, true); assert.equal(h.current().strategyKnown, true); assert.equal(h.current().ctaKnown, false);
+  await h.flush(); assert.equal(h.current().ctaScore, 100); assert.equal(h.current().personalizationScore, 100);
+  h.switchX(true); assert.equal(h.current().ctaKnown, false);
+  await h.flush(); assert.equal(h.current().ctaScore, 90);
 });
 
 test("usable profile destinations matter, while automatic unrecorded CTA choices earn no points", async () => {

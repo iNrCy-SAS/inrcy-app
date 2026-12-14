@@ -56,6 +56,8 @@ export type LoadPublicationDraftContext = {
   setInstagramHashtagsInput: Dispatch<SetStateAction<string>>;
   setXHashtagsInput: Dispatch<SetStateAction<string>>;
   threadsModeTouchedRef: RefObject<boolean>;
+  setDailymotionForKids: Dispatch<SetStateAction<boolean | undefined>>;
+  setSnapchatMode: Dispatch<SetStateAction<"story" | "spotlight">>;
   setThreadsPublicationMode: Dispatch<SetStateAction<ThreadsPublicationMode>>;
   instagramPlacementTouchedRef: RefObject<boolean>;
   setInstagramPublicationPlacement: Dispatch<SetStateAction<MetaPublicationPlacement>>;
@@ -134,6 +136,8 @@ export type SavePublicationDraftContext = {
   imageMetaByKey: Record<string, ImageMeta>;
   useImagesForAI: boolean;
   getDraftImageSettingsByChannel: ReturnType<typeof usePublishImageController>["getDraftImageSettingsByChannel"];
+  dailymotionForKids?: boolean;
+  snapchatMode: "story" | "spotlight";
   threadsPublicationMode: ThreadsPublicationMode;
   instagramHashtagsInput: string;
   xHashtagsInput: string;

@@ -65,6 +65,18 @@ test("Booster uses the validated SEO length table for every channel", () => {
       detailed: { min: 280, max: 350 },
       max: 400,
     },
+    bluesky: {
+      adapted: { min: 85, max: 180 }, short: { min: 45, max: 100 }, medium: { min: 95, max: 155 },
+      long: { min: 145, max: 195 }, deep: { min: 160, max: 210 }, detailed: { min: 145, max: 195 }, max: 210,
+    },
+    dailymotion: {
+      adapted: { min: 350, max: 850 }, short: { min: 150, max: 350 }, medium: { min: 450, max: 850 },
+      long: { min: 900, max: 1600 }, deep: { min: 1600, max: 2400 }, detailed: { min: 900, max: 1500 }, max: 3000,
+    },
+    snapchat: {
+      adapted: { min: 20, max: 90 }, short: { min: 10, max: 40 }, medium: { min: 35, max: 75 },
+      long: { min: 65, max: 110 }, deep: { min: 75, max: 130 }, detailed: { min: 65, max: 110 }, max: 130,
+    },
     linkedin: {
       adapted: { min: 550, max: 1100 },
       short: { min: 350, max: 600 },
@@ -114,6 +126,9 @@ test("Booster uses the validated SEO length table for every channel", () => {
 });
 
 test("generated titles use explicit channel ceilings and never cut a normal word", () => {
+  assert.equal(BOOSTER_CHANNEL_TITLE_MAX_LENGTH.bluesky, 30);
+  assert.equal(BOOSTER_CHANNEL_TITLE_MAX_LENGTH.dailymotion, 255);
+  assert.equal(BOOSTER_CHANNEL_TITLE_MAX_LENGTH.snapchat, 8);
   assert.equal(BOOSTER_CHANNEL_TITLE_MAX_LENGTH.linkedin, 120);
   assert.equal(BOOSTER_CHANNEL_TITLE_MAX_LENGTH.youtube_shorts, 100);
   assert.equal(BOOSTER_CHANNEL_TITLE_MAX_LENGTH.x, 48);

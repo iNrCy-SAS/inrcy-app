@@ -493,7 +493,8 @@ function isAuthRecoveryPath(pathname: string): boolean {
 }
 
 function isAnonymousPublicPagePath(pathname: string): boolean {
-  return pathname === "/suppression-compte"
+  return pathname === "/oauth-client-metadata.json"
+    || pathname === "/suppression-compte"
     || pathname === "/cyclicom/paiement/one-page"
     || pathname === "/cyclicom/paiement/5-pages"
     || pathname === "/cyclicom/paiement/10-pages";

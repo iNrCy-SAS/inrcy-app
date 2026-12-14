@@ -12,8 +12,9 @@ export const INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT = 5;
 export const X_POST_MAX_IMAGES = 4;
 
 export function getPublicationMaxImageCountForChannel(channel?: string | null): number {
-  if (channel === "youtube" || channel === "youtube_shorts") return 0;
-  if (channel === "gmb" || channel === "google_business") return 1;
+  if (channel === "youtube" || channel === "youtube_shorts" || channel === "dailymotion") return 0;
+  if (channel === "gmb" || channel === "google_business" || channel === "snapchat") return 1;
+  if (channel === "bluesky") return 4;
   return channel === "x" ? X_POST_MAX_IMAGES : INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT;
 }
 

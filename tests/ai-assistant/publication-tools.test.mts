@@ -1,8 +1,9 @@
+import * as socialScope from "../../lib/inrAssistantPremiumSocial.ts";
 import assert from "node:assert/strict";
 import * as actionClauses from "../../lib/inrAssistantActionClause.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import * as channelPolicy from "../../lib/boosterPublicationPolicy.ts";
@@ -30,6 +31,7 @@ const storedPayload = (channels = ["facebook"]): Row => ({ status: "draft", titl
   assistantMediaIds: [], imageDrafts: [], videoDraft: null });
 
 function harness(options: {
+  edition?: "basic" | "standard" | "premium" | "founder"; xChannelAccess?: boolean; premiumSocialAccess?: boolean;
   message?: string; inactive?: boolean; wrongScope?: boolean; drafts?: boolean; disconnected?: boolean;
   throwPublish?: boolean; throwEdit?: boolean; rejectEdit?: boolean; failDb?: string;
   payload?: Row; mediaRows?: Row[]; status?: Row; deadlineAfterConnection?: boolean;
@@ -84,7 +86,7 @@ function harness(options: {
   const stubs: Record<string, unknown> = {
     "@/lib/boosterCta": runtimeModules()<typeof import("../../lib/boosterCta.ts")>("lib/boosterCta.ts"),
     "@/lib/metaPublicationTargets": runtimeModules()<typeof import("../../lib/metaPublicationTargets.ts")>("lib/metaPublicationTargets.ts"),
-    "server-only": {}, "./inrAssistantActionClause.ts": actionClauses, "node:crypto": { createHash },
+    "server-only": {}, "./inrAssistantPremiumSocial.ts": socialScope, "./inrAssistantActionClause.ts": actionClauses, "node:crypto": { createHash },
     ai: { tool: (definition: unknown) => definition, jsonSchema: (schema: unknown, config: Row) => ({ schema, ...config }) },
     "./boosterPublicationPolicy.ts": channelPolicy, "./boosterChannelRules.ts": channelRules, "./boosterPublicationOutcome.ts": outcomes,
     "./instagramCaptionLimits.ts": instagramCaptionLimits,
@@ -147,7 +149,7 @@ function harness(options: {
   stubs["@/app/api/booster/soundtracks/route"] = { GET: async () => { calls.push({ action: "soundtracks" }); return Response.json({ ok: true, soundtracks: [{ id: "atelier-calm", label: "Atelier calme", privateAsset: "/private/audio.wav" }] }); } };
   stubs["@/app/api/integrations/pinterest/boards/route"] = { GET: async (request: Request) => { calls.push({ action: "boards", request }); return Response.json({ ok: true, boards: [{ id: "123456789", name: "Réalisations", access_token: "PRIVATE" }] }); } };
   const moduleRecord = { exports: {} };
-  vm.runInNewContext(`(function(require,module,exports){${source}\n})`, { Date: FixedDate, Intl, URL, Headers, Request, Response, setTimeout, clearTimeout })((dependency: string) => {
+  vm.runInNewContext(`(function(require,module,exports){${source}\n})`, { Date: FixedDate, Intl, TextEncoder, URL, Headers, Request, Response, setTimeout, clearTimeout })((dependency: string) => {
     if (!(dependency in stubs)) throw new Error(`Unexpected dependency: ${dependency}`); return stubs[dependency];
   }, moduleRecord, moduleRecord.exports);
   const runtime = moduleRecord.exports as typeof PublicationTools;
@@ -155,7 +157,7 @@ function harness(options: {
   const create = (message = options.message ?? "Prépare un post Facebook et publie-le maintenant", actionRequestId = "trusted-server-turn") => runtime.createInrAssistantPublicationTools({
     request: sourceRequest, accountId: ACCOUNT, supabase: supabase as never, currentUserMessage: message, actionRequestId,
     canStartWork: () => deadlineAllowed, onResult: (value) => observed.push(value),
-    statusReadOnly: options.statusReadOnly,
+    statusReadOnly: options.statusReadOnly, edition: options.edition, xChannelAccess: options.xChannelAccess, premiumSocialAccess: options.premiumSocialAccess,
   }) as unknown as Record<"preparePublication" | "executePublication" | "editPublication" | "getPublicationStatus" | "readPublicationOptions", TestTool>;
   return { tools: create(), create, runtime, calls, queries, tables, minted, observed, scheduled };
 }
@@ -180,6 +182,110 @@ test("provider strict object schemas require every declared key while native opt
   assert.equal((await h.tools.executePublication.execute({ draftId: DRAFT, mode: "publish", scheduledAt: null, timezone: null })).status, "queued");
 });
 const publish = { draftId: DRAFT, mode: "publish", scheduledAt: null, timezone: null };
+
+test("Restricted social channels are absent from schemas and rejected on direct calls and mixed draft replays", async () => {
+  for (const edition of ["basic","standard","founder","premium"] as const) {
+    const h = harness({ edition, premiumSocialAccess: edition === "basic" || edition === "standard", payload: storedPayload(["facebook","bluesky"]) });
+    for (const tool of Object.values(h.tools)) assert.doesNotMatch(JSON.stringify(tool.inputSchema.schema), /snapchat|bluesky|dailymotion/i);
+    for (const channel of ["snapchat","bluesky","dailymotion"]) {
+      assert.equal((await h.tools.preparePublication.execute({ ...prepare, posts: [{ ...post, channel }] })).status, "blocked");
+    }
+    assert.equal((await h.tools.preparePublication.execute({ ...prepare, draftId: DRAFT })).status, "blocked");
+    assert.equal((await h.tools.executePublication.execute(publish)).status, "blocked");
+    assert.equal(h.calls.some(call => ["draft-post","publish","schedule"].includes(call.action)), false);
+  }
+});
+
+test("X can be prepared by an entitled existing Standard subscriber but not by a new account via a stale draft", async () => {
+  const message = "Prépare une publication sur X";
+  const denied = harness({ edition:"standard", xChannelAccess:false, message, payload:storedPayload(["facebook","x"]) });
+  const input = { ...prepare, posts: [{ ...post, channel:"x" }] };
+  assert.equal((await denied.tools.preparePublication.execute(input)).status, "blocked");
+  assert.equal((await denied.tools.executePublication.execute(publish)).status, "blocked");
+  assert.equal(denied.calls.some(c => ["draft-post","publish","schedule"].includes(c.action)), false);
+  const existing = harness({ edition:"standard", xChannelAccess:true, message });
+  assert.equal((await existing.tools.preparePublication.execute(input)).status, "draft");
+  for (const alias of ["x", "Twitter", " X_Twitter ", "twitter_x"]) {
+    const payload = { publishPayload: { postByChannel: { [alias]: post } } };
+    assert.equal(socialScope.assistantPublicationAllowed({edition:"standard", xChannelAccess:false}, {payload}), false);
+    assert.equal(socialScope.assistantPublicationAllowed({edition:"standard", xChannelAccess:true}, {payload}), true);
+  }
+});
+
+test("A withheld provider is absent even for verified Premium and admin Founder and cannot be replayed via a draft", async () => {
+  for (const edition of ["founder","premium"] as const) for (const channel of ["snapchat", "dailymotion"]) {
+    const h = harness({ edition, premiumSocialAccess:true, payload:storedPayload(["facebook",channel]) });
+    for (const command of Object.values(h.tools)) assert.doesNotMatch(JSON.stringify(command.inputSchema.schema), /snapchat|dailymotion/i);
+    assert.equal((await h.tools.preparePublication.execute({ ...prepare, posts:[{ ...post, channel }] })).status, "blocked");
+    assert.equal((await h.tools.executePublication.execute(publish)).status, "blocked");
+    assert.equal(h.calls.some(call => ["draft-post","publish","schedule"].includes(call.action)), false);
+  }
+});
+
+test("Dailymotion retains a negative audience declaration only while the reviewed video is unchanged", async t => {
+  const old = process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+  process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = "true";
+  t.after(() => {
+    if (old === undefined) delete process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = old;
+  });
+  const priorVideo = "40000000-0000-4000-8000-000000000004";
+  for (const change of ["caption", "video", "channelMedia"] as const) {
+    const payload = { ...storedPayload(["dailymotion"]), dailymotionForKids: false,
+      assistantMediaIds: [change === "video" ? priorVideo : VIDEO], mediaModeByChannel: { dailymotion: "video" } };
+    const h = harness({ edition: "premium", premiumSocialAccess: true, payload, message: "Prépare un post sur Dailymotion et publie-le maintenant" });
+    const saved = await h.tools.preparePublication.execute({ ...prepare, draftId: DRAFT,
+      posts: [{ ...post, channel: "dailymotion", content: "" }], mediaIds: change === "video" ? [VIDEO] : null,
+      channelChanges: change === "channelMedia" ? [{ channel: "dailymotion", field: "mediaIds", valueJson: "[]" }] : null });
+    assert.equal(saved.status, "draft");
+    const updated = record(h.calls.find(call => call.action === "draft-post")!.body!.payload);
+    assert.equal(updated.dailymotionForKids, change === "caption" ? false : undefined);
+    const result = await h.tools.executePublication.execute(publish);
+    if (change === "caption") {
+      assert.equal(result.status, "queued");
+      assert.equal(h.calls.find(call => call.action === "publish")!.body!.dailymotionForKids, false);
+    } else {
+      assert.equal(result.status, "needs_clarification");
+      assert.equal(h.calls.some(call => call.action === "publish"), false);
+    }
+  }
+});
+
+function enableFutureSnapchat(t: TestContext) {
+  const prior = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
+  t.after(() => {
+    if (prior === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = prior;
+  });
+}
+
+test("Verified Premium and admin Founder publish a Bluesky post and a Snapchat Spotlight through the real native payload contract", async t => {
+  enableFutureSnapchat(t);
+  for (const edition of ["founder","premium"] as const) {
+    const h = harness({ edition, premiumSocialAccess:true, message:"Prépare un post sur Snapchat et Bluesky et publie-le maintenant" });
+    const result = await h.tools.preparePublication.execute({ ...prepare, mediaIds: [VIDEO],
+      posts: [{ ...post, channel:"bluesky", content:"🎥".repeat(220) },{ ...post, channel:"snapchat", content:"" }],
+      channelChanges:[{ channel:"snapchat", field:"snapchatMode", valueJson:JSON.stringify("spotlight") }] });
+    assert.equal(result.status, "draft");
+    assert.equal((await h.tools.executePublication.execute({ ...publish, draftId: result.draftId })).status, "queued");
+    const body = h.calls.find(call => call.action === "publish")!.body!;
+    assert.equal(body.snapchatMode, "spotlight");
+    assert.deepEqual(body.channels, ["bluesky","snapchat"]);
+    assert.equal(record(record(body.postByChannel).bluesky).content,"🎥".repeat(220));
+  }
+});
+
+test("A Spotlight cannot send an image and a Bluesky draft rejects more than 300 graphemes", async t => {
+  enableFutureSnapchat(t);
+  const h = harness({ edition:"premium", premiumSocialAccess:true, message:"Prépare un post sur Snapchat et publie-le maintenant" });
+  await assert.rejects(h.tools.preparePublication.execute({ ...prepare, posts:[{...post, channel:"bluesky", content:"é".repeat(301)}] }));
+  const result = await h.tools.preparePublication.execute({ ...prepare, mediaIds:[IMAGE], posts:[{ ...post, channel:"snapchat" }],
+    channelChanges:[{ channel:"snapchat", field:"snapchatMode", valueJson:JSON.stringify("spotlight") }] });
+  assert.equal(result.status,"draft");
+  assert.equal((await h.tools.executePublication.execute({ ...publish, draftId: result.draftId })).status,"needs_clarification");
+  assert.equal(h.calls.some(call => call.action === "publish"),false);
+});
 
 test("per-publication CTA uses native modes and destinations, survives execution and never replaces the global preference", async () => {
   const cta = runtimeModules()<typeof import("../../lib/boosterCta.ts")>("lib/boosterCta.ts");

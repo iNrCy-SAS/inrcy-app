@@ -1,3 +1,4 @@
+import { inrAgentChannelMediaSelection } from "@/lib/inrAgentChannelMedia";
 import "server-only";
 
 import { filterInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
@@ -16,7 +17,7 @@ import { publicationSettingsForInrAgentChannel } from "@/lib/inrAgentPublication
 import { readInrAgentPinterestBoardSelection } from "@/lib/inrAgentPinterestBoard";
 import { getScheduledPublicationMediaWorkspaceId } from "@/lib/scheduledPublicationMediaSnapshot";
 import { normalizeTiktokPublicationSettings } from "@/app/api/booster/publish-now/publishNow.foundations";
-import { type JsonRecord, type BoosterChannel, type BoosterPost } from "@/lib/inrAgentScheduleTypes";
+import { type JsonRecord, type BoosterPost } from "@/lib/inrAgentScheduleTypes";
 import { UUID_PATTERN, canPublishWithoutMedia, isVideoOnlyChannel, isImageRequiredChannel, asRecord, cleanText, filterRecordByChannels, normalizePost, ensurePublishablePost, normalizeBoosterChannels, getFirstPost, normalizeCampaignRecipients, normalizeCampaignAttachments, isCampaignAgentAction, isManualEditorialPublicationAction } from "@/lib/inrAgentSchedulePolicy";
 
 function mimeFromPath(path: string) {
@@ -446,6 +447,13 @@ export async function buildScheduledPayload(
       payload.selectedChannels || payload.channels || action.targetChannels,
     ));
     if (!selectedChannels.length) throw new Error("Choisissez au moins un canal avant de valider.");
+    if (selectedChannels.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(accountId, actorAuthUserId)) {
+      throw new Error("X nécessite le pack Premium pour les nouveaux inscrits.");
+    }
+    if (selectedChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
+        !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(accountId, selectedChannels, actorAuthUserId)) {
+      throw new Error("Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.");
+    }
     if (selectedChannels.includes("threads") && !(await isMetaChannelPilotEnabledForAccount(supabaseAdmin, accountId))) throw new Error("Threads est réservé aux comptes ADMIN.");
     const imagePayloads = await buildImagePayloadsFromAgentAction(
       payload,
@@ -462,29 +470,7 @@ export async function buildScheduledPayload(
       : hasImagePayload
         ? "images"
         : "none";
-    const sourceMediaModeByChannel = asRecord(
-      payload.mediaModeByChannel || nestedPublishPayload.mediaModeByChannel,
-    ) || {};
-    const sourceImagesByChannel = asRecord(
-      payload.imagesByChannel || nestedPublishPayload.imagesByChannel,
-    ) || {};
-    const sourceVideoByChannel = asRecord(
-      payload.videoByChannel || nestedPublishPayload.videoByChannel,
-    ) || {};
-    const channelMediaMode = (channel: BoosterChannel) => {
-      if (channel === "threads" && readInrAgentThreadsPublicationSettings(payload).mode === "ghost") return "none";
-      const configured = cleanText(sourceMediaModeByChannel[channel], 20).toLowerCase();
-      return configured === "video" || configured === "images" || configured === "none"
-        ? configured
-        : activeMediaMode;
-    };
-    const channelHasImages = (channel: BoosterChannel) =>
-      (Array.isArray(sourceImagesByChannel[channel]) &&
-        sourceImagesByChannel[channel].length > 0) ||
-      hasImagePayload;
-    const channelHasVideo = (channel: BoosterChannel) =>
-      Object.keys(asRecord(sourceVideoByChannel[channel]) || {}).length > 0 ||
-      hasVideoPayload;
+    const sourceVideoByChannel = asRecord({ ...asRecord(nestedPublishPayload.videoByChannel), ...asRecord(payload.videoByChannel) }) || {};
     const threadsPublicationSettings = selectedChannels.includes("threads")
       ? readInrAgentThreadsPublicationSettings(payload)
       : null;
@@ -497,10 +483,11 @@ export async function buildScheduledPayload(
     const pinterestPublicationSettings = selectedChannels.includes("pinterest")
       ? readInrAgentPinterestBoardSelection(payload)
       : null;
+    const channelMedia = inrAgentChannelMediaSelection({ payload, hasImages: hasImagePayload,
+      hasVideo: hasVideoPayload, ghostThreads: threadsPublicationSettings?.mode === "ghost" });
     const publishChannels = selectedChannels.filter((channel) => {
-      const mode = channelMediaMode(channel);
-      const hasChannelImagePayload = channelHasImages(channel);
-      if (mode === "video") return channelHasVideo(channel);
+      const { mode, video, images: hasChannelImagePayload } = channelMedia(channel);
+      if (mode === "video") return video;
       if (isVideoOnlyChannel(channel)) return false;
       if (channel === "facebook" && facebookPublicationSettings) {
         return hasChannelImagePayload;
@@ -523,6 +510,7 @@ export async function buildScheduledPayload(
       );
     if (!publishChannels.length && autoDisabledChannels.length)
       throw new Error(
+        autoDisabledChannels.includes("dailymotion") ? "Dailymotion nécessite une vidéo. Ajoutez-en une ou choisissez un canal compatible avec les images." :
         "YouTube a été désactivé automatiquement : une vidéo est obligatoire pour programmer sur ce canal. Activez un autre canal compatible avec les images.",
       );
     if (!publishChannels.length)
@@ -530,6 +518,10 @@ export async function buildScheduledPayload(
         "Aucun canal prêt à programmer. Les canaux sélectionnés nécessitent un média ou une vidéo.",
       );
 
+    const dailymotionForKids = payload.dailymotionForKids ?? nestedPublishPayload.dailymotionForKids;
+    if (publishChannels.includes("dailymotion") && typeof dailymotionForKids !== "boolean") {
+      throw new Error("Indiquez si la vidéo Dailymotion est destinée aux enfants.");
+    }
     const rawPostByChannel = asRecord(payload.postByChannel) || {};
     const fallbackText = cleanText(
       action.summary || payload.idea || action.title,
@@ -539,8 +531,9 @@ export async function buildScheduledPayload(
       publishChannels.map((channel) => [
         channel,
         ensurePublishablePost(
-          normalizePost(rawPostByChannel[channel]),
+          normalizePost(rawPostByChannel[channel], undefined, channel),
           fallbackText,
+          channel,
         ),
       ]),
     ) as Record<string, BoosterPost>;
@@ -550,8 +543,10 @@ export async function buildScheduledPayload(
     );
 
     const mediaModeByChannel = Object.fromEntries(
-      publishChannels.map((channel) => [channel, channelMediaMode(channel)]),
+      publishChannels.map((channel) => [channel, channelMedia(channel).mode]),
     );
+    const videoChannels = publishChannels.filter(channel => mediaModeByChannel[channel] === "video");
+    const imageChannels = publishChannels.filter(channel => mediaModeByChannel[channel] === "images");
     const videoSettingsSource =
       (videoPayload as any)?.videoSettingsByChannel ||
       payload.videoSettingsByChannel ||
@@ -564,18 +559,18 @@ export async function buildScheduledPayload(
           )
         : null);
     const videoSettingsByChannel =
-      activeMediaMode === "video"
+      videoChannels.length
         ? buildVideoSettingsByChannel({
-            channels: publishChannels.filter((channel) => channel !== "threads" || threadsPublicationSettings?.mode !== "ghost") as any,
+            channels: videoChannels,
             videoSettingsByChannel: videoSettingsSource,
             sourceMetadata: (videoPayload as any)?.sourceMetadata || null,
           })
         : {};
     const preparedImages =
-      activeMediaMode === "images" && imagePayloads.length
+      imageChannels.length
         ? await prepareInrAgentPublicationImages({
             accountId,
-            channels: publishChannels.filter((channel) => channel !== "threads" || threadsPublicationSettings?.mode !== "ghost"),
+            channels: imageChannels,
             payload,
             readImages: (channel, override) => buildImagePayloadsFromAgentAction(payload, action.id, action.imageAssets, channel, override),
           })
@@ -620,19 +615,21 @@ export async function buildScheduledPayload(
           clientPreflightFailuresByChannel: preparedImages.failuresByChannel,
           videoByChannel: filterRecordByChannels(
             sourceVideoByChannel,
-            publishChannels,
+            videoChannels,
           ),
           imageSettingsByChannel: preparedImages.imageSettingsByChannel,
           soundtrackId,
           soundtrackByChannel,
           imagePreparationWarnings: preparedImages.warnings,
           video: videoPayload,
+          ...(publishChannels.includes("dailymotion") ? { dailymotionForKids } : {}),
           ...(instagramPublicationSettings
             ? { instagramPublicationSettings }
             : {}),
           ...(facebookPublicationSettings
             ? { facebookPublicationSettings }
             : {}),
+          ...(publishChannels.includes("snapchat") ? { snapchatMode: (payload.snapchatMode ?? nestedPublishPayload.snapchatMode) === "spotlight" ? "spotlight" : "story" } : {}),
           ...(threadsPublicationSettings ? { threadsPublicationSettings } : {}),
           ...(pinterestPublicationSettings
             ? { pinterestPublicationSettings }

@@ -6,4 +6,4 @@ export { buildProvenance, computeQuality, hasLinkedInDetailedStats, isLinkedInSt
 export { buildInsights } from "./stats.shared.actions";
 export { buildInrcyActivityStats } from "./stats.shared.metrics";
 export { buildCubeModel, buildSummaryActionItems } from "./stats.shared.model";
-export { applyStatsEditionActionPolicy, isPremiumStatsAction, isPremiumStatsRecommendedTool, type StatsRecommendedTool } from "./stats.edition-policy";
+export { applyStatsChannelAccessPolicy, applyStatsEditionActionPolicy, isPremiumStatsAction, isPremiumStatsRecommendedTool, type StatsRecommendedTool } from "./stats.edition-policy";

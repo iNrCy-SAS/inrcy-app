@@ -41,7 +41,7 @@ export function isInrAssistantScheduledEditorValueRequested(message: string, tar
   if (!/\b(?:programm\w*|planifi\w*|planning)\b/.test(text) || /par defaut|preferences?|global\w*|automati\w*/.test(text)) return false;
   if (value === null) return true;
   if (target === "scheduled_publication_channel") {
-    const channels: Record<string, RegExp> = { siteWeb: /site web|site internet/, inrSearch: /inr.?search/, gmb: /google|gmb/, facebook: /facebook/, instagram: /instagram|insta/, threads: /threads/, linkedin: /linkedin/, x: /\bx\b|twitter/, tiktok: /tiktok/, youtube: /youtube/, pinterest: /pinterest/ };
+    const channels: Record<string, RegExp> = { siteWeb: /site web|site internet/, inrSearch: /inr.?search/, gmb: /google|gmb/, facebook: /facebook/, instagram: /instagram|insta/, threads: /threads/, snapchat: /snapchat/, bluesky: /blue\s?sky|bsky/, dailymotion: /\bdaily\s?motion\b/, linkedin: /linkedin/, x: /\bx\b|twitter/, tiktok: /tiktok/, youtube: /youtube/, pinterest: /pinterest/ };
     return /canal/.test(text) && !!channels[value]?.test(text);
   }
   if (target === "scheduled_publication_text_form") {

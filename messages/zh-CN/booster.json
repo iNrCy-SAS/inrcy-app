@@ -3190,5 +3190,21 @@
   "schedule_timezone": "时区：{timezone}",
   "schedule_invalid_local_time": "由于夏令时切换，{timezone} 中此时间不存在或不明确。请选择其他时间。",
   "schedule_partial_saved": "已保存 {saved}/{total} 个计划。请保持表单不变并重试，仅保存剩余项目。",
-  "schedule_partial_changed": "部分项目已保存。请使用相同选项重试，或关闭此表单并在日历中修改已保存的项目。"
+  "schedule_partial_changed": "部分项目已保存。请使用相同选项重试，或关闭此表单并在日历中修改已保存的项目。",
+  "snapchat_story_hint": "每条快拍可包含一张照片或一段 5 至 300 秒的 MP4 视频。",
+  "snapchat_spotlight_hint": "一段 5 至 300 秒的 MP4 视频，描述最多 160 个字符。",
+  "bluesky_format_hint": "最多 300 个字符，可附加 4 张图片或 1 段视频。",
+  "bluesky_final_text": "Bluesky 最终文本",
+  "snapchat_final_text": "Snapchat 描述",
+  "snapchat_video_required": "选择视频以启用 Spotlight。",
+  "snapchat_caption_hint": "仅限一行，最多 250 个字符。请使用拉丁字母、希腊字母或西里尔字母，不可使用表情符号。",
+  "snapchat_spotlight_processing": "Spotlight 正在等待 Snapchat 审核。",
+  "dailymotion_video_required": "请为 Dailymotion 选择视频。",
+  "dailymotion_final_text": "Dailymotion 最终描述",
+  "dailymotion_format_hint": "一个 MP4 视频，转换后不超过 75 MB。标题为必填项，最多 255 个字符。描述最多 3000 个字符。",
+  "dailymotion_audience": "此视频是否专为儿童制作？",
+  "dailymotion_audience_required": "请说明此视频是否专为儿童制作。",
+  "dailymotion_title_required": "请为 Dailymotion 添加标题。",
+  "dailymotion_for_kids": "是，专为儿童制作",
+  "dailymotion_not_for_kids": "否"
 }

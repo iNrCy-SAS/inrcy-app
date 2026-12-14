@@ -3,15 +3,17 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 
-function runtime(options: {unauthorized?:boolean; failed?:boolean} = {}) {
+function runtime(options: {unauthorized?:boolean; failed?:boolean; entitled?: boolean} = {}) {
   const filters: Record<string,unknown> = {}; let reads = 0;
   const query = {select(columns:string) {assert.equal(columns,"observed_on,score");return this;},eq(key:string,value:unknown) {filters[key]=value;return this;},order(key:string,opts:{ascending:boolean}) {assert.equal(key,"observed_on");assert.equal(opts.ascending,false);return this;},limit(count:number) {assert.equal(count,8);return this;},
     then(resolve:(value:unknown)=>unknown) {return Promise.resolve({data:[{observed_on:"2026-11-11",score:321,inputs:{private:"secret"}}],error:options.failed ? {message:"private database failure"} : null}).then(resolve);}};
   const dependencies: Record<string,unknown> = {
     "next/server":{NextResponse:{json:(body:unknown,init:ResponseInit = {}) => Response.json(body,init)}},
-    "@/lib/requireUser":{requireUser:async () => ({activeUserId:"trusted-active-account",errorResponse:options.unauthorized ? Response.json({error:"unauthorized"},{status:401}) : null})},
+    "@/lib/requireUser":{requireUser:async () => ({activeUserId:"trusted-active-account",authUserId:"verified-actor",errorResponse:options.unauthorized ? Response.json({error:"unauthorized"},{status:401}) : null})},
+    "@/lib/premiumSocialAccess":{hasPremiumSocialAccess:async (account:string, channels:string[], actor:string) =>
+      options.entitled && account === "trusted-active-account" && actor === "verified-actor" && channels.length === 1 && channels[0] === "bluesky"},
     "@/lib/supabaseAdmin":{supabaseAdmin:{from(table:string) {reads++; assert.equal(table,"inrstats_visibility_snapshots","The summary cannot touch tracking, rewards or any other table");return query;}}},
-    "@/lib/inrstats/visibilityIndexModel":{VISIBILITY_INDEX_CHANNELS:["facebook"],VISIBILITY_INDEX_MODEL:{version:"v1"}},
+    "@/lib/inrstats/visibilityIndexModel":{VISIBILITY_INDEX_CHANNELS:["facebook", "bluesky", "snapchat", "dailymotion", "x"],VISIBILITY_INDEX_MODEL:{version:"v1"}},
     "@/lib/inrstats/visibilityIndexSnapshots":{},
     "@/lib/inrstats/visibilityIndexRewards":{readVisibilityRewards:()=>assert.fail("read-only summary must not reconcile rewards"),reconcileVisibilityRewards:()=>assert.fail("read-only summary must not reconcile rewards")},
   };
@@ -34,4 +36,20 @@ test("unauthenticated summary requests cannot read the private table",async () =
 test("a failed private read reports unavailable rather than fabricating a zero",async () => {
   const h = runtime({failed:true}); const response = await h.get(new Request("https://app.test/api/inrstats/visibility-index?summary=1"));
   assert.equal(response.status,503); assert.deepEqual(await response.json(),{error:"visibility_history_unavailable"});
+});
+
+test("the visibility history and summary reject suspended or unauthorized sources before any read", async () => {
+  const denied = runtime(), granted = runtime({entitled:true});
+  for (const query of ["summary=1&", ""]) {
+    for (const channel of ["bluesky", "snapchat", "dailymotion"]) {
+      const request = new Request("https://app.test/api/inrstats/visibility-index?"+query+"channel="+channel);
+      assert.equal((await denied.get(request)).status,403);
+      if (channel !== "bluesky") assert.equal((await granted.get(request)).status,403);
+    }
+  }
+  assert.equal(denied.reads(),0); assert.equal(granted.reads(),0);
+  assert.equal((await granted.get(new Request("https://app.test/?summary=1&channel=bluesky"))).status,200);
+  assert.equal(granted.filters.channel_key,"bluesky");
+  assert.equal((await denied.get(new Request("https://app.test/?summary=1&channel=x"))).status,200);
+  assert.equal(denied.filters.channel_key,"x");
 });

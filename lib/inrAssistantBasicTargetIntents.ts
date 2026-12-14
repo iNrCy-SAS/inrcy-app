@@ -74,7 +74,7 @@ export function isInrAssistantBusinessIdentityRequest(message: string, instructi
   return directives(message, instructionQuote).some(({ verb, object }) => {
     if (!EDIT.test(verb)) return false;
     const target = targetPart(object);
-    if (MEDIA_OBJECT.test(target) || /\b(?:facebook|instagram|threads|linkedin|pinterest|tiktok|youtube|google business|fiche google|cta|bouton)\b/.test(target)) return false;
+    if (MEDIA_OBJECT.test(target) || /\b(?:facebook|instagram|threads|bluesky|snapchat|dailymotion|linkedin|pinterest|tiktok|youtube|google business|fiche google|cta|bouton)\b/.test(target)) return false;
     if (/^logo\b/.test(object)) return /^(?:remplace|remplacer|mets|mettez|definis|definir|utilise|utiliser|enregistre|enregistrer)$/.test(verb);
     return /^(?:entreprise|societe|profil|identite|coordonnees|nom|prenom|raison sociale|telephone|email|adresse|ville|code postal|metier|profession|secteur|forme juridique|capital|siren|tva|informations juridiques)\b/.test(object);
   });

@@ -1,5 +1,6 @@
 import { captureVisibilityIndex } from "@/lib/inrstats/visibilityIndexStore";
 import { isMetaChannelPilotEnabledForActorAndAccount, isMetaChannelPilotEnabledForAccount } from "@/lib/metaChannelRolloutServer";
+import { hasPremiumSocialAccess } from "@/lib/premiumSocialAccess";
 import { withoutThreadsData } from "@/lib/stats/metaPilotData";
 import { NextResponse } from 'next/server';
 import { jsonUserFacingError } from '@/lib/apiUserFacingErrors';
@@ -61,6 +62,7 @@ async function dashboardStatsBulkHandler(req: Request) {
     const cronUserId = isAuthorizedCronRequest(req) ? getCronUserIdFromRequest(req) : '';
     const supabase = cronUserId ? supabaseAdmin : await createSupabaseServer();
     let userId = cronUserId;
+    let actorAuthUserId: string | undefined;
 
     if (!userId) {
       const {
@@ -70,9 +72,11 @@ async function dashboardStatsBulkHandler(req: Request) {
       if (!user) {
         return NextResponse.json({ error: 'Non authentifié.' }, { status: 401 });
       }
+      actorAuthUserId = user.id;
       userId = await resolveActiveInrcyAccountId(supabase, user.id);
     }
 
+    const premiumSocialEnabled = await hasPremiumSocialAccess(userId, [], actorAuthUserId);
     const metaPilotEnabled = await (cronUserId ? isMetaChannelPilotEnabledForAccount(supabase, userId) : isMetaChannelPilotEnabledForActorAndAccount(supabase, userId));
 
     const { searchParams, origin } = new URL(req.url);
@@ -226,7 +230,7 @@ async function dashboardStatsBulkHandler(req: Request) {
     };
 
     const visibilityIndex = await captureVisibilityIndex({ userId, bulk: payload, channelStates, activity: await inrcyPublishedActivityLoader() });
-    return NextResponse.json(withoutThreadsData({ ...payload, visibilityIndex }, metaPilotEnabled), {
+    return NextResponse.json(withoutThreadsData({ ...payload, visibilityIndex }, metaPilotEnabled, premiumSocialEnabled), {
       headers: fresh
         ? {
             'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',

@@ -22,7 +22,7 @@ export function monthlyMeasuredStats(key: CubeKey, overview: Overview | null, mo
   if (["tiktok", "x", "mails", "inrbadge", "inr_search"].includes(key)) return missing;
   const clickKeys: Partial<Record<CubeKey, string[]>> = {
     gmb: ["websiteClicks", "website_clicks"], facebook: ["page_website_clicks_logged_in_unique", "page_website_clicks", "post_clicks_sum"],
-    instagram: ["profile_links_taps", "website_clicks"], threads: ["clicks"], linkedin: ["clickCount", "clicks"], pinterest: ["outbound_clicks", "pageClicks"],
+    instagram: ["profile_links_taps", "website_clicks"], threads: ["clicks"], snapchat: ["clicks"], bluesky: ["clicks"], dailymotion: ["clicks"], linkedin: ["clickCount", "clicks"], pinterest: ["outbound_clicks", "pageClicks"],
   };
   const visibility = measuredStatsVisibility(key, overview);
   const clicks = key === "site_web" ? overview.sources?.site_web?.connected?.gsc ? numberFrom(record(overview.totals), ["clicks"]) : null

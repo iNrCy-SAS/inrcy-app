@@ -1,5 +1,6 @@
 import { normalizeAppLanguage, type AppLanguageCode } from "@/lib/appLanguage";
 import {
+  CHANNEL_PUBLICATION_ERRORS_FR,
   FACEBOOK_IDENTITY_CONFIRMATION_USER_MESSAGE,
   INSTAGRAM_ACCOUNT_RESTRICTED_USER_MESSAGE,
   getProviderPublicationErrorMessage,
@@ -13,6 +14,7 @@ export const LINKEDIN_RECONNECT_USER_MESSAGE = "LinkedIn à reconnecter. Rendez-
 export const GOOGLE_BUSINESS_RECONNECT_USER_MESSAGE = "Connexion Google Business à actualiser. Reconnectez le compte et cochez toutes les cases d’autorisation demandées par Google.";
 
 type UserFacingErrorKey =
+  | keyof typeof CHANNEL_PUBLICATION_ERRORS_FR
   | "generic"
   | "action_failed"
   | "rate_limit"
@@ -78,6 +80,7 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     instagram_account_restricted: INSTAGRAM_ACCOUNT_RESTRICTED_USER_MESSAGE,
     linkedin_reconnect: LINKEDIN_RECONNECT_USER_MESSAGE,
     google_business_reconnect: GOOGLE_BUSINESS_RECONNECT_USER_MESSAGE,
+    ...CHANNEL_PUBLICATION_ERRORS_FR,
   },
   en: {
     generic: "This action could not be completed. Please try again.",
@@ -111,6 +114,13 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     instagram_account_restricted: "Instagram is not allowing this account to publish yet. The account may be inactive, awaiting a security check or restricted. Open the Instagram app, sign in and complete the required actions. If needed, also review Account Status. Once the account is activated or unblocked, retry the post in iNrCy.",
     linkedin_reconnect: "LinkedIn needs to be reconnected. Go to Channels.",
     google_business_reconnect: "The Google Business connection needs updating. Reconnect it and select every permission requested by Google.",
+    snapchat_spotlight_rejected: "Snapchat rejected this Spotlight. Check its status in Snapchat.",
+    snapchat_media_expired: "The media has expired on Snapchat. Upload the video again.",
+    snapchat_invalid_link: "Snapchat rejected this link. Correct or remove it before trying again.",
+    snapchat_vertical_video_required: "Use a vertical 9:16 video or remove the link and overlaid caption.",
+    snapchat_story_caption_invalid: "Use a single line of up to 250 characters in the Latin, Greek or Cyrillic alphabet, without emoji.",
+    snapchat_permission_required: "Check access to the Snapchat public profile and the features you’re using.",
+    bubble_access_disabled: "This channel is unavailable.",
   },
   es: {
     generic: "No se ha podido completar esta acción. Inténtalo de nuevo.",
@@ -144,6 +154,13 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     instagram_account_restricted: "Instagram aún no permite publicar desde esta cuenta. Puede estar inactiva, pendiente de una verificación de seguridad o restringida. Abre la aplicación de Instagram, inicia sesión y completa las acciones solicitadas. Si es necesario, consulta también Estado de la cuenta. Una vez activada o desbloqueada, vuelve a intentar la publicación en iNrCy.",
     linkedin_reconnect: "Hay que volver a conectar LinkedIn. Ve a Canales.",
     google_business_reconnect: "Hay que actualizar la conexión de Google Business. Vuelve a conectarla y marca todos los permisos solicitados por Google.",
+    snapchat_spotlight_rejected: "Snapchat ha rechazado este Spotlight. Consulta su estado en Snapchat.",
+    snapchat_media_expired: "El archivo multimedia ha caducado en Snapchat. Vuelve a subir el vídeo.",
+    snapchat_invalid_link: "Snapchat ha rechazado este enlace. Corrígelo o elimínalo antes de volver a intentarlo.",
+    snapchat_vertical_video_required: "Usa un vídeo vertical en formato 9:16 o elimina el enlace y el texto superpuesto.",
+    snapchat_story_caption_invalid: "Una sola línea de hasta 250 caracteres en alfabeto latino, griego o cirílico, sin emojis.",
+    snapchat_permission_required: "Comprueba el acceso al perfil público de Snapchat y a las funciones que utilizas.",
+    bubble_access_disabled: "Este canal no está disponible.",
   },
   it: {
     generic: "Non è stato possibile completare questa azione. Riprova.",
@@ -177,6 +194,13 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     instagram_account_restricted: "Instagram non consente ancora a questo account di pubblicare. Potrebbe essere inattivo, in attesa di una verifica di sicurezza o soggetto a restrizioni. Apri l’app Instagram, accedi e completa le azioni richieste. Se necessario, consulta anche Stato dell’account. Dopo l’attivazione o lo sblocco, riprova a pubblicare in iNrCy.",
     linkedin_reconnect: "LinkedIn deve essere ricollegato. Vai su Canali.",
     google_business_reconnect: "La connessione Google Business deve essere aggiornata. Ricollegala e seleziona tutte le autorizzazioni richieste da Google.",
+    snapchat_spotlight_rejected: "Snapchat ha rifiutato questo Spotlight. Controllane lo stato su Snapchat.",
+    snapchat_media_expired: "Il contenuto multimediale è scaduto su Snapchat. Carica di nuovo il video.",
+    snapchat_invalid_link: "Snapchat ha rifiutato questo link. Correggilo o rimuovilo prima di riprovare.",
+    snapchat_vertical_video_required: "Usa un video verticale in formato 9:16 o rimuovi il link e la didascalia in sovrimpressione.",
+    snapchat_story_caption_invalid: "Una sola riga di massimo 250 caratteri in alfabeto latino, greco o cirillico, senza emoji.",
+    snapchat_permission_required: "Verifica l’accesso al profilo pubblico Snapchat e alle funzionalità che utilizzi.",
+    bubble_access_disabled: "Questo canale non è disponibile.",
   },
   de: {
     generic: "Diese Aktion konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
@@ -210,6 +234,13 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     instagram_account_restricted: "Instagram erlaubt diesem Konto noch keine Veröffentlichungen. Es kann inaktiv sein, eine Sicherheitsprüfung erfordern oder eingeschränkt sein. Öffnen Sie die Instagram-App, melden Sie sich an und führen Sie die geforderten Schritte aus. Prüfen Sie bei Bedarf auch den Kontostatus. Versuchen Sie die Veröffentlichung nach Aktivierung oder Freigabe erneut in iNrCy.",
     linkedin_reconnect: "LinkedIn muss erneut verbunden werden. Öffnen Sie Kanäle.",
     google_business_reconnect: "Die Google-Business-Verbindung muss aktualisiert werden. Verbinden Sie sie erneut und wählen Sie alle von Google angeforderten Berechtigungen aus.",
+    snapchat_spotlight_rejected: "Snapchat hat diesen Spotlight-Beitrag abgelehnt. Prüfen Sie seinen Status in Snapchat.",
+    snapchat_media_expired: "Die Mediendatei ist auf Snapchat abgelaufen. Laden Sie das Video erneut hoch.",
+    snapchat_invalid_link: "Snapchat hat diesen Link abgelehnt. Korrigieren oder entfernen Sie ihn vor dem nächsten Versuch.",
+    snapchat_vertical_video_required: "Verwenden Sie ein Hochformatvideo im Format 9:16 oder entfernen Sie den Link und den eingeblendeten Text.",
+    snapchat_story_caption_invalid: "Eine Zeile mit höchstens 250 Zeichen in lateinischer, griechischer oder kyrillischer Schrift, ohne Emojis.",
+    snapchat_permission_required: "Prüfen Sie den Zugriff auf das öffentliche Snapchat-Profil und die verwendeten Funktionen.",
+    bubble_access_disabled: "Dieser Kanal ist nicht verfügbar.",
   },
   nl: {
     generic: "Deze actie kon niet worden voltooid. Probeer het opnieuw.",
@@ -243,6 +274,13 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     instagram_account_restricted: "Instagram staat dit account nog niet toe om te publiceren. Het account kan inactief zijn, op een veiligheidscontrole wachten of beperkt zijn. Open de Instagram-app, log in en voltooi de gevraagde stappen. Bekijk zo nodig ook Accountstatus. Probeer na activering of deblokkering opnieuw te publiceren in iNrCy.",
     linkedin_reconnect: "LinkedIn moet opnieuw worden verbonden. Ga naar Kanalen.",
     google_business_reconnect: "De Google Business-verbinding moet worden bijgewerkt. Verbind opnieuw en selecteer alle door Google gevraagde toestemmingen.",
+    snapchat_spotlight_rejected: "Snapchat heeft deze Spotlight afgewezen. Controleer de status in Snapchat.",
+    snapchat_media_expired: "Het mediabestand is verlopen op Snapchat. Upload de video opnieuw.",
+    snapchat_invalid_link: "Snapchat heeft deze link afgewezen. Corrigeer of verwijder de link voordat je het opnieuw probeert.",
+    snapchat_vertical_video_required: "Gebruik een verticale video met beeldverhouding 9:16 of verwijder de link en het bijschrift in beeld.",
+    snapchat_story_caption_invalid: "Eén regel van maximaal 250 tekens in het Latijnse, Griekse of Cyrillische alfabet, zonder emoji’s.",
+    snapchat_permission_required: "Controleer de toegang tot het openbare Snapchat-profiel en de functies die je gebruikt.",
+    bubble_access_disabled: "Dit kanaal is niet beschikbaar.",
   },
   pt: {
     generic: "Não foi possível concluir esta ação. Tente novamente.",
@@ -276,6 +314,13 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     instagram_account_restricted: "O Instagram ainda não permite publicar nesta conta. A conta pode estar inativa, aguardar uma verificação de segurança ou estar restrita. Abra a aplicação Instagram, inicie sessão e conclua as ações solicitadas. Se necessário, consulte também Estado da conta. Após a ativação ou o desbloqueio, tente publicar novamente no iNrCy.",
     linkedin_reconnect: "É necessário ligar novamente o LinkedIn. Aceda a Canais.",
     google_business_reconnect: "É necessário atualizar a ligação ao Google Business. Ligue novamente e selecione todas as autorizações pedidas pela Google.",
+    snapchat_spotlight_rejected: "O Snapchat rejeitou este Spotlight. Verifique o estado no Snapchat.",
+    snapchat_media_expired: "O ficheiro multimédia expirou no Snapchat. Volte a enviar o vídeo.",
+    snapchat_invalid_link: "O Snapchat rejeitou esta ligação. Corrija-a ou remova-a antes de tentar novamente.",
+    snapchat_vertical_video_required: "Utilize um vídeo vertical no formato 9:16 ou remova a ligação e a legenda sobreposta.",
+    snapchat_story_caption_invalid: "Uma única linha com até 250 caracteres em alfabeto latino, grego ou cirílico, sem emojis.",
+    snapchat_permission_required: "Verifique o acesso ao perfil público do Snapchat e às funcionalidades que utiliza.",
+    bubble_access_disabled: "Este canal está indisponível.",
   },
   th: {
     generic: "ไม่สามารถดำเนินการนี้ให้เสร็จสิ้นได้ โปรดลองอีกครั้ง",
@@ -309,6 +354,13 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     instagram_account_restricted: "Instagram ยังไม่อนุญาตให้บัญชีนี้เผยแพร่ บัญชีอาจยังไม่เปิดใช้งาน รอการตรวจสอบความปลอดภัย หรือถูกจำกัด เปิดแอป Instagram เข้าสู่ระบบ และทำตามขั้นตอนที่ร้องขอให้เสร็จ หากจำเป็น ให้ตรวจสอบสถานะบัญชีด้วย เมื่อเปิดใช้งานหรือปลดบล็อกแล้ว ให้ลองเผยแพร่อีกครั้งใน iNrCy",
     linkedin_reconnect: "ต้องเชื่อมต่อ LinkedIn ใหม่ ไปที่เมนูช่องทาง",
     google_business_reconnect: "ต้องอัปเดตการเชื่อมต่อ Google Business โปรดเชื่อมต่อใหม่และเลือกสิทธิ์ทั้งหมดที่ Google ร้องขอ",
+    snapchat_spotlight_rejected: "Snapchat ปฏิเสธ Spotlight นี้ โปรดตรวจสอบสถานะใน Snapchat",
+    snapchat_media_expired: "ไฟล์สื่อบน Snapchat หมดอายุแล้ว โปรดอัปโหลดวิดีโออีกครั้ง",
+    snapchat_invalid_link: "Snapchat ปฏิเสธลิงก์นี้ โปรดแก้ไขหรือลบลิงก์ก่อนลองอีกครั้ง",
+    snapchat_vertical_video_required: "ใช้วิดีโอแนวตั้งอัตราส่วน 9:16 หรือลบลิงก์และคำบรรยายที่ซ้อนบนวิดีโอ",
+    snapchat_story_caption_invalid: "ใช้เพียงบรรทัดเดียว ไม่เกิน 250 ตัวอักษร ใช้อักษรละติน กรีก หรือซีริลลิก และห้ามใช้อีโมจิ",
+    snapchat_permission_required: "ตรวจสอบสิทธิ์เข้าถึงโปรไฟล์สาธารณะของ Snapchat และฟีเจอร์ที่ใช้งาน",
+    bubble_access_disabled: "ช่องทางนี้ไม่พร้อมใช้งาน",
   },
   tr: {
     generic: "Bu işlem tamamlanamadı. Lütfen tekrar deneyin.",
@@ -342,6 +394,13 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     instagram_account_restricted: "Instagram henüz bu hesabın paylaşım yapmasına izin vermiyor. Hesap etkin olmayabilir, güvenlik kontrolü bekliyor veya kısıtlanmış olabilir. Instagram uygulamasında giriş yapın ve istenen adımları tamamlayın. Gerekirse Hesap Durumu bölümünü kontrol edin. Hesap etkinleştiğinde veya kısıtlama kaldırıldığında iNrCy üzerinden paylaşmayı tekrar deneyin.",
     linkedin_reconnect: "Kanallar bölümünden LinkedIn hesabınızı yeniden bağlayın.",
     google_business_reconnect: "Google Business bağlantısını yenilemeniz gerekiyor. Hesabı yeniden bağlayın ve Google tarafından istenen tüm izinleri seçin.",
+    snapchat_spotlight_rejected: "Snapchat bu Spotlight gönderisini reddetti. Durumunu Snapchat’te kontrol edin.",
+    snapchat_media_expired: "Medyanın Snapchat’teki süresi doldu. Videoyu tekrar yükleyin.",
+    snapchat_invalid_link: "Snapchat bu bağlantıyı reddetti. Tekrar denemeden önce bağlantıyı düzeltin veya kaldırın.",
+    snapchat_vertical_video_required: "9:16 oranında dikey bir video kullanın ya da bağlantıyı ve videonun üzerindeki açıklamayı kaldırın.",
+    snapchat_story_caption_invalid: "Tek satırda en fazla 250 karakter kullanın. Latin, Yunan veya Kiril alfabesiyle yazın ve emoji kullanmayın.",
+    snapchat_permission_required: "Herkese açık Snapchat profiline ve kullandığınız özelliklere erişim izinlerini kontrol edin.",
+    bubble_access_disabled: "Bu kanal kullanılamıyor.",
   },
   zh: {
     generic: "无法完成此操作，请重试。",
@@ -375,6 +434,13 @@ const LOCALIZED_ERROR_COPY: Record<AppLanguageCode, Record<UserFacingErrorKey, s
     instagram_account_restricted: "Instagram 暂不允许此账号发布内容。账号可能尚未激活、正在等待安全验证或受到限制。请打开 Instagram 应用，登录并完成要求的操作。如有需要，也请查看“账号状态”。账号激活或解除限制后，请在 iNrCy 中重试发布。",
     linkedin_reconnect: "需要重新连接 LinkedIn。请前往“渠道”。",
     google_business_reconnect: "需要更新 Google Business 连接。请重新连接，并勾选 Google 要求的全部权限。",
+    snapchat_spotlight_rejected: "Snapchat 已拒绝此 Spotlight。请在 Snapchat 中查看其状态。",
+    snapchat_media_expired: "此媒体文件已在 Snapchat 上过期。请重新上传视频。",
+    snapchat_invalid_link: "Snapchat 已拒绝此链接。请修改或移除链接后重试。",
+    snapchat_vertical_video_required: "请使用 9:16 的竖屏视频，或移除链接和叠加在视频上的说明文字。",
+    snapchat_story_caption_invalid: "仅限一行，最多 250 个字符。请使用拉丁字母、希腊字母或西里尔字母，不可使用表情符号。",
+    snapchat_permission_required: "请检查是否有权访问 Snapchat 公开资料及使用相关功能。",
+    bubble_access_disabled: "此渠道不可用。",
   },
 };
 
@@ -827,6 +893,11 @@ function resolveStructuredErrorKey(input: unknown, preserveReadableMessage = tru
   const code = typeof codeValue === "string" ? codeValue.toLowerCase() : "";
   const raw = normalizeRawMessage(input).toLowerCase();
   const signal = `${code} ${raw}`;
+  for (const key of [code, raw]) {
+    if ((key.startsWith("snapchat_") || key === "bubble_access_disabled") && Object.hasOwn(LOCALIZED_ERROR_COPY.fr, key)) {
+      return key as UserFacingErrorKey;
+    }
+  }
   if (code === "scheduled_publication_duplicate") return "scheduled_publication_duplicate";
   if (/^(?:invalid_client|invalid_client_id|invalid_client_secret|oauth_config_missing|ai_gateway_auth)$/.test(code) || /client authentication failed|invalid[_ ]client(?:[_ ]secret|[_ ]id)?|missing .*(?:api[_ -]?key|client_secret|client_id)|configuration serveur incompl/.test(raw)) return "service_unavailable";
   if (code === "ai_media_result_unavailable" || /média enregistré n[’']est plus disponible|saved media is no longer available/.test(raw)) return "media_missing";

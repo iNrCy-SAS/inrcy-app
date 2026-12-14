@@ -1,6 +1,6 @@
 /** Native rendered links/popovers only. URLs remain browser-local; model input
  * chooses a finite channel and never supplies an address or a DOM selector. */
-export const INR_ASSISTANT_PUBLIC_LINK_TARGETS = ['site_web', 'site_inrcy', 'inr_search', 'inr_badge', 'gmb', 'facebook', 'instagram', 'threads', 'linkedin', 'linkedin_profile', 'linkedin_organization', 'x', 'pinterest', 'tiktok', 'youtube_shorts'] as const;
+export const INR_ASSISTANT_PUBLIC_LINK_TARGETS = ['site_web', 'site_inrcy', 'inr_search', 'inr_badge', 'gmb', 'facebook', 'instagram', 'threads', 'bluesky', 'snapchat', 'dailymotion', 'linkedin', 'linkedin_profile', 'linkedin_organization', 'x', 'pinterest', 'tiktok', 'youtube_shorts'] as const;
 export type InrAssistantPublicLinkTarget = typeof INR_ASSISTANT_PUBLIC_LINK_TARGETS[number];
 export type InrAssistantNativeLinkKind = 'public' | 'editor' | 'draft';
 type Scope = { actorUserId: string; accountId: string; pathname: string };

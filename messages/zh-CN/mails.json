@@ -1074,5 +1074,7 @@
   "editor_expand_label": "放大编辑器",
   "editor_fullscreen_label": "全屏消息编辑器",
   "editor_shrink": "缩小",
-  "editor_shrink_label": "缩小编辑器"
+  "editor_shrink_label": "缩小编辑器",
+  "social_history_no_edit": "此帖子已无法编辑。",
+  "social_history_readonly": "仅可查看。此帖子无法编辑或删除。"
 }

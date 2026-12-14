@@ -34,7 +34,7 @@ test("generator power commits only after a quiet settling window", () => {
   );
   assert.match(
     dashboardClientSource,
-    /if \(!generatorPowerReady \|\| displayedGeneratorPower === computedGeneratorPower\) return;/,
+    /const generatorPowerIsSettling = generatorPowerReady && storedGeneratorPower !== computedGeneratorPower;[\s\S]*if \(!generatorPowerIsSettling\) return;/,
   );
   assert.match(
     dashboardClientSource,

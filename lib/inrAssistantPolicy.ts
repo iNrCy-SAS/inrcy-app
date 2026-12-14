@@ -52,14 +52,14 @@ export function classifyInrAssistantRequest(prompt: string): InrAssistantComplex
   const constraints = [
     /\b(?:budget|cout|cost|euros?|tarif|plafond)\b|[€$]/,
     /\b(?:avant|apres|demain|semaine|mois|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|timezone|fuseau|before|after|weekly|monthly)\b/,
-    /\b(?:canaux|multicanal|plateformes?|facebook|instagram|linkedin|tiktok|youtube|pinterest|channels?)\b/,
+    /\b(?:canaux|multicanal|plateformes?|facebook|instagram|linkedin|snapchat|blue\s?sky|bsky|daily\s?motion|tiktok|youtube|pinterest|channels?)\b/,
     /\b(?:si|sauf|sans|uniquement|minimum|maximum|chaque|except|unless|only|without|at least)\b/,
   ].reduce((count, pattern) => count + Number(pattern.test(text)), 0);
   const strategic = /\b(?:strategie|strategique|scenario|arbitrage|business plan|strategy|strategic|trade.?off)\b/.test(text);
   const comparison = /\b(?:compar\w*|evalu\w*|optimis\w*|analyz\w*|analys\w*)\b/.test(text);
 
   const channelConnection = /\b(?:connect\w*|configur\w*|relie\w*|raccord\w*)\b/.test(text) &&
-    /\b(?:canaux?|channels?|facebook|instagram|linkedin|tiktok|youtube|pinterest|page|profil\w*)\b/.test(text);
+    /\b(?:canaux?|channels?|facebook|instagram|linkedin|snapchat|blue\s?sky|bsky|daily\s?motion|tiktok|youtube|pinterest|page|profil\w*)\b/.test(text);
   const createsContent = /\b(?:image|video|publications?|posts?|contenus?|calendrier|campagne|content|calendar)\b/.test(text);
   const crossAccountDiagnosis = comparison && (
     /\b(?:plusieurs|deux|differents?|multiple|two)\s+(?:comptes?|etablissements?|accounts?)\b/.test(text) ||

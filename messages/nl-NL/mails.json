@@ -1074,5 +1074,7 @@
   "editor_expand_label": "Editor vergroten",
   "editor_fullscreen_label": "Berichteditor op volledig scherm",
   "editor_shrink": "Verkleinen",
-  "editor_shrink_label": "Editor verkleinen"
+  "editor_shrink_label": "Editor verkleinen",
+  "social_history_no_edit": "Dit bericht kan niet meer worden bewerkt.",
+  "social_history_readonly": "Alleen lezen. Je kunt dit bericht niet bewerken of verwijderen."
 }

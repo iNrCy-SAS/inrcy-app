@@ -54,6 +54,15 @@ async function renderLayout(actorRole: Role, accountRole: Role, options: { actor
     if (id === "next/navigation") return { redirect: (destination: string) => { throw new Error("redirect:" + destination); } };
     if (id === "@/lib/supabaseServer") return { createSupabaseServer: async () => database };
     if (id === "@/lib/supabaseAdmin") return { supabaseAdmin: database };
+    if (id === "@/lib/xChannelAccess") return { hasLegacyXChannelAccess: async (selected: string) => {
+      assert.equal(selected, accountId);
+      return false;
+    } };
+    if (id === "@/lib/premiumSocialAccess") return { hasPremiumSocialAccess: async (selected: string) => {
+      assert.equal(selected, accountId);
+      const contract = options.approved || subscription;
+      return contract.plan === "Premium" && contract.status === "active";
+    } };
     if (id === "@/lib/accountBillingSubscriptionServer") return { getApprovedAccountSubscription: async (selected: string,payer: string) => {
       assert.equal(selected,accountId);assert.equal(payer,actorId);
       if(options.approvedLookupFails) throw new Error("ACCOUNT_SUBSCRIPTION_READ_UNAVAILABLE");
@@ -93,6 +102,8 @@ test("unpaid direct signup renders the Basic dashboard with paid actions locked"
     const result = await renderLayout("user", "user", { actorId: "ordinary-user", status, directSignup: true });
     assert.equal(result.edition.edition, "basic");
     assert.equal(result.access.paidActionsLocked, true);
+    assert.equal(result.access.premiumSocialAccess, false);
+    assert.equal(result.access.xChannelAccess, false);
     assert.equal(result.basicGate.locked, true);
   }
   const paid = await renderLayout("user", "user", { actorId: "ordinary-user", status: "active", directSignup: true, contract: true });
@@ -106,6 +117,8 @@ test("verified Meta reviewer gets every tool and Meta pilot while commercial pla
   assert.equal(result.edition.subscriptionEdition, "premium");
   assert.equal(result.subscription.plan, "Premium");
   assert.equal(result.access.viewerMetaPilotEnabled, true);
+  assert.equal(result.access.premiumSocialAccess, true);
+  assert.equal(result.access.xChannelAccess, true);
   assert.equal(result.access.viewerIsAdmin, false);
 });
 

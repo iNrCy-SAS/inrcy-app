@@ -1,6 +1,8 @@
+import { isChannelReleased } from "../socialChannelRelease.ts";
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { asRecord } from "@/lib/tsSafe";
+import { hasPremiumSocialAccess } from "@/lib/premiumSocialAccess";
 import { isMetaChannelPilotEnabledForAccount } from "@/lib/metaChannelRolloutServer";
 import { normalizeChannelPublicUrl } from "@/lib/channelPublicUrl";
 import { siteSocialLinks, type SiteNetwork, type SiteSocialLink } from "./siteSocialLinks";
@@ -14,6 +16,8 @@ const providers: Record<SiteNetwork, string> = {
   youtube_shorts: "youtube",
   pinterest: "pinterest",
   threads: "threads",
+  bluesky: "bluesky", dailymotion: "dailymotion",
+  snapchat: "snapchat",
   tiktok: "tiktok",
   x: "x",
   gmb: "google",
@@ -54,6 +58,7 @@ const publicIntegration = `
   channelHandle:meta->>channel_handle,
   channelId:meta->>channel_id,
   maps:meta->>url,
+  reconnect:meta->>needs_reconnect,
   username:meta->>username
 `;
 
@@ -88,6 +93,18 @@ function profileCandidates(channel: SiteNetwork, settings: PublicFields, row?: P
       const handle = publicHandle(row?.username, row?.resource_label, settings.threadsHandle);
       return [settings.threads, row?.profile, handle && `https://www.threads.com/@${handle}`];
     }
+    // Only the authorised profile may supply these destinations. Labels and
+    // old settings can belong to a profile the owner has since disconnected.
+    case "bluesky":
+      return [/^did:(?:plc:[a-z2-7]{24}|web:[a-z0-9.-]+)$/u.test(id) && `https://bsky.app/profile/${id}`];
+    case "dailymotion": {
+      const name = text(row?.username);
+      return [/^[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,149}$/.test(name) && "https://www.dailymotion.com/" + name];
+    }
+    case "snapchat": {
+      const username = text(row?.username);
+      return [/^[a-zA-Z0-9._-]{1,64}$/u.test(username) && `https://www.snapchat.com/add/${username}`];
+    }
     case "tiktok": {
       const handle = publicHandle(row?.username, row?.resource_label, settings.tiktokHandle);
       return [row?.profile, settings.tiktok, handle && `https://www.tiktok.com/@${handle}`];
@@ -120,13 +137,17 @@ export function resolveSiteSocialChannels(
   settings: PublicFields,
   newestFirst: PublicFields[],
   metaPilot: boolean,
+  premiumSocialAccess = false,
 ): SiteSocialLink[] {
   const links: { channel: SiteNetwork; url: unknown }[] = [];
   for (const channel of Object.keys(providers) as SiteNetwork[]) {
+    if (!isChannelReleased(channel)) continue;
     const row = newestFirst.find(integration =>
       integration.provider === providers[channel] && integration.source === channel && integration.product === channel
     );
     if (row && !["connected", "account_connected"].includes(text(row.status))) continue;
+    if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") &&
+      (!premiumSocialAccess || row?.status !== "connected" || String(row.reconnect) === "true")) continue;
     if (channel === "threads" && (!metaPilot || row?.status !== "connected")) continue;
 
     for (const url of profileCandidates(channel, settings, row)) {
@@ -137,6 +158,8 @@ export function resolveSiteSocialChannels(
 }
 
 export async function readSiteSocialChannels(accountId: string, signal: AbortSignal): Promise<SiteSocialLink[]> {
+  const premiumSocialAccess = await hasPremiumSocialAccess(accountId);
+  const products = Object.keys(providers).filter(isChannelReleased).filter(key => premiumSocialAccess || (key !== "snapchat" && key !== "bluesky" && key !== "dailymotion"));
   const [config, integrations, metaPilot] = await Promise.all([
     supabaseAdmin
       .from("pro_tools_configs")
@@ -148,14 +171,14 @@ export async function readSiteSocialChannels(accountId: string, signal: AbortSig
       .from("integrations")
       .select(publicIntegration)
       .eq("user_id", accountId)
-      .in("product", Object.keys(providers))
+      .in("product", products)
       .order("updated_at", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false })
       .abortSignal(signal),
     isMetaChannelPilotEnabledForAccount(supabaseAdmin, accountId),
   ]);
   if (config.error || integrations.error) throw new Error("SITE_PUBLIC_CHANNELS_UNAVAILABLE");
-  return resolveSiteSocialChannels(asRecord(config.data), integrations.data ?? [], metaPilot);
+  return resolveSiteSocialChannels(asRecord(config.data), integrations.data ?? [], metaPilot, premiumSocialAccess);
 }
 
 /** Compare against the actual immutable footer, including releases predating social links. */
