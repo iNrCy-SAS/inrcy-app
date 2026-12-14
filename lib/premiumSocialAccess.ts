@@ -15,6 +15,11 @@ export async function premiumPublicationLanguage(accountId: string, saved?: unkn
   return normalizeBoosterAiLanguage(data?.ai_language);
 }
 
+/** Scope the exception to the trusted owner of this establishment. No client flags. */
+export function hasSnapchatAccess(accountId: string, actorAuthUserId?: string): Promise<boolean> {
+  return hasPremiumSocialAccess(accountId, ["snapchat"], actorAuthUserId);
+}
+
 /** Evaluate the authorised establishment on every use, including scheduled jobs.
  * An admin's personal account is entitled independently of its commercial plan.
  * A second establishment, UI edition or account membership role cannot inherit this.
@@ -24,7 +29,7 @@ export async function hasPremiumSocialAccess(
   channels: readonly unknown[] = [],
   actorAuthUserId?: string,
 ): Promise<boolean> {
-  if (!accountId || !Array.isArray(channels) || !channels.every(isChannelReleased)) return false;
+  if (!accountId || !Array.isArray(channels) || !channels.every(channel => isChannelReleased(channel, true))) return false;
   try {
     const { data: owner, error } = await supabaseAdmin.from("inrcy_account_members")
       .select("auth_user_id,account_id,is_default").eq("account_id", accountId).eq("role", "owner")
@@ -34,6 +39,8 @@ export async function hasPremiumSocialAccess(
     if (primaryOwner && (actorAuthUserId === undefined || actorAuthUserId === accountId)
         && await isInrAgentAdminAccount(supabaseAdmin as unknown as InrAgentAdminRoleClient, accountId)) return true;
 
+    // Until the public rollout, only the verified primary admin above may use Snap.
+    if (!channels.every(channel => isChannelReleased(channel))) return false;
     const subscription = await getApprovedAccountSubscription(accountId, owner.auth_user_id);
     if (subscription) return isActivePremiumContract(subscription);
     if (owner.is_default !== true) return false;

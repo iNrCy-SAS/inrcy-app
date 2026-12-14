@@ -69,8 +69,8 @@ function automaticWebsite(channel: AiCtaChannel, destinations: AiChannelCtaDesti
 
 export default function AiChannelCtaPanel({ value, onChange, disabled = false, assistantActive = true, validationTarget }: Props) {
   const channelT = useTranslations("dashboard");
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, actorUserId, activeAccountId } = useDashboardViewerAccess();
-  const AI_CTA_CHANNELS = ALL_AI_CTA_CHANNELS.filter(({ key }) => isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess))
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, actorUserId, activeAccountId } = useDashboardViewerAccess();
+  const AI_CTA_CHANNELS = ALL_AI_CTA_CHANNELS.filter(({ key }) => isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess))
     .map(channel => channel.key === "site_web" ? { ...channel, label: channelT("inrSearchPresentation.website") } : channel);
   const i18nT = useTranslations();
   const copy = {
@@ -180,7 +180,7 @@ export default function AiChannelCtaPanel({ value, onChange, disabled = false, a
     if (!menuOpen) return;
     dropdownRef.current?.querySelector<HTMLButtonElement>('[role="option"][aria-selected="true"]')?.focus();
   }, [menuOpen, activeChannel]);
-  const { configuredCount, totalCount, percent } = getCtaCompletion(value, destinations, metaPilotEnabled, premiumSocialAccess, xChannelAccess);
+  const { configuredCount, totalCount, percent } = getCtaCompletion(value, destinations, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
   const configuredPercent = Math.round(percent);
   const progressLabel = i18nT("settings.cta_configured_count", { configured: configuredCount, total: totalCount });
   const activeMeta = AI_CTA_CHANNELS.find(({ key }) => key === activeChannel)!;

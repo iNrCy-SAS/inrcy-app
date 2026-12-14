@@ -86,7 +86,7 @@ function matchesScreenInputSchema(value: unknown, schema: JSONSchema7): boolean 
 }
 
 /** Schema selection reduces ambiguity; native executors still authorize every effect. */
-function screenCommandContract(options: { edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; clientContext?: InrAssistantClientContext | null }) {
+function screenCommandContract(options: { edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; clientContext?: InrAssistantClientContext | null }) {
   const statsChannels = INR_ASSISTANT_STATS_CHANNELS.filter(channel => assistantChannelAllowed(options, channel));
   const all = Object.keys(SCREEN_COMMAND_FIELDS).filter(command => isInrAssistantScreenCommandAllowed(options.edition, command));
   const mounted = options.clientContext?.screen?.availableCommands?.filter(command => all.includes(command)) ?? [];
@@ -151,7 +151,7 @@ function screenCommandContract(options: { edition: DashboardEdition; xChannelAcc
   };
 }
 
-export function createInrAssistantUiTools(options: { accountId: string; actorUserId?: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; supabase?: Pick<SupabaseClient, "from">; clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean }) {
+export function createInrAssistantUiTools(options: { accountId: string; actorUserId?: string; edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; supabase?: Pick<SupabaseClient, "from">; clientContext?: InrAssistantClientContext | null; canStartWork?: () => boolean }) {
   // Request-local only. A requested document never changes the browser snapshot.
   let requestedDocument: { kind: "quote" | "invoice"; id: string } | undefined;
   const screenContract = screenCommandContract(options);

@@ -95,7 +95,7 @@ const equal = (a: unknown, b: unknown): boolean => {
 };
 
 /** Changes future CTA defaults, never saved publications, OAuth, billing, source coordinates or campaign spending. */
-export function createInrAssistantCtaTools(options: { edition?: import("./dashboardEdition.ts").DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; request: Request; accountId: string; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; canStartWork?: () => boolean }) {
+export function createInrAssistantCtaTools(options: { edition?: import("./dashboardEdition.ts").DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; request: Request; accountId: string; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; canStartWork?: () => boolean }) {
   const { request, accountId, supabase, currentUserMessage } = options;
   if (typeof accountId !== "string" || !accountId.trim() || accountId.length > 180 || typeof currentUserMessage !== "string") throw new Error("Périmètre de l’assistant invalide.");
   let work: Promise<Result> | undefined;

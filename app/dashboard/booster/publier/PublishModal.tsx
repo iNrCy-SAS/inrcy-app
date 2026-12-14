@@ -318,7 +318,7 @@ export default function PublishModal({
   initialChannelIdentity?: BoosterChannelIdentitySeed;
   companyName?: string;
 }) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId, actorUserId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, activeAccountId, actorUserId } = useDashboardViewerAccess();
   const [scheduleTimezoneState, setScheduleTimezoneState] = useState({ accountId: "", timezone: "Europe/Paris" });
   const scheduleTimezone = scheduleTimezoneState.accountId === activeAccountId ? scheduleTimezoneState.timezone : "Europe/Paris";
   useEffect(() => {
@@ -328,7 +328,7 @@ export default function PublishModal({
     }).catch(() => {});
     return () => { active = false; };
   }, [activeAccountId, actorUserId]);
-  const CHANNEL_KEYS = useMemo(() => ALL_CHANNEL_KEYS.filter((key) => isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess)), [metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  const CHANNEL_KEYS = useMemo(() => ALL_CHANNEL_KEYS.filter((key) => isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)), [metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
   const i18nT = useTranslations("booster");
   const channelBubbleT = useTranslations("dashboard.channelBubble");
   const mediaT = useTranslations("media");
@@ -956,9 +956,9 @@ export default function PublishModal({
     inr_search: !!initialConnectedChannels?.inr_search,
     facebook: !!initialConnectedChannels?.facebook,
     instagram: !!initialConnectedChannels?.instagram,
-    snapchat: isMetaPilotChannelVisible("snapchat", metaPilotEnabled, premiumSocialAccess, xChannelAccess) && !!initialConnectedChannels?.snapchat,
+    snapchat: isMetaPilotChannelVisible("snapchat", metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) && !!initialConnectedChannels?.snapchat,
     bluesky: premiumSocialAccess && !!initialConnectedChannels?.bluesky,
-    dailymotion: isMetaPilotChannelVisible("dailymotion", metaPilotEnabled, premiumSocialAccess, xChannelAccess) && !!initialConnectedChannels?.dailymotion,
+    dailymotion: isMetaPilotChannelVisible("dailymotion", metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) && !!initialConnectedChannels?.dailymotion,
     threads: metaPilotEnabled && !!initialConnectedChannels?.threads,
     linkedin: !!initialConnectedChannels?.linkedin,
     x: xChannelAccess && !!initialConnectedChannels?.x,
@@ -968,7 +968,7 @@ export default function PublishModal({
     // still exists. Pinterest is enabled by the authoritative
     // /api/booster/connected-channels refresh immediately after opening.
     pinterest: false,
-  }), [initialConnectionBootstrap.snapshot, initialConnectedChannels, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  }), [initialConnectionBootstrap.snapshot, initialConnectedChannels, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const [channels, setChannels] = useState<Record<ChannelKey, boolean>>(() =>
     getInitialConnectedChannels(),

@@ -14,6 +14,25 @@ import { createNativeLocalHookLoader } from "../helpers/assistant-native-local-h
 
 const all = { validated: true, pending: true, creating: true, failed: true, refused: true };
 
+test("les comptes autorisés retrouvent la validation Snapchat, sans ajouter une attente aux autres comptes", t => {
+  const flag = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  t.after(() => {
+    if (flag === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = flag;
+  });
+  const action = { status: "scheduled", payload: { publicationChannelSelection: {
+    version: 1, availableChannels: ["facebook", "snapchat"], unvalidatedChannels: ["snapchat"],
+  } } };
+  const clock = Date.parse("2030-01-01T10:00:00Z");
+  assert.equal(publicationChannelReviewState(action, "snapchat", clock), undefined);
+  assert.equal(publicationChannelReviewState(action, "snapchat", clock, true), "pending");
+  assert.equal(countPublicationValidationStates([action], clock, true).pending, 1);
+  assert.equal(countPublicationValidationStates([action], clock, false).pending, 0);
+  assert.deepEqual(filterPublicationsByValidation([action], { ...all, validated: false }, clock, true), [action]);
+  assert.deepEqual(filterPublicationsByValidation([action], { ...all, validated: false }, clock, false), []);
+});
+
 test("un refus de sécurité terminal reste visible comme publication bloquée, jamais en création ni à valider", () => {
   const action = { id: "173cce72-0652-c3c0-25d9-15e834828ef8", status: "failed", scheduledFor: "2026-12-08T17:00:00.000Z",
     payload: { editorialPlan: { state: "queued", mediaKind: "video", videoDurationSeconds: 8 } } };

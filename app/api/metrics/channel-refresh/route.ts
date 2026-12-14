@@ -79,6 +79,7 @@ async function fetchChannelOverview(args: {
   days: 7 | 30;
   snapshotDate: string;
   metaPilotEnabled?: boolean;
+  actorAuthUserId: string;
   overviewContext: StatsOverviewRequestContext;
   inrcyPublishedActivityLoader: InrcyPublishedActivityLoader;
 }): Promise<Overview> {
@@ -90,6 +91,7 @@ async function fetchChannelOverview(args: {
     includeRaw: INCLUDE_BY_CUBE[channel],
     fresh: true,
     metaPilotEnabled: args.metaPilotEnabled,
+    actorAuthUserId: args.actorAuthUserId,
     snapshotDate,
     overviewContext: args.overviewContext,
     inrcyPublishedActivityLoader: args.inrcyPublishedActivityLoader,
@@ -111,6 +113,7 @@ export async function POST(req: Request) {
     }
 
     const premiumSocialEnabled = await hasPremiumSocialAccess(activeUserId, [channel], authUserId);
+    const snapchatAccess = channel === "snapchat" && premiumSocialEnabled;
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
     if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && !premiumSocialEnabled) {
       return NextResponse.json({ error: "premium_required" }, { status: 403 });
@@ -121,8 +124,8 @@ export async function POST(req: Request) {
     const inrcyPublishedActivityLoader = createInrcyPublishedActivityLoader({ supabase, userId: activeUserId });
     const [profile, monthOverview, weekOverview, connectionSignature] = await Promise.all([
       fetchProfileMetrics(supabase, activeUserId),
-      fetchChannelOverview({ supabase, userId: activeUserId, channel, days: 30, snapshotDate, metaPilotEnabled, overviewContext, inrcyPublishedActivityLoader }),
-      fetchChannelOverview({ supabase, userId: activeUserId, channel, days: 7, snapshotDate, metaPilotEnabled, overviewContext, inrcyPublishedActivityLoader }),
+      fetchChannelOverview({ supabase, userId: activeUserId, actorAuthUserId: authUserId, channel, days: 30, snapshotDate, metaPilotEnabled, overviewContext, inrcyPublishedActivityLoader }),
+      fetchChannelOverview({ supabase, userId: activeUserId, actorAuthUserId: authUserId, channel, days: 7, snapshotDate, metaPilotEnabled, overviewContext, inrcyPublishedActivityLoader }),
       buildStatsConnectionSignature(supabase, activeUserId),
     ]);
 
@@ -213,7 +216,7 @@ export async function POST(req: Request) {
       },
     };
 
-    return NextResponse.json(withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled), {
+    return NextResponse.json(withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess), {
       headers: {
         'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
         Pragma: 'no-cache',

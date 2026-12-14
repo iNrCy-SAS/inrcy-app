@@ -1331,6 +1331,7 @@ export async function collectBusinessDnaChannelSources(args: {
   proToolsConfig: unknown;
   companyName?: string;
   metaPilotEnabled?: boolean;
+  actorAuthUserId?: string;
   selectedSourceKeys?: readonly string[];
 }) {
   const metaPilotEnabled = args.metaPilotEnabled !== false && await isMetaChannelPilotEnabledForAccount(supabaseAdmin, args.userId);
@@ -1338,7 +1339,7 @@ export async function collectBusinessDnaChannelSources(args: {
   const recentWindow = buildBusinessDnaRecentWindow(now);
   const historyWindow = buildBusinessDnaAnalysisHistoryWindow(now);
   const [states, integrationsResult] = await Promise.all([
-    getChannelConnectionStates(args.supabase, args.userId, undefined, { metaPilotEnabled }),
+    getChannelConnectionStates(args.supabase, args.userId, undefined, { metaPilotEnabled, actorAuthUserId: args.actorAuthUserId }),
     supabaseAdmin
       .from("integrations")
       .select("id,user_id,provider,source,product,status,resource_id,resource_label,display_name,access_token_enc,refresh_token_enc,expires_at,meta,updated_at,created_at")
@@ -1500,5 +1501,5 @@ export async function collectBusinessDnaChannelSources(args: {
     }),
   ]);
 
-  return withoutThreadsData(sources.filter((source): source is BusinessDnaSourceResult => source !== null), metaPilotEnabled);
+  return withoutThreadsData(sources.filter((source): source is BusinessDnaSourceResult => source !== null), metaPilotEnabled, true, true, states.snapchat?.premiumSocialAccess === true);
 }

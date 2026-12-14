@@ -164,8 +164,8 @@ function usePublicationResultCounts(
   summary: PublishExecutionSummary | null | undefined,
   destinations?: readonly PublicationProgressDestination[],
 ) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess } = useDashboardViewerAccess();
-  const visible = (channel: string) => isMetaPilotChannelVisible(channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess);
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess } = useDashboardViewerAccess();
+  const visible = (channel: string) => isMetaPilotChannelVisible(channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
   const rawEntries = Array.isArray(summary?.entries)
     ? summary.entries.filter(entry => visible(entry.channel) && visible(entry.targetKey || entry.channel)) : [];
   const publicationDestinations = destinations?.filter(destination => visible(destination.key));
@@ -363,7 +363,7 @@ export default function PublishExecutionResultModal({
   publicationDestinations?: readonly PublicationProgressDestination[];
   onSummaryChange?: (summary: PublishExecutionSummary) => void;
 }) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess } = useDashboardViewerAccess();
   const locale = useLocale();
   const i18nT = useTranslations("booster");
   const titleId = useId();
@@ -430,7 +430,7 @@ export default function PublishExecutionResultModal({
     setExpandedEntryDetails({});
   }, [publicationId]);
   const liveEntries = Array.isArray(liveSummary?.entries)
-    ? liveSummary.entries.filter((entry) => isMetaPilotChannelVisible(entry.channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess))
+    ? liveSummary.entries.filter((entry) => isMetaPilotChannelVisible(entry.channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess))
     : [];
   const hasPendingAsyncJob = liveEntries.some(isPendingPublicationEntry);
   const pendingPublicationIds = JSON.stringify([...new Set(liveEntries

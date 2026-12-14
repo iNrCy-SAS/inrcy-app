@@ -60,6 +60,7 @@ async function generatorKpisHandler(req: Request) {
     const fresh = searchParams.get('fresh') === '1';
 
     const summary = await buildMetricsSummary({
+      actorAuthUserId: user.id,
       supabase,
       userId: activeUserId,
       origin,

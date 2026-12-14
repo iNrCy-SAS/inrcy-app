@@ -46,7 +46,7 @@ test("Public links are canonical HTTPS profiles and exclude unrelated paths, cre
   assert.equal(normalizeChannelPublicUrl("bluesky","https://bsky.app/profile/did:web:atelier.example").ok,true);
 });
 
-function fixture(authUserId = actor, xChannelAccess = false, publicAnalytics = false) {
+function fixture(authUserId = actor, xChannelAccess = false, publicAnalytics = false, adminOwner = false) {
   let premium = false, enabled = true, edition = "premium";
   const writes: Row[] = [];
   const socialChecks: unknown[][] = [];
@@ -112,7 +112,11 @@ function fixture(authUserId = actor, xChannelAccess = false, publicAnalytics = f
     } },
     "@/lib/inrSearchEligibility": {},
     "@/lib/appBubbleAccessServer": { isAppBubbleEnabledForUser: async (_db: unknown, _id: string, key: AppBubbleKey) => isBubbleEnabled({ [key]: enabled }, key) },
-    "@/lib/premiumSocialAccess": { hasPremiumSocialAccess: async (id:string, ...rest: unknown[]) => {
+    "@/lib/premiumSocialAccess": { hasSnapchatAccess: async (id: string, actorId?: string) => {
+      assert.equal(id, account);
+      if (actorId !== undefined) assert.equal(actorId, authUserId);
+      return premium && (process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED === "true" || (adminOwner && (actorId === undefined || actorId === account)));
+    }, hasPremiumSocialAccess: async (id:string, ...rest: unknown[]) => {
       socialChecks.push([id, ...rest]);
       assert.equal(id,account);
       return premium;
@@ -319,5 +323,31 @@ test("public stats exclude suspended Snapchat, preserve X history and check X ri
     const directory = await search.readInrSearchAnalytics(account);
     assert.deepEqual(directory.actions, { week: 3, month: 3, total: 3 });
     assert.deepEqual(directory.actionsByKey, { facebook: 1, bluesky: 1, x: 1 });
+  }
+});
+
+test("Only the verified owner can configure and measure Snapchat before its public release", async t => {
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  setDailymotion(t, false);
+  for (const [user, adminOwner, allowed] of [[account, true, true], [actor, true, false], [account, false, false]] as const) {
+    const f = fixture(user, false, false, adminOwner);
+    f.grant(true); f.edition("founder");
+    const api = f.load<typeof import("../../app/api/inrbadge/settings/route.ts")>("app/api/inrbadge/settings/route.ts");
+    assert.equal((await (await api.GET()).json()).settings.snapchat, allowed ? false : undefined);
+    const result = await api.PATCH(req({ settings: { snapchat: true }, snapchatAccess: true, role: "admin", actorAuthUserId: account }));
+    assert.equal((await result.json()).settings.snapchat, allowed ? true : undefined);
+    assert.equal((f.settings().inrBadgeShareSettings as Row).snapchat, allowed);
+    const badge = f.load<typeof import("../../lib/inrBadgeAnalytics.ts")>("lib/inrBadgeAnalytics.ts");
+    const search = f.load<typeof import("../../lib/inrSearchAnalytics.ts")>("lib/inrSearchAnalytics.ts");
+    const stats = await badge.readInrBadgeStats(f.db, account, { actorAuthUserId: user });
+    assert.equal(stats.actionsByKey.snapchat?.month, allowed ? 1 : undefined);
+    assert.equal(stats.actions.month, allowed ? 3 : 2);
+    const info = await search.readInrSearchAnalytics(account, user);
+    assert.equal(info.actionsByKey.snapchat, allowed ? 1 : undefined);
+    assert.equal(info.actions.total, allowed ? 3 : 2);
+    const input = { userId: account, slug: "atelier", actionKey: "snapchat", eventType: "action_click", targetUrl: urls.snapchat };
+    for (const record of [badge.recordInrBadgeEvent, search.recordInrSearchEvent]) {
+      assert.equal((await record(f.db, input)).ok, adminOwner, "Public events use the active profile owner, independent of dashboard membership");
+    }
   }
 });

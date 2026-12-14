@@ -46,7 +46,7 @@ function projectState(value: unknown, includeVerification = false): Row {
 }
 
 /** Uses native routes only. The model never supplies an endpoint, OAuth token or account ID. */
-export function createInrAssistantChannelConfigurationTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
+export function createInrAssistantChannelConfigurationTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
   const { request, accountId, actorUserId } = options;
   const disconnectable = DISCONNECTABLE.filter(channel => assistantChannelAllowed(options, channel));
   const attempts = new Map<string, Promise<Row>>();

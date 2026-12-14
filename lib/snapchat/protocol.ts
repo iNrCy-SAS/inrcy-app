@@ -27,8 +27,8 @@ export class SnapError extends Error {
   }
 }
 
-export function assertSnapchatReleased() {
-  if (!isChannelReleased("snapchat")) throw new SnapError("bubble_access_disabled", 403);
+export function assertSnapchatReleased(snapchatAccess = false) {
+  if (!isChannelReleased("snapchat", snapchatAccess)) throw new SnapError("bubble_access_disabled", 403);
 }
 
 export function snapConfig(env = process.env) {
@@ -72,8 +72,8 @@ const rejectedPostErrors = new Map([
   ["MEDIA_EXPIRED", "snapchat_media_expired"],
 ]);
 
-async function request(url: URL, init: RequestInit, tokenRequest = false): Promise<AnyRecord> {
-  assertSnapchatReleased();
+async function request(url: URL, init: RequestInit, tokenRequest = false, snapchatAccess = false): Promise<AnyRecord> {
+  assertSnapchatReleased(snapchatAccess);
   const timeout = init.body instanceof FormData ? 60_000 : 25_000;
   let response: Response;
   try {
@@ -100,7 +100,7 @@ async function request(url: URL, init: RequestInit, tokenRequest = false): Promi
   return body;
 }
 
-export async function exchangeToken(config: SnapConfig, grant: { code: string } | { refresh: string; scopes: string[] }): Promise<SnapTokens> {
+export async function exchangeToken(config: SnapConfig, grant: { code: string } | { refresh: string; scopes: string[] }, snapchatAccess = false): Promise<SnapTokens> {
   const form = new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret });
   if ("code" in grant) {
     form.set("grant_type", "authorization_code");
@@ -110,7 +110,7 @@ export async function exchangeToken(config: SnapConfig, grant: { code: string } 
     form.set("grant_type", "refresh_token");
     form.set("refresh_token", grant.refresh);
   }
-  const row = await request(new URL(TOKEN_URL), { method: "POST", body: form }, true);
+  const row = await request(new URL(TOKEN_URL), { method: "POST", body: form }, true, snapchatAccess);
   const access = asString(row.access_token);
   const refresh = asString(row.refresh_token) || ("refresh" in grant ? grant.refresh : null);
   const seconds = asNumber(row.expires_in);
@@ -123,7 +123,7 @@ export async function exchangeToken(config: SnapConfig, grant: { code: string } 
 }
 
 export type SnapRequest = (path: string, body?: AnyRecord | FormData, method?: "DELETE") => Promise<AnyRecord>;
-export function api(access: string): SnapRequest {
+export function api(access: string, snapchatAccess = false): SnapRequest {
   return async (path, body, method) => {
     const origin = path === "/v1/me/organizations" ? ADS : BUSINESS;
     const url = new URL(path, origin);
@@ -132,7 +132,7 @@ export function api(access: string): SnapRequest {
     const headers = new Headers({ Authorization: "Bearer " + access });
     const data = body instanceof FormData ? body : body && JSON.stringify(body);
     if (typeof data === "string") headers.set("Content-Type", "application/json");
-    return request(url, { method: method || (data ? "POST" : "GET"), headers, body: data });
+    return request(url, { method: method || (data ? "POST" : "GET"), headers, body: data }, false, snapchatAccess);
   };
 }
 

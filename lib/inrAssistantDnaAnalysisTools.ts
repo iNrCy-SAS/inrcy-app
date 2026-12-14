@@ -91,7 +91,7 @@ function emptyInput(value: unknown): Record<string, never> {
 
 /** Uses the same durable analysis, quota and persistence as the ADN interface. */
 export function createInrAssistantDnaAnalysisTools(options: {
-  edition?: import("./dashboardEdition.ts").DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean;
+  edition?: import("./dashboardEdition.ts").DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean;
   request: Request; accountId: string; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; actionRequestId: string;
   /** Original durable user-turn timestamp, supplied only by the authenticated server. */
   actionStartedAt?: string;

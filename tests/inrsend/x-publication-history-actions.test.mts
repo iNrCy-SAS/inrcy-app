@@ -47,7 +47,7 @@ test("iNrSend refuses X URLs before saving while keeping the error user-facing",
   assertUiCopy("mails", "x_forbidden_url", "Ce format de lien n’est pas pris en charge sur X. Utilisez un lien HTTP ou HTTPS.");
   assert.match(
     details,
-    /detailsActionBusy \|\|\s*publicationEditHasForbiddenXUrl/,
+    /detailsActionBusy \|\|\s*Boolean\(dailymotionEditIssue\) \|\|\s*publicationEditHasForbiddenXUrl/,
   );
 });
 

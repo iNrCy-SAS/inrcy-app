@@ -77,6 +77,8 @@ type ChannelSceneSlot = { x: number; y: number; size: number };
 export function getChannelSceneLayout(width: number, height: number, channelCount = 14) {
   const anchors = channelCount >= 17
     ? PREMIUM_ANCHORS
+    : channelCount === 15
+    ? PREMIUM_ANCHORS.slice(0, 14)
     : channelCount > 14
     ? [...PREMIUM_ANCHORS.slice(0, 5), [0.305, 0.797, 1.04], ...PREMIUM_ANCHORS.slice(6, 14), PREMIUM_ANCHORS[15]]
     : CONSTELLATION_ANCHORS;

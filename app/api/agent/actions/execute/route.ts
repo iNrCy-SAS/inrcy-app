@@ -994,13 +994,14 @@ async function executeAgentActionHandler(request: Request) {
   }
 
   let payload = action.payload || {};
-  if (pendingInrAgentPublicationChannels(payload).length || unvalidatedInrAgentPublicationChannels(payload).length) return NextResponse.json({ error: "Un canal sélectionné est vide ou attend sa validation.", code: "INR_AGENT_CHANNEL_REVIEW_REQUIRED" }, { status: 409 });
+  const snapchatAccess = await import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(userId, authUserId)).catch(() => false);
+  if (pendingInrAgentPublicationChannels(payload, snapchatAccess).length || unvalidatedInrAgentPublicationChannels(payload, snapchatAccess).length) return NextResponse.json({ error: "Un canal sélectionné est vide ou attend sa validation.", code: "INR_AGENT_CHANNEL_REVIEW_REQUIRED" }, { status: 409 });
   const nestedPublishPayload = asRecord(payload.publishPayload) || {};
   const selectedChannels = filterInrAgentPublicationChannels(payload, hasChannelOverride
     ? requestedChannels
     : normalizeBoosterChannels(
         payload.selectedChannels || payload.channels || action.targetChannels,
-      ));
+      ), snapchatAccess);
   if (!selectedChannels.length) return NextResponse.json({ error: "Choisissez au moins un canal avant de valider." }, { status: 409 });
   if (payload.mediaFormatVariants) {
     try {

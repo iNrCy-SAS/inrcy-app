@@ -14,6 +14,7 @@ async function inrStatsBadgeHandler(req: Request) {
     const cronUserId = isAuthorizedCronRequest(req) ? getCronUserIdFromRequest(req) : "";
     const supabase = cronUserId ? supabaseAdmin : await createSupabaseServer();
     let userId = cronUserId;
+    let actorAuthUserId: string | undefined;
 
     if (!userId) {
       const { data: { user } } = await supabase.auth.getUser();
@@ -21,11 +22,12 @@ async function inrStatsBadgeHandler(req: Request) {
       if (!user) {
         return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
       }
+      actorAuthUserId = user.id;
       userId = await resolveActiveInrcyAccountId(supabase, user.id);
     }
 
     const metaPilotEnabled = await (cronUserId ? isMetaChannelPilotEnabledForAccount(supabase, userId) : isMetaChannelPilotEnabledForActorAndAccount(supabase, userId));
-    const stats = await readInrBadgeStats(supabase, userId, { metaPilotEnabled });
+    const stats = await readInrBadgeStats(supabase, userId, { metaPilotEnabled, actorAuthUserId });
     return NextResponse.json(stats, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     captureApiException(req, error, {

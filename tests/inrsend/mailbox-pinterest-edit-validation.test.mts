@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { isMetaPilotChannelVisible } from "../../lib/metaChannelUiAccess.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
 const textRules = runtimeModules()<typeof import("../../app/dashboard/mails/_lib/pinterestPublicationEditText.ts")>("app/dashboard/mails/_lib/pinterestPublicationEditText.ts");
@@ -52,6 +53,7 @@ function saveHarness() {
   const calls: string[] = [], errors: string[] = [];
   const context: Record<string, unknown> = {
     detailsItem: { source: "app_events" }, detailsPayload: { publication_id: "publication" }, activeDetailsChannelEntry: { key: "pinterest" }, activeAccountId: "account", activeDetailsChannelResult: {},
+    isMetaPilotChannelVisible, metaPilotEnabled: false, premiumSocialAccess: false, xChannelAccess: false, snapchatAccess: false,
     normalizeChannelKey: (key: string) => key, channelApiPath: (key: string) => key,
     publicationEditBaselineRef: { current: { identity: "account:publication:pinterest", expectedState: Promise.resolve("a".repeat(64)), operationKey: "same-native-operation" } },
     publicationEditForm: { ...form }, publicationEditVideoByChannel: {}, publicationEditImagesByChannel: {},

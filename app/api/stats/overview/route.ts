@@ -37,11 +37,13 @@ export async function GET(request: Request) {
     const metaPilotEnabled = await (isCronMode ? isMetaChannelPilotEnabledForAccount(supabase, userId) : isMetaChannelPilotEnabledForActorAndAccount(supabase, userId));
     const requestedChannels = includeRaw.split(",").map(key => key.trim().toLowerCase());
     const premiumSocialEnabled = await hasPremiumSocialAccess(userId, requestedChannels, actorAuthUserId);
+    const snapchatAccess = premiumSocialEnabled && (requestedChannels.includes("snapchat") || (!includeRaw && await import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(userId, actorAuthUserId)).catch(() => false)));
     if (requestedChannels.some(key => /^(?:bluesky|snapchat|dailymotion)$/.test(key)) && !premiumSocialEnabled) {
       return NextResponse.json({ error: "premium_required" }, { status: 403 });
     }
     if (includeRaw === "threads" && !metaPilotEnabled) return metaChannelPilotDeniedResponse();
     const payload = await buildStatsOverview({
+      actorAuthUserId,
       metaPilotEnabled,
       supabase,
       userId,
@@ -51,7 +53,7 @@ export async function GET(request: Request) {
       snapshotDate,
     });
 
-    return NextResponse.json(withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled), {
+    return NextResponse.json(withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess), {
       headers: fresh
         ? {
             "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",

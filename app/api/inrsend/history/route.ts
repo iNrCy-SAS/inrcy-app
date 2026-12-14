@@ -1506,7 +1506,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Votre session a expiré. Merci de vous reconnecter." }, { status: 401 });
   }
 
-  const activeUserId = await resolveActiveInrcyAccountId(supabase, userData.user.id);
+  const actorAuthUserId = userData.user.id;
+  const activeUserId = await resolveActiveInrcyAccountId(supabase, actorAuthUserId);
 
   try {
     const url = new URL(req.url);
@@ -1787,7 +1788,7 @@ export async function GET(req: Request) {
         item.raw?.payload?.results?.snapchat?.pending === true)).slice(0, 4).map(item => item.id);
     if (pendingVideos.length) after(async () => {
       const { reconcilePremiumSocialReceipts } = await import("@/lib/inrsend/premiumSocialStatus");
-      await Promise.allSettled(pendingVideos.map(id => reconcilePremiumSocialReceipts(activeUserId, id)));
+      await Promise.allSettled(pendingVideos.map(id => reconcilePremiumSocialReceipts(activeUserId, id, actorAuthUserId)));
     });
     const historyFiles = await fetchInrSendHistoryFiles(
       supabase,

@@ -62,7 +62,7 @@ function args(patch: Model = {}): Model {
     instagramConnected: true, instagramConnectionStatus: "connected", instagramUrl: "https://instagram.example/fixture",
     inrBadgeProfileReady: true, inrBadgeProfileCheckReady: true, inrBadgePublicUrl: "https://badge.example/fixture",
     onOpenInrAgent() {}, linkedinConnected: true, linkedinConnectionStatus: "connected", linkedinUrl: "https://linkedin.example/fixture",
-    xChannelAccess: true, xConnected: true, xConnectionStatus: "connected", xUrl: "https://x.example/fixture",
+    xChannelAccess: true, snapchatAccess: false, xConnected: true, xConnectionStatus: "connected", xUrl: "https://x.example/fixture",
     mailAccountsConnectedCount: 1, tiktokConnected: true, tiktokUrl: "https://tiktok.example/fixture",
     pinterestConnected: true, pinterestUrl: "https://pinterest.example/fixture",
     youtubeShortsConnected: true, youtubeShortsUrl: "https://youtube.example/fixture",
@@ -76,7 +76,7 @@ const savedStatus = (meta: Model) => store.readStoredGmbVerificationStatus(meta,
 
 test("the global factory exposes usable social bubbles only with the account grant, independently of admin or Founder labels", t => {
   const priorSnap = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
-  process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
   const prior = process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
   delete process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
   t.after(() => {
@@ -93,8 +93,9 @@ test("the global factory exposes usable social bubbles only with the account gra
       dailymotion: { connected: true, requiresUpdate: false, url: "https://www.dailymotion.com/atelier" },
     }, openPanel: (channel: string) => opened.push(channel),
   };
-  const granted = build({ ...options, premiumSocialAccess: true });
+  const granted = build({ ...options, premiumSocialAccess: true, snapchatAccess: true });
   assert.equal(granted.length, 16);
+  assert.equal(granted.filter(isChannelCounted).length, 16);
   assert.ok(!granted.some(item => item.key === "dailymotion"));
   for (const key of ["snapchat", "bluesky"]) {
     const item = granted.find(entry => entry.key === key);
@@ -106,10 +107,16 @@ test("the global factory exposes usable social bubbles only with the account gra
   }
   assert.deepEqual(opened, ["snapchat", "bluesky"]);
   const regular = build({ ...options, viewerIsAdmin: false, premiumSocialAccess: false });
-  assert.equal(regular.length, 14);
+  assert.equal(regular.length, 15);
+  assert.equal(regular.filter(isChannelCounted).length, 14);
   const withoutGrant = build({ ...options, previewPremiumChannels: true, premiumSocialAccess: false });
   assert.deepEqual(withoutGrant.map(item => item.key), regular.map(item => item.key));
-  assert.ok(!withoutGrant.some(item => ["snapchat", "bluesky", "dailymotion"].includes(item.key)));
+  assert.ok(!withoutGrant.some(item => ["bluesky", "dailymotion"].includes(item.key)));
+  for (const account of [regular, withoutGrant, build({ ...options, standardMode: true, premiumSocialAccess: false }), build({ ...options, premiumSocialAccess: true })]) {
+    const snap = account.find(item => item.key === "snapchat")!;
+    assert.equal(isChannelComingSoon(snap), true); assert.equal(snap.bubbleStatusText, "À venir");
+    assert.equal(isChannelCounted(snap), false); assert.equal(snap.configureDisabled, true);
+  }
 });
 
 test("Snapchat stays visible and inert, with no cached actions or contribution until released", t => {
@@ -132,6 +139,13 @@ test("Snapchat stays visible and inert, with no cached actions or contribution u
   assert.equal(snap.createHref, null); assert.equal(snap.configureDestination, undefined); snap.onConfigure();
   assert.equal(isChannelConnectionEstablished(rows.find(item => item.key === "bluesky")!), true);
   assert.equal(access.isBubbleEnabled({ snapchat: true }, "snapchat"), false);
+  const rowsFromProvisioning = [{ bubble_key: "snapchat", enabled: false }, { bubble_key: "bluesky", enabled: false }];
+  const verified = access.buildBubbleAccessMap(rowsFromProvisioning, true);
+  assert.equal(verified.snapchat, true); assert.equal(verified.bluesky, false);
+  assert.equal(access.isBubbleEnabled(verified, "snapchat", false), false, "an older admin cache cannot authorise another establishment");
+  assert.equal(access.buildBubbleAccessMap([{ bubble_key: "snapchat", enabled: true }], false).snapchat, false);
+  const account = build({ metaPilotEnabled: true, premiumSocialAccess: true, snapchatAccess: true, bubbleAccessMap: { snapchat: false }, socialConnections: { snapchat: stale } });
+  assert.equal(isChannelConnectionEstablished(account.find(item => item.key === "snapchat")!), true);
 });
 
 test("X uses the subscription lock despite cached credentials, while historical accounts keep the live bubble", () => {
@@ -140,7 +154,7 @@ test("X uses the subscription lock despite cached credentials, while historical 
     const options = { metaPilotEnabled: true, standardMode, premiumSocialAccess: false, openPanel: (channel: string) => panels.push(channel) };
     const rows = build({ ...options, xChannelAccess: false });
     const x = rows.find(item => item.key === "x")!;
-    assert.equal(rows.length, 14); assert.equal(rows.filter(isChannelCounted).length, 13);
+    assert.equal(rows.length, 15); assert.equal(rows.filter(isChannelCounted).length, 13);
     assert.equal(x.premiumLocked, true); assert.equal(x.bubbleStatus, "coming");
     assert.equal(x.bubbleStatusText, copy.status.premiumPlan); assert.equal(x.configureDisabled, true);
     assert.equal(x.createHref, null); assert.equal(x.specialViewHref, undefined); assert.equal(x.viewAction, undefined);

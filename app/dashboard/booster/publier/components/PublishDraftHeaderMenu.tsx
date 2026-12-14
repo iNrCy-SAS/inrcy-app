@@ -153,7 +153,7 @@ export default function PublishDraftHeaderMenu({
   moduleLabel = "Booster",
   onSelect,
 }: Props) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, activeAccountId } = useDashboardViewerAccess();
   const mailsT = useTranslations("mails");
   const boosterT = useTranslations("booster");
   const menuId = useId();
@@ -168,7 +168,7 @@ export default function PublishDraftHeaderMenu({
   const [loadFailed, setLoadFailed] = useState(false);
   const [drafts, setDrafts] = useState<PublishDraftSummary[]>([]);
   const visibleDrafts = draftsAccountIdRef.current === activeAccountId
-    ? filterMetaPilotItems(drafts, metaPilotEnabled, premiumSocialAccess, xChannelAccess)
+    ? filterMetaPilotItems(drafts, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)
     : [];
 
   const loadDrafts = useCallback(async () => {
@@ -200,13 +200,13 @@ export default function PublishDraftHeaderMenu({
             }))
             .filter((draft: PublishDraftSummary) => Boolean(draft.id))
         : [];
-      setDrafts(filterMetaPilotItems(nextDrafts, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+      setDrafts(filterMetaPilotItems(nextDrafts, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
     } catch {
       if (requestId === requestIdRef.current) setLoadFailed(true);
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [endpoint, mailsT, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  }, [endpoint, mailsT, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const syncMenuPosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -316,7 +316,7 @@ export default function PublishDraftHeaderMenu({
     setLoading(false);
     setLoadFailed(false);
     return () => { requestIdRef.current += 1; };
-  }, [activeAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  }, [activeAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const menu =
     open && menuPosition && typeof document !== "undefined"

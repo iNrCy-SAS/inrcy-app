@@ -164,6 +164,8 @@ export async function buildMetricsSummary(args: {
   fresh?: boolean;
   snapshotDate?: string | null;
   metaPilotEnabled?: boolean;
+  actorAuthUserId?: string;
+  snapchatAccess?: boolean;
   profileOverride?: ProfileMetrics;
   monthOverviewsOverride?: Partial<Record<CubeKey, Overview>>;
   weekOverviewsOverride?: Partial<Record<CubeKey, Overview>>;
@@ -184,7 +186,9 @@ export async function buildMetricsSummary(args: {
     weekOverviewsOverride,
   } = args;
 
-  const premiumSocialEnabled = await import("@/lib/premiumSocialAccess").then(m => m.hasPremiumSocialAccess(userId)).catch(() => false);
+  const premiumSocialEnabled = await import("@/lib/premiumSocialAccess").then(m => m.hasPremiumSocialAccess(userId, [], args.actorAuthUserId)).catch(() => false);
+  const snapchatAccess = premiumSocialEnabled && (args.snapchatAccess ?? await import("@/lib/premiumSocialAccess")
+    .then(mod => mod.hasSnapchatAccess(userId, args.actorAuthUserId)).catch(() => false));
   const metaPilotEnabled = args.metaPilotEnabled !== false && await isMetaChannelPilotEnabledForAccount(supabase, userId);
 
   const safe = async <T,>(key: string, fn: () => Promise<T>, fallback: T): Promise<T> => {
@@ -213,7 +217,7 @@ export async function buildMetricsSummary(args: {
   let cacheRangeKey: string | null = null;
 
   if (!fresh) {
-    cacheRangeKey = `metaPilot=${metaPilotEnabled ? 1 : 0}${premiumSocialEnabled ? '|premiumSocial=1' : ''}|month=${monthDays}|week=${weekDays}|today=${todayDays}|snapshot=${dateWindow.snapshotDate || 'live'}|conn=${connectionSignature}`;
+    cacheRangeKey = `metaPilot=${metaPilotEnabled ? 1 : 0}${premiumSocialEnabled ? '|premiumSocial=1' : ''}${snapchatAccess ? '|snapchat=1' : ''}|month=${monthDays}|week=${weekDays}|today=${todayDays}|snapshot=${dateWindow.snapshotDate || 'live'}|conn=${connectionSignature}`;
     try {
       const nowIso = new Date().toISOString();
       const { data: cacheHit } = await supabase
@@ -236,7 +240,7 @@ export async function buildMetricsSummary(args: {
           monthDays,
           weekDays,
           todayDays,
-        }), metaPilotEnabled, premiumSocialEnabled);
+        }), metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess);
       }
     } catch {}
   }
@@ -250,11 +254,11 @@ export async function buildMetricsSummary(args: {
           avg_basket: 0,
         }),
     monthOverviewsOverride
-      ? Promise.resolve(withoutThreadsData(monthOverviewsOverride, metaPilotEnabled, premiumSocialEnabled))
-      : safe('overviews_30d', () => fetchCubeOverviews({ origin, days: monthDays, getHeaders, bypassCache: fresh, supabase, userId, snapshotDate: dateWindow.snapshotDate, inrcyPublishedActivityLoader, metaPilotEnabled }), {}),
+      ? Promise.resolve(withoutThreadsData(monthOverviewsOverride, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess))
+      : safe('overviews_30d', () => fetchCubeOverviews({ origin, days: monthDays, getHeaders, bypassCache: fresh, supabase, userId, snapshotDate: dateWindow.snapshotDate, inrcyPublishedActivityLoader, metaPilotEnabled, snapchatAccess, actorAuthUserId: args.actorAuthUserId }), {}),
     weekOverviewsOverride
-      ? Promise.resolve(withoutThreadsData(weekOverviewsOverride, metaPilotEnabled, premiumSocialEnabled))
-      : safe('overviews_7d', () => fetchCubeOverviews({ origin, days: weekDays, getHeaders, bypassCache: fresh, supabase, userId, snapshotDate: dateWindow.snapshotDate, inrcyPublishedActivityLoader, metaPilotEnabled }), {}),
+      ? Promise.resolve(withoutThreadsData(weekOverviewsOverride, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess))
+      : safe('overviews_7d', () => fetchCubeOverviews({ origin, days: weekDays, getHeaders, bypassCache: fresh, supabase, userId, snapshotDate: dateWindow.snapshotDate, inrcyPublishedActivityLoader, metaPilotEnabled, snapchatAccess, actorAuthUserId: args.actorAuthUserId }), {}),
   ]);
 
   const [oppResolved, history30Resolved, history7Resolved] = await Promise.all([
@@ -370,7 +374,7 @@ export async function buildMetricsSummary(args: {
   try {
     // Keep the shared generator/iNrStats snapshot warm for a very short period
     // so another device catches up quickly without waiting for hours.
-    const rangeKey = cacheRangeKey ?? `metaPilot=${metaPilotEnabled ? 1 : 0}${premiumSocialEnabled ? '|premiumSocial=1' : ''}|month=${monthDays}|week=${weekDays}|today=${todayDays}|snapshot=${dateWindow.snapshotDate || 'live'}|conn=${connectionSignature}`;
+    const rangeKey = cacheRangeKey ?? `metaPilot=${metaPilotEnabled ? 1 : 0}${premiumSocialEnabled ? '|premiumSocial=1' : ''}${snapchatAccess ? '|snapchat=1' : ''}|month=${monthDays}|week=${weekDays}|today=${todayDays}|snapshot=${dateWindow.snapshotDate || 'live'}|conn=${connectionSignature}`;
     const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
     await supabase.from('stats_cache').upsert(
       {
@@ -384,5 +388,5 @@ export async function buildMetricsSummary(args: {
     );
   } catch {}
 
-  return withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled);
+  return withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess);
 }

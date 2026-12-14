@@ -22,11 +22,11 @@ type ReviewAction = {
   payload?: Record<string, unknown> | null;
 };
 
-function reviewStates(action: ReviewAction, now: number, channel?: string | null): PublicationReviewState[] {
+function reviewStates(action: ReviewAction, now: number, channel?: string | null, snapchatAccess = false): PublicationReviewState[] {
   const deadline = Date.parse(action.scheduledFor || "");
   if (action.status === "cancelled" || deadline <= now) return [];
   const requested = normalizeBoosterPublishChannel(channel);
-  if (requested && !selectedInrAgentPublicationChannels(action.payload, [requested]).includes(requested)) return [];
+  if (requested && !selectedInrAgentPublicationChannels(action.payload, [requested], snapchatAccess).includes(requested)) return [];
   if (action.status === "refused") return ["refused"];
   if (action.completedAt || action.status === "completed") return ["validated"];
 
@@ -40,8 +40,8 @@ function reviewStates(action: ReviewAction, now: number, channel?: string | null
 
   const automatic = action.executionPolicy === "automatic_after_settings" || action.validationRequired === false;
   const base: PublicationReviewState = approved || automatic ? "validated" : "pending";
-  const preparing = pendingInrAgentPublicationChannels(action.payload);
-  const held = unvalidatedInrAgentPublicationChannels(action.payload);
+  const preparing = pendingInrAgentPublicationChannels(action.payload, snapchatAccess);
+  const held = unvalidatedInrAgentPublicationChannels(action.payload, snapchatAccess);
   // Older automatic drafts may only have the provider rejection saved by the scheduler.
   const providerRequestedReview = automatic && action.status === "prepared" &&
     action.lastError === "TikTok attend la validation de ses paramètres avant programmation." &&
@@ -49,7 +49,7 @@ function reviewStates(action: ReviewAction, now: number, channel?: string | null
   if (!held.length && !preparing.length && !providerRequestedReview) return [base];
 
   const prepared = preparedInrAgentPublicationChannels(action.payload, action.targetChannels || []);
-  const selected = selectedInrAgentPublicationChannels(action.payload, prepared);
+  const selected = selectedInrAgentPublicationChannels(action.payload, prepared, snapchatAccess);
   const channelState = (key: string): PublicationReviewState => {
     if (preparing.includes(key)) return "creating";
     if (held.includes(key) || (providerRequestedReview && key === "tiktok")) return "pending";
@@ -62,10 +62,10 @@ function reviewStates(action: ReviewAction, now: number, channel?: string | null
 }
 
 /** One item may cover approved channels and another channel awaiting its own review. */
-export function publicationReviewStates(action: ReviewAction, now = Date.now()): PublicationReviewState[] {
-  return reviewStates(action, now);
+export function publicationReviewStates(action: ReviewAction, now = Date.now(), snapchatAccess = false): PublicationReviewState[] {
+  return reviewStates(action, now, undefined, snapchatAccess);
 }
 
-export function publicationChannelReviewState(action: ReviewAction | null | undefined, channel: string | null | undefined, now = Date.now()): PublicationReviewState | undefined {
-  return action ? reviewStates(action, now, channel)[0] : undefined;
+export function publicationChannelReviewState(action: ReviewAction | null | undefined, channel: string | null | undefined, now = Date.now(), snapchatAccess = false): PublicationReviewState | undefined {
+  return action ? reviewStates(action, now, channel, snapchatAccess)[0] : undefined;
 }

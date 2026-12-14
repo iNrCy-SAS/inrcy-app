@@ -77,6 +77,7 @@ async function dashboardStatsBulkHandler(req: Request) {
     }
 
     const premiumSocialEnabled = await hasPremiumSocialAccess(userId, [], actorAuthUserId);
+    const snapchatAccess = premiumSocialEnabled && await import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(userId, actorAuthUserId)).catch(() => false);
     const metaPilotEnabled = await (cronUserId ? isMetaChannelPilotEnabledForAccount(supabase, userId) : isMetaChannelPilotEnabledForActorAndAccount(supabase, userId));
 
     const { searchParams, origin } = new URL(req.url);
@@ -101,7 +102,7 @@ async function dashboardStatsBulkHandler(req: Request) {
       inrcyPublishedActivityLoader,
       overviewContext,
 
-      metaPilotEnabled,
+      metaPilotEnabled, snapchatAccess, actorAuthUserId,
     });
 
     const opportunities = toInrstatsSnapshot(computeOpportunitiesFromOverviews(overviews, period));
@@ -120,7 +121,7 @@ async function dashboardStatsBulkHandler(req: Request) {
             inrcyPublishedActivityLoader,
             overviewContext,
 
-            metaPilotEnabled,
+            metaPilotEnabled, snapchatAccess, actorAuthUserId,
           }),
       period === 30
         ? Promise.resolve(overviews)
@@ -135,7 +136,7 @@ async function dashboardStatsBulkHandler(req: Request) {
             inrcyPublishedActivityLoader,
             overviewContext,
 
-            metaPilotEnabled,
+            metaPilotEnabled, snapchatAccess, actorAuthUserId,
           }),
     ]);
 
@@ -151,7 +152,7 @@ async function dashboardStatsBulkHandler(req: Request) {
       .maybeSingle();
 
     const [channelStates, connectionSignature] = await Promise.all([
-      getChannelConnectionStates(supabase, userId, undefined, { metaPilotEnabled }),
+      getChannelConnectionStates(supabase, userId, undefined, { metaPilotEnabled, actorAuthUserId }),
       buildStatsConnectionSignature(supabase, userId),
     ]);
 
@@ -229,8 +230,8 @@ async function dashboardStatsBulkHandler(req: Request) {
       },
     };
 
-    const visibilityIndex = await captureVisibilityIndex({ userId, bulk: payload, channelStates, activity: await inrcyPublishedActivityLoader() });
-    return NextResponse.json(withoutThreadsData({ ...payload, visibilityIndex }, metaPilotEnabled, premiumSocialEnabled), {
+    const visibilityIndex = await captureVisibilityIndex({ userId, snapchatAccess, bulk: payload, channelStates, activity: await inrcyPublishedActivityLoader() });
+    return NextResponse.json(withoutThreadsData({ ...payload, visibilityIndex }, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess), {
       headers: fresh
         ? {
             'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',

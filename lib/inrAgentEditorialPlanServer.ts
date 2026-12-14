@@ -1676,10 +1676,11 @@ export async function scheduleReadyInrAgentAdminPublications(args: {
     const reviewChannels = inrAgentManualReviewPublicationChannels(automation.data.metadata);
     const payload = asRecord(row.payload);
     const preparedChannels = preparedInrAgentPublicationChannels(payload, row.target_channels || []);
-    const reviewedPayload = withInrAgentPublicationChannelReview(payload, preparedChannels, reviewChannels, row.id);
-    const heldChannels = unvalidatedInrAgentPublicationChannels(reviewedPayload);
+    const snapchatAccess = preparedChannels.includes("snapchat") && await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(args.userId);
+    const reviewedPayload = withInrAgentPublicationChannelReview(payload, preparedChannels, reviewChannels, row.id, snapchatAccess);
+    const heldChannels = unvalidatedInrAgentPublicationChannels(reviewedPayload, snapchatAccess);
     const onlyManualChannels = heldChannels.length > 0
-      && filterInrAgentPublicationChannels(reviewedPayload, preparedChannels).length === 0;
+      && filterInrAgentPublicationChannels(reviewedPayload, preparedChannels, snapchatAccess).length === 0;
     const manualReviewError = heldChannels.includes("dailymotion")
       ? "Indiquez si la vidéo Dailymotion est destinée aux enfants avant programmation."
       : "TikTok attend la validation de ses paramètres avant programmation.";

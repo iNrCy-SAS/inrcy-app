@@ -34,6 +34,9 @@ test("Snapchat skips Story receipts and mismatched profiles, never multiplying p
   delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
   assert.equal(await collectPremiumSocialMetrics({ ...base, profile: "right", channel: "snapchat",
     posts: [{externalId:"snapchat:right:spotlight:c", createdAtMs:100}], read: async () => assert.fail("suspended") }), null);
+  const privileged = await collectPremiumSocialMetrics({ ...base, profile: "right", accountId: "admin", channel: "snapchat", snapchatAccess:true,
+    posts: [{externalId:"snapchat:right:spotlight:c", createdAtMs:100}], read: async () => ({views: 17}) });
+  assert.deepEqual(privileged?.totals, {views: 17});
   process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
   const seen: string[] = [];
   const metrics = await collectPremiumSocialMetrics({ ...base, profile: "right", channel: "snapchat",
@@ -67,6 +70,8 @@ test("Premium and Threads gates are independent even on earlier cached data", ()
     identities: { snapchatUrl: "private" }, rows: ["bluesky", { channel_key: "snapchat" }, { key: "x" }] };
   assert.deepEqual(withoutThreadsData(cache, true, false), { sources: { threads: {}, x: {} },
     identities: {}, rows: [{ key: "x" }] });
+  assert.ok(withoutThreadsData(cache, false, true, true, true).sources.snapchat);
+  assert.equal(withoutThreadsData(cache, false, false, true, true).sources.snapchat, undefined);
   assert.deepEqual(withoutThreadsData(cache, false, true), { sources: { bluesky: {}, x: {} }, identities: {}, rows: ["bluesky", { key: "x" }] });
   assert.deepEqual(withoutThreadsData(cache, false, true, false), { sources: { bluesky: {} }, identities: {}, rows: ["bluesky"] });
   assert.deepEqual(withoutThreadsData({ xUsername: "private", x_profile_url:"private", x: 1, xyz:2 }, true, true, false), { xyz:2 });

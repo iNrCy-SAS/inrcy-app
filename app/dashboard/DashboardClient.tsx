@@ -157,6 +157,7 @@ const STANDARD_DASHBOARD_BUBBLE_KEYS = new Set<string>([
   ...STANDARD_BONUS_CHANNEL_KEYS,
   "mails",
   "x",
+  "snapchat",
 ]);
 
 type XDashboardConnection = {
@@ -205,7 +206,8 @@ export default function DashboardClient({
   initialOfficialChannelStates = null,
   initialOfficialChannelStatesUserId = null,
 }: DashboardClientProps) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId, actorUserId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess: snapchatGrant, activeAccountId, actorUserId } = useDashboardViewerAccess();
+  const snapchatAccess = premiumSocialAccess && isChannelReleased("snapchat", snapchatGrant);
   const publishGeneratorState = useDashboardGeneratorPublisher();
   const i18nT = useTranslations("shell");
 
@@ -236,7 +238,7 @@ export default function DashboardClient({
   const channelBubbleT = useTranslations("dashboard.channelBubble");
   const initialBrowserCacheAccountId = initialOfficialChannelStatesUserId ?? getActiveBrowserUserId();
   const [initialServerOfficialDashboardState] = useState(() => (
-    buildOfficialDashboardChannelState(initialOfficialChannelStates)
+    buildOfficialDashboardChannelState(initialOfficialChannelStates, xChannelAccess, snapchatAccess)
   ));
   const [siteWebStaticPresence, setSiteWebStaticPresence] = useState<DashboardStaticSitePresence | null>(() =>
     projectDashboardStaticSitePresence(initialOfficialChannelStates, initialOfficialChannelStatesUserId));
@@ -984,17 +986,21 @@ const {
   updateRootSettingsKey,
 });
 
-const [socialConnections, setSocialConnections] = useState<Record<"snapchat" | "bluesky" | "dailymotion", PremiumSocialState>>(() => ({
+const [storedSocialConnections, setSocialConnections] = useState<Record<"snapchat" | "bluesky" | "dailymotion", PremiumSocialState>>(() => ({
   snapchat: { connected: false, requiresUpdate: false, label: "", url: "" },
   bluesky: { connected: false, requiresUpdate: false, label: "", url: "" },
   dailymotion: { connected: false, requiresUpdate: false, label: "", url: "" },
 }));
+// Une réponse tardive de l’ancien établissement ne doit plus exposer son profil Snapchat.
+const socialConnections = useMemo(() => snapchatAccess ? storedSocialConnections : {
+  ...storedSocialConnections, snapchat: { connected: false, requiresUpdate: false, label: "", url: "" },
+}, [snapchatAccess, storedSocialConnections]);
 const applySocialConnections = useCallback((state: Record<string, unknown>) => {
   if (!premiumSocialAccess || (typeof state.snapchatConnected !== "boolean" && typeof state.blueskyConnected !== "boolean" && typeof state.dailymotionConnected !== "boolean")) return;
   setSocialConnections(previous => {
     const next = { ...previous };
     for (const key of ["snapchat", "bluesky", "dailymotion"] as const) {
-      if (!isChannelReleased(key) || typeof state[`${key}Connected`] !== "boolean") continue;
+      if (!isChannelReleased(key, snapchatAccess) || typeof state[`${key}Connected`] !== "boolean") continue;
       const requiresUpdate = Boolean(state[`${key}RequiresUpdate`]);
       const connected = state[`${key}Connected`] === true && !requiresUpdate;
       next[key] = { connected, requiresUpdate, label: connected ? String(state[`${key}Username`] || "") : "",
@@ -1002,14 +1008,14 @@ const applySocialConnections = useCallback((state: Record<string, unknown>) => {
     }
     return next;
   });
-}, [premiumSocialAccess]);
+}, [premiumSocialAccess, snapchatAccess]);
 const onPremiumSocialChange = useCallback<PremiumSocialChange>((channel, next) => {
-  if (!premiumSocialAccess || !isChannelReleased(channel)) return;
+  if (!premiumSocialAccess || !isChannelReleased(channel, snapchatAccess)) return;
   setSocialConnections(previous => ({ ...previous, [channel]: next }));
   patchChannelConnectionLocallyProxy(channel, { connected: next.connected, accountConnected: next.connected || next.requiresUpdate, configured: next.connected,
     requiresUpdate: next.requiresUpdate, resourceLabel: next.label || null, resourceUrl: next.url || null }, { clearData: !next.connected });
   void triggerChannelRefreshProxy(channel);
-}, [patchChannelConnectionLocallyProxy, premiumSocialAccess, triggerChannelRefreshProxy]);
+}, [patchChannelConnectionLocallyProxy, premiumSocialAccess, snapchatAccess, triggerChannelRefreshProxy]);
 
 const onThreadsConnectionChange = useCallback((next: { connected: boolean; requiresUpdate: boolean; connectionStatus: ConnectionDisplayStatus; username: string; profileUrl: string }) => {
   patchChannelConnectionLocallyProxy("threads", { connected: next.connected, accountConnected: next.connected, configured: next.connected, requiresUpdate: next.requiresUpdate, connectionStatus: next.connectionStatus, resourceLabel: next.username || null, resourceUrl: next.profileUrl || null }, { clearData: !next.connected });
@@ -1284,7 +1290,7 @@ const applyDashboardChannelState = useCallback((state: Record<string, any> | nul
 ]);
 
 const applyOfficialChannelStates = useCallback((payload: unknown) => {
-  const officialState = buildOfficialDashboardChannelState(payload);
+  const officialState = buildOfficialDashboardChannelState(payload, xChannelAccess, snapchatAccess);
   if (!officialState) return false;
   setSiteWebStaticPresence(projectDashboardStaticSitePresence(payload, getActiveBrowserUserId()));
 
@@ -1295,7 +1301,7 @@ const applyOfficialChannelStates = useCallback((payload: unknown) => {
   mergeCachedDashboardChannelState(officialState);
   applyDashboardChannelState(officialState);
   return true;
-}, [applyDashboardChannelState]);
+}, [applyDashboardChannelState, xChannelAccess, snapchatAccess]);
 
 const refreshOfficialChannelStates = useCallback(async (canApply?: () => boolean) => {
   const requestSeq = ++officialChannelStatesRequestSeqRef.current;
@@ -2186,7 +2192,7 @@ const channelPowerConnected: Record<DashboardSetupChannelKey, boolean> = {
   inr_search: Boolean(canAccessInrSearch && nativeChannelStates?.inr_search.published),
   facebook: Boolean(facebookPageConnected && facebookConnectionStatus !== "needs_update"),
   instagram: Boolean(instagramConnected && instagramConnectionStatus !== "needs_update"),
-  snapchat: premiumSocialAccess && socialConnections.snapchat.connected,
+  snapchat: snapchatAccess && socialConnections.snapchat.connected,
   bluesky: premiumSocialAccess && socialConnections.bluesky.connected,
   dailymotion: premiumSocialAccess && socialConnections.dailymotion.connected,
   threads: Boolean(metaPilotEnabled && threadsConnected && threadsConnectionStatus !== "needs_update"),
@@ -2199,7 +2205,7 @@ const channelPowerConnected: Record<DashboardSetupChannelKey, boolean> = {
 
 };
 
-const channelPowerSetup = getDashboardChannelPowerSetup(metaPilotEnabled, premiumSocialAccess, xChannelAccess);
+const channelPowerSetup = getDashboardChannelPowerSetup(metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
 const generatorPowerSteps = channelPowerSetup.map((channel) => ({
   key: channel.key,
   label: channel.key,
@@ -3718,7 +3724,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
     nativeChannelStates,
     bubbleAccessMap,
     standardMode: isStandardEdition,
-    xChannelAccess, premiumSocialAccess, socialConnections,
+    xChannelAccess, snapchatAccess, premiumSocialAccess, socialConnections,
     metaPilotEnabled, threadsConnected, threadsConnectionStatus, threadsUrl,
 
     officialChannelStatesReady,
@@ -3771,7 +3777,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
   }), [
     nativeChannelStates,
     bubbleAccessMap,
-    metaPilotEnabled, threadsConnected, threadsConnectionStatus, threadsUrl, xChannelAccess, premiumSocialAccess, socialConnections,
+    metaPilotEnabled, threadsConnected, threadsConnectionStatus, threadsUrl, xChannelAccess, snapchatAccess, premiumSocialAccess, socialConnections,
     canAccessPinterest,
 
     officialChannelStatesReady,
@@ -4008,7 +4014,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
     const manualBasicPlanning = dashboardEdition === "basic" && (destination.pathname === "/dashboard/agent" || destination.pathname === "/dashboard/agent/publications");
     if (destination.pathname.startsWith("/dashboard/agent") && !canAccessInrAgent && !manualBasicPlanning) return;
     const targetPanel = destination.searchParams.get("panel");
-    if (!isChannelReleased(targetPanel) || (isPremiumSocialChannel(targetPanel) && !premiumSocialAccess)) return;
+    if (!isChannelReleased(targetPanel, snapchatAccess) || (isPremiumSocialChannel(targetPanel) && !premiumSocialAccess)) return;
     if (destination.searchParams.get("panel") === "threads" && !metaPilotEnabled) return;
     const helpAction = destination.pathname === "/dashboard" ? destination.searchParams.get("helpAction") : null;
     if (helpAction) {
@@ -4032,7 +4038,7 @@ const refreshKpis = useCallback(async (options?: { fresh?: boolean; syncedAt?: n
       return;
     }
     navigateDashboardCta(href, dismissGuide);
-  }, [canAccessInrAgent, dashboardEdition, metaPilotEnabled, premiumSocialAccess, navigateDashboardCta, openBoosterPublish, requestNavigation, router, searchParams]);
+  }, [canAccessInrAgent, dashboardEdition, metaPilotEnabled, premiumSocialAccess, snapchatAccess, navigateDashboardCta, openBoosterPublish, requestNavigation, router, searchParams]);
 
   const {
     siteWebPanelProps,

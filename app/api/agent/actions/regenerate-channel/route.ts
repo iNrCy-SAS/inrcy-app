@@ -451,7 +451,8 @@ export async function POST(request: Request) {
         const preparedChannel = preparedAgentChannelUsingExistingMedia({ channel, post: nextPostByChannel[channel] as Record<string, unknown>, payload, imageAssets: action.imageAssets });
         const saved = await supabaseAdmin.rpc("inrcy_set_agent_publication_channels", {
           p_user_id: activeUserId, p_action_id: actionId, p_expected_updated_at: action.updatedAt,
-          p_channels: selectedInrAgentPublicationChannels(payload, actionChannels), p_prepared_channel: preparedChannel, p_confirm_pending: false,
+          p_channels: selectedInrAgentPublicationChannels(payload, actionChannels,
+            actionChannels.includes("snapchat") && await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(activeUserId, authUserId)), p_prepared_channel: preparedChannel, p_confirm_pending: false,
         });
         if (saved.error || saved.data?.outcome !== "saved" || !saved.data?.action) throw new Error("La publication a changé ou sa diffusion a commencé. Actualisez puis réessayez.");
         nextAction = rowToInrAgentAction(saved.data.action);

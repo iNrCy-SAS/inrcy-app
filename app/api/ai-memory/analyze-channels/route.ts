@@ -291,7 +291,7 @@ export async function GET() {
   try {
     const [, channelStates, isAdmin, job] = await Promise.all([
       getDashboardEditionForAccountId(activeUserId),
-      getChannelConnectionStates(supabase, activeUserId).catch(() => null),
+      getChannelConnectionStates(supabase, activeUserId, undefined, { actorAuthUserId: authUserId }).catch(() => null),
       isAdminUserForAi(supabase, authUserId),
       getBusinessDnaManualAnalysisJob(activeUserId),
     ]);
@@ -302,9 +302,10 @@ export async function GET() {
       edition: isAdmin ? "admin" : "standard",
     });
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
-    const channels = channelStates ? buildBusinessDnaDashboardChannelAvailability({ channelStates, metaPilotEnabled }) : [];
+    const snapchatAccess = channelStates?.snapchat?.premiumSocialAccess === true;
+    const channels = channelStates ? buildBusinessDnaDashboardChannelAvailability({ channelStates, metaPilotEnabled, snapchatAccess }) : [];
     return NextResponse.json(
-      withoutThreadsData({ ok: true, quota, channels, accountId: activeUserId, job: publicBusinessDnaManualAnalysisJob(job) }, metaPilotEnabled),
+      withoutThreadsData({ ok: true, quota, channels, accountId: activeUserId, job: publicBusinessDnaManualAnalysisJob(job) }, metaPilotEnabled, true, true, snapchatAccess),
       { headers: { "Cache-Control": "private, no-store, max-age=0" } },
     );
   } catch (error) {
@@ -498,6 +499,7 @@ async function analyzeBusinessDna({ supabase, activeUserId, authUserId, automati
     const preferredEngine = normalizeAiPreferredEngine(business.ai_preferred_engine);
     const [channelCollection, documentCollection] = await Promise.allSettled([
       collectBusinessDnaChannelSources({
+        actorAuthUserId: automatic ? undefined : authUserId,
         metaPilotEnabled: automatic ? await isMetaChannelPilotEnabledForAccountForAnalysisBase(supabase, activeUserId) : await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId),
         supabase,
         userId: activeUserId,

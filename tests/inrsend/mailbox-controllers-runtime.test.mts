@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import * as channelAccess from "../../lib/metaChannelUiAccess.ts";
 import * as historyPolicy from "../../app/dashboard/mails/_lib/mailboxHistoryPreload.ts";
 import * as composePolicy from "../../app/dashboard/mails/_lib/mailboxComposeCampaign.foundations.ts";
 import { normalizeRecipientEmails } from "../../lib/crmRecipients.ts";
@@ -158,7 +159,7 @@ function historyHarness(snapshot: unknown = null, assistant = false) {
   const confirmations: Array<{ options: unknown; resolve(value: boolean): void }> = [];
   Object.assign(browser.window, { nativeRoutes, nativeConfirm: (options: unknown) => new Promise<boolean>(resolve => confirmations.push({ options, resolve })) });
   const hook = hookHarness<Parameters<typeof useMailboxHistory>[0], HistoryWithDetails>(assistant ? "useMailboxAssistantHarness" : "useMailboxHistory", { metaPilotEnabled: true }, {
-    "@/lib/metaChannelUiAccess": { filterMetaPilotItems: (items: unknown[]) => items },
+    "@/lib/metaChannelUiAccess": channelAccess,
     "@/lib/browserModuleSnapshotCache": { MODULE_SNAPSHOT_KEYS: { inrSendDefault: "history" }, readModuleSnapshot: () => { cacheReads++; return snapshot ? { data: snapshot } : null; }, writeModuleSnapshot() {} },
     "@/lib/profileVersioning": { PROFILE_VERSION_EVENT: "profile-version" },
     "../_lib/mailboxPhase1": { MAILBOX_PAGE_SIZE: 20, emptyFolderCounts: counts, normalizeFolderCounts: (value: unknown) => value },
@@ -484,4 +485,27 @@ test("history gate changes do not rehydrate the initial cache or reset the curre
   assert.equal(h.cacheReads, 1); assert.equal(h.hook.current.historyQuery, "edited search"); assert.equal(h.hook.current.filterAccountId, "account-b");
   h.pages[0].resolve(response({ items: [{ id: "old" }], page: 1, total: 1 })); await settle(); h.hook.flush();
   assert.notEqual(h.hook.current.items[0]?.id, "old"); h.hook.unmount();
+});
+
+test("iNr’Send drops Snapchat immediately when the verified grant is lost, including stale mixed-channel results", async t => {
+  const priorFlag = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  t.after(() => {
+    if (priorFlag === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = priorFlag;
+  });
+  const snap = { ...nativeHistoryItem(HISTORY_ID), channels: ["snapchat"] };
+  const mixed = { ...nativeHistoryItem(HISTORY_NEXT_ID), channels: ["snapchat", "facebook"],
+    raw: { payload: { snapchatMode: "spotlight", results: { snapchat: { ok: true }, facebook: { ok: true } } } } };
+  const payload = { items: [snap, mixed], page: 1, total: 2, hasMore: false };
+  const rights = { metaPilotEnabled: true, premiumSocialAccess: true, xChannelAccess: true };
+  const h = historyHarness(payload); t.after(() => h.hook.unmount());
+  h.hook.setProps({ ...rights, snapchatAccess: true });
+  assert.deepEqual(h.hook.current.visibleItems, [snap, mixed]);
+  h.hook.setProps({ ...rights, snapchatAccess: false });
+  const clean = [{ ...mixed, channels: ["facebook"], raw: { payload: { results: { facebook: { ok: true } } } } }];
+  assert.deepEqual(h.hook.current.visibleItems, clean);
+  h.pages[0].resolve(response(payload));
+  await settle(); h.hook.flush();
+  assert.deepEqual(h.hook.current.visibleItems, clean);
 });

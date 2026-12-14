@@ -218,7 +218,7 @@ export function createInrAssistantPublicationTools(options: {
   onResult?: (result: InrAssistantPublicationResult) => void;
   statusReadOnly?: boolean;
   edition?: import("./dashboardEdition.ts").DashboardEdition;
-  xChannelAccess?: boolean; premiumSocialAccess?: boolean;
+  snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean;
 }) {
   const accountId = id(options.accountId);
   const availableChannels = BOOSTER_PUBLICATION_CHANNELS.filter(channel => assistantChannelAllowed(options, channel));

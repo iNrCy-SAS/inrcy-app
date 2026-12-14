@@ -30,6 +30,6 @@ export async function GET() {
   const activeUserId = await resolveActiveInrcyAccountId(supabase, authData.user.id);
 
   const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
-  const states = await getChannelConnectionStates(supabase, activeUserId, undefined, { metaPilotEnabled });
-  return NextResponse.json(withoutThreadsData(states, metaPilotEnabled, Boolean(states.bluesky?.premiumSocialAccess || states.snapchat?.premiumSocialAccess || states.dailymotion?.premiumSocialAccess)));
+  const states = await getChannelConnectionStates(supabase, activeUserId, undefined, { metaPilotEnabled, actorAuthUserId: authData.user.id });
+  return NextResponse.json(withoutThreadsData(states, metaPilotEnabled, Boolean(states.bluesky?.premiumSocialAccess || states.snapchat?.premiumSocialAccess || states.dailymotion?.premiumSocialAccess), true, states.snapchat?.premiumSocialAccess === true));
 }

@@ -11,31 +11,31 @@ function channels(value: unknown): string[] {
 }
 
 /** Selection changes diffusion only: all generated text and media remain in the payload. */
-export function filterInrAgentPublicationChannels<T extends string>(payload: unknown, candidates: readonly T[]): T[] {
+export function filterInrAgentPublicationChannels<T extends string>(payload: unknown, candidates: readonly T[], snapchatAccess = false): T[] {
   const selection = record(record(payload).publicationChannelSelection);
   const excluded = new Set(selection.version === 1 ? [...channels(selection.excludedChannels), ...channels(selection.pendingChannels), ...channels(selection.unvalidatedChannels)] : []);
   return candidates.filter(candidate => {
     const key = channel(candidate) || candidate;
-    return isChannelReleased(key) && !excluded.has(key);
+    return isChannelReleased(key, snapchatAccess) && !excluded.has(key);
   });
 }
 
-export function pendingInrAgentPublicationChannels(payload: unknown): string[] {
+export function pendingInrAgentPublicationChannels(payload: unknown, snapchatAccess = false): string[] {
   const selection = record(record(payload).publicationChannelSelection);
-  return selection.version === 1 ? channels(selection.pendingChannels).filter(isChannelReleased) : [];
+  return selection.version === 1 ? channels(selection.pendingChannels).filter(value => isChannelReleased(value, snapchatAccess)) : [];
 }
 
-export function unvalidatedInrAgentPublicationChannels(payload: unknown): string[] {
+export function unvalidatedInrAgentPublicationChannels(payload: unknown, snapchatAccess = false): string[] {
   const selection = record(record(payload).publicationChannelSelection);
   const excluded = new Set(channels(selection.excludedChannels));
-  return selection.version === 1 ? channels(selection.unvalidatedChannels).filter(value => isChannelReleased(value) && !excluded.has(value)) : [];
+  return selection.version === 1 ? channels(selection.unvalidatedChannels).filter(value => isChannelReleased(value, snapchatAccess) && !excluded.has(value)) : [];
 }
 
 /** Checked channels include empty drafts; dispatch includes only ready, approved channels. */
-export function selectedInrAgentPublicationChannels(payload: unknown, prepared: readonly string[]): string[] {
+export function selectedInrAgentPublicationChannels(payload: unknown, prepared: readonly string[], snapchatAccess = false): string[] {
   const selection = record(record(payload).publicationChannelSelection);
   const excluded = new Set(selection.version === 1 ? channels(selection.excludedChannels) : []);
-  return channels([...prepared, ...pendingInrAgentPublicationChannels(payload)]).filter(value => isChannelReleased(value) && !excluded.has(value));
+  return channels([...prepared, ...pendingInrAgentPublicationChannels(payload, snapchatAccess)]).filter(value => isChannelReleased(value, snapchatAccess) && !excluded.has(value));
 }
 
 /** Keep the complete inventory, including suspended channels, for future review and edits. */
@@ -99,11 +99,12 @@ export function withInrAgentPublicationChannelReview(
   preparedChannels: readonly string[],
   manualReviewChannels: readonly string[],
   actionId: string,
+  snapchatAccess = false,
 ): Payload {
   // Empty channels cannot be reclassified as provider review or silently approved.
-  if (pendingInrAgentPublicationChannels(payload).length) return payload;
+  if (pendingInrAgentPublicationChannels(payload, snapchatAccess).length) return payload;
   const available = preparedInrAgentPublicationChannels(payload, preparedChannels);
-  const selected = selectedInrAgentPublicationChannels(payload, available);
+  const selected = selectedInrAgentPublicationChannels(payload, available, snapchatAccess);
   const held = channels(manualReviewChannels).filter(value => value === "tiktok" && available.includes(value) && selected.includes(value)
     && !hasConfirmedInrAgentTiktokReview(payload, actionId));
   if (selected.includes("dailymotion") && typeof (payload.dailymotionForKids ?? record(payload.publishPayload).dailymotionForKids) !== "boolean") {
@@ -122,8 +123,8 @@ export function withInrAgentPublicationChannelReview(
 }
 
 /** Pending/empty channels and any other channel review must still block scheduling. */
-export function canDeferInrAgentProviderReview(payload: unknown, manualReviewChannels: readonly string[]): boolean {
-  const unvalidated = unvalidatedInrAgentPublicationChannels(payload);
-  return pendingInrAgentPublicationChannels(payload).length === 0 && unvalidated.length > 0
+export function canDeferInrAgentProviderReview(payload: unknown, manualReviewChannels: readonly string[], snapchatAccess = false): boolean {
+  const unvalidated = unvalidatedInrAgentPublicationChannels(payload, snapchatAccess);
+  return pendingInrAgentPublicationChannels(payload, snapchatAccess).length === 0 && unvalidated.length > 0
     && unvalidated.every(value => value === "dailymotion" || (value === "tiktok" && manualReviewChannels.includes("tiktok")));
 }

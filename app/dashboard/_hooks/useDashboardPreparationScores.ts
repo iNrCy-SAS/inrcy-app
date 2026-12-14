@@ -28,6 +28,7 @@ type CachedPreparationScores = {
   metaPilotEnabled?: boolean;
   premiumSocialAccess?: boolean;
   xChannelAccess?: boolean;
+  snapchatAccess?: boolean;
 };
 
 type PreparationScoreState = {
@@ -41,6 +42,7 @@ type PreparationScoreState = {
   metaPilotEnabled: boolean;
   premiumSocialAccess: boolean;
   xChannelAccess: boolean;
+  snapchatAccess: boolean;
 };
 
 type MemoryCompletionPayload = {
@@ -70,6 +72,7 @@ function readCachedPreparationScores(accountId: string | null): CachedPreparatio
         result[key] = boundedPercent(source[key]);
       }
     }
+    if (typeof source.snapchatAccess === "boolean") result.snapchatAccess = source.snapchatAccess;
     if (typeof source.xChannelAccess === "boolean") result.xChannelAccess = source.xChannelAccess;
     if (typeof source.premiumSocialAccess === "boolean") result.premiumSocialAccess = source.premiumSocialAccess;
     if (typeof source.metaPilotEnabled === "boolean") result.metaPilotEnabled = source.metaPilotEnabled;
@@ -79,9 +82,10 @@ function readCachedPreparationScores(accountId: string | null): CachedPreparatio
   }
 }
 
-function createPreparationScoreState(accountId: string | null, metaPilotEnabled: boolean, premiumSocialAccess: boolean, xChannelAccess: boolean): PreparationScoreState {
+function createPreparationScoreState(accountId: string | null, metaPilotEnabled: boolean, premiumSocialAccess: boolean, xChannelAccess: boolean, snapchatAccess: boolean): PreparationScoreState {
   const cached = readCachedPreparationScores(accountId);
   const ctaKnown = cached?.ctaPercent !== undefined && cached.metaPilotEnabled === metaPilotEnabled && Boolean(cached.premiumSocialAccess) === premiumSocialAccess
+    && Boolean(cached.snapchatAccess) === snapchatAccess
     && (cached.xChannelAccess === undefined ? !premiumSocialAccess && xChannelAccess : cached.xChannelAccess === xChannelAccess);
   return {
     accountId,
@@ -91,13 +95,13 @@ function createPreparationScoreState(accountId: string | null, metaPilotEnabled:
     companyKnown: cached?.companyPercent !== undefined,
     ctaKnown,
     strategyKnown: cached?.strategyPercent !== undefined,
-    metaPilotEnabled, premiumSocialAccess, xChannelAccess,
+    metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess,
   };
 }
 
 function writeCachedPreparationScores(state: PreparationScoreState) {
   if (!state.accountId || (!state.companyKnown && !state.ctaKnown && !state.strategyKnown)) return;
-  const cached: CachedPreparationScores = { metaPilotEnabled: state.metaPilotEnabled, premiumSocialAccess: state.premiumSocialAccess, xChannelAccess: state.xChannelAccess };
+  const cached: CachedPreparationScores = { metaPilotEnabled: state.metaPilotEnabled, premiumSocialAccess: state.premiumSocialAccess, xChannelAccess: state.xChannelAccess, snapchatAccess: state.snapchatAccess };
   if (state.companyKnown) cached.companyPercent = state.companyPercent;
   if (state.ctaKnown) cached.ctaPercent = state.ctaPercent;
   if (state.strategyKnown) cached.strategyPercent = state.strategyPercent;
@@ -110,10 +114,10 @@ export function useDashboardPreparationScores({
   accountId: string | null;
   edition: DashboardEdition;
 }) {
-  const { metaPilotEnabled, premiumSocialAccess = false, xChannelAccess } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess = false, xChannelAccess, snapchatAccess = false } = useDashboardViewerAccess();
   const currentAccountId = getActiveBrowserUserId() ?? accountId;
   const [scoreState, setScoreState] = useState<PreparationScoreState>(() =>
-    createPreparationScoreState(currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess),
+    createPreparationScoreState(currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess),
   );
   const scoreStateRef = useRef(scoreState);
   const currentAccountIdRef = useRef(currentAccountId);
@@ -123,11 +127,11 @@ export function useDashboardPreparationScores({
     currentAccountIdRef.current = currentAccountId;
     refreshSequenceRef.current += 1;
     if (scoreStateRef.current.accountId === currentAccountId
-      && scoreStateRef.current.metaPilotEnabled === metaPilotEnabled && scoreStateRef.current.premiumSocialAccess === premiumSocialAccess && scoreStateRef.current.xChannelAccess === xChannelAccess) return;
-    const nextState = createPreparationScoreState(currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess);
+      && scoreStateRef.current.metaPilotEnabled === metaPilotEnabled && scoreStateRef.current.premiumSocialAccess === premiumSocialAccess && scoreStateRef.current.xChannelAccess === xChannelAccess && scoreStateRef.current.snapchatAccess === snapchatAccess) return;
+    const nextState = createPreparationScoreState(currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
     scoreStateRef.current = nextState;
     setScoreState(nextState);
-  }, [currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  }, [currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const refresh = useCallback(async () => {
     const refreshAccountId = getActiveBrowserUserId() ?? currentAccountId;
@@ -165,9 +169,9 @@ export function useDashboardPreparationScores({
     if (!memorySucceeded && !ctaSucceeded) return;
 
     const baseline = scoreStateRef.current.accountId === refreshAccountId
-      && scoreStateRef.current.metaPilotEnabled === metaPilotEnabled && scoreStateRef.current.premiumSocialAccess === premiumSocialAccess && scoreStateRef.current.xChannelAccess === xChannelAccess
-      ? scoreStateRef.current : createPreparationScoreState(refreshAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess);
-    const nextState: PreparationScoreState = { ...baseline, accountId: refreshAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess };
+      && scoreStateRef.current.metaPilotEnabled === metaPilotEnabled && scoreStateRef.current.premiumSocialAccess === premiumSocialAccess && scoreStateRef.current.xChannelAccess === xChannelAccess && scoreStateRef.current.snapchatAccess === snapchatAccess
+      ? scoreStateRef.current : createPreparationScoreState(refreshAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
+    const nextState: PreparationScoreState = { ...baseline, accountId: refreshAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess };
     if (memorySucceeded) {
       const payload = memoryResult.value;
       nextState.companyPercent = getCompanyCompletion(payload.memory, payload.businessKnowledge, payload.completionContext).percent;
@@ -177,14 +181,14 @@ export function useDashboardPreparationScores({
     }
     if (ctaSucceeded) {
       nextState.ctaPercent = getCtaCompletion(
-        businessResult.value.data?.ai_channel_ctas, destinationsResult.value, metaPilotEnabled, premiumSocialAccess, xChannelAccess,
+        businessResult.value.data?.ai_channel_ctas, destinationsResult.value, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess,
       ).percent;
       nextState.ctaKnown = true;
     }
     scoreStateRef.current = nextState;
     setScoreState(nextState);
     writeCachedPreparationScores(nextState);
-  }, [currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  }, [currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
@@ -199,8 +203,8 @@ export function useDashboardPreparationScores({
     };
   }, [refresh]);
 
-  const visible = scoreState.accountId === currentAccountId && scoreState.metaPilotEnabled === metaPilotEnabled && scoreState.premiumSocialAccess === premiumSocialAccess && scoreState.xChannelAccess === xChannelAccess
-    ? scoreState : createPreparationScoreState(currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess);
+  const visible = scoreState.accountId === currentAccountId && scoreState.metaPilotEnabled === metaPilotEnabled && scoreState.premiumSocialAccess === premiumSocialAccess && scoreState.xChannelAccess === xChannelAccess && scoreState.snapchatAccess === snapchatAccess
+    ? scoreState : createPreparationScoreState(currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
   const companyScore = Math.round(visible.companyPercent);
   const ctaScore = Math.round(visible.ctaPercent);
   const strategyScore = Math.round(visible.strategyPercent);

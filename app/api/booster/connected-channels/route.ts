@@ -3,6 +3,7 @@ import { isMetaChannelPilotEnabledForActorAndAccount } from "@/lib/metaChannelRo
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/requireUser";
 import { hasXChannelAccess } from "@/lib/xChannelAccess";
+import { hasSnapchatAccess } from "@/lib/premiumSocialAccess";
 import { getChannelConnectionStates } from "@/lib/channelConnectionState";
 import { getGmbToken } from "@/lib/googleBusiness";
 import type { GmbVerificationStatus } from "@/lib/googleBusinessVerification";
@@ -163,11 +164,13 @@ export async function GET() {
     const { supabase, errorResponse, activeUserId, authUserId } = await requireUser();
     if (errorResponse) return errorResponse;
 
-    const [states, bubbleAccess, provisioned, xChannelAccess] = await Promise.all([
-      getChannelConnectionStates(supabase, activeUserId),
+    const viewer = { actorAuthUserId: authUserId };
+    const [states, bubbleAccess, provisioned, xChannelAccess, snapchatAccess] = await Promise.all([
+      getChannelConnectionStates(supabase, activeUserId, undefined, viewer),
       getAppBubbleAccessMapForUser(supabase, activeUserId),
       ensureSystemManagedInrSearch(supabase, activeUserId),
       hasXChannelAccess(activeUserId, authUserId),
+      hasSnapchatAccess(activeUserId, authUserId),
     ]);
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
     const channelEnabled = {
@@ -179,7 +182,7 @@ export async function GET() {
       threads: metaPilotEnabled && isBubbleEnabled(bubbleAccess, "threads"),
       bluesky: Boolean(states.bluesky?.premiumSocialAccess && isBubbleEnabled(bubbleAccess, "bluesky")),
       dailymotion: Boolean(states.dailymotion?.premiumSocialAccess && isBubbleEnabled(bubbleAccess, "dailymotion")),
-      snapchat: Boolean(isChannelReleased("snapchat") && states.snapchat?.premiumSocialAccess && isBubbleEnabled(bubbleAccess, "snapchat")),
+      snapchat: Boolean(snapchatAccess && states.snapchat?.premiumSocialAccess && isBubbleEnabled(bubbleAccess, "snapchat", snapchatAccess)),
       linkedin: isBubbleEnabled(bubbleAccess, "linkedin"),
       tiktok: isBubbleEnabled(bubbleAccess, "tiktok"),
       youtube_shorts: isBubbleEnabled(bubbleAccess, "youtube_shorts"),
@@ -202,7 +205,7 @@ export async function GET() {
         // guarantees the exact selected fiche is verified; it never sends a post.
         const token = await getGmbToken({ supabase, userId: activeUserId, purpose: "publication", accountName: states.gmb.account_name, locationName: states.gmb.resource_id });
         if (token?.accessToken) gmbVerificationStatus = "verified";
-        else states.gmb = (await getChannelConnectionStates(supabase, activeUserId)).gmb;
+        else states.gmb = (await getChannelConnectionStates(supabase, activeUserId, undefined, viewer)).gmb;
       } catch (error) {
         const status = error && typeof error === "object" && "verificationStatus" in error ? error.verificationStatus : "unknown";
         gmbVerificationStatus = status === "pending" || status === "required" || status === "restricted" ? status : "unknown";
@@ -373,7 +376,7 @@ export async function GET() {
       },
     };
     for (const key of ["snapchat", "bluesky", "dailymotion", "x"] as const) {
-      if (key === "x" ? xChannelAccess : states[key]?.premiumSocialAccess && isChannelReleased(key)) continue;
+      if (key === "x" ? xChannelAccess : key === "snapchat" ? channelEnabled.snapchat : states[key]?.premiumSocialAccess && isChannelReleased(key)) continue;
       Reflect.deleteProperty(response.channels, key);
       Reflect.deleteProperty(response.channelDetails, key);
     }

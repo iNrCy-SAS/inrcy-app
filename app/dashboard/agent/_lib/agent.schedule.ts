@@ -260,6 +260,7 @@ export function scheduledAutomationKey(action: AgentScheduledAction): Automation
 
 export function scheduledActionToPreparedAction(
   scheduledAction: AgentScheduledAction,
+  snapchatAccess = false,
 ): AgentPreparedAction | null {
   const payload = asRecord(scheduledAction.payload) || {};
   const kind = String(payload.kind || "").toLowerCase();
@@ -350,7 +351,7 @@ export function scheduledActionToPreparedAction(
       ...publishPayload,
       ...retainedRecords,
       ...(narrowedManualGroup ? { publicationChannelSelection: withInrAgentPublicationChannelSelection(
-        payload, preparedChannels, selectedInrAgentPublicationChannels(payload, boosterChannels).filter(channel =>
+        payload, preparedChannels, selectedInrAgentPublicationChannels(payload, boosterChannels, snapchatAccess).filter(channel =>
           boosterChannels.some(active => channel === active)),
       ).publicationChannelSelection } : {}),
       imagesByChannel,
@@ -1059,6 +1060,7 @@ export function scheduledEditUpdateFromAction(
   options: {
     scheduledAt?: string | null;
     channels?: BoosterChannelKey[];
+    snapchatAccess?: boolean;
   } = {},
 ): Record<string, unknown> {
   const payload = jsonClone(action.payload || {});
@@ -1092,7 +1094,7 @@ export function scheduledEditUpdateFromAction(
       ? options.channels
       : agentChannelsToBoosterChannels(
           payload.boosterChannels || payload.selectedChannels || payload.channels || action.targetChannels,
-        ));
+        ), options.snapchatAccess);
     const uiChannels = channels
       .map((channel) => normalizeUiChannelKey(channel))
       .filter((channel): channel is ChannelKey => Boolean(channel));

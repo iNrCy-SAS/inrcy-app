@@ -39,12 +39,12 @@ function deferred<T>() {
 }
 
 /** Small deterministic hook host; production hook, policy and async flow execute unchanged. */
-function harness(options: { pilot?: boolean; cache?: Array<[string, string, unknown]> } = {}) {
+function harness(options: { pilot?: boolean; premium?: boolean; cache?: Array<[string, string, unknown]> } = {}) {
   type Cell = { value?: unknown; dependencies?: readonly unknown[]; cleanup?: () => void };
   const cells: Cell[] = [], effects: Array<() => void> = [], cache = new Map<string, string>();
   const cacheReads: Array<{ key: string; account: string }> = [], cacheWrites: Array<{ key: string; account: string; value: unknown }> = [];
   const reads: Array<{ source: string; account: string }> = [], listeners = new Map<string, () => void>();
-  let activeAccount = ACCOUNT, pilot = options.pilot ?? true, xChannelAccess = true, cursor = 0, dirty = false, scores: Scores;
+  let activeAccount = ACCOUNT, pilot = options.pilot ?? true, xChannelAccess = true, snapchatAccess = false, cursor = 0, dirty = false, scores: Scores;
   let readMemory: (account: string) => Promise<MemoryPayload> = async account => memoryPayload(account);
   let readBusiness: (account: string) => Promise<BusinessResult> = async account => ({ data: { user_id: account, ai_channel_ctas: structuredClone(ctas) }, error: null });
   let readDestinations: (account: string) => Promise<typeof destinations & { accountId: string }> = async account => ({ ...structuredClone(destinations), accountId: account });
@@ -91,7 +91,7 @@ function harness(options: { pilot?: boolean; cache?: Array<[string, string, unkn
   const modules: Record<string, unknown> = {
     react,
     "@/lib/supabaseClient": { createClient: () => supabase },
-    "../_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ metaPilotEnabled: pilot, xChannelAccess }) },
+    "../_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ metaPilotEnabled: pilot, premiumSocialAccess: options.premium, xChannelAccess, snapchatAccess }) },
     "@/lib/personalizationCompletion": policy,
     "@/lib/browserAccountCache": {
       getActiveBrowserUserId: () => activeAccount,
@@ -124,6 +124,7 @@ function harness(options: { pilot?: boolean; cache?: Array<[string, string, unkn
     switchAccount(account: string) { activeAccount = account; render(); },
     switchPilot(value: boolean) { pilot = value; render(); },
     switchX(value: boolean) { xChannelAccess = value; render(); },
+    switchSnapchat(value: boolean) { snapchatAccess = value; render(); },
     dispatch(name: string) { listeners.get(name)?.(); },
   };
 }
@@ -241,6 +242,19 @@ test("X access changes invalidate only the saved CTA score and locked X costs no
   await h.flush(); assert.equal(h.current().ctaScore, 100); assert.equal(h.current().personalizationScore, 100);
   h.switchX(true); assert.equal(h.current().ctaKnown, false);
   await h.flush(); assert.equal(h.current().ctaScore, 90);
+});
+
+test("Snapchat changes only the verified account’s CTA denominator and invalidates its cached score", async t => {
+  const previous = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED; delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  t.after(() => { if (previous !== undefined) process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = previous; });
+  const h = harness({ premium: true });
+  const withoutSnap = structuredClone(ctas); delete withoutSnap.snapchat;
+  h.business(async account => ({ data: { user_id: account, ai_channel_ctas: withoutSnap }, error: null }));
+  await h.flush(); assert.equal(h.current().ctaScore, 100);
+  h.switchSnapchat(true); assert.equal(h.current().ctaKnown, false);
+  await h.flush(); assert.ok(h.current().ctaScore < 100);
+  h.switchSnapchat(false); assert.equal(h.current().ctaKnown, false);
+  await h.flush(); assert.equal(h.current().ctaScore, 100);
 });
 
 test("usable profile destinations matter, while automatic unrecorded CTA choices earn no points", async () => {

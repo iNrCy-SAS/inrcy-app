@@ -703,6 +703,8 @@ export async function fetchCubeOverviews(args: {
   snapshotDate?: string | null;
   inrcyPublishedActivityLoader?: InrcyPublishedActivityLoader;
   metaPilotEnabled?: boolean;
+  actorAuthUserId?: string;
+  snapchatAccess?: boolean;
   overviewContext?: StatsOverviewRequestContext;
 }): Promise<Partial<Record<CubeKey, Overview>>> {
   const { origin, days, getHeaders, extraParams, bypassCache = false, supabase, userId, snapshotDate } = args;
@@ -715,13 +717,16 @@ export async function fetchCubeOverviews(args: {
     ? await overviewContext!.read(supabase, userId, "metaPilot", () => isMetaChannelPilotEnabledForAccount(supabase, userId))
     : args.metaPilotEnabled === true);
   const premiumSocialEnabled = Boolean(supabase && userId && await overviewContext!.read(supabase, userId, "premiumSocial",
-    () => import("@/lib/premiumSocialAccess").then(m => m.hasPremiumSocialAccess(userId)).catch(() => false)));
+    () => import("@/lib/premiumSocialAccess").then(m => m.hasPremiumSocialAccess(userId, [], args.actorAuthUserId)).catch(() => false)));
+  const snapchatAccess = Boolean(premiumSocialEnabled && supabase && userId && (args.snapchatAccess ??
+    await overviewContext!.read(supabase, userId, "snapchatAccess", () => import("@/lib/premiumSocialAccess")
+      .then(mod => mod.hasSnapchatAccess(userId, args.actorAuthUserId)).catch(() => false))));
   const entries = await Promise.all(
-    CUBES.filter(cube => (cube !== "threads" || metaPilotEnabled) &&
+    CUBES.filter(cube => (cube !== "threads" || metaPilotEnabled) && (cube !== "snapchat" || snapchatAccess) &&
       (premiumSocialEnabled || (cube !== "bluesky" && cube !== "snapchat" && cube !== "dailymotion"))).map(async (cube) => {
       const includeRaw = INCLUDE_BY_CUBE[cube];
       if (supabase && userId) {
-        const directKey = `direct:${userId}:premiumSocial=${premiumSocialEnabled ? 1 : 0}:metaPilot=${metaPilotEnabled ? 1 : 0}:schema=${INRCY_STATS_CACHE_SCHEMA_VERSION}:days=${days}:include=${includeRaw}:snapshot=${snapshotDate || (bypassCache ? 'live' : 'default')}:fresh=${bypassCache ? 1 : 0}`;
+        const directKey = `direct:${userId}:premiumSocial=${premiumSocialEnabled ? 1 : 0}:snapchat=${snapchatAccess ? 1 : 0}:metaPilot=${metaPilotEnabled ? 1 : 0}:schema=${INRCY_STATS_CACHE_SCHEMA_VERSION}:days=${days}:include=${includeRaw}:snapshot=${snapshotDate || (bypassCache ? 'live' : 'default')}:fresh=${bypassCache ? 1 : 0}`;
         const overview = await resolveOverviewWithCache(
           directKey,
           async () =>
@@ -733,6 +738,7 @@ export async function fetchCubeOverviews(args: {
               fresh: bypassCache,
               snapshotDate,
               inrcyPublishedActivityLoader,
+              actorAuthUserId: args.actorAuthUserId,
               metaPilotEnabled,
               overviewContext,
             })) as OverviewPayload,
@@ -759,5 +765,5 @@ export async function fetchCubeOverviews(args: {
   for (const [cube, ov] of entries) {
     if (ov) out[cube] = ov;
   }
-  return withoutThreadsData(out, metaPilotEnabled, premiumSocialEnabled);
+  return withoutThreadsData(out, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess);
 }

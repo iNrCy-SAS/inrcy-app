@@ -77,7 +77,7 @@ function proposedProfile(current: GoogleBusinessProfile, raw: unknown) {
 const profileFingerprint = (snapshot: Row) => assistantActionFingerprint({ accountName: snapshot.accountName, locationName: snapshot.locationName, version: snapshot.version });
 
 /** Server-side adapters to the exact native channel routes. Never performs OAuth or accepts an arbitrary endpoint/account. */
-export function createInrAssistantChannelActionTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
+export function createInrAssistantChannelActionTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
   const { request, accountId, actorUserId, currentUserMessage } = options;
   const editableChannels = EDITABLE_CHANNEL_PUBLIC_URL_CHANNELS.filter(channel => assistantChannelAllowed(options, channel));
   const attempts = new Map<string, Promise<Row>>();

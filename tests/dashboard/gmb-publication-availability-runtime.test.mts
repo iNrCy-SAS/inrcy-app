@@ -10,7 +10,7 @@ import * as bubbleAccess from "../../lib/bubbleAccess.ts";
 type Value = any;
 const ACCOUNT = "accounts/parent", LOCATION = "locations/selected", USER = "active-company";
 
-function fixture(options: { cached?: string; live?: string; disabled?: boolean; connection?: string; tokenPatch?: Value; noToken?: boolean; transient?: boolean; unauthenticated?: boolean; missingTarget?: boolean } = {}) {
+function fixture(options: { cached?: string; live?: string; disabled?: boolean; connection?: string; tokenPatch?: Value; noToken?: boolean; transient?: boolean; unauthenticated?: boolean; missingTarget?: boolean; snapchatAccess?: boolean } = {}) {
   const connected = { connected: true, connection_status: "connected" };
   const states: Value = {
     site_web: { ...connected, url: "https://business.example.test/" },
@@ -23,6 +23,7 @@ function fixture(options: { cached?: string; live?: string; disabled?: boolean; 
     youtube_shorts: { ...connected, title: "Fixture", channel_url: "https://youtube.com/@fixture" },
     pinterest: { ...connected, username: "fixture", default_board_id: "chosen-board", profile_url: "https://pinterest.com/fixture" },
     x: { ...connected, username: "fixture", profile_url: "https://x.com/fixture" },
+    snapchat: { ...connected, premiumSocialAccess: true, username: "fixture_snap" },
   };
   const token = { accessToken: "DUMMY_RAW_ACCESS", row: { id: "integration", user_id: USER, provider: "google", source: "gmb", product: "gmb", status: "connected", resource_id: LOCATION, access_token_enc: "DUMMY_ENCRYPTED_ACCESS", meta: { account: ACCOUNT, connection_version_updated_at: "oauth-revision" }, ...options.tokenPatch } };
   let stateReads = 0, tokenCalls = 0, voiceCalls = 0, posts = 0;
@@ -39,7 +40,13 @@ function fixture(options: { cached?: string; live?: string; disabled?: boolean; 
       assert.equal(actor, "actor");
       return false;
     } },
-    "@/lib/channelConnectionState": { getChannelConnectionStates: async (receivedDb: unknown, userId: string) => {
+    "@/lib/premiumSocialAccess": { hasSnapchatAccess: async (id: string, actor: string) => {
+      assert.equal(id, USER);
+      assert.equal(actor, "actor");
+      return options.snapchatAccess === true;
+    } },
+    "@/lib/channelConnectionState": { getChannelConnectionStates: async (receivedDb: unknown, userId: string, _preload: unknown, viewer: { actorAuthUserId: string }) => {
+      assert.equal(viewer.actorAuthUserId, "actor");
       assert.equal(receivedDb, db); assert.equal(userId, USER); stateReads++;
       const current = structuredClone(states);
       if (options.noToken && stateReads > 1) { current.gmb.connection_status = "needs_update"; current.gmb.requiresUpdate = true; }
@@ -84,6 +91,17 @@ function fixture(options: { cached?: string; live?: string; disabled?: boolean; 
   return { get tokenCalls() { return tokenCalls; }, get voiceCalls() { return voiceCalls; }, get posts() { return posts; }, get stateReads() { return stateReads; }, persistence,
     async run() { const response = await route.GET(); const body = await response.json(); assert.doesNotMatch(JSON.stringify(body), /DUMMY_RAW_ACCESS|DUMMY_ENCRYPTED_ACCESS|oauth-revision/); return { response, body }; } };
 }
+
+test("Booster requires a trusted Snapchat grant even with a connected stale Premium profile", async () => {
+  for (const snapchatAccess of [false, true]) {
+    const { response, body } = await fixture({ cached: "verified", snapchatAccess }).run();
+    assert.equal(response.status, 200);
+    assert.equal(body.channels.snapchat, snapchatAccess ? true : undefined);
+    assert.equal(body.channelDetails.snapchat?.label, snapchatAccess ? "fixture_snap" : undefined);
+    assert.equal(body.channels.x, undefined);
+    assert.equal(body.channelDetails.x, undefined);
+  }
+});
 
 test("a verified cached Google fiche is publishable without a provider lookup or POST", async () => {
   const h = fixture({ cached: "verified" }); const { response, body } = await h.run();

@@ -34,7 +34,7 @@ async function ownSignals(db: SupabaseClient, userId: string, now: Date) {
 }
 
 /** Only called with official server-built 30-day data. No browser counts or scores. */
-export async function captureVisibilityIndex(args: { userId: string; bulk: OfficialBulk; channelStates: ChannelStates; activity: unknown; now?: Date }) {
+export async function captureVisibilityIndex(args: { userId: string; snapchatAccess?: boolean; bulk: OfficialBulk; channelStates: ChannelStates; activity: unknown; now?: Date }) {
   const now = args.now ?? new Date();
   const day = visibilityDay(now);
   let blockedChannel: VisibilityIndexChannel["key"] | null = null;
@@ -52,7 +52,7 @@ export async function captureVisibilityIndex(args: { userId: string; bulk: Offic
     // the per-provider server grant, including before a profile is connected.
     const visibleKeys = VISIBILITY_INDEX_CHANNELS.filter(key => {
       if (key !== "bluesky" && key !== "snapchat" && key !== "dailymotion") return true;
-      return isChannelReleased(key) && args.channelStates[key]?.premiumSocialAccess === true;
+      return isChannelReleased(key, args.snapchatAccess) && args.channelStates[key]?.premiumSocialAccess === true;
     });
     const channels: VisibilityIndexChannel[] = visibleKeys.map(key => {
       const internal = key === "inrbadge" || key === "inr_search" || key === "mails";

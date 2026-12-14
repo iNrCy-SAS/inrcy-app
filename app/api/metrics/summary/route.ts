@@ -59,6 +59,7 @@ async function metricsSummaryHandler(req: Request) {
 
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
     const summary = await buildMetricsSummary({
+      actorAuthUserId: user.id,
       metaPilotEnabled,
       supabase,
       userId: activeUserId,

@@ -164,7 +164,7 @@ function sanitizeConnectedMailCount(value: unknown) {
  * A partial/malformed response is rejected instead of turning missing channels
  * into false disconnections.
  */
-export function buildOfficialDashboardChannelState(payload: unknown): OfficialDashboardChannelState | null {
+export function buildOfficialDashboardChannelState(payload: unknown, xChannelAccess = true, snapchatAccess = false): OfficialDashboardChannelState | null {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
   const states = payload as Record<string, any>;
   const hasEveryBootChannel = DASHBOARD_BOOT_CHANNELS.every((channel) => (
@@ -178,12 +178,12 @@ export function buildOfficialDashboardChannelState(payload: unknown): OfficialDa
   const threads = states.threads || {};
   const bluesky = states.bluesky || {};
   const dailymotion = states.dailymotion || {};
-  const snapchat = states.snapchat || {};
+  const snapchat = snapchatAccess && states.snapchat?.premiumSocialAccess ? states.snapchat : {};
   const linkedin = states.linkedin;
   const tiktok = states.tiktok;
   const youtube = states.youtube_shorts;
   const pinterest = states.pinterest;
-  const x = states.x;
+  const x = xChannelAccess ? states.x : {};
   const inrSearch = states.inr_search;
   const tiktokRequiresUpdate = Boolean(tiktok.requiresUpdate || canonicalStatus(tiktok) === "needs_update");
   const youtubeRequiresUpdate = Boolean(youtube.requiresUpdate || canonicalStatus(youtube) === "needs_update");

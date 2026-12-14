@@ -15,7 +15,9 @@ export async function markExpiredPublicationRevisions(args: { supabase: any; now
   if (result.error) throw result.error;
   let count = 0;
   for (const row of (result.data || []) as Row[]) {
-    const channels = selectedInrAgentPublicationChannels(row.payload, preparedInrAgentPublicationChannels(row.payload, row.target_channels || []));
+    const prepared = preparedInrAgentPublicationChannels(row.payload, row.target_channels || []);
+    const snapchatAccess = prepared.includes("snapchat") && await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(row.user_id);
+    const channels = selectedInrAgentPublicationChannels(row.payload, prepared, snapchatAccess);
     const plan = resolveInrAgentPublicationRevisionPlan({ payload: row.payload, scheduledFor: row.scheduled_for, channels, now: Date.parse(args.nowIso) });
     if (plan.valid) continue;
     if (args.dryRun) { count += 1; continue; }

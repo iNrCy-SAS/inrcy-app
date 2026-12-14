@@ -13,8 +13,10 @@ export async function activeSocialProfiles(userId: string): Promise<Partial<Reco
   if (!userId) return links;
   try {
     const channels = await getChannelConnectionStates(supabaseAdmin, userId);
+    const snapchatAccess = channels.snapchat?.connected && await import("@/lib/premiumSocialAccess")
+      .then(mod => mod.hasSnapchatAccess(userId)).catch(() => false);
     for (const channel of ["snapchat", "bluesky", "dailymotion"] as const) {
-      if (!isChannelReleased(channel)) continue;
+      if (!isChannelReleased(channel, snapchatAccess)) continue;
       const state = channels[channel];
       if (!state?.premiumSocialAccess || !state.connected) continue;
       const link = normalizeChannelPublicUrl(channel, state.profile_url);
@@ -28,7 +30,7 @@ export async function activeSocialProfiles(userId: string): Promise<Partial<Reco
 
 /** Never record a submitted tracking destination as an authenticated profile. */
 export async function confirmedProfileClick(userId: string, channel: Network, target: unknown): Promise<string | null> {
-  if (!isChannelReleased(channel)) return null;
+  // activeSocialProfiles rechecks the owner and live provider release.
   const parsed = normalizeChannelPublicUrl(channel, target);
   if (!parsed.ok) return null;
   const profiles = await activeSocialProfiles(userId);

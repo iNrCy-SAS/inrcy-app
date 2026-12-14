@@ -158,7 +158,7 @@ export default function MailboxClient({
   founderMode?: boolean;
   adsEnabled?: boolean;
 }) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId, actorUserId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, activeAccountId, actorUserId } = useDashboardViewerAccess();
   const i18nT = useTranslations("mails");
   const boosterT = useTranslations("booster");
   const locale = useLocale();
@@ -216,7 +216,7 @@ export default function MailboxClient({
     historyReadVersion,
     historyDisplayedContextKey,
     visibleItems
-  } = useMailboxHistory({ metaPilotEnabled, premiumSocialAccess, xChannelAccess });
+  } = useMailboxHistory({ metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess });
 
   // Détails : ouverture en double-clic dans une fenêtre au-dessus (modal)
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -1038,9 +1038,9 @@ export default function MailboxClient({
 
   const detailsPayload = useMemo(() => {
     return detailsItem && detailsItem.source === "app_events"
-      ? filterMetaPilotPayload(((detailsItem as any)?.raw?.payload || null) as any, metaPilotEnabled, premiumSocialAccess, xChannelAccess)
+      ? filterMetaPilotPayload(((detailsItem as any)?.raw?.payload || null) as any, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)
       : null;
-  }, [detailsItem, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  }, [detailsItem, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const loadCampaignRecipients = useCallback(
     async (
@@ -1382,7 +1382,7 @@ export default function MailboxClient({
     if (!detailsItem || detailsItem.source !== "app_events")
       return [] as ChannelPublication[];
     const payload = detailsPayload;
-    const channelPublications = extractChannelPublications(payload).filter(entry => isMetaPilotChannelVisible(entry.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+    const channelPublications = extractChannelPublications(payload).filter(entry => isMetaPilotChannelVisible(entry.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
     if (channelPublications.length) return channelPublications;
     const defaultParts = extractPublicationParts(payload);
     return orderChannelKeys(
@@ -1392,13 +1392,13 @@ export default function MailboxClient({
       )
         .filter(Boolean)
         .map((channel) => String(channel))
-        .filter(channel => isMetaPilotChannelVisible(channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess)),
+        .filter(channel => isMetaPilotChannelVisible(channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)),
     ).map((channel) => ({
       key: channel,
       label: formatChannelLabel(channel),
       parts: defaultParts,
     }));
-  }, [detailsItem, detailsPayload, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  }, [detailsItem, detailsPayload, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const activeDetailsChannelEntry = useMemo(() => {
     if (!detailsChannelEntries.length) return null;
@@ -3259,7 +3259,7 @@ export default function MailboxClient({
     if (!publicationId || !channel) return;
 
     const normalizedChannel = normalizeChannelKey(channel);
-    if (!isMetaPilotChannelVisible(normalizedChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess)) return;
+    if (!isMetaPilotChannelVisible(normalizedChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)) return;
     if (normalizedChannel === "snapchat" && (detailsPayload?.snapchatMode || activeDetailsChannelResult?.snapchat_mode) !== "spotlight" &&
         !isSnapchatStoryCaptionValid(publicationEditForm.content)) {
       setDetailsActionSuccess(null);

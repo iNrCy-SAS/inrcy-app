@@ -54,6 +54,20 @@ function bubbleArgs(enabled: boolean) {
     inrBadgePublicUrl: "", onOpenInrAgent() {}, openPanel(name: string) { void name; }, setHelpSiteWebOpen() {}, siteWebSavedUrl: "", copy };
 }
 
+test("only verified Snapchat access keeps cached Story drafts before public release", t => {
+  const previous = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = previous;
+  });
+  const drafts = [{ payload: { channels: ["snapchat"], snapchatMode: "story", entries: [{ targetKey: "snapchat:story" }] } }];
+  assert.deepEqual(filterMetaPilotItems(drafts, true, true, true), []);
+  assert.deepEqual(filterMetaPilotItems(drafts, true, true, false, true), drafts);
+  assert.equal(isMetaPilotChannelVisible("snapchat:story", true, true, false, true), true);
+  assert.equal(isMetaPilotChannelVisible("x", true, true, false, true), false);
+});
+
 test("approved Meta channels are available to ordinary accounts after App Review", () => {
   assert.equal(META_DIRECT_CHANNELS_PUBLIC_ENABLED, true);
   assert.equal(isMetaChannelPilotEnabled(false), true);

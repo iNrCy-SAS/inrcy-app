@@ -494,8 +494,8 @@ test("Agent responses and editorial polls use current view policy without refetc
       function Harness(props){window.hook=useData(props);return React.createElement('output',null,window.hook.loadState)}
       window.config={standardMode:false};window.configure=patch=>{window.config={...window.config,...patch};root.render(React.createElement(Harness,window.config))};window.configure({});
     `, `{
-      '../../_components/DashboardViewerAccessProvider':{useDashboardViewerAccess:()=>({metaPilotEnabled:window.metaEnabled})},
-      '@/lib/metaChannelUiAccess':{filterMetaPilotPayload:value=>value,filterMetaPilotItems:(items,enabled)=>items.filter(item=>enabled||!item.meta)},
+      '../../_components/DashboardViewerAccessProvider':{useDashboardViewerAccess:()=>({metaPilotEnabled:window.metaEnabled,premiumSocialAccess:true,xChannelAccess:true,snapchatAccess:false})},
+      '@/lib/metaChannelUiAccess':{filterMetaPilotPayload:value=>value,filterMetaPilotItems:(items,enabled)=>items.filter(item=>enabled||!item.meta),isMetaPilotChannelVisible:(key,enabled,premium,x,snap)=>key==='threads'?enabled:key==='snapchat'?premium&&snap:true},
       '@/lib/browserAccountCache':{getActiveBrowserUserId:()=> 'account-a',readAccountCacheValue:()=>null,writeAccountCacheValue:()=>{}},
       '@/lib/channelConnectionUpdates':{subscribeToChannelConnectionUpdates:()=>()=>{}},
       '@/lib/inrAgentSettings':{INR_AGENT_DEFAULT_SETTINGS:{automations:{}},sanitizeInrAgentSettings:value=>value},
@@ -508,8 +508,9 @@ test("Agent responses and editorial polls use current view policy without refetc
     await page.waitForFunction("window.requests.length === 5");
     await page.evaluate("window.metaEnabled=true;window.configure({standardMode:true})");
     assert.equal(await page.evaluate("window.requests.length"), 5, "view-only rerenders do not restart background reads");
-    await page.evaluate("window.requests.find(r=>r.url==='/api/agent/settings').reply({settings:{automations:{},marker:'loaded'}});window.requests.find(r=>r.url==='/api/integrations/channel-states').reply({threads:{connected:true}})");
+    await page.evaluate("window.requests.find(r=>r.url==='/api/agent/settings').reply({settings:{automations:{},marker:'loaded'}});window.requests.find(r=>r.url==='/api/integrations/channel-states').reply({threads:{connected:true},snapchat:{connected:true}})");
     await page.waitForFunction("window.hook.agentSettings.marker === 'loaded' && window.hook.agentConnectedChannels?.threads === true");
+    assert.equal(await page.evaluate("window.hook.agentConnectedChannels.snapchat"), false, "an older connection cannot grant Snapchat to a Premium member");
     assert.equal(await page.evaluate("window.hook.agentSettings.standard"), true, "the pending response applies the latest standard policy");
     await page.evaluate("window.requests.find(r=>r.url==='/api/agent/actions').reply({actions:[{id:'preparing',automationKey:'publish',status:'draft',payload:{editorialPlan:{}}}]});window.requests.find(r=>r.url==='/api/agent/scheduled-actions').reply({scheduledActions:[]});window.requests.find(r=>r.url.startsWith('/api/agent/publication-history')).reply({historyPublications:[]})");
     await page.waitForFunction("window.activeIntervals.size === 1");

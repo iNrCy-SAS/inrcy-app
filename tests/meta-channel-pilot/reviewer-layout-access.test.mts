@@ -58,7 +58,7 @@ async function renderLayout(actorRole: Role, accountRole: Role, options: { actor
       assert.equal(selected, accountId);
       return false;
     } };
-    if (id === "@/lib/premiumSocialAccess") return { hasPremiumSocialAccess: async (selected: string) => {
+    if (id === "@/lib/premiumSocialAccess") return { hasSnapchatAccess: async () => false, hasPremiumSocialAccess: async (selected: string) => {
       assert.equal(selected, accountId);
       const contract = options.approved || subscription;
       return contract.plan === "Premium" && contract.status === "active";

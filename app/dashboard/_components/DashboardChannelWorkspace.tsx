@@ -10,6 +10,7 @@ import type { ChannelBubbleConnection, ChannelBubbleRenderer } from "./channel-b
 import type { buildDashboardPanelProps } from "../dashboard.panel-props";
 import type { useThreadsChannel } from "../_hooks/channels/useThreadsChannel";
 import { useDashboardViewerAccess } from "./DashboardViewerAccessProvider";
+import { isChannelReleased } from "../../../lib/socialChannelRelease.ts";
 import { useUnsavedExitGuard } from "../_hooks/useUnsavedExitGuard";
 import { useDashboardUnsavedNavigation } from "./DashboardUnsavedNavigationProvider";
 import ChannelParametersDialog from "./ChannelParametersDialog";
@@ -70,7 +71,7 @@ export default function DashboardChannelWorkspace(props: Props) {
       router.replace(`/dashboard?${params.toString()}`, { scroll: false });
     }
   });
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess } = useDashboardViewerAccess();
   const gmbAccountConnected = gmb?.gmbAccountConnected;
   const loadGmbAccountsAndLocations = gmb?.loadGmbAccountsAndLocations;
   useEffect(() => {
@@ -111,7 +112,7 @@ export default function DashboardChannelWorkspace(props: Props) {
   switch (item.key) {
     case "snapchat":
     case "dailymotion":
-    case "bluesky": return premiumSocialAccess ? <PremiumSocialSettings channel={item.key} connection={props.socialConnections[item.key]} onChange={props.onPremiumSocialChange} renderBubble={renderBubble} /> : null;
+    case "bluesky": return premiumSocialAccess && isChannelReleased(item.key, snapchatAccess) ? <PremiumSocialSettings channel={item.key} connection={props.socialConnections[item.key]} onChange={props.onPremiumSocialChange} renderBubble={renderBubble} /> : null;
     case "x": return xChannelAccess ? <XSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} /> : null;
     case "youtube_shorts": return <YoutubeShortsSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} />;
     case "pinterest": return <PinterestSettingsContent key={revision} renderBubble={renderBubble} onUnsavedChange={setDirty} />;

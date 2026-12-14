@@ -254,7 +254,7 @@ export async function getChannelConnectionStates(
     proToolsConfig?: unknown;
     integrations?: unknown[];
   },
-  options?: { metaPilotEnabled?: boolean }
+  options?: { metaPilotEnabled?: boolean; actorAuthUserId?: string }
 ): Promise<ChannelStates> {
   const metaPilotEnabled = options?.metaPilotEnabled !== false && await isMetaChannelPilotEnabledForAccount(supabaseAdmin, userId);
   const usePreload = Boolean(preload);
@@ -375,15 +375,16 @@ export async function getChannelConnectionStates(
       expired: false, requiresUpdate: false, connection_status: "disconnected",
       resource_id: null, username: null, profile_url: null,
     };
-    if (!isChannelReleased(channel)) return empty;
+    if (!isChannelReleased(channel, channel === "snapchat")) return empty;
     try {
-      socialContract ??= import("@/lib/premiumSocialAccess").then(mod => mod.hasPremiumSocialAccess(userId));
+      if (channel === "snapchat" && !await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(userId, options?.actorAuthUserId)) return empty;
+      socialContract ??= import("@/lib/premiumSocialAccess").then(mod => mod.hasPremiumSocialAccess(userId, [], options?.actorAuthUserId));
       if (!await socialContract) return empty;
       if (!row.resource_id) return { ...empty, premiumSocialAccess: true };
       const info = channel === "bluesky"
         ? await (await import("@/lib/bluesky")).getBlueskyConnection(userId)
         : channel === "dailymotion" ? await (await import("@/lib/dailymotion")).getDailymotionConnection(userId)
-        : await (await import("@/lib/snapchat")).getSnapchatConnection(userId);
+        : await (await import("@/lib/snapchat")).getSnapchatConnection(userId, options?.actorAuthUserId);
       const requiresUpdate = Boolean(info.needsReconnect ||
         getConnectionDisplayStatus(info.connected, `channel:${channel}`, asRecord(row.meta)) === "needs_update");
       const connected = info.configured && info.connected && !requiresUpdate;
@@ -533,7 +534,7 @@ export async function getChannelConnectionStates(
 
   const storedX = latestIntegration(rows, "x", "x", "x");
   const xAllowed = (hasIntegrationRecord(storedX) || Boolean(settings.x)) &&
-    await import("@/lib/xChannelAccess").then(mod => mod.hasXChannelAccess(userId)).catch(() => false);
+    await import("@/lib/xChannelAccess").then(mod => mod.hasXChannelAccess(userId, options?.actorAuthUserId)).catch(() => false);
   const x = xAllowed ? storedX : {};
   const xSettings = xAllowed ? asRecord(settings.x) : {};
   const xMeta = asRecord(x.meta);

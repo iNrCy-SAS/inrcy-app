@@ -53,6 +53,7 @@ function DashboardAgentPlanningContent({
   );
   const {
     configs,
+    snapchatAccess,
     agentConnectedChannels,
     connectedChannelsLoadState,
     loadState,
@@ -64,6 +65,7 @@ function DashboardAgentPlanningContent({
   const allItems = useMemo(
     () =>
       buildAgentScheduleItems({
+        snapchatAccess,
         actions,
         historyPublications,
         scheduledActions,
@@ -74,6 +76,7 @@ function DashboardAgentPlanningContent({
         translate: runtimeT,
       }),
     [
+      snapchatAccess,
       actions,
       historyPublications,
       agentConnectedChannels,
@@ -85,8 +88,8 @@ function DashboardAgentPlanningContent({
     ],
   );
   const manualAutomations = useMemo(() => new Map(scheduledActions.map((action) => [
-    action.id, scheduledActionToPreparedAction(action)?.automationKey ?? scheduledAutomationKey(action),
-  ])), [scheduledActions]);
+    action.id, scheduledActionToPreparedAction(action, snapchatAccess)?.automationKey ?? scheduledAutomationKey(action),
+  ])), [scheduledActions, snapchatAccess]);
   const items = workspace ? filterAgentWorkspaceSchedule(workspace, allItems, manualAutomations) : allItems;
   const openPilotage = () => {
     onClose();

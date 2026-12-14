@@ -251,6 +251,7 @@ for (const consumer of ["Booster", "iNrAgent"] as const) {
       metaPilotEnabled: false,
       premiumSocialAccess: false,
       xChannelAccess: false,
+      snapchatAccess: false,
       i18nT: (key: string) => key,
     };
     const cleanup = consumer === "Booster"
@@ -697,6 +698,6 @@ test("Booster: the first render reads the cached display using the trusted accou
   });
   assert.equal(bootstrap.accountId,"account-a");
   assert.equal(bootstrap.snapshot,snapshot);
-  const getInitial=modalInitializer("getInitialConnectedChannels")({initialConnectionBootstrap:bootstrap, initialConnectedChannels:undefined, metaPilotEnabled:false, premiumSocialAccess:false, xChannelAccess:false, useCallback:(callback:()=>unknown)=>callback});
+  const getInitial=modalInitializer("getInitialConnectedChannels")({initialConnectionBootstrap:bootstrap, initialConnectedChannels:undefined, metaPilotEnabled:false, premiumSocialAccess:false, xChannelAccess:false, snapchatAccess:false, useCallback:(callback:()=>unknown)=>callback});
   assert.deepEqual(getInitial(),snapshot.channels);
 });

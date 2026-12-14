@@ -7,14 +7,13 @@ import {
 import type { PremiumSocialPublishInput, PremiumSocialPublishResult, PremiumSocialStats } from "@/lib/premiumSocialTypes";
 import { getSession, withLiveSession } from "./connection";
 import { prepareSnapMedia } from "./media";
-import { assertSnapchatReleased, describeSnap, parseReference, publicationReference, SnapError, spotlightStats, spotlightStatus, uploadMedia } from "./protocol";
+import { describeSnap, parseReference, publicationReference, SnapError, spotlightStats, spotlightStatus, uploadMedia } from "./protocol";
 
 export { getSnapchatConnection } from "./connection";
 
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 
 export async function publishSnapchat(input: PremiumSocialPublishInput): Promise<PremiumSocialPublishResult> {
-  assertSnapchatReleased();
   const { accountId } = input;
   const post = describeSnap(input);
   const status = post.format === "spotlight" ? "processing" : "published";

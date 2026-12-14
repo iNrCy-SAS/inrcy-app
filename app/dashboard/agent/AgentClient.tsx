@@ -564,7 +564,7 @@ export default function AgentClient({ workspace = "publications" }: AgentClientP
 }
 
 function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { workspace: InrAgentWorkspace; manualPlanningOnly?: boolean }) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId, actorUserId, viewerIsAdmin } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, activeAccountId, actorUserId, viewerIsAdmin } = useDashboardViewerAccess();
   const i18nT = useTranslations("agent");
   const mediaT = useTranslations("media");
   const boosterT = useTranslations("booster");
@@ -579,8 +579,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const visibleAutomations = useMemo(
     () => (standardMode
         ? automations.filter((automation) => isStandardAgentAutomationKey(automation.key))
-        : automations).filter((automation) => isAutomationInAgentWorkspace(workspace, automation.key)).map((automation) => ({ ...automation, availableChannels: automation.availableChannels.filter((channel) => isMetaPilotChannelVisible(channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess)), availableThemes: automation.availableThemes.filter((theme) => isMetaPilotChannelVisible(theme, metaPilotEnabled, premiumSocialAccess, xChannelAccess)) })),
-    [standardMode, metaPilotEnabled, premiumSocialAccess, xChannelAccess, workspace]
+        : automations).filter((automation) => isAutomationInAgentWorkspace(workspace, automation.key)).map((automation) => ({ ...automation, availableChannels: automation.availableChannels.filter((channel) => isMetaPilotChannelVisible(channel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)), availableThemes: automation.availableThemes.filter((theme) => isMetaPilotChannelVisible(theme, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)) })),
+    [standardMode, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, workspace]
   );
   const {
     agentSettings,
@@ -1032,13 +1032,13 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   );
 
   const publicationStatusCounts = useMemo(() => {
-    const counts = countPublicationValidationStates(allPublicationCarouselActions, publicationVisibilityNow);
+    const counts = countPublicationValidationStates(allPublicationCarouselActions, publicationVisibilityNow, snapchatAccess);
     if (instantPublishPreparationInProgress) counts.creating++;
     return counts;
-  }, [allPublicationCarouselActions, publicationVisibilityNow, instantPublishPreparationInProgress]);
+  }, [allPublicationCarouselActions, publicationVisibilityNow, instantPublishPreparationInProgress, snapchatAccess]);
   const publicationCarouselActions = useMemo(
-    () => filterPublicationsByValidation(allPublicationCarouselActions, publicationStatusFilters, publicationVisibilityNow),
-    [allPublicationCarouselActions, publicationStatusFilters, publicationVisibilityNow],
+    () => filterPublicationsByValidation(allPublicationCarouselActions, publicationStatusFilters, publicationVisibilityNow, snapchatAccess),
+    [allPublicationCarouselActions, publicationStatusFilters, publicationVisibilityNow, snapchatAccess],
   );
 
   const selectedPreparedActionFromActions = useMemo(() => {
@@ -1049,7 +1049,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           action.id === selectedPreparedActionId &&
           action.automationKey === "publish" &&
           action.actionType === "publication" &&
-          publicationReviewStates(action, publicationVisibilityNow).some(state => publicationStatusFilters[state]) &&
+          publicationReviewStates(action, publicationVisibilityNow, snapchatAccess).some(state => publicationStatusFilters[state]) &&
           !isHiddenRefusedPublication(action, publicationVisibilityNow)
       );
       return (
@@ -1082,6 +1082,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     publicationCarouselActions,
     publicationStatusFilters,
     publicationVisibilityNow,
+    snapchatAccess,
     isInstantPublicationPreview,
     selectedKey,
     selectedPreparedActionId,
@@ -1186,6 +1187,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
 
   const upcomingScheduleItems = useMemo<ScheduleListItem[]>(() => {
     const items = buildAgentScheduleItems({
+      snapchatAccess,
       actions,
       historyPublications,
       scheduledActions,
@@ -1197,11 +1199,12 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       timezone: agentSettings.timezone,
     });
     const manualAutomations = new Map(scheduledActions.map((action) => [
-      action.id, scheduledActionToPreparedAction(action)?.automationKey ?? scheduledAutomationKey(action),
+      action.id, scheduledActionToPreparedAction(action, snapchatAccess)?.automationKey ?? scheduledAutomationKey(action),
     ]));
     return filterAgentWorkspaceSchedule(workspace, items, manualAutomations);
   }, [
     workspace,
+    snapchatAccess,
     manualPlanningOnly,
     actions,
     historyPublications,
@@ -1490,17 +1493,17 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         : [],
     [selectedAvailableChannels, selectedPreparedAction, selectedConfigChannels, isPublishView]
   );
-  const pendingPublicationChannels = useMemo(() => pendingInrAgentPublicationChannels(selectedPreparedAction?.payload).map(key => apiChannelToUi[key]).filter((key): key is ChannelKey => Boolean(key)), [selectedPreparedAction?.payload]);
-  const unvalidatedPublicationChannels = unvalidatedInrAgentPublicationChannels(selectedPreparedAction?.payload);
-  const selectedPublishChannels = useMemo(() => selectedInrAgentPublicationChannels(selectedPreparedAction?.payload, preparedChannels).map(key => apiChannelToUi[key]).filter((key): key is ChannelKey => Boolean(key)), [selectedPreparedAction?.payload, preparedChannels]);
+  const pendingPublicationChannels = useMemo(() => pendingInrAgentPublicationChannels(selectedPreparedAction?.payload, snapchatAccess).map(key => apiChannelToUi[key]).filter((key): key is ChannelKey => Boolean(key)), [selectedPreparedAction?.payload, snapchatAccess]);
+  const unvalidatedPublicationChannels = unvalidatedInrAgentPublicationChannels(selectedPreparedAction?.payload, snapchatAccess);
+  const selectedPublishChannels = useMemo(() => selectedInrAgentPublicationChannels(selectedPreparedAction?.payload, preparedChannels, snapchatAccess).map(key => apiChannelToUi[key]).filter((key): key is ChannelKey => Boolean(key)), [selectedPreparedAction?.payload, preparedChannels, snapchatAccess]);
   const publicationPreviewChannels = useMemo(() => {
     const channels = orderChannels([...new Set([...preparedChannels, ...pendingPublicationChannels])], selectedAvailableChannels);
     if (!isPublishView || scheduledEditSession || Object.values(publicationStatusFilters).every(Boolean)) return channels;
     return channels.filter(channel => {
-      const state = publicationChannelReviewState(selectedPreparedAction, boosterChannelKeyFromAgentChannel(channel), publicationVisibilityNow);
+      const state = publicationChannelReviewState(selectedPreparedAction, boosterChannelKeyFromAgentChannel(channel), publicationVisibilityNow, snapchatAccess);
       return Boolean(state && publicationStatusFilters[state] && selectedPublishChannels.includes(channel));
     });
-  }, [isPublishView, scheduledEditSession, preparedChannels, pendingPublicationChannels, selectedAvailableChannels, selectedPublishChannels, selectedPreparedAction, publicationStatusFilters, publicationVisibilityNow]);
+  }, [isPublishView, scheduledEditSession, preparedChannels, pendingPublicationChannels, selectedAvailableChannels, selectedPublishChannels, selectedPreparedAction, publicationStatusFilters, publicationVisibilityNow, snapchatAccess]);
   const canEditPublicationChannels = Boolean(selectedPreparedAction && !publishChannelSelectionSaving && ["prepared", "pending_validation", "pending", "draft", "validated", "scheduled"].includes(selectedPreparedAction.status));
   const selectablePreviewChannels = isInstantPublicationPreview
     ? []
@@ -1548,7 +1551,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     : placeholderPreviewChannels[0] ?? null;
   const activePublicationChannelEmpty = Boolean(isPublishView && activePreviewChannel && pendingPublicationChannels.includes(activePreviewChannel));
   const activePublicationReviewState = isInstantPublicationPreview ? "creating"
-    : publicationChannelReviewState(selectedPreparedAction, activePreviewChannel && boosterChannelKeyFromAgentChannel(activePreviewChannel), publicationVisibilityNow);
+    : publicationChannelReviewState(selectedPreparedAction, activePreviewChannel && boosterChannelKeyFromAgentChannel(activePreviewChannel), publicationVisibilityNow, snapchatAccess);
   const automaticTiktokReview = activePreviewChannel === "tiktok" && activePublicationReviewState === "pending"
     && (selectedPreparedAction?.executionPolicy === "automatic_after_settings" || selectedPreparedAction?.validationRequired === false);
   const canConfirmAdditionalChannels = canEditPublicationChannels && activePublicationReviewState === "pending"
@@ -2314,7 +2317,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
         !Number.isInteger(returnedMediaIndex) ||
         returnedMediaIndex < 0 ||
         !returnedActionId ||
-        (!channelOrder.includes(returnedChannel as ChannelKey) || !isMetaPilotChannelVisible(returnedChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess))
+        (!channelOrder.includes(returnedChannel as ChannelKey) || !isMetaPilotChannelVisible(returnedChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess))
       ) {
         showNotice(i18nT("publish_media_update_failed"));
         return;
@@ -2984,7 +2987,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   }
 
   async function saveDailymotionAudience(dailymotionForKids: boolean) {
-    if (!selectedPreparedAction || !isMetaPilotChannelVisible("dailymotion", metaPilotEnabled, premiumSocialAccess, xChannelAccess) || activePreviewChannel !== "dailymotion" || savingDailymotionAudience) return;
+    if (!selectedPreparedAction || !isMetaPilotChannelVisible("dailymotion", metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) || activePreviewChannel !== "dailymotion" || savingDailymotionAudience) return;
     setSavingDailymotionAudience(true);
     try {
       if (scheduledEditSession) {
@@ -3008,7 +3011,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   }
 
   async function saveSnapchatMode(mode: SnapchatMode) {
-    if (!selectedPreparedAction || !isMetaPilotChannelVisible("snapchat", metaPilotEnabled, premiumSocialAccess, xChannelAccess) || activePreviewChannel !== "snapchat" || savingSnapchatMode) return;
+    if (!selectedPreparedAction || !isMetaPilotChannelVisible("snapchat", metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) || activePreviewChannel !== "snapchat" || savingSnapchatMode) return;
     if (mode === "spotlight" && publishMediaPreview?.kind !== "video") {
       showNotice(boosterT("snapchat_video_required"));
       return;
@@ -4231,7 +4234,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       }
     }
     if (!stillCurrent()) return;
-    const action = scheduledActionToPreparedAction(previewAction);
+    const action = scheduledActionToPreparedAction(previewAction, snapchatAccess);
     if (!action) {
       showNotice(i18nT("scheduled_action_not_openable"));
       return;
@@ -4357,7 +4360,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     const requests = grouped.map(([scheduledAt, channels], index) => ({ key: String(index), kind: index === 0 ? "PATCH" as const : "POST" as const,
       ...(index === 0 ? { targetId: session.scheduledAction.id } : {}), body: {
         expectedAccountId: activeAccountId, source: "manual", timezone: agentSettings.timezone || "Europe/Paris",
-        ...scheduledEditUpdateFromAction(reviewedAction, { scheduledAt, channels }),
+        ...scheduledEditUpdateFromAction(reviewedAction, { scheduledAt, channels, snapchatAccess }),
         ...(index === 0 ? { expectedUpdatedAt: session.scheduledAction.updatedAt } : {}),
       } }));
     let batch;
@@ -4395,7 +4398,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     if (!session) return;
     const saved = await patchScheduledAction(
       session.scheduledAction.id,
-      scheduledEditUpdateFromAction(session.action, { scheduledAt })
+      scheduledEditUpdateFromAction(session.action, { scheduledAt, snapchatAccess })
     );
     applySavedScheduledEdit([saved], { closeEdit: false });
     await refreshScheduledActions(true);
@@ -5211,6 +5214,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     updateActionStatus,
   } = useAgentActionExecution({
     activeAccountId,
+    snapchatAccess,
     isCurrentSchedulingScope: () => scheduledEditorScopeRef.current.activeAccountId === activeAccountId && scheduledEditorScopeRef.current.actorUserId === actorUserId,
     selectedPreparedAction,
     scheduledEditSession,
@@ -6201,7 +6205,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                 <option value="fullscreen">{i18nT("media_photo_fullscreen_format")}</option>
                               </select>
                             </span>
-                          ) : activePreviewChannel === "dailymotion" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (
+                          ) : activePreviewChannel === "dailymotion" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) ? (
                             <label className={styles.dailymotionAudience}>
                               <span>{boosterT("dailymotion_audience")}</span>
                               <select className={styles.publishPlacementSelect} value={activeDailymotionAudience === undefined ? "" : String(activeDailymotionAudience)}
@@ -6213,7 +6217,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                                 <option value="false">{boosterT("dailymotion_not_for_kids")}</option>
                               </select>
                             </label>
-                          ) : activePreviewChannel === "snapchat" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (
+                          ) : activePreviewChannel === "snapchat" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) ? (
                             <span className={styles.publishPlacementControls}>
                               <select className={styles.publishPlacementSelect} value={activeSnapchatMode}
                                 onChange={event => void saveSnapchatMode(event.target.value as SnapchatMode)}

@@ -72,6 +72,7 @@ async function buildChannelPeriodPayload(args: {
   period: 7 | 30;
   snapshotDate: string;
   metaPilotEnabled?: boolean;
+  actorAuthUserId: string;
   channelStates: Awaited<ReturnType<typeof getChannelConnectionStates>>;
   profile: ProfileMetrics;
   linkedInFallback?: LinkedInStatsFallback | null;
@@ -84,6 +85,7 @@ async function buildChannelPeriodPayload(args: {
     includeRaw: INCLUDE_BY_CUBE[channel],
     fresh: true,
     metaPilotEnabled: args.metaPilotEnabled,
+    actorAuthUserId: args.actorAuthUserId,
     snapshotDate,
   }) as Overview;
 
@@ -145,6 +147,7 @@ async function channelStatsRefreshHandler(req: Request) {
     }
 
     const premiumSocialEnabled = await hasPremiumSocialAccess(activeUserId, [channel], authUserId);
+    const snapchatAccess = channel === "snapchat" && premiumSocialEnabled;
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
     if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && !premiumSocialEnabled) {
       return NextResponse.json({ error: "premium_required" }, { status: 403 });
@@ -153,7 +156,7 @@ async function channelStatsRefreshHandler(req: Request) {
     const snapshotDate = getDefaultSnapshotDate();
     const [profile, channelStates, connectionSignature] = await Promise.all([
       fetchProfileMetrics(supabase, activeUserId),
-      getChannelConnectionStates(supabase, activeUserId, undefined, { metaPilotEnabled }),
+      getChannelConnectionStates(supabase, activeUserId, undefined, { metaPilotEnabled, actorAuthUserId: authUserId }),
       buildStatsConnectionSignature(supabase, activeUserId),
     ]);
     const linkedInFallback = channel === "linkedin"
@@ -165,8 +168,8 @@ async function channelStatsRefreshHandler(req: Request) {
       : null;
 
     const [rawPeriod7, rawPeriod30] = await Promise.all([
-      buildChannelPeriodPayload({ supabase, userId: activeUserId, channel, period: 7, snapshotDate, channelStates, profile, linkedInFallback, metaPilotEnabled }),
-      buildChannelPeriodPayload({ supabase, userId: activeUserId, channel, period: 30, snapshotDate, channelStates, profile, linkedInFallback, metaPilotEnabled }),
+      buildChannelPeriodPayload({ supabase, userId: activeUserId, actorAuthUserId: authUserId, channel, period: 7, snapshotDate, channelStates, profile, linkedInFallback, metaPilotEnabled }),
+      buildChannelPeriodPayload({ supabase, userId: activeUserId, actorAuthUserId: authUserId, channel, period: 30, snapshotDate, channelStates, profile, linkedInFallback, metaPilotEnabled }),
     ]);
 
     const capturedLeads = {
@@ -203,7 +206,7 @@ async function channelStatsRefreshHandler(req: Request) {
       },
     };
 
-    return NextResponse.json(withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled), {
+    return NextResponse.json(withoutThreadsData(payload, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess), {
       headers: {
         "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
         Pragma: "no-cache",

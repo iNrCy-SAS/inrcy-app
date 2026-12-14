@@ -175,6 +175,14 @@ function normalizePublicationOrigin(
   };
 }
 
+/** A row scoped to one date takes precedence over the full retained workspace. */
+export function scheduledPublicationChannels(row: ScheduledPublicationRowLike) {
+  const rowChannels = cleanChannels(row.channels);
+  if (rowChannels.length) return rowChannels;
+  const publishPayload = asRecord(asRecord(row.payload).publishPayload);
+  return cleanChannels(publishPayload.channels || publishPayload.selectedChannels);
+}
+
 /**
  * Builds the single durable publish-now request used by both the minute cron
  * and "execute now". Per-channel text, media mode and settings are deliberately
@@ -183,16 +191,13 @@ function normalizePublicationOrigin(
  */
 export function buildScheduledPublicationRequest(
   row: ScheduledPublicationRowLike,
+  snapchatAccess = false,
 ): ScheduledPublicationRequest | null {
   const scheduledPayload = asRecord(row.payload);
   const publishPayload = asRecord(scheduledPayload.publishPayload);
   if (!Object.keys(publishPayload).length) return null;
 
-  const rowChannels = cleanChannels(row.channels);
-  const payloadChannels = cleanChannels(
-    publishPayload.channels || publishPayload.selectedChannels,
-  );
-  const channels = filterInrAgentPublicationChannels(scheduledPayload, rowChannels.length ? rowChannels : payloadChannels);
+  const channels = filterInrAgentPublicationChannels(scheduledPayload, scheduledPublicationChannels(row), snapchatAccess);
   if (!channels.length) return null;
   const idempotencyKey = getScheduledPublicationIdempotencyKey(
     row,

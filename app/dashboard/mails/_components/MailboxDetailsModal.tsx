@@ -485,7 +485,7 @@ function isAccountingDashboardHref(value: unknown) {
 }
 
 export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, activeAccountId } = useDashboardViewerAccess();
   const { paidActionsLocked, subscriptionLabel, openSubscription } = usePaidMediaAction();
   const i18nT = useTranslations("mails");
   const boosterT = useTranslations("booster");
@@ -1435,12 +1435,12 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
     setDetailsChannelKey(channelKey);
   }, [activePublicationEditChannelKey, confirmDiscardPublicationEdit, setDetailsActionError, setDetailsActionSuccess, setDetailsChannelKey, setDetailsEditMode]);
 
-  const localPublicationPayload = detailsItem?.source === "app_events" ? filterMetaPilotPayload(projectInstagramDeletionStatus(normalizeSiteWebPublicationPayload(detailsItem.raw?.payload || null)), metaPilotEnabled, premiumSocialAccess, xChannelAccess) : null;
+  const localPublicationPayload = detailsItem?.source === "app_events" ? filterMetaPilotPayload(projectInstagramDeletionStatus(normalizeSiteWebPublicationPayload(detailsItem.raw?.payload || null)), metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) : null;
   const localExtractedChannels = detailsItem?.source === "app_events" ? extractChannelPublications(localPublicationPayload).map(entry => ({ ...entry, label: localizedPublicationChannelLabel(entry.key, i18nT) })) : [];
   const localPublicationEntries = (detailsItem?.source !== "app_events" ? [] : localExtractedChannels.length ? localExtractedChannels
     : orderChannelKeys((detailsItem.channels?.length ? detailsItem.channels : [detailsItem.target]).filter(Boolean).map((channel: unknown) => String(channel)))
       .map(key => ({ key, label: localizedPublicationChannelLabel(key, i18nT), parts: extractPublicationParts(localPublicationPayload) })))
-      .filter(entry => isMetaPilotChannelVisible(entry.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+      .filter(entry => isMetaPilotChannelVisible(entry.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
   const localActiveEntry = localPublicationEntries.find(entry => entry.key === detailsChannelKey) || localPublicationEntries[0] || null;
   const localPersistedResult = localActiveEntry ? localPublicationPayload?.results?.[localActiveEntry.key] : null;
   const localLiveResult = localActiveEntry ? getLivePublicationResult(publicationLiveStatus, localActiveEntry.key) : null;
@@ -1676,7 +1676,7 @@ export default function MailboxDetailsModal(props: MailboxDetailsModalProps) {
                 {!detailsItem ? (
                   <div style={{ color: "rgba(255,255,255,0.65)" }}>{i18nT("selectionne_un_element_523f9c88")}</div>
                 ) : (() => {
-                  const payload = detailsItem.source === "app_events" ? filterMetaPilotPayload(projectInstagramDeletionStatus(normalizeSiteWebPublicationPayload((detailsItem as any)?.raw?.payload || null)), metaPilotEnabled, premiumSocialAccess, xChannelAccess) : null;
+                  const payload = detailsItem.source === "app_events" ? filterMetaPilotPayload(projectInstagramDeletionStatus(normalizeSiteWebPublicationPayload((detailsItem as any)?.raw?.payload || null)), metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) : null;
                   const publicationId = detailsItem.source === "app_events" ? String(payload?.publication_id || "").trim() : "";
                   const defaultParts = detailsItem.source === "app_events" ? extractPublicationParts(payload) : {};
                   const publicationChannelEntries = localPublicationEntries;

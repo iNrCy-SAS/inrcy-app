@@ -17,7 +17,7 @@ test("dashboard boot receives the canonical channel state from the server", () =
 test("a complete account-scoped snapshot is rendered before the first dashboard paint", () => {
   const dashboard = read("app/dashboard/DashboardClient.tsx");
 
-  assert.match(dashboard, /buildOfficialDashboardChannelState\(initialOfficialChannelStates\)/);
+  assert.match(dashboard, /buildOfficialDashboardChannelState\(initialOfficialChannelStates, xChannelAccess, snapchatAccess\)/);
   assert.match(
     dashboard,
     /const initialBrowserCacheAccountId = initialOfficialChannelStatesUserId \?\? getActiveBrowserUserId\(\);[\s\S]*readCachedDashboardChannelState\(initialBrowserCacheAccountId\)/,

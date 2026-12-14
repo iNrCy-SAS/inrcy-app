@@ -57,9 +57,10 @@ export function projectBusinessDnaDashboardChannelStatus(
 export function buildBusinessDnaDashboardChannelAvailability(args: {
   channelStates: Partial<Record<BusinessDnaDashboardChannelKey, DashboardConnectionLike>>;
   metaPilotEnabled?: boolean;
+  snapchatAccess?: boolean;
   premiumSocialAccess?: boolean;
 }): BusinessDnaDashboardChannelAvailability[] {
-  return BUSINESS_DNA_DASHBOARD_CHANNELS.filter(({ key }) => isChannelReleased(key) && (key !== "threads" || args.metaPilotEnabled === true) && ((key !== "bluesky" && key !== "snapchat" && key !== "dailymotion") || (args.premiumSocialAccess ?? args.channelStates[key]?.premiumSocialAccess) === true)).map(({ key, analyzable }) => ({
+  return BUSINESS_DNA_DASHBOARD_CHANNELS.filter(({ key }) => isChannelReleased(key, args.snapchatAccess) && (key !== "threads" || args.metaPilotEnabled === true) && ((key !== "bluesky" && key !== "snapchat" && key !== "dailymotion") || (args.premiumSocialAccess ?? args.channelStates[key]?.premiumSocialAccess) === true)).map(({ key, analyzable }) => ({
     key,
     analyzable,
     status: projectBusinessDnaDashboardChannelStatus(args.channelStates[key]),

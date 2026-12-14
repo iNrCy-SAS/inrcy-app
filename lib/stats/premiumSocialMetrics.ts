@@ -42,13 +42,14 @@ export async function collectPremiumSocialMetrics(args: {
   profile: string;
   connected: boolean;
   premiumSocialAccess: boolean;
+  snapchatAccess?: boolean;
   posts: readonly Post[];
   start: Date;
   end: Date;
   read: StatsReader;
 }) {
   const { channel, accountId, profile, connected, premiumSocialAccess, posts, start, end, read } = args;
-  if (!isChannelReleased(channel) || !connected || !premiumSocialAccess || !profile || !accountId) return null;
+  if (!isChannelReleased(channel, args.snapchatAccess) || !connected || !premiumSocialAccess || !profile || !accountId) return null;
   const budget = budgetFor(JSON.stringify([channel, accountId, profile]));
   const totals: PremiumSocialStats & { total_interactions?: number } = {};
   const selected = new Set(posts.filter(post => post.createdAtMs >= start.getTime() && post.createdAtMs < end.getTime())

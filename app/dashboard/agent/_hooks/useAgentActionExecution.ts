@@ -40,6 +40,7 @@ type ExitScheduledEditSession = (
 
 type UseAgentActionExecutionParams = {
   activeAccountId?: string;
+  snapchatAccess?: boolean;
   isCurrentSchedulingScope?: () => boolean;
   selectedPreparedAction: AgentPreparedAction | null;
   scheduledEditSession: ScheduledActionEditSession | null;
@@ -67,6 +68,7 @@ function wait(ms: number) {
 
 export function useAgentActionExecution({
   activeAccountId,
+  snapchatAccess = false,
   isCurrentSchedulingScope,
   selectedPreparedAction,
   scheduledEditSession,
@@ -361,6 +363,7 @@ export function useAgentActionExecution({
         session.scheduledAction.id,
         scheduledEditUpdateFromAction(actionToExecute, {
           scheduledAt: session.scheduledAction.scheduledAt,
+          snapchatAccess,
         }),
       );
 

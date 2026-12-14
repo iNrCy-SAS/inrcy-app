@@ -40,13 +40,16 @@ async function resolveReceipt(accountId: string, payload: Row, channel: Channel)
 
 /** Resolve confirmed uploads only. One conditional write covers both providers,
  * so moderation and encoding can settle together without losing either outcome. */
-export async function reconcilePremiumSocialReceipts(accountId: string, eventId: string) {
-  const channels = (["snapchat", "dailymotion"] as const).filter(isChannelReleased);
+export async function reconcilePremiumSocialReceipts(accountId: string, eventId: string, actorAuthUserId?: string) {
   const event = await supabaseAdmin.from("app_events").select("payload")
     .eq("user_id", accountId).eq("id", eventId).eq("module", "booster").eq("type", "publish").maybeSingle();
   const payload = record(event.data?.payload);
   const publicationId = payload.publication_id;
   if (event.error || typeof publicationId !== "string" || !publicationId) return;
+  const snapchatAccess = Boolean(actorAuthUserId && pendingSnapchatReceipt(payload)) &&
+    await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(accountId, actorAuthUserId);
+  const channels = (["snapchat", "dailymotion"] as const).filter(channel =>
+    (channel !== "snapchat" || snapchatAccess) && isChannelReleased(channel, snapchatAccess));
   const checks = await Promise.allSettled(channels.map(channel => resolveReceipt(accountId, payload, channel)));
   const changes = checks.flatMap(check => check.status === "fulfilled" && check.value ? [check.value] : []);
   if (!changes.length) return;

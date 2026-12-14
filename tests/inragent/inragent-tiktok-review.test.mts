@@ -187,6 +187,7 @@ test("l’édition programmée conserve les réglages TikTok réellement revus d
   const before = structuredClone(sourceAction);
   const writes: Array<Record<string, unknown>> = [];
   const save = uiFunction("saveScheduledEditPublication", {
+    snapchatAccess: false,
     scheduledEditSession: { action: sourceAction, scheduledAction }, scheduledEditUpdateFromAction,
     ...scheduleBatch, scheduledEditBatchOwnerRef: { current: {} }, activeAccountId: "fixture-account", actorUserId: "fixture-actor",
     agentSettings: { timezone: "Europe/Paris" },

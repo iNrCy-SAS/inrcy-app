@@ -60,9 +60,9 @@ export function resolveInrAgentPublicationRevisionPlan(args: {
   return { valid, selections: unique, scheduledFor: finite.length ? new Date(Math.min(...finite)).toISOString() : null };
 }
 
-export function getInrAgentPublicationRevisionScheduleState(action: RevisionPlanAction | null | undefined, now = Date.now()): "none" | "ready" | "needs_reschedule" {
+export function getInrAgentPublicationRevisionScheduleState(action: RevisionPlanAction | null | undefined, now = Date.now(), snapchatAccess = false): "none" | "ready" | "needs_reschedule" {
   if (!action || !inrAgentPublicationNeedsRevisionReview(action.payload)) return "none";
   const payload = action.payload || {};
-  const channels = selectedInrAgentPublicationChannels(payload, preparedInrAgentPublicationChannels(payload, action.targetChannels || []));
+  const channels = selectedInrAgentPublicationChannels(payload, preparedInrAgentPublicationChannels(payload, action.targetChannels || []), snapchatAccess);
   return resolveInrAgentPublicationRevisionPlan({ payload, scheduledFor: action.scheduledFor, channels, now }).valid ? "ready" : "needs_reschedule";
 }

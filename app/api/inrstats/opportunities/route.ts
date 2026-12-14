@@ -9,8 +9,10 @@ import { withApi } from '@/lib/observability/withApi';
 
 async function inrStatsOpportunitiesHandler(request: Request) {
   try {
-    const { supabase, activeUserId, errorResponse } = await requireUser();
+    const { supabase, activeUserId, authUserId, errorResponse } = await requireUser();
     if (errorResponse) return errorResponse;
+    const premiumSocialEnabled = await import("@/lib/premiumSocialAccess").then(mod => mod.hasPremiumSocialAccess(activeUserId, [], authUserId)).catch(() => false);
+    const snapchatAccess = premiumSocialEnabled && await import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(activeUserId, authUserId)).catch(() => false);
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
     const url = new URL(request.url);
     const qMode = (url.searchParams.get('mode') || '').toLowerCase();
@@ -27,7 +29,7 @@ async function inrStatsOpportunitiesHandler(request: Request) {
     if (fresh) invalidateOverviewCache();
 
     const monthOverviews = await fetchCubeOverviews({
-      supabase, userId: activeUserId, metaPilotEnabled,
+      supabase, userId: activeUserId, metaPilotEnabled, actorAuthUserId: authUserId, snapchatAccess,
       origin: url.origin,
       days: monthDays,
       getHeaders: () => (cookie ? { cookie } : undefined),
@@ -44,7 +46,7 @@ async function inrStatsOpportunitiesHandler(request: Request) {
     result.month = monthOpps.total;
     result.total = monthOpps.total;
 
-    return NextResponse.json(withoutThreadsData(result, metaPilotEnabled));
+    return NextResponse.json(withoutThreadsData(result, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess));
   } catch (e: unknown) {
     captureApiException(request, e, {
       area: 'inrstats',

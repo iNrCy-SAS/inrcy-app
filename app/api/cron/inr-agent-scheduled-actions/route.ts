@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { buildInternalCronHeaders, getAppOriginFromRequest, isAuthorizedCronRequest } from "@/lib/cronAuth";
 import {
   buildScheduledPublicationRequest,
+  scheduledPublicationChannels,
   interpretScheduledPublicationResponse,
 } from "@/lib/inrAgentScheduledPublication";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -714,7 +715,9 @@ async function executeMailCampaign(row: ScheduledActionCronRow, origin: string, 
 }
 
 async function executePublication(row: ScheduledActionCronRow, origin: string, timeoutMs: number): Promise<ExecutionResult> {
-  const publicationRequest = buildScheduledPublicationRequest(row);
+  const snapchatAccess = scheduledPublicationChannels(row).some(key => key.toLowerCase() === "snapchat") &&
+    await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(row.user_id);
+  const publicationRequest = buildScheduledPublicationRequest(row, snapchatAccess);
   if (!publicationRequest) {
     return {
       ok: false,

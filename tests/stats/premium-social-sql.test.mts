@@ -36,11 +36,15 @@ test("Premium SQL is account-bound, checks delayed schedules and checks the lega
     "select public.inrcy_has_premium_social($1) as allowed", [account])).rows[0].allowed;
   const keys: string[] = ["all", ...VISIBILITY_INDEX_CHANNELS];
   const standard = keys.filter(key => key !== "bluesky" && key !== "snapchat" && key !== "dailymotion");
+  // PGlite can report the same millisecond twice. The SQL correctly ignores
+  // equal or older observations, so make these independent captures ordered.
+  let observedAt = 0;
   async function capture(channels: string[]) {
+    observedAt = Math.max(Date.now(), observedAt + 1);
     const rows = channels.map(channel_key => ({ channel_key, score: 0, inputs: {} }));
     return (await db.query<{ affected: number }>(
-      "select public.record_inrstats_visibility_snapshot($1, clock_timestamp(), null, $2::jsonb) as affected",
-      [account, JSON.stringify(rows)])).rows[0].affected;
+      "select public.record_inrstats_visibility_snapshot($1, $3::timestamptz, null, $2::jsonb) as affected",
+      [account, JSON.stringify(rows), new Date(observedAt).toISOString()])).rows[0].affected;
   }
   const bluesky = [...standard, "bluesky"];
   assert.equal(await capture(standard), 14, "deployed worker and original function");
