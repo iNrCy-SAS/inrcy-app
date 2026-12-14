@@ -1,5 +1,6 @@
 import { readAgentScheduleSource } from "../inragent/schedule-sources.mjs";
 import test from "node:test";
+import { inrAgentChannelMediaSelection } from "../../lib/inrAgentChannelMedia.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { assertUiCopy } from "../helpers/ui-copy-contract.mjs";
@@ -47,6 +48,11 @@ test("iNrAgent scheduled publication keeps Pinterest image parity and includes v
   const schedule = await readAgentScheduleSource();
   assert.match(schedule, /\| "pinterest"\s*\| "x";/);
   assert.match(schedule, /pinterest: "pinterest"/);
-  assert.match(schedule, /if \(mode === "video"\) return channelHasVideo\(channel\)/);
+  assert.match(schedule, /const \{ mode, video, images: hasChannelImagePayload \} = channelMedia\(channel\)/);
+  assert.match(schedule, /if \(mode === "video" \|\| videoPolicy\.requiresVideo\) return video/);
+  const select = payload => inrAgentChannelMediaSelection({ payload, hasImages: true, hasVideo: true, ghostThreads: false })("pinterest");
+  assert.deepEqual(select({ mediaModeByChannel: { pinterest: "images" } }), { mode: "images", video: false, images: true });
+  assert.deepEqual(select({ mediaModeByChannel: { pinterest: "video" } }), { mode: "video", video: true, images: false });
+  assert.equal(select({ mediaModeByChannel: { pinterest: "video" }, videoByChannel: { pinterest: null } }).video, false);
   assert.doesNotMatch(schedule, /channel !== "pinterest"/);
 });

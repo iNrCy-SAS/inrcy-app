@@ -319,8 +319,8 @@ test('new publication selections receive the automatic preset on the server and 
   assert.equal(legacy.automations.publish.publicationMediaMix,undefined);
   const ui=runtimeModules()<typeof import('../../app/dashboard/agent/_lib/agent.settings.ts')>('app/dashboard/agent/_lib/agent.settings.ts');
   const configs=ui.settingsToConfigs(legacy);
-  const mix={singleImage:30,carousel3:20,carousel5:10,video8s:10,imageBank:30};
-  configs.publish.publicationMediaMix={singleImage:10,carousel3:20,carousel5:25,video8s:15,imageBank:30};
+  const mix={singleImage:30,carousel3:20,carousel5:10,video8s:10,imageBank:30,librarySingle:0,libraryVideo:0};
+  configs.publish.publicationMediaMix={...mix,singleImage:10,carousel5:25,video8s:15};
   const response=await save(route,ui.configsToSettings(legacy,configs));
   assert.equal(response.status,200,JSON.stringify(await response.clone().json()));
   const saved=await read();
@@ -334,14 +334,15 @@ test('new publication selections receive the automatic preset on the server and 
   const legacyMix={singleImage:40,carousel3:30,carousel5:0,video8s:30,imageBank:0};
   db.tables.inr_agent_automation_settings.find(r=>r.automation_key==='publish')!.metadata.publicationMediaMix=legacyMix;
   const unchanged=await read();
-  assert.deepEqual(unchanged.automations.publish.publicationMediaMix,legacyMix);
+  const currentMix={...legacyMix,librarySingle:0,libraryVideo:0};
+  assert.deepEqual(unchanged.automations.publish.publicationMediaMix,currentMix);
   assert.equal((await save(route,unchanged)).status,200);
-  assert.deepEqual((await read()).automations.publish.publicationMediaMix,legacyMix);
+  assert.deepEqual((await read()).automations.publish.publicationMediaMix,currentMix);
   const edited=structuredClone(unchanged);
   const custom={...legacyMix,singleImage:35,video8s:35};
   edited.automations.publish.publicationMediaMix=edited.automations.publish.metadata.publicationMediaMix=custom;
   assert.equal((await save(route,edited)).status,200);
-  assert.deepEqual((await read()).automations.publish.publicationMediaMix,{...legacyMix,singleImage:70,carousel3:20,video8s:10});
+  assert.deepEqual((await read()).automations.publish.publicationMediaMix,{...currentMix,singleImage:70,carousel3:20,video8s:10});
   const writes=db.writes.length;
   for(const partial of [{...mix,singleImage:9},{...mix,video8s:15.5},null,{}]){
     const invalid=structuredClone(oldClient);
@@ -351,6 +352,28 @@ test('new publication selections receive the automatic preset on the server and 
     assert.equal((await result.json()).code,'inr_agent_publication_media_mix_invalid');
   }
   assert.equal(db.writes.length,writes);
+});
+
+test('only an explicit selection enables original uploads and legacy tabs preserve the choice', async () => {
+  const db=database(), route=settingsRoute(db);
+  const read=async()=> (await (await route.GET(new Request('http://isolated.test/api/agent/settings'))).json()).settings;
+  const ui=runtimeModules()<typeof import('../../app/dashboard/agent/_lib/agent.settings.ts')>('app/dashboard/agent/_lib/agent.settings.ts');
+  const before=await read();
+  const configs=ui.settingsToConfigs(before);
+  const originals={singleImage:0,carousel3:0,carousel5:0,video8s:0,imageBank:0,librarySingle:50,libraryVideo:50};
+  configs.publish.publicationMediaMix=originals;
+  const saved=await save(route,ui.configsToSettings(before,configs));
+  assert.equal(saved.status,200,JSON.stringify(await saved.clone().json()));
+  const expected={...originals,librarySingle:90,libraryVideo:10};
+  assert.deepEqual(ui.settingsToConfigs(await read()).publish.publicationMediaMix,expected);
+  const old=await read();
+  old.automations.publish.publicationMediaMix=old.automations.publish.metadata.publicationMediaMix={singleImage:100,carousel3:0,carousel5:0,video8s:0,imageBank:0};
+  assert.equal((await save(route,old)).status,200);
+  assert.deepEqual((await read()).automations.publish.publicationMediaMix,expected);
+  const cleared={...expected,librarySingle:0,libraryVideo:0,singleImage:100};
+  old.automations.publish.publicationMediaMix=old.automations.publish.metadata.publicationMediaMix=cleared;
+  assert.equal((await save(route,old)).status,200);
+  assert.deepEqual((await read()).automations.publish.publicationMediaMix,cleared);
 });
 
 for (const scenario of [

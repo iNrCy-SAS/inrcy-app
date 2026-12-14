@@ -42,7 +42,7 @@ function load(name, from = "") {
   if (!sources[name]) return { __esModule: true, default: () => null }; // Unmounted view-only imports.
   if (loaded[name]) return loaded[name].exports;
   const m = loaded[name] = { exports: {} };
-  new Function("require", "module", "exports", sources[name])(n => load(n, name), m, m.exports);
+  new Function("require", "module", "exports", "process", sources[name])(n => load(n, name), m, m.exports, { env: { NODE_ENV: "production" } });
   return m.exports;
 }
 const ok = payload => ({ ok: true, json: async () => payload });

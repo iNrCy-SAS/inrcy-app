@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { rowToInrAgentAction } from "@/lib/inrAgentActions";
 import { rowToInrAgentScheduledAction } from "@/lib/inrAgentScheduledActions";
+import { inrAgentPublicationVideoPolicy } from "@/lib/inrAgentPublicationChannelSelection";
 import { normalizeTiktokPublicationSettings } from "@/app/api/booster/publish-now/publishNow.foundations";
 
 export async function saveAgentPublicationChannels(args: {
@@ -24,6 +25,19 @@ export async function saveAgentPublicationChannels(args: {
   }
   const tiktokSettings = args.tiktokPublicationSettings ? normalizeTiktokPublicationSettings(args.tiktokPublicationSettings) : null;
   if (args.tiktokPublicationSettings && !tiktokSettings) return NextResponse.json({ error: "Paramètres TikTok invalides." }, { status: 400 });
+  const id = args.scheduledActionId || args.actionId;
+  if (id && args.channels.length) {
+    // The RPC still checks expectedUpdatedAt under lock. Never trust a client
+    // reconstruction of the preflight or a stale editorial plan.
+    const stored = await supabaseAdmin.from(args.scheduledActionId ? "inr_agent_scheduled_actions" : "inr_agent_actions")
+      .select("payload").eq("user_id", args.userId).eq("id", id).maybeSingle();
+    if (stored.error) return NextResponse.json({ error: "Enregistrement des canaux indisponible. Réessayez dans un instant." }, { status: 503 });
+    if (!stored.data) return NextResponse.json({ error: "Publication introuvable." }, { status: 404 });
+    const policy = inrAgentPublicationVideoPolicy(stored.data.payload);
+    if (args.channels.some(policy.blocked)) {
+      return NextResponse.json({ error: "Cette vidéo est indisponible ou incompatible avec un canal sélectionné.", code: "inr_agent_video_channel_incompatible" }, { status: 409 });
+    }
+  }
   const { data, error } = await supabaseAdmin.rpc("inrcy_set_agent_publication_channels", {
     p_user_id: args.userId, p_action_id: args.actionId || null,
     p_scheduled_action_id: args.scheduledActionId || null,

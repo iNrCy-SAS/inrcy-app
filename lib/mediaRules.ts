@@ -10,6 +10,8 @@ export const INR_MEDIA_VIDEO_TOO_LARGE_MESSAGE =
 
 export const INR_MEDIA_PUBLICATION_MAX_IMAGE_COUNT = 5;
 export const X_POST_MAX_IMAGES = 4;
+export const X_VIDEO_MIN_DURATION_SECONDS = 0.5;
+export const X_VIDEO_MAX_DURATION_SECONDS = 140;
 
 export function getPublicationMaxImageCountForChannel(channel?: string | null): number {
   if (channel === "youtube" || channel === "youtube_shorts" || channel === "dailymotion") return 0;

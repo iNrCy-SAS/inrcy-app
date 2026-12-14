@@ -61,24 +61,35 @@ function descendants(element, predicate) {
     [...(predicate(child) ? [child] : []), ...descendants(child, predicate)]);
 }
 
-test("les cinq cases déterminent les parts automatiquement et le dernier format reste actif", () => {
+test("les sept cases déterminent les parts automatiquement et le dernier format reste actif", () => {
   const Panel = component("fr-FR");
-  let value = { singleImage: 100, carousel3: 0, carousel5: 0, video8s: 0, imageBank: 0 };
+  let value = { singleImage: 100, carousel3: 0, carousel5: 0, video8s: 0, imageBank: 0, librarySingle: 0, libraryVideo: 0 };
   const onChange = next => { value = next; };
   const controls = () => descendants(Panel({ value, onChange, disabled: false }),
     el => el.type === "input" || el.type === "button" || el.props?.tabIndex != null);
   const toggle = (index, checked) => controls()[index].props.onChange({ currentTarget: { checked } });
-  assert.deepEqual(controls().map(control => control.props.type), Array(5).fill("checkbox"));
+  assert.deepEqual(controls().map(control => control.props.type), Array(7).fill("checkbox"));
   assert.equal(controls()[0].props.disabled, true);
   toggle(1, true);
   toggle(3, true);
-  assert.deepEqual(value, { singleImage: 70, carousel3: 20, carousel5: 0, video8s: 10, imageBank: 0 });
+  assert.deepEqual(value, { singleImage: 70, carousel3: 20, carousel5: 0, video8s: 10, imageBank: 0, librarySingle: 0, libraryVideo: 0 });
   toggle(2, true);
   toggle(4, true);
-  assert.deepEqual(value, { singleImage: 30, carousel3: 20, carousel5: 10, video8s: 10, imageBank: 30 });
+  assert.deepEqual(value, { singleImage: 30, carousel3: 20, carousel5: 10, video8s: 10, imageBank: 30, librarySingle: 0, libraryVideo: 0 });
+  toggle(5, true);
+  toggle(6, true);
+  assert.deepEqual(value, { singleImage: 20, carousel3: 20, carousel5: 10, video8s: 5, imageBank: 20, librarySingle: 20, libraryVideo: 5 });
+  toggle(6, false);
+  toggle(5, false);
   for (let index = 0; index < 4; index++) toggle(index, false);
   assert.equal(value.imageBank, 100);
   assert.equal(controls()[4].props.disabled, true);
+  toggle(6, true); toggle(4, false);
+  assert.equal(controls()[6].props.disabled, true);
+  assert.equal(value.libraryVideo, 100);
+  toggle(5, true); toggle(6, false);
+  assert.equal(controls()[5].props.disabled, true);
+  assert.equal(value.librarySingle, 100);
 });
 
 test("enregistrer puis rouvrir les quatre combinaisons conserve les autres réglages", () => {
@@ -134,42 +145,62 @@ test("les anciens réglages restent à une image et les autres automations garde
 function fixture(locale, solo = false) {
   const markup = renderToStaticMarkup(createElement(component(locale), {
     value: solo
-      ? { singleImage: 0, carousel3: 0, carousel5: 0, video8s: 0, imageBank: 100 }
-      : { singleImage: 30, carousel3: 20, carousel5: 10, video8s: 10, imageBank: 30 },
+      ? { singleImage: 0, carousel3: 0, carousel5: 0, video8s: 0, imageBank: 100, librarySingle: 0, libraryVideo: 0 }
+      : { singleImage: 20, carousel3: 20, carousel5: 10, video8s: 5, imageBank: 20, librarySingle: 20, libraryVideo: 5 },
     onChange: () => {}, disabled: false,
   }));
   return `<!doctype html><html lang="${locale}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-    *,*::before,*::after{box-sizing:border-box}body{margin:0;padding:16px 34px;background:#0b1636;color:white;font:16px Arial;max-width:950px}${css}
+    *,*::before,*::after{box-sizing:border-box}body{margin:0;padding:16px 34px;background:#0b1636;color:white;font:16px Arial;max-width:1270px}${css}
     </style></head><body><h3 id="agent-media-mix-title">Formats</h3>${markup}</body></html>`;
 }
 
-for (const engine of [chromium, webkit]) test(`${engine.name()}: five media choices and read-only shares stay aligned and accessible in every locale`, async () => {
+for (const engine of [chromium, webkit]) test(`${engine.name()}: seven media choices and read-only shares stay aligned and accessible in every locale`, async () => {
   const browser = await engine.launch();
   try {
     const page = await browser.newPage();
-    const locales = ["fr-FR", "en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN"];
-    for (const width of [320, 390, 538, 539, 768, 1440]) for (const locale of locales) {
+    const locales = ["fr-FR", "en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "tr-TR", "zh-CN"];
+    for (const width of [320, 390, 498, 499, 508, 509, 698, 699, 768, 1024, 1280, 1440, 1920, 2560]) for (const locale of locales) {
       await page.setViewportSize({ width, height: 768 });
       await page.setContent(fixture(locale));
       const group = page.getByRole("group", { name: "Formats" });
-      assert.equal(await group.getByRole("checkbox").count(), 5);
+      assert.equal(await group.getByRole("checkbox").count(), 7);
+      const labels = await group.locator("label span").allTextContents();
+      assert.equal(new Set(labels.filter(label => label.trim())).size, 7, locale);
+      assert.doesNotMatch(labels[6], /8/, "only the generated video has a fixed duration");
       assert.equal(await group.locator('button, input:not([type="checkbox"]), [role="spinbutton"], [role="slider"], [tabindex]').count(), 0);
       const percentages = new Intl.NumberFormat(locale, { style: "percent" });
-      assert.deepEqual(await group.locator(".percent").allTextContents(), [30, 20, 10, 10, 30].map(part => percentages.format(part / 100)));
+      assert.deepEqual(await group.locator(".percent").allTextContents(), [20, 20, 10, 5, 20, 20, 5].map(part => percentages.format(part / 100)));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, locale);
-      const offscreen = await group.locator("label,label span,.percent").evaluateAll(els => els.filter(el => {
-        const bounds = el.getBoundingClientRect();
-        return bounds.left < 0 || bounds.right > innerWidth || el.scrollWidth > el.clientWidth + 1
-          || (el.tagName === "LABEL" && (bounds.width < 44 || bounds.height < 44));
-      }).map(el => el.textContent || el.type));
-      assert.deepEqual(offscreen, [], `${locale} at ${width}px`);
-      for (const selector of ["label", ".percent"]) {
+      const layout = await group.locator(".row").evaluate(row => {
+        const rect = row.getBoundingClientRect();
+        const formats = Array.from(row.querySelectorAll(".format"));
+        const fits = formats.every(format => {
+          const bounds = format.getBoundingClientRect();
+          const label = format.querySelector("label").getBoundingClientRect();
+          const share = format.querySelector(".percent").getBoundingClientRect();
+          return label.width >= 44 && label.height >= 44
+            && label.bottom <= share.top + 1 && Math.abs(label.left + label.right - share.left - share.right) <= 1
+            && bounds.top >= rect.top - 1 && bounds.bottom <= rect.bottom + 1
+            && Array.from(format.querySelectorAll("label, label span, .percent")).every(el => {
+              const box = el.getBoundingClientRect();
+              return box.left >= bounds.left - 1 && box.right <= bounds.right + 1
+                && el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
+            });
+        });
+        return { fits, overflow: row.scrollWidth > row.clientWidth + 1, width: rect.width };
+      });
+      assert.ok(layout.fits, `labels and shares fit vertically and horizontally in ${locale} at ${width}px`);
+      assert.equal(layout.overflow, layout.width <= 430, `only the narrow format strip scrolls in ${locale} at ${width}px`);
+      for (const selector of [".format", "label", "input", ".percent"]) {
         const tops = await group.locator(selector).evaluateAll(els => els.map(el => el.getBoundingClientRect().top));
-        assert.ok(Math.max(...tops) - Math.min(...tops) < 1, `${selector} aligned in ${locale} at ${width}px`);
+        assert.ok(Math.max(...tops) - Math.min(...tops) < 1, `${selector} aligned in one row in ${locale} at ${width}px`);
       }
-      await group.getByRole("checkbox").first().focus();
-      await page.keyboard.press("Tab");
-      assert.equal(await group.getByRole("checkbox").nth(1).evaluate(el => el === document.activeElement), true);
+      const boxes = group.getByRole("checkbox");
+      await boxes.first().focus();
+      for (let index = 1; index < (layout.overflow ? 7 : 2); index++) {
+        await page.keyboard.press("Tab");
+        assert.ok(await boxes.nth(index).evaluate(el => el === document.activeElement), `keyboard focus ${index} in ${locale} at ${width}px`);
+      }
     }
     for (const locale of locales) {
       await page.setContent(fixture(locale, true));
@@ -177,6 +208,7 @@ for (const engine of [chromium, webkit]) test(`${engine.name()}: five media choi
         await page.setViewportSize({ width, height: 768 });
         const fit = await page.locator('[data-selected="true"] .percent').evaluate((el, scale) => {
           document.body.style.zoom = String(scale);
+          el.scrollIntoView({ inline: "center" });
           const text = document.createRange();
           text.selectNodeContents(el);
           const box = el.getBoundingClientRect(), number = text.getBoundingClientRect();

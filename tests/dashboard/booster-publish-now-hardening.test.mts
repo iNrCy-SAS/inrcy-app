@@ -28,7 +28,10 @@ const channelReconnectPolicy = read("lib/channelReconnectPolicy.ts");
 const googleStats = read("lib/googleStats.ts");
 
 test("the runtime channel policy accepts the supported channel catalogue including Threads", () => {
-  assert.equal(BOOSTER_PUBLICATION_CHANNELS.length, 11);
+  const expected = ["site_web", "inr_search", "gmb", "facebook", "instagram", "threads", "bluesky",
+    "snapchat", "dailymotion", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"];
+  assert.deepEqual(BOOSTER_PUBLICATION_CHANNELS, expected);
+  assert.deepEqual(normalizeBoosterPublicationChannels(expected), { channels: expected, invalidChannels: [] });
   assert.deepEqual(
     normalizeBoosterPublicationChannels([
       " facebook ",
@@ -201,7 +204,8 @@ test("an application session failure cannot poison a provider connection", () =>
 });
 
 test("publish-now rechecks the official channel state inside the worker", () => {
-  assert.match(route, /getChannelConnectionStates\(supabaseAdmin, userId\)/);
+  assert.match(route, /getChannelConnectionStates\(supabaseAdmin, userId, undefined, \{ actorAuthUserId \}\)/);
+  assert.match(route, /getAppBubbleAccessMapForUser\(supabaseAdmin as any, userId, snapchatAccess\)/);
   assert.match(
     route,
     /!isOfficialPublicationChannelConnected\(liveChannelState\)/,

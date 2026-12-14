@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import * as stability from "../../app/dashboard/stats/stats.client-stability.ts";
+import * as socialChannelRelease from "../../lib/socialChannelRelease.ts";
 import type { useStatsDataController } from "../../app/dashboard/stats/stats.client-hooks.ts";
 
 type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void };
@@ -48,7 +49,8 @@ function harness() {
     normalizeInrSearchStatsSnapshot: (value: unknown) => value, normalizeMailStatsSnapshot: (value: unknown) => value, writeCachedMailStats() {},
   };
   const dependencies: Record<string, unknown> = {
-    react, "@/app/dashboard/_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ metaPilotEnabled: gate }) },
+    react, "@/app/dashboard/_components/DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ metaPilotEnabled: gate, premiumSocialAccess: false, snapchatAccess: false }) },
+    "@/lib/socialChannelRelease": socialChannelRelease,
     "@/lib/dashboardCacheKeys": { DASHBOARD_CACHE_KEYS: {} },
     "@/lib/userFacingErrors": { getClientUserFacingApiError: async () => "failed", getClientUserFacingErrorMessage: (_error: unknown, fallback: string) => fallback },
     "@/lib/profileVersioning": { PROFILE_VERSION_EVENT: "profile-version" },

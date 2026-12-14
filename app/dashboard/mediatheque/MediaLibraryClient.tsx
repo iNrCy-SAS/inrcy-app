@@ -50,10 +50,12 @@ import {
 } from "@/lib/mediaLibraryOptimizationPolicy";
 import { MODULE_SNAPSHOT_KEYS, readModuleSnapshot, writeModuleSnapshot, invalidateModuleSnapshot } from "@/lib/browserModuleSnapshotCache";
 import MediaMetadataField, { normalizeMediaMetadata, type MediaMetadataFieldKind } from "./MediaMetadataField";
+import { inrAgentLibraryOrigin } from "@/lib/inrAgentLibraryImages";
 import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
 import styles from "./mediaLibrary.module.css";
 
 type MediaTypeFilter = "all" | "image" | "video" | "audio";
+type OriginFilter = "all" | "import" | "ai";
 type ActiveFilter = "active" | "inactive" | "all";
 
 type MediaItem = {
@@ -105,6 +107,16 @@ type MediaLibrarySnapshot = {
     total_bytes: number;
   };
 };
+
+function libraryStats(items: MediaItem[]): MediaLibrarySnapshot["stats"] {
+  return {
+    total: items.length,
+    images: items.filter(item => item.media_type === "image").length,
+    videos: items.filter(item => item.media_type === "video").length,
+    audios: items.filter(item => item.media_type === "audio").length,
+    total_bytes: items.reduce((sum, item) => sum + Number(item.size_bytes || 0), 0),
+  };
+}
 
 function readInitialMediaLibrarySnapshot(): MediaLibrarySnapshot | null {
   const snapshot = readModuleSnapshot<MediaLibrarySnapshot>(
@@ -351,13 +363,7 @@ export default function MediaLibraryClient() {
   const displayDate = (iso: string | null | undefined) => formatDate(iso, locale);
   const [initialSnapshot] = useState<MediaLibrarySnapshot | null>(() => readInitialMediaLibrarySnapshot());
   const [items, setItems] = useState<MediaItem[]>(() => initialSnapshot?.items ?? []);
-  const [stats, setStats] = useState(() => initialSnapshot?.stats ?? ({
-    total: 0,
-    images: 0,
-    videos: 0,
-    audios: 0,
-    total_bytes: 0,
-  }));
+  const [stats, setStats] = useState(() => initialSnapshot?.stats ?? libraryStats([]));
   const [loading, setLoading] = useState(() => !initialSnapshot);
   const [uploading, setUploading] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -388,9 +394,10 @@ export default function MediaLibraryClient() {
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [tags, setTags] = useState("");
   const [typeFilter, setTypeFilter] = useState<MediaTypeFilter>("all");
+  const [originFilter, setOriginFilter] = useState<OriginFilter>("all");
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>("active");
   const [search, setSearch] = useState("");
-  const [loadedFilterKey, setLoadedFilterKey] = useState(initialSnapshot ? JSON.stringify({ search: "", typeFilter: "all", activeFilter: "active" }) : "");
+  const [loadedFilterKey, setLoadedFilterKey] = useState(initialSnapshot ? JSON.stringify({ search: "", typeFilter: "all", activeFilter: "active", originFilter: "all" }) : "");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const filtersRef = useRef<HTMLDivElement>(null);
   const filtersTriggerRef = useRef<HTMLButtonElement>(null);
@@ -446,7 +453,7 @@ export default function MediaLibraryClient() {
   const allVisibleItemsSelected =
     items.length > 0 && items.every((item) => selectedItemIds.has(item.id));
   const bulkDeleting = savingId === "__bulk__";
-  const secondaryFilterCount = Number(typeFilter !== "all") + Number(activeFilter !== "active");
+  const secondaryFilterCount = Number(typeFilter !== "all") + Number(activeFilter !== "active") + Number(originFilter !== "all");
   const hasRunningOptimization = items.some((item) =>
     ["queued", "processing", "retry_wait"].includes(
       String(item.optimization?.status || ""),
@@ -466,6 +473,7 @@ export default function MediaLibraryClient() {
       params.set("type", typeFilter);
       params.set("includeAudio", "true");
       params.set("active", activeFilter);
+      if (originFilter !== "all") params.set("origin", originFilter);
       if (search.trim()) params.set("q", search.trim());
 
       const response = await fetch(
@@ -481,23 +489,18 @@ export default function MediaLibraryClient() {
 
       // A GET started before a successful edit must never restore the old metadata.
       if (!isCurrentRequest() || revision !== metadataRevisionRef.current || options?.canApply?.() === false) return false;
-      const nextItems = (json.items ?? []) as MediaItem[];
-      setLoadedFilterKey(JSON.stringify({ search, typeFilter, activeFilter }));
+      const rows = (json.items ?? []) as MediaItem[];
+      const nextItems = originFilter === "all" ? rows : rows.filter(item => inrAgentLibraryOrigin(item) === originFilter);
+      setLoadedFilterKey(JSON.stringify({ search, typeFilter, activeFilter, originFilter }));
       setItems(nextItems);
       setSelectedItemIds((prev) => {
         const visibleIds = new Set(nextItems.map((item) => item.id));
         return new Set(Array.from(prev).filter((id) => visibleIds.has(id)));
       });
-      const nextStats = json.stats ?? {
-        total: nextItems.length,
-        images: 0,
-        videos: 0,
-        audios: 0,
-        total_bytes: 0,
-      };
+      const nextStats = originFilter === "all" && json.stats ? json.stats : libraryStats(nextItems);
       setStats(nextStats);
 
-      const isDefaultSnapshot = typeFilter === "all" && activeFilter === "active" && !search.trim();
+      const isDefaultSnapshot = typeFilter === "all" && originFilter === "all" && activeFilter === "active" && !search.trim();
       if (isDefaultSnapshot) {
         writeModuleSnapshot<MediaLibrarySnapshot>(MODULE_SNAPSHOT_KEYS.mediaLibraryDefault, {
           items: nextItems,
@@ -512,10 +515,21 @@ export default function MediaLibraryClient() {
     } finally {
       if (isCurrentRequest()) setLoading(false);
     }
-  }, [activeFilter, i18nT, search, typeFilter]);
+  }, [activeFilter, i18nT, originFilter, search, typeFilter]);
+
+  function changeOriginFilter(next: OriginFilter) {
+    if (next === originFilter) return;
+    // Invalidate pending reads before showing a different source.
+    loadSequenceRef.current += 1;
+    setLoadedFilterKey("");
+    setOriginFilter(next);
+    setItems([]);
+    setStats(libraryStats([]));
+    setLoading(true);
+  }
 
   const assistantLibraryId = `library_${useId().replace(/[^a-zA-Z0-9_-]/g, "_")}`;
-  const assistantLibrarySnapshot = { search, typeFilter, activeFilter, metadataRevision: metadataRevisionRef.current, ids: items.map(item => [item.id, item.created_at, item.size_bytes, item.title, item.tags]), selected: [...selectedItemIds], preview: previewItem?.id ?? null };
+  const assistantLibrarySnapshot = { search, typeFilter, activeFilter, originFilter, metadataRevision: metadataRevisionRef.current, ids: items.map(item => [item.id, item.created_at, item.size_bytes, item.title, item.tags]), selected: [...selectedItemIds], preview: previewItem?.id ?? null };
   const assistantLibrarySignature = JSON.stringify(assistantLibrarySnapshot);
   const [assistantLibraryVersion, setAssistantLibraryVersion] = useState({ signature: assistantLibrarySignature, value: 0 });
   if (assistantLibraryVersion.signature !== assistantLibrarySignature) setAssistantLibraryVersion({ signature: assistantLibrarySignature, value: assistantLibraryVersion.value + 1 });
@@ -537,11 +551,12 @@ export default function MediaLibraryClient() {
       if (patch.search !== undefined) setSearch(patch.search);
       if (patch.typeFilter !== undefined) setTypeFilter(patch.typeFilter);
       if (patch.activeFilter !== undefined) setActiveFilter(patch.activeFilter);
+      if (patch.originFilter !== undefined) changeOriginFilter(patch.originFilter);
       if (patch.selectedMediaIds !== undefined) setSelectedItemIds(new Set(patch.selectedMediaIds));
       if (patch.previewMediaId !== undefined) setPreviewItem(patch.previewMediaId === null ? null : items.find(item => item.id === patch.previewMediaId) ?? null);
       return true;
     },
-    isApplied: command => (!Object.keys(command.patch).some(key => ["search", "typeFilter", "activeFilter"].includes(key)) || !loading && loadedFilterKey === JSON.stringify({ search, typeFilter, activeFilter })) && Object.entries(command.patch).every(([key, value]) => key === "selectedMediaIds" ? JSON.stringify([...selectedItemIds].sort()) === JSON.stringify([...(value as string[])].sort()) : key === "previewMediaId" ? (previewItem?.id ?? null) === value : key === "search" ? search === value : key === "typeFilter" ? typeFilter === value : activeFilter === value),
+    isApplied: command => (!Object.keys(command.patch).some(key => ["search", "typeFilter", "activeFilter", "originFilter"].includes(key)) || !loading && loadedFilterKey === JSON.stringify({ search, typeFilter, activeFilter, originFilter })) && Object.entries(command.patch).every(([key, value]) => key === "selectedMediaIds" ? JSON.stringify([...selectedItemIds].sort()) === JSON.stringify([...(value as string[])].sort()) : key === "previewMediaId" ? (previewItem?.id ?? null) === value : key === "search" ? search === value : key === "typeFilter" ? typeFilter === value : key === "originFilter" ? originFilter === value : activeFilter === value),
   });
 
   useInrAssistantRefresh({ topics: ["media"], blocked: uploading || importOpen || Boolean(savingId) || metadataEditingKeys.size > 0 || metadataSavingKeys.size > 0 || Boolean(optimizerItem), refresh: async ({ canApply }) => {
@@ -1222,6 +1237,19 @@ export default function MediaLibraryClient() {
                   <option value="all">{i18nT("tous_b97ae3b4")}</option>
                 </select>
               </label>
+              <label className={styles.originFilter}>
+                <span>{i18nT("library_origin")}</span>
+                <select
+                  className={styles.select}
+                  value={originFilter}
+                  disabled={metadataEditingKeys.size > 0 || metadataSavingKeys.size > 0}
+                  onChange={event => changeOriginFilter(event.currentTarget.value as OriginFilter)}
+                >
+                  <option value="all">{i18nT("library_origin_all")}</option>
+                  <option value="import">{i18nT("library_origin_import")}</option>
+                  <option value="ai">{i18nT("library_origin_ai")}</option>
+                </select>
+              </label>
               </div>
               <label className={styles.searchLabel}>
                 <span>{i18nT("recherche_787b5492")}</span>
@@ -1282,9 +1310,14 @@ export default function MediaLibraryClient() {
                 {i18nT("chargement_de_votre_mediatheque_25fc0449")}{" "}</div>
             ) : items.length === 0 ? (
               <div className={styles.emptyState}>
-                <strong>{i18nT("aucun_media_pour_le_moment_12d38a73")}</strong>
-                <span>
-                  {i18nT("importez_vos_premieres_photos_ou_videos_7f226498")}{" "}</span>
+                {secondaryFilterCount > 0 || search.trim() ? (
+                  <strong>{i18nT("aucun_media_disponible_avec_ces_filtres_41ed9f61")}</strong>
+                ) : (
+                  <>
+                    <strong>{i18nT("aucun_media_pour_le_moment_12d38a73")}</strong>
+                    <span>{i18nT("importez_vos_premieres_photos_ou_videos_7f226498")}</span>
+                  </>
+                )}
               </div>
             ) : (
               <div className={styles.mediaList} aria-busy={loading}>

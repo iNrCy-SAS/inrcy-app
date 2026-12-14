@@ -33,9 +33,19 @@ function comparison(locale: AppLocale): Comparison {
 for (const locale of APP_LOCALES) test(`Mon abonnement renders 50 Basic credits and unchanged higher offers in ${locale}`, () => {
   const components = comparison(locale);
   const t = catalogTranslator("settings", locale);
+  const gps = catalogTranslator("gps", locale);
+  for (const label of [
+    t("booster_sur_10_canaux_inr_apos_38a43414"),
+    gps("choisir_parmi_les_10_destinations_standard_b90526d3"),
+    gps("l_edition_standard_reunit_10_destinations_fc40dfbd"),
+    gps("relier_les_10_destinations_de_publication_e63b94e4"),
+  ]) assert.match(label, /\b10\b/u);
   for (const [edition, expected] of [["basic", 50], ["standard", 735], ["premium", 2530], ["founder", 1390]] as const) {
     for (const Component of Object.values(components)) {
       const markup = renderToStaticMarkup(React.createElement(Component, { edition }));
+      if (Component === components.SubscriptionPlanFeatures && (edition === "basic" || edition === "standard")) {
+        assert.ok(markup.includes(t("subscription_publication_channels", { count: 10 })));
+      }
       assert.ok(markup.includes(`<strong>${expected}</strong>`), `${edition}: ${markup}`);
       assert.ok(markup.includes(renderToStaticMarkup(React.createElement("span", null, t("subscription_media_month_label")))));
       if (edition === "basic") {

@@ -693,8 +693,8 @@ STATS / REPÈRES
 <span>réponses détaillées</span>
 </div>
 <div class="ifaq-stat">
-<strong>14</strong>
-<span>canaux de visibilité</span>
+<strong>12</strong>
+<span>canaux avec Basique</span>
 </div>
 <div class="ifaq-stat">
 <strong>29 €</strong>
@@ -858,7 +858,7 @@ peuvent ainsi être ajustés en fonction du canal.
 </div>
 </article>
 <!-- 03 -->
-<article class="ifaq-item ifaq-reveal" data-category="outils" data-search="canaux connectés site facebook instagram linkedin google business tiktok youtube pinterest mail carte visite">
+<article class="ifaq-item ifaq-reveal" data-category="outils" data-search="canaux connectés site facebook instagram linkedin google business tiktok youtube pinterest x bluesky mail carte visite">
 <button type="button" class="ifaq-question" aria-expanded="false">
 <span class="ifaq-number">03</span>
 <span class="ifaq-question-main">
@@ -879,9 +879,9 @@ Selon les fonctionnalités utilisées, vous pouvez retrouver
 vos différents supports de communication depuis une même logique
 de travail.
 </p>
-<div class="ifaq-channel-grid"><span>iNr’Annuaire</span><span>iNr’Badge</span><span>Site Web</span><span>Google Business Profile</span><span>iNr’Search</span><span>Facebook</span><span>Instagram</span><span>Threads</span><span>LinkedIn</span><span>TikTok</span><span>YouTube</span><span>Pinterest</span><span>X</span><span>Mails</span></div>
+<div class="ifaq-channel-grid"><span>iNr’Annuaire</span><span>iNr’Badge</span><span>Site Web</span><span>Google Business Profile</span><span>iNr’Search</span><span>Facebook</span><span>Instagram</span><span>Threads</span><span>LinkedIn</span><span>TikTok</span><span>YouTube</span><span>Pinterest</span><span>X · Premium</span><span>Bluesky · Premium</span><span>Mails · Premium</span></div>
 <p>
-Basique et Standard donnent accès à 13 canaux ; Mails est réservé à Premium. Les 14 canaux désignent l’ensemble des supports de visibilité : iNr’Badge et iNr’Annuaire ne sont pas des destinations de publication Booster. Les connexions, activations et fonctions disponibles dépendent du pack.
+Pour les nouveaux comptes, Basique et Standard incluent 12 canaux de visibilité. Vous publiez sur 10 canaux avec Booster. iNr’Badge et iNr’Annuaire complètent votre visibilité. Premium ajoute X, Bluesky et Mails, soit 15 canaux au total. Les comptes qui disposaient déjà de X conservent leur accès.
 </p>
 </div>
 </div>

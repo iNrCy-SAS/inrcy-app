@@ -5,7 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 import { chromium } from "@playwright/test";
 import ts from "typescript";
+import { IntlMessageFormat } from "intl-messageformat";
 import { INR_AGENT_WORKSPACES } from "../../lib/inrAgentWorkspaces.ts";
+import { inrAgentPublicationVideoPolicy } from "../../lib/inrAgentPublicationChannelSelection.ts";
+import { agentChannelLabel } from "../../app/dashboard/agent/_lib/agent.i18n.ts";
 
 const sourceText = readFileSync(new URL("../../app/dashboard/agent/AgentClient.tsx", import.meta.url), "utf8");
 const source = ts.createSourceFile("AgentClient.tsx", sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -22,6 +25,11 @@ const Header = new Function("React", "styles", "appStyles", "useTranslations", "
 );
 const headerCss = readFileSync(new URL("../../app/dashboard/agent/_components/AgentWorkspaceHeader.module.css", import.meta.url), "utf8")
   .replace(/\.([_a-zA-Z][\w-]*)/g, ".workspaceHeader_$1");
+// The channel map is a pure declaration. Extract it without loading the dashboard's Next aliases.
+const configSource = ts.createSourceFile("agent.config.ts", readFileSync(new URL("../../app/dashboard/agent/_lib/agent.config.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
+const channelMap = configSource.statements.filter(ts.isVariableStatement).flatMap(statement => [...statement.declarationList.declarations])
+  .find(node => node.name.getText(configSource) === "apiChannelToUi");
+assert.ok(channelMap);
 const bindings = new Map<string, ts.VariableDeclaration>();
 let article: ts.JsxElement | undefined;
 let filterEmpty: ts.JsxElement | undefined;
@@ -49,7 +57,8 @@ const declaration = (name: string) => {
   return `const ${node.getText(source)};`;
 };
 
-const compiled = ts.transpileModule(`${failureNotice.getText(source)}
+const compiled = ts.transpileModule(`const ${channelMap.getText(configSource)};
+${failureNotice.getText(source)}
 ${workingIndicator.getText(source)}
 function Publication(props) {
  const { publishPreparationState, publishFailureMessage, notice, scheduledEditSession, selectedPreparedAction,
@@ -62,16 +71,24 @@ function Publication(props) {
  const editorialGenerationActive = agentWorking, editorialQueueWaitingForCron = publishPreparationState === "queued";
  const activeAccountId = "fixture", publishPlacement = "story", manualPlanningOnly = false;
  const asRecord = value => value && typeof value === "object" ? value : null;
- ${["showEditorialCronWait", "workspaceStatus", "publishMediaRecoveryPending", "publishPreparationStatus", "showPublicationSpinner", "publicationAwaitingContent", "showGenerationProgress", "publicationPreparationMessage", "publicationErrorMessage", "publicationChannelMessage", "publicationFeedbackMessage", "scheduledEditBanner", "publicationInfoBand"].map(declaration).join("\n")}
+ ${["showEditorialCronWait", "workspaceStatus", "publishMediaRecoveryPending", "publishPreparationStatus", "showPublicationSpinner", "publicationAwaitingContent", "showGenerationProgress", "publicationPreparationMessage", "publicationErrorMessage", "publicationChannelMessage", "runtimeT", "libraryPolicy", "libraryExcluded", "libraryFallback", "libraryNotice", "publicationFeedbackMessage", "scheduledEditBanner", "publicationInfoBand"].map(declaration).join("\n")}
  return noMatchingPublications ? (${filterEmpty.getText(source)}) : (${article.getText(source)});
 }`, { compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React } }).outputText;
-const Publication = new Function("React", "styles", "i18nT", "PencilActionIcon", "exitScheduledEditSession", "AgentMediaImage", "renderRichInlineText", `${compiled};return Publication;`)(
-  { createElement, Fragment }, new Proxy({}, { get: (_, name) => String(name) }), (key: string) => catalog[key] || key,
+const Publication = new Function("React", "styles", "i18nT", "inrAgentPublicationVideoPolicy", "agentChannelLabel", "PencilActionIcon", "exitScheduledEditSession", "AgentMediaImage", "renderRichInlineText", `${compiled};return Publication;`)(
+  { createElement, Fragment }, new Proxy({}, { get: (_, name) => String(name) }),
+  (key: string, values?: Record<string, string>) => values ? new IntlMessageFormat(catalog[key], "fr-FR").format(values) : catalog[key] || key,
+  inrAgentPublicationVideoPolicy, agentChannelLabel,
   () => createElement("svg", { "aria-hidden": true }), () => {},
   ({ src, alt }: { src: string; alt: string }) => createElement("img", { src, alt }), (text: string) => text,
 );
 
-type State = { name: string; pending?: boolean; isInstantPublicationPreview?: boolean; publishPreparationState?: string; publishFailureMessage?: string; lastError?: string; notice?: string; scheduledEditSession?: object; activePublicationChannelEmpty?: boolean; publishMediaOnly?: boolean; activePreviewChannel?: string; pinterestBoardsError?: string; noMatchingPublications?: boolean };
+type State = { name: string; payload?: Record<string, unknown>; pending?: boolean; isInstantPublicationPreview?: boolean; publishPreparationState?: string; publishFailureMessage?: string; lastError?: string; notice?: string; scheduledEditSession?: object; activePublicationChannelEmpty?: boolean; publishMediaOnly?: boolean; activePreviewChannel?: string; pinterestBoardsError?: string; noMatchingPublications?: boolean };
+const libraryVideo = {
+  mediaChoice: "libraryVideo", libraryFallback: "video",
+  video: { storagePath: "fixture/clip.mp4", kind: "video" },
+  videoChannelExclusionSource: { storagePath: "fixture/clip.mp4" },
+  videoChannelExclusions: [{ channel: "site_web" }, { channel: "facebook" }],
+};
 const states: State[] = [
   { name: "queued", pending: true, publishPreparationState: "queued" },
   { name: "generating", pending: true, publishPreparationState: "generating" },
@@ -85,6 +102,9 @@ const states: State[] = [
   { name: "failed-scheduling", publishPreparationState: "failed", publishFailureMessage: "La programmation a échoué." },
   { name: "pinterest", activePreviewChannel: "pinterest", pinterestBoardsError: "Tableau indisponible." },
   { name: "instant", pending: true, isInstantPublicationPreview: true },
+  { name: "library-video", payload: libraryVideo },
+  { name: "library-photo", payload: { libraryFallback: "image" } },
+  { name: "library-ai", payload: { libraryFallback: "ai" } },
   { name: "accepted-media-recovery", pending: true, publishPreparationState: "retry", lastError: "Le média est en cours de finalisation ou de récupération. Les fichiers déjà créés sont conservés." },
 ];
 
@@ -96,7 +116,7 @@ const image = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' widt
 function renderPublication(state: State) {
   return renderToStaticMarkup(createElement(Publication, {
     ...state,
-    selectedPreparedAction: { id: "publication", title: state.pending ? placeholderTitle : preparedTitle, summary: state.pending ? placeholderBody : preparedBody, lastError: state.lastError, payload: { editorialPlan: { state: state.pending ? "queued" : "ready" } } },
+    selectedPreparedAction: { id: "publication", title: state.pending ? placeholderTitle : preparedTitle, summary: state.pending ? placeholderBody : preparedBody, lastError: state.lastError, payload: { ...state.payload, editorialPlan: { state: state.pending ? "queued" : "ready" } } },
     preparedChannelPreview: state.pending ? null : { title: preparedTitle, body: preparedBody, hashtags: [] },
     publishParagraphs: state.pending ? [placeholderBody] : [preparedBody],
     publishMediaPreview: state.pending ? null : { url: image, kind: "image", activeIndex: 0, items: [{}], name: "Image de publication", typeLabel: "Image" },
@@ -150,6 +170,22 @@ test("the selected publication owns its messages and replaces the provisional co
   assert.ok(recovering.includes(catalog.publication_preparation_generating));
   assert.ok(!recovering.includes(catalog.publication_preparation_retry));
   assert.ok(!recovering.includes('role="alert"'), "an accepted render awaiting recovery is a preparation status, not a failure");
+});
+
+test("media fallback and exclusions are localized once and only for the prepared publication", () => {
+  const video = renderPublication({ name: "library-video", payload: libraryVideo });
+  const exclusion = catalog.publication_library_excluded.replace("{channels}", "Site Web, Facebook");
+  assert.ok(video.includes(`${catalog.publication_library_fallback_video} ${exclusion}`));
+  assert.equal((video.match(/role="status"/g) || []).length, 1);
+  for (const fallback of ["image", "ai"]) {
+    const html = renderPublication({ name: fallback, payload: { libraryFallback: fallback } });
+    assert.ok(html.includes(catalog[`publication_library_fallback_${fallback}`]));
+    assert.ok(!html.includes(exclusion));
+  }
+  for (const state of [{ name: "generating", pending: true, publishPreparationState: "generating" }, { name: "filtered", noMatchingPublications: true }]) {
+    const html = renderPublication({ ...state, payload: libraryVideo });
+    assert.ok(!html.includes(catalog.publication_library_fallback_video) && !html.includes(exclusion));
+  }
 });
 
 test("the five controls, publication content and footer stay ordered and readable across screen sizes", async () => {

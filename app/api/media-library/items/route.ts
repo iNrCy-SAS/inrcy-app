@@ -278,13 +278,15 @@ export async function GET(request: NextRequest) {
   const includeAudio = ["true", "1"].includes(url.searchParams.get("includeAudio") || "");
   const active = cleanText(url.searchParams.get("active"), 20) || "active";
   const q = cleanText(url.searchParams.get("q"), 120);
+  const origin = cleanText(url.searchParams.get("origin"), 20) || "all";
+  if (!["all", "import", "ai"].includes(origin)) return jsonError("Origine de média invalide.", 400);
   const mediaId = cleanText(url.searchParams.get("id"), 80);
   const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || 120), 1), 240);
-  const fetchLimit = mediaId ? 1 : q ? 500 : limit;
+  const fetchLimit = mediaId ? 1 : q || origin !== "all" ? 500 : limit;
 
   let query = supabaseAdmin
     .from("pro_media_library")
-    .select("id,user_id,bucket_name,storage_path,media_type,mime_type,size_bytes,title,tags,source,width,height,duration_seconds,is_active,usage_count,last_used_at,created_at,updated_at,original_file_name,media_metadata,processing_status,processing_error_code,processing_error_message")
+    .select("id,user_id,bucket_name,storage_path,media_type,mime_type,size_bytes,title,tags,source,width,height,duration_seconds,is_active,usage_count,last_used_at,created_at,updated_at,original_file_name,media_metadata,processing_status,processing_error_code,processing_error_message,client_media_key")
     .eq("user_id", activeUserId)
     // Les apercus IA temporaires appartiennent au workflow de generation, pas
     // a la Mediatheque. Ils restent invisibles meme dans les vues Masques/Tous
@@ -293,6 +295,13 @@ export async function GET(request: NextRequest) {
     .order("created_at", { ascending: false })
     .limit(fetchLimit);
 
+  if (origin === "import") {
+    query = query.eq("source", "mediatheque").eq("bucket_name", BUCKET)
+      .or(["image", "video", "audio"].map(kind => `storage_path.like.users/${activeUserId}/${kind}/%`).join(","));
+  } else if (origin === "ai") {
+    query = query.eq("source", "ai_media_generation").eq("bucket_name", BUCKET)
+      .like("storage_path", `users/${activeUserId}/ai-generated/%`);
+  }
   if (mediaId) query = query.eq("id", mediaId);
   if (type === "audio" && !includeAudio) return jsonError("La sélection audio doit être demandée explicitement.", 400);
   if (type === "image" || type === "video" || type === "audio") query = query.eq("media_type", type);
@@ -309,7 +318,11 @@ export async function GET(request: NextRequest) {
     return jsonError("Impossible de charger la médiathèque.", 500, error.message);
   }
 
-  const rawRows = data ?? [];
+  let rawRows = data ?? [];
+  if (origin !== "all") {
+    const { inrAgentLibraryOrigin } = await import("@/lib/inrAgentLibraryImages");
+    rawRows = rawRows.filter(row => inrAgentLibraryOrigin(row) === origin);
+  }
   const normalizedQ = q.toLowerCase();
   const rows = (normalizedQ
     ? rawRows.filter((row: any) => {
@@ -356,6 +369,7 @@ export async function GET(request: NextRequest) {
 
   const withUrls = rows.map((row: any) => {
     const metadata = normalizeTransferredMediaMetadata(row);
+    delete row.client_media_key;
     const recovery = getMediaImageRecoverySummary(row.media_metadata);
     // The content endpoint refuses inactive records. Hidden-library views must
     // keep their metadata without advertising preview URLs that always fail.
@@ -427,8 +441,8 @@ export async function PATCH(request: NextRequest) {
   if (Object.prototype.hasOwnProperty.call(body, "is_active")) {
     patch.is_active = Boolean(body.is_active);
   }
-  if (Object.prototype.hasOwnProperty.call(body, "source")) {
-    patch.source = cleanText(body.source, 80) || "mediatheque";
+  if (Object.prototype.hasOwnProperty.call(body, "source") && body.source !== existing.data.source) {
+    return jsonError("L’origine d’un média ne peut pas être modifiée.", 400);
   }
 
   const { data: updatedRows, error } = await supabaseAdmin

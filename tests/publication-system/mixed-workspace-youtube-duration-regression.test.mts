@@ -64,11 +64,15 @@ test("publish-now utilise les deux familles du workspace et transmet la preuve s
   );
   assert.match(
     route,
-    /_asyncTrustedVideoCompatibilityProof:[\s\S]{0,100}channelMediaMode === "video"[\s\S]{0,100}hasTrustedPublicationVideoCompatibilityProof/,
+    /_asyncTrustedVideoCompatibilityProof:\s*channelMediaMode === "video" &&\s*trustedVideoChannels\.has\(channel\),/,
   );
+  assert.match(route, /const sourceGroups = groupPublicationVideoSources\(\{\s*channels: activePreparationSelected\.filter\(channel => mediaModeByChannel\[channel\] === "video"\)/);
+  assert.match(route, /for \(const \{ body, channels: activePreparationSelected \} of sourceGroups\) \{/);
+  assert.match(route, /if \(hasTrustedPublicationVideoCompatibilityProof\) trustedVideoChannels\.add\(channel\);/);
+  assert.match(route, /const hasTrustedPublicationVideoCompatibilityProof = Boolean\(\s*\(workspaceHasVideo \|\|\s*fallbackVideoCompatibilityProbedByServer \|\|\s*\(internalAsyncDispatch &&\s*body\._asyncTrustedVideoCompatibilityProof === true\)\) &&\s*\(publicationVideo\?\.sourceMetadata\?\.compatibilityProof ===\s*"server_ffmpeg" \|\|\s*publicationVideo\?\.sourceMetadata\?\.compatibilityProof ===\s*"canonical_derivative"\)/);
   assert.match(
     route,
-    /const trustedPublicationVideoDuration =[\s\S]*publicationVideo\?\.duration \?\? null/,
+    /const trustedPublicationVideoDuration =\s*hasTrustedPublicationVideoCompatibilityProof\s*\? publicationVideo\?\.duration \?\? null\s*: null;/,
   );
 });
 

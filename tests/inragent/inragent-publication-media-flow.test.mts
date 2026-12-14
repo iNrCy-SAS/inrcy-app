@@ -14,6 +14,7 @@ import {
   INR_AGENT_MEDIA_UNREADABLE, INR_AGENT_MEDIA_UNDERSTANDING_UNAVAILABLE,
   InrAgentMediaUnderstandingError, isPermanentlyUnreadableInrAgentMedia,
 } from "../../lib/inrAgentMediaUnderstandingError.ts";
+import { isInrAgentLibraryChoice, isInrAgentExistingMediaChoice } from "../../lib/inrAgentPublicationMediaMix.ts";
 import { runtimeModules } from "./runtime-module-loader.mts";
 
 const { requiresManualValidation, getExecutionPolicy, getInitialStatus } = runtimeModules()<Pick<typeof import("../../lib/inrAgentPublicationPreparationPolicy.ts"), "requiresManualValidation" | "getExecutionPolicy" | "getInitialStatus">>("lib/inrAgentPublicationPreparationPolicy.ts");
@@ -33,6 +34,7 @@ assert.notEqual(quotaStart, -1);
 // this boundary; only network/provider/DB dependencies are replaced below.
 const body = post.body.statements.slice(quotaStart).map((node) => node.getText(route)).join("\n");
 const services = [
+  ["lib/inrAgentPublicationMediaSelection.ts", "inrAgentLibraryMediaSelection"],
   ["lib/inrAgentPublicationMediaSelection.ts", "selectInrAgentPublicationMedia"],
   ["lib/inrAgentPublicationMediaSelection.ts", "selectInrAgentReplacementImage"],
   ["lib/inrAgentPublicationMediaAnalysis.ts", "prepareInrAgentSelectedMediaAnalysis"],
@@ -43,7 +45,7 @@ const services = [
   assert.ok(declaration);
   return declaration.getText(source).replace(/^export\s+/, "");
 }).join("\n");
-const compiled = ts.transpileModule(`${services}\nasync function run(){${body}}`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+const compiled = ts.transpileModule(`${services}\nasync function run(){${body}}`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
 function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?: boolean; refusedCredits?: boolean; failedSnapshot?: boolean; failedPart?: number; mediaFailureOutcome?: string; mediaFailureCode?: string; failedText?: boolean; failedPersistence?: boolean; lostEditorialWrite?: boolean; existingAssets?: Media[]; alternativeAssets?: Media[]; imageCount?: 1 | 3 | 5; unreadableImages?: Set<string>; temporaryStorageError?: boolean } = {}) {
   const accountId = options.accountId || "account";
@@ -111,6 +113,10 @@ function harness(options: { accountId?: string; ghostOnly?: boolean; ghostMixed?
       INR_AGENT_BANK_UNAVAILABLE_MESSAGE, INR_AGENT_WRITER_TIMEOUT, INR_AGENT_WRITER_TIMEOUT_MESSAGE, isInrAgentPublicationWriterTimeout,
       preparationContext: { accountId, actorAuthUserId: "actor", isCron: true },
       supabase, supabaseAdmin: supabase, userId: accountId, quotaAccountId: accountId, actorUserId: "actor", authUserId: "actor",
+      librarySignature: null, library: undefined, requestedMediaChoice: overrides.mediaChoice,
+      isInrAgentLibraryChoice, fromLibrary: isInrAgentLibraryChoice(overrides.mediaChoice),
+      existingOnly: isInrAgentExistingMediaChoice(overrides.mediaChoice), videoChannelExclusions: [], excludeGhost: false,
+      getCandidateSummary: () => ({}), pickImportedLibraryAsset: async () => fallbackAssets[0] || null,
       adminAutomaticPublish: null, effectiveValidationMode: "notify_before_validation", mediaChoice: undefined,
       isInrAgentAdminAutomaticPublicationAuthorized: () => { throw new Error("The manual media flow must never request an automatic admin grant"); },
       isAdmin: false, isCron: true, ghostOnlyPublication: options.ghostOnly === true, threadsPublicationSettings: options.ghostOnly || options.ghostMixed ? { mode: "ghost" } : null, automaticMediaKind: options.existingAssets?.[0]?.mediaType || "image", requestedImageCount: options.ghostOnly || options.existingAssets?.[0]?.mediaType === "video" ? 0 : options.imageCount || 3, videoDurationSeconds: undefined,
@@ -461,6 +467,145 @@ test("une vidéo existante transmet ses captures et ses paroles avant la rédact
   assert.equal(h.textCalls[0].mediaSubjectSource, "media");
   assert.equal(h.textCalls[0].mediaTranscriptAvailable, true);
   assert.deepEqual(h.textCalls[0].imagesForAI, preparation.frames);
+});
+
+test("médiathèque image seule, le sujet est issu de la photo même si la génération IA est la préférence historique", async () => {
+  const asset: Media = { id: "original", kind: "image", mediaType: "image", source: "pro_media_library", librarySource: "pro_media_library", storagePath: "account/original.jpg" };
+  const h = harness({ imageCount: 1, existingAssets: [asset] });
+  const result = await h.run({ mediaChoice: "librarySingle", automation: { preferredMediaSource: "ai_generation" } });
+  assert.equal(result.status, 200);
+  assert.equal(h.mediaCalls.length, 0);
+  assert.ok(h.events.indexOf("vision:original") < h.events.indexOf("text"));
+  assert.equal(h.textCalls[0].idea, MEDIA_FIRST_PUBLICATION_IDEA);
+  assert.deepEqual(h.textCalls[0].imagesForAI, [{ id: "original" }]);
+  const empty = harness({ imageCount: 1 });
+  assert.equal((await empty.run({ mediaChoice: "librarySingle" })).status, 422);
+  assert.equal(empty.credits.rolledBack, 1);
+  assert.equal(empty.textCalls.length + empty.mediaCalls.length, 0);
+});
+
+test("médiathèque vidéo, la vérification serveur précède analyse, rédaction et programmation", async () => {
+  const film = (id: string) => ({ id, bucket: "inrcy-pro-media", kind: "video", mediaType: "video", mimeType: "video/mp4", duration: 8,
+    source: "pro_media_library", librarySource: "pro_media_library", storagePath: "users/account/video/2026/" + id + ".mp4" } as const);
+  const photo = { ...film("photo"), kind: "image", mediaType: "image", mimeType: "image/jpeg", storagePath: "users/account/image/2026/photo.jpg" } as const;
+  const asset = film("original");
+  for (const scenario of ["mixed", "second", "photo", "probe", "empty", "youtube", "unreadable", "decode", "outage", "missing"]) {
+    const wantsPhoto = ["photo", "probe", "decode"].includes(scenario);
+    const h = harness(wantsPhoto ? { existingAssets: [photo], imageCount: 1 } : { existingAssets: [asset] });
+    const load = runtimeModules({
+      "@/lib/inrAgentPublicationMediaSelection": {
+        loadRecentMediaUsage: async () => ({}),
+        pickImportedLibraryAsset: async ({ kind }: { kind: string }) =>
+          kind === "video" ? ["empty", "youtube"].includes(scenario) ? null : asset : wantsPhoto ? photo : null,
+        selectInrAgentLibraryFallbacks: async () => scenario === "second" ? [film("replacement")] : [],
+        inrAgentLibraryMediaSelection: (item: Media) => ({ fallbackAssets: [item], recentMediaUsage: {},
+          diversifiedMediaSelection: { diversificationTrace: {}, proCandidate: item, imageBankCandidate: null } }),
+      },
+      "@/lib/inrAgentPublicationMediaAnalysis": {
+        prepareInrAgentExistingPublicationImages: async ([item]: Media[]) => {
+          h.events.push("photo-read"); return { assets: [item], imagesForAI: new Map([[item, [{ id: item.id }]]]) };
+        },
+      },
+      "@/lib/safeStorageSignedUrl": { probeStorageObject: async () => "missing" },
+      "@/lib/inrAgentVideoPreparation": { readInrAgentLibraryVideoFrame: async (url: string) => {
+        assert.equal(url, "secret");
+        if (scenario === "outage") throw new Error("temporary");
+        return scenario === "decode" ? null : { dataUrl: "cover", detail: "low" };
+      } },
+      "@/lib/inrAgentLibraryVideoCapabilities": { loadInrAgentLibraryVideoCapabilities: async () => ({}) },
+      "@/lib/boosterVideoVariantServer": { probeStoredBoosterVideoForPublication: async (request: RecordValue) => {
+        assert.equal(request.accountId, "account"); assert.equal(request.bucket, asset.bucket);
+        h.events.push("probe");
+        if (scenario === "probe") throw Error("secret");
+        if (scenario === "missing") throw Error("video_fallback_signed_url_unavailable");
+        return { duration: request.storagePath === asset.storagePath && !["outage", "decode"].includes(scenario) ? 31 : 25, width: 1080, height: 1920, sizeBytes: 5000000, videoCodec: "h264", audioCodec: "aac",
+          frameRate: 30, hasAudio: true, containerFormats: ["mp4"], pixelFormat: "yuv420p", publicUrl: "secret" };
+      } },
+    });
+    const { resolveInrAgentLibraryMedia } = load<typeof import("../../lib/inrAgentLibraryResolution.ts")>("lib/inrAgentLibraryResolution.ts");
+    const channels = scenario === "mixed" || scenario === "unreadable" ? ["gmb", "facebook"] as const :
+      scenario === "youtube" ? ["youtube_shorts"] as const : ["gmb"] as const;
+    if (scenario === "outage") {
+      await assert.rejects(resolveInrAgentLibraryMedia({ userId: "account", choice: "libraryVideo", channels: [...channels] }), { code: INR_AGENT_MEDIA_UNDERSTANDING_UNAVAILABLE });
+      continue;
+    }
+    const library = await resolveInrAgentLibraryMedia({ userId: "account", choice: "libraryVideo", channels: [...channels] });
+    if (scenario === "empty" || scenario === "youtube" || scenario === "missing") {
+      assert.equal(library.choice, scenario === "youtube" ? "video8s" : "singleImage");
+      assert.equal(library.fallback, "ai");
+      assert.equal(library.selection, undefined);
+      assert.equal(h.events.length, scenario === "missing" ? 1 : 0);
+      const replay = await resolveInrAgentLibraryMedia({ userId: "account", choice: "libraryVideo", channels: [...channels],
+        snapshot: { mediaChoice: library.choice, libraryFallback: "ai" } });
+      assert.deepEqual(replay, library);
+      continue;
+    }
+    const result = await h.run({
+      library, requestedMediaChoice: "libraryVideo", mediaChoice: library.choice,
+      channels: channels.filter(key => !library.exclusions.some(item => item.channel === key)),
+      videoChannelExclusions: library.exclusions, autoDisabledChannels: library.exclusions.map(item => item.channel),
+      boosterToAgentChannel: { facebook: "facebook", gmb: "gmb" },
+      generateBoosterPosts: async (args: RecordValue) => {
+        h.events.push("text"); h.textCalls.push(args);
+        return { versions: Object.fromEntries((args.channels as string[]).map(key => [key, { title: "Sujet du média", content: "Contenu", hashtags: [] }])), recoveredChannels: [] };
+      },
+      getOrPrepareInrAgentVideoForAi: async ({ source }: { source: RecordValue }) => {
+        h.events.push("analyse"); assert.equal(source.duration, scenario === "second" ? 25 : 31);
+        return { frames: scenario === "unreadable" ? [] : [{ dataUrl: "image" }], transcript: "", warnings: [], cache: {} };
+      },
+      getVideoGenerationContextMode: () => "frames_only", buildVideoAiContextReference: () => ({}),
+      INR_AGENT_VIDEO_AI_PREPARATION_VERSION: 1,
+    });
+    assert.equal(h.mediaCalls.length, 0);
+    assert.doesNotMatch(JSON.stringify([result, h.storedAction, h.metadata]), /secret/);
+    if (scenario === "unreadable") {
+      assert.deepEqual(h.textCalls[0].imagesForAI, [{ dataUrl: "cover", detail: "low" }]);
+      assert.doesNotMatch(JSON.stringify([h.metadata, h.storedAction]), /"cover"/);
+    }
+    const excludesGoogle = scenario === "mixed" || scenario === "unreadable";
+    assert.equal(result.status, 200);
+    const read = wantsPhoto ? "photo-read" : "analyse";
+    assert.ok(h.events.indexOf("probe") < h.events.indexOf(read) && h.events.indexOf(read) < h.events.indexOf("text"));
+    assert.deepEqual(h.textCalls[0].channels, excludesGoogle ? ["facebook"] : ["gmb"]);
+    const payload = h.storedAction?.payload as RecordValue;
+    assert.deepEqual(payload.selectedChannels, h.textCalls[0].channels);
+    assert.deepEqual(payload.targetChannels, h.textCalls[0].channels);
+    assert.deepEqual(payload.autoDisabledChannels, excludesGoogle ? ["gmb"] : []);
+    if (scenario === "mixed") assert.match(String(h.storedAction?.summary), /Google Business.*30 secondes/);
+    if (wantsPhoto) {
+      assert.equal(payload.video, null);
+      assert.equal(payload.libraryFallback, "image");
+      assert.equal(payload.mediaChoice, "librarySingle");
+      assert.deepEqual(h.textCalls[0].imagesForAI, [{ id: "photo" }]);
+      assert.equal(h.events.includes("analyse"), false);
+    } else {
+      assert.equal((payload.video as RecordValue).duration, scenario === "second" ? 25 : 31);
+      assert.equal(payload.libraryFallback, scenario === "second" ? "video" : undefined);
+    }
+    assert.equal(h.credits.committed, 1);
+  }
+});
+
+test("le dernier recours génère avec le budget habituel et ne refacture pas une reprise", async () => {
+  const h = harness({ imageCount: 1 });
+  const params = {
+    library: { choice: "singleImage", fallback: "ai", exclusions: [] }, mediaChoice: "singleImage",
+    requestedMediaChoice: "libraryVideo", librarySignature: "requested-media-stable-signature",
+    automation: { useImageBank: false, preferredMediaSource: "media_library", studioMediaPreferencePercent: 100 },
+  };
+  assert.equal((await h.run(params)).status, 200);
+  assert.equal(h.generated.size, 1);
+  assert.equal(h.textCalls[0].mediaSubjectSource, "idea");
+  assert.equal((h.storedAction?.payload as RecordValue).libraryFallback, "ai");
+  assert.equal((h.storedAction?.payload as RecordValue).requestedMediaChoice, "libraryVideo");
+  assert.equal((h.storedAction?.payload as RecordValue).mediaChoice, "singleImage");
+  assert.equal((h.metadata.editorialMediaGeneration as RecordValue).signature, params.librarySignature);
+  assert.equal((await h.run(params)).status, 200);
+  assert.equal(h.generated.size, 1);
+  assert.equal(h.events.filter(item => item === "media-replayed").length, 1);
+  const insufficient = harness({ imageCount: 1, refusedCredits: true });
+  assert.equal((await insufficient.run(params)).status, 429);
+  assert.equal(insufficient.generated.size + insufficient.textCalls.length, 0);
 });
 
 test("un carrousel partiel restitue les crédits texte puis réutilise les parties réussies", async () => {

@@ -26,7 +26,7 @@ import AgentPremiumFrequencySelect from "./_components/AgentPremiumFrequencySele
 import AgentSchedulePopover from "./_components/AgentSchedulePopover";
 import { isInrAgentAnimationProviderConsent } from "@/lib/inrAgentMediaReferences";
 import { apiChannelToUi } from "./_lib/agent.config";
-import { pendingInrAgentPublicationChannels, selectedInrAgentPublicationChannels, unvalidatedInrAgentPublicationChannels, preparedInrAgentPublicationChannels, withInrAgentPublicationChannelSelection } from "@/lib/inrAgentPublicationChannelSelection";
+import { inrAgentPublicationVideoPolicy, pendingInrAgentPublicationChannels, selectedInrAgentPublicationChannels, unvalidatedInrAgentPublicationChannels, preparedInrAgentPublicationChannels, withInrAgentPublicationChannelSelection } from "@/lib/inrAgentPublicationChannelSelection";
 import { canReviseInrAgentPublication, inrAgentPublicationNeedsRevisionReview } from "@/lib/inrAgentPublicationRevision";
 
 import { CLASSIC_ONLY_THREADS_PUBLICATION_PREFERENCES, normalizeThreadsPublicationPreferences, getEnabledThreadsPublicationModes, isThreadsPublicationModeEnabled, type ThreadsPublicationMode, type ThreadsPublicationPreferences } from "@/lib/threadsPublicationPreferences";
@@ -1496,6 +1496,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const pendingPublicationChannels = useMemo(() => pendingInrAgentPublicationChannels(selectedPreparedAction?.payload, snapchatAccess).map(key => apiChannelToUi[key]).filter((key): key is ChannelKey => Boolean(key)), [selectedPreparedAction?.payload, snapchatAccess]);
   const unvalidatedPublicationChannels = unvalidatedInrAgentPublicationChannels(selectedPreparedAction?.payload, snapchatAccess);
   const selectedPublishChannels = useMemo(() => selectedInrAgentPublicationChannels(selectedPreparedAction?.payload, preparedChannels, snapchatAccess).map(key => apiChannelToUi[key]).filter((key): key is ChannelKey => Boolean(key)), [selectedPreparedAction?.payload, preparedChannels, snapchatAccess]);
+  const libraryPolicy = inrAgentPublicationVideoPolicy(selectedPreparedAction?.payload);
+  const libraryExcluded = libraryPolicy.disabledChannels.map(key => apiChannelToUi[key]).filter((key): key is ChannelKey => Boolean(key));
   const publicationPreviewChannels = useMemo(() => {
     const channels = orderChannels([...new Set([...preparedChannels, ...pendingPublicationChannels])], selectedAvailableChannels);
     if (!isPublishView || scheduledEditSession || Object.values(publicationStatusFilters).every(Boolean)) return channels;
@@ -5552,6 +5554,15 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     : !noMatchingPublications && !showGenerationProgress ? publishPreparationStatus : null;
   const publicationErrorMessage = !noMatchingPublications ? publishFailureMessage : null;
   const publicationChannelMessage = !noMatchingPublications && activePreviewChannel === "pinterest" ? pinterestBoardsError : null;
+  const libraryFallback = selectedPreparedAction?.payload.libraryFallback;
+  const libraryNotice = noMatchingPublications || publicationAwaitingContent ? "" : [
+    libraryFallback === "image" ? i18nT("publication_library_fallback_image")
+      : libraryFallback === "video" ? i18nT("publication_library_fallback_video")
+      : libraryFallback === "ai" ? i18nT("publication_library_fallback_ai") : "",
+    libraryExcluded.length ? i18nT("publication_library_excluded", {
+      channels: libraryExcluded.map(channel => agentChannelLabel(channel, runtimeT)).join(", "),
+    }) : "",
+  ].filter(Boolean).join(" ");
   const publicationFeedbackMessage = notice && ![workspaceStatus, publicationPreparationMessage, publicationErrorMessage, publicationChannelMessage].includes(notice)
     ? notice : null;
   const scheduledEditBanner = scheduledEditSession ? (
@@ -5563,13 +5574,14 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     </div>
   ) : null;
 
-  const publicationInfoBand = isPublishView && (workspaceStatus || publicationPreparationMessage || publicationErrorMessage || publicationChannelMessage || publicationFeedbackMessage || scheduledEditSession) ? (
+  const publicationInfoBand = isPublishView && (libraryNotice || workspaceStatus || publicationPreparationMessage || publicationErrorMessage || publicationChannelMessage || publicationFeedbackMessage || scheduledEditSession) ? (
     <div className={styles.publicationInfoBand} data-publication-info>
       {workspaceStatus ? <span role="status">{workspaceStatus}</span> : null}
       {publicationPreparationMessage && publicationPreparationMessage !== workspaceStatus ? (
         <span data-state={publishPreparationState} role="status">{publicationPreparationMessage}</span>
       ) : null}
       <PublicationFailureNotice message={publicationErrorMessage} />
+      {libraryNotice ? <span role="status">{libraryNotice}</span> : null}
       {publicationChannelMessage && publicationChannelMessage !== publicationErrorMessage ? <span role="alert">{publicationChannelMessage}</span> : null}
       {publicationFeedbackMessage ? <span role="status">{publicationFeedbackMessage}</span> : null}
       {scheduledEditBanner}
@@ -6026,7 +6038,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                       </div>
                     ) : null}
                     {!noMatchingPublications && (<div className={`${styles.publishInfoGrid} ${styles.publishInfoGridWithFormat}`}>
-                      <AgentPublicationChannelList key={selectedPreparedAction?.id || "empty"} channels={orderChannels([...new Set([...selected.availableChannels, ...preparedChannels])], selected.availableChannels).map(key => ({ key, label: agentChannelLabel(key, runtimeT), src: channelOptions[key].src, connected: Boolean(agentConnectedChannels?.[key]), prepared: preparedChannels.includes(key) }))} selectedChannels={selectedPublishChannels} disabled={!canEditPublicationChannels} saving={publishChannelSelectionSaving} preparingChannel={publicationChannelPreparing} onChange={channels => void savePublicationChannelSelection(channels)} />
+                      <AgentPublicationChannelList key={selectedPreparedAction?.id || "empty"} channels={orderChannels([...new Set([...selected.availableChannels, ...preparedChannels])], selected.availableChannels).map(key => ({ key, label: agentChannelLabel(key, runtimeT), src: channelOptions[key].src, connected: Boolean(agentConnectedChannels?.[key]), prepared: preparedChannels.includes(key),
+                        incompatible: libraryPolicy.blocked(key) ? i18nT("publication_library_excluded", { channels: agentChannelLabel(key, runtimeT) }) : undefined }))} selectedChannels={selectedPublishChannels} disabled={!canEditPublicationChannels} saving={publishChannelSelectionSaving} preparingChannel={publicationChannelPreparing} onChange={channels => void savePublicationChannelSelection(channels)} />
                       <article
                         className={`${styles.campaignInfoCard} ${styles.publishInfoChannel}`}
                       >

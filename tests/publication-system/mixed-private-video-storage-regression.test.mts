@@ -208,8 +208,11 @@ test("l'attestation privée produit un payload vidéo qui franchit le préflight
   );
   assert.match(
     dispatchPayload,
-    /_asyncTrustedVideoCompatibilityProof:[\s\S]{0,100}channelMediaMode === "video"[\s\S]{0,100}hasTrustedPublicationVideoCompatibilityProof/,
+    /_asyncTrustedVideoCompatibilityProof:\s*channelMediaMode === "video" &&\s*trustedVideoChannels\.has\(channel\),/,
   );
+  assert.match(route, /const trustedVideoChannels = new Set<ChannelKey>\(\);/);
+  assert.match(route, /for \(const channel of activePreparationSelected\) \{\s*videoContexts\.set\(channel, videoContext\);\s*if \(hasTrustedPublicationVideoCompatibilityProof\) trustedVideoChannels\.add\(channel\);/);
+  assert.equal(route.match(/trustedVideoChannels\.add\(/g)?.length, 1, "only an attested source can grant its channels a worker proof");
   const youtubeStart = route.indexOf('if (ch === "youtube_shorts")');
   const youtubeEnd = route.indexOf('if (ch === "tiktok")', youtubeStart);
   const youtubeWorker = route.slice(youtubeStart, youtubeEnd);

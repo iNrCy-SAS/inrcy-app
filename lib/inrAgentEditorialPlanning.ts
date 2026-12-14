@@ -23,7 +23,7 @@ import {
   normalizeInrAgentPublicationMediaRotation,
 } from "./inrAgentEditorialMediaPolicy.ts";
 import type { InrAgentEditorialFocus } from "@/lib/inrAgentEditorialVariation";
-import type { InrAgentPublicationMediaChoice } from "./inrAgentPublicationMediaMix.ts";
+import { inrAgentPublicationMediaMixSignature, type InrAgentPublicationMediaChoice } from "./inrAgentPublicationMediaMix.ts";
 
 export const INR_AGENT_EDITORIAL_HORIZON_DAYS = 15;
 export const INR_AGENT_EDITORIAL_PLAN_VERSION = 1;
@@ -315,7 +315,7 @@ export function getInrAgentEditorialPlanSignatures(args: {
       timezone,
     ]),
     // Preserve existing draft signatures on rollout when both options are off.
-    criteriaSignature: args.automation.publicationMediaMix ? `${baseCriteriaSignature}|media-mix:${JSON.stringify(args.automation.publicationMediaMix)}` : mediaRotation
+    criteriaSignature: args.automation.publicationMediaMix ? `${baseCriteriaSignature}|media-mix:${inrAgentPublicationMediaMixSignature(args.automation.publicationMediaMix)}` : mediaRotation
       ? `${mediaCriteriaSignature}|${mediaRotation}`
       : mediaCriteriaSignature,
   };

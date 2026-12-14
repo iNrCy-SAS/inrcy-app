@@ -16584,5 +16584,101 @@
         "testAnchor": "the actual warning keeps its fixed popover inside the resized visual viewport"
       }
     ]
+  },
+  {
+    "id": "basic.media.0638",
+    "label": "Origine",
+    "domain": "media",
+    "sourceFiles": [
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx"
+    ],
+    "sourceAnchor": "<select\n                  className={styles.select}\n                  value={originFilter}\n                  disabled={metadataEditingKeys.size > 0 || metadataSavingKeys.size > 0}\n                  onChange={event => changeOriginFilter(event.currentTarget.value as OriginFilter)}\n                >",
+    "capabilityId": "media.library-view",
+    "toolNames": [
+      "searchMedia",
+      "runScreenCommand"
+    ],
+    "mode": "form",
+    "notes": "Filtre natif d’origine des médias. Attendre la liste filtrée avant une sélection ou un aperçu.",
+    "testFiles": [
+      "tests/ai-assistant/studio-native-actions.test.mts"
+    ],
+    "testAnchor": "library bridge uses actual native filters/selection and rejects unseen IDs or mixed filter-selection requests",
+    "coverageStatus": "implemented",
+    "controlIds": [
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx#select:80cd780e80d8c254:1"
+    ]
+  },
+  {
+    "id": "basic.media.0639",
+    "label": "Toutes les origines",
+    "domain": "media",
+    "sourceFiles": [
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx"
+    ],
+    "sourceAnchor": "<option value=\"all\">{i18nT(\"library_origin_all\")}</option>",
+    "capabilityId": "media.library-view",
+    "toolNames": [
+      "searchMedia",
+      "runScreenCommand"
+    ],
+    "mode": "form",
+    "notes": "Filtre natif d’origine des médias. Attendre la liste filtrée avant une sélection ou un aperçu.",
+    "testFiles": [
+      "tests/ai-assistant/studio-native-actions.test.mts"
+    ],
+    "testAnchor": "library bridge uses actual native filters/selection and rejects unseen IDs or mixed filter-selection requests",
+    "coverageStatus": "implemented",
+    "controlIds": [
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx#option:77677800ed1961bc:3"
+    ]
+  },
+  {
+    "id": "basic.media.0640",
+    "label": "Mes imports",
+    "domain": "media",
+    "sourceFiles": [
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx"
+    ],
+    "sourceAnchor": "<option value=\"import\">{i18nT(\"library_origin_import\")}</option>",
+    "capabilityId": "media.library-view",
+    "toolNames": [
+      "searchMedia",
+      "runScreenCommand"
+    ],
+    "mode": "form",
+    "notes": "Filtre natif d’origine des médias. Attendre la liste filtrée avant une sélection ou un aperçu.",
+    "testFiles": [
+      "tests/ai-assistant/studio-native-actions.test.mts"
+    ],
+    "testAnchor": "library bridge uses actual native filters/selection and rejects unseen IDs or mixed filter-selection requests",
+    "coverageStatus": "implemented",
+    "controlIds": [
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx#option:8369fd96d501239d:1"
+    ]
+  },
+  {
+    "id": "basic.media.0641",
+    "label": "Créations IA iNrCy",
+    "domain": "media",
+    "sourceFiles": [
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx"
+    ],
+    "sourceAnchor": "<option value=\"ai\">{i18nT(\"library_origin_ai\")}</option>",
+    "capabilityId": "media.library-view",
+    "toolNames": [
+      "searchMedia",
+      "runScreenCommand"
+    ],
+    "mode": "form",
+    "notes": "Filtre natif d’origine des médias. Attendre la liste filtrée avant une sélection ou un aperçu.",
+    "testFiles": [
+      "tests/ai-assistant/studio-native-actions.test.mts"
+    ],
+    "testAnchor": "library bridge uses actual native filters/selection and rejects unseen IDs or mixed filter-selection requests",
+    "coverageStatus": "implemented",
+    "controlIds": [
+      "app/dashboard/mediatheque/MediaLibraryClient.tsx#option:fe0ec7c00fbf85d1:1"
+    ]
   }
 ]

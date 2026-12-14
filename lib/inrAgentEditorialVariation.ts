@@ -1,3 +1,5 @@
+import { isInrAgentExistingMediaChoice, isInrAgentLibraryChoice } from "./inrAgentPublicationMediaMix.ts";
+
 /**
  * Le planning iNr'Agent attribue un vrai sujet à chaque créneau avant la
  * génération. On ne laisse donc pas le modèle choisir indéfiniment parmi une
@@ -12,6 +14,7 @@ export const INR_AGENT_EDITORIAL_VARIATION_VERSION = 1 as const;
 
 export type InrAgentEditorialFocusSource =
   | "professional_idea"
+  | "library_media"
   | "business_dna"
   | "business_profile_fallback";
 
@@ -169,13 +172,14 @@ export function normalizeInrAgentEditorialFocus(
   const rawSource = cleanText(source.source, 80);
   const focusSource: InrAgentEditorialFocusSource = [
     "professional_idea",
+    "library_media",
     "business_dna",
     "business_profile_fallback",
   ].includes(rawSource)
     ? (rawSource as InrAgentEditorialFocusSource)
     : "business_profile_fallback";
   const subject = cleanText(source.subject, 500);
-  if (!subject) return null;
+  if (!subject && focusSource !== "library_media") return null;
   const service = cleanText(source.service, 180);
   const zone = cleanText(source.zone, 160);
   const audience = cleanText(source.audience, 160);
@@ -398,7 +402,7 @@ function buildFocus(args: {
     .join(":");
   return {
     ...focus,
-    mediaDirection: mediaDirectionForFocus(focus),
+    mediaDirection: focus.source === "library_media" ? "" : mediaDirectionForFocus(focus),
     focusKey,
   };
 }
@@ -548,6 +552,8 @@ export function buildInrAgentEditorialFocusPlan<T extends EditorialSlotLike>(arg
   for (const slot of args.slots) {
     const focus = existingFocusForSlot(args.existingFocusBySlotKey, slot.slotKey);
     if (!focus) continue;
+    if (isInrAgentLibraryChoice(slot.mediaChoice) !== (focus.source === "library_media")) continue;
+    if (focus.source === "professional_idea" && isInrAgentExistingMediaChoice(slot.mediaChoice)) continue;
     existingBySlot.set(slot.slotKey, focus);
     knownFocusKeys.add(focus.focusKey);
     accountForFocus(focus, counts);
@@ -572,7 +578,7 @@ export function buildInrAgentEditorialFocusPlan<T extends EditorialSlotLike>(arg
     const focusSeed = `${args.seed || "inr-agent-editorial"}:${slot.slotKey}:${slot.theme}:${slot.sequence}`;
     // Les idees enregistrees forment une file visible dans les reglages.
     // Seul le sujet ADN continue de varier aleatoirement entre generations.
-    const manualIdea = slot.mediaChoice === "imageBank" ? undefined : usableManualIdeas.find(
+    const manualIdea = isInrAgentExistingMediaChoice(slot.mediaChoice) ? undefined : usableManualIdeas.find(
       (idea) => !alreadyAssignedManualIdeas.has(normalizedKey(idea)),
     );
     const angle = chooseLeastUsed(
@@ -582,7 +588,11 @@ export function buildInrAgentEditorialFocusPlan<T extends EditorialSlotLike>(arg
     );
 
     let focus: InrAgentEditorialFocus;
-    if (manualIdea) {
+    if (isInrAgentLibraryChoice(slot.mediaChoice)) {
+      // Keep only the presentation angle. The imported file supplies the
+      // subject when the slot runs, leaving the professional's idea queue intact.
+      focus = buildFocus({ source: "library_media", subject: "", angle });
+    } else if (manualIdea) {
       alreadyAssignedManualIdeas.add(normalizedKey(manualIdea));
       focus = buildFocus({
         source: "professional_idea",

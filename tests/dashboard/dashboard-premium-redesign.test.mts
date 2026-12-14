@@ -51,8 +51,8 @@ test("le socle réunit Stats puis Send et Studio, et Premium regroupe quatre out
   assertOrdered(modules, "{cockpit}", "signatureStyles.boosterCard", "{generator}", 'aria-labelledby="dashboard-pilot-title"', "pilotTools.map(renderSignatureTool)", 'aria-labelledby="dashboard-premium-title"', "premiumTools.map(renderSignatureTool)");
   const pilotTools = modules.slice(modules.indexOf("const pilotTools"), modules.indexOf("const premiumTools"));
   assertOrdered(pilotTools, "const pilotTools", 'tool.tone === "statsCard"', 'tool.tone === "sendCard"', 'tool.tone === "studioCard"');
-  assert.doesNotMatch(pilotTools, /reputationCard/);
-  assert.match(modules, /basicMode \? \["siteCard"\] : \["adsCard", "campaignCard", "calendarCard", "siteCard"\]/);
+  assert.doesNotMatch(pilotTools, /reputationCard|basicMode|standardMode/);
+  assert.match(modules, /const premiumTools = \["adsCard", "campaignCard", "calendarCard", "siteCard"\]\.map\(/);
   assert.match(toolsCss, /grid-template-areas: "cockpit booster" "generator generator" "create pilot"/);
   assert.match(toolsCss, /\.signatureGrid\.premiumGrid\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(toolsCss, /\.statsCard\s*\{[^}]*grid-column: 1 \/ -1/);

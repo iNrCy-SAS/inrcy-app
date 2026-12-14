@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
+import { isChannelReleased } from "../../lib/socialChannelRelease.ts";
 
 const require = createRequire(path.join(process.cwd(), "package.json"));
 const ts = require("typescript") as typeof import("typescript");
@@ -79,7 +80,10 @@ function harness(options: { panel?: string; boutiqueView?: "products" | "orders"
   };
   const routeContext: Record<string, unknown> = {
     URLSearchParams,
+    isChannelReleased,
     metaPilotEnabled: true,
+    premiumSocialAccess: false,
+    snapchatAccess: false,
     router,
     searchParams: params,
     requestNavigation,

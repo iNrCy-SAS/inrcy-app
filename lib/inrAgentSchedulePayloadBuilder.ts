@@ -1,7 +1,7 @@
 import { inrAgentChannelMediaSelection } from "@/lib/inrAgentChannelMedia";
 import "server-only";
 
-import { filterInrAgentPublicationChannels } from "@/lib/inrAgentPublicationChannelSelection";
+import { filterInrAgentPublicationChannels, inrAgentPublicationVideoPolicy } from "@/lib/inrAgentPublicationChannelSelection";
 import { normalizeBoosterSoundtrackId, normalizeBoosterSoundtrackByChannel } from "@/lib/boosterSoundtracks";
 import { readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "@/lib/inrAgentThreadsPublication";
 import { isMetaChannelPilotEnabledForAccount } from "@/lib/metaChannelRolloutServer";
@@ -488,9 +488,10 @@ export async function buildScheduledPayload(
       : null;
     const channelMedia = inrAgentChannelMediaSelection({ payload, hasImages: hasImagePayload,
       hasVideo: hasVideoPayload, ghostThreads: threadsPublicationSettings?.mode === "ghost" });
+    const videoPolicy = inrAgentPublicationVideoPolicy(payload);
     const publishChannels = selectedChannels.filter((channel) => {
       const { mode, video, images: hasChannelImagePayload } = channelMedia(channel);
-      if (mode === "video") return video;
+      if (mode === "video" || videoPolicy.requiresVideo) return video;
       if (isVideoOnlyChannel(channel)) return false;
       if (channel === "facebook" && facebookPublicationSettings) {
         return hasChannelImagePayload;
@@ -502,6 +503,7 @@ export async function buildScheduledPayload(
       (channel) =>
         isVideoOnlyChannel(channel) && !publishChannels.includes(channel),
     );
+    autoDisabledChannels.push(...normalizeBoosterChannels(videoPolicy.disabledChannels));
     const blockedChannels = selectedChannels.filter(
       (channel) =>
         !publishChannels.includes(channel) &&
@@ -593,6 +595,12 @@ export async function buildScheduledPayload(
         sourceActionId: action.id,
         publicationChannelSelection: payload.publicationChannelSelection,
         retainedPublicationPayload: payload,
+        ...(videoPolicy.requiresVideo ? { mediaChoice: "libraryVideo" } : {}),
+        ...(Array.isArray(videoPolicy.exclusions) && videoPolicy.exclusions.length ? {
+          videoChannelExclusions: videoPolicy.exclusions,
+          videoChannelExclusionSource: videoPolicy.source,
+          autoDisabledChannels,
+        } : {}),
         publishPayload: projectInrAgentThreadsPublishPayload({
           channels: publishChannels,
           autoDisabledChannels,

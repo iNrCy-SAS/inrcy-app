@@ -10,32 +10,70 @@ function channels(value: unknown): string[] {
   return Array.isArray(value) ? [...new Set(value.map(channel).filter((item): item is NonNullable<ReturnType<typeof channel>> => Boolean(item)))] : [];
 }
 
+function storagePath(value: unknown) {
+  const media = record(value);
+  const path = media.storagePath ?? media.storage_path ?? media.path;
+  return typeof path === "string" ? path.trim() : "";
+}
+
+/** Reuse the preflight of the original video across channel edits, scheduling
+ * and cron delivery. A different file is subject to the normal publish checks. */
+export function inrAgentPublicationVideoPolicy(payload: unknown) {
+  const action = record(payload);
+  const retained = record(action.retainedPublicationPayload);
+  const nested = record(action.publishPayload);
+  const requiresVideo = (action.mediaChoice ?? retained.mediaChoice) === "libraryVideo";
+  const exclusions = action.videoChannelExclusions ?? retained.videoChannelExclusions ?? nested.videoChannelExclusions;
+  const source = action.videoChannelExclusionSource ?? retained.videoChannelExclusionSource ?? nested.videoChannelExclusionSource;
+  const excluded = new Set(channels(Array.isArray(exclusions) ? exclusions.map(value => record(value).channel) : []));
+  const overrides = { ...record(nested.videoByChannel), ...record(action.videoByChannel) };
+  const modes = { ...record(nested.mediaModeByChannel), ...record(action.mediaModeByChannel) };
+  const originalPath = storagePath(source);
+  const main = Object.hasOwn(action, "video") ? action.video : Object.hasOwn(nested, "video") ? nested.video
+    : action.videoAsset ?? action.mediaAsset ?? action.media;
+  function blocked(value: unknown) {
+    const key = channel(value);
+    if (!key || (!requiresVideo && !excluded.has(key))) return false;
+    const video = record(Object.hasOwn(overrides, key) ? overrides[key] : main);
+    const path = storagePath(video);
+    const kind = video.kind ?? video.mediaType ?? video.media_type;
+    if (!path || (kind && kind !== "video") || (modes[key] && modes[key] !== "video")) return true;
+    // Neither a client-supplied ID nor a new signed URL makes this a new file.
+    return excluded.has(key) && (!originalPath || originalPath === path);
+  }
+  return { blocked, requiresVideo, source, exclusions, disabledChannels: [...excluded].filter(blocked) };
+}
+
 /** Selection changes diffusion only: all generated text and media remain in the payload. */
 export function filterInrAgentPublicationChannels<T extends string>(payload: unknown, candidates: readonly T[], snapchatAccess = false): T[] {
   const selection = record(record(payload).publicationChannelSelection);
   const excluded = new Set(selection.version === 1 ? [...channels(selection.excludedChannels), ...channels(selection.pendingChannels), ...channels(selection.unvalidatedChannels)] : []);
+  const videoPolicy = inrAgentPublicationVideoPolicy(payload);
   return candidates.filter(candidate => {
     const key = channel(candidate) || candidate;
-    return isChannelReleased(key, snapchatAccess) && !excluded.has(key);
+    return isChannelReleased(key, snapchatAccess) && !excluded.has(key) && !videoPolicy.blocked(key);
   });
 }
 
 export function pendingInrAgentPublicationChannels(payload: unknown, snapchatAccess = false): string[] {
   const selection = record(record(payload).publicationChannelSelection);
-  return selection.version === 1 ? channels(selection.pendingChannels).filter(value => isChannelReleased(value, snapchatAccess)) : [];
+  const videoPolicy = inrAgentPublicationVideoPolicy(payload);
+  return selection.version === 1 ? channels(selection.pendingChannels).filter(value => isChannelReleased(value, snapchatAccess) && !videoPolicy.blocked(value)) : [];
 }
 
 export function unvalidatedInrAgentPublicationChannels(payload: unknown, snapchatAccess = false): string[] {
   const selection = record(record(payload).publicationChannelSelection);
   const excluded = new Set(channels(selection.excludedChannels));
-  return selection.version === 1 ? channels(selection.unvalidatedChannels).filter(value => isChannelReleased(value, snapchatAccess) && !excluded.has(value)) : [];
+  const videoPolicy = inrAgentPublicationVideoPolicy(payload);
+  return selection.version === 1 ? channels(selection.unvalidatedChannels).filter(value => isChannelReleased(value, snapchatAccess) && !excluded.has(value) && !videoPolicy.blocked(value)) : [];
 }
 
 /** Checked channels include empty drafts; dispatch includes only ready, approved channels. */
 export function selectedInrAgentPublicationChannels(payload: unknown, prepared: readonly string[], snapchatAccess = false): string[] {
   const selection = record(record(payload).publicationChannelSelection);
   const excluded = new Set(selection.version === 1 ? channels(selection.excludedChannels) : []);
-  return channels([...prepared, ...pendingInrAgentPublicationChannels(payload, snapchatAccess)]).filter(value => isChannelReleased(value, snapchatAccess) && !excluded.has(value));
+  const videoPolicy = inrAgentPublicationVideoPolicy(payload);
+  return channels([...prepared, ...pendingInrAgentPublicationChannels(payload, snapchatAccess)]).filter(value => isChannelReleased(value, snapchatAccess) && !excluded.has(value) && !videoPolicy.blocked(value));
 }
 
 /** Keep the complete inventory, including suspended channels, for future review and edits. */

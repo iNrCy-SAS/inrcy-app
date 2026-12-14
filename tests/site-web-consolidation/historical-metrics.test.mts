@@ -26,7 +26,11 @@ test("historical Booster website events count toward Site Web without doubling e
   const dependencies: Record<string, unknown> = {
     "next/server": { NextResponse: { json: (value: unknown) => Response.json(value) } },
     "@/lib/apiUserFacingErrors": { jsonUserFacingError: () => { throw new Error("Unexpected query error"); } },
-    "@/lib/requireUser": { requireUser: async () => ({ supabase, user: { id: "fixture-account" }, activeUserId: "fixture-account", errorResponse: null }) },
+    "@/lib/requireUser": { requireUser: async () => ({ supabase, user: { id: "fixture-actor" }, activeUserId: "fixture-account", authUserId: "fixture-actor", errorResponse: null }) },
+    "@/lib/premiumSocialAccess": { hasPremiumSocialAccess: async (accountId: string, channels: string[], actorId: string) => {
+      assert.deepEqual([accountId, channels, actorId], ["fixture-account", [], "fixture-actor"]);
+      return false;
+    } },
     "@/lib/weeklyGoals": { getIsoWeekStart: () => new Date("2020-01-01"), getIsoWeekId: () => "fixture-week" },
     "@/lib/boosterPublicationPolicy": channelPolicy,
   };
@@ -39,4 +43,5 @@ test("historical Booster website events count toward Site Web without doubling e
   assert.equal(result.publish.channels.site_web, 2);
   assert.equal(result.publish.channels.facebook, 1);
   assert.equal(Object.hasOwn(result.publish.channels, "inrcy_site"), false);
+  assert.equal(Object.hasOwn(result.publish.channels, "bluesky"), false);
 });

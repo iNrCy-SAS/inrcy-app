@@ -1,5 +1,5 @@
 import "server-only";
-import { isInrAgentPublicationMediaChoice } from "@/lib/inrAgentPublicationMediaMix";
+import { inrAgentPublicationImageCount, isInrAgentLibraryChoice, isInrAgentPublicationMediaChoice, isInrAgentVideoChoice } from "@/lib/inrAgentPublicationMediaMix";
 
 import { type BoosterChannels, type BoosterRecentPublication, type BoosterTheme } from "@/lib/boosterPrompt";
 import { decodeBusinessSector } from "@/lib/activitySectors";
@@ -208,16 +208,15 @@ export function normalizeEditorialPlan(
   const slotKey = cleanText(record.slotKey, 240);
   const scheduledFor = cleanText(record.scheduledFor, 80);
   const scheduledAt = Date.parse(scheduledFor);
-  const mediaKind = cleanText(
-    record.mediaKind,
-    20
-  ) as InrAgentEditorialMediaKind;
+  const mediaKind = cleanText(record.mediaKind, 20) as InrAgentEditorialMediaKind;
+  const libraryChoice = isInrAgentLibraryChoice(record.mediaChoice);
   const theme = cleanText(record.theme, 80) as InrAgentTheme;
   const focus = normalizeInrAgentEditorialFocus(record.focus);
   if (
     !slotKey ||
     !Number.isFinite(scheduledAt) ||
-    !["image", "video", "existing"].includes(mediaKind)
+    !["image", "video", "existing"].includes(mediaKind) ||
+    (libraryChoice && mediaKind !== (isInrAgentVideoChoice(record.mediaChoice) ? "video" : "image"))
   ) {
     return null;
   }
@@ -233,12 +232,13 @@ export function normalizeEditorialPlan(
     tone: normalizeAgentTone(record.tone),
     mediaKind,
     ...(isInrAgentPublicationMediaChoice(record.mediaChoice) ? { mediaChoice: record.mediaChoice } : {}),
-    imageCount: mediaKind === "image" ? (record.mediaChoice === "carousel5" ? 5 : record.imageCount === 3 ? 3 : INR_AGENT_IMAGES_PER_PUBLICATION) : 0,
-    ...(record.videoDurationSeconds === 8 ? { videoDurationSeconds: 8 as const } : {}),
+    imageCount: mediaKind === "image" ? (isInrAgentPublicationMediaChoice(record.mediaChoice)
+      ? inrAgentPublicationImageCount(record.mediaChoice) : record.imageCount === 3 ? 3 : INR_AGENT_IMAGES_PER_PUBLICATION) : 0,
+    ...(record.videoDurationSeconds === 8 && !libraryChoice ? { videoDurationSeconds: 8 as const } : {}),
     channels,
     scheduleSignature: cleanText(record.scheduleSignature, 2_000),
     criteriaSignature: cleanText(record.criteriaSignature, 2_000),
-    ...(focus ? { focus } : {}),
+    ...(focus && (!libraryChoice || focus.source === "library_media") ? { focus } : {}),
     timezone: cleanText(record.timezone, 100) || undefined,
     state: cleanText(record.state, 40) || undefined,
   };

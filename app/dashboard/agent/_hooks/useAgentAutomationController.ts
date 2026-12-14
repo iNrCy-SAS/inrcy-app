@@ -558,7 +558,11 @@ export function useAgentAutomationController({
       } | null;
 
       if (!response.ok || !payload?.action) {
-        if (payload?.code === INR_AGENT_MEDIA_UNREADABLE) {
+        if (payload?.code === "inr_agent_library_unavailable" || payload?.code === "inr_agent_library_no_compatible_channel") {
+          showNotice(payload.code === "inr_agent_library_unavailable" ? i18nT("publication_library_unavailable") : i18nT("publication_library_no_compatible_channel"));
+          return false;
+        }
+        if (payload?.code === INR_AGENT_MEDIA_UNREADABLE || payload?.code === "inr_agent_library_media_unreadable") {
           showNotice(i18nT("agent_publication_media_unreadable"));
           return false;
         }

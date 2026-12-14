@@ -191,7 +191,7 @@ function harness(options: HarnessOptions = {}) {
 const variants = [{ adapter: true, edition: "standard" as const }, { edition: "premium" as const }, { edition: "founder" as const }];
 const basicVariants = [{ edition: "basic" as const }, { adapter: true, edition: "basic" as const }];
 
-test("Basic dedicates its lower sections to Stats and vertical Studio/Send cards and places the Sites preview in its own Premium panel", () => {
+test("Basic keeps the shared cockpit, generator, Stats overview and its own Studio edition in both renderers", () => {
   for (const variant of basicVariants) {
     const { tree, html } = harness({ ...variant, props: {
       cockpit: createElement("section", { "data-slot": "cockpit" }, "Cockpit conservé"),
@@ -202,20 +202,12 @@ test("Basic dedicates its lower sections to Stats and vertical Studio/Send cards
     assert.equal(layout.props["data-dashboard-basic-lower-blocks"], "true");
     const slots = elements(layout).filter((node) => node.props["data-slot"]);
     assert.deepEqual(slots.map((node) => node.props["data-slot"]), ["cockpit", "generator"]);
-    const toolNames = ["boosterCard", "statsCard", "studioCard", "sendCard", "adsCard", "campaignCard", "calendarCard", "siteCard"];
-    assert.deepEqual(elements(layout).flatMap((node) => toolNames.filter((name) => hasClass(node, name))), ["boosterCard", "statsCard", "studioCard", "sendCard", "siteCard"]);
-
-    const stats = find(tree, (node) => node.props["data-dashboard-relationship-tools"] === "true");
-    assert.ok(hasClass(stats, "basicStatsGrid"));
-    assert.deepEqual(elements(stats).filter((node) => node.type === "article").map((node) => toolNames.find((name) => hasClass(node, name))), ["statsCard"]);
-    const media = find(tree, (node) => node.props["data-dashboard-basic-media-tools"] === "true");
-    assert.ok(hasClass(media, "basicMediaGrid"));
-    assert.deepEqual(elements(media).filter((node) => node.type === "article").map((node) => toolNames.find((name) => hasClass(node, name))), ["studioCard", "sendCard"]);
-    const premium = find(tree, node => node.props["data-dashboard-premium-tools"] === "true");
-    assert.deepEqual(elements(premium).filter(node => node.type === "article").map(node => node.props.className), ["signatureCard siteCard"]);
-    assert.equal(elements(tree).some((node) => node.props["data-testid"] === "dashboard-premium-unlock"), false);
-    assert.equal(elements(tree).some((node) => node.props.id === "dashboard-premium-title"), true);
-    assert.doesNotMatch(html, /undefined/);
+    assert.equal(layout.props["data-dashboard-standard-lower-blocks"], "true");
+    assert.equal(elements(tree).some(node => node.props["data-dashboard-basic-media-tools"]), false);
+    assert.doesNotMatch(html, /undefined|basicStatsGrid|basicMediaGrid|basicPremiumPanel/);
+    const stats = find(tree, node => node.props["data-dashboard-relationship-tools"] === "true");
+    const studio = find(card(stats, "studioCard"), node => hasClass(node, "studioEdition"));
+    assert.equal(studio.props["data-studio-edition"], "basic");
 
     const overview = card(tree, "statsOverview");
     assert.ok(elements(card(stats, "statsCard")).includes(overview));
@@ -265,12 +257,12 @@ test("Basic keeps publication, Stats, Studio, media library and Send history usa
   }
 });
 
-test("Basic previews the two Standard agents disabled while keeping manual publication planning accessible", () => {
+test("Basic previews all three agents disabled while keeping manual publication planning accessible", () => {
   for (const variant of basicVariants) {
     const view = harness(variant);
     const tree = view.render().tree;
     const agents = elements(tree).filter((node) => node.props["data-testid"] === "dashboard-agent-logo");
-    assert.deepEqual(agents.map((node) => node.props["data-agent-workspace"]), ["publications", "stats"]);
+    assert.deepEqual(agents.map((node) => node.props["data-agent-workspace"]), ["publications", "stats", "campaigns"]);
     for (const agent of agents) {
       assert.equal(agent.props.disabled, true);
       assert.equal(agent.props["aria-disabled"], true);
@@ -280,13 +272,14 @@ test("Basic previews the two Standard agents disabled while keeping manual publi
       assert.ok(String(agent.props["aria-label"]).includes(availabilityHint));
     }
     const planning = elements(tree).filter((node) => node.props["data-agent-planning-workspace"]);
-    assert.deepEqual(planning.map((node) => node.props["data-agent-planning-workspace"]), ["publications", "stats"]);
+    assert.deepEqual(planning.map((node) => node.props["data-agent-planning-workspace"]), ["publications", "stats", "campaigns"]);
     assert.equal(planning[0].props.disabled, false);
     assert.equal(planning[1].props.disabled, true, "Basic cannot access the Standard Stats agent planning");
-    assert.equal(planning[1].props["data-dashboard-prefetch"], undefined);
+    assert.equal(planning[2].props.disabled, true, "Basic cannot access Premium campaigns planning");
+    for (const control of planning.slice(1)) assert.equal(control.props["data-dashboard-prefetch"], undefined);
     assert.equal(elements(tree).some((node) => hasClass(node, "standardEditionBadge")), false);
     const contexts = elements(tree).filter((node) => hasClass(node, "contextual"));
-    assert.equal(contexts.length, 2);
+    assert.equal(contexts.length, 3);
     for (const context of contexts) {
       assert.equal(context.props.title, dashboardMessages.signatureTools.standardAgentHint);
       assert.equal(elements(context).filter((node) => node.type === "img")[0].props.title, dashboardMessages.signatureTools.standardAgentHint);
@@ -303,9 +296,9 @@ test("Basic previews the two Standard agents disabled while keeping manual publi
   }
 });
 
-test("Standard, Premium and Founder render the same signature cards, hierarchy and shared CSS", () => {
+test("Basic, Standard, Premium and Founder render the same signature cards, hierarchy and shared CSS", () => {
   const expected = ["boosterCard", "statsCard", "sendCard", "studioCard", "adsCard", "campaignCard", "calendarCard", "siteCard"];
-  for (const variant of variants) {
+  for (const variant of [...basicVariants, ...variants]) {
     const { tree, html } = harness(variant).render();
     const cards = elements(tree).flatMap((node) => expected.filter((name) => hasClass(node, name)));
     assert.deepEqual(cards, expected);
@@ -372,10 +365,10 @@ test("Stats settings reuse the supplied generator settings action without interc
   }
 });
 
-test("the shared visual copy and Ads channel information are translated in all nine locales", () => {
+test("the shared visual copy and Ads channel information are translated in all ten locales", () => {
   const keys = ["createTitle", "pilotTitle", "basicActivityTitle", "basicMediaTitle", "standardAgentHint", "premiumTitle", "mailCampaigns", "mailCampaignDescription", "businessSpace", "amplify", "imagine", "automate", "adsDescription", "createCampaign", "comingSoon", "openStudio", "access", "manage", "open", "viewStats", "dnaDescription"].sort();
   const adsInfoKeys = ["open", "title", "close", "google", "pinterest", "openai", "meta", "linkedin", "tiktok", "x"].sort();
-  for (const locale of ["fr-FR", "en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN"]) {
+  for (const locale of ["fr-FR", "en-GB", "de-DE", "es-ES", "it-IT", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
     const translated = messagesFor(locale).dashboard.signatureTools as Record<string, string | Record<string, string>>;
     assert.ok(translated, `${locale} signatureTools catalog`);
     assert.deepEqual(Object.keys(translated).sort(), [...keys, "adsInfo"].sort(), locale);
@@ -383,7 +376,7 @@ test("the shared visual copy and Ads channel information are translated in all n
     const adsInfo = translated.adsInfo as Record<string, string>;
     assert.deepEqual(Object.keys(adsInfo).sort(), adsInfoKeys, `${locale}/adsInfo`);
     for (const key of adsInfoKeys) assert.ok(adsInfo[key]?.trim(), `${locale}/adsInfo.${key}`);
-    for (const variant of variants.slice(0, 2)) {
+    for (const variant of [...basicVariants, ...variants.slice(0, 2)]) {
       const { tree } = harness({ ...variant, locale }).render();
       const rendered = content(tree);
       for (const key of ["premiumTitle", "pilotTitle", "mailCampaigns", "adsDescription"]) {
@@ -391,21 +384,15 @@ test("the shared visual copy and Ads channel information are translated in all n
         assert.ok(typeof expected === "string" && rendered.includes(expected), `${locale} rendered ${key}`);
       }
     }
-    const basicContent = content(harness({ edition: "basic", locale }).render().tree);
-    for (const key of ["basicActivityTitle", "basicMediaTitle"]) {
-      const expected = translated[key];
-      assert.ok(typeof expected === "string" && basicContent.includes(expected), `${locale} Basic rendered ${key}`);
-    }
-    assert.ok(basicContent.includes(String(translated.premiumTitle)), `${locale} Basic shows the Sites preview under Premium tools`);
   }
 });
 
-test("Ads information stays disabled in Standard and opens without navigation for Premium and Founder", () => {
-  for (const variant of variants) {
+test("Ads information stays disabled in Basic and Standard and opens without navigation for Premium and Founder", () => {
+  for (const variant of [...basicVariants, ...variants]) {
     const view = harness(variant);
     const info = find(card(view.render().tree, "adsCard"), (node) => hasClass(node, "adsInfoButton"));
     assert.equal(info.props["aria-haspopup"], "dialog");
-    if (variant.edition === "standard") {
+    if (variant.edition === "basic" || variant.edition === "standard") {
       assert.equal(info.props.disabled, true);
       assert.deepEqual(view.calls.routes, []);
       continue;
@@ -436,28 +423,39 @@ test("Standard Send opens publication history only without any settings control 
   }
 });
 
-test("Standard Premium tools stay disabled and the section lock opens subscriptions without warming a forbidden route", () => {
-  for (const name of ["calendarCard", "siteCard", "campaignCard"]) {
-    const standard = harness(variants[0]);
-    const button = action(standard.render().tree, name);
-    assert.equal(button.props.disabled, true);
-    assert.doesNotMatch(content(button), /Premium/);
-    assert.equal(button.props["data-dashboard-prefetch"], undefined);
-    assert.deepEqual(standard.calls.panels, [], name);
-    assert.deepEqual(standard.calls.routes, [], name);
-    assert.deepEqual(standard.calls.warmups, [], name);
-    assert.equal(elements(standard.render().tree).some((node) => node.props.role === "dialog"), false);
+test("Basic and Standard keep all Premium tools disabled and open only the offer through the section lock", () => {
+  for (const variant of [...basicVariants, variants[0], { edition: "standard" as const }]) {
+    const view = harness({ ...variant, query: "action=campaigns", props: { adsPilotEnabled: true } });
+    view.render();
+    view.flushEffects();
+    const tree = view.render().tree;
+    const premium = find(tree, node => node.props["data-dashboard-premium-tools"] === "true");
+    assert.equal(premium.type, "fieldset");
+    assert.equal(premium.props.disabled, true);
+    for (const name of ["adsCard", "calendarCard", "siteCard", "campaignCard"]) {
+      const button = action(premium, name);
+      assert.equal(button.props.disabled, true, name);
+      assert.doesNotMatch(content(button), /Premium/);
+      assert.equal(button.props["data-dashboard-prefetch"], undefined, name);
+    }
+    const calendarSettings = elements(card(tree, "calendarCard")).filter(node => hasClass(node, "settingsButton"));
+    assert.equal(calendarSettings.length, 1);
+    assert.equal(calendarSettings[0].props.disabled, true);
+    assert.equal(elements(card(tree, "siteCard")).filter(node => hasClass(node, "settingsButton")).length, 0, "Sites must not gain a top settings lock");
+    assert.equal(elements(premium).some(node => node.props["data-dashboard-prefetch"]), false);
+    assert.equal(elements(tree).some(node => node.props.role === "dialog"), false, "direct campaign query stays locked");
+    assert.deepEqual(view.calls.panels, []);
+    const unlock = find(tree, node => node.props["data-testid"] === "dashboard-premium-unlock");
+    assert.equal(unlock.props["aria-label"], dashboardMessages.helpCenter.viewOffers);
+    assert.equal(elements(premium).includes(unlock), false, "the offer button is outside the disabled group");
+    click(unlock);
+    click(unlock);
+    assert.deepEqual(view.calls.panels, ["abonnement"]);
+    assert.deepEqual(view.calls.begun, ["panel:abonnement"]);
+    assert.deepEqual(view.calls.routes, []);
+    assert.deepEqual(view.calls.warmups, []);
+    assert.equal(elements(view.render().tree).some(node => node.props.role === "dialog"), false);
   }
-  const standard = harness(variants[0]);
-  const tree = standard.render().tree;
-  const calendarSettings = elements(card(tree, "calendarCard")).filter((node) => hasClass(node, "settingsButton"));
-  assert.equal(calendarSettings.length, 1);
-  assert.equal(calendarSettings[0].props.disabled, true);
-  assert.equal(elements(card(tree, "siteCard")).filter((node) => hasClass(node, "settingsButton")).length, 0, "Sites must not gain a top settings lock");
-  const unlock = find(tree, (node) => node.props["data-testid"] === "dashboard-premium-unlock");
-  assert.equal(unlock.props["aria-label"], dashboardMessages.helpCenter.viewOffers);
-  click(unlock);
-  assert.deepEqual(standard.calls.panels, ["abonnement"]);
 });
 
 test("Premium and Founder retain direct tool routes, settings panels and the real campaign chooser", () => {

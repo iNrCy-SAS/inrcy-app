@@ -7,6 +7,9 @@ import * as sectors from "../../lib/activitySectors.ts";
 import * as catalog from "../../lib/activityCatalog.ts";
 import * as settings from "../../lib/inrAgentSettings.ts";
 import * as mediaMix from "../../lib/inrAgentPublicationMediaMix.ts";
+import * as library from "../../lib/inrAgentLibraryImages.ts";
+import * as transfer from "../../lib/mediaMetadataTransfer.ts";
+import type { ImageBankAsset } from "../../lib/inrAgentPublicationPreparationTypes.ts";
 import * as mediaUnderstanding from "../../lib/inrAgentMediaUnderstandingError.ts";
 import * as planning from "../../lib/inrAgentEditorialPlanning.ts";
 import * as variation from "../../lib/inrAgentEditorialVariation.ts";
@@ -20,6 +23,7 @@ function loadServices(overrides: Record<string, unknown> = {}) {
   const dependencies: Record<string, unknown> = {
     "server-only": {}, "node:crypto": { ...crypto, randomInt: () => 0, randomUUID: () => "11111111-1111-4111-8111-111111111111" },
     "@/lib/activitySectors": sectors, "@/lib/activityCatalog": catalog,
+    "@/lib/inrAgentLibraryImages": library, "@/lib/mediaMetadataTransfer": transfer,
     "@/lib/inrAgentSettings": settings, "@/lib/inrAgentPublicationMediaMix": mediaMix, "@/lib/inrAgentMediaUnderstandingError": mediaUnderstanding, "@/lib/inrAgentEditorialPlanning": planning,
     "@/lib/inrAgentEditorialVariation": variation, "@/lib/inrAgentInstantFocusMode": focusMode,
     "@/lib/inrAgentPublicationIdeaSelection": ideaSelection, "@/lib/inrAgentPublicationIdeaReuse": ideaReuse,
@@ -87,18 +91,89 @@ test("existing-media preparation never reserves an unrelated planned idea", asyn
   assert.equal(h.calls.filter(call => call.name === "claimInrAgentPublicationIdea").length, 0);
 });
 
-function mediaHarness(options: { source?: "media_library" | "image_bank" | "ai_generation"; mediaChoice?: mediaMix.InrAgentPublicationMediaChoice; unknownSector?: boolean; ghost?: boolean } = {}) {
+const importedPhoto = {
+  id: "12345678-2222-4444-8111-111111111111", user_id: context.accountId, source: "mediatheque",
+  bucket_name: "inrcy-pro-media", storage_path: "users/tenant-a/image/2026/123-001-abc-atelier.jpg",
+  media_type: "image", mime_type: "image/jpeg", size_bytes: 54_000, upload_status: "uploaded",
+  is_active: true, original_deleted_at: null, width: 900, height: 600, title: "Atelier",
+};
+const importedVideo = {
+  ...importedPhoto, id: "12345678-2222-4444-8111-111111111112", storage_path: "users/tenant-a/video/2026/123-001-abc-atelier.mp4",
+  media_type: "video", mime_type: "video/mp4", size_bytes: 73_000_000, duration_seconds: 43.5,
+};
+
+test("the library distinguishes direct uploads from accepted Studio generations, previews and ambiguous provenance", () => {
+  for (const original of [importedPhoto, importedVideo]) {
+    const generated = {
+      ...original, source: "ai_media_generation",
+      storage_path: original.storage_path.replace("/2026/", "/2026/12/").replace("tenant-a/", "tenant-a/ai-generated/"),
+      media_metadata: { origin: "ai_generation", generation_job_id: "job" },
+    };
+    assert.equal(library.inrAgentLibraryOrigin(original), "import");
+    assert.equal(library.inrAgentLibraryOrigin(generated), "ai");
+    assert.equal(library.inrAgentLibraryOrigin({ ...generated, source: "ai_media_generation_draft" }), "other");
+    assert.equal(library.inrAgentLibraryOrigin({ ...generated, source: "mediatheque" }), "other");
+    assert.equal(library.inrAgentLibraryOrigin({ ...original, media_metadata: generated.media_metadata }), "other");
+    assert.equal(library.inrAgentLibraryOrigin({ ...original, client_media_key: "ai-media:abc" }), "other");
+    for (const source of ["", null, "studio", "studio_retouch", "ai_media_generation", "inr_agent", "site_asset", "mediatheque_optimization", "inrcy_image_bank"]) {
+      assert.equal(library.inrAgentLibraryOrigin({ ...original, source }), "other");
+    }
+  }
+  const audio = { ...importedPhoto, media_type: "audio", mime_type: "audio/wav", storage_path: "users/tenant-a/audio/2026/001-message.wav" };
+  assert.equal(library.inrAgentLibraryOrigin(audio), "import");
+  assert.equal(library.isInrAgentLibraryMedia(audio, "image", context.accountId), false);
+  assert.equal(library.isInrAgentLibraryMedia(audio, "video", context.accountId), false);
+});
+
+test("only complete private originals within publication limits and in the active account are eligible", () => {
+  const image = (patch: Record<string, unknown>) => library.isInrAgentLibraryMedia({ ...importedPhoto, ...patch }, "image", context.accountId);
+  const video = (patch: Record<string, unknown>) => library.isInrAgentLibraryMedia({ ...importedVideo, ...patch }, "video", context.accountId);
+  assert.ok(image({ size_bytes: 50 * 1024 * 1024 }));
+  assert.ok(image({ storage_path: "users/tenant-a/image/2026/photo.jpeg" }));
+  assert.ok(video({ size_bytes: 75_000_000, duration_seconds: 73 }));
+  assert.ok(video({ mime_type: "video/quicktime", storage_path: "users/tenant-a/video/2026/movie.mov" }));
+  assert.equal(video({ size_bytes: 75_000_001 }), false);
+  assert.equal(video({ detected_mime_type: "application/pdf" }), false);
+  for (const patch of [
+    { id: "" }, { size_bytes: 0 }, { size_bytes: 50 * 1024 * 1024 + 1 }, { is_active: false },
+    { upload_status: "pending" }, { original_deleted_at: "2026-01-01" }, { bucket_name: "inrcy-image-bank" },
+    { storage_path: "users/tenant-a/image/2026/../other.jpg" }, { storage_path: "users/tenant-a/image/2026/%2e%2e.jpg" },
+    { storage_path: "users/tenant-a/avatars/2026/abc.jpg" }, { storage_path: "users/tenant-a/image/2026/document.pdf" },
+    { storage_path: "users/actor-b/image/2026/abc.jpg" }, { user_id: "actor-b", storage_path: "users/actor-b/image/2026/abc.jpg" },
+    { mime_type: "image/png" }, { mime_type: "image/svg+xml" }, { mime_type: "application/pdf" },
+    { detected_mime_type: "video/mp4" }, { mime_type: null }, { media_type: "video" },
+  ]) assert.equal(image(patch), false, JSON.stringify(patch));
+});
+
+function mediaHarness(options: {
+  source?: "media_library" | "image_bank" | "ai_generation";
+  mediaChoice?: mediaMix.InrAgentPublicationMediaChoice; unknownSector?: boolean; ghost?: boolean;
+  imports?: Record<string, unknown>[]; replay?: ImageBankAsset; unavailable?: boolean;
+} = {}) {
   const calls: Array<{ table: string; filters: Record<string, unknown> }> = [];
+  const imports = options.imports ?? [importedPhoto, importedVideo];
   const pro = [1, 2, 3, 4].map(index => ({ id: `pro-${index}`, storage_path: `tenant-a/${index}.jpg`, media_type: "image", bucket_name: "private-pro", title: `Photo ${index}` }));
   const admin = { from(table: string) {
     const filters: Record<string, unknown> = {};
     return {
       select() { return this; }, eq(key: string, value: unknown) { filters[key] = value; return this; }, in(key: string, values: string[]) { filters[key] = values; return this; }, gte() { return this; }, order() { return this; }, or() { return this; },
+      is(key: string, value: unknown) { filters[key] = value; return this; },
+      async maybeSingle() {
+        calls.push({ table, filters });
+        return { data: imports.find(row => row.id === filters.id) ?? null };
+      },
+      async range(start: number, end: number) {
+        calls.push({ table, filters });
+        // Deliberately ignore filters to exercise the in-process ownership and provenance checks too.
+        return options.unavailable ? { error: { code: "timeout" } } : { data: imports.slice(start, end + 1) };
+      },
       async limit() {
         calls.push({ table, filters });
         if (["pro_media_library", "inr_agent_actions"].includes(table)) assert.equal(filters.user_id, context.accountId);
         if (table === "inr_agent_actions") return { data: [{ image_assets: [{ id: "pro-1", librarySource: "pro_media_library", storagePath: "tenant-a/1.jpg" }] }] };
-        if (table === "pro_media_library") return { data: pro };
+        if (table === "pro_media_library") return {
+          data: options.imports ?? pro.map(row => ({ ...importedPhoto, ...row, bucket_name: importedPhoto.bucket_name, storage_path: "users/tenant-a/image/2026/" + row.id + ".jpg" })),
+        };
         assert.equal(table, "inrcy_image_bank"); assert.ok(filters.sector && filters.sector !== "autre", "no global image bank fallback");
         return { data: [{ id: "bank-1", storage_path: "bank/generic.jpg", sector: filters.sector, job: "generic", tags: ["generic"] }] };
       },
@@ -106,13 +181,30 @@ function mediaHarness(options: { source?: "media_library" | "image_bank" | "ai_g
   } };
   const service = loadServices({ "@/lib/supabaseAdmin": { supabaseAdmin: admin } })("inrAgentPublicationMediaSelection") as typeof import("../../lib/inrAgentPublicationMediaSelection.ts");
   const automation = settings.sanitizeInrAgentAutomationSettings("publish", { enabled: true, preferredMediaSource: options.source || "media_library", useImageBank: true });
-  return { calls, run: () => service.selectInrAgentPublicationMedia({ context, business: { sector: sectors.encodeBusinessSector(options.unknownSector ? "autre" : "artisan_btp", "") }, automation, agentTheme: "services", ghostOnlyPublication: !!options.ghost, automaticMediaKind: "image", requestedImageCount: options.mediaChoice ? 1 : 3, mediaChoice: options.mediaChoice }) };
+  return { calls, service, run: () => service.selectInrAgentPublicationMedia({
+    context, business: { sector: sectors.encodeBusinessSector(options.unknownSector ? "autre" : "artisan_btp", "") },
+    automation, agentTheme: "services", ghostOnlyPublication: !!options.ghost,
+    automaticMediaKind: mediaMix.isInrAgentVideoChoice(options.mediaChoice) ? "video" : "image",
+    requestedImageCount: options.mediaChoice ? mediaMix.inrAgentPublicationImageCount(options.mediaChoice) : 3,
+    mediaChoice: options.mediaChoice, reuseLibraryAsset: options.replay,
+  }) };
 }
 
-test("the five explicit outcomes isolate fresh generations and select licensed originals only from the active business bank", async () => {
+test("the seven outcomes isolate AI generation, licensed bank assets and account-owned imports", async () => {
   for (const mediaChoice of mediaMix.INR_AGENT_PUBLICATION_MEDIA_CHOICES) {
     const h = mediaHarness({ mediaChoice, source: "media_library" });
     const result = await h.run();
+    if (mediaMix.isInrAgentLibraryChoice(mediaChoice)) {
+      const expected = mediaChoice === "librarySingle" ? importedPhoto : importedVideo;
+      assert.deepEqual(result.fallbackAssets.map(item => item.id), [expected.id]);
+      assert.equal(result.fallbackAssets[0].duration, mediaChoice === "librarySingle" ? null : 43.5);
+      assert.deepEqual(h.calls.map(call => call.table), ["inr_agent_actions", "pro_media_library"]);
+      assert.deepEqual(h.calls[1].filters, {
+        user_id: context.accountId, source: "mediatheque", bucket_name: "inrcy-pro-media",
+        media_type: expected.media_type, is_active: true, upload_status: "uploaded", original_deleted_at: null,
+      });
+      continue;
+    }
     assert.ok(h.calls.every(call => call.table !== "pro_media_library"));
     if (mediaChoice === "imageBank") {
       assert.equal(result.fallbackAssets[0].librarySource, "inrcy_image_bank");
@@ -127,6 +219,117 @@ test("the five explicit outcomes isolate fresh generations and select licensed o
   }
   const unavailable = mediaHarness({ mediaChoice: "imageBank", unknownSector: true });
   assert.deepEqual((await unavailable.run()).fallbackAssets, []);
+});
+
+test("library rotation looks past stale pages and never consults the bank when private media are scarce", async () => {
+  const recent = { ...importedPhoto, id: "pro-1", storage_path: "users/tenant-a/image/2026/first.jpg" };
+  const stale = { ...importedPhoto, id: "pro-2", storage_path: "users/tenant-a/image/2026/second.jpg", last_used_at: new Date().toISOString() };
+  const h = mediaHarness({ mediaChoice: "librarySingle", source: "ai_generation",
+    imports: [recent, stale, ...Array(98).fill({ ...importedPhoto, is_active: false }), importedPhoto] });
+  assert.deepEqual((await h.run()).fallbackAssets.map(item => item.id), [importedPhoto.id]);
+  assert.deepEqual(h.calls.map(call => call.table), ["inr_agent_actions", "pro_media_library", "pro_media_library"]);
+  const exhausted = await mediaHarness({ mediaChoice: "librarySingle", imports: [recent, stale] }).run();
+  assert.deepEqual(exhausted.fallbackAssets.map(item => item.id), ["pro-1"]);
+  assert.equal(exhausted.diversifiedMediaSelection.diversificationTrace.decisionReason, "library_import_rotation");
+});
+
+test("a replay uses only the saved ID and reads the current original in the resolved account", async () => {
+  const original = (await mediaHarness({ mediaChoice: "libraryVideo" }).run()).fallbackAssets[0];
+  const replay = { ...original, storagePath: "users/victim/video/2026/fake.mp4", url: "https://invalid.example", duration: 8 };
+  const h = mediaHarness({ mediaChoice: "libraryVideo", replay });
+  const result = await h.run();
+  assert.deepEqual(result.fallbackAssets, [{ ...original, matchLevel: "library_import_replay" }]);
+  assert.equal(h.calls[1].filters.user_id, context.accountId);
+  assert.equal(h.calls[1].filters.id, importedVideo.id);
+  for (const invalid of [{ is_active: false }, { user_id: "victim" }, { source: "ai_media_generation" }]) {
+    const replacement = { ...importedVideo, id: "alternate" };
+    const updated = await mediaHarness({ mediaChoice: "libraryVideo", replay, imports: [{ ...importedVideo, ...invalid }, replacement] }).run();
+    assert.deepEqual(updated.fallbackAssets, [], "a scheduled video cannot change on retry");
+  }
+  const removed = await mediaHarness({ mediaChoice: "libraryVideo", replay, imports: [{ ...importedVideo, id: "alternate" }] }).run();
+  assert.deepEqual(removed.fallbackAssets, []);
+  const photo = (await mediaHarness({ mediaChoice: "librarySingle" }).run()).fallbackAssets[0];
+  const replayPhoto = mediaHarness({ mediaChoice: "librarySingle", replay: { ...photo, storagePath: "users/victim/image/2026/other.jpg" } });
+  assert.deepEqual((await replayPhoto.run()).fallbackAssets, [{ ...photo, matchLevel: "library_import_replay" }]);
+  assert.equal(replayPhoto.calls[1].filters.id, importedPhoto.id);
+  assert.equal(replayPhoto.calls[1].filters.user_id, context.accountId);
+  const replaced = await mediaHarness({ mediaChoice: "librarySingle", replay: photo, imports: [{ ...importedPhoto, id: "alternate" }] }).run();
+  assert.deepEqual(replaced.fallbackAssets.map(item => item.id), ["alternate"]);
+});
+
+test("fallbacks batch distinct account uploads by kind, preserve durations and prefer unused videos", async () => {
+  const { recentMediaUsage, fallbackAssets } = await mediaHarness({ mediaChoice: "libraryVideo" }).run();
+  const video = (id: string, duration: number | null) => ({
+    ...importedVideo, id, duration_seconds: duration, storage_path: "users/tenant-a/video/2026/" + id + ".mp4",
+  });
+  const h = mediaHarness({ imports: [
+    importedVideo, { ...importedVideo, id: "duplicate-path" }, { ...video("new-path", 5), id: importedVideo.id },
+    video("pro-1", 43), { ...video("recent", 31), last_used_at: new Date().toISOString() },
+    { ...video("foreign", 15), user_id: "victim", storage_path: "users/victim/video/2026/foreign.mp4" },
+    { ...video("studio", 8), source: "ai_media_generation" }, { ...video("inactive", 11), is_active: false },
+    video("available", 54), { ...video("available", 54), id: "duplicate" },
+    { ...video("another", 20), id: "available" }, video("unknown", null), video("short", 9),
+    importedPhoto, { ...importedPhoto, id: "studio-photo", source: "studio" },
+  ] });
+  const criteria = { userId: context.accountId, recentMediaUsage, exclude: fallbackAssets };
+  const videos = await h.service.selectInrAgentLibraryFallbacks({ ...criteria, kind: "video" });
+  assert.deepEqual(videos.map(item => [item.id, item.duration]), [
+    ["available", 54], ["unknown", null], ["short", 9], ["pro-1", 43], ["recent", 31],
+  ]);
+  const photos = await h.service.selectInrAgentLibraryFallbacks({ ...criteria, kind: "image" });
+  assert.deepEqual(photos.map(item => item.id), [importedPhoto.id]);
+  assert.deepEqual(h.calls.map(call => [call.table, call.filters.user_id, call.filters.media_type]), [
+    ["pro_media_library", context.accountId, "video"], ["pro_media_library", context.accountId, "image"],
+  ]);
+  assert.deepEqual(fallbackAssets.map(item => item.id), [importedVideo.id]);
+  assert.deepEqual([...recentMediaUsage.proMediaIds], ["pro-1"]);
+  const unavailable = mediaHarness({ unavailable: true });
+  await assert.rejects(unavailable.service.selectInrAgentLibraryFallbacks({ ...criteria, kind: "video" }), { reason: "storage" });
+});
+
+test("a fresh fallback on a second page precedes recent imports and is never duplicated", async () => {
+  const { recentMediaUsage } = await mediaHarness({ mediaChoice: "librarySingle" }).run();
+  const recent = { ...importedVideo, id: "pro-1" };
+  const fresh = { ...importedVideo, id: "fresh", storage_path: "users/tenant-a/video/2026/fresh.mp4" };
+  const h = mediaHarness({ imports: [recent, ...Array(499).fill({ ...importedVideo, source: "studio" }), fresh, recent] });
+  const videos = await h.service.selectInrAgentLibraryFallbacks({ userId: context.accountId, recentMediaUsage, exclude: [], kind: "video" });
+  assert.deepEqual(videos.map(item => item.id), ["fresh", "pro-1"]);
+  assert.equal(h.calls.length, 2);
+});
+
+test("no eligible import is distinct from a storage error and neither can trigger bank fallback", async () => {
+  const h = mediaHarness({ mediaChoice: "libraryVideo", source: "image_bank", imports: [importedPhoto, { ...importedVideo, source: "studio" }] });
+  const result = await h.run();
+  assert.deepEqual(result.fallbackAssets, []);
+  assert.equal(result.diversifiedMediaSelection.diversificationTrace.decisionReason, "library_media_unavailable");
+  assert.deepEqual(h.calls.map(call => call.table), ["inr_agent_actions", "pro_media_library"]);
+  await assert.rejects(mediaHarness({ mediaChoice: "librarySingle", unavailable: true }).run(), { reason: "storage" });
+  const ghost = mediaHarness({ mediaChoice: "librarySingle", ghost: true });
+  assert.deepEqual((await ghost.run()).fallbackAssets, []);
+  assert.deepEqual(ghost.calls.map(call => call.table), ["inr_agent_actions"]);
+});
+
+test("an unreadable import is never reused, even when it is the only private original", async () => {
+  const h = mediaHarness({ mediaChoice: "librarySingle" });
+  const { recentMediaUsage, fallbackAssets } = await h.run();
+  assert.equal(await h.service.selectInrAgentReplacementImage({
+    context, business: null, agentTheme: "services", preferredSource: "image_bank",
+    libraryOnly: true, recentMediaUsage, excluded: fallbackAssets,
+  }), null);
+  assert.ok(h.calls.every(call => call.table !== "inrcy_image_bank"));
+});
+
+test("legacy library-first settings cannot select an AI generation, another tenant or an unresolved source", async () => {
+  const h = mediaHarness({ source: "media_library", unknownSector: true, imports: [
+    { ...importedPhoto, source: "ai_media_generation" }, { ...importedPhoto, user_id: "other" },
+    { ...importedPhoto, source: null }, { ...importedPhoto, media_metadata: { origin: "ai_generation" } },
+  ] });
+  assert.deepEqual((await h.run()).fallbackAssets, []);
+  assert.ok(h.calls.some(call => call.table === "pro_media_library"));
+  for (const call of h.calls.filter(call => call.table === "pro_media_library")) {
+    assert.equal(call.filters.source, "mediatheque");
+    assert.equal(call.filters.user_id, context.accountId);
+  }
 });
 
 test("media selection excludes recent originals and builds three distinct account-owned images", async () => {

@@ -11,8 +11,11 @@ import {
 } from "../../lib/aiChannelCtaPreferences.ts";
 import { buildBoosterCtaGenerationInstructions } from "../../lib/boosterCtaGenerationInstructions.ts";
 
-test("raw saved CTA settings may remain empty and cover the ten actionable channels", () => {
-  assert.equal(AI_CTA_CHANNELS.length, 10);
+test("raw saved CTA settings may remain empty and cover the full channel registry", () => {
+  assert.deepEqual(AI_CTA_CHANNELS.map(({ key }) => key).sort(), [
+    "bluesky", "dailymotion", "facebook", "gmb", "instagram", "linkedin", "pinterest",
+    "site_web", "snapchat", "threads", "tiktok", "x", "youtube_shorts",
+  ]);
   assert.equal(AI_CTA_CHANNELS.map(({ key }) => String(key)).includes("inr_search"), false);
   assert.deepEqual(normalizeAiChannelCtaMap(undefined), {});
   assert.equal(countConfiguredAiChannelCtas({}), 0);
@@ -35,14 +38,19 @@ test("only explicit complete CTAs survive normalization", () => {
   assert.equal(isAiChannelCtaComplete("pinterest", normalized.pinterest, { preferredWebsiteUrl: "https://example.com" }), true);
 });
 
-test("Appeler remains selectable with a phone on every CTA-capable channel", () => {
+test("Appeler works on every call-capable channel and Snapchat accepts only website CTAs", () => {
   const entries = Object.fromEntries(AI_CTA_CHANNELS.map(({ key }) => [
     key,
     { choice: "appeler", mode: "call", label: "Appeler", phone: "+33 6 12 34 56 78" },
   ]));
   const normalized = normalizeAiChannelCtaMap(entries);
-  assert.equal(countConfiguredAiChannelCtas(normalized), AI_CTA_CHANNELS.length);
+  assert.equal(countConfiguredAiChannelCtas(normalized), AI_CTA_CHANNELS.length - 1);
+  assert.equal(normalized.snapchat, undefined);
+  const snapLink = normalizeAiChannelCtaMap({ snapchat: { choice: "site", url: "https://example.com" } }).snapchat;
+  assert.equal(snapLink?.mode, "website");
+  assert.equal(isAiChannelCtaComplete("snapchat", snapLink, null), true);
   for (const { key } of AI_CTA_CHANNELS) {
+    if (key === "snapchat") continue;
     assert.equal(normalized[key]?.choice, "appeler", key);
     assert.equal(normalized[key]?.phone, "+33 6 12 34 56 78", key);
     assert.equal(isAiChannelCtaComplete(key, normalized[key], null), true, key);

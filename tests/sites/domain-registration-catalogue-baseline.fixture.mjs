@@ -4,7 +4,23 @@ import assert from 'node:assert/strict';
 export function dashboardCatalogueBeforeProfessionalContacts(catalogue, locale) {
   const { professionalContacts, ...topbar } = catalogue.topbar;
   assert.ok(typeof professionalContacts === 'string' && professionalContacts.trim(), locale + ' topbar.professionalContacts');
-  return { ...catalogue, topbar };
+  // Verify new social strings separately, preserving the original hashes for
+  // all other dashboard copy, site controls and prices.
+  const { premiumSocial, ...previous } = structuredClone(catalogue);
+  const verifyKeys = (entry, keys) => {
+    assert.deepEqual(Object.keys(entry).sort(), keys, locale);
+    for (const key of keys) assert.ok(typeof entry[key] === 'string' && entry[key].trim(), locale + ' ' + key);
+  };
+  verifyKeys(premiumSocial, ['chooseProfile', 'profile', 'unavailable']);
+  for (const key of ['snapchat', 'bluesky', 'dailymotion']) {
+    verifyKeys(previous.moduleCards[key], ['connect', 'description', 'name', 'view']);
+    for (const section of [previous.channelHelp, previous.drawer.titles]) {
+      assert.ok(typeof section[key] === 'string' && section[key].trim(), locale + ' ' + key);
+      delete section[key];
+    }
+    delete previous.moduleCards[key];
+  }
+  return { ...previous, topbar };
 }
 
 export const DOMAIN_REGISTRATION_KEYS=[

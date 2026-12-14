@@ -1,4 +1,5 @@
 import { asRecord, asString } from "./tsSafe.ts";
+import { X_VIDEO_MIN_DURATION_SECONDS, X_VIDEO_MAX_DURATION_SECONDS } from "./mediaRules.ts";
 import {
   X_POST_MAX_IMAGES,
   getXPostUrl,
@@ -11,7 +12,6 @@ const X_MEDIA_CHUNK_BYTES = 4 * 1024 * 1024;
 const X_IMAGE_SOURCE_MAX_BYTES = 5 * 1024 * 1024;
 const X_GIF_SOURCE_MAX_BYTES = 15 * 1024 * 1024;
 const X_VIDEO_SOURCE_MAX_BYTES = 75 * 1024 * 1024;
-const X_VIDEO_MAX_DURATION_SECONDS = 140;
 const X_VIDEO_PROCESSING_MAX_MS = 120_000;
 const X_APPEND_RETRY_DELAYS_MS = [250, 750] as const;
 
@@ -409,7 +409,7 @@ export async function uploadXVideoFromUrl(params: {
     });
   }
   const duration = Number(params.durationSeconds || 0);
-  if (Number.isFinite(duration) && duration > 0 && duration < 0.5) {
+  if (Number.isFinite(duration) && duration > 0 && duration < X_VIDEO_MIN_DURATION_SECONDS) {
     throw new XPublishError("La vidéo X doit durer au moins 0,5 seconde.", {
       code: "x_video_duration_invalid",
     });

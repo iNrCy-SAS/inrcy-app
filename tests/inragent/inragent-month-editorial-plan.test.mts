@@ -53,7 +53,7 @@ test("iNrAgent matérialise l'horizon choisi selon les créneaux et critères", 
   assert.doesNotMatch(planner, /plannedImageCount/);
   assert.match(
     planner,
-    /channels = channels\.filter\(\(channel\) => channel !== "youtube"\)/
+    /channels = channels\.filter\(\(channel\) => channel !== "youtube" && channel !== "dailymotion"\)/
   );
 });
 
@@ -252,8 +252,10 @@ test("le direct applique le mix partagé et bannit YouTube d'une image", () => {
   assert.match(prepare, /automaticMediaKind === "image"/);
   assert.match(
     prepare,
-    /automaticMediaKind === "image" && channel === "youtube_shorts"/
+    /automaticMediaKind === "image" &&\s*availableChannels\.includes\("youtube_shorts"\)/
   );
+  assert.match(prepare, /youtubeDisabledForImage\s*\?\s*\["youtube_shorts"\]/);
+  assert.match(prepare, /availableChannels\.filter\(channel => !autoDisabledChannels\.includes\(channel\)\)/);
   assert.match(prepare, /publicationMediaTypes\.carousel &&/);
   assert.doesNotMatch(prepare, /automaticMediaKind === "existing"/);
 });

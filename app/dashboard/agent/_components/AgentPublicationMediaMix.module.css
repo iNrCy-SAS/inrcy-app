@@ -1,14 +1,23 @@
 .formats {
   container-type: inline-size;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: clamp(2px, 2.5% - 4.5px, 10px);
   align-self: end;
   width: 100%;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.row {
+  display: grid;
+  /* Keep the two longer media library labels readable even in the split desktop layout. */
+  grid-template-columns: repeat(4, minmax(50px, 1fr)) minmax(54px, 1.1fr) repeat(2, minmax(76px, 1.36fr));
+  gap: clamp(3px, .85cqi, 10px);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline: 4px;
+  scrollbar-color: #9f8bea80 transparent;
+  scrollbar-width: thin;
 }
 
 .format {
@@ -31,17 +40,17 @@
 
 .formats .format .choice {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
-  min-height: 44px;
+  min-height: 48px;
   margin: 0;
-  padding: 5px 3px;
+  padding: 7px 2px 5px;
   color: inherit;
   font-size: 12px;
   font-weight: 650;
-  line-height: 1.2;
+  line-height: 1.18;
   cursor: pointer;
 }
 
@@ -56,17 +65,27 @@
   accent-color: #bca9ff;
   cursor: inherit;
 }
-.formats .choice > span { min-width: 0; color: inherit; overflow-wrap: anywhere; hyphens: auto; text-wrap: balance; }
+.formats .choice > span {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-width: 0;
+  max-width: 100%;
+  color: inherit;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+}
 .formats .format .choice:has(input:disabled) { cursor: default; }
 .format:has(input:focus-visible) { outline: 2px solid #80ebff; outline-offset: -2px; }
 
 .formats .percent {
   min-width: 0;
   margin-inline: 8%;
-  padding: 7px 0 9px;
-  border-top: 1px solid #ad9df137;
+  padding: 4px 0 6px;
+  border-top: 1px solid #ad9df145;
   color: inherit;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.15;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
@@ -77,15 +96,13 @@
 @media (hover: hover) {
   .format:has(input:enabled):has(.choice:hover) { border-color: #cfbcff; color: #fff; }
 }
-@container (max-width: 560px) {
-  .formats .format .choice { gap: 4px; padding-inline: 2px; font-size: 11px; }
-  .formats .percent { font-size: 14px; }
+
+@container (max-width: 550px) {
+  .formats .format .choice { gap: 4px; font-size: 11px; letter-spacing: -.025em; }
+  .formats .percent { margin-inline: 5%; font-size: 13px; }
 }
-@container (max-width: 470px) {
-  .formats .format .choice { flex-direction: column; justify-content: flex-start; gap: 3px; padding: 6px 1px; }
-  .formats .choice > span { display: grid; flex: 1; place-items: center; }
-  .formats .percent { padding: 6px 0; font-size: 13px; }
-}
-@container (max-width: 290px) {
-  .formats .percent { margin-inline: 3%; font-size: 12px; }
+
+@container (max-width: 430px) {
+  .row { grid-template-columns: repeat(5, 68px) repeat(2, 94px); gap: 6px; }
+  .formats .format .choice { font-size: 12px; letter-spacing: normal; }
 }

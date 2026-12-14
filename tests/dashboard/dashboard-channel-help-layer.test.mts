@@ -77,7 +77,8 @@ test("the unified guide and two channel help dialogs use the native layer, prese
   assert.deepEqual(nativeEntries.map((entry) => entry[1].match(/open=\{(\w+)\}/)?.[1]), ["helpGeneratorOpen", "helpCanauxOpen", "helpSiteWebOpen"]);
   assert.match(help, /nativeLayer = false/);
   assert.match(help, /if \(!nativeLayer\) return content/);
-  assert.match(dashboardHelp, /premiumLocked = standardMode && channel\.premiumOnly/);
+  assert.match(dashboardHelp, /premiumLocked = \(channel\.key === "x" && !xChannelAccess\) \|\| \(standardMode && channel\.premiumOnly\)/);
+  assert.match(dashboardHelp, /channelDisabled = Boolean\(premiumLocked\) \|\| \(channel\.key === "snapchat" && !snapAvailable\)/);
 });
 
 test("native help opens above the channel dialog and returns focus without releasing its scroll lock", () => {

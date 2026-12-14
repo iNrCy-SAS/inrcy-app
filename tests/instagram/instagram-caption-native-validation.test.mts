@@ -7,6 +7,7 @@ import { normalizeBoosterPublicationChannels } from "../../lib/boosterPublicatio
 import { buildScheduledPublicationRequest } from "../../lib/inrAgentScheduledPublication.ts";
 import { getMetaTargetSettings, normalizeMetaPublicationSelection } from "../../lib/metaPublicationTargets.ts";
 import { parseThreadsPublicationSettings } from "../../lib/threadsPublicationPreferences.ts";
+import { isChannelReleased } from "../../lib/socialChannelRelease.ts";
 import { runtimeModules } from "../inragent/runtime-module-loader.mts";
 
 type Row = Record<string, unknown>;
@@ -120,7 +121,8 @@ test("Instagram text validation preserves source and active-account checks befor
 
 test("the actual Instagram PATCH returns a normal validation error before lock acquisition, media preparation or Sentry", async () => {
   const h = nativeHarness(); let acquisitions = 0, captures = 0;
-  const deps: Row = { NextResponse: Response, guardPublishedPublicationEdit,
+  const deps: Row = { NextResponse: Response, guardPublishedPublicationEdit, isChannelReleased,
+    PublicationCtaContextUnavailableError: nativeContextErrorClass(),
     requireUser: async () => ({ activeUserId: "owned-account", authUserId: "owned-actor", errorResponse: null }),
     readInrSendPublicationEditState: async () => h.state, validateInstagramPublicationEdit: h.validate,
     loadPublicationCtaContext: async () => ({ websiteUrl: "https://business.example.test/", phone: "+33123456789", siteWebUrl: "https://business.example.test/", proSettings: {} }),
@@ -472,7 +474,7 @@ test("native Instagram and Pinterest reject unknown profile defaults before any 
   for (const channel of ["instagram", "pinterest"]) for (const failedTable of ["profiles", "pro_tools_configs"]) {
     let acquisitions = 0, captures = 0;
     const h = nativeHarness();
-    const deps: Row = { NextResponse: Response, PublicationCtaContextUnavailableError: ContextError, guardPublishedPublicationEdit, ...preferences,
+    const deps: Row = { NextResponse: Response, PublicationCtaContextUnavailableError: ContextError, guardPublishedPublicationEdit, isChannelReleased, ...preferences,
       requireUser: async () => ({ activeUserId: "owned-account", authUserId: "owned-actor", errorResponse: null }),
       readInrSendPublicationEditState: async () => h.state,
       validateInstagramPublicationEdit: h.validate, validatePinterestPublicationEdit: h.validate,

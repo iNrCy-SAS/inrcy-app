@@ -84,11 +84,12 @@ test("le cockpit validé conserve Booster distinct, les outils quotidiens et les
   assert.deepEqual(signatureNames, ["sendCard", "studioCard", "statsCard", "calendarCard", "adsCard", "campaignCard", "siteCard"]);
   assert.match(signatureDefinitions, /path: standardMode \? "\/dashboard\/mails\?folder=publications&boxView=sent" : "\/dashboard\/mails"/);
   assert.deepEqual([...signatureDefinitions.matchAll(/\{ path: "(\/dashboard[^\"]+)"/g)].map((match) => match[1]), ["/dashboard/stats", "/dashboard/agenda", "/dashboard/ads", "/dashboard?action=campaigns", "/dashboard/sites"]);
-  assert.match(source, /className=\{`\$\{signatureStyles\.signatureGrid\}\$\{basicMode \? ` \$\{signatureStyles\.basicStatsGrid\}` : ""\}`\}/);
+  assert.match(source, /className=\{signatureStyles\.signatureGrid\} data-dashboard-relationship-tools="true"/);
   assert.match(source, /const basicMode = dashboardEdition === "basic"/);
-  assert.match(source, /\{basicMode \? \([\s\S]*?aria-labelledby="dashboard-basic-media-title"[\s\S]*?signatureStyles\.basicMediaGrid[\s\S]*?basicMediaTools\.map\(renderSignatureTool\)[\s\S]*?\) : null\}[\s\S]*?aria-labelledby="dashboard-premium-title"/);
+  assert.doesNotMatch(source, /dashboard-basic-media-title|basicMediaTools|basicStatsGrid|basicMediaGrid|basicPremiumPanel/);
+  assert.match(source, /id="dashboard-pilot-title"[^\n]*\{copy\.pilotTitle\}[\s\S]*?pilotTools\.map\(renderSignatureTool\)[\s\S]*?aria-labelledby="dashboard-premium-title"/);
   assert.doesNotMatch(signatureDefinitions, /tone: "reputationCard"/);
-  assert.match(source, /basicMode \? \["siteCard"\] : \["adsCard", "campaignCard", "calendarCard", "siteCard"\]/);
+  assert.match(source, /const premiumTools = \["adsCard", "campaignCard", "calendarCard", "siteCard"\]\.map\(/);
   assert.match(styles, /\.lowerRow\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\)/);
   assert.match(styles, /\.creationGrid\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(styles, /\.signatureGrid\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);

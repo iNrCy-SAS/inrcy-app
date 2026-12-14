@@ -8,6 +8,9 @@ const SAFETY_CODES = [
 const PUBLIC_PREPARATION_MESSAGES = new Map([
   ["INR_AGENT_PUBLICATION_WRITER_TIMEOUT", "publication_preparation_writer_timeout"],
   ["La rédaction de la publication a dépassé le délai. Les médias déjà créés sont conservés.", "publication_preparation_writer_timeout"],
+  ["Aucun import disponible. Ajoutez une photo ou une vidéo dans la médiathèque.", "publication_library_unavailable"],
+  ["Aucun média importé ne convient aux canaux choisis. Ajoutez un fichier compatible ou modifiez les canaux.", "publication_library_no_compatible_channel"],
+  ["Le média importé n’a pas pu être analysé.", "agent_publication_media_unreadable"],
   ["inr_agent_image_bank_unavailable", "publication_preparation_bank_unavailable"],
   ["La banque iNrCy ne contient actuellement aucune image Magnific disponible pour ce métier.", "publication_preparation_bank_unavailable"],
   ["inr_agent_ai_media_credit_reconciliation_required", "publication_preparation_credit_reconciliation_required"],

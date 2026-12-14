@@ -20,7 +20,7 @@ const browserSources = Object.fromEntries([
   "lib/aiMediaModelCatalog.ts", "lib/aiMediaCreditsPricing.ts", "lib/aiMediaVideoTimeline.ts", "lib/aiMediaCharacterVoices.ts", "lib/aiMediaCharacterVoiceover.ts",
   "lib/aiMediaExactDialogue.ts", "lib/aiMediaVideoSpeechBudget.ts", "lib/aiMediaSpokenScript.ts",
   "lib/aiMediaHeygenBilling.ts", "lib/aiMediaHeygenRoute.ts",
-  "lib/inrAgentSettings.ts", "lib/inrAgentPublicationMediaMix.ts", "lib/siteWebChannel.ts", "lib/standardAgentPolicy.ts", "lib/metaChannelUiAccess.ts", "lib/inrAgentPublicationHistory.ts",
+  "lib/inrAgentSettings.ts", "lib/inrAgentPublicationMediaMix.ts", "lib/siteWebChannel.ts", "lib/standardAgentPolicy.ts", "lib/metaChannelUiAccess.ts", "lib/socialChannelRelease.ts", "lib/inrAgentPublicationHistory.ts",
   "lib/userFacingErrors.ts", "lib/appLanguage.ts", "lib/publicationErrorFrench.ts", "lib/metaGraphErrorClassification.ts",
   "lib/aiMediaGenerationPublicErrorI18n.ts", "lib/aiMediaGenerationPublicErrorCopy.ts",
 ].map(file => [file, compile(file)]));
@@ -44,7 +44,7 @@ async function setup(page: Page) {
     window.account='account-a';window.requests=[];window.unexpected=[];window.clicks={generate:0,modify:0,import:0,retouch:0};
     const modules={
       'next-intl':{useTranslations:namespace=>{if(namespace!=='agent')throw Error('Unexpected Basic catalogue '+namespace);return(key,values)=>{const message=key.split('.').reduce((value,part)=>value?.[part],messages);if(typeof message!=='string')throw Error('Missing Basic catalogue message '+key);if(!formats.has(key))formats.set(key,new (require('intl-messageformat').IntlMessageFormat)(message,'fr-FR'));return formats.get(key).format(values)}}},
-      'app/dashboard/_components/DashboardViewerAccessProvider':{useDashboardViewerAccess:()=>({metaPilotEnabled:true})},
+      'app/dashboard/_components/DashboardViewerAccessProvider':{useDashboardViewerAccess:()=>({metaPilotEnabled:true,premiumSocialAccess:false,xChannelAccess:false,snapchatAccess:false})},
       'lib/multicompte/constants':{ACTIVE_INRCY_ACCOUNT_EVENT:'fixture-account-change'},
       'lib/browserAccountCache':{
         getActiveBrowserUserId:()=>window.account,

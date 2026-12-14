@@ -86,10 +86,11 @@ async function prepareAgentSelectedImageForAI(
     if (!mimeType.startsWith("image/") || !buffer.length || buffer.length > AGENT_AI_IMAGE_SOURCE_MAX_BYTES) {
       throw new InrAgentMediaUnderstandingError("invalid_image");
     }
-    const needsPreview = buffer.length > AGENT_AI_IMAGE_MAX_BYTES ||
-      !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mimeType);
+    const nativeFormat = ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mimeType);
+    const needsPreview = buffer.length > AGENT_AI_IMAGE_MAX_BYTES || !nativeFormat;
     const isJpeg = mimeType === "image/jpeg" || mimeType === "image/jpg";
-    if (needsPreview || (isJpeg && media.source !== "ai_media_generation")) {
+    const imported = media.source === "pro_media_library" && media.librarySource !== "inrcy_image_bank";
+    if (needsPreview || imported || (isJpeg && media.source !== "ai_media_generation")) {
       const { default: sharp } = await import("sharp");
       try {
         const reader = sharp(buffer, { failOn: "error" });
@@ -102,13 +103,19 @@ async function prepareAgentSelectedImageForAI(
             .toBuffer();
           mimeType = "image/jpeg";
         } else {
-          // Read a tiny sample to detect a truncated JPEG without modifying its bytes.
+          // Decode a sample without rewriting the original or its vision input.
           await reader.resize({ width: 1, height: 1, fit: "inside" }).raw().toBuffer();
         }
       } catch (error) {
         if (error instanceof Error && (
           /input image exceeds pixel limit/i.test(error.message) ||
-          (isJpeg && /VipsJpeg: [^\r\n]*(premature end|truncated|corrupt|bogus (?:huffman|marker)|not a JPEG)/i.test(error.message))
+          (isJpeg && /VipsJpeg: [^\r\n]*(premature end|truncated|corrupt|bogus (?:huffman|marker)|not a JPEG)/i.test(error.message)) ||
+          // These messages describe invalid bytes in a fully downloaded buffer.
+          // A missing decoder, resource error or storage outage stays retryable.
+          (imported && nativeFormat && (
+            /^Input buffer (?:has corrupt header|contains unsupported image format)/i.test(error.message) ||
+            /vipspng: libpng read error|webp2vips: unable to read pixels|gifload_buffer: (?:unexpected end|no frames)/i.test(error.message)
+          ))
         )) {
           throw new InrAgentMediaUnderstandingError("invalid_image", error);
         }
@@ -239,6 +246,7 @@ export async function prepareInrAgentSelectedMediaAnalysis(args: {
   images: ImageBankAsset[];
   video: ImageBankAsset | null;
   mediaSubjectSource: AiMediaSubjectSource;
+  previewFrame?: BoosterAiImage;
   preparedImages?: ReadonlyMap<ImageBankAsset, BoosterAiImage[]>;
 }) {
   const { media, images, video, mediaSubjectSource } = args;
@@ -262,6 +270,9 @@ export async function prepareInrAgentSelectedMediaAnalysis(args: {
         duration: video.duration,
       },
     });
+    if (!videoPreparation.frames.length && args.previewFrame) {
+      videoPreparation = { ...videoPreparation, frames: [args.previewFrame], status: videoPreparation.transcript.trim() ? "ready" : "partial" };
+    }
     videoPreparationMs = Date.now() - videoPreparationStartedAt;
   }
 

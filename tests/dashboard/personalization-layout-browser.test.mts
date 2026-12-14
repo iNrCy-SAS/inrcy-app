@@ -226,6 +226,7 @@ test("eight and ten analysis documents stay inside their card and scroll when ne
   try {
     const analysisViewports = [...responsiveViewports,
       { width: 761, height: 700 }, { width: 1024, height: 700 },
+      { width: 761, height: 760 }, { width: 768, height: 801 },
       { width: 1101, height: 700 }, { width: 1366, height: 700 },
     ];
     for (const viewport of analysisViewports) {
@@ -267,7 +268,7 @@ test("eight and ten analysis documents stay inside their card and scroll when ne
         });
         const before = await measure();
         assert.equal(before.horizontal, false, `${count} documents: no horizontal overflow at ${viewport.width}px`);
-        assert.ok(before.listHeight > 50, "the document list has usable space");
+        assert.ok(before.listHeight > 50, "the document list has usable space at " + viewport.width + "×" + viewport.height + ", got " + before.listHeight + "px");
         const hasOverflow = before.listContentHeight > before.listHeight + 1;
         assert.equal(before.listOverflow, "auto");
         assert.ok(before.list.left >= before.card.left && before.list.right <= before.card.right, "document rows fit inside the card width");

@@ -58,11 +58,12 @@ function markup(locale: string, standard: boolean, sites = false, basic = false)
   }));
 }
 
-test("the Site Web card keeps its browser illustration separate from the copy and open button", async()=>{
+test("Basic shares the Standard tool layout and the Sites card keeps its artwork clear of the controls", async()=>{
   const browser=await chromium.launch();
   try{
     const page=await browser.newPage();
     await page.route("**/*",route=>route.abort());
+    const basicLayouts = new Map<string, { name: string; x: number; y: number; width: number; height: number }[]>();
     for (const edition of ["basic", "standard", "premium"]) for (const admin of [false, true]) {
      await page.setContent(`<style>*{box-sizing:border-box}body{background:#10182b;color:white;font:14px Arial}${css}</style>${markup("fr-FR", edition === "standard", admin, edition === "basic")}`);
      const panel = page.getByRole("region", {name: "Outils Premium"});
@@ -75,10 +76,23 @@ test("the Site Web card keeps its browser illustration separate from the copy an
       assert.equal(await card.getByText("À venir", {exact:true}).isVisible(), true);
       assert.match(await open.innerText(), /Ouvrir/);
       const art=await card.locator("svg.pilotArtwork").boundingBox(),button=await card.getByTestId("dashboard-sites-open").boundingBox(),copy=await card.locator(".signatureCopy p").boundingBox();
-      if (edition === "basic") {
-        const media = await page.locator("[data-dashboard-basic-media-tools]").boundingBox();
-        const premium = await panel.boundingBox();
-        assert.ok(media && premium && premium.y >= media.y + media.height, "Basic keeps both media cards above the Sites panel");
+      if (edition !== "premium") {
+        const pilot = page.locator("[data-dashboard-relationship-tools]");
+        const premium = panel.locator("[data-dashboard-premium-tools]");
+        assert.equal(await pilot.locator("article").count(), 3);
+        assert.equal(await premium.locator("article").count(), 4);
+        const unlock = panel.getByTestId("dashboard-premium-unlock");
+        assert.ok(await unlock.isVisible() && await unlock.isEnabled(), "the subscription lock remains usable");
+        assert.equal(await premium.locator("[data-dashboard-prefetch]").count(), 0);
+        assert.equal(await premium.locator("button:enabled").count(), admin ? 1 : 0, "only the explicit Sites pilot can open");
+        const layout = await page.locator(".signatureCard").evaluateAll(cards => cards.map(article => {
+          const { x, y, width, height } = article.getBoundingClientRect();
+          return { name: article.className, x, y, width, height };
+        }));
+        assert.ok(layout.every(item => item.width > 0 && item.height > 0 && item.x >= 0 && item.x + item.width <= width + 1));
+        const key = `${admin}-${width}`;
+        if (edition === "basic") basicLayouts.set(key, layout);
+        else assert.deepEqual(layout, basicLayouts.get(key), `Basic and Standard have identical card positions at ${width}px`);
       }
       assert.ok(art&&copy&&button&&art.width>0&&art.height>0,JSON.stringify({width,art,button,copy}));
       assert.ok(art.y>=copy.y+copy.height-1,`illustration below description at ${width}`);
@@ -93,10 +107,10 @@ test("Campaigns mail keeps its artwork and agent clear of both touch actions on 
   const browser = await chromium.launch({ headless: true });
   try {
     for (const locale of ["fr-FR", "de-DE", "en-GB", "it-IT", "es-ES", "nl-NL", "pt-PT", "th-TH", "zh-CN", "tr-TR"]) {
-      for (const standard of [false, true]) {
+      for (const edition of ["basic", "standard", "premium"]) {
         const page = await browser.newPage();
         await page.route("**/*", route => route.abort());
-        await page.setContent(`<html lang="${locale}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:10px;background:#09132e;color:white;font:14px Arial}button{font-family:inherit}${css}</style></head><body>${markup(locale, standard)}</body></html>`);
+        await page.setContent(`<html lang="${locale}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:10px;background:#09132e;color:white;font:14px Arial}button{font-family:inherit}${css}</style></head><body>${markup(locale, edition === "standard", false, edition === "basic")}</body></html>`);
         const card = page.locator(".campaignCard");
         for (const width of [320, 360, 375, 390]) {
           await page.setViewportSize({ width, height: 800 });
@@ -105,7 +119,7 @@ test("Campaigns mail keeps its artwork and agent clear of both touch actions on 
             const b = root.getBoundingClientRect();
             return { card: { x: b.x, y: b.y, right: b.right, bottom: b.bottom }, manual: rect(".manualToolActions > button"), pilot: rect("[data-agent-workspace=campaigns]"), robot: rect(".compactCampaignAgent img"), art: rect(".pilotArtwork"), description: rect(".signatureCopy"), copy: rect(".signatureCopy p"), heading: rect(".signatureCopy h4"), calendar: rect(".planningButton"), overflow: root.scrollWidth > root.clientWidth + 1 };
           });
-          const context = `${locale}, ${standard ? "locked" : "premium"}, ${width}px`;
+          const context = `${locale}, ${edition}, ${width}px`;
           for (const [name, rect] of Object.entries({ manual: bounds.manual, pilot: bounds.pilot, robot: bounds.robot, art: bounds.art })) {
             assert.ok(rect.x >= bounds.card.x && rect.right <= bounds.card.right + 1 && rect.y >= bounds.card.y && rect.bottom <= bounds.card.bottom + 1, `${context}: ${name} stays inside its card`);
           }
@@ -124,7 +138,7 @@ test("Campaigns mail keeps its artwork and agent clear of both touch actions on 
         await page.close();
       }
     }
-    t.diagnostic("80 layouts: 10 languages × Premium/locked × 320/360/375/390px; real TSX and CSS, no account or provider calls.");
+    t.diagnostic("120 layouts across 10 languages, Basic, Standard and Premium at 320, 360, 375 and 390px. Real TSX and CSS, no account or provider calls.");
   } finally { await browser.close(); }
 });
 

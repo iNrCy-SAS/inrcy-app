@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import * as originPolicy from "../../lib/inrAgentLibraryImages.ts";
 import * as uploadPolicy from "../../lib/mediaUploadPolicy.ts";
 import * as audioPolicy from "../../lib/mediaLibraryAudio.ts";
 import * as optimization from "../../lib/mediaLibraryOptimizationPolicy.ts";
@@ -66,6 +67,7 @@ function libraryHarness() {
     if (id.endsWith("useInrAssistantLocalClose")) return { useInrAssistantLocalClose() {} };
     if (id === "@/lib/supabaseClient") return { createClient: () => ({ storage: { from: () => ({ uploadToSignedUrl: async (_path: string, _token: string, file: File) => { transfers.push(file); return { error: null }; } }) } }) };
     if (id === "@/lib/universalMediaUploadClient") return { isUniversalMediaUploadEnabled: () => true, uploadFileToPreparedUniversalIntent: () => { throw new Error("Audio must bypass the visual upload pipeline"); } };
+    if (id === "@/lib/inrAgentLibraryImages") return originPolicy;
     if (id === "@/lib/mediaUploadPolicy") return uploadPolicy;
     if (id === "@/lib/mediaLibraryAudio") return audioPolicy;
     if (id === "@/lib/mediaRules") return { INR_MEDIA_UPLOAD_BATCH_SIZE: 8 };
@@ -134,6 +136,13 @@ function libraryHarness() {
     async deleteOne() { const button = elements("button").find(item => item.props["aria-label"] === t("supprimer_1acfc1c7")); assert.ok(button); (button.props.onClick as (event: unknown) => void)({ stopPropagation() {} }); for(let index=0;index<4;index++) await new Promise(resolve=>setImmediate(resolve)); render(); },
     beginTitleEdit() { const field = elements("metadata").find(item => item.props.field === "title"); assert.ok(field); (field.props.onEditingChange as (editing: boolean) => void)(true); render(); },
     async saveField(field: string, value: string) { const control = elements("metadata").find((item) => item.props.field === field); assert.ok(control); await (control.props.onSave as (field: string, value: string) => Promise<void>)(field, value); render(); },
+    async applyFilter() {
+      const effect = effects.find(({ callback }) => callback.toString().includes("silent: Boolean(initialSnapshot)"));
+      assert.ok(effect); effect.callback();
+      for (let index = 0; index < 3; index++) await new Promise(resolve => setImmediate(resolve));
+      render();
+    },
+    changeOrigin(value: string) { (elements("select")[2].props.onChange as (event: unknown) => void)({ currentTarget: { value } }); render(); },
     changeFilter(value: string) { (elements("select")[0].props.onChange as (event: unknown) => void)({ target: { value } }); render(); },
     async refresh() { const button = elements("button").find((item) => item.props["aria-label"] === t("library_refresh_aria")); assert.ok(button); await (button.props.onClick as () => Promise<void>)(); for (let index = 0; index < 3; index++) await new Promise((resolve) => setImmediate(resolve)); render(); },
     selectFile(file: File) { if (!elements("form").length) { const open = elements("button").find((item) => item.props["aria-haspopup"] === "dialog"); assert.ok(open); (open.props.onClick as () => void)(); render(); } const input = elements("input").find((item) => item.props.type === "file"); assert.ok(input); (input.props.onChange as (event: unknown) => void)({ target: { files: [file] } }); render(); },
@@ -383,4 +392,42 @@ test("selecting more than 25 native library items declares overflow instead of a
   assert.ok(selectAll); (selectAll.props.onClick as () => void)(); h.render();
   assert.equal(h.assistantScreen()?.selectionOverflow, true);
   assert.equal(h.assistantScreen()?.selectedMediaIds, undefined);
+});
+
+test("the source filter separates uploads from iNrCy creations without replacing the default library snapshot", async () => {
+  const h = libraryHarness();
+  const imported = { ...photo, user_id: "pro", title: "Photo", source: "mediatheque", storage_path: "users/pro/image/2026/photo.jpg" };
+  const video = { ...imported, id: "my-video", media_type: "video", title: "Clip", storage_path: "users/pro/video/2026/video.mp4" };
+  const ai = { ...imported, id: "render", title: "Création", source: "ai_media_generation", storage_path: "users/pro/ai-generated/image/2026/12/render.jpg" };
+  const other = { ...photo, id: "other", title: "Divers", tags: ["mediatheque"] };
+  const sound = { ...audio, user_id: "pro", source: "mediatheque", storage_path: "users/pro/audio/2026/voice.wav" };
+  const response = () => Response.json({ items: [imported, video, ai, other, sound], stats: { total: 5 } });
+  h.setGetResponse(async () => response());
+  const query = () => new URL(h.requests.at(-1)!.url, "https://fixture.invalid").searchParams;
+  const titles = () => h.elements("metadata").filter(field => field.props.field === "title").map(field => field.props.value);
+  for (const [origin, expected] of [["import", ["Photo", "Clip", "Ma voix"]], ["ai", ["Création"]]] as const) {
+    h.changeOrigin(origin);
+    assert.deepEqual(titles(), [], "old rows leave immediately");
+    await h.applyFilter();
+    assert.equal(query().get("origin"), origin);
+    assert.deepEqual(titles(), expected);
+    assert.equal(h.elements("strong")[0].props.children, expected.length);
+    assert.equal(h.snapshots.length, 0);
+    assert.equal(h.elements("button").find(button => button.props["aria-label"] === t("library_filters"))?.props["data-active"], true);
+  }
+  h.changeOrigin("all"); await h.applyFilter();
+  assert.equal(query().has("origin"), false);
+  assert.deepEqual(titles(), ["Photo", "Clip", "Création", "Divers", "Ma voix"]);
+  assert.equal(h.snapshots.length, 1);
+  let resolve!: (response: Response) => void;
+  h.setGetResponse(() => new Promise<Response>(done => { resolve = done; }));
+  const old = h.refresh();
+  h.changeFilter("image"); h.changeOrigin("ai");
+  resolve(response()); await old;
+  assert.deepEqual(titles(), [], "an earlier all-media response cannot restore hidden items");
+  h.setGetResponse(async () => response()); await h.applyFilter();
+  assert.equal(query().get("type"), "image");
+  assert.equal(query().get("origin"), "ai");
+  assert.deepEqual(titles(), ["Création"]);
+  assert.equal(h.snapshots.length, 1);
 });

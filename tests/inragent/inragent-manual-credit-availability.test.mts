@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readInrAgentFrozenMediaSettings } from "../../lib/inrAgentFrozenMediaSettings.ts";
 import { inrAgentManualCreditAvailability, inrAgentManualPublishCreditBudget } from "../../lib/inrAgentManualCreditPolicy.ts";
 import { runtimeModules } from "./runtime-module-loader.mts";
+import { sanitizeInrAgentAutomationSettings } from "../../lib/inrAgentSettings.ts";
 
 test("the complete manual publication budget shares native formats and includes optional voiceover",()=>{
   const args={kind:"image" as const,imageCount:1,channels:["facebook","instagram","site_web"]};
@@ -41,12 +42,94 @@ test("instant history and the availability check use the same next-publication m
   const mix=await api.loadInstantMediaMixState(supabase,"account-A",{image:true,carousel:true,video:true});
   assert.equal(mix.mediaKind,"video");assert.equal(mix.historyAvailable,true);
   assert.equal(filters.filter(filter=>JSON.stringify(filter)===JSON.stringify(["user_id","account-A"])).length,2);
-  for (const [choice, count] of [["carousel5",5],["imageBank",1],["video8s",0]] as const) {
-    const weights = { singleImage:0, carousel3:0, carousel5:0, video8s:0, imageBank:0, [choice]:100 };
+  for (const [choice, count] of [["carousel5",5],["imageBank",1],["video8s",0],["librarySingle",1],["libraryVideo",0]] as const) {
+    const weights = { singleImage:0, carousel3:0, carousel5:0, video8s:0, imageBank:0, librarySingle:0, libraryVideo:0, [choice]:100 };
     const next = await api.loadInstantMediaMixState(supabase, "account-A", { carousel:false, video:false }, weights);
     assert.equal(next.mediaChoice, choice);
     assert.equal(next.imageCount, count);
     if (choice === "video8s") assert.equal(next.videoDurationSeconds, 8);
+    if (choice === "libraryVideo") assert.equal(next.videoDurationSeconds, undefined);
+  }
+});
+
+test("instant mixed posts honor actual videos in the previous nine actions after source changes and photo fallbacks", async () => {
+  const { loadInstantMediaMixState } = runtimeModules()<typeof import("../../lib/inrAgentInstantMediaState.ts")>("lib/inrAgentInstantMediaState.ts");
+  const mix = { singleImage:0, carousel3:0, carousel5:0, video8s:5, imageBank:0, librarySingle:90, libraryVideo:5 };
+  const history = Array.from({ length: 14 }, (_, index) => ({
+    mediaType: index === 4 ? "video" : "image",
+    mediaChoice: index === 4 || index === 13 ? "libraryVideo" : "librarySingle",
+  }));
+  let recentReads = 0;
+  let unavailable = false;
+  const supabase = { from(table: string) {
+    assert.equal(table, "inr_agent_actions");
+    let videoOnly = false;
+    let projection = "";
+    const query = {
+      select(columns: string) { projection = columns; return query; },
+      eq(key: string, value: string) {
+        assert.equal(value, key === "user_id" ? "account-A" : "publish");
+        return query;
+      },
+      contains(key: string, value: unknown) {
+        if (key === "payload") { assert.deepEqual(value, { mediaType: "video" }); videoOnly = true; }
+        else assert.deepEqual(value, { preparedManually: true, editorialPlan: false });
+        return query;
+      },
+      order(key: string, options: { ascending: boolean }) {
+        assert.ok(key === "created_at" || key === "id");
+        assert.equal(options.ascending, false);
+        return query;
+      },
+      async limit(n: number) {
+        assert.equal(projection, "media_type:payload->>mediaType");
+        assert.equal(n, 9);
+        recentReads++;
+        if (unavailable) return { error: "offline", data: null };
+        return { error: null, data: history.slice(-n).map(row => ({media_type: row.mediaType})) };
+      },
+      then(resolve: (result: unknown) => void) {
+        resolve({count: videoOnly ? history.filter(row => row.mediaType === "video").length : history.length, error: null});
+      },
+    };
+    return query;
+  } };
+  const check = () => loadInstantMediaMixState(supabase, "account-A", {}, mix);
+  const next = await check();
+  assert.equal(next.mediaChoice, "libraryVideo");
+  assert.equal(next.videoPublications, 1, "an imported video replaced with a photo remains a photo");
+  for (let distance = 1; distance <= 9; distance++) {
+    const recent = history[history.length - distance];
+    recent.mediaType = "video";
+    assert.equal((await check()).mediaChoice, "librarySingle");
+    recent.mediaType = "image";
+  }
+  unavailable = true;
+  const cautious = await check();
+  assert.equal(cautious.mediaChoice, "librarySingle");
+  assert.equal(cautious.historyAvailable, false);
+  const videoOnly = await loadInstantMediaMixState(supabase, "account-A", {}, { ...mix, librarySingle:0, libraryVideo:50, video8s:50 });
+  assert.equal(videoOnly.mediaKind, "video");
+  history.push({mediaChoice: "libraryVideo", mediaType: "image"});
+  assert.equal((await check()).mediaChoice, "librarySingle", "no catch-up after a fallback");
+  assert.equal(recentReads, 11, "read recent posts only for a mixed video candidate");
+});
+
+test("the library needs no image or video quota, even if the generation wallet is unavailable",async()=>{
+  const forbidden = async () => { throw new Error("No generation quota lookup expected"); };
+  for (const mediaChoice of ["librarySingle","libraryVideo","imageBank"]) {
+    const load=runtimeModules({
+      "@/lib/supabaseAdmin":{supabaseAdmin:{}},
+      "@/lib/aiMediaGenerationQuota":{getAiMediaQuotaSnapshot:forbidden},
+      "@/lib/dashboardEditionServer":{getDashboardEditionForAccountId:forbidden},
+      "@/lib/aiUsageQuota":{isAdminUserForAi:forbidden},
+      "@/lib/inrAgentInstantMediaState":{loadInstantMediaMixState:async()=>({mediaChoice})},
+    });
+    const api=load<typeof import("../../lib/inrAgentManualCreditAvailabilityServer.ts")>("lib/inrAgentManualCreditAvailabilityServer.ts");
+    const result=await api.getInrAgentManualPublishCreditAvailability({accountId:"account",actorAuthUserId:"owner",automation:sanitizeInrAgentAutomationSettings("publish",{})});
+    assert.equal(result.ready,true);
+    assert.equal(result.allowed,true);
+    assert.equal(result.required,0);
   }
 });
 

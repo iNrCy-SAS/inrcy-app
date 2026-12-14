@@ -4,7 +4,9 @@ import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { buildStorageContentUrl } from "@/lib/storageContentUrl";
 import { type InrAgentAutomationSettings, type InrAgentPreferredMediaSource, type InrAgentTheme } from "@/lib/inrAgentSettings";
-import type { InrAgentPublicationMediaChoice } from "@/lib/inrAgentPublicationMediaMix";
+import { isInrAgentLibraryChoice, type InrAgentPublicationMediaChoice } from "@/lib/inrAgentPublicationMediaMix";
+import { isInrAgentLibraryMedia } from "@/lib/inrAgentLibraryImages";
+import { normalizeTransferredMediaMetadata } from "@/lib/mediaMetadataTransfer";
 import { InrAgentMediaUnderstandingError } from "@/lib/inrAgentMediaUnderstandingError";
 import { type JsonRecord, type ImageBankAsset, type RecentMediaUsage, type MediaSelectionAttempt, type InrAgentPublicationPreparationContext } from "@/lib/inrAgentPublicationPreparationTypes";
 import { cleanList, cleanText, asRecord, normalizeCatalogSlug, getBusinessProfession } from "@/lib/inrAgentPublicationPreparationPolicy";
@@ -88,12 +90,15 @@ function collectPayloadMediaUsage(usage: RecentMediaUsage, payload: unknown) {
     "video_asset",
     "selectedMedia",
     "selected_media",
+    "imageAssets",
+    "image_assets",
+    "mediaAssets",
   ]) {
     rememberMediaReferences(usage, record[key]);
   }
 }
 
-async function loadRecentMediaUsage(userId: string): Promise<RecentMediaUsage> {
+export async function loadRecentMediaUsage(userId: string): Promise<RecentMediaUsage> {
   const cutoff = new Date(
     Date.now() - MEDIA_REUSE_EXCLUSION_DAYS * 24 * 60 * 60 * 1000
   ).toISOString();
@@ -219,6 +224,32 @@ export function getRecentMediaTrace(usage: RecentMediaUsage) {
   };
 }
 
+function importedLibraryQuery(userId: string, kind: "image" | "video") {
+  return supabaseAdmin.from("pro_media_library")
+    .select("id,user_id,bucket_name,storage_path,source,media_type,mime_type,detected_mime_type,size_bytes,duration_seconds,width,height,title,tags,is_active,upload_status,original_deleted_at,usage_count,last_used_at,media_metadata,client_media_key")
+    .eq("user_id", userId)
+    .eq("bucket_name", PRO_MEDIA_BUCKET)
+    .eq("source", "mediatheque")
+    .eq("media_type", kind)
+    .eq("is_active", true)
+    .eq("upload_status", "uploaded")
+    .is("original_deleted_at", null);
+}
+
+function importedLibraryAsset(row: JsonRecord, kind: "image" | "video", matchLevel: string): ImageBankAsset {
+  const storagePath = String(row.storage_path);
+  const { width, height, durationSeconds } = normalizeTransferredMediaMetadata(row);
+  return {
+    id: String(row.id), bucket: PRO_MEDIA_BUCKET, storagePath,
+    url: buildStorageContentUrl(PRO_MEDIA_BUCKET, storagePath) || "",
+    title: cleanText(row.title, 180), tags: cleanList(row.tags, 30, 60),
+    sector: "", job: "", orientation: "", width, height,
+    source: "pro_media_library", librarySource: "pro_media_library", matchLevel,
+    mediaType: kind, kind, mimeType: cleanText(row.mime_type, 120), size: Number(row.size_bytes),
+    duration: kind === "video" ? durationSeconds : null,
+  };
+}
+
 async function pickMediaFromProLibrary(args: {
   userId: string;
   business: JsonRecord | null;
@@ -239,66 +270,23 @@ async function pickMediaFromProLibrary(args: {
     )
   );
 
-  async function sign(
-    row: any,
-    matchLevel: "pro_library_business_match" | "pro_library_owned_fallback"
-  ): Promise<ImageBankAsset | null> {
-    if (!row?.storage_path) return null;
-    const bucket = cleanText(row.bucket_name, 80) || PRO_MEDIA_BUCKET;
-    const storagePath = String(row.storage_path);
-    const contentUrl = buildStorageContentUrl(bucket, storagePath);
-    const mediaType = row.media_type === "video" ? "video" : "image";
-    const size = Number(row.size_bytes || 0);
-    const duration = Number(row.duration_seconds || 0);
-    if (mediaType === "video" && args.videoDurationSeconds === 8 && Math.abs(duration - 8) > 0.1) return null;
-
-    return {
-      id: String(row.id || ""),
-      bucket,
-      storagePath,
-      url: contentUrl || "",
-      title: cleanText(row.title, 180),
-      sector: cleanText(sector, 80),
-      job: cleanText(profession, 80),
-      tags: Array.isArray(row.tags)
-        ? row.tags.map((tag: unknown) => cleanText(tag, 60)).filter(Boolean)
-        : [],
-      orientation: "",
-      source: "pro_media_library",
-      librarySource: "pro_media_library",
-      matchLevel,
-      mediaType,
-      kind: mediaType,
-      mimeType:
-        cleanText(row.mime_type, 120) ||
-        (mediaType === "video" ? "video/mp4" : "image/jpeg"),
-      size: Number.isFinite(size) && size > 0 ? size : null,
-      duration: Number.isFinite(duration) && duration > 0 ? duration : null,
-    };
-  }
-
   try {
-    const select =
-      "id,bucket_name,storage_path,media_type,mime_type,size_bytes,duration_seconds,title,tags,usage_count,last_used_at,created_at";
-    const preferredTypes = args.preferredTypes.length
-      ? args.preferredTypes
-      : ["image"];
-
+    const preferredTypes: Array<"image" | "video"> = args.preferredTypes.length ? args.preferredTypes : ["image"];
     for (const mediaType of preferredTypes) {
+      const eligible = (row: JsonRecord) => isInrAgentLibraryMedia(row, mediaType, args.userId) &&
+        (mediaType !== "video" || args.videoDurationSeconds !== 8 || Math.abs(Number(row.duration_seconds || 0) - 8) <= 0.1);
+      const sign = (row: JsonRecord, level: string) => ({
+        ...importedLibraryAsset(row, mediaType, level), sector: cleanText(sector, 80), job: cleanText(profession, 80),
+      });
       for (const token of searchTokens) {
         const safeToken = token.replaceAll(",", " ");
-        const { data } = await supabaseAdmin
-          .from("pro_media_library")
-          .select(select)
-          .eq("user_id", args.userId)
-          .eq("is_active", true)
-          .eq("media_type", mediaType)
+        const { data } = await importedLibraryQuery(args.userId, mediaType)
           .or(`title.ilike.%${safeToken}%,storage_path.ilike.%${safeToken}%`)
           .order("usage_count", { ascending: true })
           .order("created_at", { ascending: false })
           .limit(40);
 
-        const originalRows = Array.isArray(data) ? data : [];
+        const originalRows = Array.isArray(data) ? data.filter(eligible) : [];
         const rows = filterRecentlyUsedRows(
           originalRows,
           "pro_media_library",
@@ -322,17 +310,12 @@ async function pickMediaFromProLibrary(args: {
       // La médiathèque du pro reste prioritaire : même sans tag métier explicite,
       // elle appartient au client. Le fallback global dangereux est interdit
       // uniquement pour la banque d'images iNrCy.
-      const { data } = await supabaseAdmin
-        .from("pro_media_library")
-        .select(select)
-        .eq("user_id", args.userId)
-        .eq("is_active", true)
-        .eq("media_type", mediaType)
+      const { data } = await importedLibraryQuery(args.userId, mediaType)
         .order("usage_count", { ascending: true })
         .order("created_at", { ascending: false })
         .limit(50);
 
-      const originalRows = Array.isArray(data) ? data : [];
+      const originalRows = Array.isArray(data) ? data.filter(eligible) : [];
       const rows = filterRecentlyUsedRows(
         originalRows,
         "pro_media_library",
@@ -641,6 +624,106 @@ async function pickDiversifiedMedia(args: {
   };
 }
 
+type ImportedLibraryCandidates = {
+  userId: string;
+  recentMediaUsage: RecentMediaUsage;
+  exclude: ImageBankAsset[];
+  kind: "video" | "image";
+};
+
+/** Fetch candidates in batches, never one request per attempted media. Keep
+ * the oldest recent uploads behind all unused ones, even across DB pages. */
+async function rotatedLibraryCandidates(
+  { userId, kind, recentMediaUsage, exclude }: ImportedLibraryCandidates,
+  firstOnly: boolean,
+): Promise<ImageBankAsset[]> {
+  const ids = new Set(exclude.map(asset => asset.id));
+  const paths = new Set(exclude.map(asset => asset.storagePath));
+  const cutoff = Date.parse(recentMediaUsage.cutoffIso);
+  const fresh: ImageBankAsset[] = [];
+  const recent: ImageBankAsset[] = [];
+  const pageSize = firstOnly ? 100 : 500;
+  try {
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await importedLibraryQuery(userId, kind)
+        .order("last_used_at", { ascending: true, nullsFirst: true })
+        .order("usage_count", { ascending: true })
+        .order("id", { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (error || !Array.isArray(data)) throw error || new Error("library_query_unavailable");
+      for (const row of data) {
+        if (!isInrAgentLibraryMedia(row, kind, userId) || ids.has(row.id) || paths.has(row.storage_path)) continue;
+        ids.add(row.id);
+        paths.add(row.storage_path);
+        const used = isRecentlyUsedMediaRow(row, "pro_media_library", recentMediaUsage) ||
+          (typeof row.last_used_at === "string" && Date.parse(row.last_used_at) >= cutoff);
+        if (used) {
+          if (!firstOnly || !recent.length) recent.push(importedLibraryAsset(row, kind, "library_import_rotation"));
+        } else {
+          fresh.push(importedLibraryAsset(row, kind, "library_import_fresh"));
+          if (firstOnly && fresh.length === 6) break;
+        }
+      }
+      if (data.length < pageSize || (firstOnly && fresh.length === 6)) break;
+    }
+    return firstOnly && fresh.length ? fresh : fresh.concat(recent);
+  } catch (error) {
+    throw new InrAgentMediaUnderstandingError("storage", error);
+  }
+}
+
+/** Duration is only a hint for the caller's channel-aware probe ordering. */
+export async function selectInrAgentLibraryFallbacks(args: ImportedLibraryCandidates): Promise<ImageBankAsset[]> {
+  return rotatedLibraryCandidates(args, false);
+}
+
+/** Strict private-library path. A stale snapshot supplies only a lookup ID.
+ * The storage reference and all publication fields must come from this account. */
+export async function pickImportedLibraryAsset(args: {
+  userId: string;
+  kind: "image" | "video";
+  recentMediaUsage: RecentMediaUsage;
+  reuseLibraryAsset?: ImageBankAsset;
+  excluded?: ImageBankAsset[];
+}) {
+  const { userId, kind, recentMediaUsage } = args;
+  const reuseId = args.reuseLibraryAsset?.id;
+  if (typeof reuseId === "string" && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(reuseId)) {
+    try {
+      const { data, error } = await importedLibraryQuery(userId, kind).eq("id", reuseId).maybeSingle();
+      if (error) throw error;
+      if (data && data.id === reuseId && isInrAgentLibraryMedia(data, kind, userId) &&
+          !args.excluded?.some(asset => asset.id === data.id || asset.storagePath === data.storage_path)) {
+        return importedLibraryAsset(data, kind, "library_import_replay");
+      }
+    } catch (error) {
+      throw new InrAgentMediaUnderstandingError("storage", error);
+    }
+  }
+  // A scheduled retry must never silently replace the reviewed video.
+  if (args.reuseLibraryAsset && kind === "video") return null;
+  return pickRotatedCandidate(await rotatedLibraryCandidates({
+    userId, kind, recentMediaUsage, exclude: args.excluded || [],
+  }, true));
+}
+
+export function inrAgentLibraryMediaSelection(media: ImageBankAsset | null, recentMediaUsage: RecentMediaUsage, ghostOnlyPublication = false) {
+  const decisionReason = ghostOnlyPublication ? "ghost_without_media" : media?.matchLevel || "library_media_unavailable";
+  const diversificationTrace = {
+    ...buildMediaDiversificationTrace({
+      proMedia: media, imageBankMedia: null, selected: media, roll: null,
+      preferredSource: "media_library", decisionReason,
+    }),
+    policyVersion: "library_import_v1",
+    policy: "active_owner_imports_only",
+    imageBankDiversificationRate: 0,
+  };
+  return {
+    recentMediaUsage, fallbackAssets: media ? [media] : [],
+    diversifiedMediaSelection: { media, diversificationTrace, proCandidate: getCandidateSummary(media), imageBankCandidate: null },
+  };
+}
+
 /** Selects account-owned/library candidates and reserves distinct carousel choices in memory. */
 export async function selectInrAgentPublicationMedia(args: {
   context: InrAgentPublicationPreparationContext;
@@ -652,12 +735,20 @@ export async function selectInrAgentPublicationMedia(args: {
   requestedImageCount: number;
   mediaChoice?: InrAgentPublicationMediaChoice;
   reuseSelection?: boolean;
+  reuseLibraryAsset?: ImageBankAsset;
   videoDurationSeconds?: 8;
 }) {
   const { business, automation, agentTheme, ghostOnlyPublication, automaticMediaKind, requestedImageCount, videoDurationSeconds } = args;
   const userId = args.context.accountId;
   const prefersExistingVideo = automaticMediaKind === "video";
   const recentMediaUsage = await loadRecentMediaUsage(userId);
+  if (isInrAgentLibraryChoice(args.mediaChoice)) {
+    const kind = args.mediaChoice === "libraryVideo" ? "video" : "image";
+    const media = ghostOnlyPublication || automaticMediaKind !== kind ? null : await pickImportedLibraryAsset({
+      userId, kind, recentMediaUsage, reuseLibraryAsset: args.reuseLibraryAsset,
+    });
+    return inrAgentLibraryMediaSelection(media, recentMediaUsage, ghostOnlyPublication);
+  }
   const bankOnly = args.mediaChoice === "imageBank";
   const preferredSource = bankOnly ? "image_bank" : automation.preferredMediaSource;
   const useExisting = args.mediaChoice ? bankOnly : automation.useImageBank;
@@ -721,7 +812,13 @@ export async function selectInrAgentReplacementImage(args: {
   recentMediaUsage: RecentMediaUsage;
   excluded: ImageBankAsset[];
   bankOnly?: boolean;
+  libraryOnly?: boolean;
 }) {
+  if (args.libraryOnly) {
+    return pickImportedLibraryAsset({
+      userId: args.context.accountId, kind: "image", recentMediaUsage: args.recentMediaUsage, excluded: args.excluded,
+    });
+  }
   const recentMediaUsage = {
     ...args.recentMediaUsage,
     proMediaIds: new Set(args.recentMediaUsage.proMediaIds),

@@ -16,7 +16,7 @@ TITRE GLOBAL
 Une idée. Vos contenus.
 </span>
 <span class="hs-title-line hs-title-line--shine">
-14 canaux de visibilité.
+12 canaux dès Basique.
 </span>
 </h1>
 </div>
@@ -173,10 +173,10 @@ Automatisations iNr’Agent avec Standard et Premium
 </span>
 <div class="hs-step-title">
 <strong>
-14 canaux pour votre visibilité
+Jusqu’à 15 canaux de visibilité
 </strong>
 <span class="hs-step-sub">
-13 canaux avec Basique et Standard ; Mails en plus avec Premium.
+12 canaux avec Basique ou Standard. Premium ajoute X, Bluesky et Mails.
 </span>
 </div>
 </div>
@@ -228,7 +228,13 @@ Automatisations iNr’Agent avec Standard et Premium
 ✓
 </div>
 </div>
-<div class="hs-channel" data-inrcy-channel-key="threads"><div class="hs-thumb"><img decoding="async" src="https://inrcy.com/wp-content/uploads/2026/08/luxury-holiday-home-scaled.jpg" alt=""></div><div class="hs-channel-copy"><strong>Threads</strong><span>Publication en cours</span></div><div class="hs-logo" style="background:#101827;color:#fff;font-weight:800" aria-hidden="true">@</div><div class="hs-check">✓</div></div><div class="hs-channel" data-inrcy-channel-key="x"><div class="hs-thumb"><img decoding="async" src="https://inrcy.com/wp-content/uploads/2026/08/luxury-holiday-home-scaled.jpg" alt=""></div><div class="hs-channel-copy"><strong>X</strong><span>Publication en cours</span></div><div class="hs-logo" style="background:#101827;color:#fff;font-weight:800" aria-hidden="true">X</div><div class="hs-check">✓</div></div>          <!-- LINKEDIN -->
+<div class="hs-channel" data-inrcy-channel-key="threads"><div class="hs-thumb"><img decoding="async" src="https://inrcy.com/wp-content/uploads/2026/08/luxury-holiday-home-scaled.jpg" alt=""></div><div class="hs-channel-copy"><strong>Threads</strong><span>Publication en cours</span></div><div class="hs-logo" style="background:#101827;color:#fff;font-weight:800" aria-hidden="true">@</div><div class="hs-check">✓</div></div><div class="hs-channel" data-inrcy-channel-key="x"><div class="hs-thumb"><img decoding="async" src="https://inrcy.com/wp-content/uploads/2026/08/luxury-holiday-home-scaled.jpg" alt=""></div><div class="hs-channel-copy"><strong>X · Premium</strong><span>Publication en cours</span></div><div class="hs-logo" style="background:#101827;color:#fff;font-weight:800" aria-hidden="true">X</div><div class="hs-check">✓</div></div>
+<div class="hs-channel" data-inrcy-channel-key="bluesky"><div class="hs-thumb"><img decoding="async" src="https://inrcy.com/wp-content/uploads/2026/08/luxury-holiday-home-scaled.jpg" alt=""></div><div class="hs-channel-copy"><strong>Bluesky · Premium</strong><span>Publication en cours</span></div><div class="hs-logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="28" height="28" aria-hidden="true">
+  <title>Bluesky</title>
+  <!-- https://bsky.social/about/brand-assets/butterfly/bluesky_media_kit_logo_transparent_3.svg -->
+  <circle cx="400" cy="400" r="400" fill="#0560FF"/>
+  <path fill="#fff" transform="translate(116 149.5)" d="M123.121 33.6637C188.241 82.5526 258.281 181.681 284 234.873C309.719 181.681 379.759 82.5526 444.879 33.6637C491.866 -1.61183 568 -28.9064 568 57.9464C568 75.2916 558.055 203.659 552.222 224.501C531.947 296.954 458.067 315.434 392.347 304.249C507.222 323.8 536.444 388.56 473.333 453.32C353.473 576.312 301.061 422.461 287.631 383.039C285.169 375.812 284.017 372.431 284 375.306C283.983 372.431 282.831 375.812 280.369 383.039C266.939 422.461 214.527 576.312 94.6667 453.32C31.5556 388.56 60.7778 323.8 175.653 304.249C109.933 315.434 36.0535 296.954 15.7778 224.501C9.94525 203.659 0 75.2916 0 57.9464C0 -28.9064 76.1345 -1.61183 123.121 33.6637Z"/>
+</svg></div><div class="hs-check">✓</div></div>          <!-- LINKEDIN -->
 <div class="hs-channel">
 <div class="hs-thumb">
 <img decoding="async" src="https://inrcy.com/wp-content/uploads/2026/08/luxury-holiday-home-scaled.jpg" alt="">
@@ -680,7 +686,7 @@ par mois avec Basique
 </div>
 <div class="hs-offer-benefit">
 <span>✓</span>
-14 canaux de visibilité
+Jusqu’à 15 canaux de visibilité
 </div>
 <div class="hs-offer-benefit">
 <span>✓</span>
@@ -2202,11 +2208,11 @@ mobileHero.innerHTML = `
 <i></i>
 <span>contenus adaptés</span>
 <i></i>
-<span>14 canaux de visibilité</span>
+<span>Jusqu’à 15 canaux de visibilité</span>
 </div>
 <p class="hmc-subtitle">
 Générez, adaptez et diffusez vos contenus.
-<strong>13 canaux avec Basique et Standard ; Mails en plus avec Premium.</strong>
+<strong>12 canaux avec Basique ou Standard. Premium ajoute X, Bluesky et Mails.</strong>
 </p>
 </div>
 <div class="hmc-offer">
@@ -2339,7 +2345,13 @@ Choisissez votre abonnement dans l’application après inscription.
 <path d="M13.4 20v-6.1h2.1l.4-2.5h-2.5V9.8c0-.7.2-1.2 1.2-1.2H16V6.4c-.2 0-1-.1-2-.1-2 0-3.3 1.2-3.3 3.5v1.6H8.6v2.5h2.1V20h2.7z" fill="#fff"/>
 </svg>
 </span>
-<span class="hmc-channel-logo" aria-label="Threads" style="background:#101827;color:#fff;font-weight:800">@</span><span class="hmc-channel-logo" aria-label="X" style="background:#101827;color:#fff;font-weight:800">X</span>            <span class="hmc-channel-logo" aria-label="LinkedIn">
+<span class="hmc-channel-logo" aria-label="Threads" style="background:#101827;color:#fff;font-weight:800">@</span><span class="hmc-channel-logo" aria-label="X · Premium" style="background:#101827;color:#fff;font-weight:800">X</span>
+<span class="hmc-channel-logo" aria-label="Bluesky · Premium"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="28" height="28" aria-hidden="true">
+  <title>Bluesky</title>
+  <!-- https://bsky.social/about/brand-assets/butterfly/bluesky_media_kit_logo_transparent_3.svg -->
+  <circle cx="400" cy="400" r="400" fill="#0560FF"/>
+  <path fill="#fff" transform="translate(116 149.5)" d="M123.121 33.6637C188.241 82.5526 258.281 181.681 284 234.873C309.719 181.681 379.759 82.5526 444.879 33.6637C491.866 -1.61183 568 -28.9064 568 57.9464C568 75.2916 558.055 203.659 552.222 224.501C531.947 296.954 458.067 315.434 392.347 304.249C507.222 323.8 536.444 388.56 473.333 453.32C353.473 576.312 301.061 422.461 287.631 383.039C285.169 375.812 284.017 372.431 284 375.306C283.983 372.431 282.831 375.812 280.369 383.039C266.939 422.461 214.527 576.312 94.6667 453.32C31.5556 388.56 60.7778 323.8 175.653 304.249C109.933 315.434 36.0535 296.954 15.7778 224.501C9.94525 203.659 0 75.2916 0 57.9464C0 -28.9064 76.1345 -1.61183 123.121 33.6637Z"/>
+</svg></span>            <span class="hmc-channel-logo" aria-label="LinkedIn">
 <svg viewBox="0 0 24 24">
 <rect width="24" height="24" rx="7" fill="#0A66C2"/>
 <circle cx="7.2" cy="8" r="1.4" fill="#fff"/>
@@ -3315,7 +3327,7 @@ vos canaux et votre communication.
 <strong>Connectez tous vos canaux</strong>
 <p>
 Facebook, Instagram, LinkedIn, Google Business,
-Threads, TikTok, YouTube, Pinterest, X et Site Web. Mails est disponible avec Premium.
+Threads, TikTok, YouTube, Pinterest, iNr’Search et Site Web. Premium ajoute X, Bluesky et Mails.
 </p>
 </div>
 </div>

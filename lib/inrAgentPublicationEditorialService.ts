@@ -1,7 +1,7 @@
 import "server-only";
 
 import { type AiMediaSubjectSource } from "@/lib/aiMediaSubject";
-import type { InrAgentPublicationMediaChoice } from "@/lib/inrAgentPublicationMediaMix";
+import { isInrAgentExistingMediaChoice, isInrAgentLibraryChoice, type InrAgentPublicationMediaChoice } from "@/lib/inrAgentPublicationMediaMix";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { type BoosterChannels, type BoosterRecentPublication, type BoosterTheme } from "@/lib/boosterPrompt";
 import { normalizeInrAgentPublicationIdeas, type InrAgentAutomationSettings, type InrAgentTone } from "@/lib/inrAgentSettings";
@@ -93,6 +93,13 @@ export async function prepareInrAgentEditorialIdea(args: {
       ? plannedTheme
       : chooseTheme(automation.allowedThemes, recentPublications);
   const boosterTheme = agentThemeToBoosterTheme[agentTheme] || "conseil";
+  const instantActionId = editorialTarget ? null : randomUUID();
+  if (isInrAgentLibraryChoice(args.mediaChoice)) {
+    // Choose only an allowed theme. The actual photo or video is analysed
+    // before writing, without consulting or reserving any queued idea.
+    return { ok: true as const, agentTone, businessProfession, agentTheme, boosterTheme,
+      instantActionId, reservedInstantIdea: false, runtimeFocus: null, idea: "" };
+  }
   const publicationIdeas = normalizeInrAgentPublicationIdeas(
     automation.metadata?.publicationIdeas
   ).filter(Boolean);
@@ -102,7 +109,6 @@ export async function prepareInrAgentEditorialIdea(args: {
     userId,
     publicationIdeas,
   });
-  const instantActionId = editorialTarget ? null : randomUUID();
   let reservedInstantIdea = false;
   const historicalSubjects = [
     ...recentPublications.flatMap((publication) => [
@@ -133,9 +139,10 @@ export async function prepareInrAgentEditorialIdea(args: {
       historicalSubjects,
       seed: `${userId}:inr-agent-instant`,
     })[0]?.focus || null;
-  const prefersExistingMedia = args.mediaChoice ? args.mediaChoice === "imageBank"
+  const prefersExistingMedia = args.mediaChoice ? isInrAgentExistingMediaChoice(args.mediaChoice)
     : automation.useImageBank && automation.preferredMediaSource !== "ai_generation";
   let runtimeFocus = prefersExistingMedia ? null : editorialTarget?.plan.focus || null;
+  if (runtimeFocus?.source === "library_media") runtimeFocus = buildInstantFocus([]);
   if (editorialTarget && runtimeFocus?.source === "professional_idea") {
     const ideaRow = matchingInrAgentPublicationIdeaRow(ideaRows, runtimeFocus.subject);
     const previouslyGenerated = wasInrAgentPublicationIdeaPreviouslyGenerated({

@@ -1,17 +1,52 @@
-export const INR_AGENT_PUBLICATION_MEDIA_CHOICES = ["singleImage", "carousel3", "carousel5", "video8s", "imageBank"] as const;
+const legacyChoices = ["singleImage", "carousel3", "carousel5", "video8s", "imageBank"] as const;
+export const INR_AGENT_PUBLICATION_MEDIA_CHOICES = [...legacyChoices, "librarySingle", "libraryVideo"] as const;
 export type InrAgentPublicationMediaChoice = typeof INR_AGENT_PUBLICATION_MEDIA_CHOICES[number];
 export type InrAgentPublicationMediaMix = Record<InrAgentPublicationMediaChoice, number>;
 
-const empty = (): InrAgentPublicationMediaMix => ({ singleImage: 0, carousel3: 0, carousel5: 0, video8s: 0, imageBank: 0 });
+const mixedVideoPercent = 10;
+
+/** Automatic photo/video selections share a common cadence even across source changes. */
+export function inrAgentMixedVideoInterval(mix?: InrAgentPublicationMediaMix): number | undefined {
+  return mix && mix.video8s + (mix.libraryVideo ?? 0) === mixedVideoPercent ? 100 / mixedVideoPercent : undefined;
+}
+
+const empty = (): InrAgentPublicationMediaMix => ({
+  singleImage: 0, carousel3: 0, carousel5: 0, video8s: 0, imageBank: 0, librarySingle: 0, libraryVideo: 0,
+});
+
+export function isInrAgentLibraryChoice(value: unknown): value is "librarySingle" | "libraryVideo" {
+  return value === "librarySingle" || value === "libraryVideo";
+}
+
+export function isInrAgentExistingMediaChoice(value: unknown): value is "imageBank" | "librarySingle" | "libraryVideo" {
+  return value === "imageBank" || isInrAgentLibraryChoice(value);
+}
+
+export function isInrAgentVideoChoice(value: unknown): value is "video8s" | "libraryVideo" {
+  return value === "video8s" || value === "libraryVideo";
+}
+
+export function inrAgentPublicationImageCount(value: unknown): 0 | 1 | 3 | 5 {
+  return isInrAgentVideoChoice(value) ? 0 : value === "carousel5" ? 5 : value === "carousel3" ? 3 : 1;
+}
+
+/** Do not invalidate scheduled slots and paid checkpoints on an upgrade alone. */
+export function inrAgentPublicationMediaMixSignature(mix: InrAgentPublicationMediaMix) {
+  return mix.librarySingle || mix.libraryVideo ? JSON.stringify(mix) : JSON.stringify(mix, [...legacyChoices]);
+}
 
 export function isInrAgentPublicationMediaChoice(value: unknown): value is InrAgentPublicationMediaChoice {
   return INR_AGENT_PUBLICATION_MEDIA_CHOICES.some(choice => choice === value);
 }
 
 export function parseInrAgentPublicationMediaMix(value: unknown): InrAgentPublicationMediaMix | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== INR_AGENT_PUBLICATION_MEDIA_CHOICES.length) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const size = Object.keys(value).length;
+  const choices = size === legacyChoices.length ? legacyChoices : INR_AGENT_PUBLICATION_MEDIA_CHOICES;
+  if (size !== choices.length) return undefined;
   const record = value as Record<string, unknown>, mix = empty();
-  for (const choice of INR_AGENT_PUBLICATION_MEDIA_CHOICES) {
+  for (const choice of choices) {
+    if (!Object.hasOwn(record, choice)) return undefined;
     const percent = record[choice];
     if (typeof percent !== "number" || !Number.isInteger(percent) || percent < 0 || percent > 100) return undefined;
     mix[choice] = percent;
@@ -29,16 +64,21 @@ export function automaticInrAgentPublicationMediaMix(selected: InrAgentPublicati
     return mix;
   }
 
-  // With alternatives, one video per ten posts. A bank image is a single
-  // image as well. Split their remaining share equally if both are enabled.
-  mix.video8s = selected.video8s > 0 ? 10 : 0;
-  const stillShare = 100 - mix.video8s;
-  if (selected.singleImage > 0 || selected.imageBank > 0) {
+  // Split a family's share across its selected sources, with deterministic
+  // integer rounding so the visible percentages and the 100-slot cycle agree.
+  const videos = active.filter(isInrAgentVideoChoice);
+  const singles = active.filter(key => key === "singleImage" || key === "imageBank" || key === "librarySingle");
+  const videoShare = !videos.length ? 0 : videos.length === active.length ? 100 : mixedVideoPercent;
+  for (const key of videos) mix[key] = videoShare / videos.length;
+  if (videoShare === 100) return mix;
+  const stillShare = 100 - videoShare;
+  if (singles.length) {
     mix.carousel3 = selected.carousel3 > 0 ? 20 : 0;
     mix.carousel5 = selected.carousel5 > 0 ? 10 : 0;
-    const singles = stillShare - mix.carousel3 - mix.carousel5;
-    mix.singleImage = selected.singleImage > 0 ? (selected.imageBank > 0 ? singles / 2 : singles) : 0;
-    mix.imageBank = singles - mix.singleImage;
+    const share = stillShare - mix.carousel3 - mix.carousel5;
+    singles.forEach((key, index) => {
+      mix[key] = Math.floor(share / singles.length) + (index < share % singles.length ? 1 : 0);
+    });
   } else {
     // When only carousels are available, prefer the shorter one.
     mix.carousel5 = selected.carousel5 > 0 ? (selected.carousel3 > 0 ? 30 : stillShare) : 0;
@@ -66,17 +106,28 @@ export function toggleInrAgentPublicationMediaChoice(mix: InrAgentPublicationMed
 /** Smooth weighted rotation over a deterministic cycle of 100 publications.
  * The ordinal is independent of the current planning window and survives retries. */
 export function inrAgentWeightedPublicationChoice(sequence: number, mix: InrAgentPublicationMediaMix): InrAgentPublicationMediaChoice {
-  const active = INR_AGENT_PUBLICATION_MEDIA_CHOICES.filter(key => mix[key] > 0);
-  const balance = empty();
   const index = (Math.max(1, Number.isFinite(sequence) ? Math.floor(sequence) : 1) - 1) % 100;
+  // Place video independently of the mix of still images. Sharing the same
+  // slot across selections avoids bunching videos when a box is toggled.
+  const interval = inrAgentMixedVideoInterval(mix);
+  const offset = interval ? Math.floor(interval / 2) : 0;
+  if (interval && (index + 1) % interval === offset) {
+    const videoIndex = Math.floor(index / interval);
+    const generatedThrough = (count: number) => Math.round(count * mix.video8s / mixedVideoPercent);
+    return generatedThrough(videoIndex + 1) > generatedThrough(videoIndex) ? "video8s" : "libraryVideo";
+  }
+  const active = INR_AGENT_PUBLICATION_MEDIA_CHOICES.filter(key => mix[key] > 0 && !(interval && isInrAgentVideoChoice(key)));
+  const balance = empty();
+  const videoSlotsBefore = interval ? Math.floor((index + offset) / interval) : 0;
+  const position = index - videoSlotsBefore;
   let choice = active[0];
-  for (let slot = 0; slot <= index; slot++) {
+  for (let slot = 0; slot <= position; slot++) {
     choice = active[0];
     for (const key of active) {
       balance[key] += mix[key];
       if (balance[key] > balance[choice]) choice = key;
     }
-    balance[choice] -= 100;
+    balance[choice] -= interval ? 100 - mixedVideoPercent : 100;
   }
   return choice;
 }
