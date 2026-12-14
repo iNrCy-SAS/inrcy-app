@@ -22,7 +22,7 @@ function nodes(value: unknown): RenderNode[] {
   return [node, ...nodes(node.props?.children)];
 }
 
-async function renderLayout(actorRole: Role, accountRole: Role, options: { actorId?: string; accountId?: string; accountLookupFails?: boolean; status?: string; approved?: Record<string,unknown>; approvedLookupFails?: boolean; directSignup?: boolean; contract?: boolean } = {}) {
+async function renderLayout(actorRole: Role, accountRole: Role, options: { actorId?: string; accountId?: string; accountLookupFails?: boolean; status?: string; approved?: Record<string,unknown>; approvedLookupFails?: boolean; directSignup?: boolean; contract?: boolean; legacyX?: boolean } = {}) {
   const actorId = options.actorId || FULL_PRODUCT_REVIEWER_ACCOUNT_ID;
   const accountId = options.accountId || actorId;
   const subscription = { status: options.status || "active", plan: options.directSignup ? "Basic" : "Premium", app_edition: options.directSignup ? "basic" : "premium", stripe_subscription_id: options.contract ? "sub_verified" : null };
@@ -56,7 +56,7 @@ async function renderLayout(actorRole: Role, accountRole: Role, options: { actor
     if (id === "@/lib/supabaseAdmin") return { supabaseAdmin: database };
     if (id === "@/lib/xChannelAccess") return { hasLegacyXChannelAccess: async (selected: string) => {
       assert.equal(selected, accountId);
-      return false;
+      return options.legacyX === true;
     } };
     if (id === "@/lib/premiumSocialAccess") return { hasSnapchatAccess: async () => false, hasPremiumSocialAccess: async (selected: string) => {
       assert.equal(selected, accountId);
@@ -109,6 +109,20 @@ test("unpaid direct signup renders the Basic dashboard with paid actions locked"
   const paid = await renderLayout("user", "user", { actorId: "ordinary-user", status: "active", directSignup: true, contract: true });
   assert.equal(paid.access.paidActionsLocked, false);
   assert.equal(paid.basicGate.locked, false);
+});
+
+test("active Basic keeps X for existing establishments only, without unlocking the other Premium channels", async () => {
+  for (const legacyX of [true, false]) {
+    const { edition, access, basicGate } = await renderLayout("user", "user", {
+      actorId: "ordinary-user", directSignup: true, status: "active", contract: true, legacyX,
+    });
+    assert.equal(edition.edition, "basic");
+    assert.equal(basicGate.locked, false);
+    assert.equal(access.paidActionsLocked, false);
+    assert.equal(access.xChannelAccess, legacyX);
+    assert.equal(access.premiumSocialAccess, false);
+    assert.equal(access.snapchatAccess, false);
+  }
 });
 
 test("verified Meta reviewer gets every tool and Meta pilot while commercial plan stays Premium and Admin stays false", async () => {

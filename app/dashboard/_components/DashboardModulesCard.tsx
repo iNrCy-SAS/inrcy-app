@@ -325,10 +325,9 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
   };
   const pilotTools = [
     ...signatureTools.filter((tool) => tool.tone === "statsCard"),
-    ...signatureTools.filter((tool) => !basicMode && (tool.tone === "sendCard" || tool.tone === "studioCard")),
+    ...signatureTools.filter((tool) => tool.tone === "sendCard" || tool.tone === "studioCard"),
   ];
-  const premiumTools = (basicMode ? ["siteCard"] : ["adsCard", "campaignCard", "calendarCard", "siteCard"]).map(tone => signatureTools.find(tool => tool.tone === tone)!);
-  const basicMediaTools = ["studioCard", "sendCard"].map(tone => signatureTools.find(tool => tool.tone === tone)!);
+  const premiumTools = ["adsCard", "campaignCard", "calendarCard", "siteCard"].map(tone => signatureTools.find(tool => tool.tone === tone)!);
   const renderSignatureTool = (tool: (typeof signatureTools)[number]) => (
     <article className={`${signatureStyles.signatureCard} ${signatureStyles[tool.tone]}`} key={tool.path}>
       {tool.tone === "statsCard" || tool.tone === "studioCard" || tool.tone === "sendCard" ? <ToolCardDecor tone={tool.tone} /> : null}
@@ -440,29 +439,19 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
           {generator}
           <section className={`${signatureStyles.panel} ${signatureStyles.creationPanel}`} aria-labelledby="dashboard-pilot-title" id={DASHBOARD_GEARBOX_ANCHOR_ID}>
             <header className={signatureStyles.panelHeader}>
-              <h3 id="dashboard-pilot-title"><span className={signatureStyles.headingIcon} aria-hidden="true"><ToolGlyph kind="stats" /></span>{basicMode ? signatureT("basicActivityTitle") : copy.pilotTitle}</h3>
+              <h3 id="dashboard-pilot-title"><span className={signatureStyles.headingIcon} aria-hidden="true"><ToolGlyph kind="stats" /></span>{copy.pilotTitle}</h3>
             </header>
-            <div className={`${signatureStyles.signatureGrid}${basicMode ? ` ${signatureStyles.basicStatsGrid}` : ""}`} data-dashboard-relationship-tools="true" data-dashboard-standard-secondary-tools={standardMode ? "true" : undefined} data-dashboard-premium-secondary-tools={!standardMode ? "true" : undefined}>
+            <div className={signatureStyles.signatureGrid} data-dashboard-relationship-tools="true" data-dashboard-standard-secondary-tools={standardMode ? "true" : undefined} data-dashboard-premium-secondary-tools={!standardMode ? "true" : undefined}>
               {pilotTools.map(renderSignatureTool)}
             </div>
           </section>
 
-          {basicMode ? (
-          <section className={`${signatureStyles.panel} ${signatureStyles.pilotPanel} ${signatureStyles.basicMediaPanel}`} aria-labelledby="dashboard-basic-media-title">
-            <header className={signatureStyles.panelHeader}>
-              <h3 id="dashboard-basic-media-title"><span className={signatureStyles.headingIcon} aria-hidden="true"><ToolGlyph kind="image" /></span>{signatureT("basicMediaTitle")}</h3>
-            </header>
-            <div className={`${signatureStyles.signatureGrid} ${signatureStyles.basicMediaGrid}`} data-dashboard-basic-media-tools="true">
-              {basicMediaTools.map(renderSignatureTool)}
-            </div>
-          </section>
-          ) : null}
-          <section className={`${signatureStyles.panel} ${basicMode ? signatureStyles.basicPremiumPanel : signatureStyles.pilotPanel}`} aria-labelledby="dashboard-premium-title">
+          <section className={`${signatureStyles.panel} ${signatureStyles.pilotPanel}`} aria-labelledby="dashboard-premium-title">
             <header className={signatureStyles.panelHeader}>
               <h3 id="dashboard-premium-title">
                 <span className={`${signatureStyles.headingIcon} ${signatureStyles.premiumHeadingIcon}`} aria-hidden="true"><DashboardPremiumCrown /></span>
                 {copy.premiumTitle}
-                {standardMode && !basicMode ? <button type="button" className={signatureStyles.premiumGateLock} aria-label={helpT("viewOffers")} title={helpT("viewOffers")} onClick={() => startPanelOpening("abonnement")} data-testid="dashboard-premium-unlock"><DashboardPremiumLockIcon variant="luxury" /></button> : null}
+                {standardMode ? <button type="button" className={signatureStyles.premiumGateLock} aria-label={helpT("viewOffers")} title={helpT("viewOffers")} onClick={() => startPanelOpening("abonnement")} data-testid="dashboard-premium-unlock"><DashboardPremiumLockIcon variant="luxury" /></button> : null}
               </h3>
             </header>
             <fieldset disabled={standardMode && !onOpenSites} aria-labelledby="dashboard-premium-title" className={`${signatureStyles.signatureGrid} ${signatureStyles.premiumGrid}`} data-dashboard-premium-tools="true">
