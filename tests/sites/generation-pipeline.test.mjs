@@ -1135,3 +1135,30 @@ test('Turkish briefs retain the professional preference from creation through th
   const prompt=siteGenerationPrompt(state);
   assert.equal(prompt.brief.language,'tr');assert.match(prompt.system,/tr-TR/u);
 });
+
+test('targeted SEO limits AI to one metadata pair and leaves other pages unchanged',async()=>{
+ const entry={id:'home',title:'Conseil pour votre jardin',description:'Préparez vos projets de jardin et de terrasse avec les conseils de notre équipe et découvrez les services proposés.'};
+ const f=harness({http:()=>({durationMs:1000,value:{pages:[entry]}})});
+ const source=structuredClone(f.project);
+ const result=await f.run({source,mode:'seo',instruction:'[GENERATED_SEO:home:metadata] Clarifier le titre et la description de notre activité de conseil.'});
+ assert.equal(f.h.requests.length,1);
+ const schema=f.h.requests[0].body.text.format.schema.properties.pages;
+ assert.equal(schema.maxItems,1);assert.deepEqual(schema.items.properties.id.enum,['home']);
+ assert.deepEqual(result.seo.pages,[entry,...source.seo.pages.slice(1)]);
+ assert.deepEqual(result.pages,source.pages);
+ for(const instruction of ['[GENERATED_SEO:offre:metadata] titre','[GENERATED_SEO:home:metadata]','[GENERATED_SEO:home:text] texte']){
+  await assert.rejects(f.run({source,mode:'seo',instruction}),e=>e.code==='SITE_INVALID_REQUEST');
+ }
+ assert.equal(f.h.requests.length,1);
+});
+test('audit recommendation uses one scoped SEO call with one validated description, never an entire site',async()=>{
+ const values=['Préparez vos projets de jardin et de terrasse avec les conseils de notre équipe et découvrez les services proposés.'];
+ const f=harness({http:()=>({durationMs:1000,value:{values}})}), source=structuredClone(f.project);
+ const result=await f.run({source,mode:'seo',instruction:'[GENERATED_SEO:home:description] Reformuler uniquement la description en double.'});
+ assert.equal(f.h.requests.length,1);
+ assert.deepEqual(result.correction,{field:'description',values});
+ assert.deepEqual(result.pages,source.pages);
+ assert.deepEqual(Object.keys(f.h.requests[0].body.text.format.schema.properties),['values']);
+ const bad=harness({http:()=>({durationMs:1000,value:{values:['<script>test</script>']}})});
+ await assert.rejects(bad.run({source,mode:'seo',instruction:'[GENERATED_SEO:home:title] Corriger le titre.'}));
+});

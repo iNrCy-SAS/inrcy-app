@@ -20,7 +20,7 @@ for (const engine of [chromium,webkit]) test(engine.name()+' shows the three Wor
   try {
     const {page,requests,errors} = await openFixture(browser,null,async()=>{});
     await shell(page);
-    const submit = button(page, words.connectAction);
+    const submit = button(page, words.wpConnect);
     await submit.waitFor();
     for (const [width,height,fit,wide,shot] of [[1280,720,true,true,'ordinateur'],[390,844,true,false,'mobile'],[320,568,false,false],[844,390,false,true]]) {
       await page.setViewportSize({width,height});
@@ -73,7 +73,7 @@ test('rejects invalid addresses and passwords locally, clears the secret and ope
       return {ok:true,connection:site};
     });
     const url = field(page,words.connectUrl), user = field(page,words.connectUsername);
-    const password = field(page,words.connectPassword), submit = button(page,words.connectAction);
+    const password = field(page,words.connectPassword), submit = button(page,words.wpConnect);
     await submit.click();
     assert.equal(await url.getAttribute('aria-invalid'),'true');
     await user.fill('atelier');
@@ -129,7 +129,7 @@ test('a successful retest opens pages, permission details remain available and c
     await button(page,words.connectionRetest).click();
     await page.getByRole('button',{name:/Accueil/}).waitFor();
     assert.deepEqual(requests[1].body,{id:site.id,version:site.version});
-    await button(page,words.workspaceConnection).click();
+    await button(page,words.wordpressAccessTitle).click();
     await page.getByText(words.connectionTotal_pages).waitFor();
     await screen(page,'acces');
     await button(page,words.workspacePermissionDetails).click();
@@ -163,17 +163,17 @@ test('a malformed or unavailable connection state can only be refreshed before t
       if (all.length===3) return {ok:true,accountId:ACCOUNT,connection:null,persistence:{ready:false}};
     });
     await page.getByText(words.connectionLoadError).waitFor();
-    assert.equal(await button(page,words.connectAction).count(),0);
+    assert.equal(await button(page,words.wpConnect).count(),0);
     await button(page,words.connectionRetry).click();
     await page.getByText(words.connectionErrorStorage).waitFor();
     assert.ok(await button(page,words.workspaceContent).isDisabled());
     await button(page,words.connectionRetry).click();
-    await button(page,words.connectAction).waitFor();
-    assert.ok(await button(page,words.connectAction).isDisabled());
+    await button(page,words.wpConnect).waitFor();
+    assert.ok(await button(page,words.wpConnect).isDisabled());
     await button(page,words.connectionRetry).click();
     await page.getByText(words.connectionErrorStorage).waitFor({state:'detached'});
-    await button(page,words.connectAction).waitFor();
-    assert.ok(await button(page,words.connectAction).isEnabled());
+    await button(page,words.wpConnect).waitFor();
+    assert.ok(await button(page,words.wpConnect).isEnabled());
     assert.deepEqual(requests.map(req=>req.method),['GET','GET','GET','GET']);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }

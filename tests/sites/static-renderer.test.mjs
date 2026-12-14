@@ -51,7 +51,7 @@ test('publication-scoped CSS URLs remain immutable across versions and reject an
 });
 test('the actual full preview uses the same escaped page body and keeps publish permission gating',()=>{
  const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
- const Preview=modules({'react-dom':{createPortal:children=>children},'next-intl':{useTranslations:()=>key=>key}})('app/dashboard/sites/SiteFullPreview.tsx').default;
+ const Preview=modules({'react-dom':{createPortal:children=>children},'next-intl':{useLocale:()=> 'fr',useTranslations:()=>key=>key}})('app/dashboard/sites/SiteFullPreview.tsx').default;
  const prior=globalThis.document;globalThis.document={body:{}};
  try{for(const launchAllowed of[true,false]){const p=project(),html=renderToStaticMarkup(React.createElement(Preview,{project:p,busy:false,domain:'atelier.test',technicalUrl:null,error:null,launchAllowed,onClose(){},async onRefine(){},onChooseDomain(){},onPublish(){}}));
   assert.ok(html.includes(renderer.renderStaticSiteBody({project:p,pageId:'home'})));const button=html.match(/<button[^>]*>quickPublish[^<]*<\/button>/u)?.[0];assert.ok(button);assert.equal(/disabled/u.test(button),!launchAllowed);

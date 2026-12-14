@@ -1,5 +1,5 @@
-import type { DomainRegistrationState, DomainRegistrant, DomainRegistrationApproval } from "@/lib/sites/domainRegistrationContracts";
-import { parseDomainRegistrant, registrationHash, registrationObject, registrationUuid } from "@/lib/sites/domainRegistrationContracts";
+import type { DomainRegistrationState, DomainPaymentApproval } from "@/lib/sites/domainRegistrationContracts";
+import { registrationHash, registrationObject, registrationUuid } from "@/lib/sites/domainRegistrationContracts";
 import type { SiteDomainLaunch } from "@/lib/sites/domainLaunchContracts";
 import type { DomainSelectionMode } from "./domainSelectionClient";
 import { requestSiteJson, SiteConnectionRequestError } from "./siteConnectionClient";
@@ -18,13 +18,8 @@ export function parseDomainRegistrationState(value: unknown, accountId: string, 
   const q = value.quote, o = value.order;
   if (q !== null) {
     if (!registrationObject(q) || !registrationUuid(q.id) || q.launchId !== launchId || q.domain !== domain || !registrationUuid(q.idempotencyKey)
-      || !["building", "quoted", "unknown", "failed"].includes(String(q.phase)) || !registrationHash(q.policyHash) || !Array.isArray(q.contracts) || q.contracts.length > 16) return bad();
-    try { parseDomainRegistrant(q.registrant); } catch { return bad(); }
-    for (const contract of q.contracts) {
-      if (!registrationObject(contract) || typeof contract.name !== "string" || !contract.name.trim() || contract.name.length > 255 || typeof contract.url !== "string" || contract.url.length > 2048) return bad();
-      let url: URL; try { url = new URL(contract.url); } catch { return bad(); }
-      if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash || !["ovh.com", "ovhcloud.com"].some(host => url.hostname === host || url.hostname.endsWith("." + host))) return bad();
-    }
+      || !["building", "quoted", "unknown", "failed"].includes(String(q.phase)) || !registrationHash(q.policyHash)
+      || Object.hasOwn(q,"registrant") || Object.hasOwn(q,"contracts")) return bad();
     const quote = q.quote;
     if (q.phase === "quoted" && !registrationObject(quote)) return bad();
     if (quote !== null) {
@@ -32,7 +27,7 @@ export function parseDomainRegistrationState(value: unknown, accountId: string, 
         || quote.currency !== "EUR" || quote.duration !== "P1Y" || !date(quote.quotedAt) || !date(quote.expiresAt)
         || ![quote.quoteHash, quote.registrantHash, quote.contractsHash].every(registrationHash)
         || ![quote.registrationExclTaxCents, quote.registrationInclTaxCents, quote.taxCents, quote.renewalExclTaxCents].every(cents)
-        || Number(quote.registrationExclTaxCents) + Number(quote.taxCents) !== quote.registrationInclTaxCents || !q.contracts.length) return bad();
+        || Number(quote.registrationExclTaxCents) + Number(quote.taxCents) !== quote.registrationInclTaxCents) return bad();
     }
   }
   if (o !== null) {
@@ -42,16 +37,24 @@ export function parseDomainRegistrationState(value: unknown, accountId: string, 
       || !(o.orderId === null || Number.isSafeInteger(o.orderId) && Number(o.orderId) > 0)) return bad();
     if (o.renewalReady && o.renewalState !== "ready") return bad();
     if (o.phase !== "cancelled" && registrationObject(q) && o.quoteId !== q.id) return bad();
-    if (o.receipt !== null && (!registrationObject(o.receipt) || o.receipt.version !== 1 || o.receipt.domain !== domain || o.receipt.orderId !== o.orderId
+    if (o.receipt !== null && (!registrationObject(o.receipt) || Object.hasOwn(o.receipt,"contactId") || o.receipt.version !== 1 || o.receipt.domain !== domain || o.receipt.orderId !== o.orderId
       || o.receipt.orderStatus !== "delivered" || !date(o.receipt.observedAt) || !registrationHash(o.receipt.proofHash)
-      || ![o.receipt.registrationExclTaxCents, o.receipt.registrationInclTaxCents, o.receipt.taxCents, o.receipt.renewalQuotedExclTaxCents].every(cents))) return bad();
+      || ![o.receipt.registrationExclTaxCents, o.receipt.registrationInclTaxCents, o.receipt.taxCents, o.receipt.renewalQuotedExclTaxCents].every(cents)
+      || Number(o.receipt.registrationExclTaxCents) + Number(o.receipt.taxCents) !== o.receipt.registrationInclTaxCents)) return bad();
     if (o.phase === "registered" && !o.receipt) return bad();
+  }
+  if (value.billing !== undefined && value.billing !== null) {
+    const billing = value.billing;
+    if (!registrationObject(billing) || !date(billing.nextBillingAt) || !cents(billing.amountCents)
+      || !["quoted", "approved", "pending", "scheduled", "review"].includes(String(billing.status))) return bad();
+    if (registrationObject(q) && registrationObject(q.quote) && billing.amountCents !== q.quote.registrationInclTaxCents) return bad();
+    if (registrationObject(o) && registrationObject(o.receipt) && billing.amountCents !== o.receipt.registrationInclTaxCents) return bad();
   }
   return value as unknown as DomainRegistrationState;
 }
-export type DomainRegistrationAction = { action: "quote"; idempotencyKey: string; registrant: DomainRegistrant }
-  | { action: "resumeQuote"; quoteId: string } | { action: "approve"; quoteId: string; approval: DomainRegistrationApproval }
-  | { action: "resume"; orderId: string } | { action: "cancel"; orderId: string; expectedVersion: number };
+export type DomainRegistrationAction = { action: "quote"; idempotencyKey: string }
+  | { action: "resumeQuote"; quoteId: string } | { action: "approve"; quoteId: string; approval: DomainPaymentApproval }
+  | { action: "resume" | "refresh"; orderId: string } | { action: "cancel"; orderId: string; expectedVersion: number };
 export async function readDomainRegistration(accountId: string, launchId: string, domain: string, signal: AbortSignal): Promise<DomainRegistrationState> {
   if (!registrationUuid(accountId) || !registrationUuid(launchId)) return bad();
   return parseDomainRegistrationState(await requestSiteJson(endpoint + "?launchId=" + encodeURIComponent(launchId), accountId, signal), accountId, launchId, domain);

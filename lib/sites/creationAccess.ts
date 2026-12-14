@@ -39,7 +39,7 @@ export async function requireSiteCreationAccess(request: Request): Promise<SiteA
   return requireSiteCreationRecoveryAccess(current.accountId, current.actorId, { signal: request.signal, professionalCreation: !current.canManageInfrastructure });
 }
 export type SiteGenerationWindow = { available: boolean; nextEligibleAt: string | null; pending: boolean; reason:"pending"|"cooldown"|"insufficient_credits"|null };
-export type SiteCreationAccessState = SiteCreationAccessDecision & { ok: true; accountId: string; entitled: boolean; canPublishTechnical: boolean; canManageDomains: boolean; offer: typeof SITE_CREATION_OFFER; generationWindow: SiteGenerationWindow | null; aiEdits: SiteAiEditWindow | null };
+export type SiteCreationAccessState = SiteCreationAccessDecision & { ok: true; accountId: string; entitled: boolean; canPublishTechnical: boolean; canSelectDomain: boolean; canManageDomains: boolean; offer: typeof SITE_CREATION_OFFER; generationWindow: SiteGenerationWindow | null; aiEdits: SiteAiEditWindow | null };
 
 /** Availability is advisory in the studio. The database enforces it in journal admission. */
 async function readGenerationWindow(access: SiteAccess, signal: AbortSignal): Promise<Omit<SiteGenerationWindow,"reason"> | null> {
@@ -66,6 +66,6 @@ export async function readSiteCreationAccessState(request: Request): Promise<Sit
     const dates = [timing.nextEligibleAt,insufficient ? aiEdits.nextEligibleAt : null].filter((date):date is string=>date!==null);
     generationWindow = {available:reason === null,reason,pending:timing.pending,nextEligibleAt:timing.pending || aiEdits.unlimited ? null : dates.sort().at(-1) ?? null};
   }
-  return { ok: true, accountId: current.accountId, entitled: true, allowed, generationWindow, aiEdits, canPublishTechnical: current.canManageInfrastructure || allowed && siteProfessionalPublicationEnabled(), canManageDomains: current.canManageInfrastructure,
+  return { ok: true, accountId: current.accountId, entitled: true, allowed, generationWindow, aiEdits, canPublishTechnical: current.canManageInfrastructure || allowed && siteProfessionalPublicationEnabled(), canSelectDomain: allowed, canManageDomains: current.canManageInfrastructure,
     reason: current.canManageInfrastructure ? "internal_admin" : allowed ? "premium" : "deployment_pending", requiredPlan: "premium", offer: SITE_CREATION_OFFER };
 }

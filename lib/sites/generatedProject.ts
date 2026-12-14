@@ -182,14 +182,14 @@ export function parseGeneratedSite(value: unknown): SiteGeneratedProject | null 
   let seo: SiteGeneratedProject["seo"];
   if (Object.hasOwn(source, "seo")) {
     const rawSeo = object(source.seo);
-    if (!rawSeo || !Array.isArray(rawSeo.pages) || rawSeo.pages.length !== pages.length) return null;
+    if (!rawSeo || Object.hasOwn(rawSeo, "version") && rawSeo.version !== 2 || !Array.isArray(rawSeo.pages) || rawSeo.pages.length !== pages.length) return null;
     const byId = new Map<string, NonNullable<SiteGeneratedProject["seo"]>["pages"][number]>();
     for (const raw of rawSeo.pages) {
       const meta = object(raw);
       if (!meta || typeof meta.id !== "string" || !seen.has(meta.id) || byId.has(meta.id) || !metaText(meta.title, 70) || !metaText(meta.description, 170)) return null;
       byId.set(meta.id, { id: meta.id as SiteGeneratedPage["id"], title: meta.title, description: meta.description });
     }
-    seo = { pages: pages.map(page => byId.get(page.id)!) };
+    seo = { ...(rawSeo.version === 2 ? {version:2 as const} : {}), pages: pages.map(page => byId.get(page.id)!) };
   }
   return { id: source.id, generatedAt: source.generatedAt, title: source.title, tagline: source.tagline,
     language: source.language as SiteGeneratedProject["language"], tone: source.tone as SiteGeneratedProject["tone"], ...(source.design ? { design: source.design as SiteGeneratedProject["design"] } : {}), ...(artDirection ? { artDirection } : {}),

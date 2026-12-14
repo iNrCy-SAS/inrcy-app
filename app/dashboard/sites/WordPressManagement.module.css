@@ -12,8 +12,8 @@
   container: wordpress / size;
   overflow: auto;
 }
-.workspace, .library, .editor, .previewView, .historyView, .auditView, .reviewView,
-.reader, .composer, .composerBody, .compare, .snapshot {
+.workspace, .library, .editor, .editView, .historyView, .auditView, .reviewView,
+.reader, .compare, .snapshot {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -53,7 +53,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .workspace button { transition: none; } }
 
-.editAccess, .workspaceAlert, .actions, .toolbar, .pager, .auditSummary, .previewControls, .libraryToolbar {
+.editAccess, .workspaceAlert, .actions, .toolbar, .pager, .previewControls, .libraryToolbar {
   display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between;
   min-width: 0; gap: 10px;
 }
@@ -78,12 +78,12 @@
 .library, .editor {
   background: linear-gradient(120deg, #8da7ff08, transparent 48%), var(--wp-layer);
   border: 1px solid var(--wp-line); border-radius: 16px;
-  padding: 16px; box-shadow: inset 0 1px 0 #f6f7ff0a;
+  padding: 12px; box-shadow: inset 0 1px 0 #f6f7ff0a;
 }
 .library { container: library / inline-size; }
 .editor { container: editor / size; }
-.library h3, .toolbar h3 { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 700; }
-.kindTabs, .fieldBar, .tools, .compareSwitch, .pager > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.toolbar h3 { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 700; }
+.kindTabs, .fieldBar, .modeTools, .compareSwitch, .pager > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .kindTabs, .compareSwitch { padding: 3px; border-radius: 11px; background: var(--wp-inset); }
 .kindTabs button, .fieldBar button, .compareSwitch button { border-color: transparent; background: transparent; }
 .search {
@@ -93,11 +93,11 @@
 }
 .search input { flex: 1; min-width: 0; min-height: 38px; border: 0; background: none; }
 .search input::-webkit-search-cancel-button { display: none; }
-.search input::placeholder, .composer textarea::placeholder { opacity: .86; color: var(--wp-muted); }
+.search input::placeholder, .aiBar textarea::placeholder { opacity: .86; color: var(--wp-muted); }
 .search button, .pager button, .toolbar button { min-width: 36px; padding-inline: 9px; }
 .search button { border-color: transparent; background: transparent; }
-.list, .findings, .composerBody { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #909dc472 transparent; }
-.list, .findings { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 7px; padding-inline-end: 4px; }
+.list, .seoScroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #909dc472 transparent; }
+.list { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 7px; padding-inline-end: 4px; }
 .list .listItem {
   width: 100%; flex: 0 0 auto; min-width: 0; text-align: left; padding: 12px 14px; gap: 14px;
   border-radius: 12px; font-weight: 450; background: linear-gradient(105deg, #a4baff08, transparent 50%), var(--wp-inset);
@@ -120,69 +120,23 @@
 .itemStatus:is([data-status=failed],[data-status=conflict],[data-status=reconcile_required])::before { background: #ff997e; }
 .itemStatus:is([data-status=proposed],[data-status=future])::before { background: #8ea5ff; }
 .pager { color: var(--wp-muted); font-size: 12px; }
-@container wordpress (min-width: 890px) {
-  .panes[data-selected=true] { grid-template-columns: clamp(264px, 23cqw, 345px) minmax(0, 1fr); }
-}
-@container wordpress (max-width: 889px) {
-  .panes[data-selected=true] .library { display: none; }
-}
-@container library (max-width: 610px) {
-  .libraryToolbar { align-items: stretch; flex-direction: column; gap: 7px; }
-  .kindTabs button { flex: 1; padding-inline: 5px; }
-  .search { width: 100%; }
-  .listItem time, .listItem > svg { display: none; }
-  .list .listItem { gap: 8px; padding: 11px 9px; }
-  .itemIdentity strong { font-size: 13px; }
-  .itemIdentity small { font-size: 11px; }
-  .library h3 { font-size: 14px; }
-}
-@container library (max-width: 405px) {
-  .listItem .contentIcon { display: none; }
-  .itemStatus { font-size: 10px; max-width: 45%; }
-  .kindTabs button svg { display: none; }
-}
-
 .toolbar { gap: 10px; }
 .toolbar h3 { flex: 1; text-align: left; }
-.tools { flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--wp-line); }
-.tools button:nth-child(2) { color: var(--wp-accent); }
-.tools button, .fieldBar button { min-height: 34px; padding: 6px 10px; }
 .fieldBar { gap: 4px; flex-wrap: wrap; }
 .fieldBar > span { margin-inline-start: auto; font-size: 11px; color: var(--wp-muted); }
 .fieldBar button { font-size: 12px; min-height: 30px; padding-inline: 8px; }
 .reader { gap: 7px; }
 .reader iframe, .snapshot iframe {
   display: block; flex: 1 1 0; width: 100%; min-width: 0; min-height: 0;
-  background: #fff; border: 1px solid var(--wp-line); border-radius: 11px;
+  background: var(--wp-inset); border: 1px solid var(--wp-line); border-radius: 11px;
 }
 .compactHint, .actions p, .cost { font-size: 12px; color: var(--wp-muted); line-height: 1.45; margin: 0; }
-.previewView > .compactHint { flex: 0 1 auto; max-height: 25%; overflow-y: auto; }
-.proposalView { flex: 1 1 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(289px, 38cqw, 480px); gap: 16px; }
-.composerBody { padding-inline-end: 4px; }
-.composerBody label { font-size: 15px; font-weight: 720; line-height: 1.35; }
-.composer textarea {
-  flex: 1 0 120px; resize: none; width: 100%; min-height: 120px; padding: 13px;
-  background: var(--wp-inset); border: 1px solid var(--wp-line); border-radius: 12px;
-  line-height: 1.6; font-size: 14px;
-}
 .actions { padding-top: 10px; border-top: 1px solid var(--wp-line); flex-wrap: wrap; }
 .actions > .ctaButton { flex-shrink: 0; }
 .actions > label { display: flex; flex: 1 0 205px; gap: 9px; align-items: center; cursor: pointer; font-size: 13px; }
 .actions input { display: block; flex-shrink: 0; width: 18px; height: 18px; margin: 0; accent-color: #9faeff; }
-.composer .actions { justify-content: flex-start; }
-.composer .ctaButton { width: 100%; }
 .cost { display: block; font-weight: 650; color: var(--wp-accent); }
-.auditSummary strong { font-size: 24px; color: var(--wp-accent); line-height: 1.1; }
-.auditSummary span { flex: 1; color: var(--wp-muted); font-size: 12px; }
 .auditView .actions > div { flex: 1 0 min(100%, 300px); }
-.finding { padding: 12px 14px; border: 1px solid var(--wp-line); border-radius: 11px; background: var(--wp-inset); }
-.finding > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 16px; justify-content: space-between; }
-.finding span { display: inline-flex; gap: 6px; align-items: center; font-size: 11px; color: var(--wp-muted); }
-.finding span::before { content: ""; width: 7px; height: 7px; background: var(--wp-muted); border-radius: 50%; }
-.finding[data-status=pass] span::before { background: #45d6a5; }
-.finding[data-status=warning] span::before { background: #fbbc66; }
-.finding[data-status=fail] span::before { background: #ff8877; }
-.finding p { color: var(--wp-muted); margin: 5px 0 0; font-size: 12px; line-height: 1.5; }
 .reviewView { gap: 9px; }
 .changeSummary { flex: 1; min-width: 0; color: var(--wp-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .compareSwitch { width: fit-content; }
@@ -196,62 +150,146 @@
   .compare[data-paired=true] .snapshot { display: flex; }
   .compare[data-paired=true] .snapshot > span { display: block; }
 }
-@container editor (max-width: 619px) {
-  .proposalView { display: flex; flex-direction: column; gap: 9px; }
-  .proposalView .reader { flex: 0 0 32%; }
-  .proposalView .reader .compactHint, .proposalView .reader .fieldBar { display: none; }
-  .composer textarea { font-size: 16px; }
-  .tools, .fieldBar, .actions { gap: 6px; }
-  .tools button { padding-inline: 8px; }
-  .actions .ctaButton { padding: 8px 12px; }
-  .editor .itemStatus { font-size: 10px; }
-  .changeSummary { display: none; }
+
+.count { font-size:11px; color:var(--wp-accent); padding:1px 6px; border-radius:6px; background:var(--wp-tint); }
+.pager .editAccess { margin-inline-end:auto; }
+.pager { justify-content:flex-end; }
+.contentRow {
+  display:flex; align-items:center; gap:14px; padding:0 12px;
+  background:linear-gradient(110deg,#b8bcff08,transparent 45%),var(--wp-inset);
+  border:1px solid var(--wp-line); border-radius:12px;
 }
-@container editor (max-width: 570px) {
-  .tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding-bottom: 7px; gap: 4px; }
-  .tools button { grid-column: span 3; padding: 6px 4px; font-size: 12px; height: 100%; }
-  .tools:has(button:nth-child(5)) button:nth-child(n+3) { grid-column: span 2; }
-  .tools button svg, .fieldBar > span { display: none; }
-  .toolbar h3 { font-size: 15px; }
-  .actions > button { width: 100%; }
-  .fieldBar button { padding: 4px 7px; }
-  .toolbar { gap: 7px; }
-  .previewControls { flex-wrap: wrap; gap: 6px; }
-  .compactHint, .actions p, .cost { font-size: 11px; }
-  .actions > label { font-size: 12px; }
-  .reviewView, .compare, .composerBody { gap: 7px; }
-  .compare { min-height: 132px; }
-  .auditSummary strong { font-size: 20px; }
-  .auditSummary button { padding-inline: 7px; font-size: 12px; }
-  .finding { padding: 9px 10px; }
-  .listItem > svg { display: none; }
+.contentRow:focus-within, .contentRow:hover { background-color:var(--wp-tint); border-color:#a6b0ff82; }
+.contentRow .rowOpen {
+  flex:1; min-width:0; justify-content:start; text-align:start; gap:16px;
+  background:none; padding:13px 0; border:0;
 }
-@container wordpress (max-width: 720px) {
-  .panes { --wp-gap: 8px; }
-  .panes[data-selected=true] { min-height: 364px; }
-  .library, .editor { padding: 11px; }
-  .editAccess { font-size: 11px; }
-  .search input { font-size: 16px; }
-  .list, .findings, .composerBody { overscroll-behavior: auto; }
+.workspace .rowOpen:hover:not(:disabled) { background:none; }
+.rowOpen time { font-size:12px; color:var(--wp-muted); font-weight:400; }
+.rowActions, .utility, .editDock { display:flex; align-items:center; gap:6px; }
+.rowActions button { padding:6px 11px; font-size:12px; min-height:34px; }
+.rowActions button:nth-child(2) { border-color:#a79aff63; color:var(--wp-accent); background:#9384fc14; }
+.rowActions button:nth-child(3) { border-color:#79d9cc52; color:#b5eee5; background:#4ec9c012; }
+.elementorSetup {flex:0 0 auto;padding:15px 17px;border:1px solid #ba90ef59;border-radius:13px;background:linear-gradient(115deg,#bf6ec817,#6f81d90a);}
+.elementorSetupHeading{display:flex;gap:12px;align-items:flex-start;}
+.elementorSetupHeading>span{display:grid;place-items:center;flex:0 0 34px;min-height:34px;background:#a94cbf27;border:1px solid #e29eff5e;border-radius:10px;font-size:21px;font-weight:800;}
+.elementorSetup h4{margin:0 0 5px;font-size:14px;}
+.elementorSetup p{margin:0;color:var(--wp-muted);font-size:12px;line-height:1.55;}
+.elementorSetup ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:12px 0;padding:0;list-style:none;counter-reset:elementor-step;font-size:12px;line-height:1.5;}
+.elementorSetup li{position:relative;padding-inline-start:29px;overflow-wrap:anywhere;counter-increment:elementor-step;}
+.elementorSetup li::before{content:counter(elementor-step);position:absolute;inset-inline-start:0;top:0;display:grid;place-items:center;width:20px;height:20px;border:1px solid #c198f94d;border-radius:7px;background:#b185f013;color:var(--wp-accent);font-size:11px;font-weight:700;}
+.elementorSetupActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.elementorSetupActions a{padding:7px 10px;color:var(--wp-accent);text-decoration:none;font-size:12px;line-height:1.4;border:1px solid var(--wp-line);border-radius:8px;}
+.elementorSetupActions .elementorDownload{background:#a66ddd20;border-color:#c49cf278;font-weight:700;}
+.elementorSetupActions button{font-size:12px;}
+.elementorWarning{margin:0;color:#ffbeac;font-size:12px;}
+@container editor (max-width:620px){.elementorSetup{padding:11px 12px}.elementorSetup ol{grid-template-columns:1fr;gap:5px;margin:9px 0}.elementorSetupActions a,.elementorSetupActions button{flex:1;min-width:40%;text-align:center;justify-content:center}.elementorSetupHeading>span{display:none}}
+.rowActions button:last-child { color:var(--wp-muted); background:none; border-color:transparent; }
+.rowActions button:last-child:hover:not(:disabled) { background:#eb5e7919; color:#ff9dad; border-color:#ff8dac54; }
+.toolbar h3 { font-size:15px; }
+.utility { padding-inline-start:10px; border-inline-start:1px solid var(--wp-line); }
+.utility a, .utility button { display:inline-grid; place-items:center; width:34px; height:36px; border:1px solid transparent; border-radius:9px; color:var(--wp-muted); background:none; }
+.utility a:hover { background:var(--wp-tint); }
+.modeTools { background:var(--wp-inset); padding:3px; border-radius:12px; }
+.modeTools button { background:none; padding:5px 13px; border-color:transparent; min-height:32px; }
+.modeTools button[aria-pressed=true] { border-color:#a3b2ff59; background:var(--wp-tint); }
+.editView { position:relative; gap:8px; }
+.editView[data-mobile=true] .reader { width:min(390px,100%); margin-inline:auto; }
+.reader { position:relative; gap:4px; min-height:110px; }
+.canvasHint { font-size:11px; color:var(--wp-muted); text-align:center; }
+.editDock { position:relative; gap:8px; flex-wrap:wrap; }
+.editDock .editAccess { margin-inline-start:auto; }
+.editDock a, .editInfo summary { display:flex; align-items:center; gap:5px; font-size:12px; padding:6px; color:var(--wp-muted); cursor:pointer; text-decoration:none; }
+.editDock a:hover, .editInfo summary:hover { color:var(--wp-accent); }
+.editInfo summary::after { content:"⌃"; }
+.editInfo[open] summary::after { transform:rotate(180deg); }
+.editInfo p {
+  position:absolute; inset-inline-start:0; bottom:calc(100% + 8px); width:min(420px,100%); max-height:40cqh; overflow:auto; padding:16px;
+  color:var(--connection-text,#eff3ff); border:1px solid var(--wp-line); border-radius:12px;
+  background:var(--inrcy-theme-surface,#17223d); box-shadow:0 12px 40px #0005;
 }
-@container wordpress (max-height: 510px) {
-  .panes { --wp-gap: 7px; gap: 9px; }
-  .library, .editor { padding: 10px; }
-  .libraryToolbar { gap: 5px; }
+.editDock .aiTrigger { background:linear-gradient(105deg,#7a7aff40,#cf7bff30); border-color:#ada4ff9c; }
+.inlineEditor, .aiBar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.aiBar small { flex:1 0 100%; color:var(--wp-muted); }
+.inlineEditor select, .aiBar textarea, .inlineEditor textarea {
+  min-width:0; padding:10px 12px; border-radius:10px; border:1px solid var(--wp-line); color:inherit;
+  font:inherit; line-height:1.55; background:var(--wp-inset);
 }
-@container editor (max-height: 470px) {
-  .proposalView .reader { flex-basis: 21%; }
-  .composer textarea { padding: 9px; min-height: 90px; flex-basis: 90px; }
-  .compactHint, .actions p, .cost { font-size: 11px; }
-  .tools, .actions { padding-block-start: 0; padding-block-end: 0; border: none; }
-  .fieldBar > span, .reader .compactHint { display: none; }
+.inlineEditor select { width:min(230px,26%); text-overflow:ellipsis; }
+.inlineEditor select option { color:#17233b; background:#fff; }
+.inlineEditor textarea, .aiBar textarea { flex:1; min-height:64px; max-height:30cqh; resize:vertical; }
+.inlineEditor textarea:focus, .aiBar textarea:focus { border-color:#afa5ff; }
+.seoScroll { flex:1; min-height:0; padding-inline-end:4px; }
+.compare[data-short=true] { flex:0 1 200px; min-height:124px; }
+.compare[data-short=true] .snapshot iframe { background:var(--wp-inset); }
+@container library (max-width:905px) {
+  .rowOpen time, .rowActions button svg { display:none; }
+  .contentRow .rowOpen { gap:9px; }
 }
-@container editor (max-height: 380px) and (max-width: 619px) {
-  .proposalView .reader { display: none; }
+@container library (max-width:690px) {
+  .contentRow { flex-direction:column; gap:0; align-items:stretch; padding:0 10px 9px; }
+  .contentRow .rowOpen { padding:10px 0; }
+  .rowActions button { padding:6px 4px; flex:1; font-size:12px; }
+  .itemIdentity strong { font-size:13px; }
+  .itemIdentity small { font-size:11px; }
+  .pager { flex-wrap:wrap; gap:6px; }
+  .pager .editAccess { flex:1; }
+  .pager button { padding:6px; min-width:30px; }
 }
-@container editor (max-height: 410px) {
-  .actions > .compactHint { max-height: 62px; overflow-y: auto; }
-  .tools button, .fieldBar button, .compareSwitch button { min-height: 28px; padding-block: 4px; }
-  .toolbar button { min-height: 28px; }
-  .auditSummary > strong { font-size: 18px; }
+@container library (max-width:520px) {
+  .libraryToolbar { align-items:stretch; flex-direction:column; gap:6px; }
+  .kindTabs button { flex:1; padding-inline:5px; }
+  .search { width:100%; }
+  .search input { font-size:16px; }
+  .list .listItem { gap:7px; padding:10px 8px; }
+  .itemStatus { font-size:10px; max-width:42%; }
+}
+@container library (max-width:340px) {
+  .rowOpen .contentIcon, .kindTabs button svg { display:none; }
+  .rowActions button { font-size:11px; }
+}
+@container editor (max-width:760px) {
+  .toolbar { flex-wrap:wrap; gap:6px; }
+  .toolbar h3 { font-size:14px; }
+  .utility { gap:2px; padding:0; border:none; }
+  .toolbar .utility button, .utility a { min-width:28px; width:30px; padding-inline:4px; }
+  .modeTools { order:4; flex:1 0 100%; gap:4px; }
+  .modeTools button { flex:1; padding-inline:4px; font-size:12px; }
+  .editDock, .inlineEditor, .aiBar { gap:6px; }
+  .editDock button, .inlineEditor button, .aiBar button { min-height:34px; padding:6px 8px; font-size:12px; }
+  .inlineEditor select { width:100%; padding:6px; }
+  .inlineEditor textarea, .aiBar textarea { flex:1 0 100%; font-size:16px; min-height:62px; padding:7px; }
+  .inlineEditor .ctaButton,.aiBar .ctaButton { flex:1; }
+  .editDock .editAccess { font-size:10px; flex:1; text-align:end; }
+  .editDock .editAccess > div { justify-content:flex-end; }
+  .editInfo summary, .editDock a { padding-inline:0; font-size:11px; }
+  .fieldBar, .actions, .previewControls { flex-wrap:wrap; gap:6px; }
+  .changeSummary { display:none; }
+  .actions .ctaButton { padding:7px 12px; }
+  .editor .itemStatus { font-size:10px; }
+  .compactHint, .actions p, .cost, .canvasHint { font-size:11px; }
+}
+@container editor (max-width:510px) {
+  .modeTools button svg,.listItem > svg { display:none; }
+  .editDock > button { flex:1 0 44%; line-height:1.15; gap:4px; }
+  .editDock > .editAccess {flex:1 0 100%;width:100%;margin-inline-start:0;}
+  .actions > button { width:100%; }
+  .actions > label { font-size:12px; }
+  .previewControls .editAccess { flex-basis:100%; order:3; }
+  .editDock button svg { width:14px; }
+  .reviewView, .compare { gap:7px; }
+  .compare { min-height:132px; }
+}
+@container wordpress (max-width:760px) or (max-height:510px) {
+  .panes { --wp-gap:7px; min-height:365px; }
+  .library, .editor { padding:8px; }
+  .list,.seoScroll { overscroll-behavior:auto; }
+  .editAccess { font-size:11px; }
+}
+@container editor (max-height:490px) {
+  .actions > .compactHint,.aiBar small { max-height:46px; overflow-y:auto; }
+  .actions { padding-top:4px; }
+  .toolbar button { min-height:30px; }
+  .reader .canvasHint { display:none; }
+  .editView { overflow:auto; }
 }

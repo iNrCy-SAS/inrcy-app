@@ -11,10 +11,19 @@ import HelpModal from "../_components/HelpModal";
 import SiteEditFeedback from "./SiteEditFeedback";
 import { requestSiteJson, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
 import { plainSiteText, sitePreviewDocument } from "./sitePreview";
+import WordPressSeo, { type SeoDraft } from "./WordPressSeo";
+import { wordPressSeoRequest } from "./wordPressSeoCopy";
+import WordPressRankMath from "./WordPressRankMath";
+import {wordPressRankMathCopy} from "./wordPressRankMathCopy";
+import WordPressCanvas from "./WordPressCanvas";
+import WordPressDesign from "./WordPressDesign";
+import WordPressCompanionSetup from "./WordPressCompanionSetup";
+import {wordPressElementorCopy,elementorCompareLabel} from "./wordPressElementorCopy";
+import {editableTextParts, textPatch} from "./wordPressText";
 import css from "./WordPressManagement.module.css";
 
-type Screen = "list" | "detail" | "audit" | "proposal" | "review" | "history";
-type Pending = "list" | "detail" | "audit" | "history" | "change" | "proposal" | "apply" | "restore" | "reconcile" | null;
+type Screen = "list" | "detail" | "audit" | "design" | "proposal" | "review" | "history";
+type Pending = "list" | "detail" | "audit" | "history" | "change" | "proposal" | "apply" | "restore" | "reconcile" | "trash" | null;
 type Props = {
   accountId: string;
   connection: SiteWordPressConnection;
@@ -23,8 +32,16 @@ type Props = {
   onInteractionChange: (value: { dirty: boolean; busy: boolean }) => void;
 };
 const listRows = 10;
-const priority = { fail: 0, warning: 1, unknown: 2, pass: 3 };
 const icons = {
+  pencil:"M4 20l5-1L21 7l-4-4L5 15zM13 7l4 4",
+  trash:"M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7",
+  optimize:"M4 20V4m0 16h16M8 14l4-5 3 2 5-7m-5 0h5v5",
+  desktop:"M3 4h18v13H3zM12 17v4M8 21h8",
+  mobile:"M6 2h12v20H6zM11 18h2",
+  expand:"M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",
+  text:"M4 7V4h16v3m-8-3v16m-4 0h8",
+  design:"M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 1.5 1.5 0 0 1 1-2.8h2a4 4 0 0 0 4-4C21 6.4 17 3 12 3z M7 10h.01M10 6h.01M15 7h.01M6 14h.01",
+
   page: "M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h4",
   post: "M4 5h16v14H4z M7 9h10 M7 12h4 M7 15h4 M14 12h3v3h-3z",
   search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0z M16 16l5 5",
@@ -76,13 +93,18 @@ function manualEditorLink(connection: SiteWordPressConnection, contentId: number
 }
 
 export default function WordPressManagement({ accountId, connection, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
-  const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale();
+  const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), ec = wordPressElementorCopy(locale), rm = wordPressRankMathCopy(locale);
   const [searchText, setSearchText] = useState(""), [searchQuery, setSearchQuery] = useState("");
-  const [readField, setReadField] = useState<"title" | "excerpt" | "content">("content");
+  const [selected, setSelected] = useState<number | null>(null);
+  const [draft,setDraft] = useState<Record<number,string>>({});
+  const [mobile,setMobile] = useState(false), [expanded,setExpanded] = useState(false);
+  const [trashInfo,setTrashInfo] = useState<string | null>(null);
   const [kind, setKind] = useState<SiteContentKind>("pages"), [screen, setScreen] = useState<Screen>("list");
   const [list, setList] = useState<SiteContentList | null>(null), [page, setPage] = useState(1);
   const [document, setDocument] = useState<SiteWordPressDocument | null>(null);
   const [audit, setAudit] = useState<SiteWordPressSeoAudit | null>(null);
+  const [seoFocus, setSeoFocus] = useState("");
+  const [seoDraft, setSeoDraft] = useState<SeoDraft | null>(null);
   const [change, setChange] = useState<SiteWordPressChange | null>(null);
   const [history, setHistory] = useState<SiteHistoryResult | null>(null), [historyPage, setHistoryPage] = useState(1);
   const [instruction, setInstruction] = useState(""), [reviewed, setReviewed] = useState(false);
@@ -93,11 +115,28 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   const [details, setDetails] = useState<string | null>(null);
   const [recovery, setRecovery] = useState<{ run: () => void; history: boolean } | null>(null);
   const [quotaUpdate, setQuotaUpdate] = useState<{ snapshot: Props["aiEdits"]; remaining: number } | null>(null);
+  const [designInteraction, setDesignInteraction] = useState({dirty:false,busy:false});
+  const [companionInteraction, setCompanionInteraction] = useState({dirty:false,busy:false});
+  const [rankInteraction,setRankInteraction]=useState({dirty:false,busy:false});
   const remaining = quotaUpdate && aiEdits === quotaUpdate.snapshot ? quotaUpdate.remaining : aiEdits?.remaining;
   const unlimited = aiEdits?.unlimited === true;
   const canGenerate = unlimited || typeof remaining === "number" && remaining > 0;
   const alive = useRef(true), controller = useRef<AbortController | null>(null), sequence = useRef(0), mutating = useRef(false), approvalPending = useRef(false);
-  const dirty = screen === "proposal" && Boolean(instruction.trim()), busy = ["proposal", "apply", "restore", "reconcile"].includes(pending || "") || confirming;
+  const parts = useMemo(() => document ? editableTextParts(document) : [], [document]);
+  const patch = useMemo(() => document ? textPatch(document,parts,draft) : {},[document,draft,parts]);
+  const manualDirty = Object.keys(patch).length > 0;
+  const elementorMarker = /^\[ELEMENTOR:([^\]]+)\] /u.exec(instruction);
+  const targetText = elementorMarker && parts.find(part=>part.elementorKey===elementorMarker[1])?.text;
+  const dirty = manualDirty || screen === "proposal" && Boolean(instruction.replace(/^\[ELEMENTOR:[^\]]+\]/u,"").trim()) || designInteraction.dirty || rankInteraction.dirty;
+  const busy = ["proposal","apply","restore","reconcile","trash"].includes(pending || "") || confirming || designInteraction.busy || companionInteraction.busy || rankInteraction.busy;
+  const changedElementor = parts.filter((part,index)=>part.elementorKey && draft[index] !== undefined && draft[index] !== part.text);
+  const elementorError = changedElementor.some(part=>new TextEncoder().encode(draft[parts.indexOf(part)]).length>8000) ? ec.tooLong : changedElementor.length>100 ? ec.tooMany : null;
+  useEffect(()=>{
+    if (!expanded) return;
+    const escape = (event:KeyboardEvent)=>{ if (event.key === "Escape") setExpanded(false); };
+    window.addEventListener("keydown",escape);
+    return ()=>window.removeEventListener("keydown",escape);
+  },[expanded]);
   const context = useMemo(() => ({ connectionId: connection.id, connectionVersion: connection.version }), [connection.id, connection.version]);
   const query = useCallback((values: Record<string, string | number>) => new URLSearchParams(Object.entries({ ...context, ...values }).map(([key, value]) => [key, String(value)])).toString(), [context]);
 
@@ -127,23 +166,30 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   }, [accountId, aiEdits]);
 
   const loadList = useCallback((requestedPage: number) => perform<SiteContentList>(`/api/sites/wordpress/content?${query({ kind, page: requestedPage, perPage: listRows, ...(searchQuery ? { search: searchQuery } : {}) })}`, "list", setList), [kind, searchQuery, perform, query]);
-  useEffect(() => { if (screen === "list") void loadList(page); }, [loadList, page, screen]);
+  useEffect(() => { if (screen === "list" && !approvalPending.current) void loadList(page); }, [loadList, page, screen]);
 
-  const guard = async (action: () => void) => {
-    if (mutating.current || approvalPending.current) return;
+  const guard = async (action: () => void, refreshingCompanion = false) => {
+    if (mutating.current || approvalPending.current || designInteraction.busy || rankInteraction.busy || companionInteraction.busy && !refreshingCompanion) return;
     approvalPending.current = true;
     try {
-      if (dirty) { setConfirming(true); if (!await confirmInrcy({ title: t("sensitiveExitTitle"), message: t("workspaceUnsavedInstruction"), confirmLabel: t("sensitiveExitConfirm"), cancelLabel: t("sensitiveExitCancel"), variant: "warning" })) return; }
-      if (!alive.current) return; setInstruction(""); action();
+      if (dirty) { setConfirming(true); if (!await confirmInrcy({ title: t("sensitiveExitTitle"), message: t(manualDirty || rankInteraction.dirty ? "sensitiveExitMessage" : "workspaceUnsavedInstruction"), confirmLabel: t("sensitiveExitConfirm"), cancelLabel: t("sensitiveExitCancel"), variant: "warning" })) return; }
+      if (!alive.current) return; setInstruction(""); setDraft({}); setSelected(null); setDesignInteraction({dirty:false,busy:false}); if(rankInteraction.dirty)setSeoDraft(null); action();
     } finally { approvalPending.current = false; if (alive.current) setConfirming(false); }
   };
-  const openDocument = (id: number) => void guard(() => {
-    setReadField("content"); setScreen("detail"); setDocument(null); setAudit(null); setChange(null); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false);
-    void perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${id}?${query({})}`, "detail", result => setDocument(result.document));
+  const openDocument = (id: number, view:"detail" | "audit" | "design" = "detail") => void guard(() => {
+    setSeoFocus(""); setSeoDraft(null);
+    setTrashInfo(null); setScreen(view); setDocument(null); setAudit(null); setChange(null); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false);
+    void perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${id}?${query({})}`, "detail", result => {
+      setDocument(result.document);
+      if (view === "audit") {
+        void perform<SiteContentAudit>(`/api/sites/wordpress/content/${kind}/${id}/audit?${query({})}`, "audit", response => setAudit(response.audit));
+      }
+    });
   });
   const openScreen = (next: Screen) => void guard(() => {
     // A late history or detail response must not reopen an abandoned view.
     controller.current?.abort(); sequence.current++; setPending(null); setRecovery(null);
+    if (next !== "detail" && next !== "proposal") setExpanded(false);
     setReviewed(false); setScreen(next); setErrorCode(null); setNotice(null);
     if (!document) return;
     if (next === "audit") { setAudit(null); void perform<SiteContentAudit>(`/api/sites/wordpress/content/${kind}/${document.id}/audit?${query({})}`, "audit", result => setAudit(result.audit)); }
@@ -159,13 +205,15 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   const prepareReview = (result: SiteChangeResult) => {
     const target = result.change;
     setChange(target);
+    setDraft({}); setSelected(null); setExpanded(false);
     setPreviewField(target.changedFields.includes("content") ? "content" : target.changedFields[0] || "title");
     setInstruction(""); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false); setAfter(true); setScreen("review");
   };
-  const generate = async (objective: "content" | "seo") => {
+  const generate = async (objective: "content" | "seo", recommendation?: string) => {
     const seo = objective === "seo";
-    const request = seo ? t("wordpressSeoInstruction") : instruction.trim();
-    if (!document || !request || !canImprove || !canGenerate || mutating.current || approvalPending.current || recovery?.history) return;
+    const priorities = audit?.findings.filter(f => f.status === "warning" || f.status === "fail").map(f => f.code) ?? [];
+    const request = seo ? recommendation || wordPressSeoRequest([t("wordpressSeoInstruction"), ...priorities].join(" "), seoFocus) : instruction.trim();
+    if (!document || !request.replace(/^\[ELEMENTOR:[^\]]+\]/u,"").trim() || !canImprove || !canGenerate || mutating.current || approvalPending.current || recovery?.history) return;
     if (seo && (!audit || audit.contentRevision !== document.revision)) return;
     const prepared = await perform<SiteChangeResult>("/api/sites/wordpress/proposals", "proposal", prepareReview, {
       ...context, kind, contentId: document.id, revision: document.revision,
@@ -177,6 +225,45 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     }
     onAiEditsRefresh();
   };
+  const prepareManual = async () => {
+    if (!document || !manualDirty || elementorError || mutating.current || approvalPending.current || recovery?.history) return;
+    await perform<SiteChangeResult>("/api/sites/wordpress/proposals","proposal",prepareReview,{
+      ...context, kind, contentId:document.id, revision:document.revision, mode:"manual", patch,
+    }, recoverHistory);
+  };
+  const trash = async (item:SiteContentList["items"][number]) => {
+    if (pending || mutating.current || approvalPending.current) return;
+    approvalPending.current=true; setConfirming(true); setTrashInfo(null);
+    const path = `/api/sites/wordpress/content/${kind}/${item.id}`;
+    const request = new AbortController();
+    controller.current?.abort(); controller.current=request; sequence.current++;
+    try {
+      const confirmed = await confirmInrcy({title:t("wpTrashTitle"),message:t("wpTrashMessage",{title:plainSiteText(item.title)||t("workspaceUntitled")}),
+        confirmLabel:t("wpTrashConfirm"),cancelLabel:t("workspaceCancel"),variant:"warning"});
+      if (!confirmed || !alive.current || request.signal.aborted) return;
+      setPending("trash"); setErrorCode(null); setRecovery(null);
+      const {document:current} = await requestSiteJson<SiteContentDetail>(path+"?"+query({}), accountId, request.signal);
+      if (current.id !== item.id || current.kind !== kind || current.status !== item.status ||
+        (item.modifiedAt && current.modifiedAt && Date.parse(item.modifiedAt)!==Date.parse(current.modifiedAt)) ||
+        plainSiteText(current.title.rendered) !== plainSiteText(item.title)) { setErrorCode("SITE_CONTENT_CHANGED"); return; }
+      const {result} = await requestSiteJson<{result:{verified:boolean;status:string;id:number;kind:string}}>(
+        path,accountId,request.signal,"DELETE",{ ...context, expectedRevision:current.revision });
+      if (!result?.verified || result.id!==item.id || result.kind!==kind || result.status!=="trash") throw Error();
+      if (!alive.current || request.signal.aborted) return;
+      setTrashInfo("wpTrashed"); setList(null);
+      if (page>1 && list?.items.length===1) setPage(page-1);
+      else void loadList(page);
+    } catch (error) {
+      if (!alive.current || request.signal.aborted) return;
+      const code=siteRequestErrorCode(error);
+      if (["SITE_REQUEST_FAILED","SITE_TIMEOUT","SITE_RECONCILIATION_REQUIRED"].includes(code)) setTrashInfo("wpTrashUncertain");
+      else setErrorCode(code);
+      setRecovery({run:()=>{setTrashInfo(null);void loadList(page);},history:false});
+    } finally {
+      approvalPending.current=false;
+      if (alive.current) { setConfirming(false); setPending(value=>value==="trash"?null:value); }
+    }
+  };
   const openChange = (id: string) => {
     void perform<SiteChangeResult>(`/api/sites/wordpress/changes/${encodeURIComponent(id)}?${query({})}`, "change", prepareReview);
   };
@@ -185,6 +272,31 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     setDocument(next); setAudit(null); setReviewed(false);
     setList(current => current?.kind === next.kind ? { ...current, items: current.items.map(item => item.id === next.id
       ? { ...item, title: next.title.raw ?? next.title.rendered, status: next.status, modifiedAt: next.modifiedAt } : item) } : current);
+  };
+  const refreshDocument = async () => {
+    if (!document) return;
+    await perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${document.id}?${query({})}`,"detail", result=>updateDocument(result.document));
+  };
+  const refreshSeoDocument = async () => {
+    if(!document)return false;
+    const detail=await perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${document.id}?${query({})}`,"detail",result=>setDocument(result.document));
+    if(!detail?.document||!alive.current)return false;
+    setSeoDraft(null);
+    const result=await perform<SiteContentAudit>(`/api/sites/wordpress/content/${kind}/${document.id}/audit?${query({})}`,"audit",response=>setAudit(response.audit));
+    return Boolean(result?.audit);
+  };
+  const selectPart = (index:number) => {
+    if (busy || instruction.trim() || !parts[index]) return;
+    const mixed = document?.editor.kind === "elementor" && Object.keys(patch).length>0 &&
+      (parts[index].field === "content" ? patch.title !== undefined || patch.excerpt !== undefined : patch.content !== undefined);
+    if (mixed) { void guard(()=>{setSelected(index);setScreen("detail");}); return; }
+    setSelected(index);setScreen("detail");
+  };
+  const startAi = () => {
+    const key = selected !== null ? parts[selected]?.elementorKey : undefined;
+    void guard(()=>{
+      setScreen("proposal"); setInstruction(key ? `[ELEMENTOR:${key}] ` : "");
+    });
   };
   const apply = async (restore = false) => {
     const target = change;
@@ -226,20 +338,39 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     .format(improvementFields.map(field => t(`workspaceField_${field}`)));
   const capabilityHint = document && <p className={css.compactHint} id="wordpress-capabilities">
     {canImprove ? t("wordpressAvailableFields", { fields: fieldNames }) : t("wordpressNoFields")}{" "}
-    {document.editor.kind === "elementor" || document.editor.kind === "unknown" ? t("wordpressProtectedBody") + " " : null}
+    {document.editor.kind === "elementor" && !document.elementor || document.editor.kind === "unknown" ? t("wordpressProtectedBody") + " " : null}
     {t("wordpressFieldLimits")}
   </p>;
   const unsupportedChange = Boolean(change && document && change.changedFields.some(field => !document.editableFields.includes(field)));
-  const currentPreview = useMemo(() => document && (screen === "detail" || screen === "proposal")
-    ? sitePreviewDocument(document[readField].rendered, document.siteUrl) : "", [document, readField, screen]);
+  const emptyLabel = t("wpEmptyField");
+  const [themeReview,setThemeReview]=useState<{key:string;before:string;after:string;show:boolean}|null>(null);
+  const reviewTarget = screen==="review" && previewField==="content" && document?.elementor && document.status==="publish"
+    && change?.status==="proposed" && change.baseRevision===document.revision
+    ? `/api/sites/wordpress/content/${kind}/${document.id}/preview?${query({review:change.id})}` : "";
+  const revision=document?.revision;
+  useEffect(()=>{
+    if (!reviewTarget || !revision) return;
+    const controller=new AbortController();
+    requestSiteJson<{pages:{before:string;after:string}|null;revision:string}>(reviewTarget,accountId,controller.signal)
+      .then(result=>{
+        if (!controller.signal.aborted && result.revision===revision && result.pages?.before.includes("Content-Security-Policy") && result.pages.after.includes("Content-Security-Policy")) {
+          setThemeReview({key:reviewTarget,before:result.pages.before,after:result.pages.after,show:true});
+        }
+      }).catch(()=>{ /* The verified text comparison remains available. */ });
+    return ()=>controller.abort();
+  },[reviewTarget,accountId,revision]);
+  const paired=reviewTarget && themeReview?.key===reviewTarget ? themeReview : null;
   const comparison = useMemo(() => {
     if (!document || !change || screen !== "review") return null;
+    if (paired?.show && !previewCurrent) return {...paired,current:""};
+    const before = previewHtml(document, change, false, previewField);
+    const after = previewHtml(document, change, true, previewField);
     return {
-      before: sitePreviewDocument(previewHtml(document, change, false, previewField), document.siteUrl),
-      after: sitePreviewDocument(previewHtml(document, change, true, previewField), document.siteUrl),
-      current: previewCurrent ? sitePreviewDocument(document[previewField].rendered, document.siteUrl) : "",
+      before: sitePreviewDocument(before, document.siteUrl, emptyLabel, {other:after, side:"before"}),
+      after: sitePreviewDocument(after, document.siteUrl, emptyLabel, {other:before, side:"after"}),
+      current: previewCurrent ? sitePreviewDocument(document[previewField].rendered, document.siteUrl, emptyLabel) : "",
     };
-  }, [change, document, previewCurrent, previewField, screen]);
+  }, [change, document, previewCurrent, previewField, screen, emptyLabel, paired]);
   const title = document ? plainSiteText(document.title.raw ?? document.title.rendered) || t("workspaceUntitled") : "";
   const displayedList = list?.page === page && list.kind === kind && list.perPage === listRows ? list : null;
   const errorKey = errorCode === "SITE_AI_EDITS_EXHAUSTED" ? (unlimited ? "workspaceErrorQuota" : "siteEditsExhausted") : errorCode ? siteConnectionErrorKey(errorCode) : null;
@@ -253,23 +384,12 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
   const library = (nextKind: SiteContentKind, nextPage: number, search: string) => void guard(() => {
     controller.current?.abort(); sequence.current++;
     setPending(null); setRecovery(null); setErrorCode(null); setNotice(null);
-    setScreen("list"); setDocument(null); setChange(null); setReviewed(false);
+    setTrashInfo(null); setScreen("list"); setDocument(null); setChange(null); setReviewed(false);
     setKind(nextKind); setPage(nextPage); setSearchText(search); setSearchQuery(search);
     if (kind !== nextKind || page !== nextPage || search !== searchQuery) setList(null);
     else if (screen === "list") void loadList(nextPage);
   });
-  const reader = document && <div className={css.reader}>
-    <div className={css.fieldBar} role="group" aria-label={t("workspacePreviewCurrent")}>
-      {(["content", "excerpt", "title"] as const).map(field =>
-        <button type="button" key={field} aria-pressed={field === readField} onClick={() => setReadField(field)}>{t(`workspaceField_${field}`)}</button>)}
-      <span>{document.editor.kind === "classic" ? t("workspaceClassic") : document.editor.kind === "unknown" ? t("workspaceUnknownEditor") : document.editor.kind === "elementor" ? "Elementor" : "Gutenberg"}</span>
-    </div>
-    <iframe title={t("workspacePreviewCurrent")} sandbox="" referrerPolicy="no-referrer" srcDoc={currentPreview} />
-    <p className={css.compactHint}>{t("workspacePreviewHint")}</p>
-  </div>;
-
-  return <section className={css.workspace} data-wordpress-management data-view={screen}>
-    <div className={css.editAccess}>
+  const credits = <div className={css.editAccess}>
       <div role="status">
         {unlimited ? <strong>{t("siteCreditsUnlimited")}</strong> : aiEdits && remaining !== undefined ? <>
           <strong>{t("siteEditsRemaining", { remaining, total: aiEdits.limit })}</strong>
@@ -277,8 +397,13 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
           {remaining === 0 && !errorKey ? <span>{t("siteEditsExhausted")}</span> : null}
         </> : <span>{t("workspaceErrorQuota")}</span>}
       </div>
-      {manualHref ? <a href={manualHref} target="_blank" rel="noopener noreferrer">{t("siteEditManual")} <Icon name="link" /></a> : null}
-    </div>
+    </div>;
+  const part = selected !== null ? parts[selected] : undefined;
+  const manual = selected !== null && part;
+  return <section className={css.workspace} data-wordpress-management data-view={screen} data-expanded={expanded || undefined}>
+    {trashInfo && <div role="status" className={css.workspaceAlert}>{t(trashInfo)}
+      {trashInfo==="wpTrashUncertain" && recovery && <button type="button" onClick={recovery.run}>{t("connectionRetry")}</button>}
+    </div>}
     {errorKey ? <div className={css.workspaceAlert} role="alert">
       <span>{t(errorKey)}{recovery?.history ? " " + t("wordpressRecoveryHistory") : ""}</span>
       <button type="button" onClick={() => setDetails(errorKey)}>{t("workspaceDetails")}</button>
@@ -288,12 +413,13 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
     {notice === "workspaceApplied" || notice === "workspaceRestored" || notice === "workspaceVerified" ? <SiteEditFeedback location="wordpress" status="verified" /> : notice ? <p className={css.workspaceAlert} role="status">{t(notice)}</p> : null}
 
     <div className={css.panes} data-selected={screen !== "list"}>
-      <div className={css.library}>
+      {screen === "list" && <div className={css.library}>
         <div className={css.libraryToolbar}>
           <div className={css.kindTabs}>
             {(["pages", "posts"] as const).map(item =>
               <button key={item} type="button" aria-pressed={kind === item} disabled={busy} onClick={() => item !== kind && library(item, 1, "")}>
                 <Icon name={item === "pages" ? "page" : "post"} />{t(`workspace_${item}`)}
+                {displayedList?.total != null && item === kind ? <span className={css.count}>{displayedList.total}</span> : null}
               </button>)}
           </div>
           <form className={css.search} role="search" onSubmit={event => { event.preventDefault(); library(kind, 1, searchText.replace(/\p{C}/gu, "").trim()); }}>
@@ -303,86 +429,122 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
             <button type="submit" disabled={busy || pending === "list"} aria-label={t("wordpressSearch")}><Icon name="search" /></button>
           </form>
         </div>
-        {screen === "list" ? <h3>{t("wordpressChooseContent")}</h3> : null}
+
         <div className={css.list} key={JSON.stringify([kind, page, searchQuery])} data-wordpress-list>
-          {screen === "list" && loading}
+          {loading}
           {!pending && displayedList && !displayedList.items.length ? <p className={css.workspaceEmpty}>{t("workspaceNoContent")}</p> : null}
           {displayedList?.items.map(item => {
             const name = plainSiteText(item.title) || t("workspaceUntitled");
-            return <button type="button" key={item.id} className={css.listItem} onClick={() => openDocument(item.id)} disabled={busy}
-              aria-current={screen !== "list" && item.id === document?.id ? "page" : undefined}>
-              <span className={css.contentIcon}><Icon name={kind === "pages" ? "page" : "post"} /></span>
-              <span className={css.itemIdentity}><strong title={name}>{name}</strong><small>/{item.slug}</small></span>
-              <span className={css.itemStatus} data-status={item.status}>{status(item.status)}</span>
-              <time>{date(item.modifiedAt)}</time><Icon name="next" />
-            </button>;
+            return <article className={css.contentRow} key={item.id} aria-label={name}>
+              <button type="button" className={css.rowOpen} onClick={() => openDocument(item.id)} disabled={busy}>
+                <span className={css.contentIcon}><Icon name={kind === "pages" ? "page" : "post"} /></span>
+                <span className={css.itemIdentity}><strong title={name}>{name}</strong><small>/{item.slug}</small></span>
+                <span className={css.itemStatus} data-status={item.status}>{status(item.status)}</span>
+                <time>{date(item.modifiedAt)}</time>
+              </button>
+              <div className={css.rowActions}>
+                <button type="button" disabled={busy} onClick={()=>openDocument(item.id)}><Icon name="pencil"/>{t("wpEdit")}</button>
+                <button type="button" disabled={busy} onClick={()=>openDocument(item.id,"audit")}><Icon name="optimize"/>{t("wpOptimize")}</button>
+                <button type="button" disabled={busy} onClick={()=>openDocument(item.id,"design")}><Icon name="design"/>{ec.design}</button>
+                <button type="button" disabled={busy || Boolean(pending)} onClick={()=>void trash(item)}><Icon name="trash"/>{t("wpDelete")}</button>
+              </div>
+            </article>;
           })}
         </div>
         <footer className={css.pager}>
+          {credits}
           <span>{t("workspacePage")} {page}{displayedList?.totalPages ? ` / ${displayedList.totalPages}` : ""}</span>
           <div>
             <button type="button" aria-label={t("workspacePrevious")} disabled={busy || Boolean(pending) || page <= 1} onClick={() => library(kind, page - 1, searchQuery)}><Icon name="back" /></button>
             <button type="button" aria-label={t("workspaceNext")} disabled={busy || Boolean(pending) || !displayedList?.nextPage} onClick={() => library(kind, displayedList?.nextPage || page, searchQuery)}><Icon name="next" /></button>
           </div>
         </footer>
-      </div>
+      </div>}
       {screen !== "list" ? <div className={css.editor}>
         <header className={css.toolbar}>
           <button type="button" aria-label={t("workspaceBack")} disabled={busy} onClick={() => openScreen("list")}><Icon name="back" /></button>
           <h3 title={title}>{title || t("workspaceLoading")}</h3>
-          {document ? <span className={css.itemStatus} data-status={document.status}>{status(document.status)}</span> : null}
+          {document && <div className={css.modeTools} role="group" aria-label={t("workspaceView")}>
+            <button type="button" aria-pressed={screen==="detail" || screen==="proposal"} disabled={busy} onClick={()=>screen!=="detail" && openScreen("detail")}><Icon name="pencil"/>{t("wpEdit")}</button>
+            <button type="button" aria-label={t("workspaceAudit")} aria-pressed={screen==="audit"} disabled={busy} onClick={()=>screen!=="audit" && openScreen("audit")}><Icon name="optimize"/>{t("wpOptimize")} SEO</button>
+            <button type="button" aria-pressed={screen==="design"} disabled={busy} onClick={()=>screen!=="design" && openScreen("design")}><Icon name="design"/>{ec.design}</button>
+            {change && <button type="button" aria-pressed={screen==="review"} disabled={busy} onClick={()=>screen!=="review" && openScreen("review")}>{t("workspaceReview")}</button>}
+          </div>}
+          {document && <div className={css.utility}>
+            {(screen==="detail" || screen==="proposal") && <>
+              <button type="button" title={t("wpMobile")} aria-label={t("wpMobile")} aria-pressed={mobile} onClick={()=>setMobile(v=>!v)}><Icon name={mobile?"desktop":"mobile"}/></button>
+              <button type="button" title={t("wpFull")} aria-label={t("wpFull")} aria-pressed={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name="expand"/></button>
+            </>}
+            <button type="button" title={t("workspaceHistory")} aria-label={t("workspaceHistory")} aria-pressed={screen==="history"} disabled={busy} onClick={()=>screen!=="history" && openScreen("history")}><Icon name="history" /></button>
+            {manualHref && <a href={manualHref} target="_blank" rel="noopener noreferrer" aria-label={t("siteEditManual")} title={t("siteEditManual")}><Icon name="link"/></a>}
+          </div>}
         </header>
-        {document ? <div className={css.tools} role="group" aria-label={t("workspaceView")}>
-          <button type="button" aria-pressed={screen === "detail"} disabled={busy} onClick={() => screen !== "detail" && openScreen("detail")}>{t("workspaceDetail")}</button>
-          <button type="button" aria-pressed={screen === "proposal"} disabled={busy || !canImprove || !canGenerate} aria-describedby={screen === "detail" || screen === "proposal" ? "wordpress-capabilities" : undefined}
-            onClick={() => screen !== "proposal" && openScreen("proposal")}><Icon name="spark" />{t("wordpressEditContent")}</button>
-          <button type="button" aria-pressed={screen === "audit"} disabled={busy} onClick={() => screen !== "audit" && openScreen("audit")}><Icon name="search" />{t("workspaceAudit")}</button>
-          <button type="button" aria-pressed={screen === "history"} disabled={busy} onClick={() => screen !== "history" && openScreen("history")}><Icon name="history" />{t("workspaceHistory")}</button>
-          {change ? <button type="button" aria-pressed={screen === "review"} disabled={busy} onClick={() => screen !== "review" && openScreen("review")}>{t("workspaceReview")}</button> : null}
-        </div> : null}
         {loading}
-        {document && screen === "detail" ? <div className={css.previewView}>
-          {reader}
-          {capabilityHint}
-        </div> : null}
-        {document && screen === "proposal" ? <div className={css.proposalView}>
-          {reader}
-          <div className={css.composer}>
-            <div className={css.composerBody}>
-              <label htmlFor="wordpress-ai-instruction">{t("workspaceInstruction")}</label>
-              <textarea id="wordpress-ai-instruction" aria-describedby="wordpress-capabilities wordpress-request-help" value={instruction}
-                maxLength={2000} onChange={event => setInstruction(event.target.value)} placeholder={t("workspaceInstructionPlaceholder")} disabled={busy || !canImprove} />
+        {document && (screen==="detail" || screen==="proposal") && <div className={css.editView} data-mobile={mobile}>
+          {document.editor.kind === "elementor" && !document.elementor && <WordPressCompanionSetup accountId={accountId} connection={connection}
+            onRefresh={async()=>{await guard(()=>{void refreshDocument();},true);}} onInteractionChange={setCompanionInteraction}/>}
+          <WordPressCanvas key={document.revision} page={document} parts={parts} accountId={accountId}
+            target={`/api/sites/wordpress/content/${kind}/${document.id}/preview?${query({})}`}
+            selection={selected} draft={draft} onSelect={selectPart} />
+          {manual && part && selected !== null && <div className={css.inlineEditor}>
+            <select aria-label={t("workspaceField")} value={selected} onChange={event=>selectPart(Number(event.target.value))} disabled={busy}>
+              {parts.map((p,i)=><option key={i} value={i}>{draft[i] !== undefined && draft[i]!==p.text ? "• " : ""}{p.tag || t(`workspaceField_${p.field}`)} · {p.text.slice(0,66) || t("workspaceField_excerpt")}</option>)}
+            </select>
+            <textarea key={selected} aria-label={t("wpText")} disabled={busy} value={draft[selected] ?? part.text}
+              onChange={e=>setDraft({...draft,[selected]:e.target.value})} />
+            {part.elementorKey && <button type="button" disabled={busy || !canGenerate || !canImprove} onClick={startAi}><Icon name="spark"/>{ec.selectedAi}</button>}
+            <button type="button" title={t("workspaceRestore")} disabled={busy || draft[selected]===undefined} onClick={()=>setDraft({...draft,[selected]:part.text})}><Icon name="history" /></button>
+            <button type="button" className={css.ctaButton} disabled={busy || !manualDirty || Boolean(elementorError) || Boolean(recovery?.history)} onClick={()=>void prepareManual()}>{t("workspaceReview")}</button>
+            <button type="button" disabled={busy} aria-label={t("workspaceCancel")} onClick={()=>openScreen("detail")}><Icon name="clear"/></button>
+          </div>}
+          {elementorError && <p role="alert" className={css.elementorWarning}>{elementorError}</p>}
+          {screen==="proposal" && <div className={css.aiBar}>
+            <textarea id="wordpress-ai-instruction" aria-label={t("workspaceInstruction")} aria-describedby="wordpress-capabilities wordpress-request-help" value={instruction.slice(elementorMarker?.[0].length ?? 0)}
+              maxLength={2000-(elementorMarker?.[0].length ?? 0)} onChange={event=>setInstruction((elementorMarker?.[0] ?? "") + event.target.value)} placeholder={t("workspaceInstructionPlaceholder")} disabled={busy || !canImprove} />
+            <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !instruction.replace(/^\[ELEMENTOR:[^\]]+\]/u,"").trim() || !canImprove || !canGenerate} onClick={()=>void generate("content")}>
+              <Icon name="spark"/>{t(pending==="proposal"?"workspaceGenerating":"workspaceGenerate")}{cost}
+            </button>
+            <button type="button" disabled={busy} aria-label={t("workspaceCancel")} onClick={()=>openScreen("detail")}><Icon name="clear"/></button>
+            <small id="wordpress-request-help">{targetText ? <strong>{ec.target} · {targetText.slice(0,100)}{targetText.length>100?"…":""} </strong> : t("wordpressReviewFlow")} {document.editor.kind==="gutenberg" && improvementFields.includes("content") ? t("wordpressGutenbergAlign") : document.elementor?.items.length && !targetText ? ec.bodyHint : null}</small>
+          </div>}
+          <div className={css.editDock}>
+            {!manual && screen==="detail" && <>
+              <button type="button" disabled={busy || !parts.length} onClick={()=>selectPart(Math.max(0,parts.findIndex(p=>p.field==="content")))}><Icon name="text"/>{t("wpText")}</button>
+              <button type="button" aria-label={t("wordpressEditContent")} className={css.aiTrigger} disabled={busy || !canImprove || !canGenerate} aria-describedby="wordpress-capabilities"
+                onClick={startAi}><Icon name="spark"/>{t("wpAi")}</button>
+            </>}
+            <details className={css.editInfo}><summary>{document.editor.kind === "classic" ? t("workspaceClassic") : document.editor.kind === "unknown" ? t("workspaceUnknownEditor") : document.editor.kind === "elementor" ? "Elementor" : "Gutenberg"}</summary>
               {capabilityHint}
-              {document.editor.kind === "gutenberg" && improvementFields.includes("content") ? <p className={css.compactHint}>{t("wordpressGutenbergAlign")}</p> : null}
-              <p className={css.compactHint} id="wordpress-request-help">{t("wordpressReviewFlow")}</p>
-            </div>
-            <footer className={css.actions}>
-              {cost}
-              <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !instruction.trim() || !canImprove || !canGenerate} onClick={() => void generate("content")}>
-                <Icon name="spark" />{t(pending === "proposal" ? "workspaceGenerating" : "workspaceGenerate")}
-              </button>
-            </footer>
+            </details>
+            {manualHref && !document.editableFields.includes("content") &&
+              <a href={manualHref} target="_blank" rel="noopener noreferrer">{t("workspaceField_content")} · WordPress <Icon name="link"/></a>}
+            {document.status==="publish" && document.url && document.url.startsWith("https://") && <a href={document.url} target="_blank" rel="noreferrer">{t("wpOpen")} <Icon name="link"/></a>}
+            {credits}
           </div>
-        </div> : null}
+        </div>}
+        {document && screen === "design" && <WordPressDesign accountId={accountId} connection={connection} page={document}
+          aiEdits={quotaUpdate?.snapshot === aiEdits && aiEdits ? {...aiEdits,remaining:quotaUpdate.remaining} : aiEdits}
+          onAiEditsRefresh={onAiEditsRefresh} onInteractionChange={setDesignInteraction} onRefresh={refreshDocument}/>}
         {document && screen === "audit" ? <div className={css.auditView}>{audit ? <>
-          <div className={css.auditSummary}>
-            <strong>{audit.score === null ? "—" : `${audit.score}/100`}</strong>
-            <span>{t("workspaceIndicativeScore")} · {audit.coverage.known}/{audit.coverage.total}</span>
-            <button type="button" onClick={() => setDetails("workspaceAuditLimits")}>{t("workspaceDetails")}</button>
-          </div>
-          <div className={css.findings} data-wordpress-findings>
-            {[...audit.findings].sort((a, b) => priority[a.status] - priority[b.status]).map(finding => <article key={finding.code} className={css.finding} data-status={finding.status}>
-              <div><strong>{t(`auditTitle_${finding.code}`)}</strong><span>{t(`auditStatus_${finding.status}`)}</span></div>
-              <p>{t(`auditAdvice_${finding.code}`)}</p>
-            </article>)}
+          <div className={css.seoScroll}>
+            <WordPressSeo audit={audit} document={document} pending={busy} canGenerate={canGenerate && (canImprove||Boolean(document.rankMath)) && !seoOutdated && !recovery?.history}
+              focus={seoFocus} onFocusChange={setSeoFocus} draft={seoDraft} onDraftChange={setSeoDraft}
+              rankMathControls={document.rankMath?snippet=><WordPressRankMath accountId={accountId} connection={connection} page={document}
+                draft={snippet} hasDraft={seoDraft?.revision===document.revision} focus={seoFocus} canGenerate={canGenerate&&!recovery?.history}
+                blocked={Boolean(pending)||confirming||designInteraction.busy||companionInteraction.busy}
+                onDraftChange={setSeoDraft} onAiEditsRefresh={onAiEditsRefresh}
+                onSpent={()=>{if(!unlimited&&remaining!==undefined)setQuotaUpdate({snapshot:aiEdits,remaining:Math.max(0,remaining-1)});}}
+                onWritten={rankMath=>{setDocument(current=>current?.id===document.id&&current.kind===document.kind?{...current,rankMath}:current);setSeoDraft(null);}}
+                onInteractionChange={setRankInteraction} onRefresh={refreshSeoDocument}/>:undefined}
+              onRecommend={instruction=>void generate("seo",instruction)}
+              onOpenCompanion={()=>openScreen("design")}
+              onOpenWordPress={manualHref ? ()=>window.open(manualHref,"_blank","noopener,noreferrer") : undefined}/>
           </div>
           <footer className={css.actions}>
-            <div className={css.compactHint}>
-              {seoOutdated ? t("workspaceErrorChanged") : canImprove ? t("wordpressSeoHint") : t("wordpressNoFields")}
-              {canImprove && !seoOutdated && cost}
-            </div>
-            <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !canImprove || !canGenerate || seoOutdated}
-              onClick={() => void generate("seo")}><Icon name="spark" />{t(pending === "proposal" ? "workspaceGenerating" : "wordpressImproveSeo")}</button>
+            <div className={css.compactHint}>{document.rankMath?rm.active:seoOutdated ? t("workspaceErrorChanged") : canImprove ? t("wordpressSeoHint") : t("wordpressNoFields")}{!document.rankMath&&canImprove && !seoOutdated && cost}</div>
+            {document.editor.kind !== "elementor"&&!document.rankMath && <button type="button" className={css.ctaButton} disabled={busy || Boolean(recovery?.history) || !canImprove || !canGenerate || seoOutdated}
+              onClick={() => void generate("seo")}><Icon name="spark"/>{t(pending==="proposal"?"workspaceGenerating":"wordpressImproveSeo")}</button>
+            }
           </footer>
         </> : !pending ? <p className={css.workspaceEmpty}>{t("workspaceAuditUnavailable")}</p> : null}</div> : null}
 
@@ -391,10 +553,12 @@ export default function WordPressManagement({ accountId, connection, aiEdits, on
             <div className={css.fieldBar} role="group" aria-label={t("workspaceField")}>
               {change.changedFields.map(field => <button key={field} type="button" aria-pressed={field === previewField} onClick={() => setPreviewField(field)}>{t(`workspaceField_${field}`)}</button>)}
             </div>
+            {credits}
+            {paired && <button type="button" onClick={()=>setThemeReview({...paired,show:!paired.show})}>{elementorCompareLabel(locale,paired.show)}</button>}
             {change.summary && <span className={css.changeSummary} title={change.summary}>{change.summary}</span>}
             <span className={css.itemStatus} data-status={change.status}>{t(`changeState_${change.status}`)}</span>
           </div>
-          <div className={css.compare} data-paired={!verifiedRevision && !previewCurrent}>
+          <div className={css.compare} data-short={previewField !== "content"} data-paired={!verifiedRevision && !previewCurrent}>
             <div className={css.compareSwitch}>
               <button type="button" aria-pressed={!after && !previewCurrent} onClick={() => { setAfter(false); setPreviewCurrent(false); }}>{t("workspaceBefore")}</button>
               <button type="button" aria-pressed={after && !previewCurrent} onClick={() => { setAfter(true); setPreviewCurrent(false); }}>{t("workspaceAfter")}</button>

@@ -5,8 +5,13 @@ import { ACCOUNT, choose, require, ts } from './page-selection.fixture.mjs';
 
 const words = JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'), 'utf8')).siteWorkspace;
 const { chromium, webkit } = require('@playwright/test');
-const styles = ['SiteConnections','WordPressManagement','SiteEditFeedback'].map(name =>
-  fs.readFileSync(choose('app/dashboard/sites/'+name+'.module.css'),'utf8')).join('\n');
+const styleFiles = ['sites','SiteConnections','WordPressManagement','WordPressSeo','WordPressRankMath','WordPressDesign','SiteEditFeedback'].map(name=>'app/dashboard/sites/'+name+'.module.css')
+  .concat(['app/dashboard/_components/DashboardAssistantTrigger.module.css','app/dashboard/_components/HelpModal.module.css','app/dashboard/_components/HelpModalNativeLayer.module.css']);
+const styleModules = Object.fromEntries(styleFiles.map(filename=>{
+  const sheet=require('lightningcss').transform({filename,code:fs.readFileSync(choose(filename)),cssModules:true});
+  return [path.basename(filename),{css:sheet.code.toString(),classes:Object.fromEntries(Object.entries(sheet.exports).map(([key,value])=>[key,value.name]))}];
+}));
+const styles = Object.values(styleModules).map(sheet=>sheet.css).join('\n');
 const site = { id:'connection', version:1, status:'connected', siteName:'Atelier local', siteUrl:'https://atelier.example',
   connectedAs:'atelier', checkedAt:'2026-12-01T10:00:00Z', capabilities:{readPages:true,editPages:true}, totals:{pages:1,posts:1,media:0} };
 const field = value => ({raw:value,rendered:value,rawTruncated:false});
@@ -19,16 +24,28 @@ for (const [name, file] of [['react','react.production.js'], ['react/jsx-runtime
   const pkg = name.split('/')[0];
   bundle[name] = fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')), 'cjs', file), 'utf8');
 }
-for (const file of ['app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
-  'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/sitePreview.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/inrcyDialog.ts','app/dashboard/_components/HelpModal.tsx']) {
+for (const file of ['app/dashboard/sites/SitesClient.tsx','app/dashboard/sites/SiteWorkspaceMark.tsx','app/dashboard/sites/sitePreparation.ts',
+  'app/dashboard/_components/DashboardWorkspaceHeader.tsx','app/dashboard/_components/DashboardAssistantTrigger.tsx','app/dashboard/_components/BusinessDnaIcon.tsx','app/dashboard/_components/AiConfigurationIcon.tsx',
+  'app/dashboard/sites/WordPressConnectionPanel.tsx','app/dashboard/sites/WordPressManagement.tsx','app/dashboard/sites/WordPressCanvas.tsx','app/dashboard/sites/WordPressSeo.tsx','app/dashboard/sites/SiteEditFeedback.tsx',
+  'app/dashboard/sites/wordPressText.ts','app/dashboard/sites/wordPressSeoCopy.ts','app/dashboard/sites/wordPressElementorCopy.ts',
+  'app/dashboard/sites/WordPressRankMath.tsx','app/dashboard/sites/wordPressRankMathCopy.ts','app/dashboard/sites/WordPressDesign.tsx','app/dashboard/sites/wordPressDesignCopy.ts','lib/sites/wordpressDesign.ts','app/dashboard/sites/WordPressCompanionSetup.tsx',
+  'app/dashboard/sites/siteConnectionClient.ts','app/dashboard/sites/sitePreview.ts','lib/sites/wordpressImprovementCapabilities.ts','lib/sites/wordpressElementorAiCapabilities.ts','lib/inrcyDialog.ts','app/dashboard/_components/HelpModal.tsx']) {
   bundle[path.parse(file).name] = ts.transpileModule(fs.readFileSync(choose(file),'utf8'),{fileName:file,compilerOptions:{
     jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
 }
-const code = `const sources=${JSON.stringify(bundle)}, words=${JSON.stringify(words)}, cache={};
+const code = `const sources=${JSON.stringify(bundle)}, words=${JSON.stringify(words)}, cssModules=${JSON.stringify(styleModules)}, cache={};
 function load(key){
   if(key==='next-intl') return {useLocale:()=> 'fr-FR',useTranslations:()=> (k,values={})=>Object.entries(values).reduce((text,[key,value])=>text.replace('{'+key+'}',String(value)),words[k]??k)};
-  if(key.endsWith('.css')) return {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};
-  if(key.endsWith('DashboardAssistantTrigger')) return ()=>null;
+  if(key.endsWith('.css')) return {__esModule:true,default:cssModules[key.split('/').pop()]?.classes??new Proxy({},{get:(_,key)=>String(key)})};
+  if(key==='next/image') return 'img';
+  if(key==='next/navigation') return {useRouter:()=>({push(){},replace(){}})};
+  if(key.endsWith('DashboardAssistantProvider')) return {useDashboardAssistant:()=>({assistantLabel:'Assistant'})};
+  if(key.endsWith('DashboardViewerAccessProvider')) return {useDashboardViewerAccess:()=>({actorUserId:'${ACCOUNT}',activeAccountId:'${ACCOUNT}',paidActionsLocked:false})};
+  if(key.endsWith('DashboardEditionProvider')) return {useDashboardEdition:()=> 'premium'};
+  if(key.endsWith('dashboardEdition')) return {hasPremiumDashboardAccess:()=>true};
+  if(key.endsWith('useUnsavedExitGuard')) return {useUnsavedExitGuard:()=>({confirmExit:async()=>true})};
+  if(key.endsWith('DashboardAssistantScreenContext')) return {useInrAssistantScreen(){}};
+  if(key.endsWith('SiteCreationWorkspace') || key.endsWith('SiteWorkspaceOverview')) return ()=>null;
   if(key.endsWith('useInrAssistantLocalInterface')) return {useInrAssistantLocalInterface(){}};
   if(key.startsWith('.') || key.startsWith('@/')) key=key.split('/').pop();
   if(cache[key]) return cache[key].exports;
@@ -36,35 +53,39 @@ function load(key){
   const rec=cache[key]={exports:{}};new Function('module','exports','require','process',sources[key])(rec,rec.exports,load,{env:{NODE_ENV:'production'}});return rec.exports;
 }
 window.dialogs=[];addEventListener('inrcy:dialog-request',event=>dialogs.push(event.detail));
-const React=load('react'),root=load('react-dom/client').createRoot(document.querySelector('main'));
+const React=load('react'),root=load('react-dom/client').createRoot(document.querySelector('#root'));
 window.refreshCount=0; const interaction=value=>{window.connectionInteraction=value;},refresh=()=>{window.refreshCount++};
 window.setQuota=aiEdits=>root.render(React.createElement(load('WordPressConnectionPanel').default,{accountId:${JSON.stringify(ACCOUNT)},aiEdits,onAiEditsRefresh:refresh,onInteractionChange:interaction}));
-window.setQuota(window.initialQuota);`;
+if(window.fullShell)root.render(React.createElement(load('SitesClient').default));else window.setQuota(window.initialQuota);`;
 
-async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}) {
+async function openFixture(browser, initial, response, quota = {limit:50,remaining:50,nextEligibleAt:null}, fullShell=false) {
   const page = await browser.newPage({viewport:{width:390,height:844}});
   const requests = [], errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(5000);
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
-    if (url.href === 'https://app.example/') return route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}main{box-sizing:border-box;height:95dvh;padding:12px}'+styles+'</style><main></main>'});
+    if (url.href === 'https://app.example/') return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}'+(fullShell?'*{box-sizing:border-box}body{font:14px/1.45 Arial,sans-serif;background:#0b142c;}':'main{box-sizing:border-box;height:95dvh;padding:12px}')+styles+'</style>'+(fullShell?'<div id="root"></div>':'<main id="root"></main>')});
+    if (url.pathname === '/icons/business-dna.svg') return route.fulfill({ contentType:'image/svg+xml',body:fs.readFileSync(choose('public/icons/business-dna.svg')) });
+    if (url.pathname === '/agent/agent-assist-pink-v3.png') return route.fulfill({ contentType:'image/png',body:fs.readFileSync(choose('public/agent/agent-assist-pink-v3.png')) });
     if (url.pathname === '/sites/wordpress-logo-white.svg') return route.fulfill({ contentType:'image/svg+xml', body:fs.readFileSync(choose('public/sites/wordpress-logo-white.svg')) });
-    assert.equal(url.origin,'https://app.example'); assert.equal(req.headers()['x-inrcy-account-id'],ACCOUNT);
+    assert.equal(url.origin,'https://app.example'); assert.equal(req.headers()['x-inrcy-account-id'],ACCOUNT,url.pathname);
     const entry = {method:req.method(),path:url.pathname,query:url.searchParams,body:req.postDataJSON()};
     requests.push(entry);
-    const reply = await response(entry, route, requests);
+    const reply = url.pathname.endsWith('/workspace-path') ? {ok:true,accountId:ACCOUNT,path:'connect',revision:1}
+      : url.pathname.endsWith('/creation-access') ? {ok:true,accountId:ACCOUNT,aiEdits:quota} : await response(entry, route, requests);
     if (reply === false) return;
     const payload = reply ?? (url.pathname === '/api/sites/wordpress' && req.method() === 'GET'
       ? {ok:true,accountId:ACCOUNT,connection:initial,persistence:{ready:true}}
       : url.pathname.endsWith('/content') ? {ok:true,accountId:ACCOUNT,kind:'pages',page:1,perPage:Number(entry.query.get("perPage"))||6,totalPages:1,
         items:[{id:12,title:'Accueil',slug:'accueil',status:'publish',modifiedAt:'2026-12-01T10:00:00Z'}]}
       : url.pathname.endsWith('/pages/12') ? {ok:true,accountId:ACCOUNT,document:doc}
-      : url.pathname.endsWith('/proposals') ? {ok:true,accountId:ACCOUNT,change:proposal} : null);
+      : url.pathname.endsWith('/proposals') ? {ok:true,accountId:ACCOUNT,change:proposal}
+      : url.pathname.endsWith('/companion') ? {ok:true,accountId:ACCOUNT,action:'manual'} : null);
     assert.ok(payload,req.method()+' '+url.pathname);
     return route.fulfill({status:payload.ok?200:payload.code==='SITE_AI_EDITS_EXHAUSTED'?429:409,contentType:'application/json',body:JSON.stringify(payload)});
   });
-  await page.goto('https://app.example/'); await page.evaluate(value=>{window.initialQuota=value},quota); await page.addScriptTag({content:code});
+  await page.goto('https://app.example/'); await page.evaluate(([value,shell])=>{window.initialQuota=value;window.fullShell=shell},[quota,fullShell]); await page.addScriptTag({content:code});
   return {page,requests,errors};
 }
 

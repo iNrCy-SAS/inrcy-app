@@ -2,6 +2,7 @@
 
 import styles from "./adminOrders.module.css";
 import Link from "next/link";
+import AdminDomainOrderAlerts from "./AdminDomainOrderAlerts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getClientUserFacingErrorMessage } from "@/lib/userFacingErrors";
 import { boutiqueOrderTotals, boutiqueStoredTaxLabel, formatStoredBoutiqueAmounts } from "@/lib/boutique/orderAmounts";
@@ -173,6 +174,7 @@ export default function AdminOrdersClient() {
           </div>
         </section>
 
+        <AdminDomainOrderAlerts />
         <section className={styles.metricsGrid}>
           <article className={styles.metricCard}>
             <span className={styles.metricLabel}>En cours</span>

@@ -6,10 +6,10 @@ import { stripeGet, stripePost } from "@/lib/stripeRest";
 import { sitePageOptions, sitePagePriceTier, SITE_PAGE_PRICE_PRODUCT, type SitePageTier } from "@/lib/sitePagePrices";
 import { SiteApiError, type SiteAccess } from "./access";
 
-type StripeItem = { id: string; quantity?: number; price: { id: string; product: string; recurring?: { interval?: string } } };
+type StripeItem = { id: string; current_period_end?:number; quantity?: number; price: { id: string; product: string; recurring?: { interval?: string; interval_count?:number } } };
 type StripeInvoice = { id?: string; status?: string; customer?: string; subscription?: string;
   parent?: {subscription_details?: {subscription?:string}}; billing_reason?: string; currency?:string; amount_due?:number; hosted_invoice_url?:string };
-type StripeSub = { id: string; customer: string; status: string; currency: string; items: { data: StripeItem[]; has_more?: boolean };
+type StripeSub = { current_period_end?:number; pause_collection?:unknown; pending_invoice_item_interval?:unknown; billing_thresholds?:unknown; id: string; customer: string; status: string; currency: string; items: { data: StripeItem[]; has_more?: boolean };
   cancel_at_period_end?: boolean; cancel_at?: number; schedule?: unknown; pending_update?: unknown; automatic_tax?: { enabled: boolean }; billing_mode?: {type:string};
   latest_invoice?: StripeInvoice; collection_method?: string };
 type Quote = { subscription: string; customer: string; item: string | null; was: SitePageTier; target: SitePageTier;
@@ -42,6 +42,7 @@ async function billingOwner(accountId:string) {
   return {id:owner.auth_user_id,contract:subscription.data};
 }
 
+export { live as readSiteBillingContract };
 async function live(accountId:string) {
   const owner=await billingOwner(accountId),contract=owner.contract;
   const subscription=contract?.stripe_subscription_id,customer=contract?.stripe_customer_id;

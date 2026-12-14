@@ -29,7 +29,8 @@ import type { SiteGeneratedProject, SiteGeneratedPageId, SiteRefinementMode, Sit
 
 export type SiteGeneratedText = Pick<SiteGeneratedProject, "title" | "tagline" | "palette" | "pages"> & {
   design: NonNullable<SiteGeneratedProject["design"]>; artDirection: SiteArtDirection; seo: NonNullable<SiteGeneratedProject["seo"]> };
-export type SiteModelResult = Omit<SiteGeneratedText, "seo"> & Pick<SiteGeneratedProject, "seo" | "sharedRegions" | "creationProgram" | "designIdentity" | "coverStyle" | "designSystem" | "photoStyle" | "editorialVolume">;
+import { seoCorrectionSpec, type SeoCorrection, type SeoCorrectionField } from "./generatedSeoCorrections";
+export type SiteModelResult = {correction?:SeoCorrection} & Omit<SiteGeneratedText, "seo"> & Pick<SiteGeneratedProject, "seo" | "sharedRegions" | "creationProgram" | "designIdentity" | "coverStyle" | "designSystem" | "photoStyle" | "editorialVolume">;
 const objectSchema = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const text = (maxLength: number) => ({ type: "string", minLength: 1, maxLength });
 const array = (items: unknown, minItems: number, maxItems = minItems) => ({ type: "array", items, minItems, maxItems });
@@ -158,12 +159,22 @@ function assertDirectionLabels(direction: Direction, authoritative: { brief: Rec
   }
 }
 
+export function selectedSeoPage(instruction: string, mode: SiteRefinementMode | undefined, source?: SiteGeneratedProject) {
+  if (!/^\[GENERATED_SEO/iu.test(instruction)) return null;
+  const match = /^\[GENERATED_SEO:([a-z0-9]+):(metadata|title|description|headings|content|imageAlt)\]\s+([\s\S]+)$/u.exec(instruction);
+  const page = source?.pages.find(item => item.id === match?.[1]);
+  if (mode !== "seo" || !match?.[3].trim() || !page) throw new SiteApiError("SITE_INVALID_REQUEST");
+  return { id: page.id, field: match[2] as SeoCorrectionField | "metadata", brief: match[3].trim() };
+}
+
 /** Models receive only public, approved facts and a server-issued brand summary, never contacts, media URLs or secrets. */
 export async function generateSiteWithModels(options: {
   accountId: string; pageIds: readonly SiteGeneratedPageId[]; system: string; briefInput: string; instruction: string; editorialDna?: SiteEditorialDna; enableLongForm?: boolean;
   brand: SiteBrandIdentity; source?: SiteGeneratedProject; modelReference?: unknown; mode?: SiteRefinementMode; blockTarget?: SiteBlockTarget; enableCreationProgram?: boolean; creationProgramVersion?: 1 | 2; redesign?: SiteProjectRedesign; store: SitePipelineStore; signal: AbortSignal;
   validate(value: unknown, editorial?: boolean, longForm?: boolean): SiteGeneratedText; validateFragments(strings: string[], editorial?: boolean): void; beforeCall(): Promise<void>;
 }): Promise<SiteModelResult> {
+  const selected = selectedSeoPage(options.instruction, options.mode, options.source);
+  if (selected && (options.blockTarget || options.redesign)) throw new SiteApiError("SITE_INVALID_REQUEST");
   const sharedMode = options.mode === "news_title" || options.mode === "news_surface" || options.mode === "footer_surface" ? options.mode : null;
   if (sharedMode === "news_title" && (options.instruction.length > 120 || !options.instruction.trim() || /[<>\r\n]/u.test(options.instruction))) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
   if (sharedMode && (options.source?.artDirection?.version !== 2 || options.blockTarget)) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
@@ -174,8 +185,8 @@ export async function generateSiteWithModels(options: {
   const routing = sharedMode ? resolveSiteRefinementStages("", sharedMode === "news_title" ? "text" : "design")
     : blockTarget ? resolveSiteRefinementStages("", blockTarget.part === "text" ? "text" : "design")
     : options.source && !options.redesign ? resolveSiteRefinementStages(options.instruction, options.mode, !!options.source.designSystem) : { scope: "fresh" as const, stages: ["direction", "writing", "seo"] as const, recompose: true };
-  if (options.source && !block && (!options.source.artDirection || !options.source.design) && !routing.recompose) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
-  if (!sharedMode && !options.redesign && options.source && siteRefinementModeConflicts(options.instruction, options.mode)) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
+  if (!selected && options.source && !block && (!options.source.artDirection || !options.source.design) && !routing.recompose) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
+  if (!selected && !sharedMode && !options.redesign && options.source && siteRefinementModeConflicts(options.instruction, options.mode)) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
   const target = options.source && routing.scope === "design" ? resolveSiteRefinementTarget(options.instruction) : null;
   // Never upgrade a legacy renderer or recolour its global palette to imitate a local edit.
   if (target && options.source?.artDirection?.version !== 2) throw new SiteApiError("SITE_REFINEMENT_MODE_REQUIRED", 422);
@@ -217,6 +228,7 @@ export async function generateSiteWithModels(options: {
   let coverApplied = false;
   let programApplied = false, sharedResult: SiteGeneratedProject["sharedRegions"];
   let latest: SiteGeneratedText | null = source;
+  let correction: SeoCorrection | undefined;
   await executeSitePipeline({ accountId: options.accountId, plan: deepProgram ? siteLongFormPlan(plan, "brief-v4") : plan, historicalPlan: deepProgram ? plan : undefined,
     store: options.store, signal: options.signal, beforeCall: options.beforeCall,
     task(stage, outputs, longForm, pageId, copyEdition) {
@@ -420,6 +432,52 @@ export async function generateSiteWithModels(options: {
       }
       // Reconstruct from validated checkpoints too: task.validate ran on every completed cached predecessor.
       if (!latest) return invalid();
+      if (selected) {
+        const page = latest.pages.find(item => item.id === selected.id);
+        if (!page || stage !== "seo") return invalid();
+        if (selected.field !== "metadata") {
+          const field = selected.field;
+          const spec = seoCorrectionSpec(options.source!, page.id, field);
+          if (!spec?.current.length || spec.current.some(v => v.length > spec.max && field === "content")) return invalid();
+          const schema = objectSchema({values: array(text(spec.max),spec.current.length)});
+          const context = { brief: authoritative.brief, page: redact({id:page.id,title:page.title,
+            sections:page.sections.map(section=>({title:section.title,body:clip(section.body,300)}))}),
+            field, current:redact(spec.current), avoid:redact(spec.avoid ?? []), instruction:redact(selected.brief) };
+          return {stage, context, schema, input: JSON.stringify(context),
+            system:providerSystem+guidance+"\nCorrige exclusivement le champ désigné. "+spec.guidance+
+              " Respecte la langue du site. Évite les doublons avec les textes de la liste avoid. Retourne uniquement values, une chaîne par entrée de current dans le même ordre, sans balisage.",
+            validate(value) {
+              schemaAssert(value,schema);
+              const {values} = typed<{values:string[]}>(value);
+              const normalized = (s:string) => s.trim().replace(/\s+/gu," ").toLowerCase();
+              if (values.some(v=>!v.trim() || v !== v.trim() || /[<>\p{C}]/u.test(v)) ||
+                  values.every((v,i)=>normalized(v)===normalized(spec.current[i])) ||
+                  spec.avoid?.some(v=>normalized(v)===normalized(values[0])) ||
+                  field==="title" && [...values[0]].length<25 || field==="description" && [...values[0]].length<70 ||
+                  field==="headings" && new Set(values.map(normalized)).size!==values.length) return invalid();
+              options.validateFragments(values);
+              correction={field,values};
+              return {values};
+            }
+          };
+        }
+        const schema = seoSchema([selected.id]);
+        const context = { brief: authoritative.brief, page: redact({ id: page.id, title: page.title,
+          sections: page.sections.map(section => ({ title: section.title, body: clip(section.body, 300) })) }),
+          current: redact(latest.seo.pages.find(item => item.id === page.id)), siteTitle: redact(latest.title), instruction: redact(selected.brief) };
+        return { stage, context, schema, input: JSON.stringify(context),
+          system: providerSystem + guidance + "\nOptimise uniquement les métadonnées de la page fournie. Réponds avec pages contenant un seul objet id, title et description. Rédige une balise title spécifique de 70 caractères maximum et une méta-description naturelle de 170 caractères maximum. Respecte la langue du site et les faits du brief. Évite les listes de mots-clés.",
+          validate(value) {
+            schemaAssert(value, schema);
+            const seo = typed<SiteGeneratedText["seo"]>(value), entry = seo.pages[0];
+            if (seo.pages.length !== 1 || entry.id !== selected.id || /[<>\r\n]/u.test(entry.title + entry.description)
+              || !entry.title.trim() || !entry.description.trim() || latest!.seo.pages.some(item => item.id !== entry.id
+                && item.title.trim().toLowerCase() === entry.title.trim().toLowerCase())) return invalid();
+            options.validateFragments([entry.title, entry.description]);
+            latest = { ...latest!, seo: { ...latest!.seo, pages: latest!.seo.pages.map(item => item.id === entry.id ? entry : item) } };
+            return typed<Record<string, unknown>>(seo);
+          } };
+      }
       const seoPages = deepApplied || options.source?.editorialVolume === "long-form-v1"
         ? latest.pages.map(p => ({ id: p.id, title: p.title, navLabel: p.navLabel, sections: p.sections.map(s => ({ title: s.title, body: clip(s.body, 140) })) })) : latest.pages;
       const schema = seoSchema(options.pageIds), input = JSON.stringify({ authoritative, pages: redact(seoPages), title: redact(latest.title), instruction });
@@ -441,6 +499,10 @@ export async function generateSiteWithModels(options: {
         } };
     } });
   if (!latest) return invalid();
+  if (selected && selected.field !== "metadata") {
+    if (!correction) return invalid();
+    return { ...latest, correction };
+  }
   if (program && programApplied) return { ...latest, creationProgram: { version: program.version, id: program.id }, ...(appliedIdentity ? { designIdentity: appliedIdentity } : {}), ...(coverApplied ? {coverStyle:"immersive"} : {}), ...(systemApplied && system ? { designSystem: system.id } : {}),
     ...(deepApplied ? { editorialVolume: "long-form-v1" as const } : {}),
     ...(editorialApplied && options.editorialDna?.communication.communicationStyle ? { photoStyle: options.editorialDna.communication.communicationStyle } : {}) };

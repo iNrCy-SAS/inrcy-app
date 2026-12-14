@@ -42,7 +42,11 @@ export type SiteGeneratedPage = {
   navLabel?: string;
   sections: SiteGeneratedSection[];
 };
-export type SiteGeneratedSeo = { pages: { id: SiteGeneratedPageId; title: string; description: string }[] };
+export type SiteGeneratedSeo = {
+  /** Explicitly reviewed search copy. Missing keeps historical rendering byte-identical. */
+  version?: 2;
+  pages: { id: SiteGeneratedPageId; title: string; description: string }[];
+};
 export type SiteGeneratedImage = { id: string; url: string; width: number; height: number; alt: string; source: "ai" | "upload"; logoSurface?: string };
 export type SiteGeneratedVisuals = { hero: SiteGeneratedImage | null; gallery: SiteGeneratedImage[];
   /** Photos attached directly to a block remain excluded from automatic composition on other pages. */

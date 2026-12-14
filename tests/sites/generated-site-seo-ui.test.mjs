@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {modules,require,project,ROOT,newOfflineSitePage} from './static-renderer.fixture.mjs';
+
+const load=modules({'next-intl':{useLocale:()=> 'fr-FR'}});
+const {default:GeneratedSiteSeo,generatedSeoInstruction,generatedSeoFindingInstruction}=load('app/dashboard/sites/GeneratedSiteSeo.tsx');
+const {generatedSiteSeoCopy}=load('app/dashboard/sites/generatedSiteSeoCopy.ts');
+const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{parse}=require('parse5');
+function elements(html){const output=[];const walk=node=>{if(node.tagName)output.push(node);for(const child of node.childNodes??[])walk(child);};walk(parse(html));return output;}
+const attr=(node,name)=>node.attrs.find(item=>item.name===name)?.value;
+const text=node=>(node.childNodes??[]).map(child=>child.value??text(child)).join('');
+const props=()=>({project:project(),busy:false,enabled:true,canGenerate:true,onClose(){},onRefine:async()=>true,onSave:async()=>true});
+
+test('post-generation SEO renders the actual page audit and manual title/description/headings with a search preview',()=>{
+ const html=renderToStaticMarkup(React.createElement(GeneratedSiteSeo,props())),nodes=elements(html);
+ assert.ok(html.includes('data-generated-site-seo'));
+ assert.deepEqual(nodes.filter(node=>attr(node,'role')==='tab').map(text),['Audit','Balises Google','Titres','Images']);
+ assert.equal(nodes.filter(node=>attr(node,'role')==='tabpanel').length,4);
+ for(const phrase of ['Optimiser SEO','Meta description','Structure des titres','Aperçu dans les résultats Google','Audit du HTML préparé'])assert.ok(html.includes(phrase),phrase);
+ assert.ok(nodes.some(node=>node.tagName==='input'&&attr(node,'maxlength')==='70'));
+ assert.ok(nodes.some(node=>node.tagName==='textarea'&&attr(node,'maxlength')==='170'));
+ assert.ok(nodes.some(node=>node.tagName==='input'&&attr(node,'maxlength')==='80'));
+ assert.ok(nodes.some(node=>node.tagName==='select'&&node.childNodes.filter(child=>child.tagName==='option').length===props().project.pages.length));
+ assert.ok(!html.includes('Search Console')&&!html.includes('Analytics'));
+});
+
+function browserBundle(){
+ const ts=require('typescript'),sources={},dependencies={};
+ function add(file){
+  if(sources[file])return;
+  sources[file]=ts.transpileModule(fs.readFileSync(path.join(ROOT,file),'utf8'),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;dependencies[file]={};
+  for(const[,id]of sources[file].matchAll(/require\("([^"]+)"\)/gu)){
+   if(id.endsWith('.css')||!id.startsWith('.')&&!id.startsWith('@/'))continue;
+   const base=id.startsWith('@/')?id.slice(2):path.posix.normalize(path.posix.join(path.posix.dirname(file),id));
+   const target=[base,base+'.ts',base+'.tsx'].find(name=>fs.existsSync(path.join(ROOT,name))&&fs.statSync(path.join(ROOT,name)).isFile());
+   if(!target)throw Error('Missing '+id);dependencies[file][id]=target;add(target);
+  }
+ }
+ add('app/dashboard/sites/GeneratedSiteSeo.tsx');
+ for(const[id,pkg,name]of[['react','react','react.production.js'],['react/jsx-runtime','react','react-jsx-runtime.production.js'],['react-dom','react-dom','react-dom.production.js'],['react-dom/client','react-dom','react-dom-client.production.js'],['scheduler','scheduler','scheduler.production.js']])sources[id]=fs.readFileSync(path.join(path.dirname(require.resolve(pkg+'/package.json')),'cjs',name),'utf8');
+ const example=project({media:true});
+ return `const sources=${JSON.stringify(sources)},deps=${JSON.stringify(dependencies)},cache={};
+ function load(id){if(id==='next-intl')return{useLocale:()=> 'fr-FR'};if(id==='server-only')return{};if(id.endsWith('.css'))return{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(cache[id])return cache[id].exports;if(!sources[id])throw Error('Missing '+id);const m=cache[id]={exports:{}};new Function('module','exports','require','process',sources[id])(m,m.exports,x=>load(deps[id]?.[x]??x),{env:{NODE_ENV:'production'}});return m.exports;}
+ const React=load('react'),Seo=load('app/dashboard/sites/GeneratedSiteSeo.tsx').default,edit=load('lib/sites/generatedSiteSeo.ts');
+ window.saves=[];window.requests=[];window.contentEdits=0;
+ function App(){const[project,setProject]=React.useState(${JSON.stringify(example)});window.current=project;return React.createElement(Seo,{project,busy:false,enabled:true,canGenerate:true,topOffset:100,baseUrl:'https://atelier.example.fr/',onClose(){},onEditContent(){window.contentEdits++;},onSave:async(source,next)=>{window.saves.push({source,next});setProject(next);return true;},onRefine:async(instruction,mode)=>{window.requests.push({instruction,mode});if(window.deferAI)await new Promise(resolve=>window.releaseAI=resolve);if(window.failAI)throw Error('Local AI failure');const field=/\\[GENERATED_SEO:[^:]+:([^\\]]+)\\]/.exec(instruction)?.[1];const next=field==='imageAlt'?edit.withGeneratedImageAlt(project,project.visuals.hero.id,'Notre atelier clair et lumineux'):edit.withGeneratedPageSeo(project,'home',{...(field!=='description'?{title:'Atelier indépendant et créations locales'}:{}),...(field!=='title'?{description:'Découvrez notre atelier indépendant et ses services professionnels. Échangeons sur votre projet et préparons ensemble une réalisation qui vous ressemble.'}:{})});setProject(next);return true;}});}
+ load('react-dom/client').createRoot(document.querySelector('main')).render(React.createElement(App));`;
+}
+for(const engine of[require('@playwright/test').chromium,require('@playwright/test').webkit])test(engine.name()+' four SEO tabs fit the viewport and preserve drafts through tabs and item pagination',{timeout:60000},async()=>{
+ const browser=await engine.launch();try{
+  const page=await newOfflineSitePage(browser),errors=[];page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(error.message));
+  await page.setContent('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#0d172b}</style><main></main>');
+  await page.addStyleTag({content:fs.readFileSync(path.join(ROOT,'app/dashboard/sites/GeneratedSiteSeo.module.css'),'utf8')});await page.addScriptTag({content:browserBundle()});
+  const seo=page.locator('[data-generated-site-seo]');await seo.waitFor();
+  const check=async()=>{
+   const geometry=await seo.evaluate(node=>{const panel=node.querySelector('.content'),footer=node.querySelector('footer').getBoundingClientRect();return{scroll:panel.scrollHeight>panel.clientHeight+1,horizontal:document.documentElement.scrollWidth>innerWidth+1,footerVisible:footer.bottom<=innerHeight+1};});
+   assert.deepEqual(geometry,{scroll:false,horizontal:false,footerVisible:true},JSON.stringify(await seo.evaluate(node=>({width:innerWidth,height:innerHeight,tab:node.querySelector('[aria-selected=true]')?.textContent,scroll:node.querySelector('.content').scrollHeight,available:node.querySelector('.content').clientHeight}))));
+  };
+  for(const[width,height]of[[1366,768],[1440,900],[390,844]]){
+   await page.setViewportSize({width,height});
+   for(const name of['Audit','Balises Google','Titres','Images']){await seo.getByRole('tab',{name,exact:true}).click();await seo.getByRole('tab',{name,exact:true,selected:true}).waitFor();await check();}
+  }
+  await seo.getByRole('tab',{name:'Balises Google',exact:true}).click();
+  const title=seo.locator('input[maxlength="70"]');await title.fill('Un titre précis et relu pour notre atelier');
+  await seo.getByRole('tab',{name:'Titres',exact:true}).click();const h1=seo.locator('input[maxlength="80"]');await h1.fill('Des créations au service de votre projet');
+  await seo.getByRole('button',{name:'Suivant · Titres',exact:true}).click();await seo.getByRole('button',{name:'Précédent · Titres',exact:true}).click();assert.equal(await h1.inputValue(),'Des créations au service de votre projet');
+  await seo.getByRole('tab',{name:'Images',exact:true}).click();const photo=seo.locator('#generated-seo-photos textarea:visible');await photo.fill('Établi et outils de notre atelier');
+  await seo.getByRole('button',{name:'Suivant · Images',exact:true}).click();await seo.getByRole('button',{name:'Précédent · Images',exact:true}).click();assert.equal(await photo.inputValue(),'Établi et outils de notre atelier');
+  await seo.getByRole('tab',{name:'Balises Google',exact:true}).click();assert.equal(await title.inputValue(),'Un titre précis et relu pour notre atelier');
+  assert.equal(await seo.locator('.ai button').isDisabled(),true);
+  await seo.locator('footer').getByRole('button',{name:'Enregistrer dans le brouillon',exact:true}).click();await page.waitForFunction(()=>window.saves.length===1);
+  assert.equal(await page.evaluate(()=>window.current.seo.pages.find(p=>p.id==='home').title),'Un titre précis et relu pour notre atelier');
+  await seo.locator('.ai input').fill('atelier');await seo.locator('.ai button').click();await page.waitForFunction(()=>window.requests.length===1);
+  assert.equal(await page.evaluate(()=>window.requests[0].mode),'seo');
+  await seo.getByRole('tab',{name:'Audit',exact:true}).click();await seo.getByRole('button',{name:'Tous les contrôles',exact:true}).click();
+  await seo.locator('[data-finding="title"]').click();assert.equal(await seo.getByRole('tab',{name:'Balises Google',exact:true}).getAttribute('aria-selected'),'true');await seo.getByRole('tab',{name:'Audit',exact:true}).click();
+  const seen=new Set();for(let index=0;index<10;index++){for(const code of await seo.locator('[data-finding]').evaluateAll(nodes=>nodes.map(node=>node.dataset.finding)))seen.add(code);if(await seo.getByRole('button',{name:'Suivant · Audit',exact:true}).isDisabled())break;await seo.getByRole('button',{name:'Suivant · Audit',exact:true}).click();}
+  assert.equal(seen.size,11);while(await seo.locator('[data-finding="canonical"]').count()===0)await seo.getByRole('button',{name:'Précédent · Audit',exact:true}).click();await seo.locator('[data-finding="canonical"]').click();
+  assert.equal(await seo.getByRole('tab',{name:'Audit',exact:true}).getAttribute('aria-selected'),'true');assert.equal(await seo.locator('.scope code').textContent(),'https://atelier.example.fr/');
+  await page.setViewportSize({width:390,height:480});await seo.getByRole('tab',{name:'Balises Google',exact:true}).click();assert.equal(await seo.locator('.content').evaluate(node=>getComputedStyle(node).overflowY),'auto');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+test('audit AI corrects only the requested draft field once, preserves manual work and offers a review before publishing',{timeout:60000},async()=>{
+ const browser=await require('@playwright/test').chromium.launch();try{
+  const page=await newOfflineSitePage(browser,{viewport:{width:390,height:844}});page.setDefaultTimeout(5000);
+  await page.setContent('<!doctype html><meta charset="utf-8"><style>html,body{margin:0}</style><main></main>');await page.addStyleTag({content:fs.readFileSync(path.join(ROOT,'app/dashboard/sites/GeneratedSiteSeo.module.css'),'utf8')});await page.addScriptTag({content:browserBundle()});
+  const seo=page.locator('[data-generated-site-seo]'),optimize=seo.getByRole('button',{name:'Optimiser avec l’IA · Meta description',exact:true});await optimize.waitFor();
+  const original=await page.evaluate(()=>window.current);
+  await page.evaluate(()=>window.deferAI=true);await optimize.evaluate(button=>{button.click();button.click();});await page.waitForFunction(()=>window.requests.length===1);
+  assert.equal(await page.evaluate(()=>window.requests[0].mode),'seo');assert.ok((await page.evaluate(()=>window.requests[0].instruction)).startsWith('[GENERATED_SEO:home:description]'));
+  await page.evaluate(()=>{window.deferAI=false;window.releaseAI();});await seo.getByText('Brouillon mis à jour. Relisez la correction avant de publier votre site.',{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.current.pages),original.pages);assert.deepEqual(await page.evaluate(()=>window.current.visuals),original.visuals);assert.equal(await page.evaluate(()=>window.saves.length),0);
+  await seo.getByRole('button',{name:'Relire la correction',exact:true}).click();assert.equal(await seo.getByRole('tab',{name:'Balises Google',exact:true}).getAttribute('aria-selected'),'true');assert.equal(await seo.locator('input[maxlength="70"]').inputValue(),modules()('lib/sites/generatedSiteSeo.ts').auditGeneratedSiteSeo(original).pages[0].title.value);
+  await seo.getByRole('tab',{name:'Images',exact:true}).click();const imageAI=seo.getByRole('button',{name:/Optimiser les descriptifs de la page avec l’IA/u});await imageAI.click();await page.waitForFunction(()=>window.requests.length===2);
+  assert.ok((await page.evaluate(()=>window.requests[1].instruction)).startsWith('[GENERATED_SEO:home:imageAlt]'));await page.waitForFunction(()=>window.current.visuals.hero.alt==='Notre atelier clair et lumineux');assert.equal(await page.evaluate(()=>window.current.visuals.hero.url),original.visuals.hero.url);
+  const photo=seo.locator('textarea:visible');await photo.fill('Une description relue à conserver');assert.equal(await imageAI.isDisabled(),true);
+  await seo.getByRole('tab',{name:'Audit',exact:true}).click();assert.equal(await seo.locator('.findingOptimize:not(:disabled)').count(),0);
+  await seo.getByRole('tab',{name:'Images',exact:true}).click();assert.equal(await photo.inputValue(),'Une description relue à conserver');
+  await photo.fill('Notre atelier clair et lumineux');await page.evaluate(()=>window.failAI=true);await imageAI.click();await seo.getByRole('alert').waitFor();assert.equal(await page.evaluate(()=>window.requests.length),3);
+ }finally{await browser.close();}
+});
+test('busy, read-only and exhausted-credit states do not expose an enabled paid optimization',()=>{
+ for(const state of [{busy:true},{enabled:false},{canGenerate:false}]){
+  const nodes=elements(renderToStaticMarkup(React.createElement(GeneratedSiteSeo,{...props(),...state})));
+  const ai=nodes.find(node=>node.tagName==='button'&&text(node).includes('Optimiser les métadonnées'));
+  assert.ok(ai);assert.ok(ai.attrs.some(item=>item.name==='disabled'));
+  for(const button of nodes.filter(node=>node.tagName==='button'&&text(node).includes('Optimiser avec l’IA')))assert.ok(button.attrs.some(item=>item.name==='disabled'));
+ }
+ const readonly=elements(renderToStaticMarkup(React.createElement(GeneratedSiteSeo,{...props(),onSave:undefined})));
+ assert.ok(readonly.filter(node=>['input','textarea'].includes(node.tagName)&&['70','170','80','120'].includes(attr(node,'maxlength'))).every(node=>node.attrs.some(item=>item.name==='disabled')||attr(node,'maxlength')==='120'));
+});
+test('audit request routes remain separate for title, description, heading texts, existing image descriptions and content',()=>{
+ for(const field of['title','description','headings','imageAlt','content']){const instruction=generatedSeoFindingInstruction('services',field);assert.ok(instruction.startsWith(`[GENERATED_SEO:services:${field}]`));assert.match(instruction,/brouillon à relire avant publication/u);assert.match(instruction,/Ne modifie ni la canonique ni l’indexation/u);}
+ assert.match(generatedSeoFindingInstruction('home','headings'),/conservant exactement leurs niveaux/u);assert.match(generatedSeoFindingInstruction('home','imageAlt'),/sans inventer leur apparence/u);
+});
+test('AI metadata requests preserve exact selected-page routing and quote optional focus phrases as data',()=>{
+ for(const id of ['home','services','contact']){
+  const request=generatedSeoInstruction(id,'artisan "local"');assert.ok(request.startsWith(`[GENERATED_SEO:${id}:metadata]`));assert.ok(request.includes(JSON.stringify('artisan "local"')));assert.match(request,/Préserve toutes les autres pages/);
+ }
+ assert.ok(!generatedSeoInstruction('home',' ').includes('Expression cible facultative'));
+});
+test('all generated SEO interface strings are populated in the ten supported locales',()=>{
+ const expected=Object.keys(generatedSiteSeoCopy('fr-FR'));
+ for(const locale of ['fr-FR','en-GB','de-DE','es-ES','it-IT','nl-NL','pt-PT','th-TH','zh-CN','tr-TR']){
+  const copy=generatedSiteSeoCopy(locale);assert.deepEqual(Object.keys(copy),expected);for(const [key,value]of Object.entries(copy))assert.ok(typeof value==='string'&&value.trim(),`${locale}.${key}`);
+ }
+});

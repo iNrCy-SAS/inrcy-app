@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import { confirmInrcy } from "@/lib/inrcyDialog";
 import type { SiteWordPressState as Snapshot, SiteWordPressMutationResult } from "@/lib/sites/contracts";
@@ -11,7 +12,7 @@ import WordPressManagement from "./WordPressManagement";
 import css from "./SiteConnections.module.css";
 
 type Interaction = { dirty: boolean; busy: boolean };
-type Props = { accountId: string; aiEdits: SiteCreationAccessState["aiEdits"]; onAiEditsRefresh: () => void; onInteractionChange: (value: Interaction) => void };
+type Props = { headerHost?: HTMLDivElement | null; accountId: string; aiEdits: SiteCreationAccessState["aiEdits"]; onAiEditsRefresh: () => void; onInteractionChange: (value: Interaction) => void };
 const CAPABILITIES = ["readPages", "editPages", "publishPages", "uploadMedia", "manageOptions"] as const;
 const CAPABILITY_KEYS = { readPages: "connectionCapabilityPages", editPages: "connectionCapabilityEdit", publishPages: "connectionCapabilityPublish", uploadMedia: "connectionCapabilityUpload", manageOptions: "connectionCapabilitySettings" };
 
@@ -27,7 +28,7 @@ function SmallIcon({ kind }: { kind: "refresh" | "eye" | "hide" | "check" | "rem
 }
 
 function isConnection(value: Snapshot["connection"]): value is NonNullable<Snapshot["connection"]> {
-  return Boolean(value && value.id && Number.isInteger(value.version) && value.siteUrl?.startsWith("https://")
+  return Boolean(value && value.id && Number.isInteger(value.version) && value.siteUrl?.startsWith("https://") && URL.canParse(value.siteUrl)
     && (value.status === "connected" || value.status === "needs_attention") && value.totals && value.capabilities);
 }
 
@@ -135,7 +136,7 @@ function ConnectionForm({ replacing, initialUrl, locked, checking, onConnect, on
       <footer className={css.wpFormActions}>
         {replacing && <button type="button" className={css.wpButton} disabled={checking} onClick={onCancel}>{t("workspaceCancel")}</button>}
         <button type="submit" className={css.wpButton} data-primary="true" disabled={locked}>
-          <SmallIcon kind={checking ? "refresh" : "check"} />{t(checking ? "connectBusy" : "connectAction")}
+          <SmallIcon kind={checking ? "refresh" : "check"} />{t(checking ? "connectBusy" : "wpConnect")}
         </button>
       </footer>
       <p className={css.wpReadOnly}>{t("connectReadOnlyHint")}</p>
@@ -160,7 +161,7 @@ function AccessCounts({ connection, locale }: { connection: NonNullable<Snapshot
   })}</dl>;
 }
 
-export default function WordPressConnectionPanel({ accountId, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
+export default function WordPressConnectionPanel({ headerHost, accountId, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
   const t = useTranslations("dashboard.siteWorkspace");
   const locale = useLocale();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -182,6 +183,11 @@ export default function WordPressConnectionPanel({ accountId, aiEdits, onAiEdits
   const focusContent = useRef(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const previous = useRef<Snapshot["connection"]>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const dirty = formDirty || managementInteraction.dirty;
   const connection = snapshot?.connection ?? null;
 
@@ -223,18 +229,18 @@ export default function WordPressConnectionPanel({ accountId, aiEdits, onAiEdits
 
   useEffect(() => {
     if (focusContent.current && !busy && !loading && !connectionView && connection?.status === "connected") {
-      contentButton.current?.focus({ preventScroll: true });
+      (contentButton.current ?? window.document.querySelector<HTMLButtonElement>("[data-wordpress-list] button"))?.focus({ preventScroll: true });
       focusContent.current = false;
     }
   }, [busy, connection, connectionView, loading]);
 
   const mutate = async (action: "connect" | "test" | "disconnect", credentials?: Credentials) => {
-    if (operation.current || loading || loadError || !snapshot || unconfirmed) return;
+    if (operation.current || managementInteraction.busy || loading || loadError || !snapshot || unconfirmed) return;
     if (action === "connect" && !credentials) return;
     operation.current = true; setBusy(action); setErrorCode(null); setNotice(null);
     const existing = snapshot.connection;
     if (action === "disconnect") {
-      const confirmed = await confirmInrcy({ eyebrow: t("title"), title: t("connectionDisconnectTitle"), message: t("connectionDisconnectMessage"), confirmLabel: t("connectionDisconnectConfirm"), cancelLabel: t("connectionDisconnectCancel"), variant: "warning" });
+      const confirmed = await confirmInrcy({ eyebrow: t("title"), title: t("connectionDisconnectTitle"), message: t("connectionDisconnectMessage") + (dirty ? " " + t("sensitiveExitMessage") : ""), confirmLabel: t("connectionDisconnectConfirm"), cancelLabel: t("connectionDisconnectCancel"), variant: "warning" });
       if (!confirmed || !alive.current) { operation.current = false; if (alive.current) setBusy(null); return; }
     }
     controller.current?.abort(); const request = new AbortController(); controller.current = request;
@@ -303,20 +309,28 @@ export default function WordPressConnectionPanel({ accountId, aiEdits, onAiEdits
     </div>
   ) : null;
 
+  const actions = ready && connection ? <header className={css.wpRail} data-wp-rail>
+    <div className={css.siteIdentity}>
+      <h2 id="wordpress-connection-title" title={connection.siteName || connection.siteUrl}>{connection.siteName || connection.siteUrl}</h2>
+      <a href={connection.siteUrl} title={connection.siteUrl} target="_blank" rel="noreferrer">{new URL(connection.siteUrl).hostname}</a>
+    </div>
+    <span className={css.wpStatus} data-review={needsAttention || undefined}>{t(needsAttention ? "connectionStatusReview" : "connectionStatusConnected")}</span>
+    <div className={css.railActions}>
+      {connectionView && <button type="button" ref={contentButton} disabled={Boolean(busy) || managementInteraction.busy || needsAttention}
+        onClick={() => void chooseView(false)}>{t("workspaceContent")}</button>}
+      {!connectionView && <button type="button" aria-label={t("wordpressAccessTitle")} title={t("wordpressAccessTitle")}
+        disabled={Boolean(busy) || managementInteraction.busy} onClick={() => void chooseView(true)}><SmallIcon kind="key" /></button>}
+      <button type="button" className={css.disconnect} disabled={Boolean(busy) || managementInteraction.busy || unconfirmed}
+        onClick={() => void mutate("disconnect")}>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 3v9M6 6a9 9 0 1 0 12 0"/></svg>
+        {t("wpDisconnect")}
+      </button>
+    </div>
+  </header> : null;
+
   return <section className={css.panel} aria-labelledby="wordpress-connection-title" data-wordpress-connection data-wp-screen={showPages ? "pages" : showAccess ? "access" : "setup"}>
-    {ready && connection ? <header className={css.connectionBar}>
-      <div className={css.siteIdentity}>
-        <h2 id="wordpress-connection-title">{connection.siteName || connection.siteUrl}</h2>
-        <a href={connection.siteUrl} target="_blank" rel="noreferrer">{connection.siteUrl}</a>
-      </div>
-      <span className={css.wpStatus} data-review={needsAttention || undefined}>{t(needsAttention ? "connectionStatusReview" : "connectionStatusConnected")}</span>
-      <div className={css.viewActions}>
-        <button type="button" ref={contentButton} className={css.wpButton} aria-pressed={!connectionView} disabled={Boolean(busy) || managementInteraction.busy || needsAttention}
-          onClick={() => void chooseView(false)}>{t("workspaceContent")}</button>
-        <button type="button" className={css.wpButton} aria-pressed={connectionView} disabled={Boolean(busy) || managementInteraction.busy}
-          onClick={() => void chooseView(true)}>{t("workspaceConnection")}</button>
-      </div>
-    </header> : !showForm ? <h2 id="wordpress-connection-title" className={css.srOnly}>{t("wordpressAccessTitle")}</h2> : null}
+    {headerHost && actions ? createPortal(actions, headerHost) : actions}
+    {!actions && !showForm ? <h2 id="wordpress-connection-title" className={css.srOnly}>{t("wordpressAccessTitle")}</h2> : null}
     {loading && <p className={css.wpEmpty} role="status"><SmallIcon kind="refresh" />{t("connectionLoading")}</p>}
     {loadError && <div className={css.wpEmpty}><p role="alert">{t("connectionLoadError")}</p>{retry}</div>}
     {notice && <p className={css.wpSuccess} role="status"><SmallIcon kind="check" />{t(notice)}</p>}
@@ -344,9 +358,6 @@ export default function WordPressConnectionPanel({ accountId, aiEdits, onAiEdits
       </div>
       <div className={css.accessOptions}>
         <button type="button" className={css.wpButton} disabled={locked} onClick={() => {setErrorCode(null); setEditing(true);}}>{t("connectionReplace")}</button>
-        <button type="button" className={css.wpButton} data-danger="true" disabled={Boolean(busy) || unconfirmed} onClick={() => void mutate("disconnect")}>
-          <SmallIcon kind="remove" />{t("connectionDisconnect")}
-        </button>
       </div>
     </div>}
     {showForm && <ConnectionForm replacing={editing} initialUrl={connection?.siteUrl ?? ""} locked={locked} checking={busy === "connect"}

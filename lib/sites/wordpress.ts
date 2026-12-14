@@ -221,9 +221,11 @@ async function authenticate(session: Session, style: WordPressApiStyle): Promise
 export type WordPressRestSession = {
   siteUrl: string;
   apiStyle: WordPressApiStyle;
-  capabilities: { editPages: boolean | null; editPosts: boolean | null; publishPages: boolean | null; publishPosts: boolean | null };
+  capabilities: { editPages: boolean | null; editPosts: boolean | null; publishPages: boolean | null; publishPosts: boolean | null; deletePages: boolean | null; deletePosts: boolean | null };
   get(path: string, params?: Record<string, string>): Promise<SitesRemoteJsonResponse>;
   post(path: string, json: Record<string, unknown>, params?: Record<string, string>): Promise<SitesRemoteJsonResponse>;
+  /** Native reversible trash only. No caller-supplied force option. */
+  trash(path: string): Promise<SitesRemoteJsonResponse>;
   redact(value: string): string;
   containsSecret(value: string): boolean;
 };
@@ -248,11 +250,16 @@ export async function withWordPressRestSession<T>(credentials: WordPressCredenti
     };
     const session: WordPressRestSession = {
       siteUrl: normalized.siteUrl, apiStyle: style,
-      capabilities: { editPages: capability("edit_pages"), editPosts: capability("edit_posts"), publishPages: capability("publish_pages"), publishPosts: capability("publish_posts") },
+      capabilities: { editPages: capability("edit_pages"), editPosts: capability("edit_posts"), publishPages: capability("publish_pages"), publishPosts: capability("publish_posts"), deletePages: capability("delete_pages"), deletePosts: capability("delete_posts") },
       get: (path, params) => { validatePath(path); return get(internal, style, path, params); },
       post: async (path, json, params) => {
         validatePath(path);
         try { return await requestPublicHttpsJson(apiUrl(internal, style, path, params), { method: "POST", json, signal, authorization: internal.authorization, timeoutMs: 8_000 }); }
+        catch (error) { throw connectorError(error); }
+      },
+      trash: async path => {
+        if (!/^wp\/v2\/(?:pages|posts)\/[1-9]\d{0,14}$/u.test(path)) throw new WordPressConnectorError("WP_INVALID_RESPONSE");
+        try { return await requestPublicHttpsJson(apiUrl(internal, style, path, { force: "false" }), { method: "DELETE", signal, authorization: internal.authorization, timeoutMs: 8_000 }); }
         catch (error) { throw connectorError(error); }
       },
       redact: value => { let safe = value; for (const secret of internal.secrets) safe = safe.replaceAll(secret, "[redacted]"); return safe; },

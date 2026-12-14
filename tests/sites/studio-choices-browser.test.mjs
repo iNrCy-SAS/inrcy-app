@@ -6,7 +6,7 @@ import { ast, choose, require, ts } from './page-selection.fixture.mjs';
 
 const dictionary=JSON.parse(fs.readFileSync(choose('messages/fr-FR/dashboard.json'),'utf8')).siteWorkspace;
 const asset=name=>fs.readFileSync(choose(name),'utf8');
-const styles=Object.fromEntries(['sites','SiteWorkspaceOverview','SiteQuickCreate'].map(name=>{
+const styles=Object.fromEntries(['sites','SiteConnections','SiteWorkspaceOverview','SiteQuickCreate'].map(name=>{
  const filename='app/dashboard/sites/'+name+'.module.css';
  const sheet=require('lightningcss').transform({filename,code:Buffer.from(asset(filename)),cssModules:true});
  return ['./'+name+'.module.css',{css:sheet.code.toString(),classes:Object.fromEntries(Object.entries(sheet.exports).map(([key,value])=>[key,value.name]))}];

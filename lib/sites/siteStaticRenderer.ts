@@ -20,6 +20,9 @@ function excerpt(text: string, maximum: number): string {
 /** Preserve distinct, approved search copy. For repeated listings, use the actual page topic and prose. */
 export function staticSiteMetadata(project: SiteGeneratedProject, key: SiteGeneratedPageId): { title: string; description: string } {
   const original = originalMetadata(project, key);
+  // Version 2 marks explicitly reviewed copy, including deliberately identical
+  // titles. Duplicate text is reported by the editor rather than silently rewritten.
+  if (project.seo?.version === 2) return { title: original.title, description: original.description };
   if (project.artDirection?.version !== 2 || !project.designSystem) return original;
   const page = project.pages.find(item => item.id === key)!;
   const others = project.pages.filter(item => item.id !== key).map(item => originalMetadata(project, item.id));

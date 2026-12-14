@@ -1,6 +1,8 @@
 import "server-only";
 import { requireSiteCreationAccess } from "./creationAccess";
-import { generateSiteWithModels } from "./siteGenerationMultimodel";
+import { applyGeneratedSeoCorrection, seoCorrectionSpec } from "./generatedSeoCorrections";
+import { withGeneratedPageSeo } from "./generatedSiteSeo";
+import { generateSiteWithModels, selectedSeoPage } from "./siteGenerationMultimodel";
 import { createSitePipelineStore } from "./siteGenerationPipelineStore";
 import { loadSiteBrandIdentity } from "./siteBrandIdentity";
 import { siteRevisionPages, mergeSiteProjectRevision, requestsWholeSiteRebuild } from "./siteProjectRedesign";
@@ -28,6 +30,12 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
   const parsed = parseSiteCreationProjectRequest({ dnaRevision: body.dnaRevision, answers: body.answers });
   const preparation = { ...parsed, answers: siteGenerationPreferenceAnswers(parsed.answers) };
   if (!project || redesign && (blockTarget || refinementMode || !siteRevisionPages(project, redesign)) || blockTarget && (refinementMode || (project.artDirection?.version !== 2 && blockTarget.part !== "text") || !project.pages.find(page => page.id === blockTarget?.pageId)?.sections[blockTarget.sectionIndex])) throw new SiteApiError("SITE_INVALID_REQUEST");
+  const selected = selectedSeoPage(instructions, refinementMode, project);
+  if (selected && selected.field !== "metadata") {
+    const spec = seoCorrectionSpec(project, selected.id, selected.field);
+    if (!spec?.current.length || selected.field === "content" && spec.current.some(text => text.length > spec.max))
+      throw new SiteApiError("SITE_INVALID_REQUEST");
+  }
   const publishedImport = await requirePublishedFileReference(access,project,request.signal);
   const imported = publishedImport?.importSource ? verifySiteImport(publishedImport, access.accountId)
     : publishedImport ? {facts:siteImportProjectFacts(publishedImport)} : null;
@@ -74,6 +82,20 @@ export async function refineSiteProject(request: Request): Promise<SiteDurableGe
         validate: (value, editorial, longForm) => validateSiteGeneratedText(value, state, pageIds, importedFacts, !!redesign || project.artDirection?.version === 2,
           project.artDirection?.version === 2 && project.pages.some(page => page.navLabel === undefined) && !pageIds.some(id => id === "service2" || id === "service3"), editorial ? editorialDna?.businessFacts ?? {} : undefined, editorial && redesignedForm || acceptedForm, longForm || project.editorialVolume === "long-form-v1"),
         validateFragments: (strings, editorial) => validateSiteTextFragments(strings, state, importedFacts, editorial ? editorialDna?.businessFacts ?? {} : undefined, editorial && redesignedForm || acceptedForm), beforeCall });
+      if (refinementMode === "seo") {
+        if (selected && selected.field !== "metadata") {
+          const patch = generated.correction;
+          const result = patch?.field === selected.field && applyGeneratedSeoCorrection(project,selected.id,patch);
+          if (!result) throw new SiteApiError("SITE_AI_INVALID_RESPONSE",502);
+          return result;
+        }
+        if (!generated.seo) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
+        const entry = generated.seo.pages.find(item => item.id === selected?.id);
+        const refined = selected ? entry && withGeneratedPageSeo(project, selected.id, {title:entry.title, description:entry.description})
+          : parseGeneratedSite({ ...project, seo: { ...generated.seo, version: 2 } });
+        if (!refined) throw new SiteApiError("SITE_AI_INVALID_RESPONSE", 502);
+        return refined;
+      }
       const fields = state.questionnaire.fields, publicEmail = fields.publicEmail.value;
       const email = publicEmail && !/[<>"'\r\n]/u.test(publicEmail) ? publicEmail : null;
       const sharedRegionEdit = refinementMode === "footer_surface" || refinementMode === "news_surface" || refinementMode === "news_title";

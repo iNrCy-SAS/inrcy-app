@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { ACCOUNT, modules } from './page-selection.fixture.mjs';
+
+const ACTOR = randomUUID(), OTHER = randomUUID();
+const flags = ['INRCY_SITE_RELEASE_AUDIENCE','INRCY_SITE_PREMIUM_ENABLED','INRCY_SITE_PREMIUM_CREATION_ENABLED'];
+const original = new Map(flags.map(key=>[key,process.env[key]]));
+test.afterEach(()=>{for(const [key,value] of original){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
+
+function fixture(){
+  process.env.INRCY_SITE_RELEASE_AUDIENCE='professional';
+  process.env.INRCY_SITE_PREMIUM_ENABLED='true';process.env.INRCY_SITE_PREMIUM_CREATION_ENABLED='true';
+  const state={account:ACCOUNT,ready:true,active:true,member:true,limited:false,rate:[],rpc:[],provider:[],afterOffers:null};
+  const database={from(table){assert.equal(table,'inrcy_account_members');const filters=[];
+    const query={select:()=>query,eq(key,value){filters.push([key,value]);return query;},limit:()=>query,abortSignal(signal){signal.throwIfAborted();return query;},
+      then(resolve,reject){const rows=state.member?[{account_id:ACCOUNT,auth_user_id:ACTOR,role:'owner',is_default:true}]:[];
+        return Promise.resolve({data:rows.filter(row=>filters.every(([key,value])=>row[key]===value)),error:null}).then(resolve,reject);}};return query;},
+    rpc(name,args){state.rpc.push({name,args});assert.equal(args.p_account_id,state.account);assert.equal(args.p_actor_id,ACTOR);
+      return{async abortSignal(signal){signal.throwIfAborted();
+        if(name==='inrcy_pro_site_creation_ready')return{data:state.ready,error:null};
+        if(name==='inrcy_site_workspace_generation_window')return{data:{accountId:state.account,available:true,pending:false,nextEligibleAt:null},error:null};
+        if(name==='inrcy_site_workspace_edit_window')return{data:{accountId:state.account,limit:50,remaining:50,resetsAt:null},error:null};
+        assert.fail('Unexpected write or paid operation: '+name);}};}};
+  class UnusedError extends Error{}
+  const load=modules({
+    '@/lib/multicompte/server':{getCurrentInrcyAccountScope:async()=>({user:{id:ACTOR},scope:{activeAccount:{id:state.account}}})},
+    '@/lib/supabaseAdmin':{supabaseAdmin:database},
+    '@/lib/accountBillingSubscriptionServer':{getApprovedAccountSubscription:async()=>({plan:'premium',status:state.active?'active':'canceled'})},
+    '@/lib/rateLimit':{enforceRateLimit:async input=>{state.rate.push(input);return state.limited?Response.json({ok:false},{status:429}):null;}},
+    'next/server':{NextResponse:{json:Response.json}},'./poolContracts':{WordPressPoolError:UnusedError},
+    './publishingContracts':{SitePublishError:UnusedError},'./wordpress':{WordPressConnectorError:UnusedError},
+  });
+  const request=(body={domains:['atelier-preparation.fr']},route='/api/sites/domains/lookup',overrides={})=>new Request('https://app.example'+route,{method:'POST',
+    headers:{origin:'https://app.example','content-type':'application/json','X-Inrcy-Account-Id':ACCOUNT,...overrides},body:JSON.stringify(body)});
+  const config={endpoint:'ovh-eu',applicationKey:'test-app-'+randomUUID(),applicationSecret:'test-secret',consumerKey:'test-consumer'};
+  const now=Date.now(),cart=randomUUID();
+  const options={configuration:config,now:()=>now,fetcher:async(input,init)=>{
+    const url=new URL(input);state.provider.push({url,init});assert.equal(url.origin,'https://api.eu.ovhcloud.com');
+    assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');
+    if(url.pathname==='/1.0/order/cart'){
+      assert.equal(init.method,'POST');assert.equal(init.headers['X-Ovh-Consumer'],undefined);
+      const body=JSON.parse(init.body);assert.deepEqual(Object.keys(body).sort(),['description','expire','ovhSubsidiary']);
+      return Response.json({cartId:cart,items:[],expire:new Date(now+15*60_000).toISOString()});
+    }
+    assert.equal(init.method,'GET');
+    if(url.pathname==='/1.0/auth/time')return Response.json(Math.floor(now/1000));
+    assert.equal(url.pathname,`/1.0/order/cart/${cart}/domain`);assert.equal(url.searchParams.get('domain'),'atelier-preparation.fr');
+    assert.equal(init.headers['X-Ovh-Consumer'],'test-consumer');
+    await state.afterOffers?.();
+    return Response.json([{action:'create',orderable:true,pricingMode:'default',phase:'ga'}]);
+  }};
+  return{state,load,request,options,availability:load('lib/sites/domainAvailability.ts')};
+}
+
+test('Premium can verify and retain preparation only; all domain infrastructure, AI suggestion and ordering endpoints remain denied',async()=>{
+  const {state,load,request,options,availability}=fixture();
+  const access=await load('lib/sites/creationAccess.ts').readSiteCreationAccessState(request({},'/api/sites/creation-access'));
+  assert.equal(access.canSelectDomain,true);assert.equal(access.canManageDomains,false);
+  const result=await availability.readSiteDomainAvailability(request(),options);
+  assert.equal(result.accountId,ACCOUNT);assert.equal(result.registrationAllowed,false);
+  assert.equal(result.results[0].status,'available');assert.equal(result.results[0].registrationAllowed,false);
+  assert.equal(state.provider.length,3);assert.equal(state.rate.length,1);
+  assert.equal(state.rate[0].identifier,`${ACTOR}:${ACCOUNT}`);assert.equal(state.rate[0].limit,8);assert.equal(state.rate[0].fallbackLimit,4);
+  assert.ok(state.rpc.every(v=>['inrcy_pro_site_creation_ready','inrcy_site_workspace_generation_window','inrcy_site_workspace_edit_window'].includes(v.name)));
+  const client=load('app/dashboard/sites/domainSelectionClient.ts');
+  const retained=client.parseStoredDomainSelection({version:1,accountId:ACCOUNT,mode:'existing',domain:'owned-example.fr',asciiDomain:'owned-example.fr',
+    selectedAt:new Date().toISOString(),ownership:'unverified',availability:result.results[0],registrationAllowed:false},ACCOUNT);
+  assert.equal(retained.ownership,'unverified');assert.equal(retained.registrationAllowed,false);assert.equal(retained.availability,null);
+  assert.equal(client.parseStoredDomainSelection({...retained,accountId:OTHER},ACCOUNT),null);
+  for(const path of ['/api/sites/domains/suggest','/api/sites/direct/domains','/api/sites/direct/domains/registration','/api/sites/domains/launch','/api/sites/ovh','/api/sites/pool']){
+    await assert.rejects(load('lib/sites/access.ts').requireSiteAccess(request({},path)),{code:'SITE_ACCESS_DENIED'});
+  }
+  assert.equal(state.provider.length,3);
+});
+
+test('rollout, creation schema readiness, membership, subscription, account and origin are checked before any provider I/O',async()=>{
+  for(const deny of [state=>{state.ready=false;},state=>{state.member=false;},state=>{state.active=false;},()=>{delete process.env.INRCY_SITE_PREMIUM_CREATION_ENABLED;},()=>{delete process.env.INRCY_SITE_RELEASE_AUDIENCE;}]){
+    const {state,availability,request,options}=fixture();deny(state);
+    await assert.rejects(availability.readSiteDomainAvailability(request(),options),{code:'SITE_ACCESS_DENIED'});assert.equal(state.provider.length,0);
+  }
+  const {state,availability,request,options}=fixture();
+  await assert.rejects(availability.readSiteDomainAvailability(request(undefined,undefined,{'X-Inrcy-Account-Id':OTHER}),options),{code:'SITE_ACCOUNT_CHANGED'});
+  await assert.rejects(availability.readSiteDomainAvailability(request(undefined,undefined,{origin:'https://foreign.example'}),options),{code:'SITE_ORIGIN_REJECTED'});
+  state.limited=true;assert.equal((await availability.readSiteDomainAvailability(request(),options)).status,429);assert.equal(state.provider.length,0);
+});
+
+test('malformed, over-budget or injected preparation never reaches the provider; uncertain provider evidence stays unknown',async()=>{
+  for(const body of [{domains:[]},{domains:Array(6).fill('atelier.fr')},{domains:['https://atelier.fr/']},{domains:['localhost']},{domains:['127.0.0.1']},{domains:['atelier.fr'],action:'buy'},{domains:['atelier.fr'],registrationAllowed:true}]){
+    const {state,availability,request,options}=fixture();
+    await assert.rejects(availability.readSiteDomainAvailability(request(body),options),{code:'SITE_INVALID_REQUEST'});assert.equal(state.provider.length,0);
+  }
+  const {availability,request,options}=fixture();
+  const result=await availability.readSiteDomainAvailability(request(),{...options,fetcher:async()=>new Response(null,{status:503})});
+  assert.equal(result.results[0].status,'unknown');assert.equal(result.results[0].registrationAllowed,false);
+});
+
+test('revocation or changing establishment while registrar evidence is pending never discloses a previous account result',async()=>{
+  for(const change of [state=>{state.ready=false;},state=>{state.account=OTHER;}]){
+    const {state,availability,request,options}=fixture();state.afterOffers=()=>change(state);
+    await assert.rejects(availability.readSiteDomainAvailability(request(),options),error=>['SITE_ACCESS_DENIED','SITE_ACCOUNT_CHANGED'].includes(error.code));
+    assert.equal(state.provider.length,3);
+  }
+});
