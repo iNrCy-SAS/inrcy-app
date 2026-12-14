@@ -113,11 +113,11 @@ function Panel({mode}) {
  return h(Options,{channel:"snapchat",snapchatMode,snapchatMediaMode:mode,onSnapchatModeChange:setSnapchatMode})
 }
 const Access=require("./DashboardViewerAccessProvider").default;
-window.show=(channel,access=true,admin=false)=>{
- displayed=[channel,access,admin];
+window.show=(channel,access=true,admin=false,snapchatAccess=false)=>{
+ displayed=[channel,access,admin,snapchatAccess];
  const connection=known.get(account+":"+channel)||{connected:false,requiresUpdate:false,label:"stale account",url:""};
  const workspace=channel==="images"||channel==="video"||channel==="dailyOptions"?h(Panel,{mode:channel}):h(Settings,{key:channel+access+account,channel,connection,onChange,renderBubble:bubble});
- root.render(h(Access,{actorUserId:"merchant",activeAccountId:account,viewerIsAdmin:admin,viewerMetaPilotEnabled:true,premiumSocialAccess:access,paidActionsLocked:false},workspace));
+ root.render(h(Access,{actorUserId:"merchant",activeAccountId:account,viewerIsAdmin:admin,viewerMetaPilotEnabled:true,premiumSocialAccess:access,snapchatAccess,paidActionsLocked:false},workspace));
 };
 window.show("snapchat",false);`;
 
@@ -149,9 +149,9 @@ test("the Premium workspace loads profiles, disconnects, and safely switches pub
     assert.equal(events.length, 0, "admin role alone must not trigger a connection request");
     await page.evaluate('window.show("snapchat",true,true)');
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    assert.equal(await page.locator("button").count(), 0, "paused Snapchat stays hidden even for a Premium admin");
+    assert.equal(await page.locator("button").count(), 0, "the generic admin role alone cannot open a restricted channel");
     assert.equal(events.length, 0);
-    await page.evaluate('window.enableSnapchat(); window.show("snapchat",true,true)');
+    await page.evaluate('window.show("snapchat",true,true,true)');
     await page.getByText("Authorize").waitFor();
     assert.equal(await page.getByText("stale account").count(), 0);
     assert.equal(events.length, 0, "selection reads the shared dashboard state");
@@ -170,12 +170,16 @@ test("the Premium workspace loads profiles, disconnects, and safely switches pub
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await page.getByRole("textbox").count(), 0);
     assert.equal(events.length, countBeforeSwitch, "switching to an ordinary account cannot keep an admin grant");
-    await page.evaluate('window.switchAccount("merchant"); window.show("snapchat",true,true)');
+    await page.evaluate('window.switchAccount("merchant"); window.show("snapchat",true,true,true)');
     await page.getByText("My profile").waitFor();
     assert.equal(events.length, countBeforeSwitch, "reselecting a connected bubble reuses its label");
     await page.getByText("Detach").click();
     await page.getByText("Authorize").waitFor();
     assert.ok(events.includes("POST /api/integrations/snapchat/disconnect"));
+    await page.evaluate('window.show("snapchat",true,false)');
+    await page.getByText("Authorize").waitFor({ state: "detached" });
+    await page.evaluate('window.enableSnapchat(); window.show("snapchat",true,false)');
+    await page.getByText("Authorize").waitFor();
     await page.evaluate('window.show("bluesky")');
     await page.getByText("Authorize").waitFor();
     assert.equal(await page.getByRole("textbox").count(), 0);
@@ -382,6 +386,11 @@ test("Dailymotion scheduling carries an explicit audience only on its own group 
   assert.equal((daily.publishPayload as Record<string, unknown>).dailymotionForKids, false);
   const other = schedule.scheduledEditUpdateFromAction(action, { channels: ["snapchat"] }).payload as Record<string, unknown>;
   assert.equal(readDailymotionAudience(other), undefined);
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  const adminEdit = schedule.scheduledEditUpdateFromAction(action, { channels: ["snapchat"], snapchatAccess: true });
+  assert.deepEqual(adminEdit.channels, ["snapchat"]);
+  assert.equal((adminEdit.payload as Record<string, unknown>).snapchatMode, "story");
+  assert.deepEqual(schedule.scheduledEditUpdateFromAction(action, { channels: ["snapchat"] }).channels, []);
   const replaced = schedule.updateScheduledEditPublishMedia(action, "dailymotion", { ...video, url: "https://media.test/replacement.mp4" });
   assert.equal(readDailymotionAudience(replaced.payload), undefined);
   assert.equal(readDailymotionAudience(action.payload), false);

@@ -1,6 +1,7 @@
 "use client";
 
 import { isChannelReleased } from "@/lib/socialChannelRelease";
+import { useDashboardViewerAccess } from "../../_components/DashboardViewerAccessProvider";
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { getActiveBrowserUserId } from "@/lib/browserAccountCache";
@@ -56,6 +57,7 @@ const BusinessLocationFields = forwardRef<BusinessLocationFieldsHandle, Props>(f
   ref,
 ) {
   const t = useTranslations("dashboard.aiMemory");
+  const { snapchatAccess } = useDashboardViewerAccess();
   const inputId = useId();
   const [draft, setDraft] = useState<BusinessLocation>(EMPTY_LOCATION);
   const [loading, setLoading] = useState(true);
@@ -255,7 +257,7 @@ const BusinessLocationFields = forwardRef<BusinessLocationFieldsHandle, Props>(f
               disabled={fieldsDisabled} placeholder={t("mainContentAreaPlaceholder")}
               onChange={(event) => { setError(""); publishDraft({ ...draftRef.current, city: event.target.value }); }} />
           </label>
-          {source && isChannelReleased(source) ? <span className={styles.hint}>{t("locationSource", { source: SOURCE_LABELS[source] || source })}</span> : null}
+          {source && isChannelReleased(source, snapchatAccess) ? <span className={styles.hint}>{t("locationSource", { source: SOURCE_LABELS[source] || source })}</span> : null}
         </div>
         <div className={styles.target}>
           <label className={styles.checkbox} htmlFor={`${inputId}-use-location`}>

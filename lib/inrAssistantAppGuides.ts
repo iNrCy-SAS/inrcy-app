@@ -69,8 +69,8 @@ function isOtherReviewsQuery(query: string): boolean {
   return isReviewsQuery(query) && /trustpilot|facebook|tripadvisor|yelp|booking|instagram/.test(searchQuery(query));
 }
 
-function rankGuides(query: string, premiumSocialAccess = false) {
-  const visible = INR_ASSISTANT_APP_GUIDES.filter(guide => isChannelReleased(guide.id.replace(/^channel-/, "")) && (premiumSocialAccess || !["channel-snapchat", "channel-bluesky", "channel-dailymotion"].includes(guide.id)));
+function rankGuides(query: string, premiumSocialAccess = false, snapchatAccess = false) {
+  const visible = INR_ASSISTANT_APP_GUIDES.filter(guide => isChannelReleased(guide.id.replace(/^channel-/, ""), snapchatAccess) && (premiumSocialAccess || !["channel-snapchat", "channel-bluesky", "channel-dailymotion"].includes(guide.id)));
   const exact = visible.find(guide => guide.id === query.trim());
   if (exact) return [{ guide: exact, score: 1000, index: 0 }];
   const normalized = searchQuery(query);
@@ -104,7 +104,7 @@ function rankGuides(query: string, premiumSocialAccess = false) {
 }
 
 /** Exact common navigation needs no generative paraphrase (or paid model call). */
-export function getVerifiedInrAssistantNavigation(query: string, premiumSocialAccess = false): string | null {
+export function getVerifiedInrAssistantNavigation(query: string, premiumSocialAccess = false, snapchatAccess = false): string | null {
   const value = normalize(query);
   const asksForLocation = /^(?:ou\b|quel chemin\b|quel parcours\b)|\bou (?:est|sont|se trouve|trouver|gerer|consulter|acceder|puis.je|peut.on)\b/.test(value);
   const asksForSteps = asksForLocation || /(?:quels?|comment).*(?:boutons?|cliqu|connect|canaux|canal)|(?:boutons?).*(?:exacts?|connect)/.test(value);
@@ -120,7 +120,7 @@ export function getVerifiedInrAssistantNavigation(query: string, premiumSocialAc
     const label = platform.find(([pattern]) => pattern.test(value))?.[1];
     if (label) return `La gestion des avis ${label} n’est pas intégrée dans iNrCy. Pour consulter ces avis ou y répondre, utilisez directement ${label}.`;
   }
-  const guide = rankGuides(query, premiumSocialAccess)[0]?.guide;
+  const guide = rankGuides(query, premiumSocialAccess, snapchatAccess)[0]?.guide;
   if (!guide) return null;
   // Only the unambiguous Google reviews FAQ bypasses generation. Other topics,
   // languages and detailed operations retain the complete guide/tool pipeline.
@@ -136,9 +136,9 @@ export function getVerifiedInrAssistantNavigation(query: string, premiumSocialAc
 }
 
 /** Current verified procedures outrank old chat messages and legacy help articles. */
-export function getInrAssistantAppKnowledge(query: string, maxChars = 4_800, premiumSocialAccess = false): string {
+export function getInrAssistantAppKnowledge(query: string, maxChars = 4_800, premiumSocialAccess = false, snapchatAccess = false): string {
   const limit = Number.isFinite(maxChars) ? Math.max(0, Math.floor(maxChars)) : 4_800;
-  const ranked = rankGuides(query, premiumSocialAccess).slice(0, 2);
+  const ranked = rankGuides(query, premiumSocialAccess, snapchatAccess).slice(0, 2);
   const lines = ["Référence de l’interface actuelle, prioritaire sur les anciennes réponses ou notices :"];
   const append = (text: string) => {
     if ([...lines, text].join("\n").length > limit) return false;
@@ -190,7 +190,7 @@ export function getInrAssistantAppKnowledge(query: string, maxChars = 4_800, pre
 }
 
 /** Bounded public product knowledge only: no filesystem path or SQL execution. */
-export function createInrAssistantAppGuideTool(premiumSocialAccess = false) {
+export function createInrAssistantAppGuideTool(premiumSocialAccess = false, snapchatAccess = false) {
   return tool({
     strict: true,
       description: "Consulter les procédures revues d’iNrCy et leurs parcours partagés avec l’interface. Chercher par outil ou question : Booster, Studio, Mes médias, ADN, réglages IA, canaux, abonnement, agents, Stats, Send, CRM, Agenda, Avis Google, campagnes, devis ou factures. Ne jamais inventer de bouton ni reprendre un ancien parcours.",
@@ -205,7 +205,7 @@ export function createInrAssistantAppGuideTool(premiumSocialAccess = false) {
     } }),
     execute: async ({ topic }) => {
       const sourcePathRequest = /(?:^|[\\/])\.\.(?:[\\/]|$)|^\.|^[a-z]:[\\/]|\.(?:tsx?|json|env)(?:$|[?#])/i.test(topic);
-      const guides = (sourcePathRequest ? [] : rankGuides(topic, premiumSocialAccess)).slice(0, 2).map(({ guide }) => ({ id: guide.id, title: guide.title, content: guide.content }));
+      const guides = (sourcePathRequest ? [] : rankGuides(topic, premiumSocialAccess, snapchatAccess)).slice(0, 2).map(({ guide }) => ({ id: guide.id, title: guide.title, content: guide.content }));
       return {
         source: "reviewed_current_application_code", codeVersion: INR_ASSISTANT_CODE_INDEX.sourceDigest.slice(0, 16),
         found: guides.length > 0, guides,

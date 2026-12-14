@@ -4,8 +4,7 @@ import { decryptToken, encryptToken } from "@/lib/oauthCrypto";
 import { withIntegrationTokenRefreshLock } from "@/lib/integrationTokenRefreshLock";
 import { persistIntegrationTokenRefresh } from "@/lib/integrationTokenRefreshPersistence";
 import { isAppBubbleEnabledForUser } from "@/lib/appBubbleAccessServer";
-import { hasPremiumSocialAccess } from "@/lib/premiumSocialAccess";
-import { isChannelReleased } from "../socialChannelRelease.ts";
+import { hasSnapchatAccess } from "@/lib/premiumSocialAccess";
 import type { PremiumSocialConnection } from "@/lib/premiumSocialTypes";
 import { clearAllToolCaches } from "@/lib/statsCache";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -18,13 +17,15 @@ import {
 const identity = { provider: "snapchat", source: "snapchat", product: "snapchat" } as const;
 
 export async function assertPremium(accountId: string, actorAuthUserId?: string) {
-  assertSnapchatReleased();
-  if (!accountId || !await hasPremiumSocialAccess(accountId, ["snapchat"], actorAuthUserId)) throw new SnapError("premium_required", 403);
-  if (!await isAppBubbleEnabledForUser(supabaseAdmin, accountId, "snapchat")) throw new SnapError("bubble_access_disabled", 403);
+  const snapchatAccess = Boolean(accountId) && await hasSnapchatAccess(accountId, actorAuthUserId);
+  assertSnapchatReleased(snapchatAccess);
+  if (!snapchatAccess) throw new SnapError("premium_required", 403);
+  if (!await isAppBubbleEnabledForUser(supabaseAdmin, accountId, "snapchat", snapchatAccess)) throw new SnapError("bubble_access_disabled", 403);
+  return snapchatAccess;
 }
 
-export function configuredSnap(origin?: string) {
-  assertSnapchatReleased();
+export function configuredSnap(snapchatAccess: boolean, origin?: string) {
+  assertSnapchatReleased(snapchatAccess);
   const config = snapConfig();
   if (!config || (origin && config.origin !== origin)) throw new SnapError("snapchat_not_configured", 503);
   return config;
@@ -46,11 +47,11 @@ export function profileUrl(username: unknown): string | null {
     ? "https://www.snapchat.com/add/" + username : null;
 }
 
-export async function getSnapchatConnection(accountId: string): Promise<PremiumSocialConnection> {
-  if (!isChannelReleased("snapchat")) return { connected: false, configured: false };
-  const configured = Boolean(snapConfig());
-  if (!await hasPremiumSocialAccess(accountId, ["snapchat"]) || !await isAppBubbleEnabledForUser(supabaseAdmin, accountId, "snapchat"))
+export async function getSnapchatConnection(accountId: string, actorAuthUserId?: string): Promise<PremiumSocialConnection> {
+  const snapchatAccess = Boolean(accountId) && await hasSnapchatAccess(accountId, actorAuthUserId);
+  if (!snapchatAccess || !await isAppBubbleEnabledForUser(supabaseAdmin, accountId, "snapchat", snapchatAccess))
     return { connected: false, configured: false };
+  const configured = Boolean(snapConfig());
   const row = await readRow(accountId);
   if (!row || row.status !== "connected") return { connected: false, configured };
   const meta = asRecord(row.meta);
@@ -61,8 +62,8 @@ export async function getSnapchatConnection(accountId: string): Promise<PremiumS
 }
 
 // Caller holds the account lock and consumed a single-use OAuth session.
-export async function saveProfile(accountId: string, profile: SnapProfile, tokens: SnapTokens) {
-  assertSnapchatReleased();
+export async function saveProfile(accountId: string, profile: SnapProfile, tokens: SnapTokens, snapchatAccess: boolean) {
+  assertSnapchatReleased(snapchatAccess);
   const now = new Date().toISOString();
   const { error } = await supabaseAdmin.from("integrations").upsert({
     ...identity, user_id: accountId, category: "social", display_name: "Snapchat", status: "connected",
@@ -91,8 +92,8 @@ export async function disconnectAccount(accountId: string) {
 export type SnapSession = { request: SnapRequest; profile: string; connectionId: string; url: string | null };
 
 async function currentSession(accountId: string, assertOwned: () => Promise<void>, expectedId?: string): Promise<SnapSession> {
-  const config = configuredSnap();
-  await assertPremium(accountId);
+  const snapchatAccess = await assertPremium(accountId);
+  const config = configuredSnap(snapchatAccess);
   const row = await readRow(accountId);
   const meta = asRecord(row?.meta);
   const connectionId = meta.connection_id;
@@ -110,7 +111,7 @@ async function currentSession(accountId: string, assertOwned: () => Promise<void
     let next: SnapTokens;
     try {
       next = await exchangeToken(config, { refresh: decryptToken(row.refresh_token_enc),
-        scopes: String(row.scopes || "").split(/\s+/) });
+        scopes: String(row.scopes || "").split(/\s+/) }, snapchatAccess);
     } catch (error) {
       if (error instanceof SnapError && error.code === "snapchat_reconnect") {
         await assertOwned();
@@ -130,7 +131,7 @@ async function currentSession(accountId: string, assertOwned: () => Promise<void
     access = decryptToken(row.access_token_enc);
   }
   await assertOwned();
-  const send = api(access);
+  const send = api(access, snapchatAccess);
   const request: SnapRequest = async (...args) => {
     try { return await send(...args); }
     catch (error) {
@@ -147,7 +148,6 @@ async function currentSession(accountId: string, assertOwned: () => Promise<void
 }
 
 export async function getSession(accountId: string): Promise<SnapSession> {
-  configuredSnap();
   return withConnectionLock(accountId, guard => currentSession(accountId, guard));
 }
 

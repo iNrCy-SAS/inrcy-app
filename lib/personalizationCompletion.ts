@@ -116,10 +116,11 @@ export function getCtaCompletion(
   metaPilotEnabled = false,
   premiumSocialAccess = false,
   xChannelAccess = true,
+  snapchatAccess = false,
 ): CompletionSection & { configuredCount: number; totalCount: number } {
   const configured = normalizeAiChannelCtaMap(value);
   const raw = normalizeSiteWebChannelMap(value);
-  const visible = AI_CTA_CHANNELS.filter(({ key }) => isChannelReleased(key) && (key !== "x" || xChannelAccess)
+  const visible = AI_CTA_CHANNELS.filter(({ key }) => isChannelReleased(key, snapchatAccess) && (key !== "x" || xChannelAccess)
     && (key !== "threads" || metaPilotEnabled) && (premiumSocialAccess || (key !== "bluesky" && key !== "snapchat" && key !== "dailymotion")));
   const configuredCount = visible.filter(({ key }) => {
     const config = configured[key];

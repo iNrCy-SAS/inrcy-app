@@ -87,16 +87,16 @@ test("Booster applies connection and Bubble Access guards in UI, worker, and iNr
     assert.ok(publishNow.includes(`${key}: "${key}"`), `missing final Bubble Access mapping for ${key}`);
   }
   assert.match(publishNow, /const PUBLICATION_BUBBLE_KEYS: Record<ChannelKey, AppBubbleKey>/);
-  assert.match(publishNow, /for \(const ch of selected\)[\s\S]*getChannelConnectionStates\(supabaseAdmin, userId\)[\s\S]*getAppBubbleAccessMapForUser\(supabaseAdmin as any, userId\)/);
+  assert.match(publishNow, /for \(const ch of selected\)[\s\S]*getChannelConnectionStates\(supabaseAdmin, userId, undefined, \{ actorAuthUserId \}\)[\s\S]*getAppBubbleAccessMapForUser\(supabaseAdmin as any, userId, snapchatAccess\)/);
   assert.match(publishNow, /if \(!isOfficialPublicationChannelConnected\(liveChannelState\)\)/);
-  assert.match(publishNow, /if \(!isBubbleEnabled\(liveBubbleAccess, bubbleKey\)\)/);
+  assert.match(publishNow, /if \(!isBubbleEnabled\(liveBubbleAccess, bubbleKey, snapchatAccess\)\)/);
   assert.match(publishNow, /code: "channel_state_unavailable"/);
   assert.match(modal, /\[key\]: connected\[key\] \? selected : false/);
   assert.match(modal, /window\.setInterval\(refreshConnectedChannels, 60_000\)/);
   assert.match(modal, /failClosedConnectedChannels\(\)/);
   assert.match(modal, /connectionStatus: "unavailable"/);
-  assert.match(inrSend, /getAppBubbleAccessMapForUser\(supabaseAdmin, userId\)/);
-  assert.match(inrSend, /if \(!isBubbleEnabled\(bubbleAccess, CHANNEL_BUBBLE_KEYS\[channel\]\)\)/);
+  assert.match(inrSend, /getAppBubbleAccessMapForUser\(supabaseAdmin, userId, snapchatAccess\)/);
+  assert.match(inrSend, /if \(!isBubbleEnabled\(bubbleAccess, CHANNEL_BUBBLE_KEYS\[channel\], snapchatAccess\)\)/);
   assert.match(inrSend, /const gmbState = publicationStates\.gmb/);
   assert.match(bubbleServer, /if \(error\) throw error/);
   assert.match(connectedRoute, /code: "channel_state_unavailable"[\s\S]*status: 503/);
@@ -149,7 +149,7 @@ test("iNrAgent uses the same official state and Bubble Access matrix as Booster"
   assert.match(agent, /isOfficialPublicationChannelConnected\(\s*states\.site_web\s*\)/);
   assert.match(agent, /isOfficialPublicationChannelConnected\(\s*states\.gmb\s*\)/);
   assert.match(agent, /isOfficialPublicationChannelConnected\(\s*states\.youtube_shorts\s*\)/);
-  assert.match(agent, /isBubbleEnabled\(bubbleAccess, bubbleKeyByChannel\[channel\]\)/);
+  assert.match(agent, /isBubbleEnabled\(bubbleAccess, bubbleKeyByChannel\[channel\], states\.snapchat\?\.premiumSocialAccess === true\)/);
 });
 
 test("provider failures have native Vercel warning and error severity", () => {

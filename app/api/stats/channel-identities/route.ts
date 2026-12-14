@@ -40,7 +40,7 @@ export async function GET(request: Request) {
 
     const activeUserId = await resolveActiveInrcyAccountId(supabase, user.id);
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
-    const states = await getChannelConnectionStates(supabase, activeUserId, undefined, { metaPilotEnabled });
+    const states = await getChannelConnectionStates(supabase, activeUserId, undefined, { metaPilotEnabled, actorAuthUserId: user.id });
     const canReadSocial = (states.bluesky?.connected || states.snapchat?.connected || states.dailymotion?.connected) &&
       await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, [], user.id);
 

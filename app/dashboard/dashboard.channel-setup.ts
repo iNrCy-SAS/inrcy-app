@@ -25,9 +25,9 @@ export const PREMIUM_SOCIAL_CHANNELS = [
 ] as const;
 const ALL_CHANNELS = [...DASHBOARD_CHANNEL_SETUP, ...PREMIUM_SOCIAL_CHANNELS] as const;
 
-export function getDashboardChannelSetup(metaPilotEnabled = false, premiumSocialAccess = false, xChannelAccess = true) {
+export function getDashboardChannelSetup(metaPilotEnabled = false, premiumSocialAccess = false, xChannelAccess = true, snapchatAccess = false) {
   const available = DASHBOARD_CHANNEL_SETUP.filter(({ key }) => (key !== "threads" || metaPilotEnabled) && (key !== "x" || xChannelAccess));
-  const social = premiumSocialAccess ? PREMIUM_SOCIAL_CHANNELS.filter(({ key }) => isChannelReleased(key)) : [];
+  const social = premiumSocialAccess ? PREMIUM_SOCIAL_CHANNELS.filter(({ key }) => isChannelReleased(key, snapchatAccess)) : [];
   // Les nouveaux canaux actifs prennent leurs points sur les cinq premiers.
   // Les points de X verrouillé reviennent à Google et au site. Threads conserve son poids réservé.
   const socialWeight = social.reduce((sum, channel) => sum + channel.weight, 0);
@@ -43,8 +43,8 @@ export function getDashboardChannelSetup(metaPilotEnabled = false, premiumSocial
   ];
 }
 
-export function getDashboardChannelPowerSetup(metaPilotEnabled = false, premiumSocialAccess = false, xChannelAccess = true) {
-  return getDashboardChannelSetup(metaPilotEnabled, premiumSocialAccess, xChannelAccess).filter(channel => channel.weight > 0);
+export function getDashboardChannelPowerSetup(metaPilotEnabled = false, premiumSocialAccess = false, xChannelAccess = true, snapchatAccess = false) {
+  return getDashboardChannelSetup(metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess).filter(channel => channel.weight > 0);
 }
 
 export type DashboardSetupChannelKey = (typeof ALL_CHANNELS)[number]["key"];

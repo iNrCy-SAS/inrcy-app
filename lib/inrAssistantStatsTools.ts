@@ -49,7 +49,7 @@ function projectBlock(value: unknown) {
     opportunitiesEstimated: available ? numeric(block.opportunities) : null, capturedLeadsWeek: available ? numeric(leads.week) : null, capturedLeadsMonth: available ? numeric(leads.month) : null, valueEstimated: available ? numeric(block.estimatedValue) : null };
 }
 
-export function createInrAssistantStatsTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; canStartWork?: () => boolean }) {
+export function createInrAssistantStatsTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; canStartWork?: () => boolean }) {
   const accountId = id(options.accountId), actorUserId = id(options.actorUserId), { request, supabase } = options;
   const sourcesAllowed = REFRESH_SOURCES.filter(key => assistantChannelAllowed(options, key));
   const fail = (status: string, message: string): Row => ({ ok: false, status, message, nextAction: LINK });
@@ -68,7 +68,7 @@ export function createInrAssistantStatsTools(options: { request: Request; accoun
       const input = fields(raw, ["channel"]); if (input.channel !== null && !sourcesAllowed.includes(String(input.channel))) return fail("needs_details", "Choisissez un canal iNr’Stats.");
       return guarded(false, async () => {
         const { readInrAssistantStatsEvolution } = await import("./inrAssistantStatsEvolution.ts");
-        return { ...await readInrAssistantStatsEvolution({ edition: options.edition, premiumSocialAccess: options.premiumSocialAccess, xChannelAccess: options.xChannelAccess, channel: input.channel as import("../app/dashboard/stats/stats.shared.types.ts").CubeKey | null, stillCurrent: () => access(false), read: async path => {
+        return { ...await readInrAssistantStatsEvolution({ edition: options.edition, premiumSocialAccess: options.premiumSocialAccess, xChannelAccess: options.xChannelAccess, snapchatAccess: options.snapchatAccess, channel: input.channel as import("../app/dashboard/stats/stats.shared.types.ts").CubeKey | null, stillCurrent: () => access(false), read: async path => {
           const response = path.startsWith("/api/inrstats/evolution")
             ? await (await import("@/app/api/inrstats/evolution/route")).GET()
             : await (await import("@/app/api/stats/overview/route")).GET(local(request, path, null, "GET"));

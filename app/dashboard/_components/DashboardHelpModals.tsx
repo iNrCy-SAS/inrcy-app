@@ -70,7 +70,9 @@ export default function DashboardHelpModals({
   onCloseInstagram,
 }: DashboardHelpModalsProps) {
   const i18nT = useTranslations("shell");
-  const { premiumSocialAccess, xChannelAccess } = useDashboardViewerAccess();
+  const { premiumSocialAccess, xChannelAccess, snapchatAccess } = useDashboardViewerAccess();
+  const snapAvailable = premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess);
+  const signatureTools = useTranslations("dashboard.signatureTools");
   const channelHelp = useTranslations("dashboard.channelHelp");
   const usageGuideT = useTranslations("dashboard.helpCenter");
   const standardMode = isStandardDashboardEdition(edition);
@@ -206,8 +208,8 @@ export default function DashboardHelpModals({
                     color: "#b8d9ff",
                     text: channelHelp("threads"),
                   },
+                  { key: "snapchat", name: "Snapchat", icon: <Image src="/icons/snapchat.svg" width={22} height={22} alt="" unoptimized />, color: "#fff363", text: snapAvailable ? channelHelp("snapchat") : signatureTools("comingSoon"), premiumOnly: false },
                   ...(premiumSocialAccess ? [
-                    { key: "snapchat", name: "Snapchat", icon: <Image src="/icons/snapchat.svg" width={22} height={22} alt="" unoptimized />, color: "#fff363", text: channelHelp("snapchat"), premiumOnly: false },
                     { key: "bluesky", name: "Bluesky", icon: <Image src="/icons/bluesky.svg" width={22} height={22} alt="" unoptimized />, color: "#69c4ff", text: channelHelp("bluesky"), premiumOnly: false },
                     { key: "dailymotion", name: "Dailymotion", icon: <Image src="/icons/dailymotion.svg" width={22} height={22} alt="" unoptimized />, color: "#bbadff", text: channelHelp("dailymotion"), premiumOnly: false },
                   ].filter(({ key }) => isChannelReleased(key)) : []),
@@ -256,7 +258,7 @@ export default function DashboardHelpModals({
                   },
                 ].map((channel) => {
                   const premiumLocked = (channel.key === "x" && !xChannelAccess) || (standardMode && channel.premiumOnly);
-                  const channelDisabled = Boolean(premiumLocked);
+                  const channelDisabled = Boolean(premiumLocked) || (channel.key === "snapchat" && !snapAvailable);
 
                   return (
                     <div

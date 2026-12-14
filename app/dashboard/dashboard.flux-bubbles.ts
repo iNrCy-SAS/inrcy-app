@@ -26,6 +26,7 @@ type BuildFluxBubbleItemsArgs = {
   metaPilotEnabled?: boolean;
   premiumSocialAccess?: boolean;
   xChannelAccess: boolean;
+  snapchatAccess: boolean;
   socialConnections?: Record<"snapchat" | "bluesky" | "dailymotion", { connected: boolean; requiresUpdate: boolean; url: string }>;
   threadsConnected?: boolean;
   threadsConnectionStatus?: ConnectionDisplayStatus;
@@ -136,16 +137,17 @@ export function buildFluxBubbleItems(args: BuildFluxBubbleItemsArgs): DashboardF
     copy,
   } = args;
 
-  const modules = args.premiumSocialAccess ? [...fluxModules, ...premiumSocialModules.filter(({ key }) => key === "snapchat" || isChannelReleased(key))] : fluxModules;
+  const modules = [...fluxModules, ...premiumSocialModules.filter(({ key }) =>
+    key === "snapchat" || (args.premiumSocialAccess && isChannelReleased(key, args.snapchatAccess)))];
   return modules.flatMap((m) => {
     if (m.key === "threads" && !metaPilotEnabled) return [];
     const key = m.key;
     const isPremiumNetwork = key === "snapchat" || key === "bluesky" || key === "dailymotion";
-    const comingSoon = key === "snapchat" && !isChannelReleased(key);
+    const comingSoon = key === "snapchat" && !(args.premiumSocialAccess && isChannelReleased(key, args.snapchatAccess));
     const social = isPremiumNetwork && args.premiumSocialAccess && !comingSoon ? args.socialConnections?.[key] : undefined;
     const moduleIcon = MODULE_ICONS[m.key] ?? MODULE_ICONS.site_web;
     const bubbleKey = normalizeAppBubbleKey(m.key);
-    const storedAccessEnabled = bubbleKey ? isBubbleEnabled(bubbleAccessMap, bubbleKey) : true;
+    const storedAccessEnabled = bubbleKey ? isBubbleEnabled(bubbleAccessMap, bubbleKey, args.snapchatAccess) : true;
     const mailPremiumLocked = standardMode && m.key === "mails";
     const premiumLocked = mailPremiumLocked || (key === "x" && !args.xChannelAccess);
     const accessEnabled = storedAccessEnabled && !premiumLocked && !comingSoon;

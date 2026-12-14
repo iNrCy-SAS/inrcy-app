@@ -45,20 +45,21 @@ export async function readInrAssistantChannelStatus(options: {
     actorUserId ? bounded(import("@/lib/xChannelAccess").then(mod => mod.hasXChannelAccess(accountId, actorUserId))).catch(() => false) : false,
   ]);
   const results = await Promise.allSettled([
-    bounded(getChannelConnectionStates(supabase, accountId, undefined, { metaPilotEnabled: pilot })),
+    bounded(getChannelConnectionStates(supabase, accountId, undefined, { metaPilotEnabled: pilot, actorAuthUserId: actorUserId })),
     bounded(supabase.from("app_bubble_access").select("bubble_key,enabled").eq("user_id", accountId)),
   ]);
   if (signal?.aborted) throw new Error("Channel read cancelled");
   const stateResult = results[0], accessResult = results[1];
   const states = stateResult.status === "fulfilled" ? record(stateResult.value) : null;
+  const snapchatAccess = premiumSocialAccess && record(states?.snapchat).premiumSocialAccess === true;
   const access = accessResult.status === "fulfilled" && !accessResult.value.error && Array.isArray(accessResult.value.data)
-    ? buildBubbleAccessMap(accessResult.value.data as AppBubbleAccessRow[]) : null;
-  const channels = getDashboardChannelSetup(pilot, premiumSocialAccess, xChannelAccess || premiumSocialAccess).map(({ key }) => {
+    ? buildBubbleAccessMap(accessResult.value.data as AppBubbleAccessRow[], snapchatAccess) : null;
+  const channels = getDashboardChannelSetup(pilot, premiumSocialAccess, xChannelAccess || premiumSocialAccess, snapchatAccess).map(({ key }) => {
     let status: Status = "unknown", cause = "source_unavailable";
     let missingPrerequisites: string[] = [];
     const nextAction = { label: `Ouvrir ${LABELS[key]}`, href: key === "inr_directory" ? "/dashboard?action=channels" : `/dashboard?panel=${key}` };
     if (key === "mails" && isStandardDashboardEdition(edition)) { status = "disabled"; cause = "premium_required"; missingPrerequisites = ["Une offre incluant la messagerie"]; nextAction.href = "/dashboard?panel=abonnement"; }
-    else if (access && !isBubbleEnabled(access, key)) { status = "disabled"; cause = "account_access_disabled"; missingPrerequisites = ["Activation de ce canal pour cet établissement"]; }
+    else if (access && !isBubbleEnabled(access, key, snapchatAccess)) { status = "disabled"; cause = "account_access_disabled"; missingPrerequisites = ["Activation de ce canal pour cet établissement"]; }
     else if (access && states && ["inrbadge", "inr_search", "inr_directory"].includes(key) && record(record(states.native_channels)[key]).published !== undefined) {
       const native = record(record(states.native_channels)[key]);
       status = native.allowed === false ? "disabled" : native.published === true ? "connected" : native.pending === true ? "needs_update" : "disconnected";
@@ -84,7 +85,7 @@ export async function readInrAssistantChannelStatus(options: {
   const connected = channels.filter(channel => channel.status === "connected");
   return {
     ok: unknown.length === 0, status: unknown.length ? "partial" : "read", source: "canonical_dashboard_state", liveVerified: false,
-    checkedAt: new Date().toISOString(), catalogTotal: getDashboardChannelSetup(true, premiumSocialAccess, xChannelAccess || premiumSocialAccess).length, visibleTotal: channels.length,
+    checkedAt: new Date().toISOString(), catalogTotal: getDashboardChannelSetup(true, premiumSocialAccess, xChannelAccess || premiumSocialAccess, snapchatAccess).length, visibleTotal: channels.length,
     connectedCount: unknown.length ? null : connected.length, knownConnectedCount: connected.length,
     disconnected: channels.filter(channel => channel.status === "disconnected").map(channel => channel.key),
     needsAttention: channels.filter(channel => channel.status === "needs_update").map(channel => channel.key),

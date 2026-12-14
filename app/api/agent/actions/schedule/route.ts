@@ -81,7 +81,9 @@ async function scheduleAgentActionHandler(request: Request) {
     || !await isInrAgentAdminAutomaticPublicationAuthorized({ supabase: supabaseAdmin, accountId: activeUserId, isCron: true, marker: adminAutomaticPublish }))) {
     return NextResponse.json({ error: "Cette publication attend une validation manuelle.", code: "INR_AGENT_ADMIN_AUTOMATIC_PUBLISH_FORBIDDEN" }, { status: 403 });
   }
-  if (action.automationKey === "publish" && (pendingInrAgentPublicationChannels(action.payload).length || unvalidatedInrAgentPublicationChannels(action.payload).length)) {
+  const snapchatAccess = action.automationKey === "publish" && await import("@/lib/premiumSocialAccess")
+    .then(mod => mod.hasSnapchatAccess(activeUserId, isCron ? undefined : context.authUserId)).catch(() => false);
+  if (action.automationKey === "publish" && (pendingInrAgentPublicationChannels(action.payload, snapchatAccess).length || unvalidatedInrAgentPublicationChannels(action.payload, snapchatAccess).length)) {
     let deferredProviderReview = false;
     if (automaticExecution && isCron && adminAutomaticPublish) {
       const automation = await supabaseAdmin.from("inr_agent_automation_settings")
@@ -89,14 +91,14 @@ async function scheduleAgentActionHandler(request: Request) {
       deferredProviderReview = !automation.error && automation.data?.enabled === true
         && automation.data.validation_mode === INR_AGENT_ADMIN_PUBLISH_MODE
         && inrAgentAdminMarkerMatchesOptIn(adminAutomaticPublish, automation.data.metadata?.adminPublishOptIn, activeUserId)
-        && canDeferInrAgentProviderReview(action.payload, inrAgentManualReviewPublicationChannels(automation.data.metadata));
+        && canDeferInrAgentProviderReview(action.payload, inrAgentManualReviewPublicationChannels(automation.data.metadata), snapchatAccess);
     }
     if (!deferredProviderReview || !filterInrAgentPublicationChannels(action.payload,
-      normalizeBoosterChannels(action.payload.selectedChannels || action.payload.channels || action.targetChannels)).length) {
+      normalizeBoosterChannels(action.payload.selectedChannels || action.payload.channels || action.targetChannels), snapchatAccess).length) {
       return NextResponse.json({ error: "Un canal sélectionné est vide ou attend sa validation.", code: "INR_AGENT_CHANNEL_REVIEW_REQUIRED" }, { status: 409 });
     }
   }
-  const selectedForSchedule = filterInrAgentPublicationChannels(action.payload, normalizeBoosterChannels(action.payload?.selectedChannels || action.payload?.channels || action.targetChannels));
+  const selectedForSchedule = filterInrAgentPublicationChannels(action.payload, normalizeBoosterChannels(action.payload?.selectedChannels || action.payload?.channels || action.targetChannels), snapchatAccess);
   if (selectedForSchedule.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(activeUserId, isCron ? undefined : context.authUserId)) {
     return NextResponse.json({ error: "X nécessite le pack Premium pour les nouveaux inscrits.", code: "x_premium_required" }, { status: 403 });
   }
@@ -169,7 +171,7 @@ async function scheduleAgentActionHandler(request: Request) {
   }
   if (confirmingRevisionPlan) {
     const selectedChannels = filterInrAgentPublicationChannels(action.payload,
-      normalizeBoosterChannels(action.payload.selectedChannels || action.payload.channels || action.targetChannels));
+      normalizeBoosterChannels(action.payload.selectedChannels || action.payload.channels || action.targetChannels), snapchatAccess);
     const retainedPlan = resolveInrAgentPublicationRevisionPlan({ payload: action.payload,
       scheduledFor: action.scheduledFor, channels: selectedChannels });
     if (action.status !== "pending_validation" || !retainedPlan.valid || !retainedPlan.scheduledFor) {

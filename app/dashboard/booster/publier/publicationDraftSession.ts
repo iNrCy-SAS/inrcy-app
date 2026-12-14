@@ -198,7 +198,7 @@ export async function loadPublicationDraft(context: LoadPublicationDraftContext,
       throw new Error(
         String(result?.error || "Brouillon publication introuvable."),
       );
-    const payload = filterMetaPilotPayload(normalizeSiteWebPublicationPayload((result?.payload || {}) as any), metaPilotEnabled, CHANNEL_KEYS.includes("bluesky"), CHANNEL_KEYS.includes("x"));
+    const payload = filterMetaPilotPayload(normalizeSiteWebPublicationPayload((result?.payload || {}) as any), metaPilotEnabled, CHANNEL_KEYS.includes("bluesky"), CHANNEL_KEYS.includes("x"), CHANNEL_KEYS.includes("snapchat"));
     adoptMediaWorkspace(
       payload.mediaWorkspaceId,
       payload.mediaWorkspaceClientKey,

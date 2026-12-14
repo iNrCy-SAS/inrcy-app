@@ -73,7 +73,7 @@ function fixture(t: TestContext) {
     }
   });
   const actor = { activeUserId: "account-a", authUserId: "user-a", errorResponse: null,
-    premium: true, enabled: true, multi: false, loseAccess: false, lostReceipt: false,
+    premium: true, admin: false, enabled: true, multi: false, loseAccess: false, lostReceipt: false,
     spotlight: "SUBMITTED", storyError: "", revoked: false };
   const calls: string[] = [];
   const receipts = new Map<string, Row>();
@@ -82,8 +82,12 @@ function fixture(t: TestContext) {
     "@/lib/requireUser": { requireUser: async () => actor },
     "@/lib/rateLimit": { enforceRateLimit: async () => null },
     "@/lib/statsCache": { clearAllToolCaches: async () => {} },
-    "@/lib/premiumSocialAccess": { hasPremiumSocialAccess: async () => actor.premium },
-    "@/lib/appBubbleAccessServer": { isAppBubbleEnabledForUser: async () => actor.enabled },
+    "@/lib/premiumSocialAccess": {
+      hasSnapchatAccess: async (accountId: string, actorId?: string) =>
+        (actor.admin && accountId === "account-a" && (actorId === undefined || actorId === accountId)) ||
+        (actor.premium && process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED === "true"),
+    },
+    "@/lib/appBubbleAccessServer": { isAppBubbleEnabledForUser: async (_db: unknown, _account: string, _key: string, access: boolean) => actor.enabled && access },
     "@/lib/integrationTokenRefreshLock": tokenRefreshLockFixture,
     "@/lib/executionIdempotency": {
       async acquireExecutionIdempotencyLock({ idempotencyKey: key }: { idempotencyKey: string }) {
@@ -166,7 +170,37 @@ function fixture(t: TestContext) {
   return { actor, db, calls, route, begin, authorize, provider, connection, crypto, post };
 }
 
-test("a paused release blocks even an authorised profile and in-flight OAuth before any provider call", async t => {
+test("the verified owner can authorize, refresh, publish and moderate before the public rollout", async t => {
+  const { actor, authorize, provider, post, route, db, calls, connection } = fixture(t);
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  actor.admin = true;
+  actor.premium = false;
+  actor.authUserId = actor.activeUserId;
+  assert.match((await authorize()).headers.get("location")!, /snapchat=connected/);
+  assert.equal((await (await route("status")).json()).connected, true);
+  db.rows("integrations")[0].expires_at = new Date(0).toISOString();
+  assert.equal((await provider.publishSnapchat(post)).status, "published");
+  assert.equal(calls.filter(path => path.endsWith("/access_token")).length, 2);
+  const spotlight = await provider.publishSnapchat({ ...post, format: "spotlight", mediaKind: "video", idempotencyKey: "admin-spotlight" });
+  assert.equal(spotlight.status, "processing");
+  await provider.getSnapchatPostStatus(post.accountId, spotlight.externalId);
+  await provider.deleteSnapchatPost(post.accountId, spotlight.externalId);
+  const previous = calls.length;
+  actor.authUserId = "delegated-user";
+  assert.equal((await route("status")).status, 403);
+  assert.equal((await route("start")).status, 403);
+  assert.equal((await route("disconnect")).status, 403);
+  assert.equal(db.rows("integrations").length, 1);
+  assert.equal((await connection.getSnapchatConnection(post.accountId, actor.authUserId)).connected, false);
+  actor.authUserId = "account-a";
+  actor.activeUserId = "other-account";
+  assert.equal((await route("start")).status, 403);
+  actor.admin = false;
+  await assert.rejects(provider.publishSnapchat(post), /bubble_access_disabled/);
+  assert.equal(calls.length, previous);
+});
+
+test("a paused release blocks an ordinary Premium owner and in-flight OAuth before any provider call", async t => {
   const { authorize, begin, actor, route, calls, db, connection, provider, post } = fixture(t);
   actor.authUserId = actor.activeUserId;
   await authorize();

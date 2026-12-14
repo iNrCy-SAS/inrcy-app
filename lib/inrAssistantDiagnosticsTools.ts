@@ -130,7 +130,7 @@ function eventLocation(route: unknown): { area: Area; route: string } {
 export function createInrAssistantDiagnosticsTools(options: {
   supabase: Pick<SupabaseClient, "from">;
   accountId: string;
-  edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean;
+  edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean;
 }) {
   const allowedChannel = (key: string) => assistantChannelAllowed(options, key);
   const accountId = String(options.accountId || "").trim();

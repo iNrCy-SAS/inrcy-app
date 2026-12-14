@@ -39,6 +39,21 @@ for (const snapchat of [false, true]) for (const dailymotion of [false, true]) {
   });
 }
 
+test("a verified admin receives Snapchat without changing the configured Premium or historical score ceilings", t => {
+  setSocialFlags(t, false, false);
+  for (const pilot of [true, false]) for (const premium of [true, false]) for (const snapGrant of [true, false]) {
+    const channels = getDashboardChannelPowerSetup(pilot, premium, true, snapGrant);
+    assert.equal(channels.length, (pilot ? 14 : 13) + Number(premium) + Number(premium && snapGrant));
+    assert.equal(channels.find(c => c.key === "snapchat")?.weight, premium && snapGrant ? 4 : undefined);
+    assert.equal(channels.find(c => c.key === "bluesky")?.weight, premium ? 2 : undefined);
+    assert.equal(channels.reduce((sum, channel) => sum + channel.weight, 0), pilot ? 100 : 94);
+    assert.equal(channels.some(c => c.key === "dailymotion"), false);
+  }
+  const identifiers = { snapchatConnected: true, snapchatUsername: "private", xConnected: true, blueskyConnected: true };
+  assert.deepEqual(filterMetaPilotPayload(identifiers, true, true, true, true), identifiers);
+  assert.deepEqual(filterMetaPilotPayload(identifiers, true, true, true, false), { xConnected: true, blueskyConnected: true });
+});
+
 test("Premium hides a suspended channel from mixed drafts, identities and results without editing cached data", t => {
   setSocialFlags(t, true, false);
   const keep = { channels: ["bluesky", "snapchat"], postsByChannel: { bluesky: "ok", snapchat: "ok" }, snapchatMode: "spotlight" };
@@ -64,8 +79,8 @@ test("downgrading hides cached drafts, account references and publication result
   assert.deepEqual(snapshot[3].channels, ["facebook", "bluesky", "snapchat"]);
 });
 
-test("Premium desktop layouts keep all 15 or 16 satellites, workspace and arrows clear", () => {
-  for (const count of [16, 17])
+test("Desktop layouts keep all 14, 15 or 16 satellites, workspace and arrows clear", () => {
+  for (const count of [15, 16, 17])
   for (const width of [1101, 1200, 1366, 1440, 1587, 1920, 2340]) for (const height of [430, 470, 520, 551, 620, 740, 920]) {
     const scene = getChannelSceneLayout(width, height, count);
     assert.equal(scene.slots.length, count - 1);

@@ -142,12 +142,12 @@ test("official captures follow the account's 14, 15, 16 or 17 visible rows, even
     "@/lib/inrstats/visibilityIndexRewards": { reconcileVisibilityRewards: async () => undefined },
   });
   const store = load<{ captureVisibilityIndex: (args: unknown) => Promise<{ recorded: boolean }> }>("lib/inrstats/visibilityIndexStore.ts");
-  for (const [premium, snap, daily] of [[false,false,false],[true,false,false],[true,true,false],[true,false,true],[true,true,true]] as const) {
+  for (const [premium, snap, daily, admin] of [[false,false,false,false],[true,false,false,false],[true,false,false,true],[true,true,false,false],[true,false,true,false],[true,true,true,false]] as const) {
     process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = String(snap);
     process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = String(daily);
-    const size = 14 + Number(premium) + Number(snap) + Number(daily);
+    const size = 14 + Number(premium) + Number(snap || admin) + Number(daily);
     const result = await store.captureVisibilityIndex({
-      userId: "account-test", now: new Date("2026-10-30T12:00:00Z"), activity: {},
+      userId: "account-test", snapchatAccess: admin, now: new Date("2026-10-30T12:00:00Z"), activity: {},
       channelStates: {
         inr_search: { connected: false }, mails: { connected: false },
         // Even old cached entitlements cannot reactivate a suspended provider.
@@ -160,7 +160,7 @@ test("official captures follow the account's 14, 15, 16 or 17 visible rows, even
     const keys = submitted.at(-1)!;
     assert.equal(new Set(keys).size, size);
     assert.equal(keys.includes("all"), true);
-    assert.equal(keys.includes("snapchat"), snap);
+    assert.equal(keys.includes("snapchat"), snap || admin);
     assert.equal(keys.includes("bluesky"), premium);
     assert.equal(keys.includes("dailymotion"), daily);
   }

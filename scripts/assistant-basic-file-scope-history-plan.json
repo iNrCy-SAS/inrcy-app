@@ -573,7 +573,7 @@
       },
       "app/dashboard/agent/AgentClient.tsx#select:8f5f4d2940c19d1a:1": {
         "reason": "Le choix Story ou Spotlight exige que Snapchat soit activé, que ce canal soit sélectionné et que le serveur confirme un droit Premium ou un accès administrateur sur le compte principal. La sauvegarde contrôle ce même droit. Spotlight exige une vidéo.",
-        "gateAnchor": "activePreviewChannel === \"snapchat\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateAnchor": "activePreviewChannel === \"snapchat\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) ? (",
         "gateFiles": [
           "app/dashboard/agent/AgentClient.tsx",
           "app/dashboard/layout.tsx",
@@ -588,7 +588,7 @@
       },
       "app/dashboard/agent/AgentClient.tsx#option:0f894ecdd90a1a23:1": {
         "reason": "Le choix Story ou Spotlight exige que Snapchat soit activé, que ce canal soit sélectionné et que le serveur confirme un droit Premium ou un accès administrateur sur le compte principal. La sauvegarde contrôle ce même droit. Spotlight exige une vidéo.",
-        "gateAnchor": "activePreviewChannel === \"snapchat\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateAnchor": "activePreviewChannel === \"snapchat\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) ? (",
         "gateFiles": [
           "app/dashboard/agent/AgentClient.tsx",
           "app/dashboard/layout.tsx",
@@ -603,7 +603,7 @@
       },
       "app/dashboard/agent/AgentClient.tsx#option:4d37bdaa7ea1457b:1": {
         "reason": "Le choix Story ou Spotlight exige que Snapchat soit activé, que ce canal soit sélectionné et que le serveur confirme un droit Premium ou un accès administrateur sur le compte principal. La sauvegarde contrôle ce même droit. Spotlight exige une vidéo.",
-        "gateAnchor": "activePreviewChannel === \"snapchat\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateAnchor": "activePreviewChannel === \"snapchat\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) ? (",
         "gateFiles": [
           "app/dashboard/agent/AgentClient.tsx",
           "app/dashboard/layout.tsx",
@@ -625,7 +625,7 @@
       },
       "app/dashboard/agent/AgentClient.tsx#select:72c563b827f035c1:1": {
         "reason": "Le choix de l’audience exige que Dailymotion soit activé et sélectionné. L’éditeur et la sauvegarde vérifient le droit Premium ou l’accès administrateur sur le compte principal.",
-        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) ? (",
         "gateFiles": [
           "app/dashboard/agent/AgentClient.tsx",
           "app/dashboard/layout.tsx",
@@ -640,7 +640,7 @@
       },
       "app/dashboard/agent/AgentClient.tsx#option:e9760bb2b0bb2e41:1": {
         "reason": "Le choix de l’audience exige que Dailymotion soit activé et sélectionné. L’éditeur et la sauvegarde vérifient le droit Premium ou l’accès administrateur sur le compte principal.",
-        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) ? (",
         "gateFiles": [
           "app/dashboard/agent/AgentClient.tsx",
           "app/dashboard/layout.tsx",
@@ -655,7 +655,7 @@
       },
       "app/dashboard/agent/AgentClient.tsx#option:c9b68c5cc1c2c23c:1": {
         "reason": "Le choix de l’audience exige que Dailymotion soit activé et sélectionné. L’éditeur et la sauvegarde vérifient le droit Premium ou l’accès administrateur sur le compte principal.",
-        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) ? (",
         "gateFiles": [
           "app/dashboard/agent/AgentClient.tsx",
           "app/dashboard/layout.tsx",
@@ -670,7 +670,7 @@
       },
       "app/dashboard/agent/AgentClient.tsx#option:d0433a57fd004fcd:1": {
         "reason": "Le choix de l’audience exige que Dailymotion soit activé et sélectionné. L’éditeur et la sauvegarde vérifient le droit Premium ou l’accès administrateur sur le compte principal.",
-        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess) ? (",
+        "gateAnchor": "activePreviewChannel === \"dailymotion\" && isMetaPilotChannelVisible(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess) ? (",
         "gateFiles": [
           "app/dashboard/agent/AgentClient.tsx",
           "app/dashboard/layout.tsx",

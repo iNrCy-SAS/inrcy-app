@@ -21,6 +21,7 @@ export const APP_BUBBLE_ACCESS_DISABLED_MESSAGE = "Ce canal est désactivé dans
 export async function getAppBubbleAccessMapForUser(
   supabase: SupabaseLike,
   userId: string,
+  snapchatAccess = false,
 ): Promise<AppBubbleAccessMap> {
   const { data, error } = await supabase
     .from("app_bubble_access")
@@ -31,16 +32,17 @@ export async function getAppBubbleAccessMapForUser(
   // publishable by falling back to the default access map.
   if (error) throw error;
 
-  return buildBubbleAccessMap(Array.isArray(data) ? data : []);
+  return buildBubbleAccessMap(Array.isArray(data) ? data : [], snapchatAccess);
 }
 
 export async function isAppBubbleEnabledForUser(
   supabase: SupabaseLike,
   userId: string,
   bubbleKey: AppBubbleKey,
+  snapchatAccess = false,
 ): Promise<boolean> {
-  const accessMap = await getAppBubbleAccessMapForUser(supabase, userId);
-  return isBubbleEnabled(accessMap, bubbleKey);
+  const accessMap = await getAppBubbleAccessMapForUser(supabase, userId, snapchatAccess);
+  return isBubbleEnabled(accessMap, bubbleKey, snapchatAccess);
 }
 
 export function bubbleAccessDisabledResponse(label: string) {

@@ -38,9 +38,9 @@ test("the Format card renders Meta, TikTok, Premium Snapchat and Dailymotion, pi
   assert.match(cardSource, /\) : activePreviewChannel === "threads" && metaPilotEnabled \? \(/);
   assert.match(cardSource, /value=\{activeThreadsPublicationMode\}/);
   assert.match(cardSource, /saveThreadsPublicationMode/);
-  assert.match(cardSource, /activePreviewChannel === "snapchat" && isMetaPilotChannelVisible\(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess\)/);
+  assert.match(cardSource, /activePreviewChannel === "snapchat" && isMetaPilotChannelVisible\(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess\)/);
   assert.match(cardSource, /saveSnapchatMode/);
-  assert.match(cardSource, /activePreviewChannel === "dailymotion" && isMetaPilotChannelVisible\(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess\)/);
+  assert.match(cardSource, /activePreviewChannel === "dailymotion" && isMetaPilotChannelVisible\(activePreviewChannel, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess\)/);
   assert.match(cardSource, /saveDailymotionAudience/);
   assert.match(cardSource, /activeDailymotionAudience === undefined \? ""/);
   assert.match(cardSource, /value="spotlight" disabled=\{publishMediaPreview\?\.kind !== "video"\}/);

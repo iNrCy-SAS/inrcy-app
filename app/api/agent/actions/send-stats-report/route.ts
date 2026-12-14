@@ -659,6 +659,7 @@ async function buildReportData(args: {
   cronUserId?: string;
   includeMail: boolean;
   metaPilotEnabled: boolean;
+  snapchatAccess: boolean;
 }) {
   const fetchArgs = { cookie: args.cookie, cronUserId: args.cronUserId };
   const [bulkResult, mailResult, badgeResult] = await Promise.all([
@@ -669,7 +670,7 @@ async function buildReportData(args: {
     fetchJson<JsonRecord>(`${args.origin}/api/inrstats/inrbadge`, fetchArgs),
   ]);
 
-  const channels = normalizeChannelReports(withoutThreadsData(bulkResult.data, args.metaPilotEnabled), args.allowedThemes);
+  const channels = normalizeChannelReports(withoutThreadsData(bulkResult.data, args.metaPilotEnabled, true, true, args.snapchatAccess), args.allowedThemes);
   return {
     channels,
     mail: mailResult.data ? normalizeMailReport(mailResult.data) : null,
@@ -1501,6 +1502,7 @@ export async function POST(request: Request) {
     cronUserId: isCron ? userId : undefined,
     includeMail: dashboardEdition !== "standard",
     metaPilotEnabled,
+    snapchatAccess: await import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(userId, isCron ? undefined : authUserId)).catch(() => false),
   });
 
   const mailReport =

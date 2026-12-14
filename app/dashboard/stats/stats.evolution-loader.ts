@@ -7,38 +7,38 @@ import { statsCalendarMonths, type MonthlyMeasuredMetrics } from "./stats.months
 import { monthlyMeasuredStats } from "./stats.monthly-metrics";
 import type { CubeKey, Overview } from "./stats.shared.types";
 
-type LoadOptions = { accountId: string; channels: string; force?: boolean };
+type LoadOptions = { accountId: string; channels: string; force?: boolean; snapchatAccess?: boolean };
 type InternalHistory = { results?: Array<{ month: string; inrbadge: MonthlyMeasuredMetrics; inr_search: MonthlyMeasuredMetrics }> };
 const pending = new Map<string, Promise<MeasuredEvolutionMonth[] | null>>();
-const releasedChannelKey = (channels: string) => channelKey(channels.split(",").filter(isChannelReleased).join(","));
+const releasedChannelKey = (channels: string, snapchatAccess: boolean) => channelKey(channels.split(",").filter(key => isChannelReleased(key, snapchatAccess)).join(","));
 const isActiveAccount = (accountId: string) => Boolean(accountId) && (getActiveBrowserUserId() || accountId) === accountId;
 
 /** Same catalogue as iNr'Stats, including the account's edition and pilot access. */
-export function statsEvolutionChannels(standardMode: boolean, metaPilotEnabled: boolean, premiumSocialAccess = false): string {
+export function statsEvolutionChannels(standardMode: boolean, metaPilotEnabled: boolean, premiumSocialAccess = false, snapchatAccess = false): string {
   const keys: CubeKey[] = ["inrbadge", "site_web", "gmb", "inr_search", "facebook", "instagram", "linkedin", "tiktok", "youtube_shorts", "pinterest", "x"];
   if (premiumSocialAccess) keys.push("snapchat", "bluesky", "dailymotion");
   if (metaPilotEnabled) keys.push("threads");
   if (!standardMode) keys.push("mails");
-  return releasedChannelKey(keys.join(","));
+  return releasedChannelKey(keys.join(","), snapchatAccess);
 }
 
 /** Synchronous hydration avoids rendering empty bars before the cache effect runs. */
-export function readBrowserMeasuredEvolution(accountId: string, channels: string): MeasuredEvolutionMonth[] | null {
+export function readBrowserMeasuredEvolution(accountId: string, channels: string, snapchatAccess = false): MeasuredEvolutionMonth[] | null {
   if (!isActiveAccount(accountId)) return null;
   return readMeasuredEvolutionCache(
     readAccountCacheValue(DASHBOARD_CACHE_KEYS.statsEvolution, accountId),
-    accountId, releasedChannelKey(channels), statsCalendarMonths(),
+    accountId, releasedChannelKey(channels, snapchatAccess), statsCalendarMonths(),
   );
 }
 
 /** Dashboard warmup and the tool share one request, scoped to the account and calendar windows. */
-export function loadMeasuredEvolution({ accountId, channels, force = false }: LoadOptions): Promise<MeasuredEvolutionMonth[] | null> {
+export function loadMeasuredEvolution({ accountId, channels, snapchatAccess = false, force = false }: LoadOptions): Promise<MeasuredEvolutionMonth[] | null> {
   if (!isActiveAccount(accountId)) return Promise.resolve(null);
-  const requestedKeys = releasedChannelKey(channels);
+  const requestedKeys = releasedChannelKey(channels, snapchatAccess);
   if (!requestedKeys) return Promise.resolve(null);
   const windows = statsCalendarMonths();
   const key = `${accountId}:${requestedKeys}:${windows.map(month => `${month.start}/${month.end}`).join(",")}`;
-  const cached = !force && readBrowserMeasuredEvolution(accountId, requestedKeys);
+  const cached = !force && readBrowserMeasuredEvolution(accountId, requestedKeys, snapchatAccess);
   if (cached) return Promise.resolve(cached);
   const existing = pending.get(key);
   if (existing) return existing;

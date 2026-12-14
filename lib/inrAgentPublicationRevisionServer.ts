@@ -19,8 +19,9 @@ export async function saveInrAgentPublicationRevision(args: {
   if (!canReviseInrAgentPublication(action) || !action.updatedAt) {
     throw new InrAgentPublicationRevisionConflict("La diffusion a commencé ou la publication a changé. Actualisez avant de la modifier.");
   }
-  const selectedChannels = selectedInrAgentPublicationChannels(action.payload,
-    preparedInrAgentPublicationChannels(action.payload, action.targetChannels));
+  const prepared = preparedInrAgentPublicationChannels(action.payload, action.targetChannels);
+  const snapchatAccess = prepared.includes("snapchat") && await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(accountId);
+  const selectedChannels = selectedInrAgentPublicationChannels(action.payload, prepared, snapchatAccess);
   const result = await supabaseAdmin.rpc("inrcy_save_publication_revision", {
     p_user_id: accountId, p_action_id: action.id, p_expected_updated_at: action.updatedAt,
     p_payload: args.payload, p_selected_channels: selectedChannels,

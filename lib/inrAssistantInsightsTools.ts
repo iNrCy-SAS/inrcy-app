@@ -118,7 +118,7 @@ async function nativeCall<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 /** Public Google reviews and numeric saved statistics, always in the server account. */
-export function createInrAssistantInsightsTools(options: { edition?: import("./dashboardEdition.ts").DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; request: Request; accountId: string; actorUserId?: string; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; currentApprovalMessage?: string; resolvePreview?: (reference: string) => string | null; canStartWork?: () => boolean }) {
+export function createInrAssistantInsightsTools(options: { edition?: import("./dashboardEdition.ts").DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; request: Request; accountId: string; actorUserId?: string; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; currentApprovalMessage?: string; resolvePreview?: (reference: string) => string | null; canStartWork?: () => boolean }) {
   if (typeof options.accountId !== "string" || !options.accountId.trim() || options.accountId.length > 180 || typeof options.currentUserMessage !== "string") throw new Error("Périmètre de l’assistant invalide.");
   const observedReviews = new Map<string, { resourceName: string; reply: string; truncated: boolean; fingerprint?: string }>();
   let replyWork: Promise<Row> | undefined;

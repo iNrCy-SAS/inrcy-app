@@ -1,8 +1,8 @@
 import { isChannelReleased } from "../socialChannelRelease.ts";
 /** Remove unavailable providers even from cached payloads. Historical stats keep
  * X by default. Surfaces offering public links must supply the current X right. */
-export function withoutThreadsData<T>(value: T, enabled: boolean, premiumSocialEnabled = true, xChannelAccess = true): T {
-  const snapchat = premiumSocialEnabled && isChannelReleased("snapchat");
+export function withoutThreadsData<T>(value: T, enabled: boolean, premiumSocialEnabled = true, xChannelAccess = true, snapchatAccess = false): T {
+  const snapchat = premiumSocialEnabled && isChannelReleased("snapchat", snapchatAccess);
   const dailymotion = premiumSocialEnabled && isChannelReleased("dailymotion");
   if (enabled && snapchat && dailymotion && xChannelAccess) return value;
   const hidden = (key: unknown) => typeof key === "string" &&

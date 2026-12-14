@@ -90,7 +90,7 @@ window.fixtureScope={actor:'actor-a',account:'account-a'};window.saved={};window
 function load(name,from){
  if(name==='next-intl')return {useLocale:()=> 'fr-FR',useTranslations:namespace=>(key,values={})=>{const fullKey=(namespace?namespace+'.':'')+key;if(!catalogAst[fullKey])throw Error('Missing catalogue fixture key '+fullKey);return formatMessage(catalogAst[fullKey],values)}};
  if(name==='next/navigation')return {usePathname:()=>location.pathname};
- if(name.endsWith('DashboardViewerAccessProvider'))return {useDashboardViewerAccess:()=>({actorUserId:window.fixtureScope.actor,activeAccountId:window.fixtureScope.account,metaPilotEnabled:true,premiumSocialAccess:true,xChannelAccess:new URLSearchParams(location.search).get('x')==='true'})};
+ if(name.endsWith('DashboardViewerAccessProvider'))return {useDashboardViewerAccess:()=>({actorUserId:window.fixtureScope.actor,activeAccountId:window.fixtureScope.account,metaPilotEnabled:true,premiumSocialAccess:true,xChannelAccess:new URLSearchParams(location.search).get('x')==='true',snapchatAccess:new URLSearchParams(location.search).get('trustedSnap')==='true'})};
  if(name==='@/lib/browserAccountCache')return {getActiveBrowserUserId:()=>window.fixtureScope.account};
  if(name==='@/lib/multicompte/constants')return {ACTIVE_INRCY_ACCOUNT_EVENT:'fixture-account-change'};
  const key=dependencies[from]?.[name]||name;
@@ -144,6 +144,21 @@ test("Premium hides a paused Snapchat and restricted X even when the cached iden
     await page.goto(origin + "/cta");
     await page.getByRole("tab", { name: "Bluesky", exact: true }).waitFor();
     for (const name of ["Snapchat", "X", "Dailymotion"]) assert.equal(await page.getByRole("tab", { name, exact: true }).count(), 0);
+  } finally { await page.close(); }
+});
+
+test("the verified owner sees Snapchat in Booster and CTA while X and Dailymotion stay unavailable", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  try {
+    await page.goto(origin + "/logo?trustedSnap=true");
+    await page.waitForSelector("#root img");
+    const paths = await page.locator("#root img").evaluateAll(images => images.map(image => image.getAttribute("src")));
+    assert.ok(paths.includes("/icons/snapchat.svg"));
+    assert.ok(!paths.includes("/icons/x.svg") && !paths.includes("/icons/dailymotion.svg"));
+    await page.goto(origin + "/cta?trustedSnap=true");
+    await page.getByRole("tab", { name: "Bluesky", exact: true }).waitFor();
+    assert.equal(await page.getByRole("tab", { name: "Snapchat", exact: true }).count(), 1);
+    for (const name of ["X", "Dailymotion"]) assert.equal(await page.getByRole("tab", { name, exact: true }).count(), 0);
   } finally { await page.close(); }
 });
 

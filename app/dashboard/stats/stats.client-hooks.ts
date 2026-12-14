@@ -268,7 +268,7 @@ export function useStatsDataController({
   setInrSearchStats,
   includeMailStats,
 }: UseStatsDataControllerArgs) {
-  const { metaPilotEnabled, premiumSocialAccess } = useDashboardViewerAccess();
+  const { metaPilotEnabled, snapchatAccess, premiumSocialAccess } = useDashboardViewerAccess();
   const inrBadgeStatsRequestSeqRef = useRef(0);
   const inrSearchStatsRequestSeqRef = useRef(0);
   const inrSearchStatsRequestRef = useRef<Promise<void> | null>(null);
@@ -307,7 +307,7 @@ export function useStatsDataController({
           facebook: safeNum(byCubePartial.facebook),
           instagram: safeNum(byCubePartial.instagram),
           threads: metaPilotEnabled ? safeNum(byCubePartial.threads) : 0,
-          snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(byCubePartial.snapchat) : 0,
+          snapchat: premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess) ? safeNum(byCubePartial.snapchat) : 0,
           bluesky: premiumSocialAccess ? safeNum(byCubePartial.bluesky) : 0,
           dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(byCubePartial.dailymotion) : 0,
           linkedin: safeNum(byCubePartial.linkedin),
@@ -331,7 +331,7 @@ export function useStatsDataController({
         facebook: safeNum(json?.estimatedByCube?.facebook),
         instagram: safeNum(json?.estimatedByCube?.instagram),
         threads: metaPilotEnabled ? safeNum(json?.estimatedByCube?.threads) : 0,
-        snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(json?.estimatedByCube?.snapchat) : 0,
+        snapchat: premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess) ? safeNum(json?.estimatedByCube?.snapchat) : 0,
         bluesky: premiumSocialAccess ? safeNum(json?.estimatedByCube?.bluesky) : 0,
         dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(json?.estimatedByCube?.dailymotion) : 0,
         linkedin: safeNum(json?.estimatedByCube?.linkedin),
@@ -343,7 +343,7 @@ export function useStatsDataController({
       blocks: json?.blocks as any,
       snapshotDate: snapshotDate ?? null,
     };
-  }, [metaPilotEnabled, premiumSocialAccess]);
+  }, [metaPilotEnabled, snapchatAccess, premiumSocialAccess]);
 
   const applyBulkPayload = useCallback((targetPeriod: Period, next: BulkFetchResult, syncedAt: number) => {
     const snap = next.overviews as Record<CubeKey, Overview>;
@@ -379,7 +379,7 @@ export function useStatsDataController({
     setDataByCube((prev) => {
       const updated: any = { ...prev };
       for (const k of Object.keys(snap) as CubeKey[]) {
-        if (!isChannelReleased(k)) continue;
+        if (!isChannelReleased(k, snapchatAccess)) continue;
         const block = next.blocks?.[k];
         updated[k] = {
           ov: block ? ((block.overview as Overview | null | undefined) ?? null) : snap[k] ?? null,
@@ -398,11 +398,11 @@ export function useStatsDataController({
     setLastRefreshAt(Date.now());
     setIsRefreshing(false);
   }, [
-    period, periodCacheRef, setDataByCube, setIsRefreshing, setLastRefreshAt, setSummaryEstimatedByCube, setSummaryHydrated, setSummaryOpp, setSummaryProfile
+    period, snapchatAccess, periodCacheRef, setDataByCube, setIsRefreshing, setLastRefreshAt, setSummaryEstimatedByCube, setSummaryHydrated, setSummaryOpp, setSummaryProfile
   ]);
 
   const applyChannelRefreshPayload = useCallback((channel: DashboardChannelKey, payload: ChannelRefreshResponse | null | undefined, fallbackSyncAt?: number) => {
-    if (!isChannelReleased(channel)) return 0;
+    if (!isChannelReleased(channel, snapchatAccess)) return 0;
     const syncAt = Number.isFinite(Number(fallbackSyncAt)) ? Number(fallbackSyncAt) : Date.now();
     let latestSyncAt = syncAt;
 
@@ -451,7 +451,7 @@ export function useStatsDataController({
             facebook: safeNum(cachedSummary.byCube?.facebook),
             instagram: safeNum(cachedSummary.byCube?.instagram),
             threads: metaPilotEnabled ? safeNum(cachedSummary.byCube?.threads) : 0,
-            snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(cachedSummary.byCube?.snapchat) : 0,
+            snapchat: premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess) ? safeNum(cachedSummary.byCube?.snapchat) : 0,
             bluesky: premiumSocialAccess ? safeNum(cachedSummary.byCube?.bluesky) : 0,
             dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(cachedSummary.byCube?.dailymotion) : 0,
             linkedin: safeNum(cachedSummary.byCube?.linkedin),
@@ -475,7 +475,7 @@ export function useStatsDataController({
           facebook: safeNum(cachedSummary.estimatedByCube?.facebook),
           instagram: safeNum(cachedSummary.estimatedByCube?.instagram),
           threads: metaPilotEnabled ? safeNum(cachedSummary.estimatedByCube?.threads) : 0,
-          snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(cachedSummary.estimatedByCube?.snapchat) : 0,
+          snapchat: premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess) ? safeNum(cachedSummary.estimatedByCube?.snapchat) : 0,
           bluesky: premiumSocialAccess ? safeNum(cachedSummary.estimatedByCube?.bluesky) : 0,
           dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(cachedSummary.estimatedByCube?.dailymotion) : 0,
           linkedin: safeNum(cachedSummary.estimatedByCube?.linkedin),
@@ -496,7 +496,7 @@ export function useStatsDataController({
             facebook: safeNum(cachedSummary.byCube?.facebook),
             instagram: safeNum(cachedSummary.byCube?.instagram),
             threads: metaPilotEnabled ? safeNum(cachedSummary.byCube?.threads) : 0,
-            snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(cachedSummary.byCube?.snapchat) : 0,
+            snapchat: premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess) ? safeNum(cachedSummary.byCube?.snapchat) : 0,
             bluesky: premiumSocialAccess ? safeNum(cachedSummary.byCube?.bluesky) : 0,
             dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(cachedSummary.byCube?.dailymotion) : 0,
             linkedin: safeNum(cachedSummary.byCube?.linkedin),
@@ -512,7 +512,7 @@ export function useStatsDataController({
             facebook: safeNum(cachedSummary.estimatedByCube?.facebook),
             instagram: safeNum(cachedSummary.estimatedByCube?.instagram),
             threads: metaPilotEnabled ? safeNum(cachedSummary.estimatedByCube?.threads) : 0,
-            snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(cachedSummary.estimatedByCube?.snapchat) : 0,
+            snapchat: premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess) ? safeNum(cachedSummary.estimatedByCube?.snapchat) : 0,
             bluesky: premiumSocialAccess ? safeNum(cachedSummary.estimatedByCube?.bluesky) : 0,
             dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(cachedSummary.estimatedByCube?.dailymotion) : 0,
             linkedin: safeNum(cachedSummary.estimatedByCube?.linkedin),
@@ -533,11 +533,11 @@ export function useStatsDataController({
     setIsRefreshing(false);
     return latestSyncAt;
   }, [
-    period, metaPilotEnabled, premiumSocialAccess, setDataByCube, setIsRefreshing, setLastRefreshAt, setSummaryEstimatedByCube, setSummaryHydrated, setSummaryOpp, setSummaryProfile
+    period, metaPilotEnabled, snapchatAccess, premiumSocialAccess, setDataByCube, setIsRefreshing, setLastRefreshAt, setSummaryEstimatedByCube, setSummaryHydrated, setSummaryOpp, setSummaryProfile
   ]);
 
   const refreshChannelFromApi = useCallback(async (channel: DashboardChannelKey, fallbackSyncAt?: number) => {
-    if (!isChannelReleased(channel)) return 0;
+    if (!isChannelReleased(channel, snapchatAccess)) return 0;
     const json = await fetchSharedDashboardRefreshJson<ChannelRefreshResponse | null>(
       `stats-channel:${channel}`,
       "/api/stats/channel-refresh",
@@ -551,7 +551,7 @@ export function useStatsDataController({
       { reuseMs: 15_000 },
     );
     return applyChannelRefreshPayload(channel, json, fallbackSyncAt);
-  }, [applyChannelRefreshPayload]);
+  }, [applyChannelRefreshPayload, snapchatAccess]);
 
   const applyBootstrapPayload = useCallback((bootstrap: DailyStatsRefreshBootstrapResponse) => {
     const syncAt = Number.isFinite(Number(bootstrap?.syncAt)) ? Number(bootstrap.syncAt) : Date.now();
@@ -610,7 +610,7 @@ export function useStatsDataController({
             facebook: safeNum(payload?.opportunities?.byCube?.facebook),
             instagram: safeNum(payload?.opportunities?.byCube?.instagram),
             threads: metaPilotEnabled ? safeNum(payload?.opportunities?.byCube?.threads) : 0,
-            snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(payload?.opportunities?.byCube?.snapchat) : 0,
+            snapchat: premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess) ? safeNum(payload?.opportunities?.byCube?.snapchat) : 0,
             bluesky: premiumSocialAccess ? safeNum(payload?.opportunities?.byCube?.bluesky) : 0,
             dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(payload?.opportunities?.byCube?.dailymotion) : 0,
             linkedin: safeNum(payload?.opportunities?.byCube?.linkedin),
@@ -634,7 +634,7 @@ export function useStatsDataController({
           facebook: safeNum(payload?.estimatedByCube?.facebook),
           instagram: safeNum(payload?.estimatedByCube?.instagram),
           threads: metaPilotEnabled ? safeNum(payload?.estimatedByCube?.threads) : 0,
-          snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(payload?.estimatedByCube?.snapchat) : 0,
+          snapchat: premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess) ? safeNum(payload?.estimatedByCube?.snapchat) : 0,
           bluesky: premiumSocialAccess ? safeNum(payload?.estimatedByCube?.bluesky) : 0,
           dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(payload?.estimatedByCube?.dailymotion) : 0,
           linkedin: safeNum(payload?.estimatedByCube?.linkedin),
@@ -651,7 +651,7 @@ export function useStatsDataController({
     }
 
     return { syncAt, bootstrapSnapshotDate };
-  }, [applyBulkPayload, metaPilotEnabled, premiumSocialAccess]);
+  }, [applyBulkPayload, metaPilotEnabled, snapchatAccess, premiumSocialAccess]);
 
   const syncFromServerCacheIfNeeded = useCallback(async (force = false) => {
     if (typeof window === "undefined") return;
@@ -688,7 +688,7 @@ export function useStatsDataController({
           acc[days] = !channels || typeof channels !== "object"
             ? []
             : Object.entries(channels)
-                .filter(([channel, serverTs]) => isChannelReleased(channel) && Number(serverTs ?? 0) > readCachedChannelSyncAt(days as StatsWarmPeriod, channel as DashboardChannelKey))
+                .filter(([channel, serverTs]) => isChannelReleased(channel, snapchatAccess) && Number(serverTs ?? 0) > readCachedChannelSyncAt(days as StatsWarmPeriod, channel as DashboardChannelKey))
                 .map(([channel]) => channel as DashboardChannelKey);
           return acc;
         }, {} as Partial<Record<Period, DashboardChannelKey[]>>);
@@ -724,7 +724,7 @@ export function useStatsDataController({
       serverCacheCheckPromiseRef.current = null;
     }
   }, [
-    applyBootstrapPayload, applyBulkPayload, fetchBulkStats, lastServerCacheCheckAtRef, refreshChannelFromApi, serverCacheCheckPromiseRef
+    snapchatAccess, applyBootstrapPayload, applyBulkPayload, fetchBulkStats, lastServerCacheCheckAtRef, refreshChannelFromApi, serverCacheCheckPromiseRef
   ]);
 
   const handleSharedStatsRefresh = useCallback(async () => {
@@ -938,7 +938,7 @@ export function useStatsDataController({
     setDataByCube((prev) => {
       const next: any = { ...prev };
       for (const k of Object.keys(cachedCube.overviews) as CubeKey[]) {
-        if (!isChannelReleased(k)) continue;
+        if (!isChannelReleased(k, snapchatAccess)) continue;
         const block = cachedCube.blocks?.[k];
         next[k] = {
           ov: block ? ((block.overview as Overview | null | undefined) ?? null) : (cachedCube.overviews as any)[k],
@@ -966,7 +966,7 @@ export function useStatsDataController({
         facebook: safeNum(byCubePartial.facebook),
         instagram: safeNum(byCubePartial.instagram),
         threads: metaPilotEnabled ? safeNum(byCubePartial.threads) : 0,
-        snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(byCubePartial.snapchat) : 0,
+        snapchat: premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess) ? safeNum(byCubePartial.snapchat) : 0,
         bluesky: premiumSocialAccess ? safeNum(byCubePartial.bluesky) : 0,
         dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(byCubePartial.dailymotion) : 0,
         linkedin: safeNum(byCubePartial.linkedin),
@@ -990,7 +990,7 @@ export function useStatsDataController({
       facebook: safeNum(estimatedByCubePartial.facebook),
       instagram: safeNum(estimatedByCubePartial.instagram),
       threads: metaPilotEnabled ? safeNum(estimatedByCubePartial.threads) : 0,
-      snapchat: premiumSocialAccess && isChannelReleased("snapchat") ? safeNum(estimatedByCubePartial.snapchat) : 0,
+      snapchat: premiumSocialAccess && isChannelReleased("snapchat", snapchatAccess) ? safeNum(estimatedByCubePartial.snapchat) : 0,
       bluesky: premiumSocialAccess ? safeNum(estimatedByCubePartial.bluesky) : 0,
       dailymotion: premiumSocialAccess && isChannelReleased("dailymotion") ? safeNum(estimatedByCubePartial.dailymotion) : 0,
       linkedin: safeNum(estimatedByCubePartial.linkedin),
@@ -1002,7 +1002,7 @@ export function useStatsDataController({
     });
     return true;
   }, [
-    metaPilotEnabled, premiumSocialAccess, periodCacheRef, setDataByCube, setSummaryEstimatedByCube, setSummaryHydrated, setSummaryOpp, setSummaryProfile
+    metaPilotEnabled, snapchatAccess, premiumSocialAccess, periodCacheRef, setDataByCube, setSummaryEstimatedByCube, setSummaryHydrated, setSummaryOpp, setSummaryProfile
   ]);
 
 
@@ -1066,7 +1066,7 @@ export function useStatsDataController({
   useEffect(() => {
   if (!dailyBootReady) return;
   let cancelled = false;
-  const keys: CubeKey[] = [ "site_web", "gmb", "facebook", "instagram", "threads", ...(premiumSocialAccess ? (["snapchat", "bluesky", "dailymotion"] as const).filter(isChannelReleased) : []), "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"];
+  const keys: CubeKey[] = [ "site_web", "gmb", "facebook", "instagram", "threads", ...(premiumSocialAccess ? (["snapchat", "bluesky", "dailymotion"] as const).filter(key => isChannelReleased(key, snapchatAccess)) : []), "linkedin", "x", "tiktok", "youtube_shorts", "pinterest"];
 
   (async () => {
     // Only a complete snapshot for the current day may reach the UI. Older
@@ -1106,7 +1106,7 @@ export function useStatsDataController({
     cancelled = true;
   };
   }, [
-    premiumSocialAccess, applyBulkPayload, dailyBootReady, fetchBulkStats, hydrateFromSessionCache, period, refreshNonce, setDataByCube, setSummaryOpp
+    snapchatAccess, premiumSocialAccess, applyBulkPayload, dailyBootReady, fetchBulkStats, hydrateFromSessionCache, period, refreshNonce, setDataByCube, setSummaryOpp
   ]);
 
   useEffect(() => {

@@ -11,6 +11,7 @@ export async function GET(request: Request) {
     const { supabase, activeUserId, errorResponse, authUserId } = await requireUser();
     if (errorResponse) return errorResponse;
     const premiumSocialEnabled = await hasPremiumSocialAccess(activeUserId, [], authUserId);
+    const snapchatAccess = premiumSocialEnabled && await import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(activeUserId, authUserId)).catch(() => false);
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
     const { searchParams, origin } = new URL(request.url);
     const raw = Number(searchParams.get('days') || '30');
@@ -18,13 +19,13 @@ export async function GET(request: Request) {
     const cookie = request.headers.get('cookie') || '';
 
     const overviews = await fetchCubeOverviews({
-      supabase, userId: activeUserId, metaPilotEnabled,
+      supabase, userId: activeUserId, metaPilotEnabled, actorAuthUserId: authUserId, snapchatAccess,
       origin,
       days,
       getHeaders: () => (cookie ? { cookie } : undefined),
     });
 
-    return NextResponse.json(withoutThreadsData(computeHistoryFromOverviews(overviews, days), metaPilotEnabled, premiumSocialEnabled));
+    return NextResponse.json(withoutThreadsData(computeHistoryFromOverviews(overviews, days), metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess));
   } catch (e: unknown) {
     return jsonUserFacingError(e, { status: 500 });
   }

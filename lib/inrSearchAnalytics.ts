@@ -234,7 +234,7 @@ export async function recordInrSearchEvent(supabase: SupabaseLike, input: {
   return { ok: true, deduped: false };
 }
 
-export async function readInrSearchAnalytics(userIdValue: unknown): Promise<InrSearchAnalyticsSnapshot> {
+export async function readInrSearchAnalytics(userIdValue: unknown, actorAuthUserId?: string): Promise<InrSearchAnalyticsSnapshot> {
   const userId = clean(userIdValue, 80);
   if (!userId) return emptySnapshot();
 
@@ -242,9 +242,11 @@ export async function readInrSearchAnalytics(userIdValue: unknown): Promise<InrS
   const weekStart = startOfPeriod(7);
 
   try {
-    const premium = await import("@/lib/premiumSocialAccess")
-      .then(({ hasPremiumSocialAccess }) => hasPremiumSocialAccess(userId)).catch(() => false);
-    const hidden = ["snapchat", "bluesky", "dailymotion"].filter(channel => !premium || !isChannelReleased(channel));
+    const [premium, snapchatAccess] = await Promise.all([
+      import("@/lib/premiumSocialAccess").then(mod => mod.hasPremiumSocialAccess(userId, [], actorAuthUserId)).catch(() => false),
+      import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(userId, actorAuthUserId)).catch(() => false),
+    ]);
+    const hidden = ["snapchat", "bluesky", "dailymotion"].filter(channel => !premium || !isChannelReleased(channel, snapchatAccess));
     const totalActions = supabaseAdmin.from("app_events")
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId).eq("module", "inr_search").eq("type", "action_click");

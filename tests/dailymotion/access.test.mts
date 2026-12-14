@@ -55,8 +55,9 @@ test("unreleased Dailymotion is rejected before billing lookup, an explicit rele
   for (const channels of [["dailymotion"], ["snapchat", " Dailymotion "], ["bluesky", "DAILYMOTION"]]) {
     assert.equal(await hasPremiumSocialAccess("account", channels), false);
   }
+  assert.equal(calls.account, 0, "Dailymotion is suspended even for platform administrators");
   assert.equal(await hasPremiumSocialAccess("account", ["bluesky", "snapchat"]), false);
-  assert.equal(calls.account, 0);
+  assert.equal(calls.account, 1, "Snapchat checks the primary owner before applying the public release gate");
   assert.equal(await hasPremiumSocialAccess("account", ["bluesky"]), true);
   process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
   assert.equal(await hasPremiumSocialAccess("account", ["bluesky", "snapchat"]), true);

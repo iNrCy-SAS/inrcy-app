@@ -32,7 +32,7 @@ export async function GET() {
     (await getDashboardEditionForAuthUser(authUserId)) === "standard";
 
   const now = Date.now();
-  const { data: publicationCount, error: publicationError } = await countPendingPublications(activeUserId, now);
+  const { data: publicationCount, error: publicationError } = await countPendingPublications(activeUserId, now, authUserId);
   const other = standardMode || publicationError ? null : await supabaseAdmin
     .from("inr_agent_actions")
     .select("id", { count: "exact", head: true })
@@ -61,7 +61,8 @@ export async function GET() {
   });
 }
 
-async function countPendingPublications(accountId: string, now: number) {
+async function countPendingPublications(accountId: string, now: number, actorAuthUserId: string) {
+  let snapchatAccess: boolean | undefined;
   const pageSize = 200;
   let after: string | null = null;
   let count = 0;
@@ -79,6 +80,11 @@ async function countPendingPublications(accountId: string, now: number) {
     if (error) return { data: 0, error };
     const rows = data || [];
     for (const row of rows) {
+      const selection = row.selection && typeof row.selection === "object" && !Array.isArray(row.selection) ? row.selection : {};
+      if (snapchatAccess === undefined && [row.target_channels, selection.pendingChannels, selection.unvalidatedChannels]
+        .some(channels => Array.isArray(channels) && channels.includes("snapchat"))) {
+        snapchatAccess = await import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(accountId, actorAuthUserId)).catch(() => false);
+      }
       const states = publicationReviewStates({
         id: row.id, status: row.status, scheduledFor: row.scheduled_for, validatedAt: row.validated_at, completedAt: row.completed_at,
         validationRequired: row.validation_required, executionPolicy: row.execution_policy, targetChannels: row.target_channels, lastError: row.last_error,
@@ -87,7 +93,7 @@ async function countPendingPublications(accountId: string, now: number) {
           publicationChannelSelection: row.selection, tiktokPublicationSettings: row.tiktokReview, selectedChannels: row.selected, channels: row.channels,
           boosterChannels: row.booster, publishPayload: { channels: row.nested, selectedChannels: row.nestedSelected },
         },
-      }, now);
+      }, now, snapchatAccess);
       if (states.includes("pending")) count++;
     }
     if (rows.length < pageSize) return { data: count, error: null };

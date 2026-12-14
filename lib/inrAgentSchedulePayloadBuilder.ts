@@ -336,10 +336,13 @@ export async function buildScheduledPayload(
   actorAuthUserId?: string,
 ) {
   let payload = action.payload || {};
+  const candidates = normalizeBoosterChannels(payload.selectedChannels || payload.channels || action.targetChannels);
+  const snapchatAccess = candidates.includes("snapchat") &&
+    await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(accountId, actorAuthUserId);
   if (payload.mediaFormatVariants && isManualEditorialPublicationAction(action)) {
     payload = (await ensureInrAgentMediaFormats({ supabase: supabaseAdmin, accountId,
       actorAuthUserId: actorAuthUserId || accountId, actionId: action.id, payload,
-      channels: filterInrAgentPublicationChannels(payload, normalizeBoosterChannels(payload.selectedChannels || payload.channels || action.targetChannels)), fallbackAssets: action.imageAssets, allowGeneration: false })).payload;
+      channels: filterInrAgentPublicationChannels(payload, candidates, snapchatAccess), fallbackAssets: action.imageAssets, allowGeneration: false })).payload;
   }
   const nestedPublishPayload = asRecord(payload.publishPayload) || {};
   const tiktokPublicationSettings = normalizeTiktokPublicationSettings(
@@ -445,7 +448,7 @@ export async function buildScheduledPayload(
       nestedPublishPayload.mediaPipelineCutoverV1 === true);
     const selectedChannels = filterInrAgentPublicationChannels(payload, normalizeBoosterChannels(
       payload.selectedChannels || payload.channels || action.targetChannels,
-    ));
+    ), snapchatAccess);
     if (!selectedChannels.length) throw new Error("Choisissez au moins un canal avant de valider.");
     if (selectedChannels.includes("x") && !await (await import("@/lib/xChannelAccess")).hasXChannelAccess(accountId, actorAuthUserId)) {
       throw new Error("X nécessite le pack Premium pour les nouveaux inscrits.");

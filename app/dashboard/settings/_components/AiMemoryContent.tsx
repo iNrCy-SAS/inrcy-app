@@ -255,7 +255,7 @@ const AiMemoryContent = forwardRef<AiMemoryContentHandle, Props>(function AiMemo
   onVoiceBusyChange,
   onAnalysisCompleted,
 }: Props, ref) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, actorUserId, activeAccountId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, actorUserId, activeAccountId } = useDashboardViewerAccess();
   const { paidActionsLocked, subscriptionLabel, openSubscription } = usePaidMediaAction();
   const resetViewerRef = useRef({ actorUserId, activeAccountId });
   useLayoutEffect(() => { resetViewerRef.current = { actorUserId, activeAccountId }; });
@@ -1359,7 +1359,7 @@ const AiMemoryContent = forwardRef<AiMemoryContentHandle, Props>(function AiMemo
   }), [discardAllWorkspaceChanges, hasPendingWorkspaceChanges, runAssistantAction, saveWorkspace, selectTab]);
 
 
-  const visibleAnalysisChannels = analysisChannels.filter((channel) => isMetaPilotChannelVisible(channel.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+  const visibleAnalysisChannels = analysisChannels.filter((channel) => isMetaPilotChannelVisible(channel.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
   const selectedAnalysisChannels = new Set(visibleAnalysisChannels.filter((channel) => channel.status === "connected" && channel.analyzable && !excludedAnalysisChannels.has(channel.key)).map((channel) => channel.key));
   const selectiveAnalysis = visibleAnalysisChannels.some((channel) => channel.status === "connected" && channel.analyzable && excludedAnalysisChannels.has(channel.key));
 

@@ -171,6 +171,7 @@ async function handler(req: Request) {
     if (errorResponse) return errorResponse;
 
     const premiumSocialEnabled = await hasPremiumSocialAccess(activeUserId, [], authUserId);
+    const snapchatAccess = premiumSocialEnabled && await import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(activeUserId, authUserId)).catch(() => false);
     const metaPilotEnabled = await isMetaChannelPilotEnabledForActorAndAccount(supabase, activeUserId);
     const body = await req.json().catch(() => ({} as { announce?: unknown; force?: unknown }));
     const announce = body?.announce === true;
@@ -225,7 +226,7 @@ async function handler(req: Request) {
         inProgress,
         snapshotDate,
         syncAt,
-      }, metaPilotEnabled, premiumSocialEnabled));
+      }, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess));
     }
 
     const { origin } = new URL(req.url);
@@ -259,7 +260,7 @@ async function handler(req: Request) {
         snapshotDate,
         inrcyPublishedActivityLoader,
         overviewContext,
-        metaPilotEnabled,
+        metaPilotEnabled, snapchatAccess, actorAuthUserId: authUserId,
       });
       const weekStarted = nowMs();
       const weekPromise = fetchCubeOverviews({
@@ -272,7 +273,7 @@ async function handler(req: Request) {
         snapshotDate,
         inrcyPublishedActivityLoader,
         overviewContext,
-        metaPilotEnabled,
+        metaPilotEnabled, snapchatAccess, actorAuthUserId: authUserId,
       });
 
       const [profile, monthOverviews, weekOverviews, connectionSignature] = await Promise.all([
@@ -281,7 +282,7 @@ async function handler(req: Request) {
         weekPromise,
         buildStatsConnectionSignature(supabase, activeUserId),
       ]);
-      const channelStates = await overviewContext.read(supabase, activeUserId, metaPilotEnabled ? "channelStates:1" : "channelStates:0", () => getChannelConnectionStates(supabase, activeUserId, undefined, { metaPilotEnabled }));
+      const channelStates = await overviewContext.read(supabase, activeUserId, metaPilotEnabled ? "channelStates:1" : "channelStates:0", () => getChannelConnectionStates(supabase, activeUserId, undefined, { metaPilotEnabled, actorAuthUserId: authUserId }));
       const linkedInFallback = await readLastGoodLinkedInGeneratorBlock({
         supabase,
         userId: activeUserId,
@@ -290,7 +291,7 @@ async function handler(req: Request) {
 
       const generatorStarted = nowMs();
       const generator = await buildMetricsSummary({
-        metaPilotEnabled,
+        metaPilotEnabled, snapchatAccess, actorAuthUserId: authUserId,
         supabase,
         userId: activeUserId,
         origin,
@@ -356,7 +357,7 @@ async function handler(req: Request) {
         generator,
         visibilityIndex,
         inrstats: Object.fromEntries(inrstatsEntries),
-      }, metaPilotEnabled, premiumSocialEnabled), {
+      }, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess), {
         headers: {
           "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
           Pragma: "no-cache",

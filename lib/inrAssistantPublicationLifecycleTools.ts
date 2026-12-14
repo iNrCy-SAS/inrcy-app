@@ -94,7 +94,7 @@ function describe(record: Row, agent = false) {
     toolUrl: agent ? AGENT_LINK.href : record.type === "publish_draft" ? `/dashboard?action=publish&draftId=${String(record.id)}` : SEND_LINK.href };
 }
 
-export function createInrAssistantPublicationLifecycleTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
+export function createInrAssistantPublicationLifecycleTools(options: { request: Request; accountId: string; actorUserId: string; edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; supabase: Pick<SupabaseClient, "from">; currentUserMessage: string; currentApprovalMessage?: string; canStartWork?: () => boolean; resolvePreview?: (reference: string) => string | null }) {
   const accountId = id(options.accountId), actorUserId = id(options.actorUserId), { request, supabase } = options;
   const availableChannels = CHANNELS.filter(channel => assistantChannelAllowed(options, channel));
   const fail = (status: string, message: string): Row => ({ ok: false, status, message, nextAction: SEND_LINK });

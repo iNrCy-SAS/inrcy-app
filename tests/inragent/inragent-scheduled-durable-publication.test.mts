@@ -6,6 +6,7 @@ import test from "node:test";
 
 import {
   buildScheduledPublicationRequest,
+  scheduledPublicationChannels,
   interpretScheduledPublicationResponse,
 } from "../../lib/inrAgentScheduledPublication.ts";
 
@@ -197,11 +198,31 @@ test("running idempotency resumes safely and accepts a known durable parent", ()
   assert.equal(unknownParent.retryAfterSeconds, 60);
 });
 
+test("a trusted owner can dispatch a scheduled Story, but a saved flag or a sibling date cannot grant access", t => {
+  const flag = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  t.after(() => {
+    if (flag === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+    else process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = flag;
+  });
+  const row = { id: "split", payload: { snapchatAccess: true, publishPayload: { channels: ["snapchat", "instagram"], snapchatMode: "story" } } };
+  assert.deepEqual(scheduledPublicationChannels(row), ["snapchat", "instagram"]);
+  assert.deepEqual(buildScheduledPublicationRequest(row)?.body.channels, ["instagram"]);
+  assert.deepEqual(buildScheduledPublicationRequest(row, true)?.body.channels, ["snapchat", "instagram"]);
+  const story = { ...row, channels: ["snapchat"] };
+  assert.equal(buildScheduledPublicationRequest(story), null);
+  assert.deepEqual(buildScheduledPublicationRequest(story, true)?.body.channels, ["snapchat"]);
+  assert.deepEqual(scheduledPublicationChannels({ ...row, channels: ["instagram"] }), ["instagram"]);
+  const held = { ...story, payload: { ...row.payload, publicationChannelSelection: { version: 1, unvalidatedChannels: ["snapchat"] } } };
+  assert.equal(buildScheduledPublicationRequest(held, true), null);
+});
+
 test("cron and execute-now share the durable request and own their claims", () => {
   assert.match(scheduleRoute, /const scheduledPayload = compactInrAgentScheduledPayload\(/);
   assert.match(scheduleRoute, /\.\.\.\(scheduleRequestId \? \{ scheduleRequestId \} : \{\}\)/);
   assert.match(scheduleRoute, /payload:\s*scheduledPayload/);
-  assert.match(cronRoute, /buildScheduledPublicationRequest\(row\)/);
+  assert.match(cronRoute, /hasSnapchatAccess\(row\.user_id\)/);
+  assert.match(cronRoute, /buildScheduledPublicationRequest\(row, snapchatAccess\)/);
   assert.match(cronRoute, /interpretScheduledPublicationResponse\(\{/);
   assert.match(cronRoute, /status: result\.status/);
   assert.match(cronRoute, /entrusted: result\.entrusted === true/);
@@ -209,7 +230,8 @@ test("cron and execute-now share the durable request and own their claims", () =
   assert.match(cronRoute, /\.eq\("updated_at", row\.updated_at\)/);
   assert.match(cronRoute, /!UUID_PATTERN\.test\(sourceActionId\)/);
 
-  assert.match(executeNowRoute, /buildScheduledPublicationRequest\(row\)/);
+  assert.match(executeNowRoute, /hasSnapchatAccess\(userId, actorAuthUserId\)/);
+  assert.match(executeNowRoute, /buildScheduledPublicationRequest\(row, snapchatAccess\)/);
   assert.match(executeNowRoute, /publishNowBooster\(/);
   assert.match(executeNowRoute, /interpretScheduledPublicationResponse\(\{/);
   assert.match(executeNowRoute, /scheduled_action_already_running/);

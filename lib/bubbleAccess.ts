@@ -103,15 +103,18 @@ export function createDefaultBubbleAccessRows(userId: string): AppBubbleAccessIn
   }));
 }
 
-export function buildBubbleAccessMap(rows?: AppBubbleAccessRow[] | null): AppBubbleAccessMap {
+export function buildBubbleAccessMap(rows?: AppBubbleAccessRow[] | null, snapchatAccess = false): AppBubbleAccessMap {
   const accessMap = createDefaultBubbleAccessMap();
 
   for (const row of rows ?? []) {
     const bubbleKey = normalizeAppBubbleKey(row?.bubble_key);
     if (!bubbleKey) continue;
-    accessMap[bubbleKey] = isChannelReleased(bubbleKey) && Boolean(row.enabled);
+    accessMap[bubbleKey] = isChannelReleased(bubbleKey, snapchatAccess) && Boolean(row.enabled);
   }
 
+  // Les anciens comptes ont reçu une ligne false automatiquement pendant la suspension.
+  // Le droit Snapchat vérifié pour l’établissement actif reste indépendant de cette ligne.
+  accessMap.snapchat = isBubbleEnabled(accessMap, "snapchat", snapchatAccess);
   for (const bubbleKey of APP_BUBBLE_ALWAYS_ENABLED_KEYS) {
     accessMap[bubbleKey] = true;
   }
@@ -122,8 +125,10 @@ export function buildBubbleAccessMap(rows?: AppBubbleAccessRow[] | null): AppBub
 export function isBubbleEnabled(
   accessMap: Partial<Record<AppBubbleKey, boolean>> | null | undefined,
   bubbleKey: AppBubbleKey,
+  snapchatAccess = false,
 ): boolean {
-  if (!isChannelReleased(bubbleKey)) return false;
+  if (!isChannelReleased(bubbleKey, snapchatAccess)) return false;
+  if (bubbleKey === "snapchat" && snapchatAccess === true) return true;
   if (isAppBubbleAlwaysEnabled(bubbleKey)) return true;
   return accessMap?.[bubbleKey] ?? APP_BUBBLE_DEFAULT_ACCESS[bubbleKey];
 }

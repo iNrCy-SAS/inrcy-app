@@ -4,6 +4,7 @@ import { POST as publishNowBooster } from "@/app/api/booster/publish-now/route";
 import { rowToInrAgentScheduledAction } from "@/lib/inrAgentScheduledActions";
 import {
   buildScheduledPublicationRequest,
+  scheduledPublicationChannels,
   interpretScheduledPublicationResponse,
 } from "@/lib/inrAgentScheduledPublication";
 import { requireUser } from "@/lib/requireUser";
@@ -251,7 +252,9 @@ async function guardAutomaticPublication(row: any, actorAuthUserId: string) {
 async function executeBoosterPublicationNow(row: any, userId: string, actorAuthUserId: string) {
   const denied = await guardAutomaticPublication(row, actorAuthUserId);
   if (denied) return denied;
-  const publicationRequest = buildScheduledPublicationRequest(row);
+  const snapchatAccess = scheduledPublicationChannels(row).some(key => key.toLowerCase() === "snapchat") &&
+    await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(userId, actorAuthUserId);
+  const publicationRequest = buildScheduledPublicationRequest(row, snapchatAccess);
   if (!publicationRequest) {
     const now = new Date().toISOString();
     await updateClaimedScheduledAction(row, userId, {

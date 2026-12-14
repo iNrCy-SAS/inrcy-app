@@ -184,3 +184,15 @@ test("needs_update always disables the corresponding dashboard channel", () => {
   assert.equal(projected?.youtubeShortsConnected, false);
   assert.equal(projected?.youtubeShortsRequiresUpdate, true);
 });
+
+test("X and Snapchat identities require their own current account grants before projecting a cached provider response", () => {
+  const payload = { ...completePayload(), snapchat: { premiumSocialAccess: true, connected: true, accountConnected: true, username: "admin", profile_url: "https://example.test/old", connection_status: "connected" } };
+  const hidden = buildOfficialDashboardChannelState(payload, false, false)!;
+  assert.equal(hidden.snapchatConnected, false); assert.equal(hidden.snapchatConnectionStatus, "disconnected");
+  assert.equal(hidden.snapchatUrl, ""); assert.equal(hidden.snapchatUsername, "");
+  assert.equal(hidden.xConnected, false); assert.equal(hidden.xUsername, ""); assert.equal(hidden.xProfileUrl, "");
+  const visible = buildOfficialDashboardChannelState(payload, true, true)!;
+  assert.equal(visible.snapchatConnected, true); assert.equal(visible.snapchatUsername, "admin"); assert.equal(visible.xConnected, true);
+  assert.equal(buildOfficialDashboardChannelState(payload, true, false)?.snapchatConnected, false);
+  assert.equal(buildOfficialDashboardChannelState({ ...payload, snapchat: { ...payload.snapchat, premiumSocialAccess: false } }, true, true)?.snapchatConnected, false);
+});

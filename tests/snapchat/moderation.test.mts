@@ -17,7 +17,8 @@ const fixture = (status: "processing" | "failed" | "published" | "unavailable", 
   const checks: string[] = [];
   const load = runtimeModules({
     "@/lib/mediaWorkspaceConsumption": {},
-    "@/lib/socialChannelRelease": { isChannelReleased: (channel: string) => channel !== "dailymotion" || dailymotion },
+    "@/lib/socialChannelRelease": { isChannelReleased: (channel: string, snapchatAccess: boolean) => channel === "snapchat" ? snapchatAccess === true : dailymotion },
+    "@/lib/premiumSocialAccess": { hasSnapchatAccess: async (accountId: string, actorAuthUserId: string) => accountId === "account" && actorAuthUserId === "account" },
     "@/lib/snapchat": { getSnapchatPostStatus(accountId: string, receipt: string) {
       assert.equal(accountId, "account");
       assert.equal(receipt, externalId);
@@ -70,7 +71,7 @@ test("a Story receipt, deletion, malformed asset or already settled post never e
 test("Snap moderation updates only the matching pending delivery, with no writes on uncertainty or conflicts", async () => {
   for (const state of ["published", "failed", "processing", "unavailable", "conflict"] as const) {
     const { reconcilePremiumSocialReceipts, writes, edits, checks } = fixture(state === "conflict" ? "published" : state, false, state === "conflict");
-    await reconcilePremiumSocialReceipts("account", "event");
+    await reconcilePremiumSocialReceipts("account", "event", "account");
     assert.deepEqual(checks, ["snapchat"]);
     assert.equal(writes.length, ["processing","unavailable"].includes(state) ? 0 : 1);
     if (state !== "published" && state !== "failed") {
@@ -91,11 +92,24 @@ test("Snap moderation updates only the matching pending delivery, with no writes
 test("one compare-and-swap resolves both videos without one provider blocking the other", async () => {
   for (const status of ["unavailable", "published"] as const) {
     const { reconcilePremiumSocialReceipts, writes, edits, checks } = fixture(status, true);
-    await reconcilePremiumSocialReceipts("account", "event");
+    await reconcilePremiumSocialReceipts("account", "event", "account");
     assert.deepEqual(checks.sort(), ["dailymotion", "snapchat"]);
     assert.equal(writes.length, 1);
     assert.equal((writes[0].dailymotion as Row).status, "delivered");
     assert.equal((writes[0].snapchat as Row).status, status === "published" ? "delivered" : "processing");
     assert.equal(edits.length, status === "published" ? 2 : 1);
+  }
+});
+
+test("Receipt checks ignore Snapchat for a secondary session or a missing actor, preserving other channels", async () => {
+  for (const actor of [undefined, "secondary"]) {
+    for (const daily of [false, true]) {
+      const { reconcilePremiumSocialReceipts, writes, edits, checks } = fixture("published", daily);
+      await reconcilePremiumSocialReceipts("account", "event", actor);
+      assert.deepEqual(checks, daily ? ["dailymotion"] : []);
+      assert.equal(writes.length, daily ? 1 : 0);
+      assert.equal(edits.length, daily ? 1 : 0);
+      if (daily) assert.deepEqual(writes[0].snapchat, pending);
+    }
   }
 });

@@ -128,9 +128,9 @@ export default function PublishChannelSelector({
   setAllChannelsSelected,
   getChannelDetailInfo,
 }: PublishChannelSelectorProps) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess } = useDashboardViewerAccess();
   const i18nT = useTranslations("booster");
-  const channelKeys = BOOSTER_CHANNEL_ORDER.filter(key => isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+  const channelKeys = BOOSTER_CHANNEL_ORDER.filter(key => isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
   // Pinterest cannot publish without a real destination board. Contrary to
   // the other channels, showing it disabled would suggest that the OAuth
   // account alone is enough, so keep it out of Booster until the board-ready

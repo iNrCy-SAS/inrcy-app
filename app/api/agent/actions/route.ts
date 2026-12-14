@@ -758,9 +758,9 @@ async function savePublishActionAsBoosterDraft(args: {
   }
 
   const payload = action.payload || {};
-  const rawChannels = filterInrAgentPublicationChannels(payload, normalizePublishChannels(
-    payload.selectedChannels || payload.channels || action.targetChannels,
-  ));
+  const candidates = normalizePublishChannels(payload.selectedChannels || payload.channels || action.targetChannels);
+  const snapchatAccess = candidates.includes("snapchat") && await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(args.userId, args.actorAuthUserId);
+  const rawChannels = filterInrAgentPublicationChannels(payload, candidates, snapchatAccess);
   if (rawChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
       !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(args.userId, rawChannels, args.actorAuthUserId)) {
     return { response: NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 }) };

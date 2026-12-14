@@ -12,17 +12,17 @@ import css from "./statsPanorama.module.css";
 
 type MonthResult = MeasuredEvolutionMonth;
 type Snapshot = { scope: string; channels: string; refresh: number; months: MonthResult[] };
-type Props = { enabled: boolean; accountId: string; refreshKey: number; channels: Array<{ key: CubeKey; title: string }>; ready: boolean; tabs?: ReactNode; onHistoryLoaded?: () => void;
+type Props = { snapchatAccess?: boolean; enabled: boolean; accountId: string; refreshKey: number; channels: Array<{ key: CubeKey; title: string }>; ready: boolean; tabs?: ReactNode; onHistoryLoaded?: () => void;
   metric: keyof MonthlyMeasuredMetrics; onMetricChange: (metric: keyof MonthlyMeasuredMetrics) => void;
   channel: CubeKey | "all"; onChannelChange: (channel: CubeKey | "all") => void;
 };
-export default function StatsEvolution({ enabled, accountId, refreshKey, channels, tabs, onHistoryLoaded, metric, onMetricChange: setMetric, channel, onChannelChange: setChannel }: Props) {
+export default function StatsEvolution({ snapchatAccess = false, enabled, accountId, refreshKey, channels, tabs, onHistoryLoaded, metric, onMetricChange: setMetric, channel, onChannelChange: setChannel }: Props) {
   const locale = useLocale();
   const t = useTranslations("stats");
   const [requestTick, setRequestTick] = useState(0);
   const requestedKeys = channels.map(item => item.key).sort().join(",");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(() => {
-    const cached = refreshKey === 0 ? readBrowserMeasuredEvolution(accountId, requestedKeys) : null;
+    const cached = refreshKey === 0 ? readBrowserMeasuredEvolution(accountId, requestedKeys, snapchatAccess) : null;
     return cached ? { scope: accountId, channels: requestedKeys, refresh: refreshKey, months: cached } : null;
   });
   const [busy, setBusy] = useState(false);
@@ -40,7 +40,7 @@ export default function StatsEvolution({ enabled, accountId, refreshKey, channel
       return;
     }
     const cached = refreshKey === 0 && requestTick === 0
-      ? readBrowserMeasuredEvolution(scope, requestedKeys)
+      ? readBrowserMeasuredEvolution(scope, requestedKeys, snapchatAccess)
       : null;
     if (cached) { setSnapshot({ scope, channels: requestedKeys, refresh: refreshKey, months: cached }); return; }
     // Join the dashboard preload immediately, without waiting for the unrelated
@@ -48,7 +48,7 @@ export default function StatsEvolution({ enabled, accountId, refreshKey, channel
     let cancelled = false;
     const valid = () => !cancelled && (getActiveBrowserUserId() || accountId) === scope;
     setBusy(true);
-    void loadMeasuredEvolution({ accountId: scope, channels: requestedKeys, force: refreshKey !== 0 || requestTick !== 0 })
+    void loadMeasuredEvolution({ accountId: scope, snapchatAccess, channels: requestedKeys, force: refreshKey !== 0 || requestTick !== 0 })
       .then(months => {
         if (months && valid()) setSnapshot({ scope, channels: requestedKeys, refresh: refreshKey, months });
       })
@@ -57,7 +57,7 @@ export default function StatsEvolution({ enabled, accountId, refreshKey, channel
     // Leaving the tool must not cancel a shared dashboard preload. The loader
     // itself aborts on account changes and never caches another account's data.
     return () => { cancelled = true; };
-  }, [accountId, refreshKey, requestTick, requestedKeys, snapshot, onHistoryLoaded]);
+  }, [accountId, refreshKey, requestTick, requestedKeys, snapshot, onHistoryLoaded, snapchatAccess]);
 
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
   const monthName = (period: StatsCalendarMonth) => new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${period.start}T12:00:00Z`));

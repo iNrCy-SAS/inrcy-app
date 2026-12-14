@@ -80,10 +80,10 @@ function channelMapFromConnectionStates(payload: unknown): ConnectedChannelMap {
 }
 
 function visibleConnectedChannels(
-  channels: ConnectedChannelMap, metaPilotEnabled: boolean, premiumSocialAccess: boolean, xChannelAccess: boolean,
+  channels: ConnectedChannelMap, metaPilotEnabled: boolean, premiumSocialAccess: boolean, xChannelAccess: boolean, snapchatAccess: boolean,
 ): ConnectedChannelMap {
   const visible = (key: keyof ConnectedChannelMap) => Boolean(channels[key])
-    && isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess);
+    && isMetaPilotChannelVisible(key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
   return {
     ...channels, x: visible("x"), threads: visible("threads"), snapchat: visible("snapchat"),
     bluesky: visible("bluesky"), dailymotion: visible("dailymotion"),
@@ -302,14 +302,14 @@ export function useAgentRuntimeData({
   standardMode?: boolean;
   manualPlanningOnly?: boolean;
 } = {}) {
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, activeAccountId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, activeAccountId } = useDashboardViewerAccess();
   const i18nT = useTranslations("agent");
   // The server and the browser must produce the same first render. Browser
   // caches are restored immediately after hydration, then refreshed from the
   // authoritative APIs in the background.
   const deterministicInitialSettings = filterMetaPilotPayload(standardMode
     ? restrictInrAgentSettingsForStandard(INR_AGENT_DEFAULT_SETTINGS)
-    : INR_AGENT_DEFAULT_SETTINGS, metaPilotEnabled, premiumSocialAccess, xChannelAccess);
+    : INR_AGENT_DEFAULT_SETTINGS, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
   const cachedAgentSnapshotRef = useRef<CachedAgentViewSnapshot | null>(null);
 
   const [agentSettings, setAgentSettings] = useState<InrAgentSettings>(
@@ -350,7 +350,7 @@ export function useAgentRuntimeData({
   }
 
   useEffect(() => {
-    const cachedSnapshot = filterMetaPilotPayload(readCachedAgentViewSnapshot(), metaPilotEnabled, premiumSocialAccess, xChannelAccess);
+    const cachedSnapshot = filterMetaPilotPayload(readCachedAgentViewSnapshot(), metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
     const cachedConnectedChannels =
       cachedSnapshot?.connectedChannels ?? readCachedAgentConnectedChannels();
     cachedAgentSnapshotRef.current = cachedSnapshot;
@@ -364,7 +364,7 @@ export function useAgentRuntimeData({
     }
 
     if (cachedConnectedChannels) {
-      setAgentConnectedChannels(visibleConnectedChannels(cachedConnectedChannels, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+      setAgentConnectedChannels(visibleConnectedChannels(cachedConnectedChannels, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
       setConnectedChannelsAccountId(getActiveBrowserUserId());
       setConnectedChannelsLoadState("ready");
     }
@@ -390,7 +390,7 @@ export function useAgentRuntimeData({
     setScheduledActionsTableMissing(
       Boolean(cachedSnapshot?.scheduledActionsTableMissing),
     );
-  }, [standardMode, metaPilotEnabled, premiumSocialAccess, xChannelAccess, manualPlanningOnly]);
+  }, [standardMode, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, manualPlanningOnly]);
 
   // Responses use the current view policy and locale without restarting the
   // account-scoped background read when the surrounding form rerenders.
@@ -405,7 +405,7 @@ export function useAgentRuntimeData({
     setPublicationAccess(typeof access?.highFrequency === "boolean" && typeof access.automaticPublish === "boolean"
       ? { accountId, access } : null);
     if (revision !== settingsRevisionRef.current) return;
-    const sanitizedSettings = sanitizeInrAgentSettings(filterMetaPilotPayload(payload?.settings, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+    const sanitizedSettings = sanitizeInrAgentSettings(filterMetaPilotPayload(payload?.settings, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
     const nextSettings = standardMode
       ? restrictInrAgentSettingsForStandard(sanitizedSettings)
       : sanitizedSettings;
@@ -468,7 +468,7 @@ export function useAgentRuntimeData({
     }
 
     const nextConnectedChannels = visibleConnectedChannels(
-      channelMapFromConnectionStates(payload), metaPilotEnabled, premiumSocialAccess, xChannelAccess,
+      channelMapFromConnectionStates(payload), metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess,
     );
     setAgentConnectedChannels(nextConnectedChannels);
     setConnectedChannelsAccountId(accountScope);
@@ -546,7 +546,7 @@ export function useAgentRuntimeData({
       if (!response.ok || !Array.isArray(payload?.historyPublications)) {
         throw new Error("Lecture de l’historique iNr’Agent impossible.");
       }
-      setHistoryPublications(filterMetaPilotItems(payload.historyPublications, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+      setHistoryPublications(filterMetaPilotItems(payload.historyPublications, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
     } catch {
       if (!silent) showNotice(i18nT("agent_actions_unavailable"));
     }
@@ -581,7 +581,7 @@ export function useAgentRuntimeData({
         ? filterStandardAgentItems(loadedActions)
         : loadedActions;
       const nextTableMissing = Boolean(payload?.tableMissing);
-      setActions(filterMetaPilotItems(nextActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+      setActions(filterMetaPilotItems(nextActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
       if (payload?.tableMissing) setTableMissing(true);
       setActionsLoadState("ready");
       writeCachedAgentViewSnapshot({
@@ -627,7 +627,7 @@ export function useAgentRuntimeData({
         ? filterStandardAgentItems(loadedScheduledActions)
         : loadedScheduledActions;
       const nextScheduledTableMissing = Boolean(payload?.tableMissing);
-      setScheduledActions(filterMetaPilotItems(nextScheduledActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+      setScheduledActions(filterMetaPilotItems(nextScheduledActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
       setScheduledActionsTableMissing(nextScheduledTableMissing);
       if (manualPlanningOnly) setActionsLoadState("ready");
       writeCachedAgentViewSnapshot({
@@ -657,14 +657,14 @@ export function useAgentRuntimeData({
       if (!canApply() || accountId !== getActiveBrowserUserId() || revision !== settingsRevisionRef.current) return false;
       const [settingsPayload, actionsPayload, scheduledPayload, historyPayload] = payloads;
       if (!settingsPayload?.settings || !Array.isArray(actionsPayload?.actions) || !Array.isArray(scheduledPayload?.scheduledActions) || !Array.isArray(historyPayload?.historyPublications)) return false;
-      const sanitized = sanitizeInrAgentSettings(filterMetaPilotPayload(settingsPayload.settings, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+      const sanitized = sanitizeInrAgentSettings(filterMetaPilotPayload(settingsPayload.settings, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
       const settings = standardMode ? restrictInrAgentSettingsForStandard(sanitized) : sanitized;
       const nextActions = standardMode ? filterStandardAgentItems(actionsPayload.actions) : actionsPayload.actions;
       const nextScheduled = standardMode ? filterStandardAgentItems(scheduledPayload.scheduledActions) : scheduledPayload.scheduledActions;
       setAgentSettings(settings); setConfigs(settingsToConfigs(settings));
-      setActions(filterMetaPilotItems(nextActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
-      setScheduledActions(filterMetaPilotItems(nextScheduled, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
-      setHistoryPublications(filterMetaPilotItems(historyPayload.historyPublications, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+      setActions(filterMetaPilotItems(nextActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
+      setScheduledActions(filterMetaPilotItems(nextScheduled, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
+      setHistoryPublications(filterMetaPilotItems(historyPayload.historyPublications, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess));
       setLoadState("ready"); setActionsLoadState("ready");
       writeCachedAgentViewSnapshot({ settings, actions: nextActions, scheduledActions: nextScheduled });
       return true;
@@ -698,14 +698,15 @@ export function useAgentRuntimeData({
     return () => window.clearInterval(interval);
   }, [actions]);
 
-  const visibleActions = useMemo(() => manualPlanningOnly ? [] : filterMetaPilotItems(actions, metaPilotEnabled, premiumSocialAccess, xChannelAccess), [actions, metaPilotEnabled, premiumSocialAccess, xChannelAccess, manualPlanningOnly]);
-  const visibleScheduledActions = useMemo(() => filterMetaPilotItems(manualPlanningOnly ? filterManualBoosterPublicationSchedules(scheduledActions) : scheduledActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess), [scheduledActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess, manualPlanningOnly]);
-  const visibleHistory = useMemo(() => manualPlanningOnly ? [] : filterMetaPilotItems(historyPublications, metaPilotEnabled, premiumSocialAccess, xChannelAccess), [historyPublications, metaPilotEnabled, premiumSocialAccess, xChannelAccess, manualPlanningOnly]);
-  const visibleSettings = useMemo(() => filterMetaPilotPayload(agentSettings, metaPilotEnabled, premiumSocialAccess, xChannelAccess), [agentSettings, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
-  const visibleConfigs = useMemo(() => filterMetaPilotPayload(configs, metaPilotEnabled, premiumSocialAccess, xChannelAccess), [configs, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  const visibleActions = useMemo(() => manualPlanningOnly ? [] : filterMetaPilotItems(actions, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess), [actions, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, manualPlanningOnly]);
+  const visibleScheduledActions = useMemo(() => filterMetaPilotItems(manualPlanningOnly ? filterManualBoosterPublicationSchedules(scheduledActions) : scheduledActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess), [scheduledActions, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, manualPlanningOnly]);
+  const visibleHistory = useMemo(() => manualPlanningOnly ? [] : filterMetaPilotItems(historyPublications, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess), [historyPublications, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess, manualPlanningOnly]);
+  const visibleSettings = useMemo(() => filterMetaPilotPayload(agentSettings, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess), [agentSettings, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
+  const visibleConfigs = useMemo(() => filterMetaPilotPayload(configs, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess), [configs, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   return {
     agentSettings: visibleSettings,
+    snapchatAccess,
     serverPublicationOptionAccess: publicationAccess && publicationAccess.accountId === activeAccountId
       && (getActiveBrowserUserId() || activeAccountId) === activeAccountId ? publicationAccess.access : null,
     setAgentSettings,

@@ -271,10 +271,11 @@ export async function recordInrBadgeEvent(supabase: SupabaseLike, input: {
   }
 }
 
-export async function readInrBadgeStats(supabase: SupabaseLike, userId: string, options?: { metaPilotEnabled?: boolean }): Promise<InrBadgeStatsSnapshot> {
-  const [metaPilotEnabled, premiumSocialEnabled] = await Promise.all([
+export async function readInrBadgeStats(supabase: SupabaseLike, userId: string, options?: { metaPilotEnabled?: boolean; actorAuthUserId?: string }): Promise<InrBadgeStatsSnapshot> {
+  const [metaPilotEnabled, premiumSocialEnabled, snapchatAccess] = await Promise.all([
     options?.metaPilotEnabled !== false && isMetaChannelPilotEnabledForAccount(supabase, userId),
-    import("@/lib/premiumSocialAccess").then(({ hasPremiumSocialAccess }) => hasPremiumSocialAccess(userId)).catch(() => false),
+    import("@/lib/premiumSocialAccess").then(({ hasPremiumSocialAccess }) => hasPremiumSocialAccess(userId, [], options?.actorAuthUserId)).catch(() => false),
+    import("@/lib/premiumSocialAccess").then(mod => mod.hasSnapchatAccess(userId, options?.actorAuthUserId)).catch(() => false),
   ]);
   const now = Date.now();
   const monthStart = startOfPeriod(30);
@@ -303,7 +304,7 @@ export async function readInrBadgeStats(supabase: SupabaseLike, userId: string, 
 
     if (error) throw error;
 
-    const visibleActions = new Set(withoutThreadsData(ACTION_KEYS, metaPilotEnabled, premiumSocialEnabled));
+    const visibleActions = new Set(withoutThreadsData(ACTION_KEYS, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess));
     const monthRows = (Array.isArray(data) ? data : []).filter((row: Record<string, unknown>) => {
       const key = safeActionKey(row.action_key);
       return key === null || visibleActions.has(key);
@@ -343,9 +344,9 @@ export async function readInrBadgeStats(supabase: SupabaseLike, userId: string, 
       qualityScore,
       opportunity30,
       syncedAt: now,
-    }, metaPilotEnabled, premiumSocialEnabled);
+    }, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess);
   } catch (error) {
     console.warn("[inrbadge-analytics] stats read failed", error);
-    return withoutThreadsData(empty, metaPilotEnabled, premiumSocialEnabled);
+    return withoutThreadsData(empty, metaPilotEnabled, premiumSocialEnabled, true, snapchatAccess);
   }
 }

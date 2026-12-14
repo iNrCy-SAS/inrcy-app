@@ -78,7 +78,7 @@ test("the three personalization scores hydrate from a versioned account cache be
   );
   assert.match(
     preparationScoresHook,
-    /useState<PreparationScoreState>\(\(\) =>\s*createPreparationScoreState\(currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess\)/,
+    /useState<PreparationScoreState>\(\(\) =>\s*createPreparationScoreState\(currentAccountId, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess\)/,
   );
   assert.match(
     preparationScoresHook,

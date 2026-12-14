@@ -43,7 +43,7 @@ const baseContext = {
   ...load<Record<string, unknown>>("app/dashboard/agent/_lib/agent.settings.ts"),
   ...load<Record<string, unknown>>("app/dashboard/agent/_lib/agent.config.ts"),
   ...load<Record<string, unknown>>("app/dashboard/agent/_lib/agent.campaign-preview.ts"),
-  isPublishView: true, selectedKey: "publish", selected: { key: "publish" },
+  snapchatAccess: false, isPublishView: true, selectedKey: "publish", selected: { key: "publish" },
   scheduledEditSession: null, publishPlacementSaveState: "idle", publishChannelSelectionSaving: false,
   savingDailymotionAudience: false, savingSnapchatMode: false, agentPublishScheduleItems: [],
   selectedChannelByAutomation: {}, tiktokSessionCheckState: "idle", publicationRestoreState: "idle",

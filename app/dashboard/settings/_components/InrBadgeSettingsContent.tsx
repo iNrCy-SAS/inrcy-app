@@ -460,7 +460,7 @@ export default function InrBadgeSettingsContent({
 }: Props) {
   const i18nT = useTranslations("settings");
   const dashboardEdition = useDashboardEdition();
-  const { metaPilotEnabled, premiumSocialAccess, xChannelAccess, actorUserId, activeAccountId } = useDashboardViewerAccess();
+  const { metaPilotEnabled, premiumSocialAccess, snapchatAccess, xChannelAccess, actorUserId, activeAccountId } = useDashboardViewerAccess();
   const standardMode = isStandardDashboardEdition(dashboardEdition);
   const storageKey = useMemo(() => getStorageKey(profile, publicUrl), [profile, publicUrl]);
   const [settings, setSettings] = useState<ShareSettings>(() =>
@@ -671,7 +671,7 @@ export default function InrBadgeSettingsContent({
       { key: "bluesky" as ShareKey, label: "Bluesky", connected: canShareChannel(channels.bluesky || { connected: false }), helper: "Bluesky" },
       { key: "dailymotion" as ShareKey, label: "Dailymotion", connected: canShareChannel(channels.dailymotion || { connected: false }), helper: "Dailymotion" },
       { key: "snapchat" as ShareKey, label: "Snapchat", connected: canShareChannel(channels.snapchat || { connected: false }), helper: "Snapchat" },
-    ].filter(item => isChannelReleased(item.key)) : []),
+    ].filter(item => isChannelReleased(item.key, snapchatAccess)) : []),
     ...(metaPilotEnabled ? [{ key: "threads" as ShareKey, label: "Threads", connected: canShareChannel(channels.threads || { connected: false }), helper: "Threads" }] : []),
     { key: "instagram", label: i18nT("instagram_5721bbef"), connected: canShareChannel(channels.instagram), helper: i18nT("disponible_si_instagram_est_connecte_avec_8ba9a12c") },
     { key: "linkedin", label: i18nT("linkedin_6b6390a4"), connected: canShareChannel(channels.linkedin), helper: i18nT("disponible_si_linkedin_est_connecte_avec_c95a8863") },

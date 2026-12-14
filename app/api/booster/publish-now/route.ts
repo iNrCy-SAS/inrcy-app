@@ -726,15 +726,17 @@ async function publishNowHandler(req: Request) {
       clientPreflightFailuresByChannel.x = denied;
     }
     const snapchatMode = body.snapchatMode === "spotlight" ? "spotlight" : "story";
-    if (selected.includes("snapchat") && !isChannelReleased("snapchat")) {
+    const snapchatAccess = selected.includes("snapchat") &&
+      await (await import("@/lib/premiumSocialAccess")).hasSnapchatAccess(userId, actorAuthUserId);
+    if (selected.includes("snapchat") && !snapchatAccess) {
       const denied = { ok: false, source: "server_preflight", code: "bubble_access_disabled", error: "Snapchat est à venir.", retryable: false };
       if (selected.length === 1 && !internalAsyncWorkerDispatch) return NextResponse.json(denied, { status: 403 });
       clientPreflightFailuresByChannel.snapchat = denied;
     }
-    if (selected.includes("snapchat") && isChannelReleased("snapchat") && body.snapchatMode != null && !["story", "spotlight"].includes(String(body.snapchatMode))) {
+    if (snapchatAccess && body.snapchatMode != null && !["story", "spotlight"].includes(String(body.snapchatMode))) {
       return NextResponse.json({ ok: false, code: "snapchat_invalid_mode", retryable: false }, { status: 400 });
     }
-    const premiumSelected = selected.filter(ch => ch === "bluesky" || (ch === "snapchat" && isChannelReleased(ch)) || ch === "dailymotion");
+    const premiumSelected = selected.filter(ch => ch === "bluesky" || (ch === "snapchat" && snapchatAccess) || ch === "dailymotion");
     if (premiumSelected.length && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(userId, [], actorAuthUserId)) {
       const denied = { ok: false, source: "server_preflight", code: "premium_social_required", error: "Un abonnement Premium actif est requis pour ce canal.", retryable: false };
       if (premiumSelected.length === selected.length && !internalAsyncWorkerDispatch) return NextResponse.json(denied, { status: 403 });
@@ -3805,8 +3807,8 @@ async function publishNowHandler(req: Request) {
       let liveBubbleAccess: Awaited<ReturnType<typeof getAppBubbleAccessMapForUser>>;
       try {
         [liveChannelStates, liveBubbleAccess] = await Promise.all([
-          getChannelConnectionStates(supabaseAdmin, userId),
-          getAppBubbleAccessMapForUser(supabaseAdmin as any, userId),
+          getChannelConnectionStates(supabaseAdmin, userId, undefined, { actorAuthUserId }),
+          getAppBubbleAccessMapForUser(supabaseAdmin as any, userId, snapchatAccess),
         ]);
       } catch (availabilityError) {
         const unavailableMessage = `${PUBLICATION_CHANNEL_LABELS[ch]} est temporairement indisponible : son état n'a pas pu être vérifié.`;
@@ -3878,7 +3880,7 @@ async function publishNowHandler(req: Request) {
         }
 
         const bubbleKey = PUBLICATION_BUBBLE_KEYS[ch];
-        if (!isBubbleEnabled(liveBubbleAccess, bubbleKey)) {
+        if (!isBubbleEnabled(liveBubbleAccess, bubbleKey, snapchatAccess)) {
           const disabledMessage = `${PUBLICATION_CHANNEL_LABELS[ch]} est désactivé dans Bubble Access.`;
           logPublishChannelFailure({
             route: "booster_publish_now",

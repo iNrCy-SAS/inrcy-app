@@ -10,9 +10,9 @@ import { statsCalendarMonths } from "../../app/dashboard/stats/stats.months.ts";
 import type { MeasuredEvolutionMonth } from "../../app/dashboard/stats/stats.evolution-cache.ts";
 
 type Loader = {
-  statsEvolutionChannels(standardMode: boolean, metaPilotEnabled: boolean, premiumSocialAccess?: boolean): string;
-  loadMeasuredEvolution(options: { accountId: string; channels: string; force?: boolean }): Promise<MeasuredEvolutionMonth[] | null>;
-  readBrowserMeasuredEvolution(accountId: string, channels: string): MeasuredEvolutionMonth[] | null;
+  statsEvolutionChannels(standardMode: boolean, metaPilotEnabled: boolean, premiumSocialAccess?: boolean, snapchatAccess?: boolean): string;
+  loadMeasuredEvolution(options: { accountId: string; channels: string; force?: boolean; snapchatAccess?: boolean }): Promise<MeasuredEvolutionMonth[] | null>;
+  readBrowserMeasuredEvolution(accountId: string, channels: string, snapchatAccess?: boolean): MeasuredEvolutionMonth[] | null;
 };
 const require = createRequire(import.meta.url);
 function setup(t: TestContext) {
@@ -60,6 +60,8 @@ test("a suspended channel cannot reappear in monthly statistics from a stale Pre
     else process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = previous;
   });
   const h = setup(t);
+  assert.ok(h.loader.statsEvolutionChannels(false, true, true, true).split(",").includes("snapchat"));
+  assert.ok(!h.loader.statsEvolutionChannels(false, true, false, true).split(",").includes("snapchat"));
   const offered = h.loader.statsEvolutionChannels(false, true, true).split(",");
   assert.ok(offered.includes("bluesky") && !offered.includes("snapchat"));
   assert.ok(!offered.includes("dailymotion"));
@@ -69,6 +71,11 @@ test("a suspended channel cannot reappear in monthly statistics from a stale Pre
   assert.ok(h.calls.length && h.calls.every(call => !/dailymotion|snapchat/.test(call.url)));
   h.respond();
   await pending;
+  const count = h.calls.length;
+  const privileged = h.loader.loadMeasuredEvolution({ accountId: "account-a", channels: "bluesky,snapchat", snapchatAccess:true });
+  assert.ok(h.calls.length > count && h.calls.slice(count).every(call => call.url.includes("snapchat")));
+  h.respond(); await privileged;
+  assert.equal(h.loader.readBrowserMeasuredEvolution("account-a", "bluesky,snapchat"), null, "an older grant cannot hydrate a restricted snapshot");
   process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
   assert.ok(h.loader.statsEvolutionChannels(false, true, true).split(",").includes("snapchat"));
   process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = "true";

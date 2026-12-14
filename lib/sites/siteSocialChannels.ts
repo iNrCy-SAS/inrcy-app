@@ -138,10 +138,11 @@ export function resolveSiteSocialChannels(
   newestFirst: PublicFields[],
   metaPilot: boolean,
   premiumSocialAccess = false,
+  snapchatAccess = false,
 ): SiteSocialLink[] {
   const links: { channel: SiteNetwork; url: unknown }[] = [];
   for (const channel of Object.keys(providers) as SiteNetwork[]) {
-    if (!isChannelReleased(channel)) continue;
+    if (!isChannelReleased(channel, snapchatAccess)) continue;
     const row = newestFirst.find(integration =>
       integration.provider === providers[channel] && integration.source === channel && integration.product === channel
     );
@@ -159,7 +160,8 @@ export function resolveSiteSocialChannels(
 
 export async function readSiteSocialChannels(accountId: string, signal: AbortSignal): Promise<SiteSocialLink[]> {
   const premiumSocialAccess = await hasPremiumSocialAccess(accountId);
-  const products = Object.keys(providers).filter(isChannelReleased).filter(key => premiumSocialAccess || (key !== "snapchat" && key !== "bluesky" && key !== "dailymotion"));
+  const snapchatAccess = premiumSocialAccess && await hasPremiumSocialAccess(accountId, ["snapchat"]);
+  const products = Object.keys(providers).filter(key => isChannelReleased(key, snapchatAccess)).filter(key => premiumSocialAccess || (key !== "snapchat" && key !== "bluesky" && key !== "dailymotion"));
   const [config, integrations, metaPilot] = await Promise.all([
     supabaseAdmin
       .from("pro_tools_configs")
@@ -178,7 +180,7 @@ export async function readSiteSocialChannels(accountId: string, signal: AbortSig
     isMetaChannelPilotEnabledForAccount(supabaseAdmin, accountId),
   ]);
   if (config.error || integrations.error) throw new Error("SITE_PUBLIC_CHANNELS_UNAVAILABLE");
-  return resolveSiteSocialChannels(asRecord(config.data), integrations.data ?? [], metaPilot, premiumSocialAccess);
+  return resolveSiteSocialChannels(asRecord(config.data), integrations.data ?? [], metaPilot, premiumSocialAccess, snapchatAccess);
 }
 
 /** Compare against the actual immutable footer, including releases predating social links. */

@@ -44,6 +44,7 @@ import type {
 import { asRecord } from "./agent.utils";
 
 type BuildAgentScheduleItemsArgs = {
+  snapchatAccess?: boolean;
   actions: AgentPreparedAction[];
   historyPublications: AgentPublicationHistoryItem[];
   scheduledActions: AgentScheduledAction[];
@@ -86,6 +87,7 @@ function scheduledMediaKind(
 }
 
 export function buildAgentScheduleItems({
+  snapchatAccess = false,
   actions,
   historyPublications,
   scheduledActions,
@@ -240,7 +242,7 @@ export function buildAgentScheduleItems({
     const contentTitle = scheduledContentTitle(action, channels);
     const mediaKind = scheduledMediaKind(action, channels);
     const validationState = publicationValidationState(action);
-    const revisionSchedule = getInrAgentPublicationRevisionScheduleState(action);
+    const revisionSchedule = getInrAgentPublicationRevisionScheduleState(action, undefined, snapchatAccess);
     const row: ScheduleListItem = {
       id: `editorial-${action.id}`,
       action: action.title || agentAutomationTitle("publish", translate),
@@ -295,7 +297,7 @@ export function buildAgentScheduleItems({
       locale,
       timezone,
     );
-    const preparedAction = scheduledActionToPreparedAction(action);
+    const preparedAction = scheduledActionToPreparedAction(action, snapchatAccess);
     const scheduledChannels = preparedAction
       ? normalizeUiChannels(preparedAction.targetChannels)
       : [];

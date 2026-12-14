@@ -13,6 +13,7 @@ type Fixture = {
   deliveries?: Array<Record<string, unknown>>;
   missingPublication?: boolean;
   authDenied?: boolean;
+  actorAuthUserId?: string;
   xDeleteError?: Error;
 };
 
@@ -68,8 +69,10 @@ function runtime(options: Fixture = {}) {
   const mocks: Record<string, unknown> = {
     "next-intl/server": { getTranslations: async () => (key: string) => key },
     "next/server": { NextResponse: { json: Response.json } },
-    "@/lib/requireUser": { requireUser: async () => options.authDenied ? { errorResponse: Response.json({ error: "auth" }, { status: 401 }) } : { user: { id: "actor" }, activeUserId: "owned-account" } },
+    "@/lib/requireUser": { requireUser: async () => options.authDenied ? { errorResponse: Response.json({ error: "auth" }, { status: 401 }) } : { user: { id: options.actorAuthUserId || "actor" }, authUserId: options.actorAuthUserId || "actor", activeUserId: "owned-account" } },
     "@/lib/supabaseAdmin": { supabaseAdmin: database },
+    "@/lib/socialChannelRelease": { isChannelReleased: (channel: string, access: boolean) => channel !== "snapchat" || access === true },
+    "@/lib/premiumSocialAccess": { hasSnapchatAccess: async (accountId: string, actor: string) => accountId === "owned-account" && accountId === actor },
     "@/lib/inrsend/instagramCapabilities": capabilities,
     "@/lib/siteWebChannel": { normalizeSiteWebPublicationPayload: (value: unknown) => structuredClone(value), canonicalSiteWebChannel: (value: unknown) => value },
     "@/lib/instagramAuthMode": { resolveInstagramAuthMode: (meta: any) => meta?.auth_mode === "instagram_login" ? "instagram_login" : "facebook_login" },
@@ -98,7 +101,7 @@ function runtime(options: Fixture = {}) {
   const exported: any = {};
   new Function("exports", "require", code)(exported, (name: string) => mocks[name] ?? unused);
   const handlers = exported.createPublicationChannelHandlers(channel);
-  return { before, state, reads, writes, nativeCalls, reconnectCalls, run: (body: unknown = {}) => handlers.DELETE(new Request("https://fixture.test/api/inrsend/publications/publication/instagram", { method: "DELETE", body: JSON.stringify(body) }), { params: Promise.resolve({ publicationId: "publication" }) }) as Promise<Response> };
+  return { before, state, reads, writes, nativeCalls, reconnectCalls, run: (body: unknown = {}, method: "PATCH" | "DELETE" = "DELETE") => handlers[method](new Request("https://fixture.test/api/inrsend/publications/publication/" + channel, { method, body: JSON.stringify(body) }), { params: Promise.resolve({ publicationId: "publication" }) }) as Promise<Response> };
 }
 
 test("A native provider refusal during deletion reaches reconnect detection for the active account", async () => {
@@ -243,4 +246,21 @@ test("Pure Instagram capabilities distinguish published IDs from containers and 
   assert.equal(capabilities.isLegacyInstagramDeletionUnconfirmed({ deleted: true, local_deleted_only: true, delete_scope: "local_draft" }), false);
   assert.equal(capabilities.canRemoveInstagramDraftLocally({ deleted: true, local_deleted_only: true, delete_scope: "local_draft" }), true);
   assert.equal(capabilities.canRemoveInstagramDraftLocally({ ok: false, status: "deleted", deleted: true }), false);
+});
+
+test("iNr’Send checks the authenticated owner before reading or mutating a Snapchat publication", async () => {
+  const f = runtime({ channel: "snapchat", actorAuthUserId: "secondary" });
+  for (const method of ["DELETE", "PATCH"] as const) {
+    const response = await f.run({ actorAuthUserId: "owned-account", snapchatAccess: true, role: "admin" }, method);
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "bubble_access_disabled");
+  }
+  assert.deepEqual(f.reads, []);
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.nativeCalls, []);
+  const owner = runtime({ channel: "snapchat", actorAuthUserId: "owned-account", missingPublication: true });
+  assert.equal((await owner.run()).status, 404);
+  assert.ok(owner.reads.length > 0);
+  assert.deepEqual(owner.writes, []);
+  assert.deepEqual(owner.nativeCalls, []);
 });

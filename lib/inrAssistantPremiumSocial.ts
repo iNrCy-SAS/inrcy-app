@@ -1,6 +1,6 @@
 import { isChannelReleased } from "./socialChannelRelease.ts";
 /** Décision du serveur pour l’établissement actif, jamais déduite du nom de l’offre. */
-export type AssistantSocialScope = { edition?: string; xChannelAccess?: boolean; premiumSocialAccess?: boolean };
+export type AssistantSocialScope = { edition?: string; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean };
 export function assistantSocialEditionEligible(edition: unknown): boolean {
   return edition === "premium" || edition === "founder";
 }
@@ -11,7 +11,7 @@ export function assistantHasSocialAccess(scope: AssistantSocialScope): boolean {
 
 export function assistantChannelAllowed(scope: AssistantSocialScope, channel: unknown): boolean {
   const key = typeof channel === "string" ? channel.trim().toLowerCase() : "";
-  if (!isChannelReleased(key)) return false;
+  if (!isChannelReleased(key, scope.snapchatAccess)) return false;
   if (["x", "twitter", "twitter_x", "x_twitter"].includes(key)) return scope.xChannelAccess === true || assistantHasSocialAccess(scope);
   return !["bluesky", "snapchat", "dailymotion"].includes(key) || assistantHasSocialAccess(scope);
 }

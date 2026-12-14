@@ -176,7 +176,7 @@ export async function selectConnectedChannels(args: {
   );
   return uniqueChannels.filter(
     (channel) =>
-      isBubbleEnabled(bubbleAccess, bubbleKeyByChannel[channel]) &&
+      isBubbleEnabled(bubbleAccess, bubbleKeyByChannel[channel], states.snapchat?.premiumSocialAccess === true) &&
       connected[channel]
   );
 }

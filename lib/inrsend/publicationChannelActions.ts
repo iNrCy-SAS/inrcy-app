@@ -1232,6 +1232,8 @@ async function logInstagramAction(params: {
 
 async function replaceChannelDelivery(params: {
   userId: string;
+  actorAuthUserId: string;
+  snapchatAccess: boolean;
   publicationId?: string | null;
   channel: ChannelKey;
   previousExternalId?: string | null;
@@ -1255,12 +1257,13 @@ async function replaceChannelDelivery(params: {
     }
   }
 
+  const { actorAuthUserId, snapchatAccess } = params;
   const [publicationStates, bubbleAccess] = await Promise.all([
-    getChannelConnectionStates(supabaseAdmin, userId),
-    getAppBubbleAccessMapForUser(supabaseAdmin, userId),
+    getChannelConnectionStates(supabaseAdmin, userId, undefined, { actorAuthUserId }),
+    getAppBubbleAccessMapForUser(supabaseAdmin, userId, snapchatAccess),
   ]);
   const channelLabel = CHANNEL_LABELS[channel];
-  if (!isBubbleEnabled(bubbleAccess, CHANNEL_BUBBLE_KEYS[channel])) {
+  if (!isBubbleEnabled(bubbleAccess, CHANNEL_BUBBLE_KEYS[channel], snapchatAccess)) {
     throw new Error(`${channelLabel} est désactivé dans Bubble Access.`);
   }
 
@@ -2837,13 +2840,23 @@ function buildCancelledPayload(params: {
 }
 
 export function createPublicationChannelHandlers(channel: ChannelKey) {
+  async function checkChannelAccess(accountId: string, actorAuthUserId: string) {
+    if (channel !== "snapchat" && channel !== "bluesky" && channel !== "dailymotion") return { snapchatAccess: false };
+    const { hasSnapchatAccess, hasPremiumSocialAccess } = await import("@/lib/premiumSocialAccess");
+    const snapchatAccess = channel === "snapchat" && Boolean(actorAuthUserId) && await hasSnapchatAccess(accountId, actorAuthUserId);
+    if (!isChannelReleased(channel, snapchatAccess)) return { snapchatAccess, denied: NextResponse.json({ ok: false, code: "bubble_access_disabled" }, { status: 403 }) };
+    const allowed = channel === "snapchat" ? snapchatAccess : await hasPremiumSocialAccess(accountId, [channel], actorAuthUserId);
+    if (!allowed) return { snapchatAccess, denied: NextResponse.json({ ok: false, code: "premium_social_required" }, { status: 403 }) };
+    return { snapchatAccess };
+  }
+
   async function PATCH(req: Request, context: { params: Promise<{ publicationId: string }> }) {
     // These channels reject edits before any delivery side effect.
     if (channel === "x" || channel === "tiktok") return PATCH_NATIVE(req, context);
     try {
       const auth = await requireUser(); if (auth.errorResponse) return auth.errorResponse;
-      if (!isChannelReleased(channel)) return NextResponse.json({ ok: false, code: "bubble_access_disabled" }, { status: 403 });
-      if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(auth.activeUserId, [channel], auth.authUserId)) return NextResponse.json({ ok: false, code: "premium_social_required" }, {status: 403});
+      const { denied } = await checkChannelAccess(auth.activeUserId, auth.authUserId);
+      if (denied) return denied;
       const { publicationId } = await context.params, body = asRecord(await req.json().catch(() => null));
       const currentScope = async () => { const current = await requireUser(); return !req.signal.aborted && !current.errorResponse && current.activeUserId === auth.activeUserId && current.authUserId === auth.authUserId; };
       let validatedState: Awaited<ReturnType<typeof readInrSendPublicationEditState>> = null;
@@ -2878,8 +2891,8 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
       const { activeUserId, authUserId, errorResponse } = await requireUser();
       if (errorResponse) return errorResponse;
       providerAccountId = activeUserId;
-      if (!isChannelReleased(channel)) return NextResponse.json({ ok: false, code: "bubble_access_disabled" }, { status: 403 });
-      if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, [channel], authUserId)) return NextResponse.json({ok:false,code:"premium_social_required"}, {status:403});
+      const { snapchatAccess, denied } = await checkChannelAccess(activeUserId, authUserId);
+      if (denied) return denied;
       const directIntegration = channel === "instagram" ? await getLatestIntegrationRow(activeUserId, "instagram", "instagram", "instagram", "meta") : null;
       if ((channel === "threads" || resolveInstagramAuthMode(asRecord(directIntegration).meta) === "instagram_login") && !(await isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, activeUserId))) return metaChannelPilotDeniedResponse();
 
@@ -3042,6 +3055,8 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
       const previousExternalId = String(channelResult.external_id ?? (channel === "threads" ? asRecord(channelResult.threads_checkpoint).postId : null) ?? "").trim() || null;
       const replaceResult = await replaceChannelDelivery({
         userId: activeUserId,
+        actorAuthUserId: authUserId,
+        snapchatAccess,
         publicationId,
         channel,
         previousExternalId,
@@ -3188,8 +3203,8 @@ export function createPublicationChannelHandlers(channel: ChannelKey) {
       const { activeUserId, authUserId, errorResponse } = await requireUser();
       if (errorResponse) return errorResponse;
       providerAccountId = activeUserId;
-      if (!isChannelReleased(channel)) return NextResponse.json({ ok: false, code: "bubble_access_disabled" }, { status: 403 });
-      if ((channel === "bluesky" || channel === "snapchat" || channel === "dailymotion") && !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, [channel], authUserId)) return NextResponse.json({ok:false,code:"premium_social_required"}, {status:403});
+      const { denied } = await checkChannelAccess(activeUserId, authUserId);
+      if (denied) return denied;
       const directIntegration = channel === "instagram" ? await getLatestIntegrationRow(activeUserId, "instagram", "instagram", "instagram", "meta") : null;
       if ((channel === "threads" || resolveInstagramAuthMode(asRecord(directIntegration).meta) === "instagram_login") && !(await isMetaChannelPilotEnabledForActorAndAccount(supabaseAdmin, activeUserId))) return metaChannelPilotDeniedResponse();
 

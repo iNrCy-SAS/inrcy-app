@@ -61,7 +61,7 @@ function mailboxHistoryCountsKey(context: MailboxHistoryContext) {
 }
 
 /** Owns history hydration, context guards, request deduplication and browser refresh subscriptions. */
-export function useMailboxHistory({ metaPilotEnabled, premiumSocialAccess = false, xChannelAccess = false }: { metaPilotEnabled: boolean; premiumSocialAccess?: boolean; xChannelAccess?: boolean }) {
+export function useMailboxHistory({ metaPilotEnabled, premiumSocialAccess = false, xChannelAccess = false, snapchatAccess = false }: { metaPilotEnabled: boolean; premiumSocialAccess?: boolean; xChannelAccess?: boolean; snapchatAccess?: boolean }) {
   const i18nT = useTranslations("mails");
   // Keep the server render and the first browser render identical. Reading
   // sessionStorage inside a state initializer made the server display `0`
@@ -75,7 +75,10 @@ export function useMailboxHistory({ metaPilotEnabled, premiumSocialAccess = fals
 
   const [boxView, setBoxView] = useState<BoxView>("sent");
 
-  const [items, setItems] = useState<OutboxItem[]>([]);
+  const [storedItems, setItems] = useState<OutboxItem[]>([]);
+  // Recheck the live grant on render, including when a previous request completes after an account switch.
+  const items = useMemo(() => filterMetaPilotItems(storedItems, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess),
+    [storedItems, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const [loading, setLoading] = useState(true);
 
@@ -125,10 +128,10 @@ export function useMailboxHistory({ metaPilotEnabled, premiumSocialAccess = fals
       readModuleSnapshot<InrSendDefaultSnapshot>(
         MODULE_SNAPSHOT_KEYS.inrSendDefault,
       )?.data ?? null;
-    setInitialHistorySnapshot(snapshot);
     if (snapshot) {
-      const restoredItems = filterMetaPilotItems(Array.isArray(snapshot.items) ? snapshot.items : [], metaPilotEnabled, premiumSocialAccess, xChannelAccess);
+      const restoredItems = filterMetaPilotItems(Array.isArray(snapshot.items) ? snapshot.items : [], metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
       const restoredPage = Math.max(1, snapshot.page || 1);
+      setInitialHistorySnapshot({ ...snapshot, items: restoredItems });
       setItems(restoredItems);
       setLoading(false);
       setHistoryLoadedOnce(true);
@@ -224,16 +227,17 @@ export function useMailboxHistory({ metaPilotEnabled, premiumSocialAccess = fals
     const contextKey = mailboxHistoryContextKey(context);
     if (activeHistoryContextKeyRef.current !== contextKey) return false;
 
-    setItems(filterMetaPilotItems(snapshot.items, metaPilotEnabled, premiumSocialAccess, xChannelAccess));
+    const allowedItems = filterMetaPilotItems(snapshot.items, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess);
+    setItems(allowedItems);
     setHistoryPage(snapshot.page);
     setHistoryHasMorePotential(snapshot.hasMore);
     setHistoryTotalCount(snapshot.total);
     if (snapshot.folderCounts) setFolderCounts(snapshot.folderCounts);
     if (snapshot.draftFolderCounts) setDraftFolderCounts(snapshot.draftFolderCounts);
     setSelectedId((previous) =>
-      snapshot.items.some((item) => item.id === previous)
+      allowedItems.some((item) => item.id === previous)
         ? previous
-        : (snapshot.items[0]?.id ?? null),
+        : (allowedItems[0]?.id ?? null),
     );
     historyDisplayedContextKeyRef.current = contextKey;
     setHistoryReadVersion(previous => previous + 1);
@@ -246,7 +250,7 @@ export function useMailboxHistory({ metaPilotEnabled, premiumSocialAccess = fals
       !context.query;
     if (isDefaultSnapshot && snapshot.folderCounts && snapshot.draftFolderCounts) {
       writeModuleSnapshot<InrSendDefaultSnapshot>(MODULE_SNAPSHOT_KEYS.inrSendDefault, {
-        items: snapshot.items,
+        items: allowedItems,
         page: snapshot.page,
         total: snapshot.total,
         hasMore: snapshot.hasMore,
@@ -256,7 +260,7 @@ export function useMailboxHistory({ metaPilotEnabled, premiumSocialAccess = fals
     }
 
     return true;
-  }, [metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  }, [metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const fetchHistoryPage = useCallback(async (options: {
     context: MailboxHistoryContext;
@@ -296,7 +300,7 @@ export function useMailboxHistory({ metaPilotEnabled, premiumSocialAccess = fals
         }
 
         const nextItems = Array.isArray(payload?.items)
-          ? filterMetaPilotItems(payload.items as OutboxItem[], metaPilotEnabled, premiumSocialAccess, xChannelAccess)
+          ? filterMetaPilotItems(payload.items as OutboxItem[], metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess)
           : [];
         const nextPage = typeof payload?.page === "number"
           ? Math.max(1, Number(payload.page))
@@ -337,7 +341,7 @@ export function useMailboxHistory({ metaPilotEnabled, premiumSocialAccess = fals
 
     historyInFlightRef.current.set(requestKey, request);
     return request;
-  }, [i18nT, metaPilotEnabled, premiumSocialAccess, xChannelAccess]);
+  }, [i18nT, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess]);
 
   const loadHistoryCounts = useCallback(async (
     context: MailboxHistoryContext,

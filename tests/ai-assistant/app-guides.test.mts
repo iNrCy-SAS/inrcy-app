@@ -204,6 +204,9 @@ test("Only a verified Premium scope gets the official social connection guide", 
   const paused = "Comment connecter Snapchat ?";
   assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(paused, 1200, true), /snapchat/i);
   assert.doesNotMatch(runtime.getVerifiedInrAssistantNavigation(paused, true) ?? "", /snapchat/i);
+  assert.match(runtime.getInrAssistantAppKnowledge(paused, 1200, true, true), /administrateur vérifié/);
+  assert.match(runtime.getVerifiedInrAssistantNavigation(paused, true, true) ?? "", /Snapchat.*administrateur vérifié/);
+  assert.doesNotMatch(runtime.getInrAssistantAppKnowledge(paused, 1200, false, true), /snapchat/i);
   releaseEnv.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = "true";
   try {
     for (const name of ["Snapchat","Bluesky"]) {

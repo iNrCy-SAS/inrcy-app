@@ -163,7 +163,7 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ ok: false, errorCode: "premium_required", error: "Un abonnement Premium actif est requis." }, { status: 403 });
       }
       const { isAppBubbleEnabledForUser } = await import("@/lib/appBubbleAccessServer");
-      if (!await isAppBubbleEnabledForUser(supabaseAdmin, activeUserId, channel)) {
+      if (!await isAppBubbleEnabledForUser(supabaseAdmin, activeUserId, channel, channel === "snapchat")) {
         return NextResponse.json({ ok: false, errorCode: "bubble_access_disabled", error: "Ce canal est désactivé." }, { status: 403 });
       }
       if (body.target != null && body.target !== "profile") {

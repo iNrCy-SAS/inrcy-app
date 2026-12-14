@@ -67,6 +67,7 @@ function runtime(path: string, overrides: Props = {}) {
     if (specifier === "next-intl") return { useLocale: () => "fr-FR", useTranslations: () => (key: string, values: Props = {}) => String(labels[key] || key).replace(/\{(\w+)\}/g, (match, name) => String(values[name] ?? match)) };
     if (specifier === "next/dynamic") return { __esModule: true, default: () => stub };
     if (specifier === "next/navigation") return { usePathname: () => "/dashboard", useRouter: () => ({ replace() {} }), useSearchParams: () => new URLSearchParams() };
+    if (specifier.endsWith("socialChannelRelease.ts")) return require("../../lib/socialChannelRelease.ts");
     if (specifier.endsWith("DashboardViewerAccessProvider")) return { useDashboardViewerAccess: () => ({ metaPilotEnabled: false }) };
     if (specifier.endsWith("usePaidMediaAction")) return { __esModule: true, default: () => ({ paidActionsLocked: false, subscriptionLabel: "Mon abonnement", subscriptionMessage: "Abonnement requis", openSubscription() {} }) };
     if (specifier.endsWith("DashboardAssistantScreenContext")) return { useInrAssistantScreen() {} };
@@ -512,6 +513,18 @@ test("cold controllers reuse the dashboard's confirmed account while loading and
   assert.equal(reading.props.item.connection.resourceLabel, "@iNrCyTeam");
   const confirmed = renderBubble({ accountConnected: false, resourceLabel: "", loading: false });
   assert.equal(confirmed.props.item.connection.accountConnected, false, "A cache must never override the completed server response");
+});
+
+test("Snapchat settings require the verified active establishment even with a cached connected bubble", t => {
+  const previous = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED; delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  t.after(() => { if (previous !== undefined) process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = previous; });
+  const props = { item: { ...item, key: "snapchat", name: "Snapchat" }, socialConnections: { snapchat: { connected: true, label: "admin-only" } } };
+  for (const snapchatAccess of [false, true]) {
+    const h = runtime("app/dashboard/_components/DashboardChannelWorkspace.tsx", { "./DashboardViewerAccessProvider": { useDashboardViewerAccess: () => ({ premiumSocialAccess: true, viewerIsAdmin: true, snapchatAccess }) } });
+    const tree = h.render("default", props);
+    if (snapchatAccess) assert.ok(nodes(tree).some(node => node.props.channel === "snapchat" && node.props.connection?.label === "admin-only"));
+    else assert.equal(tree, null);
+  }
 });
 
 test("a stale X bubble cannot mount the settings controller when access is revoked", () => {

@@ -78,6 +78,7 @@ function harness() {
   const events: Event[] = [];
   const emptyBlock = (channel: string) => ({ channel, connection: {}, overview: null, opportunities: 0, capturedLeads: { week: 0, month: 0 }, estimatedValue: 0 });
   const dependencies: Dict = {
+    xChannelAccess: true, snapchatAccess: false,
     window: { dispatchEvent: (event: Event) => { events.push(event); return true; } },
     officialChannelStatesRequestSeqRef: { current: 0 },
     channelResponseGateRef: { current: createLatestChannelResponseGate<string>() },

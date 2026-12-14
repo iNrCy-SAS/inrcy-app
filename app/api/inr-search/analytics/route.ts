@@ -8,14 +8,14 @@ import { requireUser } from "@/lib/requireUser";
 import { getSimpleFrenchErrorMessage } from "@/lib/userFacingErrors";
 
 export async function GET() {
-  const { supabase, errorResponse, activeUserId } = await requireUser();
+  const { supabase, errorResponse, activeUserId, authUserId } = await requireUser();
   if (errorResponse) return errorResponse;
 
   try {
     const provisioned = await ensureSystemManagedInrSearch(supabase, activeUserId);
     const slug = String(provisioned.inrSearch.slug || "").trim();
     const [analytics, quality, publicStatus] = await Promise.all([
-      readInrSearchAnalytics(activeUserId),
+      readInrSearchAnalytics(activeUserId, authUserId),
       loadInrSearchQuality(activeUserId, provisioned.inrSearch),
       getInrSearchMinimalPublicStatus({
         accountId: activeUserId,

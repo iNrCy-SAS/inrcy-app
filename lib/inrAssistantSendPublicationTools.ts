@@ -49,7 +49,7 @@ function project(value: unknown): Row | null {
 
 /** Native publication history only. Mailboxes, campaigns and accounting folders
  * are never accepted as model parameters, including for a Basique account. */
-export function createInrAssistantSendPublicationTools(options: { request: Request; accountId: string; actorUserId?: string; edition: DashboardEdition; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage?: string; canStartWork?: () => boolean }) {
+export function createInrAssistantSendPublicationTools(options: { request: Request; accountId: string; actorUserId?: string; edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage?: string; canStartWork?: () => boolean }) {
   const observedDrafts = new Map<string, string>();
   const fail = (status: string, message: string) => ({ ok: false, status, message, nextAction: LINK });
   const current = async () => {

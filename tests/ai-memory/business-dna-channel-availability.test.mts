@@ -69,7 +69,7 @@ test("the analysis endpoint and hero use current Dashboard states, not the last 
   const content = read("app/dashboard/settings/_components/AiMemoryContent.tsx");
   const workspace = read("app/dashboard/settings/_components/BusinessDnaAnalysisWorkspace.tsx");
 
-  assert.match(route, /getChannelConnectionStates\(supabase, activeUserId\)/);
+  assert.ok(route.includes("getChannelConnectionStates(supabase, activeUserId, undefined, { actorAuthUserId: authUserId })"));
   assert.match(route, /buildBusinessDnaDashboardChannelAvailability/);
   assert.match(route, /\{ ok: true, quota, channels, accountId: activeUserId, job:/);
   assert.match(content, /parseAnalysisChannels\(quotaPayload\.channels\)/);
@@ -78,7 +78,7 @@ test("the analysis endpoint and hero use current Dashboard states, not the last 
   assert.match(workspace, /data-channel-status=\{channel\.status\}/);
   assert.match(content, /useState<BusinessDnaDashboardChannelAvailability\[\]>\(disconnectedAnalysisChannels\)/);
   assert.match(content, /if \(!Array\.isArray\(value\)\) return disconnectedAnalysisChannels\(\)/);
-  assert.ok(content.includes("const visibleAnalysisChannels = analysisChannels.filter((channel) => isMetaPilotChannelVisible(channel.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess))"));
+  assert.ok(content.includes("const visibleAnalysisChannels = analysisChannels.filter((channel) => isMetaPilotChannelVisible(channel.key, metaPilotEnabled, premiumSocialAccess, xChannelAccess, snapchatAccess))"));
   assert.match(workspace, /channels\.map\(\(channel\) =>/);
   assert.match(workspace, /const selectable = channel\.status === "connected" && channel\.analyzable/);
   assert.match(workspace, /disabled=\{!selectable \|\| busy \|\| analyzing\}/);
@@ -110,4 +110,15 @@ test("all Dashboard locales explain connection and analysis coverage states", ()
       );
     }
   }
+});
+
+test("Snapchat analysis requires the verified owner before rollout and never activates Dailymotion", async t => {
+  const saved = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
+  t.after(() => { if (saved === undefined) delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED; else process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED = saved; });
+  const channelStates = { snapchat: { connected: true, premiumSocialAccess: true } };
+  assert.equal(buildBusinessDnaDashboardChannelAvailability({ channelStates }).some(c => c.key === "snapchat"), false);
+  const admin = buildBusinessDnaDashboardChannelAvailability({ channelStates, snapchatAccess: true });
+  assert.equal(admin.find(c => c.key === "snapchat")?.status, "connected");
+  assert.equal(admin.some(c => c.key === "dailymotion"), false);
 });
