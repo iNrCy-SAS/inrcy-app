@@ -1,5 +1,8 @@
 import { getBoosterLinkCtaChoice } from "@/lib/boosterCtaActions";
-import { planPublicationMediaApplication, type PublicationMediaSkipCode } from "@/lib/publicationMediaApplication";
+import {
+  isSamePublicationMedia, planPublicationMediaApplication, publicationGalleryRemovalPatch,
+  publicationRemovalSource, withoutPublicationMedia, type PublicationMediaSkipCode,
+} from "@/lib/publicationMediaApplication";
 import { restoreInrAgentPublicationReview, PublicationRefusalRestoreError } from "@/lib/inrAgentPublicationRefusalServer";
 import { refuseUnvalidatedInrAgentPublication, UnvalidatedPublicationRefusalError } from "@/lib/inrAgentUnvalidatedPublicationRefusal";
 import { isInrAgentActionId } from "@/lib/inrAgentActionId";
@@ -1255,6 +1258,7 @@ export async function PATCH(request: Request) {
     removeMedia?: unknown;
     mediaOperation?: unknown;
     mediaIndex?: unknown;
+    removalTarget?: unknown;
     applyToAllChannels?: unknown;
     scheduledFor?: unknown;
     channels?: unknown;
@@ -2397,6 +2401,12 @@ export async function PATCH(request: Request) {
       ? [channel, ...actionChannels.filter((item) => item !== channel)]
       : [channel];
 
+    const removingEverywhere = applyToAllChannels && mediaOperation === "remove";
+    if (removingEverywhere && (requestedOperation !== "remove" || !actionChannels.includes(channel)
+      || !Number.isSafeInteger(requestBody?.mediaIndex) || requestedMediaIndex < 0)) {
+      return NextResponse.json({ error: "Vérifiez le média de cette publication avant de le retirer.", code: "media_slot_missing" }, { status: 409 });
+    }
+
     const fallbackPayloadMedia = cleanPublishMedia(
       currentPayload.media ||
         currentPayload.mediaAsset ||
@@ -2455,16 +2465,20 @@ export async function PATCH(request: Request) {
         if (!await hasPremiumSocialAccess(activeUserId, [target], authUserId)) blockedChannels.set(target, "premium_required");
       }));
     }
+    const readChannel = (target: PublishChannelKey) => {
+      const images = readCurrentChannelImages(target);
+      const post = readPublishPost(currentPostByChannel, target);
+      const video = cleanPublishMedia(readPublishChannelValue(currentVideoByChannel, target) || post.video || post.videoAsset || currentPayload.video || currentPayload.videoAsset || currentPublishPayload.video || currentPublishPayload.videoAsset || (fallbackPayloadMedia?.kind === "video" ? fallbackPayloadMedia : null));
+      const mode = String(readPublishChannelValue(currentMediaModeByChannel, target) || post.mediaMode || (images.length ? "images" : video ? "video" : "none"));
+      return { images, mode, video,
+        requiresVideo: (target === "facebook" || target === "instagram") && readInrAgentPublicationPlacement(currentPayload, target) === "reel" };
+    };
+    const removalSource = removingEverywhere
+      ? publicationRemovalSource(channel, readChannel(channel), mediaIndex, asRecord(requestBody?.removalTarget))
+      : undefined;
     const mediaApplication = planPublicationMediaApplication({
       channels: targetChannels, media, mediaKind: media?.kind === "image" || media?.kind === "video" ? media.kind : "none", operation: mediaOperation, index: mediaIndex, blockedChannels,
-      readChannel: target => {
-        const images = readCurrentChannelImages(target);
-        const post = readPublishPost(currentPostByChannel, target);
-        const video = cleanPublishMedia(readPublishChannelValue(currentVideoByChannel, target) || post.video || post.videoAsset || currentPayload.video || currentPayload.videoAsset || currentPublishPayload.video || currentPublishPayload.videoAsset || (fallbackPayloadMedia?.kind === "video" ? fallbackPayloadMedia : null));
-        const mode = String(readPublishChannelValue(currentMediaModeByChannel, target) || post.mediaMode || (images.length ? "images" : video ? "video" : "none"));
-        return { images, mode, video,
-          requiresVideo: (target === "facebook" || target === "instagram") && readInrAgentPublicationPlacement(currentPayload, target) === "reel" };
-      },
+      readChannel, removalSource,
     });
     if (!mediaApplication.appliedChannels.length) {
       if (mediaApplication.unchangedChannels.length) {
@@ -2476,7 +2490,9 @@ export async function PATCH(request: Request) {
         video_required: "Une vidéo est obligatoire pour ce canal.",
         image_limit: "Le nombre maximal d’images est atteint pour ce canal.",
         media_type_conflict: "Ce canal contient une vidéo. Choisissez explicitement de remplacer le média pour utiliser une image.",
-        media_slot_missing: "Cette position d’image n’existe pas sur ce canal. Aucune autre image n’a été remplacée.",
+        media_slot_missing: removingEverywhere
+          ? "Le média a changé. Actualisez la publication avant de le retirer."
+          : "Cette position d’image n’existe pas sur ce canal. Aucune autre image n’a été remplacée.",
       };
       return NextResponse.json({ error: messages[code], code, mediaApplication }, { status: code === "premium_required" ? 403 : 409 });
     }
@@ -2495,7 +2511,7 @@ export async function PATCH(request: Request) {
     for (const other of actionChannels) {
       if (appliedChannels.includes(other) || readPublishChannelValue(nextVideoByChannel, other) !== undefined) continue;
       const post = readPublishPost(currentPostByChannel, other);
-      const video = cleanPublishMedia(post.video || post.videoAsset || currentPayload.video || currentPayload.videoAsset || currentPublishPayload.video || currentPublishPayload.videoAsset);
+      const video = cleanPublishMedia(post.video || post.videoAsset || currentPayload.video || currentPayload.videoAsset || currentPublishPayload.video || currentPublishPayload.videoAsset || (fallbackPayloadMedia?.kind === "video" ? fallbackPayloadMedia : null));
       const mode = readPublishChannelValue(currentMediaModeByChannel, other) || post.mediaMode;
       if (video?.kind === "video" && (!mode || mode === "video")) {
         nextVideoByChannel[other] = video;
@@ -2629,7 +2645,11 @@ export async function PATCH(request: Request) {
           }
         }
       } else if (mediaOperation === "remove") {
-        if (nextMode === "images" && currentImages.length) {
+        if (removalSource && !removalSource.video) {
+          nextImages = currentImages.filter(image => !isSamePublicationMedia(image, removalSource.media));
+          nextMode = nextImages.length ? "images" : "none";
+          effectiveMedia = nextImages[0] || null;
+        } else if (!removalSource && nextMode === "images" && currentImages.length) {
           const removeIndex = mediaIndex;
           nextImages = currentImages.filter((_, index) => index !== removeIndex);
           nextMode = nextImages.length ? "images" : "none";
@@ -2645,7 +2665,10 @@ export async function PATCH(request: Request) {
         delete nextVideoAdaptationModeByChannel[targetChannel];
       }
 
-      nextImagesByChannel[targetChannel] = nextImages;
+      const storedGallery = readPublishChannelValue(currentImagesByChannel, targetChannel);
+      nextImagesByChannel[targetChannel] = removalSource?.media && !removalSource.video && Array.isArray(storedGallery)
+        ? withoutPublicationMedia(storedGallery, removalSource.media)
+        : nextImages;
       nextMediaModeByChannel[targetChannel] = nextMode;
       effectiveMediaByChannel.set(targetChannel, effectiveMedia);
       const currentPost = readPublishPost(currentPostByChannel, targetChannel);
@@ -2707,6 +2730,7 @@ export async function PATCH(request: Request) {
     ).filter(([key]) => !appliedChannels.includes(cleanPublishChannel(key) || key as PublishChannelKey))) };
     const nextPublishPayload = {
       ...currentPublishPayload,
+      ...publicationGalleryRemovalPatch(currentPublishPayload, removalSource?.media),
       ...manualFormatPatch,
       postByChannel: nextPostByChannel,
       imagesByChannel: nextImagesByChannel,
@@ -2727,6 +2751,7 @@ export async function PATCH(request: Request) {
 
     const nextPayload = {
       ...currentPayload,
+      ...publicationGalleryRemovalPatch(currentPayload, removalSource?.media),
       ...manualFormatPatch,
       media: primaryMedia,
       mediaAsset: primaryMedia,

@@ -75,3 +75,57 @@ test("explicit second-slot replacement never clamps to an unrelated first image"
   assert.deepEqual(images(next, "facebook"), ["original"]);
   assert.deepEqual(images(next, "instagram"), ["third", "second"]);
 });
+
+test("scheduled removal by identity keeps the draft isolated, including a sibling date and an unrelated item at the same index", () => {
+  const source = action({ site_web: [a, b, c], facebook: [b, a, b], instagram: [a, c], gmb: [b], linkedin: [b] });
+  source.targetChannels = ["site_web", "facebook", "instagram", "gmb"];
+  source.payload.images = [a, b];
+  source.payload.publishPayload = { images: [a, b], mediaAssets: [b, c] };
+  const before = structuredClone(source);
+  const channels: Parameters<typeof schedule.updateScheduledEditPublishMedia>[5] = ["siteWeb", "facebook", "instagram", "gmb", "linkedin"];
+  const plan = schedule.planScheduledEditPublishMedia(source, "siteWeb", null, 1, "remove", channels, b);
+  assert.deepEqual(plan, { appliedChannels: ["siteWeb", "facebook", "gmb"], unchangedChannels: ["instagram"], skippedChannels: [] });
+  const next = schedule.updateScheduledEditPublishMedia(source, "siteWeb", null, 1, "remove", channels, b);
+  assert.deepEqual(images(next, "siteWeb"), [a.id, c.id]);
+  assert.deepEqual(images(next, "facebook"), [a.id]);
+  assert.deepEqual(images(next, "instagram"), [a.id, c.id]);
+  assert.deepEqual(images(next, "gmb"), []);
+  assert.deepEqual(images(next, "linkedin"), [b.id]);
+  assert.equal(next.payload.scheduledMediaRevisionRequested, true);
+  const nested = next.payload.publishPayload as Record<string, unknown>;
+  assert.deepEqual(next.payload.images, [a]);
+  assert.deepEqual(nested.images, [a]);
+  assert.deepEqual(nested.mediaAssets, [c]);
+  assert.equal(schedule.updateScheduledEditPublishMedia(next, "siteWeb", null, 1, "remove", channels, b), next);
+  assert.deepEqual(source, before);
+});
+
+test("scheduled removal requires the active item even when a different channel still has that media", () => {
+  const source = action({ siteWeb: [a, b], instagram: [c, a] });
+  for (const target of [undefined, null, {}, c]) {
+    const plan = schedule.planScheduledEditPublishMedia(source, "siteWeb", null, 1, "remove", ["siteWeb", "instagram"], target);
+    assert.deepEqual(plan.appliedChannels, []);
+    assert.deepEqual(plan.skippedChannels, [{ channel: "siteWeb", code: "media_slot_missing" }]);
+    assert.equal(schedule.updateScheduledEditPublishMedia(source, "siteWeb", null, 1, "remove", ["siteWeb", "instagram"], target), source);
+  }
+  const local = schedule.updateScheduledEditPublishMedia(source, "siteWeb", null, 1, "remove");
+  assert.deepEqual(images(local, "siteWeb"), [a.id]);
+  assert.deepEqual(images(local, "instagram"), [c.id, a.id]);
+});
+
+test("scheduled removal matches transformed vertical and horizontal previews of the same video", () => {
+  const source = action({ site_web: [], youtube_shorts: [], facebook: [], instagram: [a] });
+  const clip = { id: "original-clip", type: "video/mp4", url: "https://fixture.invalid/clip.mp4",
+    transformedVariants: [{ channel: "site_web", id: "wide", url: "https://fixture.invalid/wide.mp4" },
+      { channel: "youtube_shorts", id: "vertical", url: "https://fixture.invalid/tall.mp4" }] };
+  const different = { id: "different", type: "video/mp4", url: "https://fixture.invalid/other.mp4" };
+  source.payload.mediaModeByChannel = { site_web: "video", youtube_shorts: "video", facebook: "video", instagram: "images" };
+  source.payload.videoByChannel = { site_web: clip, youtube_shorts: clip, facebook: different };
+  const visible = preview.getPublishMediaRecords(source, "siteWeb")[0];
+  assert.equal(visible.id, "wide");
+  const next = schedule.updateScheduledEditPublishMedia(source, "siteWeb", null, 0, "remove", ["siteWeb", "youtube", "facebook", "instagram"], visible);
+  assert.deepEqual(images(next, "siteWeb"), []);
+  assert.deepEqual(images(next, "youtube"), []);
+  assert.deepEqual(images(next, "facebook"), ["different"]);
+  assert.deepEqual(images(next, "instagram"), [a.id]);
+});

@@ -2,7 +2,10 @@ import { publicationScheduleIso, publicationScheduleParts } from "@/lib/publicat
 import { filterInrAgentPublicationChannels, preparedInrAgentPublicationChannels, selectedInrAgentPublicationChannels, withInrAgentPublicationChannelSelection } from "@/lib/inrAgentPublicationChannelSelection";
 import { readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "@/lib/inrAgentThreadsPublication";
 import { getPublicationMaxImageCountForChannel } from "@/lib/mediaRules";
-import { planPublicationMediaApplication } from "@/lib/publicationMediaApplication";
+import {
+  isSamePublicationClip, isSamePublicationMedia, planPublicationMediaApplication,
+  publicationGalleryRemovalPatch, publicationRemovalSource,
+} from "@/lib/publicationMediaApplication";
 import { compactInrAgentScheduledPayload } from "@/lib/inrAgentScheduledPayload";
 import { isManualBoosterPublicationSchedule } from "@/lib/standardAgentPolicy";
 import {
@@ -713,6 +716,21 @@ export function removeScheduledEditPublishChannel(
   };
 }
 
+function scheduledChannelMedia(action: AgentPreparedAction, target: ChannelKey) {
+  const records = getPublishMediaRecords(action, target);
+  const video = records[0] && publishMediaItemFromRecord(records[0])?.kind === "video" ? records[0] : null;
+  return { images: video ? [] : records, video, mode: video ? "video" : records.length ? "images" : "none",
+    requiresVideo: (target === "facebook" || target === "instagram") && readInrAgentPublicationPlacement(action.payload, target) === "reel" };
+}
+
+function scheduledRemovalSource(action: AgentPreparedAction, channel: ChannelKey, index: number, target?: Record<string, unknown> | null) {
+  const current = scheduledChannelMedia(action, channel);
+  // Match the visible index, which excludes unreadable legacy records.
+  return publicationRemovalSource(channel, {
+    ...current, images: current.images.filter(item => publishMediaItemFromRecord(item)),
+  }, index, target);
+}
+
 export function planScheduledEditPublishMedia(
   action: AgentPreparedAction,
   channel: ChannelKey,
@@ -720,18 +738,19 @@ export function planScheduledEditPublishMedia(
   requestedIndex = 0,
   mutation: PublishMediaMutation = media ? "replace" : "remove",
   applyToChannels: ChannelKey[] = [],
+  removalTarget?: Record<string, unknown> | null,
 ) {
   const kind = media ? publishMediaItemFromRecord(media)?.kind : "none";
+  const removingEverywhere = mutation === "remove" && applyToChannels.length > 0;
+  const channels = applyToChannels.length ? applyToChannels : [channel];
+  // A date group can retain copies belonging to a different scheduled action.
+  const ownChannels = normalizeUiChannels(action.targetChannels);
   return planPublicationMediaApplication({
-    channels: applyToChannels.length ? applyToChannels : [channel], media,
+    channels: removingEverywhere ? channels.filter(target => ownChannels.includes(target)) : channels, media,
     mediaKind: kind === "image" || kind === "video" ? kind : "none",
     operation: mutation, index: requestedIndex,
-    readChannel: target => {
-      const records = getPublishMediaRecords(action, target);
-      const video = records[0] && publishMediaItemFromRecord(records[0])?.kind === "video" ? records[0] : null;
-      return { images: video ? [] : records, video, mode: video ? "video" : records.length ? "images" : "none",
-        requiresVideo: (target === "facebook" || target === "instagram") && readInrAgentPublicationPlacement(action.payload, target) === "reel" };
-    },
+    removalSource: removingEverywhere ? scheduledRemovalSource(action, channel, requestedIndex, removalTarget) : undefined,
+    readChannel: target => scheduledChannelMedia(action, target),
   });
 }
 
@@ -742,16 +761,35 @@ export function updateScheduledEditPublishMedia(
   requestedIndex = 0,
   mutation: PublishMediaMutation = media ? "replace" : "remove",
   applyToChannels: ChannelKey[] = [],
+  removalTarget?: Record<string, unknown> | null,
 ): AgentPreparedAction {
-  requestedIndex = Number.isFinite(requestedIndex) ? Math.max(0, Math.floor(requestedIndex)) : 0;
   const targetChannels = Array.from(new Set(applyToChannels));
-  const application = planScheduledEditPublishMedia(action, channel, media, requestedIndex, mutation, targetChannels);
+  const application = planScheduledEditPublishMedia(action, channel, media, requestedIndex, mutation, targetChannels, removalTarget);
   if (!application.appliedChannels.length) return action;
+  requestedIndex = Number.isFinite(requestedIndex) ? Math.max(0, Math.floor(requestedIndex)) : 0;
   if (targetChannels.length) {
     const orderedChannels = [
       ...application.appliedChannels.filter((targetChannel) => targetChannel !== channel),
       ...(application.appliedChannels.includes(channel) ? [channel] : []),
     ];
+    if (mutation === "remove") {
+      const source = scheduledRemovalSource(action, channel, requestedIndex, removalTarget);
+      let next = action;
+      for (const target of orderedChannels) {
+        const records = getPublishMediaRecords(next, target);
+        // Remove matching copies from the end so each remaining position stays valid.
+        for (let index = records.length - 1; index >= 0; index--) {
+          if (source.video ? isSamePublicationClip(records[index], source.media) : isSamePublicationMedia(records[index], source.media)) {
+            next = updateScheduledEditPublishMedia(next, target, null, index, "remove");
+          }
+        }
+      }
+      const nested = asRecord(next.payload.publishPayload) || {};
+      return { ...next, payload: {
+        ...next.payload, ...publicationGalleryRemovalPatch(next.payload, source.media),
+        publishPayload: { ...nested, ...publicationGalleryRemovalPatch(nested, source.media) },
+      } };
+    }
     return orderedChannels.reduce(
       (nextAction, targetChannel) =>
         updateScheduledEditPublishMedia(
