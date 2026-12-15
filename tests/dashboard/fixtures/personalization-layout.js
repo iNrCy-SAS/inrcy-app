@@ -105,7 +105,14 @@ if (window.mountPersonalizationOverlay) {
   delete known['app/dashboard/_hooks/useUnsavedExitGuard'];
   const {useUnsavedExitGuard}=load('app/dashboard/_hooks/useUnsavedExitGuard.ts');
   const Overlay=load('app/dashboard/personnalisation/PersonalizationOverlay.tsx').default;
-  const registerGuard=()=>()=>{};
+  const guards = new Set();
+  const registerGuard = guard => {
+    guards.add(guard);
+    return () => guards.delete(guard);
+  };
+  // The composer always protects its draft. The nested workspace registers
+  // separately and starts blocking only after its edit has propagated.
+  window.bothDraftsProtected = () => guards.size === 2 && [...guards].every(guard => guard.shouldBlock());
   known['app/dashboard/_components/DashboardUnsavedNavigationProvider'].useDashboardUnsavedNavigation=()=>({registerGuard});
   window.hostExits=0;
   window.addEventListener("keydown",event=>{if(event.key==="Escape")window.hostExits++});

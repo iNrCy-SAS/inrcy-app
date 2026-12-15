@@ -66,9 +66,14 @@ test.describe('authenticated flows', () => {
 
     const sites = page.getByRole('group', { name: /^Outils Premium/ }).getByRole('article')
       .filter({ has: page.getByRole('heading', { name: /^Site Web\b/ }) });
-    await expect(sites.getByText('À venir', { exact: true })).toBeVisible();
-    const openSites = sites.getByRole('button', { name: 'Ouvrir — Site Web', exact: true });
+    // The local CI server has no Sites rollout. A deployed test account
+    // with workspace access can explicitly exercise the open action.
+    const sitesAction = process.env.E2E_EXPECT_SITE_ACCESS === 'true' ? 'Ouvrir' : 'Premium';
+    const openSites = sites.getByRole('button', { name: `${sitesAction} — Site Web`, exact: true })
+      .and(page.getByTestId('dashboard-sites-open'));
     await expect(openSites).toBeVisible();
+    await expect(openSites).toBeEnabled();
+    await expect(sites.getByText('À venir', { exact: true })).toHaveCount(0);
     await expect(openSites).not.toHaveAttribute('data-dashboard-prefetch', /.+/);
 
     if (await standardModules.isVisible()) {

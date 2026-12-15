@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { chromium, webkit, type Page } from "@playwright/test";
+import { chromium, expect, webkit, type Locator, type Page } from "@playwright/test";
 import { fixture, html, ROOT } from "./personalization-browser-fixture.mts";
 
-type Fixture = Window & { hostExits: number; exitChoice: string; navigationCalls: string[]; confirmations: unknown[] };
+type Fixture = Window & { hostExits: number; exitChoice: string; navigationCalls: string[]; confirmations: unknown[]; bothDraftsProtected: () => boolean };
 const origin = "https://booster.fixture.invalid";
 
 async function setup(page: Page, destination: string, embedded: boolean) {
@@ -33,6 +33,22 @@ for (const engine of [chromium, webkit]) {
     try {
       for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         const page = await browser.newPage({ viewport });
+        // Headless WebKit can stall while Playwright samples animation frames.
+        // Check the hit target directly and keep the real pointer interaction.
+        const activate = async (button: Locator) => {
+          if (engine !== webkit) return button.click();
+          await expect(button).toBeVisible();
+          await expect(button).toBeEnabled();
+          const { x, y } = await button.evaluate(element => {
+            element.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+            const rect = element.getBoundingClientRect();
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height / 2;
+            if (!element.contains(document.elementFromPoint(x, y))) throw new Error("Button is obstructed");
+            return { x, y };
+          });
+          await page.mouse.click(x, y);
+        };
         const destination = "/dashboard?publish=draft&section=company";
         const errors = await setup(page, destination, true);
         const draft = page.locator("#draft");
@@ -50,29 +66,30 @@ for (const engine of [chromium, webkit]) {
           mkdirSync(output, { recursive: true });
           await page.screenshot({ path: path.join(output, engine.name() + "-communication-" + viewport.width + ".png") });
         }
-        await page.locator("#personalization-tab-analysis").click();
+        await activate(page.locator("#personalization-tab-analysis"));
         await overlay.locator("#personalization-tab-analysis[aria-pressed=true]").waitFor();
         await overlay.locator('[data-ai-memory-active-tab="analysis"] [data-business-dna-channel-analysis]').waitFor();
-        await page.locator("#personalization-tab-company").click();
+        await activate(page.locator("#personalization-tab-company"));
         await overlay.locator("#personalization-tab-company[aria-pressed=true]").waitFor();
         await overlay.locator('[data-ai-memory-active-tab="profile"]').waitFor();
         const organization = page.locator('[data-profile-form-grid] input[autocomplete="organization"]');
         await organization.fill("Atelier en cours");
+        await page.waitForFunction(() => (window as unknown as Fixture).bothDraftsProtected(), undefined, { polling: 50 });
         assert.equal(page.url(), origin + destination);
         const close = overlay.getByRole("button", { name: "Retour à Booster" });
-        await close.click();
-        await page.waitForFunction(() => (window as unknown as Fixture).confirmations.length > 0);
+        await activate(close);
+        await page.waitForFunction(() => (window as unknown as Fixture).confirmations.length > 0, undefined, { polling: 50 });
         assert.equal(await organization.inputValue(), "Atelier en cours");
         await page.evaluate(() => { (window as unknown as Fixture).exitChoice = "discard"; });
-        await close.click();
+        await activate(close);
         await overlay.waitFor({ state: "detached" });
         assert.equal(await draft.inputValue(), text);
         assert.equal(await page.evaluate(() => document.activeElement?.id), "personalize");
-        await trigger.click();
+        await activate(trigger);
         await page.locator("#personalization-tab-communication").waitFor();
         await page.keyboard.press("Escape");
         await overlay.waitFor({ state: "detached" });
-        await trigger.click();
+        await activate(trigger);
         await page.locator("#personalization-tab-communication").waitFor();
         await page.evaluate(() => window.history.back());
         await overlay.waitFor({ state: "detached" });

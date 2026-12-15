@@ -23,10 +23,11 @@ test.describe('booster api', () => {
     expect(typeof channels).toBe('object');
 
     // Site Web is the single website channel; the former inrcy_site alias
-    // was retired when website connections were consolidated.
+    // was retired when website connections were consolidated. The Premium
+    // test account also has Bluesky, even when it is disconnected.
     const expectedChannels = [
       'site_web', 'inr_search', 'gmb', 'facebook', 'instagram', 'threads',
-      'linkedin', 'tiktok', 'youtube_shorts', 'pinterest', 'x',
+      'linkedin', 'tiktok', 'youtube_shorts', 'pinterest', 'x', 'bluesky',
     ];
     expect(Object.keys(channels).sort()).toEqual([...expectedChannels].sort());
     for (const key of expectedChannels) {
