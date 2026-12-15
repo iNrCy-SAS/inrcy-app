@@ -1,4 +1,5 @@
 import { getBoosterLinkCtaChoice } from "@/lib/boosterCtaActions";
+import { planPublicationMediaApplication, type PublicationMediaSkipCode } from "@/lib/publicationMediaApplication";
 import { restoreInrAgentPublicationReview, PublicationRefusalRestoreError } from "@/lib/inrAgentPublicationRefusalServer";
 import { refuseUnvalidatedInrAgentPublication, UnvalidatedPublicationRefusalError } from "@/lib/inrAgentUnvalidatedPublicationRefusal";
 import { isInrAgentActionId } from "@/lib/inrAgentActionId";
@@ -52,6 +53,7 @@ import {
 } from "@/lib/facebookPublicationPreferences";
 import {
   applyInrAgentPublicationPlacement,
+  readInrAgentPublicationPlacement,
   isInrAgentMetaChannel,
   normalizeInrAgentPublicationPlacement,
 } from "@/lib/inrAgentPublicationPlacement";
@@ -2304,10 +2306,8 @@ export async function PATCH(request: Request) {
       : requestedOperation === "append"
         ? "append"
         : "replace";
-    const mediaIndex = Math.max(
-      0,
-      Math.floor(Number(requestBody?.mediaIndex) || 0),
-    );
+    const requestedMediaIndex = Number(requestBody?.mediaIndex);
+    const mediaIndex = Number.isFinite(requestedMediaIndex) ? Math.max(0, Math.floor(requestedMediaIndex)) : 0;
 
     const { data: currentRow, error: readError } = await supabaseAdmin
       .from("inr_agent_actions")
@@ -2397,23 +2397,6 @@ export async function PATCH(request: Request) {
       ? [channel, ...actionChannels.filter((item) => item !== channel)]
       : [channel];
 
-    if (targetChannels.some(channel => channel === "snapchat" || channel === "bluesky" || channel === "dailymotion") &&
-        !await (await import("@/lib/premiumSocialAccess")).hasPremiumSocialAccess(activeUserId, targetChannels, authUserId)) {
-      return NextResponse.json({ error: "Snapchat, Bluesky et Dailymotion nécessitent un abonnement Premium actif.", code: "premium_required" }, { status: 403 });
-    }
-    if (
-      media?.kind === "image" &&
-      targetChannels.some(publishChannelRequiresVideo)
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "Une vidéo est obligatoire pour les canaux vidéo sélectionnés. Retirez-les ou choisissez une vidéo.",
-        },
-        { status: 409 },
-      );
-    }
-
     const fallbackPayloadMedia = cleanPublishMedia(
       currentPayload.media ||
         currentPayload.mediaAsset ||
@@ -2464,32 +2447,61 @@ export async function PATCH(request: Request) {
       return [];
     };
 
-    if (media?.kind === "image" && mediaOperation === "append") {
-      const fullChannel = targetChannels.find(
-        (targetChannel) =>
-          readCurrentChannelImages(targetChannel).length >=
-          getPublicationMaxImageCountForChannel(targetChannel),
-      );
-      if (fullChannel) {
-        const limit = getPublicationMaxImageCountForChannel(fullChannel);
-        return NextResponse.json(
-          {
-            error: `Ce canal accepte au maximum ${limit} ${limit === 1 ? "image" : "images"}.`,
-          },
-          { status: 409 },
-        );
-      }
+    const blockedChannels = new Map<PublishChannelKey, PublicationMediaSkipCode>();
+    const protectedChannels = targetChannels.filter(target => target === "snapchat" || target === "bluesky" || target === "dailymotion");
+    if (protectedChannels.length) {
+      const { hasPremiumSocialAccess } = await import("@/lib/premiumSocialAccess");
+      await Promise.all(protectedChannels.map(async target => {
+        if (!await hasPremiumSocialAccess(activeUserId, [target], authUserId)) blockedChannels.set(target, "premium_required");
+      }));
     }
+    const mediaApplication = planPublicationMediaApplication({
+      channels: targetChannels, media, mediaKind: media?.kind === "image" || media?.kind === "video" ? media.kind : "none", operation: mediaOperation, index: mediaIndex, blockedChannels,
+      readChannel: target => {
+        const images = readCurrentChannelImages(target);
+        const post = readPublishPost(currentPostByChannel, target);
+        const video = cleanPublishMedia(readPublishChannelValue(currentVideoByChannel, target) || post.video || post.videoAsset || currentPayload.video || currentPayload.videoAsset || currentPublishPayload.video || currentPublishPayload.videoAsset || (fallbackPayloadMedia?.kind === "video" ? fallbackPayloadMedia : null));
+        const mode = String(readPublishChannelValue(currentMediaModeByChannel, target) || post.mediaMode || (images.length ? "images" : video ? "video" : "none"));
+        return { images, mode, video,
+          requiresVideo: (target === "facebook" || target === "instagram") && readInrAgentPublicationPlacement(currentPayload, target) === "reel" };
+      },
+    });
+    if (!mediaApplication.appliedChannels.length) {
+      if (mediaApplication.unchangedChannels.length) {
+        return NextResponse.json({ action: await refreshActionImageUrls(currentAction), saved: false, mediaApplication });
+      }
+      const code = mediaApplication.skippedChannels[0]?.code || "media_slot_missing";
+      const messages: Record<PublicationMediaSkipCode, string> = {
+        premium_required: "Ce canal nécessite un abonnement Premium actif.",
+        video_required: "Une vidéo est obligatoire pour ce canal.",
+        image_limit: "Le nombre maximal d’images est atteint pour ce canal.",
+        media_type_conflict: "Ce canal contient une vidéo. Choisissez explicitement de remplacer le média pour utiliser une image.",
+        media_slot_missing: "Cette position d’image n’existe pas sur ce canal. Aucune autre image n’a été remplacée.",
+      };
+      return NextResponse.json({ error: messages[code], code, mediaApplication }, { status: code === "premium_required" ? 403 : 409 });
+    }
+    const appliedChannels = mediaApplication.appliedChannels;
 
     const nextPostByChannel = { ...currentPostByChannel };
     const nextImagesByChannel = { ...currentImagesByChannel };
     for (const other of actionChannels) {
-      if (targetChannels.includes(other) || readPublishChannelValue(nextImagesByChannel, other) !== undefined) continue;
+      if (appliedChannels.includes(other) || readPublishChannelValue(nextImagesByChannel, other) !== undefined) continue;
       const images = readCurrentChannelImages(other);
       if (images.length) nextImagesByChannel[other] = images;
     }
     const nextMediaModeByChannel = { ...currentMediaModeByChannel };
     const nextVideoByChannel = { ...currentVideoByChannel };
+    // Keep an untouched destination's legacy shared video before changing global mirrors.
+    for (const other of actionChannels) {
+      if (appliedChannels.includes(other) || readPublishChannelValue(nextVideoByChannel, other) !== undefined) continue;
+      const post = readPublishPost(currentPostByChannel, other);
+      const video = cleanPublishMedia(post.video || post.videoAsset || currentPayload.video || currentPayload.videoAsset || currentPublishPayload.video || currentPublishPayload.videoAsset);
+      const mode = readPublishChannelValue(currentMediaModeByChannel, other) || post.mediaMode;
+      if (video?.kind === "video" && (!mode || mode === "video")) {
+        nextVideoByChannel[other] = video;
+        nextMediaModeByChannel[other] = "video";
+      }
+    }
     const nextVideoSettingsByChannel = { ...currentVideoSettingsByChannel };
     const nextVideoFormatByChannel = { ...currentVideoFormatByChannel };
     const nextVideoAdaptationModeByChannel = {
@@ -2516,6 +2528,8 @@ export async function PATCH(request: Request) {
           imageUrl: effectiveMedia.url,
           video: null,
           videoAsset: null,
+          videoKey: null,
+          mediaType: "image",
           mediaMode: "images",
           editedByUser: true,
           editedAt,
@@ -2531,6 +2545,7 @@ export async function PATCH(request: Request) {
           imageUrl: "",
           video: effectiveMedia,
           videoAsset: effectiveMedia,
+          mediaType: "video",
           mediaMode: "video",
           editedByUser: true,
           editedAt,
@@ -2550,13 +2565,14 @@ export async function PATCH(request: Request) {
         file: null,
         attachment: null,
         attachments: [],
+        mediaType: "none",
         mediaMode: "none",
         editedByUser: true,
         editedAt,
       };
     };
 
-    for (const targetChannel of targetChannels) {
+    for (const targetChannel of appliedChannels) {
       const currentImages = readCurrentChannelImages(targetChannel);
       const rawMode = String(
         readPublishChannelValue(currentMediaModeByChannel, targetChannel) ||
@@ -2579,9 +2595,7 @@ export async function PATCH(request: Request) {
         if (mediaOperation === "append") {
           nextImages = [...sourceImages, media];
         } else {
-          const replaceIndex = sourceImages.length
-            ? Math.min(mediaIndex, sourceImages.length - 1)
-            : 0;
+          const replaceIndex = mediaIndex;
           nextImages = sourceImages.length ? [...sourceImages] : [];
           if (nextImages.length) nextImages[replaceIndex] = media;
           else nextImages.push(media);
@@ -2616,7 +2630,7 @@ export async function PATCH(request: Request) {
         }
       } else if (mediaOperation === "remove") {
         if (nextMode === "images" && currentImages.length) {
-          const removeIndex = Math.min(mediaIndex, currentImages.length - 1);
+          const removeIndex = mediaIndex;
           nextImages = currentImages.filter((_, index) => index !== removeIndex);
           nextMode = nextImages.length ? "images" : "none";
           effectiveMedia = nextImages[0] || null;
@@ -2648,7 +2662,7 @@ export async function PATCH(request: Request) {
     const currentAdaptation =
       asRecord(currentPayload.mediaAdaptationByChannel) || {};
     const nextAdaptation = { ...currentAdaptation };
-    for (const targetChannel of targetChannels) {
+    for (const targetChannel of appliedChannels) {
       const effectiveMedia = effectiveMediaByChannel.get(targetChannel) || null;
       nextReadiness[targetChannel] = buildPublishMediaReadiness(
         targetChannel,
@@ -2660,7 +2674,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const primaryChannel = targetChannels[0];
+    const primaryChannel = appliedChannels.includes(channel) ? channel : appliedChannels[0];
     const primaryMode = String(
       nextMediaModeByChannel[primaryChannel] || "none",
     );
@@ -2684,13 +2698,13 @@ export async function PATCH(request: Request) {
           : [];
 
     const manualFormatPatch = { mediaFormatVariants: null,
-      ...(targetChannels.includes("dailymotion") ? { dailymotionForKids: undefined } : {}),
+      ...(appliedChannels.includes("dailymotion") ? { dailymotionForKids: undefined } : {}),
       mediaFormatVariantsByChannel: Object.fromEntries(Object.entries(
         asRecord(currentPayload.mediaFormatVariantsByChannel) || asRecord(currentPublishPayload.mediaFormatVariantsByChannel) || {},
-      ).filter(([key]) => !targetChannels.includes(key as PublishChannelKey))),
+      ).filter(([key]) => !appliedChannels.includes(cleanPublishChannel(key) || key as PublishChannelKey))),
       imagesByPlacement: Object.fromEntries(Object.entries(
       asRecord(currentPayload.imagesByPlacement) || asRecord(currentPublishPayload.imagesByPlacement) || {},
-    ).filter(([key]) => !targetChannels.includes(key as PublishChannelKey))) };
+    ).filter(([key]) => !appliedChannels.includes(cleanPublishChannel(key) || key as PublishChannelKey))) };
     const nextPublishPayload = {
       ...currentPublishPayload,
       ...manualFormatPatch,
@@ -2707,6 +2721,8 @@ export async function PATCH(request: Request) {
       imageAsset: primaryMode === "images" ? primaryMedia : null,
       video: primaryMode === "video" ? primaryMedia : null,
       videoAsset: primaryMode === "video" ? primaryMedia : null,
+      videoKey: primaryMode === "video" ? currentPublishPayload.videoKey : null,
+      mediaType: primaryMode === "images" ? "image" : primaryMode,
     };
 
     const nextPayload = {
@@ -2719,6 +2735,7 @@ export async function PATCH(request: Request) {
       imageAsset: primaryMode === "images" ? primaryMedia : null,
       video: primaryMode === "video" ? primaryMedia : null,
       videoAsset: primaryMode === "video" ? primaryMedia : null,
+      videoKey: primaryMode === "video" ? currentPayload.videoKey : null,
       postByChannel: nextPostByChannel,
       imagesByChannel: nextImagesByChannel,
       videoByChannel: nextVideoByChannel,
@@ -2734,7 +2751,8 @@ export async function PATCH(request: Request) {
         : {}),
       lastManualEdit: {
         channel,
-        appliedToChannels: targetChannels,
+        appliedToChannels: appliedChannels,
+        mediaApplication,
         scope: applyToAllChannels ? "publication" : "channel",
         editedAt,
         editType: "publish_channel_media",
@@ -2758,7 +2776,7 @@ export async function PATCH(request: Request) {
     }
 
     const action = await refreshActionImageUrls(savedAction);
-    return NextResponse.json({ action, saved: true });
+    return NextResponse.json({ action, saved: true, mediaApplication });
   }
 
   if (editType === "campaign_recipients") {

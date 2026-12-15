@@ -314,15 +314,17 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     rememberWordPressDocument(keyFor(documentPath(id)),current);
     setDocument(previous=>previous?.id===current.id && previous.kind===current.kind && previous.revision===current.revision && JSON.stringify(previous)===JSON.stringify(current) ? previous : current);
   };
-  const loadSeoDocument = (id: number) => perform<SiteContentDetail & SiteContentAudit>(
+  const loadSeoDocument = (id: number, mode: "open" | "rankMathReload" = "open") => perform<SiteContentDetail & SiteContentAudit>(
     `/api/sites/wordpress/content/${kind}/${id}/audit?${query({ includeDocument: 1 })}`, "audit", result => {
       if (!result.audit || result.audit.contentRevision !== result.document?.revision) {
         clearWordPressReads();
         throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
       }
-      if(seoEditing.current && seoEditing.current.revision!==result.document.revision)throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
+      if(mode === "open" && seoEditing.current && seoEditing.current.revision!==result.document.revision)throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
       acceptDocument(id, result);
-      setSeoDraft(current=>current?.revision===result.document.revision?current:null);
+      // Only a validated Rank Math reload can resolve an uncertain write. Use
+      // the server values even if the write left the document revision intact.
+      setSeoDraft(current=>mode === "open" && current?.revision===result.document.revision?current:null);
       setAudit(result.audit);
       rememberWordPressAudit(keyFor(documentPath(id)),result.document,result.audit);
       rememberWordPressSeoScore(scoreScope,result.document,result.audit);
@@ -438,7 +440,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   };
   const refreshSeoDocument = async () => {
     if(!document)return false;
-    return Boolean(await loadSeoDocument(document.id));
+    return Boolean(await loadSeoDocument(document.id, "rankMathReload"));
   };
   const selectPart = (index:number,fields=false) => {
     if (busy || instruction.trim() || !parts[index]) return;

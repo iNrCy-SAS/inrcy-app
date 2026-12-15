@@ -1276,12 +1276,12 @@
   },
   {
     "id": "history-plan-1a8ac690ad846dbb",
-    "label": "Planning manuel — input (7659)",
+    "label": "Importer une image ou remplacer explicitement une vidéo",
     "domain": "media",
     "sourceFiles": [
       "app/dashboard/agent/AgentClient.tsx"
     ],
-    "sourceAnchor": "<input\n                id=\"agent-publish-media-image\"\n                type=\"file\"\n                accept=\"image/jpeg,image/png,image/webp\"\n                multiple\n                onChange={(event) => {\n                  const remaining = M",
+    "sourceAnchor": "<input\n                id=\"agent-publish-media-image\"\n                type=\"file\"\n                accept=\"image/jpeg,image/png,image/webp\"\n                multiple={publishMediaPreview?.kind !== \"video\"}\n                onChange={(event) => {\n                  const remaining = publishMediaPreview?.kind === \"video\" ? 1 : Math.max(\n                    0,\n                    publishImageMaxCount - publishImageCount,\n                  );\n                  const files = Array.from(event.currentTarget.files || []).slice(\n                    0,\n                    remaining,\n                  );\n                  void (async () => {\n                    for (const file of files) {\n                      await uploadPublishMedia(file, publishMediaPreview?.kind === \"video\" ? \"replace\" : \"append\");\n                    }\n                  })();\n                  event.currentTarget.value = \"\";\n                }}\n                disabled={\n                  publishMediaUploadState === \"saving\" ||\n                  channelRequiresVideo(activePreviewChannel) ||\n                  publishImageLimitReached\n                }\n              />",
     "capabilityId": "media.read",
     "toolNames": [
       "searchMedia",
@@ -1295,9 +1295,9 @@
     ],
     "testAnchor": "Basic manual schedule text/media edits use signed previews, native CAS and owned assets without publishing",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#input:793e6e63a3e2f90a:1"
+      "app/dashboard/agent/AgentClient.tsx#input:e6b13e332233465b:1"
     ],
-    "notes": "Geste personnel requis dans le navigateur. Le fichier est choisi sur cet appareil avant insertion dans la programmation. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées.",
+    "notes": "Le professionnel choisit un fichier local. Dans une galerie image, l’import ajoute dans la limite du canal ; pour une vidéo courante, le choix libellé Remplacer importe une seule image en remplacement explicite. Le geste du navigateur et les droits natifs restent personnels ; aucune génération ni publication implicite.",
     "handoffReason": "Le professionnel choisit le fichier local dans le sélecteur du navigateur ; l’assistant ne peut pas inventer un chemin ni autoriser cet accès."
   },
   {
@@ -1425,13 +1425,42 @@
     "notes": "Équivalent serveur disponible ; il ne prouve pas l’activation de ce contrôle dans l’écran monté. L’outil dédié peut remplacer/ajouter/retirer un média possédé par canal ; le fichier local reste un choix personnel et l’application à tous les canaux n’est pas déduite. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
   },
   {
-    "id": "history-plan-b85201c9cdb69daa",
-    "label": "Utiliser ce média sur tous les canaux de cette publication.",
+    "id": "history-plan-1cbb4e9bae61545c",
+    "label": "Remplacer explicitement l’image à la même position sur les canaux",
     "domain": "navigation",
     "sourceFiles": [
-      "app/dashboard/agent/AgentClient.tsx"
+      "app/dashboard/agent/AgentClient.tsx",
+      "app/dashboard/_hooks/useInrAssistantScheduledPublicationControls.ts",
+      "lib/publicationMediaApplication.ts"
     ],
-    "sourceAnchor": "<button\n                type=\"button\"\n                onClick={applyCurrentPublishMediaEverywhere}\n                disabled={\n                  publishMediaUploadState === \"saving\" ||\n                  !currentPublishMediaRecord ||\n        ",
+    "sourceAnchor": "<button\n                  type=\"button\"\n                  onClick={() => void applyCurrentPublishMediaEverywhere(\"replace\")}\n                  disabled={Boolean(publishMediaApplyDisabledReason)}\n                  title={i18nT(\"replace_media_everywhere_help\")}\n                >\n                  {i18nT(\"replace_media_everywhere\", { position: publishMediaPreview.activeIndex + 1 })}\n                </button>",
+    "capabilityId": "navigation.local-controls",
+    "toolNames": [
+      "controlLocalInterface"
+    ],
+    "mode": "handoff",
+    "coverageStatus": "human_required",
+    "testFiles": [
+      "tests/inragent/inragent-media-apply-browser.test.mts"
+    ],
+    "testAnchor": "the actual media footer shows a durable inline success, skipped destinations and a visible disabled reason at desktop and mobile widths",
+    "controlIds": [
+      "app/dashboard/agent/AgentClient.tsx#button:1cbb4e9bae61545c:1"
+    ],
+    "notes": "L’assistant peut ouvrir le média de la programmation avec le contrôle natif scheduled_publication_media.open puis laisse le professionnel choisir le bouton de remplacement et la position visibles. Aucun binding apply_to_all n’est utilisé pour imiter cette action : ce binding ajoute l’image. Le bouton humain remplace seulement la position existante, conserve les autres images et ignore les destinations incompatibles ou sans cet emplacement. Résultat sous les boutons ; brouillon à enregistrer, sans publication implicite.",
+    "handoffReason": "Le hook natif ne possède pas de sélection distincte de remplacement global d’image. Le professionnel confirme ce choix de remplacement dans l’éditeur média ouvert ; l’assistant ne le substitue pas à l’ajout."
+  },
+  {
+    "id": "history-plan-b85201c9cdb69daa",
+    "label": "Ajouter l’image aux canaux de cette publication ou remplacer par la vidéo affichée",
+    "domain": "navigation",
+    "sourceFiles": [
+      "app/dashboard/agent/AgentClient.tsx",
+      "app/dashboard/_hooks/useInrAssistantScheduledPublicationControls.ts",
+      "app/dashboard/agent/_lib/agent.schedule.ts",
+      "lib/publicationMediaApplication.ts"
+    ],
+    "sourceAnchor": "<button\n                type=\"button\"\n                onClick={() => void applyCurrentPublishMediaEverywhere()}\n                disabled={Boolean(publishMediaApplyDisabledReason)}\n                title={i18nT(publishMediaPreview?.kind === \"image\" ? \"apply_media_everywhere_help\" : \"replace_video_everywhere_help\")}\n              >\n                {i18nT(publishMediaPreview?.kind === \"image\" ? \"apply_media_everywhere\" : \"replace_video_everywhere\")}\n              </button>",
     "capabilityId": "navigation.local-controls",
     "toolNames": [
       "controlLocalInterface"
@@ -1443,9 +1472,15 @@
     ],
     "testAnchor": "the actual scheduled editor hook keeps channel options media navigation and owned selection within the active session",
     "controlIds": [
-      "app/dashboard/agent/AgentClient.tsx#button:537748b73632d6c5:1"
+      "app/dashboard/agent/AgentClient.tsx#button:436defae5fa40a7e:1"
     ],
-    "notes": "UI locale Basic uniquement sous scheduledEditSession et droits natifs. Ouvrir/fermer le média natif, choisir un index existant/précédent/suivant, ou apply_to_all explicitement demandé ; le readback du payload local vérifie les modifications exactes. Compte/acteur/source/canal/révision et rendu contrôlés ; ne publie ni ne persiste un Agent. Contrôle natif AgentWorkspaceClient ; restrictions du compte et de l’offre conservées."
+    "notes": "UI locale Basic sous scheduledEditSession et droits natifs seulement. La sélection apply_to_all copie l’image affichée par ajout idempotent, ou remplace par la vidéo affichée ; elle ne remplace jamais implicitement une vidéo par une image. Portée limitée aux canaux compatibles de la publication consultée. Le readback vérifie la signature exacte du brouillon local, sans enregistrement ni publication. Les motifs de canaux conservés restent affichés ; le succès local demande d’enregistrer la programmation. Compte, acteur, canal et révision contrôlés. Le choix distinct de remplacement d’image reste humain.",
+    "additionalProofs": [
+      {
+        "file": "tests/inragent/inragent-apply-media-choice-runtime.test.mts",
+        "testAnchor": "the actual image copy callback adds the selected second image by default instead of replacing existing galleries"
+      }
+    ]
   },
   {
     "id": "history-plan-fd2875227d89cbf7",

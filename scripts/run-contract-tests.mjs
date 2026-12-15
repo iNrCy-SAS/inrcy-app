@@ -2,7 +2,7 @@ import { readdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { contractTestBatches } from "./contract-test-batches.mjs";
+import { contractTestBatches, selectContractTestShard } from "./contract-test-batches.mjs";
 
 const repositoryRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -26,17 +26,17 @@ async function collectContractTests(directory) {
   return files;
 }
 
-const testFiles = (await collectContractTests(testsRoot)).sort((left, right) =>
-  left.localeCompare(right),
-);
-const relativeTestFiles = testFiles.map((filePath) =>
-  path.relative(repositoryRoot, filePath),
-);
+// Keep shard membership independent of the runner's locale and path separator.
+const testFiles = (await collectContractTests(testsRoot))
+  .map((filePath) => path.relative(repositoryRoot, filePath).split(path.sep).join("/"))
+  .sort();
 
 if (testFiles.length === 0) {
   throw new Error("No contract tests were found under tests/.");
 }
 
+const shard = process.env.CONTRACT_TEST_SHARD;
+const selectedFiles = selectContractTestShard(testFiles, shard);
 const requestedConcurrency = Number.parseInt(
   process.env.CONTRACT_TEST_CONCURRENCY || "4",
   10,
@@ -45,11 +45,10 @@ const concurrency = Number.isFinite(requestedConcurrency)
   ? Math.max(1, Math.min(requestedConcurrency, 8))
   : 4;
 
-console.log(
-  `[contracts] Running ${testFiles.length} files with concurrency ${concurrency}.`,
-);
+const scope = shard ? `Shard ${shard} running ${selectedFiles.length} of ${testFiles.length}` : `Running ${testFiles.length}`;
+console.log(`[contracts] ${scope} files with concurrency ${concurrency}.`);
 
-const batches = contractTestBatches(relativeTestFiles);
+const batches = contractTestBatches(selectedFiles);
 let exitCode = 0;
 for (const [index, batch] of batches.entries()) {
   if (batches.length > 1) console.log(`[contracts] Batch ${index + 1}/${batches.length}: ${batch.length} files.`);

@@ -53,7 +53,8 @@ test("les galeries héritées et les révisions conservent cinq images et respec
   assert.equal(updateScheduledEditPublishMedia(edited, "x", fifth, 3, "append"), edited);
   assert.equal(updateScheduledEditPublishMedia(edited, "gmb", fifth, 0, "append"), edited);
   const editedGoogle = updateScheduledEditPublishMedia(edited, "gmb", fifth, 4, "replace");
-  assert.equal(extractPublishMediaPreview(editedGoogle, "gmb").url, fifth.url);
+  assert.equal(editedGoogle, edited, "une cinquième position absente ne remplace jamais la première image Google");
+  assert.equal(extractPublishMediaPreview(editedGoogle, "gmb").url, images[0].url);
   assert.equal(extractPublishMediaPreview(editedGoogle, "facebook", 4).url, fifth.url);
   assert.equal(extractPublishMediaPreview(editedGoogle, "facebook", 0).url, images[0].url);
 });

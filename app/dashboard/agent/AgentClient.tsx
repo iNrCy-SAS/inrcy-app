@@ -35,6 +35,7 @@ import { readInrAgentThreadsPublicationSettings, applyInrAgentThreadsPublication
 import { useDashboardViewerAccess } from "../_components/DashboardViewerAccessProvider";
 import { useLocale, useTranslations } from "next-intl";
 import { getLocalizedErrorMessage } from "@/lib/userFacingErrors";
+import type { PublicationMediaApplication } from "@/lib/publicationMediaApplication";
 
 import {
   useEffect,
@@ -365,6 +366,7 @@ import {
   scheduledAutomationKey,
   scheduledActionToPreparedAction,
   updateScheduledEditPublishText,
+  planScheduledEditPublishMedia,
   updateScheduledEditPublishMedia,
   updateScheduledEditPublishPlacement,
   updateScheduledEditPinterestBoard,
@@ -727,6 +729,12 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
   const [publishMediaUploadState, setPublishMediaUploadState] = useState<
     "idle" | "saving"
   >("idle");
+  const [publishMediaApplyFeedback, setPublishMediaApplyFeedback] = useState<{
+    scope: string;
+    tone: "success" | "info" | "error";
+    message: string;
+    skipped?: string;
+  } | null>(null);
   const [mediaOptimizerRequest, setMediaOptimizerRequest] =
     useState<AgentMediaOptimizerRequest | null>(null);
   const [mediaOptimizerQueue, setMediaOptimizerQueue] = useState<
@@ -1746,11 +1754,27 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       : publishMediaPreview?.kind === "image"
       ? "🪄"
       : "✨";
-  const currentPublishMediaRecord = getPublishMediaRecord(
-    selectedPreparedAction,
-    activePreviewChannel,
-    publishMediaActiveIndex
-  );
+  // The visible gallery filters unreadable legacy records before indexing.
+  // Copy the exact visible item rather than indexing the unfiltered records again.
+  const currentPublishMediaRecord =
+    publishMediaPreview?.items[publishMediaPreview.activeIndex]?.record ?? null;
+  const publishMediaApplyScope = JSON.stringify([
+    actorUserId, activeAccountId, selectedPreparedAction?.id, activePreviewChannel,
+    publishMediaPreview?.activeIndex,
+    firstSafeString(currentPublishMediaRecord?.id, currentPublishMediaRecord?.storagePath,
+      currentPublishMediaRecord?.storage_path, currentPublishMediaRecord?.url),
+  ]);
+  const publishMediaApplyDisabledReason = publishMediaUploadState === "saving"
+    ? i18nT("media_apply_saving")
+    : !canEditSelectedPublication
+      ? i18nT("media_apply_locked")
+      : !currentPublishMediaRecord
+        ? i18nT("media_apply_missing")
+        : preparedChannels.length < 2
+          ? i18nT("media_apply_single_channel")
+          : null;
+  const visiblePublishMediaApplyFeedback =
+    publishMediaApplyFeedback?.scope === publishMediaApplyScope ? publishMediaApplyFeedback : null;
 
   const publishParagraphs = isPublishView
     ? publishPostParagraphs(
@@ -2229,27 +2253,29 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       showNotice(i18nT("youtube_requires_video"));
       return false;
     }
-    if (item.media_type === "image" && publishImageLimitReached) {
+    const mutation: PublishMediaMutation =
+      item.media_type === "image" && publishMediaPreview?.kind !== "video" ? "append" : "replace";
+    if (item.media_type === "image" && mutation === "append" && publishImageLimitReached) {
       showNotice(i18nT("max_images_channel", { count: publishImageMaxCount }));
       return false;
     }
     setPublishMediaUploadState("saving");
     try {
-      const mutation: PublishMediaMutation =
-        item.media_type === "image" ? "append" : "replace";
       await savePublishMediaPatch(mediaPatchFromLibraryItem(item), mutation);
       if (item.media_type === "image") {
         setPublishMediaActiveIndex(
-          Math.min(publishImageCount, publishImageMaxCount - 1)
+          mutation === "append" ? Math.min(publishImageCount, publishImageMaxCount - 1) : 0
         );
-        showNotice(i18nT("publish_image_added"));
+        showNotice(i18nT(mutation === "append" ? "publish_image_added" : "publish_image_updated"));
       } else {
         setPublishMediaActiveIndex(0);
         showNotice(i18nT("publish_video_updated"));
       }
       return true;
-    } catch {
-      showNotice(i18nT("publish_media_update_failed"));
+    } catch (error) {
+      const message = getLocalizedErrorMessage(error, locale, i18nT("publish_media_update_failed"));
+      setPublishMediaApplyFeedback({ scope: publishMediaApplyScope, tone: "error", message });
+      showNotice(message);
       return false;
     } finally {
       setPublishMediaUploadState("idle");
@@ -2550,6 +2576,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       return;
     }
     setPublishEditChoiceOpen(false);
+    setPublishMediaApplyFeedback(null);
     setPublishMediaActiveIndex(0);
     setPublishMediaPreviewOpen(true);
   }
@@ -2760,6 +2787,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       requireExactTarget?: boolean;
     } = {}
   ) {
+    setPublishMediaApplyFeedback(null);
     const explicitActionId = String(options.actionId || "").trim();
     const targetActionId = explicitActionId || selectedPreparedAction?.id || "";
     const targetChannel = options.channel || activePreviewChannel;
@@ -2778,6 +2806,13 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       if (targetActionId !== scheduledEditSession.action.id) {
         throw new Error(i18nT("publish_media_update_failed"));
       }
+      const mediaApplication = planScheduledEditPublishMedia(
+        scheduledEditSession.action, targetChannel, media, targetMediaIndex, mutation,
+        options.applyToAllChannels ? preparedChannels : []
+      );
+      if (!options.applyToAllChannels && !mediaApplication.appliedChannels.length && mediaApplication.skippedChannels.length) {
+        throw new Error(i18nT(`media_apply_skip_${mediaApplication.skippedChannels[0].code}`));
+      }
       updateScheduledEditAction((action) =>
         updateScheduledEditPublishMedia(
           action,
@@ -2788,7 +2823,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           options.applyToAllChannels ? preparedChannels : []
         )
       );
-      return;
+      return mediaApplication;
     }
 
     await publishSoundtrackQueuesRef.current.get(targetActionId)?.flush();
@@ -2812,6 +2847,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     )) as {
       action?: AgentPreparedAction;
       error?: string;
+      mediaApplication?: PublicationMediaApplication;
     };
 
     if (
@@ -2829,6 +2865,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
       )
     );
     if (inrAgentPublicationNeedsRevisionReview(updatedAction.payload)) await refreshScheduledActions(true);
+    return payload.mediaApplication;
   }
 
   async function savePublishPlacement(
@@ -3122,7 +3159,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
 
   async function uploadPublishMedia(
     file: File | null | undefined,
-    mutation: Extract<PublishMediaMutation, "append" | "replace"> = "append"
+    mutation: Extract<PublishMediaMutation, "append" | "replace"> = publishMediaPreview?.kind === "video" ? "replace" : "append"
   ) {
     if (
       !file ||
@@ -3303,8 +3340,10 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
           ? i18nT("publish_image_added")
           : i18nT("publish_image_updated")
       );
-    } catch {
-      showNotice(i18nT("publish_media_update_failed"));
+    } catch (error) {
+      const message = getLocalizedErrorMessage(error, locale, i18nT("publish_media_update_failed"));
+      setPublishMediaApplyFeedback({ scope: publishMediaApplyScope, tone: "error", message });
+      showNotice(message);
     } finally {
       setPublishMediaUploadState("idle");
     }
@@ -3340,38 +3379,52 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     }
   }
 
-  async function applyCurrentPublishMediaEverywhere() {
+  async function applyCurrentPublishMediaEverywhere(
+    mutation: "append" | "replace" = publishMediaPreview?.kind === "image" ? "append" : "replace"
+  ) {
     if (
       !currentPublishMediaRecord ||
       !activePreviewChannel ||
+      !canEditSelectedPublication ||
       preparedChannels.length < 2 ||
       publishMediaUploadState === "saving"
     ) {
       return;
     }
-    if (publishMediaPreview?.kind === "image" && preparedChannels.includes("dailymotion")) {
-      showNotice(boosterT("dailymotion_video_required"));
-      return;
-    }
-    if (
-      publishMediaPreview?.kind === "image" &&
-      preparedChannels.includes("youtube")
-    ) {
-      showNotice(i18nT("youtube_requires_video"));
-      return;
-    }
-
     setPublishMediaUploadState("saving");
+    setPublishMediaApplyFeedback(null);
     setNotice(null);
     try {
-      await savePublishMediaPatch(currentPublishMediaRecord, "replace", {
+      const result = await savePublishMediaPatch(currentPublishMediaRecord, mutation, {
         applyToAllChannels: true,
+        mediaIndex: publishMediaPreview?.activeIndex ?? 0,
       });
-      showNotice(i18nT("publish_media_applied_everywhere"));
+      if (!result) throw new Error(i18nT("publish_media_update_failed"));
+      const channelLabels = (channels: string[]) => channels.map(channel =>
+        agentChannelLabel(apiChannelToUi[channel] || channel as ChannelKey, runtimeT)
+      ).join(", ");
+      const skipped = result.skippedChannels.length
+        ? i18nT("media_apply_skipped", {
+            channels: result.skippedChannels.map(item => `${channelLabels([item.channel])} (${i18nT(`media_apply_skip_${item.code}`)})`).join(", "),
+          })
+        : undefined;
+      const message = result.appliedChannels.length
+        ? i18nT(scheduledEditSession ? "media_apply_pending_success" : "media_apply_success", {
+            count: result.appliedChannels.length,
+            channels: channelLabels(result.appliedChannels),
+          })
+        : result.unchangedChannels.length
+          ? i18nT("media_apply_unchanged")
+          : i18nT("media_apply_no_compatible_channel");
+      setPublishMediaApplyFeedback({
+        scope: publishMediaApplyScope,
+        tone: result.appliedChannels.length ? "success" : result.unchangedChannels.length ? "info" : "error",
+        message,
+        skipped,
+      });
     } catch (error) {
-      showNotice(
-        getLocalizedErrorMessage(error, locale, i18nT("publish_media_update_failed"))
-      );
+      setPublishMediaApplyFeedback({ scope: publishMediaApplyScope, tone: "error",
+        message: getLocalizedErrorMessage(error, locale, i18nT("publish_media_update_failed")) });
     } finally {
       setPublishMediaUploadState("idle");
     }
@@ -5504,8 +5557,8 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
     mediaOpen: publishMediaPreviewOpen, mediaCount: publishMediaPreview?.items?.length || (publishMediaPreview?.url ? 1 : 0), mediaIndex: publishMediaActiveIndex,
     mediaAvailable: Boolean(publishMediaPreview?.url), mediaGhost: activeThreadsGhost, libraryOpen: publishMediaLibraryPickerOpen, studioOpen: Boolean(studio),
     canGenerate: manualStudioCredits.generateAllowed, canModify: manualStudioCredits.modifyAllowed, mediaKind: publishMediaPreview?.kind ?? null,
-    mediaAllAllowed: Boolean(currentPublishMediaRecord && activePreviewChannel && preparedChannels.length > 1 && !(publishMediaPreview?.kind === "image" && preparedChannels.some(channelRequiresVideo))),
-    expectedMediaAllSignature: scheduledEditSession && activePreviewChannel && currentPublishMediaRecord ? preparedActionDirtySignature(updateScheduledEditPublishMedia(scheduledEditSession.action, activePreviewChannel, currentPublishMediaRecord, publishMediaActiveIndex, "replace", preparedChannels)) : "",
+    mediaAllAllowed: Boolean(currentPublishMediaRecord && activePreviewChannel && canEditSelectedPublication && preparedChannels.length > 1),
+    expectedMediaAllSignature: scheduledEditSession && activePreviewChannel && currentPublishMediaRecord ? preparedActionDirtySignature(updateScheduledEditPublishMedia(scheduledEditSession.action, activePreviewChannel, currentPublishMediaRecord, publishMediaPreview?.activeIndex ?? 0, publishMediaPreview?.kind === "image" ? "append" : "replace", preparedChannels)) : "",
     openMedia: openPublishMediaEditor, closeMedia: () => setPublishMediaPreviewOpen(false), setMediaIndex: setPublishMediaActiveIndex, setLibraryOpen: setPublishMediaLibraryPickerOpen,
     openStudio: async (mode, canContinue) => { if (!canContinue() || !scheduledEditSession) throw new Error("scheduled_editor_stale"); if (mode === "generate") await openScheduledMediaGeneration(canContinue); else if (mode === "modify" || publishMediaPreview?.kind === "image") await openPublishImageInStudio(mode, canContinue); else await openPublishVideoInStudio(canContinue); },
     applyMediaAll: async canContinue => { if (!canContinue() || !scheduledEditSession) throw new Error("scheduled_editor_stale"); await applyCurrentPublishMediaEverywhere(); },
@@ -7854,9 +7907,9 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 id="agent-publish-media-image"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                multiple
+                multiple={publishMediaPreview?.kind !== "video"}
                 onChange={(event) => {
-                  const remaining = Math.max(
+                  const remaining = publishMediaPreview?.kind === "video" ? 1 : Math.max(
                     0,
                     publishImageMaxCount - publishImageCount,
                   );
@@ -7866,7 +7919,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   );
                   void (async () => {
                     for (const file of files) {
-                      await uploadPublishMedia(file);
+                      await uploadPublishMedia(file, publishMediaPreview?.kind === "video" ? "replace" : "append");
                     }
                   })();
                   event.currentTarget.value = "";
@@ -7907,7 +7960,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                 <LocalMediaUploadChoice
                   disabled={publishMediaUploadState === "saving"}
                   triggerIcon={<span aria-hidden>＋</span>}
-                  triggerLabel={i18nT("ajouter_87c57ed1")}
+                  triggerLabel={i18nT(publishMediaPreview?.kind === "video" ? "replace_source_media" : "ajouter_87c57ed1")}
                   image={{
                     onSelect: () =>
                       document.getElementById("agent-publish-media-image")?.click(),
@@ -7922,7 +7975,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                             })
                           : undefined,
                     detail: INR_MEDIA_IMAGE_FORMATS_LABEL,
-                    maxSelection: Math.max(
+                    maxSelection: publishMediaPreview?.kind === "video" ? 1 : Math.max(
                       0,
                       publishImageMaxCount - publishImageCount,
                     ),
@@ -7940,7 +7993,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   disabled={publishMediaUploadState === "saving"}
                 >
                   <span aria-hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m3 16 5-5 4 4 3-3 6 6" /><circle cx="16" cy="9" r="1.5" /></svg></span>
-                  <strong>{i18nT("mediatheque_e4fa8e31")}</strong>
+                  <strong>{i18nT(publishMediaPreview?.kind === "video" ? "replace_from_library" : "mediatheque_e4fa8e31")}</strong>
                 </button>
                 {isMobileHeader && !channelRequiresVideo(activePreviewChannel) ? (
                 <label
@@ -7981,7 +8034,7 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
 
             <MediaLibraryPickerModal
               open={publishMediaLibraryPickerOpen}
-              title={i18nT("ajouter_depuis_la_mediatheque_d0f700b2")}
+              title={i18nT(publishMediaPreview?.kind === "video" ? "replace_from_library" : "ajouter_depuis_la_mediatheque_d0f700b2")}
               subtitle={i18nT("add_media")}
               accept={channelRequiresVideo(activePreviewChannel) ? "video" : "all"}
               multiple={false}
@@ -8020,19 +8073,39 @@ function AgentWorkspaceClient({ workspace, manualPlanningOnly = false }: { works
                   ? i18nT("supprimer_cette_image_785aa49a")
                   : i18nT("supprimer_le_media_eb76b6ba")}
               </button>
+              {publishMediaPreview?.kind === "image" ? (
+                <button
+                  type="button"
+                  onClick={() => void applyCurrentPublishMediaEverywhere("replace")}
+                  disabled={Boolean(publishMediaApplyDisabledReason)}
+                  title={i18nT("replace_media_everywhere_help")}
+                >
+                  {i18nT("replace_media_everywhere", { position: publishMediaPreview.activeIndex + 1 })}
+                </button>
+              ) : null}
               <button
                 type="button"
-                onClick={applyCurrentPublishMediaEverywhere}
-                disabled={
-                  publishMediaUploadState === "saving" ||
-                  !currentPublishMediaRecord ||
-                  preparedChannels.length < 2
-                }
-                title={i18nT("apply_media_everywhere_help")}
+                onClick={() => void applyCurrentPublishMediaEverywhere()}
+                disabled={Boolean(publishMediaApplyDisabledReason)}
+                title={i18nT(publishMediaPreview?.kind === "image" ? "apply_media_everywhere_help" : "replace_video_everywhere_help")}
               >
-                {i18nT("apply_media_everywhere")}
+                {i18nT(publishMediaPreview?.kind === "image" ? "apply_media_everywhere" : "replace_video_everywhere")}
               </button>
             </div>
+            <small className={styles.publishMediaApplyHelp}>
+              {publishMediaApplyDisabledReason || i18nT("media_apply_publication_scope")}
+            </small>
+            {visiblePublishMediaApplyFeedback ? (
+              <div
+                className={styles.publishMediaApplyFeedback}
+                data-tone={visiblePublishMediaApplyFeedback.tone}
+                role={visiblePublishMediaApplyFeedback.tone === "error" ? "alert" : "status"}
+                aria-live="polite"
+              >
+                <strong>{visiblePublishMediaApplyFeedback.message}</strong>
+                {visiblePublishMediaApplyFeedback.skipped ? <small>{visiblePublishMediaApplyFeedback.skipped}</small> : null}
+              </div>
+            ) : null}
               </aside>
             </div>
           </section>

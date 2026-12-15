@@ -24,11 +24,11 @@ test("iNrAgent appends scheduled images without replacing the selected image", (
   );
   assert.match(
     scheduledMediaSource,
-    /item\.media_type === "image" \? "append" : "replace"/,
+    /item\.media_type === "image" && publishMediaPreview\?\.kind !== "video" \? "append" : "replace"/,
   );
   assert.match(
     scheduledMediaSource,
-    /uploadPublishMedia\([\s\S]*?= "append"/,
+    /uploadPublishMedia\([\s\S]*?publishMediaPreview\?\.kind === "video" \? "replace" : "append"/,
   );
 });
 
@@ -61,9 +61,12 @@ test("the image gallery is capped at five in the UI and API", () => {
   assert.match(api, /mediaOperation: "append" \| "replace" \| "remove"/);
   assert.match(
     api,
-    /readCurrentChannelImages\(targetChannel\)\.length >=\s*getPublicationMaxImageCountForChannel\(targetChannel\)/,
+    /const mediaApplication = planPublicationMediaApplication\(/,
   );
-  assert.match(api, /status: 409/);
+  const application = read("lib/publicationMediaApplication.ts");
+  assert.match(application, /images\.length >= limit/);
+  assert.match(application, /code = "image_limit"/);
+  assert.match(api, /code === "premium_required" \? 403 : 409/);
 });
 
 test("removing an image removes only the active index", () => {

@@ -11,12 +11,80 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    # Keep the runner compatible with the pinned Playwright browser dependencies.
+  checks:
     runs-on: ubuntu-24.04
-    # The contract suite also verifies iPad layouts with WebKit.
-    # Full contracts now exceed 25 minutes before the production build.
-    timeout-minutes: 60
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Lint hygiene (no new unused or hook warnings)
+        run: npm run lint:hygiene
+
+      - name: Tooling contracts
+        run: npm run test:tooling
+
+      - name: Typecheck
+        run: npm run typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Configure reliable Ubuntu APT downloads
+        timeout-minutes: 3
+        run: node scripts/configure-ci-apt.mjs
+
+      - name: Install Chromium and WebKit for layout contract tests
+        timeout-minutes: 10
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Contract tests
+        run: npm run test:contracts
+        env:
+          CONTRACT_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+
+      # Repeat the tablet contracts in WebKit once, in addition to the default suite.
+      - name: WebKit iPad layout contracts
+        if: matrix.shard == 1
+        run: node --test --experimental-strip-types tests/dashboard/personalization-tablet-zones-browser.test.mts tests/dashboard/dashboard-header-tool-overlay-browser.test.mts
+        env:
+          INRCY_PERSONALIZATION_BROWSER: webkit
+          INRCY_DASHBOARD_LAYOUT_BROWSER: webkit
+
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     env:
       # Supabase
@@ -95,41 +163,11 @@ jobs:
         env:
           STRICT: "0"
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Lint hygiene (no new unused or hook warnings)
-        run: npm run lint:hygiene
-
-      - name: Tooling contracts
-        run: npm run test:tooling
-
-      - name: Typecheck
-        run: npm run typecheck
-        env:
-          NODE_OPTIONS: --max-old-space-size=8192
-
-      - name: Configure reliable Ubuntu APT downloads
-        timeout-minutes: 3
-        run: node scripts/configure-ci-apt.mjs
-
-      - name: Install Chromium and WebKit for layout contract tests
-        timeout-minutes: 10
-        run: npx playwright install --with-deps chromium webkit
-
-      - name: Contract tests
-        run: npm run test:contracts
-
-      - name: WebKit iPad layout contracts
-        run: node --test --experimental-strip-types tests/dashboard/personalization-tablet-zones-browser.test.mts tests/dashboard/dashboard-header-tool-overlay-browser.test.mts
-        env:
-          INRCY_PERSONALIZATION_BROWSER: webkit
-          INRCY_DASHBOARD_LAYOUT_BROWSER: webkit
-
       - name: Build
         run: npm run build
         env:
           NODE_OPTIONS: --max-old-space-size=8192
+          INRCY_KEEP_NEXT_CACHE: "1"
 
       - name: Upload Next.js build
         uses: actions/upload-artifact@v6
@@ -141,10 +179,27 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
+  # Preserve the original required check, including failures from any shard.
+  build:
+    runs-on: ubuntu-24.04
+    needs: [checks, contracts, compile]
+    if: ${{ !cancelled() }}
+    timeout-minutes: 5
+    steps:
+      - name: Require all build checks
+        run: |
+          test "${{ needs.checks.result }}" = success
+          test "${{ needs.contracts.result }}" = success
+          test "${{ needs.compile.result }}" = success
+
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    needs: build
+    needs: compile
+    # One shared write-enabled test account across PRs and main.
+    concurrency:
+      group: inrcy-ci-e2e-account
+      queue: max
 
     # Feature branches and manual runs verify the build without E2E writes.
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false)

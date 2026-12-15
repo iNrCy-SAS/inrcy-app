@@ -16,9 +16,11 @@ function fixture({bridge=true,failWrite=false,status='publish'}={}) {
   if(request.path.endsWith('/preview'))return {ok:true,accountId:ACCOUNT,preview:{...sanitizeWordPressPreview('<!doctype html><html><head></head><body><h1>Atelier local</h1></body></html>',page.url),revision:page.revision,scriptsDisabled:true}};
   if(request.path.endsWith('/rank-math')){
    if(request.body.operation==='suggest')return {ok:true,accountId:ACCOUNT,title:'Artisan local — votre projet sur mesure',description:'Découvrez les prestations de notre atelier local. Contactez notre équipe pour étudier un projet adapté à vos besoins.'};
-   if(failWrite)return {ok:false,code:'SITE_RECONCILIATION_REQUIRED'};
+   if(failWrite===true)return {ok:false,code:'SITE_RECONCILIATION_REQUIRED'};
    counter++;page.rankMath={revision:String(counter).repeat(64),title:request.body.operation==='undo'?'%title%':request.body.title,description:request.body.operation==='undo'?'':request.body.description,canUndo:request.body.operation!=='undo'};
-   page.revision=String(counter+3).repeat(64);return {ok:true,accountId:ACCOUNT,rankMath:page.rankMath};
+   page.revision=String(counter+3).repeat(64);
+   if(failWrite==='lost-ack')return {ok:false,code:'SITE_RECONCILIATION_REQUIRED'};
+   return {ok:true,accountId:ACCOUNT,rankMath:page.rankMath};
   }
  };
 }
@@ -43,7 +45,12 @@ for(const engine of [chromium,webkit])test(engine.name()+' Rank Math suggests wi
   await button(page,'↶ '+c.undo).click();await page.waitForFunction(()=>dialogs.length===1);assert.equal(posts().length,2);await page.evaluate(()=>dialogs.shift().resolve(true));
   await page.waitForFunction(()=>!document.querySelector('[data-rank-math-controls] button')?.disabled);await page.getByText(c.automatic,{exact:true}).first().waitFor({state:'attached'});
   assert.equal(posts()[2].body.operation,'undo');assert.equal(posts()[2].body.confirm,true);assert.equal(posts()[2].body.seoRevision,'2'.repeat(64));
-  assert.equal(requests.filter(req=>req.path.endsWith('/pages/12')).length,0,'opening and refreshing SEO reuse the document read for the audit');
+  const reads=requests.filter(req=>req.path.endsWith('/pages/12'));
+  assert.ok(reads.length<=1&&reads.every(req=>req.method==='GET'&&req.prefetch),'only the optional list prefetch may read the standalone document');
+  const audits=requests.filter(req=>req.path.endsWith('/pages/12/audit'));
+  assert.equal(audits.length,3,'open, apply and undo each refresh the audit exactly once');
+  assert.ok(audits.every(req=>req.method==='GET'&&req.query.get('includeDocument')==='1'),'each audit includes the document');
+  assert.deepEqual(posts().map(req=>req.body.operation),['suggest','apply','undo']);
   assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),true);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
@@ -64,12 +71,20 @@ test('iNrStudio Rank Math uses 20 credits only for suggestion, preserving manual
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
-test('uncertain Rank Math write blocks retries until explicit reload and does not claim saved',async()=>{
+for(const failWrite of [true,'lost-ack'])test('uncertain Rank Math write blocks retries until explicit reload and does not claim saved: '+(failWrite===true?'unchanged revision':'write applied but acknowledgement lost'),async()=>{
  const browser=await chromium.launch();try{
-  const {page,requests,errors}=await open(browser,{failWrite:true});
+  const {page,requests,errors}=await open(browser,{failWrite});
   await page.locator('#wordpress-rank-math-snippet textarea').first().fill('Nouveau titre local');await button(page,c.apply).click();await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(true));
   await page.getByText(c.uncertain,{exact:true}).waitFor();assert.equal(await button(page,c.apply).count(),0);assert.equal(await page.getByText(c.saved,{exact:true}).count(),0);
-  assert.equal(requests.filter(req=>req.path.endsWith('/rank-math')).length,1);await button(page,c.reload).click();await button(page,c.apply).waitFor();assert.ok(await button(page,c.apply).isDisabled());assert.deepEqual(errors,[]);
+  assert.equal(requests.filter(req=>req.path.endsWith('/rank-math')).length,1);
+  await button(page,c.reload).click();
+  await button(page,c.apply).waitFor();
+  assert.ok(await button(page,c.apply).isDisabled());
+  assert.equal(await page.locator('#wordpress-rank-math-snippet textarea').first().inputValue(),failWrite===true?'Atelier local — savoir-faire':'Nouveau titre local');
+  assert.equal(requests.filter(req=>req.path.endsWith('/pages/12/audit')&&req.query.get('includeDocument')==='1').length,2);
+  assert.equal(requests.filter(req=>req.method==='POST').length,1,'reload never retries the write');
+  assert.equal(await page.getByText(c.saved,{exact:true}).count(),0);
+  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
 test('zero AI credit keeps manual Rank Math apply available for drafts, with 70/170 input bounds',async()=>{

@@ -1,5 +1,20 @@
 # Contrôles locaux et CI
 
+## Durée et couverture de la CI
+
+GitHub lance en parallèle les contrôles de code, la compilation et quatre lots de tests de contrat. Chaque lot reçoit un fichier sur quatre dans la liste triée des chemins. Un échec laisse les autres lots terminer pour que le rapport recense toutes les erreurs. Le premier lot rejoue aussi les scénarios iPad sous WebKit. Le contrôle `build` exige la réussite des quatre lots, des contrôles de code et de la compilation.
+
+Sur `main` et les PR internes, `e2e` démarre dès que le livrable du même commit est disponible. Les parcours connectés utilisent le compte de test à tour de rôle. Il faut vérifier **les deux résultats** `build` et `e2e` avant la fusion.
+
+La commande `npm run test:contracts` exécute toujours la suite entière par défaut. Pour reproduire seulement le troisième lot dans PowerShell, sur le même commit, exécuter
+
+```powershell
+$env:CONTRACT_TEST_SHARD = "3/4"
+try { npm run test:contracts } finally { Remove-Item Env:CONTRACT_TEST_SHARD }
+```
+
+Le nettoyage local avant compilation reste complet. Dans la CI, `INRCY_KEEP_NEXT_CACHE=1` conserve le cache restauré sous `.next/cache` et supprime les anciennes sorties de compilation. L’archive transmise à Playwright exclut toujours le cache.
+
 ## Plans QA publication et médias
 
 Les commandes `qa:*` et `certify:*` répertoriées dans `scripts/qa-plans.json` conservent leurs dépendances de contrôle. Le lanceur développe ce graphe et exécute chaque **suite npm nommée** une seule fois, puis `typecheck`, `lint` et `build` lorsqu'ils sont requis. Les suites peuvent toujours partager des fichiers de test : leurs globs et leurs commandes restent inchangés.

@@ -12,15 +12,20 @@ const api = read("app/api/agent/actions/route.ts");
 const scheduleHelpers = read("app/dashboard/agent/_lib/agent.schedule.ts");
 
 test("media and content editors expose an explicit apply-everywhere choice", () => {
-  assert.match(client, /i18nT\("apply_media_everywhere"\)/);
+  assert.match(client, /"apply_media_everywhere"/);
   assert.match(client, /applyCurrentPublishMediaEverywhere/);
-  assert.match(client, /savePublishMediaPatch\(currentPublishMediaRecord, "replace", \{[\s\S]*?applyToAllChannels: true/);
+  assert.match(client, /mutation: "append" \| "replace" = publishMediaPreview\?\.kind === "image" \? "append" : "replace"/);
+  assert.match(client, /savePublishMediaPatch\(currentPublishMediaRecord, mutation, \{[\s\S]*?applyToAllChannels: true/);
+  assert.match(client, /applyCurrentPublishMediaEverywhere\("replace"\)/);
+  assert.match(client, /visiblePublishMediaApplyFeedback\.message/);
+  assert.match(client, /publishMediaApplyDisabledReason \|\| i18nT\("media_apply_publication_scope"\)/);
   assert.match(client, /i18nT\("apply_content_everywhere"\)/);
   assert.match(client, /savePublishText\(\{ applyToAllChannels: true \}\)/);
   assert.match(client, /applyToAllChannels: options\.applyToAllChannels === true/);
 
   const fr = JSON.parse(read("messages/fr-FR/agent.json")) as Record<string, string>;
-  assert.equal(fr.apply_media_everywhere, "Appliquer ce média partout");
+  assert.equal(fr.apply_media_everywhere, "Ajouter cette image aux canaux");
+  assert.equal(fr.replace_media_everywhere, "Remplacer l’image n° {position} sur les canaux");
   assert.equal(fr.apply_content_everywhere, "Appliquer ce contenu partout");
 });
 
@@ -40,10 +45,13 @@ test("the API keeps local editing by default and expands only on explicit reques
     assert.match(branch, /scope: applyToAllChannels \? "publication" : "channel"/);
   }
   assert.match(textBranch, /for \(const targetChannel of targetChannels\)/);
-  assert.match(mediaBranch, /for \(const targetChannel of targetChannels\)/);
+  assert.match(mediaBranch, /const appliedChannels = mediaApplication\.appliedChannels/);
+  assert.match(mediaBranch, /for \(const targetChannel of appliedChannels\)/);
   const foundations = read("app/api/agent/actions/actionPublishDraft.foundations.ts");
   assert.match(foundations, /function publishChannelRequiresVideo\([^)]*\)\s*\{\s*return channel === "youtube_shorts" \|\| channel === "dailymotion"/);
-  assert.match(mediaBranch, /media\?\.kind === "image" &&\s*targetChannels\.some\(publishChannelRequiresVideo\)[\s\S]*?Une vidéo est obligatoire[\s\S]*?status: 409/);
+  assert.match(mediaBranch, /planPublicationMediaApplication/);
+  assert.match(mediaBranch, /video_required/);
+  assert.match(mediaBranch, /mediaApplication/);
 });
 
 test("scheduled edits support the same explicit publication scope", () => {
@@ -76,6 +84,25 @@ test("all supported locales contain the new editor labels", () => {
     for (const key of [
       "apply_media_everywhere",
       "apply_media_everywhere_help",
+      "replace_media_everywhere",
+      "replace_media_everywhere_help",
+      "replace_video_everywhere",
+      "replace_video_everywhere_help",
+      "media_apply_saving",
+      "media_apply_locked",
+      "media_apply_missing",
+      "media_apply_single_channel",
+      "media_apply_publication_scope",
+      "media_apply_success",
+      "media_apply_pending_success",
+      "media_apply_skipped",
+      "media_apply_unchanged",
+      "media_apply_no_compatible_channel",
+      "media_apply_skip_image_limit",
+      "media_apply_skip_video_required",
+      "media_apply_skip_media_type_conflict",
+      "media_apply_skip_media_slot_missing",
+      "media_apply_skip_premium_required",
       "publish_media_applied_everywhere",
       "apply_content_everywhere",
       "apply_content_everywhere_help",
