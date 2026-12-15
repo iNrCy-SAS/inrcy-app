@@ -156,6 +156,7 @@ const STANDARD_DASHBOARD_BUBBLE_KEYS = new Set<string>([
   ...STANDARD_PUBLICATION_CHANNEL_KEYS,
   ...STANDARD_BONUS_CHANNEL_KEYS,
   "mails",
+  "bluesky",
   "x",
   "snapchat",
 ]);

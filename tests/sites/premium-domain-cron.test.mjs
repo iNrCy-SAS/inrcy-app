@@ -71,9 +71,10 @@ test('Premium recovery rotates existing domains once per minute, leaves unconfir
     const launch=await call('site_static_domain_begin',[OTHER,OTHER,chosen.siteId,chosen.publicationId,randomUUID(),
       'autre-atelier.fr','existing','inrcy-v1='+sha(randomUUID())]);
     app.flags.registration=false;
-    assert.deepEqual(await app.run(),{status:'processed',domains:1,registrations:0,publications:1,retryPending:1});
+    app.flags.unavailable=false;
+    assert.deepEqual(await app.run(),{status:'processed',domains:1,registrations:2,publications:1,retryPending:2});
     assert.deepEqual(app.launches.at(-1),[OTHER,OTHER,launch]);
-    assert.equal(app.orders.length,2);
+    assert.equal(app.orders.length,3);
     assert.equal((await current(chosen.launch)).recovery_claimed_at,null);
     assert.equal((await current(launch)).version,1);
     await call('site_static_domain_cancel',[OTHER,OTHER,launch,1]);

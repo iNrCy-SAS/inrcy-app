@@ -31,7 +31,7 @@ function normalizePlan(raw: unknown): InrcyPlan {
   if (value === "Trial" || /^essai/i.test(value)) return "Trial";
   if (value === "Standard") return "Standard";
   if (value === "Premium") return "Premium";
-  if (value === "Founder") return "Founder";
+  if (/^(?:inrcy[- _])?founder$/i.test(value)) return "Founder";
   return "Trial";
 }
 
@@ -39,7 +39,7 @@ function monthlyPriceTtcFromPlan(plan: unknown) {
   const normalized = normalizePlan(plan);
   if (normalized === "Standard") return STANDARD_SUBSCRIPTION_OFFER.monthlyPriceEur;
   if (normalized === "Premium") return PREMIUM_SUBSCRIPTION_OFFER.monthlyPriceEur;
-  if (normalized === "Founder") return 0;
+  if (normalized === "Founder") return FOUNDER_OFFER_MONTHLY_PRICE_EXCL_TAX_EUR;
   return 0;
 }
 
@@ -47,7 +47,7 @@ function planShortLabel(plan: unknown, i18nT: (key: string) => string) {
   const normalized = normalizePlan(plan);
   if (normalized === "Standard") return "Standard";
   if (normalized === "Premium") return "Premium";
-  if (normalized === "Founder") return "Founder";
+  if (normalized === "Founder") return i18nT("subscription_legacy_standard");
   return i18nT("essai_21j_2cf2287d");
 }
 
@@ -175,7 +175,7 @@ function planLabel(plan: SubData["plan"], i18nT: (key: string) => string) {
   const normalized = normalizePlan(plan);
   if (normalized === "Standard") return "Standard";
   if (normalized === "Premium") return "Premium";
-  if (normalized === "Founder") return "Founder";
+  if (normalized === "Founder") return i18nT("subscription_legacy_standard");
   return i18nT("essai_21j_2cf2287d");
 }
 
@@ -383,8 +383,10 @@ useEffect(() => {
     const taxBehavior = sub.monthly_price_tax_behavior === "inclusive" || sub.monthly_price_tax_behavior === "exclusive"
       ? sub.monthly_price_tax_behavior
       : planNormalized === "Founder" ? null : usesV2CommercialPricing ? "exclusive" : "inclusive";
-    const taxLabel = taxBehavior
-      ? i18nT(taxBehavior === "exclusive" ? "standard_tax_exclusive_short" : "standard_tax_inclusive_short")
+    const legacyFallback = planNormalized === "Founder" && storedPrice == null;
+    const displayedTax = taxBehavior ?? (legacyFallback ? "exclusive" : null);
+    const taxLabel = displayedTax
+      ? i18nT(displayedTax === "exclusive" ? "standard_tax_exclusive_short" : "standard_tax_inclusive_short")
       : null;
 
     return {
@@ -399,8 +401,8 @@ useEffect(() => {
       noFurtherRenewal: billingPresentation.noFurtherRenewal,
       nextChargeDate: billingPresentation.nextChargeDate,
       ended: billingPresentation.ended,
-      priceLabel: `${displayedPrice} €`,
-      pricePeriodLabel: [taxLabel, i18nT(annualPayment ? "standard_per_year" : "standard_per_month")]
+      priceLabel: `${new Intl.NumberFormat(locale).format(displayedPrice)} €`,
+      pricePeriodLabel: [taxLabel, i18nT(annualPayment && !legacyFallback ? "standard_per_year" : "standard_per_month")]
         .filter(Boolean)
         .join(" / "),
       annualPayment,
@@ -832,16 +834,16 @@ useEffect(() => {
               <path d="M18 37h12M24 2v3M43 14l-3 2M5 14l3 2" strokeOpacity=".6" />
             </svg>
           </span>
-          <div><span className={styles.planEyebrow}>{i18nT("subscription_current_plan")}</span><h2>iNrCy <span>Founder</span></h2></div>
+          <div><span className={styles.planEyebrow}>{i18nT("subscription_current_plan")}</span><h2><span>{planLabel(sub.plan, i18nT)}</span></h2></div>
           <span className={styles.statusPill} data-status={sub.status}><i aria-hidden="true" />{computed.statusText}</span>
         </header>
         <p className={styles.planDescription}>
-          <strong>{i18nT("subscription_premium_benefit")}</strong>
-          <span>{i18nT("subscription_standard_pitch")}</span>
+          <strong>{i18nT("subscription_standard_pitch")}</strong>
+          <span>{i18nT("subscription_bluesky_premium")}</span>
         </p>
         <SubscriptionPlanFeatures edition="founder" />
         <footer className={styles.founderFooter}>
-          <div className={styles.planPrice}><span>{i18nT("subscription_offer_price")}</span><strong>{new Intl.NumberFormat(locale).format(FOUNDER_OFFER_MONTHLY_PRICE_EXCL_TAX_EUR)} € {i18nT("standard_tax_exclusive_short")}</strong><small>{i18nT("standard_per_month")}</small></div>
+          <div className={styles.planPrice}><span>{i18nT("subscription_offer_price")}</span><strong>{computed.priceLabel}</strong><small>{computed.pricePeriodLabel}</small></div>
           <div className={styles.founderBadges}>
             <span className={styles.passBadge}>{i18nT("sans_engagement_b19d4f9b")}</span>
             <span className={styles.passBadge}>{i18nT(computed.annualPayment ? "subscription_yearly" : "subscription_monthly")}</span>

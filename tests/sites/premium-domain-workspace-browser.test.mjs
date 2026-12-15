@@ -88,6 +88,8 @@ for(const engine of [chromium,webkit])test(engine.name()+' generated site opens 
     await open.click();
     const dialog=page.locator('dialog[data-site-domain-workspace][open]');
     await dialog.locator('[data-domain-selection]').waitFor();
+    // Purchasing a domain does not grant access to the pilot-only AI endpoint.
+    assert.deepEqual(await dialog.locator('[data-domain-mode]').evaluateAll(nodes=>nodes.map(node=>node.dataset.domainMode)),['choose','existing']);
     await capture('2-domaine');
     await dialog.locator('[data-domain-mode="existing"]').click();
     await dialog.getByLabel(dictionary.domainName,{exact:true}).fill('atelier-lorme.fr');

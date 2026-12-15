@@ -139,7 +139,8 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
   const i18nT = useTranslations("shell");
   const standardT = useTranslations("dashboard.standard");
   const signatureT = useTranslations("dashboard.signatureTools");
-  const dashboardT = useTranslations("dashboard");
+  const siteT = useTranslations("dashboard.siteWorkspace");
+  const settingsT = useTranslations("settings");
   const helpT = useTranslations("dashboard.helpCenter");
   const heroT = useTranslations("dashboard.hero");
   const boosterT = useTranslations("booster");
@@ -150,6 +151,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
   const dashboardEdition = useDashboardEdition();
   const { paidActionsLocked } = useDashboardViewerAccess();
   const studioEdition = useDashboardSubscriptionEdition();
+  const studioTitle = `iNr’Studio — ${studioEdition === "basic" ? settingsT("subscription_basic_name") : studioEdition === "standard" ? "Standard" : studioEdition === "founder" ? settingsT("subscription_legacy_standard") : "Premium"}`;
   const standardMode = standardModeOverride || isStandardDashboardEdition(dashboardEdition);
   const basicMode = dashboardEdition === "basic";
   const accountingEnabled = !standardMode && hasAccountingDashboardAccess(dashboardEdition);
@@ -295,7 +297,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
     { path: "/dashboard/agenda", title: calendarLabel, description: t.modules.agendaSub, logo: "/mobile-shortcuts/inrcalendar-bubble.png", tone: "calendarCard", glyph: "planning", action: copy.open, panel: "agenda", settingsLabel: t.modules.agendaSettingsAria, premiumOnly: true },
     { path: "/dashboard/ads", title: "iNr’ADS", description: copy.adsDescription, tone: "adsCard", glyph: "ads", action: copy.createCampaign, premiumOnly: true, unavailable: !adsPilotEnabled, testId: adsPilotEnabled ? (standardMode ? "standard-campaign-ads" : "premium-campaign-ads") : "campaign-ads-coming-soon" },
     { path: "/dashboard?action=campaigns", title: copy.mailCampaigns, description: signatureT("mailCampaignDescription"), tone: "campaignCard", glyph: "mail", action: t.modules.campaignsCta, premiumOnly: true, onOpen: openCampaignModal, loading: isVisible("modal:campaigns"), testId: standardMode ? "standard-campaign-mails" : "premium-campaign-open" },
-    { path: "/dashboard/sites", title: dashboardT("siteWorkspace.cardTitle"), description: dashboardT("siteWorkspace.cardDescription"), tone: "siteCard", glyph: "website", action: dashboardT("siteWorkspace.cardAction"), unavailable: !onOpenSites, onOpen: onOpenSites, testId: "dashboard-sites-open" },
+    { path: "/dashboard/sites", title: siteT("cardTitle"), description: siteT("cardDescription"), tone: "siteCard", glyph: "website", action: onOpenSites ? siteT("cardAction") : siteT("premium"), onOpen: onOpenSites ?? (() => startPanelOpening("abonnement")), loading: !onOpenSites && isPanelLoadingVisible("abonnement"), testId: "dashboard-sites-open" },
   ];
   const agentControls = (workspace: InrAgentWorkspace, className: string) => {
     const definition = INR_AGENT_WORKSPACES[workspace];
@@ -333,9 +335,9 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
       {tool.tone === "statsCard" || tool.tone === "studioCard" || tool.tone === "sendCard" ? <ToolCardDecor tone={tool.tone} /> : null}
       {tool.premiumOnly || tool.glyph === "website" ? <PremiumCardAccent tone={tool.glyph === "website" ? "website" : tool.tone} /> : null}
       <span className={signatureStyles.signatureLogo} aria-hidden="true">{tool.logo ? <Image src={tool.logo} alt="" width={52} height={52} /> : <ToolGlyph kind={tool.glyph} />}</span>
-      <div className={signatureStyles.signatureCopy}><h4>{tool.title}{tool.tone === "studioCard" ? <span className={signatureStyles.studioEdition} data-studio-edition={studioEdition} role="img" aria-label={`iNr’Studio — ${studioEdition === "basic" ? "Basique" : studioEdition === "standard" ? "Standard" : studioEdition === "founder" ? "Founder" : "Premium"}`} title={`iNr’Studio — ${studioEdition === "basic" ? "Basique" : studioEdition === "standard" ? "Standard" : studioEdition === "founder" ? "Founder" : "Premium"}`}>
+      <div className={signatureStyles.signatureCopy}><h4>{tool.title}{tool.tone === "studioCard" ? <span className={signatureStyles.studioEdition} data-studio-edition={studioEdition} role="img" aria-label={studioTitle} title={studioTitle}>
         {studioEdition === "basic" ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="#b6c5e3" strokeWidth="1.6" /><path d="M8 12h8M12 8v8" stroke="#dce8ff" strokeWidth="1.8" strokeLinecap="round" /></svg> : studioEdition === "standard" ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 2 9 10-9 10L3 12 12 2Z" fill="#48baff" fillOpacity=".2" stroke="#89e4ff" strokeWidth="1.6" /><path d="m8 12 3 3 5-6" stroke="#cefbff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg> : <DashboardPremiumCrown />}
-      </span> : null}{tool.glyph === "website" ? <span className={signatureStyles.comingSoonBadge}>{copy.comingSoon}</span> : null}</h4><p title={tool.description}>{tool.description}</p></div>
+      </span> : null}</h4><p title={tool.description}>{tool.description}</p></div>
       {tool.tone === "studioCard" ? (
         <button type="button" className={`${signatureStyles.settingsButton} ${signatureStyles.studioLibrary}`}
           aria-label={t.userMenu.media} title={t.userMenu.media} data-dashboard-prefetch="/dashboard/mediatheque"
@@ -454,7 +456,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
                 {standardMode ? <button type="button" className={signatureStyles.premiumGateLock} aria-label={helpT("viewOffers")} title={helpT("viewOffers")} onClick={() => startPanelOpening("abonnement")} data-testid="dashboard-premium-unlock"><DashboardPremiumLockIcon variant="luxury" /></button> : null}
               </h3>
             </header>
-            <fieldset disabled={standardMode && !onOpenSites} aria-labelledby="dashboard-premium-title" className={`${signatureStyles.signatureGrid} ${signatureStyles.premiumGrid}`} data-dashboard-premium-tools="true">
+            <fieldset aria-labelledby="dashboard-premium-title" className={`${signatureStyles.signatureGrid} ${signatureStyles.premiumGrid}`} data-dashboard-premium-tools="true">
               {premiumTools.map(renderSignatureTool)}
             </fieldset>
           </section>

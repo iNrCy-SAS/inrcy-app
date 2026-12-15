@@ -69,7 +69,7 @@ const TECHNICAL_PLAN_VALUES = new Set([
   "inrcy_founder",
 ]);
 
-test("locales exclude the former public offer name outside existing Founder tools", () => {
+test("locales exclude the former public offer name including existing tools", () => {
   const violations: string[] = [];
   const seenReviewed: string[] = [];
   const messagesRoot = resolve(ROOT, "messages");
@@ -81,8 +81,6 @@ test("locales exclude the former public offer name outside existing Founder tool
       const relativePath = `messages/${localeEntry.name}/${catalogEntry.name}`;
       const catalog = JSON.parse(read(relativePath)) as unknown;
       for (const item of collectStrings(catalog)) {
-        // Existing Founder accounts may name their tools modal; public offer and checkout copy stay guarded.
-        if (catalogEntry.name === "settings.json" && item.path === "root.subscription_founder_tools") continue;
         if (FORMER_PUBLIC_LABEL.test(item.value)) {
           const location = `${relativePath}:${item.path}`;
           if (reviewedLocale(location, item.value)) { seenReviewed.push(location); continue; }
@@ -132,10 +130,16 @@ test("Founder rights remain while legacy subscription plans are removed", () => 
   const comparison = read("app/dashboard/settings/_components/SubscriptionComparison.tsx");
 
   assert.match(edition, /DashboardEdition = "basic" \| "standard" \| "premium" \| "founder"/);
-  assert.match(admin, /<option value="Founder">Accès test · droits complets<\/option>/);
-  assert.match(account, /plan === "founder"[\s\S]*?"iNrCy Founder"/);
+  assert.doesNotMatch(admin, /<option value="Founder">/);
+  assert.match(admin, /<option disabled value=\{subscription.plan\}/);
+  assert.match(admin, /Standard · avantages conservés/);
+  assert.match(read("app/api/admin/users/route.ts"), /const ALLOWED_PLANS = new Set\(\["Trial", "Basic", "Standard", "Premium"\]\)/);
+  assert.match(account, /i18nT\("subscription_legacy_standard"\)/);
+  assert.doesNotMatch(account, /iNrCy Founder/);
   assert.match(subscription, /type InrcyPlan = "Trial" \| "Standard" \| "Premium" \| "Founder";/);
-  assert.match(subscription, /if \(normalized === "Founder"\) return "Founder";/);
+  assert.match(subscription, /if \(normalized === "Founder"\) return i18nT\("subscription_legacy_standard"\);/);
+  assert.doesNotMatch(subscription, />Founder</);
+  assert.match(subscription, /i18nT\("subscription_bluesky_premium"\)/);
   assert.doesNotMatch(subscription, /"Starter"|"Accel"|"Speed"/);
   assert.match(subscription, /i18nT\("les_forfaits_premium_et_founder_sont_374bb1ec"\)/);
   assert.match(comparison, /edition === "founder" \? "subscription_founder_tools"/);

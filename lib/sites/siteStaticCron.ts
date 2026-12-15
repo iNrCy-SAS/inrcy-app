@@ -8,7 +8,7 @@ import { recoverStaticDomain } from "./siteStaticDomains";
 import { runIncludedDomainRegistrationRecovery, runProfessionalDomainRegistrationRecovery } from "./domainRegistrationService";
 import { siteProfessionalPublicationEnabled } from "./siteProfessionalPublicationPolicy";
 import { recoverProfessionalStaticPublications } from "./siteProfessionalPublicationCron";
-import { siteProfessionalDomainsEnabled, siteProfessionalRegistrationEnabled } from "./siteProfessionalDomains";
+import { siteProfessionalDomainsEnabled } from "./siteProfessionalDomains";
 import { staticSiteUuid } from "./siteStaticContracts";
 import { isSiteAdminPilotAccount } from "./siteAdminPilotPrincipal";
 
@@ -42,8 +42,10 @@ async function recoverPilot(requestSignal: AbortSignal) {
       + (registrations.status === "retry_pending" ? 1 : registrations.orders.filter(order => order.status !== "registered").length) };
 }
 
-async function recoverProfessionalLaunches(signal: AbortSignal, registration: boolean) {
-  const candidates = await siteAdminDatabase.rpc("site_domain_professional_launch_pending", { p_registration: registration }).abortSignal(signal);
+async function recoverProfessionalLaunches(signal: AbortSignal) {
+  // Include delivered orders even when new purchases are paused. The RPC only
+  // admits purchased domains with a matching delivery receipt and verified renewal.
+  const candidates = await siteAdminDatabase.rpc("site_domain_professional_launch_pending", { p_registration: true }).abortSignal(signal);
   if (candidates.error || !Array.isArray(candidates.data) || candidates.data.length > 2
     || new Set(candidates.data.map(row => row?.id)).size !== candidates.data.length) throw Error("SITE_DOMAIN_UNAVAILABLE");
   const results = await Promise.allSettled(candidates.data.map(async row => {
@@ -64,11 +66,9 @@ async function recoverProfessionalDomains(parentSignal: AbortSignal) {
   parentSignal.throwIfAborted();
   // Orders and DNS are independent. An order still awaiting confirmation cannot
   // enter the launch queue. Keep DNS attempts shorter than the one-minute lease.
-  const registration = siteProfessionalRegistrationEnabled();
   const [launches, orders] = await Promise.allSettled([
-    recoverProfessionalLaunches(AbortSignal.any([parentSignal, AbortSignal.timeout(55000)]), registration),
-    registration ? runProfessionalDomainRegistrationRecovery(AbortSignal.any([parentSignal, AbortSignal.timeout(105000)]))
-      : Promise.resolve({ orders: 0, retryPending: 0 }),
+    recoverProfessionalLaunches(AbortSignal.any([parentSignal, AbortSignal.timeout(55000)])),
+    runProfessionalDomainRegistrationRecovery(AbortSignal.any([parentSignal, AbortSignal.timeout(105000)])),
   ]);
   parentSignal.throwIfAborted();
   if (launches.status === "rejected") throw Error("SITE_DOMAIN_UNAVAILABLE");

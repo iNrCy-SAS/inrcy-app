@@ -209,8 +209,8 @@ export default function DashboardHelpModals({
                     text: channelHelp("threads"),
                   },
                   { key: "snapchat", name: "Snapchat", icon: <Image src="/icons/snapchat.svg" width={22} height={22} alt="" unoptimized />, color: "#fff363", text: snapAvailable ? channelHelp("snapchat") : signatureTools("comingSoon"), premiumOnly: false },
+                  { key: "bluesky", name: "Bluesky", icon: <Image src="/icons/bluesky.svg" width={22} height={22} alt="" unoptimized />, color: "#69c4ff", text: channelHelp("bluesky"), premiumOnly: false },
                   ...(premiumSocialAccess ? [
-                    { key: "bluesky", name: "Bluesky", icon: <Image src="/icons/bluesky.svg" width={22} height={22} alt="" unoptimized />, color: "#69c4ff", text: channelHelp("bluesky"), premiumOnly: false },
                     { key: "dailymotion", name: "Dailymotion", icon: <Image src="/icons/dailymotion.svg" width={22} height={22} alt="" unoptimized />, color: "#bbadff", text: channelHelp("dailymotion"), premiumOnly: false },
                   ].filter(({ key }) => isChannelReleased(key)) : []),
                   {
@@ -257,7 +257,7 @@ export default function DashboardHelpModals({
                     premiumOnly: true,
                   },
                 ].map((channel) => {
-                  const premiumLocked = (channel.key === "x" && !xChannelAccess) || (standardMode && channel.premiumOnly);
+                  const premiumLocked = (channel.key === "x" && !xChannelAccess) || (channel.key === "bluesky" && !premiumSocialAccess) || (standardMode && channel.premiumOnly);
                   const channelDisabled = Boolean(premiumLocked) || (channel.key === "snapchat" && !snapAvailable);
 
                   return (

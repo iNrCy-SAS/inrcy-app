@@ -25,6 +25,15 @@ test('official checkout aliases are accepted only behind one exact product and a
  const money=v=>({currencyCode:'EUR',value:v}),offer=[{action:'create',phase:'ga',orderable:true,pricingMode:'create-default',duration:['P1Y'],prices:[{label:'RENEW',price:money(30)}]}],checkout={orderId:null,contracts:[{name:'Domaine',url:'https://www.ovh.com/contract.pdf',content:'conditions'}],details:[{cartItemID:null,quantity:1,domain:'*001'},{cartItemID:null,quantity:1,domain:'*001.001'}],prices:{withoutTax:money(30),tax:money(8.7),withTax:money(38.7)}};
  const build=(c=cart,i=item,o=offer,co=configs,ch=checkout)=>quotes.buildIncludedRegistrationQuote(q,policy,o,c,i,ch,now,co);
  assert.equal(build().registrationInclTaxCents,3870);assert.equal(build().registrationExclTaxCents,3000);
+ const live={...item,configurations:[501,502,503]},domain={id:503,label:'domain',value:q.domain};
+ assert.equal(build(cart,live,offer,[...configs,domain]).registrationInclTaxCents,3870);
+ for(const change of [{value:'foreign.fr'},{id:501},{label:'DNS'},{label:'OWNER_LEGAL_AGE',value:'true'}])
+  assert.throws(()=>build(cart,live,offer,[...configs,{...domain,...change}]));
+ const pdf='https://storage.gra.cloud.ovh.net/v1/AUTH_325716a587c64897acbef9a4a4726e38/contracts/65ffb10-contrat_partDomain-FR-12.0.pdf';
+ const check=url=>quotes.registrationContracts({contracts:[{name:'Domaine',url}]});
+ assert.equal(check(pdf)[0].url,pdf);
+ for(const url of [pdf+'?rewrite',pdf.replace('gra','sbg'),pdf.replace('AUTH_3','AUTH_4'),pdf.replace('contracts','uploads'),pdf.replace('.pdf','.html'),pdf.replace('https','http')])
+  assert.throws(()=>check(url));
  for(const c of[{...cart,items:[202,999]}])assert.throws(()=>build(c));
  for(const i of[{...item,duration:'P2Y'},{...item,options:[999]},{...item,settings:{...item.settings,domain:'foreign.fr'}},{...item,settings:{...item.settings,quantity:2}}])assert.throws(()=>build(cart,i));
  assert.throws(()=>build(cart,item,[{...offer[0],pricingMode:'create-premium'}]));assert.throws(()=>build(cart,item,offer,[{...configs[0],value:'/me/contact/999'},configs[1]]));assert.throws(()=>build(cart,item,offer,configs,{...checkout,prices:{...checkout.prices,withoutTax:money(30.01),withTax:money(38.71)}}));

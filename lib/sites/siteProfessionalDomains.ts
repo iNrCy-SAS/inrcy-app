@@ -39,8 +39,13 @@ export async function requireSiteDomainOwner(access: SiteAccess, signal: AbortSi
 
 export async function professionalPurchaseConfigured() {
   if (!siteProfessionalRegistrationEnabled()) return false;
-  const [{readDomainOperator}, {readDomainRegistrationPolicy}] = await Promise.all([
-    import("./domainRegistrationOperator"), import("./domainRegistrationPolicy"),
+  const [{readDomainOperator}, {readDomainRegistrationPolicy}, {createDomainRegistrarClient}] = await Promise.all([
+    import("./domainRegistrationOperator"), import("./domainRegistrationPolicy"), import("./domainRegistrarClient"),
   ]);
-  return !!readDomainOperator() && readDomainRegistrationPolicy()?.version === 2;
+  if (!readDomainOperator() || readDomainRegistrationPolicy()?.version !== 2) return false;
+  // The client constructor validates the registrar endpoint, TLS and credentials locally.
+  try {
+    createDomainRegistrarClient(new AbortController().signal);
+    return true;
+  } catch { return false; }
 }

@@ -20,8 +20,16 @@ const positive=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>0?Number(v):fail(
 function currentPolicy():IncludedDomainRegistrationPolicy{const p=readDomainRegistrationPolicy();if(p?.version!==2)fail("SITE_DOMAIN_REGISTRATION_UNAVAILABLE",503);return p;}
 function registrant(q:DomainQuoteRow){try{const envelope=JSON.parse(decryptToken(q.registrant_enc));if(envelope.version!==1||envelope.purpose!=="included-domain-registrant"||envelope.accountId!==q.account_id||envelope.hash!==q.registrant_hash)throw Error();const parsed=parseDomainRegistrant(envelope.registrant);if(domainHash(parsed)!==q.registrant_hash)throw Error();return parsed;}catch{fail("SITE_DOMAIN_REGISTRATION_RECONCILIATION_REQUIRED",503);}}
 function quote(q:DomainQuoteRow):IncludedDomainQuote{const value=q.quote as IncludedDomainQuote|null;if(!value||value.policyVersion!==2||!registrationHash(value.cartHash))fail();const{quoteHash,...body}=value;if(domainHash(body)!==quoteHash||value.id!==q.id||value.accountId!==q.account_id||value.launchId!==q.launch_id||value.domain!==q.domain||value.registrantHash!==q.registrant_hash)fail();return value;}
-function exactRegistrant(q:DomainQuoteRow,contact:unknown){
- if(!registrationObject(contact)||contact.id!==q.contact_id||!registrationObject(contact.address))return false;
+// OVH can issue a distinct owner contact for each registered domain. The
+// receipt keeps the approved cart contact. Verify the actual registry record
+// against the full approved identity before invoicing, renewal or DNS.
+async function verifiedDomainOwner(q:DomainQuoteRow,domain:unknown,provider:DomainRegistrarClient){
+ if(!q.contact_id||!registrationObject(domain)||domain.domain!==q.domain||!registrationObject(domain.contactOwner))return false;
+ const owner=domain.contactOwner.id;
+ if(typeof owner!=="string"||!/^\d+$/.test(owner)||owner!==domain.whoisOwner||
+    !Number.isSafeInteger(Number(owner))||Number(owner)<=0||String(Number(owner))!==owner)return false;
+ const contact=await provider.contact(Number(owner));
+ if(!registrationObject(contact)||contact.id!==Number(owner)||!registrationObject(contact.address))return false;
  const address=contact.address;if(Object.keys(address).some(k=>!["line1","line2","city","zip","country"].includes(k)&&address[k]!=null))return false;
  try{const actual=parseDomainRegistrant({legalForm:contact.legalForm,firstName:contact.firstName,lastName:contact.lastName,organisationName:contact.organisationName??null,email:contact.email,phone:contact.phone,language:contact.language,address:{line1:address.line1,line2:address.line2??null,city:address.city,zip:address.zip,country:address.country},
   nationalIdentificationNumber:(contact.legalForm==="individual"?contact.nationalIdentificationNumber:contact.companyNationalIdentificationNumber)??null,vat:contact.vat??null,legalAge:true,authorisedRepresentative:true,accuracyConfirmed:true});return domainHash(actual)===q.registrant_hash;}catch{return false;}
@@ -49,6 +57,7 @@ function publicReceipt(receipt:DomainRegistrationReceipt|null) {
  return contactId ? safe : null;
 }
 async function dto(access:SiteAccess,s:RegistrationStoredState,allowed=true,billing:DomainBilling=registrationBilling):Promise<DomainRegistrationState>{
+ if(allowed&&!access.canManageInfrastructure)allowed=(await import("./siteProfessionalDomains")).siteProfessionalRegistrationEnabled();
  const delivered=s.order&&s.order.phase!=="cancelled"?s.order:null;
  const current=!delivered && allowed && s.quote?.phase==="quoted" && s.quote.quote ? await billing.read(access).catch(()=>null) : null;
  return{ok:true,billing:delivered?billingSummary(delivered):current&&s.quote?.quote?{nextBillingAt:current.nextBillingAt,amountCents:s.quote.quote.registrationInclTaxCents,status:"quoted"}:null,accountId:access.accountId,registrationAllowed:allowed,quote:s.quote?{id:s.quote.id,launchId:s.quote.launch_id,domain:s.quote.domain,idempotencyKey:s.quote.idempotency_key,phase:s.quote.inflight_step?"unknown":s.quote.phase,quote:publicQuote(s.quote.quote),policyHash:s.quote.policy_hash}:null,
@@ -61,7 +70,7 @@ export function createDomainRegistrationRuntime(access:SiteAccess,signal:AbortSi
 }
 function policyMatches(q:DomainQuoteRow,r:Runtime){if(q.policy_hash!==domainHash(r.policy))fail("SITE_DOMAIN_REGISTRATION_PRICE_CHANGED");}
 function assertApproval(q:IncludedDomainQuote,approval:Parameters<typeof assertDomainRegistrationApproval>[1],r:Runtime){try{assertDomainRegistrationApproval(q,approval,r.policy,r.now());}catch{fail("SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE");}}
-async function readConfigurations(q:DomainQuoteRow,item:unknown,r:Runtime){if(!registrationObject(item)||!Array.isArray(item.configurations)||item.configurations.length!==2)fail("SITE_DOMAIN_REGISTRATION_CONTACT_INVALID",400);return Promise.all(item.configurations.map(v=>r.provider.configuration(q.cart_id!,q.item_id!,positive(v))));}
+async function readConfigurations(q:DomainQuoteRow,item:unknown,r:Runtime){if(!registrationObject(item)||!Array.isArray(item.configurations)||![2,3].includes(item.configurations.length))fail("SITE_DOMAIN_REGISTRATION_CONTACT_INVALID",400);return Promise.all(item.configurations.map(v=>r.provider.configuration(q.cart_id!,q.item_id!,positive(v))));}
 export async function buildDomainRegistrationQuote(access:SiteAccess,launchId:string,key:string,signal:AbortSignal,r:Runtime):Promise<DomainRegistrationState>{
  await r.revalidate();
  if(!access.canManageInfrastructure){
@@ -98,7 +107,9 @@ async function continueQuote(initial:RegistrationStoredState,signal:AbortSignal,
  if(!q.done_steps.includes("item")){const offer=standardRegistrarOffer(await r.provider.offers(q.cart_id,q.domain));if(offer.renewal>r.policy.maxRenewalExclTaxCents)fail("SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE");await step("item",{domain:q.domain,duration:"P1Y",quantity:1,pricingMode:offer.pricingMode},before=>r.provider.addDomain(q.cart_id!,q.domain,offer.pricingMode,before),v=>{if(!registrationObject(v)||v.cartId!==q.cart_id)fail();return{id:positive(v.itemId)};});}
  if(!q.item_id)return state;
  const required=await r.provider.required(q.cart_id,q.item_id);
- if(!Array.isArray(required)||required.length>20||required.some(v=>!registrationObject(v)||!["OWNER_CONTACT","OWNER_LEGAL_AGE","ADMIN_ACCOUNT","TECH_ACCOUNT","DNS"].includes(String(v.label))))fail("SITE_DOMAIN_REGISTRATION_CONTACT_INVALID",400);
+ if(!Array.isArray(required)||required.length>20||required.some(v=>!registrationObject(v)||
+    (!["OWNER_CONTACT","OWNER_LEGAL_AGE","ADMIN_ACCOUNT","TECH_ACCOUNT","DNS"].includes(String(v.label))
+     &&!(v.required===false&&(v.label==="zone_file"||v.label==="zone_records")))))fail("SITE_DOMAIN_REGISTRATION_CONTACT_INVALID",400);
  await step("owner",{contactId:q.contact_id},before=>r.provider.configure(q.cart_id!,q.item_id!,"OWNER_CONTACT","/me/contact/"+q.contact_id,before),v=>{if(!registrationObject(v)||v.label!=="OWNER_CONTACT"||v.value!=="/me/contact/"+q.contact_id)fail();return{acknowledged:true};});
  await step("age",{legalAge:true},before=>r.provider.configure(q.cart_id!,q.item_id!,"OWNER_LEGAL_AGE","true",before),v=>{if(!registrationObject(v)||v.label!=="OWNER_LEGAL_AGE"||v.value!=="true")fail();return{acknowledged:true};});
  if(q.done_steps.length!==6)return state;
@@ -170,9 +181,9 @@ async function executeOrder(access:SiteAccess,initial:RegistrationStoredState,si
   if(known!=="delivering"&&(known!=="checking"||r.now()-Date.parse(o.created_at)>900000))await alertPending(state,r,known);
   return dto(access,state,true,r.billing);
  }
- const [domain,contact]=await Promise.all([r.provider.registeredDomain(q.domain),r.provider.contact(q.contact_id!)]);
- if(!registrationObject(domain)||domain.domain!==q.domain||domain.state!=="ok"||domain.suspensionState!=="not_suspended"||!registrationObject(domain.contactOwner)||domain.contactOwner.id!==String(q.contact_id)||domain.whoisOwner!==String(q.contact_id)
-  ||typeof domain.expirationDate!=="string"||!Number.isFinite(Date.parse(domain.expirationDate))||Date.parse(domain.expirationDate)<=r.now()||!exactRegistrant(q,contact)){await alertPending(state,r,"needs_attention");return dto(access,state,true,r.billing);}
+ const domain=await r.provider.registeredDomain(q.domain);
+ if(!registrationObject(domain)||domain.domain!==q.domain||domain.state!=="ok"||domain.suspensionState!=="not_suspended"
+  ||typeof domain.expirationDate!=="string"||!Number.isFinite(Date.parse(domain.expirationDate))||Date.parse(domain.expirationDate)<=r.now()||!await verifiedDomainOwner(q,domain,r.provider)){await alertPending(state,r,"needs_attention");return dto(access,state,true,r.billing);}
  const body={version:1 as const,domain:q.domain,orderId:o.provider_order_id!,contactId:q.contact_id!,orderStatus:"delivered"as const,observedAt:new Date(r.now()).toISOString(),registrationExclTaxCents:expected.registrationExclTaxCents,registrationInclTaxCents:expected.registrationInclTaxCents,taxCents:expected.taxCents,renewalQuotedExclTaxCents:expected.renewalExclTaxCents,expiresAt:domain.expirationDate};
  const receipt:DomainRegistrationReceipt={...body,proofHash:domainHash({...body,registrantHash:q.registrant_hash,quoteHash:expected.quoteHash})};await r.revalidate();state=await r.store.observe(o,"registered",o.provider_order_id,receipt);return completeRegisteredOrder(access,state,r);
 }
@@ -185,10 +196,12 @@ function exactManual(domain:unknown,service:unknown,q:DomainQuoteRow){return reg
 async function ensureManualRenewal(initial:RegistrationStoredState,r:Runtime){
  let state=initial,o=state.order!;const q=state.quote!;if(o.renewal_state==="ready")return state;
  await r.revalidate();let[domain,service]=await Promise.all([r.provider.registeredDomain(q.domain),r.provider.serviceInfo(q.domain)]);
- if(!exactManual(domain,service,q)&&o.renewal_state==="pending"&&registrationObject(domain)&&registrationObject(service)&&domain.domain===q.domain&&service.domain===q.domain&&service.serviceId===domain.serviceId&&domain.whoisOwner===String(q.contact_id)&&registrationObject(domain.contactOwner)&&domain.contactOwner.id===String(q.contact_id)
+ if(!await verifiedDomainOwner(q,domain,r.provider))return state;
+ if(!exactManual(domain,service,q)&&o.renewal_state==="pending"&&registrationObject(domain)&&registrationObject(service)&&domain.domain===q.domain&&service.domain===q.domain&&service.serviceId===domain.serviceId
   &&registrationObject(service.renew)&&service.renew.automatic===true&&service.renew.forced===false&&service.renew.deleteAtExpiration===false&&(service.renew.period===null||Number.isSafeInteger(service.renew.period))){
   try{await r.provider.manualRenew(q.domain,service.renew.period as number|null,async()=>{await r.revalidate();state=await r.store.markRenewal(o);o=state.order!;});}catch{/* The setting may have changed. Reconcile only; never submit this mutation twice. */}
   [domain,service]=await Promise.all([r.provider.registeredDomain(q.domain),r.provider.serviceInfo(q.domain)]);
+  if(!await verifiedDomainOwner(q,domain,r.provider))return state;
  }
  if(exactManual(domain,service,q)&&registrationObject(domain)&&registrationObject(service)&&registrationObject(service.renew)){
   const body={domain:q.domain,serviceId:service.serviceId,renewalState:domain.renewalState,automatic:false,manualPayment:true,forced:false,deleteAtExpiration:false,observedAt:new Date(r.now()).toISOString()};
@@ -213,24 +226,30 @@ async function assertRegistrarPrincipal(access:SiteAccess,signal:AbortSignal,pur
  const {requireSiteDomainOwner}=await import("./siteProfessionalDomains");
  await requireSiteDomainOwner(access,signal,purchase);
 }
-async function httpRuntime(request:Request){
+async function httpRuntime(request:Request,intent:"track"|"resume"|"purchase"){
  const access=await requireSiteCreationAccess(request),signal=AbortSignal.any([request.signal,AbortSignal.timeout(105000)]);
- await assertRegistrarPrincipal(access,signal);
+ // A resume may finish renewal on a delivered order or send an approved order.
+ // When purchases are paused it must go through the post-dispatch guard below.
+ const purchase=intent==="purchase"||intent==="resume"&&(access.canManageInfrastructure||
+   (await import("./siteProfessionalDomains")).siteProfessionalRegistrationEnabled());
+ await assertRegistrarPrincipal(access,signal,purchase);
  const revalidate=async()=>{
   signal.throwIfAborted();
   const fresh=await requireSiteCreationAccess(request);
   if(fresh.accountId!==access.accountId||fresh.actorId!==access.actorId)fail();
-  await assertRegistrarPrincipal(fresh,signal);
+  await assertRegistrarPrincipal(fresh,signal,purchase);
  };
- return {access,signal,revalidate};
+ return {access,signal,revalidate,purchase};
 }
-export async function readDomainRegistrationState(request:Request,launchId:string){const{access,signal}=await httpRuntime(request);let allowed=true;try{currentPolicy();requireDomainOperator(readDomainOperator());createDomainRegistrarClient(signal);}catch{allowed=false;}return dto(access,await createDomainRegistrationStore(access,signal).read(id(launchId)),allowed);}
-export async function mutateDomainRegistration(request:Request,body:Record<string,unknown>){const{access,signal,revalidate}=await httpRuntime(request),launch=id(body.launchId),runtime=()=>createDomainRegistrationRuntime(access,signal,revalidate);
+export async function readDomainRegistrationState(request:Request,launchId:string){const{access,signal}=await httpRuntime(request,"track");let allowed=true;try{currentPolicy();requireDomainOperator(readDomainOperator());createDomainRegistrarClient(signal);}catch{allowed=false;}return dto(access,await createDomainRegistrationStore(access,signal).read(id(launchId)),allowed);}
+export async function mutateDomainRegistration(request:Request,body:Record<string,unknown>){
+ const intent=body.action==="refresh"||body.action==="cancel"?"track":body.action==="resume"?"resume":"purchase";
+ const{access,signal,revalidate,purchase}=await httpRuntime(request,intent),launch=id(body.launchId),runtime=()=>createDomainRegistrationRuntime(access,signal,revalidate);
  const exact=(keys:string[])=>{if(Object.keys(body).sort().join(",")!==["action","launchId",...keys].sort().join(","))fail("SITE_DOMAIN_REGISTRATION_INVALID_REQUEST",400);};
  if(body.action==="quote"){exact(["idempotencyKey"]);return buildDomainRegistrationQuote(access,launch,id(body.idempotencyKey),signal,runtime());}
  if(body.action==="resumeQuote"){exact(["quoteId"]);return resumeDomainRegistrationQuote(access,launch,id(body.quoteId),signal,runtime());}
  if(body.action==="approve"){exact(["quoteId","approval"]);return approveDomainRegistration(access,launch,id(body.quoteId),body.approval,signal,runtime());}
- if(body.action==="refresh"){exact(["orderId"]);return refreshDomainRegistrationOrder(access,launch,id(body.orderId),signal,runtime());}
+ if(body.action==="refresh"||body.action==="resume"&&!purchase){exact(["orderId"]);return refreshDomainRegistrationOrder(access,launch,id(body.orderId),signal,runtime());}
  if(body.action==="resume"){exact(["orderId"]);return resumeDomainRegistrationOrder(access,launch,id(body.orderId),signal,runtime());}
  if(body.action==="cancel"){exact(["orderId","expectedVersion"]);return cancelDomainRegistrationOrder(access,launch,id(body.orderId),body.expectedVersion,runtime());}return fail("SITE_DOMAIN_REGISTRATION_INVALID_REQUEST",400);
 }
@@ -240,19 +259,19 @@ export async function runIncludedDomainRegistrationRecovery(accountId:string,act
  for(const row of rows){signal.throwIfAborted();try{const result=await recoverIncludedDomainOrder(accountId,actorId,row.launchId,row.id,AbortSignal.any([signal,AbortSignal.timeout(45000)]));results.push({id:row.id,status:result.order?.phase??"waiting"});}catch{signal.throwIfAborted();results.push({id:row.id,status:"waiting"});}}
  return{status:rows.length?"processed":"idle",orders:results};
 }
-async function professionalRecoveryAccess(accountId:string,actorId:string,signal:AbortSignal,purchase=true){
+async function professionalRecoveryAccess(accountId:string,actorId:string,signal:AbortSignal){
  if(isSiteAdminPilotAccount(accountId))fail("SITE_DOMAIN_REGISTRATION_NOT_ELIGIBLE",403);
  const fresh=await requireSiteCreationRecoveryAccess(accountId,actorId,{signal,professionalCreation:true});
  if(fresh.accountId!==accountId||fresh.actorId!==actorId)fail();
- await assertRegistrarPrincipal(fresh,signal,purchase);
+ await assertRegistrarPrincipal(fresh,signal,false);
  return fresh;
 }
 
 /** A worker can only refresh an existing checkout. Only a user action can send
  * the first OVH order, even after a crash immediately following approval. */
 export async function runProfessionalDomainRegistrationRecovery(parentSignal:AbortSignal){
- const {siteProfessionalRegistrationEnabled}=await import("./siteProfessionalDomains");
- if(!siteProfessionalRegistrationEnabled())return {orders:0,retryPending:0};
+ const {siteProfessionalDomainsEnabled}=await import("./siteProfessionalDomains");
+ if(!siteProfessionalDomainsEnabled())return {orders:0,retryPending:0};
  const signal=AbortSignal.any([parentSignal,AbortSignal.timeout(45000)]);
  const rows=await listProfessionalDomainOrders(signal);
  const results=await Promise.allSettled(rows.map(async ({accountId,actorId,launchId,id})=>{
@@ -269,13 +288,14 @@ export async function runProfessionalDomainRegistrationRecovery(parentSignal:Abo
 export async function readIncludedDomainAttestation(access:SiteAccess,input:{launchId:string;domain:string},signal:AbortSignal,dependencies?:{store:DomainRegistrationStore;provider:DomainRegistrarClient;revalidate:()=>Promise<void>;now?:()=>number}){
  const revalidate=dependencies?.revalidate??(async()=>{
   if(isSiteAdminPilotAccount(access.accountId))await requireSiteCreationRecoveryAccess(access.accountId,access.actorId,{signal,infrastructureOnly:true});
-  else await professionalRecoveryAccess(access.accountId,access.actorId,signal,false);
+  else await professionalRecoveryAccess(access.accountId,access.actorId,signal);
  });
  const now=dependencies?.now??Date.now;await revalidate();const s=await(dependencies?.store??createDomainRegistrationStore(access,signal)).read(id(input.launchId)),o=s.order,q=s.quote;
  if(!o||!q||o.phase!=="registered"||o.renewal_state!=="ready"||q.domain!==input.domain||!o.receipt)return null;
- const provider=dependencies?.provider??createDomainRegistrarClient(signal),[domain,contact]=await Promise.all([provider.registeredDomain(q.domain),provider.contact(q.contact_id!)]);
+ const provider=dependencies?.provider??createDomainRegistrarClient(signal),domain=await provider.registeredDomain(q.domain);
+ if(!await verifiedDomainOwner(q,domain,provider))return null;
  await revalidate();
- if(!registrationObject(domain)||domain.domain!==q.domain||domain.state!=="ok"||domain.suspensionState!=="not_suspended"||domain.renewalState!=="manual_renew"||!registrationObject(domain.contactOwner)||domain.contactOwner.id!==String(q.contact_id)||domain.whoisOwner!==String(q.contact_id)||!Number.isFinite(Date.parse(String(domain.expirationDate)))||Date.parse(String(domain.expirationDate))<=now()||!exactRegistrant(q,contact))return null;
+ if(!registrationObject(domain)||domain.domain!==q.domain||domain.state!=="ok"||domain.suspensionState!=="not_suspended"||domain.renewalState!=="manual_renew"||!Number.isFinite(Date.parse(String(domain.expirationDate)))||Date.parse(String(domain.expirationDate))<=now())return null;
  const body={accountId:access.accountId,launchId:q.launch_id,domain:q.domain,orderId:o.provider_order_id!,contactHash:q.registrant_hash,registeredAt:o.receipt.observedAt,observedAt:new Date(now()).toISOString(),expiresAt:String(domain.expirationDate)};
  return{...body,proofHash:domainHash({...body,registrationProofHash:o.receipt.proofHash})};
 }

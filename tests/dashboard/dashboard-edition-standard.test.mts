@@ -498,8 +498,8 @@ test("le CTA Booster Standard reste accessible quel que soit l'état du profil",
 
 test("Basique et Standard affichent un cadenas de section et des actions Premium normales désactivées", () => {
   assert.match(sharedModulesSource, /path: "\/dashboard\/agenda"[^\n]*premiumOnly: true/);
-  assert.match(sharedModulesSource, /path: "\/dashboard\/sites"[^\n]*unavailable: !onOpenSites/);
-  assert.match(sharedModulesSource, /<fieldset disabled=\{standardMode && !onOpenSites\}/);
+  assert.match(sharedModulesSource, /path: "\/dashboard\/sites"[^\n]*onOpen: onOpenSites \?\? \(\(\) => startPanelOpening\("abonnement"\)\)/);
+  assert.doesNotMatch(sharedModulesSource, /<fieldset[^>]*disabled[^>]*data-dashboard-premium-tools="true"/);
   assert.match(sharedModulesSource, /disabled=\{Boolean\(standardMode && tool\.premiumOnly\)/);
   assert.match(sharedModulesSource, /standardMode \? <button type="button" className=\{signatureStyles\.premiumGateLock\}[^>]*onClick=\{\(\) => startPanelOpening\("abonnement"\)\}/);
   assert.equal((sharedModulesSource.match(/<DashboardPremiumLockIcon variant="luxury" \/>/g) || []).length, 1);
@@ -903,8 +903,8 @@ test("toute nouvelle inscription officielle reçoit Standard tout en conservant 
   assert.match(editionMigrationSource, /alter column app_edition set default 'standard'/i);
   assert.match(editionMigrationSource, /create table if not exists public\.stripe_webhook_events/i);
 
-  assert.match(adminUsersApiSource, /ALLOWED_PLANS/);
-  assert.match(adminUsersApiSource, /"Founder"/);
+  assert.match(adminUsersApiSource, /ALLOWED_PLANS = new Set\(\["Trial", "Basic", "Standard", "Premium"\]\)/);
+  assert.match(adminUsersApiSource, /normalize\(body\.plan\) === "founder" \|\| normalize\(body\.app_edition\) === "founder"[\s\S]{0,230}status: 400/);
   assert.match(adminUsersApiSource, /plan: requestedPlan/);
   assert.match(adminUsersClientSource, /Plan iNrCy/);
   assert.match(adminUsersClientSource, /plan: event\.target\.value/);

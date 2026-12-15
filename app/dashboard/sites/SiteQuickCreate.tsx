@@ -48,7 +48,7 @@ import css from "./SiteQuickCreate.module.css";
 
 import type { SiteUsageProps } from "./siteUsage";
 
-type Props = SiteGenerationExperienceProps & SiteUsageProps & { startup?: SiteCreationReads | null; canPublishTechnical?: boolean; canManageDomains?: boolean; canPurchaseDomains?: boolean; canSelectDomain?: boolean; incomingDraft?: SiteDraftHandoff | null; onIncomingDraftConsumed?: (draftKey: string) => void };
+type Props = SiteGenerationExperienceProps & SiteUsageProps & { startup?: SiteCreationReads | null; canPublishTechnical?: boolean; canManageDomains?: boolean; canPurchaseDomains?: boolean; canSuggestDomains?: boolean; canSelectDomain?: boolean; incomingDraft?: SiteDraftHandoff | null; onIncomingDraftConsumed?: (draftKey: string) => void };
 const unresolvedIntent = (intent: SiteQuickDraft["directIntent"]) => Boolean(intent && intent.status !== "applied");
 const pendingGeneration = (journal: SiteGenerationRequestJournal | null | undefined) => Boolean(journal && !["completed", "known_failed"].includes(journal.status));
 const sitePhotoFunding = (draft:SiteQuickDraft): "included" | "edits" | undefined => {
@@ -137,7 +137,7 @@ function SiteDirectionPicker({ count, choice, disabled, t, onChange }: { count: 
     </label>; })}</div>
   </fieldset>;
 }
-export default function SiteQuickCreate({ startup, generationWindow, aiEdits, onAiEditsRefresh, onRecharge, canPublishTechnical = true, canManageDomains = true, canPurchaseDomains = canManageDomains, canSelectDomain = canManageDomains, accountId, preparation, answers: siteAnswers = {}, enabled, active, storageKey, onAnswersChange, onBusyChange, onProjectChange, incomingDraft, onIncomingDraftConsumed }: Props) {
+export default function SiteQuickCreate({ startup, generationWindow, aiEdits, onAiEditsRefresh, onRecharge, canPublishTechnical = true, canManageDomains = true, canPurchaseDomains = canManageDomains, canSuggestDomains = false, canSelectDomain = canManageDomains, accountId, preparation, answers: siteAnswers = {}, enabled, active, storageKey, onAnswersChange, onBusyChange, onProjectChange, incomingDraft, onIncomingDraftConsumed }: Props) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale();
   const [draft, setDraft] = useState<SiteQuickDraft>(() => emptySiteQuickDraft(accountId)), draftRef = useRef(draft);
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
@@ -959,7 +959,7 @@ export default function SiteQuickCreate({ startup, generationWindow, aiEdits, on
         {queued && <button className={css.secondary} onClick={() => { controller.current?.abort(); sequence.current++; locked.current=false; setBusy(false); setQueued(false); setPhase("domain"); }}>{t("generationBack")}</button>}
       </div> : picking ? <>
         <DomainSelection accountId={accountId} storageKey={draft.startedFromDna ? null : storageKey} transferKey={storageKey ? `${storageKey}:project:${result.project.id}` : null}
-          dnaRevision={result.dnaRevision} answers={draft.answers} active={active} enabled={enabled && !busy} aiEnabled={canManageDomains && canPurchaseDomains}
+          dnaRevision={result.dnaRevision} answers={draft.answers} active={active} enabled={enabled && !busy} aiEnabled={canManageDomains && canPurchaseDomains && canSuggestDomains}
           canPurchaseDomains={canPurchaseDomains} preparationOnly={!canManageDomains}
           initialDomain={domain?.domain || ""} initialMode={domain?.mode || "choose"} onClose={leaveDomain} onSelect={selection => {
             const parsed = parseStoredDomainSelection(selection, accountId);

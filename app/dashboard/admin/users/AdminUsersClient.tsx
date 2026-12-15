@@ -126,6 +126,9 @@ function statusLabel(status?: string | null) {
 function planDisplayLabel(plan?: string | null) {
   const value = String(plan || "").trim();
   if (!value) return "Plan non renseigné";
+  if (value === "Founder") return "Standard · avantages conservés";
+  if (value === "Basic") return "Basique";
+  if (value === "Trial") return "Essai";
   return value;
 }
 
@@ -432,11 +435,13 @@ export default function AdminUsersClient() {
                               {subscription?.plan && !["Trial", "Basic", "Standard", "Premium", "Founder"].includes(subscription.plan) ? (
                                 <option value={subscription.plan}>{subscription.plan} · ancien plan</option>
                               ) : null}
-                              <option value="Trial">Trial</option>
+                              {subscription?.plan === "Founder" && (
+                                <option disabled value={subscription.plan}>{planDisplayLabel(subscription.plan)}</option>
+                              )}
+                              <option value="Trial">Essai</option>
                               <option value="Basic">Basique</option>
                               <option value="Standard">Standard</option>
                               <option value="Premium">Premium</option>
-                              <option value="Founder">Accès test · droits complets</option>
                             </select>
                           </div>
 

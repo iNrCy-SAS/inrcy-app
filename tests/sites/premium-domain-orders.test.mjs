@@ -19,7 +19,7 @@ async function example(f, mode='choose',actorId=ACCOUNT,accountId=ACCOUNT){
   ovh.item=async()=>{const v=await item();v.settings.domain=domain;return v;};
   ovh.registeredDomain=async()=>({...await registered(),domain});
   ovh.serviceInfo=async()=>({...await serviceInfo(),domain});
-  const flags={on:true,owner:true,eligible:true,delivered:false};
+  const flags={domains:true,on:true,owner:true,eligible:true,delivered:false};
   const charges=[],alerts=[],owners=[];
   const base=modules(),billing={read:async acc=>flags.eligible && acc.accountId===accountId && acc.actorId===actorId
     ? {subscription:'sub_atelier',customer:'cus_atelier',nextBillingAt:new Date(due).toISOString()}:null,
@@ -38,10 +38,11 @@ async function example(f, mode='choose',actorId=ACCOUNT,accountId=ACCOUNT){
       },
     },
     './siteProfessionalDomains':{
-      siteProfessionalRegistrationEnabled:()=>flags.on,
+      siteProfessionalDomainsEnabled:()=>flags.domains,
+      siteProfessionalRegistrationEnabled:()=>flags.domains&&flags.on,
       requireSiteDomainOwner:async(acc,_signal,purchase)=>{
         owners.push(purchase);
-        if(!flags.owner||acc.accountId!==accountId||acc.actorId!==actorId||purchase&&!flags.on)throw Error('NOT_OWNER');
+        if(!flags.domains||!flags.owner||acc.accountId!==accountId||acc.actorId!==actorId||purchase&&!flags.on)throw Error('NOT_OWNER');
       },
     },
     './siteAdminDatabase':{siteAdminDatabase:f.client},
@@ -97,7 +98,19 @@ test('Premium approval and cron reconcile once after OVH payment with separate o
     await assert.rejects(f.call('site_domain_professional_order_pending',[],role));
     await assert.rejects(f.call('site_domain_registration_state',[ACCOUNT,ACCOUNT,x.launch,null],role));
   }
-  x.flags.owner=false;x.flags.delivered=true;
+  // Pausing purchases must leave a dispatched order visible to its owner.
+  x.flags.on=false;
+  const read=()=>x.service.readDomainRegistrationState(new Request('https://studio.example.test/api/sites/direct/domains/registration'),x.launch);
+  const paused=await read();
+  assert.equal(paused.registrationAllowed,false);
+  assert.equal(paused.order.phase,'ordered');
+  await assert.rejects(x.approve(q),/NOT_OWNER/);
+  await assert.rejects(x.mutate('resumeQuote',{quoteId:q.quote.id}),/NOT_OWNER/);
+  x.flags.domains=false;
+  await assert.rejects(read(),/NOT_OWNER/);
+  assert.deepEqual(await x.service.runProfessionalDomainRegistrationRecovery(signal()),{orders:0,retryPending:0});
+  x.flags.domains=true;x.flags.owner=false;x.flags.delivered=true;
+  await assert.rejects(x.mutate('refresh',{orderId:paid.order.id}),/NOT_OWNER/);
   assert.deepEqual(await x.service.runProfessionalDomainRegistrationRecovery(signal()),{orders:1,retryPending:1});
   assert.equal(x.charges.length,0);
   assert.deepEqual(await f.call('site_domain_professional_order_pending'),[]);
@@ -109,11 +122,12 @@ test('Premium approval and cron reconcile once after OVH payment with separate o
   assert.equal(x.charges[0].contract.subscription,'sub_atelier');
   const review=await x.mutate('refresh',{orderId:paid.order.id});
   assert.equal(review.billing.status,'scheduled');
+  assert.equal(review.registrationAllowed,false);
+  assert.equal((await x.mutate('resume',{orderId:paid.order.id})).order.phase,'registered');
   assert.equal(review.order.renewalReady,true);
   assert.equal(x.ovh.events.filter(v=>v==='checkout').length,1);
   assert.equal(x.charges.length,1);assert.equal(x.alerts.length,1);
   assert.deepEqual(await f.call('site_domain_order_alerts'),[]);
-  x.flags.on=false;
   const proof=await x.service.readIncludedDomainAttestation(access,{launchId:x.launch,domain},signal());
   assert.equal(proof.accountId,ACCOUNT);
   assert.equal(proof.domain,domain);
@@ -258,9 +272,13 @@ test('a checkout interruption before dispatch leaves the approved order for the 
   const {order}=await f.call('site_domain_registration_state',[ACCOUNT,ACCOUNT,x.launch,null]);
   assert.equal(order.phase,'approved');
   assert.equal(order.checkout_requested_at,null);
+  x.flags.on=false;
+  x.ovh.checkout=async()=>{x.ovh.events.push('checkout');throw Error('MUST_NOT_DISPATCH');};
   assert.deepEqual(await x.service.runProfessionalDomainRegistrationRecovery(signal()),{orders:0,retryPending:0});
   await assert.rejects(x.mutate('refresh',{orderId:order.id}));
+  await assert.rejects(x.mutate('resume',{orderId:order.id}),/CONFLICT/);
   const cancelled=await x.mutate('cancel',{orderId:order.id,expectedVersion:order.version});
+  assert.equal(cancelled.registrationAllowed,false);
   assert.equal(cancelled.order.phase,'cancelled');
   assert.equal(x.charges.length,0);
   assert.equal(x.alerts.length,0);

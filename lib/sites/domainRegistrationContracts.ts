@@ -34,7 +34,11 @@ export function parseDomainRegistrant(v:unknown):DomainRegistrant{
    ||!["individual","corporation","association","other"].includes(String(v.legalForm))||!["fr_FR","en_GB"].includes(String(v.language))||v.legalAge!==true||v.authorisedRepresentative!==true||v.accuracyConfirmed!==true||!registrationObject(v.address))bad();
  const source=v as Record<string,unknown>,a=source.address as Record<string,unknown>;
  if(Object.keys(a).some(k=>!["line1","line2","city","zip","country"].includes(k)))bad();
- const email=text(source.email,254),phone=text(source.phone,32),country=text(a.country,2);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)||!/^\+[1-9][0-9]{0,2}\.[0-9]{4,14}$/u.test(phone)||!/^[A-Z]{2}$/u.test(country))bad();
+ // OVH returns French numbers in E.164 as well as its dotted API format.
+ // Canonicalise both before comparing the cart and registry identities.
+ const email=text(source.email,254),country=text(a.country,2);
+ const phone=text(source.phone,32).replace(/^\+33([1-9]\d{8})$/u,"+33.$1");
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)||!/^\+[1-9][0-9]{0,2}\.[0-9]{4,14}$/u.test(phone)||!/^[A-Z]{2}$/u.test(country))bad();
  const organisationName=source.organisationName==null?null:text(source.organisationName);if(source.legalForm!=="individual"&&!organisationName)bad();
  return{legalForm:source.legalForm as DomainRegistrant["legalForm"],firstName:text(source.firstName),lastName:text(source.lastName),organisationName,email,phone,language:source.language as DomainRegistrant["language"],
   address:{line1:text(a.line1),line2:a.line2==null?null:text(a.line2),city:text(a.city),zip:text(a.zip,32),country},nationalIdentificationNumber:source.nationalIdentificationNumber==null?null:text(source.nationalIdentificationNumber,128),vat:source.vat==null?null:text(source.vat,64),legalAge:true,authorisedRepresentative:true,accuracyConfirmed:true};

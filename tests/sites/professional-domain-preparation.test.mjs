@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { ACCOUNT, modules } from './page-selection.fixture.mjs';
 
 const ACTOR = randomUUID(), OTHER = randomUUID();
-const flags = ['INRCY_SITE_RELEASE_AUDIENCE','INRCY_SITE_PREMIUM_ENABLED','INRCY_SITE_PREMIUM_CREATION_ENABLED'];
+const flags = ['INRCY_SITE_RELEASE_AUDIENCE','INRCY_SITE_PREMIUM_ENABLED','INRCY_SITE_PREMIUM_CREATION_ENABLED',
+  'INRCY_SITE_PREMIUM_PUBLICATION_ENABLED','INRCY_SITE_PREMIUM_DOMAINS_ENABLED','INRCY_SITE_PREMIUM_REGISTRATION_ENABLED'];
 const original = new Map(flags.map(key=>[key,process.env[key]]));
 test.afterEach(()=>{for(const [key,value] of original){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
 
@@ -72,6 +73,20 @@ test('Premium can verify and retain preparation only; all domain infrastructure,
     await assert.rejects(load('lib/sites/access.ts').requireSiteAccess(request({},path)),{code:'SITE_ACCESS_DENIED'});
   }
   assert.equal(state.provider.length,3);
+});
+
+test('order tracking still requires domain access and active Premium membership while new purchases are paused',async()=>{
+  const {state,load,request}=fixture();
+  process.env.INRCY_SITE_PREMIUM_PUBLICATION_ENABLED='true';
+  process.env.INRCY_SITE_PREMIUM_DOMAINS_ENABLED='true';
+  process.env.INRCY_SITE_PREMIUM_REGISTRATION_ENABLED='false';
+  const track=()=>load('lib/sites/access.ts').requireSiteAccess(request({action:'refresh'},'/api/sites/direct/domains/registration'));
+  assert.equal((await track()).accountId,ACCOUNT);
+  state.member=false;
+  await assert.rejects(track(),{code:'SITE_ACCESS_DENIED'});
+  state.member=true;process.env.INRCY_SITE_PREMIUM_DOMAINS_ENABLED='false';
+  await assert.rejects(track(),{code:'SITE_ACCESS_DENIED'});
+  assert.equal(state.provider.length,0);
 });
 
 test('rollout, creation schema readiness, membership, subscription, account and origin are checked before any provider I/O',async()=>{

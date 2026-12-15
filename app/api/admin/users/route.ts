@@ -19,7 +19,7 @@ const PROFILE_SELECT_FALLBACK =
   "user_id,admin_email,contact_email,first_name,last_name,company_legal_name,phone,last_active_at,updated_at";
 
 const ALLOWED_ROLES = new Set(["user", "admin", "reviewer"]);
-const ALLOWED_PLANS = new Set(["Trial", "Basic", "Standard", "Premium", "Founder"]);
+const ALLOWED_PLANS = new Set(["Trial", "Basic", "Standard", "Premium"]);
 const ALLOWED_SUBSCRIPTION_STATUSES = new Set([
   "trialing",
   "active",
@@ -284,6 +284,13 @@ export async function PATCH(request: NextRequest) {
 
     const updates: Record<string, unknown> = {};
 
+    // Historical benefits are retained on existing contracts. Never assign
+    // this retired offer from a stale admin client, even in a mixed patch.
+    if (normalize(body.plan) === "founder" || normalize(body.app_edition) === "founder" ||
+        Object.prototype.hasOwnProperty.call(body, "founder_offer_enabled")) {
+      return NextResponse.json({ error: "Cette offre n’est plus attribuable." }, { status: 400 });
+    }
+
     if (Object.prototype.hasOwnProperty.call(body, "role")) {
       const role = cleanText(body.role, 20);
       if (!ALLOWED_ROLES.has(role)) {
@@ -334,8 +341,7 @@ export async function PATCH(request: NextRequest) {
       const legacyEdition = normalize(body.app_edition);
       const requestedPlan = Object.prototype.hasOwnProperty.call(body, "plan")
         ? cleanText(body.plan, 40)
-        : legacyEdition === "founder" ? "Founder"
-          : legacyEdition === "premium" ? "Premium"
+        : legacyEdition === "premium" ? "Premium"
             : legacyEdition === "basic" ? "Basic" : legacyEdition === "standard" ? "Standard" : "";
       if (!ALLOWED_PLANS.has(requestedPlan)) {
         return NextResponse.json({ error: "Plan iNrCy invalide." }, { status: 400 });
@@ -347,8 +353,7 @@ export async function PATCH(request: NextRequest) {
           plan: requestedPlan,
           // Compatible avant/apres la migration: le trigger maintient ensuite
           // cette colonne derivee automatiquement depuis plan.
-          app_edition: requestedPlan === "Founder" ? "founder"
-            : requestedPlan === "Premium" ? "premium" : "standard",
+          app_edition: requestedPlan === "Premium" ? "premium" : requestedPlan === "Basic" ? "basic" : "standard",
           updated_at: new Date().toISOString(),
         })
         .eq("user_id", userId)
@@ -358,21 +363,6 @@ export async function PATCH(request: NextRequest) {
       if (error) throw error;
       updates.plan = changed?.plan ?? requestedPlan;
       updates.app_edition = changed?.app_edition ?? null;
-    }
-
-    if (Object.prototype.hasOwnProperty.call(body, "founder_offer_enabled")) {
-      const enabled = Boolean(body.founder_offer_enabled);
-
-      const { error } = await supabaseAdmin
-        .from("subscriptions")
-        .update({
-          founder_offer_enabled: enabled,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("user_id", userId);
-
-      if (error) throw error;
-      updates.founder_offer_enabled = enabled;
     }
 
     const hasMultiEnabled = Object.prototype.hasOwnProperty.call(body, "multi_account_enabled");

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { database, ACCOUNT, OTHER, ADMIN, access } from './premium-domain.fixture.mjs';
-import { modules, sha } from './domain-registration.fixture.mjs';
+import { modules, policy, sha } from './domain-registration.fixture.mjs';
 
 const domain='atelier-premium.fr';
 const challenge=()=>'inrcy-v1='+sha(randomUUID());
@@ -18,6 +18,37 @@ test.before(()=>Object.assign(process.env,env));
 test.after(()=>{for(const [key,value] of Object.entries(previous)){
  if(value===undefined)delete process.env[key];else process.env[key]=value;
 }});
+
+test('Premium purchase availability checks the registrar credentials and endpoint without any OVH call',async t=>{
+ const configuration={
+  INRCY_SITE_PREMIUM_REGISTRATION_ENABLED:'true',
+  INRCY_DOMAIN_REGISTRATION_POLICY:JSON.stringify(policy),
+  INRCY_DOMAIN_OPERATOR:JSON.stringify({contactId:1,organisationName:'Example',contactEmail:'test@example.test',
+   representativeConfirmed:true,waiveRetractationPeriod:true,acceptedContractHashes:[sha('terms')]}),
+  OVH_REGISTRAR_ENDPOINT:'ovh-eu',OVH_REGISTRAR_APPLICATION_KEY:'test-app',
+  OVH_REGISTRAR_APPLICATION_SECRET:'test-secret',OVH_REGISTRAR_CONSUMER_KEY:'test-consumer',
+  NODE_TLS_REJECT_UNAUTHORIZED:'1',
+ };
+ const prior=Object.keys(configuration).map(key=>[key,process.env[key]]);
+ const fetcher=t.mock.method(globalThis,'fetch',()=>assert.fail('local configuration check only'));
+ try {
+  const {professionalPurchaseConfigured}=modules({'@/lib/supabaseAdmin':{supabaseAdmin:{}}})('lib/sites/siteProfessionalDomains.ts');
+  Object.assign(process.env,configuration);
+  assert.equal(await professionalPurchaseConfigured(),true);
+  for(const [key,bad] of Object.entries({
+   INRCY_SITE_PREMIUM_REGISTRATION_ENABLED:'false',OVH_REGISTRAR_ENDPOINT:'ovh-us',
+   OVH_REGISTRAR_APPLICATION_KEY:'',OVH_REGISTRAR_APPLICATION_SECRET:'bad value',
+   OVH_REGISTRAR_CONSUMER_KEY:'',NODE_TLS_REJECT_UNAUTHORIZED:'0',
+  })){
+   process.env[key]=bad;
+   assert.equal(await professionalPurchaseConfigured(),false,key);
+   process.env[key]=configuration[key];
+  }
+  assert.equal(fetcher.mock.callCount(),0);
+ } finally {
+  for(const [key,value] of prior)if(value===undefined)delete process.env[key];else process.env[key]=value;
+ }
+});
 
 // Keep the real access policy, static store, registrar guard, DTO and SQL.
 // The only DNS answers and provider instructions here come from this fixture.

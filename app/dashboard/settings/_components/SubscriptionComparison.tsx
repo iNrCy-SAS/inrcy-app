@@ -29,6 +29,7 @@ export function SubscriptionPlanFeatures({ edition }: { edition: AiMediaEdition 
     ["iNr’Send", t("subscription_history")],
   ];
   const premiumRows = [
+    ...(edition === "premium" ? [["Bluesky", t("subscription_publications_statistics")]] : []),
     ...(edition === "founder" ? [] : [["iNr’Assistant", t("subscription_premium_assistant")]]),
     [edition === "founder" ? "iNr’Agent" : "iNrAgent IA", edition === "founder" ? t("subscription_campaign_automation") : t("subscription_ai_agents_included", { count: 4 })],
     ["ADS", t("subscription_multichannel_ads")],
