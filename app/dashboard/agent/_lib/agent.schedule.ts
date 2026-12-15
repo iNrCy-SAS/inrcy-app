@@ -2,6 +2,7 @@ import { publicationScheduleIso, publicationScheduleParts } from "@/lib/publicat
 import { filterInrAgentPublicationChannels, preparedInrAgentPublicationChannels, selectedInrAgentPublicationChannels, withInrAgentPublicationChannelSelection } from "@/lib/inrAgentPublicationChannelSelection";
 import { readInrAgentThreadsPublicationSettings, projectInrAgentThreadsPublishPayload } from "@/lib/inrAgentThreadsPublication";
 import { getPublicationMaxImageCountForChannel } from "@/lib/mediaRules";
+import { planPublicationMediaApplication } from "@/lib/publicationMediaApplication";
 import { compactInrAgentScheduledPayload } from "@/lib/inrAgentScheduledPayload";
 import { isManualBoosterPublicationSchedule } from "@/lib/standardAgentPolicy";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@/lib/inrAgentMonthSchedule";
 import {
   applyInrAgentPublicationPlacement,
+  readInrAgentPublicationPlacement,
   type InrAgentMetaChannel,
   type InrAgentPublicationPlacement,
 } from "@/lib/inrAgentPublicationPlacement";
@@ -711,6 +713,28 @@ export function removeScheduledEditPublishChannel(
   };
 }
 
+export function planScheduledEditPublishMedia(
+  action: AgentPreparedAction,
+  channel: ChannelKey,
+  media: Record<string, unknown> | null,
+  requestedIndex = 0,
+  mutation: PublishMediaMutation = media ? "replace" : "remove",
+  applyToChannels: ChannelKey[] = [],
+) {
+  const kind = media ? publishMediaItemFromRecord(media)?.kind : "none";
+  return planPublicationMediaApplication({
+    channels: applyToChannels.length ? applyToChannels : [channel], media,
+    mediaKind: kind === "image" || kind === "video" ? kind : "none",
+    operation: mutation, index: requestedIndex,
+    readChannel: target => {
+      const records = getPublishMediaRecords(action, target);
+      const video = records[0] && publishMediaItemFromRecord(records[0])?.kind === "video" ? records[0] : null;
+      return { images: video ? [] : records, video, mode: video ? "video" : records.length ? "images" : "none",
+        requiresVideo: (target === "facebook" || target === "instagram") && readInrAgentPublicationPlacement(action.payload, target) === "reel" };
+    },
+  });
+}
+
 export function updateScheduledEditPublishMedia(
   action: AgentPreparedAction,
   channel: ChannelKey,
@@ -719,11 +743,14 @@ export function updateScheduledEditPublishMedia(
   mutation: PublishMediaMutation = media ? "replace" : "remove",
   applyToChannels: ChannelKey[] = [],
 ): AgentPreparedAction {
+  requestedIndex = Number.isFinite(requestedIndex) ? Math.max(0, Math.floor(requestedIndex)) : 0;
   const targetChannels = Array.from(new Set(applyToChannels));
+  const application = planScheduledEditPublishMedia(action, channel, media, requestedIndex, mutation, targetChannels);
+  if (!application.appliedChannels.length) return action;
   if (targetChannels.length) {
     const orderedChannels = [
-      ...targetChannels.filter((targetChannel) => targetChannel !== channel),
-      ...(targetChannels.includes(channel) ? [channel] : []),
+      ...application.appliedChannels.filter((targetChannel) => targetChannel !== channel),
+      ...(application.appliedChannels.includes(channel) ? [channel] : []),
     ];
     return orderedChannels.reduce(
       (nextAction, targetChannel) =>
@@ -784,10 +811,13 @@ export function updateScheduledEditPublishMedia(
   const maxImages = getPublicationMaxImageCountForChannel(displayKey);
   // Freeze legacy shared galleries on their original channels before editing a single copy.
   for (const other of normalizeUiChannels([channel], action.targetChannels, currentPublishPayload.channels)) {
-    if (recordValueForUiChannel(imagesByChannel, other) !== undefined) continue;
     const records = getPublishMediaRecords(action, other);
     if (records.length && publishMediaItemFromRecord(records[0])?.kind === "image") {
-      imagesByChannel[boosterDisplayKeyFromAgentChannel(other)] = records;
+      if (recordValueForUiChannel(imagesByChannel, other) === undefined) imagesByChannel[boosterDisplayKeyFromAgentChannel(other)] = records;
+    } else if (records.length && publishMediaItemFromRecord(records[0])?.kind === "video") {
+      const otherDisplay = boosterDisplayKeyFromAgentChannel(other);
+      if (recordValueForUiChannel(videoByChannel, other) === undefined) videoByChannel[otherDisplay] = records[0];
+      if (!recordValueForUiChannel(mediaModeByChannel, other)) mediaModeByChannel[otherDisplay] = "video";
     }
   }
   const channelGallery = recordValueForUiChannel(imagesByChannel, channel);
@@ -817,28 +847,30 @@ export function updateScheduledEditPublishMedia(
       if (channelImages.length >= maxImages) return action;
       nextImages = [...channelImages, media];
     } else {
-      const replaceIndex = channelImages.length
-        ? Math.min(Math.max(0, requestedIndex), channelImages.length - 1)
-        : 0;
+      const replaceIndex = Math.max(0, Math.floor(requestedIndex));
       nextImages = channelImages.length ? [...channelImages] : [];
       if (nextImages.length) nextImages[replaceIndex] = media;
       else nextImages.push(media);
     }
     imagesByChannel[displayKey] = nextImages;
     videoByChannel[displayKey] = null;
+    nextVideo = null;
     mediaModeByChannel[displayKey] = "images";
     delete videoSettingsByChannel[displayKey];
     delete videoFormatByChannel[displayKey];
     delete videoAdaptationModeByChannel[displayKey];
+    const firstImage = asRecord(nextImages[0]);
     postByChannel[displayKey] = {
       ...currentPost,
-      media,
-      mediaAsset: media,
-      imageAsset: media,
-      image: media,
-      imageUrl: mediaUrl,
+      media: firstImage,
+      mediaAsset: firstImage,
+      imageAsset: firstImage,
+      image: firstImage,
+      imageUrl: firstImage ? imageAssetUrl(firstImage as AgentImageAsset) : "",
       videoAsset: null,
       video: null,
+      videoKey: null,
+      mediaType: "image",
       mediaMode: "images",
     };
   } else if (mediaKind === "video" && media) {
@@ -892,14 +924,13 @@ export function updateScheduledEditPublishMedia(
       imageUrl: "",
       videoAsset: media,
       video: media,
+      mediaType: "video",
       mediaMode: "video",
     };
   } else if (!media) {
+    nextVideo = null;
     if (currentMode === "images" && currentImages.length) {
-      const removeIndex = Math.min(
-        Math.max(0, requestedIndex),
-        currentImages.length - 1,
-      );
+      const removeIndex = Math.max(0, Math.floor(requestedIndex));
       nextImages = currentImages.filter((_, index) => index !== removeIndex);
       imagesByChannel[displayKey] = nextImages;
       videoByChannel[displayKey] = null;
@@ -917,6 +948,8 @@ export function updateScheduledEditPublishMedia(
         imageUrl: fallbackImage ? imageAssetUrl(fallbackImage as AgentImageAsset) : "",
         videoAsset: null,
         video: null,
+        videoKey: null,
+        mediaType: nextImages.length ? "image" : "none",
         mediaMode: nextImages.length ? "images" : "none",
       };
     } else {
@@ -935,6 +968,8 @@ export function updateScheduledEditPublishMedia(
         imageUrl: "",
         videoAsset: null,
         video: null,
+        videoKey: null,
+        mediaType: "none",
         mediaMode: "none",
       };
     }
@@ -950,6 +985,8 @@ export function updateScheduledEditPublishMedia(
     videoFormatByChannel,
     videoAdaptationModeByChannel,
     video: nextVideo,
+    videoAsset: nextVideo,
+    mediaType: mediaModeByChannel[displayKey] === "images" ? "image" : mediaModeByChannel[displayKey],
   };
   const selectedChannelAssets =
     mediaModeByChannel[displayKey] === "video" && nextVideo
@@ -958,12 +995,26 @@ export function updateScheduledEditPublishMedia(
         ? (imagesByChannel[displayKey] as unknown[])
         : [];
   const primaryAsset = asRecord(selectedChannelAssets[0]);
+  const manualFormatPatch = {
+    mediaFormatVariants: null,
+    mediaFormatVariantsByChannel: Object.fromEntries(Object.entries(asRecord(payload.mediaFormatVariantsByChannel) || asRecord(currentPublishPayload.mediaFormatVariantsByChannel) || {})
+      .filter(([key]) => !channelPayloadLookupKeys(channel).includes(key))),
+    imagesByPlacement: Object.fromEntries(Object.entries(asRecord(payload.imagesByPlacement) || asRecord(currentPublishPayload.imagesByPlacement) || {})
+      .filter(([key]) => !channelPayloadLookupKeys(channel).includes(key))),
+  };
+  Object.assign(nextPublishPayload, manualFormatPatch, {
+    media: primaryAsset, mediaAsset: primaryAsset,
+    image: mediaModeByChannel[displayKey] === "images" ? primaryAsset : null,
+    imageAsset: mediaModeByChannel[displayKey] === "images" ? primaryAsset : null,
+    videoKey: nextVideo ? currentPublishPayload.videoKey : null,
+  });
 
   return {
     ...action,
     imageAssets: selectedChannelAssets,
     payload: {
       ...payload,
+      ...manualFormatPatch,
       scheduledMediaRevisionRequested: true,
       publishPayload: nextPublishPayload,
       postByChannel,
@@ -980,6 +1031,8 @@ export function updateScheduledEditPublishMedia(
       image: mediaModeByChannel[displayKey] === "images" ? primaryAsset : null,
       videoAsset: nextVideo,
       video: nextVideo,
+      videoKey: nextVideo ? payload.videoKey : null,
+      mediaType: mediaModeByChannel[displayKey] === "images" ? "image" : mediaModeByChannel[displayKey],
     },
   };
 }

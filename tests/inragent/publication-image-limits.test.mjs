@@ -4,6 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import { getPublicationMaxImageCountForChannel } from "../../lib/mediaRules.ts";
 import { inrAgentChannelImages } from "../../lib/inrAgentMediaFormats.ts";
+import { planPublicationMediaApplication } from "../../lib/publicationMediaApplication.ts";
 
 const photos = Array.from({ length: 5 }, (_, i) => ({ id: "image-" + i, kind: "image", url: "https://media.test/" + i }));
 const read = file => readFileSync(new URL("../../" + file, import.meta.url), "utf8");
@@ -30,19 +31,26 @@ for (const file of ["lib/inrAgentSchedulePayloadBuilder.ts", "app/api/agent/acti
   });
 }
 
-test("the media PATCH rejects an append to a full destination before editing any channel", () => {
-  const file = read("app/api/agent/actions/route.ts");
-  const start = file.indexOf('    if (media?.kind === "image" && mediaOperation === "append")');
-  const end = file.indexOf("    const nextPostByChannel", start);
-  assert.ok(start > 0 && end > start);
-  const body = compile(file.slice(start,end));
-  const preflight = new Function("media", "mediaOperation", "targetChannels", "readCurrentChannelImages", "getPublicationMaxImageCountForChannel", "NextResponse", body);
-  const callbacks = { json: (body, options) => ({ ...options, ...body }) };
-  for (const [targetChannels, counts, expected] of [
-    [["instagram"], { instagram: 4 }, undefined], [["instagram"], { instagram: 5 }, 409],
-    [["instagram", "x"], { instagram: 4, x: 4 }, 409], [["gmb"], { gmb: 1 }, 409],
+test("the media PATCH plan skips full destinations, keeps compatible additions and treats its existing source as unchanged", () => {
+  const added = { id: "added", kind: "image", url: "https://media.test/added" };
+  for (const [channels, counts, applied, skipped] of [
+    [["instagram"], { instagram: 4 }, ["instagram"], []],
+    [["instagram"], { instagram: 5 }, [], ["instagram"]],
+    [["instagram", "x"], { instagram: 4, x: 4 }, ["instagram"], ["x"]],
+    [["gmb"], { gmb: 1 }, [], ["gmb"]],
   ]) {
-    const response = preflight(photos[0], "append", targetChannels, channel => photos.slice(0, counts[channel]), getPublicationMaxImageCountForChannel, callbacks);
-    assert.equal(response?.status, expected);
+    const galleries = Object.fromEntries(channels.map(channel => [channel, photos.slice(0, counts[channel])]));
+    const before = structuredClone(galleries);
+    const result = planPublicationMediaApplication({ channels, media: added, mediaKind: "image", operation: "append",
+      readChannel: channel => ({ images: galleries[channel], mode: "images" }) });
+    assert.deepEqual(result.appliedChannels, applied);
+    assert.deepEqual(result.skippedChannels, skipped.map(channel => ({ channel, code: "image_limit" })));
+    assert.deepEqual(result.unchangedChannels, []);
+    assert.deepEqual(galleries, before, "planning never removes or replaces any original");
   }
+  const source = photos.slice(0, 4), before = structuredClone(source);
+  const repeated = planPublicationMediaApplication({ channels: ["x"], media: photos[0], mediaKind: "image", operation: "append",
+    readChannel: () => ({ images: source, mode: "images" }) });
+  assert.deepEqual(repeated, { appliedChannels: [], unchangedChannels: ["x"], skippedChannels: [] });
+  assert.deepEqual(source, before, "an already present image is not duplicated even in a full gallery");
 });

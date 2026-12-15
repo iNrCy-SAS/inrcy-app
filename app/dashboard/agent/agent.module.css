@@ -12527,6 +12527,40 @@ button.campaignInfoCard:focus-visible .campaignInfoEye {
   font-size: 13px;
 }
 
+.publishMediaApplyHelp {
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.publishMediaApplyFeedback {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid rgba(125, 211, 252, 0.4);
+  border-radius: 12px;
+  background: rgba(14, 116, 144, 0.16);
+  color: #e0f2fe;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.publishMediaApplyFeedback[data-tone="success"] {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(5, 150, 105, 0.19);
+  color: #d1fae5;
+}
+
+.publishMediaApplyFeedback[data-tone="error"] {
+  border-color: rgba(251, 113, 133, 0.55);
+  background: rgba(190, 18, 60, 0.16);
+  color: #ffe4e6;
+}
+
+.publishMediaApplyFeedback small {
+  color: #fde68a;
+  font-size: 12px;
+}
+
 .publishMediaSourcePanel .publishMediaActionButtons strong {
   color: #fff;
   font-size: 13px;
