@@ -172,19 +172,19 @@
       "sha256": "de8e8e67e11e715e9e9b9f853c09fcbaa91d55dc31004fcbe425f19f9ac7cb38"
     },
     {
-      "name": "20261215105820_site_premium_domain_launches.sql",
+      "name": "20261215121510_site_premium_domain_launches.sql",
       "sha256": "946c68f67094167bd91cf82faaf9760de084a8ff7ef1374354ce644388d8b99a"
     },
     {
-      "name": "20261215105831_site_pro_domain_publications.sql",
+      "name": "20261215121541_site_pro_domain_publications.sql",
       "sha256": "d512be676d41f5ced2fb3ba5b7fb217b929408160f188a49173641b6ce3c6a33"
     },
     {
-      "name": "20261215105841_site_premium_domain_orders.sql",
+      "name": "20261215121556_site_premium_domain_orders.sql",
       "sha256": "bdd88bc7b3040584c88f0d2a0e7445f3004a54cde982539bd84941787350b3a8"
     },
     {
-      "name": "20261215111038_site_premium_domain_ssl_scope.sql",
+      "name": "20261215121607_site_premium_domain_ssl_scope.sql",
       "sha256": "853e460dac597362fcb74ad354ff25e7656a51f900a52f851d6ef9a64af9a1a4"
     },
     {
@@ -252,10 +252,10 @@
     "supabase/migrations/20261214224204_site_domain_next_invoice.sql text eol=lf",
     "supabase/migrations/20261215012000_site_studio_wallet.sql text eol=lf",
     "supabase/migrations/20261215012100_site_studio_admission.sql text eol=lf",
-    "supabase/migrations/20261215105820_site_premium_domain_launches.sql text eol=lf",
-    "supabase/migrations/20261215105831_site_pro_domain_publications.sql text eol=lf",
-    "supabase/migrations/20261215105841_site_premium_domain_orders.sql text eol=lf",
-    "supabase/migrations/20261215111038_site_premium_domain_ssl_scope.sql text eol=lf",
+    "supabase/migrations/20261215121510_site_premium_domain_launches.sql text eol=lf",
+    "supabase/migrations/20261215121541_site_pro_domain_publications.sql text eol=lf",
+    "supabase/migrations/20261215121556_site_premium_domain_orders.sql text eol=lf",
+    "supabase/migrations/20261215121607_site_premium_domain_ssl_scope.sql text eol=lf",
     "supabase/migrations/20261215123532_standard_account_offers_credit_allowance_override.sql text eol=lf",
     "supabase/migrations/20261215133253_accounting_access_grants.sql text eol=lf",
     "supabase/migrations/20261215133431_commercial_documents_require_grant.sql text eol=lf",
