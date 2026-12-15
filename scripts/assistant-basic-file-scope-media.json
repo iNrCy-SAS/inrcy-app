@@ -530,7 +530,7 @@
     "gateAnchor": "export function isDashboardRouteAllowedForEdition(",
     "exclusions": {
       "app/dashboard/e-reputation/EReputationHeader.tsx#Link:c761d09a49fb05b6:1": {
-        "reason": "Demande d’avis par campagne réservée Premium/Founder ; absente en Basique.",
+        "reason": "La demande d’avis par campagne nécessite le forfait Premium.",
         "gateAnchor": "const canAskForReviews = hasPremiumDashboardAccess(dashboardEdition);"
       }
     }

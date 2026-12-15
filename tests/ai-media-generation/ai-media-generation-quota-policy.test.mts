@@ -26,7 +26,7 @@ test("Basic includes native shared credits while historic image/second units rem
   assert.equal(getAiMediaMonthlyCredits("basic"), 50);
   assert.equal(getAiMediaMonthlyCredits("standard"), 735);
   assert.equal(getAiMediaMonthlyCredits("premium"), 2530);
-  assert.equal(getAiMediaMonthlyCredits("founder"), 1390);
+  assert.throws(() => normalizeAiMediaEdition("founder"), /Edition media IA invalide/);
   assert.equal(AI_MEDIA_MONTHLY_LIMITS.basic.image, 0);
   assert.equal(AI_MEDIA_MONTHLY_LIMITS.basic.video, 0);
 });
@@ -46,12 +46,6 @@ test("les plafonds mensuels sont propres a chaque edition", () => {
       studioEnabled: true,
       videoMaxDurationSeconds: 30,
     },
-    founder: {
-      image: 50,
-      video: 104,
-      studioEnabled: true,
-      videoMaxDurationSeconds: 30,
-    },
   });
 
   assert.equal(getAiMediaMonthlyLimit("basic", "image"), 0);
@@ -60,11 +54,8 @@ test("les plafonds mensuels sont propres a chaque edition", () => {
   assert.equal(getAiMediaMonthlyLimit("standard", "video"), 56);
   assert.equal(getAiMediaMonthlyLimit("premium", "image"), 70);
   assert.equal(getAiMediaMonthlyLimit("premium", "video"), 204);
-  assert.equal(getAiMediaMonthlyLimit("founder", "image"), 50);
-  assert.equal(getAiMediaMonthlyLimit("founder", "video"), 104);
   assert.equal(getAiMediaVideoMaxDuration("standard"), 30);
   assert.equal(getAiMediaVideoMaxDuration("premium"), 30);
-  assert.equal(getAiMediaVideoMaxDuration("founder"), 30);
 });
 
 test("la cagnotte reportable est plafonnee sans modifier les recharges mensuelles", () => {
@@ -72,14 +63,12 @@ test("la cagnotte reportable est plafonnee sans modifier les recharges mensuelle
     basic: { image: 0, video: 0 },
     standard: { image: 70, video: 168 },
     premium: { image: 150, video: 480 },
-    founder: { image: 70, video: 480 },
   });
   assert.equal(getAiMediaRolloverCap("basic", "image"), 0);
   assert.equal(getAiMediaRolloverCap("basic", "video"), 0);
   assert.equal(getAiMediaRolloverCap("standard", "image"), 70);
   assert.equal(getAiMediaRolloverCap("standard", "video"), 168);
   assert.equal(getAiMediaRolloverCap("premium", "video"), 480);
-  assert.equal(getAiMediaRolloverCap("founder", "video"), 480);
 });
 
 test("les anciennes unités restent disponibles pour les requêtes déjà réservées", () => {
@@ -94,8 +83,8 @@ test("les droits existants se convertissent sans changer la durée ni le nombre 
   assert.deepEqual(AI_MEDIA_LEGACY_CREDIT_FACTORS,{image:7,video:10});
   assert.equal(legacyAiMediaAmountToCredits("image",25)+legacyAiMediaAmountToCredits("video",54),715);
   assert.equal(legacyAiMediaAmountToCredits("image",AI_MEDIA_MONTHLY_LIMITS.standard.image)+legacyAiMediaAmountToCredits("video",AI_MEDIA_MONTHLY_LIMITS.standard.video),735);
-  assert.equal(legacyAiMediaAmountToCredits("image",AI_MEDIA_MONTHLY_LIMITS.founder.image)+legacyAiMediaAmountToCredits("video",AI_MEDIA_MONTHLY_LIMITS.founder.video),1390);
-  assert.equal(legacyAiMediaAmountToCredits("image",AI_MEDIA_ROLLOVER_CAPS.founder.image)+legacyAiMediaAmountToCredits("video",AI_MEDIA_ROLLOVER_CAPS.founder.video),5290);
+  assert.equal(legacyAiMediaAmountToCredits("image",50)+legacyAiMediaAmountToCredits("video",104),1390);
+  assert.equal(legacyAiMediaAmountToCredits("image",70)+legacyAiMediaAmountToCredits("video",480),5290);
   assert.equal(legacyAiMediaAmountToCredits("video",50),500);
   assert.throws(()=>legacyAiMediaAmountToCredits("video",-1),/invalide/);
   assert.throws(()=>legacyAiMediaAmountToCredits("image",1.5),/invalide/);
@@ -105,7 +94,6 @@ test("le studio avance est accessible a toutes les editions", () => {
   assert.equal(hasAiMediaStudioAccess("basic"), true);
   assert.equal(hasAiMediaStudioAccess("standard"), true);
   assert.equal(hasAiMediaStudioAccess("premium"), true);
-  assert.equal(hasAiMediaStudioAccess("founder"), true);
   assert.equal(normalizeAiMediaEdition(" PREMIUM "), "premium");
   assert.throws(() => normalizeAiMediaEdition("free"), /Edition media IA invalide/);
 });

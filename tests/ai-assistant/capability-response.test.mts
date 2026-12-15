@@ -13,7 +13,7 @@ test("an individual mail cannot silently lose its requested attachment", () => {
   assert.equal(verifiedInrAssistantCapabilityLimit(question + " Puis lis la note CRM Alice.", "premium"), null);
   assert.equal(verifiedInrAssistantCapabilityLimit("Prépare un mail individuel sans pièce jointe et sans envoyer.", "premium"), null);
   assert.equal(verifiedInrAssistantCapabilityLimit("Prépare un mail individuel avec une photo en pièce jointe, sans envoyer.", "premium"), null);
-  assert.ok(verifiedInrAssistantCapabilityLimit(question, "founder"));
+  assert.ok(verifiedInrAssistantCapabilityLimit(question, "standard"));
   assert.equal(verifiedInrAssistantCapabilityLimit(question, "premium", true), null);
 });
 

@@ -3,14 +3,14 @@
 import { useTranslations } from "next-intl";
 import { getAiMediaMonthlyCredits, type AiMediaEdition } from "@/lib/aiMediaPlanLimits";
 import { STANDARD_PUBLICATION_CHANNEL_KEYS } from "@/lib/dashboardEdition";
-import { SubscriptionDetails } from "./SubscriptionWorkspace";
 import compactStyles from "./subscriptionWorkspace.module.css";
 import offerStyles from "./settingsContentLayout.module.css";
 
-export function SubscriptionPlanFeatures({ edition }: { edition: AiMediaEdition }) {
+export function SubscriptionPlanFeatures({ edition, monthlyCredits, unlimited = false }: { edition: AiMediaEdition; monthlyCredits?: number | null; unlimited?: boolean }) {
   const t = useTranslations("settings");
-  const styles = edition === "founder" ? compactStyles : offerStyles;
-  const credits = getAiMediaMonthlyCredits(edition);
+  const mediaT = useTranslations("media");
+  const styles = offerStyles;
+  const credits = monthlyCredits === undefined ? getAiMediaMonthlyCredits(edition) : monthlyCredits;
   const standard = getAiMediaMonthlyCredits("standard");
   const basicRows = [
     ["Booster", t("subscription_publication_channels", { count: STANDARD_PUBLICATION_CHANNEL_KEYS.length })],
@@ -22,51 +22,36 @@ export function SubscriptionPlanFeatures({ edition }: { edition: AiMediaEdition 
   ];
   const standardRows = [
     ["Booster", t("subscription_publication_channels", { count: STANDARD_PUBLICATION_CHANNEL_KEYS.length })],
-    ...(edition === "founder" ? [] : [["iNr’Assistant", t("subscription_standard_assistant")]]),
-    [edition === "founder" ? "iNr’Agent" : "iNrAgent IA", edition === "founder" ? t("subscription_publications_statistics") : t("subscription_ai_agents_included", { count: 3 })],
+    ["iNr’Assistant", t("subscription_standard_assistant")],
+    ["iNrAgent IA", t("subscription_ai_agents_included", { count: 3 })],
     ["iNr’ADN · IA", t("subscription_business_profile")],
     ["iNr’Badge · iNr’Stats", `${t("subscription_reputation")} · ${t("subscription_statistics")}`],
     ["iNr’Send", t("subscription_history")],
   ];
   const premiumRows = [
     ...(edition === "premium" ? [["Bluesky", t("subscription_publications_statistics")]] : []),
-    ...(edition === "founder" ? [] : [["iNr’Assistant", t("subscription_premium_assistant")]]),
-    [edition === "founder" ? "iNr’Agent" : "iNrAgent IA", edition === "founder" ? t("subscription_campaign_automation") : t("subscription_ai_agents_included", { count: 4 })],
+    ["iNr’Assistant", t("subscription_premium_assistant")],
+    ["iNrAgent IA", t("subscription_ai_agents_included", { count: 4 })],
     ["ADS", t("subscription_multichannel_ads")],
     ["iNr’CRM", t("subscription_customer_management")],
     ["iNr’Calendar", t("subscription_appointments")],
     ["Propulser · Fidéliser", `${t("subscription_email_campaigns")} · ${t("subscription_growth")}`],
   ];
-  const rows = edition === "founder" ? [
-    ...standardRows.map(([name, benefit]) => [name, name === "Booster" ? t("subscription_publications_statistics") : benefit]),
-    ...premiumRows,
-    ["Encaisser", t("subscription_quotes_invoices")],
-  ] : edition === "basic" ? basicRows : edition === "standard" ? standardRows : premiumRows;
-  const toolsLabel = t(edition === "founder" ? "subscription_founder_tools" : edition === "basic" ? "subscription_basic_tools" : edition === "standard" ? "subscription_standard_tools" : "subscription_premium_tools");
+  const rows = edition === "basic" ? basicRows : edition === "standard" ? standardRows : premiumRows;
+  const toolsLabel = t(edition === "basic" ? "subscription_basic_tools" : edition === "standard" ? "subscription_standard_tools" : "subscription_premium_tools");
   const toolsTable = <table className={styles.planTools} aria-label={toolsLabel}><tbody>
     <tr className={styles.studioRow}>
       <th scope="row"><span className={styles.studioName}>iNr’Studio</span><small>{t("subscription_creation")}</small></th>
       <td><div className={styles.studioMetrics}>
-        <div><strong>{credits}</strong><span>{t("subscription_media_month_label")}</span>
-          {edition === "premium" ? <small>{t("subscription_studio_credit_gain", { count: credits - standard })}</small> : null}
+        <div><strong>{unlimited ? mediaT("ai_generator_unlimited") : credits ?? "—"}</strong><span>{t("subscription_media_month_label")}</span>
+          {edition === "premium" && monthlyCredits === undefined && !unlimited ? <small>{t("subscription_studio_credit_gain", { count: (credits ?? 0) - standard })}</small> : null}
           <small>{t(edition === "basic" ? "subscription_basic_credit_hint" : "subscription_media_shared_hint")}</small>
         </div>
       </div></td>
     </tr>
     {rows.map(([name, benefit]) => <tr key={`${name}-${benefit}`}><th scope="row"><span className={styles.toolName}>{edition === "premium" && name !== "iNrAgent IA" && name !== "iNr’Assistant" ? <span className={styles.toolPlus} aria-hidden="true">+</span> : null}{name}</span></th><td>{benefit}</td></tr>)}
     </tbody></table>;
-  if (edition !== "founder") return toolsTable;
-
-  return <div className={styles.features}>
-    <div className={styles.studioFeature}>
-      <div><span className={styles.studioName}>iNr’Studio</span><small>{t("subscription_creation")}</small></div>
-      <div className={styles.studioMetric}><strong>{credits}</strong><span>{t("subscription_media_month_label")}</span></div>
-    </div>
-    <div className={styles.featurePills}>{Array.from(new Set(rows.map(([name]) => name))).map((name) => <span key={name}><i aria-hidden="true">✓</i>{name}</span>)}</div>
-    <SubscriptionDetails title={toolsLabel}>
-    {toolsTable}
-    </SubscriptionDetails>
-  </div>;
+  return toolsTable;
 }
 
 export function SubscriptionQuotaSummary({ edition }: { edition: AiMediaEdition }) {

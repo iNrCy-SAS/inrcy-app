@@ -66,7 +66,7 @@ export function createInrAssistantWorkspaceTools(options: {
 }) {
   const { supabase, edition } = options;
   const accountId = String(options.accountId || "").trim();
-  if (!accountId || accountId.length > 180 || !["basic", "standard", "premium", "founder"].includes(edition)) throw new Error("Invalid assistant workspace scope.");
+  if (!accountId || accountId.length > 180 || !["basic", "standard", "premium"].includes(edition)) throw new Error("Invalid assistant workspace scope.");
   const query = (table: string, select: string) => supabase.from(table).select(select).eq("user_id", accountId);
   const countQuery = (table: string) => supabase.from(table).select("id", { count: "exact", head: true }).eq("user_id", accountId);
   const count = (table: string, configure?: (builder: ReturnType<typeof countQuery>) => ReturnType<typeof countQuery>) => {

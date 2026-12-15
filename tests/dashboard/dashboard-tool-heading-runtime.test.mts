@@ -47,7 +47,7 @@ test("tool identity keeps title and robot together, with one subtitle underneath
 });
 
 test("reputation has a single description and preserves the Standard review-request gate", () => {
-  for (const edition of ["basic", "standard", "premium", "founder"]) {
+  for (const edition of ["basic", "standard", "premium"]) {
     const Reputation = load("app/dashboard/e-reputation/EReputationHeader.tsx", {
       "next/link": { __esModule: true, default: (props: Props) => createElement("a", props) },
       "@/lib/dashboardEdition": editionPolicy,
@@ -58,7 +58,7 @@ test("reputation has a single description and preserves the Standard review-requ
     assert.equal((html.match(/Tous vos avis Google/g) || []).length, 1);
     assert.ok(!html.includes("Ancienne seconde description"));
     assert.ok(html.includes("Ouvrir iNrAssistant"));
-    assert.equal(html.includes("Demander des avis"), edition === "premium" || edition === "founder");
+    assert.equal(html.includes("Demander des avis"), edition === "premium");
   }
 });
 

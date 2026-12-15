@@ -12,6 +12,7 @@ import { SubscriptionDetails } from "./SubscriptionWorkspace";
 import styles from "./settingsContentLayout.module.css";
 
 type Subscription = (NonNullable<Parameters<typeof canStartSubscriptionCheckout>[0]> & {
+  account_id?: string | null;
   scheduled_plan?: string | null; billing_cycle?: string | null; trial_end_at?: string | null;
   cancel_requested_at?: string | null; end_date?: string | null;
 }) | null;
@@ -42,7 +43,7 @@ export default function BasicSubscriptionCard({ subscription, platform, onRefres
   const status = subscription?.status?.toLowerCase();
   const hasContract = Boolean(subscription?.stripe_subscription_id) && !subscription?.native_product_id &&
     (!subscription?.billing_provider || subscription.billing_provider === "stripe");
-  const eligible = platform === "web" && hasContract && ["active", "trialing"].includes(status ?? "") && !subscription?.cancel_requested_at;
+  const eligible = platform === "web" && hasContract && !subscription?.account_id && ["active", "trialing"].includes(status ?? "") && !subscription?.cancel_requested_at;
   const canSubscribe = platform === "web" && (discovery && status === "incomplete" && !hasContract || canStartSubscriptionCheckout(subscription, "Basic"));
   const money = (value: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR", minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
   const date = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date(value));

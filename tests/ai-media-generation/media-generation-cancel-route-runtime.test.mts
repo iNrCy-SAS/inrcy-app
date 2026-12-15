@@ -30,7 +30,7 @@ function route(options: { authenticated?: boolean; existing?: Job; insertFails?:
     ["next/server", { NextResponse: { json: (value: unknown, init?: ResponseInit) => Response.json(value, init) } }],
     ["@/lib/multicompte/server", { getCurrentInrcyAccountScope: async () => options.authenticated === false ? null : { scope: { activeUserId: "active-account-a", authUserId: "actor-a" } } }],
     ["@/lib/supabaseAdmin", { supabaseAdmin: admin }],
-    ["@/lib/dashboardEditionServer", { getDashboardEditionForAccountId: async (account: string) => { assert.equal(account, "active-account-a"); return "founder"; } }],
+    ["@/lib/dashboardEditionServer", { getDashboardEditionForAccountId: async (account: string) => { assert.equal(account, "active-account-a"); return "premium"; } }],
     ["@/lib/rateLimit", { enforceRateLimit: async (args: { identifier: string; failClosed: boolean; limit: number }) => {
       assert.equal(args.identifier, "active-account-a"); assert.equal(args.failClosed, true); assert.equal(args.limit, 30);
       return options.rateLimited ? Response.json({ ok: false, error: "Capacité momentanément atteinte." }, { status: 429 }) : null;
@@ -68,7 +68,7 @@ test("an absent key becomes a failed marker with the live schema's terminal fiel
   const marker = current.writes[0];
   assert.equal(marker.account_id, "active-account-a"); assert.equal(marker.actor_auth_user_id, "actor-a"); assert.equal(marker.request_key, body.requestId);
   assert.equal(marker.status, "failed"); assert.equal(marker.quota_amount, 1); assert.equal(marker.purchased_quota_amount, 0); assert.equal(marker.quota_unit, "credit");
-  assert.equal(marker.monthly_limit, 1); assert.equal(marker.edition, "founder"); assert.equal(marker.request_fingerprint, "0".repeat(64));
+  assert.equal(marker.monthly_limit, 1); assert.equal(marker.edition, "premium"); assert.equal(marker.request_fingerprint, "0".repeat(64));
   assert.ok(Number.isFinite(Date.parse(String(marker.failed_at)))); assert.ok(Date.parse(String(marker.reservation_expires_at)) > Date.parse(String(marker.failed_at)));
   assert.match(String(marker.quota_period_start), /^\d{4}-\d{2}-01$/);
   assert.deepEqual(marker.metadata, { cancellation_before_reservation: true });

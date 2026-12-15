@@ -11,26 +11,6 @@
 .planCard::before { position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none; content: ""; background-image: radial-gradient(#9acbf526 .7px, transparent .8px); background-size: 11px 11px; mask-image: linear-gradient(110deg, transparent 25%, #000 100%); }
 .standardCard { --plan-accent: #64dfff; }
 .premiumCard { --plan-accent: #e4b0ff; border-color: #bc88f59c; background: radial-gradient(ellipse at 100% 0, #bb4eb736, transparent 65%), linear-gradient(140deg, #39246c, #422675 65%, #5c2b78); }
-.founderCard { --plan-accent: #eccb92; gap: 6px; padding: 25px; border-color: #c5a3ed80; background: radial-gradient(ellipse at 0 0, #2579a552, transparent 62%), radial-gradient(ellipse at 100% 100%, #a054ad3b, transparent 65%), linear-gradient(135deg, #172e51, #31224e); box-shadow: inset 0 1px 0 #ead7ff30, 0 12px 40px #07091e38; }
-.founderHeader { display: flex; align-items: center; gap: 15px; min-width: 0; }
-.founderHeader > div { flex: 1; min-width: 0; }
-.founderHeader h2 { margin: 5px 0 0; font-size: clamp(24px, 2.2vw, 34px); line-height: 1.15; letter-spacing: -.7px; }
-.founderHeader h2 > span { color: #f2dbb2; }
-.founderEmblem { display: grid; place-items: center; flex: 0 0 62px; width: 62px; height: 66px; color: #f2d4a2; filter: drop-shadow(0 4px 10px #d8a35b26); }
-.founderEmblem svg { width: 100%; height: 100%; }
-.founderCard .planDescription { margin-block: 16px; }
-.founderCard .planDescription strong { font-size: 23px; }
-.founderCard .studioFeature { padding: 17px; margin-bottom: 8px; border-color: #93bfe45c; background: linear-gradient(110deg, #308bad2b, #8651b326); }
-.founderCard .studioMetric strong { font-size: 34px; color: #c1efff; }
-.founderCard .featurePills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin-bottom: 12px; }
-.founderCard .featurePills > span { font-size: 13px; gap: 8px; }
-.founderFooter { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-top: 14px; padding-top: 18px; border-top: 1px solid #cab3ee33; }
-.founderFooter .planPrice > strong { font-size: 31px; }
-.founderBadges { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
-.founderSidebar { display: grid; gap: 16px; min-width: 0; }
-.founderSidebar .creditsStrip { margin-top: 0; }
-.founderSidebar .managementCard { padding: 20px; }
-.founderSidebar .legacyActions > div:last-of-type { gap: 9px !important; }
 .planHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .planHeader > div { min-width: 0; }
 .planHeader h2 { margin: 4px 0 0; color: #fff; font-size: 27px; line-height: 1.1; letter-spacing: -.7px; }
@@ -155,7 +135,6 @@
 
 @container subscription-workspace (min-width: 960px) {
   .subscriptionLayout { grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr); }
-  .founderWorkspace .subscriptionLayout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; }
 }
 @container subscription-overview (min-width: 680px) {
   .plansGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
@@ -181,14 +160,6 @@
   .creditsStrip dl > div { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
 @media (max-width: 600px) {
-  .founderCard { padding: 18px; }
-  .founderHeader { flex-wrap: wrap; gap: 10px; }
-  .founderHeader .statusPill { margin-left: auto; }
-  .founderEmblem { flex-basis: 48px; width: 48px; height: 52px; }
-  .founderCard .planDescription strong { font-size: 20px; }
-  .founderCard .featurePills { gap: 9px; }
-  .founderFooter { flex-wrap: wrap; }
-  .founderBadges { justify-content: flex-start; }
   .planCard { border-radius: 18px; }
   .planHeader h2 { font-size: 26px; }
   .priceBlock { grid-template-columns: minmax(0, 1fr); gap: 9px; }

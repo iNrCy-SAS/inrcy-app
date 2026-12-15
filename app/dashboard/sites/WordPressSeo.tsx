@@ -6,6 +6,7 @@ import type { SiteWordPressDocument, SiteWordPressSeoAudit } from "@/lib/sites/w
 import { wordPressSeoCopy, wordPressSeoRequest } from "./wordPressSeoCopy";
 import css from "./WordPressSeo.module.css";
 import {wordPressRankMathCopy,wordPressRankMathInstallLabel} from "./wordPressRankMathCopy";
+import { textWordSegments } from "@/lib/textSegmentation";
 
 export type SeoDraft = { revision: string; title: string; description: string };
 export type WordPressSeoProps = {
@@ -46,7 +47,7 @@ export default function WordPressSeo({ audit, document, pending = false, canGene
   const issues = findings.filter(finding => finding.status !== "pass");
   const opening = useMemo(() => {
     const body = plain(document.content.rendered);
-    const words = new Intl.Segmenter(locale, {granularity:"word"}).segment(body);
+    const words = textWordSegments(body, locale);
     let count = 0;
     for (const word of words) {
       if (word.isWordLike && ++count > 80) return body.slice(0, word.index);

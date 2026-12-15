@@ -46,11 +46,11 @@ export function siteRequestErrorCode(error: unknown): string {
   return error instanceof SiteConnectionRequestError ? error.code : "SITE_REQUEST_FAILED";
 }
 
-export async function requestSiteJson<T>(endpoint: string, accountId: string, signal: AbortSignal, method = "GET", body?: unknown): Promise<T> {
+export async function requestSiteJson<T>(endpoint: string, accountId: string, signal: AbortSignal, method = "GET", body?: unknown, readHeaders?: Record<string,string>): Promise<T> {
   const response = await fetch(endpoint, {
     method,
     cache: "no-store",
-    headers: { "X-Inrcy-Account-Id": accountId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    headers: { ...(method === "GET" ? readHeaders : {}), "X-Inrcy-Account-Id": accountId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
     signal,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });

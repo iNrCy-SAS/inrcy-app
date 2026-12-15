@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { SiteWordPressConnection } from "@/lib/sites/contracts";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
@@ -11,7 +11,8 @@ import { confirmInrcy } from "@/lib/inrcyDialog";
 import HelpModal from "../_components/HelpModal";
 import SiteEditFeedback from "./SiteEditFeedback";
 import { SiteConnectionRequestError, siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
-import { clearWordPressReads, recentWordPressList, rememberWordPressList, requestWordPressJson } from "./wordPressReads";
+import { clearWordPressReads, wordPressReadScope, wordPressReadsGeneration, freshWordPressList, recentWordPressList, rememberWordPressList, recentWordPressDocument, rememberWordPressDocument, recentWordPressAudit, rememberWordPressAudit, readWordPressTheme, requestWordPressJson } from "./wordPressReads";
+import { recentWordPressSeoScores, readWordPressSeoScores, rememberWordPressSeoScore, type WordPressSeoScore } from "./wordPressSeoScores";
 import { plainSiteText, sitePreviewDocument } from "./sitePreview";
 import WordPressSeo, { type SeoDraft } from "./WordPressSeo";
 import { wordPressSeoRequest } from "./wordPressSeoCopy";
@@ -37,6 +38,11 @@ type Props = {
   onInteractionChange: (value: { dirty: boolean; busy: boolean }) => void;
 };
 const listRows = 10;
+const seoStates: Record<string,[string,string]> = {
+  fr:["À analyser","Indisponible"],en:["Not analysed","Unavailable"],de:["Nicht analysiert","Nicht verfügbar"],
+  es:["Sin analizar","No disponible"],it:["Da analizzare","Non disponibile"],nl:["Nog te analyseren","Niet beschikbaar"],
+  pt:["Por analisar","Indisponível"],tr:["Analiz edilmedi","Kullanılamıyor"],zh:["未分析","不可用"],th:["ยังไม่ได้วิเคราะห์","ไม่พร้อมใช้งาน"],
+};
 const icons = {
   add:"M12 5v14M5 12h14",
   up:"M12 20V4m-7 7 7-7 7 7",
@@ -103,6 +109,10 @@ function manualEditorLink(connection: SiteWordPressConnection, contentId: number
 
 export default function WordPressManagement({ accountId, viewerId, connection, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
   const t = useTranslations("dashboard.siteWorkspace"), locale = useLocale(), ec = wordPressElementorCopy(locale), rm = wordPressRankMathCopy(locale);
+  wordPressReadScope(viewerId,accountId);
+  const keyFor = useCallback((path:string) => viewerId ? JSON.stringify([viewerId,accountId,connection.siteUrl,path]) : null,[viewerId,accountId,connection.siteUrl]);
+  const scoreScope = useMemo(()=>viewerId ? JSON.stringify([viewerId,accountId,connection.id,connection.version,connection.siteUrl]) : null,[viewerId,accountId,connection.id,connection.version,connection.siteUrl]);
+  const initialListKey = keyFor(`/api/sites/wordpress/content?${new URLSearchParams({connectionId:connection.id,connectionVersion:String(connection.version),kind:"pages",page:"1",perPage:String(listRows)})}`);
   const [searchText, setSearchText] = useState(""), [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
   const [folded,setFolded]=useState(false),[speaking,setSpeaking]=useState(false);
@@ -115,11 +125,18 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const [mobile,setMobile] = useState(false), [expanded,setExpanded] = useState(false);
   const [trashInfo,setTrashInfo] = useState<string | null>(null);
   const [kind, setKind] = useState<SiteContentKind>("pages"), [screen, setScreen] = useState<Screen>("list");
-  const [list, setList] = useState<SiteContentList | null>(null), [page, setPage] = useState(1);
+  const [list, setList] = useState<SiteContentList | null>(()=>initialListKey ? recentWordPressList(initialListKey) : null), [page, setPage] = useState(1);
+  const [listRequestKey,setListRequestKey] = useState<string|null>(initialListKey);
+  const [scores,setScores] = useState<Map<number,WordPressSeoScore>>(()=>new Map());
+  const [scoresListKey,setScoresListKey] = useState<string|null>(null);
+  const [scoresForList,setScoresForList] = useState<SiteContentList|null>(null);
+  const listKeyRef=useRef(listRequestKey);listKeyRef.current=listRequestKey;
   const [document, setDocument] = useState<SiteWordPressDocument | null>(null);
   const [audit, setAudit] = useState<SiteWordPressSeoAudit | null>(null);
   const [seoFocus, setSeoFocus] = useState("");
   const [seoDraft, setSeoDraft] = useState<SeoDraft | null>(null);
+  const seoEditing=useRef(seoDraft);
+  useLayoutEffect(()=>{seoEditing.current=seoDraft;},[seoDraft]);
   const [change, setChange] = useState<SiteWordPressChange | null>(null);
   const [history, setHistory] = useState<SiteHistoryResult | null>(null), [historyPage, setHistoryPage] = useState(1);
   const [instruction, setInstruction] = useState(""), [reviewed, setReviewed] = useState(false);
@@ -147,6 +164,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const parts = useMemo(() => document ? editableTextParts(document) : [], [document]);
   const patch = useMemo(() => document ? textPatch(document,parts,draft) : {},[document,draft,parts]);
   const manualDirty = Object.keys(patch).length > 0;
+  const editing = useRef({document,dirty:manualDirty});editing.current={document,dirty:manualDirty};
   const aiMarker = /^\[(?:ELEMENTOR:([^\]]+)|WP:(title|excerpt|content):(\d+):(\d+)|BLOCK:(\d+))\] /u.exec(instruction);
   const targetText = aiMarker?.[5] ? t("wpParent")+" · "+(document?.content.blockMap?.blocks.find(b=>b.start===Number(aiMarker[5]))?.name ?? "") : aiMarker && parts.find(part=>aiMarker[1] ? part.elementorKey===aiMarker[1] : part.field===aiMarker[2] && part.start===Number(aiMarker[3]) && part.end===Number(aiMarker[4]))?.text;
   const dirty = manualDirty || screen === "proposal" && Boolean(instruction.replace(/^\[(?:ELEMENTOR|WP|BLOCK):[^\]]+\]/u,"").trim()) || designInteraction.dirty || rankInteraction.dirty;
@@ -161,6 +179,7 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   },[expanded]);
   const context = useMemo(() => ({ connectionId: connection.id, connectionVersion: connection.version }), [connection.id, connection.version]);
   const query = useCallback((values: Record<string, string | number>) => new URLSearchParams(Object.entries({ ...context, ...values }).map(([key, value]) => [key, String(value)])).toString(), [context]);
+  const documentPath = (id:number) => `/api/sites/wordpress/content/${kind}/${id}?${query({})}`;
 
   useEffect(() => { onInteractionChange({ dirty, busy }); }, [busy, dirty, onInteractionChange]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; controller.current?.abort(); onInteractionChange({ dirty: false, busy: false }); }; }, [onInteractionChange]);
@@ -190,10 +209,13 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const loadList = useCallback((requestedPage: number, force = false) => {
     const path = `/api/sites/wordpress/content?${query({ kind, page: requestedPage, perPage: listRows, ...(searchQuery ? { search: searchQuery } : {}) })}`;
     // The path includes the connection ID and version, content type, page and search.
-    const key = viewerId && JSON.stringify([viewerId, accountId, connection.siteUrl, path]);
-    const cached = !force && key && recentWordPressList(key);
-    if (cached) { setList(cached); return; }
-    setList(null);
+    const key = keyFor(path), cached = key && recentWordPressList(key);
+    const previousKey=listKeyRef.current;
+    setListRequestKey(key);
+    setList(current=>cached || (previousKey===key?current:null));
+    if (!force && cached && key && freshWordPressList(key)) {
+      controller.current?.abort(); sequence.current++; setPending(null); setErrorCode(null); setRecovery(null); return;
+    }
     void perform<SiteContentList>(path, "list", result => {
       if (result.accountId !== accountId || result.kind !== kind || result.page !== requestedPage
         || result.perPage !== listRows || !Array.isArray(result.items)) {
@@ -203,8 +225,73 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
       if (key) rememberWordPressList(key, result);
       setList(result);
     });
-  }, [viewerId, accountId, connection.siteUrl, kind, searchQuery, perform, query]);
+  }, [keyFor, accountId, kind, searchQuery, perform, query]);
   useEffect(() => { if (screen === "list" && !approvalPending.current) void loadList(page); }, [loadList, page, screen]);
+
+  useEffect(()=>{
+    if (screen!=="list" || !list || list.kind!==kind || list.page!==page) return;
+    const request=new AbortController();
+    setScoresListKey(listRequestKey);
+    setScoresForList(list);
+    setScores(recentWordPressSeoScores(scoreScope,list));
+    void readWordPressSeoScores(scoreScope,context,list,request.signal).then(result=>{
+      if (!request.signal.aborted) setScores(result);
+    });
+    return ()=>request.abort();
+  },[scoreScope,context,screen,list,listRequestKey,kind,page]);
+
+  useEffect(()=>{
+    if (screen!=="list" || !list || list.kind!==kind || list.page!==page || busy || !viewerId) return;
+    const request=new AbortController();
+    const generation=wordPressReadsGeneration();
+    const current=()=>!request.signal.aborted && generation===wordPressReadsGeneration();
+    const otherKind=kind==="pages"?"posts":"pages";
+    const otherPath=`/api/sites/wordpress/content?${query({kind:otherKind,page:1,perPage:listRows})}`,otherKey=keyFor(otherPath);
+    const otherList=async()=>{
+      if (!otherKey) return null;
+      const cached=recentWordPressList(otherKey);
+      if (cached && freshWordPressList(otherKey)) return cached;
+      try{
+        const result=await requestWordPressJson<SiteContentList>(otherPath,accountId,request.signal,"GET",undefined,true);
+        if (!current()) return null;
+        if(result.accountId!==accountId){clearWordPressReads();return null;}
+        if(result.kind!==otherKind || result.page!==1 || result.perPage!==listRows || !Array.isArray(result.items))return null;
+        rememberWordPressList(otherKey,result);return result;
+      }catch{return null;}
+    };
+    const warmItem=async(item:SiteContentList["items"][number],readKind:SiteContentKind)=>{
+      if(!current())return;
+      const path=`/api/sites/wordpress/content/${readKind}/${item.id}?${query({})}`,key=keyFor(path);
+      try{
+        let document=recentWordPressDocument(key);
+        if(!document){
+          const result=await requestWordPressJson<SiteContentDetail>(path,accountId,request.signal,"GET",undefined,true);
+          if(!current())return;
+          if(result.accountId!==accountId){clearWordPressReads();return;}
+          if(result.document?.id!==item.id || result.document.kind!==readKind || !result.document.revision)return;
+          document=result.document;rememberWordPressDocument(key,document);
+        }
+        if(document.url && document.status==="publish" && current())await readWordPressTheme(document,`/api/sites/wordpress/content/${readKind}/${item.id}/preview?${query({})}`,accountId,request.signal,true);
+      }catch{ /* Optional read-only warmup never hides a foreground error. */ }
+    };
+    const warm=async()=>{
+      // One other-type list can load alongside one document. Keep the visible
+      // rows first, then at most two other documents; never crawl later pages.
+      const other=otherList();
+      for(const item of list.items.slice(0,listRows)){
+        if(!current())return;
+        await warmItem(item,kind);
+      }
+      const next=await other;
+      if(!current())return;
+      for(const item of next?.items.slice(0,2)??[]){
+        if(!current())return;
+        await warmItem(item,otherKind);
+      }
+    };
+    const timer=window.setTimeout(()=>{void warm();},50);
+    return ()=>{window.clearTimeout(timer);request.abort();};
+  },[viewerId,accountId,keyFor,query,list,kind,page,screen,busy]);
 
   const guard = async (action: () => void, refreshingCompanion = false) => {
     if (speaking || mutating.current || approvalPending.current || designInteraction.busy || rankInteraction.busy || companionInteraction.busy && !refreshingCompanion) return;
@@ -223,7 +310,9 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     const item = list?.items.find(entry => entry.id === id);
     if (item && (current.status !== item.status || plainSiteText(current.title.rendered) !== plainSiteText(item.title)
       || (item.modifiedAt && current.modifiedAt && Date.parse(item.modifiedAt) !== Date.parse(current.modifiedAt)))) clearWordPressReads();
-    setDocument(current);
+    if (editing.current.dirty && editing.current.document?.revision!==current.revision) throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
+    rememberWordPressDocument(keyFor(documentPath(id)),current);
+    setDocument(previous=>previous?.id===current.id && previous.kind===current.kind && previous.revision===current.revision && JSON.stringify(previous)===JSON.stringify(current) ? previous : current);
   };
   const loadSeoDocument = (id: number) => perform<SiteContentDetail & SiteContentAudit>(
     `/api/sites/wordpress/content/${kind}/${id}/audit?${query({ includeDocument: 1 })}`, "audit", result => {
@@ -231,13 +320,17 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
         clearWordPressReads();
         throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
       }
+      if(seoEditing.current && seoEditing.current.revision!==result.document.revision)throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
       acceptDocument(id, result);
-      setSeoDraft(null);
+      setSeoDraft(current=>current?.revision===result.document.revision?current:null);
       setAudit(result.audit);
+      rememberWordPressAudit(keyFor(documentPath(id)),result.document,result.audit);
+      rememberWordPressSeoScore(scoreScope,result.document,result.audit);
     });
   const openDocument = (id: number, view:"detail" | "audit" | "design" = "detail") => void guard(() => {
     setSeoFocus(""); setSeoDraft(null);
-    setTrashInfo(null); setScreen(view); setDocument(null); setAudit(null); setChange(null); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false);
+    const key=keyFor(documentPath(id)),cached=recentWordPressDocument(key);
+    setTrashInfo(null); setScreen(view); setDocument(cached); setAudit(cached?recentWordPressAudit(key,cached.revision):null); setChange(null); setReviewed(false); setVerifiedRevision(null); setPreviewCurrent(false);
     if (view === "audit") void loadSeoDocument(id);
     else void perform<SiteContentDetail>(`/api/sites/wordpress/content/${kind}/${id}?${query({})}`, "detail", result => acceptDocument(id, result));
   });
@@ -247,7 +340,13 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     if (next !== "detail" && next !== "proposal") setExpanded(false);
     setReviewed(false); setScreen(next); setErrorCode(null); setNotice(null);
     if (!document) return;
-    if (next === "audit") { setAudit(null); void perform<SiteContentAudit>(`/api/sites/wordpress/content/${kind}/${document.id}/audit?${query({})}`, "audit", result => setAudit(result.audit)); }
+    if (next === "audit") {
+      if (audit?.contentRevision!==document.revision) setAudit(recentWordPressAudit(keyFor(documentPath(document.id)),document.revision));
+      void perform<SiteContentAudit>(`/api/sites/wordpress/content/${kind}/${document.id}/audit?${query({})}`, "audit", result => {
+        if(seoEditing.current && seoEditing.current.revision!==result.audit.contentRevision)throw new SiteConnectionRequestError("SITE_CONTENT_CHANGED");
+        setAudit(result.audit);rememberWordPressAudit(keyFor(documentPath(document.id)),document,result.audit);rememberWordPressSeoScore(scoreScope,document,result.audit);
+      });
+    }
     if (next === "history") loadHistory(1);
   });
   const loadHistory = (requestedPage: number) => {
@@ -428,7 +527,8 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     };
   }, [change, document, previewCurrent, previewField, screen, emptyLabel, paired]);
   const title = document ? plainSiteText(document.title.raw ?? document.title.rendered) || t("workspaceUntitled") : "";
-  const displayedList = list?.page === page && list.kind === kind && list.perPage === listRows ? list : null;
+  const expectedListKey = keyFor(`/api/sites/wordpress/content?${query({kind,page,perPage:listRows,...(searchQuery?{search:searchQuery}:{})})}`);
+  const displayedList = listRequestKey===expectedListKey && list?.page === page && list.kind === kind && list.perPage === listRows ? list : null;
   const quotaError = unlimited ? "workspaceErrorQuota" : studio ? "studioInsufficient" : "siteEditsExhausted";
   const errorKey = errorCode === "SITE_AI_EDITS_EXHAUSTED" ? quotaError : errorCode ? siteConnectionErrorKey(errorCode) : null;
   const date = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(locale, { dateStyle: "short" }).format(new Date(value)) : "—";
@@ -436,7 +536,8 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
   const manualHref = document && screen !== "list" ? manualEditorLink(connection, document.id) : null;
   const seoOutdated = Boolean(audit && document && audit.contentRevision !== document.revision);
   const reviewOutdated = Boolean(document && change && ["proposed", "failed"].includes(change.status) && change.baseRevision !== document.revision);
-  const loading = pending && !busy ? <p className={css.loading} role="status">{t("workspaceLoading")}</p> : null;
+  const hasVisibleContent = screen==="list" ? Boolean(displayedList) : screen==="history" ? Boolean(history) : screen==="audit" ? Boolean(audit) : Boolean(document);
+  const loading = pending && !busy && !hasVisibleContent ? <p className={css.loading} role="status">{t("workspaceLoading")}</p> : null;
   const quote = (cost:number) => unlimited ? t("siteCreditsUnlimited") : studio && remaining !== undefined
     ? [t("studioCost",{cost}),t("studioBalance",{remaining})].join(" · ") : undefined;
   const seoPrice = quote(seoCost);
@@ -446,7 +547,10 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
     setPending(null); setRecovery(null); setErrorCode(null); setNotice(null);
     setTrashInfo(null); setScreen("list"); setDocument(null); setChange(null); setReviewed(false);
     setKind(nextKind); setPage(nextPage); setSearchText(search); setSearchQuery(search);
-    if (kind !== nextKind || page !== nextPage || search !== searchQuery) setList(null);
+    if (kind !== nextKind || page !== nextPage || search !== searchQuery) {
+      const key=keyFor(`/api/sites/wordpress/content?${query({kind:nextKind,page:nextPage,perPage:listRows,...(search?{search}:{})})}`);
+      setListRequestKey(key);setList(key?recentWordPressList(key):null);
+    }
     else if (screen === "list") loadList(nextPage, true);
   });
   const credits = <div className={css.editAccess}>
@@ -533,6 +637,9 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
           {!pending && displayedList && !displayedList.items.length ? <p className={css.workspaceEmpty}>{t("workspaceNoContent")}</p> : null}
           {displayedList?.items.map(item => {
             const name = plainSiteText(item.title) || t("workspaceUntitled");
+            const score=(scoresListKey===expectedListKey && scoresForList===displayedList?scores:recentWordPressSeoScores(scoreScope,displayedList)).get(item.id), scoreLabels=seoStates[locale.split("-")[0]] ?? seoStates.en;
+            const scoreText=score?.state==="ready" && score.score!==null ? `${score.score}/100` : scoreLabels[score?.state==="unavailable"?1:0];
+            const scoreTone=score?.state==="ready" && score.score!==null ? score.score>=80?"good":score.score>=50?"improve":"low" : "unknown";
             return <article className={css.contentRow} key={item.id} aria-label={name}>
               <button type="button" className={css.rowOpen} onClick={() => openDocument(item.id)} disabled={busy}>
                 <span className={css.contentIcon}><Icon name={kind === "pages" ? "page" : "post"} /></span>
@@ -542,8 +649,11 @@ export default function WordPressManagement({ accountId, viewerId, connection, a
               </button>
               <div className={css.rowActions}>
                 <button type="button" disabled={busy} onClick={()=>openDocument(item.id)}><Icon name="pencil"/>{t("wpEdit")}</button>
-                <button type="button" disabled={busy} onClick={()=>openDocument(item.id,"audit")}><Icon name="optimize"/>{t("wpOptimize")}</button>
-                <button type="button" disabled={busy} onClick={()=>openDocument(item.id,"design")}><Icon name="design"/>{ec.design}</button>
+                <span className={css.seoAction}>
+                  <button type="button" disabled={busy} onClick={()=>openDocument(item.id,"audit")}><Icon name="optimize"/>{t("wpOptimize")}</button>
+                  <span className={css.seoScore} data-tone={scoreTone} data-wordpress-seo-score={item.id} title={t("workspaceIndicativeScore")} aria-label={`${t("workspaceIndicativeScore")} ${scoreText}`}>{scoreText}</span>
+                </span>
+                <button type="button" className={css.designAction} disabled={busy} onClick={()=>openDocument(item.id,"design")}><Icon name="design"/>{ec.design}</button>
                 <button type="button" disabled={busy || Boolean(pending)} onClick={()=>void trash(item)}><Icon name="trash"/>{t("wpDelete")}</button>
               </div>
             </article>;

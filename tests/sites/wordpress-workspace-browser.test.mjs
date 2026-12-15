@@ -9,7 +9,35 @@ const audit = {score:63,contentRevision:doc.revision,coverage:{known:9,total:12}
 const library = {ok:true,accountId:ACCOUNT,kind:'pages',page:1,perPage:10,totalPages:2,nextPage:2,
   items:Array.from({length:10},(_,i)=>({id:12+i,title:i?'Page '+i:'Accueil',slug:'page-'+i,status:'publish',modifiedAt:'2026-12-01'}))};
 
-test('returning to WordPress reuses recent lists, never editable documents or another viewer’s list',async()=>{
+test('WordPress SEO remains readable and checks the opening without Intl.Segmenter',async()=>{
+  const browser=await chromium.launch();
+  try{
+    const body='<p>'+('Électricité '.repeat(81))+'climatisation</p>';
+    const document={...doc,content:field(body)};
+    const c=modules()('app/dashboard/sites/wordPressSeoCopy.ts').wordPressSeoCopy('fr-FR');
+    const {page,requests,errors}=await openFixture(browser,site,req=>{
+      if(req.path.endsWith('/pages/12'))return{ok:true,accountId:ACCOUNT,document};
+      if(req.path.endsWith('/audit'))return{ok:true,accountId:ACCOUNT,audit,document};
+    });
+    await page.evaluate(()=>{
+      Object.defineProperty(Intl,'Segmenter',{configurable:true,value:undefined});
+      Object.defineProperty(AbortSignal,'any',{configurable:true,value:undefined});
+      Object.defineProperty(AbortSignal,'timeout',{configurable:true,value:undefined});
+    });
+    await page.getByRole('button',{name:words.wpOptimize,exact:true}).click();
+    const focus=page.getByRole('textbox',{name:c.focus,exact:true});
+    await focus.fill('climatisation');
+    const opening=page.locator('li').filter({has:page.getByText(c.opening,{exact:true})}).locator('[data-found]');
+    assert.equal(await opening.getAttribute('data-found'),'false','target beyond the opening remains outside the first80words');
+    await focus.fill('Électricité');
+    assert.equal(await opening.getAttribute('data-found'),'true');
+    assert.equal(await page.evaluate(()=>typeof Intl.Segmenter),'undefined');
+    assert.equal(requests.filter(req=>req.method!=='GET').length,0);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('returning to WordPress reuses scoped read-only snapshots and verifies documents before a write',async()=>{
   const browser=await chromium.launch();
   try {
     let viewer='Alice',version=1;
@@ -18,7 +46,7 @@ test('returning to WordPress reuses recent lists, never editable documents or an
       if(req.path.endsWith('/content'))return {...library,items:[{...library.items[0],title:viewer}]};
       if(req.path.endsWith('/pages/12'))return {ok:true,accountId:ACCOUNT,document:{...doc,title:field(viewer)}};
     });
-    const count=path=>requests.filter(req=>req.path.endsWith(path)).length;
+    const count=path=>requests.filter(req=>!req.prefetch&&req.path.endsWith(path)).length;
     const action=name=>page.getByRole('button',{name,exact:true});
     const title=name=>page.getByRole('article',{name,exact:true});
     await title('Alice').waitFor();
@@ -59,7 +87,7 @@ test('a failed detail read invalidates cached rows and a mismatched document is 
   try {
     let reads=0;
     const {page,requests,errors}=await openFixture(browser,site,req=>{
-      if(req.path.endsWith('/pages/12'))return ++reads===1 ? {ok:false,code:'SITE_AUTH_FAILED'} : {ok:true,accountId:ACCOUNT,document:{...doc,id:13}};
+      if(req.path.endsWith('/pages/12'))return !req.prefetch&&++reads===1 ? {ok:false,code:'SITE_AUTH_FAILED'} : {ok:true,accountId:ACCOUNT,document:{...doc,id:13}};
     });
     for (const message of [words.connectionErrorAuth,words.connectionErrorUnavailable]) {
       await page.getByRole('button',{name:/Accueil/}).click();
@@ -68,7 +96,7 @@ test('a failed detail read invalidates cached rows and a mismatched document is 
       await page.getByRole('button',{name:words.workspaceBack,exact:true}).click();
       await page.getByRole('button',{name:/Accueil/}).waitFor();
     }
-    assert.equal(requests.filter(req=>req.path.endsWith('/content')).length,3);
+    assert.equal(requests.filter(req=>!req.prefetch&&req.path.endsWith('/content')).length,3);
     assert.equal(requests.filter(req=>req.method!=='GET').length,0);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
@@ -181,7 +209,7 @@ test('the WordPress library searches the selected content type on submit and pro
     assert.equal(requests.filter(req=>req.query.has('search')).length,0);
     await search.press('Enter');
     await page.getByRole('button',{name:/Été & jardin/}).waitFor();
-    const query=requests.at(-1).query;
+    const query=requests.findLast(req=>!req.prefetch&&req.path.endsWith('/content')).query;
     assert.equal(query.get('search'),'Été & jardin');assert.equal(query.get('kind'),'posts');assert.equal(query.get('page'),'1');
     await page.getByRole('button',{name:words.wordpressClearSearch}).click();
     await page.getByRole('button',{name:/Article .*page-0/}).waitFor();
@@ -204,7 +232,7 @@ for (const engine of [chromium,webkit]) test(engine.name()+' connects via a read
         connected=site;
         await route.abort(); return false;
       }
-      if (req.path.endsWith('/pages/12') && ++reads===1) return {ok:false,code:'SITE_TIMEOUT'};
+      if (req.path.endsWith('/pages/12') && !req.prefetch && ++reads===1) return {ok:false,code:'SITE_TIMEOUT'};
       if (req.path.endsWith('/apply')) {
         assert.deepEqual(req.body,{connectionId:site.id,connectionVersion:1,version:1,confirmPublished:true});
         await new Promise(resolve=>{release=resolve;begin();});
@@ -591,10 +619,10 @@ test('row trash cancellation sends no write and successful trash verifies the ro
     const remove=page.locator('[data-wordpress-list] article').getByRole('button',{name:words.wpDelete,exact:true});
     await remove.click();await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(false));
     await page.waitForFunction(()=>!window.connectionInteraction.busy);assert.equal(requests.filter(req=>req.method==='DELETE').length,0);
-    assert.equal(requests.filter(req=>req.path.endsWith('/pages/12')).length,0);
+    assert.equal(requests.filter(req=>!req.prefetch&&req.path.endsWith('/pages/12')).length,0);
     await remove.click();await page.waitForFunction(()=>dialogs.length===1);await page.evaluate(()=>dialogs.shift().resolve(true));
     await page.getByText(words.wpTrashed).waitFor();await page.getByText(words.workspaceNoContent).waitFor();
-    assert.equal(requests.filter(req=>req.path.endsWith('/pages/12')&&req.method==='GET').length,1);assert.equal(requests.filter(req=>req.method==='DELETE').length,1);assert.deepEqual(errors,[]);
+    assert.equal(requests.filter(req=>!req.prefetch&&req.path.endsWith('/pages/12')&&req.method==='GET').length,1);assert.equal(requests.filter(req=>req.method==='DELETE').length,1);assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
 

@@ -18,7 +18,7 @@ const now = Date.now();
 const recent = new Date(now - 3_600_000).toISOString();
 const next = new Date(now + 3_600_000).toISOString();
 
-function harness(options: { edition?: "basic" | "standard" | "premium" | "founder"; overrides?: Record<string, Row[]>; errors?: string[]; scope?: string; visibilityScope?: string; blockedTables?: string[];
+function harness(options: { edition?: "basic" | "standard" | "premium"; overrides?: Record<string, Row[]>; errors?: string[]; scope?: string; visibilityScope?: string; blockedTables?: string[];
   clock?: { schedule: (callback: () => void, delay: number) => unknown; cancel: (timer: unknown) => void } } = {}) {
   const queries: Query[] = [];
   const visibilityReads: Request[] = [];

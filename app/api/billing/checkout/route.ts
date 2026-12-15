@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { commercialPriceFromId, configuredBasicPriceId, configuredPremiumPriceId, configuredStandardPriceId } from "@/lib/billingCatalog";
-import { resolveDashboardEdition } from "@/lib/dashboardEdition";
 import { requireUser } from "@/lib/requireUser";
 import { getAppUrl, stripeGet, stripePost } from "@/lib/stripeRest";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import {
   CURRENT_COMMERCIAL_PRICING_VERSION,
+  hasUnsupportedBillingEdition,
   type BillingCycle,
 } from "@/lib/subscriptionOffers";
 import { computeTrialDatesFromStartDate, getTrialDays } from "@/lib/trialSubscription";
@@ -161,12 +161,7 @@ export async function POST(req: Request) {
         );
       }
 
-      const edition = resolveDashboardEdition({
-        edition: row.app_edition,
-        plan: row.plan,
-        developmentOverride: process.env.INRCY_DEV_DASHBOARD_EDITION,
-      });
-      if (edition === "founder") {
+      if (hasUnsupportedBillingEdition(row)) {
         return NextResponse.json(
           {
             error: "Votre forfait est géré avec l’équipe iNrCy.",

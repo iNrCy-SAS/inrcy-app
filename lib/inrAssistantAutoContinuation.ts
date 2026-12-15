@@ -12,7 +12,7 @@ export function canOfferInrAssistantAutoContinuation(input: {
   edition: DashboardEdition; accountingAccess?: boolean; taskSaved: boolean; outcome?: string; needsHuman?: boolean;
   remaining: number; uncertain: boolean; actions: InrAssistantUiAction[];
 }): boolean {
-  return ["basic", "standard", "premium", "founder"].includes(input.edition) && input.taskSaved && input.outcome === "partial"
+  return ["basic", "standard", "premium"].includes(input.edition) && input.taskSaved && input.outcome === "partial"
     && !input.needsHuman && !input.uncertain && input.remaining > 0 && input.actions.length > 0
     && input.actions.every(action => action.type === "navigate"
       || isInrAssistantScreenCommandAllowed(input.edition, action.command.command, input.accountingAccess));

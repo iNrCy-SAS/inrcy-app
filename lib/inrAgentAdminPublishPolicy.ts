@@ -28,7 +28,7 @@ export function isInrAgentHighPublicationFrequency(frequency: unknown) {
 export type InrAgentPublicationOptionAccess = { highFrequency: boolean; automaticPublish: boolean };
 
 export function getInrAgentPublicationOptionAccess(edition: DashboardEdition, existingAdminAccess: boolean): InrAgentPublicationOptionAccess {
-  const highFrequency = existingAdminAccess || edition === 'premium' || edition === 'founder';
+  const highFrequency = existingAdminAccess || edition === 'premium';
   return { highFrequency, automaticPublish: highFrequency || edition === 'standard' };
 }
 

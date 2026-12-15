@@ -7,7 +7,7 @@ import { confirmInrcy } from "@/lib/inrcyDialog";
 import type { SiteWordPressState as Snapshot, SiteWordPressMutationResult } from "@/lib/sites/contracts";
 import type { SiteCreationAccessState } from "@/lib/sites/creationAccess";
 import { siteConnectionErrorKey, siteRequestErrorCode } from "./siteConnectionClient";
-import { clearWordPressReads, requestWordPressJson } from "./wordPressReads";
+import { clearWordPressReads, requestWordPressJson, wordPressReadScope, recentWordPressState, rememberWordPressState } from "./wordPressReads";
 import HelpModal from "../_components/HelpModal";
 import WordPressManagement from "./WordPressManagement";
 import css from "./SiteConnections.module.css";
@@ -156,7 +156,8 @@ export default function WordPressConnectionPanel(props: Props) {
 
 function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRefresh, onInteractionChange }: Props) {
   const t = useTranslations("dashboard.siteWorkspace");
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const cacheScope = wordPressReadScope(viewerId, accountId);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(() => recentWordPressState(cacheScope));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -191,6 +192,7 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
       if (result.accountId !== accountId || typeof result.persistence?.ready !== "boolean"
         || (result.connection !== null && !isConnection(result.connection))) throw new Error();
       setSnapshot(result);
+      rememberWordPressState(cacheScope,result);
       // A retry is a read. Never resubmit the credentials after an unknown result.
       const needsReview = result.connection?.status === "needs_attention" || !result.persistence.ready;
       if (needsReview || !result.connection) clearWordPressReads();
@@ -205,7 +207,7 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
       clearWordPressReads();
       setLoadError(siteRequestErrorCode(error));
     } finally { if (alive.current && !request.signal.aborted) setLoading(false); }
-  }, [accountId]);
+  }, [accountId,cacheScope]);
 
   useEffect(() => {
     alive.current = true; void refresh();
@@ -259,14 +261,14 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
     } finally { operation.current = false; if (alive.current && !request.signal.aborted) setBusy(null); }
   };
 
-  const ready = !loading && !loadError && snapshot !== null;
+  const ready = !loadError && snapshot !== null;
   const persistenceBlocked = ready && !snapshot.persistence.ready;
   const showForm = ready && !connection;
   const showPages = ready && connection?.status === "connected" && !persistenceBlocked;
   const displayErrorCode = errorCode || (connection?.status === "needs_attention" ? connection.lastErrorCode || "SITE_VERIFICATION_FAILED" : null);
   const errorKey = unconfirmed ? "wordpressConnectionRecovery" : displayErrorCode ? siteConnectionErrorKey(displayErrorCode) : null;
   const needsAttention = connection?.status !== "connected" || unconfirmed || persistenceBlocked;
-  const locked = Boolean(busy) || persistenceBlocked || unconfirmed;
+  const locked = loading || Boolean(busy) || persistenceBlocked || unconfirmed;
   const retry = <button type="button" className={css.wpButton} disabled={Boolean(busy)} onClick={() => void refresh()}>
     <SmallIcon kind="refresh" />{t("connectionRetry")}
   </button>;
@@ -284,7 +286,7 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
     </div>
     <span className={css.wpStatus} data-review={needsAttention || undefined}>{t(needsAttention ? "connectionStatusReview" : "connectionStatusConnected")}</span>
     <div className={css.railActions}>
-      <button type="button" className={css.disconnect} disabled={Boolean(busy) || managementInteraction.busy || unconfirmed}
+      <button type="button" className={css.disconnect} disabled={loading || Boolean(busy) || managementInteraction.busy || unconfirmed}
         onClick={() => void mutate("disconnect")}>
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 3v9M6 6a9 9 0 1 0 12 0"/></svg>
         {t("wpDisconnect")}
@@ -295,7 +297,7 @@ function ConnectionPanel({ headerHost, accountId, viewerId, aiEdits, onAiEditsRe
   return <section className={css.panel} aria-labelledby="wordpress-connection-title" data-wordpress-connection data-wp-screen={showPages ? "pages" : ready && connection ? "error" : "setup"}>
     {headerHost && actions ? createPortal(actions, headerHost) : actions}
     {!actions && !showForm ? <h2 id="wordpress-connection-title" className={css.srOnly}>{t("overviewConnectTitle")}</h2> : null}
-    {loading && <p className={css.wpEmpty} role="status"><SmallIcon kind="refresh" />{t("connectionLoading")}</p>}
+    {loading && !snapshot && <p className={css.wpEmpty} role="status"><SmallIcon kind="refresh" />{t("connectionLoading")}</p>}
     {loadError && <div className={css.wpEmpty}><p role="alert">{t("connectionLoadError")}</p>{retry}</div>}
     {notice && <p className={css.wpSuccess} role="status"><SmallIcon kind="check" />{t(notice)}</p>}
     {showPages && <>

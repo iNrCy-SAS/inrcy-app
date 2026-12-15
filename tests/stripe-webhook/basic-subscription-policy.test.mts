@@ -32,7 +32,7 @@ test("Basic permits manual tools and publication planning but blocks agent autom
 test("Basic assistant allows included manual actions but denies tools introduced in the future",()=>{
  const all={readAppGuide:{},getAccountDiagnostics:{},recallPastDiscussions:{},readWorkspaceSection:{},generateMedia:{},updateBusinessDna:{},preparePublication:{},executePublication:{},unknownFutureAction:{}};
  assert.deepEqual(Object.keys(assistantToolsForEdition(all,"basic")),["readAppGuide","getAccountDiagnostics","recallPastDiscussions","readWorkspaceSection","generateMedia","updateBusinessDna","preparePublication","executePublication"]);
- assert.equal(assistantToolsForEdition(all,"standard"),all);
+ assert.deepEqual(assistantToolsForEdition(all,"standard"),all);
  assert.equal(isBasicAssistantExecutionRequest("Comment mettre mon site dans mes CTA ?"),false);
  assert.equal(isBasicAssistantExecutionRequest("Mets mon téléphone dans tous mes CTA"),true);
  assert.equal(isBasicAssistantExecutionRequest("Prépare une publication pour demain"),true);

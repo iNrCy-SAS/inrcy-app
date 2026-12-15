@@ -1,6 +1,6 @@
 import { hasFullProductReviewerAccess } from "./reviewerAccess.ts";
 
-export type DashboardEdition = "basic" | "standard" | "premium" | "founder";
+export type DashboardEdition = "basic" | "standard" | "premium";
 
 const BASIC_PLAN_VALUES = new Set(["basic", "basique", "inrcy basic", "inrcy basique", "inrcy-basic", "inrcy_basic"]);
 
@@ -10,13 +10,6 @@ const STANDARD_PLAN_VALUES = new Set([
   "inrcy standard",
   "inrcy-standard",
   "inrcy_standard",
-]);
-
-const FOUNDER_PLAN_VALUES = new Set([
-  "founder",
-  "inrcy founder",
-  "inrcy-founder",
-  "inrcy_founder",
 ]);
 
 const PREMIUM_PLAN_VALUES = new Set([
@@ -121,7 +114,6 @@ export function resolveDashboardEditionFromPlan(plan: unknown): DashboardEdition
   const normalizedPlan = normalizePlan(plan);
   if (BASIC_PLAN_VALUES.has(normalizedPlan)) return "basic";
   if (STANDARD_PLAN_VALUES.has(normalizedPlan)) return "standard";
-  if (FOUNDER_PLAN_VALUES.has(normalizedPlan)) return "founder";
   if (PREMIUM_PLAN_VALUES.has(normalizedPlan) || LEGACY_PLAN_VALUES.has(normalizedPlan)) return "premium";
   return "standard";
 }
@@ -129,7 +121,6 @@ export function resolveDashboardEditionFromPlan(plan: unknown): DashboardEdition
 export function resolveDashboardEditionFromEdition(edition: unknown): DashboardEdition {
   const normalizedEdition = normalizePlan(edition);
   if (BASIC_PLAN_VALUES.has(normalizedEdition)) return "basic";
-  if (normalizedEdition === "founder") return "founder";
   if (normalizedEdition === "premium") return "premium";
   return "standard";
 }
@@ -143,13 +134,8 @@ export function hasAgentAutomationAccess(edition: DashboardEdition): boolean {
   return edition !== "basic";
 }
 
-/**
- * Founder est l'edition historique la plus complete. Elle doit toujours
- * beneficier des fonctionnalites commerciales Premium, y compris celles
- * ajoutees plus tard, sans pour autant accorder un role administrateur.
- */
 export function hasPremiumDashboardAccess(edition: DashboardEdition): boolean {
-  return edition === "premium" || edition === "founder";
+  return edition === "premium";
 }
 
 /** An explicit grant belongs to the establishment, independently of its plan. */
@@ -172,7 +158,7 @@ export function isAccountingApiRoute(pathname: string, searchParams?: URLSearchP
 
 /** Effective product access for the approved reviewer; the paid plan remains independent. */
 export function resolveDashboardEditionForRole(edition: DashboardEdition, role: unknown, accountId?: unknown): DashboardEdition {
-  return hasFullProductReviewerAccess(role, accountId) ? "founder" : edition;
+  return hasFullProductReviewerAccess(role, accountId) ? "premium" : edition;
 }
 
 
@@ -189,13 +175,13 @@ export function resolveDashboardEdition({
 }): DashboardEdition {
   if (!production) {
     const override = normalizePlan(developmentOverride);
-    if (override === "basic" || override === "standard" || override === "premium" || override === "founder") return override;
+    if (override === "basic" || override === "standard" || override === "premium") return override;
   }
 
   // Le plan commercial pilote les droits. Avant la normalisation des anciens
   // forfaits, app_edition conserve leur droit historique comme fallback.
   const normalizedPlan = normalizePlan(plan);
-  if (BASIC_PLAN_VALUES.has(normalizedPlan) || STANDARD_PLAN_VALUES.has(normalizedPlan) || FOUNDER_PLAN_VALUES.has(normalizedPlan) ||
+  if (BASIC_PLAN_VALUES.has(normalizedPlan) || STANDARD_PLAN_VALUES.has(normalizedPlan) ||
       PREMIUM_PLAN_VALUES.has(normalizedPlan)) {
     return resolveDashboardEditionFromPlan(plan);
   }

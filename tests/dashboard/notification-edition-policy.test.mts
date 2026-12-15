@@ -6,8 +6,8 @@ import { listMissingNotificationChannels, projectNotificationForEdition } from "
 const social = ["gmb", "facebook", "instagram"].map(product => ({ product, provider: product, category: "social", status: "connected" }));
 const notice = <T extends object = Record<string, never>>(kind: string, overrides = {} as T) => ({ kind, title: "Titre", body: "Événement métier", cta_url: "/dashboard", cta_label: "Ouvrir", ...overrides });
 
-for (const plan of ["Basic", "Trial", "Standard", "Premium", "Founder"]) {
-  const edition = resolveDashboardEditionFromPlan(plan), premium = edition === "premium" || edition === "founder";
+for (const plan of ["Basic", "Trial", "Standard", "Premium"]) {
+  const edition = resolveDashboardEditionFromPlan(plan), premium = edition === "premium";
   test(`${plan}: mailbox recommendations follow the commercial edition`, () => {
     assert.equal(listMissingNotificationChannels(social, edition).length, premium ? 1 : 0);
     const missing = listMissingNotificationChannels([], edition);
@@ -51,5 +51,8 @@ test("downgrades preserve business events and neutralize unavailable actions wit
     "A non-business recommendation to an unavailable Premium tool still stays hidden");
   const accounting = notice("accounting_recommendation", { cta_url: "/dashboard/factures" });
   assert.equal(projectNotificationForEdition(accounting, "premium"), null);
-  assert.equal(projectNotificationForEdition(accounting, "founder")?.cta_url, "/dashboard/factures");
+  for (const edition of ["basic", "standard", "premium"] as const) {
+    assert.equal(projectNotificationForEdition(accounting, edition, true)?.cta_url, "/dashboard/factures");
+    assert.equal(projectNotificationForEdition(accounting, edition, false), null);
+  }
 });

@@ -81,19 +81,19 @@ function harness(options: { xChannelAccess?: boolean; premiumSocialAccess?: bool
   deps["@/lib/googleBusinessVerificationStore"] = load("lib/googleBusinessVerificationStore.ts");
   deps["./channelConnectionState"] = load("lib/channelConnectionState.ts");
   const runtime = load<ChannelRuntime>("lib/inrAssistantChannelTools.ts");
-  const tool = runtime.createInrAssistantChannelTools({ supabase: db, accountId: "active", actorUserId: "active", edition: options.edition ?? "founder" }).readChannelStatus;
+  const tool = runtime.createInrAssistantChannelTools({ supabase: db, accountId: "active", actorUserId: "active", edition: options.edition ?? "premium" }).readChannelStatus;
   return { read: () => tool.execute({}), tool, rows, calls };
 }
 
-test("Only a verified Premium or admin Founder account sees the released additional channels, independent of the Threads pilot", async () => {
+test("Only a verified Premium account sees the released additional channels, independent of the Threads pilot", async () => {
   const old = process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
   try {
     for (const enabled of [false, true]) {
       process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = String(enabled);
-      for (const edition of ["basic", "standard", "founder", "premium"] as const) {
+      for (const edition of ["basic", "standard", "premium"] as const) {
         for (const premiumSocialAccess of [false, true]) {
           const result = await harness({ edition, premiumSocialAccess }).read();
-          const entitled = (edition === "premium" || edition === "founder") && premiumSocialAccess;
+          const entitled = edition === "premium" && premiumSocialAccess;
           assert.equal(result.catalogTotal, entitled ? (enabled ? 16 : 15) : 14);
           assert.equal(result.visibleTotal, result.catalogTotal);
           for (const key of ["snapchat", "bluesky", "dailymotion"]) assert.equal(result.channels.some(channel => channel.key === key), entitled && key !== "snapchat" && (key !== "dailymotion" || enabled));
@@ -116,8 +116,8 @@ test("a new standard registration cannot be prompted to connect X or Snapchat", 
   assert.equal(result.channels.some(c => c.key === "x" || c.key === "snapchat"), false);
 });
 
-test("Founder channel access closes when the authenticated actor changes inside the same account", async () => {
-  const result = await harness({ otherActor: true, edition: "founder", premiumSocialAccess: true }).read();
+test("Premium channel access closes when the authenticated actor changes inside the same account", async () => {
+  const result = await harness({ otherActor: true, edition: "premium", premiumSocialAccess: true }).read();
   assert.equal(result.status, "unavailable");
   assert.equal(result.channels, undefined);
 });

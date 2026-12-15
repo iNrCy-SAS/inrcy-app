@@ -765,10 +765,8 @@ export async function POST(req: Request) {
         tax_behavior: stripeSubscriptionTaxBehavior(sub),
         ...await resolveStripeNetPrice(sub, stripeGet),
       }, existingRow);
-      const existingEdition = String(existingRow?.app_edition || "").trim().toLowerCase();
-      const founderAccount = existingEdition === "founder";
-      const inrcyPlan = founderAccount ? "Founder" : planFromPriceId(priceId);
-      const shouldKeepTrialPlan = stripeStatus === "trialing" && !founderAccount;
+      const inrcyPlan = planFromPriceId(priceId);
+      const shouldKeepTrialPlan = stripeStatus === "trialing";
       const cancellationTimestamp = cancellationScheduled
         ? existingRow?.cancel_requested_at || new Date().toISOString()
         : null;
@@ -781,7 +779,7 @@ export async function POST(req: Request) {
         ...(subId ? { stripe_subscription_id: subId } : {}),
         stripe_price_id: priceId,
         ...(billingCycle ? { billing_cycle: billingCycle } : {}),
-        ...(commercialPrice && !founderAccount ? { app_edition: commercialPrice.edition } : {}),
+        ...(commercialPrice ? { app_edition: commercialPrice.edition } : {}),
         ...(inrcyPlan ? { scheduled_plan: inrcyPlan } : {}),
         ...(shouldKeepTrialPlan
           ? {

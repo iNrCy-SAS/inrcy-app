@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getDashboardEditionForAccountId } from "@/lib/dashboardEditionServer";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import {
   AiMediaGenerationQuotaError,
   getAiMediaQuotaSnapshot,
@@ -29,7 +30,7 @@ export async function GET() {
     const { authUserId, activeUserId } = current.scope;
     const unlimited = await isAdminUserForAi(current.supabase, authUserId);
     const edition = await getDashboardEditionForAccountId(activeUserId);
-    const [quota, videoEntitlement, imageBranding] = await Promise.all([
+    const [quota, videoEntitlement, imageBranding, allowance] = await Promise.all([
       getAiMediaQuotaSnapshot({
         accountId: activeUserId,
         actorAuthUserId: authUserId,
@@ -38,7 +39,11 @@ export async function GET() {
       }),
       getAiMediaVideoEntitlement({ accountId: activeUserId, edition }),
       loadAiMediaImageBrandContext({ supabase: current.supabase, accountId: activeUserId, edition }),
+      Promise.resolve(supabaseAdmin.rpc("ai_media_credit_plan", { p_account_id: activeUserId, p_edition: edition }))
+        .then((result) => result.error ? null : result.data?.[0]?.base_limit, () => null),
     ]);
+    const monthlyCredits = quota.credits.sharedPool?.monthlyLimit ?? allowance;
+    const verifiedMonthlyCredits = Number.isSafeInteger(monthlyCredits) && monthlyCredits >= 0 ? monthlyCredits : null;
 
     return NextResponse.json(
       {
@@ -47,7 +52,7 @@ export async function GET() {
           quota,
           unlimited,
           videoEntitlement.maxDurationSeconds,
-        ), imageBranding },
+        ), imageBranding, monthlyCredits: verifiedMonthlyCredits },
       },
       { headers: NO_STORE_HEADERS },
     );

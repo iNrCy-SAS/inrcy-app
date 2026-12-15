@@ -249,14 +249,15 @@ test("le récapitulatif Premium suit la cohorte et ne force plus le libellé TTC
   );
 });
 
-test("le webhook est idempotent, compatible Basil et ne rétrograde jamais Founder", () => {
+test("le webhook est idempotent, compatible Basil et applique les offres du catalogue", () => {
   const webhook = source("app/api/stripe/webhook/route.ts");
   assert.match(webhook, /claimStripeWebhookEvent/);
   assert.match(webhook, /completeStripeWebhookEvent/);
   assert.match(webhook, /failStripeWebhookEvent/);
   assert.match(webhook, /stripeSubscriptionPeriodEndIso\(sub\)/);
-  assert.match(webhook, /const founderAccount = existingEdition === "founder"/);
-  assert.match(webhook, /commercialPrice && !founderAccount/);
+  assert.doesNotMatch(webhook, /founder/i);
+  assert.match(webhook, /const inrcyPlan = planFromPriceId\(priceId\)/);
+  assert.match(webhook, /commercialPrice \? \{ app_edition: commercialPrice\.edition \}/);
   assert.match(webhook, /const cancellationScheduled = cancelAtPeriodEnd \|\| Boolean\(cancelAt\)/);
   assert.match(webhook, /billing_cycle: billingCycle/);
   assert.match(webhook, /session\?\.client_reference_id/);
@@ -302,7 +303,7 @@ test("le webhook prend le montant Stripe contractuel même en mode test/staging"
   assert.doesNotMatch(webhook, /shouldAutofillPriceFromStripe/);
 });
 
-test("le prix Founder distingue HT et TTC selon la Price Stripe sans modifier le montant", () => {
+test("le prix des contrats historiques distingue HT et TTC selon la Price Stripe sans modifier le montant", () => {
   const migration = source("supabase/migrations/20261003185400_subscription_price_tax_behavior.sql");
   const webhook = source("app/api/stripe/webhook/route.ts");
   const sync = source("lib/stripeSubscriptionStatusSync.ts");

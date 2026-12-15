@@ -201,7 +201,7 @@ test("keyboard navigation reaches invoices from Subscription and retains routed 
   assert.equal(tabs[2].props["aria-selected"], false);
 });
 
-for (const edition of ["standard", "premium", "founder"] as const) {
+for (const edition of ["basic", "standard", "premium"] as const) {
   test(`the main invoice panel mounts once for ${edition} without mounting billing controls`, () => {
     const h = harness("fr-FR", edition);
     const tree = h.drawer();

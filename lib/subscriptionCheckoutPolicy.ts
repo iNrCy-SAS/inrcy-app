@@ -1,3 +1,4 @@
+import { hasUnsupportedBillingEdition } from "./subscriptionOffers.ts";
 import { resolveDashboardEdition } from "./dashboardEdition.ts";
 
 type CheckoutSubscription = {
@@ -13,11 +14,11 @@ export function canStartSubscriptionCheckout(
   subscription: CheckoutSubscription | null | undefined,
   targetPlan: "Basic" | "Standard" | "Premium",
 ): boolean {
-  if (!subscription) return false;
+  if (!subscription || hasUnsupportedBillingEdition(subscription)) return false;
   const status = String(subscription.status ?? "").trim().toLowerCase();
   const provider = String(subscription.billing_provider ?? "").trim().toLowerCase();
   const edition = resolveDashboardEdition({ edition: subscription.app_edition, plan: subscription.plan });
-  if (edition === "founder" || (provider && provider !== "stripe") || subscription.native_product_id?.trim()) {
+  if ((provider && provider !== "stripe") || subscription.native_product_id?.trim()) {
     return false;
   }
   if (["trial_expired", "canceled", "cancelled", "incomplete_expired", ""].includes(status)) return true;

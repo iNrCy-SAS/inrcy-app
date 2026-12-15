@@ -541,7 +541,7 @@ function fallbackInsights(report: StatsReportData): StatsAiInsights {
 }
 
 const STANDARD_PREMIUM_REPORT_PATTERN =
-  /\b(?:propulser|fideliser|crm|inr\s*crm|agenda|inr\s*calendar|inr\s*ads|encaisser|factures?|devis|gmail|microsoft|outlook|imap|messagerie|e[\s-]?mailings?|boites?\s+(?:e[\s-]?)?mails?|campagnes?\s+(?:d[’']?\s*|par\s+)?(?:e[\s-]?)?mails?|canal\s+mails?)\b|\binr\s*send\b(?!\s+publications\b)/i;
+  /\b(?:propulser|fideliser|crm|inr\s*crm|agenda|inr\s*calendar|inr\s*ads|gmail|microsoft|outlook|imap|messagerie|e[\s-]?mailings?|boites?\s+(?:e[\s-]?)?mails?|campagnes?\s+(?:d[’']?\s*|par\s+)?(?:e[\s-]?)?mails?|canal\s+mails?)\b|\binr\s*send\b(?!\s+publications\b)/i;
 const ACCOUNTING_REPORT_PATTERN =
   /\b(?:encaisser|inr\s*compta)\b|\b(?:ouvrez?|ouvrir|activez?|activer|utilisez?|utiliser|accedez|acceder)\b(?:\s+(?:a|au|aux|le|la|les|un|une|vos?|votre|des?|du|module|outil|rubrique))*\s+(?:devis|factures?)\b/i;
 

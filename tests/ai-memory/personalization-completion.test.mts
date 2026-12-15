@@ -127,7 +127,7 @@ test("les six champs de stratégie ne sont jamais recomptés dans Mon entreprise
   assert.equal(getStrategyCompletion(company).points, 0);
 });
 
-for (const edition of ["basic", "standard", "premium", "founder"]) {
+for (const edition of ["basic", "standard", "premium"]) {
   test(`les mêmes données donnent les mêmes scores pour l’édition ${edition}`, () => {
     assert.equal(getCompanyCompletion({ ...company, edition }, business, context).percent, 100);
     assert.equal(getStrategyCompletion({ ...strategy, edition }).percent, 100);

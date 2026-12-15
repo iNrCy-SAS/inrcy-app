@@ -134,7 +134,7 @@ export function createInrAssistantDiagnosticsTools(options: {
 }) {
   const allowedChannel = (key: string) => assistantChannelAllowed(options, key);
   const accountId = String(options.accountId || "").trim();
-  if (!/^[a-z0-9][a-z0-9_-]{0,179}$/i.test(accountId) || !["basic", "standard", "premium", "founder"].includes(options.edition)) {
+  if (!/^[a-z0-9][a-z0-9_-]{0,179}$/i.test(accountId) || !["basic", "standard", "premium"].includes(options.edition)) {
     throw new Error("Périmètre de diagnostic indisponible.");
   }
   const { supabase, edition } = options;

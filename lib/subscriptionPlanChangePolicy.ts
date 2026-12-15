@@ -1,5 +1,5 @@
 import { resolveDashboardEdition } from "./dashboardEdition.ts";
-import type { BillingCycle } from "./subscriptionOffers.ts";
+import { hasUnsupportedBillingEdition, type BillingCycle, type CommercialPlan } from "./subscriptionOffers.ts";
 
 export function isCommercialDowngrade(currentPlan: string, targetPlan: string): boolean {
   const plans = ["Basic", "Standard", "Premium"];
@@ -21,9 +21,8 @@ type Subscription = {
 };
 
 /** Billing selection during a linked trial is distinct from Trial access rights. */
-export function currentSubscriptionBillingPlan(subscription: Subscription | null): "Basic" | "Standard" | "Premium" | "Founder" {
+export function currentSubscriptionBillingPlan(subscription: Subscription | null): CommercialPlan {
   const edition = resolveDashboardEdition({ edition: subscription?.app_edition, plan: subscription?.plan });
-  if (edition === "founder") return "Founder";
   if (String(subscription?.status ?? "").trim().toLowerCase() === "trialing" && subscription?.stripe_subscription_id?.trim()) {
     if (subscription.scheduled_plan === "Basic" || subscription.scheduled_plan === "Standard" || subscription.scheduled_plan === "Premium") return subscription.scheduled_plan;
     if (subscription.app_edition?.trim().toLowerCase() === "premium") return "Premium";
@@ -46,7 +45,7 @@ export function canPreviewSubscriptionPlanChange(
   if (status !== "active" && status !== "trialing") return false;
   if (status === "trialing" && !(Date.parse(subscription.trial_end_at ?? "") > now)) return false;
   const currentPlan = currentSubscriptionBillingPlan(subscription);
-  if (currentPlan === "Founder") return false;
+  if (hasUnsupportedBillingEdition(subscription)) return false;
   // An already paid Premium period keeps the deferred downgrade workflow.
   if (status === "active" && isCommercialDowngrade(currentPlan, targetPlan)) return false;
   return currentPlan !== targetPlan

@@ -151,7 +151,7 @@ export default function DashboardModulesCard({ cockpit, generator, overview, goT
   const dashboardEdition = useDashboardEdition();
   const { paidActionsLocked, accountingAccess } = useDashboardViewerAccess();
   const studioEdition = useDashboardSubscriptionEdition();
-  const studioTitle = `iNr’Studio — ${studioEdition === "basic" ? settingsT("subscription_basic_name") : studioEdition === "standard" ? "Standard" : studioEdition === "founder" ? settingsT("subscription_legacy_standard") : "Premium"}`;
+  const studioTitle = `iNr’Studio — ${studioEdition === "basic" ? settingsT("subscription_basic_name") : studioEdition === "standard" ? "Standard" : "Premium"}`;
   const standardMode = standardModeOverride || isStandardDashboardEdition(dashboardEdition);
   const basicMode = dashboardEdition === "basic";
   const accountingEnabled = hasAccountingDashboardAccess(dashboardEdition, accountingAccess);

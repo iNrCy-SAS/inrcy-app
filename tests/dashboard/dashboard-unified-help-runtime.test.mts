@@ -269,7 +269,7 @@ test("all main tool buttons reach the right tool or the Standard subscription ga
       assert.equal(h.routes.at(-1), route);
     }
   }
-  for (const edition of ["founder", "premium"] as const) {
+  for (const edition of ["premium", "premium"] as const) {
     const paid = guideHarness(edition);
     selectTheme(paid, messages.dashboard.helpCenter.goals.contacts.title);
     for (const [label, route] of [["iNr’Send", "/dashboard/mails"], ["iNr’CRM", "/dashboard/crm"], ["iNr’Calendar", "/dashboard/agenda"]]) {
@@ -375,7 +375,7 @@ test("empty search keeps the current sheet and Escape restores all themes withou
 });
 
 test("disabled agents never appear among any of the goal actions", () => {
-  for (const edition of ["standard", "premium", "founder"] as const) {
+  for (const edition of ["standard", "premium"] as const) {
     const h = guideHarness(edition, false);
     for (const goal of goals) {
       selectTheme(h, messages.dashboard.helpCenter.goals[goal].title);

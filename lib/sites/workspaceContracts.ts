@@ -14,6 +14,10 @@ export type SiteContentList = {
 };
 export type SiteContentDetail = { ok: true; accountId: string; document: SiteWordPressDocument };
 export type SiteContentAudit = { ok: true; accountId: string; audit: SiteWordPressSeoAudit };
+export type SiteContentSeoScores = SiteWorkspaceTarget & {
+  ok: true; accountId: string; kind: SiteContentKind;
+  scores: Array<{ id: number; revision: string; modifiedAt: string | null; status: string; score: number | null }>;
+};
 export type SiteWordPressChangeStatus = "proposed" | "applying" | "applied" | "failed" | "conflict" | "reverted" | "reconcile_required";
 export type SiteWordPressChangeSummary = {
   id: string; version: number; kind: SiteContentKind; contentId: number;

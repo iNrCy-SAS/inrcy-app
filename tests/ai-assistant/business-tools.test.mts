@@ -35,7 +35,7 @@ test("AI writing preferences support Turkish without conflating display changes,
   }
 });
 
-function harness(options: { instruction?: string; edition?: "basic" | "standard" | "premium" | "founder"; foreignAccount?: boolean; foreignScope?: boolean; foreignActor?: boolean; interrupted?: boolean; writeError?: boolean; conflict?: boolean; missingBusiness?: boolean; ignoreWrite?: boolean } = {}) {
+function harness(options: { instruction?: string; edition?: "basic" | "standard" | "premium"; foreignAccount?: boolean; foreignScope?: boolean; foreignActor?: boolean; interrupted?: boolean; writeError?: boolean; conflict?: boolean; missingBusiness?: boolean; ignoreWrite?: boolean } = {}) {
   const calls: { stage: string; body?: Row; request?: Request; filters?: Array<[string, unknown]> }[] = [];
   let memory = normalizeAiMemory({ mission: "Mission conservée", values: ["Respect"], referenceDocuments: [{ id: "doc-a", name: "Privé", path: "private/path", bucket: "private" }] });
   let business = normalizeAiBusinessKnowledge({ description: "Ancienne description", services: ["Entretien"], strengths: ["Savoir-faire"], weeklySchedule: { days: { tuesday: { open: true, allDay: false, slots: [{ start: "09:00", end: "17:00" }] } } } });

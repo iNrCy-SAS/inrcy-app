@@ -8,7 +8,7 @@ import type {SiteWordPressConnection} from "@/lib/sites/contracts";
 import type {SiteWordPressDocument} from "@/lib/sites/workspaceContracts";
 import {palettes,designOptions,optionKeys,designCss,parseDesign,sameDesign,type Design,type WordPressDesignState} from "@/lib/sites/wordpressDesign";
 import {siteConnectionErrorKey,siteRequestErrorCode} from "./siteConnectionClient";
-import {readWordPressTheme,requestWordPressJson} from "./wordPressReads";
+import {recentWordPressTheme,readWordPressTheme,requestWordPressJson} from "./wordPressReads";
 import WordPressCompanionSetup from "./WordPressCompanionSetup";
 import {designCopy} from "./wordPressDesignCopy";
 import css from "./WordPressDesign.module.css";
@@ -25,9 +25,10 @@ export default function WordPressDesign(props:Props) {
 }
 function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpent,onAiEditsRefresh,onInteractionChange,onRefresh}:Props) {
   const locale=useLocale(), c=designCopy(locale), t=useTranslations("dashboard.siteWorkspace");
+  const initialTheme = recentWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${new URLSearchParams({connectionId:connection.id,connectionVersion:String(connection.version)})}`,accountId);
   const [scope,setScope]=useState<"page"|"site">("page");
   const [state,setState]=useState(page.design);
-  const [theme,setTheme]=useState<string|null>(null),[loading,setLoading]=useState(true);
+  const [theme,setTheme]=useState<string|null>(()=>initialTheme?.html ?? null),[loading,setLoading]=useState(!initialTheme);
   const [mobile,setMobile]=useState(false),[after,setAfter]=useState(false);
   const [zoom,setZoom]=useState(100),[previewSize,setPreviewSize]=useState({width:1024,height:740});
   const previewViewport=useRef<HTMLDivElement|null>(null);
@@ -50,6 +51,8 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
   const [dictating,setDictating]=useState(false),[folded,setFolded]=useState(false);
   const locked=busy || install.busy || dictating;
   const dirty=!!brief.trim() || pending;
+  const editing=useRef(dirty);
+  useLayoutEffect(()=>{editing.current=dirty;},[dirty]);
   useEffect(()=>{
     onInteractionChange({dirty,busy:locked});
     return ()=>onInteractionChange({dirty:false,busy:false});
@@ -67,8 +70,8 @@ function Studio({accountId,connection,page,canGenerate,aiPrice,quotaError,onSpen
       if (!page.url || page.status!=="publish") {setLoading(false);return;}
       try {
         const preview=await readWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${params}`,accountId,request.signal);
-        if (!request.signal.aborted) setTheme(preview.html);
-      } catch { if (!request.signal.aborted) setTheme(null); }
+        if (!request.signal.aborted && !editing.current) setTheme(preview.html);
+      } catch { if (!request.signal.aborted && !recentWordPressTheme(page,`/api/sites/wordpress/content/${page.kind}/${page.id}/preview?${params}`,accountId)) setTheme(null); }
       finally {if (!request.signal.aborted) setLoading(false);}
     }
     void read();

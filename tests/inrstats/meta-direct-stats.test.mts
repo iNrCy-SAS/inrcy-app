@@ -325,7 +325,7 @@ test("Business DNA availability and GPS expose Threads only for a trusted pilot 
   assert.equal(dna.buildBusinessDnaDashboardChannelAvailability({ channelStates: states, metaPilotEnabled: true }).find((row: any) => row.key === "threads").status, "connected");
   const notice = load("app/dashboard/gps/noticeContent.ts");
   const gps = load("app/dashboard/gps/gpsEditionPolicy.ts", { "./noticeContent": notice, "@/lib/dashboardEdition": editionPolicy });
-  for (const edition of ["basic", "standard", "premium", "founder"]) {
+  for (const edition of ["basic", "standard", "premium"]) {
     assert.equal(gps.getGpsSectionsForEdition(edition, false).flatMap((row: any) => row.articles).some((row: any) => row.id === "canaux-threads"), false);
     assert.equal(gps.getGpsSectionsForEdition(edition, true).flatMap((row: any) => row.articles).filter((row: any) => row.id === "canaux-threads").length, 1);
   }

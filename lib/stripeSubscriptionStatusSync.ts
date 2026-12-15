@@ -123,8 +123,7 @@ async function persistMatch(
   const safeCommercialPrice = commercialPrice &&
     snapshot.billing_cycle === commercialPrice.billingCycle &&
     snapshot.amount_eur != null && expectedMonthlyAmount !== null &&
-    Math.abs(snapshot.amount_eur - expectedMonthlyAmount) < 0.011 &&
-    normalized(row.app_edition) !== "founder" && normalized(row.plan) !== "founder"
+    Math.abs(snapshot.amount_eur - expectedMonthlyAmount) < 0.011
       ? commercialPrice
       : null;
   if (safeCommercialPrice) {

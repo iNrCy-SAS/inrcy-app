@@ -47,7 +47,7 @@ function fixture(relative,{edition='premium',accountingAccess=false,props={}}={}
 }
 function nodes(tree,parents=[]){return Array.isArray(tree)?tree.flatMap(node=>nodes(node,parents)):tree&&typeof tree==='object'&&'type'in tree?[{node:tree,parents},...nodes(tree.props.children,[...parents,tree])]:[];}
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-for(const edition of['basic','standard','premium','founder'])for(const accountingAccess of [false,true])test(`${edition}: Contacts, Google reviews and accounting access ${accountingAccess}`,()=>{
+for(const edition of['basic','standard','premium'])for(const accountingAccess of [false,true])test(`${edition}: Contacts, Google reviews and accounting access ${accountingAccess}`,()=>{
  const view=fixture('app/dashboard/_components/DashboardTopbar.tsx',{edition,accountingAccess}),list=nodes(view.render()).map(v=>v.node),contacts=list.find(n=>n.props['data-testid']==='dashboard-contacts-open'),reviews=list.find(n=>n.props['data-testid']==='dashboard-google-reviews-open'),cash=list.find(n=>n.props['data-dashboard-action']==='cash');
  assert.ok(contacts);assert.ok(reviews);assert.equal(Boolean(cash),accountingAccess);if(cash)assert.ok(list.indexOf(reviews)<list.indexOf(cash));
  contacts.props.onClick();reviews.props.onClick();assert.deepEqual(view.ctx.calls.filter(v=>v[0]==='cta'),[['cta','/dashboard/crm'],['cta','/dashboard?googleReviews=1&googleReviewsFrom=dashboard']]);
@@ -56,7 +56,7 @@ test('notification host is between helper and refresh in the generator row',()=>
  const list=nodes(fixture('app/dashboard/_components/DashboardGeneratorHub.tsx').render()).map(v=>v.node),host=list.find(n=>n.props['data-dashboard-notifications-host']==='true'),buttons=list.filter(n=>n.type==='button');
  assert.ok(host);assert.equal(buttons.length,2);assert.ok(list.indexOf(buttons[0])<list.indexOf(host));assert.ok(list.indexOf(host)<list.indexOf(buttons[1]));
 });
-for (const edition of ['basic', 'standard', 'premium', 'founder']) {
+for (const edition of ['basic', 'standard', 'premium']) {
  for (const allowed of [false, true]) test(edition + ': Sites routes only server-approved accounts to the workspace, allowed=' + allowed, () => {
   let opened = 0;
   const props = allowed ? { onOpenSites() { opened++; } } : {};
@@ -75,11 +75,10 @@ for (const edition of ['basic', 'standard', 'premium', 'founder']) {
   button.props.onClick();
   assert.equal(opened, allowed ? 1 : 0);
   assert.deepEqual(view.ctx.calls,allowed ? [] : [['panel','abonnement']]);
-  if (edition === 'founder') {
-   const badge = list.find(v => v.node.props['data-studio-edition'] === 'founder').node;
-   assert.equal(badge.props.title,'iNr’Studio — Standard · avantages conservés');
-   assert.equal(badge.props['aria-label'],badge.props.title);
-  }
+  const badge = list.find(v => v.node.props['data-studio-edition'] === edition).node;
+  const label = {basic: 'Basique', standard: 'Standard', premium: 'Premium'}[edition];
+  assert.equal(badge.props.title,'iNr’Studio — '+label);
+  assert.equal(badge.props['aria-label'],badge.props.title);
   if (edition === 'basic' || edition === 'standard') for (const card of cards.slice(0, 3)) {
    assert.equal(nodes(card.node).find(v => v.node.type === 'button' && v.node.props.className === 'toolButton').node.props.disabled, true);
   }
@@ -97,7 +96,7 @@ test('cancelled dirty exit keeps the review mounted; accepted exit closes once',
 });
 test('mobile offers the direct Google reviews entry for every edition without a global Sites link',async()=>{
  const model=await import(pathToFileURL(path.join(root,'app/dashboard/_components/dashboardMobileMenuModel.ts')));
- for(const edition of['basic','standard','premium','founder']){const tools=model.getDashboardMobileMenu(edition).flatMap(group=>group.tools);assert.equal(tools.find(tool=>tool.id==='reputation')?.href,'/dashboard?googleReviews=1&googleReviewsFrom=dashboard');assert.equal(tools.some(tool=>tool.href==='/dashboard/sites'),false);}
+ for(const edition of['basic','standard','premium']){const tools=model.getDashboardMobileMenu(edition).flatMap(group=>group.tools);assert.equal(tools.find(tool=>tool.id==='reputation')?.href,'/dashboard?googleReviews=1&googleReviewsFrom=dashboard');assert.equal(tools.some(tool=>tool.href==='/dashboard/sites'),false);}
 });
 test('the Contacts page heading uses its translated name', () => {
  const heading = nodes(fixture('app/dashboard/crm/_components/CRMHeader.tsx').render()).find(value => value.node.type === 'h1');

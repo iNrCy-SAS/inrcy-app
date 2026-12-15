@@ -252,23 +252,23 @@
         "gateAnchor": "disabled={standardMode}"
       },
       "app/dashboard/_components/DashboardModulesCard.tsx#button:762bf5d4caa48f50:1": {
-        "reason": "Ce contrôle appartient aux choix de campagne Premium ou de comptabilité Founder, masqués/verrouillés en Basique par les gates de la carte et des destinations.",
+        "reason": "Les campagnes nécessitent Premium. Les fonctions comptables dépendent du droit explicite de l’établissement, quel que soit le forfait.",
         "gateAnchor": "!standardMode"
       },
       "app/dashboard/_components/DashboardModulesCard.tsx#button:f8064412d67f9ee8:1": {
-        "reason": "Ce contrôle appartient aux choix de campagne Premium ou de comptabilité Founder, masqués/verrouillés en Basique par les gates de la carte et des destinations.",
+        "reason": "Les campagnes nécessitent Premium. Les fonctions comptables dépendent du droit explicite de l’établissement, quel que soit le forfait.",
         "gateAnchor": "!standardMode"
       },
       "app/dashboard/_components/DashboardModulesCard.tsx#button:1274e5794074fb86:1": {
-        "reason": "Ce contrôle appartient aux choix de campagne Premium ou de comptabilité Founder, masqués/verrouillés en Basique par les gates de la carte et des destinations.",
+        "reason": "Les campagnes nécessitent Premium. Les fonctions comptables dépendent du droit explicite de l’établissement, quel que soit le forfait.",
         "gateAnchor": "!standardMode"
       },
       "app/dashboard/_components/DashboardModulesCard.tsx#button:581e04f9c6aca90f:1": {
-        "reason": "Ce contrôle appartient aux choix de campagne Premium ou de comptabilité Founder, masqués/verrouillés en Basique par les gates de la carte et des destinations.",
+        "reason": "Les campagnes nécessitent Premium. Les fonctions comptables dépendent du droit explicite de l’établissement, quel que soit le forfait.",
         "gateAnchor": "!standardMode"
       },
       "app/dashboard/_components/DashboardModulesCard.tsx#button:a662a4e674d1f2a6:1": {
-        "reason": "Ce contrôle appartient aux choix de campagne Premium ou de comptabilité Founder, masqués/verrouillés en Basique par les gates de la carte et des destinations.",
+        "reason": "Les campagnes nécessitent Premium. Les fonctions comptables dépendent du droit explicite de l’établissement, quel que soit le forfait.",
         "gateAnchor": "!standardMode"
       }
     }
@@ -283,7 +283,7 @@
   },
   "app/dashboard/_components/DashboardTopbar.tsx": {
     "disposition": "basic",
-    "reason": "Revue explicite de l’icône iNr’Assistant v3 approuvée : un seul point d’interrogation au-dessus du robot, fond transparent et ratio contenu dans les dimensions existantes. Seule la référence de l’image change ; labels accessibles, handlers, session partagée, menus, droits et confirmations de navigation sont conservés. Cadrage visuel compensé pour garder la présence du robot antérieur malgré le point d’interrogation ajouté au-dessus, sans changer la place des commandes ni leurs actions. Revue des raccourcis Contacts et Avis Google ouverts à toutes les offres : clic natif uniquement, Encaisser toujours Founder et administration toujours rôle confirmé. La cloche est déplacée sans modification de ses droits.",
+    "reason": "Revue explicite de l’icône iNr’Assistant v3 approuvée : un seul point d’interrogation au-dessus du robot, fond transparent et ratio contenu dans les dimensions existantes. Seule la référence de l’image change ; labels accessibles, handlers, session partagée, menus, droits et confirmations de navigation sont conservés. Cadrage visuel compensé pour garder la présence du robot antérieur malgré le point d’interrogation ajouté au-dessus, sans changer la place des commandes ni leurs actions. Revue des raccourcis Contacts et Avis Google ouverts à toutes les offres : clic natif uniquement, Encaisser soumis au droit comptable explicite de l’établissement quel que soit le forfait et administration réservée aux rôles habilités. La cloche est déplacée sans modification de ses droits.",
     "gateFiles": [
       "app/dashboard/_components/DashboardTopbar.tsx",
       "app/dashboard/_hooks/useDashboardToolOverlayOpen.ts"
@@ -818,7 +818,7 @@
         "gateAnchor": "communicationEnabled ?"
       },
       "app/dashboard/crm/_components/CRMContactsView.tsx#button:2ced9cfe041a70a7:1": {
-        "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+        "reason": "Le contrôle documentsEnabled vérifie le droit comptable explicite de l’établissement pour les devis et factures clients, quel que soit le forfait.",
         "gateFiles": [
           "app/dashboard/crm/_components/CRMContactsView.tsx",
           "app/dashboard/crm/CRMClient.tsx",
@@ -827,7 +827,7 @@
         "gateAnchor": "documentsEnabled ?"
       },
       "app/dashboard/crm/_components/CRMContactsView.tsx#button:da8257bb339355bc:1": {
-        "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+        "reason": "Le contrôle documentsEnabled vérifie le droit comptable explicite de l’établissement pour les devis et factures clients, quel que soit le forfait.",
         "gateFiles": [
           "app/dashboard/crm/_components/CRMContactsView.tsx",
           "app/dashboard/crm/CRMClient.tsx",
@@ -888,7 +888,7 @@
         "gateAnchor": "communicationEnabled ?"
       },
       "app/dashboard/crm/_components/CRMToolbar.tsx#button:9c257f7fbfe0e525:1": {
-        "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+        "reason": "Le contrôle documentsEnabled vérifie le droit comptable explicite de l’établissement pour les devis et factures clients, quel que soit le forfait.",
         "gateFiles": [
           "app/dashboard/crm/_components/CRMToolbar.tsx",
           "app/dashboard/crm/CRMClient.tsx",
@@ -897,7 +897,7 @@
         "gateAnchor": "documentsEnabled ?"
       },
       "app/dashboard/crm/_components/CRMToolbar.tsx#button:26c2a0a4dad9e3c1:1": {
-        "reason": "Devis et factures clients restent Founder : documentsEnabled provient du droit comptable natif. Aucun accès comptable n’est ouvert au Basique.",
+        "reason": "Le contrôle documentsEnabled vérifie le droit comptable explicite de l’établissement pour les devis et factures clients, quel que soit le forfait.",
         "gateFiles": [
           "app/dashboard/crm/_components/CRMToolbar.tsx",
           "app/dashboard/crm/CRMClient.tsx",

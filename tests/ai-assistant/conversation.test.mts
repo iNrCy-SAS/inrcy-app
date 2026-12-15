@@ -49,7 +49,7 @@ test("full and compact prompts retain bounded screen hints without accepting bro
     selection: { kind: "quote", id: "10000000-0000-4000-8000-000000000001" },
   } };
   for (const compact of [false, true]) {
-    const prompt = buildInrAssistantSystemPrompt("Atelier", undefined, undefined, "founder", context, false, compact);
+    const prompt = buildInrAssistantSystemPrompt("Atelier", undefined, undefined, "premium", context, false, compact);
     assert.match(prompt, /10000000-0000-4000-8000-000000000001/);
     assert.match(prompt, /"pendingChanges":true/);
     assert.match(prompt, /"source":"untrusted_client"/);

@@ -16,7 +16,7 @@ test("Basic exposes manual screen and schedule tools without granting Premium co
 
 test("customer documents require an establishment grant independent of subscription invoices", () => {
   const tools = { readCommercialDocuments: {}, prepareAccountDocumentDownload: {} };
-  for (const edition of ["basic", "standard", "premium", "founder"] as const) {
+  for (const edition of ["basic", "standard", "premium"] as const) {
     assert.deepEqual(Object.keys(assistantToolsForEdition(tools, edition)), ["prepareAccountDocumentDownload"]);
     assert.deepEqual(Object.keys(assistantToolsForEdition(tools, edition, true)), Object.keys(tools));
     assert.equal(isInrAssistantScreenCommandAllowed(edition, "download_subscription_invoice"), true);
@@ -47,7 +47,7 @@ const action: InrAssistantUiAction = {id:"view",type:"navigate",navigation:{dest
 const result: InrAssistantUiResult = {actionId:"view",source:"browser_reported",status:"applied"};
 test("automatic continuation has edition parity only for a durably saved unfinished authorized task", () => {
   const input = {edition:"basic" as const,taskSaved:true,outcome:"partial",remaining:2,uncertain:false,actions:[action]};
-  for (const edition of ["basic", "standard", "premium", "founder"] as const) assert.equal(canOfferInrAssistantAutoContinuation({...input,edition}),true);
+  for (const edition of ["basic", "standard", "premium"] as const) assert.equal(canOfferInrAssistantAutoContinuation({...input,edition}),true);
   for (const patch of [{taskSaved:false},{outcome:"completed"},{remaining:0},{uncertain:true},{needsHuman:true},{actions:[]}]) assert.equal(canOfferInrAssistantAutoContinuation({...input,...patch}),false);
   const paidCommand = {id:"paid",type:"command" as const,command:{command:"send_mail_draft" as const,selection:{kind:"mail" as const,id:"mail"},revision:"mail_1"}};
   assert.equal(canOfferInrAssistantAutoContinuation({...input,actions:[paidCommand]}),false,"Basic cannot borrow a Premium command when it resumes");

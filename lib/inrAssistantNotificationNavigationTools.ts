@@ -8,6 +8,7 @@ import { sanitizeInrAssistantMemoryText } from "./inrAssistantMemory.ts";
 import { NOTIFICATION_REMOVAL_SELECT, notificationRemovalFingerprint } from "./notificationRemovalState.ts";
 import { toNotificationPayload, type NotificationRow } from "./notifications";
 import { getDashboardEditionForAccountId } from "./dashboardEditionServer";
+import { hasAccountAccountingAccess } from "./accountingAccess";
 import { projectNotificationForEdition } from "./notificationEditionPolicy";
 import { getInrAssistantNotificationNavigation, getInrAssistantNotificationTargetForHref, isInrAssistantNotificationActionRequest } from "./inrAssistantNotificationNavigation.ts";
 import type { InrAssistantClientContext } from "./inrAssistantClientContext.ts";
@@ -39,7 +40,8 @@ export function createInrAssistantNotificationNavigationTools(options: { request
     const result = await options.supabase.from("notifications").select(NOTIFICATION_REMOVAL_SELECT).eq("id", id).eq("user_id", options.accountId).abortSignal(AbortSignal.timeout(12000)).maybeSingle();
     if (result.error || !result.data || result.data.id !== id || result.data.user_id !== options.accountId || !await scope()) throw new Error("notification_unavailable");
     const edition = await getDashboardEditionForAccountId(options.accountId);
-    const projected = projectNotificationForEdition(result.data as NotificationRow, edition);
+    const accountingAccess = options.accountingAccess === true && await hasAccountAccountingAccess(options.accountId);
+    const projected = projectNotificationForEdition(result.data as NotificationRow, edition, accountingAccess);
     if (!projected || !await scope()) throw new Error("notification_unavailable");
     return row(toNotificationPayload(projected));
   }

@@ -28,6 +28,6 @@ test("legacy and translated values migrate to a canonical length", () => {
 test("the server-side edition rule downgrades Premium depth for Standard only", () => {
   assert.equal(enforceAiContentLengthForEdition("deep", "standard"), "long");
   assert.equal(enforceAiContentLengthForEdition("deep", "premium"), "deep");
-  assert.equal(enforceAiContentLengthForEdition("deep", "founder"), "deep");
+  assert.equal(enforceAiContentLengthForEdition("deep", "basic"), "deep");
   assert.equal(enforceAiContentLengthForEdition("medium", "standard"), "medium");
 });

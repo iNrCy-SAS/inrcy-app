@@ -74,7 +74,7 @@ const build = (patch: Model = {}): DashboardFluxBubbleData[] => factory.buildFlu
 const gmb = (patch: Model = {}): DashboardFluxBubbleData => build(patch).find(item => item.key === "gmb")!;
 const savedStatus = (meta: Model) => store.readStoredGmbVerificationStatus(meta, "locations/current", "accounts/current", now);
 
-test("the global factory exposes usable social bubbles only with the account grant, independently of admin or Founder labels", t => {
+test("the global factory exposes usable social bubbles only with the account grant, independently of admin labels", t => {
   const priorSnap = process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
   delete process.env.NEXT_PUBLIC_INRCY_SNAPCHAT_ENABLED;
   const prior = process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED;
@@ -86,7 +86,7 @@ test("the global factory exposes usable social bubbles only with the account gra
     else process.env.NEXT_PUBLIC_INRCY_DAILYMOTION_ENABLED = prior;
   });
   const opened: string[] = [];
-  const options = { metaPilotEnabled: true, standardMode: false, edition: "founder", viewerIsAdmin: true,
+  const options = { metaPilotEnabled: true, standardMode: false, edition: "premium", viewerIsAdmin: true,
     socialConnections: {
       snapchat: { connected: false, requiresUpdate: false, url: "" },
       bluesky: { connected: true, requiresUpdate: false, url: "https://bsky.app/profile/atelier.example" },
@@ -112,7 +112,7 @@ test("the global factory exposes usable social bubbles only with the account gra
   const withoutGrant = build({ ...options, previewPremiumChannels: true, premiumSocialAccess: false });
   assert.deepEqual(withoutGrant.map(item => item.key), regular.map(item => item.key));
   assert.ok(!withoutGrant.some(item => item.key === "dailymotion"));
-  for (const edition of ["basic", "standard", "premium", "founder"]) {
+  for (const edition of ["basic", "standard", "premium"]) {
     const standardMode = edition === "basic" || edition === "standard";
     const premiumSocialAccess = edition === "premium";
     const account = build({ ...options, standardMode, edition, viewerIsAdmin: false, premiumSocialAccess });

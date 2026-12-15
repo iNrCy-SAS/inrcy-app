@@ -37,7 +37,8 @@ test("Premium and accounting guidance retains the real native restrictions", () 
     assert.equal(isDashboardDestinationAllowedForEdition(getProductNavigation("crm")!.href, edition), true);
   }
   assert.match(guide("crm").content, /Contacts manuel.*toutes les offres/);
-  assert.match(guide("crm").content, /Premium\/Founder uniquement/);
+  assert.match(guide("crm").content, /Avec un accès aux outils Premium/);
+  assert.match(guide("crm").content, /Devis.*Factures.*autorisation spécifique de l’établissement actif, indépendante du forfait/);
   for (const id of ["quotes", "invoices"]) {
     assert.equal(isDashboardDestinationAllowedForEdition(getProductNavigation(id)!.href, "premium"), false);
     assert.match(guide(id).content, /droits comptables/);

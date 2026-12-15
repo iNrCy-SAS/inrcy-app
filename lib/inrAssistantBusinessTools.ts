@@ -123,7 +123,7 @@ function hours(value: string) {
 /** Only reversible business fields; no OAuth, account IDs, provider settings, billing or arbitrary URLs. */
 export function createInrAssistantBusinessTools(options: { request: Request; accountId: string; actorUserId?: string; supabase: Pick<SupabaseClient, "from">; edition: DashboardEdition; snapchatAccess?: boolean; xChannelAccess?: boolean; premiumSocialAccess?: boolean; currentUserMessage: string; canStartWork?: () => boolean }) {
   const { request, accountId, supabase, edition, currentUserMessage } = options;
-  if (!accountId || accountId.length > 180 || !["basic", "standard", "premium", "founder"].includes(edition) || typeof currentUserMessage !== "string") throw new Error("Invalid assistant business scope.");
+  if (!accountId || accountId.length > 180 || !["basic", "standard", "premium"].includes(edition) || typeof currentUserMessage !== "string") throw new Error("Invalid assistant business scope.");
   const scope = async () => { if (request.signal.aborted || options.canStartWork?.() === false) return false; const auth = await requireUser(); return !auth.errorResponse && auth.activeUserId === accountId && (!options.actorUserId || auth.authUserId === options.actorUserId); };
   let dnaWrite: Promise<BusinessResult> | undefined;
   let configurationWrite: Promise<BusinessResult> | undefined;

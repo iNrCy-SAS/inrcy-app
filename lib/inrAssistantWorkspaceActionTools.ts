@@ -143,7 +143,7 @@ export function createInrAssistantWorkspaceActionTools(options: {
 }) {
   const { request, supabase, edition, currentUserMessage } = options;
   const accountId = id(options.accountId);
-  if (!options.actionRequestId || options.actionRequestId.length > 180 || !["basic", "standard", "premium", "founder"].includes(edition)) throw new Error("Périmètre de l’assistant invalide.");
+  if (!options.actionRequestId || options.actionRequestId.length > 180 || !["basic", "standard", "premium"].includes(edition)) throw new Error("Périmètre de l’assistant invalide.");
   const writes = new Map<string, { fingerprint?: string; result: Promise<Result> }>();
   const batchKeys = new Map<string, Set<string>>();
   const batchSlot = (kind: "campaign" | "appointment", operation: string | null | undefined): string | null => {

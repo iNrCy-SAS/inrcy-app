@@ -21,7 +21,7 @@ const campaign = (instructionQuote = mailInstruction) => ({ instructionQuote, tr
 const appointment = (instructionQuote = calendarInstruction) => ({ instructionQuote, title: "Visite chantier", description: null, location: "Atelier", start: "2026-10-28T15:00:00+01:00", end: "2026-10-28T16:00:00+01:00" });
 const media = (instructionQuote = mediaInstruction) => ({ instructionQuote, mediaId, title: "Chantier terminé", tags: ["chantier", "équipe"], tagsMode: "append", isActive: null });
 
-function harness(options: { edition?: "standard" | "premium" | "founder"; foreignAuth?: boolean; readError?: boolean; appliedThenError?: boolean; canStart?: boolean; injectForeign?: boolean } = {}) {
+function harness(options: { edition?: "standard" | "premium"; foreignAuth?: boolean; readError?: boolean; appliedThenError?: boolean; canStart?: boolean; injectForeign?: boolean } = {}) {
   const calls: { stage: string; body?: Row; filters?: Array<[string, unknown]>; select?: string; request?: Request }[] = [];
   const tables: Record<string, Row[]> = {
     pro_media_library: [{ id: mediaId, user_id: accountId, title: "Ancien titre", tags: ["ancien"], is_active: true, source: "mediatheque", storage_path: "PRIVATE/PATH", width: 1024 }],

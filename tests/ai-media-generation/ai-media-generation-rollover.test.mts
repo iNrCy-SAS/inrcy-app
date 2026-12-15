@@ -57,14 +57,12 @@ test("les plafonds produit conservent le report pour tous les forfaits", () => {
       basic: { image: 0, video: 0 },
       standard: { image: 25, video: 56 },
       premium: { image: 70, video: 204 },
-      founder: { image: 50, video: 104 },
     },
   );
   assert.deepEqual(AI_MEDIA_ROLLOVER_CAPS, {
     basic: { image: 0, video: 0 },
     standard: { image: 70, video: 168 },
     premium: { image: 150, video: 480 },
-    founder: { image: 70, video: 480 },
   });
   assert.equal(getAiMediaRolloverCap("standard", "image"), 70);
   assert.equal(getAiMediaRolloverCap("standard", "video"), 168);

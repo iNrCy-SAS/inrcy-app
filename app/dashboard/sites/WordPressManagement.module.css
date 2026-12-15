@@ -168,8 +168,13 @@
 .rowOpen time { font-size:12px; color:var(--wp-muted); font-weight:400; }
 .rowActions, .utility, .editDock { display:flex; align-items:center; gap:6px; }
 .rowActions button { padding:6px 11px; font-size:12px; min-height:34px; }
-.rowActions button:nth-child(2) { border-color:#a79aff63; color:var(--wp-accent); background:#9384fc14; }
-.rowActions button:nth-child(3) { border-color:#79d9cc52; color:#b5eee5; background:#4ec9c012; }
+.rowActions .seoAction > button { border-color:#a79aff63; color:var(--wp-accent); background:#9384fc14; }
+.rowActions .designAction { border-color:#79d9cc52; color:#b5eee5; background:#4ec9c012; }
+.seoAction { display:flex;align-items:center;gap:6px;min-width:0; }
+.seoScore { display:inline-flex;align-items:center;justify-content:center;min-width:57px;max-width:96px;padding:4px 7px;border-radius:7px;border:1px solid var(--wp-line);font-size:11px;font-weight:750;color:var(--wp-muted);line-height:1.3;text-align:center; }
+.seoScore[data-tone=good] {color:#b0f4dc;background:#2eb58c18;border-color:#56d9ad66;}
+.seoScore[data-tone=improve] {color:#ffe0a6;background:#c08a2619;border-color:#e4bb5e66;}
+.seoScore[data-tone=low] {color:#ffc0bf;background:#b250581c;border-color:#ec899566;}
 .elementorSetup {flex:0 0 auto;padding:15px 17px;border:1px solid #ba90ef59;border-radius:13px;background:linear-gradient(115deg,#bf6ec817,#6f81d90a);}
 .elementorSetupHeading{display:flex;gap:12px;align-items:flex-start;}
 .elementorSetupHeading>span{display:grid;place-items:center;flex:0 0 34px;min-height:34px;background:#a94cbf27;border:1px solid #e29eff5e;border-radius:10px;font-size:21px;font-weight:800;}
@@ -184,8 +189,8 @@
 .elementorSetupActions button{font-size:12px;}
 .elementorWarning{margin:0;color:#ffbeac;font-size:12px;}
 @container editor (max-width:620px){.elementorSetup{padding:11px 12px}.elementorSetup ol{grid-template-columns:1fr;gap:5px;margin:9px 0}.elementorSetupActions a,.elementorSetupActions button{flex:1;min-width:40%;text-align:center;justify-content:center}.elementorSetupHeading>span{display:none}}
-.rowActions button:last-child { color:var(--wp-muted); background:none; border-color:transparent; }
-.rowActions button:last-child:hover:not(:disabled) { background:#eb5e7919; color:#ff9dad; border-color:#ff8dac54; }
+.rowActions > button:last-child { color:var(--wp-muted); background:none; border-color:transparent; }
+.rowActions > button:last-child:hover:not(:disabled) { background:#eb5e7919; color:#ff9dad; border-color:#ff8dac54; }
 .toolbar h3 { font-size:15px; }
 .utility { padding-inline-start:10px; border-inline-start:1px solid var(--wp-line); }
 .utility a, .utility button { display:inline-grid; place-items:center; width:34px; height:36px; border:1px solid transparent; border-radius:9px; color:var(--wp-muted); background:none; }
@@ -229,7 +234,11 @@
 @container library (max-width:690px) {
   .contentRow { flex-direction:column; gap:0; align-items:stretch; padding:0 10px 9px; }
   .contentRow .rowOpen { padding:10px 0; }
-  .rowActions button { padding:6px 4px; flex:1; font-size:12px; }
+  .rowActions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+  .rowActions button { padding:7px 8px; min-height:38px; font-size:12px; white-space:nowrap;overflow-wrap:normal; }
+  .rowActions .seoAction {gap:5px;width:100%;}
+  .seoAction > button {flex:1;min-width:0;}
+  .seoScore {min-width:43px;max-width:62px;padding:4px;font-size:10px;}
   .itemIdentity strong { font-size:13px; }
   .itemIdentity small { font-size:11px; }
   .pager { flex-wrap:wrap; gap:6px; }

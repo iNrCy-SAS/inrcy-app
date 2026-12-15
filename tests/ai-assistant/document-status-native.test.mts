@@ -87,7 +87,7 @@ function harness(options: { account?: string; owner?: string; type?: string; pay
   const tokens = new Map<string, string>();
   const tools = (message: string, overrides: Row = {}) => adapter.createInrAssistantDocumentNativeTools({
     request: new Request("https://inrcy.test/api/inr-assistant/chat"), accountId: ACCOUNT, actorUserId: OTHER,
-    edition: options.edition ?? "founder", accountingAccess: true, supabase: db, currentUserMessage: message, resolvePreview: (reference: string) => tokens.get(reference) ?? null, ...overrides,
+    edition: options.edition ?? "premium", accountingAccess: true, supabase: db, currentUserMessage: message, resolvePreview: (reference: string) => tokens.get(reference) ?? null, ...overrides,
   });
   const preview = async (message = "Marque la facture FAC-2026-0042 payée.", extra: Row = {}, overrides: Row = {}) => {
     const result = await tools(message, overrides).previewCommercialDocumentAction.execute({ documentId: ID, expectedUpdatedAt: VERSION, reference: "FAC-2026-0042", instructionQuote: message, ...extra });

@@ -35,12 +35,12 @@ function loadModule(file: string): Record<string, unknown> {
 
 const model = loadModule(modelFile) as typeof import("../../app/dashboard/_components/dashboardUsageGuideModel.ts");
 const workspaces = loadModule(resolve(root, "lib/inrAgentWorkspaces.ts")) as typeof import("../../lib/inrAgentWorkspaces.ts");
-const editions: DashboardEdition[] = ["standard", "premium", "founder"];
+const editions: DashboardEdition[] = ["standard", "premium"];
 
 test("all six help goals and the two cockpit setup steps lead to existing detailed articles", () => {
   assert.deepEqual(model.HELP_GOALS, ["publish", "media", "grow", "reviews", "contacts", "stats"]);
   assert.deepEqual(model.HELP_SETUP, ["channels", "personalization"]);
-  const articles = model.getHelpArticles("founder", true);
+  const articles = model.getHelpArticles("premium", true);
   const available = new Set(articles.map(({ article }) => article.id));
   assert.equal(available.size, articles.length, "The flattened help list has no duplicated articles");
   for (const goal of model.HELP_GOALS) {
@@ -95,7 +95,7 @@ test("Standard keeps its publication history and manual Contacts while locking C
 });
 
 test("Premium and Founder retain all appropriate tools without premium locks", () => {
-  for (const edition of ["premium", "founder"] as const) {
+  for (const edition of ["premium"] as const) {
     for (const goal of model.HELP_GOALS) {
       assert.ok(model.getHelpGoalTools(goal, edition, true).every(item => !item.premium), `${edition}/${goal}`);
     }

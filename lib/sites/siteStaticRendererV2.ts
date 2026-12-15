@@ -22,6 +22,7 @@ import { offerDirectoryView } from "./siteOfferDirectory";
 import { detailView, facingChapters, offerComparison, visualChapterIndex } from "./siteEditorialSpreads";
 import { renderSiteQuotedLead, renderSiteReadingBody, renderSiteReadingList } from "./siteReadingLists";
 import { renderSiteRelatedPages, siteReadingActions } from "./siteRelatedPages";
+import { textSentenceSegments } from "../textSegmentation";
 
 const language = {
   fr: ["Accueil", "Services", "À propos", "Notre approche", "Questions fréquentes", "Contact", "Aller au contenu", "Menu", "Parcourir", "Écrivez-nous", "Appelez-nous", "Illustration", "Actualités", "Images", "Agrandir l’image"],
@@ -380,7 +381,7 @@ export function renderStaticSiteBodyV2(input: { project: SiteGeneratedProject; p
       // When a single long paragraph supplies all of the copy, the first sentences
       // can accompany the image while the rest continues at the regular measure.
       if (art && paragraphs[0]?.length > 1000 && !paragraphs[0].includes("\n")) {
-        const sentences = new Intl.Segmenter(project.language,{granularity:"sentence"}).segment(paragraphs[0]);
+        const sentences = textSentenceSegments(paragraphs[0], project.language);
         const boundary = Array.from(sentences).find(sentence => sentence.index >= 300 && sentence.index <= 850)?.index;
         if (boundary) paragraphs.splice(0,1,paragraphs[0].slice(0,boundary).trim(),paragraphs[0].slice(boundary).trim());
       }

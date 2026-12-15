@@ -52,6 +52,21 @@ function fixture() {
   return {state,load,req,rights:load('lib/sites/professionalAccess.ts'), gate:load('lib/sites/access.ts').requireSiteAccess};
 }
 
+test('the retired site option can neither disclose receipts nor accept a new entitlement', async () => {
+  const {load, req, state} = fixture();
+  const route = load('app/api/sites/founder-options/route.ts');
+  for (const action of [route.GET, route.POST]) {
+    const response = await action(req('/api/sites/founder-options'));
+    assert.equal(response.status, 410);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    const data = await response.json();
+    assert.equal(data.code, 'SITE_OPTION_RETIRED');
+    assert.equal(data.ok, false);
+    assert.equal('state' in data, false);
+    assert.deepEqual(state.reads, []);
+  }
+});
+
 test('a Premium contract and legacy release flags cannot open the Sites pilot or start a deferred operation', async () => {
   const {state, rights, gate, req, load} = fixture();
   delete process.env.INRCY_SITE_RELEASE_AUDIENCE;
@@ -107,7 +122,7 @@ test('the internal account owner opening a separate Premium establishment receiv
 test('a separate establishment needs its scoped active contract; an inactive or lower edition cannot inherit its payer’s Premium', async () => {
   const {state,rights} = fixture();
   assert.equal(await rights.siteProfessionalAccess(second,owner),false);
-  for (const [plan,status,allowed] of [['founder','active',true],['premium','active',true],['standard','active',false],['basic','active',false],['premium','trialing',false],['premium','canceled',false]]) {
+  for (const [plan,status,allowed] of [['founder','active',false],['premium','active',true],['standard','active',false],['basic','active',false],['premium','trialing',false],['premium','canceled',false]]) {
     state.contracts.set(second+':'+owner,{plan,status});
     assert.equal(await rights.siteProfessionalAccess(second,owner),allowed);
   }

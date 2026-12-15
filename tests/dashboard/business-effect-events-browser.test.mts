@@ -154,10 +154,10 @@ test("React scheduled-mail restoration uses current callbacks once and does not 
     const setters = [...new Set(source.match(/\bset[A-Z]\w+/g))];
     await mount(page, source, `
       window.values={};window.routes=[];
-      window.props={standardMode:false,searchParams:new URLSearchParams({scheduled_edit_id:'scheduled-a'}),scheduledMailEditLoadRef:{current:''},i18nT:key=>'fr:'+key,router:{replace:(...args)=>window.routes.push(args)},makeComposeSnapshot:value=>JSON.stringify(value)};
+      window.props={standardMode:false,accountingAccess:false,searchParams:new URLSearchParams({scheduled_edit_id:'scheduled-a'}),scheduledMailEditLoadRef:{current:''},i18nT:key=>'fr:'+key,router:{replace:(...args)=>window.routes.push(args)},makeComposeSnapshot:value=>JSON.stringify(value)};
       for(const name of ${JSON.stringify(setters)})window.props[name]=value=>window.values[name]=value;
       window.env={fetch:()=>new Promise(resolve=>window.requests.push(payload=>resolve(Response.json(payload)))),asScheduledRecord:value=>value||{},normalizeMailSubject:value=>value,normalizeRichMailHtmlForSend:(_text,html)=>html,normalizeCampaignAttachments:value=>value||[],getClientUserFacingErrorMessage:(_error,fallback)=>fallback};
-    `, ["standardMode", "searchParams", "scheduledMailEditLoadRef", "i18nT", "router", "makeComposeSnapshot", ...setters], ["fetch", "asScheduledRecord", "normalizeMailSubject", "normalizeRichMailHtmlForSend", "normalizeCampaignAttachments", "getClientUserFacingErrorMessage"]);
+    `, ["standardMode", "accountingAccess", "searchParams", "scheduledMailEditLoadRef", "i18nT", "router", "makeComposeSnapshot", ...setters], ["fetch", "asScheduledRecord", "normalizeMailSubject", "normalizeRichMailHtmlForSend", "normalizeCampaignAttachments", "getClientUserFacingErrorMessage"]);
     await update(page, "window.props.i18nT=key=>'en:'+key;window.props.makeComposeSnapshot=value=>JSON.stringify({...value,currentCallback:true})");
     assert.equal(await page.evaluate("window.requests.length"), 1);
     await page.evaluate("window.requests[0]({scheduledAction:{payload:{campaign:{accountId:'mailbox-a',subject:'Scheduled subject',text:'Saved body',recipients:['test@example.invalid']}}}})");

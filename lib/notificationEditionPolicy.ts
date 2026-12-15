@@ -67,6 +67,7 @@ function eligibleMissingChannels(value: unknown, edition: DashboardEdition): str
 export function projectNotificationForEdition<T extends NotificationEditionContent>(
   notification: T,
   edition: DashboardEdition,
+  accountingAccess = false,
 ): T | null {
   if (!hasPremiumDashboardAccess(edition) && PREMIUM_RECOMMENDATIONS.has(notification.kind)) return null;
   if (!hasAgentAutomationAccess(edition) && AGENT_RECOMMENDATIONS.has(notification.kind)) return null;
@@ -96,7 +97,7 @@ export function projectNotificationForEdition<T extends NotificationEditionConte
   const agentEventUnavailable = result.kind.startsWith("inragent_scheduled_action_")
     && (!hasAgentAutomationAccess(edition) || !hasPremiumDashboardAccess(edition) && premiumAction);
   // A business event stays visible after a downgrade; its button must remain usable.
-  if (agentEventUnavailable || result.cta_url && !isDashboardDestinationAllowedForEdition(result.cta_url, edition)) {
+  if (agentEventUnavailable || result.cta_url && !isDashboardDestinationAllowedForEdition(result.cta_url, edition, accountingAccess)) {
     if (!BUSINESS_EVENTS.has(result.kind) && !result.kind.startsWith("inragent_scheduled_action_")) return null;
     result = { ...result, cta_label: "Ouvrir mon tableau de bord", cta_url: "/dashboard" };
   }

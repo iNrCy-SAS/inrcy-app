@@ -8,9 +8,9 @@ export type InrAssistantActionCoverage = {
   mode: InrAssistantCoverageMode; tools: readonly string[]; nativeRoutes: readonly string[];
   editions: readonly DashboardEdition[]; limits: string;
 };
-const ALL: readonly DashboardEdition[] = ["basic", "standard", "premium", "founder"];
-const AGENTS: readonly DashboardEdition[] = ["standard", "premium", "founder"];
-const PREMIUM: readonly DashboardEdition[] = ["premium", "founder"];
+const ALL: readonly DashboardEdition[] = ["basic", "standard", "premium"];
+const AGENTS: readonly DashboardEdition[] = ["standard", "premium"];
+const PREMIUM: readonly DashboardEdition[] = ["premium"];
 // Commercial documents require an establishment grant. No edition includes them by default.
 const ACCOUNTING: readonly DashboardEdition[] = [];
 export const INR_ASSISTANT_COVERAGE_FAMILIES: Readonly<Record<string, InrAssistantCommandFamily>> = {

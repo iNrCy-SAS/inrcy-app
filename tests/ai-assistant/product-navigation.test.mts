@@ -49,7 +49,7 @@ test("manual Studio, media and Google review destinations preserve Basique acces
     assert.equal(isDashboardDestinationAllowedForEdition(gatedHref, "basic"), false, id);
   }
   assert.match(productNavigationSummary("crm"), /Contacts manuel.*toutes les offres/);
-  assert.match(productNavigationSummary("crm"), /Mail\/RDV.*Premium\/Founder.*documents Founder/);
+  assert.match(productNavigationSummary("crm"), /Mail\/RDV.*Premium.*devis et factures.*droit propre/);
   assert.match(productNavigationSummary("studio"), /Basique, Standard et Premium/);
   assert.match(productNavigationSummary("studio"), /crédits/);
   assert.equal(PRODUCT_GOOGLE_REVIEWS_HREF, PRODUCT_NAVIGATION.find(entry => entry.id === "reviews")!.href);

@@ -112,36 +112,32 @@ test("UI and API source only retain reviewed legacy rights and technical compati
 });
 
 test("reviewed legacy wording never permits a new public Founder offer or edited exception", () => {
-  const [location] = Object.keys(reviewed.localeLiterals);
-  const value = location.split(":")[1].split(".").slice(1).reduce<unknown>((current, key) => (current as Record<string, unknown>)[key],
-    JSON.parse(read(location.split(":")[0]))) as string;
-  assert.equal(reviewedLocale(location, value), true);
-  assert.equal(reviewedLocale(location, `${value} New Founder subscription`), false);
-  assert.equal(reviewedLocale("messages/fr-FR/settings.json:root.newPublicOffer", value), false);
+  for (const location of Object.keys(reviewed.localeLiterals)) {
+    const value = location.split(":")[1].split(".").slice(1).reduce<unknown>((current, key) => (current as Record<string, unknown>)[key],
+      JSON.parse(read(location.split(":")[0]))) as string;
+    assert.equal(reviewedLocale(location, value), true);
+    assert.equal(reviewedLocale(location, `${value} New Founder subscription`), false);
+  }
+  assert.equal(reviewedLocale("messages/fr-FR/settings.json:root.newPublicOffer", "New Founder subscription"), false);
   assert.equal(reviewedSource("app/pricing/page.tsx", "Founder"), false);
   assert.ok(FORMER_PUBLIC_LABEL.test("New Founder subscription"));
 });
 
-test("Founder rights remain while legacy subscription plans are removed", () => {
+test("the three commercial editions use one subscription workspace with explicit retained grants", () => {
   const edition = read("lib/dashboardEdition.ts");
   const admin = read("app/dashboard/admin/users/AdminUsersClient.tsx");
   const account = read("app/dashboard/settings/_components/AccountContent.tsx");
   const subscription = read("app/dashboard/settings/_components/AbonnementContent.tsx");
   const comparison = read("app/dashboard/settings/_components/SubscriptionComparison.tsx");
 
-  assert.match(edition, /DashboardEdition = "basic" \| "standard" \| "premium" \| "founder"/);
-  assert.doesNotMatch(admin, /<option value="Founder">/);
-  assert.match(admin, /<option disabled value=\{subscription.plan\}/);
-  assert.match(admin, /Standard · avantages conservés/);
+  assert.match(edition, /DashboardEdition = "basic" \| "standard" \| "premium";/);
+  assert.doesNotMatch(admin, /<option[^>]*value="Founder"|subscription\?\.plan === "Founder"/);
   assert.match(read("app/api/admin/users/route.ts"), /const ALLOWED_PLANS = new Set\(\["Trial", "Basic", "Standard", "Premium"\]\)/);
-  assert.match(account, /i18nT\("subscription_legacy_standard"\)/);
-  assert.doesNotMatch(account, /iNrCy Founder/);
-  assert.match(subscription, /type InrcyPlan = "Trial" \| "Standard" \| "Premium" \| "Founder";/);
-  assert.match(subscription, /if \(normalized === "Founder"\) return i18nT\("subscription_legacy_standard"\);/);
-  assert.doesNotMatch(subscription, />Founder</);
-  assert.match(subscription, /i18nT\("subscription_bluesky_premium"\)/);
-  assert.doesNotMatch(subscription, /"Starter"|"Accel"|"Speed"/);
-  assert.match(subscription, /i18nT\("les_forfaits_premium_et_founder_sont_374bb1ec"\)/);
-  assert.match(comparison, /edition === "founder" \? "subscription_founder_tools"/);
-  assert.match(comparison, /<SubscriptionDetails title=\{toolsLabel\}>/);
+  assert.doesNotMatch(account, /legacyStandard|iNrCy Founder/);
+  assert.match(subscription, /type InrcyPlan = "Trial" \| "Basic" \| "Standard" \| "Premium";/);
+  assert.doesNotMatch(subscription, /normalized === "Founder"|planNormalized === "Founder"|edition="founder"/);
+  assert.doesNotMatch(comparison, /edition === "founder"|subscription_founder_tools|subscription_quotes_invoices/);
+  assert.match(comparison, /monthlyCredits === undefined \? getAiMediaMonthlyCredits\(edition\) : monthlyCredits/);
+  assert.match(read("app/dashboard/_components/DashboardSettingsDrawerContent.tsx"), /<StandardSubscriptionContent/);
+  assert.doesNotMatch(read("app/dashboard/_components/DashboardSettingsDrawerContent.tsx"), /AbonnementContent|subscriptionEdition === "founder"/);
 });

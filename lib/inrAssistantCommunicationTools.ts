@@ -170,7 +170,7 @@ export function createInrAssistantCommunicationTools(options: {
   currentUserMessage: string; actionRequestId: string; canStartWork?: () => boolean;
 }) {
   const accountId = id(options.accountId), { request, supabase, edition, currentUserMessage } = options;
-  if (!options.actionRequestId || options.actionRequestId.length > 180 || !["standard", "premium", "founder"].includes(edition) || typeof currentUserMessage !== "string") throw new Error("Périmètre de communication invalide.");
+  if (!options.actionRequestId || options.actionRequestId.length > 180 || !["standard", "premium"].includes(edition) || typeof currentUserMessage !== "string") throw new Error("Périmètre de communication invalide.");
   if (options.actorUserId) id(options.actorUserId);
   const writes = new Map<string, Promise<Result>>();
   const key = (kind: string, target: string) => `assistant-communication:${createHash("sha256").update(`${accountId}:${options.actionRequestId}:${kind}:${target}`).digest("hex")}`;

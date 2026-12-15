@@ -77,7 +77,8 @@ for (const edition of ["basic", "standard"]) {
   });
 }
 
-for (const edition of ["premium", "founder"]) for (const accountingAccess of [false, true]) {
+for (const accountingAccess of [false, true]) {
+  const edition = "premium";
   test(`${edition} retains mail/calendar callbacks with independent accounting access ${accountingAccess}`, () => {
     const f = fixture(edition, accountingAccess);
     for (const isResponsive of [false, true]) {
@@ -98,12 +99,13 @@ for (const edition of ["premium", "founder"]) for (const accountingAccess of [fa
 }
 
 test("optional communication prop preserves existing callers, and document entitlement cannot enable communication", () => {
-  const f = fixture("founder", true);
+  const f = fixture("premium", true);
   for (const name of ["CRMToolbar", "CRMContactsView"]) {
     const legacy = { ...f.props };
     delete legacy.communicationEnabled;
     assert.equal(text(expand(f.component(name)({ ...legacy, isResponsive: true }))), text(expand(f.component(name)({ ...f.props, isResponsive: true }))));
-    const tree = expand(f.component(name)({ ...f.props, communicationEnabled: false, isResponsive: true }));
+    const standard = fixture("standard", true);
+    const tree = expand(standard.component(name)({ ...standard.props, isResponsive: true }));
     assert.equal(button(tree, name === "CRMToolbar" ? "envoyer_un_mail_11b84670" : "mail_92379cbb"), undefined);
     assert.equal(button(tree, name === "CRMToolbar" ? "planifier_un_rendez_vous_9f9bb5ac" : "agenda_891e9d6d"), undefined);
     assert.ok(button(tree, name === "CRMToolbar" ? "devis_9676cd7e" : "devis_f7622f90"));

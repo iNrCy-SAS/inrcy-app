@@ -1,6 +1,7 @@
 import type { SiteGeneratedPage, SiteGeneratedPageId, SiteGeneratedProject } from "./generationContracts";
 import { staticSiteEscape as escape } from "./siteStaticRendererV1";
 import { siteDecisionLink } from "./siteDecisionLink";
+import { textWordSegments } from "../textSegmentation";
 
 const words = {
   fr: ["À lire aussi", "Prendre contact"], en: ["Related pages", "Get in touch"],
@@ -51,7 +52,7 @@ export function siteReadingActions(project: SiteGeneratedProject, page: SiteGene
   const copy = page.sections.map(section => [section.body,...section.items].join(" ")).join(" ");
   // Only test until the threshold is met. Thai and Chinese need proper word boundaries.
   let wordCount = 0;
-  for (const word of new Intl.Segmenter(project.language,{granularity:"word"}).segment(copy)) {
+  for (const word of textWordSegments(copy, project.language)) {
     if (word.isWordLike && ++wordCount >= 420) break;
   }
   if (wordCount >= 420 && last >= 4 && !["contact","faq"].includes(page.id)) {

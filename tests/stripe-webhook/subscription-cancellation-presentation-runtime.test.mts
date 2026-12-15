@@ -88,15 +88,27 @@ function legacyView(sub: Record<string, unknown>) {
   return expression(memo.arguments[0].getText(legacy), { ...scope, sub, checkoutState: null, locale: "fr-FR", i18nT: t("fr-FR"), accountCreatedAt: "2025-01-01" })();
 }
 
+test("the unified subscription view preserves negotiated prices, annual net charges and unknown tax without a catalogue fallback", () => {
+  const price = fn(standard, "subscriptionContractPrice", { formatEur: fn(standard, "formatEur") });
+  const row = { ...endedOnRenewal, monthly_price_eur: 58, monthly_price_tax_behavior: "exclusive" };
+  assert.equal(price(row, "fr-FR", t("fr-FR")), "58 € HT / mois");
+  assert.equal(price({ ...row, monthly_price_eur: 0 }, "fr-FR", t("fr-FR")), "0 € HT / mois");
+  assert.equal(price({ ...row, monthly_price_eur: 107.83, billing_cycle: "yearly", billing_charge_net_eur: 1294 }, "fr-FR", t("fr-FR")), "1 294 € HT / an");
+  assert.equal(price({ ...row, monthly_price_eur: 107.83, billing_cycle: "yearly", billing_charge_net_eur: null }, "fr-FR", t("fr-FR")), "107,83 € HT / mois");
+  assert.equal(price({ ...row, monthly_price_tax_behavior: null }, "fr-FR", t("fr-FR")), "58 € / mois");
+  assert.equal(price({ ...row, monthly_price_eur: null }, "fr-FR", t("fr-FR")), null);
+  assert.equal(price({ ...row, monthly_price_eur: -1 }, "fr-FR", t("fr-FR")), null);
+});
+
 test("legacy Standard keeps the contract price, tax, rights and dates in both client views", () => {
   const present = fn(account, "accountPlanPresentation", { formatSubscriptionDate: fn(account, "formatSubscriptionDate"), getSubscriptionBillingPresentation });
-  const row = { ...endedOnRenewal, app_edition: "founder", plan: "Founder", monthly_price_eur: 39.5, monthly_price_tax_behavior: "inclusive" };
+  const row = { ...endedOnRenewal, app_edition: "standard", plan: "Standard", monthly_price_eur: 39.5, monthly_price_tax_behavior: "inclusive" };
   const view = legacyView(row);
-  const summary = present("founder", row, t("fr-FR"), "fr-FR");
-  assert.equal(summary.label, "Standard · avantages conservés");
+  const summary = present("standard", row, t("fr-FR"), "fr-FR");
+  assert.equal(summary.label, "iNrCy Standard");
   assert.match(summary.detail, /15\/12\/2026/);
-  assert.equal(view.scheduledPlanLabel, summary.label);
-  assert.equal(view.planNormalized, "Founder");
+  assert.equal(view.scheduledPlanLabel, "Standard");
+  assert.equal(view.planNormalized, "Standard");
   assert.equal(view.nextChargeDate, null);
   assert.equal(view.priceLabel, "39,5 €");
   assert.match(view.pricePeriodLabel, /TTC/);

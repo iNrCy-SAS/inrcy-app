@@ -15,7 +15,7 @@ const actionRequestId = `${accountId}_30000000-0000-4000-8000-000000000001`;
 type Row = Record<string, unknown>;
 type AgentInput = Parameters<NonNullable<ReturnType<typeof Management.createInrAssistantManagementTools>["configureAgentAutomation"]["execute"]>>[0];
 const weekly = { frequency: "weekly", timezone: "Europe/Paris", slots: [{ dayOfWeek: 1, time: "09:00" }], monthDays: null, time: null } as const;
-function harness(options: { message?: string; edition?: "standard" | "premium" | "founder"; initial?: settingsLib.InrAgentSettings;
+function harness(options: { message?: string; edition?: "standard" | "premium"; initial?: settingsLib.InrAgentSettings;
   state?: { value: settingsLib.InrAgentSettings }; scopeMismatchAt?: number; tableMissing?: boolean; getFailure?: boolean;
   postCode?: string; postFailure?: boolean; adjusted?: boolean } = {}) {
   const state = options.state ?? { value: options.initial ?? settingsLib.sanitizeInrAgentSettings(null) };

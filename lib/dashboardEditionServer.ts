@@ -18,8 +18,8 @@ type SubscriptionEditionRow = {
 function editionFromRow(
   row: SubscriptionEditionRow | null | undefined,
 ): DashboardEdition {
-  const known = /^(?:basic|basique|trial|standard|premium|founder|starter|accel|speed|inrcy[- _](?:basic|basique|standard|premium|founder))$/i;
-  if (!known.test(String(row?.plan ?? "").trim()) && !/^(?:basic|basique|standard|premium|founder)$/i.test(String(row?.app_edition ?? "").trim())) return "basic";
+  const known = /^(?:basic|basique|trial|standard|premium|starter|accel|speed|inrcy[- _](?:basic|basique|standard|premium))$/i;
+  if (!known.test(String(row?.plan ?? "").trim()) && !/^(?:basic|basique|standard|premium)$/i.test(String(row?.app_edition ?? "").trim())) return "basic";
   return resolveDashboardEdition({
     edition: row?.app_edition,
     plan: row?.plan,

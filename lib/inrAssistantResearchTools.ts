@@ -166,7 +166,7 @@ async function executePublicSearch(options: InrAssistantResearchOptions, input: 
 }
 
 export function createInrAssistantResearchTools(options: InrAssistantResearchOptions) {
-  if (!options.accountId || options.accountId.length > 180 || !["basic", "standard", "premium", "founder"].includes(options.edition)
+  if (!options.accountId || options.accountId.length > 180 || !["basic", "standard", "premium"].includes(options.edition)
     || !options.requestId || options.requestId.length > 180 || typeof options.currentUserMessage !== "string") throw new Error("Périmètre de recherche invalide.");
   let searches = 0;
   return {

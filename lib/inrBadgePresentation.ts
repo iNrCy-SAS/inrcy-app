@@ -1,6 +1,7 @@
 import { getJobLabel } from "./activityCatalog.ts";
 import { decodeBusinessSector, getActivitySectorLabel, isActivitySectorCategory } from "./activitySectors.ts";
 import { getInrBadgeLocale, normalizeInrBadgeLanguage, type InrBadgeLanguageCode } from "./inrBadgeLanguage.ts";
+import { textSentenceSegments } from "./textSegmentation.ts";
 
 export const INRBADGE_PRESENTATION_MAX_CHARACTERS = 150;
 
@@ -58,7 +59,7 @@ function usefulPhrase(value: string, language: InrBadgeLanguageCode): string {
 export function getInrBadgePresentation(input: { description?: unknown; sector?: unknown; language?: unknown }): string {
   const language = normalizeInrBadgeLanguage(input.language);
   const description = text(input.description);
-  const sentences = new Intl.Segmenter(getInrBadgeLocale(language), { granularity: "sentence" }).segment(description);
+  const sentences = textSentenceSegments(description, getInrBadgeLocale(language));
   let prefix = "";
   for (const { segment } of sentences) {
     const sentence = `${prefix}${text(segment)}`;

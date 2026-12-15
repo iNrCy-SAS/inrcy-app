@@ -353,7 +353,7 @@ export async function invalidateBoosterGenerationContext(
     keys.push(
       professionalCacheKey(userId, "standard"),
       professionalCacheKey(userId, "premium"),
-      professionalCacheKey(userId, "founder"),
+      professionalCacheKey(userId, "basic"),
     );
   }
   if (scope === "all" || scope === "publications") {

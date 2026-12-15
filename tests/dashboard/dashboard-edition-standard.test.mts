@@ -246,21 +246,21 @@ const loyaltySummaryApiSource = readFileSync(
 test("plan pilote les droits, avec fallback compatible sur les anciens plans", () => {
   assert.equal(resolveDashboardEditionFromEdition("standard"), "standard");
   assert.equal(resolveDashboardEditionFromEdition("premium"), "premium");
-  assert.equal(resolveDashboardEditionFromEdition("founder"), "founder");
+  assert.equal(resolveDashboardEditionFromEdition("founder"), "standard", "the retired edition cannot grant access");
   assert.equal(hasPremiumDashboardAccess("premium"), true);
-  assert.equal(hasPremiumDashboardAccess("founder"), true);
+  assert.equal(hasPremiumDashboardAccess(resolveDashboardEditionFromEdition("founder")), false);
   assert.equal(hasPremiumDashboardAccess("standard"), false);
   assert.equal(resolveDashboardEdition({ edition: "standard", plan: "Trial", production: true }), "standard");
   assert.equal(resolveDashboardEdition({ edition: "premium", plan: "Standard", production: true }), "standard");
   assert.equal(resolveDashboardEdition({ edition: "standard", plan: "Premium", production: true }), "premium");
-  assert.equal(resolveDashboardEdition({ edition: "standard", plan: "Founder", production: true }), "founder");
-  assert.equal(resolveDashboardEdition({ edition: "founder", plan: "Starter", production: true }), "founder");
+  assert.equal(resolveDashboardEdition({ edition: "standard", plan: "Founder", production: true }), "standard");
+  assert.equal(resolveDashboardEdition({ edition: "founder", plan: "Starter", production: true }), "standard");
 
   assert.equal(resolveDashboardEditionFromPlan("Standard"), "standard");
   assert.equal(resolveDashboardEditionFromPlan("  inrcy-standard  "), "standard");
 
   assert.equal(resolveDashboardEditionFromPlan("Trial"), "standard");
-  assert.equal(resolveDashboardEditionFromPlan("Founder"), "founder");
+  assert.equal(resolveDashboardEditionFromPlan("Founder"), "standard");
   for (const historicPlan of ["Starter", "Accel", "Speed", "Premium"]) {
     assert.equal(resolveDashboardEditionFromPlan(historicPlan), "premium");
   }
@@ -301,7 +301,7 @@ test("iNrBadge Standard utilise le mail de Mon profil et exclut entièrement la 
   assert.equal(storedSettings.appointment, true, "la configuration Premium reste réversible");
   assert.equal(canUseInrBadgeAppointments("standard", storedSettings), false);
   assert.equal(canUseInrBadgeAppointments("premium", storedSettings), true);
-  assert.equal(canUseInrBadgeAppointments("founder", storedSettings), true);
+  assert.equal(canUseInrBadgeAppointments(resolveDashboardEditionFromEdition("founder"), storedSettings), false);
   assert.equal(resolveInrBadgePublicEmail({
     edition: "standard",
     profileEmail: "profil@example.fr",
@@ -874,7 +874,7 @@ test("Mon compte affiche les identifiants puis le forfait et renvoie vers Mon ab
   assert.match(settingsDrawerSource, /onOpenSubscription=\{\(\) => openPanel\("abonnement"\)\}/);
   assert.match(settingsDrawerSource, /panel === "abonnement"/);
   assert.match(settingsDrawerSource, /<StandardSubscriptionContent/);
-  assert.match(settingsDrawerSource, /<AbonnementContent mode="drawer"/);
+  assert.doesNotMatch(settingsDrawerSource, /subscriptionEdition === "founder"/, "all current editions use the shared subscription workspace");
   assert.match(subscriptionContentSource, /<SubscriptionPlanFeatures edition="premium"/);
   assert.match(
     readFileSync(new URL("../../app/dashboard/settings/_components/SubscriptionComparison.tsx", import.meta.url), "utf8"),
@@ -904,7 +904,7 @@ test("toute nouvelle inscription officielle reçoit Standard tout en conservant 
   assert.match(editionMigrationSource, /create table if not exists public\.stripe_webhook_events/i);
 
   assert.match(adminUsersApiSource, /ALLOWED_PLANS = new Set\(\["Trial", "Basic", "Standard", "Premium"\]\)/);
-  assert.match(adminUsersApiSource, /normalize\(body\.plan\) === "founder" \|\| normalize\(body\.app_edition\) === "founder"[\s\S]{0,230}status: 400/);
+  assert.match(adminUsersApiSource, /!ALLOWED_PLANS\.has\(cleanText\(body\.plan/);
   assert.match(adminUsersApiSource, /plan: requestedPlan/);
   assert.match(adminUsersClientSource, /Plan iNrCy/);
   assert.match(adminUsersClientSource, /plan: event\.target\.value/);

@@ -109,7 +109,7 @@ function harness(edition: editionPolicy.DashboardEdition = "premium", accounting
   return { calls, portals, props, render: (name: string, overrides: Props = {}) => component(name)({ ...props, ...overrides }), flushEffects: () => effects.forEach((effect) => effect()) };
 }
 
-for (const edition of ["basic", "standard", "premium", "founder"] as const) {
+for (const edition of ["basic", "standard", "premium"] as const) {
   for (const accountingAccess of [false, true]) for (const hosted of [false, true]) {
     for (const isAdmin of [false, true]) {
       test(`desktop header preserves actions and permissions: ${edition}, accounting ${accountingAccess}, ${hosted ? "portals" : "header fallback"}, ${isAdmin ? "Admin" : "professional"}`, () => {

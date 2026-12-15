@@ -1,5 +1,6 @@
 import type { SiteGeneratedPage, SiteGeneratedPageId, SiteGeneratedProject } from "./generationContracts";
 import type { SiteDesignSystem } from "./siteDesignSystems";
+import { textWordSegments } from "../textSegmentation";
 
 type Destination = { page: SiteGeneratedPageId } | { section: number };
 type DecisionLink = { after: number; to: Destination; verb: string; title: string };
@@ -19,8 +20,8 @@ const offers = new Set<SiteGeneratedPageId>(["services","service2","service3"]);
 
 // Match complete names in the supplied copy. In particular, short trade names
 // must not accidentally match inside an unrelated word.
-function words(value: string, segmenter: Intl.Segmenter): string[] {
-  return Array.from(segmenter.segment(value.normalize("NFC").toLocaleLowerCase()))
+function words(value: string, language: string): string[] {
+  return Array.from(textWordSegments(value.normalize("NFC").toLocaleLowerCase(), language))
     .filter(part => part.isWordLike).map(part => part.segment);
 }
 
@@ -34,12 +35,11 @@ export function siteDecisionLink(project: SiteGeneratedProject, page: SiteGenera
   const linked = new Set(Array.from(occupied.values(),action => action.target));
   for (const section of page.sections) if (section.cta) linked.add(section.cta.action === "services" ? "services" : "contact");
   const available = project.pages.filter(other => other.id !== page.id && !linked.has(other.id));
-  const segmenter = new Intl.Segmenter(project.language,{granularity:"word"});
   const named = available.filter(other => offers.has(other.id) && other.navLabel?.trim())
-    .map(other => ({other,tokens:words(other.navLabel!,segmenter)})).filter(({tokens})=>tokens.length);
+    .map(other => ({other,tokens:words(other.navLabel!,project.language)})).filter(({tokens})=>tokens.length);
   for (const {entry,index} of candidates) {
     if (!named.length) break;
-    const text = words([entry.title, entry.body,...entry.items].join(" "),segmenter);
+    const text = words([entry.title, entry.body,...entry.items].join(" "),project.language);
     const matches = named.filter(({tokens})=>text.some((_,start)=>tokens.every((token,i)=>text[start+i] === token)));
     if (matches.length === 1) {
       const {other} = matches[0];

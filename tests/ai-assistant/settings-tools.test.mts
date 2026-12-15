@@ -8,7 +8,7 @@ import * as commandRegistry from "../../lib/inrAssistantCommandRegistry.ts";
 import * as generalPreferences from "../../lib/generalPreferences.ts";
 type Row = Record<string, unknown>;
 type Definition = { execute(input: unknown): Promise<Row> };
-function harness(options: { accountingAccess?: boolean; message?: string; edition?: "basic" | "standard" | "premium" | "founder"; foreign?: boolean; partial?: boolean; unavailable?: boolean } = {}) {
+function harness(options: { accountingAccess?: boolean; message?: string; edition?: "basic" | "standard" | "premium"; foreign?: boolean; partial?: boolean; unavailable?: boolean } = {}) {
   const records: Record<string, Row> = {
     general: { ok: true, source: "saved", preferences: { clientLanguage: "fr", timezone: "Europe/Paris", dateFormat: "dd/MM/yyyy", currency: "EUR", secret: "PRIVATE" } },
     calendar: { ok: true, selectedMailAccountId: "mail-a", sendConfirmationOnSave: false, reminderOffsetsMinutes: [1440, 120], accounts: [{ secret: "PRIVATE" }] },

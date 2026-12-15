@@ -73,7 +73,7 @@ test('the same admin actor and account need one fresh role read without changing
 test('edition, membership and user metadata cannot turn a professional into an application admin', async () => {
   const fixture = database();
   fixture.profiles.set('professional', { data: {
-    role: 'user', app_edition: 'founder', plan: 'Premium',
+    role: 'user', app_edition: 'premium', plan: 'Premium',
     membership: { role: 'admin' }, user_metadata: { role: 'admin', isAdmin: true }, app_metadata: { role: 'admin' },
   } });
   assert.equal(await policy.canUseInrAgentAdminOptions(fixture.client, { accountId: 'professional', actorAuthUserId: 'professional' }), false);

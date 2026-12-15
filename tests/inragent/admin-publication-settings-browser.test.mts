@@ -764,10 +764,10 @@ test("Standard desktop frequency choices expose Premium crowns and skip locked c
   } finally { await browser.close(); }
 });
 
-test("Premium and Founder accounts can edit five distinct weekly days, save their times and reopen the schedule", async () => {
+test("Premium accounts can edit five distinct weekly days, save their times and reopen the schedule", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const [edition, timezoneId] of [["premium", "UTC"], ["founder", "America/Los_Angeles"]] as const) {
+    for (const [edition, timezoneId] of [["premium", "UTC"], ["premium", "America/Los_Angeles"]] as const) {
       const page = await browser.newPage({ viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true, timezoneId });
       try {
         const h = await mount(page, { admin: false, edition, complete: true });
