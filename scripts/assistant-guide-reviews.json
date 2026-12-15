@@ -1179,7 +1179,7 @@
       }
     },
     "site-direct-creation": {
-      "guideDigest": "f0fdaec33a9b38ab156ae3c25875a3b5e5744ef197064146ef5c2ffd0b88ad7f",
+      "guideDigest": "0ae12e23cd8ee7583badfa2ad01f1056bc1ac2d27c0531f902202267bd6e85a0",
       "sources": {
         "app/api/sites/contact/[siteId]/[token]/route.ts": "5726a2356dc36c93e812b32d56d58f0855a90652640ff614100c2a2fe4422c4a",
         "app/api/sites/direct/domains/route.ts": "85bed76dcea2e08c0cf4b64201d3fbf6b7ddf1121e3be42652b73954b0d7a2a3",
@@ -1331,7 +1331,7 @@
       }
     },
     "site-wordpress-edit": {
-      "guideDigest": "f822e8cb895b06be88e97df5749ad18235b29b9fa59837ff8999b23e3cabd350",
+      "guideDigest": "27b6fbd203e6c0589d8e5a7bb53971e76208526dbe3a4d3a6a579267e3d3661e",
       "sources": {
         "app/api/sites/wordpress/design/route.ts": "253cee0eabf88b337be87449bc55911afc3b5f3af56afcc001e668f1b928301d",
         "app/api/sites/wordpress/proposals/route.ts": "b65fa2fd300ec15649ebf473aabad2acc6eb14974550199daa198d564808d815",
