@@ -83,7 +83,7 @@ test("accounting access is withdrawn during account changes or a paid action loc
   locked.cleanup();
 });
 
-test("reviewer tooling edition stays distinct from the commercial Premium subscription", () => {
+test("temporary Premium tooling access stays distinct from the commercial Standard subscription", () => {
   const localRequire = (id: string) => {
     if (id === "react/jsx-runtime") return { jsx, jsxs: jsx };
     if (id === "react") return {
@@ -94,9 +94,9 @@ test("reviewer tooling edition stays distinct from the commercial Premium subscr
   };
   const loaded = { exports: {} as { default: (props: unknown) => RenderNode } };
   new Function("module", "exports", "require", compile("app/dashboard/_components/DashboardEditionProvider.tsx"))(loaded, loaded.exports, localRequire);
-  const reviewer = loaded.exports.default({ edition: "founder", subscriptionEdition: "premium", children: "tools" });
-  assert.equal(reviewer.props.value, "founder");
-  assert.equal((reviewer.props.children as RenderNode).props.value, "premium");
+  const reviewer = loaded.exports.default({ edition: "premium", subscriptionEdition: "standard", children: "tools" });
+  assert.equal(reviewer.props.value, "premium");
+  assert.equal((reviewer.props.children as RenderNode).props.value, "standard");
   const regular = loaded.exports.default({ edition: "standard", children: "tools" });
   assert.equal((regular.props.children as RenderNode).props.value, "standard", "ordinary accounts retain their subscription edition");
 });

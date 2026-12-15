@@ -141,7 +141,7 @@ test("accounting access follows only the verified selected establishment", async
 
 test("verified Meta reviewer gets Meta pilot without Accounting or Admin and commercial plan stays Premium", async () => {
   const result = await renderLayout("reviewer", "reviewer");
-  assert.equal(result.edition.edition, "founder");
+  assert.equal(result.edition.edition, "premium");
   assert.equal(result.access.accountingAccess, false);
   assert.equal(result.edition.subscriptionEdition, "premium");
   assert.equal(result.subscription.plan, "Premium");

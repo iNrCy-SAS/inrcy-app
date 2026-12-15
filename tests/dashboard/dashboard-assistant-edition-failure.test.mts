@@ -27,6 +27,6 @@ function fixture(failure:"none"|"membership"|"subscription"|"missing"|"malformed
 test("unknown subscription rights never grant assistant execution",async()=>{
  for(const failure of ["membership","subscription","missing","malformed"] as const){const edition=await fixture(failure).getDashboardEditionForAccountId("account-basic");assert.equal(edition,"basic",failure);assert.equal(policy.hasAgentAutomationAccess(edition),false);}
 });
-test("verified Basic, trial Standard and Premium retain their intended rights",async()=>{
- for(const [plan,expected] of [["basic","basic"],["trial","standard"],["standard","standard"],["premium","premium"],["founder","founder"]] as const) assert.equal(await fixture("none",plan).getDashboardEditionForAccountId("account-basic"),expected);
+test("verified Basic, trial Standard and Premium retain their rights while a retired label grants none",async()=>{
+ for(const [plan,expected] of [["basic","basic"],["trial","standard"],["standard","standard"],["premium","premium"],["founder","basic"]] as const) assert.equal(await fixture("none",plan).getDashboardEditionForAccountId("account-basic"),expected);
 });
