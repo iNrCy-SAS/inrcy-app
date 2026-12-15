@@ -14,6 +14,8 @@ import {
   isCurrentStripeSubscriber,
   matchAdminSubscribersToStripe,
   overlaySubscriptionWithStripe,
+  stripeDisplayTerms,
+  stripeNetPricePatch,
   type AdminSubscriberReconciliationRecord,
   type StripeAdminSubscriberSnapshot,
 } from "@/lib/adminSubscriberStripe";
@@ -27,7 +29,7 @@ export const dynamic = "force-dynamic";
 const SUBSCRIPTION_PAGE_SIZE = 500;
 const PROFILE_BATCH_SIZE = 100;
 const SUBSCRIPTION_SELECT =
-  "user_id,contact_email,plan,status,monthly_price_eur,monthly_price_tax_behavior,billing_cycle,billing_provider,stripe_customer_id,stripe_subscription_id,stripe_price_id,last_reminder_at,next_renewal_date,updated_at";
+  "user_id,contact_email,plan,status,monthly_price_eur,monthly_price_tax_behavior,billing_charge_net_eur,billing_cycle,billing_provider,stripe_customer_id,stripe_subscription_id,stripe_price_id,last_reminder_at,next_renewal_date,updated_at";
 const PROFILE_SELECT =
   "user_id,admin_email,contact_email,first_name,last_name,company_legal_name,phone";
 
@@ -95,12 +97,14 @@ function unverifiedLocalSubscriber(
 }
 
 function unmatchedStripeSubscriber(snapshot: StripeAdminSubscriberSnapshot): AdminSubscriber {
+  const terms = stripeDisplayTerms(snapshot);
   const subscription: AdminSubscriberSubscriptionRow = {
     user_id: `stripe:${snapshot.subscription_id}`,
     contact_email: snapshot.customer_email,
     plan: null,
     status: snapshot.status,
-    monthly_price_eur: snapshot.amount_eur,
+    monthly_price_eur: terms.amount_eur,
+    monthly_price_tax_behavior: terms.tax_behavior,
     billing_cycle: snapshot.billing_cycle,
     billing_provider: "stripe",
     stripe_customer_id: snapshot.customer_id,
@@ -193,7 +197,7 @@ export async function GET() {
                       name: match.snapshot.customer_name,
                       email: match.snapshot.customer_email,
                       phone: match.snapshot.customer_phone,
-                      amount_eur: match.snapshot.amount_eur,
+                      ...stripeDisplayTerms(match.snapshot, record.subscription),
                       payment_status: match.snapshot.status as StoredAdminSubscriberStatus,
                       stripe_subscription_id: match.snapshot.subscription_id,
                     },
@@ -288,7 +292,7 @@ export async function GET() {
             "profiles.admin_email/contact_email; Stripe customer.email pour une ligne live",
           phone: "profiles.phone; Stripe customer.phone pour une ligne non rapprochée",
           amount_eur:
-            "Stripe live: montant contractuel des items récurrents EUR ramené au mois, hors remises/taxes; sinon Supabase",
+            "Stripe live: montant contractuel des items récurrents EUR ramené au mois avant remises, HT si justifié, sinon prix brut qualifié ou Supabase",
           billing_cycle: "Stripe live en priorité; sinon subscriptions.billing_cycle",
           payment_status:
             "Stripe live en priorité; unverified si Stripe/provider ne peut pas être confirmé",
@@ -303,7 +307,7 @@ export async function GET() {
           payment_issue_count:
             "nombre de lignes confirmées past_due ou unpaid; paused n'est pas un incident",
           monthly_revenue_eur:
-            "somme des montants contractuels Stripe ramenés au mois pour les lignes actives valorisées; hors remises/taxes",
+            "somme des montants contractuels Stripe ramenés au mois avant remises pour les lignes actives dont le HT est confirmé",
           unpriced_active_count:
             "nombre de lignes actives confirmées dont le montant Stripe ne peut pas être représenté honnêtement",
           revenue_complete:
@@ -435,19 +439,7 @@ export async function POST(request: Request) {
     };
     if (snapshot.customer_id) patch.stripe_customer_id = snapshot.customer_id;
     if (snapshot.price_id) patch.stripe_price_id = snapshot.price_id;
-    const priceChanged = Boolean(snapshot.price_id && snapshot.price_id !== target.stripe_price_id);
-    const taxBehavior = snapshot.tax_behavior
-      ?? (priceChanged ? null : target.monthly_price_tax_behavior ?? null);
-    if (taxBehavior !== (target.monthly_price_tax_behavior ?? null)) {
-      patch.monthly_price_tax_behavior = taxBehavior;
-    }
-    if (
-      snapshot.amount_eur != null &&
-      Number.isFinite(snapshot.amount_eur) &&
-      snapshot.amount_eur >= 0
-    ) {
-      patch.monthly_price_eur = snapshot.amount_eur;
-    }
+    Object.assign(patch, stripeNetPricePatch(snapshot, target));
     if (snapshot.billing_cycle === "monthly" || snapshot.billing_cycle === "yearly") {
       patch.billing_cycle = snapshot.billing_cycle;
     }

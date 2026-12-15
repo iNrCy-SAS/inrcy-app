@@ -1,3 +1,5 @@
+import { stripeDisplayTerms, stripeSubscriptionNetPrice } from "./stripeSubscriptionNetPrice.ts";
+export { stripeDisplayTerms, stripeNetPricePatch, stripeSubscriptionNetPrice, resolveStripeNetPrice } from "./stripeSubscriptionNetPrice.ts";
 import { isSitePageItem } from "./sitePagePrices.ts";
 import type {
   AdminSubscriberProfileRow,
@@ -34,6 +36,8 @@ export type StripeAdminSubscriberSnapshot = {
   identity_conflict: boolean;
   status: string;
   amount_eur: number | null;
+  net_amount_eur?: number | null;
+  net_charge_amount_eur?: number | null;
   tax_behavior: "inclusive" | "exclusive" | null;
   billing_cycle: string | null;
   next_renewal_date: string | null;
@@ -257,6 +261,7 @@ export function stripeAdminSubscriberSnapshot(
     identity_conflict: identityConflict,
     status,
     amount_eur: amount.amountEur,
+    ...(amount.amountEur != null ? stripeSubscriptionNetPrice(subscription) : {}),
     tax_behavior: stripeSubscriptionTaxBehavior(subscription),
     billing_cycle: amount.billingCycle,
     next_renewal_date: periodEnd?.slice(0, 10) ?? null,
@@ -856,11 +861,12 @@ export function overlaySubscriptionWithStripe(
   subscription: AdminSubscriberSubscriptionRow,
   snapshot: StripeAdminSubscriberSnapshot,
 ): AdminSubscriberSubscriptionRow {
+  const terms = stripeDisplayTerms(snapshot, subscription);
   return {
     ...subscription,
     status: snapshot.status,
-    monthly_price_eur: snapshot.amount_eur,
-    monthly_price_tax_behavior: snapshot.tax_behavior ?? subscription.monthly_price_tax_behavior ?? null,
+    monthly_price_eur: terms.amount_eur,
+    monthly_price_tax_behavior: terms.tax_behavior,
     billing_cycle: snapshot.billing_cycle,
     billing_provider: "stripe",
     stripe_customer_id: snapshot.customer_id,

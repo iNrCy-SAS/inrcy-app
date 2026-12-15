@@ -9,6 +9,7 @@ export type AdminSubscriberSubscriptionRow = {
   plan: string | null;
   status: string | null;
   monthly_price_eur: number | null;
+  billing_charge_net_eur?: number | null;
   monthly_price_tax_behavior?: "inclusive" | "exclusive" | null;
   billing_cycle: string | null;
   billing_provider: string | null;
@@ -36,6 +37,7 @@ export type AdminSubscriber = {
   email: string | null;
   phone: string | null;
   amount_eur: number | null;
+  tax_behavior?: "inclusive" | "exclusive" | null;
   billing_cycle: string | null;
   payment_status: AdminSubscriberStatus;
   stored_payment_status: string | null;
@@ -56,6 +58,7 @@ export type AdminSubscriber = {
     email: string | null;
     phone: string | null;
     amount_eur: number | null;
+    tax_behavior?: "inclusive" | "exclusive" | null;
     payment_status: StoredAdminSubscriberStatus;
     stripe_subscription_id: string;
   } | null;
@@ -119,6 +122,7 @@ export function toAdminSubscriber(
       textOrNull(subscription.contact_email),
     phone: textOrNull(profile?.phone),
     amount_eur: amountOrNull(subscription.monthly_price_eur),
+    tax_behavior: subscription.monthly_price_tax_behavior ?? null,
     billing_cycle: textOrNull(subscription.billing_cycle)?.toLowerCase() || null,
     payment_status:
       verification?.paymentStatus ?? (normalizedText(subscription.status) as AdminSubscriberStatus),
@@ -171,11 +175,12 @@ export function sortAdminSubscribers(rows: AdminSubscriber[]): AdminSubscriber[]
 
 export function summarizeAdminSubscribers(rows: AdminSubscriber[]) {
   const activeRows = rows.filter((row) => row.payment_status === "active");
-  const unpricedActiveCount = activeRows.filter((row) => row.amount_eur == null).length;
+  const netRows = activeRows.filter((row) => row.tax_behavior === "exclusive" && row.amount_eur != null);
+  const unpricedActiveCount = activeRows.length - netRows.length;
   const paymentIssueCount = rows.filter((row) =>
     PAYMENT_ISSUE_STATUS_SET.has(row.payment_status),
   ).length;
-  const monthlyRevenueEur = activeRows.reduce(
+  const monthlyRevenueEur = netRows.reduce(
     (total, row) => total + (row.amount_eur ?? 0),
     0,
   );

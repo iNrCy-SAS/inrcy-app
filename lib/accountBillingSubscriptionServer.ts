@@ -1,10 +1,10 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { stripeSubscriptionMonthlyTerms, stripeSubscriptionTaxBehavior, type StripeAdminSubscriberSnapshot } from "@/lib/adminSubscriberStripe";
+import { stripeNetPricePatch, resolveStripeNetPrice, stripeSubscriptionNetPrice, stripeSubscriptionMonthlyTerms, stripeSubscriptionTaxBehavior, type StripeAdminSubscriberSnapshot } from "@/lib/adminSubscriberStripe";
 import { stripeSubscriptionPeriodEndIso } from "@/lib/stripeSubscription";
 
 type Row = Record<string, unknown>;
-export const ACCOUNT_SUBSCRIPTION_SELECT = "account_id,auth_user_id,plan,app_edition,status,monthly_price_eur,monthly_price_tax_behavior,start_date,next_renewal_date,cancel_requested_at,end_date,stripe_customer_id,stripe_subscription_id,stripe_price_id,billing_cycle,billing_provider,contact_email,updated_at";
+export const ACCOUNT_SUBSCRIPTION_SELECT = "account_id,auth_user_id,plan,app_edition,status,monthly_price_eur,monthly_price_tax_behavior,billing_charge_net_eur,start_date,next_renewal_date,cancel_requested_at,end_date,stripe_customer_id,stripe_subscription_id,stripe_price_id,billing_cycle,billing_provider,contact_email,updated_at";
 const id = (value: unknown): string => typeof value === "string" ? value : String((value as Row | null)?.id || "");
 const statuses = new Set(["active","trialing","past_due","unpaid","paused","canceled","incomplete","incomplete_expired"]);
 function missing(error: {code?: string} | null) { return error?.code === "42P01" || error?.code === "PGRST205"; }
@@ -62,8 +62,7 @@ export async function syncApprovedAccountSubscription(snapshot: StripeAdminSubsc
   if (fetchedBefore !== undefined && Date.parse(String(data.updated_at || "")) > fetchedBefore) return data as Row;
   const patch: Row = {...lifecycle,status:snapshot.status,next_renewal_date:snapshot.next_renewal_date};
   if (snapshot.price_id) patch.stripe_price_id=snapshot.price_id;
-  if (snapshot.amount_eur != null) patch.monthly_price_eur=snapshot.amount_eur;
-  if (snapshot.tax_behavior) patch.monthly_price_tax_behavior=snapshot.tax_behavior;
+  Object.assign(patch, stripeNetPricePatch(snapshot, data));
   if (snapshot.billing_cycle === "monthly" || snapshot.billing_cycle === "yearly") patch.billing_cycle=snapshot.billing_cycle;
   let query = supabaseAdmin.from("inrcy_account_subscriptions").update(patch)
     .eq("account_id",data.account_id).eq("stripe_subscription_id",snapshot.subscription_id).eq("stripe_customer_id",snapshot.customer_id);
@@ -75,7 +74,7 @@ export async function syncApprovedAccountSubscription(snapshot: StripeAdminSubsc
   return updated.data as Row;
 }
 
-export async function syncApprovedAccountSubscriptionFromStripe(value: unknown, fetchedBefore?: number): Promise<Row | null> {
+export async function syncApprovedAccountSubscriptionFromStripe(value: unknown, fetchedBefore?: number, get?: (path: string) => Promise<unknown>): Promise<Row | null> {
   const sub = value as Row;
   const terms = stripeSubscriptionMonthlyTerms(sub);
   const unixDate = (raw: unknown) => typeof raw === "number" && raw > 0 ? new Date(raw * 1000).toISOString() : null;
@@ -88,6 +87,7 @@ export async function syncApprovedAccountSubscriptionFromStripe(value: unknown, 
       : sub.cancel_at_period_end || cancelAt ? (cancelAt || periodEnd)?.slice(0, 10) || null : null,
   };
   const updated = await syncApprovedAccountSubscription({subscription_id:id(sub.id),customer_id:id(sub.customer),status:String(sub.status||""),
+    ...(get ? await resolveStripeNetPrice(sub, get) : stripeSubscriptionNetPrice(sub)),
     amount_eur:terms.amountEur,tax_behavior:stripeSubscriptionTaxBehavior(sub),billing_cycle:terms.billingCycle,
     next_renewal_date:stripeSubscriptionPeriodEndIso(sub)?.slice(0,10)||null,price_id:terms.priceId,
     metadata_user_id:null,subscription_metadata_user_id:null,customer_metadata_user_id:null,customer_name:null,customer_email:null,customer_phone:null,identity_conflict:false,created_at:null}, cancellation, fetchedBefore);

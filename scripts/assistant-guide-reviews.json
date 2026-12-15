@@ -691,7 +691,7 @@
       }
     },
     "crm": {
-      "guideDigest": "622c3066bde3af6c82c5e75a7737a134ac67298cd17e819fa2767cfb0b9e0a21",
+      "guideDigest": "e75dcb6499a3c29cf46420bc34343472c0b6b5b00802f60a1e252c5cd202cff1",
       "sources": {
         "app/dashboard/crm/CRMClient.tsx": "1cc9c7b912fb82aea577616ae13d98ac1092f679791ffece6691960ead34601c",
         "app/dashboard/crm/_components/CRMContactModal.tsx": "51b74b1052bc9bc800ae139a66c453e6fd8bfecd246189e4ddf17073f509eccc",
@@ -1049,18 +1049,18 @@
     "subscription": {
       "guideDigest": "f6f02b125980d30b473b9add274aa54b01491d78b16584afc95a7d1040b93210",
       "sources": {
-        "app/api/billing/account-subscription/route.ts": "40d5817b65a3cc6803933b08c92885ffa3aa0e728dd16aa6b38b6747afc1af64",
+        "app/api/billing/account-subscription/route.ts": "21de7bf32efcfccea909235a87b4522541302d14c843df9320cb8c7040020e0d",
         "app/api/billing/checkout/route.ts": "c56d880cd5ead4cd71345cbe97441037012af9d2985b27f09ef6308805a8ce01",
         "app/api/billing/portal/route.ts": "8a8b47394bf50463af4e2b66e5c117258b1a04555aa908b096c604f0d03894e6",
         "app/compte-bloque/BlockedBillingActions.tsx": "0d491f81c976769625d22b30787b615e5fd4b97a867fafc23690ddd7119f2af4",
         "app/compte-bloque/page.tsx": "747f3839120e737e2797643cd9ca5859f3d5d0624dbf090cab84d907ad65aa59",
         "app/dashboard/layout.tsx": "6018b915191570332d3b4dec4752b052608de611a3f9b68abfd5e7032851ebdb",
-        "app/dashboard/settings/_components/AbonnementContent.tsx": "a3378f70bb3f6c7756f8c91343d7415c2c6d950a5b727cfbd76c87ff8c4c703a",
+        "app/dashboard/settings/_components/AbonnementContent.tsx": "19416a1347aa0064b99e39a11c682d6e5cac04d1bcac40bf258264a2484ae470",
         "app/dashboard/settings/_components/BasicSubscriptionCard.tsx": "03d4f8680a98466f32c949014eed1514aabb17685cb770053af58d16d86a753e",
         "app/dashboard/settings/_components/StandardSubscriptionContent.tsx": "daaaeec08f23212954e1767e032c4c39ac951aeeb845650d15ff067c515465b9",
         "app/dashboard/settings/_components/SubscriptionComparison.tsx": "6105cfd6b1a03fff0e2714e7c82fb6c8f11c86fa910aedfefdf213f2922bd638",
         "lib/accountBillingSubscriptionClient.ts": "3850a6dcb7bc51cda0100cf4bc3e02b3940efadf8eb461936617ad5500af4439",
-        "lib/accountBillingSubscriptionServer.ts": "ceec40d7a9246341f09444a6d986f4b5ab73e0334f05ce74835ea81c3883ab53",
+        "lib/accountBillingSubscriptionServer.ts": "c148177a7d50a28e1c55ff4cd9370a1ba4060cb26e671a04f4d365f8d7d9933f",
         "lib/aiMediaPlanLimits.ts": "c39c152c4c8a45a20791bda35aee3e6633b4ca9bc88091ad66c49da331046d75",
         "lib/directSignupPolicy.ts": "623d868ab6b37e882448de61c8056b2fedea71f4d557bad51a44bf897a341383",
         "lib/stripeCheckoutPreflight.ts": "8f7b9de83cdbe1c8a18ed04c105461a70ac1730b6e8bf4115a2e30757ef3903b",
@@ -1071,12 +1071,12 @@
     "subscription-cancel-invoices": {
       "guideDigest": "b57d38918644eceb48443b6fdf219f57fec63dd32af36fbfdacc9899246f230b",
       "sources": {
-        "app/api/billing/account-subscription/route.ts": "40d5817b65a3cc6803933b08c92885ffa3aa0e728dd16aa6b38b6747afc1af64",
+        "app/api/billing/account-subscription/route.ts": "21de7bf32efcfccea909235a87b4522541302d14c843df9320cb8c7040020e0d",
         "app/api/billing/cancel/route.ts": "d250723191eddd9ee23ef6892c306300878123f37c7346e782b8f28e7be36485",
-        "app/dashboard/settings/_components/AbonnementContent.tsx": "a3378f70bb3f6c7756f8c91343d7415c2c6d950a5b727cfbd76c87ff8c4c703a",
+        "app/dashboard/settings/_components/AbonnementContent.tsx": "19416a1347aa0064b99e39a11c682d6e5cac04d1bcac40bf258264a2484ae470",
         "app/dashboard/settings/_components/StandardSubscriptionContent.tsx": "daaaeec08f23212954e1767e032c4c39ac951aeeb845650d15ff067c515465b9",
         "app/dashboard/settings/_components/SubscriptionInvoicesPanel.tsx": "4ef8d202df37c5735d70efa4bf7bb170eb66fb0cac84178553618271f1658bde",
-        "lib/accountBillingSubscriptionServer.ts": "ceec40d7a9246341f09444a6d986f4b5ab73e0334f05ce74835ea81c3883ab53",
+        "lib/accountBillingSubscriptionServer.ts": "c148177a7d50a28e1c55ff4cd9370a1ba4060cb26e671a04f4d365f8d7d9933f",
         "lib/inrAssistantAccountDocuments.ts": "f9b3aebedb3099fd35f8c07344d3e06d534c87c27a71935a73c113ebfb891f54",
         "lib/inrAssistantAccountServiceTools.ts": "197d17ae0e4865a0d30914145a780a67c0d1395d080f79cc3083f29dad9344f9",
         "lib/scheduleSubscriptionCancellation.ts": "43e015ac982ea01fcedf30149d0a7497aa42c6ea983178ba0b412991c65efc13",

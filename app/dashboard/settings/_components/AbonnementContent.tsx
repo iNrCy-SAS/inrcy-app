@@ -10,14 +10,6 @@ import { createClient } from "@/lib/supabaseClient";
 import { readCurrentAccountSubscription } from "@/lib/accountBillingSubscriptionClient";
 import { getSubscriptionBillingPresentation } from "@/lib/subscriptionBillingPresentation";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  FOUNDER_OFFER_MONTHLY_PRICE_EXCL_TAX_EUR,
-  PREMIUM_SUBSCRIPTION_OFFER,
-  PREMIUM_SUBSCRIPTION_OFFER_V2,
-  pricingVersionForAccountCreatedAt,
-  STANDARD_SUBSCRIPTION_OFFER,
-  STANDARD_SUBSCRIPTION_OFFER_V2,
-} from "@/lib/subscriptionOffers";
 import SubscriptionWorkspace from "./SubscriptionWorkspace";
 import { SubscriptionPlanFeatures, SubscriptionQuotaSummary } from "./SubscriptionComparison";
 import styles from "./subscriptionWorkspace.module.css";
@@ -33,14 +25,6 @@ function normalizePlan(raw: unknown): InrcyPlan {
   if (value === "Premium") return "Premium";
   if (/^(?:inrcy[- _])?founder$/i.test(value)) return "Founder";
   return "Trial";
-}
-
-function monthlyPriceTtcFromPlan(plan: unknown) {
-  const normalized = normalizePlan(plan);
-  if (normalized === "Standard") return STANDARD_SUBSCRIPTION_OFFER.monthlyPriceEur;
-  if (normalized === "Premium") return PREMIUM_SUBSCRIPTION_OFFER.monthlyPriceEur;
-  if (normalized === "Founder") return FOUNDER_OFFER_MONTHLY_PRICE_EXCL_TAX_EUR;
-  return 0;
 }
 
 function planShortLabel(plan: unknown, i18nT: (key: string) => string) {
@@ -72,6 +56,7 @@ type SubData = {
     | string;
   monthly_price_eur: number | null;
   monthly_price_tax_behavior?: "inclusive" | "exclusive" | null;
+  billing_charge_net_eur?: number | null;
   start_date: string; // YYYY-MM-DD
   trial_start_at?: string | null;
   trial_end_at?: string | null;
@@ -204,7 +189,6 @@ export default function AbonnementContent({ mode: _mode = "page", onOpenContact 
   const checkoutBilling = searchParams.get("billing"); // monthly | yearly | null
   const [loading, setLoading] = useState(true);
   const [sub, setSub] = useState<SubData | null>(null);
-  const [accountCreatedAt, setAccountCreatedAt] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const [billingBusy, setBillingBusy] = useState(false);
   const [portalBusy, setPortalBusy] = useState(false);
@@ -217,7 +201,6 @@ const fetchSubscription = async () => {
     const { data: authData } = await supabase.auth.getUser();
     const user = authData?.user;
     if (!user) return;
-    setAccountCreatedAt(user.created_at ?? null);
 
     const data = await readCurrentAccountSubscription<SubData>(user.id);
     setSub(data);
@@ -239,7 +222,6 @@ useEffect(() => {
           setSub(null);
           return;
         }
-        setAccountCreatedAt(user.created_at ?? null);
 
         const data = await readCurrentAccountSubscription<SubData>(user.id);
 
@@ -332,9 +314,7 @@ useEffect(() => {
     const monthlyNoticeCancellation = billingPresentation.finalChargeBeforeEnd;
 
     const hasStripeSub = !!sub.stripe_subscription_id;
-    const annualPayment =
-      sub.billing_cycle === "yearly" ||
-      (!sub.billing_cycle && statusNorm === "active" && Number(sub.monthly_price_eur || 0) >= 600);
+    const annualPayment = sub.billing_cycle === "yearly";
 
     // ✅ UX: au retour Stripe (?checkout=success), on considère l'abonnement comme "programmé" immédiatement,
     // même si le webhook n'a pas encore eu le temps d'écrire stripe_subscription_id en DB.
@@ -349,42 +329,15 @@ useEffect(() => {
     const storedPrice = storedPriceRaw != null && Number.isFinite(storedPriceRaw) && storedPriceRaw >= 0
       ? storedPriceRaw
       : null;
-    const pricingVersion = pricingVersionForAccountCreatedAt(accountCreatedAt);
-    const usesV2CommercialPricing =
-      pricingVersion === "international_ht_v2" &&
-      (planNormalized === "Standard" || planNormalized === "Premium");
-    const defaultCommercialOffer = planNormalized === "Standard"
-      ? pricingVersion === "international_ht_v2"
-        ? STANDARD_SUBSCRIPTION_OFFER_V2
-        : STANDARD_SUBSCRIPTION_OFFER
-      : planNormalized === "Premium"
-        ? pricingVersion === "international_ht_v2"
-          ? PREMIUM_SUBSCRIPTION_OFFER_V2
-          : PREMIUM_SUBSCRIPTION_OFFER
-        : null;
-
-    // Source de vérité : subscriptions.monthly_price_eur.
-    // Cela s'applique aussi aux abonnements déjà en cours et aux tarifs négociés saisis manuellement.
-    // Le tarif du plan ne sert que de secours si la colonne DB est réellement absente/invalide.
-    const monthlyPrice = planNormalized === "Trial"
-      ? 0
-      : storedPrice ?? defaultCommercialOffer?.monthlyPriceEur ?? monthlyPriceTtcFromPlan(planNormalized);
-    const displayedPrice = annualPayment
-      ? planNormalized === "Standard"
-        ? pricingVersion === "international_ht_v2"
-          ? STANDARD_SUBSCRIPTION_OFFER_V2.yearlyPriceEur
-          : STANDARD_SUBSCRIPTION_OFFER.yearlyPriceEur
-        : planNormalized === "Premium"
-          ? pricingVersion === "international_ht_v2"
-            ? PREMIUM_SUBSCRIPTION_OFFER_V2.yearlyPriceEur
-            : PREMIUM_SUBSCRIPTION_OFFER.yearlyPriceEur
-          : monthlyPrice
-      : monthlyPrice;
     const taxBehavior = sub.monthly_price_tax_behavior === "inclusive" || sub.monthly_price_tax_behavior === "exclusive"
       ? sub.monthly_price_tax_behavior
-      : planNormalized === "Founder" ? null : usesV2CommercialPricing ? "exclusive" : "inclusive";
-    const legacyFallback = planNormalized === "Founder" && storedPrice == null;
-    const displayedTax = taxBehavior ?? (legacyFallback ? "exclusive" : null);
+      : null;
+    const chargeRaw = sub.billing_charge_net_eur == null ? null : Number(sub.billing_charge_net_eur);
+    const annualCharge = annualPayment && taxBehavior === "exclusive" && chargeRaw != null && Number.isFinite(chargeRaw) && chargeRaw >= 0
+      ? chargeRaw : null;
+    // Keep negotiated contract terms. A rounded monthly equivalent cannot prove an annual charge.
+    const displayedPrice = planNormalized === "Trial" ? 0 : annualCharge ?? storedPrice;
+    const displayedTax = taxBehavior;
     const taxLabel = displayedTax
       ? i18nT(displayedTax === "exclusive" ? "standard_tax_exclusive_short" : "standard_tax_inclusive_short")
       : null;
@@ -401,8 +354,8 @@ useEffect(() => {
       noFurtherRenewal: billingPresentation.noFurtherRenewal,
       nextChargeDate: billingPresentation.nextChargeDate,
       ended: billingPresentation.ended,
-      priceLabel: `${new Intl.NumberFormat(locale).format(displayedPrice)} €`,
-      pricePeriodLabel: [taxLabel, i18nT(annualPayment && !legacyFallback ? "standard_per_year" : "standard_per_month")]
+      priceLabel: displayedPrice == null ? "—" : `${new Intl.NumberFormat(locale).format(displayedPrice)} €`,
+      pricePeriodLabel: [taxLabel, i18nT(annualCharge != null ? "standard_per_year" : "standard_per_month")]
         .filter(Boolean)
         .join(" / "),
       annualPayment,
@@ -412,7 +365,7 @@ useEffect(() => {
       planNormalized,
       trialEndsWithinStripeMinimum,
     };
-  }, [sub, checkoutState, locale, i18nT, accountCreatedAt]);
+  }, [sub, checkoutState, locale, i18nT]);
 
   const card: React.CSSProperties = {
     padding: 16,

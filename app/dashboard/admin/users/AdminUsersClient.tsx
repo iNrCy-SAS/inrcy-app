@@ -46,6 +46,7 @@ type AdminUserRow = {
     scheduled_plan?: string | null;
     status?: string | null;
     monthly_price_eur?: number | null;
+    monthly_price_tax_behavior?: "inclusive" | "exclusive" | null;
     start_date?: string | null;
     trial_start_at?: string | null;
     trial_end_at?: string | null;
@@ -109,6 +110,14 @@ function formatDate(value?: string | null) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "—";
   return date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+function subscriptionMonthlyPrice(subscription: AdminUserRow["subscription"]) {
+  const amount = subscription?.monthly_price_eur == null ? null : Number(subscription.monthly_price_eur);
+  if (amount == null || !Number.isFinite(amount) || amount < 0) return "Montant non renseigné";
+  const tax = subscription?.monthly_price_tax_behavior === "exclusive" ? " HT"
+    : subscription?.monthly_price_tax_behavior === "inclusive" ? " TTC" : "";
+  return `${amount.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} €${tax} / mois`;
 }
 
 function formatDateTime(value?: string | null) {
@@ -517,7 +526,7 @@ export default function AdminUsersClient() {
                           <div className={styles.detailBox}>
                             <span>Prochain renouvellement</span>
                             <strong>{formatDate(subscription?.next_renewal_date)}</strong>
-                            <small>{subscription?.monthly_price_eur ? `${subscription.monthly_price_eur} € / mois` : "Montant non renseigné"}</small>
+                            <small>{subscriptionMonthlyPrice(subscription)}</small>
                           </div>
 
                           <div className={styles.detailBoxWide}>

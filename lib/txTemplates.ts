@@ -18,7 +18,7 @@ type AnnualRenewalReminderInput = {
   renewalDateFr: string;
   ctaUrl: string;
   daysBeforeRenewal: number;
-  amountLabel?: string;
+  amountLabel?: string | null;
 };
 
 function escapeHtml(input: string) {
@@ -187,15 +187,17 @@ export function buildTrialScheduledSubscriptionReminderEmail(input: TrialSchedul
 }
 
 export function buildAnnualRenewalReminderEmail(input: AnnualRenewalReminderInput) {
-  const { renewalDateFr, ctaUrl, daysBeforeRenewal, amountLabel = "690 € TTC" } = input;
+  const { renewalDateFr, ctaUrl, daysBeforeRenewal, amountLabel = null } = input;
   const safeRenewalDateFr = escapeHtml(renewalDateFr);
-  const safeAmountLabel = escapeHtml(amountLabel);
+  const safeAmountLabel = amountLabel == null ? null : escapeHtml(amountLabel);
   const safeCtaUrl = escapeHtml(ctaUrl);
   const title = daysBeforeRenewal <= 1 ? "Votre abonnement annuel sera renouvelé demain" : "Votre abonnement annuel sera renouvelé bientôt";
   const body1 = daysBeforeRenewal <= 1
     ? `Votre abonnement annuel iNrCy sera renouvelé <strong>demain</strong> (${safeRenewalDateFr}).`
     : `Votre abonnement annuel iNrCy sera renouvelé le <strong>${safeRenewalDateFr}</strong> (J-${daysBeforeRenewal}).`;
-  const body2 = `Le montant du renouvellement est de <strong>${safeAmountLabel}</strong>. Si vous souhaitez continuer, vous n’avez rien à faire.`;
+  const body2 = safeAmountLabel == null
+    ? "Retrouvez le montant de votre contrat dans votre espace iNrCy. Si vous souhaitez continuer, vous n’avez rien à faire."
+    : `Le montant du renouvellement est de <strong>${safeAmountLabel}</strong>. Si vous souhaitez continuer, vous n’avez rien à faire.`;
   const body3 = "Si vous ne souhaitez pas renouveler votre abonnement annuel, vous pouvez le résilier avant l’échéance depuis votre espace iNrCy.";
 
   const html = buildShell({
@@ -218,9 +220,10 @@ export function buildAnnualRenewalReminderEmail(input: AnnualRenewalReminderInpu
       </tr>`,
   });
 
+  const amountText = amountLabel == null ? "Retrouvez le montant de votre contrat dans votre espace iNrCy." : `Montant du renouvellement : ${amountLabel}.`;
   const text = daysBeforeRenewal <= 1
-    ? `Bonjour,\n\nVotre abonnement annuel iNrCy sera renouvelé demain (${renewalDateFr}).\nMontant du renouvellement : ${amountLabel}.\n\nSi vous souhaitez continuer, vous n’avez rien à faire. Si vous ne souhaitez pas renouveler, vous pouvez résilier avant l’échéance depuis votre espace iNrCy.\n\n${ctaUrl}\n\nÀ très vite !`
-    : `Bonjour,\n\nVotre abonnement annuel iNrCy sera renouvelé le ${renewalDateFr} (J-${daysBeforeRenewal}).\nMontant du renouvellement : ${amountLabel}.\n\nSi vous souhaitez continuer, vous n’avez rien à faire. Si vous ne souhaitez pas renouveler, vous pouvez résilier avant l’échéance depuis votre espace iNrCy.\n\n${ctaUrl}\n\nÀ très vite !`;
+    ? `Bonjour,\n\nVotre abonnement annuel iNrCy sera renouvelé demain (${renewalDateFr}).\n${amountText}\n\nSi vous souhaitez continuer, vous n’avez rien à faire. Si vous ne souhaitez pas renouveler, vous pouvez résilier avant l’échéance depuis votre espace iNrCy.\n\n${ctaUrl}\n\nÀ très vite !`
+    : `Bonjour,\n\nVotre abonnement annuel iNrCy sera renouvelé le ${renewalDateFr} (J-${daysBeforeRenewal}).\n${amountText}\n\nSi vous souhaitez continuer, vous n’avez rien à faire. Si vous ne souhaitez pas renouveler, vous pouvez résilier avant l’échéance depuis votre espace iNrCy.\n\n${ctaUrl}\n\nÀ très vite !`;
 
   return { html, text };
 }

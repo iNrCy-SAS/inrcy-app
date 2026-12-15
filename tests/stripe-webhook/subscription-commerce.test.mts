@@ -225,28 +225,23 @@ test("le catalogue Stripe reconnaît les huit Price IDs legacy et HT", () => {
   assert.match(catalog, /pricingVersion: offer\.pricingVersion/);
 });
 
-test("le rappel annuel conserve TTC en legacy et affiche HT pour la tarification v2", () => {
+test("le rappel annuel utilise le montant HT exact du contrat et omet un montant non vérifié", () => {
   const billingCron = source("app/api/cron/billing/route.ts");
-  assert.match(
-    billingCron,
-    /commercialPrice\?\.pricingVersion === "international_ht_v2"[\s\S]*\? "HT"[\s\S]*: "TTC"/,
-  );
-  assert.match(billingCron, /€ \$\{renewalTaxLabel\}/);
+  assert.match(billingCron, /const amountLabel = annualRenewalAmountLabel\(s\)/);
+  assert.match(billingCron, /subscription\.billing_charge_net_eur/);
+  assert.doesNotMatch(billingCron, /commercialPrice\.chargeAmountEur|monthly_price_eur \|\| 690/);
 });
 
 test("le récapitulatif Premium suit la cohorte et ne force plus le libellé TTC", () => {
   const subscriptionUi = source(
     "app/dashboard/settings/_components/AbonnementContent.tsx",
   );
-  assert.match(
-    subscriptionUi,
-    /pricingVersionForAccountCreatedAt\(accountCreatedAt\)/,
-  );
+  assert.match(subscriptionUi, /sub\.billing_charge_net_eur/);
   assert.match(subscriptionUi, /pricePeriodLabel:/);
   assert.match(subscriptionUi, /standard_tax_exclusive_short/);
   assert.match(
     subscriptionUi,
-    /storedPrice \?\? defaultCommercialOffer\?\.monthlyPriceEur/,
+    /annualCharge \?\? storedPrice/,
   );
   assert.doesNotMatch(
     subscriptionUi,
@@ -300,7 +295,9 @@ test("les statuts Stripe en retard sont reconciliés automatiquement sans ecrase
 test("le webhook prend le montant Stripe contractuel même en mode test/staging", () => {
   const webhook = source("app/api/stripe/webhook/route.ts");
   assert.match(webhook, /stripeSubscriptionMonthlyTerms\(sub\)/);
-  assert.match(webhook, /Number\.isFinite\(liveTerms\.amountEur\)/);
+  assert.match(webhook, /amount_eur: liveTerms\.amountEur/);
+  assert.match(webhook, /await resolveStripeNetPrice\(sub, stripeGet\)/);
+  assert.match(source("lib/stripeSubscriptionNetPrice.ts"), /Number\.isFinite\(amount\)/);
   assert.doesNotMatch(webhook, /Number\.isInteger\(liveTerms\.amountEur\)/);
   assert.doesNotMatch(webhook, /shouldAutofillPriceFromStripe/);
 });
@@ -316,10 +313,11 @@ test("le prix Founder distingue HT et TTC selon la Price Stripe sans modifier le
   assert.match(migration, /price_1U308bAluLVg8J6jbtaQb1OQ/);
   assert.doesNotMatch(migration, /set\s+monthly_price_eur\s*=/i);
   assert.match(webhook, /stripeSubscriptionTaxBehavior\(sub\)/);
-  assert.match(webhook, /monthly_price_tax_behavior: taxBehavior/);
+  assert.match(webhook, /stripeNetPricePatch\(/);
+  assert.match(sync, /stripeNetPricePatch\(snapshot, row\)/);
   assert.match(sync, /monthly_price_tax_behavior/);
   assert.match(subscriptionUi, /sub\.monthly_price_tax_behavior/);
-  assert.match(subscriptionUi, /planNormalized === "Founder" \? null/);
+  assert.match(subscriptionUi, /const displayedTax = taxBehavior/);
 });
 
 test("le webhook ignore les événements d'un ancien abonnement sans écrire ni alerter", () => {
