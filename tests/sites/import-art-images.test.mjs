@@ -12,7 +12,7 @@ const direction={version:1,concept:'immersive',hero:'fullbleed',typography:'mode
 function imageRuntime(overrides={}){
  const observed={wallet:0,revalidated:0};
  const load=modules({
-  './siteEditAllowance':{readSiteEditAllowance:async()=>({unlimited:false})},
+  './siteEditAllowance':{readSiteEditAllowance:async()=>({unlimited:false,editCost:1})},
   './siteAccountBase':{assertSiteBaseProject:async()=>{}},
   './creationAccess':{requireSiteCreationAccess:async()=>{observed.revalidated++;return{accountId:ACCOUNT,actorId:ACCOUNT};}},
   './access':{SiteApiError,readSiteBody:r=>r.json(),requireSiteMutation:async()=>null,siteId:v=>v},

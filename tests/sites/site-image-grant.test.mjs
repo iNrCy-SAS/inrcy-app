@@ -140,9 +140,9 @@ test("a reused signed receipt cannot force a large stream to be buffered before 
 test("a funded preparation signs the exact account, project, slot and supplier quote without charging Studio", async t => {
   useTestSecret(t);
   const stages = [];
-  let unlimited=false;
+  let unlimited=false,studio=false;
   const real = serverModules({
-    "./siteEditAllowance": {readSiteEditAllowance:async()=>({unlimited})},
+    "./siteEditAllowance": {readSiteEditAllowance:async()=>({unlimited,editCost:unlimited?0:studio?5:1,...(studio?{wallet:"studio"}:{})})},
     "./siteAccountBase": {assertSiteBaseProject:async()=>{}},
     "./creationAccess": { requireSiteCreationAccess: async () => ({ accountId: ACCOUNT, actorId: ACCOUNT }) },
     "./access": { SiteApiError, siteId: id => id, readSiteBody: input => input.json(),
@@ -167,6 +167,13 @@ test("a funded preparation signs the exact account, project, slot and supplier q
   const included=grant.createFundedSiteImageGrant(ACCOUNT,preparation.request,{projectId:permission.projectId,projectHash:permission.projectHash,slot:3});
   assert.equal(grant.verifyFundedSiteImageGrant(ACCOUNT,included,body).slot,3);
   assert.notEqual(included,preparation.imageGrant);
+  studio=true;
+  const standalone=await real("lib/sites/siteImages.ts").prepareSiteImage(new Request("https://example.test/api/sites/images/prepare",{
+    method:"POST",body:JSON.stringify({project:project({count:3}),requestId:request.requestId,direction:"Lumière",slot:"hero"})}));
+  assert.equal(standalone.quote.funding,"edits");
+  assert.equal(standalone.quote.credits,5);
+  assert.equal(standalone.request.expectedCredits,5);
+  assert.equal(grant.verifyFundedSiteImageGrant(ACCOUNT,standalone.imageGrant,body)?.slot,null);
   unlimited=true;
   const admin=await real("lib/sites/siteImages.ts").prepareSiteImage(new Request("https://example.test/api/sites/images/prepare",{
     method:"POST",body:JSON.stringify({project:project({count:3}),requestId:request.requestId,direction:"Lumière",slot:"hero"})}));
